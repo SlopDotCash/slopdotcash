@@ -10,6 +10,7 @@ import { validIntegrationBranch } from "../owner/definition.ts"
 
 export const githubLogin = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u
 const repositoryPathPattern = /^(?!\.{1,2}\/)[A-Za-z0-9_.-]+\/(?!\.{1,2}$)[A-Za-z0-9_.-]+$/u
+const githubIdPattern = /^[1-9][0-9]{0,15}$/u
 const nodeIdPattern = /^[A-Za-z0-9_=-]{1,100}$/u
 const shaPattern = /^[0-9a-f]{40}$/u
 const spdxPattern = /^[A-Za-z0-9-.+]{1,80}$/u
@@ -91,9 +92,9 @@ export effect function lookupActor(login: string, githubId?: string) {
   return { githubId: String(user.id), githubLogin: user.login } satisfies Actor
 }
 
-export effect function ownedRepositories(login: string) {
-  if (!githubLogin.test(login)) throw refusal(ownedRows.invalidRequest)
-  const entries = (try GitHub).pages(`/users/${login}/repos?type=owner&sort=pushed`, Schema.Unknown, { perPage: 100, maxPages: maxOwnedPages, limitBytes: 2 * 1024 * 1024 }) catch effect (failure) => {
+export effect function ownedRepositories(githubId: string) {
+  if (!githubIdPattern.test(githubId)) throw refusal(ownedRows.invalidRequest)
+  const entries = (try GitHub).pages(`/user/${githubId}/repos?type=owner&sort=pushed`, Schema.Unknown, { perPage: 100, maxPages: maxOwnedPages, limitBytes: 2 * 1024 * 1024 }) catch effect (failure) => {
     if (failure._tag === "GitHubMalformed") throw refusal(ownedRows.githubUnavailableGitHubReturnedTooMany)
     throw failed(failure)
   }

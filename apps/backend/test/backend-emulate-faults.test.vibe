@@ -8,7 +8,8 @@ import { blueskyScope } from "../gen/backend__blueskyReply.effect.vibe"
 import { identitySettings } from "../src/identity/config.vibe"
 import { challengeOf } from "../src/identity/pkce.vibe"
 import { recentPosts } from "../src/projects/feed/bluesky.vibe"
-import { lookupActor, lookupRepository, publicGitHub } from "../src/projects/github/lookup.vibe"
+import { lookupActor, lookupRepository, ownedRepositories, publicGitHub } from "../src/projects/github/lookup.vibe"
+import { pagedByAccountId } from "./pagedByAccountId.ts"
 import { authorizationUrl, currentXUser, exchangeCode, revokeToken } from "../src/xConnection/oauth.vibe"
 
 const key32 = "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
@@ -504,6 +505,19 @@ it.effect(
           recorded: [[atprotoDefaults.bobDid, true]],
         },
       )
+    }
+  },
+)
+
+it.effect(
+  'An account with more repositories than one GitHub page is listed in full, though GitHub links the next page by account id (spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository")',
+  () => effect {
+    const names = Array.from({ length: 241 }, (_, index) => `many/tool-${index}`)
+    const fetched = try Effect.try(() => pagedByAccountId("many", 7002, names))
+    const network = Layer.provideMerge(FetchHttpClient.layer, Layer.succeed(FetchHttpClient.Fetch, fetched))
+    provide Layer.provideMerge(publicGitHub({ token: undefined, apiOrigin: undefined }), network) {
+      const owned = try ownedRepositories("7002")
+      try same(owned.map((entry) => entry.repository), names)
     }
   },
 )

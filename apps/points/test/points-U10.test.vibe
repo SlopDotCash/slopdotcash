@@ -210,7 +210,7 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
       const fs = try FileSystem.FileSystem
       const files = try Path.Path
       const repositories = repositoriesOf(registry, {})
-      const inputs = try evaluationInputs(repoRoot)
+      const inputs = (try evaluationInputs(repoRoot)).filter((input) => input.path.startsWith("evaluations/slopdotcash/"))
       try registered("slopdotcash", 1, {})
       const closed = try refusal(inputs, repositories)
       try registered("slopdotcash", 2, { externalEvaluations: { enabled: true } })

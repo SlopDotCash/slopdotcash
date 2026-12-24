@@ -47,8 +47,8 @@ const deltaNodeStatesQuery = `
     nodes(ids: $ids) {
       __typename
       id
-      ... on PullRequest { state mergedAt closedAt repository { id } }
-      ... on Issue { state closedAt repository { id } }
+      ... on PullRequest { state createdAt mergedAt closedAt repository { id } }
+      ... on Issue { state createdAt closedAt repository { id } }
     }
     rateLimit { cost limit remaining resetAt }
   }
@@ -58,6 +58,7 @@ schema DeltaNodeState {
   readonly __typename: string
   readonly id?: string
   readonly state?: string
+  readonly createdAt?: string
   readonly mergedAt?: string | null
   readonly closedAt?: string | null
   readonly repository?: { readonly id: string }
@@ -331,10 +332,27 @@ effect function freshState<E, R>(input: DeltaInput<E, R>, repositories: Readonly
   return { repositories, byRepository, stats, counts: new Map(), closedIssueCount } satisfies FreshState
 }
 
-effect function readRound<E, R>(input: DeltaInput<E, R>, state: FreshState, newIds: ReadonlyArray<string>, reread: ReadonlySet<string>) {
+function sightStates<E, R>(states: ReadonlyMap<string, DeltaNodeState>, input: DeltaInput<E, R>) {
+  const left = input.rereads?.dirty.left
+  for (const [id, node] of states) {
+    const at = node.mergedAt ?? node.closedAt
+    if (node.repository === undefined || node.state === "OPEN" || typeof at !== "string") continue
+    left?.sight(id, node.repository.id, millisOf(at), millisOf(node.createdAt ?? ""))
+  }
+}
+
+effect function readRound<E, R>(input: DeltaInput<E, R>, state: FreshState, newIds: ReadonlyArray<string>, reread: ReadonlySet<string>, round: number) {
   const { window } = input
-  const sorted = sortedStates(try nodeStates(newIds), window)
+  const states = try nodeStates(newIds)
+  sightStates(states, input)
+  const sorted = sortedStates(states, window)
   const empty: Sorted = { merged: [], closedPulls: [], closedIssues: [], openPulls: [], openIssues: [] }
+  const counts = { merged: 0, unchanged: 0, openPulls: 0, closedPulls: 0, openIssues: 0, closedIssues: 0 }
+  const baseUpdates = new Map(input.base.work.outcomes.map((outcome) => [outcome.id, outcome.updatedAt] as const))
+  for (const { preflight } of state.repositories) {
+    const states = sorted.get(preflight.id) ?? empty
+    for (const kind of ["merged", "openPulls", "closedPulls", "openIssues", "closedIssues"] as const) counts[kind] += states[kind].length
+  }
   const newlyMerged: { readonly id: string }[] = []
   for (const { target, preflight } of state.repositories) {
     const ids = (sorted.get(preflight.id) ?? empty).merged
@@ -344,8 +362,11 @@ effect function readRound<E, R>(input: DeltaInput<E, R>, state: FreshState, newI
     for (const reference of try mergedReferencesByIds(ids, census)) {
       fresh?.merged.set(reference.id, reference)
       newlyMerged.push({ id: reference.id })
+      if (reference.outcome !== null && baseUpdates.get(reference.id) === reference.outcome.updatedAt) counts.unchanged += 1
     }
   }
+  const dropped = newIds.length - counts.merged - counts.openPulls - counts.closedPulls - counts.openIssues - counts.closedIssues
+  try Console.log(`[slop.cash] delta round ${round}: ${newIds.length} ids are ${counts.merged} merged pull requests (${counts.unchanged} with the base's updatedAt), ${counts.openPulls} open, ${counts.closedPulls} closed unmerged, ${counts.openIssues} open issues, ${counts.closedIssues} closed issues and ${dropped} dropped`)
   if (newlyMerged.length > 0) state.counts = new Map([...state.counts, ...try collectReviewCensus(newlyMerged, 2, input.rereads)])
   for (const fresh of state.byRepository.values()) for (const id of input.rereads?.failed ?? []) if (!state.counts.has(id)) fresh.merged.delete(id)
   const { plan } = mergedPlan(input.base.work, freshOutcomesOf(state), state.counts, reread, window)
@@ -432,7 +453,7 @@ export effect function deltaWork<E, R>(input: DeltaInput<E, R>) {
   const repositories: Repository[] = []
   for (const [index, target] of input.targets.entries()) {
     const preflight = try preflightRepository(target, index === 0)
-    if (!input.base.work.collections.some((collection) => collection.preflight.id === preflight.id)) throw new DeltaRefused({ message: `The base holds no records for ${target.id}; read everything instead` })
+    if (!input.changed.added.has(preflight.id) && !input.base.work.collections.some((collection) => collection.preflight.id === preflight.id)) throw new DeltaRefused({ message: `The base holds no records for ${target.id}; read everything instead` })
     repositories.push({ target, preflight })
   }
   const { changed } = input
@@ -445,7 +466,7 @@ export effect function deltaWork<E, R>(input: DeltaInput<E, R>) {
   let pending: ReadonlyArray<string> = [...seeds]
   for (let round = 1; ; round += 1) {
     try withinLimits(input, round, reread.size)
-    try readRound(input, state, pending, reread)
+    try readRound(input, state, pending, reread, round)
     const kept = new Set([...reread].filter((id) => !failed.has(id)))
     const fresh = try freshWork(input, state, kept)
     const merged = mergeWork(input.base.work, fresh.work, kept, input.window)

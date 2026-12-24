@@ -52,6 +52,7 @@
     },
     "./testing/evm": "./test/support/evm/deploy.ts",
     "./owner/ownerInstructions": "./src/owner/ownerInstructions.ts",
+    "./prizes/record": "./src/prizes/record.ts",
     "./prizes/solanaStepPlan": "./src/prizes/solanaStepPlan.ts",
     "./owner/solanaDeployment": {
       "types": "./.vibe/declarations/src/owner/solanaDeployment.d.vibe.ts",

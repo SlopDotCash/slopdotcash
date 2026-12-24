@@ -14,16 +14,13 @@ Current security offers appear before the project lists. Loading,
 empty, stale or failed discovery never removes the generic agent setup.
 Offer data comes from its own authorized public read; failure never invents an
 offer. The section-order list specifies relative placement, not extra headings,
-cards or controls. The top contributors come last, after the projects, and
-only while the [standings were collected recently](#home-shows-the-top-ten-public-contributors-only-while-the-standings-were-collected-within-the-last-36-hours):
-owner decision, 6 December 2026, restoring the section that the operator
-decision of 18 November 2026 removed (development `src/App.tsx` `HomePage`
-at `8660a6121` has none).
+cards or controls. Home ranks nobody: it has no contributor table
+([operator decision, 21 December 2026](#home-shows-no-ranking-of-contributors)).
 
 ```quint
 import requests as R from "./requests"
-type HomeSection = ContributionEntry | PrivateReportEntry | SecurityOffers | ProjectList | TopContributors
-pure val homeOrder = List(ContributionEntry, PrivateReportEntry, SecurityOffers, ProjectList, TopContributors)
+type HomeSection = ContributionEntry | PrivateReportEntry | SecurityOffers | ProjectList
+pure val homeOrder = List(ContributionEntry, PrivateReportEntry, SecurityOffers, ProjectList)
 pure def genericAgentSetupAvailable(discovery: R::ReadStatus, clearedProjects: int): bool = true
 pure def contributionEntryAvailable(discovery: R::ReadStatus): bool = true
 pure def privateReportEntryAvailable(discovery: R::ReadStatus): bool = true
@@ -31,9 +28,9 @@ pure def lawDiscoveryFailureKeepsEntryPoints(discovery: R::ReadStatus, clearedPr
   genericAgentSetupAvailable(discovery, clearedProjects) and contributionEntryAvailable(discovery) and privateReportEntryAvailable(discovery)
 pure def lawOffersPrecedeDiscovery(order: List[HomeSection]): bool =
   order == homeOrder implies order.nthOr(2, ProjectList) == SecurityOffers and order.nthOr(3, SecurityOffers) == ProjectList
-    and order.length() == 5
-pure def lawTopContributorsFollowTheProjects(order: List[HomeSection]): bool =
-  order == homeOrder implies order.nthOr(3, TopContributors) == ProjectList and order.nthOr(4, ProjectList) == TopContributors
+    and order.length() == 4
+pure def lawTheProjectsComeLast(order: List[HomeSection]): bool =
+  order == homeOrder implies order.nthOr(order.length() - 1, ContributionEntry) == ProjectList
 ```
 
 ### A dated sponsored-pools notice shows under the header until 12 December 2026 unless dismissed
@@ -411,14 +408,11 @@ The repository step offers the user's public-repository picker and URL entry
 for another public repository, then loads the selected repository facts.
 Project setup previews the public page and both generated skills. Rewards
 presents the approved monthly pool or private-bounty choice and its terms;
-it never adds a second review pool for a new project. A monthly pool also
-offers "Promise this amount on the honor system" ([projections](./projections.md),
-`promiseWarning`): setup and settings start it unchecked, and a project
-saved without it reads unchecked; it can be checked only with a positive
-amount, and a checked promise can always be unchecked; leaving the monthly
-pool clears it. The review shows "Honor system (not vaulted or guaranteed)"
-in place of "Pledge", and settings list an "Honor-system promise" On/Off
-change (development `src/ProjectProposalPage.tsx` at `67fd54fd4`). Existing historical
+it never adds a second review pool for a new project. No form offers an
+honor-system promise (operator decision, 20 December 2026): an amount is
+public only while the vault holds it ([projections](./projections.md),
+`displayedAmount`). Settings keep a promise an earlier revision published
+until the project leaves the monthly pool, and no page shows it. Existing historical
 review commitments retain their terms. A custom image falls back to the
 GitHub owner avatar and never uses a social-preview image.
 
@@ -454,18 +448,15 @@ type SetupPresentation = { projectStep: bool, rewardsStep: bool, reviewStep: boo
   monthlyPoolChoice: bool, privateBountyChoice: bool, secondReviewPool: bool,
   grossAwardVisible: bool, researcherShareVisible: bool, slopShareVisible: bool,
   privateReportTermsVisible: bool, honorSystemOption: bool }
-pure val honorSystemDefault = false
-pure def honorSystemEditable(amountPositive: bool, checked: bool): bool = amountPositive or checked
-pure def honorSystemKept(monthlyPool: bool, checked: bool): bool = monthlyPool and checked
-pure def lawHonorSystemStartsOff(monthlyPool: bool): bool = not(honorSystemKept(monthlyPool, honorSystemDefault))
-pure def lawCheckedPromiseCanAlwaysBeWithdrawn(amountPositive: bool): bool = honorSystemEditable(amountPositive, true)
-pure def lawLeavingTheMonthlyPoolClearsThePromise(checked: bool): bool = not(honorSystemKept(false, checked))
+pure def honorSystemKept(monthlyPool: bool, storedPromise: bool): bool = monthlyPool and storedPromise
+pure def lawNoNewHonorSystemPromise(monthlyPool: bool): bool = not(honorSystemKept(monthlyPool, false))
+pure def lawLeavingTheMonthlyPoolClearsThePromise(storedPromise: bool): bool = not(honorSystemKept(false, storedPromise))
 pure def acceptedSetupPresentation(view: SetupPresentation): bool =
   view.projectStep and view.rewardsStep and view.reviewStep and view.publicRepositoryPicker and
   view.repositoryUrlEntry and view.selectedFactsLoaded and view.publicPreview and
   view.contributorSkillPreview and view.reviewerSkillPreview and view.monthlyPoolChoice and
   view.privateBountyChoice and not(view.secondReviewPool) and view.grossAwardVisible and
-  view.researcherShareVisible and view.slopShareVisible and view.privateReportTermsVisible and view.honorSystemOption
+  view.researcherShareVisible and view.slopShareVisible and view.privateReportTermsVisible and not(view.honorSystemOption)
 pure def projectImage(customImage: str, ownerAvatar: str): str =
   if (customImage != "") customImage else ownerAvatar
 pure def lawImageFallback(ownerAvatar: str): bool = projectImage("", ownerAvatar) == ownerAvatar
@@ -554,7 +545,7 @@ pure val viewValues = Set(
     repositoryUrlEntry: true, selectedFactsLoaded: true, publicPreview: true,
     contributorSkillPreview: true, reviewerSkillPreview: true, monthlyPoolChoice: true,
     privateBountyChoice: true, secondReviewPool: false, grossAwardVisible: true,
-    researcherShareVisible: true, slopShareVisible: true, privateReportTermsVisible: true, honorSystemOption: true }
+    researcherShareVisible: true, slopShareVisible: true, privateReportTermsVisible: true, honorSystemOption: false }
 )
 pure val customImageValues = Set("", "custom-image")
 pure val ownerAvatarValues = Set("owner-avatar")
@@ -838,83 +829,26 @@ pure def lawChoosingTheShownJourneyDoesNothing(shown: HomeAudience, feedback: Co
 pure val queryValues = Set("", "maintainer", "contributor", "invalid")
 ```
 
-## Story: See who is contributing now on Home
+## Story: Open Home without a ranking of people
 
-> As a visitor, I want Home to show the top contributors while their
-> standings are kept up to date, and nothing at all when they are not, so an
-> old ranking is never presented as the current one (owner decision,
-> 6 December 2026).
+> As a visitor, I want Home to show what I can work on and how to start, not
+> a table of other people's Points, so I do not read a lifetime total as a
+> balance or a prize.
 
-### Home shows the top ten public contributors only while the standings were collected within the last 36 hours
+### Home shows no ranking of contributors
 
-Home reads the published Points summary (`/data/points-summary.json`): the
-lifetime total of each contributor and `collectedThrough`, the newest end of
-the collected coverage. `collectedThrough` advances only when a new
-collection is published. The summary's `generatedAt` is not used, because
-every journal build re-stamps it even when nothing new was collected. The
-shell parses `collectedThrough` as an exact UTC time. A summary whose
-`collectedThrough` is null, or is a time that does not parse, has no known
-collection. A summary without `collectedThrough`, or whose totals or logins
-do not parse, is an invalid read. The section shows only
-when the read is current, its collection is known and under 36 hours old by
-the page's clock, and at least one contributor remains once the
-[owner accounts are left out](./projections.md#a-public-ranking-leaves-out-the-owner-accounts-and-ranks-everyone-else-among-themselves).
-The clock is read once when the page opens. A collection up to five minutes
-ahead of that clock counts as just made. A collection is about 12 hours old
-by the time it is live and stays up while the next one, as long again, runs,
-so 36 hours leaves room for a slow one. Otherwise (loading, failed, invalid, empty, stale, no
-known collection, too old or too far ahead) Home renders nothing for it: no
-heading, placeholder, empty table or retry.
-
-The section, titled "Top contributors", lists the first ten public
-standings by lifetime Points with
-[equal ranks for equal totals](./projections.md#monthly-and-lifetime-standings-sum-the-same-accepted-work-history).
-It says "Updated N min ago" while the collection is under an hour old and
-"Updated N h ago" from an hour, both rounded down, and links to all
-contributors at `/points`.
+Operator decision, 21 December 2026, reversing the owner decision of
+6 December 2026 and restoring the operator decision of 18 November 2026: Home
+has no "Top contributors" section and does not read the published Points
+summary. A lifetime Points total across projects cannot be turned into money,
+mixes funded and unfunded work, and was read as a balance. Whatever the state
+of any read, Home renders no contributor table, heading, placeholder or retry
+for one. The people who contribute are listed, unranked, at `/points`, and a
+project's own page shows [that month's standings](./projections.md#a-projects-month-shows-shares-while-funded-and-merged-pull-requests-otherwise).
 
 ```quint
-type UpdatedAgo = MinutesAgo({ minutes: int }) | HoursAgo({ hours: int })
-type HomeStandingsView = StandingsHidden | StandingsShown({ updated: UpdatedAgo })
-type CollectedThrough = CollectionUnknown | CollectedAt({ atMs: int })
-pure val homeStandingsTop = 10
-pure val standingsFreshMs = 129600000
-pure val standingsClockSkewMs = 300000
-pure def updatedAgo(ageMs: int): UpdatedAgo =
-  if (ageMs < 3600000) MinutesAgo({ minutes: if (ageMs < 0) 0 else ageMs / 60000 }) else HoursAgo({ hours: ageMs / 3600000 })
-pure def standingsFresh(collectedAtMs: int, nowMs: int): bool =
-  collectedAtMs - nowMs <= standingsClockSkewMs and nowMs - collectedAtMs < standingsFreshMs
-pure def homeStandingsView(status: R::ReadStatus, collected: CollectedThrough, nowMs: int, publicContributors: int): HomeStandingsView =
-  match collected {
-    | CollectedAt(c) =>
-      if (status == R::Current and publicContributors > 0 and standingsFresh(c.atMs, nowMs))
-        StandingsShown({ updated: updatedAgo(nowMs - c.atMs) })
-      else StandingsHidden
-    | CollectionUnknown => StandingsHidden
-  }
-pure def standingsShown(standings: HomeStandingsView): bool = match standings { | StandingsShown(_) => true | _ => false }
-pure def lawOldStandingsAreHidden(status: R::ReadStatus, collectedAtMs: int, nowMs: int, publicContributors: int): bool =
-  nowMs - collectedAtMs >= standingsFreshMs
-    implies not(standingsShown(homeStandingsView(status, CollectedAt({ atMs: collectedAtMs }), nowMs, publicContributors)))
-pure def lawFutureCollectionIsHidden(status: R::ReadStatus, collectedAtMs: int, nowMs: int, publicContributors: int): bool =
-  collectedAtMs - nowMs > standingsClockSkewMs
-    implies not(standingsShown(homeStandingsView(status, CollectedAt({ atMs: collectedAtMs }), nowMs, publicContributors)))
-pure def lawUnknownCollectionHidesTheSection(status: R::ReadStatus, nowMs: int, publicContributors: int): bool =
-  not(standingsShown(homeStandingsView(status, CollectionUnknown, nowMs, publicContributors)))
-pure def lawOnlyACurrentReadIsShown(status: R::ReadStatus, collected: CollectedThrough, nowMs: int, publicContributors: int): bool =
-  status != R::Current implies not(standingsShown(homeStandingsView(status, collected, nowMs, publicContributors)))
-pure def lawNoPublicContributorHidesTheSection(status: R::ReadStatus, collected: CollectedThrough, nowMs: int): bool =
-  not(standingsShown(homeStandingsView(status, collected, nowMs, 0)))
-pure def lawFreshCurrentStandingsAreShown(collectedAtMs: int, nowMs: int, publicContributors: int): bool =
-  (publicContributors > 0 and collectedAtMs <= nowMs and nowMs - collectedAtMs < standingsFreshMs)
-    implies standingsShown(homeStandingsView(R::Current, CollectedAt({ atMs: collectedAtMs }), nowMs, publicContributors))
-pure def lawShownAgeStaysUnderTheLimit(ageMs: int): bool =
-  val updated = updatedAgo(ageMs)
-  ageMs < standingsFreshMs implies (match updated { | HoursAgo(h) => h.hours < 36 | MinutesAgo(m) => m.minutes < 60 })
+pure def homeRanksContributors(status: R::ReadStatus): bool = false
+pure def lawHomeNeverRanksContributors(status: R::ReadStatus): bool =
+  not(homeRanksContributors(status))
 pure val statusValues = Set(R::Current, R::Stale, R::Loading, R::Failed, R::Invalid, R::Empty)
-pure val collectedValues = Set(CollectionUnknown, CollectedAt({ atMs: 0 }), CollectedAt({ atMs: 129000000 }), CollectedAt({ atMs: 129900000 }))
-pure val collectedAtMsValues = Set(0, 1000000, 129000000, 129600000, 129900000, 129900001, 130200000)
-pure val nowMsValues = Set(0, 129600000, 129600001)
-pure val publicContributorsValues = Set(0, 1, 12)
-pure val ageMsValues = Set(-300000, 0, 59999, 3599999, 3600000, 86400000, 129599999)
 ```

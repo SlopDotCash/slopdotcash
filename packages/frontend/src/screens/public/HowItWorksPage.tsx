@@ -1,4 +1,4 @@
-// spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum"; spec/frontend/projections.md, "Payment states keep award, funding and settlement apart"; spec/frontend/vaultLocks.md, "A lock covers its count of months from the vault's current month, and an unreserved month is releasable from 00:00 UTC on the 4th of the second month after it"; spec/settlement/maintainerShare.md, "The share is a floor of the monthly amount and is split by decisions with ties to the lower account"; spec/backend/submissionFeeTerms.md, "The submission fee terms are published constants that change only by a reviewed change"; spec/security/reportDeposit.md, "A paid deposit is sent back on a first response and kept only after a keeping close stood seven days"; spec/settlement/money.md, "Each fee rate is named once"; spec/fees/buybackPool.md, "A quarter of all acquired SLOP is the contributor share, the treasury holds the rest, and no burn is decided or signed after the release that ends burns"; spec/settlement/prizePots.md, "A pot pays in the network's stablecoin or a reviewed project token"; spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset"
+// spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum"; spec/frontend/projections.md, "Payment states keep award, funding and settlement apart"; spec/frontend/vaultLocks.md, "A lock covers its count of months from the vault's current month, and an unreserved month is releasable from 00:00 UTC on the 4th of the second month after it"; spec/settlement/maintainerShare.md, "The share is a floor of the monthly amount and is split by decisions with ties to the lower account"; spec/backend/submissionFeeTerms.md, "The submission fee terms are published constants that change only by a reviewed change"; spec/security/reportDeposit.md, "A paid deposit is sent back on a first response and kept only after a keeping close stood seven days"; spec/settlement/money.md, "Each fee rate is named once"; spec/fees/buybackPool.md, "Half of all acquired SLOP is burned, the fee wallet holds the rest, and a failed burn retries the same share"; spec/settlement/prizePots.md, "A pot pays in the network's stablecoin or a reviewed project token"; spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset"
 import { defaultMinor, keepFeeLabel, keptAfterClosedDays, refundUndecidedDays, stableDecimals } from "@repo/backend/client";
 import { REPORT_DEPOSIT_KEPT_AFTER_CLOSED_DAYS, REPORT_DEPOSIT_REFUND_SILENT_DAYS, REPORT_DEPOSIT_SWITCHED_ON, REPORT_DEPOSIT_USD_MINOR } from "@repo/security/client";
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
@@ -287,13 +287,18 @@ export function HowItWorksPage() {
                 No fixed amount. Your share of a month is the funded pool times your Points divided by all Points on that project in that UTC month, so it moves as more work is merged and scored until the month locks, 72 hours after it ends. Slop&apos;s fee of {payoutFeeBasisPoints / 100}% comes out of your share. A pool paid in a project&apos;s own token pays in that token; Slop does not convert it or give it a dollar value.
               </p>
             </Answer>
+            <Answer question="Do reviews earn Points?">
+              <p>
+                Yes. Up to five reviewers of a merged pull request can earn Points, with a pool no larger than the pull request&apos;s own size. A review counts when it was submitted before the merge, is not on your own work, and says something specific about the change. From 1 January 2027, you can earn Points for up to five reviews of the same author&apos;s pull requests per project each month. Later ones stay on the record without Points.
+              </p>
+            </Answer>
             <Answer question="Who decides how big my work is?">
               <p>
-                Slopbot sizes each merged pull request into a{" "}
+                Every merged pull request gets the same standard size as soon as it lands, so nothing waits in a queue. Slopbot looks only at large ones, 300 changed lines or more, and can move real standouts to a higher{" "}
                 <a className={link} href="#points">
                   tier
                 </a>
-                . The project&apos;s maintainers decide what is merged, and the owner can lower a contributor&apos;s amount for the month before it locks, with a public reason.
+                . This covers work merged from 1 December 2026. If you think yours was sized wrong, dispute it from your Inbox. The project&apos;s maintainers decide what is merged, and the owner can lower a contributor&apos;s amount for the month before it locks, with a public reason.
               </p>
             </Answer>
             <Answer question="When are payouts sent?">
@@ -395,7 +400,7 @@ export function HowItWorksPage() {
             </Answer>
             <Answer question="Does Slop buy back SLOP?">
               <p>
-                Yes. Since 5 December 2026, all verified fee income goes toward SLOP on Robinhood Chain. Fees received in SLOP count directly. The treasury keeps three quarters of the SLOP acquired. The other quarter, less any burns already committed, is the contributor share. Slop calculates it monthly starting in December 2026. Contributors cannot claim it until the owner activates the distributor. The ledger shows finalized transfers, purchases and past burns.{" "}
+                Half of the verified fee income buys SLOP on Robinhood Chain, and half of the SLOP bought is burned. Half of a fee received in SLOP counts as bought. The other half of the SLOP bought stays in Slop's fee wallet. Nothing about it is guaranteed: it buys only when fees come in. The ledger shows every finalized transfer, purchase and burn.{" "}
                 <a className={link} href="/buyback">
                   How the buyback works
                 </a>

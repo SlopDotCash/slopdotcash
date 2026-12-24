@@ -137,9 +137,9 @@ export function ProfilePayments({ cycles, githubId, direct, vault, nameOf, asset
   const [showAll, setShowAll] = useState(false);
   const directRows = settled.has(direct.status) ? (direct.value ?? []) : undefined;
   const vaultRows = settled.has(vault.status) ? (vault.value ?? []) : undefined;
-  const total = githubId === undefined ? undefined : moneyReceived({ tier, cycles, direct: directRows, vault: vaultRows });
+  const total = githubId === undefined ? undefined : moneyReceived({ tier, direct: directRows, vault: vaultRows });
   const failed = githubId === undefined || !(settled.has(direct.status) || pending.has(direct.status)) || !(settled.has(vault.status) || pending.has(vault.status));
-  const loading = githubId !== undefined && !failed && (cycles === undefined || pending.has(direct.status) || pending.has(vault.status));
+  const loading = githubId !== undefined && !failed && (pending.has(direct.status) || pending.has(vault.status));
   const entries = [
     ...(cycles ?? []).map((share) => cycleEntry(share, nameOf, nowMs)),
     ...(directRows ?? []).map((payment) => directEntry(payment, nameOf)),

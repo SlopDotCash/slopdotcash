@@ -1485,6 +1485,7 @@ jobs:
           SLOP_FEE_CONVERTER_RELEASE: ${{ vars.SLOP_FEE_CONVERTER_RELEASE }}
           SLOP_VETTING_BACKUP_RELEASE: ${{ vars.SLOP_VETTING_BACKUP_RELEASE }}
           SLOP_VETTING_RETENTION_RELEASE: ${{ vars.SLOP_VETTING_RETENTION_RELEASE }}
+          SLOP_CARDS_RELEASE: ${{ vars.SLOP_CARDS_RELEASE }}
         run: |
           set -euo pipefail
           if [ "$RETAIN_POINTS" = true ]; then

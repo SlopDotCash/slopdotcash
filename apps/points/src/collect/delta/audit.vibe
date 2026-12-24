@@ -18,6 +18,7 @@ export interface DeltaAudit {
   readonly mismatches: ReadonlyArray<AuditMismatch>
   readonly excused: number
   readonly failed?: string
+  readonly reason?: string
 }
 
 const updatedAtQuery = `
@@ -42,7 +43,7 @@ export function readingOnly(memo: ImplementationMemo | undefined, live: Readonly
   if (memo === undefined) return undefined
   return {
     auditOneIn: 0,
-    stats: { ...memo.stats },
+    stats: { digestsReused: 0, digestsRead: 0, previousReused: 0, previousRead: 0, linesReused: 0, linesRead: 0, audited: 0, auditMismatches: 0 },
     effect audits(_repositoryNodeId, key) {
       return live.has(key.endsWith(lineAuditSuffix) ? key.slice(0, -lineAuditSuffix.length) : key)
     },
@@ -62,8 +63,8 @@ export function readingOnly(memo: ImplementationMemo | undefined, live: Readonly
   }
 }
 
-function canonical(value: unknown): string {
-  if (value instanceof Map) return canonical([...value.entries()])
+export function canonical(value: unknown): string {
+  if (value instanceof Map) return `[${[...value.entries()].map(canonical).sort().join(",")}]`
   if (value instanceof Set) return canonical([...value.values()])
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`
   if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "undefined"

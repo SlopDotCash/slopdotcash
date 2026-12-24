@@ -16,7 +16,7 @@ export const requiredClients: ReadonlyArray<string> = ["claude-code", "codex", "
 export const allWorkflows: ReadonlyArray<Workflow> = ["slop-skill", "contributor-skill"]
 
 export const legacyServedRevision = "bd8ab0f67fa344e04e06910ad15257184c6e41a2"
-export const skippedServedRevisions: ReadonlyArray<string> = [legacyServedRevision, "b3131001fc24299e4f0f26a821eabaa3af3eeb21", "b92fa755e68fb881f27bacc4649f4e343a56bcd7"]
+export const skippedServedRevisions: ReadonlyArray<string> = [legacyServedRevision, "b3131001fc24299e4f0f26a821eabaa3af3eeb21", "b92fa755e68fb881f27bacc4649f4e343a56bcd7", "277e6d9a66196f0deac2f67374c5b71b4f9c620f"]
 
 const recordsBytesLimit = 1024 * 1024
 const manifestBytesLimit = 1024 * 1024

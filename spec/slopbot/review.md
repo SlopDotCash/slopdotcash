@@ -38,6 +38,17 @@ not review, a changed revision or a missing isolation records a skipped
 review, which GitHub's next event for the item can reconsider. It is never
 left queued. The bound scope is the one the routing decision derived.
 
+For a pull request, triage and confirmation compare the outcome with the
+target branch's published rules and the approved project scope. A proposed
+policy change cannot authorize itself. An artificial split or a custom
+submission prompt that bypasses the project skill needs both the applicable
+verbatim rule and evidence in the item. Never request or reproduce private
+prompts. Recent pull summaries are incomplete and cannot establish an open
+count, an exemption or intent. Age, review delay, volume and agent choice
+alone establish no abuse. A scope mismatch defaults to a label and requires
+the [qualified opt-in](./closure.md) for closure. Where relevant, ask the author to
+combine related work in one PR, follow up or withdraw abandoned work.
+
 ```quint
 import routing as R from "./routing"
 import repositoryScope as RS from "./repositoryScope"
@@ -621,6 +632,15 @@ becomes `&lt;`, `](` and `]:` gain a space after the bracket, `://`
 becomes `:` with a zero-width space before `//`, `www.` gains a
 zero-width space before the dot, and the result is cut to 1,500
 characters.
+
+The model explains the finding and the repair. Slopbot supplies action and
+penalty information separately. For a registered contributor PR, a finding
+label with a nonzero [published debit](./categories.md) explains the
+potential cost without asserting eligibility. A label alone never deducts
+Points. A confirmed close reports a debit only from its active
+[penalty record](../points/penalties.md), with the project and UTC month
+limits, protected awards and appeal remedy. The author can challenge a
+finding with `/slopbot appeal` and the missing rule or evidence.
 
 ```quint
 type IssueComment = { commentId: int, botAuthor: bool, authorId: int, startsWithMarker: bool }

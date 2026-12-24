@@ -21,7 +21,6 @@ export interface CycleShare {
 
 export interface MoneyParts {
   readonly tier: Tier;
-  readonly cycles: ReadonlyArray<CycleShare> | undefined;
   readonly direct: ReadonlyArray<DirectTransfer> | undefined;
   readonly vault: ReadonlyArray<PublicVaultPayment> | undefined;
 }
@@ -87,12 +86,11 @@ function usdMicro(payment: PublicVaultPayment, tier: Tier): boolean {
 }
 
 /** @throws {never} */
-export function moneyReceived({ tier, cycles, direct, vault }: MoneyParts): bigint | undefined {
-  if (cycles === undefined || direct === undefined || vault === undefined) return undefined;
-  const fromCycles = cycles.reduce((sum, { contributor }) => sum + (contributor.state === "paid" ? minor(contributor.paidMinor) : 0n), 0n);
+export function moneyReceived({ tier, direct, vault }: MoneyParts): bigint | undefined {
+  if (direct === undefined || vault === undefined) return undefined;
   const fromDirect = direct.reduce((sum, payment) => sum + minor(payment.amountMicro), 0n);
   const fromVault = vault.reduce((sum, payment) => sum + (usdMicro(payment, tier) ? minor(payment.netBase) : 0n), 0n);
-  return fromCycles + fromDirect + fromVault;
+  return fromDirect + fromVault;
 }
 
 /** @throws {never} */

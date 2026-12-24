@@ -71,7 +71,7 @@ schema FilingRow { readonly period: string; readonly kind: string; readonly mode
 schema EntryRow { readonly github_id: string; readonly role: string; readonly project_id: string; readonly amount_base: string }
 
 layer(Started, { timeout: 120_000 })("stored SLOP distribution filings", (it) => {
-  it.effect(`December 2026 is filed once from its recorded close, including the whole unburned quarter acquired since 12 November, only after its allocations froze; a repeat adds nothing and the stored rows cannot change (spec/fees/distributionFilings.md, "A month is filed once, in period order, only after it closed and its allocations froze, from December 2026"; spec/fees/distributionFilings.md, "Laws of stored filings"; spec/fees/buybackDistribution.md, "The month's distribution places every unit once or carries it to the next month")`, () => effect {
+  it.effect(`December 2026 is filed once from its recorded close with a zero share, because the pool burns half of acquired SLOP and keeps no contributor share (operator decision, 14 December 2026), only after its allocations froze; a repeat adds nothing and the stored rows cannot change (spec/fees/distributionFilings.md, "A month is filed once, in period order, only after it closed and its allocations froze, from December 2026"; spec/fees/distributionFilings.md, "Laws of stored filings"; spec/fees/buybackDistribution.md, "The month's distribution places every unit once or carries it to the next month")`, () => effect {
     const bench = try Bench
     const layers = try services()
     const pool = { ...poolStart, purchased: try orDie(Effect.try(() => toAmount(backlogSlop))) }
@@ -90,9 +90,9 @@ layer(Started, { timeout: 120_000 })("stored SLOP distribution filings", (it) =>
       assert.deepStrictEqual(try fileDistributionMonths("DryRun"), [{ period: "2026-12", status: "filed" }])
       assert.deepStrictEqual(try fileDistributionMonths("DryRun"), [])
       const filings = try rows(FilingRow, sql`SELECT period, kind, mode, share_base, total_base, placed_base, carry_base FROM slop_distribution_filings`)
-      assert.deepStrictEqual(filings, [{ period: "2026-12", kind: "original", mode: "dry_run", share_base: "1000000000000000000000000", total_base: "1000000000000000000000000", placed_base: "200000000000000000000000", carry_base: "800000000000000000000000" }])
+      assert.deepStrictEqual(filings, [{ period: "2026-12", kind: "original", mode: "dry_run", share_base: "0", total_base: "0", placed_base: "0", carry_base: "0" }])
       const entries = try rows(EntryRow, sql`SELECT github_id, role, project_id, amount_base FROM slop_distribution_filing_entries ORDER BY rowid`)
-      assert.deepStrictEqual(entries, [{ github_id: "11", role: "contributor", project_id: "alpha", amount_base: "200000000000000000000000" }])
+      assert.deepStrictEqual(entries, [])
       const state = try storedFilings()
       assert.strictEqual(state.latestPeriod, 202612)
       assert.strictEqual(state.filed.length, 1)

@@ -38,4 +38,5 @@ verification remain external evidence boundaries for the future shell.
 - [Sponsor programmes](./sponsorProgrammes.md)
 - [Recruiting opt-in and Inbox introductions](./recruitingOptIn.md)
 - [Paid check opt-in](./checkerOptIn.md)
+- [Slopbot early access](./slopbotEarlyAccess.md)
 - [Blog posts and media](./blog.md)

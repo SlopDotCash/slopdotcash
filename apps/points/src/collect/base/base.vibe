@@ -1,5 +1,5 @@
 // spec/points/census.md, "A base is used only when its digests match and its last full read is under 8 days old"; spec/points/census.md, "A delta reuses an unchanged item's saved answers and reads its journals, registry and feeds fresh"; spec/points/census.md, "A collection reads a base only for a delta, reads everything when the base cannot serve it, and saves a base only after it succeeded"
-import { baseVerdict } from "../../../gen/points__census.effect.vibe"
+import { type RegistryRelation, baseVerdict, registryRelation } from "../../../gen/points__census.effect.vibe"
 import { randomId, sha256Hex } from "@repo/platform/crypto"
 import { documentLines, readDocument, revivedFromParts } from "./canonical.ts"
 import { millisOf } from "@repo/platform/clock"
@@ -166,8 +166,8 @@ export effect function decodeBase(bytes: Uint8Array) {
   return { format: collectionBaseFormat, lastFullAt: try instant(header, "lastFullAt"), ...fields, collection: body as unknown as Collection } satisfies DecodedBase
 }
 
-export function baseUsable(base: CollectionBaseFile, run: BaseRun): BaseUse {
-  const verdict = baseVerdict(run.now - millisOf(base.lastFullAt), base.rulesDigest === run.rulesDigest, base.registryDigest === run.registryDigest)
+export function baseUsable(base: CollectionBaseFile, run: BaseRun, relation: RegistryRelation = base.registryDigest === run.registryDigest ? "RegistrySame" : "RegistryChanged"): BaseUse {
+  const verdict = baseVerdict(run.now - millisOf(base.lastFullAt), base.rulesDigest === run.rulesDigest, relation)
   return verdict === "BaseUsable" ? { usable: true } : { usable: false, reason: reasons[verdict] }
 }
 
@@ -175,8 +175,42 @@ export effect function collectionRulesDigest() {
   return try sha256Hex(JSON.stringify([collectionReadRulesVersion, attributionRulesVersion, implementationMemoRulesVersion]))
 }
 
+type Target = RepositoryRegistry["targets"][number]
+
+function registryRow(target: Target) {
+  return [target.id, target.owner, target.name, target.nodeId, target.integrationBranch, target.projectId, [...target.aliases].sort()]
+}
+
 export effect function collectionRegistryDigest(registry: RepositoryRegistry) {
-  return try sha256Hex(JSON.stringify(registry.targets.map((target) => [target.id, target.owner, target.name, target.nodeId, target.integrationBranch, target.projectId, [...target.aliases].sort()])))
+  return try sha256Hex(JSON.stringify(registry.targets.map(registryRow)))
+}
+
+function rowsOf(registry: RepositoryRegistry) {
+  return new Set(registry.targets.map((target) => JSON.stringify(registryRow(target))))
+}
+
+function namesOf(target: Target) {
+  return [target.id, `${target.owner}/${target.name}`, ...target.aliases].map((name) => name.toLowerCase())
+}
+
+export function addedTargets(base: Collection, registry: RepositoryRegistry) {
+  const known = rowsOf(base.registry)
+  return registry.targets.filter((target) => !known.has(JSON.stringify(registryRow(target))))
+}
+
+export effect function baseRegistryRelation(base: DecodedBase, registry: RepositoryRegistry) {
+  if ((try collectionRegistryDigest(registry)) === base.registryDigest) return "RegistrySame" satisfies RegistryRelation
+  const { registry: before, work } = base.collection
+  const rows = rowsOf(registry)
+  const collected = new Set(work.collections.map((collection) => collection.target.id))
+  const added = addedTargets(base.collection, registry)
+  const kept = (try collectionRegistryDigest(before)) === base.registryDigest
+    && registry.targets.length === before.targets.length + added.length
+    && before.targets.every((target) => rows.has(JSON.stringify(registryRow(target))) && collected.has(target.id))
+  const names = new Set(before.targets.flatMap(namesOf))
+  const nodeIds = new Set([...before.targets.map((target) => target.nodeId), ...work.collections.map((collection) => collection.preflight.id)])
+  const fresh = added.every((target) => (target.nodeId === "" || !nodeIds.has(target.nodeId)) && !namesOf(target).some((name) => names.has(name)))
+  return registryRelation(kept, added.length > 0, fresh)
 }
 
 export function deltaBaseProblem(base: DecodedBase, needsAcceptance: boolean) {

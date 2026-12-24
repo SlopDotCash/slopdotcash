@@ -1,0 +1,53 @@
+// spec/slopbot/landedSize.md, "A size is bound to its merge commit and a changed row is refused"; spec/points/scoringPolicy.md, "From January 2027 a merge takes its size only from what it landed"
+import { assert, it } from "@effect/vitest"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { webCrypto } from "@repo/platform/crypto"
+import { LandedSizes } from "@repo/points/collect"
+import { landedSizesLayer, readLandedSizes } from "../src/value/landed/rows.vibe"
+import { type LandedSizeFacts, landedRubric, sealedLandedSize } from "../src/value/landed/types.vibe"
+
+function facts(change: Partial<LandedSizeFacts>): LandedSizeFacts {
+  return {
+    id: "PR_1", repository: "o/r", number: 1, head: "a".repeat(40), merge: "b".repeat(40), base: "c".repeat(40), mergedAt: "2027-01-02T00:00:00.000Z",
+    outcome: "sized", size: "medium", reason: "It adds a working feature.", rubric: landedRubric, model: "fixture", sizedAt: "2027-01-02T04:00:00.000Z",
+    landedLines: 500, sourceLines: 500, carried: 0, parts: 1, models: ["fixture"], failures: [], inputTokens: 1, outputTokens: 1, costMicroUsd: 1,
+    ...change,
+  }
+}
+
+effect function rowsIn(path: string) {
+  const layer = try landedSizesLayer(path)
+  provide layer {
+    const rows = try (try LandedSizes).rows()
+    return rows === undefined ? undefined : [...rows].map(([id, row]) => [id, row.size])
+  }
+}
+
+effect function rowsWrittenLater(path: string, line: string) {
+  const fs = try FileSystem.FileSystem
+  const layer = try landedSizesLayer(path)
+  provide layer {
+    const sizes = try LandedSizes
+    try fs.writeFileString(path, line)
+    const first = try sizes.rows()
+    try fs.writeFileString(path, "")
+    return [first?.size, (try sizes.rows())?.size]
+  }
+}
+
+it.live('The collector reads the last sealed size of each merge, refuses an altered or broken row, leaves a waiting merge out, reads the file when it scores and once a run, and is off without a file name (spec/slopbot/landedSize.md, "A size is bound to its merge commit and a changed row is refused")', () => effect {
+  provide Layer.mergeAll(NodeServices.layer, webCrypto) {
+    try scoped(effect {
+      const fs = try FileSystem.FileSystem
+      const path = `${try fs.makeTempDirectoryScoped()}/results.jsonl`
+      const sealed = try Effect.forEach([facts({ outcome: "retry", size: "" }), facts({}), facts({ id: "PR_2", number: 2, outcome: "retry", size: "" }), facts({ id: "PR_3", number: 3, size: "small" })], sealedLandedSize)
+      const altered = { ...sealed[3], size: "exceptional" }
+      try fs.writeFileString(path, [...sealed.slice(0, 3).map((row) => JSON.stringify(row)), JSON.stringify(altered), "{ half a line"].join("\n"))
+      const read = try readLandedSizes(path)
+      const found = { used: try rowsIn(path), refused: read?.refused, off: try rowsIn(""), missing: try rowsIn(`${path}.absent`) }
+      const late = try rowsWrittenLater(`${path}.growing`, JSON.stringify(sealed[1]))
+      try Effect.try(() => assert.deepStrictEqual(late, [1, 1]))
+      try Effect.try(() => assert.deepStrictEqual(found, { used: [["PR_1", "medium"]], refused: 2, off: undefined, missing: [] }))
+    })
+  }
+})

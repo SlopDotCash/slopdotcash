@@ -260,11 +260,15 @@ export effect function createPrizePotFor(actor: { readonly githubId: string; rea
     excludedLogins: input.excludedLogins,
   }
   const now = try nowSeconds()
-  const checked = prizeDraftProblem(draft, now)
-  if (checked !== null) throw refusal(422, checked, `The prize ${checked.replaceAll("_", " ")} is not valid.`)
+  const early = prizeDraftProblem(draft, now, true)
+  if (early !== null) throw refusal(422, early, `The prize ${early.replaceAll("_", " ")} is not valid.`)
   if ((try prizeReviewOf(draft.network)) === undefined) throw notOpen
   const repositories: Array<typeof StoredRepository.Type> = []
   for (const name of draft.repositories) repositories.push(try listedRepository(name))
+  const projects = [...new Set(repositories.map((repository) => repository.projectId))]
+  const event = projects.length === 1 ? try prizeEvent(projects[0]) : undefined
+  const checked = prizeDraftProblem(draft, now, event !== undefined && event.start === draft.windowStart && event.deadline === draft.windowEnd)
+  if (checked !== null) throw refusal(422, checked, `The prize ${checked.replaceAll("_", " ")} is not valid.`)
   if (new Set(repositories.map((repository) => repository.githubId)).size !== repositories.length) throw refusal(422, "repositories", "The prize repositories is not valid.")
   const excludedIds = [actor.githubId]
   for (const login of draft.excludedLogins) excludedIds.push(try actorIdOf(login))

@@ -1,4 +1,4 @@
-// spec/points/tangledAwards.md, "Story: Credit a merge on Charter's Tangled copy through a reviewed award"; spec/points/tangledAwards.md, "A ticket is prepared only when its head landed, its author is linked, its record was captured and its file was admitted"; spec/points/tangledAwards.md, "A merge whose month is past its cutoff is held"; spec/points/tangledAwards.md, "The project owner is never awarded and a ticket is prepared at most once"; spec/points/tangledAwards.md, "Every award file is admitted as an evaluation manifest before it is written"
+// spec/points/tangledAwards.md, "Story: Credit a merge on Charter's Tangled copy through a reviewed award"; spec/points/tangledAwards.md, "A ticket is prepared only when its head landed, its author is linked, its record was captured and its file was admitted"; spec/points/tangledAwards.md, "A merge whose month is past its cutoff is held"; spec/points/tangledAwards.md, "The project owner is never awarded and a ticket is prepared at most once"; spec/points/tangledAwards.md, "Every award file is admitted as an evaluation manifest before it is written"; spec/points/tangledAwards.md, "An award carries the size Slopbot gave the merge, from 1 to 8 Points"
 import { isoNow, millisOf, nowSeconds } from "@repo/platform/clock"
 import { utf8 } from "@repo/platform/crypto"
 import type { RegistryManifests } from "@repo/ports/backend"
@@ -6,14 +6,16 @@ import { usageFailure } from "@repo/platform/program"
 import { AwardManifest, type ManifestInput, admitManifests } from "../evaluations/manifests.vibe"
 import type { Repositories } from "../journal/ledger.vibe"
 import { atomicWrite } from "../snapshot/files.vibe"
-import { type Credited, awardOf, awardText, capture, recordUrl } from "../tangled/award.vibe"
-import { landed, reachedAt, verifiedClone } from "../tangled/merged.vibe"
+import { TangledSize } from "../client/tangledChange.vibe"
+import { type Credited, awardOf, awardText, capture, recordUrl, sizedAward } from "../tangled/award.vibe"
+import { changeOf } from "../tangled/change.vibe"
+import { landed, landing, verifiedClone } from "../tangled/merged.vibe"
 import { type TangledCopy, completedTickets, handleOf, linkedAccounts, projectRecord, tangledCopies, tangledCopy } from "../tangled/read.vibe"
 import { type TicketReason, type TicketStatus, copyKnown, monthOpen, needsCapture, runStarts, ticketReason, ticketStatus } from "../../gen/points__tangledAwards.effect.vibe"
 
 export error TangledRefused { message: string }
 
-const usage = "tangled prepare <project> <clone> <out> [--skip <ticket numbers>] | tangled finalize <award file> <pull request URL> <reviewedAt>"
+const usage = "tangled prepare <project> <clone> <out> [--skip <ticket numbers>] | tangled size <award file> <size file> | tangled finalize <award file> <pull request URL> <reviewedAt>"
 const ticketList = /^[1-9]\d{0,8}(?:,[1-9]\d{0,8})*$/u
 
 const reasons: Readonly<Record<TicketReason, string | undefined>> = {
@@ -78,9 +80,10 @@ effect function prepare(copy: TangledCopy, clone: string, out: string, skip: Rea
     let open = true
     let captured = false
     let isAdmitted = false
-    const occurredAt = needsCapture(ticket.author, skipped, isLanded, linked, true) && ticket.head !== undefined ? try reachedAt(clone, ticket.head, ticket.branch) : undefined
+    const reached = needsCapture(ticket.author, skipped, isLanded, linked, true) && ticket.head !== undefined ? try landing(clone, ticket.head, ticket.branch) : undefined
+    const occurredAt = reached?.at
     if (occurredAt !== undefined) open = monthOpen(nextMonthStart(occurredAt), try nowSeconds())
-    if (needsCapture(ticket.author, skipped, isLanded, linked, open) && link !== undefined && ticket.head !== undefined && occurredAt !== undefined) {
+    if (needsCapture(ticket.author, skipped, isLanded, linked, open) && link !== undefined && ticket.head !== undefined && reached !== undefined && occurredAt !== undefined) {
       const evidence = capture(recordUrl(copy, ticket.ticket)) catch effect () => undefined
       captured = evidence !== undefined && evidence.capturedAt >= occurredAt
       if (captured && evidence !== undefined) {
@@ -92,6 +95,8 @@ effect function prepare(copy: TangledCopy, clone: string, out: string, skip: Rea
         isAdmitted = try admitted({ path: `evaluations/${copy.projectId}/${name}`, text }, project)
         if (isAdmitted) {
           try fs.makeDirectory(out, { recursive: true })
+          const change = try changeOf(copy, clone, ticket, ticket.head, reached)
+          try atomicWrite(`${out}/change-tangled-${ticket.ticket}.json`, utf8(`${JSON.stringify(change)}\n`))
           try atomicWrite(`${out}/${name}`, utf8(text))
         }
       }
@@ -101,20 +106,39 @@ effect function prepare(copy: TangledCopy, clone: string, out: string, skip: Rea
   }
 }
 
-effect function finalize(file: string, decisionUrl: string, reviewedAt: string) {
+effect function jsonFile(file: string) {
   const fs = try FileSystem.FileSystem
-  const files = try Path.Path
   const text = try fs.readFileString(file)
-  const raw = try Effect.try({ try: () => JSON.parse(text) as unknown, catch: () => new TangledRefused({ message: `${file} is not valid JSON` }) })
-  const manifest = Schema.decodeUnknownEffect(AwardManifest)(raw, { onExcessProperty: "error" }) catch effect () => {
+  return try Effect.try({ try: () => JSON.parse(text) as unknown, catch: () => new TangledRefused({ message: `${file} is not valid JSON` }) })
+}
+
+effect function awardFile(file: string) {
+  const manifest = Schema.decodeUnknownEffect(AwardManifest)(try jsonFile(file), { onExcessProperty: "error" }) catch effect () => {
     throw new TangledRefused({ message: `${file} is not an award manifest` })
   }
-  const reviewed = manifest.source.kind === "external" ? later(reviewedAt, manifest.source.evidence.capturedAt) : reviewedAt
-  const updated: AwardManifest = { ...manifest, review: { ...manifest.review, decisionUrl, reviewedAt: reviewed } }
+  return manifest
+}
+
+effect function rewritten(file: string, updated: AwardManifest) {
+  const files = try Path.Path
   const input: ManifestInput = { path: `evaluations/${updated.projectId}/${files.basename(file)}`, text: awardText(updated) }
-  const project = try projectRecord(updated.projectId)
-  try admittedOrRefused(input, project)
+  try admittedOrRefused(input, try projectRecord(updated.projectId))
   try atomicWrite(file, utf8(input.text))
+}
+
+effect function size(file: string, sizeFile: string) {
+  const manifest = try awardFile(file)
+  const sized = Schema.decodeUnknownEffect(TangledSize)(try jsonFile(sizeFile), { onExcessProperty: "error" }) catch effect () => {
+    throw new TangledRefused({ message: `${sizeFile} is not a merge size` })
+  }
+  if (manifest.id !== `award_tangled_${manifest.projectId}_${sized.ticket}`) throw new TangledRefused({ message: `${sizeFile} sizes another ticket` })
+  try rewritten(file, sizedAward(manifest, sized.size))
+}
+
+effect function finalize(file: string, decisionUrl: string, reviewedAt: string) {
+  const manifest = try awardFile(file)
+  const reviewed = manifest.source.kind === "external" ? later(reviewedAt, manifest.source.evidence.capturedAt) : reviewedAt
+  try rewritten(file, { ...manifest, review: { ...manifest.review, decisionUrl, reviewedAt: reviewed } })
 }
 
 export effect function tangled(args: ReadonlyArray<string>) {
@@ -128,6 +152,10 @@ export effect function tangled(args: ReadonlyArray<string>) {
       try prepare(copy, second, out, skip)
       return
     }
+  }
+  if (command === "size" && first !== undefined && second !== undefined && rest.length === 0) {
+    try size(first, second)
+    return
   }
   const [third, ...extra] = rest
   if (command === "finalize" && first !== undefined && second !== undefined && third !== undefined && extra.length === 0) {

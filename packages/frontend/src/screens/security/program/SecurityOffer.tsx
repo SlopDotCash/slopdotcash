@@ -1,4 +1,5 @@
 // spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset"; spec/security/program.md, "Receipt terms come only from the open published revision"
+import { pledgedBountyText } from "../../../../gen/frontend__projections.ts";
 import { splitKindOf, splitLabels } from "@repo/security/client";
 import { Metric, MetricGrid, Status } from "@repo/ui";
 import { securityBountyStatusAt } from "../../../kernels/rewardSummary.ts";
@@ -34,7 +35,7 @@ export function SecurityOffer({ terms, compact = false, amountPreview }: Securit
       <p>{offerLine(terms, shares)}</p>
       <p>
         {terms.funding.state === "pledged" ? (
-          <Status presentation={{ tone: "Caution", icon: "Clock", label: "Pledged" }} />
+          <Status presentation={{ tone: "Caution", icon: "Clock", label: pledgedBountyText }} />
         ) : (
           <Status presentation={{ tone: "Positive", icon: "Check", label: "Funded" }} />
         )}

@@ -43,6 +43,7 @@ const releaseVariables: ReadonlyArray<readonly [Service, string]> = [
   ["VettingBackup", "SLOP_VETTING_BACKUP_RELEASE"],
   ["VettingRetention", "SLOP_VETTING_RETENTION_RELEASE"],
   ["Slopbot", "SLOPBOT_RELEASE"],
+  ["CardService", "SLOP_CARDS_RELEASE"],
 ]
 
 const inertFee: WorkerConfig = { source: 0, converterMode: "Off", buybackMode: "Off", networks: [], keys: [], nativeLimits: [], evmWallet: 1, solanaWallet: 2 }

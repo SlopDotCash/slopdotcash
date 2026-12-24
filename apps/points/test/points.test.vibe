@@ -1413,14 +1413,14 @@ import { seededGithub, slopbotFake } from fakes
     const traced = { runId: "run_alias", finalizedAt: "2026-12-02T09:00:00.000Z" }
     const solo = pull(801, "2026-12-02T10:00:00Z", alice, [commit("t1", alice, 10, 0)], { traceQualification: traced })
     const shared = pull(802, "2026-12-03T10:00:00Z", bob, [commit("t2", bob, 20, 0), commit("t3", carol, 10, 0)], {
-      assessment: { ...assessment("medium", "head-802", "g", "Shared change."), recordedAt: "2026-12-04T00:00:00.000Z" },
+      assessment: { ...assessment("large", "head-802", "g", "Shared change."), recordedAt: "2026-12-04T00:00:00.000Z" },
       traceQualification: { ...traced, runId: "run_shared" },
     })
     const november = pull(803, "2026-11-30T10:00:00Z", dave, [commit("t4", dave, 10, 0)], { traceQualification: { ...traced, runId: "run_november" } })
     const untraced = pull(804, "2026-12-04T10:00:00Z", erin, [commit("t5", erin, 10, 0)])
     const splitA = pull(805, "2026-12-05T10:00:00Z", frank, [commit("s1", frank, 10, 0)], { traceQualification: { ...traced, runId: "run_split_a" } })
     const splitB = pull(806, "2026-12-06T10:00:00Z", frank, [commit("s2", frank, 10, 0)], { traceQualification: { ...traced, runId: "run_split_b" } })
-    const split = unit("wu_slop_split", "small", [splitA, splitB], ["s1", "s2"], "Split change.")
+    const split = unit("wu_slop_split", "medium", [splitA, splitB], ["s1", "s2"], "Split change.")
     const live = Layer.mergeAll(outboundVia(net.fetcher), webCrypto)
     provide live {
       const paged = (try traceQualifications()).map((qualification) => qualification.runId)
@@ -1490,7 +1490,7 @@ import { seededGithub, slopbotFake } from fakes
     const scoring = try scoreSnapshot(facts([traced, other], {
       windowFrom: "2026-11-15T00:00:00.000Z",
       windowTo: "2026-12-20T00:00:00.000Z",
-      joint: [decision("k", [traced, other], [unit("wu_slop_first", "small", [traced, other], ["p1"], "First."), unit("wu_slop_second", "small", [traced, other], ["p2", "q1"], "Second.")], { recordedAt: "2026-12-07T00:00:00.000Z" })],
+      joint: [decision("k", [traced, other], [unit("wu_slop_first", "medium", [traced, other], ["p1"], "First."), unit("wu_slop_second", "medium", [traced, other], ["p2", "q1"], "Second.")], { recordedAt: "2026-12-07T00:00:00.000Z" })],
     }))
     try Effect.try(() => assert.deepStrictEqual(plain({
       doubled: scoring.ledger.filter((event) => event.category === "trace-doubling").map((event) => [event.workUnitId, event.actor.login, event.scoreThirds, event.traceRunId]),
@@ -1607,7 +1607,7 @@ import { seededGithub, slopbotFake } from fakes
     const traced = { runId: "run_member", finalizedAt: "2026-12-02T09:00:00.000Z" }
     const earlier = pull(911, "2026-12-02T10:00:00Z", frank, [commit("c1", frank, 10, 0)], { traceQualification: traced })
     const landed = pull(912, "2026-12-08T10:00:00Z", gina, [commit("c2", gina, 10, 0)])
-    const joint = (members: ReadonlyArray<MergedPull>) => decision("z", members, [unit("wu_slop_joint", "small", members, ["c1", "c2"], "Both.")], { recordedAt: "2026-12-09T00:00:00.000Z" })
+    const joint = (members: ReadonlyArray<MergedPull>) => decision("z", members, [unit("wu_slop_joint", "medium", members, ["c1", "c2"], "Both.")], { recordedAt: "2026-12-09T00:00:00.000Z" })
     const scored = (windowFrom: string, merged: ReadonlyArray<MergedPull>, contexts: ReadonlyArray<MergedPull>) => scoreSnapshot(facts(merged, {
       windowFrom,
       windowTo: "2026-12-20T00:00:00.000Z",
@@ -2281,7 +2281,7 @@ import { seededGithub, slopbotFake } from fakes
         const fs = try FileSystem.FileSystem
         const files = try Path.Path
         const repositories = repositoriesOf(registry, {})
-        const inputs = try evaluationInputs(repoRoot)
+        const inputs = (try evaluationInputs(repoRoot)).filter((input) => input.path.startsWith("evaluations/slopdotcash/"))
         try registered("slopdotcash", 1, {})
         const closed = try refusal(inputs, repositories)
         try registered("slopdotcash", 2, { externalEvaluations: { enabled: true } })

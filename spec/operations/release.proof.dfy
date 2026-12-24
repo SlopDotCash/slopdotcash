@@ -49,6 +49,7 @@ lemma ServiceRowsLookup(r: Release, after: Release)
   ensures serviceAt(after, Service.Referral) == row(Service.Referral, r.environment.Production?)
   ensures serviceAt(after, Service.RepositoryAccess) == row(Service.RepositoryAccess, r.environment.Staging?)
   ensures serviceAt(after, Service.SubmissionFee) == row(Service.SubmissionFee, r.environment.Production?)
+  ensures serviceAt(after, Service.CardService) == row(Service.CardService, (r.environment.Production? && r.variables.cards) && r.variables.notify)
 {
   var rows := serviceRows(r);
   ServiceFoldAtIndex(Service.FeeConverter, ServiceRow(Service.FeeConverter, false, ServicePhase.ServiceSkipped), rows, 0);
@@ -56,6 +57,7 @@ lemma ServiceRowsLookup(r: Release, after: Release)
   ServiceFoldAtIndex(Service.Referral, ServiceRow(Service.Referral, false, ServicePhase.ServiceSkipped), rows, 8);
   ServiceFoldAtIndex(Service.RepositoryAccess, ServiceRow(Service.RepositoryAccess, false, ServicePhase.ServiceSkipped), rows, 9);
   ServiceFoldAtIndex(Service.SubmissionFee, ServiceRow(Service.SubmissionFee, false, ServicePhase.ServiceSkipped), rows, 10);
+  ServiceFoldAtIndex(Service.CardService, ServiceRow(Service.CardService, false, ServicePhase.ServiceSkipped), rows, 11);
 }
 
 lemma ServiceFoldSetPending(target: Service, newPhase: ServicePhase, init1: ServiceRow, init2: ServiceRow, xs: seq<ServiceRow>, ys: seq<ServiceRow>)
@@ -198,6 +200,7 @@ lemma publishService_ensures(r: Release, service: Service, feeConfig: fees__runt
       ServiceAtOtherUnchanged(r, after, service, ServicePhase.ServiceBound, Service.Slopbot);
       ServiceAtOtherUnchanged(r, after, service, ServicePhase.ServiceBound, Service.Referral);
       ServiceAtOtherUnchanged(r, after, service, ServicePhase.ServiceBound, Service.SubmissionFee);
+      ServiceAtOtherUnchanged(r, after, service, ServicePhase.ServiceBound, Service.CardService);
     }
     if r.environment.Production? {
       ServiceAtOtherUnchanged(r, after, service, ServicePhase.ServiceBound, Service.RepositoryAccess);
@@ -246,6 +249,7 @@ lemma failService_ensures(r: Release, service: Service)
       ServiceAtOtherUnchanged(r, after, service, ServicePhase.ServiceFailed, Service.Slopbot);
       ServiceAtOtherUnchanged(r, after, service, ServicePhase.ServiceFailed, Service.Referral);
       ServiceAtOtherUnchanged(r, after, service, ServicePhase.ServiceFailed, Service.SubmissionFee);
+      ServiceAtOtherUnchanged(r, after, service, ServicePhase.ServiceFailed, Service.CardService);
     }
     if r.environment.Production? {
       ServiceAtOtherUnchanged(r, after, service, ServicePhase.ServiceFailed, Service.RepositoryAccess);

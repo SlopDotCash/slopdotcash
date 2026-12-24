@@ -1,5 +1,6 @@
 // spec/slopbot/categories.md, "The verdict schema has ten categories and the PRD table names their actions"
 import type { AnyRoute } from "@repo/platform/route"
+import { cardsApi } from "./cards.vibe"
 import { humanChecksApi } from "./humanChecks.vibe"
 import { importApi } from "./import.vibe"
 import { assessmentApi } from "./inbox.vibe"
@@ -7,10 +8,15 @@ import { marketplaceApi } from "./marketplace.vibe"
 import { summaryApi } from "./feeds.vibe"
 import { queueApi } from "./queue.vibe"
 
+export * from "./cards.vibe"
 export * from "./humanChecks.vibe"
 export * from "./inbox.vibe"
 export * from "./queue.vibe"
 export { type Category, currentTableVersion, debitFor, moderatorReview, permittedAction } from "../../gen/slopbot__categories.ts"
+export { oldTermsVersion as cardOldTermsVersion, refundSeconds as cardRefundSeconds, termsVersion as cardTermsVersion } from "../../gen/cards__charges.ts"
+export { maintainerTermsVersion, monthlyShareCents, pauseDisputes, pauseSeconds, shareBasisPoints, shareWaitSeconds } from "../../gen/cards__shares.ts"
+export { noticeSeconds as cardNoticeSeconds, oldRejectionCents as cardOldRejectionCents, rejectionCents as cardRejectionCents } from "../../gen/slopbot__cardGate.ts"
+export { type CardPage, type CardPageFacts, type SavingTry, cardPage, offersCard, offersReplacement } from "../../gen/slopbot__cardPages.ts"
 export { handsOn } from "../../gen/slopbot__humanChecks.ts"
 
-export const api: ReadonlyArray<AnyRoute> = [...assessmentApi, ...summaryApi, ...importApi, ...queueApi, ...marketplaceApi, ...humanChecksApi]
+export const api: ReadonlyArray<AnyRoute> = [...assessmentApi, ...summaryApi, ...importApi, ...queueApi, ...marketplaceApi, ...humanChecksApi, ...cardsApi]

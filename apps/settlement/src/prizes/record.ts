@@ -1,6 +1,7 @@
 // spec/settlement/prizePots.md, "Story: Create a prize pot"; spec/settlement/prizePots.md, "Story: Sponsor picks name their source"; spec/settlement/prizePots.md, "At most the 500 highest weights share the free balance"
 import { encodePacked, keccak256 } from "viem";
 import type { EvmAddress } from "../chain/evm/abi.ts";
+import { anySplitWindowDays, maxSplitWindowDays, minSplitPayoutDays, payoutDaysOkFor, splitWindowOk } from "../../gen/settlement__prizePots.ts";
 import { prizeTokenOf, wholePrizeTokens } from "../kernels/prizeTokens.ts";
 
 export type Hex = `0x${string}`;
@@ -25,6 +26,25 @@ export type PrizeDraft = {
 
 export const MIN_PAYOUT_DAYS = 14;
 export const MAX_PAYOUT_DAYS = 90;
+export const MAX_SPLIT_WINDOW_DAYS = maxSplitWindowDays;
+export const ANY_SPLIT_WINDOW_DAYS = anySplitWindowDays;
+export const MIN_SPLIT_PAYOUT_DAYS = minSplitPayoutDays;
+
+/** @throws {never} */
+export function endsOnMonthStart(windowEndSeconds: number): boolean {
+  const end = new Date(windowEndSeconds * 1000);
+  return Number.isFinite(end.getTime()) && end.getUTCDate() === 1 && windowEndSeconds % 86400 === 0;
+}
+
+/** @throws {never} */
+export function splitWindowDaysLimit(windowEndSeconds: number): number {
+  return endsOnMonthStart(windowEndSeconds) ? MAX_SPLIT_WINDOW_DAYS : ANY_SPLIT_WINDOW_DAYS;
+}
+
+/** @throws {never} */
+export function minPayoutDaysOf(rule: "split" | "picks"): number {
+  return rule === "split" ? MIN_SPLIT_PAYOUT_DAYS : MIN_PAYOUT_DAYS;
+}
 export const MIN_WHOLE_AMOUNT = 100n;
 export const MAX_WHOLE_AMOUNT = 10_000_000n;
 export const MAX_REPOSITORIES = 20;
@@ -64,7 +84,7 @@ export function isGitHubLogin(name: string): boolean {
 }
 
 /** @throws {never} */
-export function prizeDraftProblem(draft: PrizeDraft, now: number): string | null {
+export function prizeDraftProblem(draft: PrizeDraft, now: number, eventWindow = false): string | null {
   if (!plain(draft.title, 4, 80, false)) return "title";
   if (!plain(draft.description, 20, 2000, true)) return "description";
   const names = draft.repositories.map((name) => name.toLowerCase());
@@ -75,8 +95,8 @@ export function prizeDraftProblem(draft: PrizeDraft, now: number): string | null
   if (token === undefined || token.address !== draft.token) return "token";
   if (!/^[1-9][0-9]*$/.test(draft.statedAmount) || BigInt(draft.statedAmount) < wholePrizeTokens(MIN_WHOLE_AMOUNT, token.decimals) || BigInt(draft.statedAmount) > wholePrizeTokens(MAX_WHOLE_AMOUNT, token.decimals)) return "amount";
   const { windowStart, windowEnd } = draft;
-  if (!Number.isSafeInteger(windowStart) || !Number.isSafeInteger(windowEnd) || windowStart < now - DAY || windowEnd <= windowStart || windowEnd > windowStart + 366 * DAY) return "window";
-  if (!Number.isInteger(draft.payoutDays) || draft.payoutDays < MIN_PAYOUT_DAYS || draft.payoutDays > MAX_PAYOUT_DAYS) return "payout_days";
+  if (!Number.isSafeInteger(windowStart) || !Number.isSafeInteger(windowEnd) || windowStart < now - DAY || windowEnd <= windowStart || windowEnd > windowStart + 366 * DAY || !splitWindowOk(windowStart, windowEnd, endsOnMonthStart(windowEnd), draft.rule === "picks" || eventWindow)) return "window";
+  if (!Number.isInteger(draft.payoutDays) || !payoutDaysOkFor(draft.rule === "split", draft.payoutDays)) return "payout_days";
   if (draft.excludedLogins.length > MAX_EXCLUDED || draft.excludedLogins.some((name) => !login.test(name))) return "excluded";
   return null;
 }

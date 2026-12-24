@@ -44,7 +44,7 @@ send. The Worker clock starts at zero and never moves backward.
 ```quint
 import runtime as R from "./runtime"
 import feeReplacement as FR from "../settlement/feeReplacement"
-type HoldingKind = TargetStable | ProjectToken | NativeAsset
+type HoldingKind = TargetStable | ProjectToken | NativeAsset | UnlistedToken
 type Trigger = Receipts | Recovery
 type SendKind = Conversion | Approval | Claim
 type RowState = Quoted | DustPending | Skipped | NoRoute | Submitted | Unknown | Finalized | Failed
@@ -177,7 +177,7 @@ pure def alwaysRuntimeSound(f: Fee): bool = R::alwaysPublishedPassedPreflight(f.
 
 Each wallet token is one holding numbered sequentially from one in append
 order. A receipt identifier counts once on the
-network. A project token, an allowlisted token or the network's USDC is
+network. A listed project token or the network's USDC is
 evaluated from the fee wallet's current token balance (`balanceOf`), which
 the chain observation adapter reads at the start of each evaluation; any
 increase over the recorded balance is fee income, and a wallet holding no
@@ -209,7 +209,8 @@ pure val noHolding: Holding = { token: 0, asset: ProjectToken, balance: 0, feeIn
 pure def validToken(f: Fee, token: int): bool = token >= 1 and token <= f.holdings.length()
 pure def holding(f: Fee, token: int): Holding = f.holdings.nthOr(token - 1, noHolding)
 pure def withHolding(token: int, h: Holding, f: Fee): List[Holding] = f.holdings.listMap(x => if (x.token == token) h else x)
-pure def canAddToken(f: Fee, asset: HoldingKind, by: R::Sender): bool = by == R::Worker and (asset == ProjectToken or not(f.holdings.some(h => h.asset == asset)))
+pure def canAddToken(f: Fee, asset: HoldingKind, by: R::Sender): bool = by == R::Worker and (asset == ProjectToken or asset == UnlistedToken
+  or not(f.holdings.some(h => h.asset == asset)))
 pure def addToken(f: Fee, asset: HoldingKind, by: R::Sender): Fee =
   { ...f, holdings: f.holdings.append({ ...noHolding, token: f.holdings.length() + 1, asset: asset }) }
 pure def canReceiveFee(f: Fee, transfer: FinalizedTransfer, by: R::Sender): bool = by == R::Worker and transfer.receipt > 0 and not(f.receipts.includes(transfer.receipt))
@@ -262,7 +263,14 @@ pure def sometimesTwoTokens(f: Fee): bool = f.rows.some(r => r.token == 1) and f
 
 ### Each evaluation records one outcome from the pinned order of checks
 
-A run first reconciles; an open send blocks its token. Robinhood Chain and
+A run first reconciles; an open send blocks its token. A project token is
+converted, and its vault's fees are claimed, only while the owner lists it in
+the reviewed configuration (`FEE_CONVERTER_ALLOWLIST`; operator decision,
+22 December 2026). Every other project token is **unlisted**: it is read and
+stays where it is, is never quoted, approved, converted or claimed, and so
+can spend none of the network's native budget. The native asset, the
+network's reference stablecoin and, on Robinhood Chain, SLOP need no
+listing. Robinhood Chain and
 the network's own USDC are never evaluated: they stay in the wallet and show
 **not converted** or need no conversion. A receipts run skips a token whose
 balance equals the latest recorded attempt's starting balance unless that
@@ -273,7 +281,9 @@ below 5 USDC or ten times the gas cost (dust, which waits in the wallet);
 unknown or high price impact; minimum output outside 1% slippage. A
 KyberSwap route refusal with HTTP 4xx while quoting is no route, except an
 authentication refusal (HTTP 401 or 403), which is a provider fault: the
-evaluation records no row and the run logs the failure. A Jupiter quote
+evaluation records no row and the run logs the failure. Every KyberSwap
+request names the fee converter as its user agent, because KyberSwap refuses
+an unnamed request from a Worker with HTTP 403. A Jupiter quote
 refusal with any HTTP 4xx, 403 included, is no route. A refusal of the
 route read again at signing is never no route. A dry run
 records the quote, counts it against the run cap and never signs. A
@@ -298,7 +308,8 @@ pure def remaining(f: Fee): int =
   val runLeft = runCap - f.runValue
   val dayLeft = dayCap - dayValue(f)
   if (runLeft < dayLeft) runLeft else dayLeft
-pure def evaluated(f: Fee, token: int): bool = holding(f, token).asset != TargetStable and R::converts(f.network)
+pure def evaluated(f: Fee, token: int): bool = holding(f, token).asset != TargetStable
+  and holding(f, token).asset != UnlistedToken and R::converts(f.network)
 pure def lastConversion(f: Fee, token: int): Row = f.rows.foldl(noRow, (latest, r) => if (r.kind == Conversion and r.token == token) r else latest)
 pure def outcomeOf(f: Fee, quote: Quote): Outcome =
   if (quote.route == NoRouteResult) { state: NoRoute, reason: NoRouteFound }
@@ -334,6 +345,10 @@ pure def evaluate(f: Fee, runId: int, quote: Quote, by: R::Sender): Fee =
   else { ...f, rows: f.rows.append(row), runValue: if (row.state == Quoted and not(row.live)) f.runValue + row.valueMicro else f.runValue }
 pure def alwaysNotConvertedRetained(f: Fee): bool = f.holdings.every(h => not(evaluated(f, h.token)) implies
   f.rows.every(r => r.token != h.token or r.kind != Conversion) and h.sold == 0)
+pure def lawUnlistedNeverMoves(f: Fee, runId: int, quote: Quote, vaultClaim: VaultClaim, by: R::Sender): bool =
+  (holding(f, quote.token).asset == UnlistedToken implies not(canEvaluate(f, runId, quote, by)))
+    and (holding(f, vaultOf(f, vaultClaim.vault).token).asset == UnlistedToken implies not(canClaim(f, runId, vaultClaim, by)))
+pure def sometimesUnlistedRetained(f: Fee): bool = f.holdings.some(h => h.asset == UnlistedToken and h.balance > 0)
 pure def alwaysRunValueBounded(f: Fee): bool = f.runValue >= 0 and f.runValue <= runCap and dayValue(f) <= dayCap
 pure def sometimesDust(f: Fee): bool = f.rows.some(r => r.state == DustPending)
 pure def sometimesSkippedForCap(f: Fee): bool = f.rows.some(r => r.state == Skipped)
@@ -523,7 +538,9 @@ allowance, read from the recorded bytes or the node's transaction. The
 import checks neither the per-transaction nor the daily ceiling: the
 liability already exists (`evm.ts` `reconcileNativeGas`, `native-gas.ts`
 `unaccounted`, `importRecorded`). A send is imported only while its token
-has no open row. A recorded conversion is imported only when its token is
+has no open row. A recorded approval is imported only on a network that
+converts: Robinhood Chain converts nothing, so an approval recorded there is
+the buyback pool's and stays with that journal. A recorded conversion is imported only when its token is
 evaluated on the network, its input is within the token's spendable
 balance, its minimum output is positive and its value fits the rolling
 24-hour value cap of 5,000 USDC; a recorded claim only when its vault is
@@ -557,6 +574,7 @@ pure def canImportRecorded(f: Fee, runId: int, recorded: RecordedSend, by: R::Se
     and recorded.fees.priority <= recorded.fees.maxFee and recorded.amountIn > 0 and recorded.valueMicro >= 0
     and (recorded.kind == Conversion implies evaluated(f, recorded.token) and recorded.amountIn <= spendable(f, recorded.token)
       and recorded.minimumOutput > 0 and dayValue(f) + recorded.valueMicro <= dayCap)
+    and (recorded.kind == Approval implies R::converts(f.network))
     and (recorded.kind == Claim implies h.vault > 0 and recorded.amountIn <= h.accrued)
 pure def importRecorded(f: Fee, runId: int, recorded: RecordedSend, by: R::Sender): Fee =
   val id = f.rows.length() + 1
@@ -603,9 +621,11 @@ net transfer credit and the vault's net debit in the receipt), into fee
 income; `claimFees()` pays everything accrued at execution, so it may be
 more or less than the amount recorded at signing. Its receipt settles only
 while the fee wallet still holds no vault role at the receipt's block
-(`claimReceipt`). An approval moves no value and settles only when the
-allowance read at its receipt's block equals exactly the approved amount
-("Finalized approval allowance differs"). A record from a different fee
+(`claimReceipt`). An approval moves no value and succeeds only when the
+allowance read at its receipt's block equals exactly the approved amount; a
+mined approval whose allowance differs settles as failed, so its nonce and
+its actual fee leave the native budget's open liability like any other
+receipt's. A record from a different fee
 wallet stays open and blocks its token: a wallet change is no authority to
 reinterpret a retained send.
 
@@ -833,12 +853,21 @@ Permissionless claims confer no owner or withdrawal role.
 A dry run reports and signs nothing. Sweeps are executed by the owner
 outside the Worker.
 
+A live Solana run starts its RPC requests one at a time, at least 120
+milliseconds apart, because the provider refuses a burst and a refused read
+would end that vault's claim until the next recovery scan. A request answered
+HTTP 429 is repeated after the provider's requested wait, at least one second,
+at most three times in a run; a wait over ten seconds, a fourth refusal, any
+other failure and every `sendTransaction` are not repeated here
+(`apps/fees/src/solana/schedule.vibe`).
+
 ```quint
 type VaultClaim = { vault: int, deployment: int, recipient: int, amount: int, valueMicro: int, gasValue: int,
   tx: int, nonce: int, gasLimit: int, fees: EvmFees, blockhashSlot: int, roleFree: bool, pricedFeeMicro: int }
 pure def claimAdmitted(f: Fee, c: VaultClaim): bool =
   val v = vaultOf(f, c.vault)
   v.vault > 0 and v.deployment == c.deployment and c.recipient == wallet(f) and holding(f, v.token).vault == c.vault and c.roleFree
+    and holding(f, v.token).asset != UnlistedToken
     and c.amount > 0 and c.amount <= holding(f, v.token).accrued and c.valueMicro >= 5000000 and c.valueMicro >= c.gasValue * 10
     and pricedWithin(f, c.pricedFeeMicro, c.valueMicro)
 pure def canClaim(f: Fee, runId: int, vaultClaim: VaultClaim, by: R::Sender): bool =
@@ -971,7 +1000,7 @@ pure val acceptedValues = Set(true, false)
 pure val activeValues = Set(true)
 pure val variableValues = Set(true)
 pure val networkValues = Set(R::Base, R::Solana, R::Robinhood)
-pure val assetValues = Set(ProjectToken, NativeAsset, TargetStable)
+pure val assetValues = Set(ProjectToken, NativeAsset, TargetStable, UnlistedToken)
 pure val byValues = Set(R::ReleaseWorkflow, R::Owner, R::Worker)
 pure val configValues = Set(R::liveAll, { ...R::liveAll, source: 2, converterMode: R::DryRun, buybackMode: R::Off },
   { ...R::liveAll, source: 3 })

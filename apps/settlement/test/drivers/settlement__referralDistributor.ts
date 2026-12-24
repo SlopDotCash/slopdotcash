@@ -146,7 +146,7 @@ async function balanceOf(token: Address, holder: Address): Promise<bigint> {
 }
 
 async function deploy(event: Extract<Event, { type: "deploy" }>): Promise<boolean> {
-  if (distributor !== undefined) throw new Unrepresentable("a deployed distributor has no second constructor");
+  if (distributor !== undefined) return false;
   const at = time(event.timestamp);
   const data = encodeDeployData({
     abi: distributorAbi,
@@ -293,14 +293,7 @@ export const driver: Driver<Observed> & AsyncDisposable = {
     trees.clear();
     receipts.clear();
   },
-  dispatch: async (_key, event, by) => {
-    try {
-      return (await accepted(event, by)) ? "accepted" : "refused";
-    } catch (error) {
-      if (error instanceof Unrepresentable) return "refused";
-      throw error;
-    }
-  },
+  dispatch: async (_key, event, by) => ((await accepted(event, by)) ? "accepted" : "refused"),
   observe: () => observed(),
   [Symbol.asyncDispose]: async () => {
     await fixture?.[Symbol.asyncDispose]();

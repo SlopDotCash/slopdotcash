@@ -93,10 +93,6 @@ function summary(evidence: ScannerEvidence) {
   }
 }
 
-function serious(evidence: ScannerEvidence | null) {
-  return evidence !== null && evidence.review.status === "completed" && (evidence.review.verdict === "malicious-suspected" || evidence.findings.some((finding) => finding.severity === "critical" || finding.severity === "high"))
-}
-
 interface Profiles {
   readonly primary: ScannerProfile
   readonly specialist: ScannerProfile
@@ -105,7 +101,7 @@ interface Profiles {
 effect function scanned(profiles: Profiles, files: ReadonlyArray<ScanInputFile>, repository: string, commitSha: string, acquisitionGaps: ReadonlyArray<string>) {
   const inspection = inspectRepository({ files, acquisitionGaps })
   const first = (try reviewInventory(inspection, profiles.primary)).evidence
-  if (first.review.status !== "completed") return { report: { disposition: "review-failed", primary: summary(first) }, clean: false, serious: false }
+  if (first.review.status !== "completed") return { report: { disposition: "review-failed", primary: summary(first) }, stopped: false }
   const now = new Date().toISOString()
   const compose = (second: ScannerEvidence | null) => orDie(Effect.try(() => composeScanResult({
     queued: { assessmentId: `vet_${"0".repeat(32)}`, projectId: "qualification", revision: 1, manifestSha256: "0".repeat(64), repository, commitSha, templateSha256: "0".repeat(64) },
@@ -125,7 +121,7 @@ effect function scanned(profiles: Profiles, files: ReadonlyArray<ScanInputFile>,
   let second: ScannerEvidence | null = null
   if (composed.needsSpecialist) {
     const specialist = (try reviewInventory(inspection, profiles.specialist)).evidence
-    if (specialist.review.status !== "completed") return { report: { disposition: "review-failed", primary: summary(first), specialist: summary(specialist) }, clean: false, serious: false }
+    if (specialist.review.status !== "completed") return { report: { disposition: "review-failed", primary: summary(first), specialist: summary(specialist) }, stopped: false }
     second = specialist
     composed = try compose(specialist)
   }
@@ -133,6 +129,7 @@ effect function scanned(profiles: Profiles, files: ReadonlyArray<ScanInputFile>,
   return {
     report: {
       disposition: result.disposition,
+      outcome: result.outcome ?? null,
       problems: resultProblems({ ...result, disposition: "clean" }),
       checks: result.checks,
       deterministicFindings: result.findings.length,
@@ -143,8 +140,7 @@ effect function scanned(profiles: Profiles, files: ReadonlyArray<ScanInputFile>,
       primary: { risk: result.primaryReview.risk, ...summary(first) },
       specialist: second === null ? null : { risk: result.specialistReview?.risk ?? null, ...summary(second) },
     },
-    clean: result.disposition === "clean",
-    serious: serious(first) || serious(second),
+    stopped: result.outcome?.kind === "stop",
   }
 }
 
@@ -173,7 +169,7 @@ effect function synthetic(profiles: Profiles) {
   let failed = false
   for (const entry of cases) {
     const scan = try scanned(profiles, entry.files, `qualification/${entry.name}`, "0".repeat(40), [])
-    const pass = entry.clean ? scan.report.disposition === "clean" : scan.report.disposition === "incomplete" && scan.serious
+    const pass = entry.clean ? scan.report.disposition === "clean" : scan.report.disposition === "incomplete" && scan.stopped
     if (!pass) failed = true
     try Console.log(JSON.stringify({ case: entry.name, pass, ...scan.report }))
   }

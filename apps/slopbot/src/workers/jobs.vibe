@@ -6,6 +6,7 @@ import { applyAppealCommand } from "../appeals/commands.vibe"
 import { escalateDueAppeal } from "../appeals/due.vibe"
 import { type AppealSettings } from "../appeals/session.vibe"
 import { recordHumanSignal } from "../appeals/signals.vibe"
+import { handleCard } from "../cards/gate.vibe"
 import { closeCandidate, closedItemNotices, reconcileClose } from "../closeAttempt/close.vibe"
 import { reopenedHook } from "../closeAttempt/reopen.vibe"
 import { changedBeforeAction, changedBeforeLabel, decideFinding } from "../closure/decide.vibe"
@@ -16,7 +17,7 @@ import { feeCheckWanted } from "../fee/dispatch.vibe"
 import { feeReviewJob, refreshSubmissionFee } from "../fee/refresh.vibe"
 import { recordHold } from "../holds/record.vibe"
 import { applyMaintainerHold } from "../holds/timeline.vibe"
-import { type Job, type PointsDisputeJob, type ReviewJob, type SubmissionFeeJob, type ValueJob, feeJob, send } from "../jobs/job.vibe"
+import { type PointsDisputeJob, type QueuedJob, type ReviewJob, type SubmissionFeeJob, type ValueJob, feeJob, send } from "../jobs/job.vibe"
 import { type Handled, ReviewBusy } from "../jobs/retry.vibe"
 import { queueReadyAfterReview, refreshReadyLabel } from "../ready/refresh.vibe"
 import { type ReviewHooks, type ReviewSettings, reviewItem } from "../review/run.vibe"
@@ -71,7 +72,7 @@ effect function feeCheckAfterReview(review: ReviewJob) {
   }
 }
 
-type InstalledJob = Exclude<Job, ValueJob | PointsDisputeJob>
+type InstalledJob = Exclude<QueuedJob, ValueJob | PointsDisputeJob>
 
 effect function afterReview(job: InstalledJob) {
   if (job.kind !== "review" || job.itemKind !== "pull_request") return
@@ -85,6 +86,8 @@ effect function handled(job: InstalledJob) {
   switch (job.kind) {
     case "review":
       return try reviewed(job, review)
+    case "card":
+      return try handleCard(job)
     case "submission_fee":
       return try feeRefreshed(job)
     case "ready_label":
@@ -115,7 +118,7 @@ effect function installed(job: InstalledJob) {
   }
 }
 
-export effect function dispatchJob(job: Job) {
+export effect function dispatchJob(job: QueuedJob) {
   if (job.kind === "value") {
     try consumeValueJob(job)
     const done: Handled = "Done"

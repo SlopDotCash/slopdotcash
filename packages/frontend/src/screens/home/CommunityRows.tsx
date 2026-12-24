@@ -1,4 +1,4 @@
-// spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/frontend/poolListing.md, "Home opens on the Funded projects, and its All projects view adds each project left out only for its funding, labelled unfunded with no amount"; spec/ui/pagination.md, "The page stays within the pages that exist"; spec/frontend/projections.md, "Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted"
+// spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/frontend/poolListing.md, "Home opens on the Funded projects, and its All projects view adds each project left out only for its funding, labelled unfunded with no amount"; spec/ui/pagination.md, "The page stays within the pages that exist"; spec/frontend/projections.md, "A monthly pool shows its amount only while its vaults fund the month, and a listing whose funding read failed says so"
 import { cn, focusRing, initialOf, Pagination } from "@repo/ui";
 import { ChevronRight } from "lucide-react";
 import { useState } from "react";
@@ -35,7 +35,7 @@ function CommunityRow({ project }: { project: ListedProject }) {
         <RowImage project={project} />
         <span className="grid min-w-0 flex-1 gap-0.5">
           <strong className="text-lg leading-page font-bold text-foreground">{project.name}</strong>
-          <small className="mt-1.25 text-sm leading-summary wrap-anywhere text-muted-foreground">{homeDescription(project.description)}</small>
+          <small className="mt-1.25 text-sm leading-summary wrap-anywhere text-muted-foreground">{homeDescription(project)}</small>
         </span>
         <span className="grid max-w-[36%] gap-1 font-mono text-copy leading-data font-bold wrap-anywhere text-foreground max-md:col-start-2 max-md:max-w-none">
           <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1.5">

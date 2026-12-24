@@ -1,11 +1,13 @@
-// spec/slopbot/review.md, "Each item carries one Slopbot review comment, found again only through the App's own actor, and echoed text is neutralized"; spec/slopbot/review.md, "A closure needs a second, agreeing review, and limited coverage stays advisory"; spec/slopbot/marketplace.md, "A gate-only repository uses bounded submission fee settings and requires an active plan, active installation and no pool registration"
+// spec/slopbot/review.md, "Each item carries one Slopbot review comment, found again only through the App's own actor, and echoed text is neutralized"; spec/slopbot/review.md, "A closure needs a second, agreeing review, and limited coverage stays advisory"; spec/slopbot/marketplace.md, "A gate-only repository uses bounded submission fee settings and requires an active plan, active installation and no pool registration"; spec/slopbot/cardGate.md, "A saved card brings the advisory review, and the review changes nothing else"
 import { first, sql, D1 } from "@repo/platform/d1"
 import { GitHub } from "@repo/platform/github"
+import { currentTableVersion, debitFor } from "../../gen/slopbot__categories.effect.vibe"
+import type { ReviewIdentity } from "../../gen/slopbot__closure.effect.vibe"
 import { holdSeconds } from "../../gen/slopbot__maintainerHold.effect.vibe"
 import { type CommentHistory, type EchoedText, type IssueComment, commentHistoryPageLimit, commentPlan, publishableEcho, reviewCommentMarker } from "../../gen/slopbot__review.effect.vibe"
 import { type ReviewClaim, assertReviewClaim } from "../lease/store.vibe"
 import type { CallRecord } from "../route/route.vibe"
-import type { Verdict } from "../review/verdict.vibe"
+import { type Verdict, findingOf } from "../review/verdict.vibe"
 import { uncertainLabel } from "./labels.vibe"
 import { type ScopedItem, type WriteScope, requireScope } from "./scope.vibe"
 
@@ -58,7 +60,9 @@ export interface CommentInput {
   readonly reviewed: Reviewed
   readonly triage: CallRecord | undefined
   readonly confirm: CallRecord | undefined
+  readonly registeredItem?: ReviewIdentity["kind"]
   readonly penalty?: PenaltyNotice
+  readonly cardGate?: { readonly uncertain: boolean }
 }
 
 export interface Composed {
@@ -85,7 +89,7 @@ const holdDays = holdSeconds / 86400
 const detailedLimitations = 40
 const limitationChars = 500
 
-export const appealInvitation = "If this is wrong, the author can comment `/slopbot appeal`. Slopbot drafts a resolution first, and a Slop moderator decides an escalated appeal. A maintainer's decision always wins."
+export const appealInvitation = "To challenge a finding, the author can start a comment with `/slopbot appeal` and explain which rule or evidence Slopbot missed. Slopbot drafts a resolution. A moderator decides escalated appeals."
 
 export function disclosure(call: CallRecord | undefined) {
   if (call === undefined) return "deterministic pre-filter (no model)"
@@ -94,22 +98,39 @@ export function disclosure(call: CallRecord | undefined) {
 
 function headline(input: CommentInput) {
   const { verdict, reviewed } = input
-  if (input.action === "comment") return reviewed.limitations.length > 0 ? "**Slopbot limited review — maintainer review needed**" : "**Slopbot review complete — no finding**"
+  if (input.cardGate !== undefined) {
+    if (reviewed.limitations.length > 0) return "**Slopbot could not read all of this pull request**"
+    return verdict.category === "none" ? "**Slopbot review: nothing to flag**" : "**Slopbot review: something for the maintainer to check**"
+  }
+  if (input.action === "comment") {
+    if (reviewed.limitations.length > 0) return "**Slopbot limited review — maintainer review needed**"
+    if (verdict.category === "missing_evidence") return "**Slopbot intake — missing evidence**"
+    return "**Slopbot review complete — no finding**"
+  }
   if (input.action === "close") return `**Slopbot closed this item** under the repository's \`${verdict.category}\` rule.`
   if (input.action === "hold") return `**Slopbot review (uncertain, maintainer decides):** \`${verdict.category}\``
   return `**Slopbot review:** \`${verdict.category}\``
 }
 
 function blockedLine(input: CommentInput) {
+  if (input.cardGate !== undefined) {
+    if (input.action === "comment") return ""
+    return `_This review is advisory. It adds no label and never closes the pull request.${input.cardGate.uncertain ? " Slopbot is not certain about this one." : ""}_`
+  }
   const reason = input.blockedClose ?? "uncertain result"
   if (input.action === "hold" && input.reviewed.scope === "security") return `_Slopbot is not certain about this finding (${reason}), so a maintainer decides. This project is restricted: Slopbot adds no label and never closes this item._`
   if (input.action === "hold") return `_Slopbot is not certain about this finding (${reason}), so a maintainer decides first. If no maintainer acts within ${holdDays} days, Slopbot adds the \`${uncertainLabel}\` label only and keeps this verdict here. An uncertain finding never closes this item._`
   return input.blockedClose === null ? "" : `_This item was not closed: ${input.blockedClose}._`
 }
 
-function penaltyLine(penalty: PenaltyNotice | undefined) {
-  if (penalty === undefined) return ""
-  return `_Under the published penalty table, this close removes ${penalty.points} points from the author's ${penalty.period} Slop Score. A month never goes below zero, and approved, scheduled or paid awards do not change.${penalty.moderatorReview ? " A Slop moderator also reviews the account." : ""}_`
+function penaltyLine(input: CommentInput) {
+  const { action, penalty } = input
+  if (action === "close" && penalty !== undefined)
+    return `_Under the published penalty table, Slopbot recorded a debit of ${penalty.points} Slop Points for this PR. It affects only this project's accepted-work Points for ${penalty.period} UTC, down to zero. Approved, scheduled and paid awards stay unchanged. An upheld appeal reverses the debit.${penalty.moderatorReview ? " A Slop moderator also reviews the account." : ""}_`
+  if (action !== "label" || input.registeredItem !== "PullRequest" || input.reviewed.scope !== "contributor") return ""
+  const points = debitFor(currentTableVersion, findingOf(input.verdict.category))
+  if (points === 0) return ""
+  return `_A label alone costs no Points. A confirmed Slopbot closure for this category can cost a verified Slop participant up to ${points} Slop Points for this project in the month of closure._`
 }
 
 export function commentBody(input: CommentInput): Composed {
@@ -120,7 +141,7 @@ export function commentBody(input: CommentInput): Composed {
     echoes.push(neutral)
     return neutral
   }
-  const rules = verdict.rule_refs.map((ref) => `> ${echo(ref.quote)}\n> — ${echo(ref.source)}`).join("\n\n")
+  const rules = verdict.rule_refs.map((ref) => `> ${echo(ref.quote)}\n> ${input.cardGate === undefined ? "—" : "From"} ${echo(ref.source)}`).join("\n\n")
   const defects = reviewed.defects.filter((defect) => defect.id === verdict.objective_defect)
   const lines = [
     reviewCommentMarker,
@@ -136,7 +157,7 @@ export function commentBody(input: CommentInput): Composed {
     rules,
     "",
     blockedLine(input),
-    penaltyLine(input.penalty),
+    penaltyLine(input),
     "",
     "<details><summary>Review details</summary>",
     "",
@@ -152,8 +173,7 @@ export function commentBody(input: CommentInput): Composed {
     `- Limitations: ${defects.length > 0 ? "the approved verifier supplied the evidence above; the reviewer did not execute code." : "static review only; tests were not run."}${verdict.limitations.length > 0 ? ` ${echo(verdict.limitations.join(" "))}` : ""}`,
     "",
     "</details>",
-    "",
-    appealInvitation,
+    ...(input.cardGate === undefined && (input.action === "close" || input.registeredItem !== undefined) ? ["", appealInvitation] : []),
   ]
   return { body: lines.filter((line, index, all) => !(line === "" && all[index - 1] === "")).join("\n"), echoes }
 }

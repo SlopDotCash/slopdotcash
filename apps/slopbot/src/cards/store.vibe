@@ -1,0 +1,333 @@
+// spec/slopbot/cardGate.md, "Only a new contributor's new pull request is asked, and at most five undecided ones a person"; spec/slopbot/cardGate.md, "A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it"; spec/slopbot/cardGate.md, "Waive and trust work only for someone with write access"
+import { D1, first, list, rows, sql } from "@repo/platform/d1"
+import { type AskState, type AskView, type CardMode, type ChargeHeld, type RejectionMark, mayConfirm, mayNotice, oldRejectionCents, personEnds, undecidedLimit } from "../../gen/slopbot__cardGate.effect.vibe"
+import { type PullRef, secondsOf } from "../fee/store.vibe"
+
+export schema StoredAsk = "asked" | "carded" | "closed" | "settled"
+schema AskMode = "record" | "test" | "live"
+export schema StoredMark = "pending" | "confirmed" | "waived" | "reopened" | "landed" | "unclear" | "expired"
+
+schema TrustedRow { readonly github_id: number; readonly login: string; readonly added_by: number; readonly added_at: string }
+
+export schema CardRepositoryRow {
+  readonly repository_id: number
+  readonly installation_id: number
+  readonly owner: string
+  readonly repo: string
+  readonly enabled: number
+  readonly enabled_since: string
+  readonly enabled_by: number
+}
+
+export schema AskRow {
+  readonly author_id: number
+  readonly author_login: string
+  readonly asked_at: string
+  readonly close_at: string | null
+  readonly comment_id: number | null
+  readonly state: StoredAsk
+  readonly mode: AskMode
+  readonly amount_minor: number
+  readonly share_told: number
+}
+
+export schema RejectionRow {
+  readonly author_id: number
+  readonly closed_by_id: number | null
+  readonly closed_at: string | null
+  readonly due_at: string | null
+  readonly confirmed_at: string | null
+  readonly outcome: StoredMark
+  readonly charged_at: string | null
+  readonly charge_state: string | null
+  readonly amount_minor: number
+}
+
+schema TermsRow { readonly terms_version: string }
+schema Counted { readonly n: number }
+schema PullNumber { readonly pull_number: number }
+schema CardedRow { readonly pull_number: number; readonly comment_id: number | null }
+schema NoticeRow { readonly pull_number: number; readonly closed_at: string; readonly amount_minor: number }
+
+export type PullKey = Pick<PullRef, "repositoryId" | "number">
+
+export interface CardAuthor {
+  readonly id: number
+  readonly login: string
+}
+
+export const askStates: Readonly<Record<StoredAsk, AskState>> = { asked: "Asked", carded: "Carded", closed: "ClosedForCard", settled: "Settled" }
+
+export const marks: Readonly<Record<StoredMark, RejectionMark>> = {
+  pending: "Pending",
+  confirmed: "Confirmed",
+  waived: "Waived",
+  reopened: "Reopened",
+  landed: "Landed",
+  unclear: "Unclear",
+  expired: "Expired",
+}
+
+export const storedMarks: ReadonlyArray<StoredMark> = ["pending", "confirmed", "waived", "reopened", "landed", "unclear", "expired"]
+const noticeable = list(["none", ...storedMarks.filter((mark) => mayNotice(marks[mark]))])
+const confirmable = list(["none", ...storedMarks.filter((mark) => mayConfirm(marks[mark]))])
+
+const askModes: Readonly<Record<AskMode, CardMode>> = { record: "CardRecord", test: "CardTest", live: "CardLive" }
+
+export function askMode(mode: CardMode): AskMode {
+  return mode === "CardRecord" ? "record" : mode === "CardTest" ? "test" : "live"
+}
+
+export function chargeHeld(rejection: typeof RejectionRow.Type): ChargeHeld {
+  if (rejection.charge_state === null) return "NotClaimed"
+  return rejection.charge_state === "sending" ? "BeingSent" : "Decided"
+}
+
+function uncharged(pull: PullKey) {
+  return sql`NOT EXISTS (SELECT 1 FROM card_charges c WHERE c.repository_id = ${pull.repositoryId} AND c.pull_number = ${pull.number})`
+}
+
+const sendingState = personEnds("Confirmed", "BeingSent") ? "sending" : "none"
+
+const chargeOpen = sql`NOT EXISTS (SELECT 1 FROM card_charges c WHERE c.repository_id = card_rejections.repository_id AND c.pull_number = card_rejections.pull_number AND c.state <> ${sendingState})`
+
+function undecidedCharge(pull: PullKey) {
+  return sql`NOT EXISTS (SELECT 1 FROM card_charges c WHERE c.repository_id = ${pull.repositoryId} AND c.pull_number = ${pull.number} AND c.state <> ${sendingState})`
+}
+
+const askedPrice = sql`COALESCE((SELECT a.amount_minor FROM card_asks a WHERE a.repository_id = card_rejections.repository_id AND a.pull_number = card_rejections.pull_number), ${oldRejectionCents})`
+
+export function askViewOf(row: typeof AskRow.Type | undefined): AskView {
+  if (row === undefined) return { state: "NoAsk", mode: "CardOff", askedAt: 0, closeAt: 0 }
+  return { state: askStates[row.state], mode: askModes[row.mode], askedAt: secondsOf(row.asked_at), closeAt: secondsOf(row.close_at) }
+}
+
+export effect function cardRepository(repositoryId: number) {
+  const row: typeof CardRepositoryRow.Type | undefined = try first(CardRepositoryRow, sql`SELECT repository_id, installation_id, owner, repo, enabled, enabled_since, enabled_by FROM card_repositories WHERE repository_id = ${repositoryId}`)
+  return row
+}
+
+export interface CardEnrollment {
+  readonly repositoryId: number
+  readonly installationId: number
+  readonly owner: string
+  readonly repo: string
+  readonly by: number
+}
+
+export effect function enableRepository(input: CardEnrollment, at: string) {
+  try (try D1).run(sql`INSERT INTO card_repositories (repository_id, installation_id, owner, repo, enabled, enabled_since, enabled_by, updated_at)
+    VALUES (${input.repositoryId}, ${input.installationId}, ${input.owner}, ${input.repo}, 1, ${at}, ${input.by}, ${at})
+    ON CONFLICT(repository_id) DO UPDATE SET
+      installation_id = excluded.installation_id, owner = excluded.owner, repo = excluded.repo, enabled = 1,
+      enabled_since = CASE WHEN card_repositories.enabled = 0 THEN excluded.enabled_since ELSE card_repositories.enabled_since END,
+      enabled_by = CASE WHEN card_repositories.enabled = 0 THEN excluded.enabled_by ELSE card_repositories.enabled_by END,
+      updated_at = excluded.updated_at`)
+}
+
+export effect function noteSource(repositoryId: number, source: string) {
+  try (try D1).run(sql`UPDATE card_repositories SET source = ${source} WHERE repository_id = ${repositoryId} AND source IS NULL`)
+}
+
+export effect function disableRepository(repositoryId: number, at: string) {
+  try (try D1).batch([
+    sql`UPDATE card_repositories SET enabled = 0, updated_at = ${at} WHERE repository_id = ${repositoryId} AND enabled = 1`,
+    sql`UPDATE card_rejections SET outcome = 'unclear' WHERE repository_id = ${repositoryId} AND outcome IN ${confirmable} AND ${chargeOpen}`,
+    sql`UPDATE card_asks SET state = 'settled' WHERE repository_id = ${repositoryId} AND state = 'carded'`,
+    sql`UPDATE card_asks SET close_at = ${at} WHERE repository_id = ${repositoryId} AND state = 'asked' AND close_at > ${at}`,
+  ])
+}
+
+export effect function keepCurrentName(pull: PullRef, at: string) {
+  try (try D1).run(sql`UPDATE card_repositories SET installation_id = ${pull.installationId}, owner = ${pull.owner}, repo = ${pull.repo}, updated_at = ${at}
+    WHERE repository_id = ${pull.repositoryId} AND (installation_id <> ${pull.installationId} OR owner <> ${pull.owner} OR repo <> ${pull.repo})`)
+}
+
+export effect function trustAccount(repositoryId: number, account: CardAuthor, by: number, at: string) {
+  const githubId = account.id
+  try (try D1).batch([
+    sql`INSERT INTO card_trusted (repository_id, github_id, login, added_by, added_at) VALUES (${repositoryId}, ${githubId}, ${account.login}, ${by}, ${at})
+      ON CONFLICT(repository_id, github_id) DO UPDATE SET login = excluded.login`,
+    sql`UPDATE card_asks SET state = 'settled' WHERE repository_id = ${repositoryId} AND author_id = ${githubId} AND state = 'carded'`,
+    sql`UPDATE card_rejections SET outcome = 'unclear' WHERE repository_id = ${repositoryId} AND author_id = ${githubId} AND outcome IN ${confirmable} AND ${chargeOpen}`,
+  ])
+}
+
+export effect function untrustAccount(repositoryId: number, githubId: number) {
+  try (try D1).run(sql`DELETE FROM card_trusted WHERE repository_id = ${repositoryId} AND github_id = ${githubId}`)
+}
+
+export effect function trustedAccount(repositoryId: number, githubId: number) {
+  const counted = try first(Counted, sql`SELECT COUNT(*) AS n FROM card_trusted WHERE repository_id = ${repositoryId} AND github_id = ${githubId}`)
+  return (counted?.n ?? 0) > 0
+}
+
+export effect function trustedAccounts(repositoryId: number) {
+  return try rows(TrustedRow, sql`SELECT github_id, login, added_by, added_at FROM card_trusted WHERE repository_id = ${repositoryId} ORDER BY added_at, github_id`)
+}
+
+export effect function standingAsksOf(repositoryId: number, authorId: number) {
+  const found = try rows(PullNumber, sql`SELECT pull_number FROM card_asks WHERE repository_id = ${repositoryId} AND author_id = ${authorId} AND state IN ('asked', 'closed') ORDER BY pull_number LIMIT 20`)
+  return found.map((row) => row.pull_number)
+}
+
+export effect function cardedAsksOf(repositoryId: number, authorId: number) {
+  return try rows(CardedRow, sql`SELECT pull_number, comment_id FROM card_asks WHERE repository_id = ${repositoryId} AND author_id = ${authorId} AND state = 'carded' ORDER BY pull_number LIMIT 20`)
+}
+
+export effect function noticesOf(repositoryId: number, authorId: number) {
+  return try rows(NoticeRow, sql`SELECT pull_number, closed_at, ${askedPrice} AS amount_minor FROM card_rejections WHERE repository_id = ${repositoryId} AND author_id = ${authorId} AND outcome IN ${confirmable} AND ${chargeOpen} ORDER BY pull_number LIMIT 20`)
+}
+
+export effect function activeHolder(githubId: number, mode: CardMode) {
+  const counted = try first(Counted, sql`SELECT COUNT(*) AS n FROM card_holders WHERE github_id = ${githubId} AND state = 'active' AND test_mode = ${mode === "CardLive" ? 0 : 1}`)
+  return (counted?.n ?? 0) > 0
+}
+
+export effect function acceptedTerms(githubId: number, mode: CardMode) {
+  const row = try first(TermsRow, sql`SELECT terms_version FROM card_holders WHERE github_id = ${githubId} AND state = 'active' AND test_mode = ${mode === "CardLive" ? 0 : 1}`)
+  return row?.terms_version ?? ""
+}
+
+export effect function hadCardAt(githubId: number, mode: AskMode, at: string) {
+  const counted = try first(Counted, sql`SELECT COUNT(*) AS n FROM card_holders WHERE github_id = ${githubId} AND state = 'active' AND test_mode = ${mode === "live" ? 0 : 1} AND agreed_at <= ${at}`)
+  return (counted?.n ?? 0) > 0
+}
+
+function undecidedCount(pull: PullKey, authorId: number, mode: CardMode, since: string) {
+  return sql`(SELECT COUNT(*) FROM card_asks u WHERE u.author_id = ${authorId} AND u.state IN ('asked', 'carded') AND u.asked_at > ${since}
+    AND u.mode = ${askMode(mode)} AND NOT (u.repository_id = ${pull.repositoryId} AND u.pull_number = ${pull.number}))`
+}
+
+export effect function undecidedElsewhere(pull: PullKey, authorId: number, mode: CardMode, since: string) {
+  const counted = try first(Counted, sql`SELECT ${undecidedCount(pull, authorId, mode, since)} AS n`)
+  return counted?.n ?? undecidedLimit
+}
+
+export effect function askRow(pull: PullKey) {
+  const row: typeof AskRow.Type | undefined = try first(AskRow, sql`SELECT author_id, author_login, asked_at, close_at, comment_id, state, mode, amount_minor, share_told FROM card_asks WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.number}`)
+  return row
+}
+
+export interface AskClaim {
+  readonly pull: PullKey
+  readonly author: CardAuthor
+  readonly mode: CardMode
+  readonly state: StoredAsk
+  readonly at: string
+  readonly closeAt: string | null
+  readonly undecidedSince: string
+  readonly amountMinor: number
+  readonly shareTold: boolean
+}
+
+export effect function claimAsk(claim: AskClaim) {
+  const { pull, author } = claim
+  const overLimit = claim.state === "closed" ? 1 : 0
+  const changes = try (try D1).run(sql`INSERT INTO card_asks (repository_id, pull_number, author_id, author_login, asked_at, close_at, comment_id, state, mode, amount_minor, share_told)
+    SELECT ${pull.repositoryId}, ${pull.number}, ${author.id}, ${author.login}, ${claim.at}, ${claim.closeAt}, NULL, ${claim.state}, ${askMode(claim.mode)}, ${claim.amountMinor}, ${claim.shareTold ? 1 : 0}
+    WHERE ${overLimit} = 1 OR ${undecidedCount(pull, author.id, claim.mode, claim.undecidedSince)} < ${undecidedLimit}
+    ON CONFLICT(repository_id, pull_number) DO NOTHING`)
+  return changes === 1
+}
+
+export effect function dropAskClaim(pull: PullKey, askedAt: string) {
+  const changes = try (try D1).run(sql`DELETE FROM card_asks WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.number} AND comment_id IS NULL AND close_at IS NOT NULL AND asked_at = ${askedAt}`)
+  return changes === 1
+}
+
+export effect function confirmAsk(pull: PullKey, askedAt: string, commentId: number) {
+  try (try D1).run(sql`UPDATE card_asks SET comment_id = ${commentId} WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.number} AND asked_at = ${askedAt} AND comment_id IS NULL`)
+}
+
+export effect function markCarded(pull: PullKey, from: StoredAsk, authorId: number, mode: CardMode, since: string) {
+  const changes = try (try D1).run(sql`UPDATE card_asks SET state = 'carded' WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.number} AND state = ${from}
+    AND ${undecidedCount(pull, authorId, mode, since)} < ${undecidedLimit}`)
+  return changes === 1
+}
+
+export effect function moveAsk(pull: PullKey, from: StoredAsk, to: StoredAsk) {
+  const changes = try (try D1).run(sql`UPDATE card_asks SET state = ${to} WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.number} AND state = ${from}`)
+  return changes === 1
+}
+
+export effect function askAnew(pull: PullKey, closeAt: string) {
+  const changes = try (try D1).run(sql`UPDATE card_asks SET state = 'asked', close_at = ${closeAt} WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.number} AND state = 'carded'`)
+  return changes === 1
+}
+
+export effect function closeLater(pull: PullKey, at: string) {
+  try (try D1).run(sql`UPDATE card_asks SET state = 'asked', close_at = ${at} WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.number} AND state = 'closed'`)
+}
+
+export effect function rejectionRow(pull: PullKey) {
+  const row: typeof RejectionRow.Type | undefined = try first(RejectionRow, sql`SELECT author_id, closed_by_id, closed_at, due_at, confirmed_at, outcome,
+    (SELECT c.created_at FROM card_charges c WHERE c.repository_id = card_rejections.repository_id AND c.pull_number = card_rejections.pull_number) AS charged_at,
+    (SELECT c.state FROM card_charges c WHERE c.repository_id = card_rejections.repository_id AND c.pull_number = card_rejections.pull_number) AS charge_state, ${askedPrice} AS amount_minor
+    FROM card_rejections WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.number}`)
+  return row
+}
+
+export interface CloseRecord {
+  readonly pull: PullKey
+  readonly authorId: number
+  readonly closedById: number | null
+  readonly closedAt: string
+  readonly dueAt: string | null
+  readonly mark: "pending" | "landed" | "unclear" | "expired"
+}
+
+export effect function recordClose(record: CloseRecord) {
+  const { pull } = record
+  const [written] = try (try D1).batch([
+    sql`INSERT INTO card_rejections (repository_id, pull_number, author_id, closed_by_id, closed_at, due_at, confirmed_at, outcome)
+      SELECT ${pull.repositoryId}, ${pull.number}, ${record.authorId}, ${record.closedById}, ${record.closedAt}, ${record.dueAt}, NULL, ${record.mark}
+      WHERE ${uncharged(pull)}
+      ON CONFLICT(repository_id, pull_number) DO UPDATE SET closed_by_id = excluded.closed_by_id, closed_at = excluded.closed_at,
+        due_at = excluded.due_at, confirmed_at = NULL, outcome = excluded.outcome
+      WHERE card_rejections.outcome IN ${noticeable}`,
+    sql`UPDATE card_asks SET state = 'settled' WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.number}`,
+  ])
+  return written?.changes === 1
+}
+
+export effect function noticeGiven(pull: PullKey, closedAt: string, closedById: number, dueAt: string) {
+  const changes = try (try D1).run(sql`UPDATE card_rejections SET closed_by_id = ${closedById}, due_at = ${dueAt}
+    WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.number} AND outcome = 'pending' AND closed_at = ${closedAt} AND closed_by_id IS NULL`)
+  return changes === 1
+}
+
+export effect function confirmRejection(pull: PullKey, closedAt: string, dueAt: string, at: string, nextAt: string) {
+  const changes = try (try D1).run(sql`UPDATE card_rejections SET outcome = 'confirmed', confirmed_at = ${at}, due_at = ${nextAt}
+    WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.number} AND outcome IN ${confirmable}
+      AND closed_at = ${closedAt} AND due_at = ${dueAt} AND closed_by_id IS NOT NULL AND ${uncharged(pull)}`)
+  return changes === 1
+}
+
+export effect function lookAgain(pull: PullKey, dueAt: string, nextAt: string) {
+  const changes = try (try D1).run(sql`UPDATE card_rejections SET due_at = ${nextAt}
+    WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.number} AND outcome IN ${confirmable} AND due_at = ${dueAt}`)
+  return changes === 1
+}
+
+export effect function endRejection(pull: PullKey, mark: "reopened" | "landed" | "unclear" | "expired") {
+  const changes = try (try D1).run(sql`UPDATE card_rejections SET outcome = ${mark}
+    WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.number} AND outcome IN ${confirmable} AND ${mark === "reopened" ? undecidedCharge(pull) : uncharged(pull)}`)
+  return changes === 1
+}
+
+export effect function landedByMerge(pull: PullKey, mergedAt: string | null) {
+  try (try D1).batch([
+    sql`UPDATE card_rejections SET outcome = 'landed' WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.number} AND outcome NOT IN ('waived', 'landed')`,
+    sql`UPDATE card_asks SET merged_at = ${mergedAt} WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.number} AND merged_at IS NULL`,
+  ])
+}
+
+export effect function waiveRejection(pull: PullKey, authorId: number) {
+  try (try D1).batch([
+    sql`INSERT INTO card_rejections (repository_id, pull_number, author_id, closed_by_id, closed_at, due_at, confirmed_at, outcome)
+      VALUES (${pull.repositoryId}, ${pull.number}, ${authorId}, NULL, NULL, NULL, NULL, 'waived')
+      ON CONFLICT(repository_id, pull_number) DO UPDATE SET outcome = 'waived'`,
+    sql`UPDATE card_asks SET state = 'settled' WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.number} AND state = 'carded'`,
+  ])
+}

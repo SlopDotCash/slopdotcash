@@ -180,17 +180,20 @@ function bodyMentionsSha(body: string, shas: ReadonlyArray<string>): boolean {
 }
 
 effect function pullFilePaths(repository: string, number: number) {
-  const files = (try GitHub).json(`/repos/${repository}/pulls/${number}/files?per_page=100`, Schema.Array(PullFileName)) catch () => undefined
-  if (files === undefined) return undefined
   const paths = new Set<string>()
-  for (const file of files) {
-    paths.add(file.filename)
-    if (typeof file.previous_filename === "string" && file.previous_filename !== "") paths.add(file.previous_filename)
+  for (let page = 1; page <= 30; page += 1) {
+    const files = (try GitHub).json(`/repos/${repository}/pulls/${number}/files?per_page=100&page=${page}`, Schema.Array(PullFileName)) catch () => undefined
+    if (files === undefined) return undefined
+    for (const file of files) {
+      paths.add(file.filename)
+      if (typeof file.previous_filename === "string" && file.previous_filename !== "") paths.add(file.previous_filename)
+    }
+    if (files.length < 100) return paths
   }
-  return paths
+  return undefined
 }
 
-effect function verifiedRevertPull(repository: string, pullNumber: number, pull: typeof PullState.Type) {
+export effect function verifiedRevertPull(repository: string, pullNumber: number, pull: typeof PullState.Type) {
   const candidates = revertedPullNumbers(repository, pull).filter((number) => number !== pullNumber)
   if (candidates.length === 0) return false
   const body = pull.body ?? ""

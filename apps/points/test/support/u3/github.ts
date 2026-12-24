@@ -105,6 +105,16 @@ export function executionFailure(fake: GitHubFake, times: number): void {
 }
 
 /** @throws {never} */
+export function countsUnavailable(fake: GitHubFake, times: number): void {
+  for (let index = 0; index < times; index += 1) {
+    fake.alterNext(/^POST \/graphql$/u, async (response) => {
+      const body = (await response.json()) as Readonly<Record<string, unknown>>;
+      return Response.json({ ...body, errors: [{ type: "SERVICE_UNAVAILABLE", path: ["nodes", 0, "mergeCommit", "additions"], message: "The additions count for this commit is unavailable." }] });
+    });
+  }
+}
+
+/** @throws {never} */
 export function withRateLimit(fake: GitHubFake, remaining: number, resetAt: number, limit = 5000): void {
   fake.alterNext(/^POST \/graphql$/u, async (response) => {
     const body = (await response.json()) as { readonly data?: Readonly<Record<string, unknown>> };

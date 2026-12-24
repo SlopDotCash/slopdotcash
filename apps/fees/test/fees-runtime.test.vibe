@@ -2,7 +2,7 @@ import { assert, layer } from "@effect/vitest"
 import { ExperimentalNodeFileSystem } from "vibelang-runtime/experimental/platform-node"
 import type { Network, Runtime } from "../gen/fees__runtime.ts"
 import { buybackSigns, conversionSigns, networkSigns, replacementSigns, runs } from "../gen/fees__runtime.effect.vibe"
-import { type Derived, type ReadinessSettings, type Release, isolateRuntime, preflight, presentSecrets, summary, unpublished } from "../src/runtime/config.vibe"
+import { type Derived, type ReadinessSettings, type Release, approvedReadiness, isolateRuntime, preflight, presentSecrets, summary, unpublished } from "../src/runtime/config.vibe"
 import { type FeeVars, databaseBinding, expectedSecrets, keySecrets, networkOrder, optionalSecrets, optionalSecretsFor, varNames } from "../src/runtime/networks.vibe"
 import { decodeReviewed, reviewedFacts } from "../src/runtime/reviewed.vibe"
 
@@ -47,7 +47,7 @@ function unknownVars(vars: Readonly<Record<string, string>>) {
 
 layer(ExperimentalNodeFileSystem.layer)((it) => {
   it.effect('The release stops before upload on an incomplete configuration and continues when every enabled live network has its key (spec/fees/runtime.md, "The preflight refuses an incomplete live configuration"; spec/fees/runtime.md, "Story: Publish the fee Worker only from a reviewed release and its preflight")', () => effect {
-    const production = (try reviewed("production")).vars
+    const production: FeeVars = { ...(try reviewed("production")).vars, FEE_READY: "" }
     const release = (mode: string, networks: string, buyback: FeeVars = {}): FeeVars => ({ ...production, FEE_CONVERTER_MODE: mode, FEE_CONVERTER_NETWORKS: networks, BUYBACK_MODE: "off", BUYBACK_START_AT: "", ...buyback })
     const refused = [
       try released(release("live", "base"), [keyBase, "UNREVIEWED_SECRET"]),
@@ -74,20 +74,24 @@ layer(ExperimentalNodeFileSystem.layer)((it) => {
     }))
   })
 
-  it.effect('The reviewed production file publishes the Worker live only with every key, the release variable enabled and an advancing source, publishes no readiness, so nothing signs until the owner lists it, and only a later publication in off mode stops it (spec/fees/runtime.md, "The release variable gates production publication, never a running Worker"; spec/fees/runtime.md, "The preflight refuses an incomplete live configuration"; spec/fees/runtime.md, "Simulation samples cover complete, incomplete and staging configurations"; spec/fees/runtime.md, "Owner readiness and replacement activation are reviewed Worker configuration bound to the exact fee wallet address")', () => effect {
+  it.effect('The reviewed production file publishes the Worker live only with every key, the release variable enabled and an advancing source, signs only on the networks the owner approved, refuses a readiness list that differs from that approval, and only a later publication in off mode stops it (spec/fees/runtime.md, "The release variable gates production publication, never a running Worker"; spec/fees/runtime.md, "The preflight refuses an incomplete live configuration"; spec/fees/runtime.md, "Simulation samples cover complete, incomplete and staging configurations"; spec/fees/runtime.md, "Owner readiness and replacement activation are reviewed Worker configuration bound to the exact fee wallet address")', () => effect {
     const file = try reviewed("production")
     const keys = [keyBase, keyEthereum, keyRobinhood, keySolana]
     const paused: FeeVars = { ...file.vars, FEE_CONVERTER_MODE: "off", BUYBACK_MODE: "off" }
-    const live = try released(file.vars, keys)
-    const liveWithOptional = try released(file.vars, [...keys, ...optionalSecrets])
-    const withoutKeys = try released(file.vars, [])
-    const withoutRobinhoodKey = try released(file.vars, keys.filter((name) => name !== keyRobinhood))
-    const withoutSolanaKey = try released(file.vars, keys.filter((name) => name !== keySolana))
-    const variableDisabled = try released(file.vars, keys, { releaseVariable: false })
-    const sameSource = live === undefined ? undefined : try released(file.vars, keys, { previous: live.held, source: 1 })
-    const earlierSource = live === undefined ? undefined : try released(file.vars, keys, { previous: live.held, source: 0 })
-    const disabledAfterPublication = live === undefined ? undefined : try released(paused, [], { previous: live.held, source: 2, releaseVariable: false })
-    const stopped = live === undefined ? undefined : try released(paused, [], { previous: live.held, source: 2 })
+    const approved = { ownerApproval: approvedReadiness(file.vars) }
+    const live = try released(file.vars, keys, approved)
+    const unlistedNetwork = try released({ ...file.vars, FEE_READY: `${file.vars.FEE_READY},ethereum:${feeWallet}` }, keys, approved)
+    const listedElsewhere = try released({ ...file.vars, FEE_READY: `robinhood:${otherWallet}` }, keys, approved)
+    const stagingApproval = approvedReadiness({ ...file.vars, SLOP_ENVIRONMENT: "staging" })
+    const liveWithOptional = try released(file.vars, [...keys, ...optionalSecrets], approved)
+    const withoutKeys = try released(file.vars, [], approved)
+    const withoutRobinhoodKey = try released(file.vars, keys.filter((name) => name !== keyRobinhood), approved)
+    const withoutSolanaKey = try released(file.vars, keys.filter((name) => name !== keySolana), approved)
+    const variableDisabled = try released(file.vars, keys, { ...approved, releaseVariable: false })
+    const sameSource = live === undefined ? undefined : try released(file.vars, keys, { ...approved, previous: live.held, source: 1 })
+    const earlierSource = live === undefined ? undefined : try released(file.vars, keys, { ...approved, previous: live.held, source: 0 })
+    const disabledAfterPublication = live === undefined ? undefined : try released(paused, [], { ...approved, previous: live.held, source: 2, releaseVariable: false })
+    const stopped = live === undefined ? undefined : try released(paused, [], { ...approved, previous: live.held, source: 2 })
     try Effect.try(() => assert.deepStrictEqual({
       name: file.name,
       main: file.main,
@@ -110,6 +114,9 @@ layer(ExperimentalNodeFileSystem.layer)((it) => {
         buyback: live.config.buyback,
         budgets: live.config.budgets.map((budget) => [budget.network, budget.limits.perTransaction, budget.limits.perDay, budget.limits.additionalFeeReserve]),
       },
+      unlistedNetwork,
+      listedElsewhere,
+      stagingApproval,
       withoutKeys,
       withoutRobinhoodKey,
       withoutSolanaKey,
@@ -132,16 +139,16 @@ layer(ExperimentalNodeFileSystem.layer)((it) => {
         line: "fee-converter mode live; networks base,ethereum,robinhood,solana",
         runs: true,
         modes: ["Live", "Live"],
-        ready: { base: false, ethereum: false, robinhood: false, solana: false },
+        ready: { base: true, ethereum: false, robinhood: true, solana: true },
         replacement: false,
-        readiness: [],
-        signs: nothingSigns,
+        readiness: [true, true, true],
+        signs: { ...nothingSigns, Robinhood: true, Base: true, Solana: true },
         converter: { minValueMicro: 5_000_000n, gasMultiple: 10n, maxSlippageBps: 100, maxPriceImpactBps: 200, runCapMicro: 1_000_000_000n, dailyCapMicro: 5_000_000_000n, solanaFeeMicro: 2_000n },
         buyback: {
           startAt: 1_794_441_600_000,
           maxBridgeNativeFee: [{ network: "Base", maximum: 1_000_000_000_000_000n }, { network: "Ethereum", maximum: 1_000_000_000_000_000n }, { network: "Solana", maximum: 50_000_000n }],
           solanaBridgeNative: { perTransaction: 50_000_000n, perDay: 100_000_000n, additionalFeeReserve: 0n },
-          shareBps: 10_000n,
+          shareBps: 5_000n,
           minBridgeMicro: 25_000_000n,
           maxBridgeCostBps: 1_000n,
           minBuyMicro: 22_500_000n,
@@ -159,6 +166,9 @@ layer(ExperimentalNodeFileSystem.layer)((it) => {
           ["Solana", 5_000_000n, 20_000_000n, 0n],
         ],
       },
+      unlistedNetwork: undefined,
+      listedElsewhere: undefined,
+      stagingApproval: noApproval,
       withoutKeys: undefined,
       withoutRobinhoodKey: undefined,
       withoutSolanaKey: undefined,
@@ -214,7 +224,7 @@ layer(ExperimentalNodeFileSystem.layer)((it) => {
   })
 
   it.effect('A dry run loads no key, and signing needs live mode, the listing of the network with its key and native limits, and readiness listed for the exact published fee wallet and approved by the owner; an EVM network replaces only while the owner activates it and Solana never does (spec/fees/runtime.md, "Signing needs a live mode and owner-verified readiness for the exact wallet"; spec/fees/runtime.md, "Owner readiness and replacement activation are reviewed Worker configuration bound to the exact fee wallet address"; spec/fees/runtime.md, "The preflight refuses an incomplete live configuration")', () => effect {
-    const production = (try reviewed("production")).vars
+    const production: FeeVars = { ...(try reviewed("production")).vars, FEE_READY: "" }
     const keyMaterial = "key-material-that-must-not-be-read"
     const secrets = presentSecrets({ FEE_WALLET_KEY_BASE: keyMaterial, FEE_WALLET_KEY_ETHEREUM: keyMaterial, FEE_WALLET_KEY_ROBINHOOD: keyMaterial, FEE_WALLET_KEY_SOLANA: keyMaterial, JUPITER_API_KEY: " " })
     const budgets: Readonly<Record<string, unknown>> = try orDie(Effect.try(() => JSON.parse(production.FEE_CONVERTER_NATIVE_BUDGETS ?? "")))
@@ -324,7 +334,7 @@ layer(ExperimentalNodeFileSystem.layer)((it) => {
   })
 
   it.effect('The reviewed vaults and candidate tokens come only from the release snapshot and the allowlist (spec/fees/conversion.md, "The Worker configuration and the reviewed vaults are published components")', () => effect {
-    const production = (try reviewed("production")).vars
+    const production: FeeVars = { ...(try reviewed("production")).vars, FEE_READY: "" }
     const token = "0x2222222222222222222222222222222222222222"
     const listed = "0x3333333333333333333333333333333333333333"
     const config = try derived({ ...production, FEE_CONVERTER_MODE: "dry_run", BUYBACK_MODE: "off", FEE_CONVERTER_ALLOWLIST: JSON.stringify({ base: [listed] }) }, [])
@@ -352,7 +362,7 @@ layer(ExperimentalNodeFileSystem.layer)((it) => {
       tokens: [
         { address: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", asset: "TargetStable" },
         { address: "0x0000000000000000000000000000000000000000", asset: "NativeAsset" },
-        { address: token, asset: "ProjectToken" },
+        { address: token, asset: "UnlistedToken" },
         { address: listed, asset: "ProjectToken" },
       ],
       vaults: [[deployment.vault, "ordinary", token], [deployment.vault, "security-bounty", token]],

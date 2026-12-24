@@ -17,7 +17,7 @@ function completedEvidence(inventorySha256: string, visibilityGaps: ReadonlyArra
       reviewer: "opus",
       provider: "surplus",
       model: "claude-sonnet-5.5",
-      promptPolicyRevision: "slop-scan-review-4",
+      promptPolicyRevision: "slop-scan-review-6",
       inputManifestSha256: inventorySha256,
       runId: "run-opus",
       status: "completed",

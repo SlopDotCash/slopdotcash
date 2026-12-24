@@ -163,27 +163,25 @@ pure def sometimesSolanaKeptAcrossEvmWalletChange(r: Runtime): bool = r.ready.so
 
 ### Owner readiness and replacement activation are reviewed Worker configuration bound to the exact fee wallet address
 
-The owner's decision on where readiness lives is pending. Until it is made,
-readiness and the replacement activation are reviewed Worker configuration:
+Readiness and the replacement activation are reviewed Worker configuration
+(operator decision, 22 December 2026):
 the variable `FEE_READY` lists `network:walletAddress` pairs and
 `FEE_REPLACEMENT_ACTIVE` switches replacement, and either changes only
 through a reviewed pull request and a release. Each listed pair is applied
 as an `Owner` readiness verification of its network, which the shell sends
-only after authenticating the owner's approval of the reviewed change; the
-release job's own authority never stands in for it. The shell sends it only
+only when the pair is also listed in the approval recorded in reviewed
+source; the release job's own authority never stands in for it, and a
+release whose two lists differ is refused. The shell sends it only
 when the pair's address equals the published fee wallet of that network
 (`readinessEntryApplies`); a pair naming any other address grants nothing.
 The verification event itself does not carry the address, so this check is
 the shell's.
-The alternative under review is an owner record kept by the owner console;
-the alternative of letting the release itself grant readiness would replace
-the rule that a publication never grants it and is not modelled. Either way
-readiness is the owner's act, a publication never grants it, and a
+Readiness is the owner's act, a publication never grants it, and a
 publication that changes a fee wallet drops the readiness of every network
-that wallet serves. The production cut-over carries no readiness: no network
-signs until the owner lists a `FEE_READY` pair for its published wallet. The
-old Worker kept no readiness record: readiness was the operational check of
-#1285.
+that wallet serves. Production lists Robinhood Chain, Base and Solana;
+Ethereum signs nothing until the owner lists its pair for its published
+wallet. The old Worker kept no readiness record: readiness was the operational
+check of #1285.
 
 ```quint
 pure def readinessEntryApplies(r: Runtime, network: Network, listedWallet: int): bool =

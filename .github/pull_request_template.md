@@ -9,9 +9,22 @@
 
 ## Evidence
 
-<!-- Keep every row and its hidden evidence-row marker: Slopbot reads the
-     markers, not the labels. Use N/A - <reason> only when genuinely
-     inapplicable. -->
+<!-- Follow CONTRIBUTING.md on the base branch. Consolidate related work.
+     The 50 open PR limit includes drafts and applies to every outside
+     author, regardless of prior merges. Only the new overflow PR closes.
+     Ask a maintainer on that PR to reconsider a mistaken closure. Use the
+     project workflow. No custom submission prompts or scheduled PR loops.
+     Fill the applicable fields with verifiable evidence. Preserve the
+     evidence-row markers below, using N/A with a reason when inapplicable. -->
+
+- Change types:
+- Test results:
+- Proof of change:
+- Runtime logs:
+- UI video:
+- UI screenshots:
+- Benchmarks:
+- On-device testing:
 
 - <!-- evidence-row:before-screenshots -->Before screenshots:
 - <!-- evidence-row:after-screenshots -->After screenshots:

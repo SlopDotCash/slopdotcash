@@ -1,4 +1,5 @@
 // spec/app/index.md, "Story: Open a page by its address"; spec/app/index.md, "An old address opens the page that replaced it"; spec/frontend/navigation.md, "The browser remembers its requested page independently of authentication"
+import "./compat.ts";
 import "@repo/design-system/fonts";
 import { ErrorBoundary, noteArrivalSource, PageAccount, PrizeHeadOf, RegistryBootOf, RoutePage, pageRuntime } from "@repo/frontend/app";
 import { ManagedRuntime } from "effect";

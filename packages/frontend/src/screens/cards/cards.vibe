@@ -1,0 +1,97 @@
+// spec/slopbot/cardPages.md, "Story: Save a card, see what it paid, and run the gate from the site"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"
+import {
+  type CardPullView,
+  type CardRepositoryView,
+  type SavedCardView,
+  cardEarnOptIn,
+  cardPullRead,
+  cardRefund,
+  cardRepositoryRead,
+  cardRepositorySwitch,
+  cardStart,
+  cardTrust,
+  cardUntrust,
+  cardWaive,
+  savedCardRead,
+  savedCardRemove,
+} from "@repo/slopbot/client"
+import { type CallFailure, call } from "../../platform/api.vibe"
+import { cardTerms, maintainerTerms } from "./terms.ts"
+import { arrivalSource } from "../../platform/arrivalSource.ts"
+
+export type { CardPullView, CardRepositoryView, SavedCardView }
+
+const limitBytes = 256 * 1024
+const setupDeadlineMs = 45_000
+
+export error CardsFailed { message: string }
+
+const messages: Readonly<Record<string, string>> = {
+  cards_not_on: "Saving a card is not on yet.",
+  cards_off: "Saving a card is not on yet.",
+  card_not_asked: "This pull request does not need a card from you. Reload the page.",
+  card_terms_changed: "The terms changed. Reload the page to read them.",
+  card_blocked: `This account can't save a card. Email ${cardTerms.help}.`,
+  card_too_many_starts: "You opened Stripe's page too many times today. Try again tomorrow.",
+  card_provider_unavailable: "Stripe did not answer. Try again in a few minutes.",
+}
+
+function failed(failure: CallFailure) {
+  if (failure._tag !== "Refused") return new CardsFailed({ message: failure.message })
+  const known = messages[failure.error]
+  if (known !== undefined) return new CardsFailed({ message: known })
+  return new CardsFailed({ message: failure.status < 500 || failure.error === "github_unavailable" ? failure.message : "This did not answer. Try again." })
+}
+
+export const pullKey = (actor: string, path: string) => `card-pull:${actor}:${path}`
+export const savedCardKey = (actor: string) => `saved-card:${actor}`
+export const setupKey = (actor: string, repository: string) => `card-setup:${actor}:${repository.toLowerCase()}`
+
+export effect function loadPull(actor: string, owner: string, repo: string, number: string) {
+  return call(cardPullRead, { params: { owner, repo, number } }, { limitBytes, expectedActor: actor }) catch effect (failure) => { throw failed(failure) }
+}
+
+export effect function openStripe(actor: string, repository: string, number: number) {
+  const started = call(cardStart, { body: { repository, number, termsVersion: cardTerms.version } }, { limitBytes, expectedActor: actor }) catch effect (failure) => { throw failed(failure) }
+  const url = URL.parse(started.url)
+  if (url?.protocol !== "https:") throw new CardsFailed({ message: "Stripe did not answer. Try again in a few minutes." })
+  return url.href
+}
+
+export effect function loadSavedCard(actor: string) {
+  return call(savedCardRead, {}, { limitBytes, expectedActor: actor }) catch effect (failure) => { throw failed(failure) }
+}
+
+export effect function removeSavedCard(actor: string) {
+  return call(savedCardRemove, {}, { limitBytes, expectedActor: actor }) catch effect (failure) => { throw failed(failure) }
+}
+
+export effect function askForRefund(actor: string) {
+  return call(cardRefund, {}, { limitBytes, expectedActor: actor }) catch effect (failure) => { throw failed(failure) }
+}
+
+const setupOptions = (actor: string) => ({ limitBytes, expectedActor: actor, deadlineMs: setupDeadlineMs })
+
+export effect function loadSetup(actor: string, repository: string) {
+  return call(cardRepositoryRead, { query: { repository } }, setupOptions(actor)) catch effect (failure) => { throw failed(failure) }
+}
+
+export effect function switchCards(actor: string, repository: string, enabled: boolean) {
+  return call(cardRepositorySwitch, { body: { repository, enabled, source: arrivalSource() } }, setupOptions(actor)) catch effect (failure) => { throw failed(failure) }
+}
+
+export effect function acceptShare(actor: string, repository: string) {
+  return call(cardEarnOptIn, { body: { repository, termsVersion: maintainerTerms.version } }, setupOptions(actor)) catch effect (failure) => { throw failed(failure) }
+}
+
+export effect function trustPerson(actor: string, repository: string, login: string) {
+  return call(cardTrust, { body: { repository, login } }, setupOptions(actor)) catch effect (failure) => { throw failed(failure) }
+}
+
+export effect function untrustPerson(actor: string, repository: string, githubId: number) {
+  return call(cardUntrust, { body: { repository, githubId } }, setupOptions(actor)) catch effect (failure) => { throw failed(failure) }
+}
+
+export effect function waivePull(actor: string, repository: string, number: number) {
+  return call(cardWaive, { body: { repository, number } }, setupOptions(actor)) catch effect (failure) => { throw failed(failure) }
+}
