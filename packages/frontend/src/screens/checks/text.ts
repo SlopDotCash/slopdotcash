@@ -50,29 +50,36 @@ const noticeTexts: Readonly<Record<string, string>> = {
 
 const timeFormat = new Intl.DateTimeFormat("en-US", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" });
 
+const labelKey = (value: string) => value.trim().toLowerCase().replace(/[^a-z0-9]+/gu, "");
+
+function labelled<T>(entries: ReadonlyArray<readonly [string, T]>, value: string): T | undefined {
+  const key = labelKey(value);
+  return entries.find(([id]) => labelKey(id) === key)?.[1];
+}
+
 /** @throws {never} */
 export function kindLabel(kind: string): string {
-  return checkKinds.find(([id]) => id === kind)?.[1] ?? kind;
+  return labelled(checkKinds, kind) ?? kind;
 }
 
 /** @throws {never} */
 export function verdictLabel(verdict: string): string {
-  return verdicts.find(([id]) => id === verdict)?.[1] ?? verdict;
+  return labelled(verdicts, verdict) ?? verdict;
 }
 
 /** @throws {never} */
 export function phaseLabel(phase: string): string {
-  return phaseLabels[phase] ?? phase;
+  return labelled(Object.entries(phaseLabels), phase) ?? phase;
 }
 
 /** @throws {never} */
 export function deadlineLabel(phase: string): string | undefined {
-  return deadlineLabels[phase];
+  return labelled(Object.entries(deadlineLabels), phase);
 }
 
 /** @throws {never} */
 export function noticeText(notice: string): string | undefined {
-  return noticeTexts[notice];
+  return labelled(Object.entries(noticeTexts), notice);
 }
 
 /** @throws {never} */
