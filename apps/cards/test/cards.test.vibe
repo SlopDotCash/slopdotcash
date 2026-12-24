@@ -56,6 +56,8 @@ describe('spec/cards/charges.md, "Off is inert, record writes only a note, and a
       { CARD_MODE: "live", CARD_RETURN_ORIGIN: "https://a..b" },
       { CARD_MODE: "live", CARD_RETURN_ORIGIN: "https://-bad-.example" },
       { CARD_MODE: "live", CARD_RETURN_ORIGIN: "https://a.123" },
+      { CARD_MODE: "live", CARD_RETURN_ORIGIN: "https://999.999.999.999" },
+      { CARD_MODE: "live", CARD_RETURN_ORIGIN: `https://${"a".repeat(63)}.${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(62)}` },
     ]) {
       const world = cardWorld(vars)
       try world.ask(repo, 1, 11)
@@ -64,6 +66,16 @@ describe('spec/cards/charges.md, "Off is inert, record writes only a note, and a
       assert.strictEqual(try world.run(chargeRun), "failed")
       assert.strictEqual((try world.cards.ask({ githubId: 11, repositoryId: repo, pullNumber: 1 })).status, "off")
       assert.deepStrictEqual([try world.charges(), world.stripe.calls], [[], []])
+    }
+  })
+
+  it.effect("an IPv4 return origin and a longest-possible host name stay readable", () => effect {
+    for (const origin of ["https://127.0.0.1", `https://${"a".repeat(63)}.${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(61)}`, `https://${"a".repeat(63)}.${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(61)}.`]) {
+      const world = cardWorld({ CARD_MODE: "live", CARD_RETURN_ORIGIN: origin })
+      try world.ask(repo, 1, 11)
+      try world.put("INSERT INTO card_holders VALUES (11, 'cus_1', 'pm_1', 'f', 0, 't', 'a', 'active', NULL)")
+      try world.confirm(repo, 1, 11)
+      assert.strictEqual(try world.run(chargeRun), "ran")
     }
   })
 
