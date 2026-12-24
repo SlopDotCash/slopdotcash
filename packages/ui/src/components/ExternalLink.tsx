@@ -12,5 +12,9 @@ export type ExternalLinkProps = Omit<ComponentProps<"a">, "target" | "rel" | "hr
 
 /** A link to another site, opened in a new tab without handing that site this page. */
 export function ExternalLink({ href, label, className, ...props }: ExternalLinkProps) {
-  return <a href={href} aria-label={label} target="_blank" rel="noreferrer" className={cn(focusRing, "rounded-sm", className)} {...props} />;
+  const address = typeof href === "string" ? href.trim() : "";
+  const scheme = address.replace(/[\u0000-\u0020]+/g, "").toLowerCase();
+  const safe = address !== "" && !/^(?:javascript|data|vbscript):/.test(scheme);
+  const name = typeof label === "string" && label.trim() !== "" ? label.trim() : undefined;
+  return <a href={safe ? address : undefined} aria-label={name} target={safe ? "_blank" : undefined} rel={safe ? "noreferrer noopener" : undefined} className={cn(focusRing, "rounded-sm", className)} {...props} />;
 }
