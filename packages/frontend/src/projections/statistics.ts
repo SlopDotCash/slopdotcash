@@ -414,7 +414,7 @@ function availableMonthsOf(snapshot: ModelOutcomeSnapshot): ReadonlyArray<string
     if (month !== null) months.add(month);
   };
   if (snapshot.pullRequestOutcomes !== undefined) {
-    for (const pull of snapshot.pullRequestOutcomes) record(pull.outcomeAt ?? pull.openedAt);
+    for (const pull of snapshot.pullRequestOutcomes) record(monthOfIso(pull.outcomeAt) === null ? pull.openedAt : pull.outcomeAt);
   } else {
     for (const event of snapshot.ledger) {
       if (event.category === "merged-pull-request") record(event.occurredAt);
@@ -510,7 +510,7 @@ function recordPullRequestOutcomes(
 ): void {
   if (snapshot.pullRequestOutcomes !== undefined) {
     for (const pull of snapshot.pullRequestOutcomes) {
-      if (!inMonth(pull.outcomeAt ?? pull.openedAt)) continue;
+      if (!inMonth(monthOfIso(pull.outcomeAt) === null ? pull.openedAt : pull.outcomeAt)) continue;
       const modelKeys = [...new Set(pull.models.flatMap((identifier) => exactModelKey(identifier) ?? []))];
       const clientKeys = [...new Set(pull.clients.flatMap((client) => clientKey(client) ?? []))];
       sets.openedSources.add(pull.id);
