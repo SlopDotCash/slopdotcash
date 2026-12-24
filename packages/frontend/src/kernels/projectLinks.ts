@@ -58,6 +58,25 @@ function nonPublicIpv4(hostname: string): boolean {
   );
 }
 
+function publicIpv6(hostname: string): boolean {
+  const body = hostname.slice(1, -1);
+  const [head = "", tail] = body.split("::");
+  const headGroups = head === "" ? [] : head.split(":");
+  const tailGroups = tail === undefined || tail === "" ? [] : tail.split(":");
+  if (tail === undefined ? headGroups.length !== 8 : headGroups.length + tailGroups.length > 7) return false;
+  const groups = [...headGroups, ...Array.from({ length: 8 - headGroups.length - tailGroups.length }, () => "0"), ...tailGroups].map((group) => Number.parseInt(group, 16));
+  if (groups.some((group) => !Number.isInteger(group) || group < 0 || group > 0xffff)) return false;
+  const [first = 0, second = 0] = groups;
+  const sixth = groups[6] ?? 0;
+  const seventh = groups[7] ?? 0;
+  if (groups.slice(0, 5).every((group) => group === 0) && groups[5] === 0xffff) {
+    return !nonPublicIpv4(`${sixth >> 8}.${sixth & 255}.${seventh >> 8}.${seventh & 255}`);
+  }
+  if (first < 0x2000 || first > 0x3fff) return false;
+  const reserved = first === 0x2001 && (second === 0xdb8 || second === 0x2 || (second >= 0x20 && second <= 0x2f));
+  return !reserved && !(first === 0x3fff && second <= 0x0fff);
+}
+
 const withScheme = (text: string) => (hostPortPattern.test(text) || !schemePattern.test(text) ? `https://${text}` : text);
 
 /** @throws {never} */
@@ -90,7 +109,15 @@ export function normalizeWebsiteInput(input: string): LinkInput {
   if (parsed === null) return { ok: false, error: "Enter a website address." };
   if (parsed.protocol !== "https:") return { ok: false, error: "Use an https:// address." };
   const hostname = parsed.hostname.replace(/\.$/u, "");
-  const refused = !httpsAddressPattern.test(value) || value.length > maxLinkLength || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "" || !hostname.includes(".") || hostname.split(".").some((label) => label === "") || nonPublicIpv4(hostname) || /\s/u.test(value);
+  const bracketed = hostname.startsWith("[");
+  const refused =
+    !httpsAddressPattern.test(value) ||
+    value.length > maxLinkLength ||
+    parsed.username !== "" ||
+    parsed.password !== "" ||
+    parsed.hash !== "" ||
+    /\s/u.test(value) ||
+    (bracketed ? !publicIpv6(hostname) : !hostname.includes(".") || hostname.split(".").some((label) => label === "") || nonPublicIpv4(hostname));
   return refused ? { ok: false, error: `Enter an https:// address of at most ${maxLinkLength} characters, without a #section.` } : { ok: true, value };
 }
 
