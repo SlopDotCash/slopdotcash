@@ -68,7 +68,6 @@ const PACKAGE = import.meta.dirname;
 export const isStd = (file: string) => file.startsWith("std/");
 /** Where a spec's file, or its proof file, is: in the project, or in the package for a spec from std/. */
 export const located = (root: string, file: string) => path.join(isStd(file) ? PACKAGE : root, file);
-/** The path an import or reference target names, query and fragment dropped and percent-encoding decoded; undefined when the encoding is invalid. */
 export function targetPath(target: string): string | undefined {
   try { return decodeURIComponent(target.split(/[?#]/, 1)[0]); } catch { return undefined; }
 }
