@@ -185,7 +185,7 @@ effect function reviewsOf(item: ReadyItem) {
 effect function writes(item: ReadyItem, reviewer: typeof ReviewUser.Type) {
   const github = try GitHub
   const permission = github.json(`${repositoryPath(item)}/collaborators/${encodeURIComponent(reviewer.login)}/permission`, PermissionRead) catch effect (error) => try absentOrMalformed(error)
-  return permission !== undefined && (permission.user === undefined || permission.user === null || permission.user.id === reviewer.id) && ["admin", "write"].includes(permission.permission)
+  return permission !== undefined && (permission.user === undefined || permission.user === null || permission.user.id === reviewer.id) && ["admin", "maintain", "write"].includes(permission.permission)
 }
 
 function reviewOf(review: typeof ReviewRead.Type, head: string): PullReview {
