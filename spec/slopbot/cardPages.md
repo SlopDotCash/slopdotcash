@@ -128,7 +128,8 @@ pure def lawOnlyASavedCardIsReplaced(facts: CardPageFacts): bool =
 The section names the card's state and the day it was saved. The service keeps
 no card number, so none is shown. It lists each charge with its pull request,
 offers the refund while the service says one is due, and lists the pull
-requests still in their notice. Removing a card needs a second press, and the
+requests still in their notice, each with the price its ask stored.
+Removing a card needs a second press, and the
 warning says that removing one after a rejection and before its charge stops
 the account from using cards with Slopbot until the rejection is withdrawn or
 Slop Cash clears it. It also says that open pull
@@ -147,7 +148,8 @@ Reading and changing a repository's gate reads the member's access through the
 Slopbot installation each time. One member does that at most 60 times in ten
 minutes. A repository that does not exist, one GitHub does not show and one the
 member may not write to all get the same answer. The page lists the latest 50 pull requests
-that were asked, with what became of them. A waive is recorded at once, so
+that were asked, with what became of them and, during a notice, the price the ask
+stored. A waive is recorded at once, so
 nothing more can be charged and a charge already made is refunded, and then
 Slopbot is asked to say so on the pull request. When Slopbot cannot be reached
 the waive still stands and the page says that the comment waits. Trusting an

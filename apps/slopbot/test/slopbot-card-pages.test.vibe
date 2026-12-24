@@ -234,8 +234,10 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     const site = try siteWith("live")
     const { repo, id, number, member } = try inNotice("settings", "sue", site)
     const waiting = try site.ask("/card", { member })
-    const [notice] = waiting.body.notices as ReadonlyArray<{ repository: string; pullNumber: number; chargesAfter: string }>
-    try same([notice?.repository, notice?.pullNumber, typeof notice?.chargesAfter], [repo.path, number, "string"])
+    const [notice] = waiting.body.notices as ReadonlyArray<{ repository: string; pullNumber: number; amountMinor: number; chargesAfter: string }>
+    try same([notice?.repository, notice?.pullNumber, notice?.amountMinor, typeof notice?.chargesAfter], [repo.path, number, 500, "string"])
+    try write(`UPDATE card_asks SET amount_minor = 200 WHERE repository_id = ${repo.repositoryId}`)
+    try same(((try site.ask("/card", { member })).body.notices as ReadonlyArray<{ amountMinor: number }>)[0]?.amountMinor, 200)
     const at = new Date((try CardWorld).world.clock.now()).toISOString()
     try write(`INSERT INTO card_charges (repository_id, pull_number, github_id, amount_minor, mode, payment_ref, state, created_at, updated_at) VALUES (${repo.repositoryId}, ${number}, ${id}, 200, 'live', 'pi_9', 'paid', '${at}', '${at}')`)
     try write(`UPDATE card_rejections SET outcome = 'confirmed', confirmed_at = '${at}' WHERE repository_id = ${repo.repositoryId}`)
@@ -269,7 +271,9 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try same(try outcome(repo, number), "pending")
     const seen = try site.ask(path, { member: maintainer })
     const [pull] = seen.body.pulls as ReadonlyArray<Record<string, unknown>>
-    try same([seen.body.enabled, seen.body.testMode, pull?.number, pull?.login, pull?.shown, pull?.mayWaive], [true, false, number, "seth", "InNotice", true])
+    try same([seen.body.enabled, seen.body.testMode, pull?.number, pull?.login, pull?.shown, pull?.mayWaive, pull?.amountMinor], [true, false, number, "seth", "InNotice", true, 500])
+    try write(`UPDATE card_asks SET amount_minor = 200 WHERE repository_id = ${repo.repositoryId}`)
+    try same(((try site.ask(path, { member: maintainer })).body.pulls as ReadonlyArray<Record<string, unknown>>)[0]?.amountMinor, 200)
     try same((try site.ask("/repositories?repository=ada/absent", { member: maintainer })).body.error, "repository_not_found")
     try same((try site.ask("/repositories?repository=nonsense", { member: maintainer })).body.error, "invalid_repository")
     const off = try site.ask("/repositories", { method: "PUT", member: maintainer, body: { repository: repo.path, enabled: false } })

@@ -333,6 +333,8 @@ describe("See and remove a saved card in Settings", () => {
     await charge(3, ada, "refunded", 9 * day, 200);
     await ask(5, ada, "carded");
     await notice(5, ada);
+    await ask(6, ada, "carded", hour, 200);
+    await notice(6, ada);
     await holder(ada, "active");
     await signIn(ada.login, "/account");
     const section = named("region", "Card for Slopbot");
@@ -343,6 +345,8 @@ describe("See and remove a saved card in Settings", () => {
     await shown({ text: "$5.00" }).toMatchObject({ visible: true });
     await shown({ text: "$2.00" }).toMatchObject({ visible: true });
     await shown(named("heading", "To be charged")).toMatchObject({ visible: true });
+    await shown({ text: "$5 to be charged after" }).toMatchObject({ visible: true });
+    await shown({ text: "$2 to be charged after" }).toMatchObject({ visible: true });
     await accessible();
     await site.reveal(section);
     await picture("settings");
@@ -411,8 +415,11 @@ describe("Run the card gate on a repository", () => {
     await ask(5, ada, "carded");
     await notice(5, ada);
     await ask(6, eve, "closed", -hour);
+    await ask(7, ada, "carded", hour, 200);
+    await notice(7, ada);
     await site.open(setupPath);
-    await shown({ text: "Closed, to be charged after" }).toMatchObject({ visible: true });
+    await shown({ text: "Closed, $5 to be charged after" }).toMatchObject({ visible: true });
+    await shown({ text: "Closed, $2 to be charged after" }).toMatchObject({ visible: true });
     await shown({ text: "A job that uses a person's own token looks like that person rejecting the work." }).toMatchObject({ visible: true });
     await accessible();
     await picture("setup-on");
@@ -420,7 +427,7 @@ describe("Run the card gate on a repository", () => {
     await site.click(named("button", "Waive #5"));
     await shown({ text: "Waived #5." }).toMatchObject({ visible: true });
     await shown({ text: "Slopbot could not update the pull request on GitHub yet." }).toMatchObject({ visible: true });
-    expect(await site.sql("SELECT outcome FROM card_rejections")).toEqual([{ outcome: "waived" }]);
+    expect(await site.sql("SELECT outcome FROM card_rejections ORDER BY pull_number")).toEqual([{ outcome: "waived" }, { outcome: "confirmed" }]);
     expect(await site.read(named("button", "Waive #5"))).toMatchObject({ visible: false });
     await picture("setup-waived");
 

@@ -41453,7 +41453,7 @@
     },
     {
       "path": "spec/slopbot/cardPages.md",
-      "sha256": "b772ef612393faea77f1347953531ef59c4af276ba2d0bb23327c1b1c0d0dd90",
+      "sha256": "0bfec2c847cfec9a878c97472e6127950f9cd5e2defabfb251b1acab512dd4c3",
       "module": "slopbot__cardPages",
       "stories": [
         {
@@ -41505,7 +41505,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub",
-          "line": 144,
+          "line": 145,
           "definitions": [
             "setupPerWindow",
             "setupWindowSeconds",
@@ -41524,7 +41524,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Setup shows whether a repository earns, and its admin turns the share on",
-          "line": 208,
+          "line": 210,
           "definitions": [
             "earningReadSeconds",
             "earningRetrySeconds",
@@ -41545,7 +41545,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Samples cover each answer, card and charge",
-          "line": 281,
+          "line": 283,
           "definitions": [
             "peopleValues",
             "checkedAtValues",
@@ -41580,15 +41580,15 @@
         },
         {
           "target": "../backend/projects.md",
-          "line": 160
+          "line": 162
         },
         {
           "target": "../cards/charges.md",
-          "line": 166
+          "line": 168
         },
         {
           "target": "../cards/shares.md",
-          "line": 211
+          "line": 213
         }
       ]
     },

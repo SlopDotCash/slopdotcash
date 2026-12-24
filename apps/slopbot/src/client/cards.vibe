@@ -36,6 +36,7 @@ export schema CardChargeView {
 export schema CardNoticeView {
   readonly repository: string
   readonly pullNumber: number
+  readonly amountMinor: number
   readonly chargesAfter: string | null
 }
 
@@ -57,6 +58,7 @@ export schema CardSetupPull {
   readonly number: number
   readonly login: string
   readonly askedAt: string
+  readonly amountMinor: number
   readonly chargesAfter: string | null
   readonly shown: "WaitingForCard" | "WaitingForDecision" | "ClosedWithoutCard" | "InNotice" | "ChargeSending" | "ChargePaid" | "ChargeFailed" | "ChargeDisputed" | "RefundComing" | "ChargeRefunded" | "ChargeWaived" | "ChargeNoted" | "OwesNothing"
   readonly mayWaive: boolean

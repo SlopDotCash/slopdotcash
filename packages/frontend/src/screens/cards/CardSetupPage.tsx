@@ -16,7 +16,7 @@ import { RepositoryPicker } from "../setup/proposal/RepositoryPicker.tsx";
 import { type CardRepositoryView, acceptShare, loadSetup, setupKey, switchCards, trustPerson, untrustPerson, waivePull } from "./cards.vibe";
 import { dollars } from "./money.ts";
 import { cardTerms, maintainerTerms } from "./terms.ts";
-import { pullUrl, pullWords, utc } from "./text.ts";
+import { pullUrl, pullWord, utc } from "./text.ts";
 
 export const CARD_SETUP_PAGE = "/slopbot/setup";
 
@@ -232,7 +232,7 @@ function Pulls({ actor, view, busy, save }: Shared) {
                   #{pull.number} by {pull.login}
                 </ExternalLink>
               }
-              detail={`${pullWords[pull.shown]}${pull.chargesAfter === null ? "" : ` after ${utc(pull.chargesAfter)}`}`}
+              detail={pullWord(pull)}
               actions={
                 pull.mayWaive ? (
                   <Button variant="outline" size="sm" aria-label={`Waive #${String(pull.number)}`} disabled={busy} onClick={() => save(waivePull(actor, view.repository, pull.number), `Waived #${String(pull.number)}. Nothing is charged for it, and a charge already made is refunded.`)}>

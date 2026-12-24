@@ -7,7 +7,7 @@ import type { PageRuntime } from "../../app/runtime.vibe";
 import { type SavedCardView, askForRefund, loadSavedCard, removeSavedCard, savedCardKey } from "../cards/cards.vibe";
 import { dollars } from "../cards/money.ts";
 import { cardTerms } from "../cards/terms.ts";
-import { chargeWords, pullUrl, refundWords, utc } from "../cards/text.ts";
+import { chargeWords, noticeWord, pullUrl, refundWords, utc } from "../cards/text.ts";
 
 const linkClass = "text-primary underline underline-offset-4 wrap-anywhere";
 
@@ -104,7 +104,7 @@ function Card({ runtime, githubId, saved, onChanged }: { runtime: PageRuntime; g
       {saved.notices.length > 0 ? (
         <Listed title="To be charged">
           {saved.notices.map((notice) => (
-            <ListItem key={`${notice.repository}#${String(notice.pullNumber)}`} title={<PullLink repository={notice.repository} number={notice.pullNumber} />} detail={notice.chargesAfter === null ? "Slopbot is still checking who closed it" : `After ${utc(notice.chargesAfter)}, unless the maintainer waives it`} />
+            <ListItem key={`${notice.repository}#${String(notice.pullNumber)}`} title={<PullLink repository={notice.repository} number={notice.pullNumber} />} detail={noticeWord(notice)} />
           ))}
         </Listed>
       ) : null}
