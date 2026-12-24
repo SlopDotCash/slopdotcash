@@ -10,6 +10,7 @@ import { cargoWorkspaceMemberDirs, isExcludedSpecPath, loadConfig, OWNER_MANIFES
 import { escapeRegex, formatStamp, writeWhole } from "./run.ts";
 import { currentCheckMemo, evaluatorIdentity, invalidateCheckInputs, lasting } from "./installed.ts";
 import { heading, type Spec } from "./parse.ts";
+import { normalizeTomlMultilineStrings } from "./toml-multiline.ts";
 import type { Result } from "./pipeline.ts";
 import { REGISTRY, shellQuote } from "./skill-links.ts";
 import { profile, type TestProfile } from "./testing/profile.ts";
@@ -544,7 +545,7 @@ export const codeDirs = (root: string): string[] => {
 };
 /** Parse a TOML string array value (e.g. `members = [...]`) under a matching `[section]`. */
 export function parseTomlStringArray(content: string, sectionHeaderRe: RegExp, keyName: string): string[] {
-  const lines = content.split(/\r?\n/);
+  const lines = normalizeTomlMultilineStrings(content).split(/\r?\n/);
   let inSection = false;
   let collecting = false;
   let buffer = "";
