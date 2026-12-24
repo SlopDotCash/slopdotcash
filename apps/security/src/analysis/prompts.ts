@@ -126,8 +126,9 @@ export function routineMessage(input: RoutineInput): string {
   return JSON.stringify({ report: modelReport(input.report), programScope: input.scope, doesNotQualify: input.doesNotQualify, earlierReports: input.earlierReports });
 }
 
-function isSeverity(value: unknown): value is RoutineSeverity {
-  return routineSeverities.some((severity) => severity === value);
+function severityOf(value: unknown): RoutineSeverity | undefined {
+  const recorded = typeof value === "string" ? value.trim().toLowerCase() : "";
+  return routineSeverities.find((severity) => severity === recorded);
 }
 
 /** @throws {never} */
@@ -138,7 +139,8 @@ export function routineProposal(raw: string, input: Pick<RoutineInput, "doesNotQ
   const duplicate = answer.duplicateOfCaseId;
   const index = answer.doesNotQualifyIndex;
   const missing = answer.missing;
-  if (typeof answer.lossOfFundsPlausible !== "boolean" || (answer.proof !== "present" && answer.proof !== "missing") || !isSeverity(answer.severity) || !Array.isArray(missing)) return undefined;
+  const severity = severityOf(answer.severity);
+  if (typeof answer.lossOfFundsPlausible !== "boolean" || (answer.proof !== "present" && answer.proof !== "missing") || severity === undefined || !Array.isArray(missing)) return undefined;
   if (!(duplicate === null || (typeof duplicate === "string" && input.earlierReports.some((entry) => entry.id === duplicate)))) return undefined;
   if (!(index === null || (typeof index === "number" && Number.isInteger(index) && index >= 0 && index < input.doesNotQualify.length))) return undefined;
   return {
@@ -147,7 +149,7 @@ export function routineProposal(raw: string, input: Pick<RoutineInput, "doesNotQ
     doesNotQualifyLine: index === null ? null : input.doesNotQualify[index] ?? null,
     proof: answer.proof,
     missing: routineMissingEvidence.filter((word) => missing.includes(word)),
-    severity: answer.severity,
+    severity,
   };
 }
 
