@@ -5,7 +5,7 @@ import { Schema } from "effect";
 import { formatBaseUnits, parseBaseUnits } from "./amounts.ts";
 import { parsePeriod, periodEndSeconds, periodStartSeconds } from "./calendar.ts";
 import { ordinaryFeeBase } from "./fees.ts";
-import { isChain, isNetworkKey, maxBaseUnitsForChain } from "./networks.ts";
+import { chainOfNetwork, isChain, isNetworkKey, maxBaseUnitsForChain } from "./networks.ts";
 
 const encoder = new TextEncoder();
 const maxReceiptPages = 1000;
@@ -329,6 +329,11 @@ export function verifyDecisionReceipt(
   if (!sha256Pattern.test(payload.reportSha256)) {
     violations.push("Report SHA-256 is not a 64-character lowercase hex digest");
   }
+  if (!isNetworkKey(payload.fund.network) || !isChain(payload.fund.chain)) {
+    violations.push(`Unsupported network/chain ${payload.fund.network}/${payload.fund.chain}`);
+  } else if (chainOfNetwork(payload.fund.network) !== payload.fund.chain) {
+    violations.push(`Fund chain "${payload.fund.chain}" is not the chain of network "${payload.fund.network}"`);
+  }
   if (!canonicalGithubId(payload.receipt.deciderGithubId)) {
     violations.push(`Receipt #${String(payload.receipt.sequence)} deciderGithubId "${payload.receipt.deciderGithubId}" is not a canonical GitHub id`);
   }
@@ -405,6 +410,9 @@ export function verifyGivingReport(
   }
   if (!isNetworkKey(report.fund.network) || !isChain(report.fund.chain)) {
     violations.push(`Unsupported network/chain ${report.fund.network}/${report.fund.chain}`);
+    conservation = false;
+  } else if (chainOfNetwork(report.fund.network) !== report.fund.chain) {
+    violations.push(`Fund chain "${report.fund.chain}" is not the chain of network "${report.fund.network}"`);
     conservation = false;
   }
   const maximum = isChain(report.fund.chain) ? maxBaseUnitsForChain(report.fund.chain) : undefined;
