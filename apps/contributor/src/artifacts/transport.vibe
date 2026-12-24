@@ -207,6 +207,9 @@ effect function fetchedOf(run: Run, state: Artifact) {
 }
 
 export effect function fetchArtifact(target: Target) {
+  if (trustedDownloadUrl(target.url) === null) {
+    return { status: "artifact-untrusted-redirect", detail: "initial artifact host is not trusted", transient: false } satisfies Fetched
+  }
   const run = try begin(target)
   let state = try attempt(run)
   while (state.phase === "ArtifactRetry") {
