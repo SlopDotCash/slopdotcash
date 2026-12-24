@@ -44,6 +44,8 @@ export const workShown = 10;
 
 const hourMs = 3_600_000;
 
+const recordedWord = (value: string) => value.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-");
+
 const SlopbotSettings = Schema.Struct({
   slopbot: Schema.optional(Schema.Struct({ intakeCap: Schema.optional(Schema.Number), wantedIssues: Schema.optional(Schema.Boolean), catchUpUntil: Schema.optional(Schema.String) })),
 });
@@ -76,7 +78,7 @@ export function capOf(project: Pick<ShownProject, "reward">, period: Period): bi
 /** @throws {RangeError} */
 export function projectFunding({ project, read, networkPays, nowMs }: { project: ShownProject; read: FundingVaults; networkPays: NetworkPays; nowMs: number }): PoolFunding {
   return poolFunding({
-    pool: { monthlyPool: project.reward.kind === "monthly-pool", deployments: project.deployments, capFor: (period) => capOf(project, period) },
+    pool: { monthlyPool: recordedWord(project.reward.kind) === "monthly-pool", deployments: project.deployments, capFor: (period) => capOf(project, period) },
     read: poolReadOf(read.status),
     vaults: read.vaults ?? [],
     networkPays,
@@ -95,7 +97,7 @@ export function slopbotSettings(project: Pick<ShownProject, "status" | "record">
   const decoded = decodeSlopbot(project.record);
   const record = Result.isSuccess(decoded) ? decoded.success : undefined;
   const cap = record?.slopbot?.intakeCap;
-  return { active: project.status === "active", intakeCap: cap !== undefined && Number.isSafeInteger(cap) ? cap : 0, catchUpUntil: record?.slopbot?.catchUpUntil, wantedIssues: record?.slopbot?.wantedIssues === true };
+  return { active: recordedWord(project.status) === "active", intakeCap: cap !== undefined && Number.isSafeInteger(cap) ? cap : 0, catchUpUntil: record?.slopbot?.catchUpUntil, wantedIssues: record?.slopbot?.wantedIssues === true };
 }
 
 /** @throws {never} */
@@ -146,8 +148,8 @@ export function projectHeld(project: Pick<ShownProject, "id" | "status" | "recor
 
 /** @throws {RangeError} */
 export function backlogExempt(project: Pick<ShownProject, "reward" | "securityBounty">, nowMs: number): boolean {
-  if (project.reward.kind !== "monthly-pool") return true;
-  if (project.securityBounty?.rewardMode === "bounty-only") return true;
+  if (recordedWord(project.reward.kind) !== "monthly-pool") return true;
+  if (project.securityBounty !== undefined && recordedWord(project.securityBounty.rewardMode) === "bounty-only") return true;
   return capOf(project, periodContaining(Math.floor(nowMs / 1000))) <= 0n;
 }
 
@@ -209,11 +211,11 @@ function withMonthAmount(project: ShownProject, funding: PoolFunding): ShownProj
 /** @throws {RangeError} */
 export function shownPool(project: ShownProject, funding: PoolFunding): ShownProject {
   const zeroed = zeroedPoolCap(
-    { monthlyPool: project.reward.kind === "monthly-pool", monthlyCapMinor: project.reward.monthlyCapMinor, hasCycleCaps: project.reward.cycleCaps.length > 0, assetKind: project.rewardAsset?.kind },
+    { monthlyPool: recordedWord(project.reward.kind) === "monthly-pool", monthlyCapMinor: project.reward.monthlyCapMinor, hasCycleCaps: project.reward.cycleCaps.length > 0, assetKind: project.rewardAsset?.kind },
     funding,
   );
   if (zeroed !== undefined) return { ...project, reward: { ...project.reward, ...zeroed, cycleCaps: [] } };
-  return funding.display === "PoolFunded" && project.reward.kind === "monthly-pool" ? withMonthAmount(project, funding) : project;
+  return funding.display === "PoolFunded" && recordedWord(project.reward.kind) === "monthly-pool" ? withMonthAmount(project, funding) : project;
 }
 
 /** @throws {never} */
@@ -277,7 +279,7 @@ export function projectCycles(cycles: ReadonlyArray<CycleIndexEntry>, projectId:
 
 /** @throws {never} */
 export function awardMonths(cycles: ReadonlyArray<CycleIndexEntry>, projectId: string): ReadonlyArray<string> {
-  return cycles.filter((cycle) => cycle.projectId === projectId && cycle.kind === "monthly-pool" && cycle.contributors.length > 0).map((cycle) => cycle.cycleId);
+  return cycles.filter((cycle) => cycle.projectId === projectId && recordedWord(cycle.kind) === "monthly-pool" && cycle.contributors.length > 0).map((cycle) => cycle.cycleId);
 }
 
 /** @throws {RangeError} */
