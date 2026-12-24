@@ -2,7 +2,7 @@
 
 const home = "https://slop.cash/";
 const name = "[A-Za-z0-9._-]{1,100}";
-const source = "[a-z0-9-]{1,32}";
+const source = "[A-Za-z0-9-]{1,32}";
 const listed = new RegExp(`^/list/(${name})/(${name})/?$`, "u");
 const bet = new RegExp(`^/bet/(${source})/(${name})/(${name})/?$`, "u");
 const go = new RegExp(`^/go/(${source})(/.*)?$`, "u");
@@ -18,13 +18,13 @@ export function countedLinkTarget(pathname: string, search: string): string | un
   const [, listOwner, listRepo] = listed.exec(pathname) ?? [];
   if (listOwner !== undefined && listRepo !== undefined) return form(listOwner, listRepo, "list");
   const [, from, owner, repo] = bet.exec(pathname) ?? [];
-  if (from !== undefined && owner !== undefined && repo !== undefined) return form(owner, repo, from);
+  if (from !== undefined && owner !== undefined && repo !== undefined) return form(owner, repo, from.toLowerCase());
   const [, channel, path] = go.exec(pathname) ?? [];
   if (channel === undefined) return undefined;
   const target = new URL(home);
   target.pathname = (path ?? "/").replace(/^\/+/u, "/");
   const kept = new URLSearchParams(search);
-  kept.set("src", channel);
+  kept.set("src", channel.toLowerCase());
   target.search = kept.toString();
   return target.href;
 }
