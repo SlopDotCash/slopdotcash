@@ -417,7 +417,7 @@ function availableMonthsOf(snapshot: ModelOutcomeSnapshot): ReadonlyArray<string
     for (const pull of snapshot.pullRequestOutcomes) record(pull.outcomeAt ?? pull.openedAt);
   } else {
     for (const event of snapshot.ledger) {
-      if (event.category === "merged-pull-request") record(event.occurredAt);
+      if (event.category.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-") === "merged-pull-request") record(event.occurredAt);
     }
     for (const item of snapshot.workQueue?.pullRequests ?? []) record(item.createdAt);
   }
@@ -576,8 +576,8 @@ export function summarizeModelOutcomes(snapshot: ModelOutcomeSnapshot, options: 
   const inMonth = (iso: string | null | undefined): boolean => selectedMonth === null || monthOfIso(iso) === selectedMonth;
   const hasPullOutcomes = snapshot.pullRequestOutcomes !== undefined;
   const scopedLedger = snapshot.ledger.filter((event) => inMonth(event.occurredAt));
-  const activeArtifacts = new Set(scopedLedger.filter((event) => event.category === "merged-pull-request").map((event) => event.source.id));
-  const activeSources = new Set(scopedLedger.filter((event) => event.category === "substantive-review").map((event) => event.source.id));
+  const activeArtifacts = new Set(scopedLedger.filter((event) => event.category.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-") === "merged-pull-request").map((event) => event.source.id));
+  const activeSources = new Set(scopedLedger.filter((event) => event.category.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-") === "substantive-review").map((event) => event.source.id));
   const scopedAttributions = selectedMonth === null
     ? snapshot.attributions
     : snapshot.attributions.filter((attribution) => activeArtifacts.has(attribution.artifactId) || activeSources.has(attribution.sourceId));
@@ -727,7 +727,7 @@ export function summarizeModelOutcomes(snapshot: ModelOutcomeSnapshot, options: 
   };
 
   for (const event of scopedLedger) {
-    if (event.category === "merged-pull-request") {
+    if (event.category.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-") === "merged-pull-request") {
       if (!hasPullOutcomes) {
         openedSources.add(event.source.id);
         mergedSources.add(event.source.id);
@@ -736,7 +736,7 @@ export function summarizeModelOutcomes(snapshot: ModelOutcomeSnapshot, options: 
       }
       totals.pullRequestPoints += eventPoints(event);
       countOutcome(event, true);
-    } else if (event.category === "substantive-review") {
+    } else if (event.category.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-") === "substantive-review") {
       totals.acceptedReviews += 1;
       countOutcome(event, false);
     }
