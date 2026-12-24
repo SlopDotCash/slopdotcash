@@ -268,7 +268,7 @@ describe("Publish and edit posts", () => {
     await site.fill(named("textbox", "Summary"), "Second.");
     await site.fill(named("textbox", "Block 1 text"), "Beta unsaved.");
     await site.release("POST", "/api/v1/blog/manage/posts");
-    await shown({ text: "Saved." }).toMatchObject({ count: 0 });
+    await shown({ text: "Saved.", exact: true }).toMatchObject({ count: 0 });
     await at("/blog/manage/new");
     await shown(heading("New post")).toMatchObject({ visible: true });
     await shown(named("textbox", "Title")).toMatchObject({ value: "Post B unsaved" });
@@ -291,7 +291,7 @@ describe("Publish and edit posts", () => {
     await site.click(named("link", "All posts"));
     await at("/blog/manage");
     await site.release("POST", "/api/v1/blog/manage/posts");
-    await shown({ text: "Published." }).toMatchObject({ count: 0 });
+    await shown({ text: "Published.", exact: true }).toMatchObject({ count: 0 });
     await at("/blog/manage");
     expect(await postsOf()).toMatchObject([{ slug: "post-p", title: "Post P", status: "draft" }]);
   });
