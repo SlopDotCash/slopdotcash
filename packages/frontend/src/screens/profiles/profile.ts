@@ -66,8 +66,10 @@ export function githubIdOf(actor: Pick<ProfileActor, "id" | "avatarUrl">): strin
 
 /** @throws {never} */
 export function cycleShares(cycles: ReadonlyArray<CycleIndexEntry>, actorId: string): ReadonlyArray<CycleShare> {
+  const wanted = actorId.trim();
+  if (wanted === "") return [];
   return cycles
-    .flatMap((cycle) => cycle.contributors.filter((contributor) => contributor.actor.id === actorId).map((contributor) => ({ contributor, cycle })))
+    .flatMap((cycle) => cycle.contributors.filter((contributor) => contributor.actor.id.trim() === wanted).map((contributor) => ({ contributor, cycle })))
     .sort((left, right) => right.cycle.cycleId.localeCompare(left.cycle.cycleId));
 }
 
