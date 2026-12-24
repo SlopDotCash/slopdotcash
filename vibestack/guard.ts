@@ -163,7 +163,9 @@ export function segments(command: string, cwd: string): Segment[] {
   const out: Segment[] = [];
   let dir: string = cwd, words: string[] = [], writes: string[] = [], word = "", quoted = false, redirect = false, heredocs: string[] = [];
   // null: unset or unexported in this line, so a child cp inherits no suffix and the process environment no longer applies.
-  let exportedBackupSuffix: string | null | undefined;
+  // Seeded from the process environment: a variable that arrives exported keeps its export
+  // attribute through a plain reassignment, so the reassigned suffix is what a later cp sees.
+  let exportedBackupSuffix: string | null | undefined = process.env.SIMPLE_BACKUP_SUFFIX;
   let plainBackupSuffix: string | null | undefined;
   const subshells: string[] = [];
   const endWord = () => {

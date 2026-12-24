@@ -138,6 +138,26 @@ describe("shellWrites copy and move destinations", () => {
     }
     // A plain reassignment of the exported variable is what a later cp inherits.
     expect(shellWrites("export SIMPLE_BACKUP_SUFFIX=.bak; SIMPLE_BACKUP_SUFFIX=.old; cp -b a.ts gen/f.ts", "/repo")).toContain("/repo/gen/f.ts.old");
+    // The same holds when the variable arrives already exported from the environment:
+    // a plain (or declare/local/typeset) reassignment keeps the export attribute.
+    const inherited = process.env.SIMPLE_BACKUP_SUFFIX;
+    process.env.SIMPLE_BACKUP_SUFFIX = ".orig";
+    try {
+      for (const command of [
+        "SIMPLE_BACKUP_SUFFIX=.bak; cp -b a.ts gen/f.ts",
+        "declare SIMPLE_BACKUP_SUFFIX=.bak; cp -b a.ts gen/f.ts",
+        "local SIMPLE_BACKUP_SUFFIX=.bak; cp -b a.ts gen/f.ts",
+        "typeset SIMPLE_BACKUP_SUFFIX=.bak; cp -b a.ts gen/f.ts",
+      ]) {
+        expect(shellWrites(command, "/repo"), command).toContain("/repo/gen/f.ts.bak");
+        expect(shellWrites(command, "/repo"), command).not.toContain("/repo/gen/f.ts.orig");
+      }
+      // With no reassignment the inherited suffix itself is still the one counted.
+      expect(shellWrites("cp -b a.ts gen/f.ts", "/repo")).toContain("/repo/gen/f.ts.orig");
+    } finally {
+      if (inherited === undefined) delete process.env.SIMPLE_BACKUP_SUFFIX;
+      else process.env.SIMPLE_BACKUP_SUFFIX = inherited;
+    }
     // A bare export after a plain assignment exports that assigned value.
     expect(shellWrites("SIMPLE_BACKUP_SUFFIX=.bak; export SIMPLE_BACKUP_SUFFIX; cp -b a.ts gen/f.ts", "/repo")).toContain("/repo/gen/f.ts.bak");
     expect(shellWrites("SIMPLE_BACKUP_SUFFIX=.bak; export SIMPLE_BACKUP_SUFFIX; cp -b a.ts gen/f.ts", "/repo")).not.toContain("/repo/gen/f.ts~");
