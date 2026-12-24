@@ -400,11 +400,11 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       return (try promise(() => blogApp.fetch(request as unknown as globalThis.Request, env, context))).status
     }
     const alert = { kind: "daily-limit", mode: "live", day: "2027-01-11", count: 2 }
-    const answers = [try told(alert), try told({ ...alert, kind: "records-differ" }), try told({ ...alert, card: "4242" }), try told({ ...alert, count: 0 })]
+    const answers = [try told(alert), try told({ ...alert, kind: "records-differ" }), try told({ ...alert, card: "4242" }), try told({ ...alert, count: 0 }), try told({ ...alert, day: "2027-02-29" }), try told({ ...alert, day: "2027-04-31" }), try told({ ...alert, day: "2028-02-29" })]
     const mails = blogMail.messages().slice(before)
     try Effect.try(() => assert.deepStrictEqual([answers, mails.map((mail) => mail.headers.subject), textOf(mails[0]?.raw).split("\r\n").slice(0, 2)], [
-      [202, 202, 400, 400],
-      ["Slopbot cards: charges stopped at today's limit", "Slopbot cards: charges stopped at today's limit", "Slopbot cards: our records and Stripe's differ", "Slopbot cards: our records and Stripe's differ"],
+      [202, 202, 400, 400, 400, 400, 202],
+      ["Slopbot cards: charges stopped at today's limit", "Slopbot cards: charges stopped at today's limit", "Slopbot cards: our records and Stripe's differ", "Slopbot cards: our records and Stripe's differ", "Slopbot cards: charges stopped at today's limit", "Slopbot cards: charges stopped at today's limit"],
       ["Card charges reached the daily limit of $100 on 2027-01-11 (UTC), in live mode.", "Rejections still waiting: 2."],
     ]))
   })
