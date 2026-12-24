@@ -163,7 +163,7 @@ export function ownerDescription({ description, funding, rewardAsset }: Pick<Lis
 
 /** @throws {never} */
 export function homeDescription(project: Pick<ListedProject, "description" | "funding" | "rewardAsset">): string {
-  const description = ownerDescription(project);
+  const description = ownerDescription(project).trim();
   const characters = Array.from(description);
   return characters.length > homeDescriptionLimit ? `${characters.slice(0, homeDescriptionLimit).join("").trimEnd()}...` : description;
 }
