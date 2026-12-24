@@ -39,5 +39,9 @@ describe("slopbot proof encoding helpers", () => {
     expect(isGitLfsPointer(bytes(`version https://git-lfs.github.com/spec/v2\noid sha256:${oid}\nsize 1\n`))).toBe(false);
     expect(isGitLfsPointer(bytes("version https://git-lfs.github.com/spec/v1\noid sha256:00\nsize 1\n"))).toBe(false);
     expect(isGitLfsPointer(bytes(`version https://git-lfs.github.com/spec/v1\noid sha256:${oid}\n`))).toBe(false);
+    const oversized = `version https://git-lfs.github.com/spec/v1\n${`ext-0-foo sha256:${oid}\n`.repeat(13)}oid sha256:${oid}\nsize 1\n`;
+    expect(bytes(oversized).length).toBeGreaterThan(1024);
+    expect(isGitLfsPointer(bytes(oversized))).toBe(false);
+    expect(isGitLfsPointer(bytes(`version https://git-lfs.github.com/spec/v1\noid sha256:${oid}\nsize 1\n${"x".repeat(1024)}`))).toBe(false);
   });
 });

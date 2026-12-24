@@ -35,6 +35,7 @@ const gitLfsPointer = /^version https:\/\/git-lfs\.github\.com\/spec\/v1\n(?:ext
 
 /** @throws {never} */
 export function isGitLfsPointer(bytes: Uint8Array): boolean {
+  if (bytes.length > 1024) return false;
   return gitLfsPointer.test(new TextDecoder().decode(bytes));
 }
 
