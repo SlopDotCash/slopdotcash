@@ -3,7 +3,7 @@ const AMOUNT = String.raw`(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?[kmb]|\d+
 const MARKED_AMOUNT = String.raw`(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?[kmb]|\d+\.\d+|\d+,\d{1,2}[kmb]?|\.\d+[kmb]?)(?![a-z0-9])(?!\s+(?:roadmap|ways|steps|compatibility|version|mm|millimetres?|millimeters?|cm|centimetres?|centimeters?)\b)(?!\s*[-–—]\s*\d+(?:\.\d+)?\s+(?:roadmap|ways|steps)\b)(?!\+\s+(?:roadmap|ways|steps)\b)`;
 const RATE_AMOUNT = String.raw`\d+(?:\.\d+)?(?:\s*[-–—]\s*\d+(?:\.\d+)?)?(?!\d)(?!\s*\/\s*\d)(?![a-z0-9])`;
 const PAREN_AMOUNT = String.raw`(?:${MARKED_AMOUNT}|(?:\d+\.\d+|\d+)(?:(?:\s*-\s*|\s+)(?:thousand|million|billion|trillion))?(?!\d)(?![a-z0-9])(?!\s+(?:mm|millimetres?|millimeters?|cm|centimetres?|centimeters?)\b))\s*\)`;
-const CURRENCY_CODES = String.raw`(?:usd[tcgespdy]?|eur|gbp|jpy|aud|cad|chf|cny|nzd|hkd|sgd|krw|inr|brl|mxn|zar|pln|sek|nok|dkk|czk|huf|ron|bgn|ils|aed|sar|qar|kwd|bhd|omr|jod|egp|ngn|kes|ghs|tnd|dzd|pkr|bdt|lkr|npr|mmk|khr|vnd|idr|myr|thb|php|twd|ars|clp|cop|uyu|pyg|dop|gtq|hnl|nio|crc|pab|jmd|ttd|bbd|bsd|bzd|xcd|awg|ang|srd|gyd|rub|uah|byn|kzt|uzs|amd|azn|mdl|rsd|mkd|isk|hrk)`;
+const CURRENCY_CODES = String.raw`(?:usd[tcgespdy]?|eur|gbp|jpy|aud|chf|cny|nzd|hkd|sgd|krw|inr|brl|mxn|zar|pln|sek|nok|dkk|czk|huf|bgn|ils|aed|sar|qar|kwd|bhd|omr|jod|egp|ngn|kes|ghs|tnd|dzd|pkr|bdt|lkr|npr|mmk|khr|vnd|idr|myr|thb|php|twd|ars|clp|uyu|pyg|dop|gtq|hnl|nio|crc|pab|jmd|ttd|bbd|bsd|bzd|xcd|awg|ang|srd|gyd|uah|byn|kzt|uzs|amd|azn|mdl|rsd|mkd|isk|hrk)`;
 const CURRENCY_AMOUNT = new RegExp(
   String.raw`[$€£¥₹₩]\s*[~≈]?\s*(?:\d|\.\d)` +
     String.raw`|\d[\d,.]*\s*[kmb]?\+?(?:(?:\s*-\s*|\s+)(?:thousand|million|billion|trillion))?(?:\s*-\s*|\s*)(?:(?:${CURRENCY_CODES}|dollars?|bucks|euros?|pounds?|yen)\b|us\$(?![a-z0-9]))` +
@@ -13,13 +13,14 @@ const CURRENCY_AMOUNT = new RegExp(
   "iu",
 );
 
-// Codes that are also English words (ALL, TOP, TRY, PEN, CUP, MAD, MOP, BOB,
-// GEL) only state an amount in uppercase: lowercase "all 3 of us" or "try 2
-// times" is owner text, not a stated amount. A separate case-sensitive regex
-// keeps that rule without relying on RegExp modifier groups.
-const HOMOGRAPH_CODES = String.raw`(?:ALL|TOP|TRY|PEN|CUP|MAD|MOP|BOB|GEL)`;
+// Codes that are also English words or names (ALL, TOP, TRY, PEN, CUP, MAD,
+// MOP, BOB, GEL, CAD, RON, COP, RUB) only state an amount in uppercase:
+// lowercase "all 3 of us", "try 2 times", "rub 2 coats" or "cop 2 wins" is
+// owner text, not a stated amount. A separate case-sensitive regex keeps
+// that rule without relying on RegExp modifier groups.
+const HOMOGRAPH_CODES = String.raw`(?:ALL|TOP|TRY|PEN|CUP|MAD|MOP|BOB|GEL|CAD|RON|COP|RUB)`;
 const HOMOGRAPH_AMOUNT = new RegExp(
-  String.raw`\b${HOMOGRAPH_CODES}(?![A-Za-z])(?:\s*[-:]\s*|\s*\$?\s*)(?:${MARKED_AMOUNT}|(?!\d{4}(?!\d))\d+(?:\.\d+)?(?!\d)(?!\s*\/\s*\d)(?![A-Za-z0-9])(?!\s+(?:roadmap|ways|steps)\b))` +
+  String.raw`\b${HOMOGRAPH_CODES}(?![A-Za-z])(?:\s*[-:]\s*[~≈]?\s*|\s*\$?\s*[~≈]?\s*)(?:${MARKED_AMOUNT}|(?!\d{4}(?!\d))\d+(?:\.\d+)?[kmbKMB]?(?!\d)(?![.,]\d)(?!\s*\/\s*\d)(?![A-Za-z0-9])(?!\s+(?:roadmap|ways|steps|compatibility|version|mm|millimetres?|millimeters?|cm|centimetres?|centimeters?)\b))` +
     String.raw`|\d[\d,.]*\s*[kmbKMB]?\+?(?:\s*-\s*|\s*)${HOMOGRAPH_CODES}\b` +
     String.raw`|\b${HOMOGRAPH_CODES}\s*\(\s*(?:${PAREN_AMOUNT})`,
   "u",
