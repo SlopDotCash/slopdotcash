@@ -239,7 +239,10 @@ export function suggestedWork(queue: WorkQueue, project: Pick<ShownProject, "rep
 /** @throws {never} */
 export function directMonths(transfers: ReadonlyArray<DirectTransfer>): ReadonlyArray<DirectMonth> {
   const months = new Map<string, ReadonlyArray<DirectTransfer>>();
-  for (const transfer of transfers) months.set(transfer.contributionMonth, [...(months.get(transfer.contributionMonth) ?? []), transfer]);
+  for (const transfer of transfers) {
+    const month = transfer.contributionMonth.trim();
+    months.set(month, [...(months.get(month) ?? []), transfer]);
+  }
   return [...months]
     .map(([month, paid]) => ({
       month,
