@@ -12,7 +12,8 @@ export function utc(iso: string): string {
 
 /** @throws {never} */
 export function pullUrl(repository: string, number: number): string {
-  return `https://github.com/${repository}/pull/${String(number)}`;
+  const repo = repository.trim().replace(/^\/+|\/+$/gu, "");
+  return `https://github.com/${repo}/pull/${String(number)}`;
 }
 
 /** @throws {never} */
