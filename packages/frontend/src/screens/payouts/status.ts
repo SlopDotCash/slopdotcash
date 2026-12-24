@@ -22,13 +22,17 @@ const unreservedTitles: Readonly<Record<UnreservedAwardState, string>> = {
 };
 
 /** @throws {never} */
+const recordedUnderscore = (value: string) => value.trim().toLowerCase().replaceAll(/[-\s]+/gu, "_");
+const recordedHyphen = (value: string) => value.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-");
+
 export function paymentFacts(payment: Pick<AccountPayment, "deliveryState" | "state" | "transactionId">): AwardFacts {
-  const finalized = payment.deliveryState === "paid" && payment.state === "paid" && payment.transactionId !== null && payment.transactionId.replace(/[\s\p{Cf}]/gu, "") !== "";
+  const delivery = recordedUnderscore(payment.deliveryState);
+  const finalized = delivery === "paid" && recordedUnderscore(payment.state) === "paid" && payment.transactionId !== null && payment.transactionId.replace(/[\s\p{Cf}]/gu, "") !== "";
   return {
     ...approved,
-    wallet: payment.deliveryState !== "needs_wallet",
-    held: payment.deliveryState === "held",
-    submitted: payment.deliveryState === "submitted" || (payment.deliveryState === "paid" && !finalized),
+    wallet: delivery !== "needs_wallet",
+    held: delivery === "held",
+    submitted: delivery === "submitted" || (delivery === "paid" && !finalized),
     exactFinality: finalized,
   };
 }
@@ -45,17 +49,19 @@ export function paymentStatus(payment: Pick<AccountPayment, "deliveryState" | "s
 /** @throws {never} */
 export function paymentRowStatus(payment: AccountPayment, wallets: PaymentsAccount["wallets"]): { status: Presentation; statusTitle?: string; statusHref?: string } {
   const status = paymentStatus(payment);
-  if (payment.deliveryState !== "needs_wallet") return { status };
-  if (payment.walletAuthorization === "automatic-v1" && payment.state === "reserved" && payment.vault !== "" && isNetworkKey(payment.network)) {
-    const claim = wallets.find((wallet) => wallet.chain === payment.chain && wallet.authorized);
+  if (recordedUnderscore(payment.deliveryState) !== "needs_wallet") return { status };
+  if (recordedHyphen(payment.walletAuthorization) === "automatic-v1" && recordedUnderscore(payment.state) === "reserved" && payment.vault !== "" && isNetworkKey(recordedHyphen(payment.network))) {
+    const claim = wallets.find((wallet) => recordedUnderscore(wallet.chain) === recordedUnderscore(payment.chain) && wallet.authorized);
     if (claim) return { status: automaticWalletPresentation(claim.publicReuse === true) };
   }
-  return { status, statusTitle: `Awaiting wallet: add or confirm your ${CHAIN_NAMES[payment.chain]} wallet`, statusHref: "/account#wallets" };
+  const chainName = CHAIN_NAMES[recordedUnderscore(payment.chain) as keyof typeof CHAIN_NAMES] ?? payment.chain;
+  return { status, statusTitle: `Awaiting wallet: add or confirm your ${chainName} wallet`, statusHref: "/account#wallets" };
 }
 
 /** @throws {never} */
 export function awardStatus(award: Pick<AccountMonthlyAward, "state">): { readonly presentation: Presentation; readonly title: string } {
-  return { presentation: presented(unreserved[award.state]), title: unreservedTitles[award.state] };
+  const state = recordedHyphen(award.state) as UnreservedAwardState;
+  return { presentation: presented(unreserved[state]), title: unreservedTitles[state] };
 }
 
 export const receivedStatus: Presentation = { tone: "Positive", icon: "Check", label: "Received" };
