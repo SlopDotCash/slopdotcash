@@ -367,7 +367,17 @@ export function isQuoteLine(line: string): boolean {
 
 /** @throws {never} */
 export function isIndentedCode(line: string): boolean {
-  return line.startsWith("\t") || line.startsWith("    ");
+  let column = 0;
+  let i = 0;
+  while (i < line.length) {
+    const code = line.charCodeAt(i);
+    if (code === 32) column = column + 1;
+    else if (code === 9) column = column + (4 - (column % 4));
+    else break;
+    if (column >= 4) return true;
+    i = i + 1;
+  }
+  return false;
 }
 
 /** @throws {never} */
