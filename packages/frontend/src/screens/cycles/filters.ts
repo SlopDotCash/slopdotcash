@@ -26,7 +26,10 @@ export interface ArchiveView {
 /** @throws {never} */
 export function requestedFilter(params: URLSearchParams): ArchiveFilter {
   const read = (key: FilterKey) => {
-    const value = params.get(key) ?? "";
+    const raw = (params.get(key) ?? "").trim();
+    const value = key === "month"
+      ? raw.replace(/^(\d{4})[-\/](\d{1,2})$/u, (_match, year: string, month: string) => `${year}-${month.padStart(2, "0")}`)
+      : raw.toLowerCase().replaceAll(/[\s_]+/gu, "-");
     return patterns[key].test(value) ? value : "";
   };
   return { projectFilter: read("project"), monthFilter: read("month"), stateFilter: read("state") };
