@@ -11,7 +11,7 @@ function withVars(reviewed: ReadonlyArray<Reviewed>, vars: Readonly<Record<strin
 }
 
 layer(NodeServices.layer)((it) => {
-  it.effect("The card service ships private and in test mode for one repository, with a release that needs neither Stripe secret and refuses any other", () => effect {
+  it.effect("The card service ships private and in live mode for every repository, with a release that needs neither Stripe secret and refuses any other", () => effect {
     const reviewed = try readReviewed(repoRoot)
     const found = configsFor(reviewed, "CardService", "Production")
     const cards = try fromNullishOr(typeof found === "string" ? undefined : found[0])
@@ -19,8 +19,8 @@ layer(NodeServices.layer)((it) => {
     const drift = (names: ReadonlyArray<string>) => driftMessage(name, secretDrift(cards, names))
     assert.deepStrictEqual({ name, mode: vars?.CARD_MODE, pilot: vars?.CARD_PILOT_REPOSITORIES, crons: triggers?.crons, workersDev, previews, routes: "routes" in cards.raw, last: publicationOrder.at(-1), staging: configsFor(reviewed, "CardService", "Staging") }, {
       name: "slop-cards",
-      mode: "test",
-      pilot: "1381321743",
+      mode: "live",
+      pilot: undefined,
       crons: ["*/5 * * * *", "23 6 * * *"],
       workersDev: false,
       previews: false,

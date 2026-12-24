@@ -1,8 +1,10 @@
 # Slopbot early access
 
-Operator decision, 22 December 2026: `/slopbot` describes Slopbot for
-repositories that have no Slop project and takes the names of maintainers who
-want it. The card charge it describes is not built. `POST
+Operator decision, 22 December 2026: before the [card
+gate](../slopbot/cardGate.md) opened, `/slopbot` took the names of maintainers
+who wanted Slopbot on a repository that has no Slop project. The page now opens
+[setup](../slopbot/cardPages.md) instead, and the list is kept (operator
+decision, 23 December 2026). `POST
 /api/v1/slopbot-early-access` records one interest per member and repository
 from the member's own signed-in browser session, with the arrival source of the
 tab when it has one ([project creation](./projects.md) uses the same source).
