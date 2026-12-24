@@ -1,6 +1,6 @@
 // spec/frontend/ownerMonthly.md, "Only a current manager edits, and the editor closes at the cutoff"; spec/frontend/ownerMonthly.md, "Commitment, automatic-payment setting and reserve release each keep one recoverable attempt"
 import { Cause, Effect, Exit } from "effect";
-import { useState, useSyncExternalStore } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { messageOf } from "../../../app/hooks.ts";
 import { run, type Settled } from "../vault/hooks.ts";
 import { type AwardsRuntime, type AwardsServices, followAwards, type MonthlyOwnerView, type WalletOffer, watchAwardOffers, watchMonth } from "./awards.vibe";
@@ -116,14 +116,21 @@ export function useFollowedMonth(runtime: AwardsRuntime, account: number, github
 export function useAwardAction(runtime: AwardsRuntime) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const running = useRef(false);
   const actAsync = async <A, E>(work: Effect.Effect<A, E, AwardsServices>, then?: (value: A) => void): Promise<boolean> => {
+    if (running.current) return false;
+    running.current = true;
     setBusy(true);
     setError("");
-    const done = await run(runtime, work);
-    setBusy(false);
-    if (done.ok) then?.(done.value);
-    else setError(done.message);
-    return done.ok;
+    try {
+      const done = await run(runtime, work);
+      if (done.ok) then?.(done.value);
+      else setError(done.message);
+      return done.ok;
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
   };
   const act = <A, E>(work: Effect.Effect<A, E, AwardsServices>, then?: (value: A) => void): void => {
     void actAsync(work, then);
