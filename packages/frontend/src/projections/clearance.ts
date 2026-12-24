@@ -61,7 +61,7 @@ function unique(badges: ReadonlyArray<ClearanceBadge>): ReadonlyArray<ClearanceB
 
 function checksOf(facts: ScanClearanceFacts, assessment: ScannedAssessment): { readonly checks: ReadonlyArray<ClearanceBadge>; readonly slopSide: boolean } {
   const repositoryClear = facts.flaggedChecks.length === 0 && facts.checksNotRun.length === 0 && facts.incompleteSurfaces.length === 0 && facts.openFindings.length === 0 && assessment.heldArtifacts === 0;
-  const location = assessment.findingsLocation;
+  const location = assessment.findingsLocation?.trim().toLowerCase();
   const passed = badge("success", "pass", "No check flagged");
   const slopSide = repositoryClear && (location === undefined || location === "template");
   const clear = !repositoryClear ? [] : slopSide ? [passed] : location === "repository" || location === "both" ? [passed, badge("warning", "note", location === "both" ? "Findings: repository + template" : "Findings: repository")] : [];
@@ -87,7 +87,7 @@ function coverageOf(facts: ScanClearanceFacts, heldArtifacts: number): ReadonlyA
 /** @throws {never} */
 export function scanClearanceView(assessment: ScannedAssessment): ClearanceView | null {
   const facts = assessment.scan;
-  if (facts === undefined || assessment.state !== "incomplete") return null;
+  if (facts === undefined || assessment.state.trim().toLowerCase() !== "incomplete") return null;
   const { checks, slopSide } = checksOf(facts, assessment);
   const specialist = facts.review.specialist !== null ? [reviewBadge("Specialist", facts.review.specialist)] : facts.review.escalated ? [badge("danger", "skip", "Specialist not run")] : [];
   const review = [reviewBadge("Primary", facts.review.primary), ...specialist, ...(slopSide ? [badge("info", "note", "Slop-side block")] : [])];
