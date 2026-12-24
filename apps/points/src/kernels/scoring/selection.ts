@@ -159,7 +159,7 @@ export function isBlockedLabel(normalized: string): boolean {
 
 /** @throws {never} */
 export function isSecuritySeparator(code: number): boolean {
-  return code === 45 || code === 95 || code === 32;
+  return code === 45 || code === 95 || code === 32 || code === 58 || code === 47;
 }
 
 /** @throws {never} */
