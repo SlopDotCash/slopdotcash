@@ -225,6 +225,8 @@ export const anUnfundedProjectsOwnTextLosesEachSentenceThatStatesAnAmount = vect
     [["cop 2 wins this season. Keep this.", undefined], "cop 2 wins this season. Keep this."],
     [["ron 2 wins this season. Keep this.", undefined], "ron 2 wins this season. Keep this."],
     [["cad 2 wins this season. Keep this.", undefined], "cad 2 wins this season. Keep this."],
+    [["cad 500 designs are on the board. Keep this.", undefined], "cad 500 designs are on the board. Keep this."],
+    [["500 cad designs are on the board. Keep this.", undefined], "500 cad designs are on the board. Keep this."],
     [["We pay RUB 500 a month. Keep this.", undefined], "Keep this."],
     [["We pay COP 500 a month. Keep this.", undefined], "Keep this."],
     [["We pay RON 500 a month. Keep this.", undefined], "Keep this."],
