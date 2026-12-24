@@ -162,7 +162,7 @@ export effect function standingAsksOf(repositoryId: number, authorId: number) {
 }
 
 export effect function cardedAsksOf(repositoryId: number, authorId: number) {
-  return try rows(CardedRow, sql`SELECT pull_number, comment_id FROM card_asks WHERE repository_id = ${repositoryId} AND author_id = ${authorId} AND state = 'carded' ORDER BY pull_number LIMIT 20`)
+  return try rows(CardedRow, sql`SELECT pull_number, comment_id FROM card_asks WHERE repository_id = ${repositoryId} AND author_id = ${authorId} AND state = 'carded' ORDER BY pull_number`)
 }
 
 export effect function noticesOf(repositoryId: number, authorId: number) {
