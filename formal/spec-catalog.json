@@ -15079,18 +15079,18 @@
     },
     {
       "path": "spec/frontend/fundPool.md",
-      "sha256": "ee35993c2cd9cbdbaa411c6368871d3acaaf64620ebad2aa4b408e4e349db06b",
+      "sha256": "a4e0bdb43dee2f584416ef621d02afa29e2f117b45f89a75d424136dbffe4bc2",
       "module": "frontend__fundPool",
       "stories": [
         {
           "heading": "Story: Fund a pool one step at a time",
-          "line": 23
+          "line": 28
         }
       ],
       "rules": [
         {
           "heading": "Story: Fund a pool one step at a time / The owner sees every step, a sponsor only a deposit into an active project's vault",
-          "line": 28,
+          "line": 33,
           "definitions": [
             "FundViewer",
             "viewerOf",
@@ -15100,12 +15100,16 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / Funding aims at this month only while it can still count, and otherwise at the next one",
-          "line": 45,
+          "line": 50,
           "definitions": [
+            "FundMonth",
             "VaultFacts",
             "FundFacts",
+            "noMonth",
+            "monthAt",
             "targetsNow",
             "targetPeriodOf",
+            "targetIndex",
             "targetCap",
             "lawAFundedMonthIsNeverTheTarget",
             "lawAMissedFirstReadAimsAtNextMonth",
@@ -15114,26 +15118,32 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / The amount to deposit covers what the vault must hold for the month to count",
-          "line": 73,
+          "line": 81,
           "definitions": [
             "lessOrZero",
-            "monthsAt",
+            "unlockedPart",
+            "askedFor",
+            "monthsAsked",
             "keptForThisMonth",
-            "alreadyLocked",
-            "lockedForTarget",
+            "keptBesides",
             "required",
             "missing",
+            "validMonth",
             "validFacts",
             "lawACoveredVaultMissesNothing",
             "lawTheDepositReachesTheRequiredAmount",
+            "lawLastMonthsUnpaidAmountIsKept",
+            "lawLockedFundsAreKept",
+            "lawALockedMonthAsksNothing",
             "lawThisMonthAsksForNoOther",
             "lawTheFirstReadAlsoHoldsThisMonth",
-            "monthsValues"
+            "countValues",
+            "mValues"
           ]
         },
         {
           "heading": "Story: Fund a pool one step at a time / The page shows the first unfinished step",
-          "line": 109,
+          "line": 131,
           "definitions": [
             "FundStep",
             "nextStep",
@@ -15142,13 +15152,17 @@
             "lawALockIsAskedOnlyOfAVaultWithLocks",
             "lawCompleteMeansCoveredAndLocked",
             "emptyVault",
+            "fullMonth",
+            "lockedMonth",
             "nextMonthPool",
+            "runningPool",
+            "startingPool",
             "fValues"
           ]
         },
         {
           "heading": "Story: Fund a pool one step at a time / A deadline is midnight UTC on the 1st, told in the viewer's own time",
-          "line": 153,
+          "line": 181,
           "definitions": [
             "lawTheTargetIsThisMonthOrTheNext",
             "lawAMonthWithADeadlineIsTheNext",

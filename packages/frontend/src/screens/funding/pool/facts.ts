@@ -1,14 +1,21 @@
-// spec/frontend/fundPool.md, "Funding aims at this month only while it can still count, and otherwise at the next one"; spec/frontend/fundPool.md, "The amount to deposit covers what the vault must hold for the month to count"; spec/frontend/fundPool.md, "A deadline is midnight UTC on the 1st, told in the viewer's own time"
+// spec/frontend/fundPool.md, "Story: Fund a pool one step at a time"; spec/frontend/fundPool.md, "Funding aims at this month only while it can still count, and otherwise at the next one"; spec/frontend/fundPool.md, "The amount to deposit covers what the vault must hold for the month to count"; spec/frontend/fundPool.md, "A deadline is midnight UTC on the 1st, told in the viewer's own time"
 import { toAmount } from "@repo/settlement/kernels/amounts";
 import { isPeriod, type Period, periodContaining, periodStartSeconds, shiftPeriod } from "@repo/settlement/kernels/calendar";
 import { type FundFacts, nextStep, targetPeriodOf, targetsNow } from "../../../../gen/frontend__fundPool.ts";
-import type { PoolDisplay } from "../../../../gen/frontend__projections.ts";
-import type { FundingVault } from "../../../kernels/poolFunding.ts";
+import { networkPays } from "../../../kernels/payingNetworks.ts";
+import type { FundingVault, PoolFunding } from "../../../kernels/poolFunding.ts";
 import { deploymentsOf, type FundingProject, monthlyCapAt } from "../vault/project.schema.ts";
 
 const periodAt = (nowMs: number) => periodContaining(Math.floor(nowMs / 1000));
 
-const lockedIn = (row: FundingVault | undefined, period: Period) => toAmount(row?.pledges?.find((pledge) => pledge.period === period)?.amount ?? 0n);
+const monthsShown = [0, 1, 2, 3];
+
+const payingVaults = (project: FundingProject) => deploymentsOf(project).filter((deployment) => networkPays(deployment.network));
+
+/** @throws {never} */
+export function guidable(project: FundingProject): boolean {
+  return payingVaults(project).length <= 1;
+}
 
 /** @throws {RangeError} */
 export function targetPeriod(facts: FundFacts, nowMs: number): Period {
@@ -18,32 +25,35 @@ export function targetPeriod(facts: FundFacts, nowMs: number): Period {
 }
 
 /** @throws {RangeError} */
-export function fundFacts({ project, row, display, walletConfirmed, nowMs }: {
+export function fundFacts({ project, row, funding, walletConfirmed, nowMs }: {
   readonly project: FundingProject;
   readonly row: FundingVault | undefined;
-  readonly display: PoolDisplay;
+  readonly funding: PoolFunding;
   readonly walletConfirmed: boolean;
   readonly nowMs: number;
-}): FundFacts {
+}): FundFacts | undefined {
+  const exists = payingVaults(project).length > 0;
+  const read = exists ? row : undefined;
+  const free = read?.freeBalance ?? undefined;
+  if (exists && (funding.facts.read !== "PoolCurrent" || free === undefined)) return undefined;
   const current = periodAt(nowMs);
-  const lockedNow = lockedIn(row, current);
-  const openLocked = row?.openPledgedGross ?? undefined;
-  const facts: FundFacts = {
-    display,
-    capNow: toAmount(monthlyCapAt(project, current)),
-    capNext: toAmount(monthlyCapAt(project, shiftPeriod(current, 1))),
+  const openLocked = read?.openPledgedGross ?? undefined;
+  return {
+    display: funding.display,
+    months: monthsShown.map((ahead) => {
+      const period = shiftPeriod(current, ahead);
+      return { cap: toAmount(monthlyCapAt(project, period)), locked: toAmount(read?.pledges?.find((pledge) => pledge.period === period)?.amount ?? 0n) };
+    }),
+    priorOwed: funding.facts.priorPending ? funding.facts.priorAmount : toAmount(0n),
     walletConfirmed,
     vault: {
-      exists: row !== undefined || deploymentsOf(project).length > 0,
+      exists,
       locks: openLocked !== undefined,
-      startedEarlier: (row?.monthStarts ?? []).some((start) => start.period < current),
-      free: toAmount(row?.freeBalance ?? 0n),
+      startedEarlier: (read?.monthStarts ?? []).some((start) => start.period < current),
+      free: toAmount(free ?? 0n),
       openLocked: toAmount(openLocked ?? 0n),
-      lockedNow,
-      lockedTarget: lockedNow,
     },
   };
-  return { ...facts, vault: { ...facts.vault, lockedTarget: lockedIn(row, targetPeriod(facts, nowMs)) } };
 }
 
 const monthName = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" });
@@ -62,8 +72,11 @@ function startText(target: Period, timeZone: string): string {
 
 /** @throws {RangeError} */
 export function deadlineText(facts: FundFacts, nowMs: number, timeZone: string): string {
-  const { locks } = facts.vault;
-  if (targetsNow(facts)) return locks ? "Lock this month for it to count." : "Funds count as soon as they arrive.";
+  const { exists, locks } = facts.vault;
+  if (targetsNow(facts)) {
+    if (!exists) return "This month can still count.";
+    return locks ? "Lock this month for it to count." : "This month counts as soon as the full amount is in.";
+  }
   const target = targetPeriod(facts, nowMs);
   const by = startText(target, timeZone);
   return locks ? `Deposit and lock by ${by} for ${targetMonth(target)} to count from its first day.` : `Deposit by ${by} for ${targetMonth(target)} to count.`;

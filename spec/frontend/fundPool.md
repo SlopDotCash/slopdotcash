@@ -12,13 +12,18 @@ a month is funded, and the page says no more than that read does. The
 the [wallet registration](./walletConsent.md) keep their own rules for every
 transaction and signature.
 
-The facts are this month's and next month's amounts, the project's `display`
-this month (`poolDisplay`), whether the owner confirmed a wallet on the
-project's network, and the recorded vault: whether it has locks (its cached
-read carries an open pledged total), whether it was read in a month before
-this one (`startedEarlier`), its free funds, its open locked total, and what
-is locked for this month (`lockedNow`) and for the month the page aims at
-(`lockedTarget`). A project without a vault has empty vault facts.
+The facts are the amount and the locked amount of this month and of each of
+the three after it (`months`), the project's `display` this month
+(`poolDisplay`), last month's amount while it is still unpaid (`priorOwed`,
+which is the pool funding read's `priorAmount` while `priorPending` and zero
+after that), whether the owner confirmed a wallet on the project's network,
+and the recorded vault: whether it has locks (its cached read carries an open
+pledged total), whether it was read in a month before this one
+(`startedEarlier`), its free funds and its open locked total. A project
+without a vault has empty vault facts. A vault that cannot be read is not an
+empty one: while a recorded vault's reading is loading, stale, failed or
+missing there are no facts at all, and the page asks for nothing. A project
+with more than one recorded paying vault is not guided.
 
 ## Story: Fund a pool one step at a time
 
@@ -55,55 +60,72 @@ the next month.
 import projections as P from "./projections"
 import calendar as C from "../settlement/calendar"
 import money as M from "../settlement/money"
-type VaultFacts = { exists: bool, locks: bool, startedEarlier: bool, free: M::Amount, openLocked: M::Amount,
-  lockedNow: M::Amount, lockedTarget: M::Amount }
-type FundFacts = { display: P::PoolDisplay, capNow: M::Amount, capNext: M::Amount, walletConfirmed: bool, vault: VaultFacts }
+type FundMonth = { cap: M::Amount, locked: M::Amount }
+type VaultFacts = { exists: bool, locks: bool, startedEarlier: bool, free: M::Amount, openLocked: M::Amount }
+type FundFacts = { display: P::PoolDisplay, months: List[FundMonth], priorOwed: M::Amount, walletConfirmed: bool, vault: VaultFacts }
+pure val noMonth: FundMonth = { cap: M::zero, locked: M::zero }
+pure def monthAt(f: FundFacts, index: int): FundMonth = f.months.nthOr(index, noMonth)
 pure def targetsNow(f: FundFacts): bool =
-  M::positiveAmount(f.capNow) and f.display != P::PoolFunded
+  M::positiveAmount(monthAt(f, 0).cap) and f.display != P::PoolFunded
     and (not(f.vault.exists) or f.vault.locks or not(f.vault.startedEarlier))
 pure def targetPeriodOf(f: FundFacts, period: int): int = if (targetsNow(f)) period else C::addPeriods(period, 1)
-pure def targetCap(f: FundFacts): M::Amount = if (targetsNow(f)) f.capNow else f.capNext
+pure def targetIndex(f: FundFacts): int = if (targetsNow(f)) 0 else 1
+pure def targetCap(f: FundFacts): M::Amount = monthAt(f, targetIndex(f)).cap
 pure def lawAFundedMonthIsNeverTheTarget(f: FundFacts): bool = f.display == P::PoolFunded implies not(targetsNow(f))
 pure def lawAMissedFirstReadAimsAtNextMonth(f: FundFacts): bool =
-  (f.vault.exists and not(f.vault.locks) and f.vault.startedEarlier) implies not(targetsNow(f)) and targetCap(f) == f.capNext
+  (f.vault.exists and not(f.vault.locks) and f.vault.startedEarlier) implies not(targetsNow(f)) and targetCap(f) == monthAt(f, 1).cap
 pure def lawALockCanStillSaveThisMonth(f: FundFacts): bool =
-  (f.vault.exists and f.vault.locks and M::positiveAmount(f.capNow) and f.display != P::PoolFunded) implies targetsNow(f)
+  (f.vault.exists and f.vault.locks and M::positiveAmount(monthAt(f, 0).cap) and f.display != P::PoolFunded) implies targetsNow(f)
 ```
 
 ### The amount to deposit covers what the vault must hold for the month to count
 
-The page asks for 1 or 3 months at the target month's amount (`months`, from
-0 through 999, is the count the arithmetic keeps exact). In a vault without
-locks a next month counts only if the first read of the 1st also holds this
-month's whole amount, so that amount is added. In a vault with locks the
-funds already locked for any month stay where they are; the months asked for
-are added, less what the target month already has locked, and so is any part
-of this month's amount not yet locked. What is missing is that total less the
-vault's free funds, which include the locked ones, and never less than
-nothing.
+The page asks for 1 to 3 months (`count`) from the target month on, each at
+its own amount, so a month without an amount asks for nothing. In a vault
+with locks a month asks only for the part of its amount not yet locked, one
+month's lock covers no other month, and the funds already locked for any
+month stay where they are. While the target is the next month, this month
+keeps its money too: in a vault without locks its whole amount, because the
+first read of the 1st must hold both, and in a vault with locks the part of
+its amount not yet locked. A vault without locks also keeps last month's
+amount while it is unpaid: until last month's cutoff the free funds still
+hold the money that is about to be reserved for its payout, so counting it
+for a coming month would leave that month short. What is missing is the total
+less the vault's free funds, which include the locked ones, and never less
+than nothing.
 
 ```quint
 pure def lessOrZero(a: M::Amount, b: M::Amount): M::Amount =
   if (M::compareAmounts(a, b) > 0) M::subtractAmounts(a, b) else M::zero
-pure def monthsAt(cap: M::Amount, months: int): M::Amount = if (months <= 0) M::zero else M::multiplySmall(cap, months)
-pure def keptForThisMonth(f: FundFacts): M::Amount =
-  if (targetsNow(f)) M::zero else if (f.vault.locks) lessOrZero(f.capNow, f.vault.lockedNow) else f.capNow
-pure def alreadyLocked(f: FundFacts): M::Amount = if (f.vault.locks) f.vault.openLocked else M::zero
-pure def lockedForTarget(f: FundFacts): M::Amount = if (f.vault.locks) f.vault.lockedTarget else M::zero
-pure def required(f: FundFacts, months: int): M::Amount =
-  M::addAmounts(lessOrZero(M::addAmounts(alreadyLocked(f), monthsAt(targetCap(f), months)), lockedForTarget(f)), keptForThisMonth(f))
-pure def missing(f: FundFacts, months: int): M::Amount = lessOrZero(required(f, months), f.vault.free)
-pure def validFacts(f: FundFacts): bool = M::validAmount(f.capNow) and M::validAmount(f.capNext) and M::validAmount(f.vault.free)
-  and M::validAmount(f.vault.openLocked) and M::validAmount(f.vault.lockedNow) and M::validAmount(f.vault.lockedTarget)
-pure def lawACoveredVaultMissesNothing(f: FundFacts, months: int): bool =
-  M::compareAmounts(required(f, months), f.vault.free) <= 0 implies missing(f, months) == M::zero
-pure def lawTheDepositReachesTheRequiredAmount(f: FundFacts, months: int): bool =
-  (validFacts(f) and months >= 0 and months < 1000 and M::compareAmounts(required(f, months), f.vault.free) > 0)
-    implies M::equalAmounts(M::addAmounts(missing(f, months), f.vault.free), required(f, months))
+pure def unlockedPart(m: FundMonth, locks: bool): M::Amount = if (locks) lessOrZero(m.cap, m.locked) else m.cap
+pure def askedFor(f: FundFacts, count: int, offset: int): M::Amount =
+  if (offset < count) unlockedPart(monthAt(f, targetIndex(f) + offset), f.vault.locks) else M::zero
+pure def monthsAsked(f: FundFacts, count: int): M::Amount =
+  M::addAmounts(M::addAmounts(askedFor(f, count, 0), askedFor(f, count, 1)), askedFor(f, count, 2))
+pure def keptForThisMonth(f: FundFacts): M::Amount = if (targetsNow(f)) M::zero else unlockedPart(monthAt(f, 0), f.vault.locks)
+pure def keptBesides(f: FundFacts): M::Amount = if (f.vault.locks) f.vault.openLocked else f.priorOwed
+pure def required(f: FundFacts, count: int): M::Amount =
+  M::addAmounts(M::addAmounts(monthsAsked(f, count), keptForThisMonth(f)), keptBesides(f))
+pure def missing(f: FundFacts, count: int): M::Amount = lessOrZero(required(f, count), f.vault.free)
+pure def validMonth(m: FundMonth): bool = M::validAmount(m.cap) and M::validAmount(m.locked)
+pure def validFacts(f: FundFacts): bool = validMonth(monthAt(f, 0)) and validMonth(monthAt(f, 1)) and validMonth(monthAt(f, 2))
+  and validMonth(monthAt(f, 3)) and M::validAmount(f.priorOwed) and M::validAmount(f.vault.free) and M::validAmount(f.vault.openLocked)
+pure def lawACoveredVaultMissesNothing(f: FundFacts, count: int): bool =
+  M::compareAmounts(required(f, count), f.vault.free) <= 0 implies missing(f, count) == M::zero
+pure def lawTheDepositReachesTheRequiredAmount(f: FundFacts, count: int): bool =
+  (validFacts(f) and count >= 1 and count <= 3 and M::compareAmounts(required(f, count), f.vault.free) > 0)
+    implies M::equalAmounts(M::addAmounts(missing(f, count), f.vault.free), required(f, count))
+pure def lawLastMonthsUnpaidAmountIsKept(f: FundFacts, count: int): bool =
+  (validFacts(f) and count >= 1 and count <= 3 and not(f.vault.locks)) implies M::compareAmounts(required(f, count), f.priorOwed) >= 0
+pure def lawLockedFundsAreKept(f: FundFacts, count: int): bool =
+  (validFacts(f) and count >= 1 and count <= 3 and f.vault.locks) implies M::compareAmounts(required(f, count), f.vault.openLocked) >= 0
+pure def lawALockedMonthAsksNothing(m: FundMonth): bool =
+  M::compareAmounts(m.cap, m.locked) <= 0 implies unlockedPart(m, true) == M::zero
 pure def lawThisMonthAsksForNoOther(f: FundFacts): bool = targetsNow(f) implies keptForThisMonth(f) == M::zero
 pure def lawTheFirstReadAlsoHoldsThisMonth(f: FundFacts): bool =
-  (not(targetsNow(f)) and not(f.vault.locks)) implies keptForThisMonth(f) == f.capNow
-pure val monthsValues = Set(0, 1, 3)
+  (not(targetsNow(f)) and not(f.vault.locks)) implies keptForThisMonth(f) == monthAt(f, 0).cap
+pure val countValues = Set(1, 2, 3)
+pure val mValues = Set(noMonth, { cap: List(500), locked: List(0) }, { cap: List(500), locked: List(400) }, { cap: List(500), locked: List(900) })
 ```
 
 ### The page shows the first unfinished step
@@ -121,7 +143,7 @@ pure def nextStep(f: FundFacts): FundStep =
   if (not(M::positiveAmount(targetCap(f)))) StepAmount
   else if (not(f.vault.exists)) (if (f.walletConfirmed) StepVault else StepWallet)
   else if (M::positiveAmount(missing(f, 1))) StepDeposit
-  else if (f.vault.locks and M::compareAmounts(f.vault.lockedTarget, targetCap(f)) < 0) StepLock
+  else if (f.vault.locks and M::compareAmounts(monthAt(f, targetIndex(f)).locked, targetCap(f)) < 0) StepLock
   else StepComplete
 pure def lawNoMoneyBeforeAVault(f: FundFacts): bool =
   (nextStep(f) == StepDeposit or nextStep(f) == StepLock or nextStep(f) == StepComplete) implies f.vault.exists
@@ -130,24 +152,30 @@ pure def lawADepositIsAskedOnlyWhenMoneyIsMissing(f: FundFacts): bool =
 pure def lawALockIsAskedOnlyOfAVaultWithLocks(f: FundFacts): bool = nextStep(f) == StepLock implies f.vault.locks
 pure def lawCompleteMeansCoveredAndLocked(f: FundFacts): bool =
   nextStep(f) == StepComplete implies M::positiveAmount(targetCap(f)) and not(M::positiveAmount(missing(f, 1)))
-    and (f.vault.locks implies M::compareAmounts(f.vault.lockedTarget, targetCap(f)) >= 0)
-pure val emptyVault: VaultFacts = { exists: true, locks: false, startedEarlier: true, free: M::zero, openLocked: M::zero,
-  lockedNow: M::zero, lockedTarget: M::zero }
-pure val nextMonthPool: FundFacts = { display: P::PointsOnly, capNow: M::zero, capNext: List(0, 1), walletConfirmed: true, vault: emptyVault }
+    and (f.vault.locks implies M::compareAmounts(monthAt(f, targetIndex(f)).locked, targetCap(f)) >= 0)
+pure val emptyVault: VaultFacts = { exists: true, locks: false, startedEarlier: true, free: M::zero, openLocked: M::zero }
+pure val fullMonth: FundMonth = { cap: List(0, 1), locked: M::zero }
+pure val lockedMonth: FundMonth = { cap: List(0, 1), locked: List(0, 1) }
+pure val nextMonthPool: FundFacts = { display: P::PointsOnly, months: List(noMonth, fullMonth, fullMonth, fullMonth), priorOwed: M::zero,
+  walletConfirmed: true, vault: emptyVault }
+pure val runningPool: FundFacts = { ...nextMonthPool, display: P::PoolFunded, months: List(fullMonth, fullMonth, fullMonth, fullMonth) }
+pure val startingPool: FundFacts = { ...nextMonthPool, months: List({ cap: List(200), locked: M::zero }, fullMonth, fullMonth, fullMonth) }
 pure val fValues = Set(
   nextMonthPool,
-  { ...nextMonthPool, capNext: M::zero },
+  { ...nextMonthPool, months: List(noMonth, noMonth, noMonth, noMonth) },
+  { ...nextMonthPool, months: List(noMonth, fullMonth, noMonth, noMonth) },
   { ...nextMonthPool, walletConfirmed: false, vault: { ...emptyVault, exists: false } },
   { ...nextMonthPool, vault: { ...emptyVault, exists: false } },
   { ...nextMonthPool, vault: { ...emptyVault, free: List(0, 1) } },
   { ...nextMonthPool, vault: { ...emptyVault, locks: true, free: List(0, 1) } },
-  { ...nextMonthPool, vault: { ...emptyVault, locks: true, free: List(0, 1), openLocked: List(0, 1), lockedTarget: List(0, 1) } },
-  { ...nextMonthPool, capNow: List(200) },
-  { ...nextMonthPool, capNow: List(200), vault: { ...emptyVault, startedEarlier: false, free: List(50) } },
-  { ...nextMonthPool, capNow: List(200), vault: { ...emptyVault, locks: true, free: List(200) } },
-  { ...nextMonthPool, display: P::PoolFunded, capNow: List(0, 1), vault: { ...emptyVault, free: List(738) } },
-  { ...nextMonthPool, display: P::PoolFunded, capNow: List(500),
-    vault: { ...emptyVault, locks: true, free: List(900), openLocked: List(900), lockedNow: List(500), lockedTarget: List(400) } })
+  { ...nextMonthPool, months: List(noMonth, lockedMonth, fullMonth, fullMonth), vault: { ...emptyVault, locks: true, free: List(0, 1), openLocked: List(0, 1) } },
+  startingPool,
+  { ...startingPool, vault: { ...emptyVault, startedEarlier: false, free: List(50) } },
+  { ...startingPool, vault: { ...emptyVault, locks: true, free: List(200) } },
+  { ...runningPool, vault: { ...emptyVault, free: List(738) } },
+  { ...runningPool, priorOwed: List(0, 1), vault: { ...emptyVault, free: List(0, 2) } },
+  { ...runningPool, priorOwed: List(0, 1), vault: { ...emptyVault, free: List(0, 3) } },
+  { ...runningPool, months: List(lockedMonth, lockedMonth, lockedMonth, lockedMonth), vault: { ...emptyVault, locks: true, free: List(0, 4), openLocked: List(0, 4) } })
 ```
 
 ### A deadline is midnight UTC on the 1st, told in the viewer's own time
@@ -155,9 +183,10 @@ pure val fValues = Set(
 Money for a month that has not begun has to be in the vault, and locked where
 the vault has locks, when that month begins at 00:00 UTC on the 1st. The page
 writes that instant as a day and hour in the viewer's time zone. While this
-month can still count there is no such deadline: funds in a vault without
-locks count as soon as they arrive, and a vault with locks needs this month
-locked. An owner whose money is in, but whose next month cannot be locked
+month can still count there is no such deadline: in a vault without locks it
+counts as soon as the full amount is in, a vault with locks needs this month
+locked, and before there is a vault the page says only that this month can
+still count, because the vault may turn out to have locks. An owner whose money is in, but whose next month cannot be locked
 before it begins, is told when to come back. The month named is always the
 target, this month or the one right after it.
 

@@ -1,42 +1,59 @@
 // spec/frontend/fundPool.md, "Story: Fund a pool one step at a time"; spec/frontend/fundPool.md, "The page shows the first unfinished step"; spec/frontend/fundPool.md, "The amount to deposit covers what the vault must hold for the month to count"; spec/frontend/fundPool.md, "Funding aims at this month only while it can still count, and otherwise at the next one"; spec/frontend/fundPool.md, "A deadline is midnight UTC on the 1st, told in the viewer's own time"
 import { fromAmount, toAmount } from "@repo/settlement/kernels/amounts";
-import { parsePeriod } from "@repo/settlement/kernels/calendar";
+import { type Period, parsePeriod, periodStartSeconds } from "@repo/settlement/kernels/calendar";
 import { describe, expect, it } from "vitest";
 import { type FundFacts, missing, nextStep, required, targetsNow, viewerOf } from "../gen/frontend__fundPool.ts";
-import type { FundingVault } from "../src/kernels/poolFunding.ts";
-import { deadlineText, fundFacts, lockOpensText, targetPeriod } from "../src/screens/funding/pool/facts.ts";
-import { fundingProjectOf } from "../src/screens/funding/vault/project.schema.ts";
+import type { PoolRead } from "../gen/frontend__projections.ts";
+import { networkPays } from "../src/kernels/payingNetworks.ts";
+import { type FundingVault, poolFunding } from "../src/kernels/poolFunding.ts";
+import { deadlineText, fundFacts, guidable, lockOpensText, targetPeriod } from "../src/screens/funding/pool/facts.ts";
+import { deploymentsOf, type FundingProject, fundingProjectOf, monthlyCapAt } from "../src/screens/funding/vault/project.schema.ts";
 
 const usd = (n: number) => toAmount(BigInt(n) * 1_000_000n);
 const now = Date.parse("2026-12-24T17:00:00Z");
-const vault = { exists: true, locks: false, startedEarlier: true, free: usd(0), openLocked: usd(0), lockedNow: usd(0), lockedTarget: usd(0) };
-const january = { display: "PointsOnly", capNow: usd(0), capNext: usd(1000), walletConfirmed: true, vault } as const;
+const caps = (...amounts: ReadonlyArray<number>) => amounts.map((cap) => ({ cap: usd(cap), locked: usd(0) }));
+const lockedAt = (...pairs: ReadonlyArray<readonly [cap: number, locked: number]>) => pairs.map(([cap, locked]) => ({ cap: usd(cap), locked: usd(locked) }));
+const vault = { exists: true, locks: false, startedEarlier: true, free: usd(0), openLocked: usd(0) };
+const january: FundFacts = { display: "PointsOnly", months: caps(0, 1000, 1000, 1000), priorOwed: usd(0), walletConfirmed: true, vault };
 const noVault = { ...vault, exists: false };
 const locks = { ...vault, locks: true };
+const covered: FundFacts = { ...january, vault: { ...locks, free: usd(1000) } };
+const lockedJanuary: FundFacts = { ...january, months: lockedAt([0, 0], [1000, 1000], [1000, 0], [1000, 0]), vault: { ...locks, free: usd(1000), openLocked: usd(1000) } };
+const midMonth: FundFacts = { ...january, months: caps(200, 1000, 1000, 1000), vault: { ...vault, startedEarlier: false } };
 
 const month = (text: string) => parsePeriod(text) ?? expect.fail(`${text} is not a month`);
 const address = "0x1111111111111111111111111111111111111111";
-const projectWith = (reward: object, vaults: ReadonlyArray<string> = [address]) =>
+const other = "0x2222222222222222222222222222222222222222";
+const projectWith = (reward: object, recorded: ReadonlyArray<{ readonly network?: string; readonly vault?: string; readonly kind?: string }> = [{}]) =>
   fundingProjectOf({
     id: "nanoui",
     slug: "nanoui",
     reward: { kind: "monthly-pool", ...reward },
-    escrow: { deployments: vaults.map((recorded) => ({ network: "base-mainnet", vault: recorded, asset: address, owner: address })) },
+    escrow: { deployments: recorded.map((deployment) => ({ network: "base-mainnet", vault: address, asset: address, owner: address, ...deployment })) },
   }) ?? expect.fail("the project does not decode");
-const row = (facts: Partial<FundingVault>): FundingVault => ({ network: "base-mainnet", vault: address, freeBalance: 0n, ...facts });
-const startOf = (text: string) => ({ period: month(text), freeBalance: 0n, totalGrossWithdrawn: 0n, blockTime: 0 });
+const row = (facts: Partial<FundingVault>): FundingVault => ({ network: "base-mainnet", vault: address, freeBalance: 0n, totalGrossWithdrawn: 0n, ...facts });
+const startOf = (text: string, freeBalance = 0n) => ({ period: month(text), freeBalance, totalGrossWithdrawn: 0n, blockTime: periodStartSeconds(month(text)) + 60 });
+const thousand = projectWith({ monthlyCapMinor: "1000000000" });
+const factsOf = (
+  { project = thousand, vaultRow, read = "PoolCurrent", nowMs = now }: { project?: FundingProject; vaultRow?: FundingVault; read?: PoolRead; nowMs?: number },
+) => {
+  const pool = { monthlyPool: true, deployments: deploymentsOf(project), capFor: (period: Period) => monthlyCapAt(project, period) };
+  const funding = poolFunding({ pool, read, vaults: vaultRow === undefined ? [] : [vaultRow], networkPays, nowMs });
+  return fundFacts({ project, row: vaultRow, funding, walletConfirmed: true, nowMs });
+};
+const known = (facts: FundFacts | undefined) => facts ?? expect.fail("the facts are not known");
 
 describe("the step the page shows", () => {
   it.each<[string, FundFacts, string]>([
-    ["no amount yet", { ...january, capNext: usd(0) }, "StepAmount"],
+    ["no amount yet", { ...january, months: caps(0, 0, 0, 0) }, "StepAmount"],
     ["no confirmed wallet", { ...january, walletConfirmed: false, vault: noVault }, "StepWallet"],
     ["no vault", { ...january, vault: noVault }, "StepVault"],
     ["an empty vault", january, "StepDeposit"],
     ["one base unit short", { ...january, vault: { ...vault, free: toAmount(999_999_999n) } }, "StepDeposit"],
     ["a covered month", { ...january, vault: { ...vault, free: usd(1000) } }, "StepComplete"],
-    ["a covered month still to lock", { ...january, vault: { ...locks, free: usd(1000) } }, "StepLock"],
-    ["a month locked short of its amount", { ...january, vault: { ...locks, free: usd(1000), openLocked: usd(400), lockedTarget: usd(400) } }, "StepLock"],
-    ["a locked month", { ...january, vault: { ...locks, free: usd(1000), openLocked: usd(1000), lockedTarget: usd(1000) } }, "StepComplete"],
+    ["a covered month still to lock", covered, "StepLock"],
+    ["a month locked short of its amount", { ...january, months: lockedAt([0, 0], [1000, 400]), vault: { ...locks, free: usd(1000), openLocked: usd(400) } }, "StepLock"],
+    ["a locked month", lockedJanuary, "StepComplete"],
     ["a vault whose wallet is no longer confirmed", { ...january, walletConfirmed: false }, "StepDeposit"],
   ])("%s", (_name, facts, step) => {
     expect(nextStep(facts)).toBe(step);
@@ -52,63 +69,94 @@ describe("the step the page shows", () => {
 
 describe("the month and the money it needs", () => {
   it("aims at this month only while it can still count", () => {
-    expect(targetsNow({ ...january, capNow: usd(200), vault: { ...vault, startedEarlier: false } })).toBe(true);
-    expect(targetsNow({ ...january, capNow: usd(200) })).toBe(false);
-    expect(targetsNow({ ...january, capNow: usd(200), vault: locks })).toBe(true);
-    expect(targetsNow({ ...january, capNow: usd(200), vault: noVault })).toBe(true);
-    expect(targetsNow({ ...january, capNow: usd(200), display: "PoolFunded", vault: locks })).toBe(false);
+    const paid = { ...january, months: caps(200, 1000, 1000, 1000) };
+    expect(targetsNow(midMonth)).toBe(true);
+    expect(targetsNow(paid)).toBe(false);
+    expect(targetsNow({ ...paid, vault: locks })).toBe(true);
+    expect(targetsNow({ ...paid, vault: noVault })).toBe(true);
+    expect(targetsNow({ ...paid, display: "PoolFunded", vault: locks })).toBe(false);
     expect(targetsNow(january)).toBe(false);
   });
 
   it("asks for what the vault must hold, less what it holds free", () => {
     expect(missing(january, 3)).toEqual(usd(3000));
-    const topUp: FundFacts = { ...january, display: "PoolFunded", capNow: usd(1000), vault: { ...vault, free: usd(738) } };
+    const topUp: FundFacts = { ...january, display: "PoolFunded", months: caps(1000, 1000, 1000, 1000), vault: { ...vault, free: usd(738) } };
     expect(missing(topUp, 1)).toEqual(usd(1262));
     expect(fromAmount(missing({ ...topUp, vault: { ...vault, free: usd(5000) } }, 1))).toBe(0n);
-    expect(fromAmount(required({ ...january, capNow: usd(200), vault: { ...vault, startedEarlier: false } }, 2))).toBe(400_000_000n);
   });
 
-  it("keeps locked money apart and never asks twice for a locked month", () => {
-    const locked: FundFacts = { ...january, display: "PoolFunded", capNow: usd(500), vault: { ...locks, free: usd(900), openLocked: usd(900), lockedNow: usd(500), lockedTarget: usd(400) } };
-    expect(fromAmount(missing(locked, 1))).toBe(600_000_000n);
-    expect(fromAmount(missing(locked, 3))).toBe(2_600_000_000n);
-    expect(fromAmount(missing({ ...locked, vault: { ...locked.vault, openLocked: usd(400), lockedNow: usd(200) } }, 1))).toBe(400_000_000n);
+  it("asks each month for its own amount", () => {
+    expect(fromAmount(required(midMonth, 3))).toBe(2_200_000_000n);
+    expect(fromAmount(required({ ...january, months: caps(0, 1000, 0, 0) }, 3))).toBe(1_000_000_000n);
+  });
+
+  it("asks nothing again for a locked month, and lets one month's lock cover no other", () => {
+    const full: FundFacts = { ...january, display: "PoolFunded", months: lockedAt([1000, 1000], [1000, 1000], [1000, 1000], [1000, 1000]), vault: { ...locks, free: usd(4000), openLocked: usd(4000) } };
+    expect(fromAmount(missing(full, 3))).toBe(0n);
+    const over: FundFacts = { ...january, months: lockedAt([0, 0], [500, 900], [500, 0], [500, 0]), vault: { ...locks, free: usd(900), openLocked: usd(900) } };
+    expect(fromAmount(missing(over, 1))).toBe(0n);
+    expect(fromAmount(missing(over, 3))).toBe(1_000_000_000n);
+    const partly: FundFacts = { ...january, display: "PoolFunded", months: lockedAt([500, 200], [1000, 400], [1000, 0], [1000, 0]), vault: { ...locks, free: usd(900), openLocked: usd(600) } };
+    expect(fromAmount(missing(partly, 1))).toBe(600_000_000n);
+  });
+
+  it("keeps last month's unpaid amount in a vault without locks", () => {
+    const early = Date.parse("2027-01-02T00:00:00Z");
+    const after = (free: bigint) => known(factsOf({ vaultRow: row({ freeBalance: free, monthStarts: [startOf("2026-12"), startOf("2027-01", free)] }), nowMs: early }));
+    const short = after(2_000_000_000n);
+    expect(short.display).toBe("PoolFunded");
+    expect(fromAmount(missing(short, 1))).toBe(1_000_000_000n);
+    expect(nextStep(short)).toBe("StepDeposit");
+    expect(nextStep(after(3_000_000_000n))).toBe("StepComplete");
+    expect(fromAmount(missing({ ...lockedJanuary, priorOwed: usd(1000) }, 1))).toBe(0n);
   });
 
   it("stays exact for a token with 18 decimals", () => {
     const cap = 530_000_000_000_000_000_000_001n;
-    const facts: FundFacts = { ...january, capNext: toAmount(cap), vault: { ...vault, free: toAmount(1n) } };
-    expect(fromAmount(missing(facts, 3))).toBe(cap * 3n - 1n);
+    const months = [0n, cap, cap, cap].map((amount) => ({ cap: toAmount(amount), locked: toAmount(0n) }));
+    expect(fromAmount(missing({ ...january, months, vault: { ...vault, free: toAmount(1n) } }, 3))).toBe(cap * 3n - 1n);
   });
 });
 
 describe("the facts read from the project and its vault", () => {
-  const read = (project: Parameters<typeof fundFacts>[0]["project"], vaultRow: FundingVault | undefined, display: FundFacts["display"] = "PointsOnly") =>
-    fundFacts({ project, row: vaultRow, display, walletConfirmed: true, nowMs: now });
-
-  it("takes this month's and next month's amounts, and the vault's start and free funds", () => {
+  it("takes the amounts of this month and the three after it, and the vault's start and free funds", () => {
     const project = projectWith({ monthlyCapMinor: "1000000000", cycleCaps: [{ cycleId: "2026-12", monthlyCapMinor: "0" }] });
-    expect(read(project, row({ freeBalance: 738_000_000n, monthStarts: [startOf("2026-12")] }))).toEqual({
-      ...january,
-      vault: { ...vault, startedEarlier: false, free: usd(738) },
-    });
-    expect(read(project, row({ freeBalance: null, monthStarts: [startOf("2026-11"), startOf("2026-12")] }))).toEqual(january);
-    expect(read(projectWith({}, []), undefined)).toEqual({ ...january, capNext: usd(0), vault: { ...noVault, startedEarlier: false } });
+    expect(factsOf({ project, vaultRow: row({ freeBalance: 738_000_000n, monthStarts: [startOf("2026-12")] }) })).toEqual({ ...january, vault: { ...vault, startedEarlier: false, free: usd(738) } });
+    expect(factsOf({ project, vaultRow: row({ monthStarts: [startOf("2026-11"), startOf("2026-12")] }) })).toEqual(january);
   });
 
-  it("reads the locks of the month it aims at", () => {
+  it("reads each month's lock", () => {
     const pledges = [
       { period: month("2026-12"), amount: 200_000_000n, open: true },
-      { period: month("2027-01"), amount: 300_000_000n, open: true },
+      { period: month("2027-02"), amount: 300_000_000n, open: true },
     ];
-    const vaultRow = row({ freeBalance: 500_000_000n, openPledgedGross: 500_000_000n, pledges });
-    const project = projectWith({ monthlyCapMinor: "300000000" });
-    expect(read(project, vaultRow).vault).toEqual({ exists: true, locks: true, startedEarlier: false, free: usd(500), openLocked: usd(500), lockedNow: usd(200), lockedTarget: usd(200) });
-    expect(read(project, vaultRow, "PoolFunded").vault.lockedTarget).toEqual(usd(300));
+    const facts = known(factsOf({ project: projectWith({ monthlyCapMinor: "300000000" }), vaultRow: row({ freeBalance: 500_000_000n, openPledgedGross: 500_000_000n, pledges }) }));
+    expect(facts.months).toEqual(lockedAt([300, 200], [300, 0], [300, 300], [300, 0]));
+    expect(facts.vault).toEqual({ exists: true, locks: true, startedEarlier: false, free: usd(500), openLocked: usd(500) });
   });
 
-  it("treats a recorded vault with no reading as existing", () => {
-    expect(read(projectWith({ monthlyCapMinor: "1000000000" }), undefined).vault.exists).toBe(true);
+  it.each<PoolRead>(["PoolLoading", "PoolStale", "PoolFailed"])("knows nothing about a recorded vault while the funding read is %s", (read) => {
+    expect(factsOf({ vaultRow: row({ freeBalance: 1_000_000_000n }), read })).toBeUndefined();
+  });
+
+  it("knows nothing about a recorded vault without its reading or its balance", () => {
+    expect(factsOf({})).toBeUndefined();
+    expect(factsOf({ vaultRow: row({ freeBalance: null }) })).toBeUndefined();
+  });
+
+  it.each<PoolRead>(["PoolCurrent", "PoolLoading", "PoolFailed"])("still guides a project without a vault while the funding read is %s", (read) => {
+    const facts = known(factsOf({ project: projectWith({ monthlyCapMinor: "1000000000" }, []), read }));
+    expect(facts.vault).toEqual({ ...noVault, startedEarlier: false });
+    expect(nextStep(facts)).toBe("StepVault");
+  });
+
+  it("guides a project with at most one recorded paying vault", () => {
+    expect(guidable(projectWith({}, []))).toBe(true);
+    expect(guidable(projectWith({}))).toBe(true);
+    expect(guidable(projectWith({}, [{}, { vault: other, kind: "prize" }]))).toBe(true);
+    expect(guidable(projectWith({}, [{}, { vault: other, network: "ethereum-mainnet" }]))).toBe(!networkPays("ethereum-mainnet"));
+    expect(guidable(projectWith({}, [{}, { vault: other }]))).toBe(false);
+    expect(guidable(projectWith({}, [{}, { vault: other, network: "robinhood-mainnet" }]))).toBe(false);
   });
 });
 
@@ -123,18 +171,17 @@ describe("the deadline", () => {
   });
 
   it("has no deadline while this month can still count", () => {
-    const mid: FundFacts = { ...january, capNow: usd(200), vault: { ...vault, startedEarlier: false } };
-    expect(targetPeriod(mid, now)).toBe(202612);
-    expect(deadlineText(mid, now, "America/New_York")).toBe("Funds count as soon as they arrive.");
-    expect(deadlineText({ ...mid, vault: locks }, now, "America/New_York")).toBe("Lock this month for it to count.");
+    expect(targetPeriod(midMonth, now)).toBe(202612);
+    expect(deadlineText(midMonth, now, "America/New_York")).toBe("This month counts as soon as the full amount is in.");
+    expect(deadlineText({ ...midMonth, vault: noVault }, now, "America/New_York")).toBe("This month can still count.");
+    expect(deadlineText({ ...midMonth, vault: locks }, now, "America/New_York")).toBe("Lock this month for it to count.");
   });
 
   it("asks the owner back once the money is in and the month has not begun", () => {
-    const covered: FundFacts = { ...january, vault: { ...locks, free: usd(1000) } };
     expect(lockOpensText(covered, now, "America/New_York")).toBe("The money is in. Come back on December 31, 7:00 PM to lock January.");
     expect(lockOpensText({ ...january, vault: locks }, now, "America/New_York")).toBeUndefined();
     expect(lockOpensText({ ...january, vault: { ...vault, free: usd(1000) } }, now, "America/New_York")).toBeUndefined();
-    expect(lockOpensText({ ...covered, capNow: usd(200) }, now, "America/New_York")).toBeUndefined();
-    expect(lockOpensText({ ...covered, vault: { ...locks, free: usd(1000), openLocked: usd(1000), lockedTarget: usd(1000) } }, now, "America/New_York")).toBeUndefined();
+    expect(lockOpensText({ ...covered, months: caps(200, 1000, 1000, 1000) }, now, "America/New_York")).toBeUndefined();
+    expect(lockOpensText(lockedJanuary, now, "America/New_York")).toBeUndefined();
   });
 });
