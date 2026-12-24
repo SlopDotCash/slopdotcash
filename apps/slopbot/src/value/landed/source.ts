@@ -38,13 +38,43 @@ export function packed<T extends Sized>(items: ReadonlyArray<T>, characters: num
   return current.length > 0 ? [...parts, current] : parts
 }
 
+function unquotedDiffPath(raw: string): string | undefined {
+  if (!raw.startsWith('"')) return raw.startsWith("b/") || raw.startsWith("a/") ? raw.slice(2) : undefined
+  const bytes: number[] = []
+  const encoder = new TextEncoder()
+  let i = 1
+  while (i < raw.length - 1) {
+    const char = String.fromCodePoint(raw.codePointAt(i) ?? 0)
+    if (char !== "\\") {
+      bytes.push(...encoder.encode(char))
+      i += char.length
+      continue
+    }
+    const next = raw[i + 1] ?? ""
+    const escapes: Readonly<Record<string, number>> = { a: 7, b: 8, f: 12, n: 10, r: 13, t: 9, v: 11, "\\": 92, '"': 34 }
+    if (next in escapes) {
+      bytes.push(escapes[next] ?? 0)
+      i += 2
+      continue
+    }
+    const octal = raw.slice(i + 1, i + 4)
+    if (!/^[0-7]{3}$/u.test(octal)) return undefined
+    bytes.push(Number.parseInt(octal, 8))
+    i += 4
+  }
+  const decoded = new TextDecoder().decode(new Uint8Array(bytes))
+  return decoded.startsWith("b/") || decoded.startsWith("a/") ? decoded.slice(2) : undefined
+}
+
 export function patchesByPath(diff: string): ReadonlyMap<string, string> {
   const found = new Map<string, string>()
   for (const section of `\n${diff}`.split("\ndiff --git ").slice(1)) {
     const start = section.indexOf("\n@@ ")
     if (start < 0) continue
     const header = section.slice(0, start)
-    const named = /\n\+\+\+ b\/([^\t\n]*)/u.exec(header)?.[1] ?? /\n--- a\/([^\t\n]*)/u.exec(header)?.[1]
+    const plus = /\n\+\+\+ ("(?:[^"\\]|\\.)*"|[^\t\n]*)/u.exec(header)?.[1]
+    const minus = /\n--- ("(?:[^"\\]|\\.)*"|[^\t\n]*)/u.exec(header)?.[1]
+    const named = (plus === undefined ? undefined : unquotedDiffPath(plus)) ?? (minus === undefined ? undefined : unquotedDiffPath(minus))
     if (named === undefined) continue
     const earlier = found.get(named)
     found.set(named, earlier === undefined ? section.slice(start + 1) : `${earlier}\n${section.slice(start + 1)}`)
