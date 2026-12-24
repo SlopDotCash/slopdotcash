@@ -433,7 +433,8 @@ export function isClaimLine(line: string, review: boolean): boolean {
   let i = phraseAt(line, 0, "claiming");
   if (i < 0) return false;
   if (review) {
-    const word = skipSpaces(line, i);
+    let word = skipSpaces(line, i);
+    if (word < line.length && line.charCodeAt(word) === 45) word = skipSpaces(line, word + 1);
     if (word === i) return false;
     i = phraseAt(line, word, "review");
     if (i < 0) return false;
