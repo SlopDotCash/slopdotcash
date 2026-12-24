@@ -168,10 +168,13 @@ export function leakWordEnd(label: string, start: number, stem: string): number 
   //@ ensures \result === -1 || (start <= \result && \result <= label.length)
   const afterStem = phraseAt(label, start, stem);
   if (afterStem < 0) return -1;
-  const direct = phraseAt(label, afterStem, "leak");
-  if (direct >= 0) return direct;
-  if (afterStem < label.length && isSecuritySeparator(label.charCodeAt(afterStem))) {
-    return phraseAt(label, afterStem + 1, "leak");
+  const stemEnd = afterStem < label.length && foldCode(label.charCodeAt(afterStem)) === 115 ? afterStem + 1 : afterStem;
+  const direct = phraseAt(label, stemEnd, "leak");
+  if (direct >= 0) return direct < label.length && foldCode(label.charCodeAt(direct)) === 115 ? direct + 1 : direct;
+  if (stemEnd < label.length && isSecuritySeparator(label.charCodeAt(stemEnd))) {
+    const separated = phraseAt(label, stemEnd + 1, "leak");
+    if (separated >= 0 && separated < label.length && foldCode(label.charCodeAt(separated)) === 115) return separated + 1;
+    return separated;
   }
   return -1;
 }
