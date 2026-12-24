@@ -477,6 +477,21 @@ describe("eslint.ts security, bypass, and false-positive fixes", () => {
     }
   });
 
+  it("treats a leading extglob negation as an include in both readers", () => {
+    const root = makeTempDir("vibestack-workspace-leading-extglob-");
+    writeTree(root, {
+      "api/package.json": "{}",
+      "web/package.json": "{}",
+      "legacy/package.json": "{}",
+      "pnpm-workspace.yaml": "packages: ['!(legacy)']\n",
+    });
+    expect(workspaceMemberDirs(root)).toEqual(["api", "web"]);
+    expect(readPnpmWorkspaceDirs(root)).toEqual(["api", "web"]);
+    writeTree(root, { "pnpm-workspace.yaml": "packages: ['*', '!legacy']\n" });
+    expect(workspaceMemberDirs(root)).toEqual(["api", "web"]);
+    expect(readPnpmWorkspaceDirs(root)).toEqual(["api", "web"]);
+  });
+
   it("does not expand workspace globs into generated build output", () => {
     const root = makeTempDir("vibestack-workspace-build-");
     writeTree(root, {

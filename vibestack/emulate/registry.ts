@@ -861,7 +861,7 @@ function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; r
   for (const pattern of patterns) {
     const val = pattern.trim();
     if (!val) continue;
-    if (val.startsWith("!")) excludes.push(normalizeRelPosix(val.slice(1)));
+    if (val.startsWith("!") && val[1] !== "(") excludes.push(normalizeRelPosix(val.slice(1)));
     else includes.push(normalizeRelPosix(val));
   }
   return includes.length > 0 ? { includes, excludes } : undefined;
