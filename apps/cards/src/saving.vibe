@@ -100,7 +100,7 @@ effect function standing(query: typeof AskQuery.Type, terms: string) {
     enabled: ask?.enabled === 1,
     commented: ask !== undefined && ask.comment_id !== null,
     settled: ask?.state === "settled",
-    replaces: (owed?.n ?? 0) > 0,
+    replacesCard: (owed?.n ?? 0) > 0,
     authorIsPerson: ask?.author_id === query.githubId,
     sameMode: ask !== undefined && ask.mode === settings.paid,
     askedAt: ask === undefined ? 0 : Math.floor(millisOf(ask.asked_at) / 1000),

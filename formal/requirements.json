@@ -1044,7 +1044,7 @@
             "Story: Record a project's share of a rejection its contributor paid for / The contributor is told of the share on the ask, only when the repository earns",
             "Story: Record a project's share of a rejection its contributor paid for / A contributor sees how often the project merges, from five decided pull requests on",
             "Story: Record a project's share of a rejection its contributor paid for / The share is 75% of what is left after Stripe's fee, and stops at $100 a month",
-            "Story: Record a project's share of a rejection its contributor paid for / A charge shares nothing when its price is old, nobody was told, the card is linked, disputes pause it or the month is full",
+            "Story: Record a project's share of a rejection its contributor paid for / A charge shares nothing when its price is old, nobody was told, the card is linked, disputes pause it, the month is full or nothing is left",
             "Story: Record a project's share of a rejection its contributor paid for / Shares are recorded in a step of their own, once, and never on a guessed fee",
             "Story: Record a project's share of a rejection its contributor paid for / A share is cancelled when its charge goes back, is disputed or no longer stands"
           ]

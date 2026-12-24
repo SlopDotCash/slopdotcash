@@ -97,7 +97,7 @@ earlier terms is charged $2 until its owner accepts the current ones.
 
 ```quint
 type StartAnswer = MayStart | CardsOff | NotAsked | TermsChanged | PersonBlocked | TooManyStarts
-type StartFacts = { ready: bool, allowed: bool, enabled: bool, commented: bool, settled: bool, replaces: bool, authorIsPerson: bool,
+type StartFacts = { ready: bool, allowed: bool, enabled: bool, commented: bool, settled: bool, replacesCard: bool, authorIsPerson: bool,
   sameMode: bool, askedAt: int, blocked: bool, failed: bool, currentTerms: bool, startsToday: int, pagesToday: int, now: int }
 pure val termsVersion = "2027-01-05"
 pure def termsCents(version: str): int =
@@ -109,7 +109,7 @@ pure val pagesPerDay = 500
 pure def startAnswer(start: StartFacts): StartAnswer =
   if (not(start.ready)) CardsOff
   else if (not(start.allowed) or not(start.enabled) or not(start.commented) or not(start.authorIsPerson) or not(start.sameMode)
-    or (not(start.replaces) and (start.settled or start.now >= start.askedAt + G::undecidedSeconds))) NotAsked
+    or (not(start.replacesCard) and (start.settled or start.now >= start.askedAt + G::undecidedSeconds))) NotAsked
   else if (start.blocked or start.failed) PersonBlocked
   else if (not(start.currentTerms)) TermsChanged
   else if (start.startsToday >= startsPerDay or start.pagesToday >= pagesPerDay) TooManyStarts
@@ -118,7 +118,7 @@ pure def lawOnlyTheAuthorOfAStandingAskStarts(start: StartFacts): bool =
   startAnswer(start) == MayStart implies (start.ready and start.commented and start.authorIsPerson and start.sameMode and not(start.blocked)
     and not(start.failed) and start.currentTerms)
 pure def lawASettledAskOnlyReplacesACard(start: StartFacts): bool =
-  (start.settled and not(start.replaces)) implies startAnswer(start) != MayStart
+  (start.settled and not(start.replacesCard)) implies startAnswer(start) != MayStart
 pure def lawTheDayOpensAtMost500Pages(start: StartFacts): bool = start.pagesToday >= pagesPerDay implies startAnswer(start) != MayStart
 ```
 
@@ -169,8 +169,8 @@ charges claimed in one UTC day and mode stay within $100, counted by their own
 amounts. One that would pass the limit is not claimed that day, an administrator
 is told once, and each waiting
 rejection is charged after its next fresh confirmation on a day with room. In
-record mode the row is only a note of the ask's price, and needs a recorded
-ask instead of a card.
+record mode the row is only a note, and needs a recorded ask instead of a card.
+With no card there are no accepted terms, so it notes the price on the ask.
 
 ```quint
 type ClaimFacts = { confirmed: bool, confirmedAt: int, commented: bool, askedInMode: bool, activeCard: bool,
@@ -182,6 +182,7 @@ pure def freshlyConfirmed(confirmed: bool, confirmedAt: int, now: int): bool =
   confirmed and confirmedAt <= now and now < confirmedAt + G::confirmationSeconds
 pure def withinLimit(claimedToday: int, amount: int): bool = claimedToday + amount <= dailyLimitCents
 pure def claimCents(claim: ClaimFacts): int = G::chargeCents(claim.askCents, termsCents(claim.acceptedTerms))
+pure def rowCents(ready: Readiness, claim: ClaimFacts): int = if (ready == Recording) claim.askCents else claimCents(claim)
 pure def claimsCharge(claim: ClaimFacts): bool =
   freshlyConfirmed(claim.confirmed, claim.confirmedAt, claim.now) and claim.commented and claim.askedInMode and claim.activeCard and claim.sameMode
     and claim.enabled and claim.allowed and not(claim.trusted) and not(claim.charged) and maySend(claim.firstSentAt, claim.now)
@@ -191,6 +192,7 @@ pure def lawAStaleConfirmationIsNeverCharged(claim: ClaimFacts): bool =
   claim.now >= claim.confirmedAt + G::confirmationSeconds implies not(claimsCharge(claim))
 pure def lawTheDayNeverPassesTheLimit(claim: ClaimFacts): bool =
   claimsCharge(claim) implies claim.claimedToday + claimCents(claim) <= dailyLimitCents
+pure def lawARowNeverHoldsMoreThanTheAsk(ready: Readiness, claim: ClaimFacts): bool = rowCents(ready, claim) <= claim.askCents
 pure def lawUnknownTermsChargeNothing(claim: ClaimFacts): bool =
   termsCents(claim.acceptedTerms) <= 0 implies not(claimsCharge(claim))
 ```
@@ -466,7 +468,7 @@ pure def lawAPaymentWeCallFailedDiffers(held: ChargeState): bool = held == Faile
 
 ```quint
 pure val listedValues = Set(0, 1, 2)
-pure val startBase: StartFacts = { ready: true, allowed: true, enabled: true, commented: true, settled: false, replaces: false, authorIsPerson: true,
+pure val startBase: StartFacts = { ready: true, allowed: true, enabled: true, commented: true, settled: false, replacesCard: false, authorIsPerson: true,
   sameMode: true, askedAt: 1000000, blocked: false, failed: false, currentTerms: true, startsToday: 0, pagesToday: 0, now: 1000600 }
 pure val saveBase: SaveFacts = { consentOpen: true, sameMode: true, attached: true, personBlocked: false, personFailed: false, liveAlready: false,
   takingNew: true, testCard: false, otherAccounts: 0, blockedAccount: false }
@@ -488,7 +490,7 @@ pure val signedAtValues = Set(1000000)
 pure val claimedTodayValues = Set(0, 9500, 9501, 9800, 9801, 10000)
 pure val nowValues = Set(999699, 999700, 1000000, 1000300, 1000301, 1000899, 1000900, 1082799, 1082800, 6183999, 6184000)
 pure val startValues = Set(startBase, { ...startBase, ready: false }, { ...startBase, allowed: false }, { ...startBase, enabled: false },
-  { ...startBase, commented: false }, { ...startBase, settled: true }, { ...startBase, settled: true, replaces: true }, { ...startBase, settled: true, replaces: true, blocked: true }, { ...startBase, authorIsPerson: false },
+  { ...startBase, commented: false }, { ...startBase, settled: true }, { ...startBase, settled: true, replacesCard: true }, { ...startBase, settled: true, replacesCard: true, blocked: true }, { ...startBase, authorIsPerson: false },
   { ...startBase, blocked: true }, { ...startBase, failed: true }, { ...startBase, sameMode: false }, { ...startBase, currentTerms: false }, { ...startBase, startsToday: 9 },
   { ...startBase, startsToday: 10 }, { ...startBase, pagesToday: 499 }, { ...startBase, pagesToday: 500 }, { ...startBase, now: 3592000 })
 pure val saveValues = Set(saveBase, { ...saveBase, consentOpen: false }, { ...saveBase, sameMode: false }, { ...saveBase, attached: false },

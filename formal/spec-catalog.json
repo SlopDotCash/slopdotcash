@@ -5089,7 +5089,7 @@
     },
     {
       "path": "spec/cards/charges.md",
-      "sha256": "854d55022d29234135bea2480b16a9a495316fe3fe467f14a1ae1fd2eee9e5c3",
+      "sha256": "76af02f9643753faeefa863deb0cb004c7d7a63ac27a684ca3afc3e9a186f948",
       "module": "cards__charges",
       "stories": [
         {
@@ -5159,16 +5159,18 @@
             "freshlyConfirmed",
             "withinLimit",
             "claimCents",
+            "rowCents",
             "claimsCharge",
             "lawASecondChargeIsNeverClaimed",
             "lawAStaleConfirmationIsNeverCharged",
             "lawTheDayNeverPassesTheLimit",
+            "lawARowNeverHoldsMoreThanTheAsk",
             "lawUnknownTermsChargeNothing"
           ]
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A claimed charge is looked up at Stripe before every send, and never sent blindly",
-          "line": 198,
+          "line": 200,
           "definitions": [
             "Seen",
             "SendStep",
@@ -5189,7 +5191,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A failed charge, or a card removed during a notice, locks the account until Slop Cash clears it",
-          "line": 276,
+          "line": 278,
           "definitions": [
             "CardState",
             "afterRefusal",
@@ -5213,7 +5215,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Waived and landed work is refunded whatever the repository does now, and a first charge on request",
-          "line": 336,
+          "line": 338,
           "definitions": [
             "ChargeState",
             "RefundAnswer",
@@ -5228,7 +5230,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A refund that fails or waits a day is told to an administrator",
-          "line": 369,
+          "line": 371,
           "definitions": [
             "refundAlertSeconds",
             "refundPatience",
@@ -5238,7 +5240,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Stripe's notices count only with a valid signature over the exact bytes received",
-          "line": 390,
+          "line": 392,
           "definitions": [
             "Notice",
             "toleranceSeconds",
@@ -5255,7 +5257,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A person can remove their card at any time, and records are compared with Stripe every day",
-          "line": 435,
+          "line": 437,
           "definitions": [
             "compareSeconds",
             "stuckSeconds",
@@ -5266,7 +5268,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Samples cover each mode, answer and edge",
-          "line": 465,
+          "line": 467,
           "definitions": [
             "listedValues",
             "startBase",
@@ -5329,7 +5331,7 @@
     },
     {
       "path": "spec/cards/shares.md",
-      "sha256": "d3a089ef3b4d396e003d96629f22326ac938301ecdc47ecd022d998902f3bc22",
+      "sha256": "7ce66778ba0c8be5ec95f57997aca7f9e9eff01410b54e7f789ab43fa170f2a0",
       "module": "cards__shares",
       "stories": [
         {
@@ -5350,7 +5352,7 @@
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / A repository earns at 183 days with merged work from three outside people",
-          "line": 42,
+          "line": 43,
           "definitions": [
             "Earning",
             "earningAgeSeconds",
@@ -5362,25 +5364,28 @@
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / The contributor is told of the share on the ask, only when the repository earns",
-          "line": 66,
+          "line": 67,
           "definitions": [
             "tellsShare",
-            "lawAnUnknownAnswerTellsNobody"
+            "lawAnUnreadGitHubTellsNobody"
           ]
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / A contributor sees how often the project merges, from five decided pull requests on",
-          "line": 78,
+          "line": 80,
           "definitions": [
             "recordPulls",
             "recordMinimum",
             "recordShown",
-            "lawAShortRecordIsNotShown"
+            "RecordEntry",
+            "recordEntry",
+            "lawARejectionInForceCounts",
+            "lawAnUndecidedRejectionIsLeftOut"
           ]
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / The share is 75% of what is left after Stripe's fee, and stops at $100 a month",
-          "line": 92,
+          "line": 103,
           "definitions": [
             "shareBasisPoints",
             "monthlyShareCents",
@@ -5393,8 +5398,8 @@
           ]
         },
         {
-          "heading": "Story: Record a project's share of a rejection its contributor paid for / A charge shares nothing when its price is old, nobody was told, the card is linked, disputes pause it or the month is full",
-          "line": 120,
+          "heading": "Story: Record a project's share of a rejection its contributor paid for / A charge shares nothing when its price is old, nobody was told, the card is linked, disputes pause it, the month is full or nothing is left",
+          "line": 132,
           "definitions": [
             "ShareAnswer",
             "pauseDisputes",
@@ -5404,24 +5409,25 @@
             "lawOldPriceSharesNothing",
             "lawNotToldSharesNothing",
             "lawAShareWaitsOnlyWithoutAReason",
+            "lawADisputeCountsToItsLastSecond",
             "lawAPauseEndsByItself"
           ]
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / Shares are recorded in a step of their own, once, and never on a guessed fee",
-          "line": 150,
+          "line": 166,
           "definitions": [
             "ShareStep",
             "standingCharge",
             "shareStep",
             "lawAMissingFeeIsNeverGuessed",
             "lawAChargeIsSharedOnce",
-            "lawMoneyThatWentBackSharesNothing"
+            "lawMoneyThatGoesBackSharesNothing"
           ]
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / A share is cancelled when its charge goes back, is disputed or no longer stands",
-          "line": 172,
+          "line": 192,
           "definitions": [
             "ShareState",
             "afterCharge",
@@ -5431,11 +5437,10 @@
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / Samples cover each reason and edge",
-          "line": 187,
+          "line": 209,
           "definitions": [
             "ageSecondsValues",
             "peopleValues",
-            "decidedValues",
             "grossValues",
             "feeValues",
             "monthSoFarValues",
