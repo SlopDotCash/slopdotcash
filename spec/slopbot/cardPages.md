@@ -137,6 +137,11 @@ it had then, so that the page asks GitHub for no names, and asks
 Slopbot to reopen what it closed; a pull request of theirs in its notice is
 waived. Slopbot reads the sender's access again before it waives.
 
+Turning the gate on may carry the browser tab's `source` tag, read the same way
+as when a project is created ([projects](../backend/projects.md)). The first
+valid tag a repository brings is kept in `card_repositories`, best effort: it
+never changes, delays or refuses the switch, and a malformed tag is ignored.
+
 An operator who holds the operator secret can clear an account that Slop Cash
 locked: `POST /api/v1/operator/card-accounts` with the account's permanent ID
 and a reason. The [card service](../cards/charges.md) records it. Anyone else is
