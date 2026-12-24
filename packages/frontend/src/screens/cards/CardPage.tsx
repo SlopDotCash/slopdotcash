@@ -10,7 +10,8 @@ import { SignInPanel } from "../../app/SignInPanel.tsx";
 import { loginHrefFor, useSession } from "../../app/useSession.ts";
 import { useQuery } from "../points/query.ts";
 import { type CardPullView, loadPull, openStripe, pullKey } from "./cards.vibe";
-import { cardTerms } from "./terms.ts";
+import { price } from "./money.ts";
+import { cardTerms, consentTo } from "./terms.ts";
 import { pullUrl, utc } from "./text.ts";
 
 export interface CardAddress {
@@ -34,6 +35,23 @@ function factsOf(pull: CardPullView, returned: boolean): CardPageFacts {
   };
 }
 
+function Price({ pull, agreeing = true }: { pull: CardPullView; agreeing?: boolean }) {
+  const amount = price(pull.amountMinor);
+  return (
+    <>
+      <li>
+        If a maintainer closes it without using it, you pay {!agreeing || amount === cardTerms.amount ? amount : `${amount} for this one, and ${cardTerms.amount} for each later one`}.
+        {pull.shared ? " The project gets part of that." : ""}
+      </li>
+      {pull.record === null ? null : (
+        <li>
+          Merged {pull.record.merged} of the last {pull.record.decided} pull requests that needed a card.
+        </li>
+      )}
+    </>
+  );
+}
+
 function Rule({ pull }: { pull: CardPullView }) {
   const now = useNow();
   const closesAt = pull.closesAt !== null && Date.parse(pull.closesAt) > now ? pull.closesAt : null;
@@ -45,7 +63,7 @@ function Rule({ pull }: { pull: CardPullView }) {
       </p>
       <ul className="flex list-disc flex-col gap-2 pl-5">
         <li>You pay nothing if your work is merged or used.</li>
-        <li>If a maintainer closes it without using it, you pay {cardTerms.amount}.</li>
+        <Price pull={pull} />
         <li>Slopbot says so on the pull request {cardTerms.noticeDays} days before any charge. The maintainer can waive it.</li>
         <li>Keep the card saved until your work is decided. If you remove it, Slopbot asks for one again and you have a new 24 hours.</li>
         <li>Saving a card also brings back your other pull requests that closed for lack of one.</li>
@@ -60,7 +78,7 @@ function Rule({ pull }: { pull: CardPullView }) {
   );
 }
 
-function AgreeForm({ runtime, actor, repository, number }: { runtime: PageRuntime; actor: string; repository: string; number: number }) {
+function AgreeForm({ runtime, actor, repository, number, askedMinor }: { runtime: PageRuntime; actor: string; repository: string; number: number; askedMinor: number }) {
   const id = useId();
   const [agreed, setAgreed] = useState(false);
   const [missing, setMissing] = useState(false);
@@ -86,7 +104,7 @@ function AgreeForm({ runtime, actor, repository, number }: { runtime: PageRuntim
         />
         <Label htmlFor={id} className="leading-prose">
           <span>
-            {cardTerms.consent} I accept the{" "}
+            {consentTo(askedMinor)} I accept the{" "}
             <a className={linkClass} href={cardTerms.page}>
               card terms
             </a>
@@ -107,7 +125,7 @@ function AgreeForm({ runtime, actor, repository, number }: { runtime: PageRuntim
   );
 }
 
-function Replace({ children }: { children: ReactNode }) {
+function Replace({ pull, children }: { pull: CardPullView; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   if (!open) {
     return (
@@ -119,6 +137,9 @@ function Replace({ children }: { children: ReactNode }) {
   return (
     <div className="flex flex-col gap-4">
       <p>Your saved card stays until the new one is saved. Then we remove the old one.</p>
+      <ul className="flex list-disc flex-col gap-2 pl-5">
+        <Price pull={pull} />
+      </ul>
       {children}
     </div>
   );
@@ -161,6 +182,10 @@ function PullBody({ view, pull, login, onAgain }: { view: CardPageView; pull: Ca
           <p role="status" className="font-medium">
             Your card is saved.
           </p>
+          <ul className="flex list-disc flex-col gap-2 pl-5">
+            <li>You pay nothing if your work is merged or used.</li>
+            <Price pull={pull} agreeing={false} />
+          </ul>
           <p>If this pull request or another of yours closed for lack of a card, Slopbot reopens it within a few minutes.</p>
           <p>
             <a className={linkClass} href="/account#saved-card">
@@ -211,7 +236,7 @@ function SignedIn({ runtime, actor, login, address }: { runtime: PageRuntime; ac
   const pull = read.value;
   const facts = factsOf(pull, returned === "saved");
   const view = cardPage(facts);
-  const form = pull.repository === null ? null : <AgreeForm runtime={runtime} actor={actor} repository={pull.repository} number={Number(number)} />;
+  const form = pull.repository === null ? null : <AgreeForm runtime={runtime} actor={actor} repository={pull.repository} number={Number(number)} askedMinor={pull.amountMinor} />;
   return (
     <div className="flex flex-col gap-6">
       {pull.testMode ? <Alert variant="info">Test mode. No real money moves.</Alert> : null}
@@ -220,7 +245,7 @@ function SignedIn({ runtime, actor, login, address }: { runtime: PageRuntime; ac
       {view === "PageAgree" && returned === "back" ? <Alert>You left Stripe without saving a card.</Alert> : null}
       <PullBody view={view} pull={pull} login={login} onAgain={again} />
       {offersCard(view) ? form : null}
-      {offersReplacement(facts) && form !== null ? <Replace>{form}</Replace> : null}
+      {offersReplacement(facts) && form !== null ? <Replace pull={pull}>{form}</Replace> : null}
     </div>
   );
 }

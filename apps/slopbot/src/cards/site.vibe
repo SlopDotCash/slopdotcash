@@ -1,12 +1,14 @@
-// spec/slopbot/cardPages.md, "The site passes on only the signed-in member's own ID, and is plainly not on without the card service"; spec/slopbot/cardPages.md, "The card page sends only the author of a standing ask to Stripe, and says what the service knows now"; spec/slopbot/cardPages.md, "Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out"; spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"
+// spec/cards/shares.md, "A contributor sees how often the project merges, from five decided pull requests on"; spec/slopbot/cardPages.md, "The site passes on only the signed-in member's own ID, and is plainly not on without the card service"; spec/slopbot/cardPages.md, "The card page sends only the author of a standing ask to Stripe, and says what the service knows now"; spec/slopbot/cardPages.md, "Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out"; spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on"
 import { isoNow, nowSeconds } from "@repo/platform/clock"
 import { GitHub } from "@repo/platform/github"
 import { type Actor, Refused, handle, handleRaw, requestBytes } from "@repo/platform/http"
 import { termsVersion } from "../../gen/cards__charges.effect.vibe"
-import { type HolderState, cardHeld, setupAdmitted, setupWindowSeconds, siteCards } from "../../gen/slopbot__cardPages.effect.vibe"
+import { earningAgeSeconds, earningPeople, maintainerTermsVersion, optInAnswer } from "../../gen/cards__shares.effect.vibe"
+import { type HolderState, type OptInStep, cardHeld, optInStep, setupAdmitted, setupWindowSeconds, siteCards } from "../../gen/slopbot__cardPages.effect.vibe"
 import { type CardMode, rejectionCents } from "../../gen/slopbot__cardGate.effect.vibe"
 import {
   type CardStartBody,
+  cardEarnOptIn,
   cardNotice,
   cardPullRead,
   cardRefund,
@@ -21,11 +23,12 @@ import {
 } from "../client/cards.vibe"
 import { absentOn404 } from "../context/load.vibe"
 import { parseRepoQuery, refused, verifiedAccess } from "../marketplace/routes.vibe"
+import { earningView, recordOptIn, refreshEarning } from "./earnings.vibe"
 import { CardErrands } from "./jobsRoute.vibe"
 import { setTrusted, turnOffCards, turnOnCards } from "./repositories.vibe"
 import { CardService } from "./service.vibe"
-import { cardRepositoryNamed, ownNotices, setupPull, setupPulls, trustedPeople } from "./siteStore.vibe"
-import { cardRepository, noteSource, noticesOf, standingAsksOf, waiveRejection } from "./store.vibe"
+import { cardRepositoryNamed, mergeRecord, ownNotices, setupPull, setupPulls, trustedPeople } from "./siteStore.vibe"
+import { askRow, cardRepository, noteSource, noticesOf, standingAsksOf, waiveRejection } from "./store.vibe"
 
 schema NamedRepository { readonly id: number; readonly full_name: string }
 schema NamedAccount { readonly id: number; readonly login: string; readonly type: string }
@@ -73,9 +76,13 @@ effect function pullView(actor: Actor, params: Readonly<Record<string, string>>)
   const { client, githubId, saved } = cards
   const pull = try askedPull(params["owner"] ?? "", params["repo"] ?? "", params["number"] ?? "")
   const asked = pull === undefined ? nothingAsked : try client.ask({ githubId, repositoryId: pull.repositoryId, pullNumber: pull.number })
+  const mine = pull !== undefined && asked.repository !== null ? pull : undefined
+  const [ask, record] = mine === undefined ? [undefined, null] : try.all [askRow(mine), mergeRecord(mine.repositoryId, modes[saved.mode])]
   return {
     on: true,
     ...asked,
+    shared: ask?.share_told === 1,
+    record,
     held: saved.card !== null && cardHeld(holders[saved.card.state]),
     lastTry: saved.lastTry,
   } as const
@@ -137,6 +144,14 @@ effect function admitSetup(actor: Actor) {
   setupReads.set(member, [...recent, now])
 }
 
+const optInRefusals: Readonly<Record<Exclude<OptInStep, "RecordOptIn">, readonly [number, string, string]>> = {
+  OptInUnread: [503, "github_unavailable", "GitHub did not answer. Try again."],
+  OptInNotAdmin: [403, "admin_required", "Only someone with admin access to the repository can turn the share on."],
+  OptInTermsMoved: [409, "terms_changed", "The terms changed. Reload the page to read them."],
+  OptInTooNew: [409, "repository_too_new", `The repository is younger than ${earningAgeSeconds / 86_400} days.`],
+  OptInTooFewPeople: [409, "too_few_people", `Fewer than ${earningPeople} outside people have merged work in this repository.`],
+}
+
 interface Shown {
   readonly repositoryId: number
   readonly repository: string
@@ -146,9 +161,10 @@ interface Shown {
   readonly enabledSince: string | null
 }
 
-effect function repositoryView(shown: Shown) {
-  const [trusted, pulls] = try.all [trustedPeople(shown.repositoryId), setupPulls(shown.repositoryId)]
-  return { on: true, ...shown, trusted, pulls } as const
+effect function repositoryView(shown: Shown, ownerId: number, mode: CardMode) {
+  const { repositoryId } = shown
+  const [trusted, pulls, earning] = try.all [trustedPeople(repositoryId), setupPulls(repositoryId), earningView(repositoryId, ownerId, mode)]
+  return { on: true, ...shown, trusted, pulls, earning } as const
 }
 
 effect function maintained(actor: Actor, repository: string) {
@@ -157,11 +173,11 @@ effect function maintained(actor: Actor, repository: string) {
   const named = try repositoryRequest(repository)
   const target = parseRepoQuery(named.repository, named.repositoryId)
   if (target === undefined) throw refused(400, "invalid_repository", "Enter the repository as owner/name.")
-  const { canonical, installationId } = verifiedAccess(actor, target) catch effect (error) => {
+  const { canonical, installationId, permission, repository: read } = verifiedAccess(actor, target) catch effect (error) => {
     if (error instanceof Refused && (error.code === "forbidden" || !named.shown && hidingCodes.has(error.code))) throw notYours()
     throw error
   }
-  return { testMode: saved.mode !== "live", canonical, installationId, request: { repository: canonical.path, repositoryId: canonical.repositoryId } }
+  return { mode: modes[saved.mode], admin: permission === "admin", ownerId: read.owner.id, canonical, installationId, request: { repository: canonical.path, repositoryId: canonical.repositoryId } }
 }
 
 type Maintained = Effect.Success<ReturnType<typeof maintained>>
@@ -169,12 +185,29 @@ type Maintained = Effect.Success<ReturnType<typeof maintained>>
 effect function settled(repository: Maintained, told: boolean) {
   const row = try cardRepository(repository.canonical.repositoryId)
   const enabled = row?.enabled === 1
-  return try repositoryView({ ...repository.request, testMode: repository.testMode, told, enabled, enabledSince: enabled ? row.enabled_since : null })
+  const { mode, ownerId, request } = repository
+  return try repositoryView({ ...request, testMode: mode !== "CardLive", told, enabled, enabledSince: enabled ? row.enabled_since : null }, ownerId, mode)
+}
+
+effect function earningNow({ canonical, installationId }: Maintained) {
+  const { repositoryId, owner, repo } = canonical
+  return try refreshEarning({ installationId, repositoryId, owner, repo, number: 0 })
 }
 
 effect function setupRead(actor: Actor, repository: string) {
   if ((try reading(actor)) === undefined) return notOn
-  return try settled(try maintained(actor, repository), true)
+  const held = try maintained(actor, repository)
+  try earningNow(held)
+  return try settled(held, true)
+}
+
+effect function optedIn(actor: Actor, repository: string, accepted: string) {
+  const held = try maintained(actor, repository)
+  const answer = optInAnswer(held.admin ? "FactYes" : "FactNo", accepted === maintainerTermsVersion)
+  const step = optInStep(answer, answer === "OptedIn" ? try earningNow(held) : "EarningUnknown")
+  if (step !== "RecordOptIn") throw refused(...optInRefusals[step])
+  try recordOptIn(held.canonical.repositoryId, held.ownerId, { id: Number(actor.githubId), login: actor.login })
+  return try settled(held, true)
 }
 
 effect function switched(actor: Actor, repository: string, enabled: boolean, source: string | null | undefined) {
@@ -240,5 +273,6 @@ export const cardRoutes = Layer.mergeAll(
   handle(cardTrust, ({ actor, body }) => trustedBy(actor, body.repository, body.login)),
   handle(cardUntrust, ({ actor, body }) => untrustedBy(actor, body.repository, body.githubId)),
   handle(cardWaive, ({ actor, body }) => waivedBy(actor, body.repository, body.number)),
+  handle(cardEarnOptIn, ({ actor, body }) => optedIn(actor, body.repository, body.termsVersion)),
   handleRaw(cardNotice, () => noticed()),
 )

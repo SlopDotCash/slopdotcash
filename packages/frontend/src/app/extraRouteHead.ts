@@ -2,7 +2,7 @@
 import { SITE_ORIGIN } from "../platform/site.ts";
 import { type BlogTarget, blogTargetOf } from "../screens/blog/target.ts";
 
-export const termsPageNames = ["referrals", "buyback", "october-allocation", "sponsored-pools", "privacy", "secure-your-repo", "learn", "slopbot", "slopbot/terms"] as const;
+export const termsPageNames = ["referrals", "buyback", "october-allocation", "sponsored-pools", "privacy", "secure-your-repo", "learn", "slopbot", "slopbot/terms", "slopbot/maintainer-terms"] as const;
 
 export type TermsPageName = (typeof termsPageNames)[number];
 
@@ -40,10 +40,11 @@ const termsTitles: Readonly<Record<TermsPageName, string>> = {
   learn: "Learn to code on real projects",
   slopbot: "Keep junk pull requests out of your repo",
   "slopbot/terms": "Card terms for Slopbot",
+  "slopbot/maintainer-terms": "Maintainer terms for Slopbot",
 };
 
 const slopbotPreview = {
-  description: "Slopbot asks new contributors to save a card. Merge their pull request and they pay nothing. Reject it and they pay $2. Free for maintainers.",
+  description: "Slopbot asks new contributors to save a card. Merge their pull request and they pay nothing. Reject it and they pay $5. Free for maintainers.",
   image: { url: `${SITE_ORIGIN}/og-slop-cash-slopbot.png`, alt: "Keep junk pull requests out of your repo." },
 } as const;
 
@@ -100,6 +101,8 @@ export function extraRouteOf(pathname: string): ExtraRoute | undefined {
       return { kind: "Terms", name: "slopbot" };
     case "/slopbot/terms":
       return { kind: "Terms", name: "slopbot/terms" };
+    case "/slopbot/maintainer-terms":
+      return { kind: "Terms", name: "slopbot/maintainer-terms" };
     default:
       return undefined;
   }

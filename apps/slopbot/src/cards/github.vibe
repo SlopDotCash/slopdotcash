@@ -14,6 +14,7 @@ export schema CardPullRead {
   readonly state: string
   readonly draft?: boolean
   readonly merged: boolean
+  readonly merged_at: string | null
   readonly title: string
   readonly created_at: string
   readonly user: Person | null

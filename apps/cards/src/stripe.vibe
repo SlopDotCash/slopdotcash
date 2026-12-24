@@ -1,4 +1,4 @@
-// spec/cards/charges.md, "A claimed charge is looked up at Stripe before every send, and never sent blindly"; spec/cards/charges.md, "A card is saved from Stripe's own record, and backs at most three GitHub accounts"; spec/cards/charges.md, "Waived and landed work is refunded whatever the repository does now, and a first charge on request"
+// spec/cards/charges.md, "A claimed charge is looked up at Stripe before every send, and never sent blindly"; spec/cards/charges.md, "A card is saved from Stripe's own record, and backs at most three GitHub accounts"; spec/cards/charges.md, "Waived and landed work is refunded whatever the repository does now, and a first charge on request"; spec/cards/shares.md, "Shares are recorded in a step of their own, once, and never on a guessed fee"
 import { boundedBytes } from "@repo/platform/browser"
 import { CardSettings } from "./config.vibe"
 
@@ -9,6 +9,7 @@ const timeoutMs = 20_000
 const pageSize = 100
 const maxPages = 40
 const detachPasses = 5
+const tooManyPages = "too_many_pages"
 
 export error StripeUnavailable {
   status: number
@@ -47,6 +48,10 @@ export const Payment = Schema.Struct({
 })
 export type Payment = typeof Payment.Type
 
+const Balance = Schema.Struct({ fee: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)), currency: Schema.String })
+const FeeCharge = Schema.Struct({ balance_transaction: Schema.optional(Schema.NullOr(Schema.Union([Balance, Reference]))) })
+const FeePayment = Schema.Struct({ latest_charge: Schema.optional(Schema.NullOr(Schema.Union([FeeCharge, Reference]))) })
+
 schema PaymentPage { data: ReadonlyArray<Payment>; has_more: boolean }
 
 const Session = Schema.Struct({ id: Reference, livemode: Schema.Boolean, url: Schema.String.check(Schema.isStartingWith("https://")) })
@@ -77,6 +82,10 @@ const Failure = Schema.Struct({ error: Schema.Struct({
   decline_code: Schema.optional(Schema.String),
   payment_intent: Schema.optional(Schema.Struct({ id: Reference })),
 }) })
+
+export function listTooLong(error: { readonly _tag: string; readonly code?: string }) {
+  return error._tag === "StripeUnavailable" && error.code === tooManyPages
+}
 
 type Form = Readonly<Record<string, string>>
 
@@ -194,6 +203,12 @@ export effect function payment(id: string) {
   return try read(Payment, `/v1/payment_intents/${encodeURIComponent(id)}`, [["expand[]", "latest_charge"]])
 }
 
+export effect function feeOf(paymentId: string) {
+  const { latest_charge: charge } = try read(FeePayment, `/v1/payment_intents/${encodeURIComponent(paymentId)}`, [["expand[]", "latest_charge.balance_transaction"]])
+  const balance = typeof charge === "object" && charge !== null ? charge.balance_transaction : undefined
+  return typeof balance === "object" && balance !== null && balance.currency === "usd" ? balance.fee : undefined
+}
+
 effect function listed<A extends { readonly id: string }, S extends Schema.Constraint & { readonly Type: { readonly data: ReadonlyArray<A>; readonly has_more: boolean } }>(schema: S, path: string, query: ReadonlyArray<readonly [string, string]>) {
   const found: A[] = []
   let after: string | undefined
@@ -203,7 +218,7 @@ effect function listed<A extends { readonly id: string }, S extends Schema.Const
     after = answer.data.at(-1)?.id
     if (!answer.has_more || after === undefined) return found
   }
-  throw new StripeUnavailable({ status: 200, code: "too_many_pages" })
+  throw new StripeUnavailable({ status: 200, code: tooManyPages })
 }
 
 export effect function paymentsSince(seconds: number) {

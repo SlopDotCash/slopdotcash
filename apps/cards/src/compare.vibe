@@ -1,7 +1,7 @@
 // spec/cards/charges.md, "A person can remove their card at any time, and records are compared with Stripe every day"
 import { isoAt, nowSeconds } from "@repo/platform/clock"
 import { rows, sql } from "@repo/platform/d1"
-import { agrees, compareSeconds, stuckSeconds } from "../gen/cards__charges.effect.vibe"
+import { compareSeconds, matches, stuckSeconds } from "../gen/cards__charges.effect.vibe"
 import { alertOnce } from "./alerts.vibe"
 import { ChargeRow, applyNotice, chargeStates, paidPull, payerIn, pullKey, seenNow } from "./charges.vibe"
 import { CardSettings, type PaidMode } from "./config.vibe"
@@ -23,7 +23,7 @@ export effect function compareRecords() {
   const since = now - compareSeconds
   try missedDisputes(mode, since)
   const payments = try paymentsSince(since)
-  const charges = try rows(ChargeRow, sql`SELECT repository_id, pull_number, github_id, payment_ref, state, created_at, updated_at, method_ref, refund_failed_at FROM card_charges
+  const charges = try rows(ChargeRow, sql`SELECT repository_id, pull_number, github_id, amount_minor, payment_ref, state, created_at, updated_at, method_ref, refund_failed_at FROM card_charges
     WHERE mode = ${mode} AND created_at >= ${try isoAt((since - stuckSeconds) * 1000)}`)
   const byPull = new Map<string, Payment[]>()
   for (const payment of payments) byPull.set(paidPull(payment), [...byPull.get(paidPull(payment)) ?? [], payment])
@@ -36,13 +36,13 @@ export effect function compareRecords() {
     if (createdAt > now - stuckSeconds || createdAt < since && seen.length === 0) continue
     const own = seen.find((payment) => payment.id === charge.payment_ref) ?? seen[0]
     const extraPaid = seen.filter((payment) => payment !== own && payment.status === "succeeded").length
-    if (!agrees(chargeStates[charge.state], own === undefined ? "SeenNothing" : try seenNow(own))) differences += 1
+    if (!matches(chargeStates[charge.state], own === undefined ? "SeenNothing" : try seenNow(own), charge.amount_minor, own?.amount ?? 0)) differences += 1
     differences += extraPaid
   }
   for (const strangers of byPull.values()) {
     differences += strangers.length
     const paid = strangers.find((payment) => payment.status === "succeeded" && payment.livemode === (mode === "live"))
-    const pull = paid === undefined ? undefined : payerIn(paid.metadata)
+    const pull = paid === undefined ? undefined : payerIn(paid)
     if (paid !== undefined && pull !== undefined) try applyNotice(mode, pull, "PaymentSucceeded", paid.id)
   }
   if (differences > 0) try alertOnce("records-differ", mode, differences)

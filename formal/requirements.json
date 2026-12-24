@@ -1036,13 +1036,28 @@
           ]
         },
         {
+          "spec": "spec/cards/shares.md",
+          "rules": [
+            "Story: Record a project's share of a rejection its contributor paid for",
+            "Story: Record a project's share of a rejection its contributor paid for / Only a repository's admin opts in, and an opt-in ends with the owner",
+            "Story: Record a project's share of a rejection its contributor paid for / A repository earns at 183 days with merged work from three outside people",
+            "Story: Record a project's share of a rejection its contributor paid for / The contributor is told of the share on the ask, only when the repository earns",
+            "Story: Record a project's share of a rejection its contributor paid for / A contributor sees how often the project merges, from five decided pull requests on",
+            "Story: Record a project's share of a rejection its contributor paid for / The share is 75% of what is left after Stripe's fee, and stops at $100 a month",
+            "Story: Record a project's share of a rejection its contributor paid for / A charge shares nothing when its price is old, nobody was told, the card is linked, disputes pause it, the month is full or nothing is left",
+            "Story: Record a project's share of a rejection its contributor paid for / Shares are recorded in a step of their own, once, and never on a guessed fee",
+            "Story: Record a project's share of a rejection its contributor paid for / A share is cancelled when its charge goes back, is disputed or no longer stands"
+          ]
+        },
+        {
           "spec": "spec/slopbot/cardPages.md",
           "rules": [
             "Story: Save a card, see what it paid, and run the gate from the site",
             "Story: Save a card, see what it paid, and run the gate from the site / The site passes on only the signed-in member's own ID, and is plainly not on without the card service",
             "Story: Save a card, see what it paid, and run the gate from the site / The card page sends only the author of a standing ask to Stripe, and says what the service knows now",
             "Story: Save a card, see what it paid, and run the gate from the site / Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out",
-            "Story: Save a card, see what it paid, and run the gate from the site / Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"
+            "Story: Save a card, see what it paid, and run the gate from the site / Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub",
+            "Story: Save a card, see what it paid, and run the gate from the site / Setup shows whether a repository earns, and its admin turns the share on"
           ]
         },
         {
