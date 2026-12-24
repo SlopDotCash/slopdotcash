@@ -190,6 +190,7 @@ export function isSecuritySensitiveLabel(label: string): boolean {
     if (start === 0 || isSecuritySeparator(label.charCodeAt(start - 1))) {
       if (securityWordEndsAt(label, start, phraseAt(label, start, "security"))
         || securityWordEndsAt(label, start, phraseAt(label, start, "vulnerability"))
+        || securityWordEndsAt(label, start, phraseAt(label, start, "vulnerabilities"))
         || securityWordEndsAt(label, start, phraseAt(label, start, "cve"))
         || securityWordEndsAt(label, start, leakWordEnd(label, start, "credential"))
         || securityWordEndsAt(label, start, leakWordEnd(label, start, "secret"))) {
