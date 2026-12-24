@@ -36,6 +36,8 @@ export type FieldValues = Readonly<Record<string, string | boolean>>;
 
 export type ActionFields = { readonly ok: true; readonly fields: Readonly<Record<string, unknown>> } | { readonly ok: false; readonly message: string };
 
+const recordedWord = (value: string) => value.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-");
+
 const reason = { name: "reason", label: "Reason", kind: "textarea", private: true } as const satisfies FieldSpec;
 
 const severityOptions: ReadonlyArray<readonly [string, string]> = [
@@ -68,8 +70,8 @@ export const primaryActions: ReadonlyArray<string> = [
 function awardSpec(record: SecurityCase): ActionSpec | null {
   if (record.terms === null) return null;
   const terms = record.terms;
-  const fixed = terms.fundingPolicy === "after-approval";
-  const direct = record.paymentRail === "direct";
+  const fixed = typeof terms.fundingPolicy === "string" && recordedWord(terms.fundingPolicy) === "after-approval";
+  const direct = recordedWord(record.paymentRail) === "direct";
   const chip = direct ? undefined : record.awardFunds ? `Available ${money(record.awardFunds.availableMinor, record.awardFunds)}` : "No verified funds";
   const exact = terms.grossMinor !== undefined && /^[0-9]+$/u.test(terms.grossMinor) && Number.isInteger(terms.decimals) && terms.decimals >= 0 && terms.decimals <= 36;
   const fixedGross = fixed && exact && terms.grossMinor !== undefined ? formatBaseUnits({ value: BigInt(terms.grossMinor), decimals: terms.decimals, grouping: false }) : undefined;
@@ -101,7 +103,8 @@ function awardSpec(record: SecurityCase): ActionSpec | null {
 
 /** @throws {never} */
 function currentFirst(options: ReadonlyArray<readonly [string, string]>, current: string | undefined): ReadonlyArray<readonly [string, string]> {
-  return [...options.filter(([value]) => value === current), ...options.filter(([value]) => value !== current)];
+  const recorded = current === undefined ? undefined : recordedWord(current);
+  return [...options.filter(([value]) => value === recorded), ...options.filter(([value]) => value !== recorded)];
 }
 
 function paymentSpec(action: "consent-payment" | "prepare-payment", record: SecurityCase): ActionSpec | null {
@@ -123,7 +126,7 @@ function paymentSpec(action: "consent-payment" | "prepare-payment", record: Secu
       {
         name: "confirmation",
         label: consent
-          ? record.paymentRail === "direct"
+          ? recordedWord(record.paymentRail) === "direct"
             ? "On-chain: wallet, time, amount public"
             : "On-chain: GitHub ID, wallet, time, amount public"
           : `Approve ${awardAmounts(record) ?? awardText(record)}`,
@@ -136,12 +139,13 @@ function paymentSpec(action: "consent-payment" | "prepare-payment", record: Secu
 
 function recoverySpec(record: SecurityCase): ActionSpec | null {
   const recovery = record.settlement?.recovery;
-  if (!recovery || unrecoverable.includes(recovery.mode)) return null;
-  const transaction = recovery.mode === "cancellation-required" || recovery.mode === "retirement-required";
+  const mode = recovery === undefined || recovery === null ? "" : recordedWord(recovery.mode);
+  if (!recovery || unrecoverable.includes(mode)) return null;
+  const transaction = mode === "cancellation-required" || mode === "retirement-required";
   return {
     title: "Recover payment",
     submit:
-      recovery.mode === "resume-original" ? "Resume" : transaction ? "Verify" : "Check",
+      mode === "resume-original" ? "Resume" : transaction ? "Verify" : "Check",
     fields: [
       ...(transaction
         ? [
@@ -195,7 +199,8 @@ function decideSpec(record: SecurityCase): ActionSpec {
 
 /** @throws {never} */
 export function actionSpec(action: string, record: SecurityCase): ActionSpec | null {
-  switch (action) {
+  const recorded = recordedWord(action);
+  switch (recorded) {
     case "verify-link":
       return {
         title: "Verify report",
@@ -342,7 +347,7 @@ export function actionSpec(action: string, record: SecurityCase): ActionSpec | n
       };
     case "consent-payment":
     case "prepare-payment":
-      return paymentSpec(action, record);
+      return paymentSpec(recorded, record);
     case "verify-payment":
       return {
         title: "Verify payment",
@@ -373,7 +378,7 @@ export function fieldShown(field: FieldSpec, values: FieldValues): boolean {
 
 /** @throws {never} */
 export function orderedActions(record: SecurityCase, disclosureFirst: boolean): ReadonlyArray<string> {
-  const available = record.allowedActions.filter((action) => actionSpec(action, record) !== null);
+  const available = record.allowedActions.map(recordedWord).filter((action) => actionSpec(action, record) !== null);
   const leading = (action: string) => primaryActions.includes(action) || (action === "disclosure" && disclosureFirst);
   return [...available.filter(leading), ...available.filter((action) => !leading(action))];
 }
@@ -384,7 +389,7 @@ export function actionFields(action: string, spec: ActionSpec, values: FieldValu
   for (const field of spec.fields) {
     if (!fieldShown(field, values)) continue;
     const value = values[field.name];
-    if (action === "verify-payment" && field.name === "transactionIds") fields[field.name] = String(value).trim().split(/\s+/u).filter(Boolean);
+    if (recordedWord(action) === "verify-payment" && field.name === "transactionIds") fields[field.name] = String(value).trim().split(/\s+/u).filter(Boolean);
     else if (field.kind === "utc") fields[field.name] = utcInput(String(value));
     else if (field.kind === "amount") {
       const minor = decimalToMinor(String(value), field.decimals);
