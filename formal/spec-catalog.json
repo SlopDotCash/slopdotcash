@@ -5347,7 +5347,7 @@
     },
     {
       "path": "spec/cards/shares.md",
-      "sha256": "fc38a1ec458148cf428f0170cb0b8d9c6ef6cba5996e4fff4f2e617e990cf871",
+      "sha256": "2a654beb7047cf51ec96564853f97bddb5f1db128c3eb14a2d3119943eb515d7",
       "module": "cards__shares",
       "stories": [
         {
@@ -5443,7 +5443,7 @@
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / A share is cancelled when its charge goes back, is disputed or no longer stands",
-          "line": 194,
+          "line": 195,
           "definitions": [
             "ShareState",
             "afterCharge",
@@ -5453,7 +5453,7 @@
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / Samples cover each reason and edge",
-          "line": 211,
+          "line": 215,
           "definitions": [
             "ageSecondsValues",
             "peopleValues",

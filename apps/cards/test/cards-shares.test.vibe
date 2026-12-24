@@ -3,7 +3,7 @@ import { assert, describe, it } from "@effect/vitest"
 import type { ChargeState } from "../gen/cards__charges.effect.vibe"
 import { afterCharge, shareStep, shareWaitSeconds } from "../gen/cards__shares.effect.vibe"
 import type { RejectionMark } from "../gen/slopbot__cardGate.effect.vibe"
-import { type AskShape, type World, cardWorld, chargeRun, day, hour, minute } from "./support/world.vibe"
+import { type AskShape, type World, cardWorld, chargeRun, compareRun, day, hour, minute } from "./support/world.vibe"
 
 const repo = 9001
 const closer = 501
@@ -34,6 +34,12 @@ effect function paid(world: World, pull: number, shape: PaidShape = {}) {
 effect function disputed(world: World, pull: number, ago: number, shape: PaidShape = {}) {
   try paid(world, pull, { ...shape, state: shape.state ?? "disputed" })
   try world.put("UPDATE card_charges SET disputed_at = ? WHERE pull_number = ? AND repository_id = ?", new Date(world.clock.now() - ago).toISOString(), pull, shape.repository ?? repo)
+}
+
+effect function inquired(world: World, payment: string) {
+  world.stripe.refundFates.set(payment, "failedAtOnce")
+  world.stripe.dispute(payment, "warning_needs_response")
+  assert.strictEqual(try world.notice("charge.dispute.created", { payment_intent: payment, status: "warning_needs_response" }), 200)
 }
 
 effect function given(world: World, repository: number, pull: number, share: number, mode = "live", state = "waiting", month = "2027-01") {
@@ -217,6 +223,31 @@ describe('spec/cards/shares.md, "Shares are recorded in a step of their own, onc
     assert.deepStrictEqual(try world.shares(), [])
   })
 
+  it.effect("a charge its bank asks about gets no share, even when the refund fails and the inquiry closes", () => effect {
+    const world = cardWorld()
+    const payment = try paid(world, 1)
+    try inquired(world, payment)
+    try world.run(chargeRun)
+    try world.run(chargeRun)
+    assert.deepStrictEqual([(try world.charges()).map((charge) => charge.state), try world.shares()], [["paid"], []])
+    world.stripe.dispute(payment, "warning_closed")
+    try world.run(compareRun)
+    try world.run(chargeRun)
+    assert.deepStrictEqual([(try world.charges()).map((charge) => charge.state), try world.shares()], [["paid"], []])
+  })
+
+  it.effect("an inquiry that arrives between the look and the write leaves no share", () => effect {
+    const world = cardWorld()
+    try paid(world, 1)
+    world.before.statement = (text) => {
+      if (!text.includes("INSERT INTO card_shares")) return
+      world.before.statement = undefined
+      world.write("UPDATE card_charges SET inquired_at = 'a' WHERE repository_id = ? AND pull_number = 1", repo)
+    }
+    try world.run(chargeRun)
+    assert.deepStrictEqual([world.before.statement, try world.shares()], [undefined, []])
+  })
+
   it.effect("a missing fee waits for the next run", () => effect {
     for (const fee of ["missing", "bare", "euro", "unreadable", "refused", "down"] as const) {
       const world = cardWorld()
@@ -294,7 +325,7 @@ describe('spec/cards/shares.md, "Shares are recorded in a step of their own, onc
 
 describe('spec/cards/shares.md, "A share is cancelled when its charge goes back, is disputed or no longer stands"', () => {
   it.effect("a refund, waiver or dispute cancels a waiting share", () => effect {
-    for (const way of ["refund", "failed refund", "waiver", "dispute"]) {
+    for (const way of ["refund", "failed refund", "waiver", "dispute", "inquiry"]) {
       const world = cardWorld()
       const payment = try paid(world, 1)
       try paid(world, 2)
@@ -308,6 +339,7 @@ describe('spec/cards/shares.md, "A share is cancelled when its charge goes back,
         world.stripe.dispute(payment)
         assert.strictEqual(try world.notice("charge.dispute.created", { payment_intent: payment, status: "needs_response" }), 200)
       }
+      if (way === "inquiry") try inquired(world, payment)
       try world.run(chargeRun)
       const after = try world.all("SELECT * FROM card_shares ORDER BY pull_number")
       assert.deepStrictEqual(after.map((share) => [share.share_minor, share.state, share.reason]), [[341, "cancelled", null], [341, "waiting", null]], way)
@@ -322,14 +354,15 @@ describe('spec/cards/shares.md, "A share is cancelled when its charge goes back,
     const world = cardWorld()
     let pull = 0
     const cases: { readonly pull: number; readonly shared: boolean; readonly cancelled: boolean; readonly recorded: boolean; readonly label: string }[] = []
-    for (const [state, held] of Object.entries(states)) for (const [outcome, mark] of Object.entries(marks)) for (const asked of [false, true]) for (const recorded of [false, true]) {
+    for (const [state, held] of Object.entries(states)) for (const [outcome, mark] of Object.entries(marks)) for (const inquiry of [false, true]) for (const asked of [false, true]) for (const recorded of [false, true]) {
       pull += 1
       try paid(world, pull, { state, outcome, repository: 10_000 + pull })
       try world.put("UPDATE card_charges SET github_id = ?, refund_failed_at = 'a' WHERE pull_number = ?", 1_000 + pull, pull)
       try world.put("UPDATE card_asks SET author_id = ? WHERE pull_number = ?", 1_000 + pull, pull)
+      if (inquiry) try world.put("UPDATE card_charges SET inquired_at = 'a' WHERE pull_number = ?", pull)
       if (asked) try world.put("INSERT INTO card_refunds (github_id, mode, repository_id, pull_number, requested_at) VALUES (?, 'live', ?, ?, 'a')", 1_000 + pull, 10_000 + pull, pull)
       if (recorded) try given(world, 10_000 + pull, pull, 341)
-      cases.push({ pull, recorded, shared: shareStep(held, mark, asked, recorded, true) === "RecordShare", cancelled: recorded && afterCharge("Waiting", held, mark, asked) === "Cancelled", label: JSON.stringify({ state, outcome, asked, recorded }) })
+      cases.push({ pull, recorded, shared: shareStep(held, mark, inquiry, asked, recorded, true) === "RecordShare", cancelled: recorded && afterCharge("Waiting", held, mark, inquiry, asked) === "Cancelled", label: JSON.stringify({ state, outcome, inquiry, asked, recorded }) })
     }
     try world.run(chargeRun)
     const shares = new Map((try world.shares()).map((share) => [share.p, share.state]))
