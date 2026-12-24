@@ -25,10 +25,25 @@ export function errorText(caught: unknown): ReadonlyArray<string> {
   return text;
 }
 
+const identifierCharacter = /[A-Za-z0-9_$]/u;
+const hexCharacter = /[0-9a-f]/u;
+
+function containsToken(part: string, token: string, joined: RegExp): boolean {
+  if (token === "") return false;
+  let at = part.indexOf(token);
+  while (at >= 0) {
+    const before = part[at - 1];
+    const after = part[at + token.length];
+    if ((before === undefined || !joined.test(before)) && (after === undefined || !joined.test(after))) return true;
+    at = part.indexOf(token, at + 1);
+  }
+  return false;
+}
+
 /** @throws {never} */
 export function contractError(caught: unknown, error: ContractError): boolean {
   const selector = error.selector.toLowerCase();
-  return errorText(caught).some((part) => part.toLowerCase().includes(selector) || part.includes(error.name));
+  return errorText(caught).some((part) => containsToken(part.toLowerCase(), selector, hexCharacter) || containsToken(part, error.name, identifierCharacter));
 }
 
 const pledgedFunds: ContractError = { name: PLEDGED_FUNDS_ERROR, selector: PLEDGED_FUNDS_SELECTOR };
