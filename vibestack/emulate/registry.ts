@@ -887,7 +887,7 @@ function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; r
 function expandWorkspacePattern(root: string, pattern: string): string[] {
   const clean = normalizeRelPosix(pattern);
   if (!clean) return [];
-  if (!clean.includes("*") && !clean.includes("?") && !clean.includes("[")) {
+  if (!clean.includes("*") && !clean.includes("?") && !clean.includes("[") && !clean.includes("{")) {
     const full = path.join(root, clean);
     return fs.statSync(full, { throwIfNoEntry: false })?.isDirectory() ? [clean] : [];
   }
@@ -962,6 +962,129 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function insideRootReal(root: string, rel: string): boolean {
+  try {
+    const rootReal = fs.realpathSync(root);
+    const real = fs.realpathSync(path.join(root, rel));
+    return real === rootReal || real.startsWith(`${rootReal}${path.sep}`);
+  } catch {
+    return false;
+  }
+}
+
+function parseLernaPackageDirs(root: string): { dirs: string[]; excludedDirs: string[] } {
+  const lernaPath = path.join(root, "lerna.json");
+  if (!fs.existsSync(lernaPath) || !insideRootReal(root, "lerna.json")) return { dirs: [], excludedDirs: [] };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(fs.readFileSync(lernaPath, "utf8").replace(/^\uFEFF/, ""));
+  } catch {
+    return { dirs: [], excludedDirs: [] };
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return { dirs: [], excludedDirs: [] };
+  const record = parsed as Record<string, unknown>;
+  const listed = Array.isArray(record.packages)
+    ? record.packages.filter((value): value is string => typeof value === "string" && value.trim().length > 0)
+    : typeof record.packages === "string" && record.packages.trim().length > 0
+      ? [record.packages]
+      : [];
+  const readWorkspaces = (): string[] | undefined => {
+    if (!insideRootReal(root, "package.json")) return undefined;
+    try {
+      const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8").replace(/^\uFEFF/, "")) as Record<string, unknown>;
+      const ws = pkg.workspaces;
+      const fromWs = Array.isArray(ws) ? ws : ws && typeof ws === "object" ? (ws as Record<string, unknown>).packages : undefined;
+      if (Array.isArray(fromWs)) {
+        return fromWs.filter((value): value is string => typeof value === "string" && value.trim().length > 0);
+      }
+      return [];
+    } catch { return undefined; }
+  };
+  let rawPackages = "packages" in record ? listed : ["packages/*"];
+  if (record.useWorkspaces === true) {
+    rawPackages = readWorkspaces() ?? ("packages" in record ? listed : ["packages/*"]);
+  }
+  const canonicalRoot = ((): string => {
+    try { return fs.realpathSync(root); } catch { return path.resolve(root); }
+  })();
+  const isContained = (rel: string): boolean => {
+    try {
+      const real = fs.realpathSync(path.join(root, rel));
+      return real === canonicalRoot || real.startsWith(canonicalRoot + path.sep);
+    } catch { return false; }
+  };
+  const isSrcContained = (pkgDir: string): boolean => {
+    try {
+      const real = fs.realpathSync(path.join(root, pkgDir, "src"));
+      return real === canonicalRoot || real.startsWith(canonicalRoot + path.sep);
+    } catch { return true; }
+  };
+  const dirs = new Set<string>();
+  const refusedDirs = new Set<string>();
+  const negatedDirs = new Set<string>();
+  const negatedRealDirs = new Set<string>();
+  const removedByNegation = new Set<string>();
+  const removedRealByNegation = new Set<string>();
+  const globNegatedDirs = new Set<string>();
+  const globNegatedRealDirs = new Set<string>();
+  let seenPositivePattern = false;
+  for (const pat of rawPackages) {
+    const clean = pat.trim();
+    const negated = clean.startsWith("!");
+    const pattern = negated ? clean.slice(1).trim() : clean;
+    if (!pattern) continue;
+    const normPattern = normalizeRelPosix(pattern);
+    if (path.isAbsolute(normPattern) || /^[a-zA-Z]:/.test(normPattern) || normPattern.split("/").includes("..")) continue;
+    for (const expanded of pattern === "." || pattern === "./" ? ["."] : expandWorkspacePattern(root, pattern)) {
+      const pkgDir = path.posix.normalize(normalizeRelPosix(expanded)).replace(/\/+$/, "");
+      if (!pkgDir || !isContained(pkgDir)) continue;
+      if (negated) {
+        negatedDirs.add(pkgDir);
+        let negReal = "";
+        try { negReal = fs.realpathSync(path.join(root, pkgDir)); } catch { negReal = ""; }
+        if (negReal) negatedRealDirs.add(negReal);
+        if (/[*?[{]/.test(pattern) && seenPositivePattern) {
+          globNegatedDirs.add(pkgDir);
+          if (negReal) globNegatedRealDirs.add(negReal);
+        } else {
+          globNegatedDirs.delete(pkgDir);
+          if (negReal) globNegatedRealDirs.delete(negReal);
+        }
+        for (const dir of [...dirs]) {
+          if (dir === pkgDir || dir.startsWith(`${pkgDir}/`)) { dirs.delete(dir); removedByNegation.add(dir); continue; }
+          if (!negReal) continue;
+          try {
+            const dirReal = fs.realpathSync(path.join(root, dir));
+            if (dirReal === negReal || dirReal.startsWith(`${negReal}${path.sep}`)) { dirs.delete(dir); removedByNegation.add(dir); removedRealByNegation.add(dirReal); }
+          } catch { continue; }
+        }
+      } else if (!isSrcContained(pkgDir)) {
+        refusedDirs.add(pkgDir);
+      } else if (isSrcContained(pkgDir)) {
+        let pkgReal = "";
+        try { pkgReal = fs.realpathSync(path.join(root, pkgDir)); } catch { pkgReal = ""; }
+        const blockedByNegation = [...negatedDirs].some((neg) => neg === "." || pkgDir === neg || pkgDir.startsWith(`${neg}/`))
+          || (pkgReal !== "" && [...negatedRealDirs].some((neg) => pkgReal === neg || pkgReal.startsWith(`${neg}${path.sep}`)));
+        if (!blockedByNegation || !/[*?[{]/.test(pattern) || removedByNegation.has(pkgDir)
+          || globNegatedDirs.has(pkgDir)
+          || (pkgReal !== "" && (removedRealByNegation.has(pkgReal) || globNegatedRealDirs.has(pkgReal)))) dirs.add(pkgDir === "." ? "" : pkgDir);
+      }
+    }
+    if (!negated) seenPositivePattern = true;
+  }
+  const excludedDirs = new Set<string>(refusedDirs);
+  for (const neg of negatedDirs) {
+    if (dirs.has(neg)) continue;
+    excludedDirs.add(neg);
+    try {
+      const negReal = fs.realpathSync(path.join(root, neg));
+      const rel = path.relative(canonicalRoot, negReal).split(path.sep).join("/");
+      if (rel && !rel.startsWith("../") && !dirs.has(rel)) excludedDirs.add(rel);
+    } catch { continue; }
+  }
+  return { dirs: [...dirs].sort(), excludedDirs: [...excludedDirs].sort() };
+}
+
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -971,7 +1094,7 @@ function hasDirectPythonFiles(dirPath: string): boolean {
   return false;
 }
 
-function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] {
+function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): { dirs: string[]; excludedDirs: string[]; includedDirs: string[] } {
   const dirs = new Set<string>();
   const candidate = (rel: string): void => {
     const norm = normalizeRelPosix(rel);
@@ -1051,7 +1174,21 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
     candidate(`${gradleMod}/src/main`);
   }
 
+  const lerna = parseLernaPackageDirs(root);
+  const preLernaDirs = new Set(dirs);
+  for (const lernaDir of lerna.dirs) {
+    candidate(lernaDir ? `${lernaDir}/src` : "src");
+    try {
+      const hasSrc = fs.statSync(path.join(root, lernaDir, "src"), { throwIfNoEntry: false })?.isDirectory() ?? false;
+      const hasRootSource = fs.readdirSync(path.join(root, lernaDir), { withFileTypes: true })
+        .some((entry) => entry.isFile() && SOURCE_FILE_RE.test(entry.name) && !entry.name.endsWith(".d.ts"));
+      if (hasRootSource && lernaDir) candidate(lernaDir);
+      else if (!hasSrc && !lernaDir) candidate(".");
+    } catch { continue; }
+  }
+
   const wsDirs = readPnpmWorkspaceDirs(root);
+  const prePnpmDirs = new Set(dirs);
   if (wsDirs) {
     for (const pkgDir of wsDirs) {
       if (!isIgnoredDir(pkgDir, ignoreDirs)) candidate(`${pkgDir}/src`);
@@ -1061,16 +1198,26 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
       const groupPath = path.join(root, group);
       if (!fs.statSync(groupPath, { throwIfNoEntry: false })?.isDirectory()) continue;
       for (const entry of fs.readdirSync(groupPath, { withFileTypes: true })) {
-        if (entry.isDirectory()) candidate(`${group}/${entry.name}/src`);
+        if (entry.isDirectory() && insideRootReal(root, `${group}/${entry.name}/src`)) candidate(`${group}/${entry.name}/src`);
       }
     }
   }
-  return [...dirs].sort();
+  const includedDirs = lerna.dirs.filter(Boolean);
+  const under = (rel: string, base: string): boolean => rel === base || rel.startsWith(`${base}/`);
+  const preservedDirs = new Set([...preLernaDirs, ...[...dirs].filter((dir) => wsDirs && !prePnpmDirs.has(dir))]);
+  const kept = [...dirs].filter((dir) =>
+    preservedDirs.has(dir)
+    || !lerna.excludedDirs.some((ex) => under(dir, ex)) || includedDirs.some((inc) => under(dir, inc) || under(`${inc}/src`, dir) && under(dir, inc)));
+  const preserved = kept.filter((dir) => preservedDirs.has(dir) && lerna.excludedDirs.some((ex) => under(dir, ex)));
+  const walkExcluded = lerna.excludedDirs.filter((ex) => !preserved.some((dir) => under(dir, ex)));
+  return { dirs: kept.sort(), excludedDirs: walkExcluded, includedDirs: includedDirs.filter((inc) => lerna.excludedDirs.some((ex) => under(inc, ex))) };
 }
 
-function walkSourceFiles(root: string, relDir: string, ignoreDirs: readonly string[], out: string[]): void {
+function walkSourceFiles(root: string, relDir: string, ignoreDirs: readonly string[], out: string[], exceptions: readonly string[] = [], hardIgnoreDirs: readonly string[] = []): void {
   const normDir = normalizeRelPosix(relDir);
-  if (isIgnoredDir(normDir, ignoreDirs)) return;
+  const excepted = (rel: string): boolean => exceptions.some((ex) => rel === ex || rel.startsWith(`${ex}/`) || ex.startsWith(`${rel}/`));
+  if (isIgnoredDir(normDir, hardIgnoreDirs)) return;
+  if (isIgnoredDir(normDir, ignoreDirs) && !excepted(normDir)) return;
   const fullDir = path.resolve(root, normDir);
   if (!fs.existsSync(fullDir)) return;
   for (const entry of fs.readdirSync(fullDir, { withFileTypes: true })) {
@@ -1078,15 +1225,16 @@ function walkSourceFiles(root: string, relDir: string, ignoreDirs: readonly stri
     const childRel = normalizeRelPosix(path.posix.join(normDir, entry.name));
     if (entry.isDirectory()) {
       if (entry.name === "test" || entry.name === "tests" || entry.name === "__tests__") continue;
-      if (isIgnoredDir(childRel, ignoreDirs)) continue;
-      walkSourceFiles(root, childRel, ignoreDirs, out);
+      if (isIgnoredDir(childRel, hardIgnoreDirs)) continue;
+      if (isIgnoredDir(childRel, ignoreDirs) && !excepted(childRel)) continue;
+      walkSourceFiles(root, childRel, ignoreDirs, out, exceptions, hardIgnoreDirs);
     } else if (
       entry.isFile() &&
       SOURCE_FILE_RE.test(entry.name) &&
       !entry.name.endsWith(".d.ts") &&
       !SKIP_FIXTURE_FILE_RE.test(entry.name)
     ) {
-      out.push(childRel);
+      if (!isIgnoredDir(normDir, hardIgnoreDirs) && (!isIgnoredDir(normDir, ignoreDirs) || exceptions.some((ex) => normDir === ex || normDir.startsWith(`${ex}/`)))) out.push(childRel);
     }
   }
 }
@@ -1603,9 +1751,11 @@ export function auditExternalServices(root: string, options?: AuditExternalServi
     ...(options?.ignoreDirs ?? []).map((d) => normalizeRelPosix(d.trim())).filter(Boolean),
   ];
 
-  const scanDirs = options?.scanDirs ? [...options.scanDirs] : discoverSrcDirs(resolvedRoot, ignoreDirs);
+  const discovered = options?.scanDirs ? undefined : discoverSrcDirs(resolvedRoot, ignoreDirs);
+  const scanDirs = options?.scanDirs ? [...options.scanDirs] : discovered!.dirs;
+  const walkIgnoreDirs = discovered ? [...ignoreDirs, ...discovered.excludedDirs] : ignoreDirs;
   const rawFiles: string[] = [];
-  for (const dir of scanDirs) walkSourceFiles(resolvedRoot, dir, ignoreDirs, rawFiles);
+  for (const dir of scanDirs) walkSourceFiles(resolvedRoot, dir, walkIgnoreDirs, rawFiles, discovered?.includedDirs ?? [], ignoreDirs);
   const files = [...new Set(rawFiles)].sort();
 
   const byService = new Map<string, ExternalServiceReference[]>();
