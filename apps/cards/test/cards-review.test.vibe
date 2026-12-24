@@ -65,7 +65,7 @@ describe('spec/cards/charges.md, "Paused stops new cards and charges, and money 
     try world.put("INSERT INTO card_charges (repository_id, pull_number, github_id, amount_minor, mode, payment_ref, state, created_at, updated_at) VALUES (?, 9, 12, 200, 'live', 'pi_live', 'paid', '2027-01-11T09:00:00.000Z', '2027-01-11T09:00:00.000Z')", repo)
     try world.confirm(repo, 9, 12, { outcome: "waived" })
     try world.mark(repo, 1, "waived")
-    world.redeploy({ CARD_MODE: "paused" })
+    world.redeploy({ CARD_MODE: "paused", CARD_RETURN_ORIGIN: "" })
     try world.run(chargeRun)
     assert.deepStrictEqual(try states(world), ["refunded", "paid"])
     for (const vars of [{ STRIPE_API_KEY: "" }, { STRIPE_WEBHOOK_SECRET: "" }]) assert.strictEqual(try cardWorld({ CARD_MODE: "paused", ...vars }).run(chargeRun), "failed")
