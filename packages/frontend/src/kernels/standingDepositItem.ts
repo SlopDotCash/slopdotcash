@@ -5,15 +5,17 @@ import { keccak256 } from "viem";
 export const STANDING_DEPOSIT_SLOP_DECIMALS = 18;
 const CANONICAL_AMOUNT = /^(?:0|[1-9][0-9]*)$/u;
 function recordedAmount(amount: string): bigint {
-  if (!CANONICAL_AMOUNT.test(amount)) throw new RangeError("not a canonical base-unit amount");
-  return BigInt(amount);
+  const trimmed = amount.trim();
+  if (!CANONICAL_AMOUNT.test(trimmed)) throw new RangeError("not a canonical base-unit amount");
+  return BigInt(trimmed);
 }
 
 /** @throws {never} */
 export function standingDepositItem(githubId: string, round: number): string {
   try {
-    if (!/^[0-9]+$/u.test(githubId) || !Number.isSafeInteger(round) || round <= 0) return "";
-    const id = BigInt(githubId);
+    const trimmedId = githubId.trim();
+    if (!/^[0-9]+$/u.test(trimmedId) || !Number.isSafeInteger(round) || round <= 0) return "";
+    const id = BigInt(trimmedId);
     if (id === 0n || id > 0xffffffffffffffffn) return "";
     const tag = new TextEncoder().encode("slop-standing-v1");
     const packed = new Uint8Array(tag.length + 16);
