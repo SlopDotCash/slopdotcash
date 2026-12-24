@@ -71,7 +71,7 @@ const legacyCurrencies: Readonly<Record<string, { readonly decimals: number; rea
 const maxLegacyGrossMinor = 1_000_000_000_000_000n;
 const githubIdPattern = /^[1-9]\d{0,19}$/u;
 const githubLoginPattern = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u;
-const symbolPattern = /^[A-Za-z0-9$._-]{1,16}$/u;
+const symbolPattern = /^(?:\$[A-Za-z0-9][A-Za-z0-9._-]{0,14}|[A-Za-z0-9][A-Za-z0-9._-]{0,15})$/u;
 const exactUtc = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u;
 const baseUnits = /^(?:0|[1-9][0-9]*)$/u;
 const base58Alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
