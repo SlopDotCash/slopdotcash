@@ -145,7 +145,7 @@ export function isReviewClaimLabel(normalized: string): boolean {
 
 /** @throws {never} */
 export function isBlockedLabel(normalized: string): boolean {
-  if (wholeAt(normalized, 0, ["blocked", "do-not-merge", "human-only", "needs-human", "needs-human-input", "needs-human-review", "needs-human-verify", "needs-human-verification", "needs-shaw"])) {
+  if (wholeAt(normalized, 0, ["blocked", "do-not-merge", "human-only", "proposal", "needs-human", "needs-human-input", "needs-human-review", "needs-human-verify", "needs-human-verification", "needs-shaw"])) {
     return true;
   }
   const status = phraseAt(normalized, 0, "status");
