@@ -18,7 +18,9 @@ export interface CampaignTick {
 
 /** @throws {never} */
 export function actionOf(campaign: Campaign, frame: CampaignFrame): string {
-  return campaign.actions[frame.action % campaign.actions.length] ?? "";
+  const count = campaign.actions.length;
+  if (count === 0 || !Number.isFinite(frame.action)) return campaign.actions[0] ?? "";
+  return campaign.actions[((Math.trunc(frame.action) % count) + count) % count] ?? "";
 }
 
 /** @throws {never} */
@@ -48,5 +50,5 @@ export function campaignTick(campaign: Campaign, frame: CampaignFrame): Campaign
 
 /** @throws {never} */
 export function animatedHeading(campaign: Campaign, frame: CampaignFrame): string {
-  return `${campaign.lead} ${actionOf(campaign, frame).slice(0, frame.characters)}`;
+  return `${campaign.lead} ${actionOf(campaign, frame).slice(0, Math.max(0, Math.trunc(frame.characters) || 0))}`;
 }
