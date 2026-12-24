@@ -962,6 +962,126 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+/** Strip JSONC comments and trailing commas, respecting string literals. */
+function stripJsonc(text: string): string {
+  let out = "";
+  let inString = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i]!;
+    if (inString) {
+      out += ch;
+      if (ch === "\\" && i + 1 < text.length) {
+        out += text[i + 1];
+        i += 1;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      out += ch;
+      continue;
+    }
+    if (ch === "/" && text[i + 1] === "/") {
+      while (i < text.length && text[i] !== "\n") i += 1;
+      i -= 1;
+      continue;
+    }
+    if (ch === "/" && text[i + 1] === "*") {
+      i += 2;
+      while (i < text.length && !(text[i] === "*" && text[i + 1] === "/")) {
+        if (text[i] === "\n") out += "\n";
+        i += 1;
+      }
+      i += 1;
+      continue;
+    }
+    out += ch;
+  }
+  let cleaned = "";
+  inString = false;
+  for (let i = 0; i < out.length; i += 1) {
+    const ch = out[i]!;
+    if (inString) {
+      cleaned += ch;
+      if (ch === "\\" && i + 1 < out.length) {
+        cleaned += out[i + 1];
+        i += 1;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') inString = true;
+    if (ch === ",") {
+      let next = i + 1;
+      while (next < out.length && /\s/.test(out[next]!)) next += 1;
+      if (out[next] === "}" || out[next] === "]") continue;
+    }
+    cleaned += ch;
+  }
+  return cleaned;
+}
+
+function isInsideRoot(root: string, rel: string): boolean {
+  try {
+    const rootReal = fs.realpathSync(root);
+    const real = fs.realpathSync(path.join(root, rel));
+    return real.startsWith(`${rootReal}${path.sep}`);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Deno workspace members declared in the root `deno.json`/`deno.jsonc`
+ * (`"workspace": ["./packages/*"]`). Only directories carrying their own
+ * `deno.json`/`deno.jsonc` count as members, mirroring Deno itself.
+ */
+function parseDenoWorkspaceMembers(root: string): string[] {
+  for (const name of ["deno.json", "deno.jsonc"]) {
+    const filePath = path.join(root, name);
+    if (!fs.existsSync(filePath)) continue;
+    try {
+      const parsed: unknown = JSON.parse(stripJsonc(fs.readFileSync(filePath, "utf8")));
+      if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return [];
+      const workspace = (parsed as Record<string, unknown>).workspace;
+      const patterns = Array.isArray(workspace)
+        ? workspace
+        : typeof workspace === "object" && workspace !== null && !Array.isArray(workspace)
+          ? (workspace as Record<string, unknown>).members
+          : undefined;
+      if (!Array.isArray(patterns)) return [];
+      const excluded = new Set<string>();
+      const members = new Set<string>();
+      for (const pattern of patterns) {
+        if (typeof pattern !== "string") continue;
+        const negated = pattern.trim().startsWith("!");
+        const clean = normalizeRelPosix(pattern.trim().replace(/^!/, ""));
+        if (!clean || clean === "." || clean.startsWith("/") || /^[a-zA-Z]:/.test(clean)) continue;
+        if (clean.split("/").includes("..")) continue;
+        for (const dir of expandWorkspacePattern(root, clean)) {
+          if (dir === "." || dir.split("/").includes("..") || !isInsideRoot(root, dir)) continue;
+          if (negated) excluded.add(dir);
+          else members.add(dir);
+        }
+      }
+      return [...members]
+        .filter((dir) => !excluded.has(dir))
+        .filter(
+          (dir) =>
+            fs.existsSync(path.join(root, dir, "deno.json")) ||
+            fs.existsSync(path.join(root, dir, "deno.jsonc")),
+        )
+        .sort();
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -1049,6 +1169,10 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
 
   for (const gradleMod of parseGradleIncludedModules(root)) {
     candidate(`${gradleMod}/src/main`);
+  }
+
+  for (const denoMember of parseDenoWorkspaceMembers(root)) {
+    if (!isIgnoredDir(denoMember, ignoreDirs)) candidate(denoMember);
   }
 
   const wsDirs = readPnpmWorkspaceDirs(root);
