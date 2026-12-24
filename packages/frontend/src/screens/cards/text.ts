@@ -35,6 +35,12 @@ export const refundWords: Readonly<Record<SavedCardView["refund"], string>> = {
   "already-asked": "You asked for your first charge back. It returns to the same card.",
 };
 
+/** @throws {never} */
+export function refundText(state: string): string {
+  const key = state.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-") as SavedCardView["refund"];
+  return refundWords[key] ?? "";
+}
+
 export const pullWords: Readonly<Record<CardRepositoryView["pulls"][number]["shown"], string>> = {
   WaitingForCard: "Waiting for a card",
   WaitingForDecision: "Card saved, waiting for you",
