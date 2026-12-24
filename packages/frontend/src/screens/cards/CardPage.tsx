@@ -11,7 +11,7 @@ import { loginHrefFor, useSession } from "../../app/useSession.ts";
 import { useQuery } from "../points/query.ts";
 import { type CardPullView, loadPull, openStripe, pullKey } from "./cards.vibe";
 import { price } from "./money.ts";
-import { cardTerms } from "./terms.ts";
+import { cardTerms, consentTo } from "./terms.ts";
 import { pullUrl, utc } from "./text.ts";
 
 export interface CardAddress {
@@ -35,12 +35,12 @@ function factsOf(pull: CardPullView, returned: boolean): CardPageFacts {
   };
 }
 
-function Price({ pull }: { pull: CardPullView }) {
+function Price({ pull, agreeing = true }: { pull: CardPullView; agreeing?: boolean }) {
   const amount = price(pull.amountMinor);
   return (
     <>
       <li>
-        If a maintainer closes it without using it, you pay {amount === cardTerms.amount ? amount : `${amount} for this one, and ${cardTerms.amount} for each later one`}.
+        If a maintainer closes it without using it, you pay {!agreeing || amount === cardTerms.amount ? amount : `${amount} for this one, and ${cardTerms.amount} for each later one`}.
         {pull.shared ? " The project gets part of that." : ""}
       </li>
       {pull.record === null ? null : (
@@ -78,7 +78,7 @@ function Rule({ pull }: { pull: CardPullView }) {
   );
 }
 
-function AgreeForm({ runtime, actor, repository, number }: { runtime: PageRuntime; actor: string; repository: string; number: number }) {
+function AgreeForm({ runtime, actor, repository, number, askedMinor }: { runtime: PageRuntime; actor: string; repository: string; number: number; askedMinor: number }) {
   const id = useId();
   const [agreed, setAgreed] = useState(false);
   const [missing, setMissing] = useState(false);
@@ -104,7 +104,7 @@ function AgreeForm({ runtime, actor, repository, number }: { runtime: PageRuntim
         />
         <Label htmlFor={id} className="leading-prose">
           <span>
-            {cardTerms.consent} I accept the{" "}
+            {consentTo(askedMinor)} I accept the{" "}
             <a className={linkClass} href={cardTerms.page}>
               card terms
             </a>
@@ -182,6 +182,10 @@ function PullBody({ view, pull, login, onAgain }: { view: CardPageView; pull: Ca
           <p role="status" className="font-medium">
             Your card is saved.
           </p>
+          <ul className="flex list-disc flex-col gap-2 pl-5">
+            <li>You pay nothing if your work is merged or used.</li>
+            <Price pull={pull} agreeing={false} />
+          </ul>
           <p>If this pull request or another of yours closed for lack of a card, Slopbot reopens it within a few minutes.</p>
           <p>
             <a className={linkClass} href="/account#saved-card">
@@ -232,7 +236,7 @@ function SignedIn({ runtime, actor, login, address }: { runtime: PageRuntime; ac
   const pull = read.value;
   const facts = factsOf(pull, returned === "saved");
   const view = cardPage(facts);
-  const form = pull.repository === null ? null : <AgreeForm runtime={runtime} actor={actor} repository={pull.repository} number={Number(number)} />;
+  const form = pull.repository === null ? null : <AgreeForm runtime={runtime} actor={actor} repository={pull.repository} number={Number(number)} askedMinor={pull.amountMinor} />;
   return (
     <div className="flex flex-col gap-6">
       {pull.testMode ? <Alert variant="info">Test mode. No real money moves.</Alert> : null}

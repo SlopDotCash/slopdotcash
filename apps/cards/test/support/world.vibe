@@ -15,7 +15,7 @@ export const day = 24 * hour
 export const webhookSecret = "whsec_journeys"
 export const chargeRun = "*/5 * * * *"
 export const compareRun = "23 6 * * *"
-export const terms = "2027-01-05"
+export const terms = "2026-12-25"
 export const oldTerms = "2026-12-23"
 
 export interface AskShape {

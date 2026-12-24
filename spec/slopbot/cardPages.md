@@ -75,8 +75,10 @@ read the same.
 Beside the price it says that the project gets part of it, only when the ask
 said so, and how many of the last decided pull requests the project merged, only
 when there are enough of them. An older ask at another price names the current
-one too, because the agreement covers later pull requests. Someone who replaces a
-card sees the same price first. Settings shows each charge at the amount it was,
+one too, because the agreement covers later pull requests, and its box agrees to
+"up to" the current price. Someone whose card is saved sees the price of this ask,
+the share and the merges too, and one who replaces the card sees the later price
+as well. Settings shows each charge at the amount it was,
 never at the current price.
 
 An account whose charge failed or that disputed one cannot save another card

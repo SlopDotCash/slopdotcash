@@ -99,7 +99,7 @@ earlier terms is charged $2 until its owner accepts the current ones.
 type StartAnswer = MayStart | CardsOff | NotAsked | TermsChanged | PersonBlocked | TooManyStarts
 type StartFacts = { ready: bool, allowed: bool, enabled: bool, commented: bool, settled: bool, replacesCard: bool, authorIsPerson: bool,
   sameMode: bool, askedAt: int, blocked: bool, failed: bool, currentTerms: bool, startsToday: int, pagesToday: int, now: int }
-pure val termsVersion = "2027-01-05"
+pure val termsVersion = "2026-12-25"
 pure val oldTermsVersion = "2026-12-23"
 pure def termsCents(version: str): int =
   if (version == termsVersion) G::rejectionCents

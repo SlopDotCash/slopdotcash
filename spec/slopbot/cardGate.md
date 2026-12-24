@@ -117,6 +117,10 @@ pull request names the same one, and an ask made at $2 stays at $2. A rejection
 costs the lower of the ask's price and the price in the terms the contributor
 accepted, so nobody pays more than they were shown.
 
+A contributor whose saved card was accepted at $2 is asked at $2, because that
+is what the card would be charged. The ask stays at $2 when they replace the
+card later, and their next one is asked at the price they accepted then.
+
 ```quint
 type Standing = Newcomer | Excused | StandingUnknown
 type AuthorFacts = { bot: bool, trusted: bool, insider: Fact, mergedBefore: Fact }
@@ -138,6 +142,9 @@ pure val oldRejectionCents = 200
 pure def chargeCents(askCents: int, termsCents: int): int = if (askCents < termsCents) askCents else termsCents
 pure def lawNeverMoreThanTheCommentSaid(askCents: int, termsCents: int): bool = chargeCents(askCents, termsCents) <= askCents
 pure def lawNeverMoreThanTheTermsSaid(askCents: int, termsCents: int): bool = chargeCents(askCents, termsCents) <= termsCents
+pure def askCents(holder: bool, acceptedCents: int): int = if (holder and acceptedCents == oldRejectionCents) oldRejectionCents else rejectionCents
+pure def lawASavedCardIsChargedWhatItsAskSays(acceptedCents: int): bool =
+  (acceptedCents == oldRejectionCents or acceptedCents == rejectionCents) implies chargeCents(askCents(true, acceptedCents), acceptedCents) == askCents(true, acceptedCents)
 pure def standingOf(author: AuthorFacts): Standing =
   if (author.bot or author.trusted or author.insider == FactYes or author.mergedBefore == FactYes) Excused
   else if (author.insider == FactUnknown or author.mergedBefore == FactUnknown) StandingUnknown
@@ -506,6 +513,7 @@ pure val viewValues = Set(viewBase, { ...viewBase, mode: CardOff }, { ...viewBas
   { ...viewBase, draft: true })
 pure val askCentsValues = Set(0, 200, 500)
 pure val termsCentsValues = Set(0, 200, 500)
+pure val acceptedCentsValues = Set(0, 200, 500)
 pure val chargedAtValues = Set(1000000)
 pure val nowValues = Set(1000000, 1003600, 1086400, 1459200, 1600000, 1604799, 1604800, 1700000)
 pure val foundValues = Set(FactYes, FactNo, FactUnknown)

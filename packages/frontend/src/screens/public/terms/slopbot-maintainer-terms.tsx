@@ -131,11 +131,11 @@ export const slopbotMaintainerTerms: TermsPage = {
         </li>
       </ul>
 
-      <h2>Where we can pay</h2>
+      <h2>Where we plan to pay</h2>
       <p>
         At first, we plan to pay people and companies in the United States,
         Canada, the United Kingdom, the European Economic Area and Switzerland.
-        We can&apos;t pay anywhere else yet. If you are somewhere else, your
+        We have no plan yet for other places. If you are somewhere else, your
         project&apos;s shares are kept in the same way.
       </p>
 
@@ -149,15 +149,22 @@ export const slopbotMaintainerTerms: TermsPage = {
       <p>
         Slopbot counts the decided pull requests whose contributor saved a card.
         From five on, someone who is asked for a card sees how many of your last
-        20 were merged. You can waive any charge, and we refund it if it was
-        already made.
+        20 were merged. A waived pull request counts as not merged there.
+      </p>
+      <p>
+        You can waive a charge, and we refund it if it was already made, unless
+        the contributor has disputed it.
       </p>
 
       <h2>If the repository changes</h2>
       <p>
         If it moves to another owner, the share turns off. An admin there has to
-        accept these terms again. If you turn Slopbot&apos;s card check off,
-        nobody new is asked or charged, so no new shares are added.
+        accept these terms again. Shares that are waiting, and pull requests
+        whose contributor was already told of a share, stay with the repository.
+      </p>
+      <p>
+        If you turn Slopbot&apos;s card check off, nobody new is asked or
+        charged. Charges already made can still add their share.
       </p>
 
       <h2>Changes to these terms</h2>

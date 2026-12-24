@@ -11,6 +11,7 @@ import {
   type RecheckFacts,
   type RecheckStep,
   type Standing,
+  askCents,
   belongsTo,
   cardAuthorized,
   cardCloseSeconds,
@@ -27,11 +28,11 @@ import {
   readsLanding,
   recheckSeconds,
   recheckStep,
-  rejectionCents,
   standingOf,
   undecidedSeconds,
   waiveLookDue,
 } from "../../gen/slopbot__cardGate.effect.vibe"
+import { termsCents } from "../../gen/cards__charges.effect.vibe"
 import { cardWasSaved, recordEntry, tellsShare } from "../../gen/cards__shares.effect.vibe"
 import { slopbotScope } from "../../gen/slopbot__repositoryScope.effect.vibe"
 import { reopenItem, requestClose } from "../closeAttempt/github.vibe"
@@ -66,6 +67,7 @@ import {
   dropAskClaim,
   endRejection,
   keepCurrentName,
+  acceptedTerms,
   hadCardAt,
   landedByMerge,
   lookAgain,
@@ -226,27 +228,28 @@ effect function reopenPull(session: Session) {
   try reopenItem({ repositoryId: session.pull.repositoryId, itemKind: "pull_request", number: session.pull.number })
 }
 
-effect function writeAsk(session: Session, state: StoredAsk, holder: boolean, shared: boolean) {
+effect function writeAsk(session: Session, state: StoredAsk, amountMinor: number, holder: boolean, shared: boolean) {
   if (state === "closed") {
     try closePull(session)
     try removeGateOnlyLabel(session.pull, cardSavedLabel)
     return try comment(session, null, refusedText(session.pull, holder))
   }
   const saved = state === "carded"
-  const id = try comment(session, null, saved ? savedText(rejectionCents, shared) : askText(session.pull, rejectionCents, shared))
+  const id = try comment(session, null, saved ? savedText(amountMinor, shared) : askText(session.pull, amountMinor, shared))
   try showLabel(session, saved ? cardSavedLabel : cardNeededLabel, saved ? cardNeededLabel : cardSavedLabel)
   return id
 }
 
 effect function firstAsk(session: Session, state: StoredAsk, facts: AskFacts) {
   const { pull, author, mode, at } = session
-  const shareTold = session.made && state !== "closed" && tellsShare(try refreshEarning(pull))
+  const amountMinor = askCents(facts.holder, termsCents(try acceptedTerms(author.id, mode)))
+  const shareTold = session.made && state !== "closed" && tellsShare(try refreshEarning(pull), amountMinor)
   const closeAt = !session.made ? null : state === "closed" ? at : try laterThan(session.now, cardCloseSeconds)
-  if (!(try claimAsk({ pull, author, mode, state, at, closeAt, undecidedSince: try undecidedSince(session), shareTold }))) {
+  if (!(try claimAsk({ pull, author, mode, state, at, closeAt, undecidedSince: try undecidedSince(session), amountMinor, shareTold }))) {
     throw new ReviewBusy({ remainingSeconds: busySeconds })
   }
   if (!session.made) return "card:recorded"
-  const commentId = writeAsk(session, state, facts.holder, shareTold) catch effect (error) => {
+  const commentId = writeAsk(session, state, amountMinor, facts.holder, shareTold) catch effect (error) => {
     if (state !== "closed") try dropAskClaim(pull, at)
     throw error
   }

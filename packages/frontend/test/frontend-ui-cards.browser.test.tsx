@@ -150,7 +150,20 @@ describe("Save a card for a pull request", () => {
     await phone("card-shared");
     await site.open(cardPath(2));
     await shown({ text: "If a maintainer closes it without using it, you pay $2 for this one, and $5 for each later one." }).toMatchObject({ visible: true });
+    await shown({ text: "may charge this card up to $5 for each pull request" }).toMatchObject({ visible: true });
     expect(await site.read({ text: "The project gets part of that." })).toMatchObject({ visible: false });
+    await holder(ada, "active");
+    await site.open(cardPath(1));
+    await shown({ text: "Your card is saved." }).toMatchObject({ visible: true });
+    await shown({ text: "you pay $5. The project gets part of that." }).toMatchObject({ visible: true });
+    await shown({ text: "Merged 14 of the last 20 pull requests that needed a card." }).toMatchObject({ visible: true });
+    await accessible();
+    await picture("card-saved-shared");
+    await phone("card-saved-shared");
+    await site.open(cardPath(2));
+    await shown({ text: "If a maintainer closes it without using it, you pay $2." }).toMatchObject({ visible: true });
+    await site.click(named("button", "Replace card"));
+    await shown({ text: "you pay $2 for this one, and $5 for each later one." }).toMatchObject({ visible: true });
   });
 
   // spec/slopbot/cardPages.md, "The card page sends only the author of a standing ask to Stripe, and says what the service knows now"
@@ -312,7 +325,13 @@ describe("Read what a project gets", () => {
       "Two disputed charges in 90 days",
       "the United States, Canada, the United Kingdom, the European Economic Area and Switzerland",
       "Rowoon Inc. will make the payouts",
+      "We have no plan yet for other places.",
+      "unless the contributor has disputed it",
+      "A waived pull request counts as not merged there.",
+      "Charges already made can still add their share.",
+      "stay with the repository",
     ]) await shown({ text }).toMatchObject({ visible: true });
+    await shown(named("heading", "Where we plan to pay")).toMatchObject({ visible: true });
     await accessible();
     await picture("maintainer-terms");
     await phone("maintainer-terms");

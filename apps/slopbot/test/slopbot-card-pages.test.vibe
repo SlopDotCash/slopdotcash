@@ -1,6 +1,7 @@
 // spec/slopbot/cardPages.md, "Story: Save a card, see what it paid, and run the gate from the site"
 import { layer } from "@effect/vitest"
 import { rows, sql } from "@repo/platform/d1"
+import { oldTermsVersion, termsVersion as terms } from "../gen/cards__charges.effect.vibe"
 import { handleCard } from "../src/cards/gate.vibe"
 import { CARD_ACCOUNTS_PATH, cardNoticePath } from "../src/client/cards.vibe"
 import { type Site, maintainer, operatorToken, siteWith } from "./support/cardPageSite.vibe"
@@ -9,8 +10,6 @@ import type { CardRepo } from "./support/cardWorld.ts"
 import { CardWorld, cardWorld, check, command, day, earning, hour, inWorld, maintainerId, newPull, newRepo, newUser, onGithub, outcome, read, same, saveCard, setState, ticks, wait, write } from "./support/cards.vibe"
 
 schema SourceRow { readonly source: string | null }
-
-const terms = "2027-01-05"
 
 effect function saveOnStripe(site: Site, member: string, repo: CardRepo, number: number, fingerprint: string) {
   const started = try site.ask("/start", { method: "POST", member, body: { repository: repo.path, number, termsVersion: terms } })
@@ -130,6 +129,44 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     for (let count = 0; count < 14; count++) try decided(150_000 + count, 9 + count, { merged: true, ...(count === 0 ? { outcome: "waived" } : {}) })
     try same(try seen(`${id}:rosa`), [true, { merged: 14, decided: 20 }])
     try same(try seen(maintainer), [false, null])
+  }))
+
+  it.effect(`a card saved under the earlier terms is asked, noticed and charged $2, also once it is replaced (spec/slopbot/cardGate.md, "Only a new contributor's new pull request is asked, and at most five undecided ones a person"; spec/cards/shares.md, "The contributor is told of the share on the ask, only when the repository earns"; spec/slopbot/cardPages.md, "A person with a saved card can replace it without removing it first")`, () => inWorld(effect {
+    const site = try siteWith("live")
+    for (const replaced of [false, true]) {
+      const author = `otto-${replaced}`
+      const repo = try newRepo(`earlier-${replaced}`)
+      try earning(repo)
+      const id = try newUser(author)
+      const member = `${id}:${author}`
+      const first = try newPull(repo, author, "Asked before the card")
+      try check(repo, first)
+      try site.notice("checkout.session.completed", try saveOnStripe(site, member, repo, first, `fp-${author}`))
+      try write(`UPDATE card_holders SET terms_version = '${oldTermsVersion}' WHERE github_id = ${id}`)
+      const number = try newPull(repo, author, "Asked with the earlier card")
+      try same(try check(repo, number), "card:carded")
+      try same((try onGithub(repo, number)).comments[0]?.endsWith("yours is saved. You pay nothing if it's merged. If it's rejected, you pay $2."), true)
+      try same(try read(`SELECT pull_number, amount_minor, share_told FROM card_asks WHERE repository_id = ${repo.repositoryId} ORDER BY pull_number`), [{ pull_number: first, amount_minor: 500, share_told: 1 }, { pull_number: number, amount_minor: 200, share_told: 0 }])
+      const page = Effect.map(site.ask(`/pulls/${repo.path}/${number}`, { member }), ({ body }) => [body.cardSaved, body.amountMinor, body.shared])
+      try same(try page, [true, 200, false])
+      if (replaced) {
+        try site.notice("checkout.session.completed", try saveOnStripe(site, member, repo, number, `fp-new-${author}`))
+        try same([try read(`SELECT terms_version FROM card_holders WHERE github_id = ${id}`), try page], [[{ terms_version: terms }], [true, 200, false]])
+        const later = try newPull(repo, author, "Asked with the new card")
+        try check(repo, later)
+        try same((try onGithub(repo, later)).comments[0]?.endsWith("you pay $5. The project gets part of that."), true)
+      }
+      try wait(hour)
+      try setState(repo, number, "mona", "closed")
+      try same(try check(repo, number, maintainerId), "card:notice")
+      try same((try onGithub(repo, number)).comments.some((text) => text.includes("The $2 charge will be made on")), true)
+      const settings = Effect.map(site.ask("/card", { member }), ({ body }) => [body.notices, body.charges].map((list) => (list as ReadonlyArray<{ pullNumber: number; amountMinor: number }>).map(({ pullNumber, amountMinor }) => [pullNumber, amountMinor])))
+      try same(try settings, [[[number, 200]], []])
+      try wait(3 * day)
+      try same([(try ticks()).filter((step) => step === "card:confirmed"), try outcome(repo, number)], [["card:confirmed"], "confirmed"])
+      try site.charge()
+      try same([try settings, try read(`SELECT count(*) AS n FROM card_shares WHERE repository_id = ${repo.repositoryId} AND state = 'waiting'`)], [[[], [[number, 200]]], [{ n: 0 }]])
+    }
   }))
 
   it.effect(`work that landed another way counts as merged (spec/cards/shares.md, "A contributor sees how often the project merges, from five decided pull requests on"; spec/slopbot/cardGate.md, "A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it")`, () => inWorld(effect {

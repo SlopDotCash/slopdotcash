@@ -1,6 +1,7 @@
 // spec/cards/shares.md, "Story: Record a project's share of a rejection its contributor paid for"; spec/slopbot/cardPages.md, "Story: Save a card, see what it paid, and run the gate from the site"
 import { layer } from "@effect/vitest"
 import { maintainerTermsVersion, tellsShare } from "../gen/cards__shares.effect.vibe"
+import { rejectionCents } from "../gen/slopbot__cardGate.effect.vibe"
 import { earningFor, refreshEarning } from "../src/cards/earnings.vibe"
 import { type Site, maintainer, siteWith } from "./support/cardPageSite.vibe"
 import type { CardRepo } from "./support/cardWorld.ts"
@@ -39,6 +40,10 @@ effect function earningSeen(site: Site, repo: CardRepo) {
 
 function optIn(site: Site, repo: CardRepo, termsVersion: string = maintainerTermsVersion, member = maintainer) {
   return site.ask("/repositories/earn", { method: "POST", member, body: { repository: repo.path, termsVersion } })
+}
+
+effect function acceptances(repo: CardRepo) {
+  return (try read(`SELECT owner_id, terms_version, admin_id, admin_login FROM card_earning_acceptances WHERE repository_id = ${repo.repositoryId} ORDER BY acceptance_id`)).map((row) => Object.values(row))
 }
 
 effect function optedIn(repo: CardRepo) {
@@ -173,6 +178,12 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try same(try optedIn(repo), [{ owner_id: ownerId, opted_in_by: maintainerId, terms_version: maintainerTermsVersion }])
     try write(`UPDATE card_earnings SET terms_version = 'older' WHERE repository_id = ${repo.repositoryId}`)
     try same([(try optIn(site, repo, maintainerTermsVersion, `${stranger}:cora`)).status, try optedIn(repo)], [200, [{ owner_id: ownerId, opted_in_by: stranger, terms_version: maintainerTermsVersion }]])
+    const [mona, cora] = [[ownerId, maintainerTermsVersion, maintainerId, "mona"], [ownerId, maintainerTermsVersion, stranger, "cora"]]
+    try same(try acceptances(repo), [mona, cora, cora])
+    for (const change of ["UPDATE card_earning_acceptances SET terms_version = 'x'", "DELETE FROM card_earning_acceptances"]) {
+      const answer = Effect.as(write(change), "changed") catch () => "refused"
+      try same(answer, "refused")
+    }
     const off = try siteWith("off")
     const refused = try optIn(off, repo)
     try same([refused.status, refused.body.error], [503, "cards_not_on"])
@@ -188,6 +199,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     world.hub.organization(stranger, "movers", orgInstall)
     const moved = world.hub.transfer(repo, "movers")
     try same([try refreshEarning(pullOf(moved)), try optedIn(repo)], ["NotOptedIn", [{ owner_id: stranger, opted_in_by: null, terms_version: null }]])
+    try same(try acceptances(repo), [[ownerId, maintainerTermsVersion, maintainerId, "mona"]])
     world.hub.transfer(moved, "ada")
     try same(try refreshEarning(pullOf(repo)), "NotOptedIn")
     world.hub.transfer(repo, "movers")
@@ -205,7 +217,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try same(try earningFor(repo.repositoryId, ownerId), "EarningUnknown")
     world.hub.fail(counting, 404, 1)
     const unread = try refreshEarning(pullOf(repo))
-    try same([unread, tellsShare(unread), try optedIn(repo)], ["EarningUnknown", false, [{ owner_id: ownerId, opted_in_by: null, terms_version: null }]])
+    try same([unread, tellsShare(unread, rejectionCents), try optedIn(repo)], ["EarningUnknown", false, [{ owner_id: ownerId, opted_in_by: null, terms_version: null }]])
     const seen = try site.ask(`/repositories?repository=${repo.path}`, { member: maintainer })
     try same([seen.status, (seen.body.earning as { status: string }).status], [200, "unknown"])
     const refused = try optIn(site, repo)
@@ -219,7 +231,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     world.hub.forgetFailures()
     try wait(minute)
     try same((try optIn(site, repo)).body.on, true)
-    try same(tellsShare(try refreshEarning(pullOf(repo))), true)
+    try same(tellsShare(try refreshEarning(pullOf(repo)), rejectionCents), true)
     world.hub.fail(/GET \/repositories\/\d+$/u, 404, 1)
     try same([try refreshEarning(pullOf(repo)), (try optedIn(repo))[0]?.opted_in_by], ["EarningUnknown", maintainerId])
     try same(try refreshEarning(pullOf(repo)), "Earns")

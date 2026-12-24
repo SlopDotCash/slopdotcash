@@ -50,6 +50,21 @@ CREATE TABLE card_earnings (
   CHECK ((opted_in_by IS NULL) = (opted_in_at IS NULL) AND (opted_in_by IS NULL) = (terms_version IS NULL))
 ) STRICT;
 
+CREATE TABLE card_earning_acceptances (
+  acceptance_id INTEGER PRIMARY KEY,
+  repository_id INTEGER NOT NULL CHECK (repository_id > 0),
+  owner_id INTEGER NOT NULL CHECK (owner_id > 0),
+  terms_version TEXT NOT NULL CHECK (length(terms_version) BETWEEN 1 AND 100),
+  admin_id INTEGER NOT NULL CHECK (admin_id > 0),
+  admin_login TEXT NOT NULL CHECK (length(admin_login) BETWEEN 1 AND 100),
+  accepted_at TEXT NOT NULL
+) STRICT;
+CREATE INDEX card_earning_acceptances_repository ON card_earning_acceptances (repository_id, acceptance_id);
+CREATE TRIGGER card_earning_acceptances_no_update BEFORE UPDATE ON card_earning_acceptances
+BEGIN SELECT RAISE(ABORT, 'accepted maintainer terms are permanent'); END;
+CREATE TRIGGER card_earning_acceptances_no_delete BEFORE DELETE ON card_earning_acceptances
+BEGIN SELECT RAISE(ABORT, 'accepted maintainer terms are permanent'); END;
+
 -- spec/cards/shares.md, "Shares are recorded in a step of their own, once, and never on a guessed fee"
 CREATE TABLE card_shares (
   repository_id INTEGER NOT NULL CHECK (repository_id > 0),

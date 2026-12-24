@@ -80,8 +80,9 @@ export const privacy: TermsPage = {
           check, who turned it on, and the GitHub logins and account numbers a maintainer trusts.
         </li>
         <li>
-          <strong>Project shares.</strong> The account number of the admin
-          who accepted the maintainer terms, which version and when. When the
+          <strong>Project shares.</strong> The GitHub login and account number
+          of each admin who accepted the maintainer terms, which version, when,
+          and who owned the repository then. When the
           repository was created, who owns it, and how many outside people have
           merged work there. While we count them, the GitHub account numbers of
           the people we checked; we clear those when the count is done. For each

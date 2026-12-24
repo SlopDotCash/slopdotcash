@@ -1,6 +1,6 @@
 // spec/slopbot/cardGate.md, "Only a new contributor's new pull request is asked, and at most five undecided ones a person"; spec/slopbot/cardGate.md, "A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it"; spec/slopbot/cardGate.md, "Waive and trust work only for someone with write access"
 import { D1, first, list, rows, sql } from "@repo/platform/d1"
-import { type AskState, type AskView, type CardMode, type ChargeHeld, type RejectionMark, mayConfirm, mayNotice, oldRejectionCents, personEnds, rejectionCents, undecidedLimit } from "../../gen/slopbot__cardGate.effect.vibe"
+import { type AskState, type AskView, type CardMode, type ChargeHeld, type RejectionMark, mayConfirm, mayNotice, oldRejectionCents, personEnds, undecidedLimit } from "../../gen/slopbot__cardGate.effect.vibe"
 import { type PullRef, secondsOf } from "../fee/store.vibe"
 
 export schema StoredAsk = "asked" | "carded" | "closed" | "settled"
@@ -43,6 +43,7 @@ export schema RejectionRow {
   readonly amount_minor: number
 }
 
+schema TermsRow { readonly terms_version: string }
 schema Counted { readonly n: number }
 schema PullNumber { readonly pull_number: number }
 schema CardedRow { readonly pull_number: number; readonly comment_id: number | null }
@@ -183,6 +184,11 @@ export effect function activeHolder(githubId: number, mode: CardMode) {
   return (counted?.n ?? 0) > 0
 }
 
+export effect function acceptedTerms(githubId: number, mode: CardMode) {
+  const row = try first(TermsRow, sql`SELECT terms_version FROM card_holders WHERE github_id = ${githubId} AND state = 'active' AND test_mode = ${mode === "CardLive" ? 0 : 1}`)
+  return row?.terms_version ?? ""
+}
+
 export effect function hadCardAt(githubId: number, mode: AskMode, at: string) {
   const counted = try first(Counted, sql`SELECT COUNT(*) AS n FROM card_holders WHERE github_id = ${githubId} AND state = 'active' AND test_mode = ${mode === "live" ? 0 : 1} AND agreed_at <= ${at}`)
   return (counted?.n ?? 0) > 0
@@ -211,6 +217,7 @@ export interface AskClaim {
   readonly at: string
   readonly closeAt: string | null
   readonly undecidedSince: string
+  readonly amountMinor: number
   readonly shareTold: boolean
 }
 
@@ -218,7 +225,7 @@ export effect function claimAsk(claim: AskClaim) {
   const { pull, author } = claim
   const overLimit = claim.state === "closed" ? 1 : 0
   const changes = try (try D1).run(sql`INSERT INTO card_asks (repository_id, pull_number, author_id, author_login, asked_at, close_at, comment_id, state, mode, amount_minor, share_told)
-    SELECT ${pull.repositoryId}, ${pull.number}, ${author.id}, ${author.login}, ${claim.at}, ${claim.closeAt}, NULL, ${claim.state}, ${askMode(claim.mode)}, ${rejectionCents}, ${claim.shareTold ? 1 : 0}
+    SELECT ${pull.repositoryId}, ${pull.number}, ${author.id}, ${author.login}, ${claim.at}, ${claim.closeAt}, NULL, ${claim.state}, ${askMode(claim.mode)}, ${claim.amountMinor}, ${claim.shareTold ? 1 : 0}
     WHERE ${overLimit} = 1 OR ${undecidedCount(pull, author.id, claim.mode, claim.undecidedSince)} < ${undecidedLimit}
     ON CONFLICT(repository_id, pull_number) DO NOTHING`)
   return changes === 1

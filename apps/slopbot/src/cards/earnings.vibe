@@ -128,9 +128,14 @@ export effect function refreshEarning({ installationId, repositoryId }: PullRef)
   }
 }
 
-export effect function recordOptIn(repositoryId: number, ownerId: number, by: number) {
-  try (try D1).run(sql`UPDATE card_earnings SET opted_in_by = ${by}, opted_in_at = ${try isoAt((try nowSeconds()) * 1000)}, terms_version = ${maintainerTermsVersion}
-    WHERE repository_id = ${repositoryId} AND owner_id = ${ownerId} AND terms_version IS NOT ${maintainerTermsVersion}`)
+export effect function recordOptIn(repositoryId: number, ownerId: number, by: { readonly id: number; readonly login: string }) {
+  const at = try isoAt((try nowSeconds()) * 1000)
+  try (try D1).batch([
+    sql`INSERT INTO card_earning_acceptances (repository_id, owner_id, terms_version, admin_id, admin_login, accepted_at)
+      SELECT repository_id, owner_id, ${maintainerTermsVersion}, ${by.id}, ${by.login}, ${at} FROM card_earnings WHERE repository_id = ${repositoryId} AND owner_id = ${ownerId}`,
+    sql`UPDATE card_earnings SET opted_in_by = ${by.id}, opted_in_at = ${at}, terms_version = ${maintainerTermsVersion}
+      WHERE repository_id = ${repositoryId} AND owner_id = ${ownerId} AND terms_version IS NOT ${maintainerTermsVersion}`,
+  ])
 }
 
 export effect function earningView(repositoryId: number, ownerId: number, mode: CardMode) {

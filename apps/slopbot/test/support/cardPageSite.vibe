@@ -57,7 +57,10 @@ function siteOf(world: Effect.Success<typeof CardWorld>, mode: Mode, slopbotAnsw
     const header = signature(webhookSecret, Math.floor(world.world.clock.now() / 1000), body)
     return try sent(stripeNotice(cardNoticePath, new TextEncoder().encode(body), header))
   }
-  return { stripe, ask, notice, sent }
+  effect function charge() {
+    try orDie(tryPromise(() => service.scheduled({ cron: "*/5 * * * *", scheduledTime: world.world.clock.now() }, env, context)))
+  }
+  return { stripe, ask, notice, sent, charge }
 }
 
 export effect function siteWith(mode: Mode, slopbotAnswers = true) {

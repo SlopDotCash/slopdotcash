@@ -24,13 +24,17 @@ current version of the maintainer terms. Write access is not enough. When
 GitHub cannot say who is an admin, nothing changes. The opt-in belongs to the
 account that owned the repository then. When the owner account changes, the
 stored opt-in is cleared. A repository that moves away and comes back needs an
-admin to opt in again.
+admin to opt in again. Every acceptance is also written to
+`card_earning_acceptances`: the repository, its owner then, the version, the
+admin's account number and login, and the time. Nothing there is changed or
+deleted, so a new version, another admin or a new owner never hides an earlier
+acceptance.
 
 ```quint
 import cardGate as G from "../slopbot/cardGate"
 import charges as C from "./charges"
 type OptInAnswer = OptedIn | NotAdmin | AdminUnread | MaintainerTermsMoved
-pure val maintainerTermsVersion = "2027-01-05"
+pure val maintainerTermsVersion = "2026-12-25"
 pure def optInAnswer(admin: G::Fact, currentTerms: bool): OptInAnswer =
   if (admin == G::FactUnknown) AdminUnread
   else if (admin == G::FactNo) NotAdmin
@@ -67,15 +71,17 @@ pure def lawANewOwnerStopsTheEarning(optedIn: bool, ageSeconds: int, people: int
 ### The contributor is told of the share on the ask, only when the repository earns
 
 The ask's comment names the price. Where the repository earns it adds "The
-project gets part of that." An answer that is unknown tells nobody. The ask
+project gets part of that." An answer that is unknown tells nobody. An ask at
+the earlier $2 tells nobody either, because its charge shares nothing. The ask
 keeps what it said, and the share of its charge follows that, whatever the
 repository does later. The comment on a pull request closed over the limit names
 no price, so its ask tells nobody.
 
 ```quint
-pure def tellsShare(earning: Earning): bool = earning == Earns
-pure def lawAnUnreadGitHubTellsNobody(optedIn: bool, sameOwner: bool, ageSeconds: int, people: int): bool =
-  not(tellsShare(earningOf(optedIn, sameOwner, ageSeconds, people, false)))
+pure def tellsShare(earning: Earning, askCents: int): bool = earning == Earns and askCents == G::rejectionCents
+pure def lawAnUnreadGitHubTellsNobody(optedIn: bool, sameOwner: bool, ageSeconds: int, people: int, askCents: int): bool =
+  not(tellsShare(earningOf(optedIn, sameOwner, ageSeconds, people, false), askCents))
+pure def lawTheEarlierPriceTellsNobody(earning: Earning): bool = not(tellsShare(earning, G::oldRejectionCents))
 ```
 
 ### A contributor sees how often the project merges, from five decided pull requests on
@@ -225,6 +231,7 @@ pure def lawACancelledShareStays(held: C::ChargeState, mark: G::RejectionMark, r
 pure val ageSecondsValues = Set(0, 15811199, 15811200)
 pure val peopleValues = Set(0, 2, 3, 4)
 pure val grossValues = Set(200, 500)
+pure val askCentsValues = Set(200, 500)
 pure val feeValues = Set(0, 36, 45, 57, 498, 499, 500, 501)
 pure val monthSoFarValues = Set(0, 9659, 9660, 9800, 9999, 10000)
 pure val disputesValues = Set(0, 1, 2, 3)

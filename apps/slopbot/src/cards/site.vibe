@@ -206,7 +206,7 @@ effect function optedIn(actor: Actor, repository: string, accepted: string) {
   const answer = optInAnswer(held.admin ? "FactYes" : "FactNo", accepted === maintainerTermsVersion)
   const step = optInStep(answer, answer === "OptedIn" ? try earningNow(held) : "EarningUnknown")
   if (step !== "RecordOptIn") throw refused(...optInRefusals[step])
-  try recordOptIn(held.canonical.repositoryId, held.ownerId, Number(actor.githubId))
+  try recordOptIn(held.canonical.repositoryId, held.ownerId, { id: Number(actor.githubId), login: actor.login })
   return try settled(held, true)
 }
 

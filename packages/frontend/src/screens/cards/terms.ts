@@ -35,8 +35,13 @@ export const cardTerms = {
   help: "hello@slop.cash",
   page: "/slopbot/terms",
   billing: `This service is provided by ${payer} under license from ${licensor}. Your card statement should say ${statement}.`,
-  consent: `I agree that ${payer}, which provides this service under license from ${licensor}, may charge this card ${amount} for each pull request of mine that Slopbot asked about and a maintainer closes without using it, after ${noticeDays} days' notice on that pull request. I can remove the card at any time.`,
 } as const;
+
+/** @throws {never} */
+export function consentTo(askedMinor: number): string {
+  const most = askedMinor < cardRejectionCents ? `up to ${amount}` : amount;
+  return `I agree that ${payer}, which provides this service under license from ${licensor}, may charge this card ${most} for each pull request of mine that Slopbot asked about and a maintainer closes without using it, after ${noticeDays} days' notice on that pull request. I can remove the card at any time.`;
+}
 
 export const maintainerTerms = {
   version: maintainerTermsVersion,

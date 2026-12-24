@@ -67,7 +67,7 @@ effect function savedBy(world: World, person: number, fingerprint: string, resul
 }
 
 effect function optedIn(world: World) {
-  try world.put("INSERT INTO card_earnings (repository_id, owner_id, opted_in_by, opted_in_at, terms_version) VALUES (?, 700, ?, '2027-01-01T00:00:00.000Z', '2027-01-05')", repo, admin)
+  try world.put("INSERT INTO card_earnings (repository_id, owner_id, opted_in_by, opted_in_at, terms_version) VALUES (?, 700, ?, '2027-01-01T00:00:00.000Z', '2026-12-25')", repo, admin)
 }
 
 describe("spec/cards/shares.md, \"The share is 75% of what is left after Stripe's fee, and stops at $100 a month\"", () => {
