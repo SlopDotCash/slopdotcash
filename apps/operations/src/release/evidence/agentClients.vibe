@@ -119,6 +119,43 @@ export effect function coveredByDecember14(root: string, approved: string, base:
   return unchanged !== undefined
 }
 
+const intakePromotion = {
+  prior: "277e6d9a66196f0deac2f67374c5b71b4f9c620f",
+  candidate: "2732d298c2e549c6518c41a1de526263edb03a7e",
+}
+
+const intakeRecordFiles = [
+  "apps/operations/src/release/evidence/agentClients.vibe",
+  "apps/operations/test/operations-evidence.test.vibe",
+  "docs/migration.md",
+]
+
+effect function intakeGit(root: string, args: ReadonlyArray<string>) {
+  const bytes = gitBytes({ args: ["-C", root, ...args], limit: 4096, seconds: 30 }, "intake promotion history unavailable") catch () => undefined
+  return bytes === undefined ? "" : new TextDecoder().decode(bytes).trim()
+}
+
+effect function intakeMerge(root: string, approved: typeof intakePromotion, source: string) {
+  const show = ["show", "-s", "--no-show-signature", "--format=%H %T %P"]
+  const [head, tree, prior, tip, extra] = (try intakeGit(root, [...show, "HEAD"])).split(" ")
+  if (head !== source || prior !== approved.prior || extra !== undefined || tip === undefined || !revision.test(tip)) return false
+  if ((try intakeGit(root, [...show, tip])) !== `${tip} ${tree} ${approved.candidate}`) return false
+  const files = try intakeGit(root, ["diff", "--name-status", "--no-ext-diff", "--no-renames", "-z", approved.candidate, tip, "--"])
+  return files === intakeRecordFiles.map((path) => `M\0${path}\0`).join("")
+}
+
+export effect function coveredByIntake(root: string, approved: typeof intakePromotion, base: string | undefined, workflows: ReadonlyArray<Workflow>, recordsPath: string) {
+  if (base !== approved.prior || workflows.length !== 2 || !workflows.includes("slop-skill") || !workflows.includes("contributor-skill")) return false
+  const facts = runFacts() catch () => undefined
+  if (facts === undefined || facts.by !== "TrustedWorkflow" || facts.job !== "production" || facts.mode !== "NormalRun") return false
+  if (facts.ref.repository !== "SlopDotCash/slopdotcash" || facts.ref.branch !== "main" || (facts.ref.kind !== "WorkflowDispatch" && facts.ref.kind !== "BranchPush")) return false
+  if (facts.options.skipTests || facts.options.skipBrowserTests || facts.options.skipProofs) return false
+  const fs = try FileSystem.FileSystem
+  const supplied = fs.exists(recordsPath) catch () => true
+  if (supplied) return false
+  return try intakeMerge(root, approved, facts.sha)
+}
+
 export effect function agentClientGate(recordsPath: string, root: string) {
   const sourceSha = try Config.String("GITHUB_SHA")
   if (!revision.test(sourceSha)) throw refused("GITHUB_SHA is not a full commit SHA")
@@ -133,6 +170,9 @@ export effect function agentClientGate(recordsPath: string, root: string) {
   }
   if (try coveredByDecember14(root, promotionDecember14, base, workflows)) {
     return { base, workflows, records: 0, exception: "one-time operator exception for the unchanged December 14 skills and contributor code" }
+  }
+  if (try coveredByIntake(root, intakePromotion, base, workflows, recordsPath)) {
+    return { base, workflows, records: 0, exception: "one-time operator exception for the reviewed #19252 intake promotion" }
   }
   const records = try readRecords(recordsPath)
   const issues = agentClientIssues(records, workflows, sourceSha)

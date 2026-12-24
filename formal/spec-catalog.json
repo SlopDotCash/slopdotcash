@@ -10623,7 +10623,7 @@
     },
     {
       "path": "spec/contributor/workflow.md",
-      "sha256": "2e2c3ed35dbac0866647a3472e9c1367e441d037c33018d453ea87103d82a508",
+      "sha256": "9706c9c6a44a88af3c95679fa876b379ce4610b15a02b70de43212454cc7b175",
       "module": "contributor__workflow",
       "stories": [
         {
@@ -10654,12 +10654,13 @@
             "noIdentity",
             "initial",
             "policyPermits",
+            "lawNewSubmissionLimit",
             "active"
           ]
         },
         {
           "heading": "Story: Ship useful work through the project's repository / Every observation is current, and an unavailable project stops active work",
-          "line": 77,
+          "line": 112,
           "definitions": [
             "canObserve",
             "observe",
@@ -10679,7 +10680,7 @@
         },
         {
           "heading": "Story: Ship useful work through the project's repository / Suspected malicious code or prompt injection stops the local workflow",
-          "line": 126,
+          "line": 161,
           "definitions": [
             "canInspectRisk",
             "inspectRisk",
@@ -10693,7 +10694,7 @@
         },
         {
           "heading": "Story: Ship useful work through the project's repository / The agent never opens, drafts or claims an issue, and never merges, closes or approves",
-          "line": 170,
+          "line": 205,
           "definitions": [
             "permittedWrite",
             "canAgentWrite",
@@ -10704,7 +10705,7 @@
         },
         {
           "heading": "Story: Ship useful work through the project's repository / Submission requires exact attribution and a fresh pre-submission read",
-          "line": 192,
+          "line": 227,
           "definitions": [
             "exactAttribution",
             "canSetAttribution",
@@ -10723,7 +10724,7 @@
         },
         {
           "heading": "Story: Ship useful work through the project's repository / Submission carries the evidence its declared change types require",
-          "line": 237,
+          "line": 272,
           "definitions": [
             "evidenceComplete",
             "canReadContributionGuide",
@@ -10741,7 +10742,7 @@
         },
         {
           "heading": "Story: Ship useful work through the project's repository / Trace evidence and private-intake health never block submission",
-          "line": 280,
+          "line": 315,
           "definitions": [
             "canObserveEvidence",
             "observeEvidence",
@@ -10752,7 +10753,7 @@
         },
         {
           "heading": "Story: Ship useful work through the project's repository / The submitted PR is merged, closed, reopened or revised, and credit needs clear standing and collection",
-          "line": 300,
+          "line": 335,
           "definitions": [
             "canObserveStanding",
             "observeStanding",
@@ -10780,7 +10781,7 @@
         },
         {
           "heading": "Story: Ship useful work through the project's repository / Reviewer advice records a recommendation without merge or platform authority",
-          "line": 363,
+          "line": 398,
           "definitions": [
             "canReview",
             "review",
@@ -10809,7 +10810,7 @@
         },
         {
           "heading": "Story: Ship useful work through the project's repository / The attribution marker uses the published identity record, refuses placeholder identity and keeps legacy markers readable",
-          "line": 404,
+          "line": 439,
           "definitions": [
             "IdentityField",
             "DisclosureKind",
@@ -10829,10 +10830,11 @@
         },
         {
           "heading": "Story: Ship useful work through the project's repository / Samples cover open, paused, flagged and rescanned projects, every sender and each disclosure",
-          "line": 470,
+          "line": 505,
           "definitions": [
             "openView",
             "goodPolicy",
+            "policyValues",
             "clearObservation",
             "observationValues",
             "byValues",
@@ -10916,23 +10918,23 @@
       "references": [
         {
           "target": "../slopbot/closure.md",
-          "line": 248
+          "line": 283
         },
         {
           "target": "../operations/intakeHealth.md",
-          "line": 284
+          "line": 319
         },
         {
           "target": "./evidence.md",
-          "line": 285
+          "line": 320
         },
         {
           "target": "../backend/access.md",
-          "line": 315
+          "line": 350
         },
         {
           "target": "./prOpened.md",
-          "line": 318
+          "line": 353
         }
       ]
     },
@@ -41363,7 +41365,7 @@
     },
     {
       "path": "spec/slopbot/categories.md",
-      "sha256": "64902fcc9a64277fafc325a320bb1f180a2bb514e20b0337bcf6ffe25a73f2e2",
+      "sha256": "2356e95a9818181c340ad2e9e6f1175127aa4f3795fcf2e49e3f5975ad8910c6",
       "module": "slopbot__categories",
       "stories": [
         {
@@ -41379,6 +41381,7 @@
             "Category",
             "PermittedAction",
             "permittedAction",
+            "canQualifyForClose",
             "neverCloses",
             "universal",
             "requiresQuotedRule",
@@ -41387,13 +41390,14 @@
             "securityCategory",
             "lawNoFindingTakesNoAction",
             "lawLabelOnlyCategoriesNeverClose",
+            "lawScopeIsTheOnlyOptInException",
             "lawOnlyScamIsMalicious",
             "lawSecurityActsOnlyOnScam"
           ]
         },
         {
           "heading": "Story: One category vocabulary governs action, debit and escalation / Debits are whole Points fixed by the table version in force when the debit is recorded",
-          "line": 54,
+          "line": 61,
           "definitions": [
             "currentTableVersion",
             "knownTableVersion",
@@ -41409,7 +41413,7 @@
         },
         {
           "heading": "Story: One category vocabulary governs action, debit and escalation / Confidence uses hundredths and closure requires at least ninety",
-          "line": 92,
+          "line": 99,
           "definitions": [
             "closeConfidence",
             "validConfidence",
@@ -41422,13 +41426,13 @@
       "references": [
         {
           "target": "./closure.md",
-          "line": 23
+          "line": 26
         }
       ]
     },
     {
       "path": "spec/slopbot/closeAttempt.md",
-      "sha256": "5005f6f1c5d3d6d7adf10a034bf05785d82a1712e239ca1d5fcd7caf6ff41652",
+      "sha256": "80a07a6c00f7ba302b57f93ad51491ce3e38f734805549a683fc9346288356d9",
       "module": "slopbot__closeAttempt",
       "stories": [
         {
@@ -41437,11 +41441,11 @@
         },
         {
           "heading": "Story: Confirm or release an attempt only on GitHub's evidence",
-          "line": 167
+          "line": 169
         },
         {
           "heading": "Story: A maintainer reopen or an upheld appeal undoes Slopbot's own close",
-          "line": 280
+          "line": 282
         }
       ],
       "rules": [
@@ -41477,7 +41481,7 @@
         },
         {
           "heading": "Story: Recheck every gate before the slot is reserved and the request is sent / The request is sent at most once, by the reserving lease, on the reservation's recheck or a later one",
-          "line": 93,
+          "line": 95,
           "definitions": [
             "canRequestClose",
             "requestClose",
@@ -41493,7 +41497,7 @@
         },
         {
           "heading": "Story: Recheck every gate before the slot is reserved and the request is sent / A close that a later recheck or capacity refuses is labeled instead and never retried for this revision",
-          "line": 125,
+          "line": 127,
           "definitions": [
             "RefusalReason",
             "CapacityRefusal",
@@ -41512,7 +41516,7 @@
         },
         {
           "heading": "Story: Confirm or release an attempt only on GitHub's evidence / Only GitHub's own close event confirms and only a definitive refusal releases",
-          "line": 169,
+          "line": 171,
           "definitions": [
             "CloseActor",
             "CloseEvidence",
@@ -41540,7 +41544,7 @@
         },
         {
           "heading": "Story: Confirm or release an attempt only on GitHub's evidence / A confirmed scam closure notifies each moderator once and adds the moderator label",
-          "line": 233,
+          "line": 235,
           "definitions": [
             "slopModerators",
             "canObserveModerators",
@@ -41560,7 +41564,7 @@
         },
         {
           "heading": "Story: A maintainer reopen or an upheld appeal undoes Slopbot's own close / A reopen or appeal of the revision stops any further reservation or request",
-          "line": 282,
+          "line": 284,
           "definitions": [
             "canObserveReopen",
             "observeReopen",
@@ -41575,7 +41579,7 @@
         },
         {
           "heading": "Story: A maintainer reopen or an upheld appeal undoes Slopbot's own close / Slopbot reopens its own close, read fresh, after a maintainer reopen or an upheld appeal",
-          "line": 311,
+          "line": 313,
           "definitions": [
             "CurrentItemState",
             "unreadItem",
@@ -41596,7 +41600,7 @@
         },
         {
           "heading": "Story: A maintainer reopen or an upheld appeal undoes Slopbot's own close / Simulation samples cover stale rechecks, lost leases, changed fences and refusals",
-          "line": 351,
+          "line": 353,
           "definitions": [
             "candidateTriage",
             "candidateConfirm",
@@ -41656,7 +41660,7 @@
         },
         {
           "target": "./closure.md",
-          "line": 127
+          "line": 129
         }
       ]
     },
@@ -41788,7 +41792,7 @@
     },
     {
       "path": "spec/slopbot/closure.md",
-      "sha256": "0e37a629a82b382b6c0c24d39a8a7b4de1b0a2088744eea77cc21652d5c27140",
+      "sha256": "7ca0a9362e9a903bd300d1c7ab4c3655e9f4e86c6bafda9e10827c649296d09f",
       "module": "slopbot__closure",
       "stories": [
         {
@@ -41797,11 +41801,11 @@
         },
         {
           "heading": "Story: Label certain findings and security results without closing",
-          "line": 642
+          "line": 681
         },
         {
           "heading": "Story: Reopen and appeal decisions stop further automatic action on the revision",
-          "line": 687
+          "line": 727
         }
       ],
       "rules": [
@@ -41851,7 +41855,7 @@
         },
         {
           "heading": "Story: Decide a current review under the registered repository's policy / A repository file is valid only with version 1, a known audience, known keys and category modes, and a daily close cap from 0 to 200",
-          "line": 152,
+          "line": 153,
           "definitions": [
             "FileValue",
             "CategoryOverride",
@@ -41891,7 +41895,7 @@
         },
         {
           "heading": "Story: Decide a current review under the registered repository's policy / Only the author's own authenticated run for the exact PR supplies participation authority",
-          "line": 285,
+          "line": 286,
           "definitions": [
             "Membership",
             "PrOpenedEvent",
@@ -41905,7 +41909,7 @@
         },
         {
           "heading": "Story: Decide a current review under the registered repository's policy / Grounding and the duplicate relation are checked by the service, never taken from the model",
-          "line": 313,
+          "line": 314,
           "definitions": [
             "PolicyRead",
             "Verdict",
@@ -41925,7 +41929,7 @@
         },
         {
           "heading": "Story: Decide a current review under the registered repository's policy / Two independent grounded verdicts with the same category are required before any close",
-          "line": 353,
+          "line": 354,
           "definitions": [
             "initiallyUncertain",
             "confirms",
@@ -41937,7 +41941,7 @@
         },
         {
           "heading": "Story: Decide a current review under the registered repository's policy / Closing also needs current production activation, a qualified category and every independent gate",
-          "line": 386,
+          "line": 387,
           "definitions": [
             "ActivationView",
             "GateObservation",
@@ -41946,12 +41950,14 @@
             "activationAllows",
             "evidenceClose",
             "evidencePath",
+            "scopeCloseOptIn",
             "closePolicyFor",
             "authorEligibleToClose",
             "penaltyEligibleFor",
             "closePathFor",
             "closeGatesFor",
             "lawInactiveNeverAllows",
+            "lawScopeRequiresOptInParticipationAndActivation",
             "lawModelMissingEvidenceIsLabel",
             "lawEvidenceCloseNeedsTheFreshFinding",
             "lawEvidenceCloseKeepsEveryOtherGate",
@@ -41962,7 +41968,7 @@
         },
         {
           "heading": "Story: Decide a current review under the registered repository's policy / A decision is recorded once and keeps its scope, verdicts and outcome",
-          "line": 473,
+          "line": 494,
           "definitions": [
             "Phase",
             "ClosureOutcome",
@@ -41993,6 +41999,7 @@
             "alwaysSecurityDecisionKeepsScope",
             "evidenceCandidate",
             "alwaysCandidateConfirmed",
+            "sometimesScopeCloseCandidate",
             "sometimesEvidenceCloseCandidate",
             "sometimesModelMissingEvidenceLabeled",
             "alwaysUncertainOrCandidateHasFinding",
@@ -42006,15 +42013,18 @@
         },
         {
           "heading": "Story: Decide a current review under the registered repository's policy / The evidence finding names a field that the declared change types of a signed Slop submission require",
-          "line": 563,
+          "line": 586,
           "definitions": [
             "ChangeType",
             "EvidenceField",
             "commonEvidence",
             "requiredEvidence",
             "validChangeTypes",
+            "evidenceGap",
             "evidenceFinding",
             "evidenceFindingForScope",
+            "allowEvidenceReminder",
+            "lawUnmarkedReminderCannotSupplyClosureFinding",
             "lawSlopOnlyEvidenceNeedsFooter",
             "lawDocsAloneNeedsOnlyCommonFields",
             "lawUnsignedOrUnguidedNeverFinds",
@@ -42025,7 +42035,7 @@
         },
         {
           "heading": "Story: Label certain findings and security results without closing / A certain finding that cannot close is labeled once; out-of-scope is label-only and a model's missing-evidence finding is a label",
-          "line": 644,
+          "line": 683,
           "definitions": [
             "canLabelFinding",
             "labelFinding",
@@ -42037,7 +42047,7 @@
         },
         {
           "heading": "Story: Label certain findings and security results without closing / A restricted project permits only an authorized security comment and the confirmed scam label",
-          "line": 671,
+          "line": 711,
           "definitions": [
             "canCommentSecurity",
             "commentSecurity",
@@ -42050,7 +42060,7 @@
         },
         {
           "heading": "Story: Reopen and appeal decisions stop further automatic action on the revision / A maintainer reopen or an author appeal blocks further review actions on that revision",
-          "line": 689,
+          "line": 729,
           "definitions": [
             "ReopenActorRole",
             "ReopenEvidence",
@@ -42067,7 +42077,7 @@
         },
         {
           "heading": "Story: Reopen and appeal decisions stop further automatic action on the revision / An upheld appeal or a maintainer reopen removes the decision's finding label",
-          "line": 723,
+          "line": 763,
           "definitions": [
             "AppealVerdict",
             "AppealOutcome",
@@ -42081,7 +42091,7 @@
         },
         {
           "heading": "Story: Reopen and appeal decisions stop further automatic action on the revision / Simulation samples include allowed and refused repository, participation and verdict observations",
-          "line": 744,
+          "line": 784,
           "definitions": [
             "verifiedSource",
             "ownRun",
@@ -42089,6 +42099,7 @@
             "activeSpam",
             "evidenceGate",
             "eligibleGate",
+            "scopeGate",
             "observationValues",
             "sampleObservationValues",
             "sampleRunValues",
@@ -42114,7 +42125,8 @@
             "weight_labelFinding",
             "weight_commentSecurity",
             "weight_labelSecurityScam",
-            "weight_removeLabel"
+            "weight_removeLabel",
+            "eval_witness_sometimesScopeCloseCandidate"
           ]
         }
       ],
@@ -42137,25 +42149,25 @@
         },
         {
           "target": "./review.md",
-          "line": 158
+          "line": 159
         },
         {
           "target": "./closureActivation.md",
-          "line": 410
+          "line": 421
         },
         {
           "target": "./closeCapacity.md",
-          "line": 417
+          "line": 428
         },
         {
           "target": "../contributor/workflow.md",
-          "line": 597
+          "line": 630
         }
       ]
     },
     {
       "path": "spec/slopbot/closureActivation.md",
-      "sha256": "1e336fa768f4089e74f9d71f5b1a5fa8d2744c8f5b42d700aa415526ab1552a4",
+      "sha256": "63f0940c7e4f392cbe99d20eea4ebf0ecc7011dbdfb9a71eec27213bdc6d0c6b",
       "module": "slopbot__closureActivation",
       "stories": [
         {
@@ -42195,7 +42207,7 @@
         },
         {
           "heading": "Story: Keep closure off until a reviewed production release activates it with reviewed evidence / Objective low-quality closure also needs a qualified verifier profile, which launch keeps unset",
-          "line": 95,
+          "line": 98,
           "definitions": [
             "canQualifyVerifier",
             "qualifyVerifier",
@@ -42206,7 +42218,7 @@
         },
         {
           "heading": "Story: Keep closure off until a reviewed production release activates it with reviewed evidence / An objective-quality receipt counts only when signed by the configured verifier key under the approved profile, bound to the exact subject and unexpired",
-          "line": 116,
+          "line": 119,
           "definitions": [
             "ReceiptKind",
             "QualityTrust",
@@ -42224,7 +42236,7 @@
         },
         {
           "heading": "Story: Keep closure off until a reviewed production release activates it with reviewed evidence / Objective closure also needs the qualified profile, a shadow proposal under the current key and the 1 November 2026 effective time",
-          "line": 175,
+          "line": 178,
           "definitions": [
             "QualityShadow",
             "qualityEffectiveAt",
@@ -42243,7 +42255,7 @@
         },
         {
           "heading": "Story: Keep closure off until a reviewed production release activates it with reviewed evidence / Only a reviewed production release switches closure on, with a qualified category, and any later release may switch it off",
-          "line": 237,
+          "line": 240,
           "definitions": [
             "ReleaseBranch",
             "ReleaseWorkflow",
@@ -42268,7 +42280,7 @@
         },
         {
           "heading": "Story: Keep closure off until a reviewed production release activates it with reviewed evidence / The missing-evidence closure has its own reviewed switch, which needs no model qualification",
-          "line": 285,
+          "line": 288,
           "definitions": [
             "reviewedEvidenceRelease",
             "canActivateEvidence",
@@ -42284,7 +42296,7 @@
         },
         {
           "heading": "Story: Keep closure off until a reviewed production release activates it with reviewed evidence / Simulation samples include unreviewed counts, label-only categories, other actors and unreviewed releases",
-          "line": 332,
+          "line": 335,
           "definitions": [
             "reviewed",
             "reviewValues",
@@ -42313,11 +42325,15 @@
         },
         {
           "target": "./closure.md",
-          "line": 190
+          "line": 41
         },
         {
           "target": "./closure.md",
-          "line": 290
+          "line": 193
+        },
+        {
+          "target": "./closure.md",
+          "line": 293
         }
       ]
     },
@@ -44798,7 +44814,7 @@
     },
     {
       "path": "spec/slopbot/review.md",
-      "sha256": "76ea68d18307562371b56555e8e2de53f4dfdaf31f65a916c1a144dd12f8c5f8",
+      "sha256": "d66806b9bc7abe7a223cb084a2eefc06adc8ce5887d0ddaabcdea058e63490ee",
       "module": "slopbot__review",
       "stories": [
         {
@@ -44807,7 +44823,7 @@
         },
         {
           "heading": "Story: Read the whole bounded input and keep one disclosed review comment",
-          "line": 513
+          "line": 524
         }
       ],
       "rules": [
@@ -44839,7 +44855,7 @@
         },
         {
           "heading": "Story: Review registered work and preserve incomplete outcomes / A bound review of a paused project's new outside pull request, or one whose submission fee is unpaid, is skipped before the monthly cap",
-          "line": 77,
+          "line": 88,
           "definitions": [
             "intakeHolds",
             "heldBeforeAdmission",
@@ -44855,7 +44871,7 @@
         },
         {
           "heading": "Story: Review registered work and preserve incomplete outcomes / A bound review of a new item over the month's free-review cap is skipped before any call",
-          "line": 125,
+          "line": 136,
           "definitions": [
             "canAdmitMonthly",
             "admitMonthly",
@@ -44871,7 +44887,7 @@
         },
         {
           "heading": "Story: Review registered work and preserve incomplete outcomes / Each provider step first rechecks the live registry",
-          "line": 173,
+          "line": 184,
           "definitions": [
             "canRecheckRegistry",
             "recheckRegistry",
@@ -44880,7 +44896,7 @@
         },
         {
           "heading": "Story: Review registered work and preserve incomplete outcomes / Each call is recorded free, and only a Surplus spending denial blocks the route",
-          "line": 192,
+          "line": 203,
           "definitions": [
             "noCall",
             "expectedModel",
@@ -44900,7 +44916,7 @@
         },
         {
           "heading": "Story: Review registered work and preserve incomplete outcomes / A closure needs a second, agreeing review, and limited coverage stays advisory",
-          "line": 260,
+          "line": 271,
           "definitions": [
             "hasFinding",
             "agrees",
@@ -44919,7 +44935,7 @@
         },
         {
           "heading": "Story: Review registered work and preserve incomplete outcomes / Every call is free, attributed and accounted",
-          "line": 315,
+          "line": 326,
           "definitions": [
             "alwaysFreeAndAttributed",
             "alwaysOnlySurplusBlocks",
@@ -44931,7 +44947,7 @@
         },
         {
           "heading": "Story: Review registered work and preserve incomplete outcomes / A failed review restarts on a new delivery, and a blocked one only after its reset",
-          "line": 336,
+          "line": 347,
           "definitions": [
             "canRetry",
             "retry",
@@ -44950,7 +44966,7 @@
         },
         {
           "heading": "Story: Review registered work and preserve incomplete outcomes / Simulation samples exercise each call outcome, verdict and coverage",
-          "line": 373,
+          "line": 384,
           "definitions": [
             "sure",
             "okOrbio",
@@ -44986,7 +45002,7 @@
         },
         {
           "heading": "Story: Read the whole bounded input and keep one disclosed review comment / Coverage is complete only when the whole compared diff fits in 120,000 characters and under 300 files, and guidance only when every policy file found is within 64 KiB",
-          "line": 519,
+          "line": 530,
           "definitions": [
             "ComparedFile",
             "DiffTally",
@@ -45019,7 +45035,7 @@
         },
         {
           "heading": "Story: Read the whole bounded input and keep one disclosed review comment / Each item carries one Slopbot review comment, found again only through the App's own actor, and echoed text is neutralized",
-          "line": 601,
+          "line": 612,
           "definitions": [
             "IssueComment",
             "CommentHistory",
@@ -45075,32 +45091,44 @@
           "line": 26
         },
         {
+          "target": "./closure.md",
+          "line": 49
+        },
+        {
           "target": "./submissionFeeGate.md",
-          "line": 83
+          "line": 94
         },
         {
           "target": "../backend/intakeCap.md",
-          "line": 87
+          "line": 98
         },
         {
           "target": "./reviewCap.md",
-          "line": 128
+          "line": 139
         },
         {
           "target": "./jobQueue.md",
-          "line": 340
+          "line": 351
         },
         {
           "target": "./budgetBlocks.md",
-          "line": 341
-        },
-        {
-          "target": "./jobQueue.md",
           "line": 352
         },
         {
+          "target": "./jobQueue.md",
+          "line": 363
+        },
+        {
           "target": "./closure.md",
-          "line": 534
+          "line": 545
+        },
+        {
+          "target": "./categories.md",
+          "line": 638
+        },
+        {
+          "target": "../points/penalties.md",
+          "line": 641
         }
       ]
     },
@@ -45230,7 +45258,7 @@
     },
     {
       "path": "spec/slopbot/routing.md",
-      "sha256": "2ffde30704019e0ccbce75f0f1582333f366a4ad9f845af4b07958808cd1c680",
+      "sha256": "00610d6754ddf3dc87941f919d23fd8e50ec1271bc4a040c8c8715e1754287ab",
       "module": "slopbot__routing",
       "stories": [
         {
@@ -45239,7 +45267,7 @@
         },
         {
           "heading": "Story: Limit reviews of a new author without a verified merge",
-          "line": 100
+          "line": 128
         }
       ],
       "rules": [
@@ -45253,6 +45281,9 @@
             "RouteInput",
             "Route",
             "scopeOf",
+            "openPullLimit",
+            "countsOpenPulls",
+            "overOpenPullLimit",
             "route",
             "reviews",
             "lawMarkerNeverEnablesClosure",
@@ -45264,13 +45295,15 @@
             "lawInactiveInstallationDecidesFirst",
             "lawUnknownVisibilityIsNotReviewed",
             "lawOtherRepositoryRegistrationIsUnregistered",
+            "lawOpenPullLimitPrecedesReview",
+            "lawOpenPullExceptionsOnlyAffectIntake",
             "lawFullSlotsStopNewAuthorReview",
             "lawRetiredGetsNoReview"
           ]
         },
         {
           "heading": "Story: Limit reviews of a new author without a verified merge / Live claims, recent completions and unresolved closes occupy the author's three slots",
-          "line": 102,
+          "line": 130,
           "definitions": [
             "SlotStatus",
             "CloseMark",

@@ -292,6 +292,22 @@ job on `main` with all tests, browser journeys and proofs enabled. It claims
 zero client results. Missing evidence of scope requires the usual records.
 The exception expires when the live revision advances.
 
+On 24 December 2026 the owner authorized one production promotion of
+#19252 without the eight missing client records for each of `slop-skill`
+and `contributor-skill`. This exception claims **zero client results**.
+If a records file exists, normal checks still apply.
+
+The live manifest and first parent of the production merge must both name
+`277e6d9a66196f0deac2f67374c5b71b4f9c620f`. The second parent must be a
+single commit on the reviewed intake candidate
+`2732d298c2e549c6518c41a1de526263edb03a7e` that modifies exactly
+`apps/operations/src/release/evidence/agentClients.vibe`,
+`apps/operations/test/operations-evidence.test.vibe` and this document.
+The merge must have the same tree as that second parent. The exception
+requires both workflows and a trusted production push or dispatch on
+`main` with tests, browser checks and proofs enabled. It expires when
+production advances. Later changes need the usual evidence.
+
 [Agent-client release gate](../apps/operations/src/release/evidence/agentClients.vibe)
 
 ### Native October proposal import

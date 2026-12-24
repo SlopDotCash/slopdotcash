@@ -104,7 +104,7 @@ module node {
 }
 import { type Run, base64, python, removeDirectory, repositoryBytes, runNode, siteDirectory, skillAuthorityPython, treeFiles, urlPath } from node
 
-const frozenTemplateSha256 = "e12a980757ee2d316feb54066e8cb7688acb4ea9c600201b9beceb82f87d0008"
+const frozenTemplateSha256 = "b7451d580b95c295acc784ca8ecf34ce6128ad2cc0916509b5bea485ed4487ef"
 const pinnedCommit = "8660a61214a6427a4e66c540c7dc73d50cc7790b"
 const roles: ReadonlyArray<Role> = ["contributor", "reviewer"]
 const encoder = new TextEncoder()
@@ -962,17 +962,17 @@ const carriedOutputs: Readonly<Record<string, string>> = {
   "protocol/private-trace-v3.md": "088aae3e97656bf69c5dec03181eb5ffe04722bc8304a38f841fa6dd016e7261",
   "protocol/private-trace-v4.md": "27ef09f1b1f25754db4c9f4cef0f0c5b1e68aaa3b01ded2d133cfa299daa3676",
   "protocol/scoring-v2.md": sha256Hex(utf8Bytes(pointsDocument("scoring-v2.md"))),
-  "skill-templates/skills/project-contributor-template/SKILL.md": "769f9f1d4ad6ef10f0f8195ee51b9c97a506ee8fa34fdac069bf210e319b4d86",
+  "skill-templates/skills/project-contributor-template/SKILL.md": "b708a1646c4b33be8a68091921eee0add909380037c8af21225bbecad1216b14",
   "skill-templates/skills/project-contributor-template/references/security-report.md": "aac70d663bfe0ff16a124d086588ceb164e466084810306ac607a45826dfea81",
   "skill-templates/skills/project-contributor-template/references/session-log.md": "22b70a50a138cf2a4c846932f5eb9576f6f837cc931d9d06f0d613d591aa04e8",
-  "skill-templates/skills/project-contributor-template/scripts/live-report.mjs": "d3cb489d78632699d123ffd730c207a97f602868c56e084d33cc3dc8b9f7895a",
+  "skill-templates/skills/project-contributor-template/scripts/live-report.mjs": "295b8509b524de18d326c4cf96e897a063f6e85a732b5f7c0e89169dac7204c4",
   "skill-templates/skills/project-contributor-template/scripts/run-receipt.mjs": "e46bd4f49a812de72e408a841b8526053e0820e6545f31676353fd80c76535f0",
   "skill-templates/skills/project-contributor-template/scripts/session-export.mjs": "c379498c82e75e78958e45b990133563cd94ca897919d259f3aa3fa643ca8a14",
   "skill-templates/skills/project-contributor-template/scripts/skill-authority.d.mts": "cbb5b0466305c37007951b25c7d1fcdc0557de690ff93e2d8db59ed4e1b0d8f0",
   "skill-templates/skills/project-contributor-template/scripts/skill-authority.mjs": "ae3fb3861657a4df365e6c12b6acb1607403bac4f3eedc0148f7b51840a64040",
   "skill-templates/skills/project-contributor-template/scripts/terms-preflight.mjs": "a87d8132d50324e0dc4ceedffc2d677980243065ec82def4847029d937acd8e5",
   "skill-templates/skills/project-contributor-template/scripts/wallet-claim.mjs": "970b46dc1b21c8848b0dffa3913b47522d60e89ce220479d01906203eb2dd32f",
-  "skill-templates/skills/project-reviewer-template/SKILL.md": "df96cbafa133e91427e0a66b28c160b22b633de156d7ad492d7d1dfae054e160",
+  "skill-templates/skills/project-reviewer-template/SKILL.md": "c36b43e72c119c6f3d9d2e604cf854c698c3d96c0319bae530ac31959be0bee2",
 }
 
 const SiteBuilt = Layer.effect(SiteProgram, effect {
