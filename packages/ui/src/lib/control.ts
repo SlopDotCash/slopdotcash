@@ -8,10 +8,12 @@ const refuse = (event: SyntheticEvent) => {
 
 // spec/ui/controls.md, "A disabled or busy control refuses activation and stays named"
 export function controlState(disabled = false, busy = false) {
-  const control = { disabled, busy, named: true };
+  const isDisabled = disabled === true;
+  const isBusy = busy === true;
+  const control = { disabled: isDisabled, busy: isBusy, named: true };
   return {
     disabled: !focusable(control),
     ...(activates(control) ? {} : { "aria-disabled": true as const, onClickCapture: refuse }),
-    ...(busy ? { "aria-busy": true as const } : {}),
+    ...(isBusy ? { "aria-busy": true as const } : {}),
   };
 }
