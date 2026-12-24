@@ -22,5 +22,6 @@ export function legacyHolder(key: string): string | undefined {
 
 /** @throws {never} */
 export function isLegacyProject(projectId: string): boolean {
-  return legacyProjects.some((project) => project.id === projectId);
+  const lowered = projectId.trim().toLowerCase();
+  return legacyProjects.some((project) => project.id.toLowerCase() === lowered);
 }
