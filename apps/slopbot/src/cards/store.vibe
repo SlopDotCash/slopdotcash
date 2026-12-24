@@ -119,6 +119,10 @@ export effect function enableRepository(input: CardEnrollment, at: string) {
       updated_at = excluded.updated_at`)
 }
 
+export effect function noteSource(repositoryId: number, source: string) {
+  try (try D1).run(sql`UPDATE card_repositories SET source = ${source} WHERE repository_id = ${repositoryId} AND source IS NULL`)
+}
+
 export effect function disableRepository(repositoryId: number, at: string) {
   try (try D1).batch([
     sql`UPDATE card_repositories SET enabled = 0, updated_at = ${at} WHERE repository_id = ${repositoryId} AND enabled = 1`,
