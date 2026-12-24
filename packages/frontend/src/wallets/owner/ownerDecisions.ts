@@ -48,10 +48,11 @@ export function settled(canonical: boolean, final: boolean, finalityRequired: bo
   //@ ensures \result === "included" ==> canonical && !final && status === "success"
   //@ ensures \result === "notCanonical" ==> !canonical && finalityRequired && final
   //@ ensures \result === "unknownStatus" ==> canonical && final && status === "other"
+  const word = typeof status === "string" ? status.trim().toLowerCase() : "";
   if (!canonical) return finalityRequired && final ? "notCanonical" : "pending";
-  if (!final) return status === "success" ? "included" : "pending";
-  if (status === "reverted") return "failed";
-  return status === "success" ? "finalized" : "unknownStatus";
+  if (!final) return word === "success" ? "included" : "pending";
+  if (word === "reverted") return "failed";
+  return word === "success" ? "finalized" : "unknownStatus";
 }
 
 /** @throws {never} */
