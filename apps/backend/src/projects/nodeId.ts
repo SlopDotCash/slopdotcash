@@ -84,7 +84,8 @@ export function legacyUserId(bytes: number[]): bigint {
   return id;
 }
 
-export function githubUserIdFromNodeId(node: string): bigint {
+export function githubUserIdFromNodeId(recorded: string): bigint {
+  const node = recorded.trim();
   //@ ensures \result >= 0
   if (node.length >= 2 && node.charCodeAt(0) === 85 && node.charCodeAt(1) === 95) {
     const length = node.length - 2;
