@@ -857,11 +857,278 @@ function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; r
   const includes: string[] = [];
   const excludes: string[] = [];
   let inPackages = false;
+  let seenPackages = false;
+  const anchors = new Map<string, string[]>();
+  const scalarAnchors = new Map<string, string>();
+  let anchorBlock: { name: string; indent: number } | undefined;
+  let invalidEscape = false;
+  const mapStack: number[] = [];
+  const noteMappingLine = (line: string, indent: number): void => {
+    const dash = /^\s*-\s+/.exec(line);
+    const effIndent = dash ? dash[0].length : indent;
+    const body = dash ? line.slice(dash[0].length) : line.trim();
+    if (!/^[^:\s][^:]*:(\s|$)/.test(body)) return;
+    while (mapStack.length > 0 && mapStack[mapStack.length - 1]! >= effIndent) mapStack.pop();
+    if (/:\s*$/.test(body) || /:\s*(?:&[^\s\[\]{},]+|!!?[A-Za-z][\w-]*)(?:\s+(?:&[^\s\[\]{},]+|!!?[A-Za-z][\w-]*))?\s*$/.test(body)) mapStack.push(effIndent);
+  };
+  let flowBuffer = "";
+  let blockBuffer = "";
+  let anchorFlowName = "";
+  let anchorFlowBuffer = "";
+  const finalizeFlow = (): void => {
+    const end = flowEnd(flowBuffer);
+    const body = end >= 0 ? flowBuffer.slice(1, end) : flowBuffer.slice(1);
+    for (const item of splitFlowItems(body)) pushVal(item);
+    flowBuffer = "";
+  };
+  function stripAnchorTag(val: string): string {
+    let out = val;
+    for (;;) {
+      const m = /^(&[^\s\[\]{},]+|!(?:![^\s\[\]{},]+|<[^>]*>))\s+(\S[\s\S]*)$/.exec(out)
+        ?? /^(![^\s\[\]{},]*)\s+(['"][\s\S]*)$/.exec(out);
+      if (!m) return out;
+      out = m[2]!.trim();
+    }
+  }
+  const pushVal = (raw: string, seenAliases: ReadonlySet<string> = new Set()): void => {
+    const anchored = /^&([^\s\[\]{},]+)\s+(\S[\s\S]*)$/.exec(raw.trim());
+    if (anchored) scalarAnchors.set(anchored[1]!, anchored[2]!.trim());
+    let val = stripAnchorTag(raw.trim());
+    const aliasItem = /^\*([^\s\[\]{},]+)$/.exec(val);
+    if (aliasItem) {
+      const name = aliasItem[1]!;
+      if (seenAliases.has(name)) return;
+      const seen = new Set(seenAliases).add(name);
+      if (scalarAnchors.has(name)) pushVal(scalarAnchors.get(name)!, seen);
+      else for (const item of anchors.get(name) ?? []) pushVal(item, seen);
+      return;
+    }
+    const quoted = val.length >= 2 && ((val.startsWith("'") && val.endsWith("'")) || (val.startsWith('"') && val.endsWith('"')));
+    if (val.startsWith("'") && val.endsWith("'") && val.length >= 2) {
+      const inner = val.slice(1, -1);
+      if (inner.replace(/''/g, "").includes("'")) return;
+      val = inner.replace(/''/g, "'");
+    } else if (val.startsWith('"') && val.endsWith('"') && val.length >= 2) {
+      const inner = val.slice(1, -1);
+      let invalid = false;
+      const simple: Record<string, string> = { "0": "\0", a: "\x07", b: "\b", t: "\t", n: "\n", v: "\v", f: "\f", r: "\r", e: "\x1b", " ": " ", '"': '"', "/": "/", "\\": "\\", _: "\xa0", N: "\x85", L: "\u2028", P: "\u2029" };
+      let decoded = "";
+      for (let i = 0; i < inner.length; i++) {
+        if (inner[i] === "\\" && i + 1 < inner.length) {
+          const esc = inner[++i]!;
+          if (esc === "x" || esc === "u" || esc === "U") {
+            const len = esc === "x" ? 2 : esc === "u" ? 4 : 8;
+            const hex = inner.slice(i + 1, i + 1 + len);
+            if (hex.length === len && /^[0-9A-Fa-f]+$/.test(hex)) {
+              const codePoint = Number.parseInt(hex, 16);
+              if (codePoint > 0x10ffff || (codePoint >= 0xdc00 && codePoint <= 0xdfff)) invalid = true;
+              else if (codePoint >= 0xd800 && codePoint <= 0xdbff) {
+                const pair = /^\\u([0-9A-Fa-f]{4})/.exec(inner.slice(i + 1 + len));
+                const low = pair ? Number.parseInt(pair[1]!, 16) : -1;
+                if (low >= 0xdc00 && low <= 0xdfff) { decoded += String.fromCodePoint(0x10000 + ((codePoint - 0xd800) << 10) + (low - 0xdc00)); i += len + 6; }
+                else { invalid = true; i += len; }
+              } else { decoded += String.fromCodePoint(codePoint); i += len; }
+            } else invalid = true;
+          } else if (esc in simple) decoded += simple[esc];
+          else invalid = true;
+        } else if (inner[i] === '"') return;
+        else decoded += inner[i];
+      }
+      if (invalid) { invalidEscape = true; return; }
+      val = decoded;
+    }
+    if (!quoted) val = val.trim();
+    if (!val) return;
+    if (!quoted && /^\[[\s\S]*[\/'",][\s\S]*\]$/.test(val)) return;
+    if (val.startsWith("!")) excludes.push(normalizeRelPosix(val.slice(1)));
+    else includes.push(normalizeRelPosix(val));
+  };
+  const anchorTagBefore = /(?:^|[\s\[{,!:}-])(?:&[^\s\[\]{},]+|!(?:![^\s\[\]{},]+|<[^>]*>|[^\s\[\]{},]*))(?:\s+(?:&[^\s\[\]{},]+|!(?:![^\s\[\]{},]+|<[^>]*>|[^\s\[\]{},]*)))*\s*$/;
+  const atScalarStart = (s: string, idx: number): boolean => {
+    for (let j = idx - 1; j >= 0; j--) {
+      if (/\s/.test(s[j]!)) continue;
+      if (s[j] === "[" || s[j] === "," || s[j] === "{") return true;
+      if (s[j] === "!") return /(?:^|[\[{,:]\s*|\s-\s*)!$/.test(s.slice(0, j + 1).trimEnd());
+      return anchorTagBefore.test(s.slice(0, idx));
+    }
+    return true;
+  };
+  const splitFlowItems = (body: string): string[] => {
+    const matchedBraces = new Set<number>();
+    const braceStack: number[] = [];
+    let braceQuote = "";
+    for (let i = 0; i < body.length; i++) {
+      const ch = body[i]!;
+      if (braceQuote === '"' && ch === "\\") i++;
+      else if (braceQuote === "'" && ch === "'" && body[i + 1] === "'") i++;
+      else if (braceQuote && ch === braceQuote) braceQuote = "";
+      else if (!braceQuote && (ch === '"' || ch === "'") && atScalarStart(body, i)) braceQuote = ch;
+      else if (!braceQuote && ch === "{") braceStack.push(i);
+      else if (!braceQuote && ch === "}" && braceStack.length > 0) {
+        matchedBraces.add(braceStack.pop()!);
+        matchedBraces.add(i);
+      }
+    }
+    const items: string[] = [];
+    let quote = "";
+    let braceDepth = 0;
+    let bracketDepth = 0;
+    let start = 0;
+    for (let i = 0; i < body.length; i++) {
+      const ch = body[i]!;
+      if (quote === '"' && ch === "\\") i++;
+      else if (quote === "'" && ch === "'" && body[i + 1] === "'") i++;
+      else if (quote && ch === quote) quote = "";
+      else if (!quote && (ch === '"' || ch === "'") && atScalarStart(body, i)) quote = ch;
+      else if (!quote && ch === "{" && matchedBraces.has(i)) braceDepth++;
+      else if (!quote && ch === "}" && matchedBraces.has(i)) braceDepth = Math.max(0, braceDepth - 1);
+      else if (!quote && ch === "[") bracketDepth++;
+      else if (!quote && ch === "]") bracketDepth = Math.max(0, bracketDepth - 1);
+      else if (!quote && braceDepth === 0 && bracketDepth === 0 && ch === ",") {
+        items.push(body.slice(start, i));
+        start = i + 1;
+      }
+    }
+    items.push(body.slice(start));
+    return items;
+  };
+  const flowEnd = (buf: string): number => {
+    let quote = "";
+    for (let i = 0; i < buf.length; i++) {
+      const ch = buf[i]!;
+      if (quote === '"' && ch === "\\") i++;
+      else if (quote === "'" && ch === "'" && buf[i + 1] === "'") i++;
+      else if (quote && ch === quote) quote = "";
+      else if (!quote && (ch === '"' || ch === "'") && atScalarStart(buf, i)) quote = ch;
+      else if (!quote && ch === "]" && /^\s*(#.*)?$/.test(buf.slice(i + 1))) return i;
+    }
+    return -1;
+  };
+  const openFlowQuote = (buf: string): string => {
+    let quote = "";
+    for (let i = 0; i < buf.length; i++) {
+      const ch = buf[i]!;
+      if (quote === '"' && ch === "\\") i++;
+      else if (quote === "'" && ch === "'" && buf[i + 1] === "'") i++;
+      else if (quote && ch === quote) quote = "";
+      else if (!quote && (ch === '"' || ch === "'") && atScalarStart(buf, i)) quote = ch;
+    }
+    return quote;
+  };
+  const stripYamlComment = (line: string, carriedQuote = ""): string => {
+    let quote = carriedQuote;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i]!;
+      if (quote === '"' && ch === "\\") i++;
+      else if (quote === "'" && ch === "'" && line[i + 1] === "'") i++;
+      else if (quote && ch === quote) quote = "";
+      else if (!quote && (ch === '"' || ch === "'") && (/(?:^|[\s\[{,:])\s*$|(?:^|\s)-\s*$|(?:^|[\[{,:]\s*|\s-\s*)!\s*$/.test(line.slice(0, i)) || anchorTagBefore.test(line.slice(0, i)))) quote = ch;
+      else if (!quote && ch === "#" && (i === 0 || /\s/.test(line[i - 1]!))) return line.slice(0, i);
+    }
+    return line;
+  };
   for (const rawLine of content.split(/\r?\n/)) {
-    const noComment = rawLine.replace(/#.*$/, "");
+    const noComment = stripYamlComment(rawLine, blockBuffer ? openFlowQuote(blockBuffer) : flowBuffer ? openFlowQuote(flowBuffer) : anchorFlowBuffer ? openFlowQuote(anchorFlowBuffer) : "");
+    if (blockBuffer) {
+      const trailing = /\\+$/.exec(blockBuffer)?.[0].length ?? 0;
+      if (trailing % 2 === 1 && openFlowQuote(blockBuffer) === '"') {
+        blockBuffer = blockBuffer.slice(0, -1) + noComment.trim();
+      } else {
+        blockBuffer += ` ${noComment.trim()}`;
+      }
+      if (!openFlowQuote(blockBuffer)) { pushVal(blockBuffer); blockBuffer = ""; }
+      continue;
+    }
+    if (anchorFlowBuffer) {
+      const trailing = /\\+$/.exec(anchorFlowBuffer)?.[0].length ?? 0;
+      if (trailing % 2 === 1 && openFlowQuote(anchorFlowBuffer) === '"') {
+        anchorFlowBuffer = anchorFlowBuffer.slice(0, -1) + noComment.trim();
+      } else {
+        anchorFlowBuffer += ` ${noComment.trim()}`;
+      }
+      const end = flowEnd(anchorFlowBuffer);
+      if (end >= 0) {
+        anchors.set(anchorFlowName, splitFlowItems(anchorFlowBuffer.slice(1, end)));
+        anchorFlowName = "";
+        anchorFlowBuffer = "";
+      }
+      continue;
+    }
+    if (flowBuffer) {
+      if (/^[^\s\]#,]/.test(noComment) && flowEnd(flowBuffer) < 0 && /^["']?[\w.-]+["']?\s*:(\s|$)/.test(noComment) && !/,\s*$/.test(noComment)) {
+        finalizeFlow();
+      } else {
+        const trailing = /\\+$/.exec(flowBuffer)?.[0].length ?? 0;
+        if (trailing % 2 === 1 && openFlowQuote(flowBuffer) === '"') {
+          flowBuffer = flowBuffer.slice(0, -1) + noComment.trim();
+        } else {
+          flowBuffer += ` ${noComment.trim()}`;
+        }
+        if (flowEnd(flowBuffer) >= 0) finalizeFlow();
+        continue;
+      }
+    }
     if (!noComment.trim()) continue;
-    if (/^\s*packages\s*:\s*$/.test(noComment)) {
+    const indent = rawLine.length - rawLine.trimStart().length;
+    const header = /^\s*(?:packages|"packages"|'packages')\s*:\s*(.*)$/.exec(noComment);
+    if (header && !seenPackages && !mapStack.some((open) => open < indent)) {
+      seenPackages = true;
       inPackages = true;
+      const rest = stripAnchorTag(header[1]!.trim());
+      const alias = /^\*([^\s\[\]{},]+)$/.exec(rest);
+      if (alias) {
+        if (scalarAnchors.has(alias[1]!)) pushVal(scalarAnchors.get(alias[1]!)!);
+        else for (const item of anchors.get(alias[1]!) ?? []) pushVal(item);
+        inPackages = false;
+      } else if (rest.startsWith("[")) {
+        flowBuffer = rest;
+        if (flowEnd(flowBuffer) >= 0) finalizeFlow();
+      }
+      noteMappingLine(noComment, indent);
+      continue;
+    }
+    if (!inPackages) {
+      const scalarAnchor = /^\s*[^:\s][^:]*:\s*(?:![^\s\[\]{},]+\s+)?&([^\s\[\]{},]+)\s+([^\[\s][\s\S]*?)\s*$/.exec(noComment);
+      if (scalarAnchor) {
+        scalarAnchors.set(scalarAnchor[1]!, scalarAnchor[2]!.trim());
+        anchorBlock = undefined;
+        noteMappingLine(noComment, indent);
+        continue;
+      }
+      const flowAnchor = /^\s*[^:\s][^:]*:\s*(?:![^\s\[\]{},]+\s+)?&([^\s\[\]{},]+)\s+(\[[\s\S]*)$/.exec(noComment);
+      const blockAnchor = /^\s*[^:\s][^:]*:\s*(?:![^\s\[\]{},]+\s+)?&([^\s\[\]{},]+)\s*$/.exec(noComment);
+      if (flowAnchor) {
+        const buf = flowAnchor[2]!.trim();
+        const end = flowEnd(buf);
+        if (end >= 0) {
+          anchors.set(flowAnchor[1]!, splitFlowItems(buf.slice(1, end)));
+        } else {
+          anchorFlowName = flowAnchor[1]!;
+          anchorFlowBuffer = buf;
+        }
+        anchorBlock = undefined;
+        noteMappingLine(noComment, indent);
+        continue;
+      }
+      if (blockAnchor) {
+        anchors.set(blockAnchor[1]!, []);
+        anchorBlock = { name: blockAnchor[1]!, indent };
+        noteMappingLine(noComment, indent);
+        continue;
+      }
+      if (anchorBlock) {
+        const itemMatch = /^\s*-\s*(.+?)\s*$/.exec(noComment);
+        if (itemMatch && indent >= anchorBlock.indent) {
+          anchors.get(anchorBlock.name)!.push(itemMatch[1]!);
+          noteMappingLine(noComment, indent);
+          continue;
+        }
+        anchorBlock = undefined;
+      }
+    }
+    if (header) {
+      inPackages = false;
+      noteMappingLine(noComment, indent);
       continue;
     }
     if (inPackages) {
@@ -871,23 +1138,23 @@ function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; r
       }
       const itemMatch = /^\s*-\s*(.+?)\s*$/.exec(noComment);
       if (!itemMatch) continue;
-      let val = itemMatch[1]!.trim();
-      if ((val.startsWith("'") && val.endsWith("'")) || (val.startsWith('"') && val.endsWith('"'))) {
-        val = val.slice(1, -1);
-      }
-      val = val.trim();
-      if (!val) continue;
-      if (val.startsWith("!")) excludes.push(normalizeRelPosix(val.slice(1)));
-      else includes.push(normalizeRelPosix(val));
+      if (openFlowQuote(itemMatch[1]!)) { blockBuffer = itemMatch[1]!; continue; }
+      pushVal(itemMatch[1]!);
     }
+    noteMappingLine(noComment, indent);
   }
+  if (anchorFlowBuffer) anchors.set(anchorFlowName, splitFlowItems(anchorFlowBuffer.slice(1)));
+  if (flowBuffer) finalizeFlow();
+  if (invalidEscape && seenPackages) return { includes: [], excludes: [] };
   return includes.length > 0 ? { includes, excludes } : undefined;
 }
 
 function expandWorkspacePattern(root: string, pattern: string): string[] {
   const clean = normalizeRelPosix(pattern);
   if (!clean) return [];
-  if (!clean.includes("*") && !clean.includes("?") && !clean.includes("[")) {
+  const braceGlob = /\{[^}]*\}/.test(clean);
+  const classGlob = /\[[^\]]*\]/.test(clean);
+  if (!clean.includes("*") && !clean.includes("?") && !classGlob && !braceGlob) {
     const full = path.join(root, clean);
     return fs.statSync(full, { throwIfNoEntry: false })?.isDirectory() ? [clean] : [];
   }
