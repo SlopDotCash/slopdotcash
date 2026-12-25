@@ -274,10 +274,96 @@ const command = (words: string[]) => {
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+const localTarget = (value: string | undefined): string | undefined => {
+  if (!value || value === "-" || value === "/dev/null" || value === "/dev/stdout") return undefined;
+  if (/[$`]/.test(value) || /^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return undefined;
+  if (/^~[^/]/.test(value)) return undefined;
+  return value.replace(/^~(?=$|\/)/, os.homedir());
+};
+
+const optionValues = (rest: string[], long: string[], short: string): string[] => {
+  const found: string[] = [];
+  const take = (value: string | undefined) => { const target = localTarget(value); if (target) found.push(target); };
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") break;
+    if (word.startsWith("-")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      if (!long.includes(name)) {
+        if (word.startsWith("--")) continue;
+      } else {
+        if (eq === -1) take(rest[++at]); else take(word.slice(eq + 1));
+        continue;
+      }
+    }
+    const match = new RegExp(`^-[a-zA-Z]*[${short}](?:=)?(.*)$`).exec(word);
+    if (match && short) { if (match[1]) take(match[1]); else take(rest[++at]); }
+  }
+  return found;
+};
+
+const positionals = (rest: string[], valueFlags: string[]): string[] => {
+  const found: string[] = [];
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") { found.push(...rest.slice(at + 1)); break; }
+    if (word.startsWith("-") && word !== "-") {
+      if (valueFlags.includes(word.split("=")[0]!) && !word.includes("=")) at++;
+      continue;
+    }
+    found.push(word);
+  }
+  return found;
+};
+
+const helpOnly = (rest: string[]) => rest.some((word) => word === "--help" || word === "-h" || word === "--version" || word === "-V" || word === "--dry-run");
+
+const EMBOSS_PROGRAMS = new Set([
+  "cons", "consambig", "descseq", "seqret", "extractseq", "revseq", "transeq", "backtranseq", "sixpack", "getorf",
+  "needle", "water", "matcher", "stretcher", "supermatcher", "wordmatch", "dotmatcher", "polydot", "dottup",
+  "restrict", "remap", "silent", "coderet", "cusp", "cutseq", "degapseq", "diffseq", "einverted", "embossdata",
+  "equicktandem", "etandem", "freak", "geecee", "hmoment", "iep", "infoalign", "infoseq", "isochore", "maskseq",
+  "msbar", "newcpgreport", "newcpgseek", "noreturn", "notseq", "nthseq", "octanol", "oddcomp", "palindrome",
+  "pasteseq", "pepcoil", "pepinfo", "pepnet", "pepstats", "pepwindow", "pepwindowall", "plotcon", "prettyseq",
+  "primersearch", "profit", "prophecy", "prophet", "pscan", "recoder", "redata", "restover", "seqmatchall",
+  "seqretsplit", "seqretsetall", "showalign", "showfeat", "showorf", "showseq", "shuffleseq", "sigcleave",
+  "sirna", "skipseq", "splitter", "syco", "tcode", "tfm", "tmap", "tranalign", "trimest", "trimseq", "twofeat",
+  "union", "vectorstrip", "wossname", "wordcount", "yank", "bam2msa", "biosed", "chaos", "checktrans", "compseq",
+  "cpgplot", "dan", "density", "distmat", "dreg", "drfind", "edamdef", "edamhash", "embossversion", "est2genome",
+  "exonerate", "findkm", "fuzznuc", "fuzzpro", "fuzztran", "garnier", "helixturnhelix", "marscan", "megamerger",
+  "merger", "mwfilter", "mwcontam", "needleall", "pepdigest", "pepnet", "preg", "prettyplot", "psiphi", "pscan",
+  "seqretset", "showdb", "showtree", "stretcher", "supermatcher", "wobble",
+]);
+
+const EMBOSS_OUTPUTS = ["-outseq", "-outfile", "-out", "-output", "-outfeat", "-outdata", "-outmatrix", "-outcodon", "-outtree", "-outcp", "-outgraph", "-plot", "-outdir"];
+
+function embossWrites(verb: string, rest: string[]): string[] {
+  if (!EMBOSS_PROGRAMS.has(verb) || verb === "embossversion" || verb === "wossname" || verb === "showdb") return [];
+  if (helpOnly(rest) || rest.some((word) => word === "-help" || word === "--help")) return [];
+  const found: string[] = [];
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    const eq = word.indexOf("=");
+    const name = eq === -1 ? word : word.slice(0, eq);
+    if (!EMBOSS_OUTPUTS.includes(name)) continue;
+    let value = eq === -1 ? rest[++at] : word.slice(eq + 1);
+    if (value && /^[a-z][a-z0-9]*::/i.test(value)) value = value.replace(/^[a-z][a-z0-9]*::/i, "");
+    if (value === "stdout" || value === "stderr") continue;
+    const target = localTarget(value);
+    if (target) found.push(target);
+  }
+  if (found.length) return found;
+  const args = positionals(rest, ["-sequence", "-seqall", "-asequence", "-bsequence", "-datafile", "-infile", "-features", "-sbegin", "-send", "-osbegin", "-osend"]);
+  const target = args.length >= 2 ? localTarget(args[1]!.replace(/^[a-z][a-z0-9]*::/i, "")) : undefined;
+  return target && target !== "stdout" ? [target] : [];
+}
+
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+    const family = verb ? embossWrites(verb, rest) : [];
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...family, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
