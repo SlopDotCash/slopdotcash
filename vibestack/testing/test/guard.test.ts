@@ -51,3 +51,23 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites subtitle-sync", () => {
+  it("counts the file this family writes, and only that file", () => {
+    expect(shellWrites("ffsubsync reference.srt -i input.srt -o gen/synced.srt", "/repo")).toEqual(["/repo/gen/synced.srt"]);
+    expect(shellWrites("ffsubsync movie.mkv -i input.srt -o gen/synced.srt", "/repo")).toEqual(["/repo/gen/synced.srt"]);
+    expect(shellWrites("alass reference.srt input.srt gen/synced.srt", "/repo")).toEqual(["/repo/gen/synced.srt"]);
+    expect(shellWrites("subliminal download -d gen movie.mkv", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("subliminal download --directory gen movie.mkv", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("cd gen && ffsubsync ../reference.srt -i ../input.srt -o synced.srt", "/repo")).toEqual(["/repo/gen/synced.srt"]);
+    expect(shellWrites("sudo alass reference.srt input.srt gen/synced.srt", "/repo")).toEqual(["/repo/gen/synced.srt"]);
+    expect(shellWrites("ffsubsync --help", "/repo")).toEqual([]);
+    expect(shellWrites("subliminal download movie.mkv", "/repo")).toEqual([]);
+    expect(shellWrites("ffsubsync reference.srt -i input.srt -o -", "/repo")).toEqual([]);
+    expect(shellWrites("alass reference.srt input.srt /dev/null", "/repo")).toEqual([]);
+    expect(shellWrites("ffsubsync reference.srt -i input.srt -o https://example.com/synced.srt", "/repo")).toEqual([]);
+    expect(shellWrites("subliminal download -d $OUT movie.mkv", "/repo")).toEqual([]);
+    expect(shellWrites("echo x > gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+    expect(shellWrites("echo x | tee gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+  });
+});
