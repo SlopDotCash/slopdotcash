@@ -273,11 +273,217 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+const namedTarget = (target: string | undefined): string | undefined =>
+  target && target !== "-" && target !== "/dev/stdout" && !/[$`]/.test(target) && !/^[a-z][a-z0-9+.-]*:\/\//i.test(target) && !/^~[^/]/.test(target)
+    ? target.replace(/^~(?=$|\/)/, os.homedir())
+    : undefined;
+
+const namedTargets = (targets: (string | undefined)[]): string[] =>
+  targets.map(namedTarget).filter((target): target is string => target !== undefined);
+
+interface Scanned { operands: string[]; values: Map<string, string[]>; flags: Set<string> }
+
+function scanArgs(args: string[], longValues: Set<string>, valueLetters: string): Scanned {
+  const operands: string[] = [], values = new Map<string, string[]>(), flags = new Set<string>();
+  const add = (name: string, value: string | undefined) => { if (value !== undefined) values.set(name, [...(values.get(name) ?? []), value]); };
+  for (let at = 0; at < args.length; at++) {
+    const arg = args[at]!;
+    if (arg === "--") { operands.push(...args.slice(at + 1)); break; }
+    if (arg.startsWith("--")) {
+      const eq = arg.indexOf("=");
+      const name = eq === -1 ? arg : arg.slice(0, eq);
+      if (longValues.has(name)) add(name, eq === -1 ? args[++at] : arg.slice(eq + 1));
+      else flags.add(name);
+    } else if (/^-\d+$/.test(arg)) flags.add(arg);
+    else if (/^-[a-zA-Z]/.test(arg)) {
+      for (let i = 1; i < arg.length; i++) {
+        const letter = arg[i]!;
+        if (valueLetters.includes(letter)) {
+          const rest = arg.slice(i + 1).replace(/^=/, "");
+          add(`-${letter}`, rest === "" ? args[++at] : rest);
+          break;
+        }
+        flags.add(letter);
+      }
+    } else operands.push(arg);
+  }
+  return { operands, values, flags };
+}
+
+const firstValue = (scanned: Scanned, ...names: string[]) => names.flatMap((name) => scanned.values.get(name) ?? [])[0];
+const allValues = (scanned: Scanned, ...names: string[]) => names.flatMap((name) => scanned.values.get(name) ?? []);
+const hasFlag = (scanned: Scanned, ...names: string[]) => names.some((name) => scanned.flags.has(name));
+
+function tarWrites(args: string[]): string[] {
+  let rest = args;
+  const scanned0 = scanArgs(rest, new Set(["--file", "--directory", "--one-top-level", "--files-from", "--exclude-from", "--exclude", "--transform", "--owner", "--group", "--mode", "--mtime", "--sort", "--format", "--use-compress-program", "--listed-incremental", "--starting-file", "--newer", "--info-script", "--blocking-factor", "--tape-length", "--label", "--checkpoint-action", "--record-size", "--volno-file"]), "fCTXbLVgKNFI");
+  let modes = new Set([...scanned0.flags].filter((flag) => /^[cxtrudA]$/.test(flag)));
+  for (const [long, mode] of [["--create", "c"], ["--extract", "x"], ["--get", "x"], ["--list", "t"], ["--append", "r"], ["--update", "u"], ["--diff", "d"], ["--compare", "d"], ["--delete", "r"], ["--catenate", "A"], ["--concatenate", "A"]] as const)
+    if (scanned0.flags.has(long)) modes.add(mode);
+  let scanned = scanned0;
+  if (modes.size === 0 && /^[a-zA-Z]+$/.test(args[0] ?? "") && /[cxtrudA]/.test(args[0]!)) {
+    const old = args[0]!;
+    modes = new Set([...old].filter((letter) => "cxtrudA".includes(letter)));
+    rest = args.slice(1);
+    if (old.includes("f")) {
+      scanned = scanArgs(rest.slice(1), new Set(["--directory", "--one-top-level"]), "C");
+      scanned.values.set("-f", rest[0] === undefined ? [] : [rest[0]]);
+    } else scanned = scanArgs(rest, new Set(["--directory", "--one-top-level"]), "C");
+  }
+  if (hasFlag(scanned, "h", "--help", "--version")) return [];
+  if (modes.has("t") || modes.has("d")) return [];
+  if (modes.has("x")) return namedTargets([...allValues(scanned, "-C", "--directory"), ...allValues(scanned, "--one-top-level")]);
+  if ([...modes].some((mode) => "cruA".includes(mode))) return namedTargets([firstValue(scanned, "-f", "--file")]);
+  return [];
+}
+
+function zipWrites(verb: string, args: string[]): string[] {
+  if (verb === "unzip") {
+    const scanned = scanArgs(args, new Set(["-d", "-P", "--password"]), "dP");
+    if (hasFlag(scanned, "l", "t", "v", "z", "c", "p", "h", "--help", "--version")) return [];
+    return namedTargets([firstValue(scanned, "-d")]);
+  }
+  const scanned = scanArgs(args, new Set(["--out", "-b", "-n", "-t", "-x", "-i", "-P", "-s", "--password", "--temp-path", "--suffixes", "--exclude", "--include", "--split-size"]), "bntxiPs");
+  if (hasFlag(scanned, "T", "h", "--help", "--version", "--test", "--show-files")) return [];
+  const out = firstValue(scanned, "--out");
+  if (out !== undefined) return namedTargets([out]);
+  return namedTargets([scanned.operands[0]]);
+}
+
+function sevenZipWrites(args: string[]): string[] {
+  const at = args.findIndex((arg) => !arg.startsWith("-"));
+  const sub = at === -1 ? "" : args[at]!;
+  const scanned = scanArgs(args.filter((_, i) => i !== at), new Set(["-o", "-p", "-x", "-i", "-t", "-v", "-w", "-m", "-s", "-r"]), "opxitvwms");
+  if (hasFlag(scanned, "h", "--help")) return [];
+  if ("aud".includes(sub) && sub.length === 1) return namedTargets([scanned.operands[0]]);
+  if (sub === "rn") return namedTargets([scanned.operands[0]]);
+  if (sub === "x" || sub === "e") return namedTargets([firstValue(scanned, "-o")]);
+  return [];
+}
+
+function rarWrites(args: string[]): string[] {
+  const at = args.findIndex((arg) => !arg.startsWith("-"));
+  const sub = at === -1 ? "" : args[at]!;
+  const operands = args.filter((arg, i) => i !== at && !arg.startsWith("-"));
+  if (args.some((arg) => arg === "-h" || arg === "--help" || arg === "-?")) return [];
+  if (["a", "u", "f", "m", "d", "rn", "c", "s", "k", "rr", "rv"].includes(sub)) return namedTargets([operands[0]]);
+  if (sub === "x" || sub === "e") {
+    const rest = operands.slice(1);
+    if (rest.length === 1) return namedTargets([rest[0]]);
+    const last = rest.at(-1);
+    return last?.endsWith("/") ? namedTargets([last]) : [];
+  }
+  return [];
+}
+
+function arWrites(args: string[]): string[] {
+  const first = /^[a-zA-Z]+$/.test(args[0] ?? "") || /^-[a-zA-Z]+$/.test(args[0] ?? "") ? args[0] : undefined;
+  const operation = (first ?? "").replace(/^-/, "");
+  const scanned = scanArgs(args.filter((arg) => arg !== first), new Set(["--output", "--plugin", "--target"]), "");
+  if (hasFlag(scanned, "h", "--help", "--version")) return [];
+  if (/[tp]/.test(operation)) return [];
+  if (operation.includes("x")) return namedTargets([firstValue(scanned, "--output")]);
+  if (/[rqamds]/.test(operation)) return namedTargets([scanned.operands[0]]);
+  return [];
+}
+
+function cpioWrites(args: string[]): string[] {
+  const scanned = scanArgs(args, new Set(["-O", "-I", "-F", "-D", "-H", "-E", "-R", "-M", "--file", "--directory", "--format", "--owner", "--message", "--pattern-file", "--rsh-command"]), "OIFDHERM");
+  if (hasFlag(scanned, "t", "--list", "h", "--help", "--version")) return [];
+  if (hasFlag(scanned, "p", "--pass-through")) return namedTargets([scanned.operands.at(-1)]);
+  if (hasFlag(scanned, "i", "--extract")) return namedTargets([firstValue(scanned, "-D", "--directory")]);
+  if (hasFlag(scanned, "o", "--create")) return namedTargets([firstValue(scanned, "-O", "-F", "--file")]);
+  return [];
+}
+
+function jarWrites(args: string[]): string[] {
+  let rest = args;
+  let operation = "";
+  if (/^[a-zA-Z]+$/.test(args[0] ?? "") && /[cxtu]/.test(args[0]!)) { operation = args[0]!; rest = args.slice(1); }
+  const scanned = scanArgs(rest, new Set(["-f", "-C", "-e", "-m", "--file", "--main-class", "--manifest", "--release", "--module-version", "--hashes", "--describe-module"]), "fCem");
+  for (const [long, mode] of [["--create", "c"], ["--extract", "x"], ["--list", "t"], ["--update", "u"]] as const)
+    if (scanned.flags.has(long)) operation += mode;
+  for (const letter of scanned.flags) if (/^[cxtu]$/.test(letter)) operation += letter;
+  if (hasFlag(scanned, "h", "--help", "--version")) return [];
+  if (operation.includes("t") || operation.includes("x")) return [];
+  if (/[cu]/.test(operation)) {
+    const file = firstValue(scanned, "-f", "--file") ?? (operation.includes("f") ? rest.find((arg) => !arg.startsWith("-")) : undefined);
+    return namedTargets([file]);
+  }
+  return [];
+}
+
+interface Compressor { added: string; stripped: [string, string][]; decompresses: boolean; outputOption: boolean }
+
+const COMPRESSORS: Record<string, Compressor> = {
+  gzip: { added: ".gz", stripped: [[".tgz", ".tar"], [".taz", ".tar"], [".gz", ""], [".z", ""], [".zz", ""], ["-gz", ""], ["_z", ""]], decompresses: false, outputOption: false },
+  pigz: { added: ".gz", stripped: [[".tgz", ".tar"], [".gz", ""], [".z", ""]], decompresses: false, outputOption: false },
+  gunzip: { added: ".gz", stripped: [[".tgz", ".tar"], [".taz", ".tar"], [".gz", ""], [".z", ""], [".zz", ""], ["-gz", ""], ["_z", ""]], decompresses: true, outputOption: false },
+  unpigz: { added: ".gz", stripped: [[".tgz", ".tar"], [".gz", ""], [".z", ""]], decompresses: true, outputOption: false },
+  bzip2: { added: ".bz2", stripped: [[".tbz2", ".tar"], [".tbz", ".tar"], [".bz2", ""], [".bz", ""]], decompresses: false, outputOption: false },
+  bunzip2: { added: ".bz2", stripped: [[".tbz2", ".tar"], [".tbz", ".tar"], [".bz2", ""], [".bz", ""]], decompresses: true, outputOption: false },
+  xz: { added: ".xz", stripped: [[".txz", ".tar"], [".xz", ""]], decompresses: false, outputOption: false },
+  unxz: { added: ".xz", stripped: [[".txz", ".tar"], [".xz", ""]], decompresses: true, outputOption: false },
+  lzma: { added: ".lzma", stripped: [[".tlz", ".tar"], [".lzma", ""]], decompresses: false, outputOption: false },
+  unlzma: { added: ".lzma", stripped: [[".tlz", ".tar"], [".lzma", ""]], decompresses: true, outputOption: false },
+  zstd: { added: ".zst", stripped: [[".tzst", ".tar"], [".zst", ""]], decompresses: false, outputOption: true },
+  unzstd: { added: ".zst", stripped: [[".tzst", ".tar"], [".zst", ""]], decompresses: true, outputOption: true },
+  lz4: { added: ".lz4", stripped: [[".lz4", ""]], decompresses: false, outputOption: true },
+  unlz4: { added: ".lz4", stripped: [[".lz4", ""]], decompresses: true, outputOption: true },
+  brotli: { added: ".br", stripped: [[".br", ""]], decompresses: false, outputOption: true },
+  compress: { added: ".Z", stripped: [[".Z", ""]], decompresses: false, outputOption: false },
+  uncompress: { added: ".Z", stripped: [[".Z", ""]], decompresses: true, outputOption: false },
+};
+
+function compressorWrites(verb: string, args: string[]): string[] {
+  const tool = COMPRESSORS[verb]!;
+  const scanned = scanArgs(args, new Set(["-S", "-o", "-T", "-p", "-b", "-M", "-D", "--suffix", "--output", "--threads", "--processes", "--blocksize", "--memory", "--format", "--output-dir-flat", "--output-dir-mirror", "--dictionary", "--long", "--window-log", "--chain-log", "--hash-log", "--search-log", "--target-compressed-block-size", "--job-size", "--quality"]), "So" + (verb === "brotli" ? "qw" : verb === "pigz" || verb === "unpigz" ? "pTb" : verb === "lz4" || verb === "unlz4" ? "B" : verb === "compress" || verb === "uncompress" ? "b" : "TM"));
+  if (hasFlag(scanned, "c", "t", "l", "h", "V", "--stdout", "--to-stdout", "--test", "--list", "--help", "--version")) return [];
+  const decompressing = tool.decompresses || hasFlag(scanned, "d", "--decompress", "--uncompress");
+  const suffix = firstValue(scanned, "-S", "--suffix");
+  const explicit = tool.outputOption ? firstValue(scanned, "-o", "--output") : undefined;
+  if (explicit !== undefined) return namedTargets([explicit]);
+  const outDir = firstValue(scanned, "--output-dir-flat", "--output-dir-mirror");
+  const inputs = verb === "lz4" && scanned.operands.length === 2 ? scanned.operands.slice(0, 1) : scanned.operands;
+  if (verb === "lz4" && scanned.operands.length === 2) return namedTargets([scanned.operands[1]]);
+  const written = inputs.map((input) => {
+    if (input === "-") return undefined;
+    let name: string | undefined;
+    if (decompressing) {
+      if (suffix && input.endsWith(suffix)) name = input.slice(0, -suffix.length);
+      else {
+        const hit = tool.stripped.find(([ending]) => input.toLowerCase().endsWith(ending.toLowerCase()));
+        if (hit) name = input.slice(0, -hit[0].length) + hit[1];
+      }
+    } else name = input + (suffix ?? tool.added);
+    if (name === undefined) return undefined;
+    return outDir === undefined ? name : `${outDir.replace(/\/$/, "")}/${name.split("/").at(-1)}`;
+  });
+  return namedTargets(written);
+}
+
+function archiveWrites(verb: string | undefined, rawArgs: string[]): string[] {
+  const args: string[] = [];
+  for (let at = 0; at < rawArgs.length; at++) {
+    if (rawArgs[at] === "<") at++;
+    else if (!rawArgs[at]!.startsWith("<")) args.push(rawArgs[at]!);
+  }
+  if (verb === "tar" || verb === "bsdtar" || verb === "gtar") return tarWrites(args);
+  if (verb === "zip" || verb === "unzip") return zipWrites(verb, args);
+  if (verb === "7z" || verb === "7za" || verb === "7zr" || verb === "7zz") return sevenZipWrites(args);
+  if (verb === "rar" || verb === "unrar") return rarWrites(args);
+  if (verb === "ar") return arWrites(args);
+  if (verb === "cpio") return cpioWrites(args);
+  if (verb === "jar") return jarWrites(args);
+  if (verb !== undefined && Object.hasOwn(COMPRESSORS, verb)) return compressorWrites(verb, args);
+  return [];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and what an archive or compression tool writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...archiveWrites(verb, rest)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
