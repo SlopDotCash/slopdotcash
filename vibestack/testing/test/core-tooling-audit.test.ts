@@ -571,6 +571,24 @@ describe("eslint.ts security, bypass, and false-positive fixes", () => {
     }
   });
 
+  it("keeps members under nested-brace and character-class lib segments, drops undeclared lib", () => {
+    const root = makeTempDir("vibestack-workspace-lib-spellings-");
+    writeTree(root, {
+      "packages/lib/sub/package.json": "{}",
+      "packages/foo/lib/sub/package.json": "{}",
+    });
+    for (const packages of [
+      "['packages/{lib,{foo,bar}}/sub']",
+      "['packages/[l]ib/sub']",
+    ]) {
+      writeTree(root, { "pnpm-workspace.yaml": `packages: ${packages}\n` });
+      expect(workspaceMemberDirs(root)).toEqual(["packages/lib/sub"]);
+      expect(readPnpmWorkspaceDirs(root)).toEqual(["packages/lib/sub"]);
+    }
+    writeTree(root, { "pnpm-workspace.yaml": "packages: ['packages/*/*/sub']\n" });
+    expect(readPnpmWorkspaceDirs(root)).not.toContain("packages/foo/lib/sub");
+  });
+
   it("keeps declared test/fixtures members in both readers, drops undeclared ones", () => {
     const root = makeTempDir("vibestack-workspace-fixtures-");
     writeTree(root, {
@@ -582,6 +600,8 @@ describe("eslint.ts security, bypass, and false-positive fixes", () => {
       ["['test/fixtures/foo']", ["test/fixtures/foo"]],
       ["['test/fixtures/*']", ["test/fixtures/foo"]],
       ["['apps/*/test/fixtures/*']", ["apps/web/test/fixtures/bar"]],
+      ["['{test,{apps,libs}}/fixtures/foo']", ["test/fixtures/foo"]],
+      ["['[t]est/fixtures/foo']", ["test/fixtures/foo"]],
     ];
     for (const [packages, expected] of cases) {
       writeTree(root, { "pnpm-workspace.yaml": `packages: ${packages}\n` });

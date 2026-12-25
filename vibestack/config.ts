@@ -1380,14 +1380,53 @@ const WORKSPACE_SCAN_EXCLUDES = [
   "**/.worktrees/**",
 ];
 
+function splitGlobAlternatives(inner: string, separator: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let inClass = false;
+  let start = 0;
+  for (let i = 0; i < inner.length; i += 1) {
+    const ch = inner[i]!;
+    if (inClass) {
+      if (ch === "]") inClass = false;
+    } else if (ch === "[") inClass = true;
+    else if (ch === "{" || ch === "(") depth += 1;
+    else if (ch === "}" || ch === ")") depth -= 1;
+    else if (ch === separator && depth === 0) {
+      parts.push(inner.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(inner.slice(start));
+  return parts;
+}
+
 function patternSegmentDeclaresName(part: string, name: string): boolean {
   if (part === name) return true;
-  const brace = /^\{([^{}]*)\}$/.exec(part);
-  if (brace) return brace[1]!.split(",").some((alt) => alt.trim() === name);
+  // Brace alternatives may nest ({lib,{foo,bar}}) and each alternative is
+  // itself a segment pattern, so recurse instead of requiring a flat list.
+  if (part.startsWith("{") && part.endsWith("}")) {
+    return splitGlobAlternatives(part.slice(1, -1), ",").some((alt) =>
+      patternSegmentDeclaresName(alt.trim(), name),
+    );
+  }
   // Extglob spellings (@(lib|other), +(lib|other), ?(lib|other), *(lib|other))
   // declare the name just like the brace spelling; !(...) negates it instead.
   const extglob = /^[@+?*]\((.*)\)$/.exec(part);
-  return extglob ? extglob[1]!.split("|").some((alt) => alt.trim() === name) : false;
+  if (extglob) {
+    return splitGlobAlternatives(extglob[1]!, "|").some((alt) =>
+      patternSegmentDeclaresName(alt.trim(), name),
+    );
+  }
+  // A bare * or ? outside a character class merely happens to match the name
+  // (e.g. * or l* reaching an undeclared lib) and does not declare it.
+  // Character-class spellings such as [l]ib do declare it.
+  if (/[*?]/.test(part.replace(/\[[^\]]*\]/g, ""))) return false;
+  try {
+    return path.matchesGlob(name, part);
+  } catch {
+    return false;
+  }
 }
 
 function patternDeclaresTestFixtures(pattern: string): boolean {
