@@ -145,11 +145,13 @@ export function validReason(reason: string): boolean {
   return reason.length >= 12 && reason.length <= 4096;
 }
 
+const canonicalRuleVersion = (version: string): string => version.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-");
+
 /** @throws {never} */
 export function checkRatificationRecord(record: RatificationRecord, projectRegistered: boolean): RecordCheck {
   //@ ensures \result === "valid" ==> tierThirds(record.tier) === record.scoreThirds && record.scoreThirds >= 1
   //@ ensures \result === "valid" ==> record.headSha.length === 40 && validReason(record.reason)
-  if (record.schemaVersion !== "1" || record.ruleVersion !== ruleVersion) return "unsupported-version";
+  if (record.schemaVersion.trim() !== "1" || canonicalRuleVersion(record.ruleVersion) !== ruleVersion) return "unsupported-version";
   if (!projectRegistered) return "unregistered-project";
   if (!isNodeId(record.pullRequestNodeId)) return "invalid-pull-request";
   if (!isGitSha(record.headSha)) return "invalid-head";
@@ -188,7 +190,7 @@ export function checkRatificationContext(record: RatificationRecord, context: Ra
 /** @throws {never} */
 export function checkApproval(approval: ApprovalRecord, expected: RatificationRecord): ApprovalCheck {
   //@ ensures \result === "valid" ==> approval.tier === expected.tier && approval.headSha === expected.headSha
-  if (approval.schemaVersion !== "1" || approval.ruleVersion !== ruleVersion || approval.decision !== "approve") return "invalid-header";
+  if (approval.schemaVersion.trim() !== "1" || canonicalRuleVersion(approval.ruleVersion) !== ruleVersion || approval.decision.trim().toLowerCase() !== "approve") return "invalid-header";
   if (approval.projectId !== expected.projectId || approval.pullRequestNodeId !== expected.pullRequestNodeId
     || approval.headSha !== expected.headSha || approval.workUnitId !== expected.workUnitId || approval.tier !== expected.tier) {
     return "different-decision";
