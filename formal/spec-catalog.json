@@ -16223,7 +16223,7 @@
     },
     {
       "path": "spec/frontend/ownerVault.md",
-      "sha256": "872595f75967d8d7b5be1cce2aa5ca1917b451bd13638336866f9143771cee70",
+      "sha256": "956aa3fb190efe055632e6314e5d2421a5e4c980679462504502284724e0ace0",
       "module": "frontend__ownerVault",
       "stories": [
         {
@@ -16232,7 +16232,7 @@
         },
         {
           "heading": "Story: Check registration and transfers automatically without retiring the owner",
-          "line": 359
+          "line": 360
         }
       ],
       "rules": [
@@ -16323,7 +16323,7 @@
         },
         {
           "heading": "Story: Create and register the vault without asking the wallet twice / A withdrawal that would break the month's promise is refused on Slop's pages",
-          "line": 264,
+          "line": 265,
           "definitions": [
             "review",
             "canSend",
@@ -16332,7 +16332,7 @@
         },
         {
           "heading": "Story: Create and register the vault without asking the wallet twice / A wallet reply settles only its own attempt; an unclear one waits for the owner",
-          "line": 297,
+          "line": 298,
           "definitions": [
             "canWalletReply",
             "walletReply",
@@ -16347,7 +16347,7 @@
         },
         {
           "heading": "Story: Check registration and transfers automatically without retiring the owner / A timer asks only for a wallet-returned hash the owner is not editing",
-          "line": 361,
+          "line": 362,
           "definitions": [
             "canEdit",
             "edit",
@@ -16359,7 +16359,7 @@
         },
         {
           "heading": "Story: Check registration and transfers automatically without retiring the owner / Only a finalized matching result registers or counts, and a refusal or failed read keeps the saved request",
-          "line": 403,
+          "line": 404,
           "definitions": [
             "canAnswer",
             "answer"
@@ -16367,7 +16367,7 @@
         },
         {
           "heading": "Story: Check registration and transfers automatically without retiring the owner / Live attempts stay saved, owned and fresh, and only an answer completes a flow",
-          "line": 434,
+          "line": 435,
           "definitions": [
             "flowSaved",
             "alwaysLiveRequestsAreSaved",
@@ -16451,11 +16451,11 @@
         },
         {
           "target": "./projections.md",
-          "line": 272
+          "line": 273
         },
         {
           "target": "./vaultLocks.md",
-          "line": 277
+          "line": 278
         }
       ]
     },

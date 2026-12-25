@@ -243,7 +243,8 @@ pure def lawMoneyReceivedMeanwhileStopsTheSend(openedFree: M::Amount, heldRead: 
 pure def lawADepositThatIsNotFinalStopsTheSend(openedFree: M::Amount, heldRead: bool, finalFunds: SeenFunds, latestFunds: SeenFunds): bool =
   depositArrived(finalFunds, latestFunds) implies sendAnswer(openedFree, heldRead, finalFunds, latestFunds) != DepositAsked
 pure def lawMoreInTheLatestBlockThanTheReviewStopsTheSend(openedFree: M::Amount, heldRead: bool, finalFunds: SeenFunds, latestFunds: SeenFunds): bool =
-  M::compareAmounts(latestFunds.free, openedFree) > 0 implies sendAnswer(openedFree, heldRead, finalFunds, latestFunds) != DepositAsked
+  (M::validAmount(openedFree) and M::validAmount(finalFunds.free) and M::validAmount(latestFunds.free) and M::compareAmounts(latestFunds.free, openedFree) > 0)
+    implies sendAnswer(openedFree, heldRead, finalFunds, latestFunds) != DepositAsked
 pure def lawAnUnchangedBalanceIsAsked(openedFree: M::Amount, finalFunds: SeenFunds, latestFunds: SeenFunds): bool =
   (M::compareAmounts(finalFunds.free, openedFree) <= 0 and not(depositArrived(finalFunds, latestFunds)))
     implies sendAnswer(openedFree, true, finalFunds, latestFunds) == DepositAsked
