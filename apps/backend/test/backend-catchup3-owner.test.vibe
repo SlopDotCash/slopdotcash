@@ -321,15 +321,27 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
     const escrow = { schemaVersion: "1", effectiveCycle: "2026-11", chain: "ethereum", feeBasisPoints: 200, withdrawalFeeBasisPoints: 200, feeMode: "deduct-from-gross", deployments: [] }
     const funded = { ...base, reward: { ...base.reward, feeBasisPoints: 200 }, escrow }
     const recorded = try area.request("/api/v1/projects", { json: { manifest: { ...funded, escrow: { ...escrow, deployments: [{ network: "ethereum", vault: "0x0000000000000000000000000000000000000001" }] } } }, as: steward })
+    const chosen: Record<string, unknown> = {}
+    for (const [name, policy] of Object.entries({
+      noFee: { ...escrow, feeBasisPoints: 0 },
+      noWithdrawalFee: { ...escrow, withdrawalFeeBasisPoints: 0 },
+      feeMode: { ...escrow, feeMode: "charged-on-top" },
+      attester: { ...escrow, identityAuthority: "0x0000000000000000000000000000000000000002" },
+      recipient: { ...escrow, feeRecipient: "0x0000000000000000000000000000000000000002" },
+      version: { ...escrow, schemaVersion: "2" },
+      cycle: { ...escrow, effectiveCycle: "soon" },
+    })) chosen[name] = outcome(try area.request("/api/v1/projects", { json: { manifest: { ...funded, escrow: policy } }, as: steward }))
     const created = try area.request("/api/v1/projects", { json: { manifest: funded }, as: steward })
     const kept = try stored("vaulted-pool")
     try same({
       recorded: [...outcome(recorded), String(field(recorded.body, "message") ?? "").includes("vault setup")],
+      chosen,
       created: [created.status, kept.revision, kept.status, field(kept.manifest, "escrow")],
       unexpected: world.net.unexpected,
       outboundErrors: area.outboundErrors,
     }, {
       recorded: [422, "invalid_manifest", true],
+      chosen: { noFee: [422, "invalid_manifest"], noWithdrawalFee: [422, "invalid_manifest"], feeMode: [422, "invalid_manifest"], attester: [422, "invalid_manifest"], recipient: [422, "invalid_manifest"], version: [422, "invalid_manifest"], cycle: [422, "invalid_manifest"] },
       created: [201, 1, "paused", escrow],
       unexpected: [],
       outboundErrors: [],
