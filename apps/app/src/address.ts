@@ -3,7 +3,7 @@ import { canonical, equal_app, type Event } from "../gen/app.ts";
 
 export function segmentsOf(path: string): string[] | undefined {
   try {
-    return path.split("/").filter(Boolean).map(decodeURIComponent);
+    return path.split("/").map((segment) => decodeURIComponent(segment).trim()).filter(Boolean);
   } catch {
     return undefined;
   }
