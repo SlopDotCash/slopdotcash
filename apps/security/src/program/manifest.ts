@@ -177,7 +177,9 @@ function canonicalAddress(chain: Chain, value: unknown): string | undefined {
 
 /** @throws {never} */
 export function sameAddress(chain: Chain, left: string, right: string): boolean {
-  return chains[chain].family === "solana" ? left === right : left.toLowerCase() === right.toLowerCase();
+  const recordedLeft = left.trim();
+  const recordedRight = right.trim();
+  return chains[chain].family === "solana" ? recordedLeft === recordedRight : recordedLeft.toLowerCase() === recordedRight.toLowerCase();
 }
 
 /** @throws {never} */
