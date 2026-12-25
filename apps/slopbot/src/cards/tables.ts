@@ -7,4 +7,6 @@ export const cardWrites = [
   "card_rejections",
   "card_earnings",
   "card_earning_acceptances",
+  "card_wallets", "card_wallet_changes",
+  "card_deposits",
 ] as const;

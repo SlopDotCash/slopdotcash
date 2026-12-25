@@ -63,6 +63,7 @@ export schema CardSetupPull {
   readonly chargesAfter: string | null
   readonly shown: "WaitingForCard" | "WaitingForDecision" | "ClosedWithoutCard" | "InNotice" | "ChargeSending" | "ChargePaid" | "ChargeFailed" | "ChargeDisputed" | "RefundComing" | "ChargeRefunded" | "ChargeWaived" | "ChargeNoted" | "OwesNothing"
   readonly mayWaive: boolean
+  readonly deposit?: "held" | "kept" | "sent-back"
 }
 
 export schema CardEarningView {
@@ -71,6 +72,13 @@ export schema CardEarningView {
   readonly readyMinor: number
   readonly monthMinor: number
   readonly pausedUntil: string | null
+}
+
+export schema CardDepositsView {
+  readonly offered: boolean
+  readonly wallet: string | null
+  readonly monthMinor: number
+  readonly totalMinor: number
 }
 
 export schema CardRepositoryView {
@@ -84,6 +92,7 @@ export schema CardRepositoryView {
   readonly trusted: ReadonlyArray<CardTrustedView>
   readonly pulls: ReadonlyArray<CardSetupPull>
   readonly earning: CardEarningView
+  readonly deposits?: CardDepositsView
 }
 
 export schema CardStartBody {
@@ -99,6 +108,7 @@ export schema CardTrustBody { readonly repository: string; readonly login: strin
 export schema CardUntrustBody { readonly repository: string; readonly githubId: number }
 export schema CardWaiveBody { readonly repository: string; readonly number: number }
 export schema CardEarnBody { readonly repository: string; readonly termsVersion: string }
+export schema CardWalletBody { readonly repository: string; readonly address: string | null }
 schema CardNoticeTaken { readonly received: true }
 
 const privately = { rejected: "cards_unavailable", cache: "private", refusalHeaders: { "cache-control": "private, no-store" } } as const
@@ -114,6 +124,7 @@ export const cardTrust = route({ method: "POST", path: `${root}/repositories/tru
 export const cardUntrust = route({ method: "POST", path: `${root}/repositories/untrust`, access: "sessionWrite", limitKib: 2, request: CardUntrustBody, answer: CardRepositoryView, ...privately })
 export const cardWaive = route({ method: "POST", path: `${root}/repositories/waive`, access: "sessionWrite", limitKib: 2, request: CardWaiveBody, answer: CardRepositoryView, ...privately })
 export const cardEarnOptIn = route({ method: "POST", path: `${root}/repositories/earn`, access: "sessionWrite", limitKib: 2, request: CardEarnBody, answer: CardRepositoryView, ...privately })
+export const cardWallet = route({ method: "PUT", path: `${root}/repositories/wallet`, access: "sessionWrite", limitKib: 2, request: CardWalletBody, answer: CardRepositoryView, ...privately })
 export const cardNotice = route({ method: "POST", path: cardNoticePath, access: "public", limitKib: 256, request: undefined, answer: CardNoticeTaken, rejected: "cards_unavailable", cache: "no-store" })
 
 export const cardsApi: ReadonlyArray<AnyRoute> = [
@@ -128,5 +139,6 @@ export const cardsApi: ReadonlyArray<AnyRoute> = [
   cardUntrust,
   cardWaive,
   cardEarnOptIn,
+  cardWallet,
   cardNotice,
 ]

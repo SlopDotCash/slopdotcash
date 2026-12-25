@@ -42,11 +42,25 @@ export interface SolanaFeeWay {
   readonly kind: "stable";
 }
 
+export interface SplitLedger {
+  readonly ledger: string;
+  readonly network: string;
+  readonly contract: string;
+  readonly feeWallet: string;
+  readonly offered: boolean;
+}
+
+export interface CardTerms {
+  readonly ledgers: ReadonlyArray<SplitLedger>;
+  readonly neverAProject: ReadonlyArray<string>;
+}
+
 export interface FeeTerms {
   readonly networks: ReadonlyArray<FeeNetwork>;
   readonly feeWallet: string;
   readonly burn: string;
   readonly solana?: SolanaFeeTerms;
+  readonly card?: CardTerms;
 }
 
 export type DepositStep = "approve" | "reset" | "send";
@@ -206,14 +220,27 @@ export function keptToOf(terms: FeeTerms, kind: WayKind): string {
 }
 
 /** @throws {never} */
+export function isProjectWallet(terms: FeeTerms, address: string): boolean {
+  return terms.card !== undefined && addressPattern.test(address) && !terms.card.neverAProject.some((entry) => same(entry, address));
+}
+
+/** @throws {never} */
+export function splitLedgerOf(terms: FeeTerms, network: string, contract: string): SplitLedger | undefined {
+  return terms.card?.ledgers.find((entry) => entry.network === network && same(entry.contract, contract));
+}
+
+/** @throws {never} */
 export function publishedWay(terms: FeeTerms, entry: Omit<FeeWay, "kind">): FeeWay | undefined {
   const network = termsOf(terms, entry.network);
   const token = tokenOf(terms, entry.network, entry.token);
   if (network === undefined || token === undefined) return undefined;
-  const keptTo = keptToOf(terms, token.kind);
-  const published = same(entry.contract, network.contract) && entry.chainId === network.chainId && same(entry.keptTo, keptTo)
+  const split = splitLedgerOf(terms, entry.network, entry.contract);
+  if (terms.card !== undefined && split === undefined) return undefined;
+  const contract = split?.contract ?? network.contract;
+  const keptTo = split === undefined ? keptToOf(terms, token.kind) : isProjectWallet(terms, entry.keptTo) ? entry.keptTo.toLowerCase() : split.feeWallet.toLowerCase();
+  const published = same(entry.contract, contract) && entry.chainId === network.chainId && same(entry.keptTo, keptTo)
     && entry.symbol === token.symbol && entry.decimals === token.decimals && amountPattern.test(entry.amount) && amountPattern.test(entry.minimumAccepted);
-  return published ? { network: network.network, chainId: network.chainId, contract: network.contract, token: entry.token, symbol: token.symbol, decimals: token.decimals, amount: entry.amount, minimumAccepted: entry.minimumAccepted, keptTo, kind: token.kind } : undefined;
+  return published ? { network: network.network, chainId: network.chainId, contract, token: entry.token, symbol: token.symbol, decimals: token.decimals, amount: entry.amount, minimumAccepted: entry.minimumAccepted, keptTo, kind: token.kind } : undefined;
 }
 
 /** @throws {never} */

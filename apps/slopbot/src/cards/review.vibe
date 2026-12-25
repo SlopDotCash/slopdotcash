@@ -1,9 +1,11 @@
-// spec/slopbot/cardGate.md, "A saved card brings the advisory review, and the review changes nothing else"
+// spec/slopbot/cardGate.md, "A saved card brings the advisory review, and the review changes nothing else"; spec/slopbot/cardDeposits.md, "A paid deposit stands in for a card on its own pull request only"
 import { cardAuthorized, reviewsCarded } from "../../gen/slopbot__cardGate.effect.vibe"
+import { holds } from "../../gen/slopbot__cardDeposits.effect.vibe"
 import { type GateOnlyReviewOutcome, GateOnlyScopeRefused } from "../fee/gate.vibe"
 import type { PullRef } from "../fee/store.vibe"
 import type { ReviewJob } from "../jobs/job.vibe"
 import { exemptionOf } from "../routing/facts.vibe"
+import { heldDeposit } from "./depositRead.vibe"
 import { cardRepositoryFacts, coversRepository } from "./gate.vibe"
 import { readCardPull } from "./github.vibe"
 import { currentCardMode, servesRepository } from "./mode.vibe"
@@ -22,7 +24,7 @@ effect function reviewablePull(pull: PullRef) {
   const view = {
     mode,
     authorized,
-    holder: try activeHolder(read.user.id, mode),
+    holder: holds(try activeHolder(read.user.id, mode), (try heldDeposit(pull)).paid),
     sameAuthor: read.user.id === ask.author_id,
     open: read.state === "open" && !read.merged,
     draft: read.draft === true,

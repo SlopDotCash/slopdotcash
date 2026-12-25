@@ -1,20 +1,24 @@
 // spec/frontend/feePages.md, "A pay page offers a way to pay only from a record that equals the published terms"; spec/frontend/feePages.md, "Nothing is offered while the deposit is switched off, and a recorded deposit is still shown"
-import { slopDecimals, slopFeeBase, slopRateScaled, submissionFeeItem, validStableFee } from "@repo/backend/client";
+import { cardDepositItem, slopDecimals, slopFeeBase, slopRateScaled, submissionFeeItem, validStableFee } from "@repo/backend/client";
 import { reportDepositItem } from "@repo/security/client";
 import { toAmount } from "@repo/settlement/kernels/amounts";
-import type { FeeOutcome, FeeRecord, FeeWay as RuleWay, Subject } from "../../../gen/frontend__feePages.ts";
+import { type FeeOutcome, type FeeRecord, type FeeWay as RuleWay, type Subject, keptToAccepted } from "../../../gen/frontend__feePages.ts";
 import type { RegistryBoot, RegistryProject } from "../../reads/registry.vibe";
 import { findHistoricalProjectByRepositoryId } from "../../reads/registry.vibe";
+import { cardDepositAmount } from "../../wallets/fee/cardTerms.ts";
 import {
   type FeeTerms,
   type FeeWay,
   type SolanaFeeWay,
+  type SplitLedger,
   type WayKind,
   checkSolanaWay,
+  isProjectWallet,
   isSolanaFeeNetwork,
   isSolanaSignature,
   isSolanaTransactionOrAddress,
   publishedWay,
+  splitLedgerOf,
   tokenOf,
   wayKey,
 } from "../../wallets/fee/feeCalls.ts";
@@ -55,6 +59,7 @@ export interface ShownRecord {
   readonly due: ReadonlyArray<FeeWay>;
   readonly solana: SolanaFeeWay | null;
   readonly slopWithheld: boolean;
+  readonly shared: boolean;
   readonly paid: FeePayment | null;
   readonly outcome: RecordOutcome | null;
   readonly resolveTransaction: string | null;
@@ -74,6 +79,7 @@ export interface FeeRates {
 export type FeeSubject =
   | { readonly kind: "PullRequestFee"; readonly repositoryId: string; readonly pullNumber: number; readonly item: string }
   | { readonly kind: "ReportDeposit"; readonly caseId: string; readonly item: string }
+  | { readonly kind: "CardDeposit"; readonly repositoryId: string; readonly pullNumber: number; readonly item: string }
   | { readonly kind: "StandingDeposit"; readonly githubId: string; readonly item: string };
 
 const ownerPattern = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/u;
@@ -81,6 +87,7 @@ const repoPattern = /^[A-Za-z0-9._-]{1,100}$/u;
 const numberPattern = /^[1-9][0-9]{0,9}$/u;
 const casePattern = /^sc_[A-Za-z0-9_-]{8,72}$/u;
 const hashPattern = /^0x[0-9a-fA-F]{64}$/u;
+const addressPattern = /^0x[0-9a-fA-F]{40}$/u;
 const amountPattern = /^[1-9][0-9]{0,38}$/u;
 const repositoryIdPattern = /^[1-9][0-9]{0,15}$/u;
 const uint128Max = (1n << 128n) - 1n;
@@ -159,6 +166,12 @@ export function reportSubject(caseId: string): FeeSubject | undefined {
 }
 
 /** @throws {never} */
+export function cardSubject(repositoryId: string, pullNumber: number): FeeSubject | undefined {
+  const item = repositoryIdPattern.test(repositoryId) ? cardDepositItem(Number(repositoryId), pullNumber) : undefined;
+  return item === undefined ? undefined : { kind: "CardDeposit", repositoryId, pullNumber, item: item.toLowerCase() };
+}
+
+/** @throws {never} */
 export function standingSubject(githubId: string, item: string): FeeSubject | undefined {
   return githubId !== "" && /^0x[0-9a-fA-F]{64}$/u.test(item) ? { kind: "StandingDeposit", githubId, item: item.toLowerCase() } : undefined;
 }
@@ -206,8 +219,8 @@ function listedWay(entry: unknown, subject: FeeSubject, terms: FeeTerms, stableM
   const network = text(way?.network);
   const token = text(way?.token);
   const amount = text(way?.amount);
-  const singleSlop = subject.kind === "ReportDeposit" || subject.kind === "StandingDeposit";
-  const minimumAccepted = singleSlop ? amount : text(way?.minimumAccepted);
+  const singleAmount = subject.kind !== "PullRequestFee";
+  const minimumAccepted = singleAmount ? amount : text(way?.minimumAccepted);
   const fallbackChainId = terms.networks.find((item) => item.network === network)?.chainId ?? -1;
   const chainId = typeof way?.chainId === "number" ? way.chainId : subject.kind === "StandingDeposit" ? fallbackChainId : -1;
   const shown = publishedWay(terms, {
@@ -287,17 +300,47 @@ function ownRecord(body: Record<string, unknown> | undefined, subject: FeeSubjec
     return optional(body.askedAt, instant);
   }
   if (!instant(body.askedAt)) return false;
+  if (subject.kind === "CardDeposit") {
+    return body.schema === "slop-card-deposit-v1" && String(body.repositoryId) === subject.repositoryId && body.pullNumber === subject.pullNumber && typeof body.shared === "boolean";
+  }
   return subject.kind === "PullRequestFee"
     ? body.schema === "slop-submission-fee-item-v1" && String(body.repositoryId) === subject.repositoryId && body.pullNumber === subject.pullNumber
     : body.schema === "slop-report-deposit-v1" && body.caseId === subject.caseId;
 }
 
 /** @throws {never} */
+function offeredLedger(terms: FeeTerms, entry: unknown): SplitLedger | undefined {
+  const way = recordOf(entry);
+  const ledger = splitLedgerOf(terms, text(way?.network), text(way?.contract));
+  return ledger?.offered === true && ledger.ledger === way?.ledger ? ledger : undefined;
+}
+
+/** @throws {never} */
+function keptAsAsked(shared: boolean, due: ReadonlyArray<unknown>, terms: FeeTerms): boolean {
+  const addresses = due.map((entry) => text(recordOf(entry)?.keptTo).toLowerCase());
+  return due.every((entry) => offeredLedger(terms, entry) !== undefined) && addresses.every((keptTo, index) =>
+    keptToAccepted(shared, {
+      wellFormed: addressPattern.test(keptTo),
+      feeWallet: keptTo === offeredLedger(terms, due[index])?.feeWallet.toLowerCase(),
+      reserved: !isProjectWallet(terms, keptTo),
+      sameInEveryWay: keptTo === addresses[0],
+    }),
+  );
+}
+
+/** @throws {never} */
+function onItsChain(paid: unknown, terms: FeeTerms): unknown {
+  const entry = recordOf(paid);
+  return entry === undefined ? paid : { ...entry, network: terms.card?.ledgers.find((ledger) => ledger.ledger === entry.network)?.network };
+}
+
+/** @throws {never} */
 export function checkedRecord(value: unknown, subject: FeeSubject, terms: FeeTerms, rates: FeeRates | undefined): CheckedRecord {
   const body = recordOf(value);
-  const payment = body?.paid === null || body?.paid === undefined ? null : paymentOf(body.paid, terms);
+  const payment = body?.paid === null || body?.paid === undefined ? null : paymentOf(subject.kind === "CardDeposit" ? onItsChain(body.paid, terms) : body.paid, terms);
   let own = ownRecord(body, subject, payment);
-  const stableMinor = subject.kind === "PullRequestFee" ? text(body?.stableMinor) : "";
+  const stableMinor = subject.kind === "PullRequestFee" ? text(body?.stableMinor) : subject.kind === "CardDeposit" ? text(body?.amount) : "";
+  const shared = subject.kind === "CardDeposit" && body?.shared === true;
   const rawDue = own && Array.isArray(body?.due) ? body.due : [];
   const isSolanaEntry = (entry: unknown) => isSolanaFeeNetwork(text(recordOf(entry)?.network));
   const solanaEntries = subject.kind === "PullRequestFee" ? rawDue.filter(isSolanaEntry) : [];
@@ -309,11 +352,12 @@ export function checkedRecord(value: unknown, subject: FeeSubject, terms: FeeTer
     if (checked === "invalid") own = false;
     else solana = checked;
   }
+  if (subject.kind === "CardDeposit" && !keptAsAsked(shared, rawDue, terms)) own = false;
   const evmEntries = subject.kind === "PullRequestFee" ? rawDue.filter((entry) => !isSolanaEntry(entry)) : rawDue;
   const listed = evmEntries.map((entry) => listedWay(entry, subject, terms, stableMinor, rates));
   const outcome = typeof body?.outcome === "string" && Object.hasOwn(outcomes, body.outcome) ? (body.outcome as RecordOutcome) : null;
   const ratesRead = rates !== undefined;
-  const ruleSubject: Subject = subject.kind === "PullRequestFee" ? "PullRequestFee" : "ReportDeposit";
+  const ruleSubject: Subject = subject.kind === "StandingDeposit" ? "ReportDeposit" : subject.kind;
   const ways: RuleWay[] = [
     ...listed.map((entry) => entry.rule),
     ...(solana !== null ? [solanaRuleWay(solana)] : []),
@@ -321,7 +365,7 @@ export function checkedRecord(value: unknown, subject: FeeSubject, terms: FeeTer
   const record: FeeRecord = {
     subject: ruleSubject,
     ownRecord: own,
-    stableInLimits: subject.kind !== "PullRequestFee" || validStableFee(stableMinor),
+    stableInLimits: subject.kind === "CardDeposit" ? stableMinor === cardDepositAmount : subject.kind !== "PullRequestFee" || validStableFee(stableMinor),
     stableMinor: toAmount(amountOf(stableMinor)),
     ways,
     paid: body?.paid !== null && body?.paid !== undefined,
@@ -340,6 +384,7 @@ export function checkedRecord(value: unknown, subject: FeeSubject, terms: FeeTer
       due: offered,
       solana,
       slopWithheld: subject.kind === "PullRequestFee" && listed.some((entry) => entry.shown?.kind === "slop") && !ratesRead,
+      shared,
       paid: payment ?? null,
       outcome,
       resolveTransaction: typeof body?.resolveTransaction === "string" ? body.resolveTransaction : null,
@@ -350,7 +395,12 @@ export function checkedRecord(value: unknown, subject: FeeSubject, terms: FeeTer
 /** @throws {never} */
 export function stillDue(fresh: ShownRecord, reviewed: FeeWay): boolean {
   const current = fresh.due.find((entry) => wayKey(entry) === wayKey(reviewed));
-  return current !== undefined && current.amount === reviewed.amount;
+  return current !== undefined
+    && current.chainId === reviewed.chainId
+    && current.contract.toLowerCase() === reviewed.contract.toLowerCase()
+    && current.token.toLowerCase() === reviewed.token.toLowerCase()
+    && current.amount === reviewed.amount
+    && current.keptTo.toLowerCase() === reviewed.keptTo.toLowerCase();
 }
 
 /** @throws {never} */

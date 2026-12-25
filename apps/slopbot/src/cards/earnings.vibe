@@ -1,4 +1,4 @@
-// spec/cards/shares.md, "Only a repository's admin opts in, and an opt-in ends with the owner"; spec/cards/shares.md, "A repository earns at 183 days with merged work from three outside people"; spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on"
+// spec/cards/shares.md, "Only a repository's admin opts in, and an opt-in ends with the owner"; spec/cards/shares.md, "A repository earns at 183 days with merged work from three outside people"; spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on"; spec/slopbot/cardDeposits.md, "An admin sets the wallet a project's part goes to, and a new owner clears it"
 import { isoAt, nowSeconds } from "@repo/platform/clock"
 import { D1, first, sql } from "@repo/platform/d1"
 import { GitHub } from "@repo/platform/github"
@@ -10,6 +10,7 @@ import type { Account } from "../context/load.vibe"
 import { type PullRef, secondsOf } from "../fee/store.vibe"
 import { namedExemptionRead } from "../routing/facts.vibe"
 import { askMode } from "./store.vibe"
+import { walletCleared } from "./wallet.vibe"
 
 schema EarningRow {
   readonly owner_id: number
@@ -42,7 +43,11 @@ effect function heldFor(repositoryId: number, ownerId: number) {
 }
 
 effect function dropFormerOwner(repositoryId: number, ownerId: number) {
-  try (try D1).run(sql`DELETE FROM card_earnings WHERE repository_id = ${repositoryId} AND owner_id <> ${ownerId}`)
+  try (try D1).batch([
+    walletCleared(repositoryId, null, try isoAt((try nowSeconds()) * 1000), sql`EXISTS (SELECT 1 FROM card_earnings e WHERE e.repository_id = w.repository_id AND e.owner_id <> ${ownerId})`),
+    sql`DELETE FROM card_wallets WHERE repository_id = ${repositoryId} AND EXISTS (SELECT 1 FROM card_earnings e WHERE e.repository_id = ${repositoryId} AND e.owner_id <> ${ownerId})`,
+    sql`DELETE FROM card_earnings WHERE repository_id = ${repositoryId} AND owner_id <> ${ownerId}`,
+  ])
 }
 
 function answerOf(row: typeof EarningRow.Type | undefined, now: number): Earning {

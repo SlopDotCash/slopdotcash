@@ -178,6 +178,13 @@ Chain and Solana have the contract (`escrowNetworks` in
 `apps/fees/src/buyback/income.vibe`; Solana's program from 26 November
 2026), so only the Ethereum leg reads none.
 
+A kept [card gate deposit](./cardDeposits.md) on a network's split ledger is
+the same income, for what reached this fee wallet alone: the amount less the
+project's 75%, or the whole amount when no project shares it. It is read from
+the same finalized kept rows under its own ledger's name, so it can never
+stand for a deposit of the submission deposit contract, and the project's
+part is never income.
+
 ```quint
 pure def entryFor(s: FeeFlow, feeReceipt: int): FeeEntry =
   s.entries.foldl({ source: PayoutFee, receipt: 0, token: 0, usdc: false, amount: 0, chainTime: 0, caseId: 0 },

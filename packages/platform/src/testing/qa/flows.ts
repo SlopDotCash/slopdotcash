@@ -61,6 +61,8 @@ export const QA_EXTRA_ROUTES: readonly QaRouteCase[] = [
   { kind: "Terms:learn", path: "/learn", auth: "public" },
   { kind: "Terms:slopbot", path: "/slopbot", auth: "public" },
   { kind: "Terms:slopbot/terms", path: "/slopbot/terms", auth: "public" },
+  { kind: "Terms:slopbot/deposit-terms", path: "/slopbot/deposit-terms", auth: "public" },
+  { kind: "CardDeposit", path: "/slopbot/deposit/slopdotcash/charter/7", auth: "public", expectedHeading: "Pay a deposit for your pull request" },
 ];
 
 export const QA_PRIVATE_ROUTES: readonly QaRouteCase[] = [

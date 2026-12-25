@@ -494,6 +494,73 @@ describe("Run the card gate on a repository", () => {
     await phone("setup-earns");
   });
 
+  // spec/frontend/feePages.md, "The card gate's deposit is exactly US$5 in a chain's stablecoin, kept to the address its ask fixed"
+  it("sets, changes and clears the project's wallet, says why an address is refused, and shows each deposit", async () => {
+    const readPath = "/api/v1/slopbot-cards/repositories";
+    const walletPath = `${readPath}/wallet`;
+    const wallet = "0x067672F421262f086e25b1789eaE05D9886D132d";
+    const pull = (number: number, shown: string, deposit?: string) => ({ number, login: ada.login, askedAt: from(-day), amountMinor: 500, chargesAfter: shown === "InNotice" ? from(5 * day) : null, shown, mayWaive: deposit === "held", ...(deposit === undefined ? {} : { deposit }) });
+    const view = (deposits?: { offered: boolean; wallet: string | null; monthMinor: number; totalMinor: number }, status = "earns") => ({
+      on: true, repository, repositoryId, enabled: true, enabledSince: from(-day), testMode: false, told: true, trusted: [],
+      pulls: [pull(61, "WaitingForDecision", "held"), pull(62, "InNotice", "held"), pull(63, "OwesNothing", "sent-back"), pull(64, "ChargeNoted", "kept"), pull(65, "WaitingForCard")],
+      earning: { status, waitingMinor: 0, readyMinor: 0, monthMinor: 0, pausedUntil: null },
+      ...(deposits === undefined ? {} : { deposits }),
+    });
+    const none = { offered: true, wallet: null, monthMinor: 0, totalMinor: 0 };
+    const section = named("region", "Project wallet for deposits");
+    const says = (text: string) => shown({ text, within: section }).toMatchObject({ visible: true });
+    await signIn(mona.login, "/");
+    for (const closed of [view(), view({ ...none, offered: false }), view(none, "not-opted-in")]) {
+      await site.serve(readPath, 200, closed);
+      await site.open(setupPath);
+      await shown(named("heading", "Recent pull requests")).toMatchObject({ visible: true });
+      expect(await site.read(section)).toMatchObject({ visible: false });
+    }
+
+    await site.serve(readPath, 200, view(none));
+    await site.open(setupPath);
+    await says("No wallet is set, so a kept deposit goes to Slop Cash and your project gets nothing.");
+    await says("Copy it from your wallet, with its capital letters. This one address receives on both chains, so it must accept USDC on Base and USDG on Robinhood Chain.");
+    for (const text of ["Deposit held, waiting for you", "Closed, deposit held, to be kept after", "Deposit sent back", "Deposit kept", "Waiting for a card"]) await shown({ text }).toMatchObject({ visible: true });
+    await accessible();
+    await picture("setup-wallet-none");
+
+    await site.serve(readPath, 200, view({ ...none, wallet }, "not-opted-in"));
+    await site.open(setupPath);
+    await says("The share is not on, so new requests give your project nothing and don't use this wallet.");
+    expect(await site.read({ text: "US$3.75", within: section })).toMatchObject({ visible: false });
+    await site.serve(readPath, 200, view(none));
+    await site.open(setupPath);
+
+    const field = named("textbox", "Wallet address", { within: section });
+    await site.allow("400");
+    await site.serve(walletPath, 400, { error: "invalid_address", message: "That address is mistyped. Copy it from your wallet with its capital letters." });
+    await site.fill(field, wallet.toLowerCase());
+    await tabTo("Save wallet");
+    await site.press("Enter");
+    await says("That address is mistyped. Copy it from your wallet with its capital letters.");
+    await shown({ role: "alert", within: section }).toMatchObject({ visible: true });
+    await shown(field).toMatchObject({ value: wallet.toLowerCase() });
+    await accessible();
+
+    await site.serve(walletPath, 200, view({ ...none, wallet, monthMinor: 375, totalMinor: 1125 }));
+    await site.fill(field, ` ${wallet} `);
+    await site.click(named("button", "Save wallet"));
+    await says("The wallet is saved. It applies to new requests only.");
+    await says(wallet);
+    await says("$3.75 this month");
+    await says("$11.25 in total");
+    await shown(named("button", "Change wallet")).toMatchObject({ visible: true });
+    await accessible();
+    await picture("setup-wallet-set");
+    await phone("setup-wallet-set");
+
+    await site.serve(walletPath, 200, view({ ...none, monthMinor: 375, totalMinor: 1125 }));
+    await site.click(named("button", "Clear wallet"));
+    await says("The wallet is cleared. New requests give your project nothing.");
+    expect((await site.sent()).filter((entry) => entry.path === walletPath).map((entry) => entry.method)).toEqual(["PUT", "PUT", "PUT"]);
+  });
+
   // spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on"
   it("says that only an admin can turn the share on, and stores nothing", async () => {
     await site.cards("live");

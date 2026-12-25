@@ -1,7 +1,9 @@
-// spec/slopbot/cardGate.md, "Only a new contributor's new pull request is asked, and at most five undecided ones a person"; spec/slopbot/cardGate.md, "A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it"; spec/slopbot/cardGate.md, "Waive and trust work only for someone with write access"
+// spec/slopbot/cardGate.md, "Only a new contributor's new pull request is asked, and at most five undecided ones a person"; spec/slopbot/cardGate.md, "A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it"; spec/slopbot/cardDeposits.md, "A live ask fixes where a kept deposit goes, and says so"; spec/slopbot/cardDeposits.md, "A deposit is kept only after a seven-day notice of its own"; spec/slopbot/cardGate.md, "Waive and trust work only for someone with write access"
 import { D1, first, list, rows, sql } from "@repo/platform/d1"
-import { type AskState, type AskView, type CardMode, type ChargeHeld, type RejectionMark, mayConfirm, mayNotice, oldRejectionCents, personEnds, undecidedLimit } from "../../gen/slopbot__cardGate.effect.vibe"
+import { type AskState, type AskView, type CardMode, type ChargeHeld, type RejectionMark, depositNoticeSeconds, mayConfirm, mayNotice, oldRejectionCents, personEnds, undecidedLimit } from "../../gen/slopbot__cardGate.effect.vibe"
 import { type PullRef, secondsOf } from "../fee/store.vibe"
+import { depositKept } from "./depositRead.vibe"
+import { type DepositClaim, depositInsert } from "./wallet.vibe"
 
 export schema StoredAsk = "asked" | "carded" | "closed" | "settled"
 schema AskMode = "record" | "test" | "live"
@@ -78,21 +80,31 @@ export function askMode(mode: CardMode): AskMode {
   return mode === "CardRecord" ? "record" : mode === "CardTest" ? "test" : "live"
 }
 
-export function chargeHeld(rejection: typeof RejectionRow.Type): ChargeHeld {
-  if (rejection.charge_state === null) return "NotClaimed"
-  return rejection.charge_state === "sending" ? "BeingSent" : "Decided"
+export function chargeHeldAs(state: string | null): ChargeHeld {
+  if (state === null) return "NotClaimed"
+  return state === "sending" ? "BeingSent" : "Decided"
+}
+
+export function chargeHeld(rejection: typeof RejectionRow.Type) {
+  return chargeHeldAs(rejection.charge_state)
+}
+
+const notKept = sql`NOT ${depositKept(sql`card_rejections.repository_id`, sql`card_rejections.pull_number`)}`
+
+function pullNotKept(pull: PullKey) {
+  return sql`NOT ${depositKept(sql`${pull.repositoryId}`, sql`${pull.number}`)}`
 }
 
 function uncharged(pull: PullKey) {
-  return sql`NOT EXISTS (SELECT 1 FROM card_charges c WHERE c.repository_id = ${pull.repositoryId} AND c.pull_number = ${pull.number})`
+  return sql`NOT EXISTS (SELECT 1 FROM card_charges c WHERE c.repository_id = ${pull.repositoryId} AND c.pull_number = ${pull.number}) AND ${pullNotKept(pull)}`
 }
 
 const sendingState = personEnds("Confirmed", "BeingSent") ? "sending" : "none"
 
-const chargeOpen = sql`NOT EXISTS (SELECT 1 FROM card_charges c WHERE c.repository_id = card_rejections.repository_id AND c.pull_number = card_rejections.pull_number AND c.state <> ${sendingState})`
+const chargeOpen = sql`NOT EXISTS (SELECT 1 FROM card_charges c WHERE c.repository_id = card_rejections.repository_id AND c.pull_number = card_rejections.pull_number AND c.state <> ${sendingState}) AND ${notKept}`
 
 function undecidedCharge(pull: PullKey) {
-  return sql`NOT EXISTS (SELECT 1 FROM card_charges c WHERE c.repository_id = ${pull.repositoryId} AND c.pull_number = ${pull.number} AND c.state <> ${sendingState})`
+  return sql`NOT EXISTS (SELECT 1 FROM card_charges c WHERE c.repository_id = ${pull.repositoryId} AND c.pull_number = ${pull.number} AND c.state <> ${sendingState}) AND ${pullNotKept(pull)}`
 }
 
 const askedPrice = sql`COALESCE((SELECT a.amount_minor FROM card_asks a WHERE a.repository_id = card_rejections.repository_id AND a.pull_number = card_rejections.pull_number), ${oldRejectionCents})`
@@ -219,21 +231,27 @@ export interface AskClaim {
   readonly undecidedSince: string
   readonly amountMinor: number
   readonly shareTold: boolean
+  readonly deposit: DepositClaim | undefined
 }
 
 export effect function claimAsk(claim: AskClaim) {
   const { pull, author } = claim
   const overLimit = claim.state === "closed" ? 1 : 0
-  const changes = try (try D1).run(sql`INSERT INTO card_asks (repository_id, pull_number, author_id, author_login, asked_at, close_at, comment_id, state, mode, amount_minor, share_told)
+  const asked = sql`INSERT INTO card_asks (repository_id, pull_number, author_id, author_login, asked_at, close_at, comment_id, state, mode, amount_minor, share_told)
     SELECT ${pull.repositoryId}, ${pull.number}, ${author.id}, ${author.login}, ${claim.at}, ${claim.closeAt}, NULL, ${claim.state}, ${askMode(claim.mode)}, ${claim.amountMinor}, ${claim.shareTold ? 1 : 0}
     WHERE ${overLimit} = 1 OR ${undecidedCount(pull, author.id, claim.mode, claim.undecidedSince)} < ${undecidedLimit}
-    ON CONFLICT(repository_id, pull_number) DO NOTHING`)
-  return changes === 1
+    ON CONFLICT(repository_id, pull_number) DO NOTHING`
+  const [written] = try (try D1).batch([asked, ...claim.deposit === undefined ? [] : [depositInsert(pull, claim.deposit)]])
+  return written?.changes === 1
 }
 
 export effect function dropAskClaim(pull: PullKey, askedAt: string) {
-  const changes = try (try D1).run(sql`DELETE FROM card_asks WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.number} AND comment_id IS NULL AND close_at IS NOT NULL AND asked_at = ${askedAt}`)
-  return changes === 1
+  const [dropped] = try (try D1).batch([
+    sql`DELETE FROM card_asks WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.number} AND comment_id IS NULL AND close_at IS NOT NULL AND asked_at = ${askedAt}`,
+    sql`DELETE FROM card_deposits WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.number} AND paid_at IS NULL
+      AND NOT EXISTS (SELECT 1 FROM card_asks a WHERE a.repository_id = card_deposits.repository_id AND a.pull_number = card_deposits.pull_number)`,
+  ])
+  return dropped?.changes === 1
 }
 
 export effect function confirmAsk(pull: PullKey, askedAt: string, commentId: number) {
@@ -297,10 +315,12 @@ export effect function noticeGiven(pull: PullKey, closedAt: string, closedById: 
   return changes === 1
 }
 
-export effect function confirmRejection(pull: PullKey, closedAt: string, dueAt: string, at: string, nextAt: string) {
+export effect function confirmRejection(pull: PullKey, closedAt: string, dueAt: string, at: string, nextAt: string, noticeEnds: string) {
   const changes = try (try D1).run(sql`UPDATE card_rejections SET outcome = 'confirmed', confirmed_at = ${at}, due_at = ${nextAt}
     WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.number} AND outcome IN ${confirmable}
-      AND closed_at = ${closedAt} AND due_at = ${dueAt} AND closed_by_id IS NOT NULL AND ${uncharged(pull)}`)
+      AND closed_at = ${closedAt} AND due_at = ${dueAt} AND closed_by_id IS NOT NULL AND ${uncharged(pull)}
+      AND NOT EXISTS (SELECT 1 FROM card_deposits d WHERE d.repository_id = ${pull.repositoryId} AND d.pull_number = ${pull.number} AND d.paid_at IS NOT NULL AND d.outcome IS NULL
+        AND strftime('%Y-%m-%dT%H:%M:%fZ', d.paid_at, ${`+${depositNoticeSeconds} seconds`}) > ${noticeEnds})`)
   return changes === 1
 }
 

@@ -1,0 +1,537 @@
+// spec/slopbot/cardDeposits.md, "Story: Pay a refundable stablecoin deposit instead of saving a card"
+import { layer } from "@effect/vitest"
+import { cardLedgers } from "../gen/fees__cardDeposits.effect.vibe"
+import { handleCardReview } from "../src/cards/review.vibe"
+import { CardDeposits, type FeeDeposit } from "@repo/ports/slopbot"
+import { CardDepositsLive } from "../src/cards/depositRows.vibe"
+import { shortNoticesEnded, waitingDeposits } from "../src/cards/depositSweep.vibe"
+import { D1, sql } from "@repo/platform/d1"
+import { askedPull, deposit, feeWalletKey, finalized, justBefore, outcomeOf, paidPull, pay, publish, rejectedDeposit, returned, sweep, wallet, week, withWallet } from "./support/cardDeposits.vibe"
+import type { CardRepo } from "./support/cardWorld.ts"
+import { CardWorld, ask, cardWorld, carded, charge, check, command, day, earning, hour, inWorld, maintainerId, minute, newPull, newRepo, newUser, onGithub, outcome, read, same, saveCard, saved, setState, ticks, wait, write } from "./support/cards.vibe"
+
+const mona = { id: maintainerId, login: "mona" }
+const lead = "<!-- slopbot:card -->\nThanks for the pull request. This project asks new contributors to save a card"
+const plain = "You pay nothing if it's merged. If it's rejected, you pay $5."
+
+function link(kind: "card" | "deposit", repo: CardRepo, number: number) {
+  return `https://slop.cash/slopbot/${kind}/ada/${repo.name}/${number}`
+}
+
+function choices(repo: CardRepo, number: number, cardShare = "", keptBy = "All of it goes to Slop Cash.") {
+  return `- [Save a card](${link("card", repo, number)}). ${plain}${cardShare}\n- [Pay a $5 deposit](${link("deposit", repo, number)}) in USDC on Base or USDG on Robinhood Chain. If your work is merged, all of it is sent back. If it's rejected, the deposit is kept. ${keptBy}`
+}
+
+effect function lastComment(repo: CardRepo, number: number) {
+  return (try onGithub(repo, number)).comments.at(-1) ?? ""
+}
+
+effect function firstComment(repo: CardRepo, number: number) {
+  return (try onGithub(repo, number)).comments[0] ?? ""
+}
+
+effect function rowsIn(repo: CardRepo) {
+  return (try read(`SELECT pull_number FROM card_deposits WHERE repository_id = ${repo.repositoryId}`)).length
+}
+
+effect function keptBefore(repo: CardRepo, count: number, at: string) {
+  try write(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${count})
+    INSERT INTO card_deposits (repository_id, pull_number, author_id, item, kept_to, shared, asked_at, paid_at, paid_network, paid_deposit_id, outcome, outcome_at)
+    SELECT ${repo.repositoryId}, 9000 + i, 1, '0x' || printf('%064x', ${repo.repositoryId} * 10000 + i), '${feeWalletKey}', 1, 'a', 'a', 'robinhood-split', ${repo.repositoryId} * 10000 + i, CASE i % 2 WHEN 0 THEN 'kept' ELSE 'kept_due' END, '${at}' FROM n`)
+}
+
+layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
+  it.effect(`with no published contract the gate says and stores what it did before (spec/slopbot/cardDeposits.md, "A live ask fixes where a kept deposit goes, and says so")`, () => inWorld(effect {
+    try same(cardLedgers.map((ledger) => ledger.contract), ["", ""])
+    const repo = try newRepo("inert")
+    try withWallet(repo)
+    try newUser("ines")
+    const number = try newPull(repo, "ines", "Fix")
+    try same(try check(repo, number), "card:asked")
+    const terms = `${plain} The project gets part of that.`
+    const save = `[Save a card](${link("card", repo, number)}).`
+    try same((try onGithub(repo, number)).comments, [`${lead} before a maintainer reviews their work. ${terms} ${save} You have 24 hours. You can come back later.`])
+    try same([try rowsIn(repo), try sweep()], [0, 0])
+    try wait(day)
+    try same(try ticks(), ["card:closed"])
+    try same((try onGithub(repo, number)).comments, [`<!-- slopbot:card -->\nThis pull request was closed because no card was saved within 24 hours. ${save} Slopbot reopens it once you do. ${terms}`])
+    try same(try rowsIn(repo), 0)
+  }))
+
+  it.effect(`a live ask offers both, and fixes the address and the project's part (spec/slopbot/cardDeposits.md, "A live ask fixes where a kept deposit goes, and says so")`, () => inWorld(effect {
+    const { repo, number } = try askedPull("offers", "olga")
+    try same((try onGithub(repo, number)).comments, [`${lead} or pay a refundable deposit before a maintainer reviews their work.\n\n${choices(repo, number)}\n\nYou have 24 hours. You can come back later.`])
+    try same(try deposit(repo, number), { kept_to: feeWalletKey, shared: 0, paid: 0, outcome: null })
+    const earns = try newRepo("earns")
+    try withWallet(earns)
+    try newUser("otto")
+    const told = try newPull(earns, "otto", "Told")
+    try check(earns, told)
+    try same([try firstComment(earns, told), try deposit(earns, told)], [
+      `${lead} or pay a refundable deposit before a maintainer reviews their work.\n\n${choices(earns, told, " The project gets part of that.", "The project gets part of it and Slop Cash gets the rest.")}\n\nYou have 24 hours. You can come back later.`,
+      { kept_to: wallet.toLowerCase(), shared: 1, paid: 0, outcome: null },
+    ])
+    try write(`UPDATE card_wallets SET address = '0x00000000000000000000000000000000000000b2' WHERE repository_id = ${earns.repositoryId}`)
+    try check(earns, told)
+    try same((try deposit(earns, told))?.kept_to, wallet.toLowerCase())
+  }))
+
+  it.effect(`the project's part stops at $100 a month, and needs a wallet and a repository that earns now (spec/slopbot/cardDeposits.md, "A live ask fixes where a kept deposit goes, and says so")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    try publish()
+    const month = new Date(world.clock.now()).toISOString()
+    const cases = [["room", 26, month, 1], ["full", 27, month, 0], ["lastmonth", 27, "2020-01-31T23:59:59.000Z", 1]] as const
+    for (const [name, count, at, shared] of cases) {
+      const repo = try newRepo(name)
+      try withWallet(repo)
+      try keptBefore(repo, count, at)
+      try newUser(`cap-${name}`)
+      const number = try newPull(repo, `cap-${name}`, "Capped")
+      try check(repo, number)
+      try same([name, (try deposit(repo, number))?.shared], [name, shared])
+    }
+    const bare = try newRepo("walletless")
+    try earning(bare)
+    try newUser("wanda")
+    const one = try newPull(bare, "wanda", "No wallet")
+    try check(bare, one)
+    try same(try deposit(bare, one), { kept_to: feeWalletKey, shared: 0, paid: 0, outcome: null })
+    const stopped = try newRepo("optedout")
+    try withWallet(stopped)
+    try write(`UPDATE card_earnings SET opted_in_by = NULL, opted_in_at = NULL, terms_version = NULL WHERE repository_id = ${stopped.repositoryId}`)
+    try newUser("omar")
+    const two = try newPull(stopped, "omar", "Opted out")
+    try check(stopped, two)
+    try same((try deposit(stopped, two))?.shared, 0)
+  }))
+
+  it.effect(`only a live ask that waits for a card offers one (spec/slopbot/cardDeposits.md, "A live ask fixes where a kept deposit goes, and says so")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    try publish()
+    for (const mode of ["CardTest", "CardRecord"] as const) {
+      world.mode = "CardLive"
+      world.pilot = []
+      const repo = try newRepo(`offers-${mode.toLowerCase()}`)
+      try newUser(`by-${mode.toLowerCase()}`)
+      world.mode = mode
+      world.pilot = mode === "CardTest" ? [repo.repositoryId] : []
+      const number = try newPull(repo, `by-${mode.toLowerCase()}`, "Other mode")
+      try check(repo, number)
+      try same([try rowsIn(repo), (try onGithub(repo, number)).comments.some((text) => text.includes("deposit"))], [0, false])
+    }
+    world.mode = "CardLive"
+    world.pilot = []
+    const holder = try carded("hasacard", "hana")
+    try same([try rowsIn(holder.repo), (try firstComment(holder.repo, holder.number)).includes("deposit")], [0, false])
+    const many = try newRepo("sixth")
+    try newUser("max")
+    const numbers: number[] = []
+    for (let count = 0; count < 6; count++) {
+      numbers.push(try newPull(many, "max", `Change ${count}`))
+      try check(many, numbers[count] ?? 0)
+    }
+    try same([try rowsIn(many), (try firstComment(many, numbers[5] ?? 0)).includes("deposit")], [5, false])
+    const lost = holder
+    try write(`UPDATE card_holders SET state = 'removed' WHERE github_id = ${lost.id}`)
+    try same([try ticks(), try rowsIn(lost.repo), (try firstComment(lost.repo, lost.number)).includes(link("deposit", lost.repo, lost.number))], [["card:asked-again"], 1, true])
+  }))
+
+  it.effect(`an ask given up before its comment takes an unpaid row with it, and keeps a paid one (spec/slopbot/cardDeposits.md, "A live ask fixes where a kept deposit goes, and says so")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    try publish()
+    for (const paid of [false, true]) {
+      const repo = try newRepo(`givenup-${paid ? "paid" : "unpaid"}`)
+      const author = `gina-${paid ? 1 : 0}`
+      try newUser(author)
+      const number = try newPull(repo, author, "Label fails")
+      world.hub.fail(new RegExp(`/issues/${number}/labels$`, "u"), 500, 1)
+      if (paid) try write(`CREATE TRIGGER quick_${number} AFTER INSERT ON card_deposits WHEN NEW.repository_id = ${repo.repositoryId} BEGIN
+        UPDATE card_deposits SET paid_at = '2027-01-12T00:00:00.000Z', paid_network = 'base-split', paid_deposit_id = 77000 WHERE repository_id = NEW.repository_id AND pull_number = NEW.pull_number; END`)
+      const answer: string = check(repo, number) catch (error) => error._tag
+      try same([answer.startsWith("card:"), try ask(repo, number), try rowsIn(repo)], [false, undefined, paid ? 1 : 0])
+      if (paid) try write(`DROP TRIGGER quick_${number}`)
+      try same([try check(repo, number), try rowsIn(repo)], [paid ? "card:carded" : "card:asked", 1])
+    }
+  }))
+
+  it.effect(`the run finds a paid deposit, and it stands in for a card on that pull request only (spec/slopbot/cardDeposits.md, "A paid deposit stands in for a card on its own pull request only"; spec/slopbot/cardGate.md, "A saved card brings the advisory review, and the review changes nothing else")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    const { repo, number } = try askedPull("covers", "cora")
+    const other = try newPull(repo, "cora", "Another")
+    try same(try check(repo, other), "card:asked")
+    try pay(repo, number)
+    world.sent.length = 0
+    try same([try ticks(), try ask(repo, number), try ask(repo, other)], [["card:carded"], "carded", "asked"])
+    try same(try onGithub(repo, number), { state: "open", labels: [saved], comments: [`${lead} or pay a refundable deposit before a maintainer reviews their work, and your $5 deposit is paid. If your work is merged, all of it is sent back. If it's rejected, the deposit is kept. All of it goes to Slop Cash.`] })
+    const review = world.sent.find((job) => job.kind === "review")
+    try same(review !== undefined && review.kind === "review" ? [review.number, (try handleCardReview(review)).kind] : [], [number, "ready"])
+    try same([try ticks(), try ask(repo, number), try sweep(), try outcomeOf(repo, number)], [[], "carded", 0, null])
+    try write(`UPDATE card_deposits SET outcome = 'refund_due', outcome_at = 'a' WHERE pull_number = ${number}`)
+    if (review?.kind === "review") try same((try handleCardReview(review)).kind, "settled")
+  }))
+
+  it.effect(`a paid deposit reopens a pull request closed for want of a card, inside the five (spec/slopbot/cardDeposits.md, "A paid deposit stands in for a card on its own pull request only"; spec/slopbot/cardGate.md, "An ask without a card closes the pull request once, a day later, and a saved card lifts it")`, () => inWorld(effect {
+    const { repo, number } = try askedPull("reopens", "rita")
+    try wait(day)
+    try same([try ticks(), (try onGithub(repo, number)).state], [["card:closed"], "closed"])
+    try same(try firstComment(repo, number), `<!-- slopbot:card -->\nThis pull request was closed because no card was saved and no deposit was paid within 24 hours. Slopbot reopens it once you do one of them.\n\n${choices(repo, number)}`)
+    for (let count = 0; count < 5; count++) try check(repo, try newPull(repo, "rita", `Later ${count}`))
+    try pay(repo, number)
+    try same([try ticks(), (try onGithub(repo, number)).state], [[], "closed"])
+    try write(`UPDATE card_asks SET state = 'settled' WHERE repository_id = ${repo.repositoryId} AND pull_number = ${number + 1}`)
+    try same([try ticks(), try ask(repo, number)], [["card:carded"], "carded"])
+    const seen = try onGithub(repo, number)
+    try same([seen.state, seen.labels], ["open", [saved]])
+  }))
+
+  it.effect(`a rejected deposit is kept after seven days, once, and a later waive says it stays kept (spec/slopbot/cardDeposits.md, "A deposit is kept only after a seven-day notice of its own"; spec/slopbot/cardDeposits.md, "Every paid deposit gets one outcome, kept only for a confirmed rejection, and every doubt refunds")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    const { repo, number } = try rejectedDeposit("keeps", "kim")
+    const on = new Date(world.clock.now() + week)
+    try same((try lastComment(repo, number)).includes(`Its $5 deposit will be kept on ${on.getUTCDate()} `) && (try lastComment(repo, number)).includes(". All of it goes to Slop Cash. A maintainer can waive that"), true)
+    try same((try lastComment(repo, number)).includes("charge"), false)
+    try wait(3 * day + hour)
+    try same([try ticks(), try outcome(repo, number), try sweep()], [[], "pending", 0])
+    try wait(4 * day)
+    try same([try ticks(), try outcome(repo, number)], [["card:confirmed"], "confirmed"])
+    try same([try sweep(), try outcomeOf(repo, number), try sweep()], [1, "kept_due", 0])
+    try wait(2 * day)
+    try same([try ticks(), try outcome(repo, number)], [[], "confirmed"])
+    try same([try command(repo, number, mona, "/slopbot waive"), try sweep(), try outcomeOf(repo, number)], ["card:waived", 0, "kept_due"])
+    const sentence = "A maintainer waived this pull request after its $5 deposit was kept. A kept deposit can't be sent back, so the waive doesn't change that."
+    try same((try onGithub(repo, number)).comments.map((text) => text.endsWith(sentence)), [true, true])
+    try write(`UPDATE card_deposits SET outcome = 'kept' WHERE pull_number = ${number} AND repository_id = ${repo.repositoryId}`)
+    try setState(repo, number, "kim", "open")
+    try same([try check(repo, number, 0, true), (try onGithub(repo, number)).state, (try onGithub(repo, number)).comments.length], ["card:deposit-kept", "open", 2])
+    try setState(repo, number, "mona", "closed")
+    try same([try check(repo, number, maintainerId), try outcomeOf(repo, number)], ["card:deposit-kept", "kept"])
+  }))
+
+  it.effect(`a deposit paid while a card's notice runs gets seven new days, and the card is not charged for it (spec/slopbot/cardDeposits.md, "A deposit is kept only after a seven-day notice of its own")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    const { repo, id, number } = try askedPull("switches", "sue")
+    try saveCard(id)
+    try same(try check(repo, number), "card:carded")
+    try setState(repo, number, "mona", "closed")
+    try same(try check(repo, number, maintainerId), "card:notice")
+    try same((try lastComment(repo, number)).includes("The $5 charge will be made on"), true)
+    try wait(2 * day)
+    try pay(repo, number)
+    try same([try sweep(), try ticks()], [0, ["card:notice"]])
+    const on = new Date(world.clock.now() + week)
+    const seen = try onGithub(repo, number)
+    try same([seen.comments.length, seen.comments[1]?.includes(`Its $5 deposit will be kept on ${on.getUTCDate()} `), seen.comments[1]?.includes("charge")], [2, true, false])
+    try wait(2 * day)
+    try same([try sweep(), try ticks(), try outcome(repo, number)], [0, [], "pending"])
+    try wait(5 * day + minute)
+    try same([try ticks(), try sweep(), try outcomeOf(repo, number)], [["card:confirmed"], 1, "kept_due"])
+  }))
+
+  it.effect(`a confirmation that a card's notice led to keeps no deposit (spec/slopbot/cardDeposits.md, "A deposit is kept only after a seven-day notice of its own")`, () => inWorld(effect {
+    const { repo, id, number } = try askedPull("tooshort", "tess")
+    try saveCard(id)
+    try check(repo, number)
+    try setState(repo, number, "mona", "closed")
+    try check(repo, number, maintainerId)
+    try wait(3 * day + minute)
+    try same([try ticks(), try outcome(repo, number)], [["card:confirmed"], "confirmed"])
+    try pay(repo, number)
+    try same([try sweep(), try outcomeOf(repo, number), try outcome(repo, number)], [0, null, "pending"])
+    try same([try ticks(), (try lastComment(repo, number)).includes("deposit will be kept on")], [["card:notice"], true])
+  }))
+
+  it.effect(`a check that saw no deposit cannot confirm a short notice once one is paid (spec/slopbot/cardDeposits.md, "A deposit is kept only after a seven-day notice of its own")`, () => inWorld(effect {
+    const { repo, id, number } = try askedPull("racing", "rae")
+    try saveCard(id)
+    try check(repo, number)
+    try setState(repo, number, "mona", "closed")
+    try check(repo, number, maintainerId)
+    try wait(3 * day + minute)
+    const paidAt = new Date((try CardWorld).world.clock.now()).toISOString()
+    try justBefore("SET outcome = 'confirmed'", `UPDATE card_deposits SET paid_at = '${paidAt}', paid_network = 'base-split', paid_deposit_id = 88000 WHERE pull_number = ${number} AND repository_id = ${repo.repositoryId}`)
+    try same([try ticks(), (try CardWorld).world.before, try outcome(repo, number)], [["card:changed"], undefined, "pending"])
+    try wait(hour)
+    try sweep()
+    try same([try ticks(), try outcome(repo, number)], [["card:notice"], "pending"])
+  }))
+
+  it.effect(`a reopening or a waive that read the deposit before it was kept moves nothing the sweep relied on (spec/slopbot/cardDeposits.md, "Every paid deposit gets one outcome, kept only for a confirmed rejection, and every doubt refunds")`, () => inWorld(effect {
+    for (const way of ["reopened", "waived"] as const) {
+      const { repo, number } = try rejectedDeposit(`crossing-${way}`, `cy-${way}`)
+      try wait(week + minute)
+      try same(try ticks(), ["card:confirmed"])
+      if (way === "reopened") try setState(repo, number, "mona", "open")
+      try justBefore(`SET outcome = `, `UPDATE card_deposits SET outcome = 'kept_due', outcome_at = 'a' WHERE pull_number = ${number} AND repository_id = ${repo.repositoryId}`)
+      const answer = way === "reopened" ? try check(repo, number, maintainerId, true) : try command(repo, number, mona, "/slopbot waive")
+      try same([(try CardWorld).world.before, try outcome(repo, number), try outcomeOf(repo, number)], [undefined, way === "reopened" ? "confirmed" : "waived", "kept_due"])
+      if (way === "waived") try same([answer, (try lastComment(repo, number)).includes("after its $5 deposit was kept")], ["card:waived", true])
+    }
+  }))
+
+  it.effect(`a waive or a charge that lands while the sweep decides stops it from keeping (spec/slopbot/cardDeposits.md, "Every paid deposit gets one outcome, kept only for a confirmed rejection, and every doubt refunds")`, () => inWorld(effect {
+    const changes = [
+      ["waived", (id: number) => `UPDATE card_rejections SET outcome = 'waived' WHERE repository_id = ${id}`],
+      ["trusted", (id: number) => `INSERT INTO card_trusted (repository_id, github_id, login, added_by, added_at) SELECT ${id}, author_id, 'x', 501, 'a' FROM card_asks WHERE repository_id = ${id}`],
+      ["off", (id: number) => `UPDATE card_repositories SET enabled = 0 WHERE repository_id = ${id}`],
+      ["charged", (id: number) => `INSERT INTO card_charges (repository_id, pull_number, github_id, amount_minor, mode, payment_ref, state, created_at, updated_at) SELECT ${id}, pull_number, author_id, 500, 'live', NULL, 'sending', 'a', 'a' FROM card_asks WHERE repository_id = ${id}`],
+    ] as const
+    for (const [name, change] of changes) {
+      const { repo, number } = try rejectedDeposit(`sweeps-${name}`, `sw-${name}`)
+      try wait(week + minute)
+      try ticks()
+      try justBefore("UPDATE card_deposits AS d SET outcome", change(repo.repositoryId))
+      try same([name, try sweep(), (try CardWorld).world.before, try outcomeOf(repo, number)], [name, 0, undefined, null])
+      try same([name, try sweep(), try outcomeOf(repo, number)], name === "charged" ? [name, 0, null] : [name, 1, "refund_due"])
+    }
+  }))
+
+  it.effect(`every end but a confirmed rejection sends the deposit back, within one run (spec/slopbot/cardDeposits.md, "Every paid deposit gets one outcome, kept only for a confirmed rejection, and every doubt refunds")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    const merged = try paidPull("e-merged", "e-merged")
+    world.hub.merge(merged.repo, merged.number)
+    try same([try check(merged.repo, merged.number), try sweep(), try outcomeOf(merged.repo, merged.number)], ["card:merged", 1, "refund_due"])
+    try same((try read(`SELECT merged_at IS NOT NULL AS counted FROM card_asks WHERE repository_id = ${merged.repo.repositoryId}`)), [{ counted: 1 }])
+
+    const own = try paidPull("e-author", "e-author")
+    try setState(own.repo, own.number, "e-author", "closed")
+    try same([try check(own.repo, own.number, own.id), try sweep(), try outcomeOf(own.repo, own.number)], ["card:settled", 1, "refund_due"])
+
+    world.hub.user("sweeper", "Bot")
+    const bot = try paidPull("e-bot", "e-bot")
+    world.hub.permission(bot.repo, "sweeper", "write")
+    try setState(bot.repo, bot.number, "sweeper", "closed")
+    try same([try check(bot.repo, bot.number), try sweep(), try outcomeOf(bot.repo, bot.number)], ["card:settled", 1, "refund_due"])
+
+    const waived = try rejectedDeposit("e-waived", "e-waived")
+    try same([try command(waived.repo, waived.number, mona, "/slopbot waive"), try sweep(), try outcomeOf(waived.repo, waived.number)], ["card:waived", 1, "refund_due"])
+    try same((try onGithub(waived.repo, waived.number)).comments.map((text) => text.endsWith("A maintainer waived this pull request, so its $5 deposit is sent back.")), [true, true])
+
+    const landed = try rejectedDeposit("e-landed", "e-landed")
+    world.hub.merge(landed.repo, landed.number)
+    try same([try check(landed.repo, landed.number), try sweep(), try outcomeOf(landed.repo, landed.number)], ["card:merged", 1, "refund_due"])
+    try same((try lastComment(landed.repo, landed.number)).endsWith("This work landed, so its $5 deposit is sent back."), true)
+
+    const trusted = try paidPull("e-trusted", "e-trusted")
+    try same([try command(trusted.repo, trusted.number, mona, "/slopbot trust @e-trusted"), try sweep(), try outcomeOf(trusted.repo, trusted.number)], ["card:trusted", 1, "refund_due"])
+    try same((try firstComment(trusted.repo, trusted.number)).endsWith("No card is needed for this pull request. Your $5 deposit is sent back."), true)
+
+    const off = try paidPull("e-off", "e-off")
+    try write(`UPDATE card_repositories SET enabled = 0 WHERE repository_id = ${off.repo.repositoryId}`)
+    try same([try sweep(), try outcomeOf(off.repo, off.number)], [1, "refund_due"])
+
+    const hidden = try rejectedDeposit("e-private", "e-private")
+    world.hub.hide(hidden.repo)
+    try wait(week + hour)
+    const [first] = try ticks()
+    try same([first, try sweep(), try outcomeOf(hidden.repo, hidden.number)], ["card:unclear", 1, "refund_due"])
+  }))
+
+  it.effect(`a deposit goes back when Slopbot is removed, when nobody decides for 30 days, and when it was paid too late (spec/slopbot/cardDeposits.md, "Every paid deposit gets one outcome, kept only for a confirmed rejection, and every doubt refunds")`, () => inWorld(effect {
+    const removed = try paidPull("r-removed", "r-removed")
+    try write("UPDATE slopbot_installations SET removed_at = 'a'")
+    const gone = try sweep()
+    try write("UPDATE slopbot_installations SET removed_at = NULL")
+    try same([gone, try outcomeOf(removed.repo, removed.number)], [1, "refund_due"])
+
+    const late = try askedPull("r-late", "r-late")
+    try setState(late.repo, late.number, "mona", "closed")
+    try same(try check(late.repo, late.number, maintainerId), "card:settled")
+    try pay(late.repo, late.number)
+    try same([try sweep(), try outcomeOf(late.repo, late.number)], [1, "refund_due"])
+
+    const already = try askedPull("r-merged", "r-merged")
+    const { world } = try CardWorld
+    world.hub.merge(already.repo, already.number)
+    try check(already.repo, already.number)
+    try pay(already.repo, already.number)
+    try same([try sweep(), try outcomeOf(already.repo, already.number), try read(`SELECT merged_at FROM card_asks WHERE repository_id = ${already.repo.repositoryId}`)], [1, "refund_due", [{ merged_at: null }]])
+
+    const idle = try paidPull("r-idle", "r-idle")
+    const unpaid = try askedPull("r-after", "r-after")
+    try wait(30 * day - 5 * minute)
+    try same([try sweep(), try outcomeOf(idle.repo, idle.number)], [0, null])
+    try wait(5 * minute)
+    try pay(unpaid.repo, unpaid.number)
+    try same([try sweep(), try outcomeOf(idle.repo, idle.number), try outcomeOf(unpaid.repo, unpaid.number)], [2, "refund_due", "refund_due"])
+  }))
+
+  it.effect(`a reopened pull request keeps its deposit, and the next close starts seven new days (spec/slopbot/cardDeposits.md, "Every paid deposit gets one outcome, kept only for a confirmed rejection, and every doubt refunds")`, () => inWorld(effect {
+    const { repo, id, number } = try rejectedDeposit("again", "alma")
+    try wait(6 * day)
+    try setState(repo, number, "mona", "open")
+    try same([try check(repo, number, maintainerId, true), try ask(repo, number), try outcome(repo, number), try sweep(), try outcomeOf(repo, number)], ["card:carded", "carded", "reopened", 0, null])
+    try same((try lastComment(repo, number)).endsWith("This pull request was reopened, so that close doesn't count. Its $5 deposit is held until the pull request is decided."), true)
+    try setState(repo, number, "mona", "closed")
+    try same(try check(repo, number, maintainerId), "card:notice")
+    try wait(2 * day)
+    try same([try ticks(), try sweep()], [[], 0])
+    try setState(repo, number, "mona", "open")
+    try check(repo, number, maintainerId, true)
+    try setState(repo, number, "alma", "closed")
+    try same([try check(repo, number, id), try sweep(), try outcomeOf(repo, number)], ["card:settled", 1, "refund_due"])
+  }))
+
+  it.effect(`a paid deposit whose pull request was reopened just after the confirmation is not kept (spec/slopbot/cardDeposits.md, "Every paid deposit gets one outcome, kept only for a confirmed rejection, and every doubt refunds")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    for (const paused of [false, true]) {
+      const { repo, number } = try rejectedDeposit(paused ? "lastpaused" : "lastminute", paused ? "lou" : "leo")
+      try wait(week + minute)
+      try same(try ticks(), ["card:confirmed"])
+      if (paused) world.mode = "CardPaused"
+      try setState(repo, number, "mona", "open")
+      try check(repo, number, maintainerId, true)
+      try same([try sweep(), try outcome(repo, number), try outcomeOf(repo, number)], [0, "reopened", null])
+      world.mode = "CardLive"
+    }
+  }))
+
+  it.effect(`paused offers nothing, sends back and keeps nothing until it is live again or 42 days are over (spec/slopbot/cardDeposits.md, "Every paid deposit gets one outcome, kept only for a confirmed rejection, and every doubt refunds")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    const fresh = try rejectedDeposit("p-fresh", "p-fresh")
+    const stale = try rejectedDeposit("p-stale", "p-stale")
+    const back = try rejectedDeposit("p-waived", "p-waived")
+    try wait(week + minute)
+    try same((try ticks()).filter((answer) => answer === "card:confirmed").length, 3)
+    try write(`UPDATE card_rejections SET confirmed_at = '2027-01-01T00:00:00.000Z' WHERE repository_id = ${stale.repo.repositoryId}`)
+    world.mode = "CardPaused"
+    try same(try command(back.repo, back.number, mona, "/slopbot waive"), "card:waived")
+    try same([try sweep(), try outcomeOf(fresh.repo, fresh.number), try outcomeOf(stale.repo, stale.number), try outcomeOf(back.repo, back.number)], [1, null, null, "refund_due"])
+    world.mode = "CardLive"
+    try same([try sweep(), try outcomeOf(fresh.repo, fresh.number)], [1, "kept_due"])
+    world.mode = "CardPaused"
+    try wait(34 * day)
+    try same([try sweep(), try outcomeOf(stale.repo, stale.number)], [0, null])
+    try wait(day)
+    try same([try sweep(), try outcomeOf(stale.repo, stale.number), try outcomeOf(fresh.repo, fresh.number)], [1, "refund_due", "kept_due"])
+    world.mode = "CardOff"
+    try same(try sweep(), 0)
+    world.mode = "CardLive"
+  }))
+
+  it.effect(`a charge already made leaves the deposit to go back, and one being sent holds it (spec/slopbot/cardDeposits.md, "Every paid deposit gets one outcome, kept only for a confirmed rejection, and every doubt refunds")`, () => inWorld(effect {
+    const { repo, id, number } = try rejectedDeposit("charged", "cleo2")
+    try wait(week + minute)
+    try same(try ticks(), ["card:confirmed"])
+    try charge(repo, number, id)
+    try write(`UPDATE card_charges SET state = 'sending' WHERE repository_id = ${repo.repositoryId}`)
+    try same([try sweep(), try outcomeOf(repo, number)], [0, null])
+    try write(`UPDATE card_charges SET state = 'paid' WHERE repository_id = ${repo.repositoryId}`)
+    try same([try sweep(), try outcomeOf(repo, number)], [1, "refund_due"])
+    try same([try command(repo, number, mona, "/slopbot waive"), (try lastComment(repo, number)).includes("a charge already made is refunded")], ["card:waived", true])
+  }))
+
+  it.effect(`a deposit the chain may still drop counts as a card and gets no outcome until it is final (spec/slopbot/cardDeposits.md, "Every paid deposit gets one outcome, kept only for a confirmed rejection, and every doubt refunds")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    const early = try askedPull("f-early", "f-early")
+    try pay(early.repo, early.number, false)
+    try same(try ticks(), ["card:carded"])
+    world.hub.merge(early.repo, early.number)
+    try same([try check(early.repo, early.number), try sweep(), try outcomeOf(early.repo, early.number)], ["card:merged", 0, null])
+    try finalized(early.repo, early.number)
+    try same([try sweep(), try outcomeOf(early.repo, early.number)], [1, "refund_due"])
+    const crossing = try paidPull("f-crossing", "f-crossing")
+    world.hub.merge(crossing.repo, crossing.number)
+    try check(crossing.repo, crossing.number)
+    try justBefore("UPDATE card_deposits AS d SET outcome", `UPDATE submission_fee_deposits SET finalized_at = NULL WHERE repository_id = ${crossing.repo.repositoryId}`)
+    try same([try sweep(), (try CardWorld).world.before, try outcomeOf(crossing.repo, crossing.number)], [0, undefined, null])
+  }))
+
+  it.effect(`a deposit that a reorganisation takes away leaves no outcome behind, and its number can pay another pull request (spec/slopbot/cardDeposits.md, "Every paid deposit gets one outcome, kept only for a confirmed rejection, and every doubt refunds"; spec/fees/cardDeposits.md, "A deposit pays its row only as exactly the asked stablecoin, to the row's address, first")`, () => inWorld(effect {
+    const other = try askedPull("g-other", "g-other")
+    const ways = ["gone", "changed", "final"] as const
+    for (const way of ways) {
+      const { repo, number } = try askedPull(`g-${way}`, `g-${way}`)
+      try pay(repo, number, way === "final")
+      const [held] = try read(`SELECT paid_deposit_id AS id FROM card_deposits WHERE repository_id = ${repo.repositoryId}`)
+      const depositId = Number(held?.id)
+      try write(`UPDATE card_deposits SET outcome = 'refund_due', outcome_at = 'a' WHERE repository_id = ${repo.repositoryId}`)
+      const observed = { network: "base-split", depositId, item: "0x9", payer: "p", token: "t", amount: "1", keptTo: "k", txHash: "0x9", blockNumber: 9, blockTime: "a" }
+      const marked = effect { provide CardDepositsLive {
+        const cards = try CardDeposits
+        const db = try D1
+        const taken = try db.run(try cards.markPaid({ network: "base-split", depositId } satisfies FeeDeposit, { repositoryId: other.repo.repositoryId, pullNumber: other.number }, "2027-01-12T00:00:00.000Z"))
+        try db.run(way === "changed" ? try cards.unpayChanged(observed) : try cards.unpayWhereGone({ kind: "Reorganised", network: "base-split", throughBlock: 9 }))
+        return taken
+      } }
+      try same([way, try marked, (try deposit(repo, number))?.paid, try outcomeOf(repo, number)], way === "final" ? [way, 0, 1, "refund_due"] : [way, 0, 0, null])
+    }
+  }))
+
+  it.effect(`an ask may still be paid only while it is live, undecided, under 30 days old and Slopbot serves it (spec/fees/cardDeposits.md, "Anyone may read a deposit's state, and a way to pay is offered only while it would count")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    const { repo, number } = try askedPull("payable", "pat")
+    const payable = (pullNumber: number) => effect {
+      provide CardDepositsLive {
+        const read = try (try CardDeposits).byPull({ repositoryId: repo.repositoryId, pullNumber })
+        return read !== null && read.asking && read.askStands && read.askRecent
+      }
+    }
+    const open = payable(number)
+    const changed = (change: string, back: string) => effect {
+      try write(change)
+      const answer = try open
+      try write(back)
+      return answer
+    }
+    const ask = `UPDATE card_asks SET state = 'asked', mode = 'live' WHERE repository_id = ${repo.repositoryId}`
+    const answers = {
+      asked: try open,
+      carded: try changed(`UPDATE card_asks SET state = 'carded' WHERE repository_id = ${repo.repositoryId}`, ask),
+      closed: try changed(`UPDATE card_asks SET state = 'closed' WHERE repository_id = ${repo.repositoryId}`, ask),
+      settled: try changed(`UPDATE card_asks SET state = 'settled' WHERE repository_id = ${repo.repositoryId}`, ask),
+      test: try changed(`UPDATE card_asks SET mode = 'test' WHERE repository_id = ${repo.repositoryId}`, ask),
+      off: try changed(`UPDATE card_repositories SET enabled = 0 WHERE repository_id = ${repo.repositoryId}`, `UPDATE card_repositories SET enabled = 1 WHERE repository_id = ${repo.repositoryId}`),
+      removed: try changed("UPDATE slopbot_installations SET removed_at = 'a'", "UPDATE slopbot_installations SET removed_at = NULL"),
+      suspended: try changed("UPDATE slopbot_installations SET suspended_at = 'a'", "UPDATE slopbot_installations SET suspended_at = NULL"),
+      unknown: try payable(999),
+    }
+    try same(answers, { asked: true, carded: true, closed: true, settled: false, test: false, off: false, removed: false, suspended: false, unknown: false })
+    world.mode = "CardPaused"
+    try same(try open, false)
+    world.mode = "CardLive"
+    world.pilot = [1]
+    try same(try open, false)
+    world.pilot = []
+    try wait(30 * day - 5 * minute)
+    try same(try open, true)
+    try wait(5 * minute)
+    try same(try open, false)
+  }))
+
+  it.effect(`a close before the returned deposit is back gives no card notice, and one after it does (spec/slopbot/cardDeposits.md, "A paid deposit stands in for a card on its own pull request only")`, () => inWorld(effect {
+    for (const back of [false, true]) {
+      const name = back ? "after" : "before"
+      const { repo, id, number } = try paidPull(`h-${name}`, `h-${name}`)
+      try setState(repo, number, `h-${name}`, "closed")
+      try same([try check(repo, number, id), try sweep(), try outcomeOf(repo, number)], ["card:settled", 1, "refund_due"])
+      if (back) try returned(repo, number)
+      try wait(minute)
+      try setState(repo, number, `h-${name}`, "open")
+      try same(try check(repo, number, id, true), "card:asked")
+      try saveCard(id)
+      try same(try check(repo, number), "card:carded")
+      try setState(repo, number, "mona", "closed")
+      try same([name, try check(repo, number, maintainerId), try outcome(repo, number)], back ? [name, "card:notice", "pending"] : [name, "card:unclear", "unclear"])
+      try same((try onGithub(repo, number)).comments.some((text) => text.includes("charge will be made")), back)
+    }
+  }))
+
+  it.effect(`the sweep starts from the waiting deposits, by index, and reads confirmed rejections first (spec/slopbot/cardDeposits.md, "Every paid deposit gets one outcome, kept only for a confirmed rejection, and every doubt refunds")`, () => inWorld(effect {
+    const plan = (statement: typeof waitingDeposits) => effect {
+      const found = try (try D1).all(sql`EXPLAIN QUERY PLAN ${statement}`)
+      return found.map((row) => String((row as { readonly detail?: unknown }).detail ?? ""))
+    }
+    for (const steps of [try plan(shortNoticesEnded("2027-01-12T00:00:00.000Z")), try plan(waitingDeposits)]) {
+      try same([steps.filter((step) => step.startsWith("SCAN")), steps.filter((step) => step.includes("CORRELATED LIST")), steps.some((step) => step.includes("card_deposits_waiting"))], [[], [], true])
+    }
+    const { repo, number } = try rejectedDeposit("crowded", "crow")
+    try wait(week + minute)
+    try same(try ticks(), ["card:confirmed"])
+    const crowd = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5000)"
+    const at = new Date((try CardWorld).world.clock.now()).toISOString()
+    try write(`${crowd} INSERT INTO submission_fee_deposits (network, deposit_id, item, payer, token, amount, kept_to, tx_hash, block_number, block_time, finalized_at, state) SELECT 'robinhood-split', 500000 + i, 'x', 'p', 't', '1', 'k', 'x', 1, 'a', 'a', 'open' FROM n`)
+    try write(`${crowd} INSERT INTO card_deposits (repository_id, pull_number, author_id, item, kept_to, shared, asked_at, paid_at, paid_network, paid_deposit_id)
+      SELECT 77777, i, 1, '0x' || printf('%064x', 900000000 + i), '${feeWalletKey}', 0, '${at}', '${at}', 'robinhood-split', 500000 + i FROM n`)
+    try same([try sweep(), try outcomeOf(repo, number)], [500, "kept_due"])
+  }))
+})

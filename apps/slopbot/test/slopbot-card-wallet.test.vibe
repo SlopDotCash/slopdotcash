@@ -1,0 +1,167 @@
+// spec/slopbot/cardDeposits.md, "An admin sets the wallet a project's part goes to, and a new owner clears it"
+import { layer } from "@effect/vitest"
+import { refreshEarning } from "../src/cards/earnings.vibe"
+import { type Site, maintainer, siteWith } from "./support/cardPageSite.vibe"
+import { askedPull, deposit, feeWalletKey, outcomeOf, paidPull, pay, publish, published, rejectedDeposit, returned, sweep, wallet, week, withWallet } from "./support/cardDeposits.vibe"
+import type { CardRepo } from "./support/cardWorld.ts"
+import { CardWorld, cardWorld, check, day, earning, inWorld, maintainerId, minute, newPull, newRepo, newUser, outcome, read, same, setState, ticks, wait, write } from "./support/cards.vibe"
+
+const second = "0x8617E340B3D01FA5F11F306F4090FD50E238070D"
+
+function put(site: Site, repo: CardRepo, address: unknown, member = maintainer) {
+  return site.ask("/repositories/wallet", { method: "PUT", member, body: { repository: repo.path, address } })
+}
+
+effect function stored(repo: CardRepo) {
+  return (try read(`SELECT address FROM card_wallets WHERE repository_id = ${repo.repositoryId}`))[0]?.address
+}
+
+effect function history(repo: CardRepo) {
+  return (try read(`SELECT old_address, new_address, changed_by, changed_at IS NOT NULL AS timed FROM card_wallet_changes WHERE repository_id = ${repo.repositoryId} ORDER BY change_id`)).map((row) => [row.old_address, row.new_address, row.changed_by, row.timed])
+}
+
+effect function admin() {
+  const { world } = try CardWorld
+  world.permission = "admin"
+  return world
+}
+
+layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
+  it.effect(`an admin who accepted the maintainer terms sets a wallet, sees it with what the project got, and clears it (spec/slopbot/cardDeposits.md, "An admin sets the wallet a project's part goes to, and a new owner clears it")`, () => inWorld(effect {
+    const world = try admin()
+    try publish()
+    const site = try siteWith("live")
+    const repo = try newRepo("pays-out")
+    try withWallet(repo, second)
+    const set = try put(site, repo, wallet)
+    try same([set.status, set.body.deposits, try stored(repo)], [200, { offered: true, wallet, monthMinor: 0, totalMinor: 0 }, wallet.toLowerCase()])
+    const now = new Date(world.clock.now()).toISOString()
+    const rows = [[1, 1, "kept", now], [2, 1, "kept", "2020-05-05T00:00:00.000Z"], [3, 1, "kept_due", now], [4, 0, "kept", now], [5, 1, "refunded", now]] as const
+    for (const [pull, shared, ended, at] of rows) {
+      try write(`INSERT INTO card_deposits (repository_id, pull_number, author_id, item, kept_to, shared, asked_at, paid_at, paid_network, paid_deposit_id, outcome, outcome_at)
+        VALUES (${repo.repositoryId}, ${pull + 700}, 1, '0x${String(pull).padStart(64, "e")}', '${feeWalletKey}', ${shared}, 'a', 'a', 'robinhood-split', ${4000 + pull}, '${ended}', '${at}')`)
+    }
+    const cleared = try put(site, repo, null)
+    try same([cleared.status, cleared.body.deposits, try stored(repo)], [200, { offered: true, wallet: null, monthMinor: 375, totalMinor: 750 }, undefined])
+    try put(site, repo, null)
+    try put(site, repo, second)
+    try put(site, repo, second)
+    try same(try history(repo), [[second.toLowerCase(), wallet.toLowerCase(), maintainerId, 1], [wallet.toLowerCase(), null, maintainerId, 1], [null, second.toLowerCase(), maintainerId, 1]])
+  }))
+
+  it.effect(`a mistyped or reserved address, a writer, and a project without the terms are refused (spec/slopbot/cardDeposits.md, "An admin sets the wallet a project's part goes to, and a new owner clears it")`, () => inWorld(effect {
+    const world = try admin()
+    try publish()
+    const site = try siteWith("live")
+    const repo = try newRepo("refuses")
+    try withWallet(repo, second)
+    const mistyped = [wallet.toLowerCase(), wallet.replace("E7", "e7"), wallet.slice(0, -1), "", "vitalik.eth", "11111111111111111111111111111111"]
+    for (const address of mistyped) {
+      const answer = try put(site, repo, address)
+      try same([address, answer.status, answer.body.error], [address, 400, "invalid_address"])
+    }
+    const taken = ["0x0000000000000000000000000000000000000000", "0x000000000000000000000000000000000000dEaD", "0x8f77C37D8650776bFe73c9b12B15209eE15D9b86", "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+      "0xDe40B32A4156ABC2A05987367966d994BcFbf8D8", "0x446604d5c3Cc99c60CCE3d5C4357BC60f5b45993", published[0]?.contract ?? ""]
+    for (const address of taken) {
+      const answer = try put(site, repo, address)
+      try same([address, answer.status, answer.body.error], [address, 400, "address_refused"])
+    }
+    try same([try stored(repo), try history(repo)], [second.toLowerCase(), []])
+    world.permission = "write"
+    try same([(try put(site, repo, wallet)).body.error, (try put(site, repo, null)).body.error, try stored(repo)], ["admin_required", "admin_required", second.toLowerCase()])
+    world.permission = "admin"
+    const plain = try newRepo("noterms")
+    try earning(plain)
+    try write(`UPDATE card_earnings SET opted_in_by = NULL, opted_in_at = NULL, terms_version = NULL WHERE repository_id = ${plain.repositoryId}`)
+    const early = try put(site, plain, wallet)
+    try same([early.status, early.body.error, try stored(plain)], [409, "terms_needed", undefined])
+    try same((try site.ask("/repositories/wallet", { method: "PUT", body: { repository: repo.path, address: wallet } })).status, 401)
+  }))
+
+  it.effect(`a new owner clears the wallet with the terms, and an ask already made keeps its address (spec/slopbot/cardDeposits.md, "An admin sets the wallet a project's part goes to, and a new owner clears it")`, () => inWorld(effect {
+    const world = try admin()
+    try publish()
+    const repo = try newRepo("sold")
+    try withWallet(repo)
+    try newUser("wes")
+    const before = try newPull(repo, "wes", "Before")
+    try check(repo, before)
+    world.hub.organization(777, "movers", 901)
+    const moved = world.hub.transfer(repo, "movers")
+    try refreshEarning({ installationId: 901, repositoryId: repo.repositoryId, owner: "movers", repo: repo.name, number: 1 })
+    try same([try stored(repo), try history(repo)], [undefined, [[wallet.toLowerCase(), null, null, 1]]])
+    world.hub.transfer(moved, "ada")
+    const after = try newPull(repo, "wes", "After")
+    try same(try check(repo, after), "card:asked")
+    try same([try stored(repo), (try deposit(repo, before))?.kept_to, try deposit(repo, after)], [undefined, wallet.toLowerCase(), { kept_to: feeWalletKey, shared: 0, paid: 0, outcome: null }])
+  }))
+
+  it.effect(`setup shows a deposit instead of a charge, and refuses to waive one already kept (spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub")`, () => inWorld(effect {
+    try admin()
+    const site = try siteWith("live")
+    const { repo, id, number } = try rejectedDeposit("shown", "sam")
+    const seen = effect {
+      const { pulls } = (try site.ask(`/repositories?repository=${repo.path}`, { member: maintainer })).body
+      const [pull] = pulls as ReadonlyArray<{ readonly mayWaive: boolean; readonly deposit?: string }>
+      return [pull?.mayWaive, pull?.deposit]
+    }
+    try same(try seen, [true, "held"])
+    try same((try site.ask("/card", { member: `${id}:sam` })).body.notices, [])
+    try wait(week + minute)
+    try same([try ticks(), try sweep(), try outcomeOf(repo, number)], [["card:confirmed"], 1, "kept_due"])
+    try same(try seen, [false, "kept"])
+    const waive = try site.ask("/repositories/waive", { method: "POST", member: maintainer, body: { repository: repo.path, number } })
+    try same([waive.status, waive.body.error, try outcome(repo, number)], [409, "deposit_kept", "confirmed"])
+  }))
+
+  it.effect(`the card service never charges a pull request whose deposit was paid during its notice (spec/cards/charges.md, "One statement claims a charge, and it needs a fresh confirmation, a real ask and an active card of the same mode"; spec/slopbot/cardDeposits.md, "A paid deposit stands in for a card on its own pull request only")`, () => inWorld(effect {
+    try publish()
+    const site = try siteWith("live")
+    const { repo, id, number } = try askedPull("never-both", "nia")
+    try write(`INSERT INTO card_holders (github_id, customer_ref, method_ref, fingerprint, test_mode, terms_version, agreed_at, state, removed_at) SELECT ${id}, 'cus_nia', 'pm_nia', 'fp', 0, '2026-12-25', 'a', 'active', NULL WHERE NOT EXISTS (SELECT 1 FROM card_holders WHERE github_id = ${id})`)
+    site.stripe.attached.set("pm_nia", "cus_nia")
+    try check(repo, number)
+    try setState(repo, number, "mona", "closed")
+    try same(try check(repo, number, maintainerId), "card:notice")
+    try wait(3 * day + minute)
+    try same([try ticks(), try outcome(repo, number)], [["card:confirmed"], "confirmed"])
+    try pay(repo, number)
+    try site.charge()
+    try same(try sweep(), 0)
+    try site.charge()
+    try ticks()
+    try wait(week + minute)
+    try same(try ticks(), ["card:confirmed"])
+    try site.charge()
+    try same([try sweep(), try outcomeOf(repo, number)], [1, "kept_due"])
+    try site.charge()
+    try same([site.stripe.payments.length, try read(`SELECT state FROM card_charges WHERE repository_id = ${repo.repositoryId}`)], [0, []])
+  }))
+
+  it.effect(`a deposit taken back frees its pull request for a card, charged once for a later rejection and never for an earlier one (spec/cards/charges.md, "One statement claims a charge, and it needs a fresh confirmation, a real ask and an active card of the same mode"; spec/slopbot/cardDeposits.md, "A paid deposit stands in for a card on its own pull request only")`, () => inWorld(effect {
+    const site = try siteWith("live")
+    const { repo, id, number } = try paidPull("taken-back", "tia")
+    try setState(repo, number, "tia", "closed")
+    try same([try check(repo, number, id), try sweep(), try outcomeOf(repo, number)], ["card:settled", 1, "refund_due"])
+    try wait(minute)
+    try returned(repo, number)
+    try wait(minute)
+    try setState(repo, number, "tia", "open")
+    try same(try check(repo, number, id, true), "card:asked")
+    try write(`INSERT INTO card_holders (github_id, customer_ref, method_ref, fingerprint, test_mode, terms_version, agreed_at, state, removed_at) VALUES (${id}, 'cus_tia', 'pm_tia', 'fpt', 0, '2026-12-25', 'a', 'active', NULL)`)
+    site.stripe.attached.set("pm_tia", "cus_tia")
+    try same(try check(repo, number), "card:carded")
+    try setState(repo, number, "mona", "closed")
+    try same(try check(repo, number, maintainerId), "card:notice")
+    try same(((try site.ask("/card", { member: `${id}:tia` })).body.notices as ReadonlyArray<unknown>).length, 1)
+    try wait(3 * day + minute)
+    try same([try ticks(), try outcome(repo, number)], [["card:confirmed"], "confirmed"])
+    try write(`UPDATE card_deposits SET outcome_at = (SELECT closed_at FROM card_rejections WHERE repository_id = ${repo.repositoryId}) WHERE repository_id = ${repo.repositoryId}`)
+    try site.charge()
+    try same(site.stripe.payments.length, 0)
+    try write(`UPDATE card_deposits SET outcome_at = '2027-01-01T00:00:00.000Z' WHERE repository_id = ${repo.repositoryId}`)
+    try site.charge()
+    try site.charge()
+    try same([site.stripe.payments.length, try sweep(), try outcomeOf(repo, number)], [1, 0, "refunded"])
+  }))
+})

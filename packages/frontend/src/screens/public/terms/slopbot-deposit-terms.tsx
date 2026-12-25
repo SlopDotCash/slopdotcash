@@ -1,0 +1,182 @@
+// spec/slopbot/cardDeposits.md, "Every paid deposit gets one outcome, kept only for a confirmed rejection, and every doubt refunds"; spec/frontend/feePages.md, "The card gate's deposit is exactly US$5 in a chain's stablecoin, kept to the address its ask fixed"
+import { depositTerms } from "../../cards/deposits.ts";
+import type { TermsPage } from "./terms.ts";
+
+const { help, noticeDays, percent, price, projectPart, reclaimDays, slopPart, undecidedDays, version } = depositTerms;
+
+export const slopbotDepositTerms = (deposits: boolean): TermsPage => ({
+  title: "Deposit terms for Slopbot",
+  stamp: `Terms version ${version}`,
+  status: (
+    <>
+      {deposits ? null : (
+        <p className="mb-3 text-base">
+          <strong>Deposits are not open yet. Nobody can pay one today.</strong>
+        </p>
+      )}
+      <p className="text-base">
+        <strong>
+          If your pull request is merged, all of your deposit comes back. If a
+          maintainer rejects it, the deposit is kept, at least {noticeDays} days
+          after the notice.
+        </strong>
+      </p>
+    </>
+  ),
+  body: (
+    <>
+      <h2>Who provides this</h2>
+      <p>
+        Slop Cash provides this deposit. Rowoon Inc. does not, and has no part
+        in it. In these terms, Slop Cash is &quot;we&quot;.
+      </p>
+
+      <h2>What you pay</h2>
+      <p>
+        {price} in USDC on Base or USDG on Robinhood Chain, for one pull request
+        that Slopbot asked about. It covers that pull request only. You pay from
+        your own wallet into a contract on the chain, not to a person.
+      </p>
+      <p>
+        You pay the network fee to send it. We pay the network fee to send it
+        back.
+      </p>
+
+      <h2>When all of it comes back</h2>
+      <ul>
+        <li>Your pull request is merged, or we see that the project used your work.</li>
+        <li>You close it yourself, or a bot account closes it.</li>
+        <li>A maintainer waives it before it is kept.</li>
+        <li>
+          Nobody decides within {undecidedDays} days of Slopbot&apos;s request.
+        </li>
+        <li>
+          The project adds you to its trusted list, turns Slopbot&apos;s check
+          off or removes Slopbot before the deposit is kept.
+        </li>
+        <li>
+          A rejection&apos;s notice is still not settled 42 days after
+          Slopbot&apos;s request.
+        </li>
+        <li>
+          There is any doubt. For example, GitHub can&apos;t confirm who closed
+          the pull request or that they had write access.
+        </li>
+      </ul>
+      <p>
+        It goes back to the wallet that paid it. Use a wallet you control, not an
+        exchange account.
+      </p>
+      <p>
+        If it came back because nobody decided within {undecidedDays} days, a
+        later rejection costs you nothing. If it came back sooner, for example
+        because a bot closed the pull request, it no longer covers that work. If
+        a maintainer then rejects it and you have a card saved with Slopbot, the{" "}
+        <a href="/slopbot/terms">card terms</a> decide whether you pay.
+      </p>
+
+      <h2>When it is kept</h2>
+      <p>
+        It is kept when someone with write access closes your pull request
+        without merging it, within {undecidedDays} days of Slopbot&apos;s
+        request. Slopbot first comments with the date. That date is at least{" "}
+        {noticeDays} days after the notice. We may keep it later than that date,
+        but never earlier. While Slopbot is paused we keep nothing. If the pull
+        request is reopened before then, the notice ends.
+      </p>
+      <p>
+        A tool that acts with a maintainer&apos;s own account counts as that
+        maintainer. If it closes your pull request, that is a rejection, and the
+        deposit can be kept.
+      </p>
+      <p>
+        <strong>
+          A kept deposit is final. We can&apos;t refund it, even if a maintainer
+          waives it or merges the work later.
+        </strong>{" "}
+        If you think the rejection is wrong, ask the maintainer to waive it
+        before the date.
+      </p>
+
+      <h2>Where a kept deposit goes</h2>
+      <p>
+        If the project turned its share on and set a wallet, {percent}% goes
+        straight to the project&apos;s own wallet and the rest to Slop Cash. That
+        is {projectPart} and {slopPart}. Otherwise all of it goes to Slop Cash.
+        The deposit page and Slopbot&apos;s comment tell you which one applies
+        before you pay. The project chose the address its part goes to. We
+        can&apos;t check whose it is.
+      </p>
+      <p>
+        Half of what Slop Cash gets from kept deposits goes to buying SLOP, and
+        half of the SLOP bought is burned. Nothing about that is guaranteed: not
+        when it happens, how much is bought, or any price. Paying a deposit gives
+        you no SLOP and no right to any.
+      </p>
+
+      <h2>If something goes wrong with the payment</h2>
+      <ul>
+        <li>
+          The wrong amount of USDC or USDG, or a second deposit for the same pull
+          request, does not count and is sent back.
+        </li>
+        <li>
+          Any other coin put into the contract does not count, and we may not
+          send it back. You can take it back yourself after {reclaimDays} days.
+        </li>
+        <li>
+          Coins sent to the contract as a plain transfer, or on another network,
+          can be lost for good. Pay from the deposit page.
+        </li>
+        <li>
+          We can&apos;t recover a lost wallet or key, or undo a payment on a
+          chain.
+        </li>
+        <li>
+          USDC and USDG are issued by other companies, which can freeze them. We
+          don&apos;t promise what they are worth.
+        </li>
+      </ul>
+
+      <h2>The contract</h2>
+      <ul>
+        <li>
+          If your deposit is never settled, you can take it back from the
+          contract yourself {reclaimDays} days after you paid.
+        </li>
+        <li>
+          The contract cannot be changed. Slop Cash&apos;s keys can send a
+          deposit back to the wallet that paid it, keep it and split it as shown
+          before you paid, stop new deposits, or name new keys. They can&apos;t
+          send it anywhere else.
+        </li>
+        <li>
+          It has had an AI-assisted review, not an independent audit. It could
+          have a fault that nobody has found. Don&apos;t pay if you can&apos;t
+          accept that.
+        </li>
+      </ul>
+
+      <h2>What you agree to</h2>
+      <p>
+        By paying, you accept these terms. Maintainers make every decision about
+        your pull request. A deposit does not get your work merged. If these
+        terms change, the version at the top changes. The version
+        published when you pay is the one that applies to that deposit.
+      </p>
+
+      <h2>Contact</h2>
+      <p>
+        Email <a href={`mailto:${help}`}>{help}</a>. We never send a payment
+        address in a message. The <a href="/privacy">privacy policy</a> says what
+        is public and what we keep.
+      </p>
+    </>
+  ),
+  links: (
+    <>
+      <a href="/slopbot">Slopbot</a> · <a href="/privacy">Privacy policy</a> ·{" "}
+      <a href="/">slop.cash</a>
+    </>
+  ),
+});
