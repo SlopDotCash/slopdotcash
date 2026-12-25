@@ -27,12 +27,12 @@ export function restrictive(action: string): boolean {
 
 //@ pure
 export function finalState(records: HistoryRow[]): string {
-  return records.length === 0 ? "clear" : records[records.length - 1].stateAfter;
+  return records.length === 0 ? "clear" : records[records.length - 1].stateAfter.trim().toLowerCase();
 }
 
 //@ pure
 export function finalAppeal(records: HistoryRow[]): string {
-  return records.length === 0 ? "none" : records[records.length - 1].appealAfter;
+  return records.length === 0 ? "none" : records[records.length - 1].appealAfter.trim().toLowerCase();
 }
 
 //@ pure
