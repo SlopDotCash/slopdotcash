@@ -714,7 +714,10 @@ pure def stepRemovalAlwaysRetires(before: Project, via: str, after: Project): bo
 ### A finalized owner vault registration appends one revision for the current maintainer
 
 An owner manifest edit never adds or changes a vault record ("Use vault setup
-to register a verified owner vault"); the vault setup route does. The vault
+to register a verified owner vault"); the vault setup route does. While no
+vault is recorded, an owner revision may set the vault policy that comes with a
+monthly amount, its network and fees with an empty deployment list, as project
+creation may: that is how a points-only project starts a pool. The vault
 setup service (`-2`) appends one revision recording one reviewed vault
 deployment, the project's ordinary escrow or its security bounty settlement
 (effective from the current UTC period), for an owner whose current

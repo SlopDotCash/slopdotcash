@@ -3259,7 +3259,7 @@
     },
     {
       "path": "spec/backend/projects.md",
-      "sha256": "13b02cd515789e07ab39a38de689a8e8b11e1458934ca13e5196203c26a02f1b",
+      "sha256": "89b3fd7c308a5ee5509fc716d4ec7609d677a00b22c68433027aa001c7cafe9e",
       "module": "backend__projects",
       "stories": [
         {
@@ -3272,7 +3272,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval",
-          "line": 851
+          "line": 854
         }
       ],
       "rules": [
@@ -3526,7 +3526,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / A current repository administrator moves the integration branch with a committed declaration",
-          "line": 786,
+          "line": 789,
           "definitions": [
             "BranchChange",
             "canMoveBranch",
@@ -3541,7 +3541,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / Administrators hold, delist, change the steward or place a project",
-          "line": 853,
+          "line": 856,
           "definitions": [
             "Exception",
             "exceptionAppendsValid",
@@ -3560,7 +3560,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / A restriction retires the listing and reinstatement restores only a paused Community listing",
-          "line": 977,
+          "line": 980,
           "definitions": [
             "retirableForRestriction",
             "withRestrictionRetirement",
@@ -3573,7 +3573,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / Funding is a fact of the current revision and the clock only advances",
-          "line": 1006,
+          "line": 1009,
           "definitions": [
             "canAdvanceMonth",
             "advanceMonth",
@@ -3584,7 +3584,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / Reachable registry outcomes",
-          "line": 1032,
+          "line": 1035,
           "definitions": [
             "listed",
             "sometimesCreatedPaused",
@@ -3707,15 +3707,15 @@
         },
         {
           "target": "../settlement/vaultSnapshots.md",
-          "line": 736
+          "line": 739
         },
         {
           "target": "../security/program.md",
-          "line": 740
+          "line": 743
         },
         {
           "target": "./projectComposition.md",
-          "line": 796
+          "line": 799
         }
       ]
     },
@@ -15084,18 +15084,18 @@
     },
     {
       "path": "spec/frontend/fundPool.md",
-      "sha256": "70c9f68f3e142da4cb6139b1f1f07c9ae3f3baa6332ce1997116f9428c6c7700",
+      "sha256": "be815ca014f5bbbdc358ebc4d1259469a46372f5af019dd9c8068b9924770ed7",
       "module": "frontend__fundPool",
       "stories": [
         {
           "heading": "Story: Fund a pool one step at a time",
-          "line": 28
+          "line": 30
         }
       ],
       "rules": [
         {
           "heading": "Story: Fund a pool one step at a time / The owner sees every step, a sponsor only a deposit into an active project's vault",
-          "line": 33,
+          "line": 35,
           "definitions": [
             "FundViewer",
             "viewerOf",
@@ -15104,8 +15104,34 @@
           ]
         },
         {
+          "heading": "Story: Fund a pool one step at a time / Only a project with a monthly pool of its own and at most one paying vault is guided",
+          "line": 52,
+          "definitions": [
+            "PoolKind",
+            "Guidance",
+            "guidanceOf",
+            "lawOnlyAnOwnPoolIsGuided",
+            "kindValues",
+            "payingVaultsValues"
+          ]
+        },
+        {
+          "heading": "Story: Fund a pool one step at a time / Saving the amount changes the reward alone",
+          "line": 71,
+          "definitions": [
+            "AmountSetting",
+            "amountStepSets",
+            "lawNothingBesidesTheRewardChanges",
+            "lawAFundedTokenStays",
+            "lawAPendingVaultKeepsItsAmount",
+            "settingValues",
+            "assetFixedValues",
+            "creationSavedValues"
+          ]
+        },
+        {
           "heading": "Story: Fund a pool one step at a time / Funding aims at this month only while it can still count, and otherwise at the next one",
-          "line": 50,
+          "line": 100,
           "definitions": [
             "FundMonth",
             "VaultFacts",
@@ -15123,7 +15149,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / The amount to deposit covers what the vault must hold for the month to count",
-          "line": 81,
+          "line": 131,
           "definitions": [
             "lessOrZero",
             "unlockedPart",
@@ -15148,7 +15174,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / The deposit form arrives with the amount to deposit, and never changes one a person typed or reviewed",
-          "line": 131,
+          "line": 181,
           "definitions": [
             "DepositChoice",
             "AmountSource",
@@ -15163,7 +15189,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / The page shows the first unfinished step",
-          "line": 172,
+          "line": 222,
           "definitions": [
             "FundStep",
             "nextStep",
@@ -15181,8 +15207,41 @@
           ]
         },
         {
+          "heading": "Story: Fund a pool one step at a time / A vault creation stops before the wallet opens when the wallet cannot pay the network fee",
+          "line": 272,
+          "definitions": [
+            "feeStops",
+            "lawAnUnreadBalanceStopsNothing",
+            "lawAWalletThatCanPayIsAsked",
+            "readValues",
+            "balanceValues",
+            "feeValues"
+          ]
+        },
+        {
+          "heading": "Story: Fund a pool one step at a time / A saved deposit request keeps its form open whatever the step",
+          "line": 289,
+          "definitions": [
+            "opensForm",
+            "lawTheFirstUnfinishedStepIsOpen",
+            "lawOnlyASavedDepositOpensAnother",
+            "askedValues",
+            "depositSavedValues"
+          ]
+        },
+        {
+          "heading": "Story: Fund a pool one step at a time / A month is called ready when nothing is missing, and funded only when pool funding says so",
+          "line": 307,
+          "definitions": [
+            "saysReady",
+            "saysFunded",
+            "lawFundedIsThePoolReadsWord",
+            "lawAReadyMonthIsNotTheFundedOne"
+          ]
+        },
+        {
           "heading": "Story: Fund a pool one step at a time / A deadline is midnight UTC on the 1st, told in the viewer's own time",
-          "line": 222,
+          "line": 321,
           "definitions": [
             "lawTheTargetIsThisMonthOrTheNext",
             "lawAMonthWithADeadlineIsTheNext",

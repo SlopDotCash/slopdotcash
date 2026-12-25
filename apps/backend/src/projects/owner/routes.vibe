@@ -447,6 +447,12 @@ effect function ownedCurrent(projectId: string, actor: Actor, expectedRevision: 
   return { current, state, by, account, checked }
 }
 
+function trustedEscrow(current: Json, submitted: Json): unknown {
+  const recorded = objectOf(current.escrow)
+  const unrecorded = recorded === undefined || (Array.isArray(recorded.deployments) && recorded.deployments.length === 0)
+  return (unrecorded ? newProjectEscrow(submitted.escrow) : undefined) ?? current.escrow
+}
+
 effect function revise(projectId: string, actor: Actor, request: Revision, stored: { readonly applicationId: string } | undefined) {
   const { expectedRevision, note } = try revisionTarget(projectId, request)
   const submitted = objectOf(request.manifest)
@@ -466,11 +472,12 @@ effect function revise(projectId: string, actor: Actor, request: Revision, store
   if (prepared.id !== projectId) throw refusal(putProjectsById.invalidManifestProjectIdCannotChange)
   const consent = editedConsent(current.manifest, prepared)
   prepared = consent.manifest
-  try decodedManifest(prepared, { escrow: current.manifest.escrow, securityBounty: prepared.securityBounty })
+  const escrow = trustedEscrow(current.manifest, prepared)
+  try decodedManifest(prepared, { escrow, securityBounty: prepared.securityBounty })
   const restricted = classified(current.manifest, prepared).restricted
   if (restricted.length > 0) throw refusal(putProjectsById.ownerFieldRestricted, `These fields do not change through owner self-service: ${restricted.join(", ")}`)
   if (programChanged) prepared = try publishedProgram({ projectId, actor, previous: current.manifest, next: prepared, status: programStatus, canManageContacts: managesContacts(current.manifest, actor, checked) })
-  const trusted: Trusted = { escrow: current.manifest.escrow, securityBounty: prepared.securityBounty }
+  const trusted: Trusted = { escrow, securityBounty: prepared.securityBounty }
   const changes = classified(current.manifest, prepared)
   if (changes.presentation.length + changes.executable.length + changes.financial.length === 0) throw refusal(putProjectsById.noChange)
   const now = try isoNow()

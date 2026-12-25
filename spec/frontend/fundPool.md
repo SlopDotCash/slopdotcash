@@ -22,8 +22,10 @@ pledged total), whether it was read in a month before this one
 (`startedEarlier`), its free funds and its open locked total. A project
 without a vault has empty vault facts. A vault that cannot be read is not an
 empty one: while a recorded vault's reading is loading, stale, failed or
-missing there are no facts at all, and the page asks for nothing. A project
-with more than one recorded paying vault is not guided.
+missing there are no facts at all, and the page asks for nothing. While the
+page reads the pool again it keeps the last current reading, so a form in use
+stays where it is. A vault recorded a moment ago has no reading yet: the page
+says that it is reading the new vault's balance.
 
 ## Story: Fund a pool one step at a time
 
@@ -45,6 +47,54 @@ pure def lawOwnerSeesThePage(mayOwn: bool, active: bool, vaultExists: bool): boo
   mayOwn iff viewerOf(mayOwn, active, vaultExists) == FundOwner
 pure def lawSponsorNeedsAnActiveProjectAndAVault(mayOwn: bool, active: bool, vaultExists: bool): bool =
   viewerOf(mayOwn, active, vaultExists) == FundSponsor implies active and vaultExists
+```
+
+### Only a project with a monthly pool of its own and at most one paying vault is guided
+
+A project that only pays security reports, or only takes part in somebody
+else's prize, has no monthly pool to fund here, and the page says so. One
+page cannot tell which of several recorded paying vaults the money is for, so
+such a project is sent to its settings. A paused project is guided like an
+active one: its owner is told that it is not listed yet and may go on.
+
+```quint
+type PoolKind = OwnMonthlyPool | OnlyBounties | OutsidePrize
+type Guidance = Guided | NoMonthlyPool | SeveralVaults
+pure def guidanceOf(kind: PoolKind, payingVaults: int): Guidance =
+  if (kind != OwnMonthlyPool) NoMonthlyPool else if (payingVaults > 1) SeveralVaults else Guided
+pure def lawOnlyAnOwnPoolIsGuided(kind: PoolKind, payingVaults: int): bool =
+  guidanceOf(kind, payingVaults) == Guided iff kind == OwnMonthlyPool and payingVaults <= 1
+pure val kindValues = Set(OwnMonthlyPool, OnlyBounties, OutsidePrize)
+pure val payingVaultsValues = Set(0, 1, 2)
+```
+
+### Saving the amount changes the reward alone
+
+The amount step publishes a revision of the project in which only the monthly
+amount, its token and its network can differ from the saved one. USDC on Base
+is chosen for a project that has no reward yet. Once a vault is recorded, or
+money is committed, the token and the network stay as they are. The amount
+starts when a settings change would start it, and the step names that month.
+While a vault creation is still being checked the amount cannot be changed,
+because the vault was created for the amount the owner reviewed.
+
+```quint
+type AmountSetting = MonthlyAmountSetting | RewardTokenSetting | RewardNetworkSetting | AnyOtherSetting
+pure def amountStepSets(setting: AmountSetting, assetFixed: bool, creationSaved: bool): bool =
+  not(creationSaved) and match setting {
+    | MonthlyAmountSetting => true
+    | RewardTokenSetting => not(assetFixed)
+    | RewardNetworkSetting => not(assetFixed)
+    | AnyOtherSetting => false
+  }
+pure def lawNothingBesidesTheRewardChanges(assetFixed: bool, creationSaved: bool): bool =
+  not(amountStepSets(AnyOtherSetting, assetFixed, creationSaved))
+pure def lawAFundedTokenStays(creationSaved: bool): bool =
+  not(amountStepSets(RewardTokenSetting, true, creationSaved)) and not(amountStepSets(RewardNetworkSetting, true, creationSaved))
+pure def lawAPendingVaultKeepsItsAmount(setting: AmountSetting, assetFixed: bool): bool = not(amountStepSets(setting, assetFixed, true))
+pure val settingValues = Set(MonthlyAmountSetting, RewardTokenSetting, RewardNetworkSetting, AnyOtherSetting)
+pure val assetFixedValues = Set(true, false)
+pure val creationSavedValues = Set(true, false)
 ```
 
 ### Funding aims at this month only while it can still count, and otherwise at the next one
@@ -217,6 +267,55 @@ pure val fValues = Set(
   { ...runningPool, priorOwed: List(0, 1), vault: { ...emptyVault, free: List(0, 2) } },
   { ...runningPool, priorOwed: List(0, 1), vault: { ...emptyVault, free: List(0, 3) } },
   { ...runningPool, months: List(lockedMonth, lockedMonth, lockedMonth, lockedMonth), vault: { ...emptyVault, locks: true, free: List(0, 4), openLocked: List(0, 4) } })
+```
+
+### A vault creation stops before the wallet opens when the wallet cannot pay the network fee
+
+Creating the vault costs a network fee in the network's own coin. When the
+wallet's balance of it is below the estimated fee, the page says which coin
+is missing and the wallet is not asked. A balance or an estimate that cannot
+be read stops nothing: the wallet then decides.
+
+```quint
+pure def feeStops(read: bool, balance: M::Amount, fee: M::Amount): bool = read and M::compareAmounts(balance, fee) < 0
+pure def lawAnUnreadBalanceStopsNothing(balance: M::Amount, fee: M::Amount): bool = not(feeStops(false, balance, fee))
+pure def lawAWalletThatCanPayIsAsked(read: bool, balance: M::Amount, fee: M::Amount): bool =
+  M::compareAmounts(balance, fee) >= 0 implies not(feeStops(read, balance, fee))
+pure val readValues = Set(true, false)
+pure val balanceValues = Set(M::zero, List(400), List(0, 1))
+pure val feeValues = Set(List(1), List(500))
+```
+
+### A saved deposit request keeps its form open whatever the step
+
+The page opens the form of the first unfinished step and no other. A request
+that a wallet was asked for is an exception: until its result is settled the
+deposit form stays open beside the current step, says that the deposit was
+sent and need not be sent again, and offers no new deposit. It never moves
+the step back or forward, since the step follows from the facts.
+
+```quint
+pure def opensForm(f: FundFacts, asked: FundStep, depositSaved: bool): bool =
+  asked == nextStep(f) or (asked == StepDeposit and depositSaved and f.vault.exists)
+pure def lawTheFirstUnfinishedStepIsOpen(f: FundFacts, depositSaved: bool): bool = opensForm(f, nextStep(f), depositSaved)
+pure def lawOnlyASavedDepositOpensAnother(f: FundFacts, asked: FundStep, depositSaved: bool): bool =
+  (opensForm(f, asked, depositSaved) and asked != nextStep(f)) implies asked == StepDeposit and depositSaved
+pure val askedValues = Set(StepAmount, StepWallet, StepVault, StepDeposit, StepLock, StepComplete)
+pure val depositSavedValues = Set(true, false)
+```
+
+### A month is called ready when nothing is missing, and funded only when pool funding says so
+
+A complete page says that the target month is ready, and in a vault without
+locks that withdrawing before the month begins would undo it. It says that
+this month is funded only while the pool funding read says so, and says it of
+no other month.
+
+```quint
+pure def saysReady(f: FundFacts): bool = nextStep(f) == StepComplete
+pure def saysFunded(f: FundFacts): bool = f.display == P::PoolFunded
+pure def lawFundedIsThePoolReadsWord(f: FundFacts): bool = saysFunded(f) iff f.display == P::PoolFunded
+pure def lawAReadyMonthIsNotTheFundedOne(f: FundFacts): bool = (saysReady(f) and saysFunded(f)) implies not(targetsNow(f))
 ```
 
 ### A deadline is midnight UTC on the 1st, told in the viewer's own time

@@ -13,6 +13,7 @@ const appendedId = 9002
 const otherId = 9003
 const vaultedId = 9005
 const prizeOwnerId = 9006
+const pointsPoolId = 9017
 const rpcUrl = "https://rpc.base.test"
 
 interface AccessScript {
@@ -54,6 +55,7 @@ const Built = Layer.effect(World, effect {
     github.world.addRepo({ id: otherId, nodeId: `R_${otherId}`, owner: `member-${stewardId}`, name: "other", defaultBranch: "main", license: { spdx: "MIT" } })
     github.world.addRepo({ id: vaultedId, nodeId: `R_${vaultedId}`, owner: `member-${stewardId}`, name: "vaulted", defaultBranch: "main", license: { spdx: "MIT" } })
     github.world.addRepo({ id: prizeOwnerId, nodeId: `R_${prizeOwnerId}`, owner: `member-${stewardId}`, name: "prize-owner", defaultBranch: "main", license: { spdx: "MIT" } })
+    github.world.addRepo({ id: pointsPoolId, nodeId: `R_${pointsPoolId}`, owner: `member-${stewardId}`, name: "points-pool", defaultBranch: "main", license: { spdx: "MIT" } })
   }))
   const access: AccessScript = { permission: "admin", missing: [] }
   const slopbot = (request: Request) => new Response(JSON.stringify(repositoryAnswer(new URL(request.url), access)), { headers: { "content-type": "application/json" } })
@@ -281,6 +283,37 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
     }, {
       recorded: [422, "invalid_manifest", true],
       created: [201, 1, "paused", escrow],
+      unexpected: [],
+      outboundErrors: [],
+    })
+  })
+
+  it.effect('An owner of a points-only project starts a monthly pool and still cannot name a vault (spec/backend/projects.md, "A finalized owner vault registration appends one revision for the current maintainer"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/frontend/fundPool.md, "Saving the amount changes the reward alone")', () => effect {
+    const area = try Area
+    const world = try World
+    const steward = try member(stewardId)
+    const id = "points-to-pool"
+    const { rewardAsset: _usdc, ...base } = manifest(try listed(id, "points-pool", pointsPoolId))
+    const created = try area.request("/api/v1/projects", { json: { manifest: { ...base, reward: { ...base.reward, chain: "base", monthlyCapMinor: "0", monthlyCapDisplay: "$0", feeBasisPoints: 100 } } }, as: steward })
+    const points = try stored(id)
+    const rewardAsset = { network: "base", kind: "stablecoin", address: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", symbol: "USDC" }
+    const escrow = { schemaVersion: "1", effectiveCycle: "2026-11", chain: "base", feeBasisPoints: 200, withdrawalFeeBasisPoints: 200, feeMode: "deduct-from-gross", deployments: [] }
+    const pool = { ...points.manifest, rewardAsset, escrow, reward: { ...(points.manifest.reward as Record<string, unknown>), feeBasisPoints: 200, monthlyCapMinor: "5000000", monthlyCapDisplay: "$5" } }
+    const named = try revise(steward, id, { manifest: { ...pool, escrow: { ...escrow, deployments: [{ network: "base-mainnet", vault: "0x0000000000000000000000000000000000000001" }] } }, monthlyAmount: "5", expectedRevision: 1 })
+    const started = try revise(steward, id, { manifest: pool, monthlyAmount: "5", expectedRevision: 1 })
+    const kept = try stored(id)
+    try same({
+      created: created.status,
+      named: outcome(named),
+      started: [started.status, field(started.body, "message") ?? null],
+      kept: [kept.revision, field(kept.manifest, "escrow"), field(field(kept.manifest, "reward"), "monthlyCapMinor")],
+      unexpected: world.net.unexpected,
+      outboundErrors: area.outboundErrors,
+    }, {
+      created: 201,
+      named: [422, "invalid_manifest"],
+      started: [200, null],
+      kept: [2, escrow, "5000000"],
       unexpected: [],
       outboundErrors: [],
     })
