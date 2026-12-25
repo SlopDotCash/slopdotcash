@@ -658,3 +658,27 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
     expect(isFreshDist(root)).toBe(false);
   });
 });
+
+describe("redact credential path links", () => {
+  it("redacts the token segment of credential-bearing links", () => {
+    expect(redactStringSecrets("link https://x.test/reset/0123456789abcdef0123456789abcdef end")).not.toContain("0123456789abcdef0123456789abcdef");
+    expect(findSecrets("https://x.test/reset/0123456789abcdef0123456789abcdef").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("link https://x.test/invite/AbCdEfGh1234567890xyz end")).not.toContain("AbCdEfGh1234567890xyz");
+    expect(findSecrets("https://x.test/invite/AbCdEfGh1234567890xyz").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("link https://x.test/verify/email/0123456789abcdef0123456789abcdef end")).not.toContain("0123456789abcdef0123456789abcdef");
+    expect(findSecrets("https://x.test/verify/email/0123456789abcdef0123456789abcdef").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("link https://x.test/share/0123456789abcdef0123456789abcdef/file.txt end")).not.toContain("0123456789abcdef0123456789abcdef");
+    expect(findSecrets("https://x.test/share/0123456789abcdef0123456789abcdef/file.txt").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("link https://x.test/magic-link/0123456789abcdef0123456789abcdef end")).not.toContain("0123456789abcdef0123456789abcdef");
+    expect(findSecrets("https://x.test/magic-link/0123456789abcdef0123456789abcdef").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("link https://x.test/unsubscribe/0123456789abcdef0123456789abcdef end")).not.toContain("0123456789abcdef0123456789abcdef");
+    expect(findSecrets("https://x.test/unsubscribe/0123456789abcdef0123456789abcdef").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("link https://x.test/download/0123456789abcdef0123456789abcdef end")).not.toContain("0123456789abcdef0123456789abcdef");
+    expect(findSecrets("https://x.test/download/0123456789abcdef0123456789abcdef").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("link https://x.test/confirm/0123456789abcdef0123456789abcdef end")).not.toContain("0123456789abcdef0123456789abcdef");
+    expect(findSecrets("https://x.test/confirm/0123456789abcdef0123456789abcdef").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("https://x.test/reset/help")).toBe("https://x.test/reset/help");
+    expect(redactStringSecrets("https://x.test/articles/0123456789abcdef0123456789abcdef")).toBe("https://x.test/articles/0123456789abcdef0123456789abcdef");
+    expect(redactStringSecrets("https://x.test/verify/email")).toBe("https://x.test/verify/email");
+  });
+});
