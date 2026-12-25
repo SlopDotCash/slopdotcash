@@ -277,8 +277,14 @@ export function seasonOutcomes(raw: unknown, keys: ToolKeys): SeasonOutcomes {
   const snapshot = Schema.decodeUnknownSync(Leaderboard)(raw);
   const projectOf = new Map<string, string>();
   for (const repository of snapshot.repositories) {
-    if (projectOf.has(repository.id)) throw new RangeError(`the leaderboard snapshot names repository ${repository.id} twice`);
-    projectOf.set(repository.id, repository.projectId);
+    // Repository ids are owner/repo names, which GitHub reads
+    // case-insensitively: "Owner/Repo" and "owner/repo" are one
+    // repository, so a case-variant duplicate is still a
+    // duplicate and a pull naming the other spelling still
+    // belongs to the project instead of being dropped below.
+    const key = repository.id.trim().toLowerCase();
+    if (projectOf.has(key)) throw new RangeError(`the leaderboard snapshot names repository ${repository.id} twice`);
+    projectOf.set(key, repository.projectId);
   }
   const seenPulls = new Set<string>();
   for (const pull of snapshot.pullRequestOutcomes ?? []) {
@@ -287,7 +293,7 @@ export function seasonOutcomes(raw: unknown, keys: ToolKeys): SeasonOutcomes {
   }
   const toolsOf = (values: ReadonlyArray<string>, key: (value: string) => string | null) => [...new Set(values.flatMap((value) => key(value) ?? []))];
   const pulls = snapshot.pullRequestOutcomes?.flatMap((pull) => {
-    const project = projectOf.get(pull.repository);
+    const project = projectOf.get(pull.repository.trim().toLowerCase());
     if (project === undefined) return [];
     return [{ id: pull.id, project, month: monthOfInstant(pull.outcomeAt ?? pull.openedAt), state: pullStates[pull.state], models: toolsOf(pull.models, keys.model), clients: toolsOf(pull.clients, keys.client) }];
   });
