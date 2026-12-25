@@ -139,14 +139,19 @@ export function canonical(value: unknown): string {
 }
 
 /** @throws {never} */
+function basisPoints(value: unknown): number | undefined {
+  if (typeof value === "number") return value;
+  return typeof value === "string" && /^(?:0|[1-9]\d*)$/u.test(value.trim()) ? Number(value.trim()) : undefined;
+}
+
 export function isFullAwardSplit(split: unknown): boolean {
-  return member(split, "researcherBasisPoints") === SECURITY_FULL_AWARD_SPLIT.researcherBasisPoints && member(split, "slopBasisPoints") === SECURITY_FULL_AWARD_SPLIT.slopBasisPoints;
+  return basisPoints(member(split, "researcherBasisPoints")) === SECURITY_FULL_AWARD_SPLIT.researcherBasisPoints && basisPoints(member(split, "slopBasisPoints")) === SECURITY_FULL_AWARD_SPLIT.slopBasisPoints;
 }
 
 /** @throws {never} */
 export function splitKindOf(split: unknown): AwardSplit {
   if (isFullAwardSplit(split)) return "FullAward";
-  const onTop = member(split, "researcherBasisPoints") === SECURITY_FEE_ON_TOP_SPLIT.researcherBasisPoints && member(split, "slopBasisPoints") === SECURITY_FEE_ON_TOP_SPLIT.slopBasisPoints;
+  const onTop = basisPoints(member(split, "researcherBasisPoints")) === SECURITY_FEE_ON_TOP_SPLIT.researcherBasisPoints && basisPoints(member(split, "slopBasisPoints")) === SECURITY_FEE_ON_TOP_SPLIT.slopBasisPoints;
   return onTop ? "FeeOnTop" : "StandardSplit";
 }
 
