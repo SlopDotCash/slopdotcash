@@ -19,10 +19,12 @@ export function reviewIdentityOf(url: string, repositoryId: (ownerRepo: string) 
     } catch {
       return undefined;
     }
-    if (!/^[A-Za-z0-9._-]+$/u.test(decoded)) return undefined;
+    if (!/^[A-Za-z0-9._-]+$/u.test(decoded) || decoded === "." || decoded === "..") return undefined;
     segments.push(decoded);
   }
-  const ownerRepo = `${segments[0] ?? ""}/${segments[1] ?? ""}`;
+  const repository = (segments[1] ?? "").replace(/\.git$/iu, "");
+  if (repository === "" || repository === "." || repository === "..") return undefined;
+  const ownerRepo = `${segments[0] ?? ""}/${repository}`;
   return `${(repositoryId(ownerRepo) ?? ownerRepo).toLowerCase()}/pull/${path[3] ?? ""}`;
 }
 
