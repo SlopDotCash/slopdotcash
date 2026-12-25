@@ -63,20 +63,31 @@ const slopbotPreview = {
   image: { url: `${SITE_ORIGIN}/og-slop-cash-slopbot.png`, alt: "Keep junk pull requests out of your repo." },
 } as const;
 
-const cardAddressPattern = /^\/slopbot\/(card|deposit)\/([A-Za-z0-9_.-]{1,100})\/([A-Za-z0-9_.-]{1,100})\/([1-9][0-9]{0,8})$/u;
+const cardNamePattern = /^[A-Za-z0-9_.-]{1,100}$/u;
+const cardNumberPattern = /^[1-9][0-9]{0,8}$/u;
 const sponsorProgrammeIdPattern = /^[A-Za-z0-9_-]{1,80}$/u;
 
 export function extraRouteOf(pathname: string): ExtraRoute | undefined {
-  const normalized = pathname.replace(/\/+$/u, "") || "/";
-  const blog = blogTargetOf(normalized.split("/").filter((segment) => segment !== ""));
-  if (blog !== undefined) return { kind: "Blog", target: blog };
-  if (normalized.startsWith("/sponsor-programmes/")) {
-    const id = normalized.slice("/sponsor-programmes/".length);
-    if (sponsorProgrammeIdPattern.test(id)) return { kind: "SponsorProgrammes", programmeId: id };
+  let segments: string[];
+  try {
+    segments = pathname.split("/").filter((segment) => segment !== "").map(decodeURIComponent);
+  } catch {
     return undefined;
   }
-  const [, page, owner, repo, number] = cardAddressPattern.exec(normalized) ?? [];
-  if (owner !== undefined && repo !== undefined && number !== undefined) return { kind: page === "deposit" ? "CardDeposit" : "Card", owner, repo, number };
+  const normalized = segments.length === 0 ? "/" : `/${segments.map(encodeURIComponent).join("/")}`;
+  const blog = blogTargetOf(segments);
+  if (blog !== undefined) return { kind: "Blog", target: blog };
+  if (segments[0] === "sponsor-programmes" && segments.length > 1) {
+    const id = segments[1] ?? "";
+    if (segments.length === 2 && sponsorProgrammeIdPattern.test(id)) return { kind: "SponsorProgrammes", programmeId: id };
+    return undefined;
+  }
+  const [, page, owner, repo, number] = segments;
+  if (segments.length === 5 && segments[0] === "slopbot" && (page === "card" || page === "deposit")
+    && owner !== undefined && repo !== undefined && number !== undefined
+    && cardNamePattern.test(owner) && cardNamePattern.test(repo) && cardNumberPattern.test(number)) {
+    return { kind: page === "deposit" ? "CardDeposit" : "Card", owner, repo, number };
+  }
   switch (normalized) {
     case "/deposit":
       return { kind: "Deposit" };
