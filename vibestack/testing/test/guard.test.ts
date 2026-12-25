@@ -51,3 +51,24 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites svg-rendering", () => {
+  it("counts the file this family writes, and only that file", () => {
+    expect(shellWrites("inkscape --export-filename=gen/icon.png icon.svg", "/repo")).toEqual(["/repo/gen/icon.png"]);
+    expect(shellWrites("inkscape --export-type=pdf --export-filename gen/icon.pdf icon.svg", "/repo")).toEqual(["/repo/gen/icon.pdf"]);
+    expect(shellWrites("resvg icon.svg gen/icon.png", "/repo")).toEqual(["/repo/gen/icon.png"]);
+    expect(shellWrites("resvg -w 512 icon.svg gen/icon.png", "/repo")).toEqual(["/repo/gen/icon.png"]);
+    expect(shellWrites("rsvg-convert -o gen/icon.png icon.svg", "/repo")).toEqual(["/repo/gen/icon.png"]);
+    expect(shellWrites("rsvg-convert --output gen/icon.pdf -f pdf icon.svg", "/repo")).toEqual(["/repo/gen/icon.pdf"]);
+    expect(shellWrites("cd gen && resvg ../icon.svg icon.png", "/repo")).toEqual(["/repo/gen/icon.png"]);
+    expect(shellWrites("sudo inkscape --export-filename=gen/icon.png icon.svg", "/repo")).toEqual(["/repo/gen/icon.png"]);
+    expect(shellWrites("inkscape --help", "/repo")).toEqual([]);
+    expect(shellWrites("resvg icon.svg", "/repo")).toEqual([]);
+    expect(shellWrites("resvg icon.svg -", "/repo")).toEqual([]);
+    expect(shellWrites("rsvg-convert -o /dev/null icon.svg", "/repo")).toEqual([]);
+    expect(shellWrites("inkscape --export-filename=https://example.com/icon.png icon.svg", "/repo")).toEqual([]);
+    expect(shellWrites("rsvg-convert -o $OUT icon.svg", "/repo")).toEqual([]);
+    expect(shellWrites("echo x > gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+    expect(shellWrites("echo x | tee gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+  });
+});
