@@ -51,3 +51,25 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites torrent-creation", () => {
+  it("counts the file this family writes, and only that file", () => {
+    expect(shellWrites("transmission-create -o gen/release.torrent -t udp://tracker.example:6969 release", "/repo")).toEqual(["/repo/gen/release.torrent"]);
+    expect(shellWrites("transmission-create --outfile gen/release.torrent release", "/repo")).toEqual(["/repo/gen/release.torrent"]);
+    expect(shellWrites("mktorrent -a udp://tracker.example:6969 -o gen/release.torrent release", "/repo")).toEqual(["/repo/gen/release.torrent"]);
+    expect(shellWrites("mktorrent -o gen/release.torrent release.iso", "/repo")).toEqual(["/repo/gen/release.torrent"]);
+    expect(shellWrites("torrenttools create -o gen/release.torrent release", "/repo")).toEqual(["/repo/gen/release.torrent"]);
+    expect(shellWrites("imdl torrent create --input release --output gen/release.torrent", "/repo")).toEqual(["/repo/gen/release.torrent"]);
+    expect(shellWrites("ctorrent -t -u udp://tracker.example:6969 -s gen/release.torrent release", "/repo")).toEqual(["/repo/gen/release.torrent"]);
+    expect(shellWrites("cd gen && mktorrent -o release.torrent ../release", "/repo")).toEqual(["/repo/gen/release.torrent"]);
+    expect(shellWrites("sudo transmission-create -o gen/release.torrent release", "/repo")).toEqual(["/repo/gen/release.torrent"]);
+    expect(shellWrites("mktorrent --help", "/repo")).toEqual([]);
+    expect(shellWrites("transmission-create release", "/repo")).toEqual([]);
+    expect(shellWrites("mktorrent -o - release", "/repo")).toEqual([]);
+    expect(shellWrites("mktorrent -o /dev/null release", "/repo")).toEqual([]);
+    expect(shellWrites("torrenttools create -o https://example.com/release.torrent release", "/repo")).toEqual([]);
+    expect(shellWrites("imdl torrent create --input release --output $OUT", "/repo")).toEqual([]);
+    expect(shellWrites("echo x > gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+    expect(shellWrites("echo x | tee gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+  });
+});
