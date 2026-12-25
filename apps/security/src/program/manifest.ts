@@ -290,7 +290,8 @@ function validateFundingAndCapacity(terms: Fields): Fields {
   }
   const capacity = record(terms.capacity, "capacity");
   exactKeys(capacity, ["awards", "closesAt", "exhaustionRule"], "capacity");
-  if (!(terms.fundingPolicy === "after-approval" && capacity.awards === null)) integer(capacity.awards, "capacity.awards", 1, 1000);
+  const capacityAwards = typeof capacity.awards === "string" && /^[0-9]+$/u.test(capacity.awards.trim()) ? Number(capacity.awards.trim()) : capacity.awards;
+  if (!(terms.fundingPolicy === "after-approval" && capacityAwards === null)) integer(capacityAwards, "capacity.awards", 1, 1000);
   if (capacity.closesAt !== null) timestamp(capacity.closesAt, "capacity.closesAt");
   text(capacity.exhaustionRule, "capacity.exhaustionRule", 1000, 12);
   return funding;
