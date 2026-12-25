@@ -224,6 +224,14 @@ describe("project CLI", () => {
       io: jsonLiteral.io,
     })).toBe(0);
     expect(jsonLiteral.out()).toBe("--json:hello\n");
+
+    for (const argv of [["--json=false", "echo"], ["--help=false", "echo"], ["echo", "--json=false"]]) {
+      const booleanValue = createRecorder();
+      expect(await runCli({ argv, commands: [custom], rootDir: templateRoot, cwd: templateRoot, io: booleanValue.io })).toBe(2);
+      expect(booleanValue.out()).toBe("");
+      expect(booleanValue.err()).toContain("does not take an argument");
+      expect(booleanValue.err()).not.toContain("Unknown command");
+    }
   });
 
   test("test-fingerprint keys a package's tests by what they read, its declared testReads included", async () => {
