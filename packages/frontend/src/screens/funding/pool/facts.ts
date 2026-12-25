@@ -1,7 +1,7 @@
 // spec/frontend/fundPool.md, "Story: Fund a pool one step at a time"; spec/frontend/fundPool.md, "Funding aims at this month only while it can still count, and otherwise at the next one"; spec/frontend/fundPool.md, "The amount to deposit covers what the vault must hold for the month to count"; spec/frontend/fundPool.md, "A deadline is midnight UTC on the 1st, told in the viewer's own time"
 import { toAmount } from "@repo/settlement/kernels/amounts";
 import { isPeriod, type Period, periodContaining, periodStartSeconds, shiftPeriod } from "@repo/settlement/kernels/calendar";
-import { type FundFacts, nextStep, targetPeriodOf, targetsNow } from "../../../../gen/frontend__fundPool.ts";
+import { type FundFacts, mayStopHere, nextStep, targetPeriodOf, targetsNow } from "../../../../gen/frontend__fundPool.ts";
 import { networkPays } from "../../../kernels/payingNetworks.ts";
 import type { FundingVault, PoolFunding } from "../../../kernels/poolFunding.ts";
 import { deploymentsOf, type FundingProject, monthlyCapAt } from "../vault/project.schema.ts";
@@ -50,6 +50,7 @@ export function fundFacts({ project, row, funding, walletConfirmed, nowMs }: {
       exists,
       locks: openLocked !== undefined,
       startedEarlier: (read?.monthStarts ?? []).some((start) => start.period < current),
+      startRead: (read?.monthStarts ?? []).some((start) => start.period === current),
       free: toAmount(free ?? 0n),
       openLocked: toAmount(openLocked ?? 0n),
     },
@@ -71,15 +72,21 @@ function startText(target: Period, timeZone: string): string {
 }
 
 /** @throws {RangeError} */
-export function deadlineText(facts: FundFacts, nowMs: number, timeZone: string): string {
-  const { exists, locks } = facts.vault;
-  if (targetsNow(facts)) {
-    if (!exists) return "This month can still count.";
-    return locks ? "Lock this month for it to count." : "This month counts as soon as the full amount is in.";
-  }
+export function deadlineText(facts: FundFacts, nowMs: number, timeZone: string, locks = facts.vault.locks): string {
+  const { exists } = facts.vault;
   const target = targetPeriod(facts, nowMs);
+  const month = targetMonth(target);
+  if (targetsNow(facts)) {
+    if (!exists) return `${month} can still count.`;
+    return locks ? `Lock ${month} for it to count.` : `${month} counts as soon as the full amount is in.`;
+  }
   const by = startText(target, timeZone);
-  return locks ? `Deposit and lock by ${by} for ${targetMonth(target)} to count from its first day.` : `Deposit by ${by} for ${targetMonth(target)} to count.`;
+  return locks ? `Deposit by ${by}, then come back at that time to lock ${month}.` : `Deposit by ${by} for ${month} to count.`;
+}
+
+/** @throws {RangeError} */
+export function stopHereText(facts: FundFacts, nowMs: number, timeZone: string): string | undefined {
+  return mayStopHere(facts) && !targetsNow(facts) ? `You can stop here and come back before ${startText(targetPeriod(facts, nowMs), timeZone)}.` : undefined;
 }
 
 /** @throws {RangeError} */

@@ -21,6 +21,7 @@ const ownFields = ["monthlyAmount", "tokenAddress", "tokenSymbol"] as const;
 
 export function AmountStep({ managed, nowMs, saving = false, error, onSave, onCancel }: AmountStepProps) {
   const [edit, setEdit] = useState(() => withField(untouched, "fundingMode", "monthly", managed.revision));
+  if (edit.baseRevision !== managed.revision) setEdit({ ...edit, baseRevision: managed.revision });
   const [attempted, setAttempted] = useState(false);
   const review = reviewOf(managed, edit, new Date(nowMs));
   const { choice } = review;

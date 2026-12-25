@@ -2,18 +2,19 @@
 import { fromAmount, toAmount } from "@repo/settlement/kernels/amounts";
 import { type Period, parsePeriod, periodStartSeconds } from "@repo/settlement/kernels/calendar";
 import { describe, expect, it } from "vitest";
-import { type FundFacts, missing, nextStep, required, targetsNow, viewerOf } from "../gen/frontend__fundPool.ts";
+import { type FundFacts, missing, nextStep, readingUsable, requestIsMine, required, reviewAnswer, saysChecking, saysReady, targetsNow, viewerOf } from "../gen/frontend__fundPool.ts";
 import type { PoolRead } from "../gen/frontend__projections.ts";
 import { networkPays } from "../src/kernels/payingNetworks.ts";
 import { type FundingVault, poolFunding } from "../src/kernels/poolFunding.ts";
-import { deadlineText, fundFacts, guidable, lockOpensText, targetPeriod } from "../src/screens/funding/pool/facts.ts";
+import { deadlineText, fundFacts, guidable, lockOpensText, stopHereText, targetPeriod } from "../src/screens/funding/pool/facts.ts";
+import { suggestionsOf, toldOf } from "../src/screens/funding/pool/steps.ts";
 import { deploymentsOf, type FundingProject, fundingProjectOf, monthlyCapAt } from "../src/screens/funding/vault/project.schema.ts";
 
 const usd = (n: number) => toAmount(BigInt(n) * 1_000_000n);
 const now = Date.parse("2026-12-24T17:00:00Z");
 const caps = (...amounts: ReadonlyArray<number>) => amounts.map((cap) => ({ cap: usd(cap), locked: usd(0) }));
 const lockedAt = (...pairs: ReadonlyArray<readonly [cap: number, locked: number]>) => pairs.map(([cap, locked]) => ({ cap: usd(cap), locked: usd(locked) }));
-const vault = { exists: true, locks: false, startedEarlier: true, free: usd(0), openLocked: usd(0) };
+const vault = { exists: true, locks: false, startedEarlier: true, startRead: true, free: usd(0), openLocked: usd(0) };
 const january: FundFacts = { display: "PointsOnly", months: caps(0, 1000, 1000, 1000), priorOwed: usd(0), walletConfirmed: true, vault };
 const noVault = { ...vault, exists: false };
 const locks = { ...vault, locks: true };
@@ -123,6 +124,7 @@ describe("the facts read from the project and its vault", () => {
     const project = projectWith({ monthlyCapMinor: "1000000000", cycleCaps: [{ cycleId: "2026-12", monthlyCapMinor: "0" }] });
     expect(factsOf({ project, vaultRow: row({ freeBalance: 738_000_000n, monthStarts: [startOf("2026-12")] }) })).toEqual({ ...january, vault: { ...vault, startedEarlier: false, free: usd(738) } });
     expect(factsOf({ project, vaultRow: row({ monthStarts: [startOf("2026-11"), startOf("2026-12")] }) })).toEqual(january);
+    expect(known(factsOf({ project, vaultRow: row({ monthStarts: [startOf("2026-11")] }) })).vault).toEqual({ ...vault, startRead: false });
   });
 
   it("reads each month's lock", () => {
@@ -132,7 +134,7 @@ describe("the facts read from the project and its vault", () => {
     ];
     const facts = known(factsOf({ project: projectWith({ monthlyCapMinor: "300000000" }), vaultRow: row({ freeBalance: 500_000_000n, openPledgedGross: 500_000_000n, pledges }) }));
     expect(facts.months).toEqual(lockedAt([300, 200], [300, 0], [300, 300], [300, 0]));
-    expect(facts.vault).toEqual({ exists: true, locks: true, startedEarlier: false, free: usd(500), openLocked: usd(500) });
+    expect(facts.vault).toEqual({ exists: true, locks: true, startedEarlier: false, startRead: false, free: usd(500), openLocked: usd(500) });
   });
 
   it.each<PoolRead>(["PoolLoading", "PoolStale", "PoolFailed"])("knows nothing about a recorded vault while the funding read is %s", (read) => {
@@ -146,7 +148,7 @@ describe("the facts read from the project and its vault", () => {
 
   it.each<PoolRead>(["PoolCurrent", "PoolLoading", "PoolFailed"])("still guides a project without a vault while the funding read is %s", (read) => {
     const facts = known(factsOf({ project: projectWith({ monthlyCapMinor: "1000000000" }, []), read }));
-    expect(facts.vault).toEqual({ ...noVault, startedEarlier: false });
+    expect(facts.vault).toEqual({ ...noVault, startedEarlier: false, startRead: false });
     expect(nextStep(facts)).toBe("StepVault");
   });
 
@@ -163,7 +165,7 @@ describe("the facts read from the project and its vault", () => {
 describe("the deadline", () => {
   it("names the viewer's own day and hour", () => {
     expect(deadlineText(january, now, "America/New_York")).toBe("Deposit by December 31, 7:00 PM for January to count.");
-    expect(deadlineText({ ...january, vault: locks }, now, "America/New_York")).toBe("Deposit and lock by December 31, 7:00 PM for January to count from its first day.");
+    expect(deadlineText({ ...january, vault: locks }, now, "America/New_York")).toBe("Deposit by December 31, 7:00 PM, then come back at that time to lock January.");
     expect(deadlineText(january, now, "UTC")).toBe("Deposit by January 1, 12:00 AM for January to count.");
     expect(deadlineText(january, now, "Asia/Kolkata")).toBe("Deposit by January 1, 5:30 AM for January to count.");
     expect(deadlineText(january, Date.parse("2027-06-30T23:59:59Z"), "America/New_York")).toBe("Deposit by June 30, 8:00 PM for July to count.");
@@ -172,9 +174,9 @@ describe("the deadline", () => {
 
   it("has no deadline while this month can still count", () => {
     expect(targetPeriod(midMonth, now)).toBe(202612);
-    expect(deadlineText(midMonth, now, "America/New_York")).toBe("This month counts as soon as the full amount is in.");
-    expect(deadlineText({ ...midMonth, vault: noVault }, now, "America/New_York")).toBe("This month can still count.");
-    expect(deadlineText({ ...midMonth, vault: locks }, now, "America/New_York")).toBe("Lock this month for it to count.");
+    expect(deadlineText(midMonth, now, "America/New_York")).toBe("December counts as soon as the full amount is in.");
+    expect(deadlineText({ ...midMonth, vault: noVault }, now, "America/New_York")).toBe("December can still count.");
+    expect(deadlineText({ ...midMonth, vault: locks }, now, "America/New_York")).toBe("Lock December for it to count.");
   });
 
   it("asks the owner back once the money is in and the month has not begun", () => {
@@ -183,5 +185,76 @@ describe("the deadline", () => {
     expect(lockOpensText({ ...january, vault: { ...vault, free: usd(1000) } }, now, "America/New_York")).toBeUndefined();
     expect(lockOpensText({ ...covered, months: caps(200, 1000, 1000, 1000) }, now, "America/New_York")).toBeUndefined();
     expect(lockOpensText(lockedJanuary, now, "America/New_York")).toBeUndefined();
+  });
+});
+
+const usdc = { network: "base", kind: "stablecoin", address: other, symbol: "USDC", decimals: 6 } as const;
+const told = (facts: FundFacts, newVaults?: "NewVaultsHaveLocks") => toldOf({ facts, asset: usdc, nowMs: now, timeZone: "America/New_York", newVaults });
+const detailOf = (facts: FundFacts, id: string) => told(facts).steps.find((step) => step.id === id)?.detail;
+
+describe("what the page says", () => {
+  const funded: FundFacts = { ...january, display: "PoolFunded", months: caps(1000, 1000, 1000, 1000), vault: { ...vault, free: usd(1000) } };
+
+  // spec/frontend/fundPool.md, "A month is called ready when nothing is missing, and funded only when pool funding says so"
+  it("a funded month comes first and the next one is a choice", () => {
+    const shown = told(funded);
+    expect([shown.thisMonth, shown.position, shown.heading, shown.stopHere, detailOf(funded, "StepDeposit")]).toEqual([
+      { text: "December is funded.", funded: true },
+      "Next: January",
+      "Deposit for January",
+      "You can stop here and come back before December 31, 7:00 PM.",
+      "1,000 USDC more for January",
+    ]);
+    expect(stopHereText(january, now, "America/New_York")).toBeUndefined();
+  });
+
+  // spec/frontend/fundPool.md, "A month is called ready when nothing is missing, and funded only when pool funding says so"
+  it("a running month whose money is in is being checked, never ready", () => {
+    const first: FundFacts = { ...midMonth, vault: { ...vault, startedEarlier: false, startRead: false, free: usd(200) } };
+    const earlier: FundFacts = { ...midMonth, vault: { ...vault, startRead: false, free: usd(200) } };
+    for (const facts of [first, earlier]) {
+      expect([saysChecking(facts), saysReady(facts), told(facts).thisMonth, told(facts).ready]).toEqual([true, false, { text: "The money is in. December is being checked.", funded: false }, undefined]);
+    }
+    expect([told(first).position, told(earlier).heading]).toEqual(["All steps are done", "Deposit for January"]);
+    expect(saysChecking({ ...earlier, vault: { ...vault, startRead: false, free: usd(199) } })).toBe(false);
+    expect(saysChecking({ ...earlier, vault: { ...vault, free: usd(200) } })).toBe(false);
+  });
+
+  // spec/frontend/fundPool.md, "The page shows the first unfinished step"
+  it("names the month a first deposit covers, and counts the steps only once they are known", () => {
+    expect([detailOf(midMonth, "StepAmount"), detailOf(midMonth, "StepDeposit")]).toEqual(["200 USDC a month on Base, covers December", "200 USDC for December"]);
+    expect(detailOf(january, "StepAmount")).toBe("1,000 USDC a month on Base, from January");
+    const vaultless = { ...january, vault: noVault };
+    expect([told(vaultless).position, told(vaultless, "NewVaultsHaveLocks").position, told(january).position, told({ ...january, vault: locks }).position]).toEqual(["Step 3", "Step 3 of 5", "Step 4 of 4", "Step 4 of 5"]);
+    expect(told(vaultless, "NewVaultsHaveLocks").deadline).toBe("Deposit by December 31, 7:00 PM, then come back at that time to lock January.");
+  });
+
+  // spec/frontend/fundPool.md, "The deposit form arrives with the amount to deposit, and never changes one a person typed or reviewed"
+  it("names its suggestions after the months they pay for", () => {
+    expect(suggestionsOf(january, 6, now)).toEqual([{ label: "January", amount: "1000" }, { label: "January to March", amount: "3000" }]);
+  });
+
+  // spec/frontend/fundPool.md, "A month is called ready when nothing is missing, and funded only when pool funding says so"
+  it("a finished page says what happens when the month begins", () => {
+    const shown = told({ ...january, vault: { ...vault, free: usd(1000) } });
+    expect([shown.heading, shown.ready, shown.undone]).toEqual(["Ready for January", "When January starts, the pool shows as funded and work merged that month shares it.", "Withdrawing before January begins would undo this."]);
+  });
+});
+
+describe("what the page trusts", () => {
+  // spec/frontend/fundPool.md, "A balance known to be old asks for nothing"
+  it("uses a reading only while nothing says it is old", () => {
+    const fresh = { current: true, totalsStale: false, totalsDiffer: false, depositJustFinal: false };
+    expect([readingUsable(fresh), readingUsable({ ...fresh, totalsStale: true }), readingUsable({ ...fresh, totalsDiffer: true }), readingUsable({ ...fresh, depositJustFinal: true })]).toEqual([true, false, false, false]);
+  });
+
+  // spec/frontend/fundPool.md, "A deposit review opens only for the month and the balance the amount was made for"
+  it("opens a review only for the counted month and balance", () => {
+    expect([reviewAnswer(202612, 202612, usd(0), usd(0)), reviewAnswer(202612, 202612, usd(5), usd(0)), reviewAnswer(202612, 202612, usd(0), usd(5)), reviewAnswer(202612, 202701, usd(0), usd(0))]).toEqual(["ReviewOpens", "ReviewOpens", "AlreadyHeld", "MonthChanged"]);
+  });
+
+  // spec/frontend/fundPool.md, "A saved deposit request keeps its form open whatever the step"
+  it("a saved request belongs to its account, or to the tab when signed out", () => {
+    expect([requestIsMine(7, 7), requestIsMine(0, 7), requestIsMine(7, 8), requestIsMine(7, 0)]).toEqual([true, true, false, false]);
   });
 });

@@ -15,16 +15,17 @@ interface Pool {
   readonly locks?: boolean;
   readonly free?: bigint;
   readonly funded?: boolean;
+  readonly read?: boolean;
 }
 
-function factsOf({ cap = 1_000_000_000n, capNow = 0n, confirmed = false, vault = false, locks = false, free = 0n, funded = false }: Pool): FundFacts {
+function factsOf({ cap = 1_000_000_000n, capNow = 0n, confirmed = false, vault = false, locks = false, free = 0n, funded = false, read = true }: Pool): FundFacts {
   const later = { cap: toAmount(cap), locked: toAmount(0n) };
   return {
     display: funded ? "PoolFunded" : "PointsOnly",
     months: [{ cap: toAmount(capNow), locked: toAmount(0n) }, later, later, later],
     priorOwed: toAmount(0n),
     walletConfirmed: confirmed || vault,
-    vault: { exists: vault, locks, startedEarlier: false, free: toAmount(free), openLocked: toAmount(0n) },
+    vault: { exists: vault, locks, startedEarlier: false, startRead: read, free: toAmount(free), openLocked: toAmount(0n) },
   };
 }
 
@@ -37,4 +38,6 @@ export const depositStep = told({ vault: true });
 export const lockLater = told({ vault: true, locks: true, free: 1_000_000_000n });
 export const lockNow = told({ capNow: 1_000_000_000n, vault: true, locks: true, free: 1_000_000_000n });
 export const finished = told({ vault: true, free: 1_000_000_000n });
+export const checking = told({ capNow: 1_000_000_000n, vault: true, free: 1_000_000_000n, read: false });
+export const nextMonth = told({ capNow: 1_000_000_000n, vault: true, free: 1_000_000_000n, funded: true });
 export const running = told({ capNow: 1_000_000_000n, vault: true, free: 2_000_000_000n, funded: true });

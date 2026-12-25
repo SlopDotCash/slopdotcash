@@ -1,5 +1,5 @@
-// spec/frontend/fundPool.md, "Story: Fund a pool one step at a time"; spec/frontend/fundPool.md, "The page shows the first unfinished step"; spec/frontend/fundPool.md, "A saved deposit request keeps its form open whatever the step"
-import { Button, cn, PageHeader, Status, StatusIcon } from "@repo/ui";
+// spec/frontend/fundPool.md, "Story: Fund a pool one step at a time"; spec/frontend/fundPool.md, "The page shows the first unfinished step"; spec/frontend/fundPool.md, "A saved deposit request keeps its form open whatever the step"; spec/frontend/fundPool.md, "A month is called ready when nothing is missing, and funded only when pool funding says so"
+import { Button, cn, PageHeader, StatusIcon } from "@repo/ui";
 import type { ReactNode } from "react";
 import { pageShellClass } from "../../../app/PageShell.tsx";
 import type { ShownStep, Told } from "./steps.ts";
@@ -43,14 +43,6 @@ export type FundPoolViewProps = {
   lock?: ReactNode;
 };
 
-const headings: Readonly<Record<ShownStep["id"], string>> = {
-  StepAmount: "Choose the monthly amount",
-  StepWallet: "Connect and confirm your wallet",
-  StepVault: "Create the vault",
-  StepDeposit: "Deposit the money",
-  StepLock: "Lock the month",
-};
-
 function StepRow({ step, index, onEdit }: { step: ShownStep; index: number; onEdit?: () => void }) {
   const current = step.state === "current";
   return (
@@ -73,6 +65,7 @@ function StepRow({ step, index, onEdit }: { step: ShownStep; index: number; onEd
 
 export function FundPoolView({ name, projectHref, settingsHref, paused = false, told, reading, notice, onEditAmount, amount, setup, deposit, lock }: FundPoolViewProps) {
   const current = told?.steps.find((step) => step.state === "current");
+  const heading = told?.heading;
   return (
     <FundPoolFrame name={name} projectHref={projectHref}>
       {paused ? (
@@ -83,10 +76,19 @@ export function FundPoolView({ name, projectHref, settingsHref, paused = false, 
           </a>
         </p>
       ) : null}
-      {told?.funded ? <Status presentation={{ tone: "Positive", icon: "Check", label: told.funded }} /> : null}
+      {told?.thisMonth ? (
+        <section aria-label="This month" className="flex flex-col gap-2">
+          <h2 className="flex items-center gap-2 text-lg font-semibold text-foreground">
+            <StatusIcon icon={told.thisMonth.funded ? "Check" : "Clock"} aria-hidden className={cn("size-5 shrink-0", told.thisMonth.funded ? "text-ok" : "text-muted-foreground")} />
+            {told.thisMonth.text}
+          </h2>
+          {told.stopHere ? <p className="text-foreground">{told.stopHere}</p> : null}
+        </section>
+      ) : null}
+      {told?.step === "StepAmount" ? <p className="text-foreground">The pool's money sits in a vault that only your wallet controls. You can take unused money back for a 2% fee.</p> : null}
       {told ? (
         <section aria-label="Steps" className="flex flex-col gap-3">
-          <p className="text-sm font-semibold text-foreground">{told.ready === undefined ? told.position : "All steps are done"}</p>
+          <p className="text-sm font-semibold text-foreground">{told.position}</p>
           <ol className="overflow-hidden rounded-lg border border-border bg-card">
             {told.steps.map((step, index) => (
               <StepRow key={step.id} step={step} index={index} onEdit={step.id === "StepAmount" && step.state === "done" ? onEditAmount : undefined} />
@@ -97,22 +99,25 @@ export function FundPoolView({ name, projectHref, settingsHref, paused = false, 
       ) : null}
       {reading}
       {notice}
-      {amount ? <Panel title={current?.id === "StepAmount" ? headings.StepAmount : "Change the monthly amount"}>{amount}</Panel> : null}
-      {setup ? <Panel quiet title={current?.id === "StepWallet" ? headings.StepWallet : headings.StepVault}>{setup}</Panel> : null}
-      {deposit ? <Panel title={current?.id === "StepDeposit" ? headings.StepDeposit : "Your deposit"}>{deposit}</Panel> : null}
+      {amount ? <Panel title={current?.id === "StepAmount" && heading ? heading : "Change the monthly amount"}>{amount}</Panel> : null}
+      {setup ? <Panel quiet title={heading ?? "Create the vault"}>{setup}</Panel> : null}
+      {deposit ? <Panel title={current?.id === "StepDeposit" && heading ? heading : "Your deposit"}>{deposit}</Panel> : null}
       {lock || told?.lockOpens ? (
-        <Panel title={headings.StepLock}>
+        <Panel title={heading ?? "Lock the month"}>
           {told?.lockOpens ? <p className="text-foreground">{told.lockOpens}</p> : null}
           {lock}
         </Panel>
       ) : null}
       {told?.ready ? (
-        <Panel title={told.ready}>
-          <p className="text-foreground">{told.undone ?? "There is nothing more to do."}</p>
-          <Button asChild variant="secondary" className="self-start">
-            <a href={projectHref}>See the project page</a>
-          </Button>
+        <Panel title={told.heading}>
+          <p className="text-foreground">{told.ready}</p>
+          {told.undone ? <p className="text-foreground">{told.undone}</p> : null}
         </Panel>
+      ) : null}
+      {told?.step === "StepComplete" ? (
+        <Button asChild variant="secondary" className="self-start">
+          <a href={projectHref}>See the project page</a>
+        </Button>
       ) : null}
     </FundPoolFrame>
   );
