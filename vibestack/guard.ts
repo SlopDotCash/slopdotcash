@@ -274,10 +274,232 @@ const command = (words: string[]) => {
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+interface EditorSpec {
+  gui?: boolean;
+  never?: boolean;
+  plus?: boolean;
+  stripLine?: boolean;
+  system?: string;
+  values?: string[];
+  writes?: string[];
+  readonly?: string[];
+  query?: string[];
+  commands?: string[];
+  multi?: Record<string, number>;
+}
+
+const editorTable = (spec: EditorSpec, names: string[]) => Object.fromEntries(names.map((name) => [name, spec]));
+
+const EDITORS: Record<string, EditorSpec> = {
+  ...editorTable({ plus: true, values: ["u", "U", "S", "s", "t", "q", "servername", "server", "remote-send", "remote-expr", "vimrc"], writes: ["i", "w", "W", "startuptime", "log", "listen"], readonly: ["R", "M"], query: ["serverlist", "api-info"], commands: ["c", "cmd", "remote-send"] },
+    ["vi", "vim", "nvim", "rvim", "evim", "vimdiff", "nvimdiff"]),
+  ...editorTable({ gui: true, plus: true, values: ["u", "U", "S", "s", "t", "q", "servername", "server", "remote-send", "remote-expr", "geometry", "font", "role"], writes: ["i", "w", "W", "startuptime", "log", "listen"], readonly: ["R", "M"], query: ["serverlist", "api-info"], commands: ["c", "cmd", "remote-send"] },
+    ["gvim", "gvimdiff", "macvim", "mvim", "nvim-qt", "goneovim", "vimr", "fvim", "neovide"]),
+  ...editorTable({ never: true, plus: true, values: ["u", "U", "S", "s", "t", "q", "servername", "server", "remote-send", "remote-expr", "vimrc"], writes: ["i", "w", "W", "startuptime", "log", "listen"], commands: ["c", "cmd", "remote-send"] }, ["view", "rview", "viless"]),
+  ...editorTable({ values: ["p", "prompt"], commands: ["c"] }, ["ex", "red"]),
+  ...editorTable({ values: ["p", "prompt"] }, ["ed"]),
+  ...editorTable({ plus: true, values: ["l", "load", "u", "user", "directory", "init-directory", "L", "execute", "funcall", "f", "chdir", "display", "name", "title", "geometry", "font", "background", "foreground", "script"], query: ["batch-version"], commands: ["eval"] },
+    ["emacs", "xemacs", "mg", "zile"]),
+  ...editorTable({ values: ["s", "socket-name", "f", "server-file", "a", "alternate-editor", "frame-parameters", "display", "parent-id"], commands: ["e", "eval"] }, ["emacsclient"]),
+  ...editorTable({ plus: true, values: ["r", "fill", "s", "speller", "T", "tabsize", "Y", "syntax", "rcfile", "f", "o", "operatingdir", "wordchars", "guidestripe", "matchbrackets", "quotestr", "stateflags"], writes: ["backupdir"], readonly: ["v", "view"] },
+    ["nano", "pico"]),
+  ...editorTable({ stripLine: true, values: ["config-dir"], multi: { plugin: 2 }, query: ["version"] }, ["micro"]),
+  ...editorTable({ stripLine: true, values: ["config", "working-dir"], query: ["health", "grammar", "V", "version"] }, ["hx", "helix"]),
+  ...editorTable({ stripLine: true, values: ["s", "c", "p", "ui"], readonly: ["readonly"], query: ["l", "list", "clear", "version", "f"], commands: ["e"] }, ["kak", "kakoune"]),
+  ...editorTable({ plus: true, commands: ["c"] }, ["vis"]),
+  ...editorTable({ plus: true, values: ["rcfile", "lines", "columns", "encoding"] }, ["joe", "jmacs", "jpico", "jstar", "jr"]),
+  ...editorTable({ values: ["g", "l", "f", "a"], commands: [] }, ["jed", "xjed"]),
+  ...editorTable({ values: ["c", "config"], commands: [] }, ["diakonos"]),
+  ...editorTable({ values: ["r", "t"], commands: ["c"] }, ["dte"]),
+  ...editorTable({ values: ["config"] }, ["amp", "ox", "iota", "kilo", "ahead"]),
+  ...editorTable({}, ["ne", "ee", "e3", "e3vi", "e3emacs", "e3ne", "e3pi", "e3ws", "moe", "tilde", "edit", "sensible-editor", "editor"]),
+  ...editorTable({ values: ["s", "sector"], commands: ["c"] }, ["hexedit", "dhex", "bvi", "bviplus", "hexcurse", "hed"]),
+  ...editorTable({ gui: true, stripLine: true, values: ["profile", "locale", "max-memory", "install-extension", "uninstall-extension", "sync", "telemetry-level", "crash-reporter-directory"], writes: ["user-data-dir", "extensions-dir", "g", "goto", "add"], query: ["list-extensions", "status", "show-config-paths", "V", "v"], multi: { diff: 2, merge: 4 } },
+    ["code", "code-insiders", "codium", "vscodium", "cursor", "windsurf", "positron", "trae", "kiro", "antigravity", "pearai", "lapce", "fleet"]),
+  ...editorTable({ gui: true, stripLine: true, values: ["project", "command", "syntax"], writes: ["a", "add"], query: ["V", "v"] }, ["subl", "sublime_text"]),
+  ...editorTable({ gui: true, stripLine: true, writes: ["a", "add"], query: ["V", "v"], multi: { diff: 2 } }, ["zed"]),
+  ...editorTable({ gui: true, stripLine: true, values: ["add", "test"], query: ["v"] }, ["atom", "pulsar", "brackets", "lighttable"]),
+  ...editorTable({ gui: true, plus: true, values: ["encoding"], query: ["v"] }, ["gedit", "gnome-text-editor", "xed", "pluma", "mousepad", "featherpad", "notepadqq", "tea", "medit", "scribes", "bluefish"]),
+  ...editorTable({ gui: true, values: ["l", "line", "c", "column", "session", "encoding"], readonly: ["readonly"], query: ["v"] }, ["kate", "kwrite"]),
+  ...editorTable({ gui: true, values: ["l", "line", "c", "column", "config", "filetype", "socket-file"], writes: ["g", "generate-tags"], readonly: ["r", "read-only"], query: ["v"] }, ["geany"]),
+  ...editorTable({ gui: true, values: ["line", "column"], query: ["v"], multi: { diff: 2, merge: 4 } },
+    ["idea", "webstorm", "pycharm", "goland", "phpstorm", "rubymine", "clion", "rider", "datagrip", "rustrover", "android-studio", "studio"]),
+  ...editorTable({ gui: true, values: ["configuration", "vm", "name", "product", "launcher"], writes: ["data"], query: ["v"] }, ["eclipse"]),
+  ...editorTable({ gui: true, values: ["jdkhome", "locale"], writes: ["userdir", "cachedir", "open"], query: ["v"] }, ["netbeans"]),
+  ...editorTable({ gui: true, values: ["pid"], writes: ["settingspath"], query: ["v"] }, ["qtcreator"]),
+  ...editorTable({ gui: true, values: ["l", "line", "c", "column", "s", "session", "p", "project"], query: ["v"] }, ["kdevelop", "codeblocks", "eric", "ninja-ide", "wingide", "komodo", "kile", "texmaker", "texstudio"]),
+  ...editorTable({ gui: true, query: ["v"] }, ["rstudio", "thonny", "mu-editor", "arduino", "processing", "lyx", "scrivener", "typora", "marktext", "ghostwriter", "retext", "apostrophe", "zettlr", "obsidian", "logseq", "joplin-desktop", "okteta", "ghex", "wxhexeditor", "imhex", "bless", "notepad", "wordpad", "ultraedit", "editplus", "nova", "gobby"]),
+  ...editorTable({ gui: true, values: ["w", "workdir"], writes: ["conf-dir", "project"], query: ["v"] }, ["spyder"]),
+  ...editorTable({ gui: true, values: ["r", "t"], query: ["v"] }, ["idle", "idle3"]),
+  ...editorTable({ gui: true, plus: true, values: ["l", "line", "c", "column", "n", "name", "t", "type"], query: ["v"], multi: { diff: 2 } }, ["bbedit", "mate", "textmate"]),
+  ...editorTable({ gui: true, values: ["l", "c", "n", "t", "titleTab"], readonly: ["ro", "readonly"], query: ["v"] }, ["notepad++"]),
+  ...editorTable({ system: "/etc/sudoers", values: ["f", "file"], writes: ["x", "export"], query: ["c", "check"] }, ["visudo"]),
+  ...editorTable({ system: "/etc/passwd", values: ["p"] }, ["vipw"]),
+  ...editorTable({ system: "/etc/group" }, ["vigr"]),
+};
+
+const editorCommandWrites = (verb: string, command: string): { targets: string[]; bare: boolean } => {
+  const out: string[] = [];
+  let bare = false;
+  if (verb === "emacs" || verb === "xemacs" || verb === "emacsclient" || verb === "mg" || verb === "zile") {
+    for (const match of command.matchAll(/\((?:write-file|append-to-file|with-temp-file)\s+"([^"]+)"/g)) out.push(match[1]!);
+    for (const match of command.matchAll(/\(write-region\s+[^)]*?"([^"]+)"\s*\)/g)) out.push(match[1]!);
+    if (/\(save-(?:buffer|some-buffers)\b/.test(command)) {
+      for (const match of command.matchAll(/\((?:find-file|find-file-noselect|set-visited-file-name)\s+"([^"]+)"/g)) out.push(match[1]!);
+      if (out.length === 0) bare = true;
+    }
+    return { targets: out, bare };
+  }
+  if (verb === "kak" || verb === "kakoune") {
+    for (const match of command.matchAll(/(?:^|[;\n])\s*(?:write|w)(?:\s+-\w+)*\s+([^\s;]+)/g)) out.push(match[1]!);
+    if (/(?:^|[;\n])\s*(?:write|w)(?:\s+-\w+)*\s*(?:$|[;\n])/.test(command)) bare = true;
+    return { targets: out, bare };
+  }
+  for (const match of command.matchAll(/(?:^|[|;\n]|<[^>]+>:|:)\s*(?:silent!?\s+)?(?:write|wq|saveas|xit|update|sav|up|x|w)!?(?:\s+(?:>>\s*)?(?:\+\+[^\s]+\s+)*([^\s|;]+))?/g)) {
+    if (match[1] && !match[1].startsWith("+") && !/^\d+$/.test(match[1])) out.push(match[1]);
+    else if (!match[1]) bare = true;
+  }
+  return { targets: out, bare };
+};
+
+function editorWrites(words: string[], dir: string): string[] {
+  let at = 0;
+  if (/^(?:busybox|toybox|coreutils)$/.test(words[at] ?? "") && words[at + 1] !== undefined && !words[at + 1]!.startsWith("-")) at++;
+  else if (words[at] === "timeout") {
+    at++;
+    const values = new Set(["-k", "--kill-after", "-s", "--signal"]);
+    for (; words[at]?.startsWith("-"); at++) {
+      if (words[at] === "--") { at++; break; }
+      if (!words[at]!.includes("=") && values.has(words[at]!)) at++;
+    }
+    if (/^[\d.]+[smhd]?$/.test(words[at] ?? "")) at++;
+  }
+  const verb = path.basename(words[at] ?? "");
+  const spec = EDITORS[verb];
+  if (!spec) return [];
+  const args = words.slice(at + 1).map((word) =>
+    /^(?:emacs|xemacs|mg|zile|emacsclient)$/.test(verb)
+    && /^-(?:batch|eval|load|version|help|nw|chdir|directory|init-directory|script|funcall|execute|user|daemon|bg-daemon|fg-daemon|no-window-system|quick|debug-init)(?:=|$)/.test(word)
+      ? `-${word}` : word);
+  const operands: string[] = [], written: string[] = [], commands: string[] = [];
+  let base = dir, ended = false, readonly = spec.never === true, query = false, remote = false, system = spec.system;
+  const clean = (target: string) => {
+    const stripped = spec.stripLine ? target.replace(/^(.*[A-Za-z].*?):\d+(?::\d+)?$/, "$1") : target;
+    return stripped.replace(/^~(?=$|\/)/, os.homedir());
+  };
+  const addOperand = (target: string) => {
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(target) || /^\/[a-z]+:/.test(target)) { remote = true; return; }
+    if (target === "-" || target === "") return;
+    operands.push(clean(target));
+  };
+  const addWritten = (target: string | undefined) => {
+    if (target !== undefined && target !== "-" && target !== "") written.push(clean(target));
+  };
+  const named = (list: string[] | undefined, name: string) => list?.includes(name) ?? false;
+  for (let i = 0; i < args.length; i++) {
+    const word = args[i]!;
+    if (!ended && spec.plus && word.startsWith("+")) {
+      commands.push(word.slice(1));
+      continue;
+    }
+    if (!ended && i === 0 && /^(?:idea|webstorm|pycharm|goland|phpstorm|rubymine|clion|rider|datagrip|rustrover|android-studio|studio)$/.test(verb) && spec.multi?.[word] !== undefined) {
+      const count = spec.multi[word]!;
+      const taken: string[] = [];
+      while (taken.length < count && args[i + 1] !== undefined) taken.push(args[++i]!);
+      if (word === "merge") addWritten(taken.at(-1));
+      else taken.forEach(addOperand);
+      continue;
+    }
+    if (ended || word === "-" || !word.startsWith("-")) { addOperand(word); continue; }
+    if (word === "--") { ended = true; continue; }
+    if (word.startsWith("--")) {
+      const body = word.slice(2), eq = body.indexOf("=");
+      const name = eq === -1 ? body : body.slice(0, eq);
+      const attached = eq === -1 ? undefined : body.slice(eq + 1);
+      const take = () => attached ?? args[++i];
+      if (name === "help" || name === "version" || named(spec.query, name)) { query = true; if (attached === undefined && named(spec.query, name) && spec.multi?.[name]) i += spec.multi[name]!; continue; }
+      if (name === "readonly" || name === "read-only" || name === "view" || named(spec.readonly, name)) { readonly = true; continue; }
+      if (named(spec.commands, name)) { commands.push(take() ?? ""); continue; }
+      if (spec.multi?.[name] !== undefined) {
+        const count = spec.multi[name]!;
+        const taken: string[] = [];
+        if (attached !== undefined) taken.push(attached);
+        while (taken.length < count && args[i + 1] !== undefined) taken.push(args[++i]!);
+        if (name === "merge") addWritten(taken.at(-1));
+        else if (name !== "plugin") taken.forEach(addOperand);
+        continue;
+      }
+      if (named(spec.writes, name)) { addWritten(take()); continue; }
+      if (named(spec.values, name)) {
+        const value = take();
+        if ((name === "chdir" || name === "working-dir") && value) base = path.resolve(base, clean(value));
+        if (name === "script") written.push(".");
+        if (verb === "visudo" && (name === "f" || name === "file")) addWritten(value);
+        if ((verb === "vipw" || verb === "vigr") && value && /^[psg]$/.test(name)) addWritten(value);
+        continue;
+      }
+      continue;
+    }
+    const body = word.slice(1);
+    if (body === "batch" || body === "es" || body === "Es") continue;
+    if (named(spec.query, body) || named(spec.readonly, body)) {
+      if (named(spec.query, body)) query = true; else readonly = true;
+      continue;
+    }
+    if (named(spec.commands, body) || named(spec.writes, body) || named(spec.values, body) || spec.multi?.[body] !== undefined) {
+      if (named(spec.commands, body)) commands.push(args[++i] ?? "");
+      else if (spec.multi?.[body] !== undefined) {
+        const count = spec.multi[body]!;
+        const taken: string[] = [];
+        while (taken.length < count && args[i + 1] !== undefined) taken.push(args[++i]!);
+        if (body === "merge") addWritten(taken.at(-1));
+        else if (body !== "plugin") taken.forEach(addOperand);
+      } else if (named(spec.writes, body)) addWritten(args[++i]);
+      else {
+        const value = args[++i];
+        if (verb === "visudo" && body === "f") addWritten(value);
+        if ((verb === "vipw" || verb === "vigr") && value) addWritten(value);
+      }
+      continue;
+    }
+    const letters = body;
+    for (let j = 0; j < letters.length; j++) {
+      const letter = letters[j]!;
+      if (verb === "vipw" && letter === "s") { system = "/etc/shadow"; continue; }
+      if (verb === "vipw" && letter === "g") { system = "/etc/group"; continue; }
+      if (verb === "vigr" && letter === "s") { system = "/etc/gshadow"; continue; }
+      if (letter === "h") { query = true; continue; }
+      if (named(spec.query, letter)) { query = true; continue; }
+      if (named(spec.readonly, letter)) { readonly = true; continue; }
+      const takes = named(spec.commands, letter) || named(spec.writes, letter) || named(spec.values, letter);
+      if (!takes) continue;
+      const attached = letters.slice(j + 1).replace(/^=/, "");
+      const value = attached !== "" ? attached : args[++i];
+      if (named(spec.commands, letter)) commands.push(value ?? "");
+      else if (named(spec.writes, letter)) addWritten(value);
+      else if (verb === "visudo" && letter === "f") addWritten(value);
+      else if ((verb === "vipw" || verb === "vigr") && value) addWritten(value);
+      break;
+    }
+  }
+  if (query) return [];
+  const command = editorCommandWrites(verb, commands.join("\n"));
+  written.push(...command.targets);
+  if (readonly) {
+    const targets = [...written, ...(command.bare ? operands.slice(0, 1) : [])];
+    return [...new Set(targets.map((target) => path.resolve(base, target)))];
+  }
+  const targets = [...operands, ...written];
+  if (targets.length === 0 && spec.gui && !remote) targets.push(".");
+  if (targets.length === 0 && system) targets.push(system);
+  return [...new Set(targets.map((target) => path.resolve(base, target)))];
+}
+
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...editorWrites(words, dir)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
