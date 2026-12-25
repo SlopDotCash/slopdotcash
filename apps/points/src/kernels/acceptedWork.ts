@@ -1,7 +1,7 @@
 // spec/points/journal.md, "Public totals are views of the latest revisions, with penalties bounded by the month's credit"
 import type { Award, Revision } from "./records/canonical.ts";
 
-const reviewPath = /^\/([^/]+)\/([^/]+)\/pull\/([1-9][0-9]*)$/iu;
+const reviewPath = /^\/([^/]+)\/([^/]+)\/pull\/([0-9]+)$/iu;
 const reviewFragment = /^#(?:pullrequestreview-|discussion_r)[0-9]+$/u;
 
 /** @throws {never} */
@@ -23,7 +23,9 @@ export function reviewIdentityOf(url: string, repositoryId: (ownerRepo: string) 
     segments.push(decoded);
   }
   const ownerRepo = `${segments[0] ?? ""}/${segments[1] ?? ""}`;
-  return `${(repositoryId(ownerRepo) ?? ownerRepo).toLowerCase()}/pull/${path[3] ?? ""}`;
+  const number = (path[3] ?? "").replace(/^0+/u, "");
+  if (number === "") return undefined;
+  return `${(repositoryId(ownerRepo) ?? ownerRepo).toLowerCase()}/pull/${number}`;
 }
 
 /** @throws {never} */
