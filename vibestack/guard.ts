@@ -273,11 +273,161 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+const localPath = (value: string | undefined): value is string =>
+  value !== undefined && value !== "" && value !== "-" && !value.startsWith("-") && value !== "/dev/stdout" && value !== "/dev/null" && !/^[a-z][\w+.-]*:\/\//i.test(value);
+
+interface ParsedArgs { operands: string[]; options: Map<string, string[]>; switches: Set<string> }
+
+function parseArgs(rest: string[], valueShorts: string, valueLongs: ReadonlySet<string>): ParsedArgs {
+  const operands: string[] = [];
+  const options = new Map<string, string[]>();
+  const switches = new Set<string>();
+  const record = (name: string, value: string) => options.set(name, [...(options.get(name) ?? []), value]);
+  let literal = false;
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (literal || word === "-" || !word.startsWith("-")) { operands.push(word); continue; }
+    if (word === "--") { literal = true; continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq < 0 ? word.slice(2) : word.slice(2, eq);
+      switches.add(name);
+      if (eq >= 0) record(name, word.slice(eq + 1));
+      else if (valueLongs.has(name) && rest[at + 1] !== undefined) record(name, rest[++at]!);
+      continue;
+    }
+    for (let i = 1; i < word.length; i++) {
+      const letter = word[i]!;
+      switches.add(letter);
+      if (!valueShorts.includes(letter)) continue;
+      const attached = word.slice(i + 1).replace(/^=/, "");
+      if (attached) record(letter, attached);
+      else if (rest[at + 1] !== undefined) record(letter, rest[++at]!);
+      break;
+    }
+  }
+  return { operands, options, switches };
+}
+
+const optionValue = (parsed: ParsedArgs, ...names: string[]) => names.flatMap((name) => parsed.options.get(name) ?? [])[0];
+const onlyLocal = (values: (string | undefined)[]) => values.filter(localPath);
+
+const TAR_VALUE_LONGS = new Set(["file", "directory", "listed-incremental", "newer", "newer-mtime", "starting-file", "exclude-from", "files-from", "transform", "owner", "group", "mode", "format", "blocking-factor", "record-size", "volno-file", "info-script", "checkpoint-action", "quoting-style", "sort", "mtime", "exclude", "wildcards-match-slash"]);
+
+function tarWrites(rest: string[]): string[] {
+  const oldStyle = rest[0] !== undefined && /^[a-zA-Z]+$/.test(rest[0]) && /[cxtru]/.test(rest[0]) ? rest[0] : "";
+  const parsed = parseArgs(oldStyle ? rest.slice(1) : rest, "fbTXCILVgNK", TAR_VALUE_LONGS);
+  const has = (...names: string[]) => names.some((name) => oldStyle.includes(name) || parsed.switches.has(name));
+  if (has("c", "create", "r", "append", "u", "update")) {
+    const archive = optionValue(parsed, "f", "file") ?? (oldStyle.includes("f") ? parsed.operands[0] : undefined);
+    return onlyLocal([archive]);
+  }
+  if (has("x", "extract", "get")) return onlyLocal([optionValue(parsed, "C", "directory")]);
+  return [];
+}
+
+function jarWrites(rest: string[]): string[] {
+  const oldStyle = rest[0] !== undefined && /^[a-zA-Z]+$/.test(rest[0]) && /[cxtu]/.test(rest[0]) ? rest[0] : "";
+  const parsed = parseArgs(oldStyle ? rest.slice(1) : rest, "femC", new Set(["file", "main-class", "manifest"]));
+  if (!(oldStyle.includes("c") || oldStyle.includes("u") || parsed.switches.has("create") || parsed.switches.has("update"))) return [];
+  const archive = optionValue(parsed, "f", "file") ?? (oldStyle.includes("f") ? parsed.operands[0] : undefined);
+  return onlyLocal([archive]);
+}
+
+function subcommandWrites(rest: string[], writing: ReadonlySet<string>, extracting: ReadonlySet<string>, valueShorts: string, destOperand = false): string[] {
+  const sub = rest[0] ?? "";
+  const parsed = parseArgs(rest.slice(1), valueShorts, new Set<string>());
+  if (writing.has(sub)) return onlyLocal([parsed.operands[0]]);
+  if (extracting.has(sub)) return onlyLocal([optionValue(parsed, "o") ?? (destOperand ? parsed.operands[1] : undefined)]);
+  return [];
+}
+
+function compressorWrites(verb: string, rest: string[]): string[] {
+  const tool = COMPRESSORS[verb];
+  if (!tool) return [];
+  const parsed = parseArgs(rest, tool.valueShorts, new Set(tool.valueLongs));
+  if (["c", "stdout", "to-stdout", "t", "test", "l", "list"].some((name) => parsed.switches.has(name))) return [];
+  const explicit = optionValue(parsed, "o", "output");
+  if (localPath(explicit)) return [explicit];
+  const inputs = parsed.operands.filter(localPath);
+  if (!inputs.length) return [];
+  if ((verb === "lz4" || verb === "unlz4") && inputs.length >= 2 && !parsed.switches.has("m")) return [inputs[1]!];
+  const decompress = tool.decompress === true || parsed.switches.has("d") || parsed.switches.has("decompress") || parsed.switches.has("uncompress");
+  const suffix = optionValue(parsed, "S", "suffix");
+  const outDir = optionValue(parsed, "output-dir-flat", "output-dir-mirror");
+  return inputs.flatMap((input) => {
+    let output: string;
+    if (decompress) {
+      if (suffix && input.endsWith(suffix)) output = input.slice(0, -suffix.length);
+      else if (/\.t(?:gz|az|bz2?|xz|zst)$/i.test(input)) output = input.replace(/\.t(?:gz|az|bz2?|xz|zst)$/i, ".tar");
+      else if (input.toLowerCase().endsWith(tool.ext)) output = input.slice(0, -tool.ext.length);
+      else return [];
+    } else {
+      output = input + (suffix ?? tool.ext);
+    }
+    return [outDir ? path.join(outDir, path.basename(output)) : output];
+  });
+}
+
+interface CompressorSpec { ext: string; decompress?: boolean; valueShorts: string; valueLongs: string[] }
+
+const COMPRESSORS: Record<string, CompressorSpec> = {
+  gzip: { ext: ".gz", valueShorts: "S", valueLongs: ["suffix"] },
+  pigz: { ext: ".gz", valueShorts: "Spb", valueLongs: ["suffix", "processes", "blocksize"] },
+  gunzip: { ext: ".gz", decompress: true, valueShorts: "S", valueLongs: ["suffix"] },
+  bzip2: { ext: ".bz2", valueShorts: "", valueLongs: [] },
+  pbzip2: { ext: ".bz2", valueShorts: "p", valueLongs: ["processors"] },
+  bunzip2: { ext: ".bz2", decompress: true, valueShorts: "", valueLongs: [] },
+  xz: { ext: ".xz", valueShorts: "STMF", valueLongs: ["suffix", "threads", "memlimit", "format", "block-size", "block-list", "filters"] },
+  unxz: { ext: ".xz", decompress: true, valueShorts: "STMF", valueLongs: ["suffix", "threads", "memlimit", "format"] },
+  lzma: { ext: ".lzma", valueShorts: "STMF", valueLongs: ["suffix", "threads", "memlimit", "format"] },
+  unlzma: { ext: ".lzma", decompress: true, valueShorts: "STMF", valueLongs: ["suffix", "threads", "memlimit", "format"] },
+  zstd: { ext: ".zst", valueShorts: "oDTB", valueLongs: ["output", "output-dir-flat", "output-dir-mirror", "dict", "threads", "format"] },
+  unzstd: { ext: ".zst", decompress: true, valueShorts: "oDTB", valueLongs: ["output", "output-dir-flat", "output-dir-mirror", "dict", "threads", "format"] },
+  lz4: { ext: ".lz4", valueShorts: "BD", valueLongs: ["block-size", "dict"] },
+  unlz4: { ext: ".lz4", decompress: true, valueShorts: "BD", valueLongs: ["block-size", "dict"] },
+  brotli: { ext: ".br", valueShorts: "oq", valueLongs: ["output", "quality", "lgwin"] },
+  compress: { ext: ".Z", valueShorts: "", valueLongs: [] },
+  uncompress: { ext: ".Z", decompress: true, valueShorts: "", valueLongs: [] },
+};
+
+function archiveWrites(verb: string | undefined, rest: string[]): string[] {
+  if (verb === "tar" || verb === "bsdtar" || verb === "gtar") return tarWrites(rest);
+  if (verb === "jar") return jarWrites(rest);
+  if (verb === "zip") {
+    const parsed = parseArgs(rest, "bntxiPs", new Set(["temp-path", "suffixes", "after-date", "before-date", "exclude", "include", "password", "split-size", "out"]));
+    return onlyLocal([optionValue(parsed, "out") ?? parsed.operands[0]]);
+  }
+  if (verb === "unzip") {
+    const parsed = parseArgs(rest, "dPx", new Set<string>());
+    if (["l", "t", "p", "c", "v", "Z"].some((name) => parsed.switches.has(name))) return [];
+    return onlyLocal([optionValue(parsed, "d")]);
+  }
+  if (verb === "7z" || verb === "7za" || verb === "7zr" || verb === "7zz") {
+    return subcommandWrites(rest, new Set(["a", "u", "d", "rn"]), new Set(["x", "e"]), "otp");
+  }
+  if (verb === "rar") return subcommandWrites(rest, new Set(["a", "u", "f", "m", "d", "rn"]), new Set(["x", "e"]), "p", true);
+  if (verb === "unrar") return subcommandWrites(rest, new Set<string>(), new Set(["x", "e"]), "p", true);
+  if (verb === "ar") {
+    const operation = (rest[0] ?? "").replace(/^-/, "");
+    if (!/^[a-z]+$/.test(operation) || !(/[rqdm]/.test(operation) || operation === "s")) return [];
+    return onlyLocal([rest.slice(1).find((word) => !word.startsWith("-"))]);
+  }
+  if (verb === "cpio") {
+    const parsed = parseArgs(rest, "OFHID", new Set(["file", "directory"]));
+    if (parsed.switches.has("t") || parsed.switches.has("list")) return [];
+    if (parsed.switches.has("o") || parsed.switches.has("create")) return onlyLocal([optionValue(parsed, "O", "F", "file")]);
+    if (parsed.switches.has("i") || parsed.switches.has("extract")) return onlyLocal([optionValue(parsed, "D", "directory")]);
+    return [];
+  }
+  return verb ? compressorWrites(verb, rest) : [];
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...archiveWrites(verb, rest)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
