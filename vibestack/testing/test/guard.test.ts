@@ -51,3 +51,40 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites GRASS GIS modules", () => {
+  it("counts the file an export module names, in every export namespace", () => {
+    expect(shellWrites("r.out.gdal input=dem output=gen/dem.tif", "/repo")).toEqual(["/repo/gen/dem.tif"]);
+    expect(shellWrites("v.out.ogr input=roads output=gen/roads.gpkg", "/repo")).toEqual(["/repo/gen/roads.gpkg"]);
+    expect(shellWrites("r3.out.netcdf input=vol output=gen/vol.nc", "/repo")).toEqual(["/repo/gen/vol.nc"]);
+    expect(shellWrites("d.out.file output=gen/map.png", "/repo")).toEqual(["/repo/gen/map.png"]);
+    expect(shellWrites("ps.map input=map.txt output=gen/map.ps", "/repo")).toEqual(["/repo/gen/map.ps"]);
+    expect(shellWrites("r.report map=dem output=gen/report.txt", "/repo")).toEqual(["/repo/gen/report.txt"]);
+    expect(shellWrites("t.rast.export input=series output=gen/series.tar.gz", "/repo")).toEqual(["/repo/gen/series.tar.gz"]);
+    expect(shellWrites("d.mon start=x0 output=gen/x.png", "/repo")).toEqual(["/repo/gen/x.png"]);
+    expect(shellWrites("sudo /usr/bin/r.out.ascii input=dem output=gen/dem.txt", "/repo")).toEqual(["/repo/gen/dem.txt"]);
+    expect(shellWrites("env FOO=1 v.out.ascii input=pts output=gen/pts.txt", "/repo")).toEqual(["/repo/gen/pts.txt"]);
+  });
+
+  it("does not count a GRASS run naming no new local file", () => {
+    expect(shellWrites("r.out.gdal --help", "/repo")).toEqual([]);
+    expect(shellWrites("r.out.gdal input=dem output=-", "/repo")).toEqual([]);
+    expect(shellWrites("r.out.gdal input=dem output=https://example.com/dem.tif", "/repo")).toEqual([]);
+    expect(shellWrites("v.out.ogr input=roads output=PG:dbname=roads", "/repo")).toEqual([]);
+    expect(shellWrites("v.out.postgis input=roads output=gen dsn=PG:dbname=roads", "/repo")).toEqual([]);
+    expect(shellWrites("d.mon stop=x0 output=gen/x.png", "/repo")).toEqual([]);
+    expect(shellWrites("r.slope.aspect elevation=dem slope=gen/slope", "/repo")).toEqual([]);
+    expect(shellWrites("r.in.gdal input=gen/dem.tif output=dem", "/repo")).toEqual([]);
+    expect(shellWrites("tar -cf gen/out.tar in.txt", "/repo")).toEqual([]);
+    expect(shellWrites("anvi-profile -c contigs.db -o gen/out", "/repo")).toEqual([]);
+  });
+
+  it("resolves tilde forms against the directory tracking", () => {
+    expect(shellWrites("cd gen && r.out.gdal input=dem output=~-/out.tif", "/repo")).toEqual(["/repo/out.tif"]);
+    expect(shellWrites("cd gen && r.out.gdal input=dem output=~+/out.tif", "/repo")).toEqual(["/repo/gen/out.tif"]);
+    expect(shellWrites("cd gen && cd - && r.out.gdal input=dem output=out.tif", "/repo")).toEqual(["/repo/out.tif"]);
+    expect(shellWrites("cd gen && echo x > ~-/f", "/repo")).toEqual(["/repo/f"]);
+    expect(shellWrites("r.out.gdal input=dem output=~root/out.tif", "/repo")).toEqual([]);
+    expect(shellWrites("echo x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+  });
+});
