@@ -15243,7 +15243,7 @@
     },
     {
       "path": "spec/frontend/fundPool.md",
-      "sha256": "effc93502187a99800f89a3da663e03f4f9b3e61c50631f09a8350010f94b17d",
+      "sha256": "96555c272b500ba28b4dfe11f270d71d3913ed6c92ba1b1e527e92b140c354d3",
       "module": "frontend__fundPool",
       "stories": [
         {
@@ -15430,6 +15430,17 @@
             "SponsorAsk",
             "sponsorAsk",
             "takesSponsorMoney",
+            "monthNamed",
+            "monthShort",
+            "monthCovered",
+            "showsDeadline",
+            "asksBesides",
+            "keepsThisMonth",
+            "keepsLastMonth",
+            "lawAMonthWithoutAnAmountIsNotNamed",
+            "lawANamedMonthIsShortOrCovered",
+            "lawACoveredFirstMonthHasNoDeadline",
+            "offsetValues",
             "monthUnlocked",
             "awaitsLock",
             "lawALinkIsForOneOrThreeMonths",
@@ -15442,7 +15453,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A vault creation stops before the wallet opens when the wallet cannot pay the network fee",
-          "line": 433,
+          "line": 459,
           "definitions": [
             "CreationStop",
             "creationStop",
@@ -15459,7 +15470,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A saved deposit request keeps its form open whatever the step",
-          "line": 458,
+          "line": 484,
           "definitions": [
             "requestIsMine",
             "lawAnotherAccountsRequestOpensNothing",
@@ -15474,7 +15485,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A month is called ready when nothing is missing, and funded only when pool funding says so",
-          "line": 483,
+          "line": 512,
           "definitions": [
             "heldForThisMonth",
             "saysChecking",
@@ -15491,7 +15502,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A deadline is midnight UTC on the 1st, told in the viewer's own time",
-          "line": 514,
+          "line": 543,
           "definitions": [
             "lawTheTargetIsThisMonthOrTheNext",
             "lawAMonthWithADeadlineIsTheNext",
@@ -17336,7 +17347,7 @@
     },
     {
       "path": "spec/frontend/projections.md",
-      "sha256": "54c15c9e922031a1ad08f9cd8527ffa89594abed77731ad16609ed27aeef7123",
+      "sha256": "d7940316866b25217c3f9dfcb6d2a39c09f23c7e8f5bad1b02488865c3531a6c",
       "module": "frontend__projections",
       "stories": [
         {
@@ -17369,7 +17380,7 @@
         },
         {
           "heading": "Story: See my contributor allocation on Payouts",
-          "line": 842
+          "line": 880
         }
       ],
       "rules": [
@@ -17670,14 +17681,30 @@
             "lawPublicPageNeverSendsAWithdrawal",
             "lawSavedRequestIsCheckedNotRepeated",
             "lawInactiveProjectOffersNothing",
+            "lawInactiveProjectTakesNoMoney",
             "savedValues",
             "countersOnRecordValues",
             "activeValues"
           ]
         },
         {
+          "heading": "Story: Let anyone fund a project from its public page and see who funded / A public deposit asks the wallet only while the project stands as it was reviewed",
+          "line": 773,
+          "definitions": [
+            "ProjectRead",
+            "DepositStanding",
+            "depositStanding",
+            "standingAsksWallet",
+            "lawOnlyTheReviewedProjectAsksTheWallet",
+            "lawAnUnreadProjectIsNotCalledClosed",
+            "projectReadValues",
+            "vaultKeptValues",
+            "amountKeptValues"
+          ]
+        },
+        {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / Free funds show how many whole months of the current amount they cover",
-          "line": 769,
+          "line": 807,
           "definitions": [
             "FreeRead",
             "Coverage",
@@ -17694,7 +17721,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / \"Funded by\" lists finalized deposits, naming a depositor only by a single public account",
-          "line": 806,
+          "line": 844,
           "definitions": [
             "FundersView",
             "noFundersText",
@@ -17706,7 +17733,7 @@
         },
         {
           "heading": "Story: See my contributor allocation on Payouts / Payouts shows only the signed-in account's allocation row, and a failed read is unavailable, never absent",
-          "line": 848,
+          "line": 886,
           "definitions": [
             "AllocationRecipient",
             "AllocationFile",
@@ -17729,7 +17756,7 @@
         },
         {
           "heading": "Story: See my contributor allocation on Payouts / The row is Sent with a transfer, Unclaimed after the final batch, Scheduled with a timely wallet, and otherwise Awaiting wallet until the deadline and Unclaimed from it",
-          "line": 907,
+          "line": 945,
           "definitions": [
             "timelyAllocationWallet",
             "allocationDisplay",
@@ -17838,19 +17865,19 @@
         },
         {
           "target": "../settlement/vaultDeposits.md",
-          "line": 808
+          "line": 846
         },
         {
           "target": "../settlement/vaultDeposits.md",
-          "line": 816
+          "line": 854
         },
         {
           "target": "../settlement/contributorAllocation.md",
-          "line": 860
+          "line": 898
         },
         {
           "target": "../ui/status.md",
-          "line": 917
+          "line": 955
         }
       ]
     },

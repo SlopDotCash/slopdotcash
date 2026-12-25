@@ -399,6 +399,15 @@ owns the vault, the deadline and one deposit form, with the no-refund
 disclosure above it. It shows nothing that only concerns the owner: no steps,
 no saved wallet, no automatic payment and no lock.
 
+The page names only months that have an amount. It gives the deadline only
+while the first month itself is short. When that month is covered and a later
+one is not, it says which months are covered and which ones the money is for,
+and gives no deadline. When it asks for more than the months it names cost,
+one line says how much more and what that keeps covered: this month's amount,
+last month's unpaid amount, or both. After a deposit is final the page also
+shows its transaction with a link to the network's explorer, after a reload
+too.
+
 When the months of the link are covered the page suggests no amount and says
 that a sponsor can still add to the pool. While the month the money would be
 for has no amount, the page takes no money, except to finish a deposit that a
@@ -416,6 +425,23 @@ pure def sponsorAsk(f: FundFacts, linked: int): SponsorAsk =
   if (not(M::positiveAmount(targetCap(f)))) SponsorNoAmount
     else if (M::positiveAmount(missing(f, linkMonths(linked)))) SponsorPays else SponsorCovered
 pure def takesSponsorMoney(f: FundFacts, linked: int, depositSaved: bool): bool = depositSaved or sponsorAsk(f, linked) != SponsorNoAmount
+pure def monthNamed(f: FundFacts, linked: int, offset: int): bool =
+  offset < linkMonths(linked) and M::positiveAmount(monthAt(f, targetIndex(f) + offset).cap)
+pure def monthShort(f: FundFacts, linked: int, offset: int): bool =
+  monthNamed(f, linked, offset) and M::positiveAmount(missing(f, offset + 1))
+pure def monthCovered(f: FundFacts, linked: int, offset: int): bool =
+  monthNamed(f, linked, offset) and not(M::positiveAmount(missing(f, offset + 1)))
+pure def showsDeadline(f: FundFacts, linked: int): bool = sponsorAsk(f, linked) == SponsorPays and monthShort(f, linked, 0)
+pure def asksBesides(f: FundFacts, linked: int): M::Amount = lessOrZero(missing(f, linkMonths(linked)), monthsAsked(f, linkMonths(linked)))
+pure def keepsThisMonth(f: FundFacts): bool = M::positiveAmount(keptForThisMonth(f))
+pure def keepsLastMonth(f: FundFacts): bool = not(f.vault.locks) and M::positiveAmount(f.priorOwed)
+pure def lawAMonthWithoutAnAmountIsNotNamed(f: FundFacts, linked: int, offset: int): bool =
+  not(M::positiveAmount(monthAt(f, targetIndex(f) + offset).cap)) implies not(monthNamed(f, linked, offset))
+pure def lawANamedMonthIsShortOrCovered(f: FundFacts, linked: int, offset: int): bool =
+  monthNamed(f, linked, offset) iff (monthShort(f, linked, offset) or monthCovered(f, linked, offset))
+pure def lawACoveredFirstMonthHasNoDeadline(f: FundFacts, linked: int): bool =
+  not(M::positiveAmount(missing(f, 1))) implies not(showsDeadline(f, linked))
+pure val offsetValues = Set(0, 1, 2)
 pure def monthUnlocked(f: FundFacts, linked: int, offset: int): bool =
   offset < linkMonths(linked) and M::positiveAmount(unlockedPart(monthAt(f, targetIndex(f) + offset), true))
 pure def awaitsLock(f: FundFacts, linked: int): bool =
@@ -463,7 +489,10 @@ deposit form stays open beside the current step, says that the deposit was
 sent and need not be sent again, and offers no new deposit. It never moves
 the step back or forward, since the step follows from the facts. A request
 opens the form only for the account that saved it. One saved while signed out
-belongs to the tab, and opens for whoever uses it.
+belongs to the tab, and opens for whoever uses it. A sponsor's saved request
+keeps its panel on a project that has been paused or closed since: the page
+says that the project is not open for funding, and the panel gives the status
+of what was sent and takes no new deposit.
 
 ```quint
 pure def requestIsMine(savedBy: int, account: int): bool = savedBy == account or savedBy == 0

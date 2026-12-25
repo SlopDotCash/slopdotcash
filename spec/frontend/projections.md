@@ -744,7 +744,9 @@ withdrawals stay on the owner's manage page. Before a wallet is chosen the
 page states that depositors have no refund right and that the project owner
 can withdraw free funds, less the 2% withdrawal fee. A withdrawal saved on
 the manage page in the same tab is still checked here and never sent again;
-once it settles the page offers a deposit again. A deposit never changes the
+once it settles the page offers a deposit again. A saved request keeps its
+check panel when the project is paused or closed, for its status only: a
+project that is not active takes no new deposit. A deposit never changes the
 monthly amount, which only the owner sets.
 
 ```quint
@@ -752,18 +754,54 @@ type SavedFunding = NoSavedRequest | SavedDeposit | SavedWithdrawal
 type PublicFunding = OfferNothing | OfferDeposit | CheckSavedRequest
 pure val noRefundDisclosure = "Anyone can fund this project from their own wallet. Depositors have no refund right. The project owner can withdraw free funds, less a 2% fee."
 pure def publicFunding(active: bool, countersOnRecord: bool, saved: SavedFunding): PublicFunding =
-  if (not(active) or not(countersOnRecord)) OfferNothing
-  else if (saved == NoSavedRequest) OfferDeposit else CheckSavedRequest
+  if (saved != NoSavedRequest) CheckSavedRequest
+  else if (active and countersOnRecord) OfferDeposit else OfferNothing
 pure def publicSendAllowed(funding: PublicFunding, sendsWithdrawal: bool): bool = funding == OfferDeposit and not(sendsWithdrawal)
 pure def lawPublicPageNeverSendsAWithdrawal(active: bool, countersOnRecord: bool, saved: SavedFunding): bool =
   not(publicSendAllowed(publicFunding(active, countersOnRecord, saved), true))
 pure def lawSavedRequestIsCheckedNotRepeated(active: bool, countersOnRecord: bool, saved: SavedFunding): bool =
   saved != NoSavedRequest implies not(publicSendAllowed(publicFunding(active, countersOnRecord, saved), false))
 pure def lawInactiveProjectOffersNothing(countersOnRecord: bool, saved: SavedFunding): bool =
-  publicFunding(false, countersOnRecord, saved) == OfferNothing
+  publicFunding(false, countersOnRecord, saved) == (if (saved == NoSavedRequest) OfferNothing else CheckSavedRequest)
+pure def lawInactiveProjectTakesNoMoney(countersOnRecord: bool, saved: SavedFunding): bool =
+  not(publicSendAllowed(publicFunding(false, countersOnRecord, saved), false))
 pure val savedValues = Set(NoSavedRequest, SavedDeposit, SavedWithdrawal)
 pure val countersOnRecordValues = Set(true, false)
 pure val activeValues = Set(true, false)
+```
+
+### A public deposit asks the wallet only while the project stands as it was reviewed
+
+A deposit cannot be taken back, and the owner can pause the project, replace
+its vault or change its monthly amount while somebody has the form open. So
+wherever somebody other than the owner deposits, the project's page and the
+sponsor's link alike, the page reads the project again when the person returns
+to the tab, before a review opens, the one after a token approval included,
+and immediately before the wallet is asked for an approval, a reset or the
+deposit. While the project is not active, its vault is another one, or its
+monthly amount differs from the one the form was built on, the review closes,
+the wallet is asked for nothing, the page says what changed and shows the
+project as it is now. A project that cannot be read opens no review and sends
+nothing; the page says so and the person can try again. The owner's own
+deposit on the owner's pages is not held to this, because a pool is set up
+while its project is still paused.
+
+```quint
+type ProjectRead = ProjectUnread | ProjectShut | ProjectLive
+type DepositStanding = StandsAsReviewed | ProjectNotRead | ProjectClosed | VaultReplaced | AmountChanged
+pure def depositStanding(projectRead: ProjectRead, vaultKept: bool, amountKept: bool): DepositStanding =
+  if (projectRead == ProjectUnread) ProjectNotRead
+  else if (projectRead == ProjectShut) ProjectClosed
+  else if (not(vaultKept)) VaultReplaced
+  else if (not(amountKept)) AmountChanged else StandsAsReviewed
+pure def standingAsksWallet(standing: DepositStanding): bool = standing == StandsAsReviewed
+pure def lawOnlyTheReviewedProjectAsksTheWallet(projectRead: ProjectRead, vaultKept: bool, amountKept: bool): bool =
+  standingAsksWallet(depositStanding(projectRead, vaultKept, amountKept)) iff (projectRead == ProjectLive and vaultKept and amountKept)
+pure def lawAnUnreadProjectIsNotCalledClosed(vaultKept: bool, amountKept: bool): bool =
+  depositStanding(ProjectUnread, vaultKept, amountKept) == ProjectNotRead
+pure val projectReadValues = Set(ProjectUnread, ProjectShut, ProjectLive)
+pure val vaultKeptValues = Set(true, false)
+pure val amountKeptValues = Set(true, false)
 ```
 
 ### Free funds show how many whole months of the current amount they cover
