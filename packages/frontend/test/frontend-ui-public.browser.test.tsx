@@ -211,7 +211,7 @@ describe("Open every product route at its existing address", () => {
     for (const [path, title] of pages) {
       await opened(path, title);
       await accessible();
-      await shown(named("link", "Sloperator")).toMatchObject({ visible: true, href: "https://app.slop.cash/" });
+      await shown(named("link", "Sloperator")).toMatchObject({ visible: true, href: "https://slop.cash/go/slop-cash/sloperator" });
       // spec/settlement/referralAccrual.md, "A complete immutable source snapshot is filed in ordinal-month order"
       if (path === "/referrals") await shown({ text: "Payouts from a treasury-funded pool" }).toMatchObject({ visible: true });
     }
