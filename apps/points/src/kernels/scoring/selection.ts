@@ -131,9 +131,9 @@ export function normalizeLabel(label: string): string {
 
 /** @throws {never} */
 export function isIssueClaimLabel(normalized: string): boolean {
-  if (claimWordThenSlug(normalized, ["claimed", "in-progress", "working"])) return true;
+  if (claimWordThenSlug(normalized, ["claimed", "in-progress", "wip", "work-in-progress", "working"])) return true;
   const status = phraseAt(normalized, 0, "status:");
-  return status > 0 && wholeAt(normalized, skipSpaces(normalized, status), ["claimed", "in-progress"]);
+  return status > 0 && wholeAt(normalized, skipSpaces(normalized, status), ["claimed", "in-progress", "wip", "work-in-progress"]);
 }
 
 /** @throws {never} */
