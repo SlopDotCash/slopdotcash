@@ -51,3 +51,32 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites API test, mock or API-description tools", () => {
+  it("counts the file a API test, mock or API-description tool writes", () => {
+    expect(shellWrites("newman run collection.json --reporter-json-export gen/report.json", "/repo")).toEqual(["/repo/gen/report.json"]);
+    expect(shellWrites("newman run collection.json -r junit --reporter-junit-export gen/report.xml", "/repo")).toEqual(["/repo/gen/report.xml"]);
+    expect(shellWrites("hurl --report-html gen/report test.hurl", "/repo")).toEqual(["/repo/gen/report"]);
+    expect(shellWrites("hurl --report-junit gen/report.xml test.hurl", "/repo")).toEqual(["/repo/gen/report.xml"]);
+    expect(shellWrites("schemathesis run https://example.com/openapi.json --junit-xml gen/report.xml", "/repo")).toEqual(["/repo/gen/report.xml"]);
+    expect(shellWrites("openapi-generator generate -i openapi.yaml -g typescript-fetch -o gen/client", "/repo")).toEqual(["/repo/gen/client"]);
+    expect(shellWrites("swagger-codegen generate -i openapi.yaml -l python -o gen/client", "/repo")).toEqual(["/repo/gen/client"]);
+    expect(shellWrites("redocly build-docs openapi.yaml -o gen/docs.html", "/repo")).toEqual(["/repo/gen/docs.html"]);
+    expect(shellWrites("redocly bundle openapi.yaml -o gen/bundled.yaml", "/repo")).toEqual(["/repo/gen/bundled.yaml"]);
+    expect(shellWrites("json-server gen/db.json --port 3000", "/repo")).toEqual(["/repo/gen/db.json"]);
+    expect(shellWrites("wiremock --root-dir gen/wiremock --port 8080", "/repo")).toEqual(["/repo/gen/wiremock"]);
+    expect(shellWrites("spectral lint openapi.yaml --format junit --output gen/report.xml", "/repo")).toEqual(["/repo/gen/report.xml"]);
+    expect(shellWrites("vacuum html-report openapi.yaml gen/report.html", "/repo")).toEqual(["/repo/gen/report.html"]);
+    expect(shellWrites("sudo newman run collection.json --reporter-json-export gen/report.json", "/repo")).toEqual(["/repo/gen/report.json"]);
+    expect(shellWrites("cd gen && redocly build-docs openapi.yaml -o docs.html", "/repo")).toEqual(["/repo/gen/docs.html"]);
+  });
+
+  it("does not count runs naming no new local file", () => {
+    expect(shellWrites("newman run collection.json", "/repo")).toEqual([]);
+    expect(shellWrites("prism mock openapi.yaml", "/repo")).toEqual([]);
+    expect(shellWrites("openapi-generator validate -i openapi.yaml", "/repo")).toEqual([]);
+    expect(shellWrites("redocly lint openapi.yaml", "/repo")).toEqual([]);
+    expect(shellWrites("hurl test.hurl", "/repo")).toEqual([]);
+    expect(shellWrites("json-server --help", "/repo")).toEqual([]);
+  });
+});
