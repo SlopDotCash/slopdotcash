@@ -273,11 +273,149 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+const isFileTarget = (value: string | undefined): value is string =>
+  value !== undefined && value !== "" && value !== "-" && value !== "/dev/stdout" && value !== "/dev/null" && !/^[a-z][\w+.-]*:\/\//i.test(value);
+
+interface Scanned { operands: string[]; values: Map<string, string[]>; flags: Set<string> }
+
+function scanArgs(rest: string[], shortValues: string, longValues: Set<string>): Scanned {
+  const operands: string[] = [], values = new Map<string, string[]>(), flags = new Set<string>();
+  const put = (name: string, value: string) => values.set(name, [...(values.get(name) ?? []), value]);
+  let literal = false;
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (literal || !word.startsWith("-") || word === "-") { operands.push(word); continue; }
+    if (word === "--") { literal = true; continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      flags.add(name);
+      if (eq !== -1) put(name, word.slice(eq + 1));
+      else if (longValues.has(name) && rest[at + 1] !== undefined) put(name, rest[++at]!);
+      continue;
+    }
+    const letters = word.slice(1);
+    for (let i = 0; i < letters.length; i++) {
+      const letter = letters[i]!;
+      flags.add(letter);
+      if (!shortValues.includes(letter)) continue;
+      const attached = letters.slice(i + 1).replace(/^=/, "");
+      if (attached) put(letter, attached);
+      else if (rest[at + 1] !== undefined) put(letter, rest[++at]!);
+      break;
+    }
+  }
+  return { operands, values, flags };
+}
+
+const firstValue = (scanned: Scanned, ...names: string[]) => names.flatMap((name) => scanned.values.get(name) ?? [])[0];
+
+function tarWrites(rest: string[]): string[] {
+  const oldStyle = rest[0] !== undefined && /^[a-zA-Z]+$/.test(rest[0]) && /[cxtru]/.test(rest[0]);
+  const scanned = scanArgs(oldStyle ? rest.slice(1) : rest, "fbTXCILVgNK",
+    new Set(["file", "directory", "listed-incremental", "newer", "newer-mtime", "starting-file", "exclude-from", "files-from", "transform", "owner", "group", "mode", "format", "blocking-factor", "record-size", "volno-file", "info-script", "checkpoint-action", "quoting-style", "sort", "mtime"]));
+  const letters = oldStyle ? rest[0]! : "";
+  const writesArchive = /[cru]/.test(letters) || ["c", "r", "u", "create", "append", "update"].some((flag) => scanned.flags.has(flag));
+  if (!writesArchive) return [];
+  const archive = firstValue(scanned, "f", "file") ?? (letters.includes("f") ? scanned.operands[0] : undefined);
+  return isFileTarget(archive) ? [archive] : [];
+}
+
+function zipWrites(rest: string[]): string[] {
+  const scanned = scanArgs(rest, "bntxiPs", new Set(["temp-path", "suffixes", "after-date", "before-date", "exclude", "include", "password", "split-size", "out"]));
+  const out = firstValue(scanned, "out");
+  if (isFileTarget(out)) return [out];
+  const archive = scanned.operands[0];
+  return isFileTarget(archive) ? [archive] : [];
+}
+
+function subcommandArchiveWrites(rest: string[], writing: Set<string>): string[] {
+  if (!writing.has(rest[0] ?? "")) return [];
+  const archive = rest.slice(1).find((word) => !word.startsWith("-"));
+  return isFileTarget(archive) ? [archive] : [];
+}
+
+function arWrites(rest: string[]): string[] {
+  const operation = (rest[0] ?? "").replace(/^-/, "");
+  if (!/^[a-z]+$/.test(operation) || !(/[rqdm]/.test(operation) || operation === "s")) return [];
+  const archive = rest.slice(1).find((word) => !word.startsWith("-"));
+  return isFileTarget(archive) ? [archive] : [];
+}
+
+function cpioWrites(rest: string[]): string[] {
+  const scanned = scanArgs(rest, "OFHI", new Set(["file"]));
+  if (!scanned.flags.has("o") && !scanned.flags.has("create")) return [];
+  const archive = firstValue(scanned, "O", "F", "file");
+  return isFileTarget(archive) ? [archive] : [];
+}
+
+interface Compressor { ext: string; strip: [RegExp, string]; shortValues: string; longValues: string[]; decompress?: boolean }
+
+const COMPRESSORS: Record<string, Compressor> = {
+  gzip: { ext: ".gz", strip: [/\.t(?:gz|az)$/i, ".tar"], shortValues: "S", longValues: ["suffix"] },
+  pigz: { ext: ".gz", strip: [/\.t(?:gz|az)$/i, ".tar"], shortValues: "S", longValues: ["suffix", "processes", "blocksize"] },
+  gunzip: { ext: ".gz", strip: [/\.t(?:gz|az)$/i, ".tar"], shortValues: "S", longValues: ["suffix"], decompress: true },
+  bzip2: { ext: ".bz2", strip: [/\.tbz2?$/i, ".tar"], shortValues: "", longValues: [] },
+  pbzip2: { ext: ".bz2", strip: [/\.tbz2?$/i, ".tar"], shortValues: "p", longValues: ["processors"] },
+  bunzip2: { ext: ".bz2", strip: [/\.tbz2?$/i, ".tar"], shortValues: "", longValues: [], decompress: true },
+  xz: { ext: ".xz", strip: [/\.txz$/i, ".tar"], shortValues: "STMF", longValues: ["suffix", "threads", "memlimit", "format", "block-size", "block-list", "filters"] },
+  unxz: { ext: ".xz", strip: [/\.txz$/i, ".tar"], shortValues: "STMF", longValues: ["suffix", "threads", "memlimit", "format"], decompress: true },
+  lzma: { ext: ".lzma", strip: [/\.lzma$/i, ""], shortValues: "STMF", longValues: ["suffix", "threads", "memlimit", "format"] },
+  unlzma: { ext: ".lzma", strip: [/\.lzma$/i, ""], shortValues: "STMF", longValues: ["suffix", "threads", "memlimit", "format"], decompress: true },
+  zstd: { ext: ".zst", strip: [/\.tzst$/i, ".tar"], shortValues: "oDTB", longValues: ["output", "output-dir-flat", "output-dir-mirror", "dict", "threads", "format"] },
+  unzstd: { ext: ".zst", strip: [/\.tzst$/i, ".tar"], shortValues: "oDTB", longValues: ["output", "output-dir-flat", "output-dir-mirror", "dict", "threads", "format"], decompress: true },
+  lz4: { ext: ".lz4", strip: [/\.lz4$/i, ""], shortValues: "BD", longValues: ["block-size", "dict"] },
+  unlz4: { ext: ".lz4", strip: [/\.lz4$/i, ""], shortValues: "BD", longValues: ["block-size", "dict"], decompress: true },
+  brotli: { ext: ".br", strip: [/\.br$/i, ""], shortValues: "oq", longValues: ["output", "quality", "lgwin"] },
+  compress: { ext: ".Z", strip: [/\.Z$/, ""], shortValues: "", longValues: [] },
+  uncompress: { ext: ".Z", strip: [/\.Z$/, ""], shortValues: "", longValues: [], decompress: true },
+};
+
+function compressorWrites(verb: string, rest: string[]): string[] {
+  const tool = COMPRESSORS[verb];
+  if (!tool) return [];
+  const scanned = scanArgs(rest, tool.shortValues, new Set(tool.longValues));
+  if (["c", "stdout", "to-stdout", "t", "test", "l", "list"].some((flag) => scanned.flags.has(flag))) return [];
+  const explicit = firstValue(scanned, "o", "output");
+  if (isFileTarget(explicit)) return [explicit];
+  const inputs = scanned.operands.filter(isFileTarget);
+  if (!inputs.length) return [];
+  if (verb === "lz4" || verb === "unlz4") {
+    if (inputs.length >= 2 && !scanned.flags.has("m")) return [inputs[1]!];
+  }
+  const decompress = tool.decompress || scanned.flags.has("d") || scanned.flags.has("decompress") || scanned.flags.has("uncompress");
+  const suffix = firstValue(scanned, "S", "suffix");
+  const outDir = firstValue(scanned, "output-dir-flat", "output-dir-mirror");
+  return inputs.flatMap((input) => {
+    let output: string;
+    if (decompress) {
+      const [pattern, replacement] = tool.strip;
+      if (pattern.test(input)) output = input.replace(pattern, replacement);
+      else if (input.endsWith(tool.ext)) output = input.slice(0, -tool.ext.length);
+      else if (tool.ext === ".gz" && /-gz$/i.test(input)) output = input.slice(0, -3);
+      else return [];
+    } else {
+      output = input + (suffix ?? tool.ext);
+    }
+    return [outDir ? path.join(outDir, path.basename(output)) : output];
+  });
+}
+
+function archiveWrites(verb: string | undefined, rest: string[]): string[] {
+  if (verb === "tar") return tarWrites(rest);
+  if (verb === "zip") return zipWrites(rest);
+  if (verb === "7z" || verb === "7za" || verb === "7zr" || verb === "7zz") return subcommandArchiveWrites(rest, new Set(["a", "u", "d", "rn"]));
+  if (verb === "rar") return subcommandArchiveWrites(rest, new Set(["a", "u", "f", "m", "d", "rn"]));
+  if (verb === "ar") return arWrites(rest);
+  if (verb === "cpio") return cpioWrites(rest);
+  return verb ? compressorWrites(verb, rest) : [];
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...archiveWrites(verb, rest)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
