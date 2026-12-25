@@ -158,8 +158,12 @@ function visibleLines(markdown: string): string[] {
   });
 }
 
+function isEvidenceHeading(line: string): boolean {
+  return /^ {0,3}##[ \t]+Evidence(?:[ \t]+#+)?[ \t]*$/u.test(line);
+}
+
 function evidenceSection(lines: string[]): string[] {
-  const start = lines.indexOf(evidenceHeading);
+  const start = lines.findIndex(isEvidenceHeading);
   if (start === -1) return [];
   const end = lines.findIndex((line, index) => index > start && (/^#{1,2}\s/u.test(line) || line === participationFooter));
   return lines.slice(start + 1, end === -1 ? undefined : end);
@@ -203,7 +207,7 @@ function hasEvidence(field: EvidenceField, value: string | undefined): boolean {
 
 function publishedGuide(policy: readonly PolicyText[]): PolicyText | undefined {
   return policy.find(({ path, text, truncated }) =>
-    !truncated && /(?:^|\/)contributing\.md$/iu.test(path) && visibleLines(text).includes(evidenceHeading) && guideLabels.every((label) => text.includes(label)));
+    !truncated && /(?:^|\/)contributing\.md$/iu.test(path) && visibleLines(text).some(isEvidenceHeading) && guideLabels.every((label) => text.includes(label)));
 }
 
 function guideListsScreenshots(guide: PolicyText): boolean {
