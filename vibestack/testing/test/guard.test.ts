@@ -51,3 +51,26 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites LLM evaluation, benchmark or red-team tools", () => {
+  it("counts the file a LLM evaluation, benchmark or red-team tool writes", () => {
+    expect(shellWrites("promptfoo eval -c config.yaml -o gen/results.json", "/repo")).toEqual(["/repo/gen/results.json"]);
+    expect(shellWrites("promptfoo eval --output gen/results.html", "/repo")).toEqual(["/repo/gen/results.html"]);
+    expect(shellWrites("lm-eval --model hf --tasks arc_easy --output_path gen/results", "/repo")).toEqual(["/repo/gen/results"]);
+    expect(shellWrites("inspect eval task.py --model openai/gpt-4o --log-dir gen/logs", "/repo")).toEqual(["/repo/gen/logs"]);
+    expect(shellWrites("garak --model_type openai --model_name gpt-4o --probes dan --report_prefix gen/garak-run", "/repo")).toEqual(["/repo/gen/garak-run"]);
+    expect(shellWrites("helm-run --run-entries mmlu:model=openai_gpt-4o --suite gen --output-path gen/helm-output", "/repo")).toEqual(["/repo/gen/helm-output"]);
+    expect(shellWrites("tb run --dataset terminal-bench-core --agent oracle --output-path gen/runs", "/repo")).toEqual(["/repo/gen/runs"]);
+    expect(shellWrites("sudo promptfoo eval -o gen/results.json", "/repo")).toEqual(["/repo/gen/results.json"]);
+    expect(shellWrites("cd gen && promptfoo eval -o results.json", "/repo")).toEqual(["/repo/gen/results.json"]);
+  });
+
+  it("does not count runs naming no new local file", () => {
+    expect(shellWrites("promptfoo eval -c config.yaml", "/repo")).toEqual([]);
+    expect(shellWrites("promptfoo view", "/repo")).toEqual([]);
+    expect(shellWrites("inspect eval task.py", "/repo")).toEqual([]);
+    expect(shellWrites("garak --list_probes", "/repo")).toEqual([]);
+    expect(shellWrites("lm-eval --model hf --tasks arc_easy", "/repo")).toEqual([]);
+    expect(shellWrites("helm-run --help", "/repo")).toEqual([]);
+  });
+});
