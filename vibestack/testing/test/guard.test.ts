@@ -51,3 +51,32 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites model conversion or compilation tools", () => {
+  it("counts the file a model conversion or compilation tool writes", () => {
+    expect(shellWrites("tensorflowjs_converter --input_format=tf_saved_model gen/saved_model gen/web_model", "/repo")).toEqual(["/repo/gen/web_model"]);
+    expect(shellWrites("tensorflowjs_converter --input_format keras gen/model.h5 gen/tfjs_model", "/repo")).toEqual(["/repo/gen/tfjs_model"]);
+    expect(shellWrites("tf2onnx --tflite gen/model.tflite --output gen/model.onnx", "/repo")).toEqual(["/repo/gen/model.onnx"]);
+    expect(shellWrites("tf2onnx --saved-model gen/saved_model --output=gen/model.onnx", "/repo")).toEqual(["/repo/gen/model.onnx"]);
+    expect(shellWrites("onnx2tf -i gen/model.onnx -o gen/tf_model", "/repo")).toEqual(["/repo/gen/tf_model"]);
+    expect(shellWrites("tflite_convert --saved_model_dir gen/saved_model --output_file gen/model.tflite", "/repo")).toEqual(["/repo/gen/model.tflite"]);
+    expect(shellWrites("trtexec --onnx=gen/model.onnx --saveEngine=gen/model.engine", "/repo")).toEqual(["/repo/gen/model.engine"]);
+    expect(shellWrites("mo --input_model gen/model.onnx --output_dir gen/openvino", "/repo")).toEqual(["/repo/gen/openvino"]);
+    expect(shellWrites("paddle2onnx --model_dir gen/model --save_file gen/model.onnx", "/repo")).toEqual(["/repo/gen/model.onnx"]);
+    expect(shellWrites("onnx2ncnn gen/model.onnx gen/model.param gen/model.bin", "/repo")).toEqual(["/repo/gen/model.param", "/repo/gen/model.bin"]);
+    expect(shellWrites("convert_hf_to_gguf.py gen/model --outfile gen/model.gguf", "/repo")).toEqual(["/repo/gen/model.gguf"]);
+    expect(shellWrites("mlx_lm.convert --hf-path gen/model --mlx-path gen/mlx_model", "/repo")).toEqual(["/repo/gen/mlx_model"]);
+    expect(shellWrites("optimum-cli export onnx --model gen/model gen/onnx_model --output gen/out", "/repo")).toEqual(["/repo/gen/out"]);
+    expect(shellWrites("sudo tf2onnx --tflite gen/model.tflite --output gen/model.onnx", "/repo")).toEqual(["/repo/gen/model.onnx"]);
+    expect(shellWrites("cd gen && tf2onnx --tflite model.tflite --output model.onnx", "/repo")).toEqual(["/repo/gen/model.onnx"]);
+  });
+
+  it("does not count runs naming no new local file", () => {
+    expect(shellWrites("tf2onnx --help", "/repo")).toEqual([]);
+    expect(shellWrites("tensorflowjs_converter --input_format=keras gen/model.h5", "/repo")).toEqual([]);
+    expect(shellWrites("tf2onnx --tflite gen/model.tflite", "/repo")).toEqual([]);
+    expect(shellWrites("trtexec --onnx=gen/model.onnx --benchmark", "/repo")).toEqual([]);
+    expect(shellWrites("tf2onnx --tflite gen/model.tflite --output -", "/repo")).toEqual([]);
+    expect(shellWrites("tf2onnx --tflite gen/model.tflite --output $OUT/model.onnx", "/repo")).toEqual([]);
+  });
+});
