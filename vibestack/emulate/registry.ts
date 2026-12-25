@@ -930,13 +930,282 @@ export function readPnpmWorkspaceDirs(root: string): string[] | undefined {
   return [...dirs].sort();
 }
 
+function unescapeTomlBasic(value: string): string | undefined {
+  let invalid = false;
+  const out = value.replace(/\\(u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|x[0-9A-Fa-f]{2}|.)/gs, (_match, esc: string) => {
+    if (esc.startsWith("x")) return String.fromCodePoint(Number.parseInt(esc.slice(1), 16));
+    if (esc.startsWith("u") || esc.startsWith("U")) {
+      const code = Number.parseInt(esc.slice(1), 16);
+      if (code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) { invalid = true; return ""; }
+      return String.fromCodePoint(code);
+    }
+    const table: Record<string, string> = { b: "\b", t: "\t", n: "\n", f: "\f", r: "\r", e: "\x1b", "\"": "\"", "\\": "\\" };
+    if (!(esc in table)) { invalid = true; return ""; }
+    return table[esc]!;
+  });
+  return invalid ? undefined : out;
+}
+
+function skipTomlString(text: string, start: number): number {
+  const quote = text[start]!;
+  if (text.startsWith(quote.repeat(3), start)) {
+    for (let i = start + 3; i < text.length; i++) {
+      const ch = text[i]!;
+      if (quote === '"' && ch === "\\") {
+        i++;
+        continue;
+      }
+      if (ch !== quote) continue;
+      let run = 0;
+      while (text[i + run] === quote) run++;
+      if (run >= 3) return i + Math.min(run, 5);
+      i += run - 1;
+    }
+    return text.length;
+  }
+  for (let i = start + 1; i < text.length; i++) {
+    const ch = text[i]!;
+    if (quote === '"' && ch === "\\") i++;
+    else if (ch === quote) return i + 1;
+    else if (ch === "\n") return i;
+  }
+  return text.length;
+}
+
+function findInlineTableEntry(
+  text: string,
+  start: number,
+  key: string,
+): { kind: "string"; value: string } | { kind: "table"; bodyStart: number } | { kind: "duplicate" } | undefined {
+  let depth = 1;
+  let found: { kind: "string"; value: string } | { kind: "table"; bodyStart: number } | undefined;
+  let seen = false;
+  let seenDotted = false;
+  const keySegments = key.split(".");
+  const scanEnd = Math.min(text.length, start + 1048576);
+  for (let i = start; i < scanEnd; i++) {
+    const ch = text[i]!;
+    if (ch === '"' || ch === "'") {
+      const keyAhead = depth === 1 && /^(?:"(?:\\.|[^"\\])*"|'[^']*')\s*(?:\.|=)/.test(text.slice(i, i + 1024));
+      if (!keyAhead) { i = skipTomlString(text, i) - 1; continue; }
+    }
+    if (ch === "#") { while (i < text.length && text[i] !== "\n") i++; continue; }
+    if (ch === "{") { depth++; continue; }
+    if (ch === "}") { if (--depth === 0) return found; continue; }
+    if (depth !== 1 || !/[A-Za-z0-9_"'-]/.test(ch)) continue;
+    const segments: string[] = [];
+    let j = i;
+    for (;;) {
+      const quoted = /^"((?:\\.|[^"\\])*)"|^'([^']*)'/.exec(text.slice(j, j + 1024));
+      const ident = quoted ?? /^[A-Za-z0-9_-]+/.exec(text.slice(j, j + 1024));
+      if (!ident) break;
+      segments.push(quoted ? (quoted[1] !== undefined ? unescapeTomlBasic(quoted[1]) ?? "\u0000invalid" : quoted[2] ?? "") : ident[0]);
+      j += ident[0].length;
+      const dot = /^\s*\.\s*/.exec(text.slice(j, j + 1024));
+      if (!dot || !/[A-Za-z0-9_"'-]/.test(text[j + dot[0].length] ?? "")) break;
+      j += dot[0].length;
+    }
+    const eq = /^\s*=\s*/.exec(text.slice(j, j + 1024));
+    if (!eq) { i = j - 1; continue; }
+    if (segments.length !== keySegments.length || segments.some((seg, idx) => seg !== keySegments[idx])) {
+      const isPrefix = (a: string[], b: string[]): boolean => a.length < b.length && a.every((seg, idx) => seg === b[idx]);
+      if (isPrefix(segments, keySegments) || isPrefix(keySegments, segments)) {
+        if (seen) return { kind: "duplicate" };
+        seenDotted = true;
+      }
+      i = j - 1; continue;
+    }
+    const valueStart = j + eq[0].length;
+    const valueCh = text[valueStart];
+    if (seen || seenDotted) return { kind: "duplicate" };
+    seen = true;
+    if (valueCh === "{") { found = { kind: "table", bodyStart: valueStart + 1 }; i = valueStart - 1; continue; }
+    if (valueCh === '"' || valueCh === "'") {
+      const end = skipTomlString(text, valueStart);
+      const triple = text.startsWith(valueCh.repeat(3), valueStart);
+      const raw = text.slice(valueStart + (triple ? 3 : 1), Math.max(valueStart, end - (triple ? 3 : 1)));
+      const basic = triple ? raw.replace(/^\r?\n/, "").replace(/\\[ \t]*\r?\n[ \t\r\n]*/g, "") : raw;
+      found = { kind: "string", value: valueCh === '"' ? unescapeTomlBasic(basic) ?? "\u0000invalid" : raw };
+      i = end - 1;
+      continue;
+    }
+    i = j - 1;
+  }
+  return found;
+}
+
+function maskTomlStringsAndComments(text: string): string {
+  const chars = text.split("");
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (ch === "#") {
+      while (i < text.length && text[i] !== "\n") { chars[i] = " "; i++; }
+      i--;
+      continue;
+    }
+    if (ch !== '"' && ch !== "'") continue;
+    const end = skipTomlString(text, i);
+    const triple = text.startsWith(ch.repeat(3), i);
+    const keyLike = !triple && /^\s*(?:\.|=|\])/.test(text.slice(end, end + 64));
+    if (!keyLike) {
+      for (let j = i; j < end; j++) if (chars[j] !== "\n") chars[j] = " ";
+    } else {
+      for (let j = i + 1; j < end - 1; j++) if (chars[j] === "[" || chars[j] === "]") chars[j] = " ";
+    }
+    i = end - 1;
+  }
+  return chars.join("");
+}
+
+function insideRootReal(root: string, rel: string): boolean {
+  try {
+    const rootReal = fs.realpathSync(root);
+    const real = fs.realpathSync(path.join(root, rel));
+    return real === rootReal || real.startsWith(`${rootReal}${path.sep}`);
+  } catch {
+    return false;
+  }
+}
+
 function parseFoundrySrcDir(root: string): string {
   const foundryPath = path.join(root, "foundry.toml");
-  if (!fs.existsSync(foundryPath)) return "src";
+  if (!fs.existsSync(foundryPath) || !insideRootReal(root, "foundry.toml")) return "src";
   try {
+    if (fs.statSync(foundryPath).size > 1048576) return "src";
     const text = fs.readFileSync(foundryPath, "utf8");
-    const match = /^\s*src\s*=\s*["']([^"']+)["']/m.exec(text);
-    if (match?.[1]?.trim()) return normalizeRelPosix(match[1].trim());
+    const masked = maskTomlStringsAndComments(text);
+    const headerMatches = [...masked.matchAll(/^[ \t]*\[\[?\s*([^[\]\n]+?)\s*\]\]?[ \t]*(?:#.*)?$/gm)].filter((h) => {
+      let arrayDepth = 0;
+      for (const ch of masked.slice(0, h.index)) {
+        if (ch === "[") arrayDepth++;
+        else if (ch === "]" && arrayDepth > 0) arrayDepth--;
+      }
+      return arrayDepth === 0;
+    });
+    const firstHeaderAt = headerMatches[0]?.index ?? text.length;
+    const topLevel = masked.slice(0, firstHeaderAt);
+    const segRe = (name: string): string => {
+      const hexDigit = (d: string): string => (/[a-f]/.test(d) ? `[${d}${d.toUpperCase()}]` : d);
+      const esc = [...name].map((ch) => {
+        const hex = ch.charCodeAt(0).toString(16).padStart(2, "0").split("").map(hexDigit).join("");
+        return `(?:${ch}|\\\\u00${hex}|\\\\U000000${hex})`;
+      }).join("");
+      return `(?:${name}|"${esc}"|'${name}')`;
+    };
+    const atDepthZero = (index: number): boolean => {
+      let depth = 0;
+      for (const ch of topLevel.slice(0, index)) {
+        if (ch === "{" || ch === "[" || ch === "(") depth++;
+        else if ((ch === "}" || ch === "]" || ch === ")") && depth > 0) depth--;
+      }
+      return depth === 0;
+    };
+    const dotted = [...topLevel.matchAll(new RegExp(`^[ \t]*${segRe("profile")}\\s*\\.\\s*${segRe("default")}\\s*=\\s*\\{`, "gm"))].find((m) => atDepthZero(m.index)) ?? null;
+    const profile = dotted ? null : [...topLevel.matchAll(new RegExp(`^[ \t]*${segRe("profile")}\\s*=\\s*\\{`, "gm"))].find((m) => atDepthZero(m.index)) ?? null;
+    const hasProfileHeader = headerMatches.some((h) => new RegExp(`^\\s*${segRe("profile")}\\s*(?:\\.|$)`).test(h[1]!));
+    const hasRedefiningProfileHeader = headerMatches.some((h) => new RegExp(`^\\s*${segRe("profile")}\\s*(?:$|\\.\\s*${segRe("default")}\\s*(?:\\.|$))`).test(h[1]!));
+    if (profile && hasProfileHeader) return "src";
+    if (dotted && hasRedefiningProfileHeader) return "src";
+    const earlyDottedSrc = [...topLevel.matchAll(new RegExp(`^[ \\t]*${segRe("profile")}\\s*\\.\\s*${segRe("default")}\\s*\\.\\s*${segRe("src")}\\s*=`, "gm"))].filter((m) => atDepthZero(m.index));
+    if (earlyDottedSrc.length > 1 || (earlyDottedSrc.length === 1 && (dotted || profile))) return "src";
+    let defaultBody: number | undefined;
+    if (dotted) defaultBody = dotted.index + dotted[0].length;
+    else if (profile) {
+      const def = findInlineTableEntry(text, profile.index + profile[0].length, "default");
+      if (def?.kind === "duplicate") return "src";
+      if (def?.kind === "table") defaultBody = def.bodyStart;
+    }
+    const safeSrc = (value: string): string | undefined => {
+      if (value.includes("\u0000")) return undefined;
+      const rel = normalizeRelPosix(value.trim());
+      if (rel === ".") return ".";
+      if (!rel || rel.startsWith("/") || /^[A-Za-z]:[\\/]/.test(rel) || rel.split("/").includes("..")) return undefined;
+      try {
+        const rootReal = fs.realpathSync(root);
+        const real = fs.realpathSync(path.join(root, rel));
+        if (real !== rootReal && !real.startsWith(`${rootReal}${path.sep}`)) return undefined;
+        return rel;
+      } catch {
+        return rel;
+      }
+    };
+    const tomlSrcValue = (m: RegExpExecArray | null): string | undefined => {
+      if (!m) return undefined;
+      if (m[1] !== undefined) return unescapeTomlBasic(m[1].replace(/^\r?\n/, "").replace(/\\[ \t]*\r?\n[ \t\r\n]*/g, ""));
+      if (m[2] !== undefined) return m[2].replace(/^\r?\n/, "");
+      return m[3] !== undefined ? unescapeTomlBasic(m[3]) : m[4];
+    };
+    if (defaultBody !== undefined) {
+      const src = findInlineTableEntry(text, defaultBody, "src");
+      if (src?.kind === "duplicate") return "src";
+      if (src?.kind === "string" && src.value.trim()) return safeSrc(src.value) ?? "src";
+    } else if (profile) {
+      const src = findInlineTableEntry(text, profile.index + profile[0].length, "default.src");
+      if (src?.kind === "duplicate") return "src";
+      if (src?.kind === "string" && src.value.trim()) return safeSrc(src.value) ?? "src";
+    }
+    const topDottedSrc = [...topLevel.matchAll(new RegExp(`^[ \t]*${segRe("profile")}\\s*\\.\\s*${segRe("default")}\\s*\\.\\s*${segRe("src")}\\s*=`, "gm"))].find((m) => atDepthZero(m.index)) ?? null;
+    if (topDottedSrc && hasRedefiningProfileHeader) return "src";
+    if (topDottedSrc) {
+      const m = /^\s*=\s*(?:"""([\s\S]*?)"""|'''([\s\S]*?)'''|"((?:\\.|[^"\\])*)"|'([^']*)')/m.exec(text.slice(topDottedSrc.index + topDottedSrc[0].length - 1));
+      const raw = tomlSrcValue(m);
+      if (raw?.trim()) return safeSrc(raw) ?? "src";
+    }
+    let sectionStart = -1;
+    let profileStart = -1;
+    let profileEnd = text.length;
+    let sectionEnd = text.length;
+    let firstHeader = text.length;
+    let duplicateSection = false;
+    for (const h of headerMatches) {
+      if (firstHeader === text.length) firstHeader = h.index;
+      if (sectionStart >= 0 && sectionEnd === text.length) sectionEnd = h.index;
+      if (profileStart >= 0 && profileEnd === text.length) profileEnd = h.index;
+      const segments: string[] = [];
+      let rest = h[1]!.trim();
+      while (rest) {
+        const quoted = /^"((?:\\.|[^"\\])*)"|^'([^']*)'/.exec(rest);
+        const ident = quoted ?? /^[A-Za-z0-9_-]+/.exec(rest);
+        if (!ident) { segments.length = 0; break; }
+        segments.push(quoted ? (quoted[1] !== undefined ? unescapeTomlBasic(quoted[1]) ?? "\u0000invalid" : quoted[2] ?? "") : ident[0]);
+        rest = rest.slice(ident[0].length).trim();
+        if (!rest) break;
+        if (!rest.startsWith(".")) { segments.length = 0; break; }
+        rest = rest.slice(1).trim();
+        if (!rest) { segments.length = 0; break; }
+      }
+      if (!h[0].includes("[[") && segments.length === 2 && segments[0] === "profile" && segments[1] === "default") {
+        if (sectionStart >= 0) duplicateSection = true;
+        else sectionStart = h.index + h[0].length;
+      }
+      if (!h[0].includes("[[") && segments.length === 1 && segments[0] === "profile" && profileStart < 0) profileStart = h.index + h[0].length;
+    }
+    if (sectionStart < 0 && profileStart >= 0) {
+      const defAts = [...masked.slice(profileStart, profileEnd).matchAll(new RegExp(`^[ \t]*${segRe("default")}\\s*=\\s*\\{`, "gm"))];
+      const defSrcAts = [...masked.slice(profileStart, profileEnd).matchAll(new RegExp(`^[ \t]*${segRe("default")}\\s*\\.\\s*${segRe("src")}\\s*=`, "gm"))];
+      if (defAts.length + defSrcAts.length > 1) return "src";
+      const defAt = defAts[0] ?? null;
+      if (defAt) {
+        const src = findInlineTableEntry(text, profileStart + defAt.index + defAt[0].length, "src");
+        if (src?.kind === "duplicate") return "src";
+        if (src?.kind === "string" && src.value.trim()) return safeSrc(src.value) ?? "src";
+      }
+      const defSrcAt = defSrcAts[0] ?? null;
+      if (defSrcAt) {
+        const m = new RegExp(`^[ \t]*${segRe("default")}\\s*\\.\\s*${segRe("src")}\\s*=\\s*(?:"""([\\s\\S]*?)"""|'''([\\s\\S]*?)'''|"((?:\\\\.|[^"\\\\])*)"|'([^']*)')`, "m").exec(text.slice(profileStart + defSrcAt.index, profileEnd));
+        const raw = tomlSrcValue(m);
+        if (raw?.trim()) return safeSrc(raw) ?? "src";
+      }
+    }
+    if (sectionStart < 0 && (dotted || profile || profileStart >= 0)) return "src";
+    if (duplicateSection) return "src";
+    const scope = sectionStart >= 0 ? text.slice(sectionStart, sectionEnd) : text.slice(0, firstHeader);
+    const maskedScope = sectionStart >= 0 ? masked.slice(sectionStart, sectionEnd) : masked.slice(0, firstHeader);
+    if ([...maskedScope.matchAll(new RegExp(`^[ \t]*${segRe("src")}\\s*=`, "gm"))].length > 1) return "src";
+    const located = new RegExp(`^[ \t]*${segRe("src")}\\s*=`, "m").exec(maskedScope);
+    const match = located ? new RegExp(`^[ \t]*${segRe("src")}\\s*=\\s*(?:"""([\\s\\S]*?)"""|'''([\\s\\S]*?)'''|"((?:\\\\.|[^"\\\\])*)"|'([^']*)')`, "m").exec(scope.slice(located.index)) : null;
+    const rawSrc = tomlSrcValue(match);
+    if (rawSrc?.trim()) return safeSrc(rawSrc) ?? "src";
   } catch { /* ignore unreadable foundry.toml */ }
   return "src";
 }
@@ -977,7 +1246,7 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
     const norm = normalizeRelPosix(rel);
     if (!norm || isIgnoredDir(norm, ignoreDirs)) return;
     const full = path.join(root, norm);
-    if (fs.statSync(full, { throwIfNoEntry: false })?.isDirectory()) dirs.add(norm);
+    if (fs.statSync(full, { throwIfNoEntry: false })?.isDirectory() && insideRootReal(root, norm)) dirs.add(norm);
   };
   const addPolyglotDirCandidates = (baseRel: string): void => {
     const prefix = baseRel ? `${normalizeRelPosix(baseRel)}/` : "";
