@@ -51,3 +51,22 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("fix(guard): count the file a tracing or core-dump tool writes through one table", () => {
+  it("counts the family and ignores controls", () => {
+    expect(shellWrites("bpftrace -o gen/trace.txt probe.bt", "/repo")).toEqual(["/repo/gen/trace.txt"]);
+    expect(shellWrites("bpftrace -ogen/trace.txt probe.bt", "/repo")).toEqual(["/repo/gen/trace.txt"]);
+    expect(shellWrites("sysdig -w gen/capture.scap", "/repo")).toEqual(["/repo/gen/capture.scap"]);
+    expect(shellWrites("sysdig -wgen/capture.scap proc.name=nginx", "/repo")).toEqual(["/repo/gen/capture.scap"]);
+    expect(shellWrites("gcore -o gen/core 1234", "/repo")).toEqual(["/repo/gen/core"]);
+    expect(shellWrites("gcore -ogen/core 1234", "/repo")).toEqual(["/repo/gen/core"]);
+    expect(shellWrites("cd gen && bpftrace -o trace.txt ../probe.bt", "/repo")).toEqual(["/repo/gen/trace.txt"]);
+    expect(shellWrites("sudo sysdig -w gen/capture.scap", "/repo")).toEqual(["/repo/gen/capture.scap"]);
+    expect(shellWrites("bpftrace --help", "/repo")).toEqual([]);
+    expect(shellWrites("sysdig -w -", "/repo")).toEqual([]);
+    expect(shellWrites("gcore -o /dev/null 1234", "/repo")).toEqual([]);
+    expect(shellWrites("bpftrace -o https://example.com/trace.txt probe.bt", "/repo")).toEqual([]);
+    expect(shellWrites("sysdig -w $OUT", "/repo")).toEqual([]);
+    expect(shellWrites("bpftrace probe.bt", "/repo")).toEqual([]);
+  });
+});
