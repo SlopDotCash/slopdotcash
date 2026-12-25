@@ -14,19 +14,19 @@ import { handleSolanaSubmissionFee } from "./solanaPay.vibe"
 
 schema PaidDepositRow { token: string; amount: string; tx_hash: string; finalized_at: string | null; resolve_tx: string | null }
 
-interface PaidColumns {
+export interface PaidColumns {
   readonly paidAt: string | null
   readonly paidNetwork: string | null
   readonly paidDepositId: number | null
 }
 
-interface Answer {
+export interface Answer {
   readonly status: number
   readonly body: unknown
   readonly cache: string
 }
 
-const servedCache = cacheControl(submissionFeeRate.cache)
+export const servedCache = cacheControl(submissionFeeRate.cache)
 const reportCache = cacheControl(reportDepositRead.cache)
 
 type NotFound = typeof anySubmissionFee.notFound | typeof anySubmissionFee.reportNotFound
@@ -35,12 +35,12 @@ effect function rates() {
   return try (try SubmissionFeeRates).all()
 }
 
-effect function depositOf(row: PaidColumns) {
+export effect function depositOf(row: PaidColumns) {
   if (row.paidNetwork === null || row.paidDepositId === null) return undefined
   return try first(PaidDepositRow, sql`SELECT token, amount, tx_hash, finalized_at, resolve_tx FROM submission_fee_deposits WHERE network = ${row.paidNetwork} AND deposit_id = ${row.paidDepositId}`)
 }
 
-function paidOf(row: PaidColumns, deposit: typeof PaidDepositRow.Type | undefined): SubmissionFeePaid | null {
+export function paidOf(row: PaidColumns, deposit: typeof PaidDepositRow.Type | undefined): SubmissionFeePaid | null {
   if (row.paidAt === null || row.paidDepositId === null) return null
   return {
     at: row.paidAt,
@@ -129,7 +129,7 @@ effect function reportAnswer(caseId: string) {
   } satisfies ReportDepositAnswer
 }
 
-function found(body: unknown, cache: string, refusal: NotFound = anySubmissionFee.notFound): Answer {
+export function found(body: unknown, cache: string, refusal: NotFound = anySubmissionFee.notFound): Answer {
   return body === null ? { status: refusal.status, body: { error: refusal.error }, cache: refusal.headers["cache-control"] } : { status: 200, body, cache }
 }
 
@@ -140,17 +140,26 @@ effect function read(parts: ReadonlyArray<string>) {
   return found(null, servedCache)
 }
 
-effect function answer() {
+function partsOf(originalUrl: string, path: string) {
+  return new URL(originalUrl).pathname.slice(path.length).replace(/\/$/u, "").split("/").slice(1)
+}
+
+export effect function answerReads<E, R>(path: string, reads: (parts: ReadonlyArray<string>) => Answer!E!R, allow = "GET, HEAD") {
   const request = try HttpServerRequest.HttpServerRequest
   const method = request.method
-  const parts = new URL(request.originalUrl).pathname.slice(submissionFeePath.length).replace(/\/$/u, "").split("/").slice(1)
-  const solanaPay = parts.length === 1 && parts[0] === "solana"
-  if (method === "POST" && solanaPay) return try handleSolanaSubmissionFee(request)
   const refused = anySubmissionFee.methodNotAllowed
-  if (method !== "GET" && method !== "HEAD") return json({ error: refused.error }, refused.status, { "cache-control": refused.headers["cache-control"], allow: solanaPay ? "POST" : "GET, HEAD" })
-  const served = try read(parts)
+  if (method !== "GET" && method !== "HEAD") return json({ error: refused.error }, refused.status, { "cache-control": refused.headers["cache-control"], allow })
+  const served = try reads(partsOf(request.originalUrl, path))
   if (method === "HEAD") return HttpServerResponse.empty({ status: served.status, headers: { ...fixedHeaders, "cache-control": served.cache, "content-type": "application/json; charset=utf-8" } })
   return json(served.body, served.status, { "cache-control": served.cache })
+}
+
+effect function answer() {
+  const request = try HttpServerRequest.HttpServerRequest
+  const parts = partsOf(request.originalUrl, submissionFeePath)
+  const solanaPay = parts.length === 1 && parts[0] === "solana"
+  if (request.method === "POST" && solanaPay) return try handleSolanaSubmissionFee(request)
+  return try answerReads(submissionFeePath, read, solanaPay ? "POST" : "GET, HEAD")
 }
 
 export const SubmissionFeeRoutes = answerSubtree(submissionFeePath, answer())

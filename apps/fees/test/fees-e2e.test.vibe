@@ -551,6 +551,42 @@ layer(Layer.mergeAll(BundledLive, FeeWorldLive), { excludeTestServices: true, ti
     try same({ before, after: try bridges }, { before: [], after: [["bridge", "base", "dry_run", "quoted", "30000000"]] })
   }))
 
+  it.effect(`Slop's part of a kept card gate deposit raises the Base buyback budget once, and neither the project's part nor the transfer already in the wallet adds to it (spec/fees/cardDeposits.md, "Only Slop's part of a kept deposit is fee income, once"; spec/fees/composition.md, "Buyback income is a finalized USDC claim, a finalized conversion output, a booked direct-award fee or a kept submission fee")`, () => Effect.scoped(effect {
+    const { base, robinhood, quotes } = try FeeWorld
+    try minted(base.usdc, reportWallet, 60_000_000n)
+    try promise(() => zeroFeeSource(base.chain, dln.source as Address))
+    try finalized()
+    try orDie(Effect.try(() => quotes.dln.order({
+      family: "evm", srcChainId: 8453n, source: dln.source as Hex, giveToken: circleUsdc.base, giveAmount: 30_000_000n, takeChainId: 4663n,
+      takeToken: robinhoodUsdg as Hex, takeAmount: 29_900_000n, orderId: `0x${"ac".repeat(32)}` as Hex, salt: 8n, nativeFee: 0n,
+    })))
+    const running = try converter({
+      SLOP_ENVIRONMENT: "production",
+      FEE_CONVERTER_MODE: "dry_run",
+      FEE_CONVERTER_NETWORKS: "base,robinhood",
+      FEE_WALLET_BASE: reportWallet,
+      FEE_WALLET_ROBINHOOD: reportWallet,
+      FEE_WALLET_SOLANA: solanaWallet,
+      RPC_URL_BASE: base.chain.url,
+      RPC_URL_ROBINHOOD: robinhood.url,
+      BUYBACK_MODE: "dry_run",
+      ...converterLimits,
+      ...buybackLimits,
+    })
+    const bridges = effect {
+      return (try rowsOf(running)).filter((row) => row.kind === "bridge").map(outline)
+    }
+    try ran(running, at.recovery)
+    const before = try bridges
+    try promise(() => execute(running,
+      "INSERT INTO submission_fee_deposits (network, deposit_id, item, payer, token, amount, kept_to, tx_hash, block_number, block_time, finalized_at, accepted, state, resolve_tx, resolved_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "base-split", 1, `0x${"1".repeat(64)}`, `0x${"a".repeat(40)}`, circleUsdc.base, "240000000", `0x${"b".repeat(40)}`, `0x${"2".repeat(64)}`, 101,
+      "2026-11-19T00:00:00.000Z", "2026-11-19T00:20:00.000Z", 1, "kept", `0x${"3".repeat(64)}`, "2026-11-20T00:00:00.000Z"))
+    try ran(running, at.second)
+    try ran(running, at.third)
+    try same({ before, after: try bridges }, { before: [], after: [["bridge", "base", "dry_run", "quoted", "30000000"]] })
+  }))
+
   it.effect(`A project token no owner listed spends no gas even while its vault is recorded, a listed token whose mined approval records another allowance settles as failed with its actual fee, and the next listed token still converts (spec/fees/conversion.md, "Each evaluation records one outcome from the pinned order of checks"; spec/fees/conversion.md, "Only a finalized receipt of one of the row's own attempts settles it")`, () => Effect.scoped(effect {
     const { base } = try FeeWorld
     const wallet = try walletAt(2)

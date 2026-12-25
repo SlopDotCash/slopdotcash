@@ -162,8 +162,18 @@ row. A run claims every five minutes, so a confirmation is seen in time. It
 requires a confirmed rejection confirmed under 15 minutes ago, an ask with a
 comment that was made in the same mode, an active card of the same mode saved
 by the author, a repository that still uses the gate, an author who is not on
-its trusted list, no earlier row for that pull request in any mode, and no
-first send for it 23 hours ago or more. The row holds the amount: the lower of
+its trusted list, no earlier row for that pull request in any mode, no
+first send for it 23 hours ago or more, and no
+[deposit](../slopbot/cardDeposits.md) that bars it.
+
+A deposit paid for the pull request bars a charge while nobody has decided it,
+while it is due back, and for good once it is due to be kept or was kept. One
+that the chain has shown to be back with its payer bars the charge of any
+rejection that closed no later than that, and no other: a pull request closed
+after its deposit was returned had a card's notice of its own. So nobody loses a
+deposit and pays a card for one pull request.
+
+The row holds the amount: the lower of
 the price on the ask and the price in the terms the card was saved under. Terms
 the service does not know charge nothing. The amount of the first send is kept
 with its time, and a later claim for that pull request never asks for more, even
@@ -176,8 +186,11 @@ record mode the row is only a note, and needs a recorded ask instead of a card.
 With no card there are no accepted terms, so it notes the price on the ask.
 
 ```quint
+type DepositHeld = NoDeposit | DepositOpen | DepositKept | DepositReturned({ at: int })
+pure def depositBars(deposit: DepositHeld, closedAt: int): bool =
+  match deposit { | DepositReturned(back) => closedAt <= back.at | NoDeposit => false | DepositOpen => true | DepositKept => true }
 type ClaimFacts = { confirmed: bool, confirmedAt: int, commented: bool, askedInMode: bool, activeCard: bool,
-  sameMode: bool, enabled: bool, allowed: bool, trusted: bool, charged: bool, firstSentAt: int, claimedToday: int,
+  sameMode: bool, enabled: bool, allowed: bool, trusted: bool, deposit: DepositHeld, closedAt: int, charged: bool, firstSentAt: int, claimedToday: int,
   askCents: int, acceptedTerms: str, firstCents: int, now: int }
 pure val dailyLimitCents = 10000
 pure val claimEverySeconds = 300
@@ -190,8 +203,13 @@ pure def claimCents(claim: ClaimFacts): int =
 pure def rowCents(ready: Readiness, claim: ClaimFacts): int = if (ready == Recording) claim.askCents else claimCents(claim)
 pure def claimsCharge(claim: ClaimFacts): bool =
   freshlyConfirmed(claim.confirmed, claim.confirmedAt, claim.now) and claim.commented and claim.askedInMode and claim.activeCard and claim.sameMode
-    and claim.enabled and claim.allowed and not(claim.trusted) and not(claim.charged) and maySend(claim.firstSentAt, claim.now)
+    and claim.enabled and claim.allowed and not(claim.trusted) and not(depositBars(claim.deposit, claim.closedAt)) and not(claim.charged) and maySend(claim.firstSentAt, claim.now)
     and claimCents(claim) > 0 and withinLimit(claim.claimedToday, claimCents(claim))
+pure def lawNobodyLosesADepositAndPaysACard(claim: ClaimFacts): bool =
+  (claim.deposit == DepositOpen or claim.deposit == DepositKept) implies not(claimsCharge(claim))
+pure def lawABarredCloseIsNeverCharged(claim: ClaimFacts): bool = depositBars(claim.deposit, claim.closedAt) implies not(claimsCharge(claim))
+pure def lawAReturnedDepositFreesOnlyALaterClose(returnedAt: int, rejectedAt: int): bool =
+  depositBars(DepositReturned({ at: returnedAt }), rejectedAt) == (rejectedAt <= returnedAt)
 pure def lawASecondChargeIsNeverClaimed(claim: ClaimFacts): bool = claim.charged implies not(claimsCharge(claim))
 pure def lawAStaleConfirmationIsNeverCharged(claim: ClaimFacts): bool =
   claim.now >= claim.confirmedAt + G::confirmationSeconds implies not(claimsCharge(claim))
@@ -213,8 +231,8 @@ service lists Stripe's payments and looks for the pull
 request in their metadata. One that is there is taken as the answer, whatever
 the reason ours was lost. When there is none, one more statement checks that
 the rejection is still freshly confirmed, the repository still allowed, the
-author still not trusted and the card the charge was claimed on still the
-active one, and the send uses the same idempotency key as every other attempt
+author still not trusted, still no deposit that bars it and the
+card the charge was claimed on still the active one, and the send uses the same idempotency key as every other attempt
 for that pull request. When Stripe cannot be read, the row waits.
 
 One rejection never has two successful payments, whatever Stripe answers. A
@@ -300,7 +318,7 @@ pure def lawAnUnreadableStripeWaits(firstSentAt: int, stillDue: bool, now: int):
 
 A charge the card refused marks the account failed, and so does removing the
 card while a rejection of the same mode is in its notice: a named closer, no
-charge yet, and neither waived nor ended. A failed account saves no new card
+charge yet, neither waived nor ended, and no deposit that bars it. A failed account saves no new card
 until Slop Cash clears it by hand. Nobody is asked for the money. A refusal that
 arrives after the person replaced that card changes nothing for the newer one,
 and a charge that was never sent locks nobody. The card of a failed account is
@@ -330,8 +348,8 @@ card.
 type CardState = CardActive | CardFailed | CardBlocked | CardRemoved
 pure def afterRefusal(card: CardState, sameCard: bool, approvalOnly: bool): CardState =
   if (card != CardActive or not(sameCard)) card else if (approvalOnly) CardRemoved else CardFailed
-pure def keepsLock(mark: G::RejectionMark, charged: bool): bool =
-  not(charged) and (mark == G::Pending or mark == G::Confirmed or mark == G::Expired)
+pure def keepsLock(mark: G::RejectionMark, charged: bool, barred: bool): bool =
+  not(charged) and not(barred) and (mark == G::Pending or mark == G::Confirmed or mark == G::Expired)
 pure def afterSettling(card: CardState, fromRemoval: bool, unsettled: int): CardState =
   if (card == CardFailed and fromRemoval and unsettled <= 0) CardRemoved else card
 pure val reasonAtLeast = 10
@@ -353,14 +371,15 @@ pure def lawANewerCardIsNotFailed(card: CardState, approvalOnly: bool): bool = a
 pure def lawApprovalLocksNobody(card: CardState, sameCard: bool): bool =
   card != CardFailed implies afterRefusal(card, sameCard, true) != CardFailed
 pure def lawARefusalLockNeverClearsItself(unsettled: int): bool = afterSettling(CardFailed, false, unsettled) == CardFailed
-pure def lawAnExpiredRejectionKeepsTheLock(charged: bool): bool = not(charged) implies keepsLock(G::Expired, charged)
+pure def lawAnExpiredRejectionKeepsTheLock(charged: bool): bool = not(charged) implies keepsLock(G::Expired, charged, false)
+pure def lawADepositLocksNobody(mark: G::RejectionMark, charged: bool): bool = not(keepsLock(mark, charged, true))
 ```
 
 ### Waived and landed work is refunded whatever the repository does now, and a first charge on request
 
 A paid charge is refunded in full once its rejection no longer stands: it was
-waived, its work landed, or the pull request was reopened while the charge was
-being sent. A bank's inquiry about a charge is refunded in the next run too,
+waived, its work landed, the pull request was reopened while the charge was
+being sent, or its deposit was kept for the same rejection. A bank's inquiry about a charge is refunded in the next run too,
 because that closes it. All of that holds after the gate was turned off, the repository went private
 or was removed, and the card was removed. A person may also ask once, within
 60 days, for their first charge back. Charges that go back anyway, because
@@ -518,8 +537,10 @@ pure val startBase: StartFacts = { ready: true, allowed: true, enabled: true, co
 pure val saveBase: SaveFacts = { consentOpen: true, sameMode: true, attached: true, personBlocked: false, personFailed: false, liveAlready: false,
   takingNew: true, testCard: false, otherAccounts: 0, blockedAccount: false }
 pure val claimBase: ClaimFacts = { confirmed: true, confirmedAt: 1000000, commented: true, askedInMode: true, activeCard: true, sameMode: true,
-  enabled: true, allowed: true, trusted: false, charged: false, firstSentAt: 0, claimedToday: 0,
+  enabled: true, allowed: true, trusted: false, deposit: NoDeposit, closedAt: 740000, charged: false, firstSentAt: 0, claimedToday: 0,
   askCents: 500, acceptedTerms: termsVersion, firstCents: 0, now: 1000600 }
+pure val returnedAtValues = Set(740000)
+pure val rejectedAtValues = Set(739999, 740000, 740001)
 pure val paidCentsValues = Set(200, 300, 500)
 pure val rowCentsValues = Set(200, 500)
 pure val firstSentAtValues = Set(0, 1000000)
@@ -545,7 +566,7 @@ pure val saveValues = Set(saveBase, { ...saveBase, consentOpen: false }, { ...sa
   { ...saveBase, otherAccounts: 3 }, { ...saveBase, blockedAccount: true })
 pure val claimValues = Set(claimBase, { ...claimBase, confirmed: false }, { ...claimBase, now: 1000900 }, { ...claimBase, now: 999999 },
   { ...claimBase, commented: false }, { ...claimBase, askedInMode: false }, { ...claimBase, activeCard: false }, { ...claimBase, sameMode: false }, { ...claimBase, enabled: false },
-  { ...claimBase, allowed: false }, { ...claimBase, trusted: true }, { ...claimBase, charged: true }, { ...claimBase, firstSentAt: 917800 }, { ...claimBase, firstSentAt: 917801 }, { ...claimBase, claimedToday: 9500 },
+  { ...claimBase, allowed: false }, { ...claimBase, trusted: true }, { ...claimBase, deposit: DepositOpen }, { ...claimBase, deposit: DepositKept }, { ...claimBase, deposit: DepositReturned({ at: 739999 }) }, { ...claimBase, deposit: DepositReturned({ at: 740000 }) }, { ...claimBase, charged: true }, { ...claimBase, firstSentAt: 917800 }, { ...claimBase, firstSentAt: 917801 }, { ...claimBase, claimedToday: 9500 },
   { ...claimBase, claimedToday: 9501 }, { ...claimBase, askCents: 200, claimedToday: 9800 }, { ...claimBase, askCents: 200, claimedToday: 9801 },
   { ...claimBase, acceptedTerms: oldTermsVersion }, { ...claimBase, acceptedTerms: oldTermsVersion, claimedToday: 9800 }, { ...claimBase, acceptedTerms: "" },
   { ...claimBase, firstSentAt: 1000000, firstCents: 200 }, { ...claimBase, firstSentAt: 1000000, firstCents: 200, claimedToday: 9800 },

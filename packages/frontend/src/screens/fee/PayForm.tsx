@@ -4,6 +4,7 @@ import { canConfirmUnsent, canDisconnectWallet, depositedWithinHour, payer, type
 import { networkLabel } from "../../kernels/assetText.ts";
 import { transactionUrl } from "../../kernels/explorers.ts";
 import { amountText, isSolanaFeeNetwork, isSolanaRecordAddress, keptToText, wayKey } from "../../wallets/fee/feeCalls.ts";
+import { projectPart, slopPart } from "../../wallets/fee/cardTerms.ts";
 import { PendingCheck } from "../funding/vault/PendingCheck.tsx";
 import { formatDate } from "../projects/summary.ts";
 import type { FeePay, FeeShown, Noun, ShownRecord } from "./payFlow.vibe";
@@ -13,6 +14,7 @@ import { useAct } from "./usePay.ts";
 
 const words = {
   "pull request": { label: "Pay the fee", uncounted: "it did not pay this pull request" },
+  "card deposit": { label: "Pay the deposit", uncounted: "it did not count for this pull request" },
   report: { label: "Pay the deposit", uncounted: "it did not count for this report" },
   "standing deposit": { label: "Pay the standing deposit", uncounted: "it did not count as your standing deposit" },
 } as const;
@@ -28,6 +30,8 @@ export function TransactionLink({ network, hash, label }: { network: string; has
 function outcomeText(record: ShownRecord, held: string): string {
   const slop = record.paid?.kind === "slop";
   if (record.outcome === "refunded") return "The deposit was sent back to the wallet that paid it.";
+  if (record.shared && record.outcome === "kept") return `The deposit was kept: ${projectPart} went to the address this project set and ${slopPart} to Slop Cash.`;
+  if (record.shared && record.outcome === "kept_due") return `The deposit is to be kept: ${projectPart} will go to the address this project set and ${slopPart} to Slop Cash once the deposit's block is final.`;
   if (record.outcome === "kept") return slop ? "The deposit was kept: the SLOP was sent to the burn address." : "The deposit was kept: it was sent to Slop's fee wallet.";
   if (record.outcome === "refund_due") return "The deposit is due back to the wallet that paid it. Slop sends it once the deposit's block is final.";
   if (record.outcome === "kept_due")
@@ -157,7 +161,7 @@ export function PayForm({ runtime, pay, state, shown, noun }: { runtime: FeeRunt
           </div>
           {reviewed ? (
             <section aria-label="Review deposit" className="flex flex-col gap-3">
-              <dl className="grid gap-2 text-sm sm:grid-cols-[max-content_minmax(0,1fr)]">
+              <dl className="grid grid-cols-[minmax(0,1fr)] gap-2 text-sm sm:grid-cols-[max-content_minmax(0,1fr)]">
                 <dt className="text-muted-foreground">Amount</dt>
                 <dd>{amountText(reviewed.way)}</dd>
                 <dt className="text-muted-foreground">Network</dt>
@@ -168,14 +172,18 @@ export function PayForm({ runtime, pay, state, shown, noun }: { runtime: FeeRunt
                 <dd><Address value={reviewed.way.token} label="Token" /></dd>
                 <dt className="text-muted-foreground">If kept, it goes to</dt>
                 <dd>
-                  {keptToText(reviewed.way.kind)} <Address value={reviewed.way.keptTo} label="Kept to" />
+                  {shown.record?.shared ? `${projectPart} to the address this project set` : keptToText(reviewed.way.kind)} <Address value={reviewed.way.keptTo} label="Kept to" />
+                  {shown.record?.shared ? ` and ${slopPart} to Slop's fee wallet` : null}
                 </dd>
                 <dt className="text-muted-foreground">Refund goes to</dt>
                 <dd><Address value={wallet.address} label="Refund to" /></dd>
               </dl>
               {reviewed.facts.resetAllowance && !reviewed.facts.batch ? <p className="text-muted-foreground">Reset the existing token allowance to zero first.</p> : null}
+              {noun === "card deposit" && reviewed.facts.noGas ? (
+                <p className="text-foreground">You need a little ETH on {networkLabel(reviewed.way.network)} for the network fee. This wallet has none there.</p>
+              ) : null}
               <div>
-                <Button loading={busy} disabled={state.phase !== "Reviewed"} onClick={() => void act(pay.pay())}>
+                <Button className="h-auto min-h-12 max-w-full py-3 whitespace-normal" loading={busy} disabled={state.phase !== "Reviewed"} onClick={() => void act(pay.pay())}>
                   {sendLabel(reviewed.facts)}
                 </Button>
               </div>

@@ -1,0 +1,127 @@
+// spec/cards/charges.md, "One statement claims a charge, and it needs a fresh confirmation, a real ask and an active card of the same mode"
+import { assert, describe, it } from "@effect/vitest"
+import { claimBase, claimsCharge } from "../gen/cards__charges.effect.vibe"
+import { type World, cardWorld, chargeRun, day, minute } from "./support/world.vibe"
+
+const repo = 9001
+
+function depositSql(pull: number, author: number, paid: boolean, outcome: string | null, at = "2027-01-11T10:00:00.000Z") {
+  return `INSERT INTO card_deposits (repository_id, pull_number, author_id, item, kept_to, shared, asked_at, paid_at, paid_network, paid_deposit_id, outcome, outcome_at)
+    VALUES (${repo}, ${pull}, ${author}, '0x${String(pull).padStart(64, "0")}', '0x8f77c37d8650776bfe73c9b12b15209ee15d9b86', 0, 'a', ${paid ? `'2027-01-11T10:00:00.000Z', 'base-split', ${pull}` : "NULL, NULL, NULL"}, ${outcome === null ? "NULL, NULL" : `'${outcome}', '${at}'`})`
+}
+
+effect function rejected(world: World, pull: number, author: number, outcome = "confirmed") {
+  try world.ask(repo, pull, author)
+  try world.saveCard(author, repo, pull)
+  try world.confirm(repo, pull, author, { outcome })
+}
+
+effect function states(world: World) {
+  return (try world.charges()).map((charge) => [charge.p, charge.state])
+}
+
+describe('spec/cards/charges.md, "One statement claims a charge, and it needs a fresh confirmation, a real ask and an active card of the same mode"', () => {
+  it.effect("a deposit held, due back or kept bars its pull request, one returned bars only a close that came no later, and its neighbour is charged", () => effect {
+    const world = cardWorld()
+    assert.isFalse(claimsCharge({ ...claimBase, deposit: { tag: "DepositKept" } }))
+    const closed = world.clock.now()
+    const barred = [[null, 0], ["refund_due", -day], ["kept_due", -day], ["kept", -day], ["refunded", 0], ["refunded", day]] as const
+    for (const [index, [outcome, late]] of barred.entries()) {
+      try rejected(world, index + 1, 11)
+      try world.put(depositSql(index + 1, 11, true, outcome, new Date(closed + late).toISOString()))
+    }
+    try rejected(world, 8, 11)
+    try world.put(depositSql(8, 11, false, null))
+    try rejected(world, 9, 11)
+    try rejected(world, 10, 11)
+    try world.put(depositSql(10, 11, true, "refunded", new Date(closed - 1000).toISOString()))
+    try world.run(chargeRun)
+    try world.run(chargeRun)
+    assert.deepStrictEqual([try states(world), world.sends().map((call) => call.form["metadata[pull]"])], [[[8, "paid"], [9, "paid"], [10, "paid"]], ["8", "9", "10"]])
+  })
+
+  it.effect("a deposit paid between the claim and the send stops the send and takes the claim back", () => effect {
+    const world = cardWorld()
+    try rejected(world, 1, 11)
+    world.before.statement = (text) => {
+      if (!text.includes("SELECT h.customer_ref, h.method_ref FROM card_rejections")) return
+      world.before.statement = undefined
+      world.write(depositSql(1, 11, true, null))
+    }
+    try world.run(chargeRun)
+    assert.deepStrictEqual([world.before.statement, world.sends(), try world.charges()], [undefined, [], []])
+    world.clock.advance(minute)
+    try world.run(chargeRun)
+    assert.deepStrictEqual([world.sends(), try world.charges()], [[], []])
+  })
+
+  it.effect("a returned deposit whose payout is undone between the claim and the send stops the send", () => effect {
+    const world = cardWorld()
+    try rejected(world, 1, 11)
+    try world.put(depositSql(1, 11, true, "refunded", new Date(world.clock.now() - 1000).toISOString()))
+    world.before.statement = (text) => {
+      if (!text.includes("SELECT h.customer_ref, h.method_ref FROM card_rejections")) return
+      world.before.statement = undefined
+      world.write("UPDATE card_deposits SET outcome = 'refund_due'")
+    }
+    try world.run(chargeRun)
+    assert.deepStrictEqual([world.before.statement, world.sends(), try world.charges()], [undefined, [], []])
+  })
+
+  it.effect("a deposit paid just before the claim stops the claim", () => effect {
+    const world = cardWorld()
+    try rejected(world, 1, 11)
+    world.before.statement = (text) => {
+      if (!text.includes("INSERT INTO card_charges")) return
+      world.before.statement = undefined
+      world.write(depositSql(1, 11, true, null))
+    }
+    try world.run(chargeRun)
+    assert.deepStrictEqual([world.before.statement, world.sends(), try world.charges()], [undefined, [], []])
+  })
+
+  it.effect("a record charge is not written either", () => effect {
+    const world = cardWorld({ CARD_MODE: "record" })
+    try world.ask(repo, 1, 11, { commented: false })
+    try world.confirm(repo, 1, 11)
+    try world.put(depositSql(1, 11, true, null))
+    try world.run(chargeRun)
+    assert.deepStrictEqual(try world.charges(), [])
+  })
+})
+
+describe('spec/slopbot/cardDeposits.md, "Every paid deposit gets one outcome, kept only for a confirmed rejection, and every doubt refunds"', () => {
+  it.effect("a charge found after its deposit was kept goes back, and one whose deposit goes back stands", () => effect {
+    for (const outcome of ["kept_due", "kept", "refund_due"]) {
+      const world = cardWorld()
+      try rejected(world, 1, 11)
+      try world.run(chargeRun)
+      assert.deepStrictEqual(try states(world), [[1, "paid"]])
+      try world.put(depositSql(1, 11, true, outcome))
+      try world.run(chargeRun)
+      try world.run(chargeRun)
+      assert.deepStrictEqual([outcome, try states(world), world.stripe.calls.filter((call) => call.method === "POST" && call.path === "/v1/refunds").length], [outcome, [[1, outcome === "refund_due" ? "paid" : "refunded"]], outcome === "refund_due" ? 0 : 1])
+    }
+  })
+})
+
+describe('spec/cards/charges.md, "A failed charge, or a card removed during a notice, locks the account until Slop Cash clears it"', () => {
+  it.effect("a deposit that bars the charge locks nobody out when the card is removed, and an unpaid or returned one does", () => effect {
+    for (const [paid, outcome] of [[true, null], [false, null], [false, "refunded"]] as const) {
+      const world = cardWorld()
+      try rejected(world, 1, 11, "pending")
+      try world.put(depositSql(1, 11, paid || outcome !== null, outcome, new Date(world.clock.now() - 1000).toISOString()))
+      try world.cards.remove({ githubId: 11 })
+      assert.deepStrictEqual([paid, (try world.all("SELECT 1 FROM card_locks")).length, (try world.holder(11))?.state], [paid, paid ? 0 : 1, paid ? "removed" : "failed"])
+    }
+  })
+
+  it.effect("a deposit paid after the removal lifts the lock at the next run", () => effect {
+    const world = cardWorld()
+    try rejected(world, 1, 11, "pending")
+    try world.cards.remove({ githubId: 11 })
+    try world.put(depositSql(1, 11, true, null))
+    try world.run(chargeRun)
+    assert.strictEqual((try world.holder(11))?.state, "removed")
+  })
+})

@@ -1,7 +1,8 @@
-// spec/fees/submissionFeeSends.md, "The resolver signs only resolveMany for due deposits on the published contract, inside its native ceilings"; spec/fees/submissionFeeSends.md, "Off is inert, dry_run signs nothing, live needs the key"
+// spec/fees/submissionFeeSends.md, "The resolver signs only resolveMany for due deposits on the published contract, inside its native ceilings"; spec/fees/submissionFeeSends.md, "Off is inert, dry_run signs nothing, live needs the key"; spec/fees/cardDeposits.md, "The split ledgers are published constants, and a ledger with no contract does nothing"
 import { hexToBytes } from "@noble/hashes/utils.js"
 import { networkTerms } from "../../gen/backend__submissionFeeTerms.effect.vibe"
 import { resolverMaySign } from "../../gen/fees__submissionFeeSends.effect.vibe"
+import { type CardLedger, cardLedgerOf, cardLedgers } from "../submissionFee/cardTerms.ts"
 import { type ResolveTransaction, type ResolverSigner, ResolverSignRefused, SubmissionFeeSigners } from "../submissionFee/chain.vibe"
 import { SubmissionFeeConfigInvalid } from "../submissionFee/config.vibe"
 import { STANDING_DEPOSIT_CONTRACT, STANDING_DEPOSIT_LEDGER, STANDING_DEPOSIT_NETWORK } from "../submissionFee/standingTerms.ts"
@@ -9,11 +10,16 @@ import { type ResolverKey, resolveManyOf, resolverKey } from "./resolverKey.ts"
 import { solanaSeedKey } from "./solanaKey.ts"
 
 
-effect function signWith(network: string, key: ResolverKey, transaction: ResolveTransaction) {
+function cardPublished(card: CardLedger) {
+  return { chainId: networkTerms(card.chain).chainId, contract: card.contract.toLowerCase() }
+}
+
+effect function signWith(network: string, key: ResolverKey, transaction: ResolveTransaction, cards: ReadonlyArray<CardLedger>) {
   const intent = resolveManyOf(network, transaction)
+  const card = cardLedgerOf(network, cards)
   const published = network === STANDING_DEPOSIT_LEDGER
     ? { chainId: networkTerms(STANDING_DEPOSIT_NETWORK).chainId, contract: STANDING_DEPOSIT_CONTRACT.toLowerCase() }
-    : (() => { const terms = networkTerms(network); return { chainId: terms.chainId, contract: terms.contract.toLowerCase() } })()
+    : card !== undefined ? cardPublished(card) : (() => { const terms = networkTerms(network); return { chainId: terms.chainId, contract: terms.contract.toLowerCase() } })()
   if (intent === undefined || !resolverMaySign(
     { chainId: intent.chainId, contract: intent.contract, ids: [...intent.ids], refunds: [...intent.refunds] },
     published,
@@ -21,16 +27,18 @@ effect function signWith(network: string, key: ResolverKey, transaction: Resolve
   return try tryPromise({ try: () => key.sign(intent), catch: () => new ResolverSignRefused({ issue: "The resolver key could not sign" }) })
 }
 
-export effect function resolverSigner(network: string, secret: Redacted.Redacted<string>) {
+export effect function resolverSigner(network: string, secret: Redacted.Redacted<string>, cards: ReadonlyArray<CardLedger> = cardLedgers) {
   const key = resolverKey(Redacted.value(secret))
   if (key === undefined) throw new SubmissionFeeConfigInvalid({ issue: "SUBMISSION_FEE_RESOLVER_KEY is malformed" })
-  return { address: key.address, sign: (transaction: ResolveTransaction) => signWith(network, key, transaction) } satisfies ResolverSigner
+  return { address: key.address, sign: (transaction: ResolveTransaction) => signWith(network, key, transaction, cards) } satisfies ResolverSigner
 }
 
-export const SubmissionFeeSignersLive = Layer.succeed(SubmissionFeeSigners, {
-  evm: (network, secret) => resolverSigner(network, secret),
+export const submissionFeeSigners = (cards: ReadonlyArray<CardLedger>) => Layer.succeed(SubmissionFeeSigners, {
+  evm: (network, secret) => resolverSigner(network, secret, cards),
   solana: (seedHex) => {
     const text = Redacted.value(seedHex)
     return /^[0-9a-fA-F]{64}$/u.test(text) ? solanaSeedKey(hexToBytes(text)) : undefined
   },
 })
+
+export const SubmissionFeeSignersLive = submissionFeeSigners(cardLedgers)

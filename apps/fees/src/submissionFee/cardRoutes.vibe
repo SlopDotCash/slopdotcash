@@ -1,0 +1,49 @@
+// spec/fees/cardDeposits.md, "Anyone may read a deposit's state, and a way to pay is offered only while it would count"
+import { networkTerms } from "@repo/backend/client"
+import { answerSubtree } from "@repo/platform/http"
+import { type CardDepositRead, CardDeposits } from "@repo/ports/slopbot"
+import { cardLedgerOffered, cardWayOffered } from "../../gen/fees__cardDeposits.effect.vibe"
+import type { CardDepositAnswer, CardDepositWay } from "../client/cardDeposit.vibe"
+import { pullIdPattern, submissionFeePath } from "../client/submissionFee.vibe"
+import { type CardLedger, cardDepositAmount, cardLedgers } from "./cardTerms.ts"
+import { answerReads, depositOf, found, paidOf, servedCache } from "./routes.vibe"
+
+function wayOf(card: CardLedger, read: CardDepositRead): ReadonlyArray<CardDepositWay> {
+  const { deposit, askStands, askRecent, asking } = read
+  const terms = networkTerms(card.chain)
+  const token = terms.tokens.find((each) => each.kind === "StableToken")
+  const offered = cardWayOffered({ published: cardLedgerOffered(card), paid: deposit.paidAt !== null, decided: deposit.outcome !== null, askStands, askRecent, asking })
+  if (token === undefined || !offered) return []
+  return [{ ledger: card.ledger, network: card.chain, chainId: terms.chainId, contract: card.contract, token: token.address, symbol: token.symbol, decimals: token.decimals, amount: cardDepositAmount, keptTo: deposit.keptTo }]
+}
+
+effect function cardAnswer(cards: ReadonlyArray<CardLedger>, repositoryId: string, pullNumber: string) {
+  if (!pullIdPattern.test(repositoryId) || !pullIdPattern.test(pullNumber)) return null
+  const read = try (try CardDeposits).byPull({ repositoryId: Number(repositoryId), pullNumber: Number(pullNumber) })
+  if (read === null) return null
+  const { deposit } = read
+  const paidIn = try depositOf(deposit)
+  return {
+    schema: "slop-card-deposit-v1",
+    repositoryId: deposit.repositoryId,
+    pullNumber: deposit.pullNumber,
+    item: deposit.item,
+    amount: cardDepositAmount,
+    shared: deposit.shared,
+    askedAt: deposit.askedAt,
+    due: cards.flatMap((card) => wayOf(card, read)),
+    paid: paidOf(deposit, paidIn),
+    outcome: deposit.outcome,
+    outcomeAt: deposit.outcomeAt,
+    resolveTransaction: paidIn?.resolve_tx ?? null,
+  } satisfies CardDepositAnswer
+}
+
+export function cardDepositRoutes(cards: ReadonlyArray<CardLedger>) {
+  const path = `${submissionFeePath}/cards` as const
+  return answerSubtree(path, answerReads(path, (parts) => effect {
+    return found(parts.length === 2 ? try cardAnswer(cards, parts[0] ?? "", parts[1] ?? "") : null, servedCache)
+  }))
+}
+
+export const CardDepositRoutes = cardDepositRoutes(cardLedgers)

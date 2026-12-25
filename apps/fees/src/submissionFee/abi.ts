@@ -23,6 +23,20 @@ export const submissionDepositsAbi = parseAbi([
   "error NotResolver()",
 ]);
 
+export const splitDepositsAbi = parseAbi([
+  "function feeWallet() view returns (address)",
+  "function PROJECT_BPS() view returns (uint256)",
+  "function resolver() view returns (address)",
+]);
+
+export type SplitTermName = "feeWallet" | "PROJECT_BPS" | "resolver";
+
+export interface SplitTerms {
+  readonly feeWallet: string;
+  readonly projectBps: bigint;
+  readonly resolver: string;
+}
+
 export const stateViewAbi = parseAbi([
   "function getSlot0(bytes32 poolId) view returns (uint160 sqrtPriceX96, int24 tick, uint24 protocolFee, uint24 lpFee)",
 ]);
@@ -120,6 +134,24 @@ export function decodeDeposit(data: Hex): ChainDeposit | undefined {
       keptTo: record.keptTo.toLowerCase(),
       item: record.item.toLowerCase(),
       state: record.state,
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+/** @throws {never} */
+export function splitTermCalldata(name: SplitTermName): Hex {
+  return encodeFunctionData({ abi: splitDepositsAbi, functionName: name });
+}
+
+/** @throws {never} */
+export function decodeSplitTerms(data: { readonly feeWallet: Hex; readonly projectBps: Hex; readonly resolver: Hex }): SplitTerms | undefined {
+  try {
+    return {
+      feeWallet: decodeFunctionResult({ abi: splitDepositsAbi, functionName: "feeWallet", data: data.feeWallet }).toLowerCase(),
+      projectBps: decodeFunctionResult({ abi: splitDepositsAbi, functionName: "PROJECT_BPS", data: data.projectBps }),
+      resolver: decodeFunctionResult({ abi: splitDepositsAbi, functionName: "resolver", data: data.resolver }).toLowerCase(),
     };
   } catch {
     return undefined;

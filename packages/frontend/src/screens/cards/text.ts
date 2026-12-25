@@ -50,6 +50,9 @@ const pullWords: Readonly<Record<Exclude<SetupPull["shown"], "InNotice">, string
 
 /** @throws {never} */
 export function pullWord(pull: SetupPull): string {
+  if (pull.deposit === "sent-back") return "Deposit sent back";
+  if (pull.deposit === "kept") return "Deposit kept";
+  if (pull.deposit === "held") return pull.shown === "InNotice" && pull.chargesAfter !== null ? `Closed, deposit held, to be kept after ${utc(pull.chargesAfter)}` : "Deposit held, waiting for you";
   if (pull.shown !== "InNotice") return pullWords[pull.shown];
   return `Closed, ${price(pull.amountMinor)} to be charged${pull.chargesAfter === null ? "" : ` after ${utc(pull.chargesAfter)}`}`;
 }

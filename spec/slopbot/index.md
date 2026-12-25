@@ -15,6 +15,7 @@ Slopbot review remains free.
 - [Review and provider recovery](./review.md)
 - [Submission fee gate](./submissionFeeGate.md)
 - [Card gate](./cardGate.md)
+- [Card gate deposits](./cardDeposits.md)
 - [Card pages](./cardPages.md)
 - [The slopbot:ready label](./readyLabel.md)
 - [The slopbot:evaluation label](./evaluationLabel.md)

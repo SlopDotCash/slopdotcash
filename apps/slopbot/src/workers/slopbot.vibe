@@ -15,6 +15,7 @@ import { repositoryAccessRoutes } from "../access/route.vibe"
 import { type ActivationVars, ClosureActivation, closureActivation } from "../activation/config.vibe"
 import { dispatchDueAppeals } from "../appeals/due.vibe"
 import { budgetJobs } from "../budget/store.vibe"
+import { settleDeposits } from "../cards/depositSweep.vibe"
 import { dispatchCardChecks } from "../cards/dispatch.vibe"
 import { cardGateMode } from "../cards/mode.vibe"
 import { cardErrandRoutes } from "../cards/jobsRoute.vibe"
@@ -97,6 +98,7 @@ const scheduled = byCron<Layer.Success<ReturnType<typeof services>>>({
     { name: "slopbot due appeals", run: () => Effect.asVoid(dispatchDueAppeals()) },
     { name: "slopbot ready labels", run: () => Effect.asVoid(dispatchReadyChecks()) },
     { name: "slopbot submission fees", run: () => Effect.asVoid(dispatchFeeChecks()) },
+    { name: "slopbot card deposits", run: () => Effect.asVoid(settleDeposits()) },
     { name: "slopbot card checks", run: () => Effect.asVoid(dispatchCardChecks()) },
     { name: "slopbot standing deposits", run: () => Effect.asVoid(checkStandingDeposits()) },
     { name: "slopbot human checks", run: () => Effect.asVoid(humanChecksPass()) },
