@@ -1140,6 +1140,10 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
   let rootIndent: number | undefined;
   const anchors = new Map<string, readonly string[]>();
   let pendingAnchor: { name: string; indent: number; items: string[] } | undefined;
+  let pendingAnchorItem: string | undefined;
+  let pendingAnchorItemIndent = 0;
+  let pendingAnchorQuote: "'" | '"' | undefined;
+  let pendingAnchorScalarStart = true;
   let pendingFlowAnchor:
     | { name: string; buffer: string; quote: "'" | '"' | undefined; scalarStart: boolean }
     | undefined;
@@ -1161,19 +1165,44 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
     }
   };
 
+  const flushPendingAnchorItem = (): void => {
+    if (!pendingAnchor || pendingAnchorItem === undefined) return;
+    const rawItem = pendingAnchorItem;
+    pendingAnchorItem = undefined;
+    const resolved = resolveYamlAlias(rawItem, anchors);
+    if (resolved) pendingAnchor.items.push(...resolved);
+    else if (!isYamlPropertyOnly(rawItem)) {
+      const scalar = unquoteYamlScalar(rawItem);
+      if (scalar) {
+        const { anchor } = extractYamlAnchor(rawItem);
+        if (anchor) anchors.set(anchor, [scalar]);
+        pendingAnchor.items.push(scalar);
+      }
+    }
+  };
+
   for (const rawLine of lines) {
     const rawIndent = /^\s*/u.exec(rawLine)![0].length;
     const isContinuation =
       !inFlow && inPackages && blockItem !== undefined && rawLine.trim() !== "" && rawIndent > blockIndent;
+    const isAnchorContinuation =
+      !inPackages &&
+      pendingAnchor !== undefined &&
+      pendingAnchorItem !== undefined &&
+      rawLine.trim() !== "" &&
+      rawIndent > pendingAnchorItemIndent;
     const stripped: ReturnType<typeof stripYamlComment> = isContinuation
       ? stripYamlComment(rawLine, false, blockQuote, blockScalarStart)
-      : pendingFlowAnchor && !inPackages
-        ? stripYamlComment(rawLine, true, pendingFlowAnchor.quote, pendingFlowAnchor.scalarStart)
-        : stripYamlComment(rawLine, inFlow, flowQuote, flowScalarStart);
+      : isAnchorContinuation
+        ? stripYamlComment(rawLine, false, pendingAnchorQuote, pendingAnchorScalarStart)
+        : pendingFlowAnchor && !inPackages
+          ? stripYamlComment(rawLine, true, pendingFlowAnchor.quote, pendingFlowAnchor.scalarStart)
+          : stripYamlComment(rawLine, inFlow, flowQuote, flowScalarStart);
     const line = stripped.line;
     const prevFlowQuote = flowQuote;
     const prevBlockQuote = blockQuote;
     const prevPendingFlowQuote = pendingFlowAnchor?.quote;
+    const prevPendingAnchorQuote = pendingAnchorQuote;
     if (pendingFlowAnchor && !inPackages) {
       pendingFlowAnchor.quote = stripped.quote;
       pendingFlowAnchor.scalarStart = stripped.scalarStart;
@@ -1184,6 +1213,9 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
     } else if (isContinuation) {
       blockQuote = stripped.quote;
       blockScalarStart = stripped.scalarStart;
+    } else if (isAnchorContinuation) {
+      pendingAnchorQuote = stripped.quote;
+      pendingAnchorScalarStart = stripped.scalarStart;
     }
     if (!inPackages) {
       const content = line.trim();
@@ -1205,21 +1237,25 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
         continue;
       }
       if (pendingAnchor) {
-        const item = /^(\s*)-(?:\s+(.*)|\s*)$/u.exec(line);
-        if (item && item[1]!.length >= pendingAnchor.indent) {
-          const rawItem = (item[2] ?? "").trim();
-          const resolved = resolveYamlAlias(rawItem, anchors);
-          if (resolved) pendingAnchor.items.push(...resolved);
-          else if (!isYamlPropertyOnly(rawItem)) {
-            const scalar = unquoteYamlScalar(rawItem);
-            if (scalar) {
-              const { anchor } = extractYamlAnchor(rawItem);
-              if (anchor) anchors.set(anchor, [scalar]);
-              pendingAnchor.items.push(scalar);
-            }
-          }
+        if (isAnchorContinuation) {
+          const piece = line.trim();
+          pendingAnchorItem = !pendingAnchorItem
+            ? piece
+            : prevPendingAnchorQuote === '"' && /(?:^|[^\\])(?:\\\\)*\\$/u.test(pendingAnchorItem)
+              ? `${pendingAnchorItem.slice(0, -1)}${piece}`
+              : `${pendingAnchorItem} ${piece}`;
           continue;
         }
+        const item = /^(\s*)-(?:\s+(.*)|\s*)$/u.exec(line);
+        if (item && item[1]!.length >= pendingAnchor.indent) {
+          flushPendingAnchorItem();
+          pendingAnchorItemIndent = item[1]!.length;
+          pendingAnchorItem = (item[2] ?? "").trim();
+          pendingAnchorQuote = stripped.quote;
+          pendingAnchorScalarStart = stripped.scalarStart;
+          continue;
+        }
+        flushPendingAnchorItem();
         anchors.set(pendingAnchor.name, pendingAnchor.items);
         pendingAnchor = undefined;
       }
