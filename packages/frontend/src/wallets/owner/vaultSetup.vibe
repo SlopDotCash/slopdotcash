@@ -113,6 +113,7 @@ export const setupMessages = {
   confirmWallet: "Connect and confirm your wallet for this network first.",
   accountChanged: "Your account changed. Reload the setup options before continuing.",
   savedElsewhere: "Your saved wallet changed. Reload the setup options before confirming.",
+  notConfirmed: "Not confirmed. Press Confirm this wallet to try again.",
   noExisting: "No existing vault was found for your confirmed wallet. Connect it to create one.",
   mismatch: "Vault request mismatch. Reload and review again.",
   exists: "This vault already exists. Recover its creation transaction instead of sending another.",
@@ -294,7 +295,11 @@ effect function confirmedClaims(connection: SetupConnection, chain: AccountWalle
   if (!setupMayRegister(savedWallets(shown), saved, walletChains[chain], wallet)) throw stopped(setupMessages.savedElsewhere)
   if (setupConfirmed(saved, walletChains[chain], wallet)) return claims
   if (connection.family === "evm" && (try evmAccount(connection.evm)) !== connection.address) throw new WalletChanged({ message: changedMessage })
-  const claimId = try registerChain(chain, connection.family === "evm" ? evmSigner(connection.evm) : solanaSigner(connection.solana), githubId, claims)
+  const claimId = registerChain(chain, connection.family === "evm" ? evmSigner(connection.evm) : solanaSigner(connection.solana), githubId, claims) catch effect (error) => {
+    if (error._tag === "SignedOut" || error._tag === "AccountChanged") throw error
+    const reason = (error._tag === "RegistrationFailed" ? error.reason : undefined) ?? error.message
+    throw stopped(`${reason === "" ? setupMessages.walletFailed : reason} ${setupMessages.notConfirmed}`)
+  }
   const confirmed: AccountWallet = { chain, claimId, address: connection.address, authorized: true, firstAuthorizedAt: null }
   return [...claims.filter((claim) => claim.chain !== chain), confirmed]
 }

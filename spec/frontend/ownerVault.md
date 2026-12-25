@@ -132,8 +132,9 @@ address the form did not show, it registers nothing and asks the owner to
 reload. If the connected address turns out to be confirmed already, it asks
 for no signature. It also registers nothing when the signed-in account, or
 the connected EVM wallet's account, is no longer the one the form shows. A
-declined signature leaves the address saved but unconfirmed and the form
-usable, so the owner can press again. Once the wallet is confirmed the server
+second press while the wallet is open asks for nothing more. A declined
+signature leaves the address saved but unconfirmed and the form usable, and
+the form says to press the same button again. Once the wallet is confirmed the server
 reviews the creation as before.
 
 ```quint

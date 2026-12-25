@@ -2028,7 +2028,7 @@ describe("Vault setup review", () => {
   const savedClaim = (chain: string, address: string): SavedClaim => ({ chain, claimId: `saved-${chain}`, address, authorized: true, firstAuthorizedAt: null });
   const elsewhere = "0x00000000000000000000000000000000000000e1";
 
-  function setupServer(projectId: string, network: string, saved: ReadonlyArray<SavedClaim>, verified: (address: string, message: string, signature: string) => Promise<boolean>) {
+  function setupServer(projectId: string, network: string | ReadonlyArray<string>, saved: ReadonlyArray<SavedClaim>, verified: (address: string, message: string, signature: string) => Promise<boolean>) {
     const posted: string[] = [];
     const server = { posted, session: String(actor), wallets: [...saved] };
     const registered = new Map<string, { chain: string; address: string }>();
@@ -2036,7 +2036,7 @@ describe("Vault setup review", () => {
     answering = async (path, method, sent) => {
       const body = (method === "POST" ? await new Response(sent).json() : {}) as Record<string, string>;
       if (method === "POST") posted.push([path.split("/").at(-1), body.chain ?? registered.get(body.claimId ?? "")?.chain].join(" "));
-      if (path === `/api/v1/project-vaults/${projectId}`) return json({ revision: 7, networks: [network] });
+      if (path === `/api/v1/project-vaults/${projectId}`) return json({ revision: 7, networks: [network].flat() });
       if (path === "/api/v1/project-session") return json({ session: { githubId: server.session, githubLogin: "owner", admin: false } });
       if (path === "/api/v1/payments/me") return json({ githubUserId: String(actor), wallets: server.wallets, payments: [], monthlyAwards: [], balances: [], directTransfers: [], walletObservations: [] });
       const claim = registered.get(body.claimId ?? "");
@@ -2065,11 +2065,12 @@ describe("Vault setup review", () => {
     await act(() => Promise.resolve(root.render(<OwnerVaultSetup project={project} account={actor} githubId={String(actor)} loginHref="/login" onRegistered={() => undefined} onConnected={connected} />)));
     const button = (label: string) => [...container.querySelectorAll("button")].find((entry) => entry.textContent?.trim() === label);
     const enabled = (label: string) => button(label)?.disabled === false;
+    const loading = (label: string) => button(label)?.getAttribute("aria-busy") === "true";
     const press = async (label: string) => {
       await expect.poll(() => enabled(label), { timeout: 20_000 }).toBe(true);
       await act(() => Promise.resolve(button(label)?.click()));
     };
-    return { container, enabled, press };
+    return { container, button, enabled, loading, press };
   }
 
   function signingWallet(answer: (message: Hex) => Promise<string> = (message) => account.signMessage({ message: { raw: message } })) {
@@ -2136,10 +2137,48 @@ describe("Vault setup review", () => {
     act(() => announce("1f0e0a01-1c2d-4e3f-9a4b-6c7d8e9f0a03", wallet, "Declining wallet"));
     await page.press("Connect Declining wallet");
     await page.press("Confirm this wallet");
-    await expect.poll(() => page.container.textContent).toContain("You declined the wallet request.");
+    await expect.poll(() => page.container.querySelector('[role="alert"]')?.textContent).toBe("You declined the wallet request. Not confirmed. Press Confirm this wallet to try again.");
     expect({ review: page.enabled("Review vault creation"), authorized: server.posted.includes("authorize base") }).toEqual({ review: false, authorized: false });
     await page.press("Confirm this wallet");
     await expect.poll(() => page.enabled("Review vault creation")).toBe(true);
+  });
+
+  // spec/frontend/ownerVault.md, "The owner confirms the wallet for the chosen network in the setup form, and sees the address it replaces first"
+  it("a second press while the wallet is open asks for nothing more, and the network and wallet stay as they are", async () => {
+    const server = setupServer("held-setup", ["base-mainnet", "robinhood-mainnet"], [], signedByOwner);
+    const page = await setupForm("held-setup");
+    let release = () => {};
+    const opened = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const wallet = signingWallet(async (message) => {
+      await opened;
+      return account.signMessage({ message: { raw: message } });
+    });
+    act(() => announce("1f0e0a01-1c2d-4e3f-9a4b-6c7d8e9f0a05", wallet, "Held wallet"));
+    await page.press("Connect Held wallet");
+    await expect.poll(() => page.enabled("Confirm this wallet")).toBe(true);
+    await act(() => {
+      page.button("Confirm this wallet")?.click();
+      page.button("Confirm this wallet")?.click();
+      return Promise.resolve();
+    });
+    await expect.poll(() => wallet.asked.includes("personal_sign")).toBe(true);
+    await act(() => Promise.resolve(page.button("Confirm this wallet")?.click()));
+    const shown = {
+      network: page.container.querySelector("select")?.disabled,
+      another: page.enabled("Choose another wallet"),
+      reload: page.enabled("Reload setup options"),
+      confirming: page.loading("Confirm this wallet"),
+      reviewing: page.loading("Review vault creation"),
+    };
+    await act(() => Promise.resolve(release()));
+    await expect.poll(() => page.enabled("Review vault creation")).toBe(true);
+    expect({ shown, signatures: wallet.asked.filter((method) => method === "personal_sign").length, posted: server.posted }).toEqual({
+      shown: { network: true, another: false, reload: false, confirming: true, reviewing: false },
+      signatures: 1,
+      posted: confirmations,
+    });
   });
 
   // spec/frontend/ownerVault.md, "The owner confirms the wallet for the chosen network in the setup form, and sees the address it replaces first"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"

@@ -94,6 +94,7 @@ export type VaultSetupProps = {
   error?: string;
   notice?: string;
   busy?: boolean;
+  working?: "confirm" | "review";
   onNetwork: (network: string) => void;
   onConnect: (wallet: WalletOption) => void;
   onChooseAnother: () => void;
@@ -144,7 +145,7 @@ function Summary({ purpose, summary }: { purpose: SetupPurpose; summary: Creatio
 }
 
 export function VaultSetup(props: VaultSetupProps) {
-  const { purpose, read, loginHref, networks, network, wallets, address, claimed, replacing, recoverable, automatic, capDisplay, summary, existing = false, pending, unreadable = false, funding, error, notice, busy = false } = props;
+  const { purpose, read, loginHref, networks, network, wallets, address, claimed, replacing, recoverable, automatic, capDisplay, summary, existing = false, pending, unreadable = false, funding, error, notice, busy = false, working } = props;
   const bounty = purpose === "security-bounty";
   const automaticId = useId();
   const [hash, setHash] = useState("");
@@ -256,7 +257,7 @@ export function VaultSetup(props: VaultSetupProps) {
                     {replacing ? " The earlier address stays public. Choose automatic payouts separately for the new address." : null} One signature confirms it for {networkLabel(network)}. Signing moves no funds.
                   </span>
                 </p>
-                <Button className="self-start" disabled={busy || unreadable} onClick={props.onConfirm}>
+                <Button className="self-start" disabled={(busy && working !== "confirm") || unreadable} loading={working === "confirm"} onClick={props.onConfirm}>
                   Confirm this wallet
                 </Button>
               </>
@@ -270,7 +271,7 @@ export function VaultSetup(props: VaultSetupProps) {
                 <p className="text-sm text-muted-foreground">Monthly cap: {capDisplay}. You can change this later.</p>
               </>
             )}
-            <Button className="self-start" disabled={busy || !claimed || unreadable} loading={busy} onClick={props.onReview}>
+            <Button className="self-start" disabled={(busy && working !== "review") || !claimed || unreadable} loading={claimed && working === "review"} onClick={props.onReview}>
               Review vault creation
             </Button>
             {address ? null : (
@@ -464,6 +465,7 @@ function OwnerProvisionalDeposit({ runtime, deployment, offers, connected, onBus
   const [amount, setAmount] = useState("");
   const [review, setReview] = useState<TransferReview>();
   const [busy, setBusy] = useState(false);
+  const runningRef = useRef(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const network = networkLabel(deployment.network);
@@ -487,12 +489,14 @@ function OwnerProvisionalDeposit({ runtime, deployment, offers, connected, onBus
     else if (view === "Waiting") setNotice(provisionalMessages.waiting);
   };
   const act = <A, E>(work: Effect.Effect<A, E, SetupServices>, then?: (value: A) => void): void => {
-    if (busy) return;
+    if (runningRef.current) return;
+    runningRef.current = true;
     setBusy(true);
     onBusy(true);
     setError("");
     setNotice("");
     void run(runtime, work).then((done) => {
+      runningRef.current = false;
       setBusy(false);
       onBusy(false);
       setReads((count) => count + 1);
@@ -544,7 +548,6 @@ function OwnerProvisionalDeposit({ runtime, deployment, offers, connected, onBus
 }
 
 const live = new Set(["Awaiting", "Sent", "Unclear"]);
-const confirmedOptions = new WeakMap<SetupOptions, SetupOptions>();
 
 export type OwnerVaultSetupProps = {
   project: FundingProject;
@@ -564,6 +567,9 @@ export function OwnerVaultSetup({ project, purpose = "ordinary", account, github
   useTabHidden(runtime, setupTabHidden);
   const [reload, setReload] = useState(0);
   const [busy, setBusy] = useState(false);
+  const runningRef = useRef(false);
+  const [working, setWorking] = useState<VaultSetupProps["working"]>();
+  const [confirmation, setConfirmation] = useState<{ readonly loaded: SetupOptions; readonly options: SetupOptions }>();
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [chosen, setChosen] = useState<string>();
@@ -578,13 +584,17 @@ export function OwnerVaultSetup({ project, purpose = "ordinary", account, github
   const unreadable = useSettled(runtime, `unreadable-creation:${cleared}`, () => unreadableCreation());
   const flow = vault.state?.creation;
   const saved = useSettled(runtime, `saved-creation:${flow?.slot.identity ?? ""}`, () => savedCreation());
-  const act = <A, E>(work: Effect.Effect<A, E, SetupServices>, then?: (value: A) => void): void => {
-    if (busy) return;
+  const act = <A, E>(work: Effect.Effect<A, E, SetupServices>, then?: (value: A) => void, pressed?: VaultSetupProps["working"]): void => {
+    if (runningRef.current) return;
+    runningRef.current = true;
     setBusy(true);
+    setWorking(pressed);
     setError("");
     setNotice("");
     void run(runtime, work).then((done) => {
+      runningRef.current = false;
       setBusy(false);
+      setWorking(undefined);
       if (done.ok) then?.(done.value);
       else setError(done.message);
     });
@@ -610,7 +620,7 @@ export function OwnerVaultSetup({ project, purpose = "ordinary", account, github
   const watchKey = pending && plan !== undefined && flow?.phase === "Sent" && flow.slot.hash !== "" && !busy ? `watch:${flow.slot.identity}:${flow.slot.hash}` : "watch:idle";
   useSettled(runtime, watchKey, () => (watchKey === "watch:idle" ? Effect.void : watchRegistration(true, (shown) => Effect.sync(() => registration(shown, false, plan?.network ?? "")))));
   const loaded = load.status === "done" && load.value.kind === "ready" ? load.value.options : undefined;
-  const options = loaded && (confirmedOptions.get(loaded) ?? loaded);
+  const options = loaded && (confirmation?.loaded === loaded ? confirmation.options : loaded);
   const network = plan?.network ?? chosen ?? options?.networks[0] ?? "";
   const family = familyOfNetwork(network);
   const claim = options !== undefined && wallet !== undefined ? claimFor(options, network, wallet.address) : undefined;
@@ -667,6 +677,7 @@ export function OwnerVaultSetup({ project, purpose = "ordinary", account, github
       error={error || (load.status === "failed" ? load.message : "")}
       notice={notice}
       busy={busy}
+      working={working}
       onNetwork={(next) => {
         setChosen(next);
         reset();
@@ -679,12 +690,12 @@ export function OwnerVaultSetup({ project, purpose = "ordinary", account, github
         })
       }
       onChooseAnother={() => setWallet(undefined)}
-      onConfirm={() => loaded && options && wallet && act(confirmSetupWallet(wallet, network, githubId, options), (confirmed) => confirmedOptions.set(loaded, confirmed))}
+      onConfirm={() => loaded && options && wallet && act(confirmSetupWallet(wallet, network, githubId, options), (confirmed) => setConfirmation({ loaded, options: confirmed }), "confirm")}
       onAutomatic={(next) => {
         setAutomatic(next);
         setReview(undefined);
       }}
-      onReview={() => options && act(reviewCreation(options, network, automatic, wallet?.address), setReview)}
+      onReview={() => options && act(reviewCreation(options, network, automatic, wallet?.address), setReview, "review")}
       onRecover={() => options && act(reviewCreation(options, network, automatic, undefined), setReview)}
       onCreate={() =>
         wallet &&
