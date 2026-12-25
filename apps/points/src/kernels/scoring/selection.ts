@@ -459,7 +459,11 @@ export function sameActor(left: Actor, right: Actor): boolean {
 
 /** @throws {never} */
 export function isTrustedClaimAssociation(association: string): boolean {
-  return association === "COLLABORATOR" || association === "MEMBER" || association === "OWNER";
+  // An association is the same association however it is cased
+  // or padded; a "member" / " Member " maintainer claim used
+  // to read as untrusted and not count.
+  const normalized = association.trim().toUpperCase();
+  return normalized === "COLLABORATOR" || normalized === "MEMBER" || normalized === "OWNER";
 }
 
 /** @throws {never} */
@@ -490,7 +494,7 @@ export function hasCreditedAssignee(item: GitHubItem): boolean {
     const author = item.author;
     let isAuthor = false;
     if (item.kind === "PullRequestItem" && author !== null) isAuthor = sameActor(actor, author);
-    if (actor.kind !== "Bot" && !isAuthor) return true;
+    if (actor.kind.trim().toLowerCase() !== "bot" && !isAuthor) return true;
   }
   return false;
 }
@@ -505,7 +509,7 @@ export function claimCommentOf(item: GitHubItem, comment: Comment): ClaimComment
   let trustedAssociation = false;
   let byItemAuthor = false;
   if (author !== null) {
-    botAuthor = author.kind === "Bot";
+    botAuthor = author.kind.trim().toLowerCase() === "bot";
     trustedAssociation = isTrustedClaimAssociation(comment.association);
     if (itemAuthor !== null) byItemAuthor = sameActor(author, itemAuthor);
   }
@@ -575,8 +579,10 @@ export function claimDecision(item: GitHubItem, referenceTime: number): ClaimDec
 export function authorKind(item: GitHubItem): AuthorKind {
   //@ ensures item.author === null ==> \result === "UnknownAuthor"
   const author = item.author;
-  if (author === null || author.kind === "Unknown") return "UnknownAuthor";
-  if (author.kind === "Bot") return item.slopbot ? "SlopbotAuthor" : "BotAuthor";
+  if (author === null) return "UnknownAuthor";
+  const kind = author.kind.trim().toLowerCase();
+  if (kind === "unknown") return "UnknownAuthor";
+  if (kind === "bot") return item.slopbot ? "SlopbotAuthor" : "BotAuthor";
   return "HumanAuthor";
 }
 
