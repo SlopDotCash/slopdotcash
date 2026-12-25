@@ -130,7 +130,7 @@ pure def lawOnlyASavedCardIsReplaced(facts: CardPageFacts): bool =
 The section names the card's state and the day it was saved. The service keeps
 no card number, so none is shown. It lists each charge with its pull request,
 offers the refund while the service says one is due, and lists the pull
-requests still in their notice whose [deposit](./cardDeposits.md) was never paid, each with the price its ask stored.
+requests still in their notice that no [deposit](./cardDeposits.md) bars from a charge, each with the price its ask stored.
 Removing a card needs a second press, and the
 warning says that removing one after a rejection and before its charge stops
 the account from using cards with Slopbot until the rejection is withdrawn or

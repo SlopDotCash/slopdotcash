@@ -33,7 +33,7 @@ import {
   undecidedSeconds,
   waiveLookDue,
 } from "../../gen/slopbot__cardGate.effect.vibe"
-import { termsCents } from "../../gen/cards__charges.effect.vibe"
+import { depositBars, termsCents } from "../../gen/cards__charges.effect.vibe"
 import { cardWasSaved, recordEntry, tellsShare } from "../../gen/cards__shares.effect.vibe"
 import { covers, holds, noticeStands } from "../../gen/slopbot__cardDeposits.effect.vibe"
 import { slopbotScope } from "../../gen/slopbot__repositoryScope.effect.vibe"
@@ -371,6 +371,10 @@ effect function giveNotice(session: Session, close: CloseRead, amountMinor: numb
   const recorded = try recordClose({ pull, authorId: author.id, closedById: null, closedAt: close.closedAt, dueAt: try laterThan(session.now, recheckSeconds), mark: "pending" })
   if (!recorded) return "card:already-decided"
   const held = try heldDeposit(pull)
+  if (depositBars(held.held, secondsOf(close.closedAt)) && !covers(held.paid)) {
+    try endRejection(pull, "unclear")
+    return "card:unclear"
+  }
   const deposited = covers(held.paid)
   if (session.made) {
     const endsOn = try isoAt(noticeEnd(session.now, deposited) * 1000)

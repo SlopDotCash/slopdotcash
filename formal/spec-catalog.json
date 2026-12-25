@@ -3,7 +3,7 @@
   "specs": [
     {
       "path": "spec/app/index.md",
-      "sha256": "abb08f78b3155a25093f2d39deb9a911b6719988ffbbe783b7a0ad2c0611e741",
+      "sha256": "69ae22aa095f1b34d420cb74c32003ffb934f1b9d25205cdedd8523c7962b73e",
       "module": "app",
       "stories": [
         {
@@ -73,7 +73,7 @@
         },
         {
           "heading": "Story: Open a page by its address / A counted link forwards to its page and passes its source on",
-          "line": 207,
+          "line": 209,
           "definitions": [
             "CountedLink",
             "Forward",
@@ -84,14 +84,14 @@
         },
         {
           "heading": "Story: Open a page by its address / The blog addresses are unknown to the shell",
-          "line": 237,
+          "line": 239,
           "definitions": [
             "lawBlogAddressesAreUnknownToTheShell"
           ]
         },
         {
           "heading": "Story: Open a page by its address / Every kind of page can be reached",
-          "line": 250,
+          "line": 252,
           "definitions": [
             "sometimesHome",
             "sometimesHowItWorks",
@@ -130,7 +130,7 @@
         },
         {
           "target": "../frontend/blog.md",
-          "line": 242
+          "line": 244
         }
       ]
     },
@@ -5089,7 +5089,7 @@
     },
     {
       "path": "spec/cards/charges.md",
-      "sha256": "8d7c244e1925a8ab51871861f5796e0b55623d3c9508ecff96fa60fdd4f44c8f",
+      "sha256": "f106831b9b888fd125bcdc655f5ee73d465e7eeb87639ca9579af5a0496e49ac",
       "module": "cards__charges",
       "stories": [
         {
@@ -5154,6 +5154,8 @@
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / One statement claims a charge, and it needs a fresh confirmation, a real ask and an active card of the same mode",
           "line": 158,
           "definitions": [
+            "DepositHeld",
+            "depositBars",
             "ClaimFacts",
             "dailyLimitCents",
             "claimEverySeconds",
@@ -5162,7 +5164,9 @@
             "claimCents",
             "rowCents",
             "claimsCharge",
-            "lawAPaidDepositIsNeverChargedToACard",
+            "lawNobodyLosesADepositAndPaysACard",
+            "lawABarredCloseIsNeverCharged",
+            "lawAReturnedDepositFreesOnlyALaterClose",
             "lawASecondChargeIsNeverClaimed",
             "lawAStaleConfirmationIsNeverCharged",
             "lawTheDayNeverPassesTheLimit",
@@ -5174,7 +5178,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A claimed charge is looked up at Stripe before every send, and never sent blindly",
-          "line": 211,
+          "line": 227,
           "definitions": [
             "Seen",
             "SendStep",
@@ -5197,7 +5201,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A failed charge, or a card removed during a notice, locks the account until Slop Cash clears it",
-          "line": 301,
+          "line": 317,
           "definitions": [
             "CardState",
             "afterRefusal",
@@ -5222,7 +5226,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Waived and landed work is refunded whatever the repository does now, and a first charge on request",
-          "line": 362,
+          "line": 378,
           "definitions": [
             "ChargeState",
             "RefundAnswer",
@@ -5239,7 +5243,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A refund that fails or waits a day is told to an administrator",
-          "line": 401,
+          "line": 417,
           "definitions": [
             "refundAlertSeconds",
             "refundPatience",
@@ -5249,7 +5253,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Stripe's notices count only with a valid signature over the exact bytes received",
-          "line": 422,
+          "line": 438,
           "definitions": [
             "Notice",
             "toleranceSeconds",
@@ -5273,7 +5277,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A person can remove their card at any time, and records are compared with Stripe every day",
-          "line": 481,
+          "line": 497,
           "definitions": [
             "compareSeconds",
             "stuckSeconds",
@@ -5286,12 +5290,14 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Samples cover each mode, answer and edge",
-          "line": 515,
+          "line": 531,
           "definitions": [
             "listedValues",
             "startBase",
             "saveBase",
             "claimBase",
+            "returnedAtValues",
+            "rejectedAtValues",
             "paidCentsValues",
             "rowCentsValues",
             "firstSentAtValues",
@@ -14995,18 +15001,18 @@
     },
     {
       "path": "spec/frontend/feePages.md",
-      "sha256": "eeabc9b6798528eaf54378b89c253c742317a93f43a0d56fddf0e6785b084d8f",
+      "sha256": "3b6490b19d6d84bf1ec4f2dc9dd4ed0d0d92ba57a9055458cf84dbd1ee23579b",
       "module": "frontend__feePages",
       "stories": [
         {
           "heading": "Story: Pay a refundable deposit for a pull request or a private report from any wallet",
-          "line": 40
+          "line": 42
         }
       ],
       "rules": [
         {
           "heading": "Story: Pay a refundable deposit for a pull request or a private report from any wallet / A pay page offers a way to pay only from a record that equals the published terms",
-          "line": 46,
+          "line": 48,
           "definitions": [
             "Subject",
             "WayKind",
@@ -15015,6 +15021,7 @@
             "FeeRecord",
             "maxPullRequestWays",
             "maxReportWays",
+            "maxCardWays",
             "reportNetwork",
             "wayValid",
             "offeredWays",
@@ -15023,18 +15030,40 @@
             "lawInvalidRecordOffersNothing",
             "lawRecordedOffersNothing",
             "lawReportPaysOnlyBurnedSlop",
+            "lawCardGatePaysOnlyItsStablecoinAmount",
             "lawUnreadRateWithholdsOnlySlop",
             "stableWay",
             "slopWay",
             "dueFee",
             "dueReport",
+            "dueCard",
             "paidFee",
             "recordValues"
           ]
         },
         {
+          "heading": "Story: Pay a refundable deposit for a pull request or a private report from any wallet / The card gate's deposit is exactly US$5 in a chain's stablecoin, kept to the address its ask fixed",
+          "line": 158,
+          "definitions": [
+            "depositNoticeDays",
+            "depositUndecidedDays",
+            "depositReclaimDays",
+            "KeptToFacts",
+            "keptToAccepted",
+            "lawAnUnsharedDepositIsKeptOnlyToSlop",
+            "lawAProjectsPartNeverNamesSlopsAddresses",
+            "cardDepositsOpen",
+            "lawNoContractKeepsDepositsClosed",
+            "lawClosedLedgersOpenNothing",
+            "keptToBase",
+            "keptToValues",
+            "openLedger",
+            "ledgersValues"
+          ]
+        },
+        {
           "heading": "Story: Pay a refundable deposit for a pull request or a private report from any wallet / Nothing is offered while the deposit is switched off, and a recorded deposit is still shown",
-          "line": 149,
+          "line": 217,
           "definitions": [
             "PayPage",
             "FreshRead",
@@ -15070,7 +15099,7 @@
         },
         {
           "heading": "Story: Pay a refundable deposit for a pull request or a private report from any wallet / The wallet is asked only after a fresh read shows the same amount due, from one saved attempt per item",
-          "line": 215,
+          "line": 283,
           "definitions": [
             "recordWaitSeconds",
             "depositedWithinHour",
@@ -15098,7 +15127,7 @@
         },
         {
           "heading": "Story: Pay a refundable deposit for a pull request or a private report from any wallet / A deposit is received at canonical inclusion and finished only at finality, and a deposit from the tab blocks another for an hour",
-          "line": 293,
+          "line": 361,
           "definitions": [
             "autoAskLimit",
             "autoFastAsks",
@@ -15117,7 +15146,7 @@
         },
         {
           "heading": "Story: Pay a refundable deposit for a pull request or a private report from any wallet / Rules",
-          "line": 353,
+          "line": 421,
           "definitions": [
             "alwaysAttemptSaved",
             "alwaysOnlyDueOffersWays",
@@ -15167,32 +15196,39 @@
       ],
       "imports": [
         "frontend__walletAttempt",
-        "settlement__money"
+        "settlement__money",
+        "fees__cardDeposits",
+        "slopbot__cardDeposits",
+        "slopbot__cardGate"
       ],
       "references": [
         {
           "target": "../backend/submissionFeeTerms.md",
-          "line": 17
+          "line": 19
         },
         {
           "target": "../fees/submissionFeeDeposits.md",
-          "line": 20
+          "line": 22
         },
         {
           "target": "../fees/submissionFeeReportDeposits.md",
-          "line": 21
+          "line": 23
         },
         {
           "target": "./walletAttempt.md",
-          "line": 37
+          "line": 39
+        },
+        {
+          "target": "../fees/cardDeposits.md",
+          "line": 163
         },
         {
           "target": "./batchedDeposit.md",
-          "line": 303
+          "line": 371
         },
         {
           "target": "./ownerVault.md",
-          "line": 318
+          "line": 386
         }
       ]
     },
@@ -41356,7 +41392,7 @@
     },
     {
       "path": "spec/slopbot/cardDeposits.md",
-      "sha256": "5849a1911a442d5bed6520149cfa55a9037b32ff81b07baf91432ecefbfff0bd",
+      "sha256": "4ba86c2c901074e0ee4b218a41fb36604217d7ba606f3884d1fabae2eda21228",
       "module": "slopbot__cardDeposits",
       "stories": [
         {
@@ -41394,7 +41430,7 @@
         },
         {
           "heading": "Story: Pay a refundable stablecoin deposit instead of saving a card / A deposit is kept only after a seven-day notice of its own",
-          "line": 77,
+          "line": 82,
           "definitions": [
             "noticeStands",
             "lawACardNoticeNeverKeepsADeposit",
@@ -41403,7 +41439,7 @@
         },
         {
           "heading": "Story: Pay a refundable stablecoin deposit instead of saving a card / Every paid deposit gets one outcome, kept only for a confirmed rejection, and every doubt refunds",
-          "line": 94,
+          "line": 99,
           "definitions": [
             "Ruling",
             "DepositOutcome",
@@ -41415,6 +41451,8 @@
             "depositOutcome",
             "lawAnOutcomeNeverChanges",
             "lawAnUnpaidDepositHasNoOutcome",
+            "lawADepositTheChainMayDropHasNoOutcome",
+            "lawPausedKeepsNothing",
             "lawKeptOnlyForAConfirmedRejection",
             "lawEveryDoubtRefunds",
             "lawNoDepositWaitsForItsReclaim",
@@ -41424,7 +41462,7 @@
         },
         {
           "heading": "Story: Pay a refundable stablecoin deposit instead of saving a card / An admin sets the wallet a project's part goes to, and a new owner clears it",
-          "line": 165,
+          "line": 176,
           "definitions": [
             "standingContract",
             "WalletFacts",
@@ -41436,7 +41474,7 @@
         },
         {
           "heading": "Story: Pay a refundable stablecoin deposit instead of saving a card / Samples cover each deposit, ruling and wallet",
-          "line": 195,
+          "line": 208,
           "definitions": [
             "publishedValues",
             "monthCentsValues",
@@ -41474,12 +41512,16 @@
           "line": 28
         },
         {
+          "target": "../cards/charges.md",
+          "line": 65
+        },
+        {
           "target": "../fees/cardDeposits.md",
-          "line": 113
+          "line": 122
         },
         {
           "target": "../cards/shares.md",
-          "line": 168
+          "line": 179
         }
       ]
     },
@@ -41711,7 +41753,7 @@
     },
     {
       "path": "spec/slopbot/cardPages.md",
-      "sha256": "96f1b147d22563fc28521a1b8db917b2ba487e29ee1dccfdc0c8f54359875e80",
+      "sha256": "bface653b8e1e5d0f3efc8e2ae12de6123e2c7afc20ab074ee946bda62b31e4e",
       "module": "slopbot__cardPages",
       "stories": [
         {

@@ -73,7 +73,8 @@ function among(settings: typeof CardSettings.Service, column: Statement) {
   return allows(settings, 0) ? sql`1 = 1` : sql`1 = 0`
 }
 
-export const depositPaid = sql`EXISTS (SELECT 1 FROM card_deposits d WHERE d.repository_id = r.repository_id AND d.pull_number = r.pull_number AND d.paid_at IS NOT NULL)`
+export const depositBarring = sql`EXISTS (SELECT 1 FROM card_deposits d WHERE d.repository_id = r.repository_id AND d.pull_number = r.pull_number AND d.paid_at IS NOT NULL
+  AND NOT (d.outcome IS 'refunded' AND coalesce(unixepoch(r.closed_at) > unixepoch(d.outcome_at), 0)))`
 const depositKept = sql`EXISTS (SELECT 1 FROM card_deposits d WHERE d.repository_id = c.repository_id AND d.pull_number = c.pull_number AND d.outcome IN ('kept_due', 'kept'))`
 
 effect function mayBeCharged() {
@@ -81,7 +82,7 @@ effect function mayBeCharged() {
   const oldest = try isoAt(((try nowSeconds()) - confirmationSeconds) * 1000)
   return sql`r.outcome = 'confirmed' AND r.confirmed_at <= ${try isoNow()} AND r.confirmed_at > ${oldest} AND ${among(settings, sql`r.repository_id`)}
       AND NOT EXISTS (SELECT 1 FROM card_trusted t WHERE t.repository_id = r.repository_id AND t.github_id = r.author_id)
-      AND NOT ${depositPaid}`
+      AND NOT ${depositBarring}`
 }
 
 export function testMoney(mode: PaidMode) {

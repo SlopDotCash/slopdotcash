@@ -6,7 +6,7 @@ import { refuse } from "@repo/platform/http"
 import { type StartAnswer, type StartFacts, accountsPerCard, keepsLock, locksPerRun, pagesPerDay, readableReason, refundPatience, returnsMoney, startAnswer, startsPerDay, takesNewWork, termsCents, termsVersion } from "../gen/cards__charges.effect.vibe"
 import { type RejectionMark, chargeCents, rejectionCents, strandedSeconds } from "../gen/slopbot__cardGate.effect.vibe"
 import { alertOnce } from "./alerts.vibe"
-import { depositPaid, detachDue } from "./charges.vibe"
+import { depositBarring, detachDue } from "./charges.vibe"
 import type { AskAnswer, AskQuery, StartInput } from "./client/contract.schema.vibe"
 import { CardSettings, type PaidMode, allows, misconfigured } from "./config.vibe"
 import { detachAllBut, openCardPage, setupIntent } from "./stripe.vibe"
@@ -97,7 +97,7 @@ effect function standing(query: typeof AskQuery.Type, terms: string) {
   const owed = holder?.state === "active" ? try first(Counted, sql`SELECT count(*) AS n FROM card_rejections r
     WHERE r.repository_id = ${query.repositoryId} AND r.pull_number = ${query.pullNumber} AND r.author_id = ${query.githubId} AND r.outcome IN ('pending', 'confirmed')
       AND NOT EXISTS (SELECT 1 FROM card_charges c WHERE c.repository_id = r.repository_id AND c.pull_number = r.pull_number AND c.state <> 'sending')
-      AND NOT ${depositPaid}`) : undefined
+      AND NOT ${depositBarring}`) : undefined
   const facts: StartFacts = {
     ready: settings.readiness === "Ready",
     allowed: allows(settings, query.repositoryId),
@@ -246,7 +246,7 @@ const lockedByRemoval = sql`EXISTS (SELECT 1 FROM card_locks k WHERE k.github_id
 const unsettled = sql`EXISTS (SELECT 1 FROM card_locks k JOIN card_rejections r ON r.repository_id = k.repository_id AND r.pull_number = k.pull_number
   WHERE k.github_id = card_holders.github_id AND k.test_mode = card_holders.test_mode AND r.outcome IN ${list(lockingMarks)}
     AND NOT EXISTS (SELECT 1 FROM card_charges c WHERE c.repository_id = r.repository_id AND c.pull_number = r.pull_number AND c.state IN ('paid', 'refunded', 'disputed'))
-    AND NOT ${depositPaid})`
+    AND NOT ${depositBarring})`
 
 function lockNoticed(who: Statement, at: string) {
   return sql`INSERT INTO card_locks (github_id, test_mode, repository_id, pull_number, looked_at)
@@ -254,7 +254,7 @@ function lockNoticed(who: Statement, at: string) {
       JOIN card_asks a ON a.repository_id = r.repository_id AND a.pull_number = r.pull_number AND a.mode = CASE h.test_mode WHEN 1 THEN 'test' ELSE 'live' END
     WHERE ${who} AND r.outcome IN ('pending', 'confirmed') AND r.closed_by_id IS NOT NULL
       AND NOT EXISTS (SELECT 1 FROM card_charges c WHERE c.repository_id = r.repository_id AND c.pull_number = r.pull_number AND c.state <> 'sending')
-      AND NOT ${depositPaid}
+      AND NOT ${depositBarring}
     ON CONFLICT DO NOTHING`
 }
 

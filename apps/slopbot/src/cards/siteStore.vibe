@@ -3,6 +3,7 @@ import { first, list, rows, sql } from "@repo/platform/d1"
 import { recordEntry, recordPulls, recordShown } from "../../gen/cards__shares.effect.vibe"
 import { type AskState, type CardMode, oldRejectionCents } from "../../gen/slopbot__cardGate.effect.vibe"
 import { type Money, type Outcome, mayWaive, pullShown } from "../../gen/slopbot__cardPages.effect.vibe"
+import { barredByDeposit } from "./depositRead.vibe"
 import { type PullKey, StoredAsk, StoredMark, askMode, askStates, marks, storedMarks } from "./store.vibe"
 
 schema StoredCharge = "recorded" | "sending" | "paid" | "failed" | "refunded" | "disputed"
@@ -98,7 +99,7 @@ export effect function ownNotices(githubId: number) {
     LEFT JOIN card_asks a ON a.repository_id = r.repository_id AND a.pull_number = r.pull_number
     WHERE r.author_id = ${githubId} AND r.outcome IN ${standing}
       AND NOT EXISTS (SELECT 1 FROM card_charges c WHERE c.repository_id = r.repository_id AND c.pull_number = r.pull_number)
-      AND NOT EXISTS (SELECT 1 FROM card_deposits d WHERE d.repository_id = r.repository_id AND d.pull_number = r.pull_number AND d.paid_at IS NOT NULL)
+      AND NOT ${barredByDeposit(sql`r`)}
     ORDER BY r.due_at LIMIT 50`)
   return found.map((row) => ({ repository: `${row.owner}/${row.repo}`, pullNumber: row.pull_number, amountMinor: row.amount_minor, chargesAfter: row.noticed === 1 ? row.due_at : null }))
 }

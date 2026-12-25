@@ -23,8 +23,19 @@ export effect function outcomeOf(repo: CardRepo, number: number) {
 
 let deposits = 0
 
-export effect function pay(repo: CardRepo, number: number) {
+export effect function finalized(repo: CardRepo, number: number) {
+  try write(`UPDATE submission_fee_deposits SET finalized_at = 'a' WHERE network = 'base-split' AND repository_id = ${repo.repositoryId} AND pull_number = ${number}`)
+}
+
+export effect function returned(repo: CardRepo, number: number) {
+  const at = new Date((try CardWorld).world.clock.now()).toISOString()
+  try write(`UPDATE card_deposits SET outcome = 'refunded', outcome_at = '${at}' WHERE outcome = 'refund_due' AND repository_id = ${repo.repositoryId} AND pull_number = ${number}`)
+}
+
+export effect function pay(repo: CardRepo, number: number, final = true) {
   deposits += 1
+  try write(`INSERT INTO submission_fee_deposits (network, deposit_id, item, repository_id, pull_number, payer, token, amount, kept_to, tx_hash, block_number, block_time, finalized_at, accepted, state)
+    VALUES ('base-split', ${deposits}, '0x${deposits}', ${repo.repositoryId}, ${number}, 'p', 't', '5000000', 'k', '0x${deposits}', 9, 'a', ${final ? "'a'" : "NULL"}, 1, 'open')`)
   const at = new Date((try CardWorld).world.clock.now()).toISOString()
   try write(`UPDATE card_deposits SET paid_at = '${at}', paid_network = 'base-split', paid_deposit_id = ${deposits} WHERE repository_id = ${repo.repositoryId} AND pull_number = ${number}`)
 }

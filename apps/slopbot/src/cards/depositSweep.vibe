@@ -4,6 +4,7 @@ import { D1, rows, sql } from "@repo/platform/d1"
 import { type DepositFacts, type Ruling, depositOutcome } from "../../gen/slopbot__cardDeposits.effect.vibe"
 import { depositNoticeSeconds } from "../../gen/slopbot__cardGate.effect.vibe"
 import { secondsOf } from "../fee/store.vibe"
+import { repositoryOn } from "./depositRead.vibe"
 import { currentCardMode } from "./mode.vibe"
 import { StoredAsk, StoredMark, askStates, chargeHeldAs, marks } from "./store.vibe"
 
@@ -25,30 +26,33 @@ schema WaitingRow {
 }
 
 const noticeStart = sql`strftime('%Y-%m-%dT%H:%M:%fZ', d.paid_at, ${`+${depositNoticeSeconds} seconds`})`
-const repositoryOn = sql`EXISTS (SELECT 1 FROM card_repositories g JOIN slopbot_installations i ON i.installation_id = g.installation_id
-  WHERE g.repository_id = d.repository_id AND g.enabled = 1 AND i.removed_at IS NULL AND i.suspended_at IS NULL)`
+const servedNow = repositoryOn(sql`d.repository_id`)
+const finalNow = sql`EXISTS (SELECT 1 FROM submission_fee_deposits f WHERE f.network = d.paid_network AND f.deposit_id = d.paid_deposit_id AND f.finalized_at IS NOT NULL)`
 const trusted = sql`EXISTS (SELECT 1 FROM card_trusted t WHERE t.repository_id = d.repository_id AND t.github_id = d.author_id)`
 
-function shortNoticesEnded(at: string) {
+export function shortNoticesEnded(at: string) {
   return sql`UPDATE card_rejections SET outcome = 'pending', confirmed_at = NULL, closed_by_id = NULL, due_at = ${at}
-    WHERE outcome IN ('pending', 'confirmed') AND closed_by_id IS NOT NULL
-      AND NOT EXISTS (SELECT 1 FROM card_charges c WHERE c.repository_id = card_rejections.repository_id AND c.pull_number = card_rejections.pull_number)
-      AND (repository_id, pull_number) IN (SELECT d.repository_id, d.pull_number FROM card_deposits d WHERE d.paid_at IS NOT NULL AND d.outcome IS NULL AND ${noticeStart} > card_rejections.due_at)`
+    WHERE (repository_id, pull_number) IN (SELECT r.repository_id, r.pull_number FROM card_deposits d
+      CROSS JOIN card_rejections r ON r.repository_id = d.repository_id AND r.pull_number = d.pull_number
+      WHERE d.paid_at IS NOT NULL AND d.outcome IS NULL AND r.outcome IN ('pending', 'confirmed') AND r.closed_by_id IS NOT NULL AND ${noticeStart} > r.due_at
+        AND NOT EXISTS (SELECT 1 FROM card_charges c WHERE c.repository_id = d.repository_id AND c.pull_number = d.pull_number))`
 }
 
-const waiting = sql`SELECT d.repository_id, d.pull_number, d.asked_at, d.paid_at, a.state AS ask, r.outcome AS mark, r.closed_by_id IS NOT NULL AS noticed, r.due_at, r.confirmed_at,
-    c.state AS charge, ${repositoryOn} AS repository_on, ${trusted} AS trusted
+export const waitingDeposits = sql`SELECT d.repository_id, d.pull_number, d.asked_at, d.paid_at, a.state AS ask, r.outcome AS mark, r.closed_by_id IS NOT NULL AS noticed, r.due_at, r.confirmed_at,
+    c.state AS charge, ${servedNow} AS repository_on, ${trusted} AS trusted
   FROM card_deposits d
   LEFT JOIN card_asks a ON a.repository_id = d.repository_id AND a.pull_number = d.pull_number
   LEFT JOIN card_rejections r ON r.repository_id = d.repository_id AND r.pull_number = d.pull_number
   LEFT JOIN card_charges c ON c.repository_id = d.repository_id AND c.pull_number = d.pull_number
-  WHERE d.paid_at IS NOT NULL AND d.outcome IS NULL ORDER BY random() LIMIT ${depositsPerRun}`
+  WHERE d.paid_at IS NOT NULL AND d.outcome IS NULL AND ${finalNow} ORDER BY r.outcome IS 'confirmed' DESC, random() LIMIT ${depositsPerRun}`
 
-function factsOf(row: typeof WaitingRow.Type, now: number) {
+function factsOf(row: typeof WaitingRow.Type, live: boolean, now: number) {
   const ruling: Ruling = row.mark === null ? { tag: "NoRuling" } : { tag: "Ruled", mark: marks[row.mark] }
   return {
     paid: true,
     decided: false,
+    final: true,
+    live,
     ask: row.ask === null ? "NoAsk" : askStates[row.ask],
     ruling,
     charge: chargeHeldAs(row.charge),
@@ -65,24 +69,25 @@ function factsOf(row: typeof WaitingRow.Type, now: number) {
 
 function outcomeWritten(row: typeof WaitingRow.Type, keep: boolean, at: string) {
   const stands = keep
-    ? sql`${repositoryOn} AND NOT ${trusted} AND NOT EXISTS (SELECT 1 FROM card_charges c WHERE c.repository_id = d.repository_id AND c.pull_number = d.pull_number)
+    ? sql`${servedNow} AND NOT ${trusted} AND NOT EXISTS (SELECT 1 FROM card_charges c WHERE c.repository_id = d.repository_id AND c.pull_number = d.pull_number)
         AND EXISTS (SELECT 1 FROM card_rejections r WHERE r.repository_id = d.repository_id AND r.pull_number = d.pull_number AND r.outcome = 'confirmed'
           AND r.closed_by_id IS NOT NULL AND r.confirmed_at = ${row.confirmed_at} AND r.due_at = ${row.due_at})`
     : sql`(SELECT r.outcome FROM card_rejections r WHERE r.repository_id = d.repository_id AND r.pull_number = d.pull_number) IS ${row.mark}
         AND (SELECT a.state FROM card_asks a WHERE a.repository_id = d.repository_id AND a.pull_number = d.pull_number) IS ${row.ask}`
   return sql`UPDATE card_deposits AS d SET outcome = ${keep ? "kept_due" : "refund_due"}, outcome_at = ${at}
-    WHERE d.repository_id = ${row.repository_id} AND d.pull_number = ${row.pull_number} AND d.paid_at = ${row.paid_at} AND d.outcome IS NULL AND ${stands}`
+    WHERE d.repository_id = ${row.repository_id} AND d.pull_number = ${row.pull_number} AND d.paid_at = ${row.paid_at} AND d.outcome IS NULL AND ${finalNow} AND ${stands}`
 }
 
 export effect function settleDeposits() {
-  if ((try currentCardMode()) === "CardOff") return 0
+  const mode = try currentCardMode()
+  if (mode === "CardOff") return 0
   const database = try D1
   const millis = try Clock.currentTimeMillis
   const at = try isoAt(millis)
   try database.run(shortNoticesEnded(at))
   let settled = 0
-  for (const row of try rows(WaitingRow, waiting)) {
-    const outcome = depositOutcome(factsOf(row, Math.floor(millis / 1000)))
+  for (const row of try rows(WaitingRow, waitingDeposits)) {
+    const outcome = depositOutcome(factsOf(row, mode === "CardLive", Math.floor(millis / 1000)))
     if (outcome !== "LeaveDeposit") settled += try database.run(outcomeWritten(row, outcome === "KeepDeposit", at))
   }
   return settled

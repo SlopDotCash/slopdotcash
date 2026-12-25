@@ -6,6 +6,18 @@ CREATE TABLE card_wallets (
   set_at TEXT NOT NULL
 ) STRICT;
 
+CREATE TABLE card_wallet_changes (
+  change_id INTEGER PRIMARY KEY,
+  repository_id INTEGER NOT NULL CHECK (repository_id > 0),
+  old_address TEXT,
+  new_address TEXT,
+  changed_by INTEGER CHECK (changed_by IS NULL OR changed_by > 0),
+  changed_at TEXT NOT NULL,
+  CHECK (old_address IS NOT new_address)
+) STRICT;
+
+CREATE INDEX card_wallet_changes_repository ON card_wallet_changes (repository_id, change_id);
+
 CREATE TABLE card_deposits (
   repository_id INTEGER NOT NULL CHECK (repository_id > 0),
   pull_number INTEGER NOT NULL CHECK (pull_number > 0),
@@ -15,7 +27,7 @@ CREATE TABLE card_deposits (
   shared INTEGER NOT NULL CHECK (shared IN (0, 1)),
   asked_at TEXT NOT NULL,
   paid_at TEXT,
-  paid_network TEXT CHECK (paid_network IS NULL OR paid_network IN ('base-split', 'robinhood-split')),
+  paid_network TEXT CHECK (paid_network IS NULL OR (length(paid_network) BETWEEN 7 AND 40 AND paid_network GLOB '[a-z]*-split*' AND paid_network NOT GLOB '*[^a-z0-9-]*')),
   paid_deposit_id INTEGER CHECK (paid_deposit_id IS NULL OR paid_deposit_id > 0),
   outcome TEXT CHECK (outcome IS NULL OR outcome IN ('refund_due', 'kept_due', 'refunded', 'kept')),
   outcome_at TEXT,

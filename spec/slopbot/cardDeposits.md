@@ -61,9 +61,14 @@ While a deposit is paid and undecided its pull request counts as carded. The
 ask it answers is marked, a pull request closed for want of a card is reopened
 within the same limits, and the advisory review runs. The five-minute run finds
 a newly paid one. It says nothing about the author's other pull requests. A pull
-request whose deposit was ever paid is never charged to a card, whatever became
-of the deposit: the card service checks that when it claims and again before it
-sends. Removing a card during the notice of such a pull request locks nobody.
+request is not charged to a card while its deposit is held, due back, or kept:
+the [card service](../cards/charges.md) checks that when it claims and again
+before it sends. Once the chain has shown the deposit back with its payer, a
+card saved for that pull request can be charged for a later rejection, one that
+closed after the return. A close that came too early for that gets no card
+notice and ends unclear, so no comment names a charge that cannot be made.
+Removing a card during the notice of a pull request that cannot be charged locks
+nobody.
 
 ```quint
 type DepositPaid = NotPaid | PaidWaiting | PaidDecided | PaidKept
@@ -94,7 +99,11 @@ pure def lawADepositNoticeStands(paidAt: int, givenAt: int): bool =
 ### Every paid deposit gets one outcome, kept only for a confirmed rejection, and every doubt refunds
 
 One function decides from what is stored, for every paid deposit without an
-outcome, every five minutes, in every mode but off. Paused still settles.
+outcome, every five minutes, in every mode but off. It decides only a deposit
+the chain has made final: one that a reorganisation takes away has no outcome,
+and pays nothing. Paused still sends deposits back, and keeps none: a keep
+cannot be undone, so it waits until the gate is live again, and one that waits
+until its 42 days are over goes back.
 
 It is kept only while the rejection is freshly confirmed after its own notice,
 by the same fifteen minutes a charge has, no card was charged for the pull
@@ -124,7 +133,7 @@ not asked again.
 ```quint
 type Ruling = NoRuling | Ruled({ mark: G::RejectionMark })
 type DepositOutcome = LeaveDeposit | RefundDeposit | KeepDeposit
-type DepositFacts = { paid: bool, decided: bool, ask: G::AskState, ruling: Ruling, charge: G::ChargeHeld, repositoryOn: bool,
+type DepositFacts = { paid: bool, decided: bool, ask: G::AskState, ruling: Ruling, charge: G::ChargeHeld, final: bool, live: bool, repositoryOn: bool,
   trusted: bool, noticed: bool, noticeEnds: int, confirmedAt: int, askedAt: int, paidAt: int, now: int }
 pure val depositHoldSeconds = 3628800
 pure val reclaimSeconds = 3888000
@@ -134,28 +143,30 @@ pure def keepsDeposit(deposit: DepositFacts): bool =
     and deposit.now >= deposit.paidAt + G::depositNoticeSeconds
     and deposit.confirmedAt <= deposit.now and deposit.now < deposit.confirmedAt + G::confirmationSeconds
 pure def depositOutcome(deposit: DepositFacts): DepositOutcome =
-  if (not(deposit.paid) or deposit.decided) LeaveDeposit
+  if (not(deposit.paid) or not(deposit.final) or deposit.decided) LeaveDeposit
   else if (deposit.charge == G::Decided or deposit.now >= deposit.askedAt + depositHoldSeconds) RefundDeposit
   else if (not(deposit.repositoryOn) or deposit.trusted) RefundDeposit
   else if (ruledAs(deposit.ruling, G::Waived) or ruledAs(deposit.ruling, G::Landed) or ruledAs(deposit.ruling, G::Unclear)
     or ruledAs(deposit.ruling, G::Expired)) RefundDeposit
   else if (ruledAs(deposit.ruling, G::Pending) or ruledAs(deposit.ruling, G::Confirmed))
-    (if (deposit.charge == G::NotClaimed and keepsDeposit(deposit)) KeepDeposit else LeaveDeposit)
+    (if (deposit.live and deposit.charge == G::NotClaimed and keepsDeposit(deposit)) KeepDeposit else LeaveDeposit)
   else if (deposit.now >= deposit.askedAt + G::undecidedSeconds) RefundDeposit
   else if (deposit.ruling == NoRuling and (deposit.ask == G::Settled or deposit.ask == G::NoAsk)) RefundDeposit
   else LeaveDeposit
 pure def lawAnOutcomeNeverChanges(deposit: DepositFacts): bool = deposit.decided implies depositOutcome(deposit) == LeaveDeposit
 pure def lawAnUnpaidDepositHasNoOutcome(deposit: DepositFacts): bool = not(deposit.paid) implies depositOutcome(deposit) == LeaveDeposit
+pure def lawADepositTheChainMayDropHasNoOutcome(deposit: DepositFacts): bool = not(deposit.final) implies depositOutcome(deposit) == LeaveDeposit
+pure def lawPausedKeepsNothing(deposit: DepositFacts): bool = not(deposit.live) implies depositOutcome(deposit) != KeepDeposit
 pure def lawKeptOnlyForAConfirmedRejection(deposit: DepositFacts): bool =
   depositOutcome(deposit) == KeepDeposit implies
     (ruledAs(deposit.ruling, G::Confirmed) and deposit.noticed and deposit.charge == G::NotClaimed and deposit.repositoryOn
       and not(deposit.trusted) and deposit.now >= deposit.paidAt + G::depositNoticeSeconds)
 pure def lawEveryDoubtRefunds(deposit: DepositFacts): bool =
-  (deposit.paid and not(deposit.decided) and (not(deposit.repositoryOn) or deposit.trusted or ruledAs(deposit.ruling, G::Unclear)
+  (deposit.paid and deposit.final and not(deposit.decided) and (not(deposit.repositoryOn) or deposit.trusted or ruledAs(deposit.ruling, G::Unclear)
     or ruledAs(deposit.ruling, G::Expired) or ruledAs(deposit.ruling, G::Waived) or ruledAs(deposit.ruling, G::Landed)))
     implies depositOutcome(deposit) == RefundDeposit
 pure def lawNoDepositWaitsForItsReclaim(deposit: DepositFacts): bool =
-  (deposit.paid and not(deposit.decided) and deposit.now >= deposit.askedAt + depositHoldSeconds) implies depositOutcome(deposit) == RefundDeposit
+  (deposit.paid and deposit.final and not(deposit.decided) and deposit.now >= deposit.askedAt + depositHoldSeconds) implies depositOutcome(deposit) == RefundDeposit
 pure def lawTheHoldEndsBeforeTheReclaim(paidAt: int, askedAt: int): bool =
   paidAt >= askedAt implies askedAt + depositHoldSeconds < paidAt + reclaimSeconds
 pure def lawAChargedPullNeverLosesItsDepositToo(deposit: DepositFacts): bool =
@@ -171,7 +182,9 @@ refused. The zero address, the burn address, Slop's fee wallet, a listed token
 and any of Slop's deposit contracts are refused, because money sent there is
 lost or is Slop's. An admin can clear the wallet at any time. A change applies
 to new asks only. When the repository's owner account changes the wallet is
-cleared with the opt-in. Someone with write access sees the wallet, and what the
+cleared with the opt-in. Each of these changes adds a line to a history that is
+never rewritten: when, who, the old address and the new one. A clearing that
+came with a new owner names nobody. Someone with write access sees the wallet, and what the
 project got from kept deposits this UTC month and in total, counted once the
 chain has shown the payment.
 
@@ -203,10 +216,10 @@ pure val askedAtValues = Set(900000, 1000000)
 pure val rulingValues = Set(NoRuling, Ruled({ mark: G::Pending }), Ruled({ mark: G::Confirmed }), Ruled({ mark: G::Waived }), Ruled({ mark: G::Reopened }),
   Ruled({ mark: G::Landed }), Ruled({ mark: G::Unclear }), Ruled({ mark: G::Expired }))
 pure val depositBase: DepositFacts = { paid: true, decided: false, ask: G::Settled, ruling: Ruled({ mark: G::Confirmed }), charge: G::NotClaimed,
-  repositoryOn: true, trusted: false, noticed: true, noticeEnds: 1700000, confirmedAt: 1700000, askedAt: 900000, paidAt: 1000000, now: 1700100 }
+  final: true, live: true, repositoryOn: true, trusted: false, noticed: true, noticeEnds: 1700000, confirmedAt: 1700000, askedAt: 900000, paidAt: 1000000, now: 1700100 }
 pure val depositValues = rulingValues.map(ruling => { ...depositBase, ruling: ruling })
   .union(rulingValues.map(ruling => { ...depositBase, ruling: ruling, now: 4528800 }))
-  .union(Set({ ...depositBase, paid: false }, { ...depositBase, decided: true }, { ...depositBase, charge: G::BeingSent }, { ...depositBase, charge: G::Decided },
+  .union(Set({ ...depositBase, paid: false }, { ...depositBase, final: false }, { ...depositBase, final: false, now: 4528800 }, { ...depositBase, live: false }, { ...depositBase, live: false, now: 4528800 }, { ...depositBase, decided: true }, { ...depositBase, charge: G::BeingSent }, { ...depositBase, charge: G::Decided },
     { ...depositBase, repositoryOn: false }, { ...depositBase, trusted: true }, { ...depositBase, noticed: false }, { ...depositBase, noticeEnds: 1604799 },
     { ...depositBase, now: 1700900 }, { ...depositBase, now: 1604799, confirmedAt: 1604700 }, { ...depositBase, ruling: NoRuling, ask: G::Asked },
     { ...depositBase, ruling: NoRuling, ask: G::Carded }, { ...depositBase, ruling: NoRuling, ask: G::ClosedForCard }, { ...depositBase, ruling: NoRuling, ask: G::NoAsk },

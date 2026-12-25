@@ -4,6 +4,7 @@ import { D1, first, sql } from "@repo/platform/d1"
 import { type CardDeposit, CardDeposits, type FeeDeposit, FeeOutcome, type FeePull, type FinalOutcome, type GoneDeposits, type ObservedDeposit } from "@repo/ports/slopbot"
 import { undecidedSeconds } from "../../gen/slopbot__cardGate.effect.vibe"
 import { secondsOf } from "../fee/store.vibe"
+import { repositoryOn } from "./depositRead.vibe"
 import { currentCardMode, servesRepository } from "./mode.vibe"
 import { askMode } from "./store.vibe"
 
@@ -22,7 +23,7 @@ schema DepositRow {
   readonly outcome_at: string | null
 }
 
-schema AskRow { readonly state: string; readonly mode: string; readonly asked_at: string }
+schema AskRow { readonly state: string; readonly mode: string; readonly asked_at: string; readonly repository_on: number }
 
 const columns = sql`repository_id, pull_number, author_id, item, kept_to, shared, asked_at, paid_at, paid_network, paid_deposit_id, outcome, outcome_at`
 
@@ -43,6 +44,8 @@ function depositOf(row: typeof DepositRow.Type): CardDeposit {
   }
 }
 
+const unsent = sql`(outcome IS NULL OR outcome IN ('refund_due', 'kept_due'))`
+
 effect function byItem(item: string) {
   const row: typeof DepositRow.Type | undefined = try first(DepositRow, sql`SELECT ${columns} FROM card_deposits WHERE item = ${item}`)
   return row === undefined ? null : depositOf(row)
@@ -51,13 +54,13 @@ effect function byItem(item: string) {
 effect function byPull(pull: FeePull) {
   const row: typeof DepositRow.Type | undefined = try first(DepositRow, sql`SELECT ${columns} FROM card_deposits WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.pullNumber}`)
   if (row === undefined) return null
-  const ask: typeof AskRow.Type | undefined = try first(AskRow, sql`SELECT state, mode, asked_at FROM card_asks WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.pullNumber}`)
+  const ask: typeof AskRow.Type | undefined = try first(AskRow, sql`SELECT a.state, a.mode, a.asked_at, ${repositoryOn(sql`a.repository_id`)} AS repository_on FROM card_asks a WHERE a.repository_id = ${pull.repositoryId} AND a.pull_number = ${pull.pullNumber}`)
   const mode = try currentCardMode()
   return {
     deposit: depositOf(row),
     askStands: ask !== undefined && ask.state !== "settled" && ask.mode === askMode(mode),
     askRecent: ask !== undefined && (try nowSeconds()) < secondsOf(ask.asked_at) + undecidedSeconds,
-    asking: mode === "CardLive" && (try servesRepository(pull.repositoryId)),
+    asking: mode === "CardLive" && ask?.repository_on === 1 && (try servesRepository(pull.repositoryId)),
   }
 }
 
@@ -65,29 +68,30 @@ function markPaid(deposit: FeeDeposit, pull: FeePull, at: string) {
   return sql`UPDATE card_deposits
       SET paid_at = COALESCE(paid_at, ${at}), paid_network = ${deposit.network}, paid_deposit_id = ${deposit.depositId}
     WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.pullNumber}
-      AND ((paid_deposit_id IS NULL AND outcome IS NULL)
+      AND ((paid_deposit_id IS NULL AND outcome IS NULL
+            AND NOT EXISTS (SELECT 1 FROM card_deposits o WHERE o.paid_network = ${deposit.network} AND o.paid_deposit_id = ${deposit.depositId}))
            OR (paid_network = ${deposit.network} AND paid_deposit_id = ${deposit.depositId}))`
 }
 
 function finalOutcome(deposit: FeeDeposit, outcome: FinalOutcome, at: string) {
   return sql`UPDATE card_deposits SET outcome = ${outcome}, outcome_at = ${at}
     WHERE paid_network = ${deposit.network} AND paid_deposit_id = ${deposit.depositId}
-      AND (outcome IS NULL OR outcome IN ('refund_due', 'kept_due'))`
+      AND ${unsent}`
 }
 
 function unpayWhereGone(gone: GoneDeposits) {
   const missing = gone.kind === "Reorganised"
     ? sql`block_number <= ${gone.throughBlock}`
     : sql`block_number BETWEEN ${gone.fromBlock} AND ${gone.toBlock} AND deposit_id NOT IN (SELECT value FROM json_each(${JSON.stringify(gone.seen)}))`
-  return sql`UPDATE card_deposits SET paid_at = NULL, paid_network = NULL, paid_deposit_id = NULL
-    WHERE paid_network = ${gone.network} AND outcome IS NULL
+  return sql`UPDATE card_deposits SET paid_at = NULL, paid_network = NULL, paid_deposit_id = NULL, outcome = NULL, outcome_at = NULL
+    WHERE paid_network = ${gone.network} AND ${unsent}
       AND paid_deposit_id IN (SELECT deposit_id FROM submission_fee_deposits
          WHERE network = ${gone.network} AND finalized_at IS NULL AND ${missing})`
 }
 
 function unpayChanged(observed: ObservedDeposit) {
-  return sql`UPDATE card_deposits SET paid_at = NULL, paid_network = NULL, paid_deposit_id = NULL
-    WHERE paid_network = ${observed.network} AND paid_deposit_id = ${observed.depositId} AND outcome IS NULL
+  return sql`UPDATE card_deposits SET paid_at = NULL, paid_network = NULL, paid_deposit_id = NULL, outcome = NULL, outcome_at = NULL
+    WHERE paid_network = ${observed.network} AND paid_deposit_id = ${observed.depositId} AND ${unsent}
       AND EXISTS (SELECT 1 FROM submission_fee_deposits d
                    WHERE d.network = ${observed.network} AND d.deposit_id = ${observed.depositId} AND d.finalized_at IS NULL
                      AND NOT (d.item = ${observed.item} AND d.payer = ${observed.payer} AND d.token = ${observed.token}

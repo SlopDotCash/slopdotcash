@@ -8,7 +8,7 @@ import { type Earning, maintainerTermsVersion } from "../../gen/cards__shares.ef
 import { offersDeposit, paidOnceOf, projectGetsPart, projectPartCents, standingContract, type WalletStep, walletStep } from "../../gen/slopbot__cardDeposits.effect.vibe"
 import type { AskState, CardMode } from "../../gen/slopbot__cardGate.effect.vibe"
 import type { PullRef } from "../fee/store.vibe"
-import { coinsOf, heldDeposit, publishedLedgers } from "./depositRead.vibe"
+import { coinsOf, heldDeposit, offeredLedgers, publishedLedgers } from "./depositRead.vibe"
 
 type PullKey = Pick<PullRef, "repositoryId" | "number">
 
@@ -31,7 +31,7 @@ const zeroAddress = "0x0000000000000000000000000000000000000000"
 
 effect function reserved(address: string) {
   const ledgers = try publishedLedgers()
-  const ours = [zeroAddress, burnAddress, feeWallet, depositContract, standingContract, ...ledgers.map((ledger) => ledger.contract),
+  const ours = [zeroAddress, burnAddress, feeWallet, depositContract, standingContract, ...ledgers.flatMap((ledger) => [ledger.contract, ledger.feeWallet]),
     ...feeNetworks.flatMap((network) => [network.contract, ...network.tokens.map((token) => token.address)])]
   return ours.some((known) => known.toLowerCase() === address.toLowerCase())
 }
@@ -50,7 +50,7 @@ effect function monthCents(repositoryId: number) {
 }
 
 export effect function offersOn(pull: PullKey, mode: CardMode, ask: AskState) {
-  const ledgers = try publishedLedgers()
+  const ledgers = try offeredLedgers()
   if (!offersDeposit(mode, ledgers.length, ask, false)) return false
   return !paidOnceOf((try heldDeposit(pull)).paid)
 }
@@ -71,7 +71,7 @@ export function depositInsert(pull: PullKey, claim: DepositClaim) {
 }
 
 export effect function offerOf(pull: PullKey, mode: CardMode, ask: AskState) {
-  const ledgers = try publishedLedgers()
+  const ledgers = try offeredLedgers()
   if (!offersDeposit(mode, ledgers.length, ask, false)) return undefined
   const held = try heldDeposit(pull)
   return held.asked && !paidOnceOf(held.paid) ? { coins: coinsOf(ledgers), shared: held.shared } satisfies DepositOffer : undefined
@@ -81,6 +81,11 @@ effect function walletAccepted(repositoryId: number, ownerId: number) {
   const counted = try first(Counted, sql`SELECT COUNT(*) AS n FROM card_earnings WHERE repository_id = ${repositoryId} AND owner_id = ${ownerId}
     AND opted_in_by IS NOT NULL AND terms_version = ${maintainerTermsVersion}`)
   return (counted?.n ?? 0) > 0
+}
+
+export function walletCleared(repositoryId: number, by: number | null, at: string, where = sql`1 = 1`) {
+  return sql`INSERT INTO card_wallet_changes (repository_id, old_address, new_address, changed_by, changed_at)
+    SELECT w.repository_id, w.address, NULL, ${by}, ${at} FROM card_wallets w WHERE w.repository_id = ${repositoryId} AND ${where}`
 }
 
 export interface WalletChange {
@@ -96,12 +101,18 @@ export effect function changeWallet(change: WalletChange) {
   const typed = change.address?.trim() ?? ""
   const accepted = try walletAccepted(repositoryId, ownerId)
   const step: WalletStep = walletStep({ admin, accepted, clearing: change.address === null, checksummed: typed !== "" && checksum(typed) === typed, reserved: try reserved(typed) })
-  if (step === "ClearWallet") try (try D1).run(sql`DELETE FROM card_wallets WHERE repository_id = ${repositoryId}`)
+  const at = try isoAt((try nowSeconds()) * 1000)
+  if (step === "ClearWallet") try (try D1).batch([walletCleared(repositoryId, change.by, at), sql`DELETE FROM card_wallets WHERE repository_id = ${repositoryId}`])
   if (step === "RecordWallet") {
-    try (try D1).run(sql`INSERT INTO card_wallets (repository_id, address, set_by, set_at)
-      SELECT e.repository_id, ${typed.toLowerCase()}, ${change.by}, ${try isoAt((try nowSeconds()) * 1000)} FROM card_earnings e
-      WHERE e.repository_id = ${repositoryId} AND e.owner_id = ${ownerId} AND e.opted_in_by IS NOT NULL
-      ON CONFLICT(repository_id) DO UPDATE SET address = excluded.address, set_by = excluded.set_by, set_at = excluded.set_at`)
+    const address = typed.toLowerCase()
+    const accepts = sql`FROM card_earnings e LEFT JOIN card_wallets w ON w.repository_id = e.repository_id
+      WHERE e.repository_id = ${repositoryId} AND e.owner_id = ${ownerId} AND e.opted_in_by IS NOT NULL AND w.address IS NOT ${address}`
+    try (try D1).batch([
+      sql`INSERT INTO card_wallet_changes (repository_id, old_address, new_address, changed_by, changed_at)
+        SELECT e.repository_id, w.address, ${address}, ${change.by}, ${at} ${accepts}`,
+      sql`INSERT INTO card_wallets (repository_id, address, set_by, set_at) SELECT e.repository_id, ${address}, ${change.by}, ${at} ${accepts}
+        ON CONFLICT(repository_id) DO UPDATE SET address = excluded.address, set_by = excluded.set_by, set_at = excluded.set_at`,
+    ])
   }
   return step
 }
@@ -112,7 +123,7 @@ export effect function depositsView(repositoryId: number, ownerId: number) {
     first(WalletRow, sql`SELECT w.address FROM card_wallets w JOIN card_earnings e ON e.repository_id = w.repository_id AND e.owner_id = ${ownerId} WHERE w.repository_id = ${repositoryId}`),
     first(GotRow, sql`SELECT COUNT(CASE WHEN outcome_at >= ${month} THEN 1 END) AS month, COUNT(*) AS total FROM card_deposits
       WHERE repository_id = ${repositoryId} AND shared = 1 AND paid_at IS NOT NULL AND outcome = 'kept'`),
-    publishedLedgers(),
+    offeredLedgers(),
   ]
   return {
     offered: ledgers.length > 0,
