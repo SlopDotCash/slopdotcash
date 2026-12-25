@@ -51,3 +51,22 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("fix(guard): count the file an NMR spectroscopy tool writes through one table", () => {
+  it("counts the family and ignores controls", () => {
+    expect(shellWrites("nmrPipe -in in.fid -out gen/out.fid", "/repo")).toEqual(["/repo/gen/out.fid"]);
+    expect(shellWrites("nmrPipe -in in.fid -fn FT -out gen/out.fid", "/repo")).toEqual(["/repo/gen/out.fid"]);
+    expect(shellWrites("bruk2pipe -in ser -out gen/test.fid", "/repo")).toEqual(["/repo/gen/test.fid"]);
+    expect(shellWrites("varian2pipe -in fid -out gen/test.fid", "/repo")).toEqual(["/repo/gen/test.fid"]);
+    expect(shellWrites("xyz2pipe -in in.xyz -out gen/out.fid", "/repo")).toEqual(["/repo/gen/out.fid"]);
+    expect(shellWrites("pipe2xyz -in in.fid -out gen/out.xyz", "/repo")).toEqual(["/repo/gen/out.xyz"]);
+    expect(shellWrites("cd gen && nmrPipe -in ../in.fid -out out.fid", "/repo")).toEqual(["/repo/gen/out.fid"]);
+    expect(shellWrites("sudo bruk2pipe -in ser -out gen/test.fid", "/repo")).toEqual(["/repo/gen/test.fid"]);
+    expect(shellWrites("nmrPipe --help", "/repo")).toEqual([]);
+    expect(shellWrites("nmrPipe -in in.fid -out -", "/repo")).toEqual([]);
+    expect(shellWrites("bruk2pipe -in ser -out /dev/null", "/repo")).toEqual([]);
+    expect(shellWrites("varian2pipe -in fid -out https://example.com/test.fid", "/repo")).toEqual([]);
+    expect(shellWrites("xyz2pipe -in in.xyz -out $OUT", "/repo")).toEqual([]);
+    expect(shellWrites("nmrPipe -in in.fid", "/repo")).toEqual([]);
+  });
+});
