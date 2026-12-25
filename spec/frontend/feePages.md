@@ -2,8 +2,10 @@
 
 PRD sections 5 and 8 (operator decisions, 19 to 21 November 2026): the
 contributor pay page of the refundable submission fee
-(`/fee/<owner>/<repo>/<number>`) and the reporter's pay page of the private
-report deposit (`/fee/report/<case>`). No sign-in: any wallet may pay, and a
+(`/fee/<owner>/<repo>/<number>`), the reporter's pay page of the private
+report deposit (`/fee/report/<case>`) and, since the operator decision of
+24 December 2026, the pay page of the [card gate's
+deposit](../slopbot/cardDeposits.md) (`/slopbot/deposit/<owner>/<repo>/<number>`). No sign-in: any wallet may pay, and a
 refund goes to the wallet that paid. On this page Slop signs nothing and no key enters the
 page. Sources at Slop development `8660a6121`: `src/lib/submission-fee-page.ts`
 (`feeRoute`, `feeRepository`, `readFeeItem`, `readFeeSettlement`,
@@ -91,7 +93,7 @@ offered ("SLOP is not offered right now …").
 ```quint
 import walletAttempt as WA from "./walletAttempt"
 import money as M from "../settlement/money"
-type Subject = PullRequestFee | ReportDeposit
+type Subject = PullRequestFee | ReportDeposit | CardDeposit
 type WayKind = StableWay | SlopWay
 type FeeOutcome = NoOutcome | RefundDue | KeptDue | Refunded | Kept
 type FeeWay = { network: str, token: str, kind: WayKind, published: bool, withinUint128: bool, amount: M::Amount,
@@ -100,23 +102,25 @@ type FeeRecord = { subject: Subject, ownRecord: bool, stableInLimits: bool, stab
   paid: bool, paidPublished: bool, paidNetwork: str, paidKind: WayKind, outcome: FeeOutcome }
 pure val maxPullRequestWays = 8
 pure val maxReportWays = 1
+pure val maxCardWays = 2
 pure val reportNetwork = "robinhood-mainnet"
 pure def wayValid(subject: Subject, way: FeeWay, stableMinor: M::Amount, ratesRead: bool): bool =
   way.published and way.withinUint128 and M::positiveAmount(way.minimum) and M::compareAmounts(way.minimum, way.amount) <= 0
     and (if (subject == ReportDeposit)
       way.kind == SlopWay and way.network == reportNetwork and way.wholeSlop and M::equalAmounts(way.minimum, way.amount)
     else if (way.kind == StableWay) M::equalAmounts(way.amount, stableMinor) and M::equalAmounts(way.minimum, stableMinor)
-    else not(ratesRead) or way.publishedSlopPair)
+    else subject == PullRequestFee and (not(ratesRead) or way.publishedSlopPair))
 pure def offeredWays(record: FeeRecord, ratesRead: bool): List[FeeWay] =
   record.ways.select(w => ratesRead or w.kind == StableWay or record.subject == ReportDeposit)
 pure def recordValid(record: FeeRecord, ratesRead: bool): bool =
   val due = offeredWays(record, ratesRead)
   record.ownRecord and (record.subject == ReportDeposit or record.stableInLimits)
-    and record.ways.length() <= (if (record.subject == ReportDeposit) maxReportWays else maxPullRequestWays)
+    and record.ways.length() <= (if (record.subject == ReportDeposit) maxReportWays else if (record.subject == CardDeposit) maxCardWays else maxPullRequestWays)
     and record.ways.every(w => wayValid(record.subject, w, record.stableMinor, ratesRead)
       and record.ways.select(o => o.network == w.network and o.token == w.token).length() == 1)
     and (record.paid implies (record.ways.length() == 0 and record.paidPublished))
     and (record.outcome != NoOutcome implies record.paid)
+    and ((record.subject == CardDeposit and record.paid) implies record.paidKind == StableWay)
     and (record.subject == ReportDeposit implies
       (if (record.paid) record.paidNetwork == reportNetwork and record.paidKind == SlopWay else due.length() == 1))
 pure def waysShown(record: FeeRecord, ratesRead: bool): int =
@@ -128,6 +132,9 @@ pure def lawRecordedOffersNothing(record: FeeRecord, ratesRead: bool): bool =
 pure def lawReportPaysOnlyBurnedSlop(record: FeeRecord, ratesRead: bool): bool =
   (record.subject == ReportDeposit and recordValid(record, ratesRead))
     implies record.ways.every(w => w.kind == SlopWay and w.network == reportNetwork and w.wholeSlop)
+pure def lawCardGatePaysOnlyItsStablecoinAmount(record: FeeRecord, ratesRead: bool): bool =
+  (record.subject == CardDeposit and recordValid(record, ratesRead))
+    implies record.ways.every(w => w.kind == StableWay and M::equalAmounts(w.amount, record.stableMinor))
 pure def lawUnreadRateWithholdsOnlySlop(record: FeeRecord): bool =
   (record.subject == PullRequestFee and recordValid(record, false))
     implies offeredWays(record, false).every(w => w.kind == StableWay)
@@ -138,12 +145,73 @@ pure val slopWay: FeeWay = { network: reportNetwork, token: "slop", kind: SlopWa
 pure val dueFee: FeeRecord = { subject: PullRequestFee, ownRecord: true, stableInLimits: true, stableMinor: List(2),
   ways: List(stableWay, slopWay), paid: false, paidPublished: false, paidNetwork: "", paidKind: StableWay, outcome: NoOutcome }
 pure val dueReport: FeeRecord = { ...dueFee, subject: ReportDeposit, ways: List({ ...slopWay, minimum: List(5) }) }
+pure val dueCard: FeeRecord = { ...dueFee, subject: CardDeposit, ways: List(stableWay, { ...stableWay, network: reportNetwork, token: "usdg" }) }
 pure val paidFee: FeeRecord = { ...dueFee, ways: List(), paid: true, paidPublished: true, paidNetwork: "base-mainnet",
   outcome: RefundDue }
-pure val recordValues = Set(dueFee, dueReport, paidFee, { ...dueFee, ownRecord: false },
+pure val recordValues = Set(dueFee, dueReport, paidFee, dueCard, { ...dueCard, ways: List(slopWay) }, { ...dueCard, ways: List() },
+  { ...dueCard, ways: List(), paid: true, paidPublished: true, paidNetwork: "base-mainnet", outcome: KeptDue }, { ...dueFee, ownRecord: false },
   { ...dueFee, ways: List(stableWay, { ...slopWay, publishedSlopPair: false }) }, { ...dueFee, ways: List(stableWay, stableWay) },
   { ...dueFee, paid: true, paidPublished: true }, { ...dueReport, ways: List({ ...slopWay, wholeSlop: false }) },
   { ...dueFee, ways: List() }, { ...dueFee, ways: List(slopWay), paid: true, paidPublished: true, outcome: RefundDue })
+```
+
+### The card gate's deposit is exactly US$5 in a chain's stablecoin, kept to the address its ask fixed
+
+Slopbot's comment sends a contributor without a card to
+`/slopbot/deposit/<owner>/<repo>/<number>`. The page takes the repository's
+numeric id from GitHub, not from Slop, and computes the item itself. It offers
+only the [split ledgers](../fees/cardDeposits.md) in its own bundle: USDC on
+Base and USDG on Robinhood Chain, never SLOP and never Solana. A way must name
+the published contract, chain, token and exactly 5,000,000 base units, and at
+most one way per ledger is listed. The approval is for that amount only.
+
+The record says whether the project gets a part (`shared`). When it does not,
+the kept-to address must be the fee wallet its contract names. When it does, it must be one
+well-formed address, the same in every way, that is not the fee wallet, the
+zero or burn address, a listed token or one of the deposit contracts
+(`reserved`). The page cannot know a project's wallet, so it shows the address
+and both parts before the wallet is asked. A record that breaks any of this is
+refused whole.
+
+A ledger with no contract, or one that was closed, offers nothing. A closed one
+still shows what was paid into it, and a payment this tab already sent to it can
+still be checked. While no ledger is offered, deposits are not open: the page says so and no page offers one. `/slopbot` and the setup page
+speak of deposits only while they are open. The maintainer terms and the privacy
+policy speak of them from the first published contract on, because deposits paid
+before a close still stand. The deposit terms at `/slopbot/deposit-terms` always open
+and say while deposits are not. The card page and the card terms never name
+them, open or not, because Rowoon Inc. provides the card service and Slop Cash
+alone provides the deposit.
+
+Setup lets an admin of a repository whose share is on set, change or clear the
+project's wallet, with the box that accepts the maintainer terms. It shows what
+the project got from kept deposits this UTC month and in total, and each pull
+request whose deposit is held, sent back or kept.
+
+```quint
+import cardDeposits as D from "../fees/cardDeposits"
+import cardDeposits as SD from "../slopbot/cardDeposits"
+import cardGate as G from "../slopbot/cardGate"
+pure val depositNoticeDays = G::depositNoticeSeconds / G::daySeconds
+pure val depositUndecidedDays = G::undecidedSeconds / G::daySeconds
+pure val depositReclaimDays = SD::reclaimSeconds / G::daySeconds
+type KeptToFacts = { wellFormed: bool, feeWallet: bool, reserved: bool, sameInEveryWay: bool }
+pure def keptToAccepted(shared: bool, keptTo: KeptToFacts): bool =
+  keptTo.wellFormed and keptTo.sameInEveryWay and (if (shared) not(keptTo.feeWallet) and not(keptTo.reserved) else keptTo.feeWallet)
+pure def lawAnUnsharedDepositIsKeptOnlyToSlop(keptTo: KeptToFacts): bool = keptToAccepted(false, keptTo) implies keptTo.feeWallet
+pure def lawAProjectsPartNeverNamesSlopsAddresses(keptTo: KeptToFacts): bool =
+  keptToAccepted(true, keptTo) implies (not(keptTo.feeWallet) and not(keptTo.reserved))
+pure def cardDepositsOpen(ledgers: List[D::CardLedger]): bool = not(ledgers.every(l => not(D::cardLedgerOffered(l))))
+pure def lawNoContractKeepsDepositsClosed(ledgers: List[D::CardLedger]): bool =
+  ledgers.every(l => l.contract == "") implies not(cardDepositsOpen(ledgers))
+pure def lawClosedLedgersOpenNothing(ledgers: List[D::CardLedger]): bool =
+  ledgers.every(l => l.closed) implies not(cardDepositsOpen(ledgers))
+pure val keptToBase: KeptToFacts = { wellFormed: true, feeWallet: false, reserved: false, sameInEveryWay: true }
+pure val keptToValues = Set(keptToBase, { ...keptToBase, feeWallet: true }, { ...keptToBase, reserved: true }, { ...keptToBase, wellFormed: false },
+  { ...keptToBase, sameInEveryWay: false })
+pure val openLedger: D::CardLedger = { ledger: "base-split-2", chain: "base-mainnet", contract: "0x0000000000000000000000000000000000000001", startBlock: 1,
+  feeWallet: "0x0000000000000000000000000000000000000002", closed: false }
+pure val ledgersValues = Set(List(), D::cardLedgers, List(openLedger), List({ ...openLedger, closed: true }), List({ ...openLedger, closed: true }, openLedger))
 ```
 
 ### Nothing is offered while the deposit is switched off, and a recorded deposit is still shown

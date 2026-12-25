@@ -1,11 +1,12 @@
 // spec/cards/shares.md, "Story: Record a project's share of a rejection its contributor paid for"; spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on"
+import { depositTerms } from "../../cards/deposits.ts";
 import { cardTerms, maintainerTerms } from "../../cards/terms.ts";
 import type { TermsPage } from "./terms.ts";
 
 const { exactAmount, help, oldAmount, page, payer } = cardTerms;
 const { monthlyCap, pauseDays, percent, version, waitDays } = maintainerTerms;
 
-export const slopbotMaintainerTerms: TermsPage = {
+export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
   title: "Maintainer terms for Slopbot",
   stamp: `Terms version ${version}`,
   status: (
@@ -14,6 +15,9 @@ export const slopbotMaintainerTerms: TermsPage = {
         When a contributor pays for a rejected pull request, your project can
         get part of it. Payouts have not started yet. Until they do, we record
         what each project gets.
+        {deposits
+          ? " That is about cards. A stablecoin deposit pays your project's part straight to its wallet."
+          : null}
       </strong>
     </p>
   ),
@@ -156,6 +160,65 @@ export const slopbotMaintainerTerms: TermsPage = {
         the contributor has disputed it.
       </p>
 
+      {deposits ? (
+        <>
+          <h2>Stablecoin deposits</h2>
+          <p>
+            A contributor can pay a refundable {depositTerms.price} deposit in
+            USDC on Base or USDG on Robinhood Chain instead of saving a card.
+            Slop Cash provides this, not {payer}, and this section is between you
+            and Slop Cash. The <a href={depositTerms.page}>deposit terms</a> say
+            what contributors agree to.
+          </p>
+          <ul>
+            <li>
+              When a deposit is kept, your project gets{" "}
+              {depositTerms.projectPart}, which is {depositTerms.percent}% of it.
+              The contract pays it straight to your project&apos;s wallet in the
+              same transaction. Slop Cash gets the rest and never holds your
+              project&apos;s part.
+            </li>
+            <li>
+              There is no {waitDays}-day wait, no payout signup and no smallest
+              payout.
+            </li>
+            <li>
+              Your share has to be on, and someone with admin access has to set
+              the wallet on the <a href="/slopbot/setup">setup page</a>. Without
+              a wallet, a kept deposit goes to Slop Cash.
+            </li>
+            <li>
+              Deposits have their own limit of {depositTerms.monthlyLimit} a
+              month, apart from the one for cards. Once your project&apos;s parts
+              reach it, counting deposits still waiting, new requests that month
+              say the project gets nothing.
+            </li>
+            <li>
+              A wrong wallet address cannot be undone. Nobody can get the money
+              back. The wallet must accept USDC on Base and USDG on Robinhood
+              Chain.
+            </li>
+            <li>
+              A new address applies to new requests only. A deposit already asked
+              for keeps the address it was asked with.
+            </li>
+            <li>
+              A deposit is kept at least {depositTerms.noticeDays} days after the
+              notice. Waive it before then. Once it is kept, neither you nor we
+              can give it back.
+            </li>
+            <li>
+              If the repository moves to another owner, the wallet is cleared.
+            </li>
+          </ul>
+          <p>
+            The contract cannot be changed. It has had an AI-assisted review, not
+            an independent audit. You look after the wallet, its keys and any
+            tax.
+          </p>
+        </>
+      ) : null}
+
       <h2>If the repository changes</h2>
       <p>
         If it moves to another owner, the share turns off. An admin there has to
@@ -187,4 +250,4 @@ export const slopbotMaintainerTerms: TermsPage = {
       <a href="/">slop.cash</a>
     </>
   ),
-};
+});

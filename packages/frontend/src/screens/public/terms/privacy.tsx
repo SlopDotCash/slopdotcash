@@ -1,18 +1,21 @@
 // spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/slopbot/cardPages.md, "Story: Save a card, see what it paid, and run the gate from the site"
+import { depositTerms } from "../../cards/deposits.ts";
 import { cardTerms } from "../../cards/terms.ts";
 import type { TermsPage } from "./terms.ts";
 
-const updated = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(cardTerms.version));
+const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+const updated = (deposits: boolean) => day.format(new Date(deposits && depositTerms.version > cardTerms.version ? depositTerms.version : cardTerms.version));
 
-export const privacy: TermsPage = {
+export const privacy = (deposits: boolean): TermsPage => ({
   title: "Privacy policy",
-  stamp: `Last updated ${updated}`,
+  stamp: `Last updated ${updated(deposits)}`,
   body: (
     <>
       <p>
         This policy covers two things: the card service for Slopbot, and the
         publishing tool that Slop Cash S.P. ("Slop Cash", "we") uses to post to
         its own official accounts.
+        {deposits ? " It also covers the USDC and USDG deposits that Slop Cash offers in place of a card." : null}
       </p>
 
       <h2>Card service: who runs it</h2>
@@ -111,6 +114,43 @@ export const privacy: TermsPage = {
         Stripe.
       </p>
 
+      {deposits ? (
+        <>
+          <h2>Stablecoin deposits</h2>
+          <p>
+            Slop Cash alone runs the deposit. A payment on Base or Robinhood Chain
+            is public for good, and nobody can delete it. Anyone can see the
+            wallet that paid, the amount, when, a code that stands for the pull
+            request, the address a kept deposit goes to, and whether it was sent
+            back or kept. The code is not a secret, so anyone who knows the pull
+            request can link your wallet to it, and so to your GitHub account.
+          </p>
+          <ul>
+            <li>
+              <strong>Your deposit.</strong> We keep the wallet address, the
+              transactions, the amount and the outcome, with the pull request.
+              This decides whether it is sent back or kept, and we need it for
+              accounting.
+            </li>
+            <li>
+              <strong>A project&apos;s wallet.</strong> We keep the address, who
+              set it and when. People with write access to the repository can see
+              it, and it is public in each deposit it applies to.
+            </li>
+            <li>
+              <strong>Opening the deposit page.</strong> Your browser asks GitHub
+              for the repository&apos;s public details, so GitHub sees your IP
+              address. Your wallet app uses its own service to reach the chain.
+            </li>
+          </ul>
+          <p>
+            These records are not deleted automatically. The{" "}
+            <a href={depositTerms.page}>deposit terms</a> say when a deposit is
+            sent back or kept.
+          </p>
+        </>
+      ) : null}
+
       <h2>Publishing tool: what it does</h2>
       <p>
         The tool posts to the Slop Cash Page on LinkedIn and @SlopCash on X. It
@@ -180,4 +220,4 @@ export const privacy: TermsPage = {
       <a href="/record">Slop Cash live record</a>
     </>
   ),
-};
+});

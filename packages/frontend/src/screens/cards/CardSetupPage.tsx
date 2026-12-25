@@ -1,6 +1,6 @@
 // spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"
 import { parseRepoInput, repoInputRule } from "@repo/backend/client";
-import { Alert, Button, Checkbox, ExternalLink, Field, Input, Label, ListItem, PageHeader, Skeleton } from "@repo/ui";
+import { Address, Alert, Button, Checkbox, ExternalLink, Field, Input, Label, ListItem, PageHeader, Skeleton } from "@repo/ui";
 import type { Effect } from "effect";
 import { ShieldCheck } from "lucide-react";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
@@ -13,7 +13,8 @@ import type { SessionView } from "../../session/session.vibe";
 import { useQuery, writeQuery } from "../points/query.ts";
 import { slopbotInstallUrl } from "../setup/fields/slopbot.ts";
 import { RepositoryPicker } from "../setup/proposal/RepositoryPicker.tsx";
-import { type CardRepositoryView, acceptShare, loadSetup, setupKey, switchCards, trustPerson, untrustPerson, waivePull } from "./cards.vibe";
+import { type CardRepositoryView, acceptShare, loadSetup, setWallet, setupKey, switchCards, trustPerson, untrustPerson, waivePull } from "./cards.vibe";
+import { depositTerms } from "./deposits.ts";
 import { dollars } from "./money.ts";
 import { cardTerms, maintainerTerms } from "./terms.ts";
 import { pullUrl, pullWord, utc } from "./text.ts";
@@ -56,6 +57,11 @@ function Gate({ actor, view, busy, save }: Shared) {
         <ul className="flex list-disc flex-col gap-2 pl-5 text-sm">
           <li>Slopbot asks a new contributor to save a card and closes the pull request after 24 hours without one. Saving a card reopens it.</li>
           <li>They pay nothing if you merge or use the work, and {cardTerms.amount} if you close it without using it. {cardTerms.payer}, which provides this service, makes the charge.</li>
+          {view.deposits?.offered ? (
+            <li>
+              They can pay a refundable {depositTerms.price} deposit in USDC or USDG instead. It goes back if you merge or use the work, and is kept {depositTerms.noticeDays} days after the notice if you reject it. Slop Cash provides it.
+            </li>
+          ) : null}
           <li>People with write access, bots, anyone with a merged pull request here and people you trust are never asked.</li>
           <li>Slopbot gives {cardTerms.noticeDays} days&apos; notice before a charge. You can waive it at any time.</li>
         </ul>
@@ -174,6 +180,61 @@ function Share(shared: Shared) {
   );
 }
 
+function ProjectWallet({ actor, view, busy, save }: Shared) {
+  const [address, setAddress] = useState("");
+  const deposits = view.deposits;
+  if (!deposits?.offered || (view.earning.status !== "earns" && deposits.wallet === null && deposits.totalMinor === 0)) return null;
+  const { wallet, monthMinor, totalMinor } = deposits;
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const typed = address.trim();
+    if (typed !== "") save(setWallet(actor, view.repository, typed), "The wallet is saved. It applies to new requests only.", () => setAddress(""));
+  };
+  return (
+    <Section title="Project wallet for deposits">
+      <div className={panel}>
+        <p>
+          When a deposit is kept, your project gets {depositTerms.projectPart} of it, paid straight to this wallet. There is nothing to sign up for. The limit is {depositTerms.monthlyLimit} a month.
+        </p>
+        <ul className="flex flex-wrap gap-x-6 gap-y-2 font-medium">
+          <li>{dollars(monthMinor)} this month</li>
+          <li>{dollars(totalMinor)} in total</li>
+        </ul>
+        {wallet === null ? (
+          <p>No wallet is set, so a kept deposit goes to Slop Cash and your project gets nothing.</p>
+        ) : (
+          <div className="flex flex-col items-start gap-3">
+            <Address value={wallet} label="Project wallet" className="max-w-full" />
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => save(setWallet(actor, view.repository, null), "The wallet is cleared. Your project gets nothing from new deposits.")}>
+              Clear wallet
+            </Button>
+          </div>
+        )}
+        {view.earning.status === "earns" ? (
+          <form className="flex flex-col items-start gap-3" onSubmit={submit}>
+            <Field
+              label={wallet === null ? "Wallet address" : "New wallet address"}
+              hint="Copy it from your wallet, with its capital letters. It must accept USDC on Base and USDG on Robinhood Chain."
+              className="w-full max-w-lg"
+            >
+              <Input value={address} autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={64} required onChange={(event) => setAddress(event.currentTarget.value)} />
+            </Field>
+            <Button type="submit" size="sm" loading={busy}>
+              {wallet === null ? "Save wallet" : "Change wallet"}
+            </Button>
+          </form>
+        ) : null}
+        <p className="text-sm text-muted-foreground">
+          Check the address twice. Money sent to a wrong one can&apos;t be brought back. A change applies to new requests only.{" "}
+          <a className={linkClass} href={maintainerTerms.page}>
+            Read the maintainer terms
+          </a>
+        </p>
+      </div>
+    </Section>
+  );
+}
+
 function Trusted({ actor, view, busy, save }: Shared) {
   const [login, setLogin] = useState("");
   const submit = (event: FormEvent) => {
@@ -235,7 +296,7 @@ function Pulls({ actor, view, busy, save }: Shared) {
               detail={pullWord(pull)}
               actions={
                 pull.mayWaive ? (
-                  <Button variant="outline" size="sm" aria-label={`Waive #${String(pull.number)}`} disabled={busy} onClick={() => save(waivePull(actor, view.repository, pull.number), `Waived #${String(pull.number)}. Nothing is charged for it, and a charge already made is refunded.`)}>
+                  <Button variant="outline" size="sm" aria-label={`Waive #${String(pull.number)}`} disabled={busy} onClick={() => save(waivePull(actor, view.repository, pull.number), pull.deposit === "held" ? `Waived #${String(pull.number)}. Its deposit goes back.` : `Waived #${String(pull.number)}. Nothing is charged for it, and a charge already made is refunded.`)}>
                     Waive
                   </Button>
                 ) : undefined
@@ -278,6 +339,7 @@ function Repository({ runtime, actor, repository }: { runtime: PageRuntime; acto
       {shared.view.testMode ? <Alert variant="info">Test mode. No real money moves.</Alert> : null}
       <Gate {...shared} />
       <Share {...shared} />
+      <ProjectWallet {...shared} />
       <Trusted {...shared} />
       <Pulls {...shared} />
     </div>
