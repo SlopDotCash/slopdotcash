@@ -51,3 +51,28 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites ebook-publishing", () => {
+  it("counts the file this family writes, and only that file", () => {
+    expect(shellWrites("kindlegen book.opf -o gen/book.mobi", "/repo")).toEqual(["/repo/gen/book.mobi"]);
+    expect(shellWrites("kepubify -o gen book.epub", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("kepubify --output gen book.epub", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("kcc-c2e -o gen comic.cbz", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("calibredb export --to-dir gen 42", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("calibredb export --to-dir=gen --single-dir 42 43", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("ebook-meta book.epub --to-opf gen/metadata.opf", "/repo")).toEqual(["/repo/gen/metadata.opf"]);
+    expect(shellWrites("fetch-ebook-metadata -t Dune -a Herbert -o gen/metadata.opf", "/repo")).toEqual(["/repo/gen/metadata.opf"]);
+    expect(shellWrites("fetch-ebook-metadata -t Dune -a Herbert --opf gen/metadata.opf --cover gen/cover.jpg", "/repo")).toEqual(["/repo/gen/metadata.opf", "/repo/gen/cover.jpg"]);
+    expect(shellWrites("kindleunpack book.mobi gen/unpacked", "/repo")).toEqual(["/repo/gen/unpacked"]);
+    expect(shellWrites("cd gen && kindlegen ../book.opf -o book.mobi", "/repo")).toEqual(["/repo/gen/book.mobi"]);
+    expect(shellWrites("sudo kepubify -o gen book.epub", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("kindlegen --help", "/repo")).toEqual([]);
+    expect(shellWrites("ebook-meta book.epub", "/repo")).toEqual([]);
+    expect(shellWrites("kindlegen book.opf -o -", "/repo")).toEqual([]);
+    expect(shellWrites("kepubify -o /dev/null book.epub", "/repo")).toEqual([]);
+    expect(shellWrites("calibredb export --to-dir https://example.com/out 42", "/repo")).toEqual([]);
+    expect(shellWrites("kcc-c2e -o $OUT comic.cbz", "/repo")).toEqual([]);
+    expect(shellWrites("echo x > gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+    expect(shellWrites("echo x | tee gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+  });
+});
