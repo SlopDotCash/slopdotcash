@@ -32,15 +32,18 @@ export function latestRevisions<R extends Revision>(revisions: ReadonlyArray<R>)
 }
 
 /** @throws {never} */
+const recordedCategory = (category: string): string => typeof category === "string" ? category.trim().toLowerCase().replaceAll("_", "-") : category;
+
+/** @throws {never} */
 export function reviewSuppression(latest: ReadonlyArray<Revision>, reviewIdentity: (url: string) => string | undefined): (award: Award) => boolean {
   const evaluated = new Set<string>();
   for (const { award } of latest) {
-    if (award.amount <= 0 || award.category !== "evaluated-contribution") continue;
+    if (award.amount <= 0 || recordedCategory(award.category) !== "evaluated-contribution") continue;
     const identity = reviewIdentity(award.sourceUrl);
     if (identity !== undefined) evaluated.add(`${award.actor.id}:${identity}`);
   }
   return (award) => {
-    if (award.category !== "substantive-review") return false;
+    if (recordedCategory(award.category) !== "substantive-review") return false;
     const identity = reviewIdentity(award.sourceUrl);
     return identity !== undefined && evaluated.has(`${award.actor.id}:${identity}`);
   };
