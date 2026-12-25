@@ -273,11 +273,49 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+const GATK_OUTPUT_OPTIONS = new Set([
+  "output", "output-prefix", "output-dir", "output-directory", "output-vcf", "output-bam", "output-file",
+  "output-path", "output-table", "output-metrics", "output-report", "output-index", "metrics-file", "f1r2-tar-gz",
+]);
+
+const isGatkFileTarget = (value: string | undefined): value is string =>
+  value !== undefined && value !== "" && value !== "-" && !value.startsWith("-") && value !== "/dev/stdout" && value !== "/dev/null" && !/^[a-z][\w+.-]*:\/\//i.test(value);
+
+const isGatkOutputOption = (name: string) =>
+  GATK_OUTPUT_OPTIONS.has(name) || (name.endsWith("-output") && !/-(?:mode|format|type|level|compression|strategy)$/.test(name));
+
+function gatkWrites(verb: string | undefined, rest: string[]): string[] {
+  if (verb !== "gatk") return [];
+  let at = 0;
+  while (rest[at]?.startsWith("--")) {
+    const word = rest[at]!;
+    at += !word.includes("=") && /^(?:--java-options|--tmp-dir|--spark-master)$/.test(word) ? 2 : 1;
+  }
+  if (!/^[A-Z][A-Za-z0-9]+$/.test(rest[at] ?? "")) return [];
+  const writes: string[] = [];
+  for (let i = at + 1; i < rest.length; i++) {
+    const word = rest[i]!;
+    const long = /^--([a-z0-9-]+)(?:=(.*))?$/.exec(word);
+    if (long) {
+      if (!isGatkOutputOption(long[1]!)) continue;
+      const value = long[2] ?? rest[++i];
+      if (isGatkFileTarget(value)) writes.push(value);
+      continue;
+    }
+    const short = /^-O(?:=(.*))?$/.exec(word) ?? /^-O(.+)$/.exec(word);
+    if (short) {
+      const value = short[1] ?? rest[++i];
+      if (isGatkFileTarget(value)) writes.push(value);
+    }
+  }
+  return writes;
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...gatkWrites(verb, rest)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
