@@ -5,7 +5,7 @@ import { buybackStart } from "../../gen/fees__buyback.effect.vibe"
 import { type FeeFlow, initial as flowInitial, machineOver as flowMachineOver } from "../../gen/fees__composition.effect.vibe"
 import type { Network } from "../../gen/fees__runtime.effect.vibe"
 import { amountOf as exactAmount, networkNames } from "../journal/codec.vibe"
-import { keptLedgersOf } from "../submissionFee/cardTerms.ts"
+import { type CardLedger, cardLedgers, keptLedgersOf } from "../submissionFee/cardTerms.ts"
 import type { KeptSubmissionFee } from "../submissionFee/income.vibe"
 import { type IncomeEntry, amountOf } from "./codec.vibe"
 
@@ -35,7 +35,7 @@ function earlier(a: IncomeEntry, b: IncomeEntry) {
   return a.chainTime - b.chainTime
 }
 
-export effect function incomeEvidence(query: IncomeQuery, booked: ReadonlyArray<BookedDirectFee>, kept: ReadonlyArray<KeptSubmissionFee>) {
+export effect function incomeEvidence(query: IncomeQuery, booked: ReadonlyArray<BookedDirectFee>, kept: ReadonlyArray<KeptSubmissionFee>, cards: ReadonlyArray<CardLedger> = cardLedgers) {
   const { network, wallet, usdc, scope, offset } = query
   const since = try isoAt(buybackStart + offset)
   const found = try rows(IncomeRow, sql`SELECT id, kind, amount_out, finalized_at, tx_id, landed_tx_id FROM fee_conversions WHERE network = ${networkNames[network]} AND substr(run_id, 1, ${scope.length}) = ${scope} AND ${same(network, sql`fee_wallet`, wallet)} AND mode = 'live' AND state = 'finalized' AND finalized_at >= ${since} AND ((kind = 'conversion' AND ${same(network, sql`target_token`, usdc)}) OR (kind = 'claim' AND ${same(network, sql`token`, usdc)})) ORDER BY finalized_at, rowid`)
@@ -49,7 +49,7 @@ export effect function incomeEvidence(query: IncomeQuery, booked: ReadonlyArray<
   if (doubled !== undefined) throw new RowMismatch({ text: `direct-award fee ${doubled.receipt}`, issue: "a USDC direct-award receipt is also a payout-fee claim" })
   for (const fee of booked) if (fee.amount > 0n && fee.chainTime >= buybackStart) entries.push({ kind: "DirectFee", text: fee.receipt, amount: amountOf(fee.amount), chainTime: fee.chainTime })
   const escrow = escrowNetworks[network]
-  const ledgers = escrow === undefined ? [] : keptLedgersOf(escrow)
+  const ledgers = escrow === undefined ? [] : keptLedgersOf(escrow, cards)
   for (const fee of kept) {
     const chainTime = fee.chainTime - offset
     const tokenMatches = network === "Solana" ? fee.token === usdc : fee.token.toLowerCase() === usdc.toLowerCase()

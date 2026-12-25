@@ -164,7 +164,7 @@ function urlsOf(url: Redacted.Redacted<string>) {
 effect function keptOf(escrows: ReadonlyArray<string>) {
   const since = try isoAt(buybackStart)
   const found: Array<KeptSubmissionFee> = []
-  for (const network of escrows.flatMap(keptLedgersOf)) found.push(...(try keptFees({ network, since })))
+  for (const network of escrows.flatMap((escrow) => keptLedgersOf(escrow))) found.push(...(try keptFees({ network, since })))
   return found
 }
 

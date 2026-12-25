@@ -18,8 +18,8 @@ until its address is recorded in a separate change. The scripts fix every value:
 | Project part | 75% | No |
 | Reclaim delay | 45 days | No |
 
-If the fee wallet ever moves, deploy a new contract with the new address and record
-it. Deposits in the old one still settle there, to the old fee wallet.
+If the fee wallet ever moves, deploy a new contract and follow "Move to a new
+contract" below.
 
 ## Deploy
 
@@ -53,4 +53,42 @@ forge verify-contract $ADDR src/SplitDeposits.sol:SplitDeposits --chain-id <8453
 
 Record both addresses, transactions, blocks and the hash in
 `packages/contracts/DEPLOY-MAINNET.md`, and set each ledger's contract and start
-block in `spec/fees/cardDeposits.md`.
+block together in `spec/fees/cardDeposits.md`, checking `feeWallet` is the
+contract's own. The start block is the deployment block, never 0: an entry with one
+of the two missing is left out and logged as unset. Before each send the Worker
+reads the contract's fee wallet, project part and resolver, and stops that ledger
+alone if one differs.
+
+## Move to a new contract
+
+A ledger name belongs to one contract for good, because its scan position and
+deposit ids are kept under that name. Never edit the contract of an existing entry
+and never empty it: deposits already paid there would stop settling.
+
+1. Deploy and check the new contract as above.
+2. In `spec/fees/cardDeposits.md`, set `closed: true` on the old entry and leave
+   the rest of it as it is.
+3. Add an entry with a new name (`base-split-2`), the same chain, the new contract,
+   its deployment block and its own fee wallet.
+4. Run `pnpm gen` and release.
+
+The pages then offer only the new contract. The old one keeps settling, a late
+deposit included, and its income is still counted with its own fee wallet.
+
+## Stop taking deposits
+
+Set `closed: true` on the entry and release; what it holds keeps settling. To stop
+the contract itself, the owner calls `pauseDeposits(true)`; refunds, kept deposits
+and reclaims go on. To stop the whole card gate, see below.
+
+## Order and emergency stop
+
+Publish the addresses in a later release than the one that brought migration
+`0280_card_deposits.sql` and the matching Slopbot and card service. After that, never
+roll the card service back past it: an older one could charge a card for a pull request
+whose deposit was kept.
+
+To stop, set `CARD_MODE` to `paused` and release. Paused offers nothing and keeps
+nothing, and deposits still go back. Do not use `off` once an address is published: it
+settles nothing, and payers would have to wait 45 days to take their deposits back
+themselves.

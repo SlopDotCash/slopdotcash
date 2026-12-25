@@ -6,7 +6,7 @@ import { burnAddress, keptToFor, tokenKind } from "../../gen/backend__submission
 import { type Party, canMarkDue, dueStateOf, resolveAction, resolveFactsOf } from "../../gen/fees__submissionFeeDeposits.effect.vibe"
 import { type ReportDeposit as ReportModel, canMarkDue as canMarkReportDue, reportResolveAction } from "../../gen/fees__submissionFeeReportDeposits.effect.vibe"
 import { planCardResolutions } from "./cardDeposits.vibe"
-import { cardLedgerOf } from "./cardTerms.ts"
+import type { CardLedger } from "./cardTerms.ts"
 import type { SendEntry } from "./chain.vibe"
 import { type DepositRow, depositView, dueOutcome, paidByOf, refusalOf, stateText } from "./codec.vibe"
 import { reportNetwork } from "./judge.vibe"
@@ -54,9 +54,9 @@ function dueOf(deposit: DepositRow, item: PaidRow | null, report: PaidRow | null
   return { action: reportResolveAction({ resolveFacts: resolveFactsOf(view), robinhood, keptToBurn }), markable: canMarkReportDue(model, worker) }
 }
 
-export effect function planResolutions(network: string) {
+export effect function planResolutions(network: string, card?: CardLedger) {
   if (network === STANDING_DEPOSIT_LEDGER) return try planStandingResolutions(network)
-  if (cardLedgerOf(network) !== undefined) return try planCardResolutions(network)
+  if (card !== undefined) return try planCardResolutions(card)
   const items = try SubmissionFeeItems
   const reports = try ReportDeposits
   const held = try parked(network)

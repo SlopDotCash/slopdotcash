@@ -1,6 +1,6 @@
 // spec/fees/submissionFeeDeposits.md, "Final states and fee income follow the contract's finalized events"; spec/fees/cardDeposits.md, "Only Slop's part of a kept deposit is fee income, once"
 import { type NonEmpty, RowMismatch, list, rows, sql } from "@repo/platform/d1"
-import { keptByWallet } from "./cardTerms.ts"
+import { type CardLedger, cardLedgerOf, cardLedgers, keptByWallet } from "./cardTerms.ts"
 
 export interface KeptSubmissionFee {
   readonly deposit: string
@@ -35,7 +35,7 @@ effect function amountOf(amount: string | null) {
   return try Effect.try({ try: () => BigInt(amount), catch: () => new RowMismatch({ text: "submission_fee_deposits", issue: "Kept submission fee has an invalid amount" }) })
 }
 
-export effect function keptSubmissionFees(query: KeptFeesQuery) {
+export effect function keptSubmissionFees(query: KeptFeesQuery, cards: ReadonlyArray<CardLedger> = cardLedgers) {
   const tokenMatch = query.token.startsWith("0x") ? sql`lower(token) = lower(${query.token})` : sql`token = ${query.token}`
   const toWallet = (keptTo: string) => query.feeWallet.startsWith("0x") ? keptTo.toLowerCase() === query.feeWallet.toLowerCase() : keptTo === query.feeWallet
   const found = try rows(KeptRecord, sql`SELECT network, deposit_id, token, kept_to, amount, resolved_at FROM submission_fee_deposits
@@ -43,19 +43,19 @@ export effect function keptSubmissionFees(query: KeptFeesQuery) {
       AND ${tokenMatch}`)
   let total = 0n
   for (const row of found) {
-    const received = keptByWallet(row.network, row.kept_to, row.amount ?? "")
+    const received = keptByWallet(cardLedgerOf(row.network, cards), row.kept_to, row.amount ?? "")
     if (toWallet(received.recipient)) total += try amountOf(received.amount)
   }
   return total
 }
 
-export effect function keptFees(query: { readonly network: string; readonly since: string }) {
+export effect function keptFees(query: { readonly network: string; readonly since: string }, cards: ReadonlyArray<CardLedger> = cardLedgers) {
   const found = try rows(KeptRecord, sql`SELECT network, deposit_id, token, kept_to, amount, resolved_at FROM submission_fee_deposits
     WHERE network = ${query.network} AND ${kept} AND resolved_at >= ${query.since}
     ORDER BY resolved_at, deposit_id`)
   const fees: KeptSubmissionFee[] = []
   for (const row of found) {
-    const received = keptByWallet(row.network, row.kept_to, row.amount ?? "")
+    const received = keptByWallet(cardLedgerOf(row.network, cards), row.kept_to, row.amount ?? "")
     fees.push({ deposit: `${row.network}:${row.deposit_id}`, token: row.token, keptTo: received.recipient, amount: try amountOf(received.amount), chainTime: Date.parse(row.resolved_at) })
   }
   return fees

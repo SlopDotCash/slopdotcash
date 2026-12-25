@@ -48,7 +48,9 @@ is simulated at the latest block; the signed gas limit is the estimate
 times 1.3 rounded up, and the signed maximum, gas limit times
 `maxFeePerGas`, must be positive, at most the per-transaction ceiling, and
 with the live sends already recorded this UTC day at most the daily ceiling,
-or nothing is signed (`gas_budget`). Production ceilings are 0.0002 ETH per
+or nothing is signed. A batch over either ceiling is cut to its older half and
+priced again, down to one deposit, before the run gives up (`gas_budget`).
+Production ceilings are 0.0002 ETH per
 transaction and 0.002 ETH per UTC day on each network; the daily ceiling
 must cover one transaction. The key signs only `resolveMany(ids, refunds)`
 to the network's published contract on its chain id, with ascending ids
@@ -170,7 +172,9 @@ recorded as `submitted` before they are broadcast, and the insert repeats
 the daily ceiling and holds the one-open-send index, so a concurrent signer
 that loses never broadcasts. Bytes lost before they were recorded are never
 broadcast. A broadcast that fails leaves the send `unknown`. While a send is
-`submitted` or `unknown`, each live run reconciles it and signs nothing:
+`submitted` or `unknown`, each live run reconciles it, before it scans or
+judges, so that a failure there never holds back a ledger sharing the key,
+and signs nothing:
 a finalized successful receipt makes it `finalized`; a reverted receipt, or
 its nonce used by another finalized transaction, makes it `failed`, which
 is final, and its deposits stay due for a later send; otherwise the same

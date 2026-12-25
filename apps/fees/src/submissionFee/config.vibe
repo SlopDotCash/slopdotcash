@@ -2,7 +2,7 @@
 import type { FeeNetwork } from "../../gen/backend__submissionFeeTerms.ts"
 import { NETWORKS, isNetworkKey } from "@repo/settlement/kernels/networks"
 import { decimal } from "../evm/abi.ts"
-import { type CardLedger, cardLedgers } from "./cardTerms.ts"
+import { type CardLedger, cardLedgerServed, cardLedgers } from "./cardTerms.ts"
 import { STANDING_DEPOSIT_CONTRACT, STANDING_DEPOSIT_LEDGER, STANDING_DEPOSIT_NETWORK, STANDING_DEPOSIT_START_BLOCK, standingDepositDeployed } from "./standingTerms.ts"
 
 export error SubmissionFeeConfigInvalid { issue: string }
@@ -31,6 +31,7 @@ export interface NetworkConfig {
   readonly confirmations: number
   readonly scanPageBlocks: number
   readonly gas: GasLimits
+  readonly card?: CardLedger
 }
 
 export interface PriceSource {
@@ -130,8 +131,9 @@ export effect function parseConfig(env: SubmissionFeeEnv, terms: ReadonlyArray<F
         })
       }
       for (const card of cards) {
-        if (card.chain !== network.network || (card.contract === "" && card.startBlock === 0)) continue
-        networks.push({ ...(try served({ ...network, contract: card.contract, startBlock: card.startBlock }, env, gas)), network: card.ledger })
+        if (card.chain !== network.network) continue
+        if (cardLedgerServed(card)) networks.push({ ...configured, network: card.ledger, contract: card.contract.toLowerCase(), startBlock: card.startBlock, card })
+        else if (card.contract !== "" || card.startBlock !== 0) unset.push(card.ledger)
       }
     }
   }

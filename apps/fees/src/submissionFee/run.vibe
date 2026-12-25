@@ -1,15 +1,16 @@
 // spec/fees/submissionFeeSends.md, "Off is inert, dry_run signs nothing, live needs the key"; spec/fees/submissionFeeSends.md, "A signed send is recorded before broadcast and one send per network is in flight"; spec/fees/submissionFeeSends.md, "A Solana configuration error fails only the Solana ledger and never stops the EVM ledgers"; spec/fees/submissionFeeDeposits.md, "Slopbot asks and decides; the Worker marks paid and judges"; spec/fees/cardDeposits.md, "The split ledgers are published constants, and a ledger with no contract does nothing"
 import type { FeeNetwork } from "../../gen/backend__submissionFeeTerms.ts"
 import type { SendConfig } from "../../gen/fees__submissionFeeSends.effect.vibe"
+import { checkCardContract, checkCardName } from "./cardDeposits.vibe"
 import type { CardLedger } from "./cardTerms.ts"
-import { type ResolverEnv, type ResolverSigner, SubmissionFeeSigners, resolverSecret, submissionFeeChain } from "./chain.vibe"
+import { type ResolverEnv, type ResolverSigner, type SubmissionFeeChain, SubmissionFeeSigners, resolverSecret, submissionFeeChain } from "./chain.vibe"
 import { type Mode, type NetworkConfig, type SubmissionFeeEnv, SubmissionFeeConfigInvalid, parseConfig, parseMode } from "./config.vibe"
 import { judgeDeposits } from "./judge.vibe"
 import { recheck, sendConfigOf } from "./parked.vibe"
 import { planResolutions } from "./plan.vibe"
 import { ratePass } from "./rate.vibe"
 import { scan } from "./scan.vibe"
-import { type SendOutcome, reconcile, send, siblingInFlight } from "./sends.vibe"
+import { type SendOutcome, openSend, reconcile, send, siblingInFlight } from "./sends.vibe"
 import { SOLANA_SUBMISSION_FEE_NETWORK } from "./solanaProgram.ts"
 import { type SolanaDeploymentInput, type SolanaRunResult, type SolanaSubmissionFeeEnv, parseSolanaMode, runSolanaSubmissionFee } from "./solanaWorker.vibe"
 import { failureReason, labelled, message, step } from "./steps.vibe"
@@ -46,6 +47,19 @@ export type DepositRun =
       readonly solana?: SolanaRunResult | NetworkFailure
     }
 
+effect function planned(network: NetworkConfig, chain: SubmissionFeeChain) {
+  const entries = try step("plan", planResolutions(network.network, network.card))
+  if (network.card !== undefined && entries.length > 0) try step("contract", checkCardContract(network.card, chain))
+  return entries
+}
+
+effect function settleOpenSend(network: NetworkConfig, config: SendConfig, chain: SubmissionFeeChain) {
+  const open = network.card === undefined ? null : try openSend(network.network)
+  if (open === null || open.contract === network.contract) return try reconcile(network, config, chain)
+  const recorded = { ...network, contract: open.contract }
+  return try reconcile(recorded, config, try submissionFeeChain({ network: recorded, signer: null }))
+}
+
 effect function runNetwork(network: NetworkConfig, config: SendConfig, signer: ResolverSigner | null, siblings: ReadonlyArray<string>) {
   const unread: NetworkResult = { network: network.network, status: "ran", finalizedThrough: null, recorded: 0, resolved: 0, judged: 0, paid: 0, send: "none", parked: 0, released: 0 }
   const connected = step("chain", submissionFeeChain({ network, signer })) catch effect (error) => {
@@ -55,17 +69,19 @@ effect function runNetwork(network: NetworkConfig, config: SendConfig, signer: R
   if (connected === null) return { ...unread, status: "chain_mismatch" } satisfies NetworkResult
   const chain = labelled(connected, "chain")
   if ((try chain.chainId()) !== network.chainId) return { ...unread, status: "chain_mismatch" } satisfies NetworkResult
+  const inFlight = config.mode === "Live" && (try step("reconcile", settleOpenSend(network, config, chain)))
+  if (network.card !== undefined) try step("contract", checkCardName(network.card))
   const scanned = try step("scan", scan(network, chain))
-  const judged = try step("judge", judgeDeposits(network.network))
+  const judged = try step("judge", judgeDeposits(network.network, network.card))
   const ran = { ...unread, ...scanned, ...judged }
   if (config.mode !== "Live") {
-    const sent = try step("send", send(network, config, chain, try step("plan", planResolutions(network.network))))
+    const sent = try step("send", send(network, config, chain, try planned(network, chain)))
     return { ...ran, ...sent } satisfies NetworkResult
   }
   const released = try step("recheck", recheck(network.network, config, chain))
-  if (try step("reconcile", reconcile(network, config, chain))) return { ...ran, released, send: "in_flight" } satisfies NetworkResult
+  if (inFlight) return { ...ran, released, send: "in_flight" } satisfies NetworkResult
   if (try step("reconcile", siblingInFlight(siblings))) return { ...ran, released, send: "sibling_in_flight" } satisfies NetworkResult
-  const sent = try step("send", send(network, config, chain, try step("plan", planResolutions(network.network)), siblings))
+  const sent = try step("send", send(network, config, chain, try planned(network, chain), siblings))
   return { ...ran, ...sent, released } satisfies NetworkResult
 }
 

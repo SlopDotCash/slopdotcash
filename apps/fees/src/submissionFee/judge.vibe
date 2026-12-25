@@ -9,7 +9,7 @@ import { burnAddress, keptToFor, tokenKind, unknownItemGraceMs } from "../../gen
 import { type DepositFacts, type Refusal, apply, canJudge, depositVerdict, judgedPerRun } from "../../gen/fees__submissionFeeDeposits.effect.vibe"
 import { type ReportDeposit as ReportModel, type ReportFacts, apply as applyReport, canJudge as canJudgeReport, reportVerdict } from "../../gen/fees__submissionFeeReportDeposits.effect.vibe"
 import { judgeCardDeposits } from "./cardDeposits.vibe"
-import { cardLedgerOf } from "./cardTerms.ts"
+import type { CardLedger } from "./cardTerms.ts"
 import { type DepositRow, depositView, paidByOf, reasonText } from "./codec.vibe"
 import { judgeStandingDeposits } from "./standing.vibe"
 import { STANDING_DEPOSIT_LEDGER } from "./standingTerms.ts"
@@ -135,9 +135,9 @@ effect function judgeReport(deposit: DepositRow, report: ReportDeposit, now: num
   return "paid"
 }
 
-export effect function judgeDeposits(network: string) {
+export effect function judgeDeposits(network: string, card?: CardLedger) {
   if (network === STANDING_DEPOSIT_LEDGER) return try judgeStandingDeposits(network)
-  if (cardLedgerOf(network) !== undefined) return try judgeCardDeposits(network)
+  if (card !== undefined) return try judgeCardDeposits(card)
   const items = try SubmissionFeeItems
   const reports = try ReportDeposits
   const rates = try (try SubmissionFeeRates).all()

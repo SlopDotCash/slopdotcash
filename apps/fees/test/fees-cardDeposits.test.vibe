@@ -6,13 +6,13 @@ import { type CardLedger, cardLedgers, cardProjectPart, cardSlopPart } from "../
 import { incomeEvidence } from "../src/buyback/income.vibe"
 import { fromAmount } from "@repo/settlement/kernels/amounts"
 import { submissionFeeSigners } from "../src/signer/resolver.vibe"
-import { keptByWallet, keptLedgersOf } from "../src/submissionFee/cardTerms.ts"
+import { cardLedgerServed, keptByWallet, keptLedgersOf } from "../src/submissionFee/cardTerms.ts"
 import { keptFees, keptSubmissionFees } from "../src/submissionFee/income.vibe"
 import { type DepositRun, depositPass } from "../src/submissionFee/run.vibe"
 import { STANDING_DEPOSIT_LEDGER } from "../src/submissionFee/standingTerms.ts"
 import { same } from "./support/checks.vibe"
 import { type FeePorts, type FeeWorld, startedFeeWorld, withFeePorts } from "./support/submissionFee.vibe"
-import { type Chain, type Hex, type Split, baseSplit, cards, chainAt, chainRpc, five, foreign, hashOf, keyOf, ledgers, mine, other, packedItem, pay, payer, project, resolver, resolverKey, robinhoodSplit, sentTo, sharedContract, slop, slopWallet, standingContract, usdc, usdg, word } from "./support/splitChains.ts"
+import { type Chain, type Hex, type Split, baseSplit, cards, chainAt, chainRpc, five, foreign, hashOf, keyOf, ledgers, mine, nextSplit, other, packedItem, pay, payer, project, resolver, resolverKey, robinhoodSplit, sentTo, sharedContract, slop, slopWallet, standingContract, usdc, usdg, word } from "./support/splitChains.ts"
 
 const start = Date.parse("2027-02-01T00:00:00.000Z")
 const day = 24 * 60 * 60 * 1000
@@ -35,7 +35,7 @@ effect function write(world: World, statement: Statement) {
   return try provided(world, effect { return try (try D1).run(statement) })
 }
 
-effect function pass(world: World, mode = "live", signersOf: ReadonlyArray<CardLedger> = cards) {
+effect function pass(world: World, mode = "live", signersOf: ReadonlyArray<CardLedger> = cards, published: ReadonlyArray<CardLedger> = cards) {
   const environment = {
     SUBMISSION_FEE_MODE: mode,
     SUBMISSION_FEE_SOLANA_MODE: "off",
@@ -45,7 +45,7 @@ effect function pass(world: World, mode = "live", signersOf: ReadonlyArray<CardL
     SUBMISSION_FEE_MAX_NATIVE_PER_DAY_WEI: "1000000000000",
     SUBMISSION_FEE_RESOLVER_KEY: resolverKey,
   }
-  return try provided(world, Effect.provide(depositPass(environment, feeNetworks, {}, cards), submissionFeeSigners(signersOf)))
+  return try provided(world, Effect.provide(depositPass(environment, feeNetworks, {}, published), submissionFeeSigners(signersOf)))
 }
 
 function sendsOf(run: DepositRun, names: ReadonlyArray<string>) {
@@ -328,21 +328,164 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "240 seconds" })((it) =
       SUBMISSION_FEE_MODE: "dry_run", SUBMISSION_FEE_SOLANA_MODE: "off", RPC_URL_SUBMISSION_FEE_BASE: world.urls[0] ?? "", RPC_URL_SUBMISSION_FEE_ROBINHOOD: world.urls[1] ?? "",
       SUBMISSION_FEE_MAX_NATIVE_PER_TX_WEI: "1", SUBMISSION_FEE_MAX_NATIVE_PER_DAY_WEI: "1",
     }, feeNetworks, {}, unset))
-    const half = Effect.flip(provided(world, depositPass({ SUBMISSION_FEE_MODE: "dry_run", SUBMISSION_FEE_MAX_NATIVE_PER_TX_WEI: "1", SUBMISSION_FEE_MAX_NATIVE_PER_DAY_WEI: "1" }, feeNetworks, {}, [{ ledger: "base-split", chain: "base-mainnet", contract: baseSplit.slice(0, 20), startBlock: 1 }])))
+    const halves = [{ contract: baseSplit.slice(0, 20), startBlock: 1 }, { contract: baseSplit, startBlock: 0 }, { contract: "", startBlock: 1 }]
+    const half: Array<unknown> = []
+    for (const part of halves) {
+      const left = try pass(world, "dry_run", cards, cards.map((card) => card.ledger === "base-split" ? { ...card, ...part } : card))
+      half.push(left.status === "ran" ? [left.unset, sendsOf(left, ["base-mainnet", "base-split", "robinhood-split"])] : left.status)
+    }
     try same({
       networks: run.status === "ran" ? run.networks.map((entry) => [entry.network, "send" in entry ? entry.send : entry.error]) : run.status,
-      half: (try half)._tag,
+      half,
+      real: cardLedgers.map((card) => [card.contract === "" && card.startBlock === 0 || cardLedgerServed(card), card.feeWallet]),
       item: cardDepositItem(900, 12),
-      parts: [0, 1, 3, 5_000_000].map((amount) => keptByWallet("base-split", project, String(amount)).amount === String(cardSlopPart(amount, false)) && amount - cardProjectPart(amount, false) === cardSlopPart(amount, false)),
-      whole: [keptByWallet("base-split", feeWallet, "5000000").amount, keptByWallet("base-mainnet", project, "5000000")],
+      parts: [0, 1, 3, 5_000_000].map((amount) => keptByWallet(cards[0], project, String(amount)).amount === String(cardSlopPart(amount, false)) && amount - cardProjectPart(amount, false) === cardSlopPart(amount, false)),
+      whole: [keptByWallet(cards[0], feeWallet, "5000000").amount, keptByWallet(undefined, project, "5000000")],
       kept: [keptLedgersOf("base-mainnet"), keptLedgersOf("robinhood-mainnet"), keptLedgersOf("ethereum")],
     }, {
       networks: [["base-mainnet", "none"], ["robinhood-mainnet", "none"], [STANDING_DEPOSIT_LEDGER, "none"]],
-      half: "SubmissionFeeConfigInvalid",
+      half: halves.map(() => [["base-split"], ["none", "missing", "none"]]),
+      real: cardLedgers.map(() => [true, feeWallet]),
       item: packedItem(900, 12),
       parts: [true, true, true, true],
       whole: ["5000000", { recipient: project, amount: "5000000" }],
       kept: [["base-mainnet", "base-split"], ["robinhood-mainnet", "robinhood-split"], ["ethereum"]],
     })
+  }))
+
+  it.effect(`A split ledger whose proof fails stands alone: its mined send is recorded, so the other Base ledger still sends (spec/fees/submissionFeeSends.md, "A signed send is recorded before broadcast and one send per network is in flight"; spec/fees/cardDeposits.md, "A deposit is sent only as its row decided, and a kept one proves both parts")`, () => Effect.scoped(effect {
+    const world = try opened("fees-card-alone")
+    const { base } = world
+    try askCard(world, 1, project)
+    pay(base, baseSplit, 1, itemOf(1))
+    try pass(world)
+    try decide(world, 1, "kept_due")
+    try pass(world)
+    mine(base, (held) => [[held.keptTo, 3_750_000n], [other, 1_250_000n]])
+    try refundable(world, base, "base-mainnet", sharedContract, 2)
+    const names = ["base-mainnet", "base-split"]
+    const failing = sendsOf(try pass(world), names)
+    const freed = sendsOf(try pass(world), names)
+    try same({ failing: failing[0], alone: [failing[1] === "none", freed[1] === "none"], freed: freed[0], sent: base.sent.map((raw) => sentTo(raw).to) }, {
+      failing: "sibling_in_flight", alone: [false, false], freed: "sent", sent: [baseSplit, sharedContract],
+    })
+  }))
+
+  it.effect(`A new contract is a new ledger name: the closed one settles its open send and a late deposit, the new one starts its own ids, and each keeps its own fee wallet (spec/fees/cardDeposits.md, "The split ledgers are published constants, and a ledger with no contract does nothing"; spec/fees/cardDeposits.md, "Only Slop's part of a kept deposit is fee income, once")`, () => Effect.scoped(effect {
+    const world = try opened("fees-card-moved")
+    const { base } = world
+    const next = { ledger: "base-split-2", chain: "base-mainnet", contract: nextSplit, startBlock: base.latest, feeWallet: other, closed: false }
+    const moved = [...cards.map((card) => card.ledger === "base-split" ? { ...card, closed: true } : card), next]
+    for (const pull of [1, 2, 3]) try askCard(world, pull, project)
+    pay(base, baseSplit, 1, itemOf(1))
+    try pass(world)
+    try decide(world, 1, "kept_due")
+    try pass(world)
+    pay(base, nextSplit, 1, itemOf(2))
+    pay(base, baseSplit, 2, itemOf(3))
+    mine(base)
+    try refundable(world, base, "base-mainnet", sharedContract, 2)
+    for (let run = 0; run < 2; run += 1) try pass(world, "live", moved, moved)
+    const settled = (try seen(world)).asks
+    base.terms = { ...base.terms, feeWallet: other }
+    mine(base)
+    try decide(world, 2, "kept_due")
+    try pass(world, "live", moved, moved)
+    try pass(world, "live", moved, moved)
+    mine(base, (held) => [[held.keptTo, 3_750_000n], [other, 1_250_000n]])
+    try pass(world, "live", moved, moved)
+    const since = "2026-11-12T00:00:00.000Z"
+    const kept = (network: string) => Effect.map(provided(world, keptFees({ network, since }, moved)), (fees) => fees.map((fee) => [fee.deposit, fee.keptTo.toLowerCase(), fee.amount]))
+    try same({ settled, asks: (try seen(world)).asks, sent: base.sent.map((raw) => sentTo(raw).to), kept: [try kept("base-split"), try kept("base-split-2")], names: keptLedgersOf("base-mainnet", moved) }, {
+      settled: { 1: ["base-split", 1, "kept"], 2: ["base-split-2", 1, null], 3: ["base-split", 2, null] },
+      asks: { 1: ["base-split", 1, "kept"], 2: ["base-split-2", 1, "kept"], 3: ["base-split", 2, null] },
+      sent: [baseSplit, sharedContract, nextSplit],
+      kept: [[["base-split:1", slopWallet, 1_250_000n]], [["base-split-2:1", other, 1_250_000n]]],
+      names: ["base-mainnet", "base-split", "base-split-2"],
+    })
+  }))
+
+  it.effect(`A ledger name moved to another contract is refused alone: its open send is still settled where it was sent, and the other Base ledger goes on (spec/fees/cardDeposits.md, "The split ledgers are published constants, and a ledger with no contract does nothing"; spec/fees/submissionFeeSends.md, "A signed send is recorded before broadcast and one send per network is in flight")`, () => Effect.scoped(effect {
+    const world = try opened("fees-card-repointed")
+    const { base } = world
+    const moved = cards.map((card) => card.ledger === "base-split" ? { ...card, contract: nextSplit } : card)
+    try askCard(world, 1, project)
+    try askCard(world, 2, project)
+    pay(base, baseSplit, 1, itemOf(1))
+    try pass(world)
+    try decide(world, 1, "refund_due")
+    try pass(world)
+    mine(base)
+    pay(base, nextSplit, 2, itemOf(2))
+    try refundable(world, base, "base-mainnet", sharedContract, 2)
+    const reasons: Array<unknown> = []
+    for (let run = 0; run < 2; run += 1) {
+      const passed = try pass(world, "live", moved, moved)
+      reasons.push(passed.status === "ran" ? passed.networks.flatMap((entry) => entry.network === "base-split" && "reason" in entry ? [entry.reason] : [])[0] : passed.status)
+    }
+    try same({ reasons, sent: base.sent.map((raw) => sentTo(raw).to), asks: (try seen(world)).asks[2] }, {
+      reasons: ["contract/SubmissionFeeRefused", "contract/SubmissionFeeRefused"], sent: [baseSplit, sharedContract], asks: [null, null, null],
+    })
+  }))
+
+  it.effect(`Nothing is signed on a split ledger while its contract's fee wallet, project part or resolver differs from the published one, and the other ledgers go on (spec/fees/cardDeposits.md, "The split ledgers are published constants, and a ledger with no contract does nothing")`, () => Effect.scoped(effect {
+    const world = try opened("fees-card-terms")
+    const { base } = world
+    try refundable(world, base, "base-split", baseSplit, 1)
+    const published = base.terms
+    const refusals: Array<unknown> = []
+    for (const terms of [{ feeWallet: other }, { PROJECT_BPS: 7400n }, { resolver: other }]) {
+      base.terms = { ...published, ...terms }
+      const run = try pass(world)
+      refusals.push(run.status === "ran" ? [run.networks.flatMap((entry) => entry.network === "base-split" && "reason" in entry ? [entry.reason] : [])[0], sendsOf(run, ["base-mainnet"])[0]] : run.status)
+    }
+    const unsent = base.sent.length
+    base.terms = published
+    try same({ refusals, unsent, sent: sendsOf(try pass(world), ["base-split"]) }, { refusals: [1, 2, 3].map(() => ["contract/SubmissionFeeRefused", "none"]), unsent: 0, sent: ["sent"] })
+  }))
+
+  it.effect(`A deposit whose row cannot be written is left for the next run and holds back no other one; a reorganisation after the outcome frees the deposit number for another person's (spec/fees/cardDeposits.md, "A deposit is sent only as its row decided, and a kept one proves both parts"; spec/fees/submissionFeeDeposits.md, "A deposit is recorded once confirmed and final once finalized, and a reorganised one stops paying")`, () => Effect.scoped(effect {
+    const world = try opened("fees-card-badrow")
+    const { base } = world
+    for (const pull of [1, 2, 3, 4]) try askCard(world, pull, project)
+    try write(world, sql`CREATE TRIGGER card_deposits_stuck BEFORE UPDATE ON card_deposits WHEN NEW.pull_number = 1 BEGIN SELECT RAISE(ABORT, 'stuck'); END`)
+    pay(base, baseSplit, 1, itemOf(1))
+    pay(base, baseSplit, 2, itemOf(2))
+    const stuck = sendsOf(try pass(world), ["base-split"])
+    const around = try seen(world)
+    try write(world, sql`DROP TRIGGER card_deposits_stuck`)
+    try pass(world)
+    const freed = (try seen(world)).asks[1]
+    const wires = base.wires
+    pay(base, baseSplit, 3, itemOf(3))
+    base.latest += 40
+    base.behind = 41
+    try pass(world)
+    try decide(world, 3, "refund_due")
+    base.wires = wires
+    try pass(world)
+    const gone = (try seen(world)).asks[3]
+    pay(base, baseSplit, 3, itemOf(4))
+    pay(base, baseSplit, 4, itemOf(3))
+    base.behind = 0
+    try pass(world)
+    try same({ stuck, around: [around.deposits["base-split:1"], around.asks], freed, gone, asks: (try seen(world)).asks }, {
+      stuck: ["none"],
+      around: [[null, null, "open"], { 1: [null, null, null], 2: ["base-split", 2, null], 3: [null, null, null], 4: [null, null, null] }],
+      freed: ["base-split", 1, null],
+      gone: [null, null, null],
+      asks: { 1: ["base-split", 1, null], 2: ["base-split", 2, null], 3: ["base-split", 4, null], 4: ["base-split", 3, null] },
+    })
+  }))
+
+  it.effect(`A batch over the native ceiling is cut until one part fits, and the rest follow (spec/fees/submissionFeeSends.md, "The resolver signs only resolveMany for due deposits on the published contract, inside its native ceilings")`, () => Effect.scoped(effect {
+    const world = try opened("fees-card-halved")
+    const { base } = world
+    for (const id of [1, 2, 3]) try refundable(world, base, "base-mainnet", sharedContract, id)
+    base.gasPerDeposit = true
+    const first = sendsOf(try pass(world), ["base-mainnet"])
+    mine(base)
+    const second = sendsOf(try pass(world), ["base-mainnet"])
+    try same({ first, second, sent: base.sent.map((raw) => sentTo(raw).entries.map((entry) => entry.id)) }, { first: ["sent"], second: ["sent"], sent: [[1], [2]] })
   }))
 })

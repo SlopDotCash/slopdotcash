@@ -30,24 +30,46 @@ Each ledger names the network whose stablecoin, confirmations, endpoint and
 resolver gas it uses, its own contract and the block its scan starts at. The
 deposit is exactly 5,000,000 base units (US$5.00) and the project's part is
 7,500 basis points. A ledger is published only with a contract and a start
-block; until then the Worker skips it and no page offers it as a way to pay.
+block; until then the Worker skips it and no page offers
+it as a way to pay. An entry with only one of the two, or with a malformed
+address, is left out the same way, is logged and stops no other ledger.
+
+A ledger name belongs to one contract for good: the scan position, deposit
+ids and sends are all kept under it. A new contract is a new entry with a new
+name (`base-split-2`) beside the old one, which keeps settling what it holds.
+The old entry is marked `closed`: no page offers it, while the Worker reads,
+judges, sends and counts it as before, a late deposit included. Emptying an
+address would strand the deposits already paid, so it is never the off
+switch. A ledger that has sent for another contract is refused. Each entry
+also carries its own contract's fee wallet, which never changes, so a later
+fee wallet changes no old proof and no old income.
+
+Before a split ledger sends, the Worker reads the contract's fee wallet, its
+project basis points and its resolver. Unless all three are the published
+ones, nothing is signed on that ledger, and the others go on.
 Two ledgers on Base and three on Robinhood Chain share one resolver key, so
 they share one nonce sequence and one daily native ceiling, and only one of a
 chain's ledgers has a send in flight ([sends](./submissionFeeSends.md)).
 
 ```quint
-type CardLedger = { ledger: str, chain: str, contract: str, startBlock: int }
+type CardLedger = { ledger: str, chain: str, contract: str, startBlock: int, feeWallet: str, closed: bool }
 pure val cardDepositMinor = 5000000
 pure val cardDepositBps = 7500
 pure val cardLedgers: List[CardLedger] = List(
-  { ledger: "base-split", chain: "base-mainnet", contract: "", startBlock: 0 },
-  { ledger: "robinhood-split", chain: "robinhood-mainnet", contract: "", startBlock: 0 })
+  { ledger: "base-split", chain: "base-mainnet", contract: "", startBlock: 0,
+    feeWallet: "0x8f77C37D8650776bFe73c9b12B15209eE15D9b86", closed: false },
+  { ledger: "robinhood-split", chain: "robinhood-mainnet", contract: "", startBlock: 0,
+    feeWallet: "0x8f77C37D8650776bFe73c9b12B15209eE15D9b86", closed: false })
 pure def cardLedgerPublished(published: CardLedger): bool = published.contract != "" and published.startBlock > 0
+pure def cardLedgerOffered(published: CardLedger): bool = cardLedgerPublished(published) and not(published.closed)
+pure def lawClosedLedgerSettlesButTakesNoOffer(published: CardLedger): bool = published.closed implies
+  (not(cardLedgerOffered(published)) and cardLedgerPublished(published) == cardLedgerPublished({ ...published, closed: false }))
 pure def lawHalfPublishedLedgerIsUnpublished(published: CardLedger): bool =
   (published.contract == "" or published.startBlock == 0) implies not(cardLedgerPublished(published))
-pure val publishedValues = Set({ ledger: "base-split", chain: "base-mainnet", contract: "", startBlock: 0 },
-  { ledger: "base-split", chain: "base-mainnet", contract: "0x0000000000000000000000000000000000000001", startBlock: 0 },
-  { ledger: "base-split", chain: "base-mainnet", contract: "0x0000000000000000000000000000000000000001", startBlock: 1 })
+pure val publishedBase: CardLedger = { ledger: "base-split", chain: "base-mainnet", contract: "0x0000000000000000000000000000000000000001", startBlock: 1,
+  feeWallet: "0x8f77C37D8650776bFe73c9b12B15209eE15D9b86", closed: false }
+pure val publishedValues = Set(publishedBase, { ...publishedBase, closed: true }, { ...publishedBase, startBlock: 0 },
+  { ...publishedBase, contract: "", startBlock: 0 })
 ```
 
 ### A deposit pays its row only as exactly the asked stablecoin, to the row's address, first
@@ -98,11 +120,12 @@ pure val cardFactsValues = Set(cardFactsBase, { ...cardFactsBase, kind: T::NoTok
 
 Nothing is sent before a deposit is finalized and judged. An accepted one is
 kept only on its own row's `kept_due` and refunded on `refund_due`; a refused
-one is refunded; every doubt sends nothing. A payout the token refuses parks
+one is refunded; every doubt sends nothing. A deposit whose row cannot be
+read or marked is logged and left for the next run, and the rest go on. A payout the token refuses parks
 that deposit alone, as on every ledger. The finalized `Resolved` event of a
 kept deposit is recorded only when its receipt proves the project's part,
-75% rounded down, to the address named, and the rest to the fee wallet; when
-the address named is the fee wallet, one transfer of the whole. A refund
+75% rounded down, to the address named, and the rest to its ledger's fee
+wallet; when the address named is that fee wallet, one transfer of the whole. A refund
 proves one transfer of the whole to the payer.
 
 ```quint
@@ -134,7 +157,8 @@ pure val amountValues = Set(0, 1, 3, 4999999, 5000000)
 
 A kept deposit counts from its finalized, accepted row alone, at its
 resolution time: the amount less the project's part when it named a project,
-the whole amount when it named the fee wallet. The project's part never
+the whole amount when it named the fee wallet. Both are read by the terms of
+the deposit's own ledger, its fee wallet included. The project's part never
 reached a wallet of Slop's and is never income. The receipt key is the
 deposit on its own ledger, so a deposit of the same number on the other
 contract of the chain is another receipt, and a transfer seen in the wallet
@@ -160,9 +184,9 @@ pure val cardKeptValues = Set(cardKeptBase, { ...cardKeptBase, keptToFeeWallet: 
 `GET /api/v1/submission-fee/cards/:repositoryId/:pullNumber` answers the row
 Slopbot asked: its item, the amount, whether the project gets a part, whether
 it is paid, its outcome and its transactions. It offers a way to pay for each
-published ledger only while the row is unpaid and undecided, the ask it
+published ledger that is not closed only while the row is unpaid and undecided, the ask it
 belongs to still stands, is less than 30 days old and Slopbot is asking on
-that repository. An ask Slopbot closed for want of a card still stands,
+that repository, with the gate on and Slopbot installed. An ask Slopbot closed for want of a card still stands,
 because paying reopens its pull request; a settled one does not. After 30
 days a deposit could only be sent back, so none is offered. A gate that is
 not live and a ledger with no contract offer none: the chains hold real

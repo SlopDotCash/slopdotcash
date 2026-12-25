@@ -22,11 +22,12 @@ const served = "public, max-age=60"
 const project = "0x00000000000000000000000000000000000000b1"
 const wallet = "0x8f77c37d8650776bfe73c9b12b15209ee15d9b86"
 const contract = "0x00000000000000000000000000000000000000c1"
+const feeWallet = "0x8f77C37D8650776bFe73c9b12B15209eE15D9b86"
 const context: ExecutionContext = { waitUntil: () => undefined }
 const assets: Fetcher = { fetch: () => Promise.resolve(new WebResponse("static asset", { status: 404 }) as unknown as globalThis.Response) }
 const published: ReadonlyArray<CardLedger> = [
-  { ledger: "base-split", chain: "base-mainnet", contract, startBlock: 1 },
-  { ledger: "robinhood-split", chain: "robinhood-mainnet", contract, startBlock: 1 },
+  { ledger: "base-split", chain: "base-mainnet", contract, startBlock: 1, feeWallet, closed: false },
+  { ledger: "robinhood-split", chain: "robinhood-mainnet", contract, startBlock: 1, feeWallet, closed: false },
 ]
 const baseWay = { ledger: "base-split", network: "base-mainnet", chainId: 8453, contract, token: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", symbol: "USDC", decimals: 6, amount: "5000000", keptTo: project }
 const robinhoodWay = { ledger: "robinhood-split", network: "robinhood-mainnet", chainId: 4663, contract, token: "0x5fc5360d0400a0fd4f2af552add042d716f1d168", symbol: "USDG", decimals: 6, amount: "5000000", keptTo: project }
@@ -53,7 +54,11 @@ function paid(pull: number, id: number, outcome: string | null, resolveTx: strin
 
 effect function opened(name: string, statements: ReadonlyArray<Statement>) {
   const { db } = try acquireRelease(promise(() => journalDatabase(name)), (started) => promise(() => started[Symbol.asyncDispose]()))
-  try Effect.provide(effect { for (const statement of statements) try (try D1).run(statement) }, d1(db))
+  const repository = [
+    sql`INSERT INTO slopbot_installations (installation_id, account_id, account_login, account_type, created_at) VALUES (5, 6, 'acme', 'Organization', ${asked})`,
+    sql`INSERT INTO card_repositories (repository_id, installation_id, owner, repo, enabled, enabled_since, enabled_by, updated_at) VALUES (900, 5, 'acme', 'tool', 1, ${asked}, 6, ${asked})`,
+  ]
+  try Effect.provide(effect { for (const statement of [...repository, ...statements]) try (try D1).run(statement) }, d1(db))
   return db
 }
 
@@ -99,7 +104,7 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "180 seconds" })((it) =
     })
   }))
 
-  it.effect(`A pull request closed for want of a card may still be paid; a settled ask, one 30 days old, a gate that asks nothing and an unpublished ledger offer no way (spec/fees/cardDeposits.md, "Anyone may read a deposit's state, and a way to pay is offered only while it would count")`, () => Effect.scoped(effect {
+  it.effect(`A pull request closed for want of a card may still be paid; a settled ask, one 30 days old, a gate that asks nothing, one switched off, a Slopbot removed or suspended, and an unpublished or closed ledger offer no way (spec/fees/cardDeposits.md, "Anyone may read a deposit's state, and a way to pay is offered only while it would count")`, () => Effect.scoped(effect {
     const db = try opened("fees-card-ways", [
       ...pairs(1, "asked"), ...pairs(2, "carded"), ...pairs(3, "closed"), ...pairs(4, "settled"), ...pairs(5, "asked", { mode: "record" }), 
       sql`INSERT INTO card_deposits (repository_id, pull_number, author_id, item, kept_to, shared, asked_at) VALUES (900, 7, 77, ${itemOf(7)}, ${project}, 1, ${asked})`,
@@ -107,16 +112,29 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "180 seconds" })((it) =
     const ways = (pull: number, options: Site = {}) => Effect.map(read(db, cardDepositPath(900, pull), options), (answer) => (answer.body?.due ?? []).map((way) => way.ledger))
     const both = ["base-split", "robinhood-split"]
     const limit = millisOf(asked) + 30 * 24 * 60 * 60 * 1000
+    const change = (statement: Statement) => Effect.provide(effect { try (try D1).run(statement) }, d1(db))
+    const gone: Array<ReadonlyArray<string>> = []
+    for (const [off, on] of [
+      [sql`UPDATE card_repositories SET enabled = 0`, sql`UPDATE card_repositories SET enabled = 1`],
+      [sql`UPDATE slopbot_installations SET removed_at = ${asked}`, sql`UPDATE slopbot_installations SET removed_at = NULL`],
+      [sql`UPDATE slopbot_installations SET suspended_at = ${asked}`, sql`UPDATE slopbot_installations SET suspended_at = NULL`],
+    ] as const) {
+      try change(off)
+      gone.push(try ways(1))
+      try change(on)
+    }
     try same({
+      gone,
       states: [try ways(1), try ways(2), try ways(3), try ways(4), try ways(5), try ways(7)],
       age: [try ways(1, { at: limit - 1000 }), try ways(1, { at: limit })],
       modes: [try ways(1, { mode: "paused" }), try ways(1, { mode: "off" }), try ways(5, { mode: "record" }), try ways(1, { mode: "test", pilots: "900" }), try ways(1, { pilots: "901" })],
-      ledgers: [try ways(1, { cards: published.slice(1) }), try ways(1, { cards: cardLedgers.map((card) => ({ ...card, contract: "", startBlock: 0 })) }), try ways(1, { cards: published.map((card) => ({ ...card, startBlock: 0 })) })],
+      ledgers: [try ways(1, { cards: published.slice(1) }), try ways(1, { cards: cardLedgers.map((card) => ({ ...card, contract: "", startBlock: 0 })) }), try ways(1, { cards: published.map((card) => ({ ...card, startBlock: 0 })) }), try ways(1, { cards: published.map((card) => ({ ...card, closed: card.chain === "base-mainnet" })) })],
     }, {
+      gone: [[], [], []],
       states: [both, both, both, [], [], []],
       age: [both, []],
       modes: [[], [], [], [], []],
-      ledgers: [["robinhood-split"], [], []],
+      ledgers: [["robinhood-split"], [], [], ["robinhood-split"]],
     })
   }))
 })

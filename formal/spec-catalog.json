@@ -11940,7 +11940,7 @@
     },
     {
       "path": "spec/fees/cardDeposits.md",
-      "sha256": "4ac84c2ea4a3d600c3b0499603638900ecebd495a530039fff867456b7bbabba",
+      "sha256": "91afada46ca4df4d56ed58eed1d4d2a54b282f67e1771775ce809ea3e8775822",
       "module": "fees__cardDeposits",
       "stories": [
         {
@@ -11958,13 +11958,16 @@
             "cardDepositBps",
             "cardLedgers",
             "cardLedgerPublished",
+            "cardLedgerOffered",
+            "lawClosedLedgerSettlesButTakesNoOffer",
             "lawHalfPublishedLedgerIsUnpublished",
+            "publishedBase",
             "publishedValues"
           ]
         },
         {
           "heading": "Story: Take, return and split a card gate deposit exactly as it was asked / A deposit pays its row only as exactly the asked stablecoin, to the row's address, first",
-          "line": 53,
+          "line": 75,
           "definitions": [
             "CardRefusal",
             "CardDepositFacts",
@@ -11976,7 +11979,7 @@
         },
         {
           "heading": "Story: Take, return and split a card gate deposit exactly as it was asked / A deposit is sent only as its row decided, and a kept one proves both parts",
-          "line": 97,
+          "line": 119,
           "definitions": [
             "CardResolveFacts",
             "cardResolveAction",
@@ -11991,7 +11994,7 @@
         },
         {
           "heading": "Story: Take, return and split a card gate deposit exactly as it was asked / Only Slop's part of a kept deposit is fee income, once",
-          "line": 133,
+          "line": 156,
           "definitions": [
             "CardKeptRow",
             "cardIncome",
@@ -12003,7 +12006,7 @@
         },
         {
           "heading": "Story: Take, return and split a card gate deposit exactly as it was asked / Anyone may read a deposit's state, and a way to pay is offered only while it would count",
-          "line": 158,
+          "line": 182,
           "definitions": [
             "CardWayFacts",
             "cardWayOffered",
@@ -12024,11 +12027,11 @@
         },
         {
           "target": "./submissionFeeSends.md",
-          "line": 36
+          "line": 52
         },
         {
           "target": "./composition.md",
-          "line": 141
+          "line": 165
         }
       ]
     },
@@ -14024,7 +14027,7 @@
     },
     {
       "path": "spec/fees/submissionFeeSends.md",
-      "sha256": "8004610a89d3aeace500825d216f2e7d1a2e9d5ad67ea37d7de338e0988df6a3",
+      "sha256": "6ce5d90a77118c5e51c0dc08b39c5a560e11fa3d73ae8e140bac0aba600077db",
       "module": "fees__submissionFeeSends",
       "stories": [
         {
@@ -14033,7 +14036,7 @@
         },
         {
           "heading": "Story: Isolate Solana failed sends and configuration errors",
-          "line": 345
+          "line": 349
         }
       ],
       "rules": [
@@ -14068,7 +14071,7 @@
         },
         {
           "heading": "Story: Send only what is due, once, inside the native ceilings / Off is inert, dry_run signs nothing, live needs the key",
-          "line": 100,
+          "line": 102,
           "definitions": [
             "SendConfig",
             "SendRow",
@@ -14101,7 +14104,7 @@
         },
         {
           "heading": "Story: Send only what is due, once, inside the native ceilings / A signed send is recorded before broadcast and one send per network is in flight",
-          "line": 166,
+          "line": 168,
           "definitions": [
             "SendCost",
             "canSign",
@@ -14142,7 +14145,7 @@
         },
         {
           "heading": "Story: Send only what is due, once, inside the native ceilings / A deposit whose payout the token refuses is parked and never holds up the rest",
-          "line": 241,
+          "line": 245,
           "definitions": [
             "parkedChecksPerRun",
             "parkedRecheckMs",
@@ -14174,7 +14177,7 @@
         },
         {
           "heading": "Story: Isolate Solana failed sends and configuration errors / A Solana deposit whose send landed and failed goes alone, and a failed single send is parked and sent last",
-          "line": 352,
+          "line": 356,
           "definitions": [
             "solanaMaxBatch",
             "solanaExpiredReason",
@@ -14196,7 +14199,7 @@
         },
         {
           "heading": "Story: Isolate Solana failed sends and configuration errors / A Solana configuration error fails only the Solana ledger and never stops the EVM ledgers",
-          "line": 400,
+          "line": 404,
           "definitions": [
             "WorkerLedgerResult",
             "WorkerOutcomes",

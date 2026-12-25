@@ -130,7 +130,7 @@ export effect function siblingInFlight(siblings: ReadonlyArray<string>) {
   return siblings.length > 0 && (try first(OpenFound, openAmong(siblings))) !== undefined
 }
 
-effect function openSend(network: string) {
+export effect function openSend(network: string) {
   const found = try first(SendRecord, sql`SELECT ${columns} FROM submission_fee_sends WHERE network = ${network} AND state IN ('submitted', 'unknown')`)
   return found === undefined ? null : try rowOf(found)
 }
@@ -307,6 +307,10 @@ export effect function send(network: NetworkConfig, config: SendConfig, chain: S
     if (result.kind === "signed") return try broadcastSigned(network, chain, row.id, result.prepared, batch, parked)
     if (result.kind === "conflict") return { send: "in_flight", parked } satisfies Sent
     if (result.kind === "gas_budget") {
+      if (batch.length > 1) {
+        batch = batch.slice(0, Math.floor(batch.length / 2))
+        continue
+      }
       try Effect.logInfo("submission_fee_gas_budget", { network: network.network })
       return { send: "gas_budget", parked } satisfies Sent
     }

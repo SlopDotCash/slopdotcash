@@ -4,7 +4,7 @@ import { privateKeyToAccount } from "viem/accounts";
 import type { Handler } from "@repo/platform/testing";
 import { feeWallet } from "../../gen/backend__submissionFeeTerms.ts";
 import type { CardLedger } from "../../gen/fees__cardDeposits.ts";
-import { submissionDepositsAbi } from "../../src/submissionFee/abi.ts";
+import { splitDepositsAbi, submissionDepositsAbi } from "../../src/submissionFee/abi.ts";
 import { STANDING_DEPOSIT_CONTRACT, STANDING_DEPOSIT_LEDGER } from "../../src/submissionFee/standingTerms.ts";
 import { contract as sharedContract, payer, usdg } from "./submissionFee.vibe";
 
@@ -17,13 +17,14 @@ export const project = "0x00000000000000000000000000000000000000b1" as Hex
 export const other = "0x00000000000000000000000000000000000000b2" as Hex
 export const baseSplit = "0x00000000000000000000000000000000000000c1" as Hex
 export const robinhoodSplit = "0x00000000000000000000000000000000000000c2" as Hex
+export const nextSplit = "0x00000000000000000000000000000000000000c9" as Hex
 export const standingContract = STANDING_DEPOSIT_CONTRACT.toLowerCase() as Hex
 export const resolverKey = "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d"
 export const resolver = privateKeyToAccount(resolverKey).address.toLowerCase() as Hex
 export const five = 5_000_000n
 export const cards: ReadonlyArray<CardLedger> = [
-  { ledger: "base-split", chain: "base-mainnet", contract: baseSplit, startBlock: 60_000_000 },
-  { ledger: "robinhood-split", chain: "robinhood-mainnet", contract: robinhoodSplit, startBlock: 130_000_000 },
+  { ledger: "base-split", chain: "base-mainnet", contract: baseSplit, startBlock: 60_000_000, feeWallet, closed: false },
+  { ledger: "robinhood-split", chain: "robinhood-mainnet", contract: robinhoodSplit, startBlock: 130_000_000, feeWallet, closed: false },
 ]
 export const ledgers = [
   ["base-mainnet", sharedContract, 60_000_000], ["base-split", baseSplit, 60_000_000],
@@ -42,6 +43,8 @@ export interface Chain {
   wires: Wire[]
   readonly held: Map<string, Held>
   readonly refuses: Set<string>
+  terms: { readonly feeWallet: Hex; readonly PROJECT_BPS: bigint; readonly resolver: Hex }
+  gasPerDeposit: boolean
   readonly sent: Hex[]
 }
 
@@ -52,9 +55,14 @@ function blockHash(n: number) {
 }
 
 /** @throws {never} */
-export function idsOf(raw: Hex) {
-  const call = decodeFunctionData({ abi: submissionDepositsAbi, data: parseTransaction(raw).data ?? "0x" })
+function callIds(data: Hex) {
+  const call = decodeFunctionData({ abi: submissionDepositsAbi, data })
   return call.functionName === "resolveMany" ? call.args[0].map((id, index) => ({ id: Number(id), refund: call.args[1][index] === true })) : []
+}
+
+/** @throws {never} */
+export function idsOf(raw: Hex) {
+  return callIds(parseTransaction(raw).data ?? "0x")
 }
 
 /** @throws {never} */
@@ -85,14 +93,16 @@ export function chainRpc(chain: Chain): Handler {
       case "eth_call": {
         const sent = call.params[0] as { readonly to: Hex; readonly data: Hex }
         const to = sent.to.toLowerCase() as Hex
-        const decoded = decodeFunctionData({ abi: submissionDepositsAbi, data: sent.data })
+        const decoded = decodeFunctionData({ abi: [...submissionDepositsAbi, ...splitDepositsAbi], data: sent.data })
+        if (decoded.functionName === "PROJECT_BPS") return answered(encodeFunctionResult({ abi: splitDepositsAbi, functionName: "PROJECT_BPS", result: chain.terms.PROJECT_BPS }))
+        if (decoded.functionName === "feeWallet" || decoded.functionName === "resolver") return answered(encodeFunctionResult({ abi: splitDepositsAbi, functionName: decoded.functionName, result: chain.terms[decoded.functionName] }))
         if (decoded.functionName === "deposits") return answered(encodeFunctionResult({ abi: submissionDepositsAbi, functionName: "deposits", result: chain.held.get(keyOf(to, decoded.args[0])) ?? none }))
         if (decoded.functionName !== "resolveMany") return refused(-32601, "unexpected call")
         const blocked = decoded.args[0].find((id) => chain.refuses.has(keyOf(to, id)))
         return blocked === undefined ? answered("0x") : refused(3, "execution reverted", encodeErrorResult({ abi: submissionDepositsAbi, errorName: "PayoutFailed", args: [blocked] }))
       }
       case "eth_getTransactionCount": return answered(toHex(chain.nonce))
-      case "eth_estimateGas": return answered(toHex(100_000))
+      case "eth_estimateGas": return answered(toHex(100_000 * (chain.gasPerDeposit ? callIds((call.params[0] as { readonly data: Hex }).data).length : 1)))
       case "eth_maxPriorityFeePerGas": return answered("0x0")
       case "eth_sendRawTransaction": {
         const raw = String(call.params[0]) as Hex
@@ -142,7 +152,7 @@ export function mine(chain: Chain, split: Split = asContract) {
   mined(chain, keccak256(raw), idsOf(raw).flatMap(({ id, refund }) => {
     const held = chain.held.get(keyOf(contract, id)) ?? none
     chain.held.set(keyOf(contract, id), { ...held, state: 2 })
-    const payouts = refund ? [[held.payer, held.amount] as const] : contract === baseSplit || contract === robinhoodSplit ? split(held) : [[held.keptTo, held.amount] as const]
+    const payouts = refund ? [[held.payer, held.amount] as const] : [baseSplit, robinhoodSplit, nextSplit].includes(contract) ? split(held) : [[held.keptTo, held.amount] as const]
     return [
       ...payouts.map(([to, amount]) => transferred(contract, held, to, amount)),
       { address: contract, topics: encodeEventTopics({ abi: submissionDepositsAbi, eventName: "Resolved", args: { id: BigInt(id) } }) as ReadonlyArray<Hex>, data: encodeAbiParameters([{ type: "bool" }], [refund]) },
@@ -152,7 +162,7 @@ export function mine(chain: Chain, split: Split = asContract) {
 
 /** @throws {never} */
 export function chainAt(chainId: number, latest: number): Chain {
-  return { chainId, latest, behind: 0, nonce: 7, wires: [], held: new Map(), refuses: new Set(), sent: [] };
+  return { chainId, latest, behind: 0, nonce: 7, wires: [], held: new Map(), refuses: new Set(), terms: { feeWallet: slopWallet, PROJECT_BPS: 7500n, resolver }, gasPerDeposit: false, sent: [] };
 }
 
 /** @throws {never} */
