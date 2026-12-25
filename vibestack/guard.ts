@@ -274,10 +274,144 @@ const command = (words: string[]) => {
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+const localTarget = (value: string | undefined): string | undefined => {
+  if (!value || value === "-" || value === "/dev/null" || value === "/dev/stdout") return undefined;
+  if (/[$`]/.test(value) || /^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return undefined;
+  if (/^~[^/]/.test(value)) return undefined;
+  return value.replace(/^~(?=$|\/)/, os.homedir());
+};
+
+const optionValues = (rest: string[], long: string[], short: string): string[] => {
+  const found: string[] = [];
+  const take = (value: string | undefined) => { const target = localTarget(value); if (target) found.push(target); };
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") break;
+    if (word.startsWith("-")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      if (long.includes(name)) {
+        if (eq === -1) take(rest[++at]); else take(word.slice(eq + 1));
+        continue;
+      }
+      if (word.startsWith("--")) continue;
+    }
+    const match = short ? new RegExp(`^-[a-zA-Z]*[${short}](?:=)?(.*)$`).exec(word) : null;
+    if (match) { if (match[1]) take(match[1]); else take(rest[++at]); }
+  }
+  return found;
+};
+
+const exactValues = (rest: string[], names: string[]): string[] => {
+  const found: string[] = [];
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") break;
+    const eq = word.indexOf("=");
+    const name = eq === -1 ? word : word.slice(0, eq);
+    if (!names.includes(name)) continue;
+    const target = localTarget(eq === -1 ? rest[++at] : word.slice(eq + 1));
+    if (target) found.push(target);
+  }
+  return found;
+};
+
+const prefixedValues = (rest: string[], prefixes: string[]): string[] => {
+  const found: string[] = [];
+  for (const word of rest) {
+    for (const prefix of prefixes) {
+      if (!word.startsWith(prefix)) continue;
+      const target = localTarget(word.slice(prefix.length).replace(/^=/, ""));
+      if (target) found.push(target);
+    }
+  }
+  return found;
+};
+
+const positionals = (rest: string[], valueFlags: string[]): string[] => {
+  const found: string[] = [];
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") { found.push(...rest.slice(at + 1)); break; }
+    if (word.startsWith("-") && word !== "-") {
+      if (valueFlags.includes(word.split("=")[0]!) && !word.includes("=")) at++;
+      continue;
+    }
+    found.push(word);
+  }
+  return found;
+};
+
+const lastPositional = (rest: string[], valueFlags: string[], least: number): string[] => {
+  const args = positionals(rest, valueFlags);
+  const target = args.length >= least ? localTarget(args.at(-1)) : undefined;
+  return target ? [target] : [];
+};
+
+const helpOnly = (rest: string[]) => rest.some((word) => word === "--help" || word === "--version" || word === "-V" || word === "--dry-run");
+
+function notebookWrites(verb: string, rest: string[]): string[] {
+  if (helpOnly(rest)) return [];
+  if (verb === "jupyter" || verb === "jupyter-nbconvert") {
+    const args = verb === "jupyter" ? rest.slice(1) : rest;
+    if (verb === "jupyter" && rest[0] === "execute") return optionValues(args, ["--output"], "");
+    if (verb === "jupyter" && rest[0] !== "nbconvert") return [];
+    if (args.includes("--stdout")) return [];
+    const dirs = optionValues(args, ["--output-dir"], "");
+    const names = optionValues(args, ["--output"], "");
+    if (names.length) {
+      const name = names[0]!;
+      const target = localTarget(dirs.length && !path.isAbsolute(name) ? path.join(dirs[0]!, name) : name);
+      return target ? [target] : [];
+    }
+    const format = optionValues(args, ["--to"], "")[0] ?? "html";
+    const ext = ({ html: "html", pdf: "pdf", latex: "tex", markdown: "md", rst: "rst", script: "py", notebook: "ipynb", slides: "slides.html", asciidoc: "asciidoc" } as Record<string, string>)[format];
+    const inputs = positionals(args, ["--to", "--output", "--output-dir", "--template", "--theme", "--ExecutePreprocessor.timeout"]);
+    if (!ext || !inputs.length) return dirs;
+    const stem = path.basename(inputs[0]!).replace(/\.[^.]+$/, "");
+    const target = localTarget(path.join(dirs[0] ?? path.dirname(inputs[0]!), `${stem}.${ext}`));
+    return target ? [target] : [];
+  }
+  if (verb === "papermill") {
+    const args: string[] = [];
+    for (let at = 0; at < rest.length; at++) {
+      if (rest[at] === "-p" || rest[at] === "--parameters") { at += 2; continue; }
+      args.push(rest[at]!);
+    }
+    return lastPositional(args, ["-f", "--parameters-file", "-k", "--kernel", "--cwd", "--log-level", "--request-save-on-cell-execute"], 2);
+  }
+  if (verb === "quarto") {
+    if (rest[0] === "render") {
+      const dirs = optionValues(rest, ["--output-dir"], "");
+      const names = optionValues(rest, ["--output"], "");
+      if (names.length) {
+        const target = localTarget(dirs.length && !path.isAbsolute(names[0]!) ? path.join(dirs[0]!, names[0]!) : names[0]);
+        return target ? [target] : [];
+      }
+      return dirs;
+    }
+    if (rest[0] === "create") return lastPositional(rest.slice(1), ["--type", "--template"], 1);
+    return [];
+  }
+  if (verb === "marimo") return rest[0] === "export" ? optionValues(rest, ["--output"], "o") : [];
+  if (verb === "jupytext") {
+    const names = optionValues(rest, ["--output"], "");
+    if (names.length || rest.some((word) => word === "--output" || word.startsWith("--output="))) return names;
+    const format = optionValues(rest, ["--to"], "")[0];
+    const ext = format ? ({ py: "py", ipynb: "ipynb", md: "md", R: "R", jl: "jl", "py:percent": "py", "py:light": "py", "md:myst": "md" } as Record<string, string>)[format] : undefined;
+    const inputs = positionals(rest, ["--to", "--output", "--set-kernel", "--update-metadata"]);
+    if (!ext || !inputs.length) return [];
+    const target = localTarget(inputs[0]!.replace(/\.[^.]+$/, `.${ext}`));
+    return target ? [target] : [];
+  }
+  return [];
+}
+
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+    const family = verb ? notebookWrites(verb, rest) : [];
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...family, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
