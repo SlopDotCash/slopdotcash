@@ -182,7 +182,8 @@ export function sameAddress(chain: Chain, left: string, right: string): boolean 
 
 /** @throws {never} */
 export function networkOf(chain: Chain): Network {
-  return chains[chain].network;
+  const key = typeof chain === "string" ? chain.trim().toLowerCase() : chain;
+  return (Object.hasOwn(chains, key) ? chains[key as Chain] : chains[chain]).network;
 }
 
 /** @throws {ManifestProblem} */
