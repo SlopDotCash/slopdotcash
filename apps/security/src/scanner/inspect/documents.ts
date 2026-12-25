@@ -198,7 +198,7 @@ export function wellFormedMp4(bytes: Uint8Array): boolean {
     const wide = short === 1;
     if (!VIDEO_BOXES.has(type) || (offset === 0) !== (type === "ftyp")) return false;
     const header = wide ? 16 : 8;
-    const size = wide ? uint32(bytes, offset + 8) * 0x100000000 + uint32(bytes, offset + 12) : short;
+    const size = wide ? uint32(bytes, offset + 8) * 0x100000000 + uint32(bytes, offset + 12) : short === 0 ? bytes.length - offset : short;
     if (size < header || offset + size > bytes.length) return false;
     const body = bytes.subarray(offset + header, offset + size);
     if (PADDING_BOXES.has(type) && body.length > MAX_PADDING_TEXT && body.some((byte) => byte !== 0)) return false;
