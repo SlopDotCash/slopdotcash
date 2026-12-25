@@ -452,7 +452,7 @@ export function modelAsset(terms: unknown): string {
   const asset = member(terms, "asset");
   if (asset !== undefined && asset !== null) return JSON.stringify(asset);
   const currency = member(terms, "currency");
-  return typeof currency === "string" ? currency : "";
+  return typeof currency === "string" ? currency.trim() : "";
 }
 
 /** @throws {never} */
