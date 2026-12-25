@@ -274,10 +274,109 @@ const command = (words: string[]) => {
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+const localTarget = (value: string | undefined): string | undefined => {
+  if (!value || value === "-" || value === "/dev/null" || value === "/dev/stdout") return undefined;
+  if (/[$`]/.test(value) || /^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return undefined;
+  if (/^~[^/]/.test(value)) return undefined;
+  return value.replace(/^~(?=$|\/)/, os.homedir());
+};
+
+const optionValues = (rest: string[], long: string[], short: string): string[] => {
+  const found: string[] = [];
+  const take = (value: string | undefined) => { const target = localTarget(value); if (target) found.push(target); };
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") break;
+    if (word.startsWith("-")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      if (!long.includes(name)) {
+        if (word.startsWith("--")) continue;
+      } else {
+        if (eq === -1) take(rest[++at]); else take(word.slice(eq + 1));
+        continue;
+      }
+    }
+    const match = new RegExp(`^-[a-zA-Z]*[${short}](?:=)?(.*)$`).exec(word);
+    if (match && short) { if (match[1]) take(match[1]); else take(rest[++at]); }
+  }
+  return found;
+};
+
+const positionals = (rest: string[], valueFlags: string[]): string[] => {
+  const found: string[] = [];
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") { found.push(...rest.slice(at + 1)); break; }
+    if (word.startsWith("-") && word !== "-") {
+      if (valueFlags.includes(word.split("=")[0]!) && !word.includes("=")) at++;
+      continue;
+    }
+    found.push(word);
+  }
+  return found;
+};
+
+const helpOnly = (rest: string[]) => rest.some((word) => word === "--help" || word === "-h" || word === "--version" || word === "-V" || word === "--dry-run");
+
+const urlBasename = (value: string | undefined): string | undefined => {
+  if (!value) return undefined;
+  try {
+    const name = path.posix.basename(new URL(value).pathname);
+    return name && name !== "/" ? decodeURIComponent(name) : undefined;
+  } catch { return undefined; }
+};
+
+function downloadWrites(verb: string, rest: string[]): string[] {
+  if (helpOnly(rest)) return [];
+  const urls = rest.filter((word) => /^[a-z][a-z0-9+.-]*:\/\//i.test(word));
+  if (verb === "curl") {
+    const named = optionValues(rest, ["--output"], "o");
+    if (named.length || rest.some((word) => word === "--output" || word.startsWith("--output=") || /^-[a-zA-Z]*o/.test(word))) return named;
+    const dirs = optionValues(rest, ["--output-dir"], "");
+    if (rest.some((word) => word === "--remote-name" || word === "--remote-name-all" || /^-[a-zA-Z]*O/.test(word)) || dirs.length) {
+      return urls.map((url) => urlBasename(url)).filter((name): name is string => Boolean(name))
+        .map((name) => localTarget(dirs[0] ? `${dirs[0]}/${name}` : name)).filter((target): target is string => Boolean(target));
+    }
+    return [];
+  }
+  if (verb === "wget") {
+    const named = optionValues(rest, ["--output-document"], "O");
+    if (named.length || rest.some((word) => word.startsWith("--output-document") || /^-[a-zA-Z]*O/.test(word))) return named;
+    if (rest.some((word) => word === "--spider")) return [];
+    const dirs = optionValues(rest, ["--directory-prefix"], "P");
+    if (rest.some((word) => /^-[a-zA-Z]*q/.test(word) && word.includes("O"))) return [];
+    return urls.map((url) => urlBasename(url)).filter((name): name is string => Boolean(name))
+      .map((name) => localTarget(dirs[0] ? `${dirs[0]}/${name}` : name)).filter((target): target is string => Boolean(target));
+  }
+  if (verb === "aria2c") {
+    const named = optionValues(rest, ["--out"], "o");
+    const dirs = optionValues(rest, ["--dir"], "d");
+    if (named.length) return named.map((name) => dirs[0] && !path.isAbsolute(name) ? `${dirs[0]}/${name}` : name);
+    return urls.map((url) => urlBasename(url)).filter((name): name is string => Boolean(name))
+      .map((name) => localTarget(dirs[0] ? `${dirs[0]}/${name}` : name)).filter((target): target is string => Boolean(target));
+  }
+  if (verb === "axel") return optionValues(rest, ["--output"], "o");
+  if (verb === "yt-dlp" || verb === "youtube-dl") {
+    if (rest.some((word) => word === "--get-url" || word === "--get-title" || word === "--dump-json" || word === "--simulate" || word === "-s")) return [];
+    const named = optionValues(rest, ["--output"], "o").filter((target) => !target.includes("%"));
+    const dirs = optionValues(rest, ["--paths"], "P").filter((target) => !target.includes(":"));
+    return [...named, ...dirs];
+  }
+  if (verb === "gallery-dl") {
+    if (rest.some((word) => word === "--get-urls" || word === "-g" || word === "--simulate" || word === "-s")) return [];
+    return optionValues(rest, ["--destination", "--directory"], "dD");
+  }
+  if (verb === "gh" && rest[0] === "release" && rest[1] === "download") return optionValues(rest, ["--dir", "--output"], "DO");
+  if (verb === "spotdl") return optionValues(rest, ["--output"], "");
+  return [];
+}
+
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+    const family = verb ? downloadWrites(verb, rest) : [];
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...family, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
