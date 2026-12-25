@@ -818,6 +818,10 @@ describe("A sponsor deposits from a link", () => {
     await site.click(named("button", "Review deposit"));
     await shown(named("button", "Approve", { exact: false, within: review })).toMatchObject({ visible: true, disabled: false });
     await shown(text("This project's monthly amount changed.")).toMatchObject({ count: 0 });
+    await site.click(named("button", "Approve", { exact: false, within: review }));
+    await site.click(named("button", "Confirm deposit in wallet"));
+    await shown(text("Sent, no need to send it again")).toMatchObject({ visible: true });
+    await shown(text("This project's monthly amount changed.")).toMatchObject({ count: 0 });
   });
 
   // spec/frontend/projections.md, "A public deposit asks the wallet only while the project stands as it was reviewed"

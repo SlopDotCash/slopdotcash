@@ -49,6 +49,8 @@ function snapshotOf(snapshots: ReadonlyArray<Snapshot>, deployment: FundingDeplo
   return snapshots.find((shown) => shown.network === deployment.network && sameVault(deployment.network, shown.vault, deployment.vault));
 }
 
+const fundKey = (deployment: FundingDeployment) => `fund:${deployment.network}:${deployment.vault}`;
+
 /** @throws {never} */
 export function publicCoverage(project: FundingProject, snapshots: ReadonlyArray<Snapshot>, networkPays: (network: string) => boolean, period: Period): Coverage {
   const vaults = deploymentsOf(project)
@@ -161,6 +163,8 @@ function VaultSteps({ chain, created, deposited }: { chain: string | undefined; 
 
 export function EscrowFunding({ runtime, project: opened, listing, pool, vaults, reloadPool, onVaultRegistered }: EscrowFundingProps) {
   const [moved, setMoved] = useState<ProjectMoved>();
+  const [movedText, setMovedText] = useState("");
+  const [checksSaved, setChecksSaved] = useState<ReadonlyArray<string>>([]);
   const project = moved?.project ?? opened;
   const active = moved?.active ?? listing?.active ?? false;
   const deployments = deploymentsOf(project);
@@ -171,7 +175,7 @@ export function EscrowFunding({ runtime, project: opened, listing, pool, vaults,
   const nowMs = useNow();
   const [revision, setRevision] = useState(0);
   const [registrationNotice, setRegistrationNotice] = useState("");
-  const movedNotice = moved === undefined ? null : <Alert variant="warn">{moved.message}</Alert>;
+  const movedNotice = movedText === "" ? null : <Alert variant="warn">{movedText}</Alert>;
   if (listing !== undefined && deployments.length === 0) return movedNotice;
   const period = periodOf(nowMs);
   const account = shown ? viewActor(shown.view) : 0;
@@ -189,8 +193,11 @@ export function EscrowFunding({ runtime, project: opened, listing, pool, vaults,
   const now = periodContaining(Math.floor(nowMs / 1000));
   const snapshots = shownTotals?.snapshots ?? [];
   const covered = listing === undefined || shownTotals === undefined ? undefined : coverageText(publicCoverage(project, snapshots, listing.networkPays, now));
-  const savedFor = (deployment: FundingDeployment) => savedFundingOf(savedRequestHeld(project, deployment, period, account), false, "");
-  const fundable = listing === undefined ? [] : deployments.filter((deployment) => publicFunding(active, snapshotOf(snapshots, deployment) !== undefined, savedFor(deployment)) !== "OfferNothing");
+  const savedHere = (deployment: FundingDeployment) => savedRequestHeld(project, deployment, period, account);
+  const held = listing === undefined ? [] : deployments.filter((deployment) => !checksSaved.includes(fundKey(deployment)) && savedHere(deployment)).map(fundKey);
+  if (held.length > 0) setChecksSaved([...checksSaved, ...held]);
+  const offered = (deployment: FundingDeployment) => publicFunding(active, snapshotOf(snapshots, deployment) !== undefined, savedFundingOf(savedHere(deployment), false, "")) !== "OfferNothing";
+  const fundable = listing === undefined ? [] : deployments.filter((deployment) => offered(deployment) || checksSaved.includes(fundKey(deployment)));
   const chain = project.escrow?.chain;
   const funded = snapshots.some((snapshot) => BigInt(snapshot.totalDeposited) > 0n);
   const guided = listing === undefined && account > 0 && project.reward.kind === "monthly-pool" && !funded;
@@ -227,14 +234,18 @@ export function EscrowFunding({ runtime, project: opened, listing, pool, vaults,
           {movedNotice}
           {fundable.map((deployment) => (
             <PublicVaultFunding
-              key={`fund:${deployment.network}:${deployment.vault}`}
+              key={fundKey(deployment)}
               project={project}
               deployment={deployment}
               period={period}
               account={account}
               active={active}
               showNetwork={fundable.length > 1}
-              onProjectMoved={setMoved}
+              onProjectMoved={(change) => {
+                setMoved(change);
+                setMovedText(change.message);
+              }}
+              onChanged={() => setMovedText("")}
               onFinalized={deposited}
             />
           ))}

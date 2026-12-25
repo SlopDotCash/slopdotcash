@@ -1221,20 +1221,34 @@ it("the public deposit form notices a changed amount and a pause, and keeps a se
   await shown(approve).toMatchObject({ visible: true, disabled: false });
   await monthlyPool(id, users.pia, { escrow: true, reward: { monthlyCapMinor: "7000000", monthlyCapDisplay: "$7" } });
   await site.click(approve);
-  await shown({ text: "This project's monthly amount changed. No new deposit was sent.", within: escrow }).toMatchObject({ visible: true });
+  const changedAmount = { text: "This project's monthly amount changed.", within: escrow };
+  await shown(changedAmount).toMatchObject({ visible: true });
   await shown(review).toMatchObject({ count: 0 });
   await shown({ text: "at $7 a month", within: escrow }).toMatchObject({ visible: true });
   expect(await prompts()).toEqual([]);
 
   await site.click(named("button", "Review deposit", { within: card }));
+  await shown(approve).toMatchObject({ visible: true, disabled: false });
+  await shown(changedAmount).toMatchObject({ count: 0 });
   await site.click(approve);
   await expect.poll(async () => (await prompts()).length, { timeout: 30_000 }).toBe(1);
+  const confirm = named("button", "Confirm deposit in wallet", { within: review });
+  await shown(confirm).toMatchObject({ visible: true, disabled: false });
+  await site.click(confirm);
+  await expect.poll(async () => (await prompts()).length, { timeout: 30_000 }).toBe(2);
+  await shown(named("button", "Check transaction", { within: card })).toMatchObject({ visible: true });
+  await shown(changedAmount).toMatchObject({ count: 0 });
   await monthlyPool(id, users.pia, { escrow: true, paused: true });
   await open();
   await shown(card).toMatchObject({ visible: true });
   await shown(named("button", "Check transaction", { within: card })).toMatchObject({ visible: true });
   await shown(field("Token amount")).toMatchObject({ count: 0 });
   await shown({ text: "Depositors have no refund right.", within: escrow }).toMatchObject({ count: 0 });
+  await site.finalize();
+  await site.click(named("button", "Connect Anvil Wallet", { within: card }));
+  await site.click(named("button", "Check transaction", { within: card }));
+  await shown({ text: "Deposit verified on the finalized chain.", within: card }).toMatchObject({ visible: true });
+  for (const absent of [field("Token amount"), named("button", "Review deposit", { within: card }), named("button", "Check transaction", { within: card })]) await shown(absent).toMatchObject({ count: 0 });
 });
 
 // spec/frontend/projections.md, "A public deposit asks the wallet only while the project stands as it was reviewed"
