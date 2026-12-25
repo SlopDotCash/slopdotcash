@@ -274,10 +274,91 @@ const command = (words: string[]) => {
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+const localTarget = (value: string | undefined): string | undefined => {
+  if (!value || value === "-" || value === "/dev/null" || value === "/dev/stdout") return undefined;
+  if (/[$`]/.test(value) || /^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return undefined;
+  if (/^~[^/]/.test(value)) return undefined;
+  return value.replace(/^~(?=$|\/)/, os.homedir());
+};
+
+const optionValues = (rest: string[], long: string[], short: string): string[] => {
+  const found: string[] = [];
+  const take = (value: string | undefined) => { const target = localTarget(value); if (target) found.push(target); };
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") break;
+    if (word.startsWith("-")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      if (!long.includes(name)) {
+        if (word.startsWith("--")) continue;
+      } else {
+        if (eq === -1) take(rest[++at]); else take(word.slice(eq + 1));
+        continue;
+      }
+    }
+    const match = new RegExp(`^-[a-zA-Z]*[${short}](?:=)?(.*)$`).exec(word);
+    if (match && short) { if (match[1]) take(match[1]); else take(rest[++at]); }
+  }
+  return found;
+};
+
+const positionals = (rest: string[], valueFlags: string[]): string[] => {
+  const found: string[] = [];
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") { found.push(...rest.slice(at + 1)); break; }
+    if (word.startsWith("-") && word !== "-") {
+      if (valueFlags.includes(word.split("=")[0]!) && !word.includes("=")) at++;
+      continue;
+    }
+    found.push(word);
+  }
+  return found;
+};
+
+const helpOnly = (rest: string[]) => rest.some((word) => word === "--help" || word === "-h" || word === "--version" || word === "-V" || word === "--dry-run");
+
+function modelWrites(verb: string, rest: string[]): string[] {
+  if (helpOnly(rest)) return [];
+  if (verb === "tensorflowjs_converter") {
+    const args = positionals(rest, ["--input_format", "--output_format", "--output_node_names", "--saved_model_tags", "--signature_name", "--quantization_bytes"]);
+    const target = args.length >= 2 ? localTarget(args.at(-1)) : undefined;
+    return target ? [target] : [];
+  }
+  if (verb === "tf2onnx" || verb === "tf2onnx.convert") return optionValues(rest, ["--output"], "");
+  if (verb === "onnx2tf") return optionValues(rest, ["--output_folder_path", "--output"], "o");
+  if (verb === "tflite_convert") return optionValues(rest, ["--output_file"], "");
+  if (verb === "trtexec") {
+    const found: string[] = [];
+    for (const word of rest) {
+      const match = /^--(?:saveEngine|saveProfile)=(.+)$/.exec(word);
+      const target = match ? localTarget(match[1]) : undefined;
+      if (target) found.push(target);
+    }
+    return found;
+  }
+  if (verb === "mo" || verb === "ovc" || verb === "openvino.convert") return optionValues(rest, ["--output_dir", "--output-dir", "--output_model"], "o");
+  if (verb === "paddle2onnx") return optionValues(rest, ["--save_file"], "");
+  if (verb === "onnx2ncnn" || verb === "caffe2ncnn" || verb === "mxnet2ncnn") {
+    const args = positionals(rest, []);
+    return args.slice(1, 3).map((value) => localTarget(value)).filter((target): target is string => Boolean(target));
+  }
+  if (verb === "convert_hf_to_gguf.py" || verb === "convert-hf-to-gguf.py" || verb === "convert_hf_to_gguf") return optionValues(rest, ["--outfile"], "");
+  if (verb === "mlx_lm.convert" || verb === "mlx-lm-convert") return optionValues(rest, ["--mlx-path"], "");
+  if (verb === "optimum-cli" && rest[0] === "export") return optionValues(rest, ["--output", "--output-dir"], "o");
+  if (verb === "coremltools" || verb === "ct.convert") return optionValues(rest, ["--output", "--out"], "o");
+  if (verb === "onnxruntime.quantize" || verb === "quantize_dynamic") return optionValues(rest, ["--output", "--model_output"], "o");
+  if (verb === "executorch" || verb === "torch.export") return optionValues(rest, ["--output", "--out"], "o");
+  if (verb === "nncf" || verb === "openvino.quantize") return optionValues(rest, ["--output", "--output-dir"], "o");
+  return [];
+}
+
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+    const family = verb ? modelWrites(verb, rest) : [];
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...family, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
