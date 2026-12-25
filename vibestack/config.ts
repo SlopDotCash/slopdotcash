@@ -1401,7 +1401,7 @@ function splitGlobAlternatives(inner: string, separator: string): string[] {
   return parts;
 }
 
-function patternSegmentDeclaresName(part: string, name: string): boolean {
+export function patternSegmentDeclaresName(part: string, name: string): boolean {
   if (part === name) return true;
   if (part.startsWith("{") && part.endsWith("}")) {
     return splitGlobAlternatives(part.slice(1, -1), ",").some((alt) =>

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import type { ServerResponse } from "node:http";
 import path from "node:path";
-import { loadConfig, parsePnpmWorkspacePackages } from "../config.ts";
+import { loadConfig, parsePnpmWorkspacePackages, patternSegmentDeclaresName } from "../config.ts";
 import { parseTomlStringArray } from "../util.ts";
 import {
   CORS_HEADERS,
@@ -867,50 +867,8 @@ function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; r
   return includes.length > 0 ? { includes, excludes } : undefined;
 }
 
-function splitGlobAlternatives(inner: string, separator: string): string[] {
-  const parts: string[] = [];
-  let depth = 0;
-  let inClass = false;
-  let start = 0;
-  for (let i = 0; i < inner.length; i += 1) {
-    const ch = inner[i]!;
-    if (inClass) {
-      if (ch === "]") inClass = false;
-    } else if (ch === "[") inClass = true;
-    else if (ch === "{" || ch === "(") depth += 1;
-    else if (ch === "}" || ch === ")") depth -= 1;
-    else if (ch === separator && depth === 0) {
-      parts.push(inner.slice(start, i));
-      start = i + 1;
-    }
-  }
-  parts.push(inner.slice(start));
-  return parts;
-}
-
-function patternSegmentDeclares(part: string, name: string): boolean {
-  if (part === name) return true;
-  if (part.startsWith("{") && part.endsWith("}")) {
-    return splitGlobAlternatives(part.slice(1, -1), ",").some((alt) =>
-      patternSegmentDeclares(alt.trim(), name),
-    );
-  }
-  const extglob = /^[@+?*]\((.*)\)$/.exec(part);
-  if (extglob) {
-    return splitGlobAlternatives(extglob[1]!, "|").some((alt) =>
-      patternSegmentDeclares(alt.trim(), name),
-    );
-  }
-  if (/[*?]/.test(part.replace(/\[[^\]]*\]/g, ""))) return false;
-  try {
-    return path.matchesGlob(name, part);
-  } catch {
-    return false;
-  }
-}
-
 function patternSegmentDeclaresLib(part: string): boolean {
-  return patternSegmentDeclares(part, "lib");
+  return patternSegmentDeclaresName(part, "lib");
 }
 
 function workspaceSegmentsMatch(
@@ -966,9 +924,9 @@ function testFixturesPairIsDeclared(
 ): boolean {
   return patternParts.some(
     (part, p) =>
-      patternSegmentDeclares(part, "test") &&
+      patternSegmentDeclaresName(part, "test") &&
       patternParts[p + 1] !== undefined &&
-      patternSegmentDeclares(patternParts[p + 1]!, "fixtures") &&
+      patternSegmentDeclaresName(patternParts[p + 1]!, "fixtures") &&
       workspaceSegmentsMatch(patternParts.slice(0, p), segments.slice(0, index)) &&
       workspaceSegmentsMatch(patternParts.slice(p + 2), segments.slice(index + 2)),
   );
