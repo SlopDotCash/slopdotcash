@@ -214,7 +214,8 @@ export effect function showFunders(projectId: string) {
 export function savedRequestHeld(project: FundingProject, deployment: FundingDeployment, period: string): boolean {
   const keys = vaultKeys(project.id, deployment, period)
   const storage = sessionSlots()
-  return [keys.transfer, keys.batch].some((key) => slotOfText(readText(storage, key)).kind === "owned")
+  const slots = [keys.transfer, keys.batch, ...(familyOf(deployment) === "evm" ? [provisionalSlotKey(deployment.network, deployment.vault)] : [])]
+  return slots.some((key) => slotOfText(readText(storage, key)).kind === "owned")
 }
 
 export function savedFundingOf(batchSaved: boolean, transferSaved: boolean, label: string): SavedFunding {

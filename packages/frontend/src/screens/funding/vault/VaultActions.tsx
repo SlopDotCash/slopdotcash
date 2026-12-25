@@ -1,4 +1,4 @@
-// spec/frontend/ownerVault.md, "A flow sends only after storage saves its attempt"; spec/frontend/ownerVault.md, "A withdrawal that would break the month's promise is refused on Slop's pages"; spec/frontend/ownerVault.md, "A timer asks only for a wallet-returned hash the owner is not editing"; spec/frontend/batchedDeposit.md, "Capabilities that require a wallet upgrade use the separate-signature path"; spec/frontend/batchedDeposit.md, "Included or missing-event evidence leaves verification pending"; spec/settlement/vault.md, "Only the fixed refund destination receives free funds"; spec/settlement/escrow.md, "Only the owner withdraws unused free funds, to itself, less a 2% fee rounded up"; spec/frontend/composition.md, "A focus identity refresh changes the account only through sign-in or sign-out"; spec/frontend/vaultLocks.md, "A vault with month locks refuses a withdrawal into its locked funds before the wallet is asked, and Slop's own guard applies only to a vault without them"; spec/frontend/projections.md, "The public page offers only a deposit, after the no-refund disclosure"; spec/settlement/escrow.md, "A vault starts empty with an immutable network, asset, purpose, owner and fee recipient"; spec/security/program.md, "Funding state comes only from a fresh finalized bounty-vault snapshot"
+// spec/frontend/fundPool.md, "A saved deposit request keeps its form open whatever the step"; spec/frontend/ownerVault.md, "A flow sends only after storage saves its attempt"; spec/frontend/ownerVault.md, "A withdrawal that would break the month's promise is refused on Slop's pages"; spec/frontend/ownerVault.md, "A timer asks only for a wallet-returned hash the owner is not editing"; spec/frontend/batchedDeposit.md, "Capabilities that require a wallet upgrade use the separate-signature path"; spec/frontend/batchedDeposit.md, "Included or missing-event evidence leaves verification pending"; spec/settlement/vault.md, "Only the fixed refund destination receives free funds"; spec/settlement/escrow.md, "Only the owner withdraws unused free funds, to itself, less a 2% fee rounded up"; spec/frontend/composition.md, "A focus identity refresh changes the account only through sign-in or sign-out"; spec/frontend/vaultLocks.md, "A vault with month locks refuses a withdrawal into its locked funds before the wallet is asked, and Slop's own guard applies only to a vault without them"; spec/frontend/projections.md, "The public page offers only a deposit, after the no-refund disclosure"; spec/settlement/escrow.md, "A vault starts empty with an immutable network, asset, purpose, owner and fee recipient"; spec/security/program.md, "Funding state comes only from a fresh finalized bounty-vault snapshot"
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
 import { Address, Alert, Button, Card, CardTitle, Disclosure, NetworkMark, isMarkedNetwork, RadioGroup, Status, WalletChooser } from "@repo/ui";
 import { Effect, type ManagedRuntime } from "effect";
@@ -58,6 +58,7 @@ export type VaultActionsProps = {
   depositOnly?: boolean;
   suggested?: ReadonlyArray<SuggestedAmount>;
   connectOffer?: number;
+  sayWhenSent?: boolean;
   onWallet?: (connection: Connection | undefined) => void;
   onFinalized: () => void;
 };
@@ -109,6 +110,8 @@ export function useFollowed<A, E, R>(runtime: ManagedRuntime.ManagedRuntime<R, u
   return useSyncExternalStore(entry.subscribe, () => entry.shown, () => entry.shown) as Settled<A>;
 }
 
+const sentStatus = (action: string) => `${action === "Deposit" ? "Sent" : `${action} sent`}, no need to send it again`;
+
 export function NetworkName({ network }: { network: string }) {
   const label = networkLabel(network);
   return isMarkedNetwork(label) ? <NetworkMark network={label} size="sm" /> : <span>{label}</span>;
@@ -127,7 +130,7 @@ function choicesOf(funding: ReturnType<typeof publicFunding> | undefined, canDep
   return [...(canDeposit ? (["deposit"] as const) : []), ...(canWithdraw ? (["withdraw"] as const) : [])];
 }
 
-export function VaultActions({ project, deployment, period, account, loginHref, payoutPolicy = "ordinary", canDeposit = true, pool, pledgeSupport = false, depositOnly = false, suggested, connectOffer, onWallet, onFinalized }: VaultActionsProps) {
+export function VaultActions({ project, deployment, period, account, loginHref, payoutPolicy = "ordinary", canDeposit = true, pool, pledgeSupport = false, depositOnly = false, suggested, connectOffer, sayWhenSent = false, onWallet, onFinalized }: VaultActionsProps) {
   const runtime = vaultRuntime(project, deployment, period, payoutPolicy);
   const followed = useFollowed(runtime, `follow:${account}`, () => followVault(account));
   useTabHidden(runtime, tabHidden);
@@ -229,6 +232,7 @@ export function VaultActions({ project, deployment, period, account, loginHref, 
   const pending = pendingBatch ? (
     <BatchPending
       batch={batched}
+      sent={sayWhenSent}
       network={deployment.network}
       canCheck={wallet !== undefined}
       busy={busy}
@@ -239,6 +243,7 @@ export function VaultActions({ project, deployment, period, account, loginHref, 
   ) : pendingTransfer && transfer ? (
     <PendingCheckPanel
       action={savedLabel}
+      sent={sayWhenSent}
       hash={hashOf(transfer.slot)}
       network={deployment.network}
       solana={solana}
@@ -437,6 +442,7 @@ function ReviewFacts({ review, operation, formatted }: { review: ActionReview; o
 
 function PendingCheckPanel({
   action,
+  sent,
   hash,
   network,
   solana,
@@ -449,6 +455,7 @@ function PendingCheckPanel({
   onConfirmUnsent,
 }: {
   action: string;
+  sent: boolean;
   hash: string;
   network: string;
   solana: boolean;
@@ -463,6 +470,7 @@ function PendingCheckPanel({
   return (
     <PendingCheck
       action={action}
+      status={sent && hash !== "" ? sentStatus(action) : undefined}
       hash={hash}
       explorerUrl={transactionUrl(network, hash || undefined)}
       solana={solana}
@@ -477,6 +485,7 @@ function PendingCheckPanel({
 
 function BatchPending({
   batch,
+  sent,
   network,
   canCheck,
   busy,
@@ -485,6 +494,7 @@ function BatchPending({
   onRecover,
 }: {
   batch: Batch;
+  sent: boolean;
   network: string;
   canCheck: boolean;
   busy: boolean;
@@ -495,6 +505,7 @@ function BatchPending({
   return (
     <PendingCheck
       action="Deposit"
+      status={sent && (batch.phase === "WalletReference" || batch.phase === "HashKnown") ? sentStatus("Deposit") : undefined}
       hash={batch.transaction}
       explorerUrl={transactionUrl(network, batch.transaction || undefined)}
       canCheck={canCheck}

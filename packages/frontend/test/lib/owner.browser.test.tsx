@@ -2273,6 +2273,38 @@ describe("Vault setup review", () => {
     expect({ ...sent, mined: chain.mined.map((entry) => [entry.to, entry.input]) }).toEqual({ hash: chain.mined[0]?.hash, kept: "storage", mined: [[factory, createVaultCalldata(creation)]] });
   });
 
+  // spec/frontend/fundPool.md, "A vault creation stops before the wallet opens when the wallet cannot pay the network fee"
+  it("a wallet that cannot pay the network fee is told before its creation prompt opens, and an unread balance stops nothing", async () => {
+    const creation = creationOf({ owner, projectDigest: registryProjectDigest("fee-setup"), asset: usdc, bounty: false, monthlyCap: 250_000_000n, automatic: true });
+    if (creation === undefined) throw new Error("no creation");
+    const review = { payoutPolicy: "ordinary", family: "evm", network: "base-mainnet", owner, asset: usdc, cap: "250000000", capDisplay: "250 USDC", automatic: true, chainId: "8453", existingVault: null, transaction: { from: owner, to: factory, data: createVaultCalldata(creation), value: "0x0" } };
+    const options = { revision: 7, networks: ["base-mainnet"], claims: [{ chain: "base" as const, claimId: "c1", address: owner, authorized: true, firstAuthorizedAt: null }] };
+    const attempt = async (uuid: string, quantities: Readonly<Record<string, unknown>>) => {
+      sessionStorage.clear();
+      const { fetch } = replying([{ body: { review } }, { body: { review } }]);
+      const chain = fakeChain({ atomic: false, send: "mine" });
+      const provider = { ...chain.provider, request: (asked: { readonly method: string }) => (asked.method in quantities ? Promise.resolve(quantities[asked.method]) : chain.provider.request(asked)) };
+      const runtime = ManagedRuntime.make(Layer.provide(setupServices(setupTerms("fee-setup")), fetch));
+      cleanups.push(() => void runtime.dispose());
+      const message = await runtime.runPromise(Effect.gen(function* () {
+        announce(uuid, provider);
+        const { page } = yield* SetupDesk;
+        yield* page.follow(actor);
+        const connection = yield* connectSetupWallet(yield* ownerWalletId, "base-mainnet");
+        const shown = yield* reviewCreation(options, "base-mainnet", true, owner);
+        return yield* Effect.match(createVault(connection, shown), { onFailure: (failure) => failure.message, onSuccess: () => "sent" });
+      }));
+      return [message, chain.mined.length, sessionStorage.getItem(setupKey("fee-setup", "ordinary")) !== null];
+    };
+    const short = "This wallet needs a little ETH on Base for the network fee.";
+    expect({
+      empty: await attempt("2a0e0a01-1c2d-4e3f-9a4b-6c7d8e9f0a01", { eth_getBalance: "0x0" }),
+      short: await attempt("2a0e0a01-1c2d-4e3f-9a4b-6c7d8e9f0a02", { eth_getBalance: "0x64", eth_estimateGas: "0x65", eth_gasPrice: "0x1" }),
+      enough: await attempt("2a0e0a01-1c2d-4e3f-9a4b-6c7d8e9f0a03", { eth_getBalance: "0x65", eth_estimateGas: "0x65", eth_gasPrice: "0x1" }),
+      unread: await attempt("2a0e0a01-1c2d-4e3f-9a4b-6c7d8e9f0a04", { eth_getBalance: null, eth_estimateGas: "0x65", eth_gasPrice: "0x1" }),
+    }).toEqual({ empty: [short, 0, false], short: [short, 0, false], enough: ["sent", 1, true], unread: ["sent", 1, true] });
+  });
+
   // spec/frontend/provisionalVault.md, "Reviewed identity and current chain evidence govern the form"; spec/frontend/provisionalVault.md, "Only the owner opens the provisional token deposit prompt, after storage saves its attempt"
   it("a pending creation whose registration answer names the included vault shows the provisional deposit form under it", async () => {
     const terms = setupTerms("provisional-setup");

@@ -17,7 +17,7 @@ import type { FundingVault } from "../../../kernels/poolFunding.ts";
 import { AutomaticMonthlyPayment } from "./AutomaticMonthlyPayment.tsx";
 import { type Connection, fundersRuntime, showFunders, type TotalsRuntime, type VaultTotals as TotalsRead, totalsRuntime } from "./funding.vibe";
 import { reloadTotalsOf, useSettled, useTotals } from "./hooks.ts";
-import { deploymentsOf, type FundingDeployment, type FundingProject, monthlyCapAt } from "./project.schema.ts";
+import { deploymentsOf, type FundingDeployment, type FundingProject, monthlyCapAt, sameVault } from "./project.schema.ts";
 import { PublicVaultFunding } from "./PublicVaultFunding.tsx";
 import { periodOf } from "./savedPlans.ts";
 import { VaultActions } from "./VaultActions.tsx";
@@ -95,10 +95,6 @@ function FundingTotals({ runtime, projectId, asset }: { runtime: TotalsRuntime; 
       {empty ? pending : rows}
     </DataState>
   );
-}
-
-function sameVault(network: string, left: string, right: string): boolean {
-  return network.startsWith("solana") ? left === right : left.toLowerCase() === right.toLowerCase();
 }
 
 type DeploymentProps = {

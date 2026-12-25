@@ -581,9 +581,10 @@ export type OwnerVaultSetupProps = {
   suggested?: ReadonlyArray<SuggestedAmount>;
   onRegistered: (notice: string | undefined) => void;
   onConnected?: (offer: number) => void;
+  onConfirmed?: () => void;
 };
 
-export function OwnerVaultSetup({ project, purpose = "ordinary", account, githubId, loginHref, suggested, onRegistered, onConnected }: OwnerVaultSetupProps) {
+export function OwnerVaultSetup({ project, purpose = "ordinary", account, githubId, loginHref, suggested, onRegistered, onConnected, onConfirmed }: OwnerVaultSetupProps) {
   const reward = project.reward;
   const runtime = setupRuntime({ projectId: project.id, purpose, rewardAsset: reward.asset?.address, rewardDecimals: reward.asset?.decimals, monthlyCapMinor: reward.monthlyCapMinor ?? "0", monthlyCapDisplay: reward.monthlyCapDisplay ?? "" });
   const vault = useVault(runtime);
@@ -715,7 +716,10 @@ export function OwnerVaultSetup({ project, purpose = "ordinary", account, github
         })
       }
       onChooseAnother={() => setWallet(undefined)}
-      onConfirm={() => loaded && options && wallet && act(confirmSetupWallet(wallet, network, githubId, options), (confirmed) => setConfirmation({ loaded, options: confirmed }), "confirm")}
+      onConfirm={() => loaded && options && wallet && act(confirmSetupWallet(wallet, network, githubId, options), (confirmed) => {
+        setConfirmation({ loaded, options: confirmed });
+        onConfirmed?.();
+      }, "confirm")}
       onAutomatic={(next) => {
         setAutomatic(next);
         setReview(undefined);

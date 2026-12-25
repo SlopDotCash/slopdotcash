@@ -1,4 +1,4 @@
-// spec/frontend/ownerVault.md, "The owner confirms the wallet for the chosen network in the setup form, and sees the address it replaces first"; spec/frontend/ownerVault.md, "Only a finalized matching result registers or counts, and a refusal or failed read keeps the saved request"; spec/frontend/ownerVault.md, "A timer asks only for a wallet-returned hash the owner is not editing"; spec/frontend/provisionalVault.md, "Reviewed identity and current chain evidence govern the form"; spec/frontend/provisionalVault.md, "Registration polling leaves an open wallet prompt and last verified form alone on unavailable reads"; spec/frontend/provisionalVault.md, "Only the owner opens the provisional token deposit prompt, after storage saves its attempt"; spec/frontend/provisionalVault.md, "Included deposits are received pending finality only when there is an exact deposit event"; spec/frontend/ownerMonthly.md, "The funds view is loading, error or ready for the current owner only"; spec/security/program.md, "Funding state comes only from a fresh finalized bounty-vault snapshot"; spec/settlement/ownerTransactions.md, "The pending request is saved before the wallet call and recovered without resubmission"
+// spec/frontend/ownerVault.md, "The owner confirms the wallet for the chosen network in the setup form, and sees the address it replaces first"; spec/frontend/ownerVault.md, "Only a finalized matching result registers or counts, and a refusal or failed read keeps the saved request"; spec/frontend/ownerVault.md, "A timer asks only for a wallet-returned hash the owner is not editing"; spec/frontend/provisionalVault.md, "Reviewed identity and current chain evidence govern the form"; spec/frontend/provisionalVault.md, "Registration polling leaves an open wallet prompt and last verified form alone on unavailable reads"; spec/frontend/provisionalVault.md, "Only the owner opens the provisional token deposit prompt, after storage saves its attempt"; spec/frontend/provisionalVault.md, "Included deposits are received pending finality only when there is an exact deposit event"; spec/frontend/ownerMonthly.md, "The funds view is loading, error or ready for the current owner only"; spec/security/program.md, "Funding state comes only from a fresh finalized bounty-vault snapshot"; spec/settlement/ownerTransactions.md, "The pending request is saved before the wallet call and recovered without resubmission"; spec/frontend/fundPool.md, "A vault creation stops before the wallet opens when the wallet cannot pay the network fee"; spec/frontend/fundPool.md, "Saving the amount changes the reward alone"
 import { SYSTEM_PROGRAM, address, isSignature } from "@repo/platform/chain/solana"
 import { creationOf } from "@repo/settlement/chain/evm/creation"
 import { createVaultCalldata } from "@repo/settlement/chain/evm/factories"
@@ -14,6 +14,8 @@ import { type Answer, Machine as VaultMachine, setupConfirmed, setupMayRegister,
 import { Machine as MonthlyMachine } from "../../../gen/frontend__ownerMonthly.effect.vibe"
 import type { PoolFacts } from "../../../gen/frontend__projections.ts"
 import { zero } from "../../../gen/settlement__money.ts"
+import { networkLabel } from "../../kernels/assetText.ts"
+import { feeShort } from "./networkFee.ts"
 import { unreadLocks } from "../../kernels/poolFunding.ts"
 import { type CallFailure, InvalidResponse, call } from "../../platform/api.vibe"
 import { browserServices } from "../../platform/layer.vibe"
@@ -134,6 +136,10 @@ export const setupMessages = {
 
 export function reviewedWalletMessage(network: string): string {
   return `Connect the reviewed wallet on ${network}.`
+}
+
+export function needsCoinMessage(network: string): string {
+  return `This wallet needs a little ETH on ${networkLabel(network)} for the network fee.`
 }
 
 export function creationNotKept(sent: SentCreation): string {
@@ -443,6 +449,18 @@ effect function sameOwnerAccount(connection: EvmConnection, review: CreationRevi
   if (!Array.isArray(accounts) || String(accounts[0]).toLowerCase() !== review.owner.toLowerCase()) throw stopped(reviewedWalletMessage(network))
 }
 
+export function creationHeld(projectId: string): boolean {
+  return slotOfText(readText(sessionSlots(), setupKey(projectId, "ordinary"))).kind === "owned"
+}
+
+effect function feePayable(connection: EvmConnection, network: string, transaction: Readonly<Record<"from" | "to" | "data", string>>) {
+  const balance = evmRequest(connection, "eth_getBalance", [transaction.from, "latest"]) catch () => undefined
+  if (feeShort(balance, "0x1", "0x1")) throw stopped(needsCoinMessage(network))
+  const gas = evmRequest(connection, "eth_estimateGas", [{ from: transaction.from, to: transaction.to, data: transaction.data }]) catch () => undefined
+  const price = evmRequest(connection, "eth_gasPrice", []) catch () => undefined
+  if (feeShort(balance, gas, price)) throw stopped(needsCoinMessage(network))
+}
+
 export effect function createVault(connection: SetupConnection, shown: ReviewedCreation) {
   const { terms, page } = try SetupDesk
   if (!sameWallet(shown.input.network, connection.address, shown.review.owner)) throw stopped(reviewedWalletMessage(shown.input.network))
@@ -452,6 +470,7 @@ export effect function createVault(connection: SetupConnection, shown: ReviewedC
   const same = fresh.review.family === "evm" && shown.review.family === "evm" ? JSON.stringify(fresh.review.transaction) === JSON.stringify(shown.review.transaction)
     : fresh.review.family === "solana" && shown.review.family === "solana" && JSON.stringify(fresh.review.creation) === JSON.stringify(shown.review.creation)
   if (!same) throw stopped(setupMessages.changed)
+  if (connection.family === "evm" && fresh.review.family === "evm") try feePayable(connection.evm, shown.input.network, fresh.review.transaction)
   const plan = planOfCreation(terms, fresh)
   const hash = try page.submit("Creation", (before) => effect {
     if (connection.family === "evm" && fresh.review.family === "evm") {
