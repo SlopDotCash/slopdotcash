@@ -967,17 +967,323 @@ function hasDirectPythonFiles(dirPath: string): boolean {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
       if (entry.isFile() && entry.name.endsWith(".py")) return true;
     }
-  } catch { /* ignore */ }
+  } catch { return false; }
   return false;
+}
+
+function insideRootReal(root: string, rel: string): boolean {
+  try {
+    const rootReal = fs.realpathSync(root);
+    const real = fs.realpathSync(path.join(root, rel));
+    return real === rootReal || real.startsWith(rootReal.endsWith(path.sep) ? rootReal : `${rootReal}${path.sep}`);
+  } catch {
+    return false;
+  }
+}
+
+function maskTomlMultilineStrings(text: string): string {
+  const chars = text.split("");
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i]!;
+    if (ch === "#") {
+      while (i < text.length && text[i] !== "\n") i++;
+      continue;
+    }
+    if (ch !== '"' && ch !== "'") { i++; continue; }
+    if (text.startsWith(ch.repeat(3), i)) {
+      let end = i + 3;
+      let terminated = false;
+      while (end < text.length) {
+        if (ch === '"' && text[end] === "\\") { end += 2; continue; }
+        if (text.startsWith(ch.repeat(3), end)) {
+          let run = 0;
+          while (text[end + run] === ch) run++;
+          end += Math.min(run, 5);
+          terminated = true;
+          break;
+        }
+        end++;
+      }
+      if (terminated) {
+        const inner = text.slice(i + 3, end - 3).trim();
+        if (inner && !/[\n"'\\#[\]{}]/.test(inner)) {
+          const placeholder = `${ch}${inner}${ch}`;
+          for (let j = i; j < Math.min(end, text.length); j++) chars[j] = j - i < placeholder.length ? placeholder[j - i]! : " ";
+        } else {
+          for (let j = i; j < Math.min(end, text.length); j++) if (chars[j] !== "\n") chars[j] = " ";
+        }
+        i = end;
+      } else {
+        i += 3;
+      }
+      continue;
+    }
+    i++;
+    while (i < text.length && text[i] !== "\n") {
+      if (ch === '"' && text[i] === "\\") { i += 2; continue; }
+      if (text[i] === ch) { i++; break; }
+      i++;
+    }
+  }
+  return chars.join("");
+}
+
+function addPyprojectPackageCandidates(root: string, absBase: string, prefix: string, candidate: (rel: string, guardReal?: boolean) => void): void {
+  if (fs.existsSync(path.join(absBase, "pyproject.toml")) && insideRootReal(root, `${prefix}pyproject.toml`)) {
+    try {
+      const oversized = fs.statSync(path.join(absBase, "pyproject.toml")).size > 1048576;
+      const pyRaw = fs.readFileSync(path.join(absBase, "pyproject.toml"), "utf8");
+      const pyText = oversized ? "" : maskTomlMultilineStrings(pyRaw);
+      const escSeg = (name: string): string => {
+        const hex = (ch: string): string => ch.charCodeAt(0).toString(16).padStart(2, "0").split("").map((h) => /[a-f]/.test(h) ? `[${h}${h.toUpperCase()}]` : h).join("");
+        const escaped = name.split("").map((ch) => `(?:${ch}|\\\\u00${hex(ch)}|\\\\U000000${hex(ch)})`).join("");
+        return `(?:${name}|"${escaped}"|'${name}')`;
+      };
+      const poetrySection = ((): string => {
+        const headerRe = new RegExp(`^[ \t]*\\[[ \t]*${escSeg("tool")}[ \t]*\\.[ \t]*${escSeg("poetry")}[ \t]*\\][ \t]*(?:#.*)?$`, "m");
+        const hm = headerRe.exec(pyText);
+        if (!hm) return "";
+        const lines = pyText.slice(hm.index + hm[0].length).split(/\r?\n/);
+        const out: string[] = [];
+        let depth = 0;
+        for (const line of lines) {
+          if (depth === 0 && /^[ \t]*\[+[ \t]*[\w"'](?:[^\]"\n']|"(?:\\.|[^"\\])*"|'[^']*')*\]+[ \t]*(?:#.*)?$/.test(line)) break;
+          out.push(line);
+          let quote = "";
+          for (let i = 0; i < line.length; i++) {
+            const ch = line[i]!;
+            if (quote) { if (quote === '"' && ch === "\\") i++; else if (ch === quote) quote = ""; }
+            else if (ch === '"' || ch === "'") quote = ch;
+            else if (ch === "#") break;
+            else if (ch === "[" || ch === "{") depth++;
+            else if ((ch === "]" || ch === "}") && depth > 0) depth--;
+          }
+        }
+        return out.join("\n");
+      })();
+      let poetryBody = poetrySection.split(/\r?\n/).filter((line) => !/^\s*#/.test(line)).join("\n");
+      let poetryArrayStart = new RegExp(`^\\s*${escSeg("packages")}\\s*=\\s*\\[`, "m").exec(poetryBody);
+      if (!poetryArrayStart) {
+        const firstHeader = pyText.search(/^[ \t]*\[+[ \t]*[\w"'](?:[^\]"\n']|"(?:\\.|[^"\\])*"|'[^']*')*\]+[ \t]*(?:#.*)?$/m);
+        const rootText = (firstHeader === -1 ? pyText : pyText.slice(0, firstHeader)).split(/\r?\n/).filter((line) => !/^\s*#/.test(line)).join("\n");
+        const toolSection = /^[ \t]*\[[ \t]*(?:tool|"tool"|'tool')[ \t]*\][ \t]*(?:#.*)?$([\s\S]*?)(?=^[ \t]*\[|(?![\s\S]))/m.exec(pyText)?.[1] ?? "";
+        const toolBody = toolSection.split(/\r?\n/).filter((line) => !/^\s*#/.test(line)).join("\n");
+        const seg = escSeg;
+        const directKey = (body: string, tableStart: number, key: string, opener: string) => {
+          const fieldBoundary = (at: number): boolean => {
+            let prev = at - 1;
+            while (prev >= tableStart && /\s/.test(body[prev]!)) prev--;
+            return body[prev] === "{" || body[prev] === ",";
+          };
+          let depth = 0;
+          let quote = "";
+          for (let i = tableStart; i < body.length; i++) {
+            const ch = body[i]!;
+            if (!quote && depth === 1 && fieldBoundary(i)) {
+              const m = new RegExp(`^${seg(key)}\\s*=\\s*\\${opener}`).exec(body.slice(i));
+              if (m) { const hit = [m[0]] as unknown as RegExpExecArray; hit.index = i; return hit; }
+            }
+            if (quote) {
+              if (quote === '"' && ch === "\\") i++;
+              else if (ch === quote) quote = "";
+            } else if (ch === '"' || ch === "'") quote = ch;
+            else if (ch === "#") { while (i < body.length && body[i] !== "\n") i++; }
+            else if (ch === "{") depth++;
+            else if (ch === "}") { if (--depth === 0) return null; }
+            else if (depth === 1 && fieldBoundary(i)) {
+              const m = new RegExp(`^${seg(key)}\\s*=\\s*\\${opener}`).exec(body.slice(i));
+              if (m) { const hit = [m[0]] as unknown as RegExpExecArray; hit.index = i; return hit; }
+            }
+          }
+          return null;
+        };
+        const inlinePackages = (body: string, header: RegExp, nested: boolean) => {
+          const head = header.exec(body);
+          if (!head) return null;
+          let tableStart = head.index + head[0].length - 1;
+          if (nested) {
+            const inner = directKey(body, tableStart, "poetry", "{");
+            if (!inner) return null;
+            tableStart = inner.index + inner[0].length - 1;
+          }
+          return directKey(body, tableStart, "packages", "[");
+        };
+        const dotted: ReadonlyArray<readonly [string, RegExp]> = [
+          [rootText, new RegExp(`^\\s*${seg("tool")}\\s*\\.\\s*${seg("poetry")}\\s*\\.\\s*${seg("packages")}\\s*=\\s*\\[`, "m")],
+          [toolBody, new RegExp(`^\\s*${seg("poetry")}\\s*\\.\\s*${seg("packages")}\\s*=\\s*\\[`, "m")],
+        ];
+        for (const [body, re] of dotted) {
+          const m = re.exec(body);
+          if (m) { poetryBody = body; poetryArrayStart = m; break; }
+        }
+        if (!poetryArrayStart) {
+          const inline: ReadonlyArray<readonly [string, RegExp, boolean]> = [
+            [toolBody, new RegExp(`^\\s*${seg("poetry")}\\s*=\\s*\\{`, "m"), false],
+            [rootText, new RegExp(`^\\s*${seg("tool")}\\s*\\.\\s*${seg("poetry")}\\s*=\\s*\\{`, "m"), false],
+            [rootText, new RegExp(`^\\s*${seg("tool")}\\s*=\\s*\\{`, "m"), true],
+          ];
+          for (const [body, header, nested] of inline) {
+            const m = inlinePackages(body, header, nested);
+            if (m) { poetryBody = body; poetryArrayStart = m; break; }
+          }
+        }
+      }
+      let poetryPackages = "";
+      if (poetryArrayStart) {
+        let depth = 0;
+        let quote = "";
+        const from = poetryArrayStart.index + poetryArrayStart[0].length - 1;
+        const cleaned = poetryBody.split("");
+        for (let i = from; i < poetryBody.length; i++) {
+          const ch = poetryBody[i]!;
+          if (quote) {
+            if (quote === '"' && ch === "\\") i++;
+            else if (ch === quote) quote = "";
+          } else if (ch === '"' || ch === "'") quote = ch;
+          else if (ch === "#") {
+            while (i < poetryBody.length && poetryBody[i] !== "\n") { cleaned[i] = " "; i++; }
+            i--;
+          } else if (ch === "[") depth++;
+          else if (ch === "]" && --depth === 0) { poetryPackages = cleaned.join("").slice(from + 1, i); break; }
+        }
+      }
+      const poetryDirs: string[] = [];
+      for (const entry of poetryPackages.matchAll(/\{((?:[^{}"']|"(?:\\.|[^"\\])*"|'[^']*')*)\}/g)) {
+        const readEntryKey = (key: string): RegExpExecArray | null => {
+          const text = entry[1]!;
+          const re = new RegExp(`^${escSeg(key)}\\s*=\\s*(?:"((?:\\\\.|[^"\\\\])*)"|'([^']+)')`);
+          let quote = "";
+          for (let i = 0; i < text.length; i++) {
+            const ch = text[i]!;
+            if (quote) {
+              if (quote === '"' && ch === "\\") i++;
+              else if (ch === quote) quote = "";
+              continue;
+            }
+            if (/[\s,{}]/.test(text[i - 1] ?? "{")) {
+              const m = re.exec(text.slice(i));
+              if (m) return m;
+            }
+            if (ch === '"' || ch === "'") quote = ch;
+          }
+          return null;
+        };
+        const includeMatch = readEntryKey("include");
+        const decodeBasic = (value: string): string => {
+          let invalid = false;
+          const out = value.replace(/\\(u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|.)/gs, (_m, esc: string) => {
+            if (esc[0] === "u" || esc[0] === "U") {
+              const code = parseInt(esc.slice(1), 16);
+              if (code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) { invalid = true; return ""; }
+              return String.fromCodePoint(code);
+            }
+            const table: Record<string, string> = { b: "\b", t: "\t", n: "\n", f: "\f", r: "\r", e: "\x1b", '"': '"', "\\": "\\" };
+            if (!(esc in table)) { invalid = true; return ""; }
+            return table[esc]!;
+          });
+          return invalid ? "\u0000invalid" : out;
+        };
+        const include = (includeMatch?.[1] !== undefined ? decodeBasic(includeMatch[1]) : includeMatch?.[2])?.trim();
+        if (!include) continue;
+        const fromMatch = readEntryKey("from");
+        const from = (fromMatch?.[1] !== undefined ? decodeBasic(fromMatch[1]) : fromMatch?.[2])?.trim();
+        poetryDirs.push(from ? `${from}/${include}` : include);
+      }
+      for (const table of pyText.matchAll(new RegExp(`^[ \\t]*\\[\\[[ \\t]*${escSeg("tool")}[ \\t]*\\.[ \\t]*${escSeg("poetry")}[ \\t]*\\.[ \\t]*${escSeg("packages")}[ \\t]*\\]\\][ \\t]*(?:#.*)?$([\\s\\S]*?)(?=^[ \\t]*\\[|(?![\\s\\S]))`, "gm"))) {
+        const body = table[1]!.split(/\r?\n/).filter((line) => !/^\s*#/.test(line)).join("\n");
+        const decodeBasic = (value: string): string => {
+          let invalid = false;
+          const out = value.replace(/\\(u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|.)/gs, (_m, esc: string) => {
+            if (esc[0] === "u" || esc[0] === "U") {
+              const code = parseInt(esc.slice(1), 16);
+              if (code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) { invalid = true; return ""; }
+              return String.fromCodePoint(code);
+            }
+            const table: Record<string, string> = { b: "\b", t: "\t", n: "\n", f: "\f", r: "\r", e: "\x1b", '"': '"', "\\": "\\" };
+            if (!(esc in table)) { invalid = true; return ""; }
+            return table[esc]!;
+          });
+          return invalid ? "\u0000invalid" : out;
+        };
+        const readKey = (key: string): string | undefined => {
+          const m = new RegExp(`^\\s*${escSeg(key)}\\s*=\\s*(?:"((?:\\\\.|[^"\\\\])*)"|'([^']*)')`, "m").exec(body);
+          return (m?.[1] !== undefined ? decodeBasic(m[1]) : m?.[2])?.trim();
+        };
+        const include = readKey("include");
+        const from = readKey("from");
+        if (include) poetryDirs.push(from ? `${from}/${include}` : include);
+      }
+      for (const pkg of poetryDirs) {
+        const cleanPkg = normalizeRelPosix(pkg.trim());
+        if (!cleanPkg || cleanPkg.includes("\u0000") || cleanPkg.startsWith("/") || /^[A-Za-z]:[\\/]/.test(cleanPkg)) continue;
+        const resolvedParts: string[] = [];
+        let escapesRoot = false;
+        for (const seg of `${prefix}${cleanPkg}`.split("/")) {
+          if (!seg || seg === ".") continue;
+          if (seg === "..") { if (resolvedParts.length === 0) { escapesRoot = true; break; } resolvedParts.pop(); }
+          else resolvedParts.push(seg);
+        }
+        if (escapesRoot) continue;
+        const resolvedPkg = resolvedParts.join("/") || ".";
+        if (/[*?[{]/.test(resolvedPkg)) {
+          try {
+            if (resolvedPkg.split("/").filter((seg) => seg === "**").length > 2) continue;
+            let globMatches = 0;
+            for (const match of fs.globSync(resolvedPkg, { cwd: root })) {
+              if (++globMatches > 500) break;
+              const norm = normalizeRelPosix(match);
+              if (!norm || norm.split("/").some((seg) => SKIP_DIR_NAMES.has(seg))) continue;
+              const st = fs.statSync(path.join(root, norm), { throwIfNoEntry: false });
+              if (st?.isDirectory() || (st?.isFile() && norm.endsWith(".py"))) candidate(norm, true);
+            }
+          } catch { void 0; }
+        } else candidate(resolvedPkg, true);
+      }
+      for (const pkg of [
+        ...parseTomlStringArray(oversized ? maskTomlMultilineStrings(pyRaw) : pyText, /^\[tool\.hatch\.build\.targets\.wheel\]$/i, "packages"),
+        ...parseTomlStringArray(oversized ? maskTomlMultilineStrings(pyRaw) : pyText, /^\[tool\.setuptools(?:\.packages(?:\.find)?)?\]$/i, "packages"),
+        ...parseTomlStringArray(oversized ? maskTomlMultilineStrings(pyRaw) : pyText, /^\[tool\.setuptools\.packages\.find\]$/i, "where"),
+      ]) {
+        const cleanPkg = normalizeRelPosix(pkg.trim());
+        if (!cleanPkg || cleanPkg.includes("\u0000") || cleanPkg.startsWith("/") || /^[A-Za-z]:[\\/]/.test(cleanPkg)) continue;
+        const resolvedParts: string[] = [];
+        let escapesRoot = false;
+        for (const seg of `${prefix}${cleanPkg}`.split("/")) {
+          if (!seg || seg === ".") continue;
+          if (seg === "..") { if (resolvedParts.length === 0) { escapesRoot = true; break; } resolvedParts.pop(); }
+          else resolvedParts.push(seg);
+        }
+        if (escapesRoot) continue;
+        candidate(resolvedParts.join("/") || ".", true);
+      }
+    } catch { void 0; }
+  }
+  if (fs.existsSync(path.join(absBase, "pyproject.toml"))) try {
+    for (const entry of fs.readdirSync(absBase, { withFileTypes: true })) {
+      if (!entry.isDirectory() || SKIP_DIR_NAMES.has(entry.name)) continue;
+      if (entry.name === "test" || entry.name === "tests" || entry.name === "spec" || entry.name === "emulators") continue;
+      if (fs.existsSync(path.join(absBase, entry.name, "__init__.py"))) {
+        candidate(`${prefix}${entry.name}`);
+      }
+    }
+  } catch { return; }
 }
 
 function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] {
   const dirs = new Set<string>();
-  const candidate = (rel: string): void => {
+  const candidate = (rel: string, guardReal = false): void => {
     const norm = normalizeRelPosix(rel);
     if (!norm || isIgnoredDir(norm, ignoreDirs)) return;
     const full = path.join(root, norm);
-    if (fs.statSync(full, { throwIfNoEntry: false })?.isDirectory()) dirs.add(norm);
+    let isDir: boolean;
+    let isPyFile = false;
+    try {
+      const stat = fs.statSync(full, { throwIfNoEntry: false });
+      isDir = stat?.isDirectory() ?? false;
+      isPyFile = (stat?.isFile() ?? false) && norm.endsWith(".py");
+    } catch { isDir = false; }
+    if ((isDir || isPyFile) && (!guardReal || insideRootReal(root, norm))) dirs.add(norm);
   };
   const addPolyglotDirCandidates = (baseRel: string): void => {
     const prefix = baseRel ? `${normalizeRelPosix(baseRel)}/` : "";
@@ -997,27 +1303,7 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
     candidate(`${prefix}src/main/java`);
     candidate(`${prefix}src/main`);
 
-    if (fs.existsSync(path.join(absBase, "pyproject.toml"))) {
-      try {
-        const pyText = fs.readFileSync(path.join(absBase, "pyproject.toml"), "utf8");
-        for (const pkg of [
-          ...parseTomlStringArray(pyText, /^\[tool\.hatch\.build\.targets\.wheel\]$/i, "packages"),
-          ...parseTomlStringArray(pyText, /^\[tool\.setuptools(?:\.packages(?:\.find)?)?\]$/i, "packages"),
-          ...parseTomlStringArray(pyText, /^\[tool\.setuptools\.packages\.find\]$/i, "where"),
-        ]) {
-          candidate(`${prefix}${pkg}`);
-        }
-      } catch { /* ignore */ }
-      try {
-        for (const entry of fs.readdirSync(absBase, { withFileTypes: true })) {
-          if (!entry.isDirectory() || SKIP_DIR_NAMES.has(entry.name)) continue;
-          if (entry.name === "test" || entry.name === "tests" || entry.name === "spec" || entry.name === "emulators") continue;
-          if (fs.existsSync(path.join(absBase, entry.name, "__init__.py"))) {
-            candidate(`${prefix}${entry.name}`);
-          }
-        }
-      } catch { /* ignore */ }
-    }
+    addPyprojectPackageCandidates(root, absBase, prefix, candidate);
 
     if (dirs.size === before && baseRel && hasDirectPythonFiles(absBase)) {
       candidate(baseRel);
@@ -1044,7 +1330,7 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
           candidate(`${memberDir}/src`);
         }
       }
-    } catch { /* ignore */ }
+    } catch { void 0; }
   }
 
   for (const gradleMod of parseGradleIncludedModules(root)) {
@@ -1073,6 +1359,11 @@ function walkSourceFiles(root: string, relDir: string, ignoreDirs: readonly stri
   if (isIgnoredDir(normDir, ignoreDirs)) return;
   const fullDir = path.resolve(root, normDir);
   if (!fs.existsSync(fullDir)) return;
+  if (fs.statSync(fullDir, { throwIfNoEntry: false })?.isFile()) {
+    const name = path.posix.basename(normDir);
+    if (SOURCE_FILE_RE.test(name) && !name.endsWith(".d.ts") && !SKIP_FIXTURE_FILE_RE.test(name)) out.push(normDir);
+    return;
+  }
   for (const entry of fs.readdirSync(fullDir, { withFileTypes: true })) {
     if (SKIP_DIR_NAMES.has(entry.name)) continue;
     const childRel = normalizeRelPosix(path.posix.join(normDir, entry.name));
