@@ -216,9 +216,9 @@ function validateApprovers(value: unknown): void {
     const ids = list(approvers[role], `approvers.${role}`, 1, 10, (entry, field) => {
       const person = record(entry, field);
       exactKeys(person, ["githubId", "githubLogin"], field);
-      text(person.githubId, `${field}.githubId`, 20, 1, githubIdPattern);
+      text(typeof person.githubId === "string" ? person.githubId.trim() : person.githubId, `${field}.githubId`, 20, 1, githubIdPattern);
       text(person.githubLogin, `${field}.githubLogin`, 39, 1, githubLoginPattern);
-    }).map((entry) => member(entry, "githubId"));
+    }).map((entry) => { const id = member(entry, "githubId"); return typeof id === "string" ? id.trim() : id; });
     if (new Set(ids).size !== ids.length) fail(`approvers.${role}`, "contains duplicates");
   }
 }
