@@ -113,14 +113,14 @@ function addressHead(pathname: string, search: string) {
   return base
 }
 
-const texts = new Map<string, string | undefined>()
+const texts = new Map<string, string>()
 
 function withText(html: string, pathname: string) {
   const segments = segmentsOf(pathname)
   if (segments === undefined) return html
   const path = `/${segments.join("/")}`
-  if (!texts.has(path) && texts.size < 64) texts.set(path, pageText(path))
-  const text = texts.get(path)
+  const text = texts.get(path) ?? pageText(path)
+  if (text !== undefined && texts.size < 64) texts.set(path, text)
   return text === undefined ? html : html.replace(/<noscript>[\s\S]*?<\/noscript>/u, () => `<noscript>${text}</noscript>`)
 }
 
