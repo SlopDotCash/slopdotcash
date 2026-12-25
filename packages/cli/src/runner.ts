@@ -207,9 +207,10 @@ function stringFlagTokens(command: RegisteredCommand | undefined): ReadonlySet<s
 function extractGlobalFlags(
   argv: readonly string[],
   byName: ReadonlyMap<string, RegisteredCommand>,
-): { readonly json: boolean; readonly help: boolean; readonly rest: readonly string[] } {
+): { readonly json: boolean; readonly help: boolean; readonly rest: readonly string[]; readonly error?: string } {
   let json = false;
   let help = false;
+  let error: string | undefined;
   let passthrough = false;
   let expectFlagValue = false;
   let valueFlags: ReadonlySet<string> = new Set();
@@ -234,6 +235,10 @@ function extractGlobalFlags(
       json = true;
       continue;
     }
+    if (token.startsWith("--json=") || token.startsWith("--help=")) {
+      error ??= `Option '${token.slice(0, token.indexOf("="))}' does not take an argument`;
+      continue;
+    }
     if (token === "--help" || /^-h+$/.test(token)) {
       help = true;
       continue;
@@ -246,7 +251,7 @@ function extractGlobalFlags(
     }
     rest.push(token);
   }
-  return { json, help, rest };
+  return { json, help, rest, ...(error !== undefined ? { error } : {}) };
 }
 
 function emitJson(io: CliIo, payload: unknown): void {
@@ -277,7 +282,11 @@ function emitCommandHelp(io: CliIo, json: boolean, command: RegisteredCommand): 
 
 export async function runCli(options: RunCliOptions): Promise<number> {
   const byName = new Map(options.commands.map((cmd) => [cmd.name, cmd]));
-  const { json, help, rest } = extractGlobalFlags(options.argv, byName);
+  const { json, help, rest, error } = extractGlobalFlags(options.argv, byName);
+  if (error !== undefined) {
+    emitFailure(options.io, json, rest[0] !== undefined && byName.has(rest[0]) ? rest[0] : undefined, error);
+    return 2;
+  }
   const [first, ...tail] = rest;
 
   if (first === undefined || (first === "help" && (help || tail[0] === undefined))) {
