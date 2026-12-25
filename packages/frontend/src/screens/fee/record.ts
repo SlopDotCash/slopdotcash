@@ -395,7 +395,12 @@ export function checkedRecord(value: unknown, subject: FeeSubject, terms: FeeTer
 /** @throws {never} */
 export function stillDue(fresh: ShownRecord, reviewed: FeeWay): boolean {
   const current = fresh.due.find((entry) => wayKey(entry) === wayKey(reviewed));
-  return current !== undefined && current.amount === reviewed.amount && current.keptTo.toLowerCase() === reviewed.keptTo.toLowerCase();
+  return current !== undefined
+    && current.chainId === reviewed.chainId
+    && current.contract.toLowerCase() === reviewed.contract.toLowerCase()
+    && current.token.toLowerCase() === reviewed.token.toLowerCase()
+    && current.amount === reviewed.amount
+    && current.keptTo.toLowerCase() === reviewed.keptTo.toLowerCase();
 }
 
 /** @throws {never} */

@@ -29,6 +29,13 @@ is, its limits, the wait, what cancels or pauses it and where money can go at
 first. Payouts have not started. That page and the setup page both say so, and
 until they start `/slopbot` and its link preview do not offer pay.
 
+`/slopbot/deposit/<owner>/<repo>/<number>` is where the comment sends a
+contributor who would rather pay a [refundable deposit](./cardDeposits.md) than
+save a card, and `/slopbot/deposit-terms` holds its terms. Slop Cash alone
+provides the deposit, so no page about cards names it. The
+[pay pages](../frontend/feePages.md) say what both show, and that nothing offers
+a deposit before its contracts are published.
+
 ## Story: Save a card, see what it paid, and run the gate from the site
 
 > As a contributor I want to know the rule before I save a card, and to see,

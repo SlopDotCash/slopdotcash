@@ -135,7 +135,8 @@ export const privacy = (deposits: boolean): TermsPage => ({
             <li>
               <strong>A project&apos;s wallet.</strong> We keep the address, who
               set it and when. People with write access to the repository can see
-              it, and it is public in each deposit it applies to.
+              it. It is also public on the deposit page of each request that
+              offers the project a part, before anyone pays.
             </li>
             <li>
               <strong>Opening the deposit page.</strong> Your browser asks GitHub

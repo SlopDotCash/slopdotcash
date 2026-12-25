@@ -29,7 +29,15 @@ interface Shared {
   readonly actor: string;
   readonly view: CardRepositoryView;
   readonly busy: boolean;
-  readonly save: (work: Effect.Effect<CardRepositoryView, { readonly message: string }, PageServices>, said: string, then?: () => void) => void;
+  readonly save: (work: Effect.Effect<CardRepositoryView, { readonly message: string }, PageServices>, said: string, then?: () => void, spot?: Spot) => void;
+}
+
+type Spot = "page" | "wallet" | "clearWallet";
+
+interface WalletAnswer {
+  readonly notice: string;
+  readonly refused: string;
+  readonly notCleared: string;
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -180,22 +188,27 @@ function Share(shared: Shared) {
   );
 }
 
-function ProjectWallet({ actor, view, busy, save }: Shared) {
+function ProjectWallet({ actor, view, busy, save, answer }: Shared & { readonly answer: WalletAnswer }) {
   const [address, setAddress] = useState("");
   const deposits = view.deposits;
   if (!deposits?.offered || (view.earning.status !== "earns" && deposits.wallet === null && deposits.totalMinor === 0)) return null;
   const { wallet, monthMinor, totalMinor } = deposits;
+  const shareOn = view.earning.status === "earns";
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const typed = address.trim();
-    if (typed !== "") save(setWallet(actor, view.repository, typed), "The wallet is saved. It applies to new requests only.", () => setAddress(""));
+    if (typed !== "") save(setWallet(actor, view.repository, typed), "The wallet is saved. It applies to new requests only.", () => setAddress(""), "wallet");
   };
   return (
     <Section title="Project wallet for deposits">
       <div className={panel}>
-        <p>
-          When a deposit is kept, your project gets {depositTerms.projectPart} of it, paid straight to this wallet. There is nothing to sign up for. The limit is {depositTerms.monthlyLimit} a month.
-        </p>
+        {shareOn ? (
+          <p>
+            When a deposit is kept, your project gets {depositTerms.projectPart} of it, paid straight to this wallet. There is nothing to sign up for. New requests stop offering your project a part at about {depositTerms.monthlyLimit} a month.
+          </p>
+        ) : (
+          <p>The share is not on, so new requests give your project nothing{wallet === null ? "" : " and don't use this wallet"}. Requests that already offered a part keep it.</p>
+        )}
         <ul className="flex flex-wrap gap-x-6 gap-y-2 font-medium">
           <li>{dollars(monthMinor)} this month</li>
           <li>{dollars(totalMinor)} in total</li>
@@ -205,17 +218,19 @@ function ProjectWallet({ actor, view, busy, save }: Shared) {
         ) : (
           <div className="flex flex-col items-start gap-3">
             <Address value={wallet} label="Project wallet" className="max-w-full" />
-            <Button variant="outline" size="sm" disabled={busy} onClick={() => save(setWallet(actor, view.repository, null), "The wallet is cleared. Your project gets nothing from new deposits.")}>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => save(setWallet(actor, view.repository, null), "The wallet is cleared. New requests give your project nothing.", undefined, "clearWallet")}>
               Clear wallet
             </Button>
+            {answer.notCleared ? <p role="alert" className="text-sm text-destructive">{answer.notCleared}</p> : null}
           </div>
         )}
-        {view.earning.status === "earns" ? (
+        {shareOn ? (
           <form className="flex flex-col items-start gap-3" onSubmit={submit}>
             <Field
               label={wallet === null ? "Wallet address" : "New wallet address"}
               hint="Copy it from your wallet, with its capital letters. This one address receives on both chains, so it must accept USDC on Base and USDG on Robinhood Chain."
               className="w-full max-w-lg"
+              error={answer.refused ? <span role="alert">{answer.refused}</span> : undefined}
             >
               <Input value={address} autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={64} required onChange={(event) => setAddress(event.currentTarget.value)} />
             </Field>
@@ -224,6 +239,9 @@ function ProjectWallet({ actor, view, busy, save }: Shared) {
             </Button>
           </form>
         ) : null}
+        <div aria-live="polite" className="contents">
+          {answer.notice ? <p role="status" className="font-medium">{answer.notice}</p> : null}
+        </div>
         <p className="text-sm text-muted-foreground">
           Check the address twice. Money sent to a wrong one can&apos;t be brought back. A change applies to new requests only.{" "}
           <a className={linkClass} href={maintainerTerms.page}>
@@ -314,12 +332,15 @@ function Repository({ runtime, actor, repository }: { runtime: PageRuntime; acto
   const read = usePrivateOnce(runtime, key, () => loadSetup(actor, repository));
   const [changed, setChanged] = useState<CardRepositoryView>();
   const { busy, error, notice, setNotice, act } = useAction(runtime, "That was not saved. Try again.");
-  const save: Shared["save"] = (work, said, then) =>
+  const [spot, setSpot] = useState<Spot>("page");
+  const save: Shared["save"] = (work, said, then, from = "page") => {
+    setSpot(from);
     act(work, (view) => {
       setChanged(view);
       setNotice(view.told ? said : `${said} Slopbot could not update the pull request on GitHub yet. Comment /slopbot waive there to have it say so.`);
       then?.();
     });
+  };
   if (read.status === "running") return <Skeleton shape="form" count={3} label="Checking your access" />;
   if (read.status === "failed") {
     return (
@@ -333,13 +354,13 @@ function Repository({ runtime, actor, repository }: { runtime: PageRuntime; acto
   return (
     <div className="flex flex-col gap-8">
       <div aria-live="polite" className="contents">
-        {notice ? <p role="status" className="font-medium">{notice}</p> : null}
+        {notice && spot === "page" ? <p role="status" className="font-medium">{notice}</p> : null}
       </div>
-      {error ? <Alert variant="destructive">{error}</Alert> : null}
+      {error && spot === "page" ? <Alert variant="destructive">{error}</Alert> : null}
       {shared.view.testMode ? <Alert variant="info">Test mode. No real money moves.</Alert> : null}
       <Gate {...shared} />
       <Share {...shared} />
-      <ProjectWallet {...shared} />
+      <ProjectWallet {...shared} answer={{ notice: spot === "page" ? "" : notice, refused: spot === "wallet" ? error : "", notCleared: spot === "clearWallet" ? error : "" }} />
       <Trusted {...shared} />
       <Pulls {...shared} />
     </div>

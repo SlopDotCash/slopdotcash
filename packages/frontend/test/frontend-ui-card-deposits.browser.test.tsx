@@ -218,6 +218,8 @@ describe("Pay the card gate's deposit", () => {
     await says("Acme/Widget #7");
     await says("If your work is merged, all of it comes back to the wallet you paid from.");
     await says("keeps the deposit no sooner than 7 days later");
+    await says("A tool that closes pull requests with a maintainer's own account counts as that maintainer.");
+    await says("Wait 10 minutes before you pay again.");
     await says("the project gets US$3.75 and Slop Cash gets US$1.25");
     expect(words()).not.toContain("SLOP");
     expect(words()).not.toContain("Solana");
@@ -230,7 +232,7 @@ describe("Pay the card gate's deposit", () => {
     announce(crypto.randomUUID(), chain.provider);
     await userEvent.click(page.getByRole("button", { name: /Payer wallet/u }).last());
     await userEvent.click(button("Review deposit"));
-    await says("US$3.75 to the project's wallet");
+    await says("US$3.75 to the address this project set");
     await says("You need a little ETH on Base for the network fee.");
     await fits("deposit-review");
     expect(chain.seen).not.toContain("eth_sendTransaction");
@@ -258,7 +260,7 @@ describe("Pay the card gate's deposit", () => {
     ["held", { record: record([], { paid: paid() }) }, "The deposit is held until this pull request is decided.", false],
     ["due back", { record: record([], { paid: paid(), outcome: "refund_due" }) }, "The deposit is due back to the wallet that paid it.", false],
     ["sent back", { record: record([], { paid: paid("robinhood-split", { token: way(robinhood).token }), outcome: "refunded", resolveTransaction: hash }) }, "The deposit was sent back to the wallet that paid it.", false],
-    ["kept with a share", { record: record([], { shared: true, paid: paid(), outcome: "kept", resolveTransaction: hash }) }, "The deposit was kept: US$3.75 went to the project's wallet and US$1.25 to Slop Cash.", false],
+    ["kept with a share", { record: record([], { shared: true, paid: paid(), outcome: "kept", resolveTransaction: hash }) }, "The deposit was kept: US$3.75 went to the address this project set and US$1.25 to Slop Cash.", false],
     ["kept without one", { record: record([], { paid: paid(), outcome: "kept", resolveTransaction: hash }) }, "The deposit was kept: it was sent to Slop's fee wallet.", false],
     ["hidden repository", { github: "missing" as const }, "GitHub does not show acme/widget as a public repository", false],
     ["wrong record", { record: record(both(), { amount: "1" }) }, "Do not pay from this page.", false],
@@ -289,6 +291,37 @@ describe("Pay the card gate's deposit", () => {
     await says("Deposits are closed. This page offers no way to pay.");
     await says("The deposit was sent back to the wallet that paid it.");
     expect(offers()).toBe(0);
+  });
+
+  // spec/frontend/feePages.md, "The wallet is asked only after a fresh read shows the same amount due, from one saved attempt per item"
+  it("sends nothing to a contract closed since its approval", async () => {
+    const chain = fakeChain({ atomic: false });
+    const next = { ...base, ledger: "base-split-2", contract: `0x${"5".repeat(40)}` };
+    const { held, fetch } = served({ record: record([way(base)]) });
+    const connected = (pay: FeePay) => Effect.gen(function* () {
+      announce(crypto.randomUUID(), chain.provider);
+      const choice = yield* WalletChoice;
+      yield* pay.connect((yield* choice.current()).filter((offer) => offer.name === "Payer wallet").at(-1)?.id ?? 0);
+    });
+    await started(fetch).runPromise(Effect.gen(function* () {
+      const pay = yield* openPayPage(address, sessionSlots());
+      yield* connected(pay);
+      yield* pay.review();
+      yield* pay.pay();
+    }));
+    held.record = record([way(next)]);
+    const after = await started(fetch, [{ ...base, closed: true }, next]).runPromise(Effect.gen(function* () {
+      const pay = yield* openPayPage(address, sessionSlots());
+      yield* connected(pay);
+      yield* pay.check("");
+      const reviewed = (yield* pay.shown()).reviewed?.way.contract;
+      const refused = String(yield* Effect.flip(pay.pay()));
+      yield* pay.review();
+      return { reviewed, refused, next: (yield* pay.shown()).reviewed?.way.contract };
+    }));
+    expect(after).toMatchObject({ reviewed: base.contract, next: next.contract });
+    expect(after.refused).toContain("The deposit for this pull request changed. Nothing was sent.");
+    expect(chain.mined.map((call) => decodeFunctionData({ abi: depositAbi, data: call.input as Hex }).functionName)).toEqual(["approve"]);
   });
 
   it("asks GitHub again when it did not answer", async () => {
@@ -325,10 +358,18 @@ describe("Read about deposits only once they are open", () => {
     expect(words()).not.toMatch(/SLOP\b/u);
   });
 
-  it("the maintainer terms say one address takes both coins, and that a late rejection pays nothing", async () => {
+  it("the maintainer terms' section is Slop Cash's alone", async () => {
     await render(<RecordTermsPage name="slopbot/maintainer-terms" deposits />);
     await says("The same address receives on both chains");
     await says("it costs the contributor nothing and your project gets nothing.");
+    await says("Slop Cash provides this. Rowoon Inc. does not, and has no part in it.");
+    await says("neither you nor Slop Cash can give it back.");
+    await says("at about US$100 a month");
+    await says("saved a card or paid a deposit.");
+    await says("Deposits not yet kept go back to the contributors");
+    const section = words().split("Stablecoin deposits").at(-1)?.split("If the repository changes")[0] ?? "";
+    expect(section).toContain("AI-assisted review");
+    expect(section).not.toMatch(/\b([Ww]e|us|[Oo]ur)\b/u);
   });
 
   it("the card terms never name a deposit, open or not", async () => {
@@ -350,6 +391,10 @@ describe("Read about deposits only once they are open", () => {
       "You pay the network fee to send it.",
       "45 days",
       "If it came back because nobody decided within 30 days, a later rejection costs you nothing.",
+      "A tool that acts with a maintainer's own account counts as that maintainer.",
+      "still not settled 42 days after Slopbot's request",
+      "stop new deposits, or name new keys. They can't send it anywhere else.",
+      "The version published when you pay",
       "AI-assisted review, not an independent audit",
     ]) await says(text);
     expect(words()).not.toContain("Deposits are not open yet.");

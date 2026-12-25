@@ -169,8 +169,10 @@ The record says whether the project gets a part (`shared`). When it does not,
 the kept-to address must be the fee wallet its contract names. When it does, it must be one
 well-formed address, the same in every way, that is not the fee wallet, the
 zero or burn address, a listed token or one of the deposit contracts
-(`reserved`). The page cannot know a project's wallet, so it shows the address
-and both parts before the wallet is asked. A record that breaks any of this is
+(`reserved`). The page cannot know whose address a project set, so it calls it that, and shows
+it and both parts before the wallet is asked. A deposit goes out only while a
+fresh record lists the reviewed contract, chain, token, amount and address, so an
+approval given to a ledger that closed since leads to no payment. A record that breaks any of this is
 refused whole.
 
 A ledger with no contract, or one that was closed, offers nothing. A closed one
@@ -182,6 +184,8 @@ before a close still stand. The deposit terms at `/slopbot/deposit-terms` always
 and say while deposits are not. The card page and the card terms never name
 them, open or not, because Rowoon Inc. provides the card service and Slop Cash
 alone provides the deposit.
+A test refuses a published contract while the maintainer terms or the deposit
+terms still carry the version from before deposits opened.
 
 Setup lets an admin of a repository whose share is on set, change or clear the
 project's wallet, with the box that accepts the maintainer terms. It shows what

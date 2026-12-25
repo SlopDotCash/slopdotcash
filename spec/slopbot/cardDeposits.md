@@ -29,8 +29,8 @@ address for good. That is the project's wallet only when the repository
 month's kept parts and those of deposits now paid come to less than $100.
 Otherwise it is Slop's fee wallet and the project gets nothing. This limit is
 apart from the one on card shares. The comment offers both choices, says what
-each costs and whether the project gets part of a kept deposit, and links the
-deposit page. An ask that finds a saved card offers none, and neither does one
+each costs and where a kept deposit goes, part to the project and the rest to
+Slop Cash or all of it to Slop Cash, and links the deposit page. An ask that finds a saved card offers none, and neither does one
 closed over the limit. A pull request asked again after its card was lost is
 offered one. A row is never rewritten, and a pull request whose deposit was once
 paid is not offered another. An ask that was given up before its comment takes

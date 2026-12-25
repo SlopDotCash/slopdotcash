@@ -393,7 +393,7 @@ export effect function feeDesk(address: PayAddress, storage: SlotStorage | undef
 
   effect function reviewWith(connection: EvmConnection, way: FeeWay) {
     try switchFeeChain(connection, way)
-    const facts = try reviewFeeDeposit(connection, way)
+    const facts = try reviewFeeDeposit(connection, way, address.kind === "cardDeposit")
     try update((current) => ({ ...current, reviewed: { way, facts } }))
     return facts
   }

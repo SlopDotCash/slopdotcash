@@ -45,7 +45,7 @@ export const slopbotDepositTerms = (deposits: boolean): TermsPage => ({
       <h2>When all of it comes back</h2>
       <ul>
         <li>Your pull request is merged, or we see that the project used your work.</li>
-        <li>You close it yourself, or a bot closes it.</li>
+        <li>You close it yourself, or a bot account closes it.</li>
         <li>A maintainer waives it before it is kept.</li>
         <li>
           Nobody decides within {undecidedDays} days of Slopbot&apos;s request.
@@ -53,6 +53,10 @@ export const slopbotDepositTerms = (deposits: boolean): TermsPage => ({
         <li>
           The project adds you to its trusted list, turns Slopbot&apos;s check
           off or removes Slopbot before the deposit is kept.
+        </li>
+        <li>
+          A rejection&apos;s notice is still not settled 42 days after
+          Slopbot&apos;s request.
         </li>
         <li>
           There is any doubt. For example, GitHub can&apos;t confirm who closed
@@ -81,6 +85,11 @@ export const slopbotDepositTerms = (deposits: boolean): TermsPage => ({
         request is reopened before then, the notice ends.
       </p>
       <p>
+        A tool that acts with a maintainer&apos;s own account counts as that
+        maintainer. If it closes your pull request, that is a rejection, and the
+        deposit can be kept.
+      </p>
+      <p>
         <strong>
           A kept deposit is final. We can&apos;t refund it, even if a maintainer
           waives it or merges the work later.
@@ -95,7 +104,8 @@ export const slopbotDepositTerms = (deposits: boolean): TermsPage => ({
         straight to the project&apos;s own wallet and the rest to Slop Cash. That
         is {projectPart} and {slopPart}. Otherwise all of it goes to Slop Cash.
         The deposit page and Slopbot&apos;s comment tell you which one applies
-        before you pay.
+        before you pay. The project chose the address its part goes to. We
+        can&apos;t check whose it is.
       </p>
       <p>
         Half of what Slop Cash gets from kept deposits goes to buying SLOP, and
@@ -135,9 +145,10 @@ export const slopbotDepositTerms = (deposits: boolean): TermsPage => ({
           contract yourself {reclaimDays} days after you paid.
         </li>
         <li>
-          The contract cannot be changed. Slop Cash holds keys that can only
-          send a deposit back to the wallet that paid it, keep it for the address
-          it names, or stop new deposits.
+          The contract cannot be changed. Slop Cash&apos;s keys can send a
+          deposit back to the wallet that paid it, keep it and split it as shown
+          before you paid, stop new deposits, or name new keys. They can&apos;t
+          send it anywhere else.
         </li>
         <li>
           It has had an AI-assisted review, not an independent audit. It could
@@ -150,8 +161,8 @@ export const slopbotDepositTerms = (deposits: boolean): TermsPage => ({
       <p>
         By paying, you accept these terms. Maintainers make every decision about
         your pull request. A deposit does not get your work merged. If these
-        terms change, the version at the top changes. The version shown when you
-        pay is the one that applies to that deposit.
+        terms change, the version at the top changes. The version
+        published when you pay is the one that applies to that deposit.
       </p>
 
       <h2>Contact</h2>

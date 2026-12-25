@@ -39,11 +39,13 @@ function Due({ record }: { record: ShownRecord }) {
           <li>If your work is merged, all of it comes back to the wallet you paid from.</li>
           <li>If nobody decides within {undecidedDays} days of Slopbot&apos;s request, all of it comes back too.</li>
           <li>If a maintainer rejects it, Slopbot comments first and keeps the deposit no sooner than {noticeDays} days later. They can waive it before then. After that it is final.</li>
+          <li>A tool that closes pull requests with a maintainer&apos;s own account counts as that maintainer.</li>
           <li>
             {record.shared
               ? `If it's kept, the project gets ${projectPart} and Slop Cash gets ${slopPart}.`
               : "If it's kept, Slop Cash keeps all of it. The project gets nothing."}
           </li>
+          <li>Just paid in another tab or on another device? Wait 10 minutes before you pay again. A second deposit is sent back, but you pay its network fee.</li>
           <li>You pay the network fee. Your wallet address and the payment are public on the chain.</li>
           <li>If nothing settles the deposit, you can take it back from the contract yourself after {reclaimDays} days.</li>
           <li>

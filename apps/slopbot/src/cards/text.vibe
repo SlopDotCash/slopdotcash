@@ -31,8 +31,12 @@ function waivedSentence(amountMinor: number, deposit: DepositPaid) {
   return `A maintainer waived the ${dollars(amountMinor)} for this pull request. Nothing is charged for it, and a charge already made is refunded.`
 }
 
+function keptBy(shared: boolean) {
+  return shared ? "The project gets part of it and Slop Cash gets the rest." : "All of it goes to Slop Cash."
+}
+
 function kept(shared: boolean) {
-  return `If it's rejected, the deposit is kept.${shared ? " The project gets part of it." : ""}`
+  return `If it's rejected, the deposit is kept. ${keptBy(shared)}`
 }
 
 const depositDollars = dollars(depositCents)
@@ -95,7 +99,7 @@ export function noticeText(closedAt: string, chargedOn: string, amountMinor: num
 }
 
 export function depositNoticeText(closedAt: string, keptOn: string, shared: boolean) {
-  return marked(noticeMarker(closedAt), `This pull request was closed without being merged. Its ${depositDollars} deposit will be kept on ${dayOf(keptOn)}.${shared ? " The project gets part of it." : ""} A maintainer can waive that by commenting \`/slopbot waive\`, which sends the deposit back, and should if this work landed another way.`)
+  return marked(noticeMarker(closedAt), `This pull request was closed without being merged. Its ${depositDollars} deposit will be kept on ${dayOf(keptOn)}. ${keptBy(shared)} A maintainer can waive that by commenting \`/slopbot waive\`, which sends the deposit back, and should if this work landed another way.`)
 }
 
 export type NoticeEnd = "waived" | "reopened" | "landed" | "unclear" | "expired"

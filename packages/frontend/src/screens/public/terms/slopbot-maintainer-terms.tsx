@@ -151,7 +151,8 @@ export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
 
       <h2>What contributors see</h2>
       <p>
-        Slopbot counts the decided pull requests whose contributor saved a card.
+        Slopbot counts the decided pull requests whose contributor saved a card
+        {deposits ? " or paid a deposit" : null}.
         From five on, someone who is asked for a card sees how many of your last
         20 were merged. If you waive the charge after rejecting a pull request, it still counts as not merged, unless you merge it later.
       </p>
@@ -166,8 +167,8 @@ export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
           <p>
             A contributor can pay a refundable {depositTerms.price} deposit in
             USDC on Base or USDG on Robinhood Chain instead of saving a card.
-            Slop Cash provides this, not {payer}, and this section is between you
-            and Slop Cash. The <a href={depositTerms.page}>deposit terms</a> say
+            Slop Cash provides this. {payer} does not, and has no part in it.
+            This section is between you and Slop Cash only. The <a href={depositTerms.page}>deposit terms</a> say
             what contributors agree to.
           </p>
           <ul>
@@ -188,10 +189,10 @@ export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
               a wallet, a kept deposit goes to Slop Cash.
             </li>
             <li>
-              Deposits have their own limit of {depositTerms.monthlyLimit} a
-              month, apart from the one for cards. Once your project&apos;s parts
-              reach it, counting deposits still waiting, new requests that month
-              say the project gets nothing.
+              New requests stop offering your project a part at about{" "}
+              {depositTerms.monthlyLimit} a month, counted apart from cards. Kept
+              deposits and paid ones still waiting count. Requests that already
+              offered a part keep it, so a month can go over.
             </li>
             <li>
               A wrong wallet address cannot be undone. Nobody can get the money
@@ -204,8 +205,13 @@ export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
             </li>
             <li>
               A deposit is kept at least {depositTerms.noticeDays} days after the
-              notice. Waive it before then. Once it is kept, neither you nor we
-              can give it back.
+              notice. Waive it before then. Once it is kept, neither you nor
+              Slop Cash can give it back.
+            </li>
+            <li>
+              A tool that closes pull requests with a maintainer&apos;s own
+              account counts as that maintainer rejecting the work. Run it as a
+              bot.
             </li>
             <li>
               If you don&apos;t decide within {depositTerms.undecidedDays} days
@@ -234,6 +240,9 @@ export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
       <p>
         If you turn Slopbot&apos;s card check off, nobody new is asked or
         charged. Charges already made can still add their share.
+        {deposits
+          ? " Deposits not yet kept go back to the contributors, and your project gets nothing from them."
+          : null}
       </p>
 
       <h2>Changes to these terms</h2>

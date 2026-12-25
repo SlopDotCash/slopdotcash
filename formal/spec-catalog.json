@@ -15001,7 +15001,7 @@
     },
     {
       "path": "spec/frontend/feePages.md",
-      "sha256": "3b6490b19d6d84bf1ec4f2dc9dd4ed0d0d92ba57a9055458cf84dbd1ee23579b",
+      "sha256": "8741b6704212ebb61d786abfefeb64d823c271d096da5bd55db1643f197b1a89",
       "module": "frontend__feePages",
       "stories": [
         {
@@ -15063,7 +15063,7 @@
         },
         {
           "heading": "Story: Pay a refundable deposit for a pull request or a private report from any wallet / Nothing is offered while the deposit is switched off, and a recorded deposit is still shown",
-          "line": 217,
+          "line": 221,
           "definitions": [
             "PayPage",
             "FreshRead",
@@ -15099,7 +15099,7 @@
         },
         {
           "heading": "Story: Pay a refundable deposit for a pull request or a private report from any wallet / The wallet is asked only after a fresh read shows the same amount due, from one saved attempt per item",
-          "line": 283,
+          "line": 287,
           "definitions": [
             "recordWaitSeconds",
             "depositedWithinHour",
@@ -15127,7 +15127,7 @@
         },
         {
           "heading": "Story: Pay a refundable deposit for a pull request or a private report from any wallet / A deposit is received at canonical inclusion and finished only at finality, and a deposit from the tab blocks another for an hour",
-          "line": 361,
+          "line": 365,
           "definitions": [
             "autoAskLimit",
             "autoFastAsks",
@@ -15146,7 +15146,7 @@
         },
         {
           "heading": "Story: Pay a refundable deposit for a pull request or a private report from any wallet / Rules",
-          "line": 421,
+          "line": 425,
           "definitions": [
             "alwaysAttemptSaved",
             "alwaysOnlyDueOffersWays",
@@ -15224,11 +15224,11 @@
         },
         {
           "target": "./batchedDeposit.md",
-          "line": 371
+          "line": 375
         },
         {
           "target": "./ownerVault.md",
-          "line": 386
+          "line": 390
         }
       ]
     },
@@ -41392,7 +41392,7 @@
     },
     {
       "path": "spec/slopbot/cardDeposits.md",
-      "sha256": "4ba86c2c901074e0ee4b218a41fb36604217d7ba606f3884d1fabae2eda21228",
+      "sha256": "44e6983bb6ad32b1e8bd9e1a177dbbffdf4b59b2b8961e775f831403d6843aa3",
       "module": "slopbot__cardDeposits",
       "stories": [
         {
@@ -41753,18 +41753,18 @@
     },
     {
       "path": "spec/slopbot/cardPages.md",
-      "sha256": "bface653b8e1e5d0f3efc8e2ae12de6123e2c7afc20ab074ee946bda62b31e4e",
+      "sha256": "5a66eb246437a43bac386f85c0d8dc843fbd620b765dc8ddee4e327b9d0ab17b",
       "module": "slopbot__cardPages",
       "stories": [
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site",
-          "line": 32
+          "line": 39
         }
       ],
       "rules": [
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / The site passes on only the signed-in member's own ID, and is plainly not on without the card service",
-          "line": 38,
+          "line": 45,
           "definitions": [
             "SiteCards",
             "siteCards",
@@ -41774,7 +41774,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / The card page sends only the author of a standing ask to Stripe, and says what the service knows now",
-          "line": 63,
+          "line": 70,
           "definitions": [
             "SavingTry",
             "CardPage",
@@ -41787,7 +41787,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / A person with a saved card can replace it without removing it first",
-          "line": 111,
+          "line": 118,
           "definitions": [
             "offersReplacement",
             "lawOnlyASavedCardIsReplaced"
@@ -41795,7 +41795,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out",
-          "line": 128,
+          "line": 135,
           "definitions": [
             "HolderState",
             "cardHeld",
@@ -41805,7 +41805,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub",
-          "line": 147,
+          "line": 154,
           "definitions": [
             "setupPerWindow",
             "setupWindowSeconds",
@@ -41824,7 +41824,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Setup shows whether a repository earns, and its admin turns the share on",
-          "line": 218,
+          "line": 225,
           "definitions": [
             "earningReadSeconds",
             "earningRetrySeconds",
@@ -41845,7 +41845,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Samples cover each answer, card and charge",
-          "line": 291,
+          "line": 298,
           "definitions": [
             "peopleValues",
             "checkedAtValues",
@@ -41880,19 +41880,27 @@
         },
         {
           "target": "./cardDeposits.md",
-          "line": 133
+          "line": 33
+        },
+        {
+          "target": "../frontend/feePages.md",
+          "line": 36
+        },
+        {
+          "target": "./cardDeposits.md",
+          "line": 140
         },
         {
           "target": "../backend/projects.md",
-          "line": 165
+          "line": 172
         },
         {
           "target": "../cards/charges.md",
-          "line": 171
+          "line": 178
         },
         {
           "target": "../cards/shares.md",
-          "line": 221
+          "line": 228
         }
       ]
     },

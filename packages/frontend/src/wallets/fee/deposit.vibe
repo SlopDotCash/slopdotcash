@@ -72,7 +72,7 @@ effect function word(connection: EvmConnection, to: string, data: string) {
   return value
 }
 
-export effect function reviewFeeDeposit(connection: EvmConnection, way: FeeWay) {
+export effect function reviewFeeDeposit(connection: EvmConnection, way: FeeWay, readGas = false) {
   const chain = try chainOf(way)
   try requireSelected(connection, chain)
   if ((try evmRequest(connection, "eth_getCode", [way.contract, "latest"])) === "0x") throw refused(depositMessages.notThere(way.network))
@@ -82,7 +82,7 @@ export effect function reviewFeeDeposit(connection: EvmConnection, way: FeeWay) 
   const allowance = try word(connection, way.token, allowanceData(connection.address, way.contract))
   const approvalNeeded = allowance < amount
   const capabilities: unknown = approvalNeeded ? evmRequest(connection, "wallet_getCapabilities", [connection.address, [hexQuantity(chain)]]) catch () => undefined : undefined
-  const gas: unknown = evmRequest(connection, "eth_getBalance", [connection.address, "latest"]) catch () => undefined
+  const gas: unknown = readGas ? evmRequest(connection, "eth_getBalance", [connection.address, "latest"]) catch () => undefined : undefined
   return { approvalNeeded, noGas: quantityValue(gas) === 0n, resetAllowance: approvalNeeded && allowance > 0n, batch: approvalNeeded && atomicSupported(capabilities, chain) } satisfies FeeReview
 }
 

@@ -1986,8 +1986,10 @@ describe("Pay from a wallet and follow the deposit to final", () => {
       depositTo: deposit?.to.toLowerCase(),
       savedBeforePrompt: chain.savedAtPrompt.every((text) => text !== null),
       sends: chain.seen.filter((method) => method === "eth_sendTransaction").length,
+      gasReads: chain.seen.includes("eth_getBalance"),
     }).toMatchObject({
       switched: true,
+      gasReads: false,
       approval: ["Reviewed", "ApprovalConfirmed"],
       included: ["Received", "Sent"],
       kept: true,

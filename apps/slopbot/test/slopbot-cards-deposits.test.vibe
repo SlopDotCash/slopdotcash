@@ -18,8 +18,8 @@ function link(kind: "card" | "deposit", repo: CardRepo, number: number) {
   return `https://slop.cash/slopbot/${kind}/ada/${repo.name}/${number}`
 }
 
-function choices(repo: CardRepo, number: number, cardShare = "", depositShare = "") {
-  return `- [Save a card](${link("card", repo, number)}). ${plain}${cardShare}\n- [Pay a $5 deposit](${link("deposit", repo, number)}) in USDC on Base or USDG on Robinhood Chain. If your work is merged, all of it is sent back. If it's rejected, the deposit is kept.${depositShare}`
+function choices(repo: CardRepo, number: number, cardShare = "", keptBy = "All of it goes to Slop Cash.") {
+  return `- [Save a card](${link("card", repo, number)}). ${plain}${cardShare}\n- [Pay a $5 deposit](${link("deposit", repo, number)}) in USDC on Base or USDG on Robinhood Chain. If your work is merged, all of it is sent back. If it's rejected, the deposit is kept. ${keptBy}`
 }
 
 effect function lastComment(repo: CardRepo, number: number) {
@@ -68,7 +68,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     const told = try newPull(earns, "otto", "Told")
     try check(earns, told)
     try same([try firstComment(earns, told), try deposit(earns, told)], [
-      `${lead} or pay a refundable deposit before a maintainer reviews their work.\n\n${choices(earns, told, " The project gets part of that.", " The project gets part of it.")}\n\nYou have 24 hours. You can come back later.`,
+      `${lead} or pay a refundable deposit before a maintainer reviews their work.\n\n${choices(earns, told, " The project gets part of that.", "The project gets part of it and Slop Cash gets the rest.")}\n\nYou have 24 hours. You can come back later.`,
       { kept_to: wallet.toLowerCase(), shared: 1, paid: 0, outcome: null },
     ])
     try write(`UPDATE card_wallets SET address = '0x00000000000000000000000000000000000000b2' WHERE repository_id = ${earns.repositoryId}`)
@@ -162,7 +162,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try pay(repo, number)
     world.sent.length = 0
     try same([try ticks(), try ask(repo, number), try ask(repo, other)], [["card:carded"], "carded", "asked"])
-    try same(try onGithub(repo, number), { state: "open", labels: [saved], comments: [`${lead} or pay a refundable deposit before a maintainer reviews their work, and your $5 deposit is paid. If your work is merged, all of it is sent back. If it's rejected, the deposit is kept.`] })
+    try same(try onGithub(repo, number), { state: "open", labels: [saved], comments: [`${lead} or pay a refundable deposit before a maintainer reviews their work, and your $5 deposit is paid. If your work is merged, all of it is sent back. If it's rejected, the deposit is kept. All of it goes to Slop Cash.`] })
     const review = world.sent.find((job) => job.kind === "review")
     try same(review !== undefined && review.kind === "review" ? [review.number, (try handleCardReview(review)).kind] : [], [number, "ready"])
     try same([try ticks(), try ask(repo, number), try sweep(), try outcomeOf(repo, number)], [[], "carded", 0, null])
@@ -188,7 +188,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     const { world } = try CardWorld
     const { repo, number } = try rejectedDeposit("keeps", "kim")
     const on = new Date(world.clock.now() + week)
-    try same((try lastComment(repo, number)).includes(`Its $5 deposit will be kept on ${on.getUTCDate()} `), true)
+    try same((try lastComment(repo, number)).includes(`Its $5 deposit will be kept on ${on.getUTCDate()} `) && (try lastComment(repo, number)).includes(". All of it goes to Slop Cash. A maintainer can waive that"), true)
     try same((try lastComment(repo, number)).includes("charge"), false)
     try wait(3 * day + hour)
     try same([try ticks(), try outcome(repo, number), try sweep()], [[], "pending", 0])

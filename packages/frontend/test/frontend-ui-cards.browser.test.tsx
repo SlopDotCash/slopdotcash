@@ -525,19 +525,28 @@ describe("Run the card gate on a repository", () => {
     await accessible();
     await picture("setup-wallet-none");
 
+    await site.serve(readPath, 200, view({ ...none, wallet }, "not-opted-in"));
+    await site.open(setupPath);
+    await says("The share is not on, so new requests give your project nothing and don't use this wallet.");
+    expect(await site.read({ text: "US$3.75", within: section })).toMatchObject({ visible: false });
+    await site.serve(readPath, 200, view(none));
+    await site.open(setupPath);
+
     const field = named("textbox", "Wallet address", { within: section });
     await site.allow("400");
     await site.serve(walletPath, 400, { error: "invalid_address", message: "That address is mistyped. Copy it from your wallet with its capital letters." });
     await site.fill(field, wallet.toLowerCase());
     await tabTo("Save wallet");
     await site.press("Enter");
-    await shown({ text: "That address is mistyped. Copy it from your wallet with its capital letters." }).toMatchObject({ visible: true });
+    await says("That address is mistyped. Copy it from your wallet with its capital letters.");
+    await shown({ role: "alert", within: section }).toMatchObject({ visible: true });
+    await shown(field).toMatchObject({ value: wallet.toLowerCase() });
     await accessible();
 
     await site.serve(walletPath, 200, view({ ...none, wallet, monthMinor: 375, totalMinor: 1125 }));
     await site.fill(field, ` ${wallet} `);
     await site.click(named("button", "Save wallet"));
-    await shown({ text: "The wallet is saved. It applies to new requests only." }).toMatchObject({ visible: true });
+    await says("The wallet is saved. It applies to new requests only.");
     await says(wallet);
     await says("$3.75 this month");
     await says("$11.25 in total");
@@ -548,7 +557,7 @@ describe("Run the card gate on a repository", () => {
 
     await site.serve(walletPath, 200, view({ ...none, monthMinor: 375, totalMinor: 1125 }));
     await site.click(named("button", "Clear wallet"));
-    await shown({ text: "The wallet is cleared. Your project gets nothing from new deposits." }).toMatchObject({ visible: true });
+    await says("The wallet is cleared. New requests give your project nothing.");
     expect((await site.sent()).filter((entry) => entry.path === walletPath).map((entry) => entry.method)).toEqual(["PUT", "PUT", "PUT"]);
   });
 
