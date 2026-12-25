@@ -273,11 +273,510 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+interface RssScan {
+  operands: string[];
+  options: Map<string, string[]>;
+  flags: Set<string>;
+}
+
+function rssScan(args: string[], takes: Record<string, number> = {}): RssScan {
+  const operands: string[] = [], options = new Map<string, string[]>(), flags = new Set<string>();
+  const record = (name: string, value: string) => options.set(name, [...(options.get(name) ?? []), value]);
+  const countOf = (name: string) => (Object.hasOwn(takes, name) ? takes[name] : undefined);
+  const valueLike = (word: string | undefined) => word !== undefined && (!word.startsWith("-") || /^-\d/.test(word) || word === "-");
+  const consume = (name: string, count: number, at: number): number => {
+    if (count === -1) {
+      let taken = 0;
+      while (valueLike(args[at + 1])) { record(name, args[++at]!); taken++; }
+      if (taken === 0) record(name, "");
+      return at;
+    }
+    if (args[at + 1] === undefined) record(name, "");
+    for (let n = 0; n < count && args[at + 1] !== undefined; n++) record(name, args[++at]!);
+    return at;
+  };
+  let optionsEnded = false;
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (optionsEnded || word === "-" || !word.startsWith("-") && !word.startsWith("+")
+      || (/^-\d/.test(word) && countOf(word[1]!) === undefined && countOf(word.slice(1).split("=")[0]!) === undefined)) { operands.push(word); continue; }
+    if (word === "--") { optionsEnded = true; continue; }
+    if (word.startsWith("+")) {
+      const body = word.slice(1), eq = body.indexOf("=");
+      const name = eq === -1 ? body.split("+")[0]! : body.slice(0, eq);
+      const count = countOf(name);
+      if (count === 0 && eq !== -1 && /^(?:false|0|no|off|none)$/i.test(body.slice(eq + 1))) record(name, body.slice(eq + 1));
+      else if (count === 0) flags.add(name);
+      else if (eq !== -1) record(name, body.slice(eq + 1));
+      else if (body.includes("+")) record(name, body.slice(body.indexOf("+") + 1));
+      else if (count !== undefined) at = consume(name, count, at);
+      else flags.add(name);
+      continue;
+    }
+    const candidate = word.slice(word.startsWith("--") ? 2 : 1).split(/[:=]/)[0]!;
+    if (word.startsWith("--") || (word.length > 2 && countOf(candidate) !== undefined)) {
+      const body = word.slice(word.startsWith("--") ? 2 : 1), eq = body.indexOf("=");
+      const name = eq === -1 ? body : body.slice(0, eq);
+      const count = countOf(name) ?? countOf(candidate);
+      if (count === 0 && eq !== -1 && /^(?:false|0|no|off|none)$/i.test(body.slice(eq + 1))) record(name, body.slice(eq + 1));
+      else if (count === 0) flags.add(name);
+      else if (eq !== -1) record(name, body.slice(eq + 1));
+      else if (body.includes(":") && countOf(candidate) !== undefined) record(candidate, body.slice(body.indexOf(":") + 1));
+      else if (count !== undefined) at = consume(name, count, at);
+      else flags.add(name);
+      continue;
+    }
+    const letters = word.slice(1);
+    for (let i = 0; i < letters.length; i++) {
+      const letter = letters[i]!;
+      const count = countOf(letter);
+      if (count === undefined || count === 0) { flags.add(letter); continue; }
+      const attached = letters.slice(i + 1).replace(/^=/, "");
+      if (attached && !attached.startsWith(":")) record(letter, attached);
+      else at = consume(attached ? letter + attached : letter, count, at);
+      break;
+    }
+  }
+  return { operands, options, flags };
+}
+
+function rssCommand(words: string[]): string[] {
+  let at = 0;
+  for (;;) {
+    const verb = words[at] ?? "";
+    if (/^(?:pnpm|npx|pnpx|npm|yarn|bun|bunx)$/.test(verb)) {
+      let next = at + 1;
+      const values = new Set(["--filter", "-F", "--filter-prod", "-C", "--dir", "--prefix", "--workspace", "--cwd", "--package", "-p", "--call", "-c", "--registry", "--userconfig", "--node-options"]);
+      for (; words[next]?.startsWith("-"); next++) if (values.has(words[next]!.split("=")[0]!)) next++;
+      if (/^(?:exec|dlx|x)$/.test(words[next] ?? "")) { at = next + 1; continue; }
+      if (/^(?:npx|pnpx|bunx|yarn)$/.test(verb) && words[next] !== undefined && !/^(?:run|run-script)$/.test(words[next]!)) { at = next; continue; }
+      break;
+    }
+    if (verb === "bun" && words[at + 1] === "x") { at += 2; continue; }
+    if (verb === "deno" && words[at + 1] === "x") { at += 2; continue; }
+    if (/^(?:uv|pipx|poetry|hatch|pdm)$/.test(verb) && words[at + 1] === "run") {
+      at += 2;
+      const values = new Set(["--with", "--python", "--project", "--directory", "--package", "--from", "--spec"]);
+      for (; words[at]?.startsWith("-"); at++) if (values.has(words[at]!.split("=")[0]!)) at++;
+      continue;
+    }
+    if ((verb === "uv" && words[at + 1] === "tool" && words[at + 2] === "run")
+      || (verb === "pipx" && words[at + 1] === "run")) {
+      at += verb === "uv" ? 3 : 2;
+      const values = new Set(["--with", "--python", "--package", "--from", "--spec", "--index-url", "--pip-args"]);
+      for (; words[at]?.startsWith("-"); at++) if (values.has(words[at]!.split("=")[0]!)) at++;
+      continue;
+    }
+    if (verb === "uvx") {
+      at++;
+      const values = new Set(["--from", "--with", "--python", "--package", "--index-url"]);
+      for (; words[at]?.startsWith("-"); at++) if (values.has(words[at]!.split("=")[0]!)) at++;
+      continue;
+    }
+    if (/^(?:conda|micromamba|mamba)$/.test(verb) && words[at + 1] === "run") {
+      at += 2;
+      const values = new Set(["-n", "--name", "-p", "--prefix", "--cwd"]);
+      for (; words[at]?.startsWith("-"); at++) if (values.has(words[at]!.split("=")[0]!)) at++;
+      continue;
+    }
+    if (verb === "bundle" && words[at + 1] === "exec") { at += 2; continue; }
+    if (verb === "stdbuf") {
+      at++;
+      const values = new Set(["-i", "--input", "-o", "--output", "-e", "--error"]);
+      for (; words[at]?.startsWith("-"); at++) {
+        const word = words[at]!;
+        if (word === "--") { at++; break; }
+        if (!word.includes("=") && values.has(word)) at++;
+      }
+      continue;
+    }
+    if (verb === "timeout") {
+      at++;
+      const values = new Set(["-k", "--kill-after", "-s", "--signal"]);
+      for (; words[at]?.startsWith("-"); at++) {
+        const word = words[at]!;
+        if (word === "--") { at++; break; }
+        if (!word.includes("=") && values.has(word)) at++;
+      }
+      if (/^[\d.]+[smhd]?$/.test(words[at] ?? "")) at++;
+      continue;
+    }
+    break;
+  }
+  const rest = words.slice(at);
+  if (rest[0]?.includes("/") && !rest[0].startsWith("@")) rest[0] = path.basename(rest[0]);
+  if (/^(?:busybox|toybox|coreutils)$/.test(rest[0] ?? "") && rest[1] !== undefined && !rest[1].startsWith("-")) {
+    return [path.basename(rest[1]), ...rest.slice(2)];
+  }
+  return rest;
+}
+
+const rssNamed = ({ options }: RssScan, ...names: string[]) => names.flatMap((name) => options.get(name) ?? []);
+
+function rssLocal(target: string | undefined): string | undefined {
+  if (target === undefined || target === "" || target === "-" || target === "/dev/null"
+    || target.startsWith("/dev/") || /^(?:stdout|stderr|null:)$/i.test(target) || target === "NULL"
+    || /[$`]/.test(target)) return undefined;
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(target)) return undefined;
+  return target;
+}
+
+const rssTargets = (targets: (string | undefined)[]) =>
+  [...new Set(targets.map(rssLocal).filter((target): target is string => target !== undefined))];
+
+const rssAsking = (scan: RssScan) =>
+  ["help", "version", "dry-run", "dryrun", "h", "V"].some((name) => scan.flags.has(name));
+
+const rssAskingFirst = (args: string[]) =>
+  /^(?:--help|-help|help|--version|-version|version|-\?|\/\?)$/.test(args[0] ?? "");
+
+const rssBase = (file: string) => file.split("/").at(-1) ?? file;
+
+const rssPlace = (dir: string | undefined, name: string) =>
+  dir === undefined || name.startsWith("/") ? name
+    : `${dir.replace(/\/$/, "")}/${name.replace(/^\.\//, "")}`;
+
+const rssDirOf = (file: string) => file.includes("/") ? file.slice(0, file.lastIndexOf("/")) || "/" : ".";
+
+interface RssSpec {
+  takes?: Record<string, number>;
+  sub?: Record<string, RssSpec>;
+  allowNoSub?: boolean;
+  silent?: string[];
+  silentValues?: Record<string, string[]>;
+  require?: string[];
+  requireValues?: Record<string, string[]>;
+  out?: string[];
+  outDefault?: string;
+  operandOut?: "first" | "second" | "last" | "all" | "none";
+  operandUnlessOut?: boolean;
+  operandSuffix?: string;
+  operandReplace?: [RegExp, string];
+  flagFiles?: Record<string, string | string[]>;
+  stopAtDashDash?: boolean;
+  afterDashDashSilent?: string[];
+  requireOperand?: boolean;
+  asking?: boolean;
+  silentSubs?: string[];
+}
+
+const rssFlag = (scan: RssScan, name: string) =>
+  scan.flags.has(name)
+  || (scan.options.get(name) ?? []).some((value) => value !== "" && !/^(?:false|0|no|off|none)$/i.test(value));
+
+const rssValue = (scan: RssScan, values: Record<string, string[]> | undefined) =>
+  Object.entries(values ?? {}).some(([name, wanted]) =>
+    (scan.options.get(name) ?? []).some((value) => wanted.includes(value)));
+
+const RSS_COMMON: Record<string, number> = { help: 0, version: 0, verbose: 0, quiet: 0, debug: 0, trace: 0,
+  profile: 0, benchmark: 0, test: 0, check: 0, list: 0, info: 0 };
+
+const rssTool = (spec: RssSpec) => (args: string[]): string[] => {
+  const asking = spec.asking !== false;
+  if (asking && rssAskingFirst(args)) return [];
+  const dashDash = args.indexOf("--");
+  if (dashDash !== -1 && (spec.afterDashDashSilent ?? []).some((word) => args.slice(dashDash + 1).includes(word))) return [];
+  const scan = rssScan(spec.stopAtDashDash && dashDash !== -1 ? args.slice(0, dashDash) : args, { ...RSS_COMMON, ...(spec.takes ?? {}) });
+  if (asking && rssAsking(scan)) return [];
+  let operands = scan.operands;
+  let active = spec;
+  if (spec.sub) {
+    if (operands[0] !== undefined && (spec.silentSubs ?? []).includes(operands[0])) return [];
+    const sub = operands[0] !== undefined && Object.hasOwn(spec.sub, operands[0]) ? spec.sub[operands[0]] : undefined;
+    if (sub) { active = { ...spec, ...sub, sub: undefined }; operands = operands.slice(1); }
+    else if (!spec.allowNoSub) return [];
+  }
+  if ((active.silent ?? []).some((name) => rssFlag(scan, name))) return [];
+  if (rssValue(scan, active.silentValues)) return [];
+  const required = active.require === undefined && active.requireValues === undefined
+    || (active.require ?? []).some((name) => rssFlag(scan, name) || rssNamed(scan, name).some(Boolean))
+    || rssValue(scan, active.requireValues);
+  if (!required) return [];
+  if (active.requireOperand && operands.length === 0) return [];
+  const out = rssNamed(scan, ...(active.out ?? [])).filter(Boolean);
+  let operandFiles: string[] = [];
+  if (!(active.operandUnlessOut && out.length)) {
+    const picked = active.operandOut === "first" ? operands.slice(0, 1)
+      : active.operandOut === "second" ? operands.slice(1, 2)
+      : active.operandOut === "last" ? operands.slice(-1)
+      : active.operandOut === "all" ? operands : [];
+    operandFiles = picked.map((file) => {
+      let name = file;
+      if (active.operandReplace) name = name.replace(active.operandReplace[0], active.operandReplace[1]);
+      if (active.operandSuffix && !name.endsWith(active.operandSuffix)) name += active.operandSuffix;
+      return name;
+    });
+  }
+  const flagFiles = Object.entries(active.flagFiles ?? {})
+    .filter(([name]) => rssFlag(scan, name))
+    .flatMap(([, file]) => Array.isArray(file) ? file : [file]);
+  const files = [...out, ...operandFiles, ...flagFiles];
+  const resolved = rssTargets(files);
+  if (!resolved.length && !files.length && active.outDefault !== undefined) return rssTargets([active.outDefault]);
+  return resolved;
+};
+
+
+const rssHere = (takes: Record<string, number> = {}, extra: RssSpec = {}) =>
+  rssTool({ takes, outDefault: ".", ...extra });
+
+const rssDataFile = (takes: Record<string, number> = {}, extra: RssSpec = {}) =>
+  rssTool({ takes, outDefault: ".", operandOut: "first", ...extra });
+
+const rssOutOnly = (takes: Record<string, number> = {}, out: string[] = ["o", "output", "output-file"]) =>
+  rssTool({ takes: { ...Object.fromEntries(out.map((name) => [name, 1])), ...takes }, out });
+
+const rssSilent = (takes: Record<string, number> = {}) => rssTool({ takes });
+
+const rssSubs = (writing: string[], takes: Record<string, number> = {}, out: string[] = []) =>
+  (args: string[]): string[] => {
+    if (rssAskingFirst(args)) return [];
+    const scan = rssScan(args, { ...RSS_COMMON, ...takes });
+    if (rssAsking(scan)) return [];
+    if (!writing.includes(scan.operands[0] ?? "")) return [];
+    const named = rssNamed(scan, ...out).filter(Boolean);
+    return named.length ? rssTargets(named) : rssTargets(["."]);
+  };
+
+const rssNewsboat = (args: string[]): string[] => {
+  if (rssAskingFirst(args)) return [];
+  const scan = rssScan(args, { ...RSS_COMMON, r: 0, "refresh-on-start": 0, e: 0,
+    "export-to-opml": 0, "export-to-opml2": 0, X: 0, vacuum: 0, cleanup: 0, o: 0,
+    i: 1, "import-from-opml": 1, u: 1, "url-file": 1, c: 1, "cache-file": 1,
+    C: 1, "config-file": 1, x: -1, execute: -1, E: 1, "export-to-file": 1,
+    I: 1, "import-from-file": 1 });
+  if (rssAsking(scan)) return [];
+  const exported = rssNamed(scan, "E", "export-to-file").filter(Boolean);
+  if (exported.length) return rssTargets(exported);
+  const cache = rssNamed(scan, "c", "cache-file").filter(Boolean);
+  const urls = rssNamed(scan, "u", "url-file").filter(Boolean);
+  if (rssNamed(scan, "i", "import-from-opml").some(Boolean)) {
+    return urls.length ? rssTargets(urls) : rssTargets(["."]);
+  }
+  if (rssNamed(scan, "I", "import-from-file").some(Boolean)) {
+    return cache.length ? rssTargets(cache) : rssTargets(["."]);
+  }
+  const executed = [...rssNamed(scan, "x", "execute"), ...scan.operands];
+  if (executed.length && executed.every((word) => word === "print-unread")) return [];
+  if (rssFlag(scan, "e") || rssFlag(scan, "export-to-opml") || rssFlag(scan, "export-to-opml2")) return [];
+  return cache.length ? rssTargets(cache) : rssTargets(["."]);
+};
+
+const rssMiniflux = (args: string[]): string[] => {
+  if (rssAskingFirst(args)) return [];
+  const scan = rssScan(args, { ...RSS_COMMON, c: 1, "config-file": 1, "config-dump": 0,
+    "create-admin": 0, debug: 0, "export-user-feeds": 1, "flush-sessions": 0,
+    healthcheck: 1, i: 0, info: 0, migrate: 0, "refresh-feeds": 0,
+    "reset-feed-errors": 0, "reset-password": 0, "run-cleanup-tasks": 0, v: 0 });
+  if (rssAsking(scan)) return [];
+  if (["config-dump", "healthcheck", "i", "info", "export-user-feeds"]
+    .some((name) => rssFlag(scan, name) || rssNamed(scan, name).some(Boolean))) return [];
+  return rssTargets(["."]);
+};
+
+const rssCastget = (args: string[]): string[] => {
+  if (rssAskingFirst(args)) return [];
+  const scan = rssScan(args, { ...RSS_COMMON, c: 0, catchup: 0, l: 0, list: 0,
+    n: 0, "new-only": 0, f: 1, filter: 1, r: 0, resume: 0, q: 0, quiet: 0,
+    v: 0, verbose: 0, d: 0, debug: 0, C: 1, rcfile: 1 });
+  if (rssAsking(scan)) return [];
+  if (rssFlag(scan, "l") || rssFlag(scan, "list")) return [];
+  return rssTargets(["."]);
+};
+
+const rssPodget = (args: string[]): string[] => {
+  if (rssAskingFirst(args)) return [];
+  const scan = rssScan(args, { ...RSS_COMMON, c: 1, config: 1, "create-config": 1,
+    C: 0, cleanup: 0, cleanup_days: 1, d: 1, dir_config: 1, dir_session: 1,
+    f: 0, force: 0, import_opml: 1, l: 1, library: 1, n: 0, "no-playlist": 0,
+    p: 0, "playlist-asx": 0, r: 1, recent: 1, serverlist: 1, s: 0, silent: 0,
+    verbosity: 1, V: 0 });
+  if (rssAsking(scan)) return [];
+  const created = rssNamed(scan, "create-config").filter(Boolean);
+  if (created.length) return rssTargets(created);
+  const library = rssNamed(scan, "l", "library").filter(Boolean);
+  return library.length ? rssTargets(library) : rssTargets(["."]);
+};
+
+const rssLiferea = (args: string[]): string[] => {
+  if (rssAskingFirst(args)) return [];
+  const scan = rssScan(args, { ...RSS_COMMON, a: 1, add: 1, i: 1, import: 1,
+    e: 1, export: 1, w: 0, "mainwindow-state": 1, debug: 0 });
+  if (rssAsking(scan)) return [];
+  const exported = rssNamed(scan, "e", "export").filter(Boolean);
+  return exported.length ? rssTargets(exported) : [];
+};
+
+const rssNewsraft = (args: string[]): string[] => {
+  if (rssAskingFirst(args)) return [];
+  const scan = rssScan(args, { ...RSS_COMMON, c: 1, config: 1, f: 1, feeds: 1,
+    d: 1, database: 1, e: 0, export: 0, i: 1, import: 1, l: 1, log: 1 });
+  if (rssAsking(scan)) return [];
+  if (rssFlag(scan, "e") || rssFlag(scan, "export")) return [];
+  const database = rssNamed(scan, "d", "database").filter(Boolean);
+  return database.length ? rssTargets(database) : rssTargets(["."]);
+};
+
+const RSS_TOOLS: Record<string, (args: string[]) => string[]> = {
+  newsboat: rssNewsboat,
+  newsbeuter: rssNewsboat,
+  snownews: rssHere({ u: 1, c: 1, C: 1, "config-file": 1 }),
+  canto: rssSubs(["fetch", "add", "del", "kill", "transform"], { C: 1, config: 1, d: 1, dir: 1 }),
+  "canto-curses": rssHere({ C: 1, config: 1, d: 1, dir: 1 }),
+  "canto-remote": rssSubs(["add", "del", "kill", "transform", "fetch"], { C: 1, config: 1 }),
+  newsraft: rssNewsraft,
+  nom: rssHere({ c: 1, config: 1 }),
+  rawdog: rssSubs(["update", "write", "add", "remove"], { d: 1, dir: 1, o: 1, output: 1 },
+    ["o", "output"]),
+  rss2email: rssSubs(["run", "add", "delete", "email", "opmlimport"], { c: 1, config: 1, d: 1, data: 1 }),
+  r2e: rssSubs(["run", "add", "delete", "email", "opmlimport"], { c: 1, config: 1, d: 1, data: 1 }),
+  feed2imap: rssHere({ c: 1, config: 1, v: 0, verbose: 0 }),
+  feed2exec: rssHere({ c: 1, config: 1, s: 1, state: 1 }),
+  sfeed_update: rssHere({}),
+  "sfeed-update": rssHere({}),
+  sfeed_curses: rssHere({}),
+  "sfeed-curses": rssHere({}),
+  sfeed: rssSilent({}),
+  sfeed_plain: rssSilent({}),
+  sfeed_html: rssSilent({}),
+  sfeed_json: rssSilent({}),
+  sfeed_atom: rssSilent({}),
+  sfeed_mbox: rssSilent({}),
+  sfeed_frames: rssSilent({}),
+  sfeed_opml_import: rssSilent({}),
+  sfeed_opml_export: rssSilent({}),
+  rsstail: rssSilent({ u: 1, i: 1, n: 1, b: 1, o: 1, x: 1, y: 1, A: 1, Z: 1 }),
+  rssguard: rssTool({ takes: { "data-dir": 1, "user-data-dir": 1, "data-folder": 1, s: 0, single: 0 },
+    out: ["data-dir", "user-data-dir", "data-folder"] }),
+  RSSGuard: rssTool({ takes: { "data-dir": 1, "user-data-dir": 1, "data-folder": 1 },
+    out: ["data-dir", "user-data-dir", "data-folder"] }),
+  liferea: rssLiferea,
+  akregator: rssTool({ takes: { a: 1, add: 1, i: 1, import: 1, e: 1, export: 1 },
+    out: ["e", "export"] }),
+  quiterss: rssTool({ takes: { "db-file": 1, portable: 0 }, out: ["db-file"] }),
+  QuiteRSS: rssTool({ takes: { "db-file": 1, portable: 0 }, out: ["db-file"] }),
+  "fluent-reader": rssSilent({}),
+  feedreader: rssSilent({}),
+  gfeeds: rssSilent({}),
+  "gnome-feeds": rssSilent({}),
+  newsflash: rssSilent({}),
+  straw: rssSilent({}),
+  yarssr: rssSilent({}),
+  blam: rssSilent({}),
+  oregano: rssSilent({}),
+  rssowl: rssSilent({}),
+  vienna: rssSilent({}),
+  netnewswire: rssSilent({}),
+  newsfire: rssSilent({}),
+  feeddemon: rssSilent({}),
+  greatnews: rssSilent({}),
+  sharpreader: rssSilent({}),
+  snackr: rssSilent({}),
+  blogbridge: rssSilent({}),
+  rssbandit: rssSilent({}),
+  awasu: rssSilent({}),
+  miniflux: rssMiniflux,
+  yarr: rssHere({ db: 1, addr: 1, base: 1 }, { out: ["db"] }),
+  commafeed: rssSilent({}),
+  selfoss: rssSilent({}),
+  wallabag: rssSilent({}),
+  readeck: rssSubs(["serve", "migrate", "import", "user", "cleanup"], { c: 1, config: 1, o: 1, output: 1 },
+    ["o", "output"]),
+  shaarli: rssSilent({}),
+  linkding: rssSilent({}),
+  karakeep: rssSilent({}),
+  hoarder: rssSilent({}),
+  omnivore: rssSilent({}),
+  "rss-bridge": rssSilent({}),
+  rssbridge: rssSilent({}),
+  huginn: rssSilent({}),
+  rsshub: rssSilent({}),
+  planet: rssHere({}),
+  "planet-venus": rssHere({}),
+  castget: rssCastget,
+  podget: rssPodget,
+  gpodder: rssSilent({}),
+  gpo: rssSilent({}),
+  cpod: rssSilent({}),
+  vocal: rssSilent({}),
+  "gnome-podcasts": rssSilent({}),
+  kasts: rssSilent({}),
+  poddr: rssSilent({}),
+  miro: rssSilent({}),
+  juice: rssSilent({}),
+  ipodder: rssSilent({}),
+  castpodder: rssSilent({}),
+  penguintv: rssSilent({}),
+  hpodder: rssTool({ takes: { d: 1, dir: 1 }, out: ["d", "dir"] }),
+  bashpodder: rssHere({}),
+  happyfish: rssSilent({}),
+  podnova: rssSilent({}),
+  podracer: rssSilent({}),
+  tin: rssSilent({}),
+  slrn: rssTool({ takes: { f: 1, file: 1, h: 1, host: 1, create: 0, "spool-dir": 1 },
+    out: ["spool-dir"] }),
+  nn: rssSilent({}),
+  pan: rssSilent({}),
+  xrn: rssSilent({}),
+  knews: rssSilent({}),
+  leafnode: rssSilent({}),
+  fetchnews: rssSilent({}),
+  slrnpull: rssDataFile({ h: 1, host: 1, d: 1, dir: 1 }, { out: ["d", "dir"] }),
+  suck: rssHere({ h: 1, host: 1, d: 1, dir: 1 }, { out: ["d", "dir"] }),
+  newsx: rssSilent({}),
+  innd: rssSilent({}),
+  ctlinnd: rssSilent({}),
+  rnews: rssSilent({}),
+  inews: rssSilent({ h: 0, S: 0 }),
+  postnews: rssSilent({}),
+  diablo: rssSilent({}),
+  nntpcache: rssSilent({}),
+};
+
+function rssName(verb: string): string {
+  const base = rssBase(verb);
+  return base.replace(/@[^/]+$/, "");
+}
+
+function rssWrites(words: string[]): string[] {
+  const command = rssCommand(words);
+  if (/^python[0-9.]*$/.test(command[0] ?? "")) {
+    let at = 1;
+    for (;;) {
+      const word = command[at] ?? "";
+      if (/^-[uBsEIOqv]+$/.test(word)) { at++; continue; }
+      if (/^-[XW]$/.test(word)) { at += 2; continue; }
+      if (/^-[XW]./.test(word)) { at++; continue; }
+      break;
+    }
+    if (command[at] !== "-m" || command[at + 1] === undefined) return [];
+    const mod = command[at + 1]!;
+    const names = [mod.replaceAll("_", "-"), mod.split(".")[0]!.replaceAll("_", "-"),
+      mod.split(".").at(-1)!.replaceAll("_", "-")];
+    const name = names.find((candidate) => Object.hasOwn(RSS_TOOLS, candidate));
+    const tool = name === undefined ? undefined : RSS_TOOLS[name]!;
+    return rssTargets(tool ? tool(command.slice(at + 2)) : []);
+  }
+  if (command[0] === "go" && command[1] === "run") {
+    const at = command.findIndex((word, i) => i > 1 && !word.startsWith("-"));
+    if (at !== -1) {
+      const name = rssName(command[at]!);
+      const tool = Object.hasOwn(RSS_TOOLS, name) ? RSS_TOOLS[name]! : undefined;
+      if (tool) return rssTargets(tool(command.slice(at + 1)));
+    }
+    return [];
+  }
+  const name = rssName(command[0] ?? "");
+  const tool = Object.hasOwn(RSS_TOOLS, name) ? RSS_TOOLS[name]! : undefined;
+  return rssTargets(tool ? tool(command.slice(1)) : []);
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...rssWrites(words)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
