@@ -85,7 +85,8 @@ const keys = Object.keys(NETWORKS).filter((key): key is NetworkKey => Object.has
 
 /** @throws {never} */
 export function isNetworkKey(value: string): value is NetworkKey {
-  return Object.hasOwn(NETWORKS, value);
+  const recorded = typeof value === "string" ? value.trim().toLowerCase().replaceAll("_", "-") : value;
+  return Object.hasOwn(NETWORKS, recorded);
 }
 
 /** @throws {never} */
@@ -97,12 +98,14 @@ export const CHAINS: readonly Chain[] = [...new Set(keys.map((key) => NETWORKS[k
 
 /** @throws {never} */
 export function isChain(value: string): value is Chain {
-  return CHAINS.some((chain) => chain === value);
+  const recorded = typeof value === "string" ? value.trim().toLowerCase() : value;
+  return CHAINS.some((chain) => chain === recorded);
 }
 
 /** @throws {never} */
 export function chainFamily(chain: Chain): Family {
-  return chain === "solana" ? "solana" : "evm";
+  const recorded = typeof chain === "string" ? chain.trim().toLowerCase() : chain;
+  return recorded === "solana" ? "solana" : "evm";
 }
 
 /** @throws {never} */
@@ -112,7 +115,8 @@ export function maxBaseUnitsForChain(chain: Chain): bigint {
 
 /** @throws {never} */
 export function isNativeAssetAddress(chain: Chain, address: string): boolean {
-  return chain === "solana" ? address === SOLANA_NATIVE_ASSET : address === EVM_NATIVE_ASSET;
+  const recorded = typeof chain === "string" ? chain.trim().toLowerCase() : chain;
+  return recorded === "solana" ? address === SOLANA_NATIVE_ASSET : address === EVM_NATIVE_ASSET;
 }
 
 /** @throws {never} */
