@@ -32,6 +32,7 @@ describe("Release receipt recipient login", () => {
   it(`shows no name for a login ending in a hyphen, which no GitHub account can hold (${citation})`, () => {
     expect(loginShown("octo-")).toBeNull();
     expect(loginShown("a-")).toBeNull();
+    expect(loginShown("octo--cat")).toBeNull();
   });
 
   it(`still shows a GitHub-shaped login (${citation})`, () => {
