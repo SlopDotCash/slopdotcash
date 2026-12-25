@@ -51,3 +51,31 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites config-policy", () => {
+  it("counts the file a configuration or policy tool writes, and only that file", () => {
+    expect(shellWrites("terraform plan -out=gen/plan.tfplan", "/repo")).toEqual(["/repo/gen/plan.tfplan"]);
+    expect(shellWrites("kustomize build overlays/prod -o gen/manifests.yaml", "/repo")).toEqual(["/repo/gen/manifests.yaml"]);
+    expect(shellWrites("helm package chart -d gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("opa build -o gen/bundle.tar.gz policy", "/repo")).toEqual(["/repo/gen/bundle.tar.gz"]);
+    expect(shellWrites("jsonnet -o gen/config.json config.jsonnet", "/repo")).toEqual(["/repo/gen/config.json"]);
+    expect(shellWrites("ytt -f templates --output-files gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("sops --output gen/secrets.enc.yaml -e secrets.yaml", "/repo")).toEqual(["/repo/gen/secrets.enc.yaml"]);
+    expect(shellWrites("age -o gen/secrets.age -r age1example secrets.txt", "/repo")).toEqual(["/repo/gen/secrets.age"]);
+    expect(shellWrites("nix build --out-link gen/result", "/repo")).toEqual(["/repo/gen/result"]);
+    expect(shellWrites("cue export config.cue -o gen/config.json", "/repo")).toEqual(["/repo/gen/config.json"]);
+    expect(shellWrites("dhall --file config.dhall --output gen/config.txt", "/repo")).toEqual(["/repo/gen/config.txt"]);
+    expect(shellWrites("ansible-vault encrypt gen/secrets.yaml", "/repo")).toEqual(["/repo/gen/secrets.yaml"]);
+    expect(shellWrites("cd gen && terraform plan -out=plan.tfplan", "/repo")).toEqual(["/repo/gen/plan.tfplan"]);
+    expect(shellWrites("sudo opa build -o gen/bundle.tar.gz policy", "/repo")).toEqual(["/repo/gen/bundle.tar.gz"]);
+    expect(shellWrites("terraform plan", "/repo")).toEqual([]);
+    expect(shellWrites("helm lint chart", "/repo")).toEqual([]);
+    expect(shellWrites("terraform -out -", "/repo")).toEqual([]);
+    expect(shellWrites("terraform -out /dev/null", "/repo")).toEqual([]);
+    expect(shellWrites("terraform -out https://example.com/out", "/repo")).toEqual([]);
+    expect(shellWrites("terraform -out $OUT", "/repo")).toEqual([]);
+    expect(shellWrites("terraform --help", "/repo")).toEqual([]);
+    expect(shellWrites("echo x > gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+    expect(shellWrites("echo x | tee gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+  });
+});
