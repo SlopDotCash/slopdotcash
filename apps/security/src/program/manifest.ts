@@ -471,8 +471,10 @@ export function scopeExclusions(terms: unknown): ExclusionScope {
 export function offerOf(terms: unknown): Offer {
   const amount = member(terms, "amount");
   const gross = member(amount, "grossMinor");
-  const policy: FundingPolicy = member(terms, "fundingPolicy") === "after-approval" ? "AfterApproval" : "Prefunded";
-  const eligibility: Eligibility = member(terms, "eligibility") === "in-scope-security" ? "InScopeSecurity" : "CriticalLossOfFunds";
+  const recordedPolicy = member(terms, "fundingPolicy");
+  const policy: FundingPolicy = typeof recordedPolicy === "string" && recordedPolicy.trim().toLowerCase().replace(/_/gu, "-") === "after-approval" ? "AfterApproval" : "Prefunded";
+  const recordedEligibility = member(terms, "eligibility");
+  const eligibility: Eligibility = typeof recordedEligibility === "string" && recordedEligibility.trim().toLowerCase().replace(/_/gu, "-") === "in-scope-security" ? "InScopeSecurity" : "CriticalLossOfFunds";
   const split = splitKindOf(member(terms, "split"));
   return { status: programStatus(terms), policy, eligibility, gross: limbsOf(typeof gross === "string" ? gross : ""), split, asset: modelAsset(amount), excludedFindings: exclusionLengths(scopeExclusions(terms)) };
 }
