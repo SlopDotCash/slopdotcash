@@ -314,7 +314,7 @@ function validateSettlement(terms: Fields): void {
 function validateContacts(terms: Fields, repositoryIds: ReadonlyArray<string>): void {
   const sponsor = record(terms.sponsor, "sponsor");
   exactKeys(sponsor, ["githubId", "name"], "sponsor");
-  text(sponsor.name, "sponsor.name", 120, 2);
+  text(typeof sponsor.name === "string" ? sponsor.name.trim() : sponsor.name, "sponsor.name", 120, 2);
   if (sponsor.githubId !== null) text(sponsor.githubId, "sponsor.githubId", 20, 1, githubIdPattern);
   const intake = record(terms.intake, "intake");
   exactKeys(intake, ["kind", "repository"], "intake");
