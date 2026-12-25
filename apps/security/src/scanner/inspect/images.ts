@@ -281,6 +281,7 @@ function wellFormedWoff2(bytes: Uint8Array): boolean {
   };
   const tags: string[] = [];
   const versions: number[] = [];
+  const origLengths: number[] = [];
   let stream = 0;
   for (let i = 0; i < count; i += 1) {
     if (offset >= bytes.length) return false;
@@ -307,17 +308,25 @@ function wellFormedWoff2(bytes: Uint8Array): boolean {
     if (tag === "head" && origLength < 54) return false;
     tags.push(tag);
     versions.push(version);
+    origLengths.push(origLength);
     stream += length;
   }
   if (!tags.includes("head") || stream === 0) return false;
+  // totalSfntSize (offset 16): sfnt header + table directory + original tables;
+  // a collection adds the ttcf header, one offset per font (plus the version-2
+  // DSIG fields), and each font's own header + directory over the shared tables.
+  let expectedSfntSize = 12 + 16 * count + origLengths.reduce((sum, length) => sum + length, 0);
   if (flavor === 0x74746366) {
     if (offset + 4 > bytes.length || ![0x00010000, 0x00020000].includes(uint32(bytes, offset))) return false;
+    const collectionVersion = uint32(bytes, offset);
     offset += 4;
     const fonts = short();
     if (fonts === null || fonts === 0) return false;
+    expectedSfntSize = 12 + 4 * fonts + (collectionVersion === 0x00020000 ? 12 : 0) + origLengths.reduce((sum, length) => sum + length, 0);
     for (let font = 0; font < fonts; font += 1) {
       const tables = short();
       if (tables === null || tables === 0 || tables > count || offset + 4 > bytes.length) return false;
+      expectedSfntSize += 12 + 16 * tables;
       if (![0x00010000, 0x4f54544f, 0x74727565, 0x74797031].includes(uint32(bytes, offset))) return false;
       offset += 4;
       const seen = new Set<number>();
@@ -338,6 +347,7 @@ function wellFormedWoff2(bytes: Uint8Array): boolean {
     if (glyf >= 0 && (versions[glyf] === 0) !== (versions[loca] === 0)) return false;
     if (glyf >= 0 && versions[glyf] === 0 && loca !== glyf + 1) return false;
   }
+  if (uint32(bytes, 16) !== expectedSfntSize) return false;
   const compressed = uint32(bytes, 20);
   if (compressed === 0) return false;
   let end = offset + compressed;

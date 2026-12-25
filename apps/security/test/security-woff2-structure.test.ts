@@ -31,7 +31,58 @@ interface Options {
   readonly meta?: ReadonlyArray<number>;
   readonly priv?: ReadonlyArray<number>;
   readonly trailing?: ReadonlyArray<number>;
+  readonly totalSfntSize?: number;
 }
+
+// totalSfntSize the directory names: 12 + 16*numTables + sum of original
+// lengths, or the ttcf variant (collection header + per-font directories).
+const expectedSfntSize = (directory: ReadonlyArray<number>, count: number, flavor: number, collection: ReadonlyArray<number>): number => {
+  let offset = 0;
+  const readBase128 = (): number => {
+    let value = 0;
+    for (;;) {
+      const byte = directory[offset] ?? 0;
+      offset += 1;
+      value = value * 128 + (byte & 0x7f);
+      if (!(byte & 0x80)) return value;
+    }
+  };
+  let tables = 0;
+  for (let i = 0; i < count; i += 1) {
+    const flags = directory[offset] ?? 0;
+    offset += 1;
+    const index = flags & 0x3f;
+    if (index === 63) offset += 4;
+    tables += readBase128();
+    const tag = ({ 3: "hmtx", 10: "glyf", 11: "loca" } as Record<number, string>)[index];
+    if (((tag === "glyf" || tag === "loca") && flags >> 6 === 0) || (tag === "hmtx" && flags >> 6 === 1)) readBase128();
+  }
+  if (flavor !== 0x74746366) return 12 + 16 * count + tables;
+  let at = 4;
+  const readShort = (): number => {
+    const code = collection[at] ?? 0;
+    at += 1;
+    if (code < 253) return code;
+    if (code === 253) {
+      const value = ((collection[at] ?? 0) << 8) | (collection[at + 1] ?? 0);
+      at += 2;
+      return value;
+    }
+    const value = (code === 255 ? 253 : 506) + (collection[at] ?? 0);
+    at += 1;
+    return value;
+  };
+  const version = ((collection[0] ?? 0) << 24) | ((collection[1] ?? 0) << 16) | ((collection[2] ?? 0) << 8) | (collection[3] ?? 0);
+  const fonts = readShort();
+  let size = 12 + 4 * fonts + (version === 0x00020000 ? 12 : 0) + tables;
+  for (let font = 0; font < fonts; font += 1) {
+    const fontTables = readShort();
+    size += 12 + 16 * fontTables;
+    at += 4;
+    for (let i = 0; i < fontTables; i += 1) readShort();
+  }
+  return size;
+};
 
 const woff2 = (directory: ReadonlyArray<number>, streamLength: number, options: Options = {}): Uint8Array => {
   const compressed = brotli(streamLength);
@@ -53,6 +104,7 @@ const woff2 = (directory: ReadonlyArray<number>, streamLength: number, options: 
   view.setUint32(4, options.flavor ?? 0x00010000);
   view.setUint32(8, bytes.length);
   view.setUint16(12, options.count ?? 1);
+  view.setUint32(16, options.totalSfntSize ?? expectedSfntSize(directory, options.count ?? 1, options.flavor ?? 0x00010000, options.collection ?? []));
   view.setUint32(20, options.compressedSize ?? compressed.length);
   view.setUint32(28, metaOffset);
   view.setUint32(32, meta.length);
@@ -90,6 +142,15 @@ describe('scanner WOFF2 structure (spec/security/admission.md, "Every reviewed b
     expect(wellFormedImage("a.woff2", woff2([...HEAD, ...entry(10, 100, 0, 20), ...entry(11, 8, 0, 4)], 74, { count: 3 }))).toBeNull();
     expect(wellFormedImage("a.woff2", woff2([...HEAD, ...entry(3, 16, 2)], 64, { count: 2 }))).toBeNull();
     expect(wellFormedImage("a.woff2", woff2([1, 0x80, 54], 54))).toBeNull();
+    expect(wellFormedImage("a.woff2", woff2(HEAD, 54, { totalSfntSize: 0 }))).toBeNull();
+    expect(wellFormedImage("a.woff2", woff2(HEAD, 54, { totalSfntSize: 9999 }))).toBeNull();
+    expect(wellFormedImage("a.woff2", woff2(HEAD, 54, { totalSfntSize: 81 }))).toBeNull();
+    expect(
+      wellFormedImage("a.woff2", woff2([...HEAD, ...entry(0, 12)], 66, { flavor: 0x74746366, count: 2, collection: [0, 1, 0, 0, 1, 2, 0, 1, 0, 0, 0, 1], totalSfntSize: 0 })),
+    ).toBeNull();
+    expect(
+      wellFormedImage("a.woff2", woff2([...HEAD, ...entry(0, 12)], 66, { flavor: 0x74746366, count: 2, collection: [0, 1, 0, 0, 1, 2, 0, 1, 0, 0, 0, 1], totalSfntSize: 82 })),
+    ).toBeNull();
     expect(wellFormedImage("a.woff2", woff2(HEAD, 54, { compressedSize: 0 }))).toBeNull();
     expect(wellFormedImage("a.woff2", woff2(HEAD, 54, { compressedSize: 4 }))).toBeNull();
     expect(wellFormedImage("a.woff2", woff2(HEAD, 54, { trailing: [0x0a] }))).toBeNull();
