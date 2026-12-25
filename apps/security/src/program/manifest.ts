@@ -315,7 +315,8 @@ function validateContacts(terms: Fields, repositoryIds: ReadonlyArray<string>): 
   const sponsor = record(terms.sponsor, "sponsor");
   exactKeys(sponsor, ["githubId", "name"], "sponsor");
   text(sponsor.name, "sponsor.name", 120, 2);
-  if (sponsor.githubId !== null) text(sponsor.githubId, "sponsor.githubId", 20, 1, githubIdPattern);
+  const sponsorGithubId = typeof sponsor.githubId === "number" && Number.isSafeInteger(sponsor.githubId) ? String(sponsor.githubId) : typeof sponsor.githubId === "string" ? sponsor.githubId.trim() : sponsor.githubId;
+  if (sponsorGithubId !== null) text(sponsorGithubId, "sponsor.githubId", 20, 1, githubIdPattern);
   const intake = record(terms.intake, "intake");
   exactKeys(intake, ["kind", "repository"], "intake");
   if (intake.kind !== "github-private-vulnerability-reporting") fail("intake.kind", "must be GitHub private vulnerability reporting");
