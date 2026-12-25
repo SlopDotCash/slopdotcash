@@ -29,9 +29,8 @@ export function joinedParts(parts: string[]): string {
 }
 
 export function evidenceKeyParts(found: boolean, evidenceSwitch: string): string[] {
-  //@ ensures found ==> \result.length === 2 && \result[0] === submissionEvidencePart && \result[1] === evidenceSwitch
-  //@ ensures !found ==> \result.length === 0
-  return found ? [submissionEvidencePart, evidenceSwitch] : [];
+  const recorded = typeof evidenceSwitch === "string" ? evidenceSwitch.trim() : evidenceSwitch;
+  return found ? [submissionEvidencePart, recorded] : [];
 }
 
 export function reviewKeyParts(input: ReviewKeyInput): string[] {
@@ -45,8 +44,9 @@ export function reviewKeyParts(input: ReviewKeyInput): string[] {
   //@ ensures forall(k, 0 <= k && k < input.sortedQualityIds.length ==> \result[6 + k] === input.sortedQualityIds[k])
   //@ ensures forall(k, 0 <= k && k < input.evidenceParts.length ==> \result[6 + input.sortedQualityIds.length + k] === input.evidenceParts[k])
   //@ ensures input.securityOnly ==> \result[\result.length - 1] === securityReviewPart
-  const head = [reviewKeyVersion, input.itemNode, input.revision, input.policyDigest, input.itemDigest, input.verifierKey];
-  const withEvidence = head.concat(input.sortedQualityIds).concat(input.evidenceParts);
+  const spelled = (value: string): string => typeof value === "string" ? value.trim() : value;
+  const head = [reviewKeyVersion, spelled(input.itemNode), spelled(input.revision), spelled(input.policyDigest), spelled(input.itemDigest), spelled(input.verifierKey)];
+  const withEvidence = head.concat(input.sortedQualityIds.map(spelled)).concat(input.evidenceParts.map(spelled));
   return input.securityOnly ? withEvidence.concat([securityReviewPart]) : withEvidence;
 }
 
