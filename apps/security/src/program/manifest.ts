@@ -346,7 +346,7 @@ function assertSecurityBountyTerms(value: unknown, context: ManifestContext): Fi
   const terms = record(value, "");
   exactKeys(terms, [...keys, ...(terms.settlement === undefined ? [] : ["settlement"]), ...(terms.fundingPolicy === undefined ? [] : ["fundingPolicy"])], "");
   if (terms.version !== "1") fail("version");
-  if (typeof terms.status !== "string" || !Object.hasOwn(statuses, terms.status)) fail("status");
+  if (typeof terms.status !== "string" || !Object.hasOwn(statuses, terms.status.trim())) fail("status");
   if (!rewardModes.includes(String(terms.rewardMode))) fail("rewardMode");
   if (!eligibilities.includes(String(terms.eligibility))) fail("eligibility");
   if (terms.fundingPolicy !== undefined && terms.fundingPolicy !== "after-approval") fail("fundingPolicy");
@@ -367,7 +367,7 @@ function assertSecurityBountyTerms(value: unknown, context: ManifestContext): Fi
   if (terms.rewardMode === "bounty-only" && (member(reward, "kind") !== "monthly-pool" || member(reward, "monthlyCapMinor") !== "0" || member(reward, "committedMinor") !== "0" || member(reward, "paymentMode") !== "disabled" || (isRecord(reward) && (Object.hasOwn(reward, "reviewBudget") || Object.hasOwn(reward, "cycleCaps"))))) {
     fail("rewardMode", "bounty-only requires a $0 monthly pool with payments disabled");
   }
-  if (terms.status === "open" && terms.fundingPolicy !== "after-approval" && funding.state !== "verified-available") fail("status", "open requires verified available funding");
+  if ((typeof terms.status === "string" ? terms.status.trim() : terms.status) === "open" && terms.fundingPolicy !== "after-approval" && funding.state !== "verified-available") fail("status", "open requires verified available funding");
   return terms;
 }
 
