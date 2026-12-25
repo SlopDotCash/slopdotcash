@@ -23,6 +23,9 @@ function wellFormedPng(bytes: Uint8Array): boolean {
   let offset = 8;
   let first = true;
   let data = false;
+  let color = -1;
+  let depth = 0;
+  let palette = false;
   while (offset + 12 <= bytes.length) {
     const length = uint32(bytes, offset);
     const end = offset + 12 + length;
@@ -33,7 +36,8 @@ function wellFormedPng(bytes: Uint8Array): boolean {
     if (!first && type === "IHDR") return false;
     if (first) {
       const depths: Record<number, ReadonlyArray<number>> = { 0: [1, 2, 4, 8, 16], 2: [8, 16], 3: [1, 2, 4, 8], 4: [8, 16], 6: [8, 16] };
-      const color = at(bytes, offset + 17);
+      color = at(bytes, offset + 17);
+      depth = at(bytes, offset + 16);
       if (
         uint32(bytes, offset + 8) === 0 ||
         uint32(bytes, offset + 12) === 0 ||
@@ -44,6 +48,11 @@ function wellFormedPng(bytes: Uint8Array): boolean {
       )
         return false;
     }
+    if (type === "PLTE") {
+      if (palette || data || color === 0 || color === 4 || length === 0 || length % 3 !== 0 || length / 3 > 2 ** Math.min(depth, 8)) return false;
+      palette = true;
+    }
+    if (type === "IDAT" && color === 3 && !palette) return false;
     first = false;
     if (crc32(bytes.subarray(offset + 4, offset + 8 + length)) !== uint32(bytes, offset + 8 + length)) return false;
     offset = end;
