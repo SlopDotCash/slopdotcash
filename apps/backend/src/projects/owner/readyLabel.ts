@@ -62,7 +62,8 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
 }
 
 /** @throws {never} */
-export function protectedPathProblem(pattern: unknown): string | null {
+export function protectedPathProblem(recorded: unknown): string | null {
+  const pattern = typeof recorded === "string" ? recorded.trim() : recorded;
   if (typeof pattern !== "string" || pattern.length === 0) return "Enter a path.";
   if (pattern.length > maxProtectedPathLength) return `Use at most ${maxProtectedPathLength} characters.`;
   if (!patternCharacters.test(pattern)) return "Use letters, digits, '.', '_', '-', '/', '*', '@' or '+' only.";
@@ -73,7 +74,8 @@ export function protectedPathProblem(pattern: unknown): string | null {
 }
 
 /** @throws {never} */
-export function protectedPathOf(pattern: string): ProtectedPath {
+export function protectedPathOf(recorded: string): ProtectedPath {
+  const pattern = recorded.trim();
   return { pattern, length: pattern.length, wellFormed: protectedPathProblem(pattern) === null };
 }
 
@@ -100,8 +102,8 @@ function firstProblem(value: unknown, field: string): string | undefined {
   for (const pattern of paths) {
     const problem = protectedPathProblem(pattern);
     if (problem !== null) return `${field}.protectedPaths entry is invalid: ${problem}`;
-    if (seen.has(pattern)) return `${field}.protectedPaths repeats ${String(pattern)}`;
-    seen.add(pattern);
+    if (seen.has(typeof pattern === "string" ? pattern.trim() : pattern)) return `${field}.protectedPaths repeats ${String(pattern)}`;
+    seen.add(typeof pattern === "string" ? pattern.trim() : pattern);
   }
   return undefined;
 }
