@@ -962,6 +962,373 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function hardhatRegexAllowed(out: string): boolean {
+  const trimmed = out.replace(/\s+$/, "");
+  if (!trimmed) return true;
+  if (trimmed.endsWith("++") || trimmed.endsWith("--")) return false;
+  if (trimmed.endsWith("...")) return true;
+  const word = /([A-Za-z_$][\w$]*)$/.exec(trimmed)?.[1];
+  if (word) {
+    if (trimmed[trimmed.length - word.length - 1] === ".") return false;
+    return ["return", "typeof", "case", "in", "of", "new", "delete", "void", "instanceof", "yield", "await"].includes(word);
+  }
+  return "(=:,!&|?{};+-*%<>^~".includes(trimmed[trimmed.length - 1]!);
+}
+
+function stripHardhatComments(text: string): string {
+  let out = "";
+  const stack: Array<{ kind: "template" } | { kind: "expr"; depth: number }> = [];
+  let quote: string | undefined;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    const top = stack[stack.length - 1];
+    if (quote) {
+      out += ch;
+      if (ch === "\n") quote = undefined;
+      else if (ch === "\\" && i + 1 < text.length) out += text[++i];
+      else if (ch === quote) quote = undefined;
+      continue;
+    }
+    if (top?.kind === "template") {
+      if (ch === "\\" && i + 1 < text.length) { out += ch + text[++i]; continue; }
+      if (ch === "`") { stack.pop(); out += ch; continue; }
+      if (ch === "$" && text[i + 1] === "{") { stack.push({ kind: "expr", depth: 1 }); out += "${"; i++; continue; }
+      out += ch;
+      continue;
+    }
+    if (ch === '"' || ch === "'") { quote = ch; out += ch; continue; }
+    if (ch === "`") { stack.push({ kind: "template" }); out += ch; continue; }
+    if (ch === "{" && top?.kind === "expr") { top.depth++; out += ch; continue; }
+    if (ch === "}" && top?.kind === "expr") {
+      top.depth--;
+      if (top.depth === 0) stack.pop();
+      out += ch;
+      continue;
+    }
+    if (ch === "/" && text[i + 1] === "/") {
+      while (i < text.length && text[i] !== "\n") i++;
+      out += "\n";
+      continue;
+    }
+    if (ch === "/" && text[i + 1] === "*") {
+      i += 2;
+      while (i < text.length && !(text[i] === "*" && text[i + 1] === "/")) i++;
+      i++;
+      out += " ";
+      continue;
+    }
+    if (ch === "/" && hardhatRegexAllowed(out)) {
+      let inClass = false;
+      out += ch;
+      for (i++; i < text.length && text[i] !== "\n"; i++) {
+        const c = text[i]!;
+        out += c;
+        if (c === "\\" && i + 1 < text.length) { out += text[++i]; continue; }
+        if (c === "[") inClass = true;
+        else if (c === "]") inClass = false;
+        else if (c === "/" && !inClass) break;
+      }
+      continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
+function maskHardhatStrings(text: string): string {
+  const chars = text.split("");
+  const maskSpan = (from: number, to: number): void => {
+    const span = text.slice(from, to);
+    if (span === "paths" || span === "sources") return;
+    for (let k = from; k < to; k++) if (chars[k] !== "\n") chars[k] = " ";
+  };
+  const stack: Array<{ kind: "template"; partStart: number } | { kind: "expr"; depth: number }> = [];
+  let codePrefix = "";
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    const top = stack[stack.length - 1];
+    if (top?.kind === "template") {
+      if (ch === "\\") { i++; continue; }
+      if (ch === "`") { maskSpan(top.partStart, i); stack.pop(); codePrefix += "`"; continue; }
+      if (ch === "$" && text[i + 1] === "{") {
+        maskSpan(top.partStart, i);
+        stack.push({ kind: "expr", depth: 1 });
+        codePrefix += "${";
+        i++;
+        continue;
+      }
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      let j = i + 1;
+      while (j < text.length && text[j] !== ch && text[j] !== "\n") {
+        if (text[j] === "\\") j++;
+        j++;
+      }
+      maskSpan(i + 1, j);
+      codePrefix += ch + ch;
+      i = j;
+      continue;
+    }
+    if (ch === "`") { stack.push({ kind: "template", partStart: i + 1 }); codePrefix += "`"; continue; }
+    if (ch === "{" && top?.kind === "expr") { top.depth++; codePrefix += ch; continue; }
+    if (ch === "}" && top?.kind === "expr") {
+      top.depth--;
+      codePrefix += ch;
+      if (top.depth === 0) {
+        stack.pop();
+        const tpl = stack[stack.length - 1];
+        if (tpl?.kind === "template") tpl.partStart = i + 1;
+      }
+      continue;
+    }
+    if (ch === "/" && hardhatRegexAllowed(codePrefix)) {
+      let inClass = false;
+      let j = i + 1;
+      for (; j < text.length && text[j] !== "\n"; j++) {
+        const c = text[j]!;
+        if (c === "\\") { j++; continue; }
+        if (c === "[") inClass = true;
+        else if (c === "]") inClass = false;
+        else if (c === "/" && !inClass) break;
+      }
+      maskSpan(i + 1, j);
+      codePrefix += "//";
+      i = j;
+      continue;
+    }
+    codePrefix += ch;
+  }
+  return chars.join("");
+}
+
+function insideRootReal(root: string, rel: string): boolean {
+  try {
+    const rootReal = fs.realpathSync(root);
+    const real = fs.realpathSync(path.join(root, rel));
+    return real === rootReal || real.startsWith(rootReal.endsWith(path.sep) ? rootReal : `${rootReal}${path.sep}`);
+  } catch {
+    return false;
+  }
+}
+
+function parseHardhatSourcesDir(root: string): string | undefined {
+  const configName = ["hardhat.config.ts", "hardhat.config.js", "hardhat.config.cjs", "hardhat.config.mjs", "hardhat.config.mts", "hardhat.config.cts"]
+    .find((name) => fs.existsSync(path.join(root, name)) && insideRootReal(root, name));
+  if (!configName) return undefined;
+  const defaultContracts = (): string | undefined => insideRootReal(root, "contracts") ? "contracts" : undefined;
+  let text: string;
+  try {
+    if (fs.statSync(path.join(root, configName)).size > 1048576) return defaultContracts();
+    text = stripHardhatComments(fs.readFileSync(path.join(root, configName), "utf8"));
+  } catch {
+    return undefined;
+  }
+  const masked = maskHardhatStrings(text);
+  let searchFrom: number;
+  let searchTo = masked.length;
+  const exportRe = /\bmodule\s*\.\s*exports\s*=|\bexport\s+default\b/g;
+  let exportMatch: RegExpExecArray | null = null;
+  for (let m = exportRe.exec(masked); m; m = exportRe.exec(masked)) {
+    let depth = 0;
+    for (let i = 0; i < m.index; i++) {
+      if (masked[i] === "{") depth++;
+      else if (masked[i] === "}") depth--;
+    }
+    if (depth === 0) exportMatch = m;
+  }
+  if (exportMatch) {
+    const rest = masked.slice(exportMatch.index + exportMatch[0].length);
+    const ident = /^\s*([A-Za-z_$][\w$]*)\s*(?:(?:as|satisfies)\b[^;]*)?(?:;|$)/.exec(rest);
+    const braceAt = rest.indexOf("{");
+    const semiAt = rest.indexOf(";");
+    if (ident?.[1]) {
+      const braceDepthAt = (index: number): number => {
+        let depth = 0;
+        for (let i = 0; i < index; i++) {
+          if (masked[i] === "{") depth++;
+          else if (masked[i] === "}") depth--;
+        }
+        return depth;
+      };
+      const defRe = new RegExp(`\\b(?:const|let|var)\\s+${ident[1]}\\b[^=;]*=\\s*(?:[A-Za-z_$][\\w$.]*\\s*\\(\\s*)?\\{`, "g");
+      const topLevelDefs = [...masked.matchAll(defRe)].filter((m) => braceDepthAt(m.index) === 0);
+      const def = topLevelDefs.filter((m) => m.index < exportMatch.index).pop() ?? topLevelDefs[0];
+      if (!def) return defaultContracts();
+      const mutateRe = new RegExp(`\\b${ident[1]}\\b\\s*(?:\\.\\s*[\\w$]+|\\[[^\\]]*\\])*\\s*=(?![=>])`, "g");
+      for (const m of masked.matchAll(mutateRe)) {
+        if (m.index >= def.index && m.index < def.index + def[0].length) continue;
+        if (/\b(?:const|let|var)\s+$/.test(masked.slice(Math.max(0, m.index - 16), m.index))) continue;
+        return undefined;
+      }
+      const assignRe = new RegExp(`\\bObject\\s*\\.\\s*assign\\s*\\(\\s*${ident[1]}\\b|\\bdelete\\s+${ident[1]}\\b\\s*(?:\\.|\\[)`, "g");
+      for (const _m of masked.matchAll(assignRe)) return undefined;
+      searchFrom = def.index + def[0].length - 1;
+    } else if (braceAt >= 0 && (semiAt < 0 || braceAt < semiAt)) {
+      searchFrom = exportMatch.index + exportMatch[0].length + braceAt;
+    } else {
+      return defaultContracts();
+    }
+    let depth = 0;
+    for (let i = searchFrom; i < masked.length; i++) {
+      if (masked[i] === "{") depth++;
+      else if (masked[i] === "}" && --depth === 0) { searchTo = i + 1; break; }
+    }
+  } else {
+    return defaultContracts();
+  }
+  const depthAt = (from: number, index: number, base: number): number => {
+    let depth = base;
+    for (let i = from; i < index; i++) {
+      if (masked[i] === "{") depth++;
+      else if (masked[i] === "}") depth--;
+    }
+    return depth;
+  };
+  let pathsMatch: RegExpExecArray | null = null;
+  for (const m of masked.slice(searchFrom, searchTo).matchAll(/(?:\bpaths|["'`]paths["'`])\s*:\s*(\{)?/g)) {
+    const before = masked.slice(searchFrom, searchFrom + m.index).trimEnd().slice(-1);
+    if (before !== "{" && before !== ",") continue;
+    if (depthAt(searchFrom, searchFrom + m.index, 0) === 1) pathsMatch = m[1] ? (m as unknown as RegExpExecArray) : null;
+  }
+  if (pathsMatch) {
+    for (const m of masked.slice(searchFrom, searchTo).matchAll(/\.\.\./g)) {
+      if (m.index <= pathsMatch.index) continue;
+      let brace = 0;
+      let bracket = 0;
+      let paren = 0;
+      for (let i = 0; i < m.index; i++) {
+        const ch = masked[searchFrom + i]!;
+        if (ch === "{") brace++;
+        else if (ch === "}") brace--;
+        else if (ch === "[") bracket++;
+        else if (ch === "]") bracket--;
+        else if (ch === "(") paren++;
+        else if (ch === ")") paren--;
+      }
+      if (brace === 1 && bracket === 0 && paren === 0) return undefined;
+    }
+    const start = searchFrom + pathsMatch.index + pathsMatch[0].length;
+    let depth = 1;
+    let end = start;
+    for (; end < masked.length && depth > 0; end++) {
+      const ch = masked[end]!;
+      if (ch === "{") depth++;
+      else if (ch === "}") depth--;
+    }
+    const pathsBody = masked.slice(start, depth === 0 ? end - 1 : end);
+    let sourcesMatch: RegExpExecArray | null = null;
+    let sourcesJoinAt = -1;
+    let sourcesResolve = false;
+    let sourcesKey = false;
+    for (const m of pathsBody.matchAll(/(?:\bsources|["'`]sources["'`])\s*:\s*(["'`])?|\bsources(?=\s*(?:[,}]|$))/g)) {
+      if (depthAt(start, start + m.index, 0) !== 0) continue;
+      if (!m[0].includes(":")) {
+        const before = pathsBody.slice(0, m.index).trimEnd().slice(-1);
+        if (before !== "" && before !== "{" && before !== ",") continue;
+        sourcesKey = true; sourcesMatch = null; sourcesJoinAt = -1; sourcesResolve = false; continue;
+      }
+      const beforeSources = pathsBody.slice(0, m.index).trimEnd().slice(-1);
+      if (beforeSources !== "" && beforeSources !== "{" && beforeSources !== ",") continue;
+      sourcesKey = true;
+      sourcesMatch = m[1] ? (m as unknown as RegExpExecArray) : null;
+      sourcesJoinAt = -1;
+      sourcesResolve = false;
+      if (!m[1]) {
+        const join = /^\s*path\s*\.\s*(join|resolve)\s*\(\s*__dirname\b/.exec(pathsBody.slice(m.index + m[0].length));
+        if (join) { sourcesJoinAt = start + m.index + m[0].length + join[0].length; sourcesResolve = join[1] === "resolve"; }
+      }
+    }
+    const decodeHardhatString = (rawValue: string): string | undefined => {
+      let decoded = "";
+      for (let i = 0; i < rawValue.length; i++) {
+        const ch = rawValue[i]!;
+        if (ch !== "\\") { decoded += ch; continue; }
+        const esc = rawValue[i + 1];
+        if (esc === undefined) return undefined;
+        if (esc === "u" && rawValue[i + 2] === "{") {
+          const close = rawValue.indexOf("}", i + 3);
+          const hex = close > 0 ? rawValue.slice(i + 3, close) : "";
+          if (!/^[0-9a-fA-F]+$/.test(hex) || parseInt(hex, 16) > 0x10ffff) return undefined;
+          decoded += String.fromCodePoint(parseInt(hex, 16));
+          i = close;
+        } else if (esc === "u" || esc === "x") {
+          const width = esc === "u" ? 4 : 2;
+          const hex = rawValue.slice(i + 2, i + 2 + width);
+          if (!new RegExp(`^[0-9a-fA-F]{${width}}$`).test(hex)) return undefined;
+          decoded += String.fromCharCode(parseInt(hex, 16));
+          i += 1 + width;
+        } else if ("\\/'\"`.".includes(esc)) { decoded += esc; i++; }
+        else if (esc === "n") { decoded += "\n"; i++; }
+        else if (esc === "t") { decoded += "\t"; i++; }
+        else if (esc === "r") { decoded += "\r"; i++; }
+        else return undefined;
+      }
+      return decoded;
+    };
+    let lastSourcesAt = -1;
+    for (const m of pathsBody.matchAll(/(?:\bsources|["'`]sources["'`])\s*:/g)) {
+      if (depthAt(start, start + m.index, 0) === 0) lastSourcesAt = m.index;
+    }
+    if (lastSourcesAt >= 0) {
+      for (const m of pathsBody.matchAll(/\.\.\./g)) {
+        if (m.index > lastSourcesAt && depthAt(start, start + m.index, 0) === 0) return undefined;
+      }
+    }
+    if (!sourcesMatch && sourcesJoinAt >= 0) {
+      const segments: string[] = [];
+      let rest = text.slice(sourcesJoinAt);
+      let valid = true;
+      for (;;) {
+        const seg = /^\s*,\s*(["'])((?:\\.|[^"'\\])*)\1/.exec(rest);
+        if (!seg) break;
+        if (seg[2]!.includes("${")) { valid = false; break; }
+        const decodedSeg = decodeHardhatString(seg[2]!);
+        if (decodedSeg === undefined) { valid = false; break; }
+        segments.push(decodedSeg);
+        rest = rest.slice(seg[0].length);
+      }
+      const joinClose = /^\s*(?:,\s*)?\)\s*(.)/.exec(rest);
+      if (valid && segments.length > 0 && joinClose && (joinClose[1] === "," || joinClose[1] === "}")) {
+        if (sourcesResolve && segments.some((seg) => seg.startsWith("/") || /^[A-Za-z]:[\\/]/.test(seg))) return undefined;
+        const raw = segments.join("/").trim();
+        if (!raw || raw.startsWith("/") || /^[A-Za-z]:[\\/]/.test(raw)) return undefined;
+        const rel = /^\.\/?$/.test(raw) ? "." : normalizeRelPosix(raw);
+        if (!rel || rel.split("/").includes("..")) return undefined;
+        try {
+          const rootReal = fs.realpathSync(root);
+          const real = fs.realpathSync(path.join(root, rel));
+          if (real !== rootReal && !real.startsWith(rootReal.endsWith(path.sep) ? rootReal : `${rootReal}${path.sep}`)) return undefined;
+        } catch { return undefined; }
+        return rel;
+      }
+    }
+    if (sourcesMatch) {
+      const quoteAt = start + sourcesMatch.index + sourcesMatch[0].length - 1;
+      const quote = text[quoteAt]!;
+      let valueEnd = quoteAt + 1;
+      while (valueEnd < text.length && text[valueEnd] !== quote) {
+        if (text[valueEnd] === "\\") valueEnd++;
+        valueEnd++;
+      }
+      const afterValue = /^\s*(.)/.exec(text.slice(valueEnd + 1))?.[1];
+      if (afterValue !== "," && afterValue !== "}") return undefined;
+      const raw = decodeHardhatString(text.slice(quoteAt + 1, valueEnd).trim());
+      if (!raw || raw.includes("${") || raw.startsWith("/") || /^[A-Za-z]:[\\/]/.test(raw)) return undefined;
+      const rel = /^\.\/?$/.test(raw) ? "." : normalizeRelPosix(raw);
+      if (!rel || rel.split("/").includes("..")) return undefined;
+      try {
+        const rootReal = fs.realpathSync(root);
+        const real = fs.realpathSync(path.join(root, rel));
+        if (real !== rootReal && !real.startsWith(rootReal.endsWith(path.sep) ? rootReal : `${rootReal}${path.sep}`)) return undefined;
+      } catch { return undefined; }
+      return rel;
+    }
+    if (sourcesKey) return undefined;
+  }
+  return defaultContracts();
+}
+
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -1050,6 +1417,9 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
   for (const gradleMod of parseGradleIncludedModules(root)) {
     candidate(`${gradleMod}/src/main`);
   }
+
+  const hardhatSources = parseHardhatSourcesDir(root);
+  if (hardhatSources) candidate(hardhatSources);
 
   const wsDirs = readPnpmWorkspaceDirs(root);
   if (wsDirs) {
