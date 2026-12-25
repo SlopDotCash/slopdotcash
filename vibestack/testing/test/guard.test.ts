@@ -51,3 +51,30 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites notebook or data-app tools", () => {
+  it("counts the file a notebook or data-app tool writes", () => {
+    expect(shellWrites("jupyter nbconvert --to html --output gen/report.html analysis.ipynb", "/repo")).toEqual(["/repo/gen/report.html"]);
+    expect(shellWrites("jupyter nbconvert --to pdf --output-dir gen analysis.ipynb", "/repo")).toEqual(["/repo/gen/analysis.pdf"]);
+    expect(shellWrites("jupyter nbconvert --to markdown notebooks/analysis.ipynb", "/repo")).toEqual(["/repo/notebooks/analysis.md"]);
+    expect(shellWrites("jupyter execute --output gen/executed.ipynb analysis.ipynb", "/repo")).toEqual(["/repo/gen/executed.ipynb"]);
+    expect(shellWrites("papermill gen/input.ipynb gen/output.ipynb", "/repo")).toEqual(["/repo/gen/output.ipynb"]);
+    expect(shellWrites("papermill -p alpha 0.5 input.ipynb gen/output.ipynb", "/repo")).toEqual(["/repo/gen/output.ipynb"]);
+    expect(shellWrites("quarto render report.qmd --output gen/report.html", "/repo")).toEqual(["/repo/gen/report.html"]);
+    expect(shellWrites("quarto render report.qmd --output-dir gen/site", "/repo")).toEqual(["/repo/gen/site"]);
+    expect(shellWrites("marimo export html notebook.py -o gen/notebook.html", "/repo")).toEqual(["/repo/gen/notebook.html"]);
+    expect(shellWrites("jupytext --to py --output gen/notebook.py notebook.ipynb", "/repo")).toEqual(["/repo/gen/notebook.py"]);
+    expect(shellWrites("jupytext --to py notebooks/analysis.ipynb", "/repo")).toEqual(["/repo/notebooks/analysis.py"]);
+    expect(shellWrites("sudo papermill input.ipynb gen/output.ipynb", "/repo")).toEqual(["/repo/gen/output.ipynb"]);
+    expect(shellWrites("cd gen && papermill input.ipynb output.ipynb", "/repo")).toEqual(["/repo/gen/output.ipynb"]);
+  });
+
+  it("does not count runs naming no new local file", () => {
+    expect(shellWrites("jupyter notebook", "/repo")).toEqual([]);
+    expect(shellWrites("jupyter nbconvert --to html --stdout analysis.ipynb", "/repo")).toEqual([]);
+    expect(shellWrites("papermill --help", "/repo")).toEqual([]);
+    expect(shellWrites("quarto preview report.qmd", "/repo")).toEqual([]);
+    expect(shellWrites("marimo --help", "/repo")).toEqual([]);
+    expect(shellWrites("jupytext --to py --output - notebook.ipynb", "/repo")).toEqual([]);
+  });
+});
