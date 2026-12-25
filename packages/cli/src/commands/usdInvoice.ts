@@ -35,7 +35,7 @@ const STATUS_VALUES = [
   "refunded",
 ] as const;
 
-const PROJECT_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,79}$/u;
+const PROJECT_ID_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,41}[a-z0-9])?$/u;
 const MAX_OPERATOR_RESPONSE_BYTES = 4 * 1024 * 1024;
 
 function isAction(value: string | undefined): value is InvoiceAction {
