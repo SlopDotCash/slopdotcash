@@ -1063,9 +1063,10 @@ function unquoteYamlScalar(raw: string): string {
 }
 
 function findFlowClose(flowBuffer: string): number {
+  const close = flowBuffer.trimStart().startsWith("{") ? "}" : "]";
   let found = -1;
   scanYamlUnquoted(flowBuffer, (ch, i, bracketDepth) => {
-    if (i > 0 && ch === "]" && bracketDepth === 1) {
+    if (i > 0 && ch === close && bracketDepth === 1) {
       found = i;
       return true;
     }
@@ -1123,6 +1124,59 @@ function splitYamlFlowItems(
   );
   pushPiece(flowBody.slice(start));
   return items;
+}
+
+/**
+ * Register anchors defined inside a preceding key's flow value
+ * (`defs: [&one apps/*, libs/*]` or `defs: {one: &one apps/*}`) so a
+ * later alias in `packages:` resolves instead of leaking the literal
+ * `*one`. The items themselves are not package patterns, so they are
+ * discarded; only their anchors are kept.
+ */
+function registerYamlFlowAnchors(
+  flowBody: string,
+  anchors: Map<string, readonly string[]>,
+): void {
+  const pieces: string[] = [];
+  let start = 0;
+  scanYamlUnquoted(
+    flowBody,
+    (ch, i, bracketDepth) => {
+      if (ch === "," && bracketDepth === 1) {
+        pieces.push(flowBody.slice(start, i));
+        start = i + 1;
+      }
+    },
+    true,
+  );
+  pieces.push(flowBody.slice(start));
+  for (const rawPiece of pieces) {
+    let piece = rawPiece.trim();
+    if (!piece) continue;
+    // A flow-mapping entry anchors its value, not its key
+    // (`one: &one apps/*`); a plain scalar with a colon but no space
+    // after it (`apps/*:foo`) is not a mapping entry.
+    const mapping = /^(?:"(?:[^"\\]|\\.)*"|'[^']*'|[^:\s][^:]*?)\s*:(?:\s+(.*)|\s*)$/su.exec(piece);
+    if (mapping && !piece.startsWith("&") && !piece.startsWith("!")) {
+      piece = (mapping[1] ?? "").trim();
+      if (!piece) continue;
+    }
+    const { anchor, rest } = extractYamlAnchor(piece);
+    const value = anchor ? rest : piece;
+    if (value.startsWith("[") || value.startsWith("{")) {
+      const endIdx = findFlowClose(value);
+      if (endIdx < 0) continue;
+      if (anchor && value.startsWith("[")) {
+        anchors.set(anchor, splitYamlFlowItems(value.slice(1, endIdx), anchors));
+      } else {
+        registerYamlFlowAnchors(value.slice(1, endIdx), anchors);
+      }
+      continue;
+    }
+    if (!anchor || !rest) continue;
+    const resolved = resolveYamlAlias(rest, anchors);
+    anchors.set(anchor, resolved ?? [unquoteYamlScalar(rest)].filter(Boolean));
+  }
 }
 
 export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefined {
@@ -1228,10 +1282,14 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
             : `${pendingFlowAnchor.buffer} ${content}`;
         const endIdx = findFlowClose(pendingFlowAnchor.buffer);
         if (endIdx >= 0) {
-          anchors.set(
-            pendingFlowAnchor.name,
-            splitYamlFlowItems(pendingFlowAnchor.buffer.slice(1, endIdx), anchors),
-          );
+          if (pendingFlowAnchor.name) {
+            anchors.set(
+              pendingFlowAnchor.name,
+              splitYamlFlowItems(pendingFlowAnchor.buffer.slice(1, endIdx), anchors),
+            );
+          } else {
+            registerYamlFlowAnchors(pendingFlowAnchor.buffer.slice(1, endIdx), anchors);
+          }
           pendingFlowAnchor = undefined;
         }
         continue;
@@ -1309,6 +1367,21 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
             anchors.set(anchor, resolved ?? [unquoteYamlScalar(rest)].filter(Boolean));
           }
         }
+        if (!anchor && (rest.startsWith("[") || rest.startsWith("{"))) {
+          // Anchors inside an unanchored flow item of another list
+          // (`- [&one libs/one]`) still resolve in `packages:`.
+          const endIdx = findFlowClose(rest);
+          if (endIdx >= 0) {
+            registerYamlFlowAnchors(rest.slice(1, endIdx), anchors);
+          } else {
+            pendingFlowAnchor = {
+              name: "",
+              buffer: rest,
+              quote: stripped.quote,
+              scalarStart: stripped.scalarStart,
+            };
+          }
+        }
         // Fall through: an anchored mapping value on the item
         // (`- foo: &a libs/one`) is still registered by keyLine below.
       }
@@ -1336,6 +1409,21 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
           } else {
             const resolved = resolveYamlAlias(rest, anchors);
             anchors.set(anchor, resolved ?? [unquoteYamlScalar(rest)].filter(Boolean));
+          }
+        } else if (rest.startsWith("[") || rest.startsWith("{")) {
+          // Anchors inside an unanchored flow value of a preceding key
+          // (`defs: [&one apps/*]` / `defs: {one: &one apps/*}`) still
+          // resolve in `packages:`; the value itself is not a pattern.
+          const endIdx = findFlowClose(rest);
+          if (endIdx >= 0) {
+            registerYamlFlowAnchors(rest.slice(1, endIdx), anchors);
+          } else {
+            pendingFlowAnchor = {
+              name: "",
+              buffer: rest,
+              quote: stripped.quote,
+              scalarStart: stripped.scalarStart,
+            };
           }
         }
       }

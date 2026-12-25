@@ -417,6 +417,24 @@ describe("eslint.ts security, bypass, and false-positive fixes", () => {
         "shared:\n  - &members\n    - libs/one\n    - libs/two\npackages: *members\n",
       ),
     ).toEqual(["libs/one", "libs/two"]);
+    // Anchors inside a preceding key's unanchored flow value resolve too:
+    // the flow spelling of the block-sequence case above.
+    expect(
+      parsePnpmWorkspacePackages("defs: [&one apps/*, libs/*]\npackages: [*one]\n"),
+    ).toEqual(["apps/*"]);
+    expect(
+      parsePnpmWorkspacePackages("defs: {one: &one apps/*}\npackages: [*one]\n"),
+    ).toEqual(["apps/*"]);
+    expect(
+      parsePnpmWorkspacePackages("defs: [\n  &one apps/*,\n  libs/*,\n]\npackages: [*one]\n"),
+    ).toEqual(["apps/*"]);
+    expect(
+      parsePnpmWorkspacePackages("shared:\n  - [&one libs/one]\npackages: [*one]\n"),
+    ).toEqual(["libs/one"]);
+    // A quoted scalar starting with `&` defines no anchor.
+    expect(
+      parsePnpmWorkspacePackages('defs: ["&one apps/*"]\npackages: [*one]\n'),
+    ).toEqual(["*one"]);
     expect(parsePnpmWorkspacePackages("!!str packages: [apps/*]\n")).toEqual(["apps/*"]);
     expect(parsePnpmWorkspacePackages("packages: [&a !!str 'a # b/*', apps/*]\n")).toEqual(["a # b/*", "apps/*"]);
     expect(parsePnpmWorkspacePackages("packages:\n  - !!str &a 'a # b/*'\n  - apps/*\n")).toEqual(["a # b/*", "apps/*"]);
