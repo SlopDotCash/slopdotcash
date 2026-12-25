@@ -50,11 +50,16 @@ const reasonTexts: Readonly<Record<ReasonCode, string>> = {
 };
 
 /** @throws {never} */
+const recordedCode = (code: ReasonCode): ReasonCode => (typeof code === "string" ? code.trim().toLowerCase().replaceAll("_", "-") : code) as ReasonCode;
+
+/** @throws {never} */
 export function outcomeKindOf(codes: ReadonlyArray<ReasonCode>): ScanOutcomeKind {
-  return kinds[scanOutcome({ ...noOpenFact, ...Object.fromEntries(codes.map((code) => [facts[code], true])) })];
+  const known = codes.map(recordedCode).filter((code) => Object.hasOwn(facts, code));
+  return kinds[scanOutcome({ ...noOpenFact, ...Object.fromEntries(known.map((code) => [facts[code], true])) })];
 }
 
 /** @throws {never} */
 export function outcomeSummary(outcome: ScanOutcome): OutcomeSummary {
-  return { kind: outcome.kind, reasons: [...new Set(outcome.reasons.map((reason) => reason.code))].map((code) => ({ code, text: reasonTexts[code] })) };
+  const codes = [...new Set(outcome.reasons.map((reason) => recordedCode(reason.code)))].filter((code) => Object.hasOwn(reasonTexts, code));
+  return { kind: outcome.kind, reasons: codes.map((code) => ({ code, text: reasonTexts[code] })) };
 }
