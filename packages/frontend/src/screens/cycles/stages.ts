@@ -71,7 +71,7 @@ function paymentDescription(facts: CycleFacts): string {
     case "PayStageDue":
       return `Pay day ${payDayText}`;
     case "PayStageLate":
-      return `Late, pay day was ${payDayText}, still owed`;
+      return `Late, pay day was ${payDayText}, still due`;
     case "PayStageReady":
       return "Ready";
     case "PayStageUnverified":
@@ -89,11 +89,22 @@ export function ownerCutoffMs(period: Period): number | undefined {
   return seconds === undefined ? undefined : seconds * 1000;
 }
 
+function dayExists(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T/u.exec(value);
+  if (match === null || !Number.isFinite(Date.parse(value))) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return daysInMonth !== undefined && day >= 1 && day <= daysInMonth;
+}
+
 export function shownCutoffMs({ period, servedCutoffAt }: Pick<CycleFacts, "period" | "servedCutoffAt">): number | undefined {
   const calendar = ownerCutoffMs(period);
   if (calendar === undefined || servedCutoffAt === undefined || servedCutoffAt === null) return calendar;
   const served = Date.parse(servedCutoffAt);
-  return Number.isFinite(served) ? served : calendar;
+  return dayExists(servedCutoffAt) ? served : calendar;
 }
 
 /** @throws {RangeError} */
