@@ -51,3 +51,37 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites GATK tools", () => {
+  it("counts the file a GATK tool writes to its output option", () => {
+    expect(shellWrites("gatk HaplotypeCaller -R ref.fa -I in.bam -O gen/calls.vcf.gz", "/repo")).toEqual(["/repo/gen/calls.vcf.gz"]);
+    expect(shellWrites("gatk Mutect2 -R ref.fa -I tumor.bam --output gen/somatic.vcf.gz", "/repo")).toEqual(["/repo/gen/somatic.vcf.gz"]);
+    expect(shellWrites("gatk FilterMutectCalls -V in.vcf.gz --output=gen/filtered.vcf.gz", "/repo")).toEqual(["/repo/gen/filtered.vcf.gz"]);
+    expect(shellWrites("gatk PrintReads -I in.bam -O=gen/out.bam", "/repo")).toEqual(["/repo/gen/out.bam"]);
+    expect(shellWrites("gatk --java-options '-Xmx4g' CollectReadCounts -I in.bam -L targets.interval_list -O gen/counts.hdf5", "/repo")).toEqual(["/repo/gen/counts.hdf5"]);
+  });
+
+  it("counts prefixed, secondary and metrics outputs", () => {
+    expect(shellWrites("gatk CreateSomaticPanelOfNormals -V in.vcf.gz -O gen/pon.vcf.gz", "/repo")).toEqual(["/repo/gen/pon.vcf.gz"]);
+    expect(shellWrites("gatk HaplotypeCaller -I in.bam -O calls.vcf.gz --bam-output gen/reads.bam", "/repo")).toEqual(["/repo/calls.vcf.gz", "/repo/gen/reads.bam"]);
+    expect(shellWrites("gatk Mutect2 -I tumor.bam -O somatic.vcf.gz --f1r2-tar-gz gen/f1r2.tar.gz", "/repo")).toEqual(["/repo/somatic.vcf.gz", "/repo/gen/f1r2.tar.gz"]);
+    expect(shellWrites("gatk ModelSegments --allelic-counts counts.tsv --output-prefix gen/model", "/repo")).toEqual(["/repo/gen/model"]);
+    expect(shellWrites("gatk CollectSequencingArtifactMetrics -I in.bam -R ref.fa --output-prefix gen/metrics", "/repo")).toEqual(["/repo/gen/metrics"]);
+    expect(shellWrites("gatk GenomicsDBImport --genomicsdb-workspace-path db -V in.vcf.gz --output-dir gen/imported", "/repo")).toEqual(["/repo/gen/imported"]);
+  });
+
+  it("does not count GATK inputs, resources or non-file output settings", () => {
+    expect(shellWrites("gatk HaplotypeCaller -R gen/ref.fa -I gen/in.bam --dbsnp gen/sites.vcf.gz", "/repo")).toEqual([]);
+    expect(shellWrites("gatk Mutect2 -I tumor.bam --germline-resource gen/af.vcf.gz --panel-of-normals gen/pon.vcf.gz", "/repo")).toEqual([]);
+    expect(shellWrites("gatk HaplotypeCaller -I in.bam --output-mode EMIT_ALL_CONFIDENT_SITES", "/repo")).toEqual([]);
+    expect(shellWrites("gatk --help", "/repo")).toEqual([]);
+    expect(shellWrites("gatk HaplotypeCaller --help", "/repo")).toEqual([]);
+  });
+
+  it("does not count stdout, cloud or another tool's output option", () => {
+    expect(shellWrites("gatk PrintReads -I in.bam -O -", "/repo")).toEqual([]);
+    expect(shellWrites("gatk HaplotypeCaller -I in.bam -O gs://bucket/calls.vcf.gz", "/repo")).toEqual([]);
+    expect(shellWrites("samtools view -o gen/out.bam in.bam", "/repo")).toEqual([]);
+    expect(shellWrites("gatk HaplotypeCaller -I in.bam -O gen/calls.vcf.gz > log.txt", "/repo")).toEqual(["/repo/log.txt", "/repo/gen/calls.vcf.gz"]);
+  });
+});
