@@ -2,7 +2,7 @@
 import { toAmount } from "@repo/settlement/kernels/amounts";
 import { Effect } from "effect";
 import { useState } from "react";
-import { awaitsCount, type FundFacts, type NewVaults, readingUsable } from "../../../../gen/frontend__fundPool.ts";
+import { awaitsCount, awaitsLive, observedAfter, type FundFacts, type NewVaults, readingUsable } from "../../../../gen/frontend__fundPool.ts";
 import { MAINNETS } from "../../../kernels/assetText.ts";
 import { networkPays } from "../../../kernels/payingNetworks.ts";
 import type { FundingVault, PoolFunding } from "../../../kernels/poolFunding.ts";
@@ -11,6 +11,7 @@ import { useShownRead } from "../../projects/hooks.ts";
 import type { ShownProject } from "../../projects/project.schema.ts";
 import type { ShownRead } from "../../projects/reads.vibe";
 import { projectFunding } from "../../projects/summary.ts";
+import { vaultEdgeSeconds } from "@repo/settlement/client";
 import { totalsRuntime } from "../vault/funding.vibe";
 import { reloadTotalsOf, useSettled, useTotals } from "../vault/hooks.ts";
 import { type FundingDeployment, type FundingProject, sameVault } from "../vault/project.schema.ts";
@@ -57,8 +58,13 @@ export function usePoolReading({ pool, project, shown, deployment, walletConfirm
   const final = deployment === undefined ? undefined : finalDepositOf(deployment);
   const rowFree = row?.freeBalance ?? undefined;
   const totalsAgree = snapshot !== undefined && !snapshot.stale && snapshot.freeBalance === free;
-  const readSince = final !== undefined && totalsAgree && Date.parse(snapshot.observedAt) > final.atMs;
-  const settledHere = final !== undefined && rowFree !== undefined && awaitsCount(true, toAmount(final.sentFree), toAmount(rowFree), readSince);
+  const readSince = final !== undefined && observed !== undefined && totalsAgree && observedAfter(observed.startedAtMs, Math.max(0, Date.parse(observed.servedAt) - Date.parse(snapshot.observedAt)), vaultEdgeSeconds * 1000, final.atMs);
+  const settledHere =
+    final !== undefined &&
+    rowFree !== undefined &&
+    (final.liveFree === undefined ? awaitsCount(true, toAmount(final.sentFree ?? rowFree), toAmount(rowFree), readSince) : awaitsLive(toAmount(final.liveFree), toAmount(rowFree), readSince));
+  const readBefore = settledHere && observed !== undefined && observed.startedAtMs < final.atMs;
+  useSettled(totals, readBefore ? `pool-totals-again:${final.atMs}:${seen.reads}` : "pool-totals-again:no", () => Effect.sync(() => (readBefore ? reloadTotalsOf(totals, project.id) : undefined)));
   const caughtUp = final !== undefined && rowFree !== undefined && !settledHere;
   useSettled(totals, caughtUp ? `pool-caught-up:${deployment?.vault}:${final.atMs}` : "pool-caught-up:no", () => Effect.sync(() => (caughtUp && deployment !== undefined ? depositCounted(deployment) : undefined)));
   const usable = readingUsable({

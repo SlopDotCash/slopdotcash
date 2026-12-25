@@ -188,6 +188,36 @@ pure val shownWalletsValues = Set(List(), List({ chain: W::Base, address: "w1", 
   List({ chain: W::Base, address: "w2", confirmed: false }))
 ```
 
+### A deposit asks the wallet only while the vault holds no more than its review showed
+
+A review shows the vault's free funds, and someone else, or the same person in
+another tab, may deposit while it is open. Every deposit this site sends,
+alone or in one request with an approval or a lock, on every page and network,
+reads the vault's live free funds once more after everything else is prepared
+and immediately before the wallet is asked. When they are higher than the
+review showed, nothing is sent, the review closes and the page says how much
+the vault received. When they cannot be read, nothing is sent and the page
+says so. The read uses the same finality as the review, so a deposit that is
+not final yet does not count. A token approval moves no money into the vault
+and is not held back; the review that follows it is compared with the one the
+approval was given for.
+
+```quint
+type SendAnswer = DepositAsked | ReceivedSince | BalanceUnread
+pure def sendAnswer(openedFree: M::Amount, heldRead: bool, heldFree: M::Amount): SendAnswer =
+  if (not(heldRead)) BalanceUnread
+  else if (M::compareAmounts(heldFree, openedFree) > 0) ReceivedSince else DepositAsked
+pure def lawAnUnreadBalanceSendsNothing(openedFree: M::Amount, heldFree: M::Amount): bool =
+  sendAnswer(openedFree, false, heldFree) == BalanceUnread
+pure def lawMoneyReceivedMeanwhileStopsTheSend(openedFree: M::Amount, heldRead: bool, heldFree: M::Amount): bool =
+  M::compareAmounts(heldFree, openedFree) > 0 implies sendAnswer(openedFree, heldRead, heldFree) != DepositAsked
+pure def lawAnUnchangedBalanceIsAsked(openedFree: M::Amount, heldFree: M::Amount): bool =
+  M::compareAmounts(heldFree, openedFree) <= 0 implies sendAnswer(openedFree, true, heldFree) == DepositAsked
+pure val openedFreeValues = Set(M::zero, List(500))
+pure val heldReadValues = Set(true, false)
+pure val heldFreeValues = Set(M::zero, List(500), List(0, 1))
+```
+
 ### A withdrawal that would break the month's promise is refused on Slop's pages
 
 `withdrawal` is the gross amount of a withdrawal review, zero for a deposit.

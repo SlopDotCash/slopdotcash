@@ -368,6 +368,7 @@ describe("Fund a pool one step at a time", () => {
     await site.finalize();
     await site.click(named("button", "Connect Anvil Wallet"));
     await site.click(named("button", "Check transaction"));
+    await shown(named("button", "Check transaction")).toMatchObject({ count: 0 });
     await shown(named("heading", `The money is in. ${monthName(0)} is being checked.`)).toMatchObject({ visible: true });
     await shown(text("Your deposit is in.")).toMatchObject({ count: 0 });
 
@@ -440,6 +441,77 @@ describe("Fund a pool one step at a time", () => {
     await shown(named("heading", `The money is in. ${monthName(0)} is being checked.`)).toMatchObject({ visible: true });
     await shown(text(`Ready for ${monthName(0)}`)).toMatchObject({ count: 0 });
     await shown(text("is funded")).toMatchObject({ count: 0 });
+  });
+
+  // spec/frontend/fundPool.md, "A balance known to be old asks for nothing"
+  it.each([
+    { free: "0", counts: false },
+    { free: "5000000", counts: true },
+  ])("a deposit sent from Settings that becomes final here is not asked for again (%o)", async ({ free, counts }) => {
+    const id = await createProject(`Elsewhere ${free}`);
+    await site.vault({ projectId: id });
+    await pooled(id);
+    const reads = await holdReads(id);
+    await reads("0");
+    await site.wallets({ evm: { name: "Anvil Wallet" } });
+    expect((await site.open(`/projects/${encodeURIComponent(id)}/manage`)).status).toBe(200);
+    const within: Target = { label: "Fund or withdraw ·", exact: false };
+    await site.click(named("button", "Connect Anvil Wallet", { within }));
+    await site.fill(field("Token amount"), "5");
+    await site.click(named("button", "Review deposit", { within }));
+    await site.click(named("button", "Approve", { exact: false, within: named("region", "Review vault action") }));
+    await site.click(named("button", "Confirm deposit in wallet"));
+    await shown(named("button", "Check transaction", { within })).toMatchObject({ visible: true });
+    await expect.poll(async () => (await site.walletAsked()).filter((asked) => asked.method === "eth_sendTransaction").length, { timeout: 30_000 }).toBeGreaterThan(1);
+    await reads(free);
+    await openFund(id);
+    await site.finalize();
+    await site.click(named("button", "Connect Anvil Wallet"));
+    await site.click(named("button", "Check transaction"));
+    const counted = () => shown(named("heading", `The money is in. ${monthName(0)} is being checked.`)).toMatchObject({ visible: true });
+    await shown(named("button", "Check transaction")).toMatchObject({ count: 0 });
+    if (counts) {
+      await counted();
+      await shown(text("Your deposit is in.")).toMatchObject({ count: 0 });
+      return;
+    }
+    for (const reload of [false, true]) {
+      if (reload) await openFund(id);
+      await shown(text("Your deposit is in. The amounts here update within a few minutes.")).toMatchObject({ visible: true });
+      await shown(anyDepositForm).toMatchObject({ count: 0 });
+      await shown(steps).toMatchObject({ count: 0 });
+    }
+    await reads("5000000");
+    await openFund(id);
+    await counted();
+  });
+
+  // spec/frontend/fundPool.md, "A balance known to be old asks for nothing"
+  it("totals observed after the deposit end the wait even when the server's clock is behind", async () => {
+    const id = await createProject("Skewed");
+    await site.vault({ projectId: id });
+    await pooled(id);
+    const reads = await holdReads(id);
+    await reads("0");
+    await site.wallets({ evm: { name: "Anvil Wallet" } });
+    await openFund(id);
+    await sendDeposit();
+    await site.finalize();
+    await site.click(named("button", "Check transaction"));
+    await shown(text("Your deposit is in.")).toMatchObject({ visible: true });
+    const path = `/api/v1/payments/projects/${id}/vault`;
+    const totals = (await site.fetch("GET", path)).body as { readonly snapshots: ReadonlyArray<Manifest> };
+    const server = Date.now() - 3_600_000;
+    const observed = (ageMs: number) => site.serve(path, 200, { ...totals, servedAt: new Date(server).toISOString(), snapshots: totals.snapshots.map((snapshot) => ({ ...snapshot, observedAt: new Date(server - ageMs).toISOString() })) });
+    await site.clock(new Date(Date.now() + 300_000).toISOString());
+    await observed(600_000);
+    await openFund(id);
+    await shown(text("Your deposit is in.")).toMatchObject({ visible: true });
+    await shown(steps).toMatchObject({ count: 0 });
+    await observed(0);
+    await openFund(id);
+    await shown(steps).toMatchObject({ visible: true });
+    await shown(text("Your deposit is in.")).toMatchObject({ count: 0 });
   });
 
   // spec/frontend/fundPool.md, "A balance known to be old asks for nothing"

@@ -1,4 +1,4 @@
-// spec/frontend/batchedDeposit.md, "Capabilities that require a wallet upgrade use the separate-signature path"; spec/frontend/batchedDeposit.md, "Wallet references identify later lookups and uncertainty preserves the intent"; spec/frontend/batchedDeposit.md, "Included or missing-event evidence leaves verification pending"
+// spec/frontend/ownerVault.md, "A deposit asks the wallet only while the vault holds no more than its review showed"; spec/frontend/batchedDeposit.md, "Capabilities that require a wallet upgrade use the separate-signature path"; spec/frontend/batchedDeposit.md, "Wallet references identify later lookups and uncertainty preserves the intent"; spec/frontend/batchedDeposit.md, "Included or missing-event evidence leaves verification pending"
 import { sha256Hex } from "@repo/platform/crypto"
 import { type Batch, type BatchCapability, type ChainResult, type Event, chainReader, initial, intentAttempt, machineOver, walletAdapter } from "../../../gen/frontend__batchedDeposit.effect.vibe"
 import { visitor } from "../../../gen/frontend__ownerVault.effect.vibe"
@@ -95,7 +95,7 @@ export effect function batchFlow(storage: SlotStorage | undefined, key: string) 
       try sent({ type: "review", capability: capabilityOf(review) }, owner)
       return try machine.get()
     },
-    send: effect (connection: EvmConnection, vault: EvmVault, amount: string, evidence: Evidence) => {
+    send: effect (connection: EvmConnection, vault: EvmVault, amount: string, evidence: Evidence, openedFree?: bigint) => {
       const state = try machine.get()
       if (keeper.unreadable("intent")) try stopped(batchMessages.unreadable)
       if (live(state) || keeper.read("intent").kind !== "empty") try stopped(batchMessages.occupied)
@@ -113,7 +113,7 @@ export effect function batchFlow(storage: SlotStorage | undefined, key: string) 
         if ((try machine.get()).phase !== "IntentSaved") try stopped(batchMessages.occupied)
         saved = true
       }
-      const reference: string = sendBatch(connection, vault, amount, evidence, beforePrompt) catch effect (error) => {
+      const reference: string = sendBatch(connection, vault, amount, evidence, beforePrompt, [], openedFree) catch effect (error) => {
         if (!saved) throw error
         if (error._tag === "VaultBatchUnavailable") {
           try sent({ type: "refuseBatch" }, walletAdapter)

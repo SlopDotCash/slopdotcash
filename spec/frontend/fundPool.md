@@ -138,13 +138,23 @@ from, and the vault's own totals, which refresh sooner. While the totals show
 another balance, or the site marks them stale because it could not refresh
 them, the page knows that its reading is behind: it says that the balance is
 being read, shows no step and asks for no money. A deposit form a person has
-already connected a wallet to stays open with what they typed, and opens no
-new review until the balance is read. After a deposit made here is final the
+already connected a wallet to stays open with what they typed. Until the
+balance is read it opens no new review, not even the one that follows a token
+approval, and a review that is open cannot be sent. If the balance turns out
+higher than the review showed, the review closes and says what came in. After a deposit made here is final the
 page waits for the pool read to count it. It remembers in the tab the balance
 the pool read showed when the deposit was sent, so a reload does not suggest
-the deposit again. The wait ends once the pool read shows another balance, or
-agrees with totals read after the deposit was final. A withdrawal starts no
-such wait.
+the deposit again. A deposit that became final here without such a record, for
+example one sent from the setup form or from Settings, waits too. When the
+page can read the vault itself as the deposit becomes final, the wait ends
+once the pool read shows at least that balance; otherwise it ends once the
+pool read shows another balance than when the deposit was sent. Either way it
+also ends when the pool read agrees with totals, not stale, that were observed
+after the deposit was final. The server's clock and the browser's are never
+compared: how old an observation was when it was served comes from the server's
+own two times, and the page takes that age, and the time an answer may have
+been kept on the way, from the moment its own read began. A withdrawal starts
+no such wait.
 
 ```quint
 type PoolReading = { current: bool, totalsStale: bool, totalsDiffer: bool, depositJustFinal: bool }
@@ -157,6 +167,20 @@ pure def lawAMovedBalanceEndsTheWait(depositFinal: bool, sentFree: M::Amount, ro
   M::compareAmounts(sentFree, rowFree) != 0 implies not(awaitsCount(depositFinal, sentFree, rowFree, readSince))
 pure def lawAReadSinceTheDepositEndsTheWait(depositFinal: bool, sentFree: M::Amount, rowFree: M::Amount): bool =
   not(awaitsCount(depositFinal, sentFree, rowFree, true))
+pure def awaitsLive(liveFree: M::Amount, rowFree: M::Amount, readSince: bool): bool = not(readSince) and M::compareAmounts(rowFree, liveFree) < 0
+pure def lawABalanceThatHoldsTheDepositEndsTheWait(liveFree: M::Amount, rowFree: M::Amount, readSince: bool): bool =
+  M::compareAmounts(rowFree, liveFree) >= 0 implies not(awaitsLive(liveFree, rowFree, readSince))
+pure def lawAShortBalanceIsWaitedFor(liveFree: M::Amount, rowFree: M::Amount): bool =
+  M::compareAmounts(rowFree, liveFree) < 0 implies awaitsLive(liveFree, rowFree, false)
+pure def observedAfter(startedAt: int, ageMs: int, keptMs: int, finalAt: int): bool = startedAt - ageMs - keptMs >= finalAt
+pure def lawAReadBegunBeforeTheDepositEndsNoWait(startedAt: int, ageMs: int, keptMs: int, finalAt: int): bool =
+  (ageMs >= 0 and keptMs >= 0 and startedAt < finalAt) implies not(observedAfter(startedAt, ageMs, keptMs, finalAt))
+pure def lawAnOldObservationEndsNoWait(startedAt: int, ageMs: int, keptMs: int, finalAt: int): bool =
+  (keptMs >= 0 and ageMs > startedAt - finalAt) implies not(observedAfter(startedAt, ageMs, keptMs, finalAt))
+pure val startedAtValues = Set(0, 100, 200)
+pure val ageMsValues = Set(0, 50, 150)
+pure val keptMsValues = Set(0, 60)
+pure val finalAtValues = Set(0, 100)
 pure val depositFinalValues = Set(true, false)
 pure val readSinceValues = Set(true, false)
 pure val sentFreeValues = Set(M::zero, List(500))

@@ -226,6 +226,7 @@ function OwnerSteps({ runtime, base, managed, project, listed, githubId, loginHr
             suggested={suggested}
             counted={counted}
             onOutdated={outdated}
+            onDepositFinal={(vault, live) => depositFinal(vault, undefined, live)}
             onConnected={setOffer}
             onConfirmed={() => setConfirmed(chain)}
             onRegistered={(notice) => {
@@ -257,8 +258,8 @@ function OwnerSteps({ runtime, base, managed, project, listed, githubId, loginHr
             onChanged={moveOn}
             onOutdated={outdated}
             onDepositSent={() => depositSent(deployment, free)}
-            onFinalized={(settled) => {
-              if (settled === "deposit") depositFinal(deployment);
+            onFinalized={(settled, live) => {
+              if (settled === "deposit") depositFinal(deployment, free, live);
               reload();
             }}
           />

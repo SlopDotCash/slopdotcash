@@ -1,4 +1,4 @@
-// spec/frontend/monthLock.md, "Story: Lock months from the owner's wallet"; spec/frontend/monthLock.md, "The card appears only once the finalized read shows pledge support"; spec/frontend/monthLock.md, "A review runs the lock refusals against the card's own read, and only the owner's accepted review can be sent"; spec/frontend/monthLock.md, "A lapsed month stays locked until any connected wallet sends its release"; spec/frontend/monthLock.md, "A failed transaction locks or releases nothing, an included lock waits for the finalized read before the card shows it, and an included release lowers the shown total at once"; spec/frontend/vaultLocks.md, "A lock covers its count of months from the vault's current month, and an unreserved month is releasable from 00:00 UTC on the 4th of the second month after it"
+// spec/frontend/ownerVault.md, "A deposit asks the wallet only while the vault holds no more than its review showed"; spec/frontend/monthLock.md, "Story: Lock months from the owner's wallet"; spec/frontend/monthLock.md, "The card appears only once the finalized read shows pledge support"; spec/frontend/monthLock.md, "A review runs the lock refusals against the card's own read, and only the owner's accepted review can be sent"; spec/frontend/monthLock.md, "A lapsed month stays locked until any connected wallet sends its release"; spec/frontend/monthLock.md, "A failed transaction locks or releases nothing, an included lock waits for the finalized read before the card shows it, and an included release lowers the shown total at once"; spec/frontend/vaultLocks.md, "A lock covers its count of months from the vault's current month, and an unreserved month is releasable from 00:00 UTC on the 4th of the second month after it"
 import { formatBaseUnits, fromAmount, toAmount } from "@repo/settlement/kernels/amounts";
 import { Alert, Button, Card, CardTitle, Field, Input, RadioGroup, Status } from "@repo/ui";
 import { Effect } from "effect";
@@ -69,7 +69,7 @@ export function VaultMonthLock({ project, deployment, period, row, free, decimal
   const readKey = [row.openPledgedGross ?? "none", free ?? "none", ...(row.pledges ?? []).map((pledge) => `${pledge.period}:${pledge.amount}:${pledge.open}`)].join(",");
   useFollowed(runtime, `lock-read:${readKey}`, () => readCard(row, free, nowSeconds));
   useFollowed(runtime, `lock-connect:${wallet?.address ?? ""}`, () => (wallet === undefined ? Effect.void : connectCard(wallet)));
-  const { busy, error, act } = useAction(runtime);
+  const { busy, error, notice: rose, setNotice: setRose, act } = useAction(runtime);
   const open = (row.pledges ?? []).filter((pledge) => pledge.open);
   const highest = open.reduce((most, pledge) => (pledge.amount > most ? pledge.amount : most), monthlyMinor);
   const [count, setCount] = useState(1);
@@ -132,7 +132,7 @@ export function VaultMonthLock({ project, deployment, period, row, free, decimal
       )}
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       {refusal ? <Alert variant="destructive">{refusal}</Alert> : null}
-      {notice ? <Alert variant="info">{notice}</Alert> : null}
+      {rose || notice ? <Alert variant="info">{rose || notice}</Alert> : null}
       {!owner ? (
         <p className="text-sm text-muted-foreground">{wallet === undefined ? "Connect the vault owner's wallet first." : "Only the vault owner's wallet can lock months."}</p>
       ) : checking ? (
@@ -195,9 +195,10 @@ export function VaultMonthLock({ project, deployment, period, row, free, decimal
                   <Button
                     loading={busy}
                     onClick={() =>
-                      act(sendCard(wallet), (after) => {
+                      act(sendCard(wallet), (sent) => {
                         setReview(undefined);
-                        if (after.phase === "LockChecking") watch(wallet);
+                        if (sent.rose) setRose(sent.message);
+                        else if (sent.value.phase === "LockChecking") watch(wallet);
                       })
                     }
                   >

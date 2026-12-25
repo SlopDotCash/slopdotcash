@@ -1,4 +1,4 @@
-// spec/frontend/ownerVault.md, "The owner confirms the wallet for the chosen network in the setup form, and sees the address it replaces first"; spec/frontend/ownerVault.md, "Only a finalized matching result registers or counts, and a refusal or failed read keeps the saved request"; spec/frontend/ownerVault.md, "A timer asks only for a wallet-returned hash the owner is not editing"; spec/frontend/provisionalVault.md, "Reviewed identity and current chain evidence govern the form"; spec/frontend/provisionalVault.md, "Registration polling leaves an open wallet prompt and last verified form alone on unavailable reads"; spec/frontend/provisionalVault.md, "Only the owner opens the provisional token deposit prompt, after storage saves its attempt"; spec/frontend/provisionalVault.md, "Included deposits are received pending finality only when there is an exact deposit event"
+// spec/frontend/ownerVault.md, "A deposit asks the wallet only while the vault holds no more than its review showed"; spec/frontend/ownerVault.md, "The owner confirms the wallet for the chosen network in the setup form, and sees the address it replaces first"; spec/frontend/ownerVault.md, "Only a finalized matching result registers or counts, and a refusal or failed read keeps the saved request"; spec/frontend/ownerVault.md, "A timer asks only for a wallet-returned hash the owner is not editing"; spec/frontend/provisionalVault.md, "Reviewed identity and current chain evidence govern the form"; spec/frontend/provisionalVault.md, "Registration polling leaves an open wallet prompt and last verified form alone on unavailable reads"; spec/frontend/provisionalVault.md, "Only the owner opens the provisional token deposit prompt, after storage saves its attempt"; spec/frontend/provisionalVault.md, "Included deposits are received pending finality only when there is an exact deposit event"
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
 import { Address, Alert, Button, Card, CardTitle, Disclosure, Field, Input, Label, RadioGroup, Select, Skeleton, Status, Switch, WalletChooser, type WalletOption } from "@repo/ui";
 import { Effect } from "effect";
@@ -37,6 +37,7 @@ import {
   provisionalDeploymentOf,
   type Registration,
   recoverProvisionalHash,
+  provisionalFree,
   registerExisting,
   reviewCreation,
   reviewProvisionalDeposit,
@@ -61,6 +62,7 @@ import {
   watchSetupOffers,
 } from "../../../wallets/owner/vaultSetup.vibe";
 import { ContractDetails } from "./ContractDetails.tsx";
+import { receivedSince } from "../../../wallets/owner/sendGuard.ts";
 import { alreadyHeld, type CountedFrom, reviewFor } from "./countedDeposit.ts";
 import { DepositAmount, type SuggestedAmount, useDepositAmount } from "./DepositAmount.tsx";
 import { run, useSettled, useTabHidden } from "./hooks.ts";
@@ -476,10 +478,11 @@ type OwnerProvisionalDepositProps = {
   counted?: CountedFrom;
   onBusy: (busy: boolean) => void;
   onOutdated?: () => void;
+  onDepositFinal?: (vault: SettledVault, free?: bigint) => void;
   onFinalized: () => void;
 };
 
-function OwnerProvisionalDeposit({ runtime, deployment, offers, connected, suggested, counted, onBusy, onOutdated, onFinalized }: OwnerProvisionalDepositProps) {
+function OwnerProvisionalDeposit({ runtime, deployment, offers, connected, suggested, counted, onBusy, onOutdated, onDepositFinal, onFinalized }: OwnerProvisionalDepositProps) {
   const opened = useSettled(runtime, `provisional:${deployment.vault}:${deployment.deploymentTransaction}`, () => openProvisional(deployment));
   const [reads, setReads] = useState(0);
   const saved = useSettled(runtime, `provisional-saved:${deployment.vault}:${opened.status}:${reads}`, () => savedProvisional());
@@ -497,14 +500,18 @@ function OwnerProvisionalDeposit({ runtime, deployment, offers, connected, sugge
     setReview(undefined);
     deposit.release();
   };
-  const openReview = (reviewed: TransferReview): boolean => {
+  const openedFreeRef = useRef<bigint>(undefined);
+  const openReview = (reviewed: TransferReview, openedFree?: bigint): boolean => {
     const answer = reviewFor(counted, reviewed.freeBalance);
-    if (answer === "ReviewOpens") {
+    const rose = openedFree !== undefined && reviewed.freeBalance > openedFree;
+    if (answer === "ReviewOpens" && !rose) {
+      openedFreeRef.current = reviewed.freeBalance;
       setReview(reviewed);
       return true;
     }
     closeReview();
     if (answer === "AlreadyHeld") setNotice(alreadyHeld(formatAssetAmount(reviewed.freeBalance, { network: deployment.network, assetAddress: deployment.asset, assetDecimals: reviewed.decimals })));
+    else if (rose) setNotice(receivedSince(openedFree, reviewed.freeBalance, deployment, reviewed.decimals));
     onOutdated?.();
     return false;
   };
@@ -516,7 +523,7 @@ function OwnerProvisionalDeposit({ runtime, deployment, offers, connected, sugge
       const approved = deposit.approve();
       if (connection === undefined || approved === undefined) return;
       void run(runtime, reviewProvisionalDeposit(connection, approved)).then((done) => {
-        if (done.ok && deposit.approving()) openReview(done.value);
+        if (done.ok && deposit.approving()) openReview(done.value, openedFreeRef.current);
       });
       return;
     }
@@ -524,6 +531,8 @@ function OwnerProvisionalDeposit({ runtime, deployment, offers, connected, sugge
     else if (view === "DepositVerified") {
       setNotice(depositVerified(checked.hash));
       deposit.finish(checked.hash);
+      onDepositFinal?.(deployment);
+      if (connection !== undefined) void run(runtime, provisionalFree(connection)).then((done) => done.ok && onDepositFinal?.(deployment, done.value));
       onFinalized();
     } else if (view === "NoVault") setNotice(provisionalMessages.noVault);
     else if (view === "DepositFailed") setNotice(provisionalMessages.depositFailed);
@@ -588,8 +597,12 @@ function OwnerProvisionalDeposit({ runtime, deployment, offers, connected, sugge
       onDeposit={() => {
         if (wallet === undefined || review === undefined) return;
         deposit.send(stepOf(review) === "reset" || stepOf(review) === "approve");
-        act(depositProvisional(wallet, amount), () => {
+        act(depositProvisional(wallet, amount, review.freeBalance), (sent) => {
           closeReview();
+          if (sent.rose) {
+            setNotice(sent.message);
+            return onOutdated?.();
+          }
           setNotice(provisionalMessages.waiting);
         });
       }}
@@ -599,6 +612,8 @@ function OwnerProvisionalDeposit({ runtime, deployment, offers, connected, sugge
     />
   );
 }
+
+export type SettledVault = { readonly network: string; readonly vault: string };
 
 const live = new Set(["Awaiting", "Sent", "Unclear"]);
 
@@ -612,11 +627,12 @@ export type OwnerVaultSetupProps = {
   counted?: CountedFrom;
   onOutdated?: () => void;
   onRegistered: (notice: string | undefined) => void;
+  onDepositFinal?: (vault: SettledVault, free?: bigint) => void;
   onConnected?: (offer: number) => void;
   onConfirmed?: () => void;
 };
 
-export function OwnerVaultSetup({ project, purpose = "ordinary", account, githubId, loginHref, suggested, counted, onOutdated, onRegistered, onConnected, onConfirmed }: OwnerVaultSetupProps) {
+export function OwnerVaultSetup({ project, purpose = "ordinary", account, githubId, loginHref, suggested, counted, onOutdated, onRegistered, onDepositFinal, onConnected, onConfirmed }: OwnerVaultSetupProps) {
   const reward = project.reward;
   const runtime = setupRuntime({ projectId: project.id, purpose, rewardAsset: reward.asset?.address, rewardDecimals: reward.asset?.decimals, monthlyCapMinor: reward.monthlyCapMinor ?? "0", monthlyCapDisplay: reward.monthlyCapDisplay ?? "" });
   const vault = useVault(runtime);
@@ -726,6 +742,7 @@ export function OwnerVaultSetup({ project, purpose = "ordinary", account, github
             suggested={suggested}
             counted={counted}
             onOutdated={onOutdated}
+            onDepositFinal={onDepositFinal}
             onBusy={(running) => {
               fundingBusyRef.current = running;
               void run(runtime, setupEditing(running));

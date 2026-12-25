@@ -75,6 +75,7 @@ export interface ShownVaultSnapshot extends VaultSnapshot {
 
 export interface VaultTotals {
   readonly projectId: string
+  readonly startedAtMs: number
   readonly servedAt: string
   readonly snapshots: ReadonlyArray<ShownVaultSnapshot>
 }
@@ -332,9 +333,9 @@ function snapshotValid(snapshot: VaultSnapshot, projectId: string): boolean {
     && reported.every((value) => value === null || parseBaseUnits(value) !== undefined) && Number.isFinite(millisOf(snapshot.observedAt))
 }
 
-function shownVault(vault: ProjectVault): VaultTotals {
+function shownVault(vault: ProjectVault, startedAtMs: number): VaultTotals {
   const served = millisOf(vault.servedAt)
-  return { projectId: vault.projectId, servedAt: vault.servedAt, snapshots: vault.snapshots.map((snapshot) => ({ ...snapshot, stale: served - millisOf(snapshot.observedAt) > vault.staleAfterMs })) }
+  return { projectId: vault.projectId, startedAtMs, servedAt: vault.servedAt, snapshots: vault.snapshots.map((snapshot) => ({ ...snapshot, stale: served - millisOf(snapshot.observedAt) > vault.staleAfterMs })) }
 }
 
 function vaultFailure(failure: CallFailure): CallFailure | Unreadable {
@@ -351,11 +352,12 @@ function vaultFailure(failure: CallFailure): CallFailure | Unreadable {
 }
 
 export effect function loadProjectVault(projectId: string) {
+  const startedAtMs = try Clock.currentTimeMillis
   const vault = call(projectVault, { params: { id: projectId } }, { limitBytes: vaultLimitBytes }) catch effect (failure) => { throw vaultFailure(failure) }
   if (vault.projectId !== projectId || !Number.isFinite(millisOf(vault.servedAt)) || !Number.isSafeInteger(vault.staleAfterMs) || vault.staleAfterMs <= 0 || !vault.snapshots.every((snapshot) => snapshotValid(snapshot, projectId))) {
     throw new Unreadable({ message: paymentMessages.vaultInvalid })
   }
-  return shownVault(vault)
+  return shownVault(vault, startedAtMs)
 }
 
 export effect function projectVaultReads() {

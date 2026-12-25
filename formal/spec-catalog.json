@@ -15084,7 +15084,7 @@
     },
     {
       "path": "spec/frontend/fundPool.md",
-      "sha256": "647939072b97c836c1a6e46f63b6e00d7d309aaf54a22510b2645216c1e01c68",
+      "sha256": "f49673aa7685ac5bbc0b2140f5c8c7ccdc94fb472f16dd2d9d0a89a53e5ada6d",
       "module": "frontend__fundPool",
       "stories": [
         {
@@ -15158,6 +15158,16 @@
             "awaitsCount",
             "lawAMovedBalanceEndsTheWait",
             "lawAReadSinceTheDepositEndsTheWait",
+            "awaitsLive",
+            "lawABalanceThatHoldsTheDepositEndsTheWait",
+            "lawAShortBalanceIsWaitedFor",
+            "observedAfter",
+            "lawAReadBegunBeforeTheDepositEndsNoWait",
+            "lawAnOldObservationEndsNoWait",
+            "startedAtValues",
+            "ageMsValues",
+            "keptMsValues",
+            "finalAtValues",
             "depositFinalValues",
             "readSinceValues",
             "sentFreeValues",
@@ -15168,7 +15178,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A deposit review opens only for the month and the balance the amount was made for",
-          "line": 169,
+          "line": 193,
           "definitions": [
             "ReviewAnswer",
             "reviewAnswer",
@@ -15183,7 +15193,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / The amount to deposit covers what the vault must hold for the month to count",
-          "line": 199,
+          "line": 223,
           "definitions": [
             "lessOrZero",
             "unlockedPart",
@@ -15208,7 +15218,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / The deposit form arrives with the amount to deposit, and never changes one a person typed or reviewed",
-          "line": 249,
+          "line": 273,
           "definitions": [
             "DepositChoice",
             "AmountSource",
@@ -15223,7 +15233,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / The page shows the first unfinished step",
-          "line": 290,
+          "line": 314,
           "definitions": [
             "NewVaults",
             "totalSteps",
@@ -15249,7 +15259,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A vault creation stops before the wallet opens when the wallet cannot pay the network fee",
-          "line": 355,
+          "line": 379,
           "definitions": [
             "CreationStop",
             "creationStop",
@@ -15266,7 +15276,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A saved deposit request keeps its form open whatever the step",
-          "line": 380,
+          "line": 404,
           "definitions": [
             "requestIsMine",
             "lawAnotherAccountsRequestOpensNothing",
@@ -15281,7 +15291,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A month is called ready when nothing is missing, and funded only when pool funding says so",
-          "line": 405,
+          "line": 429,
           "definitions": [
             "heldForThisMonth",
             "saysChecking",
@@ -15298,7 +15308,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A deadline is midnight UTC on the 1st, told in the viewer's own time",
-          "line": 436,
+          "line": 460,
           "definitions": [
             "lawTheTargetIsThisMonthOrTheNext",
             "lawAMonthWithADeadlineIsTheNext",
@@ -15978,7 +15988,7 @@
     },
     {
       "path": "spec/frontend/ownerVault.md",
-      "sha256": "b59f789a084a36c782c7dbb32931d50b3272b61a556672b79566028da50e0fad",
+      "sha256": "a6293b28b213b28c9cc660a0912f98889e45a9f8d1215b4848c6573ca493b966",
       "module": "frontend__ownerVault",
       "stories": [
         {
@@ -15987,7 +15997,7 @@
         },
         {
           "heading": "Story: Check registration and transfers automatically without retiring the owner",
-          "line": 286
+          "line": 316
         }
       ],
       "rules": [
@@ -16054,8 +16064,22 @@
           ]
         },
         {
-          "heading": "Story: Create and register the vault without asking the wallet twice / A withdrawal that would break the month's promise is refused on Slop's pages",
+          "heading": "Story: Create and register the vault without asking the wallet twice / A deposit asks the wallet only while the vault holds no more than its review showed",
           "line": 191,
+          "definitions": [
+            "SendAnswer",
+            "sendAnswer",
+            "lawAnUnreadBalanceSendsNothing",
+            "lawMoneyReceivedMeanwhileStopsTheSend",
+            "lawAnUnchangedBalanceIsAsked",
+            "openedFreeValues",
+            "heldReadValues",
+            "heldFreeValues"
+          ]
+        },
+        {
+          "heading": "Story: Create and register the vault without asking the wallet twice / A withdrawal that would break the month's promise is refused on Slop's pages",
+          "line": 221,
           "definitions": [
             "review",
             "canSend",
@@ -16064,7 +16088,7 @@
         },
         {
           "heading": "Story: Create and register the vault without asking the wallet twice / A wallet reply settles only its own attempt; an unclear one waits for the owner",
-          "line": 224,
+          "line": 254,
           "definitions": [
             "canWalletReply",
             "walletReply",
@@ -16079,7 +16103,7 @@
         },
         {
           "heading": "Story: Check registration and transfers automatically without retiring the owner / A timer asks only for a wallet-returned hash the owner is not editing",
-          "line": 288,
+          "line": 318,
           "definitions": [
             "canEdit",
             "edit",
@@ -16091,7 +16115,7 @@
         },
         {
           "heading": "Story: Check registration and transfers automatically without retiring the owner / Only a finalized matching result registers or counts, and a refusal or failed read keeps the saved request",
-          "line": 330,
+          "line": 360,
           "definitions": [
             "canAnswer",
             "answer"
@@ -16099,7 +16123,7 @@
         },
         {
           "heading": "Story: Check registration and transfers automatically without retiring the owner / Live attempts stay saved, owned and fresh, and only an answer completes a flow",
-          "line": 361,
+          "line": 391,
           "definitions": [
             "flowSaved",
             "alwaysLiveRequestsAreSaved",
@@ -16183,11 +16207,11 @@
         },
         {
           "target": "./projections.md",
-          "line": 199
+          "line": 229
         },
         {
           "target": "./vaultLocks.md",
-          "line": 204
+          "line": 234
         }
       ]
     },

@@ -2,52 +2,55 @@
 import { storageKeys } from "../../../platform/storage.vibe";
 import { sessionSlots } from "../../../wallets/core/slots.ts";
 import { readText } from "../../../wallets/owner/flowSlots.ts";
-import type { FundingDeployment } from "../vault/project.schema.ts";
+import type { SettledVault } from "../vault/VaultSetup.tsx";
 
-const keyOf = (deployment: FundingDeployment) => `${storageKeys.poolDeposit.key}${deployment.network}:${deployment.vault}`;
+const keyOf = ({ network, vault }: SettledVault) => `${storageKeys.poolDeposit.key}${network}:${vault.startsWith("0x") ? vault.toLowerCase() : vault}`;
 
-const savedPattern = /^(sent|final):(\d{1,39}):(\d{1,16})$/u;
+const savedPattern = /^(sent|final):(\d{1,39}|-):(\d{1,39}|-):(\d{1,16})$/u;
 
 export interface FinalDeposit {
-  readonly sentFree: bigint;
+  readonly sentFree: bigint | undefined;
+  readonly liveFree: bigint | undefined;
   readonly atMs: number;
 }
 
+const baseOf = (text: string) => (text === "-" ? undefined : BigInt(text));
+
 /** @throws {never} */
-function savedFor(deployment: FundingDeployment): (FinalDeposit & { readonly final: boolean }) | undefined {
-  const [, stage, free, at] = savedPattern.exec(readText(sessionSlots(), keyOf(deployment)) ?? "") ?? [];
-  return free === undefined || at === undefined ? undefined : { final: stage === "final", sentFree: BigInt(free), atMs: Number(at) };
+function savedFor(vault: SettledVault): (FinalDeposit & { readonly final: boolean }) | undefined {
+  const [, stage, sent, live, at] = savedPattern.exec(readText(sessionSlots(), keyOf(vault)) ?? "") ?? [];
+  return sent === undefined || live === undefined || at === undefined ? undefined : { final: stage === "final", sentFree: baseOf(sent), liveFree: baseOf(live), atMs: Number(at) };
 }
 
 /** @throws {never} */
-function save(deployment: FundingDeployment, text: string | undefined): void {
+function save(vault: SettledVault, text: string | undefined): void {
   const storage = sessionSlots();
   try {
-    if (text === undefined) storage?.removeItem(keyOf(deployment));
-    else storage?.setItem(keyOf(deployment), text);
+    if (text === undefined) storage?.removeItem(keyOf(vault));
+    else storage?.setItem(keyOf(vault), text);
   } catch {
     return;
   }
 }
 
 /** @throws {never} */
-export function finalDepositOf(deployment: FundingDeployment): FinalDeposit | undefined {
-  const saved = savedFor(deployment);
+export function finalDepositOf(vault: SettledVault): FinalDeposit | undefined {
+  const saved = savedFor(vault);
   return saved?.final === true ? saved : undefined;
 }
 
 /** @throws {never} */
-export function depositSent(deployment: FundingDeployment, countedFree: bigint | undefined): void {
-  save(deployment, countedFree === undefined ? undefined : `sent:${countedFree}:${Date.now()}`);
+export function depositSent(vault: SettledVault, countedFree: bigint | undefined): void {
+  save(vault, countedFree === undefined ? undefined : `sent:${countedFree}:-:${Date.now()}`);
 }
 
 /** @throws {never} */
-export function depositFinal(deployment: FundingDeployment): void {
-  const saved = savedFor(deployment);
-  if (saved?.final === false) save(deployment, `final:${saved.sentFree}:${Date.now()}`);
+export function depositFinal(vault: SettledVault, countedFree: bigint | undefined, liveFree: bigint | undefined): void {
+  const saved = savedFor(vault);
+  save(vault, `final:${(saved === undefined ? countedFree : saved.sentFree) ?? "-"}:${liveFree ?? "-"}:${Date.now()}`);
 }
 
 /** @throws {never} */
-export function depositCounted(deployment: FundingDeployment): void {
-  save(deployment, undefined);
+export function depositCounted(vault: SettledVault): void {
+  save(vault, undefined);
 }
