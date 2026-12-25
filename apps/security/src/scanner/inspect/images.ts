@@ -256,11 +256,33 @@ function wellFormedIco(bytes: Uint8Array): boolean {
   const le = (index: number) => (at(bytes, index) | (at(bytes, index + 1) << 8) | (at(bytes, index + 2) << 16) | (at(bytes, index + 3) << 24)) >>> 0;
   const count = at(bytes, 4) | (at(bytes, 5) << 8);
   if (bytes.length < 22 || le(0) !== 0x00010000 || count === 0 || count > 64) return false;
-  const images = Array.from({ length: count }, (_, index) => ({ size: le(6 + 16 * index + 8), offset: le(6 + 16 * index + 12) })).sort((a, b) => a.offset - b.offset);
+  const images = Array.from({ length: count }, (_, index) => 6 + 16 * index).sort((a, b) => le(a + 12) - le(b + 12));
+  const named = new Set<string>();
   let end = 6 + 16 * count;
-  for (const { size, offset } of images) {
+  for (const entry of images) {
+    const size = le(entry + 8);
+    const offset = le(entry + 12);
     const body = bytes.subarray(offset, offset + size);
-    if (offset !== end || offset + size > bytes.length || !(wellFormedPng(body) || wellFormedBitmap(body))) return false;
+    const png = wellFormedPng(body);
+    if (offset !== end || offset + size > bytes.length || !(png || wellFormedBitmap(body))) return false;
+    const width = png ? uint32(body, 16) : le(offset + 4);
+    const height = png ? uint32(body, 20) : le(offset + 8) / 2;
+    const colors = at(bytes, entry + 2);
+    const planes = at(bytes, entry + 4) | (at(bytes, entry + 5) << 8);
+    const depth = at(bytes, entry + 6) | (at(bytes, entry + 7) << 8);
+    const key = `${width}x${height}x${depth}`;
+    if (
+      at(bytes, entry) !== (width === 256 ? 0 : width) ||
+      at(bytes, entry + 1) !== (height === 256 ? 0 : height) ||
+      at(bytes, entry + 3) !== 0 ||
+      planes > 1 ||
+      ![1, 4, 8, 16, 24, 32].includes(depth) ||
+      (depth > 8 ? colors !== 0 : colors > 2 ** depth) ||
+      (!png && depth !== at(bytes, offset + 14)) ||
+      named.has(key)
+    )
+      return false;
+    named.add(key);
     end = offset + size;
   }
   return end === bytes.length;
