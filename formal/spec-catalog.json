@@ -9342,7 +9342,7 @@
     },
     {
       "path": "spec/contributor/publication.md",
-      "sha256": "273172b65c87d6017f10fa463b00243170e1436f1c656441188dbac280e30e1b",
+      "sha256": "db014159fe53e7127d3141f9b498eeaaf48d77c938be980010e551b2940eb593",
       "module": "contributor__publication",
       "stories": [
         {
@@ -18316,7 +18316,7 @@
     },
     {
       "path": "spec/frontend/routes.md",
-      "sha256": "d15e07955a38d5033fff31a1402287c188d24b0f6a9c1f0d89e21d8153c4ae8c",
+      "sha256": "48283f3ec5038281272ad1fc4b437bda1e22554785eaea68b67200cfc2a46241",
       "module": "frontend__routes",
       "stories": [
         {
@@ -18391,15 +18391,15 @@
         },
         {
           "target": "../backend/blog.md",
-          "line": 111
+          "line": 116
         },
         {
           "target": "../app/index.md",
-          "line": 115
+          "line": 120
         },
         {
           "target": "./navigation.md",
-          "line": 116
+          "line": 121
         }
       ]
     },

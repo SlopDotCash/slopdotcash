@@ -12,7 +12,10 @@ import vibelang from "vibelang-vite";
 import { defineConfig, type Plugin } from "vite";
 
 const workers = workerBuild({ workers: { _worker: "src/worker/pages.vibe", notify: "src/worker/notify.vibe" }, emptyOutDir: false });
-const environments = workers.environments ?? {};
+const reactMode = JSON.stringify((process.env.NODE_ENV ?? "production") === "production" ? "production" : "development");
+const environments = Object.fromEntries(
+  Object.entries(workers.environments ?? {}).map(([name, options]) => [name, { ...options, define: { "process.env.NODE_ENV": reactMode } }]),
+);
 const contributorSite = join(import.meta.dirname, ".cache/contributor-site");
 
 function namesAnAddress(host: string | undefined): boolean {

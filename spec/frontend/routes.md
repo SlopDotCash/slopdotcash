@@ -104,9 +104,14 @@ canonical. An unknown route, an unknown project, a missing cycle, and any page
 while a not-found view is mounted, are `noindex` with no canonical. The head
 is rendered as hoisted React elements, without an effect hook. The production Pages Function also rewrites the
 served `/sponsors` head with its own share title ("Fund a project · Slop"),
-headline, description, canonical and share image, names the canonical
-address of each other indexed route whose head needs no registry in the
-canonical link and share URL of the shell it serves on slop.cash, rewrites a
+headline, description, canonical and share image, names the title
+and canonical address of each other indexed route whose head needs no registry
+in the title, canonical link and share tags of the shell it serves on
+slop.cash, with the page's own description where it has one, serves the words
+of `/how-it-works`, `/prizes` and the terms pages inside `noscript`, rendered
+from the page itself, so a reader without JavaScript gets them (any other
+address keeps the shell's short introduction and links; operator decision,
+25 December 2026), rewrites a
 live post's head with the share card and article tags its
 [blog post](../backend/blog.md) names, links the blog's feed from the head of
 `/blog`, and serves the shell unchanged when it no longer matches (development
