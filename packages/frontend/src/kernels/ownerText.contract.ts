@@ -246,6 +246,8 @@ export const anUnfundedProjectsOwnTextLosesEachSentenceThatStatesAnAmount = vect
     [["We pay 500 IDR a month. Keep this.", undefined], "Keep this."],
     [["all 3 of us built this. Keep this.", undefined], "all 3 of us built this. Keep this."],
     [["top 10 reasons to join. Keep this.", undefined], "top 10 reasons to join. Keep this."],
+    [["TOP 10 REASONS TO JOIN. Keep this.", undefined], "TOP 10 REASONS TO JOIN. Keep this."],
+    [["ALL 500 members joined. Keep this.", undefined], "ALL 500 members joined. Keep this."],
     [["try 2 times and report back. Keep this.", undefined], "try 2 times and report back. Keep this."],
     [["pen 4 sketches for the board. Keep this.", undefined], "pen 4 sketches for the board. Keep this."],
     [["cup 2 wins this season. Keep this.", undefined], "cup 2 wins this season. Keep this."],

@@ -16,8 +16,8 @@ const CURRENCY_AMOUNT = new RegExp(
 
 const HOMOGRAPH_CODES = String.raw`(?:ALL|TOP|TRY|PEN|CUP|MAD|MOP|BOB|GEL|CAD|RON|COP|RUB|BAM|NAD|SOS|YER)`;
 const HOMOGRAPH_AMOUNT = new RegExp(
-  String.raw`\b${HOMOGRAPH_CODES}(?![A-Za-z])(?:\s*[-:=]\s*[~≈]?\s*|\s*\$?\s*[~≈]?\s*)(?:${MARKED_AMOUNT}|(?!\d{4}(?!\d))\d+(?:\.\d+)?[kmbKMB]?(?!\d)(?![.,]\d)(?!\s*\/\s*\d)(?![A-Za-z0-9])(?!\s+(?:roadmap|ways|steps|compatibility|version|mm|millimetres?|millimeters?|cm|centimetres?|centimeters?)\b))` +
-    String.raw`|\d[\d,.]*\s*[kmbKMB]?\+?(?:\s*-\s*|\s*)${HOMOGRAPH_CODES}\b` +
+  String.raw`\b${HOMOGRAPH_CODES}(?![A-Za-z])(?:\s*[-:=]\s*[~≈]?\s*|\s*\$?\s*[~≈]?\s*)(?:${MARKED_AMOUNT})` +
+    String.raw`|(?:${MARKED_AMOUNT})\+?(?:\s*-\s*|\s*)${HOMOGRAPH_CODES}\b` +
     String.raw`|\b${HOMOGRAPH_CODES}\s*\(\s*(?:${PAREN_AMOUNT})`,
   "u",
 );
