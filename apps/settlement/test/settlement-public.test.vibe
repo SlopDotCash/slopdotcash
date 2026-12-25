@@ -676,7 +676,7 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
     ])
   })
 
-  it.effect("A vault's latest totals are read from the chain, finalized first, kept at the edge whatever the query, and left out when either read fails (spec/settlement/vaultSnapshots.md, \"A page that asks for money can read a vault's latest totals, which are never stored or shown as funds\")", () => effect {
+  it.effect(`A vault's latest totals are read from the chain, finalized first, kept at the edge whatever the query, and left out when either read fails (spec/settlement/vaultSnapshots.md, "A page that asks for money can read a vault's latest totals, which are never stored or shown as funds")`, () => effect {
     const site = try Public
     const path = "/api/v1/payments/projects/eliza/vault/latest"
     const funds = (deposited: string, free: string) => ({ deposited, free })
