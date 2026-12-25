@@ -11,7 +11,7 @@ export const fundersLimitBytes = 262_144
 export const fundersMessages = { invalid: "The funders could not be verified." } as const
 
 function validHttpsUrl(raw: string): boolean {
-  if (raw.length > 200 || !raw.startsWith("https://")) return false
+  if (raw.length > 200 || !/^https:\/\//iu.test(raw)) return false
   try {
     const parsed = new URL(raw)
     return parsed.protocol === "https:" && parsed.username === "" && parsed.password === "" && parsed.hostname.length > 0

@@ -34,7 +34,7 @@ function Depositor({ address }: { address: string }) {
 }
 
 function safeHttpsHref(raw: string | null | undefined): string | undefined {
-  if (!raw || !raw.startsWith("https://")) return undefined;
+  if (!raw || !/^https:\/\//iu.test(raw)) return undefined;
   try {
     const parsed = new URL(raw);
     return parsed.protocol === "https:" && parsed.username === "" && parsed.password === "" && parsed.hostname.length > 0 ? raw : undefined;
