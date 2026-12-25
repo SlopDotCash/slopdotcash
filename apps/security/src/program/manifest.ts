@@ -271,7 +271,7 @@ function validateScope(terms: Fields, repositoryIds: ReadonlyArray<string>): voi
     const keys = list(scope.excludedFindings, "scope.excludedFindings", 0, maxLines, (entry, field) => text(entry, field, maxLength, minLength, /^[^\r\n]+$/u)).map((entry) => String(entry).toLowerCase());
     if (new Set(keys).size !== keys.length) fail("scope.excludedFindings", "contains duplicates");
   }
-  text(scope.testingPermission, "scope.testingPermission", 2000, 12);
+  text(typeof scope.testingPermission === "string" ? scope.testingPermission.trim() : scope.testingPermissionscope.testingPermission, "scope.testingPermission", 2000, 12);
   text(scope.severityRubric, "scope.severityRubric", 2000, 12);
   text(scope.lossDefinition, "scope.lossDefinition", 2000, 12);
 }
