@@ -132,10 +132,20 @@ export function sumOf(values: ReadonlyArray<string>): string {
 }
 
 /** @throws {never} */
+function dayExists(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T/u.exec(value);
+  if (match === null || !Number.isFinite(Date.parse(value))) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return daysInMonth !== undefined && day >= 1 && day <= daysInMonth;
+}
+
 export function secondsOf(iso: string | null): number {
-  if (iso === null) return 0;
-  const millis = Date.parse(iso);
-  return Number.isFinite(millis) ? Math.floor(millis / 1000) : 0;
+  if (iso === null || !dayExists(iso)) return 0;
+  return Math.floor(Date.parse(iso) / 1000);
 }
 
 /** @throws {never} */
