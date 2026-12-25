@@ -620,8 +620,8 @@ pure val unsupportedPledgeRead: Observation = { ...ordinaryRead, block: List(2),
 
 ### A failed refresh keeps the last totals marked stale
 
-Public pages read only the cached row. No row means no totals yet. A row
-older than 30 minutes is shown as stale with its last values and observed
+Public pages show totals only from the cached row. No row means no totals yet.
+A row older than 30 minutes is shown as stale with its last values and observed
 time. A null legacy balance is shown as not reported, never as zero.
 
 ```quint
@@ -644,6 +644,31 @@ pure def lawNullIsNotZero(observation: Observation, now: int, refreshFailed: boo
   (observation.exists and not(observation.balances.free.present)) implies not(publicTotals(observation, now, refreshFailed).free.reported)
 pure val nowValues = Set(1, 1800, 1802, 172802, 200000)
 pure val refreshFailedValues = Set(true, false)
+```
+
+### A page that asks for money can read a vault's latest totals, which are never stored or shown as funds
+
+A deposit is in a block for some minutes before that block is final, and the
+cached row counts it only afterwards. So that a page does not ask a second
+person for the same money, `GET /api/v1/payments/projects/:id/vault/latest`
+reads each recorded EVM vault of the project from the chain: its deposited
+total and free funds in the finalized block first, then in the latest one, so
+a deposit that becomes final between the two still shows. The answer is kept at
+the edge for ten seconds under the project's own path, whatever the query, and
+is written to no table. A vault whose network has no configured endpoint, or
+where either read fails, is left out: the page then knows nothing about it, and
+the check before a deposit is sent
+([owner vault](../frontend/ownerVault.md)) still reads the chain itself. Solana
+vaults are left out: their totals are read finalized only.
+
+```quint
+type LatestRead = { chain: Chain, finalRead: bool, latestRead: bool }
+pure def latestServed(latestAsked: LatestRead): bool = latestAsked.chain == Evm and latestAsked.finalRead and latestAsked.latestRead
+pure def lawAHalfReadVaultIsLeftOut(latestAsked: LatestRead): bool =
+  not(latestAsked.finalRead and latestAsked.latestRead) implies not(latestServed(latestAsked))
+pure def lawASolanaVaultIsLeftOut(latestAsked: LatestRead): bool = latestAsked.chain != Evm implies not(latestServed(latestAsked))
+pure val latestAskedValues = Set({ chain: Evm, finalRead: true, latestRead: true }, { chain: Evm, finalRead: true, latestRead: false },
+  { chain: Evm, finalRead: false, latestRead: true }, { chain: SolanaMain, finalRead: true, latestRead: true })
 ```
 
 RPC truth, the encoding of compatible current policy, authenticated authority,

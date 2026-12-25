@@ -23,6 +23,7 @@ import { disclosures } from "../src/programs/disclosures.vibe"
 import { ContributorEarningsLive } from "../src/public/account.vibe"
 import { PoolMonthFundingLive } from "../src/public/monthFunding.vibe"
 import { publicRoutes } from "../src/public/routes.vibe"
+import { PaymentRpc } from "../src/vault/rpc.vibe"
 import { ContributorEarnings, PoolMonthFunding } from "@repo/ports/settlement"
 import { solanaAddressFromSeed, solanaSignatureFromSeed } from "./support/payments/rpc.ts"
 
@@ -88,6 +89,29 @@ service Public {
   otherMethod(method: string, path: string, headers?: Readonly<Record<string, string>>): MethodAnswer!!
   write(path: string, body: string, headers: Readonly<Record<string, string>>): Answer!!
   readDeposits(tier: Tier, path: string): Funders!!
+  readChain(tier: Tier, path: string, chain: VaultChain): Funders!!
+}
+
+interface VaultChain {
+  finalized: readonly [deposited: bigint, free: bigint]
+  latest: readonly [deposited: bigint, free: bigint] | undefined
+  readonly endpoint: boolean
+  readonly blocks: string[]
+  readonly cache: Layer.Layer<EdgeCache>
+}
+
+const chainWord = (value: bigint) => value.toString(16).padStart(64, "0")
+
+function totalsAnswer([deposited, free]: readonly [bigint, bigint]): string {
+  return `0x${[deposited, 0n, 0n, 0n, 0n, free, 0n, 0n, 0n, 0n].map(chainWord).join("")}`
+}
+
+function chainAnswer(chain: VaultChain, asked: { readonly id: unknown; readonly method: string; readonly params?: ReadonlyArray<unknown> }) {
+  if (asked.method === "eth_chainId") return { jsonrpc: "2.0", id: asked.id, result: "0x2105" }
+  const block = String(asked.params?.[1])
+  chain.blocks.push(block)
+  const totals = block === "finalized" ? chain.finalized : chain.latest
+  return totals === undefined ? { jsonrpc: "2.0", id: asked.id, error: { code: -32000, message: "no state" } } : { jsonrpc: "2.0", id: asked.id, result: totalsAnswer(totals) }
 }
 
 interface Funders {
@@ -292,6 +316,7 @@ const Started = Layer.effect(Public, effect {
       cache,
       clock.layer,
       Layer.succeed(DeploymentTier, { tier }),
+      Layer.succeed(PaymentRpc, { urls: {}, genesis: {} }),
       Layer.succeed(Caller, { current: () => effect {
         const request = try HttpServerRequest.HttpServerRequest
         const githubId = request.headers["x-test-github-id"]
@@ -337,6 +362,33 @@ const Started = Layer.effect(Public, effect {
     readImports: (path, headers = {}) => answered(importSite, path, headers),
     otherMethod,
     write,
+    readChain: (tier, path, chain) => effect {
+      const urls = chain.endpoint ? { "base-mainnet": Redacted.make(["https://base.rpc.test"]) } : {}
+      const served = worker({
+        services: (_env: object) => Layer.mergeAll(
+          d1(reads),
+          webCrypto,
+          chain.cache,
+          clock.layer,
+          Layer.succeed(DeploymentTier, { tier }),
+          Layer.succeed(PaymentRpc, { urls, genesis: {} }),
+          Layer.succeed(Caller, { current: () => effect { throw new Unauthenticated() } }),
+          Layer.succeed(HttpClient.HttpClient, HttpClient.make((request) => effect {
+            const body = request.body
+            if (body._tag !== "Uint8Array") return try die(new Error("an RPC request has a body"))
+            const asked = try orDie(Effect.try(() => JSON.parse(new TextDecoder().decode(body.body)) as Parameters<typeof chainAnswer>[1] | ReadonlyArray<Parameters<typeof chainAnswer>[1]>))
+            const reply = Array.isArray(asked) ? asked.map((each: Parameters<typeof chainAnswer>[1]) => chainAnswer(chain, each)) : chainAnswer(chain, asked as Parameters<typeof chainAnswer>[1])
+            return HttpClientResponse.fromWeb(request, try orDie(Effect.try(() => WebResponse.json(reply) as unknown as globalThis.Response)))
+          })),
+        ),
+        routes: publicRoutes,
+      })
+      const request = try orDie(Effect.try(() => new WebRequest(`https://slop.test${path}`, { method: "GET" })))
+      const response = try promise(() => served.fetch(request as unknown as globalThis.Request, {}, context))
+      const text = try promise(() => response.text())
+      const body: unknown = try orDie(Effect.try(() => JSON.parse(text) as unknown))
+      return { status: response.status, body, cache: response.headers.get("cache-control"), edge: response.headers.get("x-slop-cache") } satisfies Funders
+    },
     readDeposits: (tier, path) => effect {
       const request = try orDie(Effect.try(() => new WebRequest(`https://slop.test${path}`, { method: "GET" })))
       const response = try promise(() => depositSites[tier].fetch(request as unknown as globalThis.Request, {}, context))
@@ -622,6 +674,29 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
       [{ githubUserId: "101", login: "alice", usdMicro: "3980000", directMicro: "3000000", vaultUsdMicro: "980000", directTransfers: 1, vaultPayments: 1, projects: [{ projectId: "eliza", usdMicro: "3980000" }], otherAssets: [] }],
       { usdMicro: "3980000", directMicro: "3000000", vaultUsdMicro: "980000", directTransfers: 1, vaultPayments: 1, contributors: 1 },
     ])
+  })
+
+  it.effect("A vault's latest totals are read from the chain, finalized first, kept at the edge whatever the query, and left out when either read fails (spec/settlement/vaultSnapshots.md, \"A page that asks for money can read a vault's latest totals, which are never stored or shown as funds\")", () => effect {
+    const site = try Public
+    const path = "/api/v1/payments/projects/eliza/vault/latest"
+    const funds = (deposited: string, free: string) => ({ deposited, free })
+    const vaultsOf = (answer: Funders) => (answer.body as { readonly vaults: unknown }).vaults
+    const chain: VaultChain = { finalized: [7_000_000n, 7_000_000n], latest: [12_000_000n, 9_000_000n], endpoint: true, blocks: [], cache: memoryEdgeCache() }
+    const stored = (try site.read("production", "/api/v1/payments/projects/eliza/vault")).body
+    const first = try site.readChain("production", path, chain)
+    const told = [{ network: "base-mainnet", vault, finalized: funds("7000000", "7000000"), latest: funds("12000000", "9000000") }]
+    try same([first.status, first.body, first.cache, chain.blocks], [200, { projectId: "eliza", vaults: told, servedAt: new Date(now).toISOString() }, "public, max-age=0, s-maxage=10", ["finalized", "latest"]])
+    const again = try site.readChain("production", `${path}?again=1`, chain)
+    try same([again.body, chain.blocks.length], [first.body, 2])
+    const unread: VaultChain = { ...chain, latest: undefined, blocks: [], cache: noEdgeCache }
+    const none: VaultChain = { ...chain, endpoint: false, blocks: [], cache: noEdgeCache }
+    try same([vaultsOf(try site.readChain("production", path, unread)), unread.blocks], [[], ["finalized", "latest"]])
+    try same([vaultsOf(try site.readChain("production", path, none)), none.blocks], [[], []])
+    const testnet: VaultChain = { ...none }
+    try same(vaultsOf(try site.readChain("production", "/api/v1/payments/projects/demo/vault/latest", testnet)), [])
+    try same((try site.read("production", "/api/v1/payments/projects/eliza/vault")).body, stored)
+    const refused = try site.otherMethod("OPTIONS", path)
+    try same([refused.status, refused.allow], [405, "GET, HEAD"])
   })
 
   it.effect('Testnet payments, totals and vaults appear only on the staging deployment (spec/settlement/publicRecords.md, "Testnet rows appear only on staging"; spec/settlement/publicRecords.md, "The received total sums only 6-decimal reference stablecoins in micro-dollars over at most 20,000 records and keeps other assets apart")', () => effect {
