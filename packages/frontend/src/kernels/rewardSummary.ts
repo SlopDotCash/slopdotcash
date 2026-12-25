@@ -64,7 +64,11 @@ function compactWhole(value: string): string {
 export function securityBountyStatusAt(bounty: Pick<SecurityBounty, "status" | "closesAt">, nowMs: number = Date.now()): SecurityProgramStatus {
   if (bounty.status !== "open" || bounty.closesAt == null) return bounty.status;
   const closesAtMs = Date.parse(bounty.closesAt);
-  return Number.isFinite(closesAtMs) && closesAtMs <= nowMs ? "closed" : bounty.status;
+  // A recorded close time that does not parse is not an open
+  // bounty forever: the program named an end the card cannot
+  // read, so it must not keep advertising itself as open.
+  if (!Number.isFinite(closesAtMs)) return "closed";
+  return closesAtMs <= nowMs ? "closed" : bounty.status;
 }
 
 /** @throws {never} */
