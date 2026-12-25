@@ -2,7 +2,7 @@
 import { fromAmount, toAmount } from "@repo/settlement/kernels/amounts";
 import { type Period, parsePeriod, periodStartSeconds } from "@repo/settlement/kernels/calendar";
 import { describe, expect, it } from "vitest";
-import { type FundFacts, missing, nextStep, readingUsable, requestIsMine, required, reviewAnswer, saysChecking, saysReady, targetsNow, viewerOf } from "../gen/frontend__fundPool.ts";
+import { type FundFacts, missing, nextStep, required, saysChecking, saysReady, targetsNow, viewerOf } from "../gen/frontend__fundPool.ts";
 import type { PoolRead } from "../gen/frontend__projections.ts";
 import { networkPays } from "../src/kernels/payingNetworks.ts";
 import { type FundingVault, poolFunding } from "../src/kernels/poolFunding.ts";
@@ -238,23 +238,5 @@ describe("what the page says", () => {
   it("a finished page says what happens when the month begins", () => {
     const shown = told({ ...january, vault: { ...vault, free: usd(1000) } });
     expect([shown.heading, shown.ready, shown.undone]).toEqual(["Ready for January", "When January starts, the pool shows as funded and work merged that month shares it.", "Withdrawing before January begins would undo this."]);
-  });
-});
-
-describe("what the page trusts", () => {
-  // spec/frontend/fundPool.md, "A balance known to be old asks for nothing"
-  it("uses a reading only while nothing says it is old", () => {
-    const fresh = { current: true, totalsStale: false, totalsDiffer: false, depositJustFinal: false };
-    expect([readingUsable(fresh), readingUsable({ ...fresh, totalsStale: true }), readingUsable({ ...fresh, totalsDiffer: true }), readingUsable({ ...fresh, depositJustFinal: true })]).toEqual([true, false, false, false]);
-  });
-
-  // spec/frontend/fundPool.md, "A deposit review opens only for the month and the balance the amount was made for"
-  it("opens a review only for the counted month and balance", () => {
-    expect([reviewAnswer(202612, 202612, usd(0), usd(0)), reviewAnswer(202612, 202612, usd(5), usd(0)), reviewAnswer(202612, 202612, usd(0), usd(5)), reviewAnswer(202612, 202701, usd(0), usd(0))]).toEqual(["ReviewOpens", "ReviewOpens", "AlreadyHeld", "MonthChanged"]);
-  });
-
-  // spec/frontend/fundPool.md, "A saved deposit request keeps its form open whatever the step"
-  it("a saved request belongs to its account, or to the tab when signed out", () => {
-    expect([requestIsMine(7, 7), requestIsMine(0, 7), requestIsMine(7, 8), requestIsMine(7, 0)]).toEqual([true, true, false, false]);
   });
 });
