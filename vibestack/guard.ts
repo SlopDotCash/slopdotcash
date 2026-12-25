@@ -281,15 +281,51 @@ export function shellWrites(line: string, cwd: string): string[] {
   });
 }
 
+
+const DELETE_VALUE_OPTIONS: Record<string, Set<string>> = {
+  shred: new Set(["-n", "--iterations", "-s", "--size"]),
+  srm: new Set<string>(),
+  wipe: new Set<string>(),
+  rmdir: new Set<string>(),
+};
+
+function destructiveDeletes(verb: string, rest: string[], dir: string): string[] {
+  if (verb === "find") {
+    if (!rest.includes("-delete")) return [];
+    const roots: string[] = [];
+    for (const word of rest) {
+      if (word.startsWith("-") || word === "(" || word === "!") break;
+      roots.push(word);
+    }
+    return (roots.length ? roots : ["."]).map((target) => path.resolve(dir, target));
+  }
+  if (verb === "git" && rest[0] === "clean") {
+    const args = rest.slice(1);
+    if (!args.some((word) => /^-[a-zA-Z]*f/.test(word) || word === "--force")) return [];
+    return args.filter((word) => !word.startsWith("-")).map((target) => path.resolve(dir, target));
+  }
+  if (!Object.hasOwn(DELETE_VALUE_OPTIONS, verb)) return [];
+  const values = DELETE_VALUE_OPTIONS[verb]!;
+  const operands: string[] = [];
+  for (let i = 0; i < rest.length; i += 1) {
+    const word = rest[i]!;
+    if (word === "--") { operands.push(...rest.slice(i + 1)); break; }
+    if (word.startsWith("-") && word !== "-") { if (values.has(word)) i += 1; continue; }
+    operands.push(word);
+  }
+  return operands.map((target) => path.resolve(dir, target));
+}
+
 /** The files a shell command line deletes: the operands of `rm`, `git rm` and `unlink`, each resolved where it runs. */
 export function shellDeletes(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir }) => {
     let base = dir, args = rest;
+    if (verb === "git" && rest[0] === "clean") return destructiveDeletes(verb, rest, dir);
     if (verb === "git") {
       for (; args[0]?.startsWith("-"); args = args.slice(args[0] === "-C" || args[0] === "-c" ? 2 : 1)) if (args[0] === "-C" && args[1]) base = path.resolve(base, args[1]);
       if (args[0] !== "rm") return [];
       args = args.slice(1);
-    } else if (verb !== "rm" && verb !== "unlink") return [];
+    } else if (verb !== "rm" && verb !== "unlink") return verb ? destructiveDeletes(verb, rest, dir) : [];
     return args.filter((word) => !word.startsWith("-")).map((target) => path.resolve(base, target));
   });
 }
