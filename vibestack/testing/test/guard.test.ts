@@ -51,3 +51,26 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites bibliography-genealogy", () => {
+  it("counts the file this family writes, and only that file", () => {
+    expect(shellWrites("gramps -O FamilyTree -e gen/tree.ged", "/repo")).toEqual(["/repo/gen/tree.ged"]);
+    expect(shellWrites("gramps --open=FamilyTree --export=gen/tree.ged", "/repo")).toEqual(["/repo/gen/tree.ged"]);
+    expect(shellWrites("biber --output-file=gen/paper.bbl paper", "/repo")).toEqual(["/repo/gen/paper.bbl"]);
+    expect(shellWrites("biber --output-directory gen paper", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("bibtool -o gen/clean.bib refs.bib", "/repo")).toEqual(["/repo/gen/clean.bib"]);
+    expect(shellWrites("jabref -o gen/refs.bib,bibtex refs.bib", "/repo")).toEqual(["/repo/gen/refs.bib"]);
+    expect(shellWrites("bibtex-tidy refs.bib --output=gen/tidy.bib", "/repo")).toEqual(["/repo/gen/tidy.bib"]);
+    expect(shellWrites("bibtex2html -o gen/refs.html refs.bib", "/repo")).toEqual(["/repo/gen/refs.html"]);
+    expect(shellWrites("cd gen && bibtool -o clean.bib ../refs.bib", "/repo")).toEqual(["/repo/gen/clean.bib"]);
+    expect(shellWrites("sudo biber --output-file gen/paper.bbl paper", "/repo")).toEqual(["/repo/gen/paper.bbl"]);
+    expect(shellWrites("biber --help", "/repo")).toEqual([]);
+    expect(shellWrites("gramps -O FamilyTree", "/repo")).toEqual([]);
+    expect(shellWrites("bibtool -o - refs.bib", "/repo")).toEqual([]);
+    expect(shellWrites("bibtool -o /dev/null refs.bib", "/repo")).toEqual([]);
+    expect(shellWrites("jabref -o https://example.com/refs.bib refs.bib", "/repo")).toEqual([]);
+    expect(shellWrites("bibtex-tidy refs.bib --output=$OUT", "/repo")).toEqual([]);
+    expect(shellWrites("echo x > gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+    expect(shellWrites("echo x | tee gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+  });
+});
