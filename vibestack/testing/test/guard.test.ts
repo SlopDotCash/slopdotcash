@@ -51,3 +51,29 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites QGIS Processing algorithms", () => {
+  it("counts the file a QGIS Processing algorithm writes", () => {
+    expect(shellWrites("qgis_process run native:buffer -- INPUT=in.gpkg OUTPUT=gen/out.gpkg", "/repo")).toEqual(["/repo/gen/out.gpkg"]);
+    expect(shellWrites("qgis_process run gdal:translate -- INPUT=in.tif OUTPUT=gen/out.tif", "/repo")).toEqual(["/repo/gen/out.tif"]);
+    expect(shellWrites("qgis_process run native:clip -- INPUT=in.gpkg OVERLAY=mask.gpkg OUTPUT=gen/clipped.gpkg", "/repo")).toEqual(["/repo/gen/clipped.gpkg"]);
+    expect(shellWrites("qgis_process run grass:r.slope.aspect -- elevation=dem OUTPUT=gen/slope.tif", "/repo")).toEqual(["/repo/gen/slope.tif"]);
+    expect(shellWrites("qgis_process run native:reprojectlayer -- INPUT=in.gpkg TARGET_CRS=EPSG:3857 OUTPUT=gen/out.gpkg", "/repo")).toEqual(["/repo/gen/out.gpkg"]);
+    expect(shellWrites("qgis_process run native:splitvectorlayer -- INPUT=in.gpkg FIELD=name OUTPUT=gen/split", "/repo")).toEqual(["/repo/gen/split"]);
+    expect(shellWrites("qgis_process run native:buffer -- INPUT=in.gpkg OUTPUT=gen/out.gpkg OUTPUT_2=gen/out2.gpkg", "/repo")).toEqual(["/repo/gen/out.gpkg", "/repo/gen/out2.gpkg"]);
+    expect(shellWrites("qgis_process --json-output gen/result.json run native:buffer -- INPUT=in.gpkg OUTPUT=gen/out.gpkg", "/repo")).toEqual(["/repo/gen/out.gpkg", "/repo/gen/result.json"]);
+    expect(shellWrites("sudo qgis_process run native:buffer -- INPUT=in.gpkg OUTPUT=gen/out.gpkg", "/repo")).toEqual(["/repo/gen/out.gpkg"]);
+    expect(shellWrites("cd gen && qgis_process run native:buffer -- INPUT=in.gpkg OUTPUT=out.gpkg", "/repo")).toEqual(["/repo/gen/out.gpkg"]);
+  });
+
+  it("does not count runs naming no new local file", () => {
+    expect(shellWrites("qgis_process list", "/repo")).toEqual([]);
+    expect(shellWrites("qgis_process help native:buffer", "/repo")).toEqual([]);
+    expect(shellWrites("qgis_process run native:buffer -- INPUT=in.gpkg OUTPUT=memory:buffered", "/repo")).toEqual([]);
+    expect(shellWrites("qgis_process run native:buffer -- INPUT=in.gpkg OUTPUT=TEMPORARY_OUTPUT", "/repo")).toEqual([]);
+    expect(shellWrites("qgis_process run native:buffer -- INPUT=in.gpkg", "/repo")).toEqual([]);
+    expect(shellWrites("qgis_process run native:buffer -- INPUT=gen/in.gpkg OUTPUT=-", "/repo")).toEqual([]);
+    expect(shellWrites("qgis_process run native:buffer -- INPUT=in.gpkg OUTPUT=$OUT/out.gpkg", "/repo")).toEqual([]);
+    expect(shellWrites("r.out.gdal input=dem output=gen/dem.tif", "/repo")).toEqual([]);
+  });
+});
