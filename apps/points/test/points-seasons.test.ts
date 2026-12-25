@@ -102,6 +102,13 @@ describe(`seasonOutcomes (spec/points/seasons.md, "A season is a span of whole U
     expect(() => seasonOutcomes(snapshot("2026-12garbage"), keys)).toThrow(RangeError);
   });
 
+  test("refuses an outcome instant naming a day that does not exist instead of rolling it into the next month", () => {
+    for (const outcomeAt of ["2026-02-30T00:00:00.000Z", "2026-04-31T12:00:00Z", "2027-02-29T00:00:00Z", "2026/12/15"]) {
+      expect(() => seasonOutcomes(snapshot(outcomeAt), keys)).toThrow(RangeError);
+    }
+    expect(seasonOutcomes(snapshot("2028-02-29T00:00:00.000Z"), keys).pulls?.[0]?.month).toBe(202802);
+  });
+
   test("refuses a snapshot that names one pull request or one repository twice (spec/points/seasons.md, \"The model and client table counts the season's pull requests of counted projects with the merge-rate rules and credits merged Points to the declared models and clients\")", () => {
     const honest = snapshot("2026-12-15T12:00:00.000Z");
     expect(seasonOutcomes(honest, keys).pulls).toHaveLength(1);

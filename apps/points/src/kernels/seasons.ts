@@ -176,10 +176,29 @@ function seasonMonths(season: Season): ReadonlyArray<number> {
   return months;
 }
 
+const instantPattern = /^(\d{4})-(\d{2})-(\d{2})(?:[Tt](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?([Zz]|[+-]\d{2}:?\d{2}))?$/u;
+
 /** @throws {RangeError} */
 function instantMs(iso: string, field: string): number {
+  const match = instantPattern.exec(iso);
   const ms = Date.parse(iso);
-  if (!Number.isFinite(ms)) throw new RangeError(`${field} is not an instant`);
+  if (match === null || !Number.isFinite(ms)) throw new RangeError(`${field} is not an instant`);
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1] ?? 0;
+  const hour = match[4] === undefined ? 0 : Number(match[4]);
+  const minute = match[5] === undefined ? 0 : Number(match[5]);
+  const second = match[6] === undefined ? 0 : Number(match[6]);
+  const offset = match[7] === undefined || match[7] === "Z" || match[7] === "z" ? undefined : match[7].replace(":", "");
+  const offsetHour = offset === undefined ? 0 : Number(offset.slice(1, 3));
+  const offsetMinute = offset === undefined ? 0 : Number(offset.slice(3, 5));
+  const real = day >= 1 && day <= daysInMonth
+    && minute <= 59 && second <= 59
+    && (hour <= 23 || (hour === 24 && minute === 0 && second === 0))
+    && offsetHour <= 14 && offsetMinute <= 59 && (offsetHour < 14 || offsetMinute === 0);
+  if (!real) throw new RangeError(`${field} is not an instant`);
   return ms;
 }
 
