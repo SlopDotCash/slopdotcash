@@ -49,12 +49,14 @@ const reasonTexts: Readonly<Record<ReasonCode, string>> = {
   "incomplete-review": "A review did not finish.",
 };
 
+const canonicalCode = (code: string): ReasonCode => code.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-") as ReasonCode;
+
 /** @throws {never} */
 export function outcomeKindOf(codes: ReadonlyArray<ReasonCode>): ScanOutcomeKind {
-  return kinds[scanOutcome({ ...noOpenFact, ...Object.fromEntries(codes.map((code) => [facts[code], true])) })];
+  return kinds[scanOutcome({ ...noOpenFact, ...Object.fromEntries(codes.flatMap((code) => facts[canonicalCode(code)] === undefined ? [] : [[facts[canonicalCode(code)], true]])) })];
 }
 
 /** @throws {never} */
 export function outcomeSummary(outcome: ScanOutcome): OutcomeSummary {
-  return { kind: outcome.kind, reasons: [...new Set(outcome.reasons.map((reason) => reason.code))].map((code) => ({ code, text: reasonTexts[code] })) };
+  return { kind: outcome.kind, reasons: [...new Set(outcome.reasons.map((reason) => canonicalCode(reason.code)))].map((code) => ({ code, text: reasonTexts[code] })) };
 }
