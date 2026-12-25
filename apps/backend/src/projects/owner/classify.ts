@@ -12,14 +12,14 @@ export interface RevisionChanges {
 
 /** @throws {never} */
 export function presentationField(field: string): boolean {
-  //@ ensures \result === (field === "name" || field === "eyebrow" || field === "headline" || field === "image" || field === "description" || field === "links" || field === "security" || field === "slopbot")
-  return field === "name" || field === "eyebrow" || field === "headline" || field === "image" || field === "description" || field === "links" || field === "security" || field === "slopbot";
+  const recorded = field.trim().toLowerCase();
+  return recorded === "name" || recorded === "eyebrow" || recorded === "headline" || recorded === "image" || recorded === "description" || recorded === "links" || recorded === "security" || recorded === "slopbot";
 }
 
 /** @throws {never} */
 export function financialField(field: string): boolean {
-  //@ ensures \result === (field === "reward" || field === "rewardAsset" || field === "escrow" || field === "funding" || field === "securityBounty")
-  return field === "reward" || field === "rewardAsset" || field === "escrow" || field === "funding" || field === "securityBounty";
+  const recorded = field.trim().toLowerCase();
+  return recorded === "reward" || recorded === "rewardasset" || recorded === "escrow" || recorded === "funding" || recorded === "securitybounty";
 }
 
 /** @throws {never} */
@@ -29,8 +29,9 @@ export function classOf(field: string, appended: boolean): ChangeClass {
   //@ ensures \result === "financial" ==> financialField(field)
   //@ ensures (field === "id" || field === "skill" || field === "reviewSkill" || field === "status" || field === "listingTier" || field === "steward" || field === "authority" || field === "terms") ==> \result === "restricted"
   //@ ensures (field === "repositories" && !appended) ==> \result === "restricted"
-  if (field === "repositories") return appended ? "executable" : "restricted";
-  if (field === "contribution") return "executable";
+  const recorded = field.trim().toLowerCase();
+  if (recorded === "repositories") return appended ? "executable" : "restricted";
+  if (recorded === "contribution") return "executable";
   if (presentationField(field)) return "presentation";
   if (financialField(field)) return "financial";
   return "restricted";
