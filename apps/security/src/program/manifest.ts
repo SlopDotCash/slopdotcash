@@ -322,9 +322,10 @@ function validateContacts(terms: Fields, repositoryIds: ReadonlyArray<string>): 
   if (!repositoryIds.includes(String(intake.repository).toLowerCase())) fail("intake.repository", "must be one of the project repositories");
   const targets = record(terms.responseTargets, "responseTargets");
   exactKeys(targets, ["acknowledgeHours", "triageBusinessDays", "updateIntervalDays"], "responseTargets");
-  integer(targets.acknowledgeHours, "responseTargets.acknowledgeHours", 1, 336);
-  integer(targets.triageBusinessDays, "responseTargets.triageBusinessDays", 1, 60);
-  integer(targets.updateIntervalDays, "responseTargets.updateIntervalDays", 1, 60);
+  const targetNumber = (value: unknown): unknown => typeof value === "string" && /^[0-9]+$/u.test(value.trim()) ? Number(value.trim()) : value;
+  integer(targetNumber(targets.acknowledgeHours), "responseTargets.acknowledgeHours", 1, 336);
+  integer(targetNumber(targets.triageBusinessDays), "responseTargets.triageBusinessDays", 1, 60);
+  integer(targetNumber(targets.updateIntervalDays), "responseTargets.updateIntervalDays", 1, 60);
   validateSettlement(terms);
   validateApprovers(terms.approvers);
   const dispute = record(terms.dispute, "dispute");
