@@ -306,7 +306,7 @@ function validateSettlement(terms: Fields): void {
     const network = member(deployment, "network");
     const reviewed = typeof network === "string" && Object.hasOwn(escrowNetworks, network) ? escrowNetworks[network] : undefined;
     const asset = member(deployment, "asset");
-    if (reviewed === undefined || reviewed.usdc === null || amount.decimals !== 6 || typeof asset !== "string" || !sameAddress(reviewed.chain, reviewed.usdc, asset)) fail("settlement", "requires the reviewed USDC asset on this network");
+    if (reviewed === undefined || reviewed.usdc === null || amount.decimals !== 6 || typeof asset !== "string" || !sameAddress(reviewed.chain, reviewed.usdc, asset.trim())) fail("settlement", "requires the reviewed USDC asset on this network");
   }
 }
 
