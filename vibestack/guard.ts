@@ -273,11 +273,51 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+const namedFile = (value: string, dir: string): string | undefined => {
+  if (!value || value === "-" || /[$`]/.test(value)) return undefined;
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(value) || /^\/dev\/(?:null|stdout|stderr)$/.test(value)) return undefined;
+  if (/^~\+(?=$|\/)/.test(value)) return path.resolve(dir, value.slice(2).replace(/^\//, ""));
+  if (/^~[^/]/.test(value)) return undefined;
+  return path.resolve(dir, value.replace(/^~(?=$|\/)/, os.homedir()));
+};
+
+const GRASS_NAMED: Record<string, string[]> = {
+  "d.mon": ["output"],
+  "db.out.ogr": ["dsn"],
+  "ps.map": ["output"],
+  "r.pack": ["output"],
+  "r.report": ["output"],
+  "r.stats": ["output"],
+  "r3.pack": ["output"],
+  "v.out.geopackage": ["dsn"],
+  "v.out.postgis": ["dsn"],
+  "v.pack": ["output"],
+};
+
+const grassWrites = (verb: string, rest: string[], dir: string): string[] => {
+  const keys = Object.hasOwn(GRASS_NAMED, verb) ? GRASS_NAMED[verb]!
+    : /^(?:[a-z][a-z0-9]*\.out\.[a-z0-9_.]+|t\.(?:rast|rast3d|vect)\.export)$/.test(verb)
+      ? ["output", "out", "file", "outfile"] : undefined;
+  if (!keys) return [];
+  if (rest.some((word) => /^(?:--help|--version|--interface-description|--html-description|--script|-h)$/.test(word))) return [];
+  if (verb === "d.mon" && !rest.some((word) => word === "start" || word.startsWith("start="))) return [];
+  return rest.flatMap((word) => {
+    const eq = word.indexOf("=");
+    if (eq < 1 || !keys.includes(word.slice(0, eq))) return [];
+    const value = word.slice(eq + 1);
+    if (/^[A-Z][A-Z0-9_]*:/.test(value) || /^\/vsi[a-z0-9]+\//.test(value)) return [];
+    const target = namedFile(value, dir);
+    return target ? [target] : [];
+  });
+};
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const plain = [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])]
+      .filter(Boolean).map((target) => path.resolve(dir, target));
+    return verb ? [...plain, ...grassWrites(verb, rest, dir)] : plain;
   });
 }
 
