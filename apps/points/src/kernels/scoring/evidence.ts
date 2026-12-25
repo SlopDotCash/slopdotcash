@@ -181,7 +181,15 @@ export function sortRanked(artifacts: RankedArtifact[]): RankedArtifact[] {
 /** @throws {never} */
 export function claimedEarlier(kept: VerifiedArtifact[], artifact: VerifiedArtifact): boolean {
   for (const earlier of kept) {
-    if (earlier.artifactIdentity === artifact.artifactIdentity || earlier.contentSha256 === artifact.contentSha256) return true;
+    // An empty identity or digest names no artifact and no
+    // content: two distinct artifacts that both lack one are
+    // not thereby the same claim, and dropping the second lost
+    // its evidence category.
+    const sameIdentity = artifact.artifactIdentity.trim() !== ""
+      && earlier.artifactIdentity === artifact.artifactIdentity;
+    const sameContent = artifact.contentSha256.trim() !== ""
+      && earlier.contentSha256 === artifact.contentSha256;
+    if (sameIdentity || sameContent) return true;
   }
   return false;
 }
