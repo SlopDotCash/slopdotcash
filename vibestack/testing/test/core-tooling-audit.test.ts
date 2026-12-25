@@ -658,3 +658,29 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
     expect(isFreshDist(root)).toBe(false);
   });
 });
+
+describe("redact HTTP auth schemes", () => {
+  it("redacts auth schemes beyond Bearer and Basic", () => {
+    expect(redactStringSecrets("Authorization: Digest username=\"u\", realm=\"r\", nonce=\"abc123\", response=\"0123456789abcdef0123456789abcdef\"")).not.toContain("0123456789abcdef0123456789abcdef");
+    expect(findSecrets("Authorization: Digest username=\"u\", realm=\"r\", nonce=\"abc123\", response=\"0123456789abcdef0123456789abcdef\"").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("Authorization: Negotiate YIIJ1234567890abcdef==")).not.toContain("YIIJ1234567890abcdef");
+    expect(findSecrets("Authorization: Negotiate YIIJ1234567890abcdef==").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("Authorization: NTLM TlRMTVNTUAABAAAAB4IIog==")).not.toContain("TlRMTVNTUAABAAAAB4IIog");
+    expect(findSecrets("Authorization: NTLM TlRMTVNTUAABAAAAB4IIog==").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("Authorization: Token abcdef1234567890XYZ")).not.toContain("abcdef1234567890XYZ");
+    expect(findSecrets("Authorization: Token abcdef1234567890XYZ").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("Authorization: ApiKey abcdef1234567890XYZ")).not.toContain("abcdef1234567890XYZ");
+    expect(findSecrets("Authorization: ApiKey abcdef1234567890XYZ").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("Authorization: AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261226/us-east-1/s3/aws4_request, SignedHeaders=host, Signature=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")).not.toContain("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
+    expect(findSecrets("Authorization: AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261226/us-east-1/s3/aws4_request, SignedHeaders=host, Signature=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("Authorization: Signature keyId=\"key1\",algorithm=\"hmac-sha256\",signature=\"abcdef1234567890ABCDEF==\"")).not.toContain("abcdef1234567890ABCDEF");
+    expect(findSecrets("Authorization: Signature keyId=\"key1\",algorithm=\"hmac-sha256\",signature=\"abcdef1234567890ABCDEF==\"").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("Authorization: Hawk id=\"dh37fgj492je\", mac=\"6R4rV5iE+NPoym+WwjeHzjAGXUtLNIxmo1vpMofpLAE=\"")).not.toContain("6R4rV5iE+NPoym+WwjeHzjAGXUtLNIxmo1vpMofpLAE");
+    expect(findSecrets("Authorization: Hawk id=\"dh37fgj492je\", mac=\"6R4rV5iE+NPoym+WwjeHzjAGXUtLNIxmo1vpMofpLAE=\"").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("Authorization: OAuth oauth_consumer_key=\"ck\", oauth_token=\"tok123456789\", oauth_signature=\"sig123456789\"")).not.toContain("tok123456789");
+    expect(findSecrets("Authorization: OAuth oauth_consumer_key=\"ck\", oauth_token=\"tok123456789\", oauth_signature=\"sig123456789\"").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("the Digest magazine issue is out")).toBe("the Digest magazine issue is out");
+    expect(redactStringSecrets("a Token economy design note")).toBe("a Token economy design note");
+    expect(redactStringSecrets("Negotiate the contract terms carefully")).toBe("Negotiate the contract terms carefully");
+  });
+});
