@@ -2,14 +2,14 @@
 import type { PageProps } from "../../../app/pages.ts";
 import { ProposalPage } from "../proposal/ProposalPage.tsx";
 import { PendingApplications } from "./PendingApplications.tsx";
-import { SetupStatusPanel } from "./SetupStatusPanel.tsx";
+import { StartedSetup } from "./StartedSetup.tsx";
 
 export function NewProjectPage(props: PageProps) {
   return (
     <ProposalPage
       {...props}
       pendingApplications={<PendingApplications runtime={props.runtime} />}
-      setupStatus={(created) => <SetupStatusPanel runtime={props.runtime} projectId={created.projectId} kind={created.kind} actorId={created.actorId} initial={created.setup} showProjectLink={false} />}
+      setupStatus={(created) => <StartedSetup runtime={props.runtime} projectId={created.projectId} actorId={created.actorId} initial={created.setup} pool={created.pool} offered={created.pool.amountSaved} />}
     />
   );
 }

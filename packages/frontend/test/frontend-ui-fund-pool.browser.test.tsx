@@ -643,17 +643,18 @@ describe("Every way into a pool leads to this page", () => {
     await shown(named("button", "Publish changes")).toMatchObject({ visible: true });
     await shown(text("Check details", true)).toMatchObject({ visible: true });
   };
+  const accessReads = async (id: string) => (await site.sent()).filter((each) => each.path.startsWith("/api/v1/project-setup/") && each.path.includes(id)).length;
   const withoutVault = (id: string) =>
     rewrite(id, (manifest) => ({ ...manifest, escrow: { schemaVersion: "1", feeBasisPoints: 200, withdrawalFeeBasisPoints: 200, feeMode: "deduct-from-gross", effectiveCycle: cycleText(0), chain: "base", deployments: [] } }));
 
   // spec/frontend/fundPool.md, "Every way into a pool leads to this page"; spec/frontend/presentation.md, "Setup readiness shows authority, Slopbot, security and funding separately"
   it("Settings leads a project without a vault to the page, and keeps its own controls once there is one", async () => {
     const id = await createProject("Entered");
-    await shown({ ...fundPool }).toMatchObject({ count: 0 });
+    await shown(fundPool).toMatchObject({ count: 1, href: fundPath(id) });
     await openSettings(id);
     await shown(startLink).toMatchObject({ visible: true, href: fundPath(id) });
     await shown({ text: "This project is points only.", within: start }).toMatchObject({ visible: true });
-    await shown(named("link", "Set up a paid pool", { within: setupBox })).toMatchObject({ visible: true, href: fundPath(id) });
+    await shown(named("link", "Fund pool", { within: setupBox })).toMatchObject({ visible: true, href: fundPath(id) });
     expect((await site.box(startLink))?.top).toBeLessThan((await site.box(field("Short description")))?.top ?? 0);
     await fits();
 
@@ -662,7 +663,7 @@ describe("Every way into a pool leads to this page", () => {
     await openSettings(id);
     await shown(startLink).toMatchObject({ visible: true, href: fundPath(id) });
     await shown({ text: "The monthly amount is saved. The pool has no vault yet.", within: start }).toMatchObject({ visible: true });
-    await shown(named("link", "Fund vault", { within: setupBox })).toMatchObject({ visible: true, href: fundPath(id) });
+    await shown(named("link", "Fund pool", { within: setupBox })).toMatchObject({ visible: true, href: fundPath(id) });
     for (const gone of [creationForm, { label: "Set up your vault" }, named("button", "Set up vault"), named("region", "Project escrow")]) await shown(gone).toMatchObject({ count: 0 });
     await site.click(startLink);
     await at(fundPath(id));
@@ -674,11 +675,17 @@ describe("Every way into a pool leads to this page", () => {
     await shown({ label: "Fund or withdraw ·", exact: false }).toMatchObject({ visible: true });
     await shown(text("Auto-pay")).toMatchObject({ visible: true });
     for (const gone of [start, creationForm, { label: "Set up your vault" }]) await shown(gone).toMatchObject({ count: 0 });
+    await shown(named("link", "Fund pool", { within: setupBox })).toMatchObject({ count: 1 });
+
+    await rewrite(id, ({ reward, ...manifest }) => ({ ...manifest, reward: { ...(reward as Manifest), monthlyCapMinor: "0", monthlyCapDisplay: "0 USDC", cycleCaps: [] } }));
+    await openSettings(id);
+    await shown(text("Points only", true)).toMatchObject({ visible: true });
+    for (const gone of [start, named("link", "Fund pool", { within: setupBox })]) await shown(gone).toMatchObject({ count: 0 });
   });
 
   // spec/frontend/fundPool.md, "Every way into a pool leads to this page"
   it("the project's navigation and the vault's start are for the people who can use them", async () => {
-    await site.allow(refusedLoads, "^403 GET /api/v1/project-vaults/", "^403 GET /api/v1/project-setup/");
+    await site.allow(refusedLoads, "^403 GET /api/v1/project-vaults/");
     const id = await createProject("Shared");
     await pooled(id);
     await rewrite(id, (manifest) => ({ ...manifest, status: "active" }), "Activated");
@@ -694,20 +701,41 @@ describe("Every way into a pool leads to this page", () => {
     await shown(heading).toMatchObject({ visible: true });
     await shown(named("navigation", "Project navigation")).toMatchObject({ count: 0 });
 
+    const before = await accessReads(id);
     await signIn(helper.login, projectPath);
-    await expect.poll(async () => (await site.answered()).some((each) => each.path === `/api/v1/project-setup/${encodeURIComponent(id)}` && each.actor === String(helper.id)), { timeout: 30_000 }).toBe(true);
+    await shown(heading).toMatchObject({ visible: true });
+    await shown(named("heading", "Payment history")).toMatchObject({ visible: true });
+    await shown(named("link", "Sign in", { exact: false })).toMatchObject({ count: 0 });
     await shown(named("navigation", "Project navigation")).toMatchObject({ count: 0 });
+    expect(await accessReads(id)).toBe(before);
 
     await site.permission(`${owner.login}/shared`, helper.login, "write");
     await openSettings(id);
     await shown({ text: "can set up its vault.", within: start }).toMatchObject({ visible: true });
     await shown(startLink).toMatchObject({ count: 0 });
+    await shown(named("link", "Fund pool", { within: setupBox })).toMatchObject({ count: 0 });
+  });
+
+  // spec/frontend/fundPool.md, "Every way into a pool leads to this page"; spec/settlement/prizeSigner.md, "A prize vault is never a project's monthly vault"
+  it("a prize vault does not hide the way into the project's own pool", async () => {
+    const id = await createProject("Prized");
+    const deployed = await site.vault({ projectId: id });
+    await pooled(id);
+    await rewrite(id, ({ escrow, ...manifest }) => {
+      const kept = escrow as Manifest & { readonly deployments: ReadonlyArray<Manifest> };
+      return { ...manifest, escrow: { ...kept, deployments: kept.deployments.map((each) => ({ ...each, kind: "prize" })) } };
+    });
+    expect(JSON.stringify((await latest(id)).manifest)).toContain(deployed.vault);
+    await openSettings(id);
+    await shown(startLink).toMatchObject({ visible: true, href: fundPath(id) });
+    await shown(named("link", "Fund pool", { within: setupBox })).toMatchObject({ visible: true });
+    await shown(named("region", "Project escrow")).toMatchObject({ count: 0 });
   });
 
   // spec/frontend/fundPool.md, "Every way into a pool leads to this page"
   it("a project created with an amount is sent straight to its pool", async () => {
     const id = await createProject("Paid", "5");
-    await shown(fundPool).toMatchObject({ visible: true, href: fundPath(id) });
+    await shown(fundPool).toMatchObject({ count: 1, visible: true, href: fundPath(id) });
     await site.click(fundPool);
     await at(fundPath(id));
     await shown(text("Step 2", true)).toMatchObject({ visible: true });

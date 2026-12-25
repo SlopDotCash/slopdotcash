@@ -15243,7 +15243,7 @@
     },
     {
       "path": "spec/frontend/fundPool.md",
-      "sha256": "3746def52e41514a15c7032e4e10e8c2d8c2003876ed2b8c315a8df1fc66c257",
+      "sha256": "9554ecfb2c0b4280528a852cddd0c6807136c175709b073d4f133ab3cf35f3be",
       "module": "frontend__fundPool",
       "stories": [
         {
@@ -15294,16 +15294,24 @@
           "definitions": [
             "startsPool",
             "navigatesToPool",
+            "setupLinksToPool",
+            "showsNavigation",
             "lawARecordedVaultIsNotStartedAgain",
             "lawOnlyAnOwnPoolHasAWayIn",
+            "lawSetupNeverOffersARefusedStart",
+            "lawAVaultWithoutAnAmountIsNotOfferedAgain",
+            "lawTheProjectPageShowsVisitorsNoNavigation",
             "lawVisitorsGetNoFundPoolLink",
             "vaultRecordedValues",
-            "maintainsValues"
+            "maintainsValues",
+            "amountSavedValues",
+            "mayCreateValues",
+            "listedAccountValues"
           ]
         },
         {
           "heading": "Story: Fund a pool one step at a time / Funding aims at this month only while it can still count, and otherwise at the next one",
-          "line": 131,
+          "line": 144,
           "definitions": [
             "FundMonth",
             "VaultFacts",
@@ -15321,7 +15329,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A balance known to be old asks for nothing",
-          "line": 162,
+          "line": 175,
           "definitions": [
             "PoolReading",
             "readingUsable",
@@ -15356,7 +15364,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A deposit review opens only for the month and the balance the amount was made for",
-          "line": 233,
+          "line": 246,
           "definitions": [
             "ReviewAnswer",
             "reviewAnswer",
@@ -15371,7 +15379,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / The amount to deposit covers what the vault must hold for the month to count",
-          "line": 263,
+          "line": 276,
           "definitions": [
             "lessOrZero",
             "unlockedPart",
@@ -15396,7 +15404,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / The deposit form arrives with the amount to deposit, and never changes one a person typed or reviewed",
-          "line": 313,
+          "line": 326,
           "definitions": [
             "DepositChoice",
             "AmountSource",
@@ -15411,7 +15419,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / The page shows the first unfinished step",
-          "line": 354,
+          "line": 367,
           "definitions": [
             "NewVaults",
             "totalSteps",
@@ -15437,7 +15445,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A sponsor's link carries a number of months, and the page works the amount out",
-          "line": 419,
+          "line": 432,
           "definitions": [
             "linkMonths",
             "SponsorAsk",
@@ -15466,7 +15474,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A vault creation stops before the wallet opens when the wallet cannot pay the network fee",
-          "line": 487,
+          "line": 500,
           "definitions": [
             "CreationStop",
             "creationStop",
@@ -15483,7 +15491,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A saved deposit request keeps its form open whatever the step",
-          "line": 512,
+          "line": 525,
           "definitions": [
             "requestIsMine",
             "lawAnotherAccountsRequestOpensNothing",
@@ -15498,7 +15506,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A month is called ready when nothing is missing, and funded only when pool funding says so",
-          "line": 540,
+          "line": 553,
           "definitions": [
             "heldForThisMonth",
             "saysChecking",
@@ -15515,7 +15523,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A deadline is midnight UTC on the 1st, told in the viewer's own time",
-          "line": 571,
+          "line": 584,
           "definitions": [
             "lawTheTargetIsThisMonthOrTheNext",
             "lawAMonthWithADeadlineIsTheNext",

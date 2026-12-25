@@ -1,6 +1,6 @@
 // spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/backend/projects.md, "A current maintainer removes a project and a lost reply can be retried"; spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"; spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"; spec/frontend/projectDrafts.md, "Each saved setup draft has a strictly greater revision than the record it replaces"; spec/backend/projects.md, "A current repository administrator moves the integration branch with a committed declaration"; spec/backend/wantedItems.md, "Story: Post the work a project wants on Slop"; spec/slopbot/assessmentInbox.md, "A read captures its actor, project scope and exact registry binding"; spec/frontend/fundPool.md, "Every way into a pool leads to this page"
 import type { SetupStatus } from "@repo/backend/client";
-import { startsPool } from "../../../../gen/frontend__fundPool.ts";
+import { setupLinksToPool, startsPool } from "../../../../gen/frontend__fundPool.ts";
 import { Alert, Button, NotFound, PageHeader, Skeleton, StatusIcon } from "@repo/ui";
 import { Exit } from "effect";
 import { Check, CloudCheck, CloudOff, Lock, Settings2 } from "lucide-react";
@@ -18,9 +18,9 @@ import { normalizeRepositoryInput } from "../../../flows/projects/proposal.ts";
 import { maintainerCheck } from "../../../session/maintainer.vibe";
 import { ProjectNav } from "../../projects/ProjectNav.tsx";
 import { networkPays } from "../../../kernels/payingNetworks.ts";
-import { accessUnchecked, ownerAccess } from "../../funding/pool/ownerAccess.vibe";
-import { poolKindOf } from "../../funding/pool/poolKind.ts";
+import { poolStandingOf } from "../../funding/pool/poolKind.ts";
 import { PoolStart } from "../../funding/pool/PoolStart.tsx";
+import { useVaultAccess } from "../../funding/pool/useVaultAccess.ts";
 import { EscrowFunding, type FundingProject, fundingProjectOf } from "../../funding/vault/index.ts";
 import { useShownRead } from "../../projects/hooks.ts";
 import { projectOf } from "../../projects/project.schema.ts";
@@ -35,7 +35,7 @@ import { type CurrentRevision, currentRevision, publishUpdate, removeManaged, re
 import { ChangeReview } from "./ChangeReview.tsx";
 import { useIntegrationBranch } from "./IntegrationBranch.tsx";
 import { type EditStore, useEdit, useEditStore } from "./editStore.ts";
-import type { ManagedManifest, PendingRepository } from "./manifest.schema.ts";
+import type { PendingRepository } from "./manifest.schema.ts";
 import { ProjectRemoved, RemoveProject } from "./RemoveProject.tsx";
 import {
   additionRefusal,
@@ -104,6 +104,9 @@ function Editor({ runtime, base, actorId, onAccessLost, onReload, loadError, sto
   const nowMs = useNow();
   const current = published !== undefined && published.revision >= base.revision ? published : base;
   const managed = managedOf(current.revision, current.manifest);
+  const pool = poolStandingOf(current.manifest);
+  const starting = managed !== undefined && startsPool(pool.kind, pool.vaultRecorded);
+  const { access, retry } = useVaultAccess(runtime, base.projectId, starting ? actorId : undefined);
   if (managed === undefined)
     return (
       <Frame>
@@ -112,7 +115,6 @@ function Editor({ runtime, base, actorId, onAccessLost, onReload, loadError, sto
     );
   const { manifest } = managed;
   if (removal.status === "removed") return <ProjectRemoved name={manifest.name} />;
-  const kind = poolKindOf(manifest);
   const review = reviewOf(managed, edit, new Date(nowMs), branch.change, actorId);
   const valid = Object.keys(review.errors).length === 0;
   const publishing = submission.status === "publishing";
@@ -145,12 +147,13 @@ function Editor({ runtime, base, actorId, onAccessLost, onReload, loadError, sto
     if (Exit.isSuccess(exit)) {
       const { project, setup: answered } = exit.value;
       const after = managedOf(project.revision, project.manifest)?.manifest;
+      const standing = poolStandingOf(project.manifest);
       setPublished({ revision: project.revision, manifest: project.manifest, setup: answered });
       setSetup(answered);
       store.update((latest) => afterPublish(latest, submitted, repositoryIds(project.manifest), project.revision));
       setAttempted(false);
       if (review.branchRequest !== undefined) branch.clear();
-      return setSubmission({ status: "published", revision: project.revision, vaultSetup: after?.escrow !== undefined && startsPool(poolKindOf(after), vaultRecorded(after)) });
+      return setSubmission({ status: "published", revision: project.revision, vaultSetup: after?.escrow !== undefined && startsPool(standing.kind, standing.vaultRecorded) });
     }
     const failure = Exit.findErrorOption(exit);
     const refused = failure._tag === "Some" && failure.value._tag === "EditorRefused" ? failure.value : undefined;
@@ -203,9 +206,9 @@ function Editor({ runtime, base, actorId, onAccessLost, onReload, loadError, sto
         </a>
       </nav>
       <PageHeader icon={<Settings2 aria-hidden />} title="Settings" actions={!review.monthly && !review.bountyOnly ? <Chip>External award</Chip> : undefined} />
-      <ProjectNav runtime={runtime} project={{ id: base.projectId, slug: manifest.slug, kind }} current="settings" />
-      <SetupStatusPanel generation={published ? `revision-${published.revision}` : "initial"} runtime={runtime} projectId={base.projectId} kind={kind} actorId={actorId} initial={published?.setup} onSetup={setSetup} showProjectLink={false} />
-      {startsPool(kind, vaultRecorded(manifest)) ? <PoolSetup runtime={runtime} projectId={base.projectId} actorId={actorId} manifest={manifest} /> : null}
+      <ProjectNav runtime={runtime} project={{ id: base.projectId, slug: manifest.slug, kind: pool.kind }} current="settings" />
+      <SetupStatusPanel generation={published ? `revision-${published.revision}` : "initial"} runtime={runtime} projectId={base.projectId} linksToPool={setupLinksToPool(pool.kind, pool.vaultRecorded, pool.amountSaved, access?.kind === "Owner")} actorId={actorId} initial={published?.setup} onSetup={setSetup} showProjectLink={false} />
+      {starting ? <PoolStart slug={manifest.slug} amountSaved={pool.amountSaved} access={access} onRetry={retry} /> : null}
       <UpdateForm
         review={review}
         manifest={manifest}
@@ -313,21 +316,10 @@ function Editor({ runtime, base, actorId, onAccessLost, onReload, loadError, sto
   );
 }
 
-function vaultRecorded({ escrow }: ManagedManifest): boolean {
-  return escrow !== undefined && escrow.deployments.length > 0;
-}
-
-function PoolSetup({ runtime, projectId, actorId, manifest }: { runtime: PageRuntime; projectId: string; actorId: string; manifest: ManagedManifest }) {
-  const [attempt, setAttempt] = useState(0);
-  const access = useRun(runtime, `vaultOwner:${projectId}:${actorId}:${attempt}`, () => ownerAccess(projectId, actorId), accessUnchecked);
-  const checked = access?.status === "failed" ? { kind: "Failed" as const, message: access.message } : access?.status === "done" ? access.value : undefined;
-  return <PoolStart slug={manifest.slug} amountSaved={(manifest.reward.monthlyCapMinor ?? "0") !== "0"} access={checked} onRetry={() => setAttempt((count) => count + 1)} />;
-}
-
 function Vault({ runtime, manifest }: { runtime: PageRuntime; manifest: unknown }) {
-  const managed = managedOf(0, manifest)?.manifest;
+  const pool = poolStandingOf(manifest);
   const project = fundingProjectOf(manifest);
-  if (managed === undefined || project === undefined || poolKindOf(managed) !== "OwnMonthlyPool" || !vaultRecorded(managed)) return null;
+  if (project === undefined || pool.kind !== "OwnMonthlyPool" || !pool.vaultRecorded) return null;
   return (
     <div id="project-vault">
       <PooledEscrow runtime={runtime} project={project} manifest={manifest} />

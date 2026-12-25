@@ -2,7 +2,6 @@
 import { Alert, Button, Checklist, Disclosure, NetworkMark, Skeleton, Status, TokenAmount } from "@repo/ui";
 import { isChain } from "@repo/settlement/kernels/networks";
 import { ExternalLink, RefreshCw } from "lucide-react";
-import { type PoolKind, startsPool } from "../../../../gen/frontend__fundPool.ts";
 import { CHAIN_NAMES } from "../../../kernels/assetText.ts";
 import { NetworkName } from "../../funding/vault/index.ts";
 import { ScanClearance } from "./ScanClearance.tsx";
@@ -12,7 +11,7 @@ import { type SetupFunding, setupFundingOf } from "./funding.schema.ts";
 
 export type SetupSummaryProps = {
   projectId: string;
-  kind: PoolKind;
+  linksToPool: boolean;
   view: SetupView;
   onCheck: (requestScan: boolean) => void;
   showProjectLink?: boolean;
@@ -22,21 +21,21 @@ function Network({ network }: { network: string }) {
   return isChain(network) ? <NetworkMark network={CHAIN_NAMES[network]} size="sm" /> : <NetworkName network={network} />;
 }
 
-function FundLink({ slug, children }: { slug: string; children: string }) {
+function FundLink({ slug }: { slug: string }) {
   return (
     <a href={`/projects/${slug}/fund`} className="text-primary underline underline-offset-4">
-      {children}
+      Fund pool
     </a>
   );
 }
 
-function FundingValue({ funding, slug, kind }: { funding: SetupFunding | undefined; slug: string; kind: PoolKind }) {
+function FundingValue({ funding, slug, linksToPool }: { funding: SetupFunding | undefined; slug: string; linksToPool: boolean }) {
   if (funding === undefined) return <Status presentation={{ tone: "Neutral", icon: "Slash", label: "Unavailable" }} />;
   if (funding.mode === "none")
     return (
       <>
         <span className="text-muted-foreground">Points only</span>
-        {startsPool(kind, false) ? <FundLink slug={slug}>Set up a paid pool</FundLink> : null}
+        {linksToPool ? <FundLink slug={slug} /> : null}
       </>
     );
   const bounty = funding.mode === "bounty";
@@ -47,14 +46,14 @@ function FundingValue({ funding, slug, kind }: { funding: SetupFunding | undefin
       {funding.network ? <Network network={funding.network} /> : null}
       {bounty ? (
         <Status presentation={funding.state === "pledged" ? { tone: "Caution", icon: "Dot", label: "Pledged" } : { tone: "Positive", icon: "Check", label: "Funded" }} />
-      ) : (
-        <FundLink slug={slug}>Fund vault</FundLink>
-      )}
+      ) : linksToPool ? (
+        <FundLink slug={slug} />
+      ) : null}
     </>
   );
 }
 
-export function SetupSummary({ projectId, kind, view: { setup, busy, error }, onCheck, showProjectLink = true }: SetupSummaryProps) {
+export function SetupSummary({ projectId, linksToPool, view: { setup, busy, error }, onCheck, showProjectLink = true }: SetupSummaryProps) {
   const headingId = `setup-${projectId}`;
   const checkLabel = busy ? "Checking…" : "Check again";
   const funding = setup ? setupFundingOf(setup.funding) : undefined;
@@ -112,7 +111,7 @@ export function SetupSummary({ projectId, kind, view: { setup, busy, error }, on
           <dl className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
             <dt className="font-medium text-foreground">{funding?.mode === "bounty" ? "Private bounty" : "Funding"}</dt>
             <dd className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <FundingValue funding={funding} slug={setup.slug} kind={kind} />
+              <FundingValue funding={funding} slug={setup.slug} linksToPool={linksToPool} />
             </dd>
           </dl>
           <Disclosure summary="Check details">

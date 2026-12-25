@@ -86,7 +86,7 @@ export const sponsoredPools: TermsPage = {
         <li>
           A maintainer share, if you set one. A project can direct up to 30% of
           its monthly pool to the people who merge or close outside pull
-          requests. You set it on your project's manage page, under Monthly
+          requests. You set it in your project's Settings, under Monthly
           rewards, and it starts with the next month.
         </li>
         <li>

@@ -21,11 +21,12 @@ import { periodOf } from "../vault/savedPlans.ts";
 import { usePageClock } from "./clock.ts";
 import { FundPoolFrame } from "./FundPoolView.tsx";
 import { OwnerPool, type OwnerPoolProps } from "./OwnerPool.tsx";
-import { accessUnchecked, ownerAccess } from "./ownerAccess.vibe";
+import { accessUnchecked } from "./ownerAccess.vibe";
 import { poolKindOf } from "./poolKind.ts";
 import { linkedMonths } from "./sponsorLink.ts";
 import { SponsorPool } from "./SponsorPool.tsx";
 import { closedText } from "./SponsorView.tsx";
+import { useVaultAccess } from "./useVaultAccess.ts";
 
 const link = "text-primary underline underline-offset-4";
 
@@ -55,11 +56,10 @@ interface Moving {
 function PoolFor({ shown, active, moved, onProjectMoved, onSeen, ...pool }: Pool & Moving & { shown: SessionShown; active: boolean }) {
   const { runtime, base, managed, project } = pool;
   const { view } = shown;
-  const [attempt, setAttempt] = useState(0);
   const [checksSaved, setChecksSaved] = useState(false);
   const period = periodOf(usePageClock());
   const githubId = view.status === "signedIn" ? view.session.githubId : undefined;
-  const access = useRun(runtime, githubId === undefined ? undefined : `vaultOwner:${base.projectId}:${githubId}:${attempt}`, () => ownerAccess(base.projectId, githubId ?? ""), accessUnchecked);
+  const { access: check, retry } = useVaultAccess(runtime, base.projectId, githubId);
   const projectHref = `/projects/${managed.manifest.slug}`;
   const address = new URL(useAddress(), "https://slop.invalid");
   const loginHref = loginHrefFor(shown, `${projectHref}/fund`);
@@ -68,12 +68,11 @@ function PoolFor({ shown, active, moved, onProjectMoved, onSeen, ...pool }: Pool
       {children}
     </FundPoolFrame>
   );
-  if (view.status === "checking" || access?.status === "running") return framed(<Skeleton shape="form" count={3} label="Checking access" />);
-  const check = access?.status === "failed" ? { kind: "Failed" as const, message: access.message } : access?.value;
+  if (view.status === "checking" || (githubId !== undefined && check === undefined)) return framed(<Skeleton shape="form" count={3} label="Checking access" />);
   const deployment = deploymentsOf(project).find((candidate) => networkPays(candidate.network));
   const viewer = viewerOf(check?.kind === "Owner", active, deployment !== undefined);
   if (viewer === "FundOwner" && githubId !== undefined) return <OwnerPool key={githubId} {...pool} githubId={githubId} loginHref={loginHref} />;
-  if (check?.kind === "Failed") return framed(<Retry message={check.message} onRetry={() => setAttempt((count) => count + 1)} />);
+  if (check?.kind === "Failed") return framed(<Retry message={check.message} onRetry={retry} />);
   const account = Number(githubId ?? 0);
   if (!checksSaved && deployment !== undefined && savedRequestHeld(project, deployment, period, account)) setChecksSaved(true);
   const sponsor = (closed?: ReactNode) =>

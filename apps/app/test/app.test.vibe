@@ -119,8 +119,15 @@ it.effect('Open a page by its address (spec/app/index.md, "Story: Open a page by
   try Effect.try(() => assert.isAtMost(dynamicRedirects(), 90))
   try Effect.try(() => assert.deepStrictEqual(shellPages.flatMap((page) => [`/${page}`, `/${page}/`]).filter((path) => redirectOf(path) !== "/ 200"), []))
   try Effect.try(() => assert.deepStrictEqual(
-    ["/x-sec", "/x-sec/", "/projects", "/projects/", "/projects/slop/fund", "/projects/slop/fund/", "/prizes/pz_1", "/go/li"].map(redirectOf),
-    ["/secure-your-repo?src=x-sec 302", "/secure-your-repo?src=x-sec 302", "/#projects 301", "/#projects 301", "/ 200", "/ 200", "/ 200", "https://slop.cash/ 302"],
+    ["/x-sec", "/x-sec/", "/projects", "/projects/", "/projects/slop/fund", "/projects/slop/fund/"].map(redirectOf),
+    ["/secure-your-repo?src=x-sec 302", "/secure-your-repo?src=x-sec 302", "/#projects 301", "/#projects 301", "/ 200", "/ 200"],
+  ))
+  // spec/app/index.md, "The record, receipts, earnings board, deposit, seasons, proving ground, sponsor programmes, recruiting and terms addresses are unknown to the shell"
+  const patterns = ["/blog/x", "/admin/x", "/slopbot/octo/repo", "/prizes/pz_1", "/sponsor-programmes/x", "/projects/slop/funding", "/projects/slop/manage", "/projects/slop/security", "/projects/slop/awards", "/projects/slop", "/fee/report/sc_1", "/fee/octo/repo/7", "/contributors/octo", "/cycles/slop/2026-12"]
+  try Effect.try(() => assert.deepStrictEqual(patterns.flatMap((path) => [path, `${path}/`]).filter((path) => redirectOf(path) !== "/ 200"), []))
+  try Effect.try(() => assert.deepStrictEqual(
+    ["/list/octo/repo", "/list/octo/repo/", "/go/li/prizes", "/go/li"].map(redirectOf),
+    ["https://slop.cash/projects/new 302", "https://slop.cash/projects/new 302", "https://slop.cash/:splat 302", "https://slop.cash/ 302"],
   ))
   // spec/app/index.md, "A counted link forwards to its page and passes its source on"
   const links: Array<string> = []

@@ -841,7 +841,7 @@ async function openAwards(id: string) {
 describe("Edit the month's awards with public, noticed cuts", () => {
   // spec/frontend/ownerMonthly.md, "A cut needs a 20 to 500 character public reason, and a save names the sequence it read"; spec/frontend/ownerMonthly.md, "Only a current manager edits, and the editor closes at the cutoff"; spec/settlement/monthly.md, "A change below the proposed amount is a public cut with a reason and one Inbox notice"; spec/settlement/monthly.md, "Only a current owner, steward or repository administrator changes another recipient's amount"
   it("the owner lowers an award only with a 20 to 500", async () => {
-    await site.allow(refusedLoads, "^console Failed to load resource: the server responded with a status of 422", "^422 GET /api/v1/project-setup/", "^404 GET /data/", "^console Failed to load resource: the server responded with a status of 404");
+    await site.allow(refusedLoads, "^404 GET /data/", "^console Failed to load resource: the server responded with a status of 404");
     const fullName = await repository(users.oli, "awards");
     const id = await createProject(users.oli, fullName, "Awards");
     await site.permission(fullName, users.pia.login, "write");
@@ -1020,7 +1020,7 @@ describe("Edit the month's awards after leaving the page", () => {
 
   // spec/frontend/requests.md, "Only the current request may publish its validated result"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/frontend/composition.md, "A focus identity refresh changes the account only through sign-in or sign-out"
   it("a save answered after another tab signed in a", async () => {
-    await site.allow(refusedLoads, "^403 GET /api/v1/project-setup/", "^404 GET /data/", "^console Failed to load resource: the server responded with a status of 404", "^403 GET /api/v1/payments/projects/[^/]+/monthly/");
+    await site.allow(refusedLoads, "^404 GET /data/", "^console Failed to load resource: the server responded with a status of 404", "^403 GET /api/v1/payments/projects/[^/]+/monthly/");
     const fullName = await repository(users.uma, "handover");
     const id = await createProject(users.uma, fullName, "Handover");
     await monthlyPool(id, users.uma, { escrow: true });
@@ -1124,7 +1124,6 @@ describe("Take the maintainer share out of the monthly amount", () => {
 describe("Fund, reserve and pay one month through its own vault", () => {
   // spec/frontend/ownerVault.md, "A flow sends only after storage saves its attempt"; spec/frontend/walletAttempt.md, "A wallet prompt starts only after storage creates an empty slot"; spec/settlement/vaultDeposits.md, "A record row is a positive amount of one finalized deposit event"
   it("any wallet deposits into the registered vault from", async () => {
-    await site.allow(refusedLoads, "^403 GET /api/v1/project-setup/");
     const fullName = await repository(users.tia, "vaulted");
     const id = await createProject(users.tia, fullName, "Vaulted");
     const deployed = await site.vault({ projectId: id });

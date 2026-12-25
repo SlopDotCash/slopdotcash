@@ -10,11 +10,10 @@ import type { PageRuntime, SessionShown } from "../../../app/runtime.vibe";
 import { useAddress } from "../../../app/useAddress.ts";
 import { loginHrefFor, useSession } from "../../../app/useSession.ts";
 import type { RepositoryLookup } from "@repo/backend/client";
-import type { PoolKind } from "../../../../gen/frontend__fundPool.ts";
 import { normalizeRepositoryInput, type ProposalField } from "../../../flows/projects/proposal.ts";
+import { type PoolStanding, poolStandingOf } from "../../funding/pool/poolKind.ts";
 import { focusField } from "../fields/ProjectFields.tsx";
 import { slopbotInstallUrl } from "../fields/slopbot.ts";
-import { setupFundingOf } from "../status/funding.schema.ts";
 import { creationUnconfirmed, createFromSetup, refreshSession } from "./create.vibe";
 import {
   attemptedThrough,
@@ -50,7 +49,7 @@ import { useWizard, useWizardStore, type WizardStore, type WizardView } from "./
 export interface CreatedProject {
   readonly projectId: string;
   readonly actorId: string;
-  readonly kind: PoolKind;
+  readonly pool: PoolStanding;
   readonly setup: SetupStatus;
   readonly referrer: string | null;
 }
@@ -70,7 +69,6 @@ const page = cn(shell, "flex max-w-240 flex-1 flex-col pt-6 pb-12");
 const header = "mb-5 [&_h1]:text-3xl lg:[&_h1]:text-5xl";
 const signInReturn = "/projects/new";
 const fundingFields = { mode: "fundingMode", network: "settlementChain", assetKind: "rewardKind", tokenAddress: "rewardAssetAddress", tokenSymbol: "rewardAssetSymbol", monthlyAmount: "monthlyPool" } as const satisfies Record<FundingField, ProposalField>;
-const poolKinds: Readonly<Record<string, PoolKind>> = { bounty: "OnlyBounties", "external-prize": "OutsidePrize" };
 const lastStep: StepIndex = 2;
 
 function lookupOf(key: string | undefined, read: Settled<RepositoryLookup> | undefined): Lookup {
@@ -175,7 +173,7 @@ function ProposalForm({ runtime, store, view, shown, pendingApplications, setupS
     inFlightRef.current = false;
     if (Exit.isSuccess(exit)) {
       if (draftPayload(store.get().wizard) === submitted) update((current) => clearedWizard(current, null));
-      return setSubmission({ status: "created", projectId: exit.value.project.id, actorId: actor.githubId, kind: poolKinds[p.fundingMode] ?? "OwnMonthlyPool", setup: exit.value.setup, referrer: saved.referrer });
+      return setSubmission({ status: "created", projectId: exit.value.project.id, actorId: actor.githubId, pool: poolStandingOf(exit.value.project.manifest), setup: exit.value.setup, referrer: saved.referrer });
     }
     const failure = Exit.findErrorOption(exit);
     const refused = failure._tag === "Some" && failure.value._tag === "CreationFailed" ? failure.value : undefined;
@@ -183,7 +181,7 @@ function ProposalForm({ runtime, store, view, shown, pendingApplications, setupS
   };
 
   if (submission.status === "created") {
-    const amountSaved = setupFundingOf(submission.setup.funding)?.mode === "monthly";
+    const { amountSaved } = submission.pool;
     return (
       <main className={page}>
         <h1 ref={focusOnMount} tabIndex={-1} className="text-2xl font-semibold text-foreground">

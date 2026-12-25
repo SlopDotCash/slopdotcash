@@ -105,11 +105,14 @@ pure val creationSavedValues = Set(true, false)
 An owner can start from four places, and each of them opens this page.
 Settings shows "Set up a paid pool" above its form while no vault is recorded,
 to whoever may create the vault. Anybody else who can open Settings reads the
-server's sentence naming who can. The setup summary links here beside the
-monthly amount, and beside "Points only". The screen after a project is
-created links here once an amount is saved. The project's navigation has "Fund
-pool", for its maintainers alone, and the project page shows that navigation to
-nobody else. A project that only pays security reports, or only takes part in
+server's sentence naming who can. The setup summary has "Fund pool" beside
+"Points only" or the monthly amount: before a vault is recorded only for
+somebody who may create it, afterwards only while an amount is saved. The
+screen after a project is created has one "Fund pool" button once an amount is
+saved, and its setup summary then does not repeat it. The project's navigation
+has "Fund pool", for its maintainers alone. The public project page shows that
+navigation only to the account the project is listed under, which it already
+knows, and asks nothing about anybody else's access. A project that only pays security reports, or only takes part in
 somebody else's prize, is offered none of them.
 
 Settings has no setup steps and no creation form of its own, so there is one
@@ -120,12 +123,22 @@ withdrawing, locking months and changing the automatic payment.
 ```quint
 pure def startsPool(kind: PoolKind, vaultRecorded: bool): bool = kind == OwnMonthlyPool and not(vaultRecorded)
 pure def navigatesToPool(kind: PoolKind, maintains: bool): bool = kind == OwnMonthlyPool and maintains
+pure def setupLinksToPool(kind: PoolKind, vaultRecorded: bool, amountSaved: bool, mayCreate: bool): bool =
+  kind == OwnMonthlyPool and (if (vaultRecorded) amountSaved else mayCreate)
+pure def showsNavigation(onProjectPage: bool, listedAccount: bool): bool = not(onProjectPage) or listedAccount
 pure def lawARecordedVaultIsNotStartedAgain(kind: PoolKind): bool = not(startsPool(kind, true))
 pure def lawOnlyAnOwnPoolHasAWayIn(kind: PoolKind, vaultRecorded: bool, maintains: bool): bool =
   (startsPool(kind, vaultRecorded) or navigatesToPool(kind, maintains)) implies kind == OwnMonthlyPool
+pure def lawSetupNeverOffersARefusedStart(kind: PoolKind, vaultRecorded: bool, amountSaved: bool): bool =
+  setupLinksToPool(kind, vaultRecorded, amountSaved, false) implies vaultRecorded and amountSaved
+pure def lawAVaultWithoutAnAmountIsNotOfferedAgain(kind: PoolKind, mayCreate: bool): bool = not(setupLinksToPool(kind, true, false, mayCreate))
+pure def lawTheProjectPageShowsVisitorsNoNavigation(listedAccount: bool): bool = showsNavigation(true, listedAccount) == listedAccount
 pure def lawVisitorsGetNoFundPoolLink(kind: PoolKind): bool = not(navigatesToPool(kind, false))
 pure val vaultRecordedValues = Set(true, false)
 pure val maintainsValues = Set(true, false)
+pure val amountSavedValues = Set(true, false)
+pure val mayCreateValues = Set(true, false)
+pure val listedAccountValues = Set(true, false)
 ```
 
 ### Funding aims at this month only while it can still count, and otherwise at the next one

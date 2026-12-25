@@ -242,7 +242,7 @@ function ProjectOverview({ section, ...found }: Found & { section: ProjectRuntim
   return (
     <main className={pageClass} data-ui-reveal="">
       <section className="flex flex-col gap-4">
-        <ProjectNav runtime={runtime} project={{ id: project.id, slug: project.slug, kind: poolKindOf(project) }} current="overview" />
+        <ProjectNav runtime={runtime} project={{ id: project.id, slug: project.slug, kind: poolKindOf(project), listedAccount: project.steward.github.actorId }} current="overview" />
         <ProjectTop project={project} boot={boot} reads={reads} networkPays={networkPays} nowMs={nowMs} />
         <ProjectLinks record={project.record} />
         {active ? <MergeLine project={project} reads={reads} nowMs={nowMs} /> : null}
