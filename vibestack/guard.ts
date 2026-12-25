@@ -153,7 +153,7 @@ export function simple(words: string[]): string[] {
 }
 
 /** One simple command of a shell line: its words with quotes taken off, where it runs, and the files its redirections write. */
-export interface Segment { words: string[]; dir: string; writes: string[] }
+export interface Segment { words: string[]; raw: string[]; dir: string; dirKnown: boolean; writes: string[] }
 
 /**
  * The simple commands of a shell line, split only on operators outside quotes, with heredoc bodies left out, `$(…)`
@@ -162,7 +162,10 @@ export interface Segment { words: string[]; dir: string; writes: string[] }
 export function segments(command: string, cwd: string): Segment[] {
   const out: Segment[] = [];
   let dir: string = cwd, words: string[] = [], writes: string[] = [], word = "", quoted = false, redirect = false, heredocs: string[] = [];
-  const subshells: string[] = [];
+  let dirKnown = true;
+  let oldDir = "", oldKnown = false;
+  const subshells: Array<{ dir: string; dirKnown: boolean; pushed: Array<{ dir: string; dirKnown: boolean }>; oldDir: string; oldKnown: boolean }> = [];
+  const pushed: Array<{ dir: string; dirKnown: boolean }> = [];
   const endWord = () => {
     if (word !== "" || quoted) {
       if (redirect) { writes.push(word); redirect = false; } else words.push(word);
@@ -171,18 +174,95 @@ export function segments(command: string, cwd: string): Segment[] {
   };
   const endSegment = () => {
     endWord();
+    const raw = words;
     words = simple(words);
-    if (words.length || writes.length) out.push({ words, dir, writes });
-    if (words[0] === "cd") {
+    if (raw.length || writes.length) out.push({ words, raw, dir, dirKnown, writes });
+    let plainAt = 0;
+    while (/^[A-Za-z_]\w*=/.test(raw[plainAt] ?? "") || ["!", "then", "do", "else", "elif", "if", "while", "until", "{"].includes(raw[plainAt] ?? "")) plainAt++;
+    for (;;) {
+      const head = path.basename(raw[plainAt] ?? "");
+      if (head === "builtin") { plainAt++; while (raw[plainAt] === "--") plainAt++; }
+      else if (head === "command") { plainAt++; if (raw[plainAt] === "-p") plainAt++; while (raw[plainAt] === "--") plainAt++; }
+      else if (head === "time") { plainAt++; while (raw[plainAt] === "-p") plainAt++; continue; }
+      else break;
+    }
+    const plain = ["cd", "pushd", "popd"].includes(raw[plainAt] ?? "");
+    const dirVerb = plain ? raw[plainAt]! : "";
+    const dirArgs = plain ? raw.slice(plainAt + 1) : [];
+    if (plain && dirVerb === "cd") {
       let operand: string | undefined;
-      for (let at = 1; at < words.length; at++) {
-        if (words[at] === "--") { operand = words[at + 1]; break; }
-        if (/^-[LPe@]+$/.test(words[at]!)) continue;
-        operand = words[at];
+      for (let at = 0; at < dirArgs.length; at++) {
+        if (dirArgs[at] === "--") { operand = dirArgs[at + 1]; break; }
+        if (/^-[LPe@]+$/.test(dirArgs[at]!)) continue;
+        operand = dirArgs[at];
         break;
       }
-      const target = operand === undefined ? os.homedir() : operand.replace(/^~(?=$|\/)/, os.homedir());
-      if (!/[$`]/.test(target) && target !== "-") dir = path.resolve(dir, target);
+      if (operand === "-") {
+        if (oldKnown) { const back = oldDir; oldDir = dir; oldKnown = dirKnown; dir = back; dirKnown = true; }
+        else dirKnown = false;
+      } else if (operand !== "--help" && operand !== "--version") {
+        const target = operand === undefined ? os.homedir() : operand.replace(/^~(?=$|\/)/, os.homedir());
+        oldDir = dir; oldKnown = dirKnown;
+        if (/[$`*?{}[\]]/.test(target) || /^~[^/]/.test(operand ?? "")) dirKnown = false;
+        else { dir = path.resolve(dir, target); dirKnown = true; }
+      }
+    } else if (plain && dirVerb === "pushd") {
+      const rest = dirArgs.filter((word) => word !== "--");
+      const noMove = rest.includes("-n");
+      const operand = rest.find((word) => word !== "-n");
+      if (operand !== "--help" && operand !== "--version" && operand === undefined) {
+        if (!noMove) {
+          const top = pushed[pushed.length - 1];
+          if (top) { oldDir = dir; oldKnown = dirKnown; pushed[pushed.length - 1] = { dir, dirKnown }; dir = top.dir; dirKnown = top.dirKnown; }
+        }
+      } else if (operand !== "--help" && operand !== "--version" && /^[+-]\d+$/.test(operand)) {
+        const stack = [{ dir, dirKnown }, ...pushed.slice().reverse()];
+        const index = operand[0] === "+" ? Number(operand.slice(1)) : stack.length - 1 - Number(operand.slice(1));
+        if (index >= 0 && index < stack.length) {
+          const rotated = [...stack.slice(index), ...stack.slice(0, index)];
+          if (!noMove) {
+            oldDir = dir; oldKnown = dirKnown;
+            dir = rotated[0]!.dir; dirKnown = rotated[0]!.dirKnown;
+          }
+          pushed.length = 0;
+          pushed.push(...rotated.slice(1).reverse());
+        }
+      } else if (operand !== "--help" && operand !== "--version" && noMove) {
+        if (operand === "-") pushed.push({ dir: oldDir, dirKnown: oldKnown });
+        else {
+          const target = operand.replace(/^~(?=$|\/)/, os.homedir());
+          if (/[$`*?{}[\]]/.test(target) || /^~[^/]/.test(operand)) pushed.push({ dir, dirKnown: false });
+          else pushed.push({ dir: path.resolve(dir, target), dirKnown: true });
+        }
+      } else if (operand === "-") {
+        if (oldKnown) { pushed.push({ dir, dirKnown }); const back = oldDir; oldDir = dir; oldKnown = dirKnown; dir = back; dirKnown = true; }
+        else dirKnown = false;
+      } else if (operand !== "--help" && operand !== "--version") {
+        pushed.push({ dir, dirKnown });
+        oldDir = dir; oldKnown = dirKnown;
+        const target = operand.replace(/^~(?=$|\/)/, os.homedir());
+        if (/[$`*?{}[\]]/.test(target) || /^~[^/]/.test(operand)) dirKnown = false;
+        else { dir = path.resolve(dir, target); dirKnown = true; }
+      }
+    } else if (plain && dirVerb === "popd") {
+      const rest = dirArgs.filter((word) => word !== "--");
+      const noMove = rest.includes("-n");
+      const operand = rest.find((word) => word !== "-n");
+      if (operand !== "--help" && operand !== "--version" && operand !== undefined && /^[+-]\d+$/.test(operand)) {
+        const stack = [{ dir, dirKnown }, ...pushed.slice().reverse()];
+        const index = operand[0] === "+" ? Number(operand.slice(1)) : stack.length - 1 - Number(operand.slice(1));
+        if (index >= 0 && index < stack.length && stack.length > 1) {
+          stack.splice(index, 1);
+          if (!noMove && index === 0) { oldDir = dir; oldKnown = dirKnown; }
+          if (!noMove) { dir = stack[0]!.dir; dirKnown = stack[0]!.dirKnown; }
+          pushed.length = 0;
+          pushed.push(...(noMove ? stack : stack.slice(1)).reverse());
+          if (noMove) pushed.pop();
+        }
+      } else if (operand !== "--help" && operand !== "--version" && pushed.length) {
+        const top = pushed.pop()!;
+        if (!noMove) { oldDir = dir; oldKnown = dirKnown; dir = top.dir; dirKnown = top.dirKnown; }
+      }
     }
     words = []; writes = [];
   };
@@ -238,8 +318,14 @@ export function segments(command: string, cwd: string): Segment[] {
       }
       continue;
     }
-    if (c === "(" && word === "" && !quoted) { endSegment(); subshells.push(dir); continue; }
-    if (c === ")" && subshells.length) { endSegment(); dir = subshells.pop()!; continue; }
+    if (c === "(" && word === "" && !quoted) { endSegment(); subshells.push({ dir, dirKnown, pushed: pushed.slice(), oldDir, oldKnown }); continue; }
+    if (c === ")" && subshells.length) {
+      endSegment();
+      const back = subshells.pop()!;
+      dir = back.dir; dirKnown = back.dirKnown; oldDir = back.oldDir; oldKnown = back.oldKnown;
+      pushed.length = 0; pushed.push(...back.pushed);
+      continue;
+    }
     if (c === " " || c === "\t") { endWord(); continue; }
     if (c === "#" && word === "" && !quoted && !redirect) {
       while (i + 1 < command.length && command[i + 1] !== "\n") i++;
@@ -273,11 +359,539 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+const DOWNLOAD: Record<string, { long: Record<string, string | null>; short: Record<string, string | null> }> = {
+  curl: {
+    long: {
+      output: "output", "remote-name": "remote", "remote-name-all": "remoteAll", "remote-header-name": "remoteHeader",
+      "output-dir": "outputDir", "cookie-jar": "side", "dump-header": "side", trace: "side", "trace-ascii": "side",
+      "etag-save": "side", libcurl: "side", stderr: "side", url: "url", help: "query", version: "query", manual: "query",
+      head: "head", "create-dirs": null, fail: null, "fail-early": null, location: null, silent: null, "show-error": null,
+      insecure: null, globoff: null, get: null, include: null, "junk-session-cookies": null, list: null, "list-only": null,
+      netrc: null, "no-buffer": null, proxytunnel: null, "remote-time": null, "use-ascii": null, append: null, ipv4: null,
+      ipv6: null, "http1.0": null, "http1.1": null, http2: null, "http2-prior-knowledge": null, http3: null,
+      "tlsv1.2": null, "tlsv1.3": null, ssl: null, "ssl-reqd": null, compressed: null, "compressed-ssh": null, next: "next",
+      config: "value", data: "value", "data-ascii": "value", "data-binary": "value", "data-raw": "value", "data-urlencode": "value",
+      header: "value", user: "value", proxy: "value", "proxy-user": "value", request: "value", form: "value", "form-string": "value",
+      "upload-file": "value", referer: "value", "user-agent": "value", cookie: "value", cert: "value", key: "value", cacert: "value",
+      capath: "value", "max-time": "value", "connect-timeout": "value", retry: "value", "retry-delay": "value", range: "value",
+      "write-out": "value", "continue-at": "value", "speed-time": "value", "speed-limit": "value", "time-cond": "value",
+      "ftp-port": "value", quote: "value", "telnet-option": "value", interface: "value", "local-port": "value", resolve: "value",
+      "connect-to": "value", "dns-servers": "value", "limit-rate": "value", "max-filesize": "value", "max-redirs": "value",
+      "oauth2-bearer": "value", "aws-sigv4": "value", "proxy-header": "value", "cert-type": "value", "key-type": "value",
+      "pass": "value", engine: "value", ciphers: "value", "tls-max": "value", "alt-svc": "side", hsts: "side",
+    },
+    short: {
+      o: "output", O: "remote", J: "remoteHeader", c: "side", D: "side", h: "query", V: "query", I: "head",
+      a: null, B: null, f: null, g: null, G: null, i: null, j: null, k: null, l: null, L: null, n: null, N: null,
+      p: null, q: null, R: null, s: null, S: null, v: null, "#": null, "0": null, "1": null, "2": null, "3": null,
+      "4": null, "6": null, A: "value", b: "value", C: "value", d: "value", e: "value", E: "value", F: "value",
+      H: "value", K: "value", m: "value", P: "value", Q: "value", r: "value", t: "value", T: "value", u: "value",
+      U: "value", w: "value", x: "value", X: "value", y: "value", Y: "value", z: "value", ":": "next",
+    },
+  },
+  wget: {
+    long: {
+      "output-document": "output", "output-file": "side", "append-output": "side", "directory-prefix": "prefix",
+      "input-file": "input", spider: "spider", help: "query", version: "query", recursive: "recursive", mirror: "recursive",
+      "page-requisites": "recursive", "no-directories": "noDirectories", "force-directories": null, "no-host-directories": null,
+      quiet: null, verbose: null, "no-verbose": null, "no-clobber": null, continue: null, timestamping: null, "server-response": null,
+      debug: null, background: null, "force-html": null, "adjust-extension": null, "span-hosts": null, relative: null,
+      "convert-links": null, "backup-converted": null, "content-disposition": "contentDisposition", "trust-server-names": null,
+      "no-check-certificate": null, "inet4-only": null, "inet6-only": null, "prefer-family": "value", tries: "value",
+      timeout: "value", "dns-timeout": "value", "connect-timeout": "value", "read-timeout": "value", wait: "value",
+      "waitretry": "value", quota: "value", level: "value", accept: "value", reject: "value", domains: "value",
+      "exclude-domains": "value", "include-directories": "value", "exclude-directories": "value", "user-agent": "value",
+      header: "value", "post-data": "value", "post-file": "value", method: "value", "body-data": "value", "body-file": "value",
+      user: "value", password: "value", "http-user": "value", "http-password": "value", "ftp-user": "value", "ftp-password": "value",
+      "load-cookies": "value", "save-cookies": "side", "keep-session-cookies": null, config: "value", execute: "execute",
+      "limit-rate": "value", "bind-address": "value", "restrict-file-names": "value", "default-page": "value",
+      "warc-file": "side", "warc-header": "value", "random-wait": null, "no-parent": null, "follow-ftp": null,
+      "follow-tags": "value", "ignore-tags": "value", "ignore-length": null, "auth-no-challenge": null, "no-http-keep-alive": null,
+      "no-cache": null, "no-cookies": null, "no-proxy": null, "proxy-user": "value", "proxy-password": "value",
+      "use-proxy": "value", "base": "value", "cut-dirs": "value", "delete-after": "deleteAfter", "save-headers": null,
+    },
+    short: {
+      O: "output", o: "side", a: "side", P: "prefix", i: "input", h: "query", V: "query", r: "recursive", m: "recursive",
+      p: "recursive", nd: null, q: null, v: null, c: null, N: null, S: null, d: null, b: null, F: null, E: null,
+      H: null, L: null, k: null, K: null, n: null, x: null, A: "value", R: "value", D: "value", I: "value", X: "value",
+      U: "value", B: "value", e: "execute", t: "value", T: "value", w: "value", Q: "value", l: "value",
+    },
+  },
+  aria2c: {
+    long: {
+      out: "output", dir: "prefix", "input-file": "input", log: "side", "save-session": "side", "save-cookies": "side",
+      help: "query", version: "query", "dry-run": "dryRun", quiet: null, continue: null, "check-integrity": null,
+      "allow-overwrite": "value", "auto-file-renaming": "value", "max-connection-per-server": "value", split: "value",
+      "min-split-size": "value", "max-concurrent-downloads": "value", "max-download-limit": "value", "max-overall-download-limit": "value",
+      header: "value", "user-agent": "value", referer: "value", "load-cookies": "value", "conf-path": "value",
+      "check-certificate": "value", "ca-certificate": "value", certificate: "value", "private-key": "value",
+      "http-user": "value", "http-passwd": "value", "ftp-user": "value", "ftp-passwd": "value", "all-proxy": "value",
+      "seed-time": "value", "seed-ratio": "value", "bt-max-peers": "value", "enable-dht": "value", "listen-port": "value",
+      "dht-listen-port": "value", "index-out": "value", "select-file": "value", "bt-save-metadata": "value",
+      "force-save": null, "remove-control-file": null, "always-resume": "value", "max-tries": "value", timeout: "value",
+      "connect-timeout": "value", "retry-wait": "value", "uri-selector": "value", "stream-piece-selector": "value",
+      "piece-length": "value", "file-allocation": "value", "disk-cache": "value", "log-level": "value", console: "value",
+      "summary-interval": "value", "download-result": "value", "human-readable": "value", "truncate-console-readout": "value",
+    },
+    short: {
+      o: "output", d: "prefix", i: "input", h: "query", v: "query", q: null, c: null, V: null, Z: null, S: null,
+      j: "value", s: "value", x: "value", k: "value", l: "side", u: "value", t: "value", m: "value", p: "value",
+      T: "value", D: null, g: "value",
+    },
+  },
+  axel: {
+    long: {
+      output: "output", "num-connections": "value", "max-speed": "value", header: "value", "user-agent": "value",
+      "no-proxy": null, quiet: null, verbose: null, alternate: null, insecure: null, help: "query", version: "query",
+      "ipv4": null, "ipv6": null,
+    },
+    short: {
+      o: "output", n: "value", s: "value", H: "value", U: "value", N: null, q: null, v: null, a: null, k: null,
+      h: "query", V: "query", "4": null, "6": null,
+    },
+  },
+  "yt-dlp": {
+    long: {
+      output: "output", paths: "prefix", "batch-file": "input", simulate: "simulate", "get-url": "query", "dump-json": "query",
+      "dump-single-json": "query", "list-formats": "query", "list-subs": "query", "list-thumbnails": "query", help: "query",
+      version: "query", format: "value", "format-sort": "value", "merge-output-format": "value", "audio-format": "value",
+      "audio-quality": "value", "write-thumbnail": null, "write-all-thumbnails": null, "write-info-json": null,
+      "write-description": null, "write-subs": null, "write-auto-subs": null, "sub-langs": "value", "sub-format": "value",
+      "convert-subs": "value", "extract-audio": null, "keep-video": null, "no-playlist": null, "yes-playlist": null,
+      "playlist-items": "value", "max-downloads": "value", "min-filesize": "value", "max-filesize": "value", date: "value",
+      "datebefore": "value", "dateafter": "value", "match-filter": "value", "download-archive": "side", "load-info-json": "value",
+      cookies: "value", "cookies-from-browser": "value", username: "value", password: "value", proxy: "value",
+      "source-address": "value", "geo-bypass-country": "value", "add-header": "value", referer: "value", "user-agent": "value",
+      "limit-rate": "value", retries: "value", "fragment-retries": "value", "sleep-interval": "value", "max-sleep-interval": "value",
+      "external-downloader": "value", "external-downloader-args": "value", "ffmpeg-location": "value", "postprocessor-args": "value",
+      "sponsorblock-mark": "value", "sponsorblock-remove": "value", quiet: null, verbose: null, "no-warnings": null,
+      progress: null, "no-progress": null, "ignore-errors": null, "abort-on-error": null, "restrict-filenames": null,
+      "windows-filenames": null, "no-overwrites": null, "force-overwrites": null, continue: null, "no-continue": null,
+      "part": null, "no-part": null, mtime: null, "no-mtime": null, "print": "query", "print-to-file": "side",
+    },
+    short: {
+      o: "output", P: "prefix", a: "input", s: "simulate", g: "query", j: "query", F: "query", h: "query",
+      f: "value", S: "value", x: null, k: null, q: null, v: null, i: null, "4": null, "6": null, r: "value",
+      R: "value", u: "value", p: "value", t: "value", w: null, c: null, n: null, N: null, e: "query",
+    },
+  },
+};
+DOWNLOAD["youtube-dl"] = DOWNLOAD["yt-dlp"]!;
+
+interface DownloadParsed {
+  events: Array<{ kind: string; value: string; group: number }>;
+  flags: Set<string>;
+  flagGroups: Map<string, number[]>;
+  opts: Map<string, string[]>;
+  optGroups: Map<string, number[]>;
+  urls: string[];
+  urlGroups: number[];
+}
+
+function parseDownload(verb: string, args: string[]): DownloadParsed {
+  const spec = DOWNLOAD[verb]!;
+  const parsed: DownloadParsed = { events: [], flags: new Set(), flagGroups: new Map(), opts: new Map(), optGroups: new Map(), urls: [], urlGroups: [] };
+  let group = 0;
+  const record = (kind: string | null, value: string | undefined) => {
+    if (kind === null) return;
+    if (kind === "execute" && value !== undefined) {
+      const setting = /^\s*([A-Za-z_]+)\s*=\s*(.*?)\s*$/.exec(value);
+      if (!setting) return;
+      const key = setting[1]!.toLowerCase(), settingValue = setting[2]!.replace(/^["']|["']$/g, "");
+      const mapped: Record<string, string> = { dir_prefix: "prefix", output_document: "output", logfile: "side", append_output: "side", save_cookies: "side", warc_file: "side" };
+      if (mapped[key]) { record(mapped[key]!, settingValue); return; }
+      const flag: Record<string, string> = { spider: "spider", delete_after: "deleteAfter", content_disposition: "contentDisposition" };
+      if (flag[key]) {
+        if (/^(?:on|yes|1)$/i.test(settingValue)) record(flag[key]!, undefined);
+        else if (/^(?:off|no|0)$/i.test(settingValue)) parsed.flags.delete(flag[key]!);
+      }
+      return;
+    }
+    if (value === undefined) {
+      parsed.flags.add(kind);
+      parsed.flagGroups.set(kind, [...(parsed.flagGroups.get(kind) ?? []), group]);
+      if (kind === "remote") parsed.events.push({ kind, value: "", group });
+      if (kind === "next") group++;
+    } else {
+      parsed.opts.set(kind, [...(parsed.opts.get(kind) ?? []), value]);
+      parsed.optGroups.set(kind, [...(parsed.optGroups.get(kind) ?? []), group]);
+      if (kind === "output" || kind === "side") parsed.events.push({ kind, value, group });
+      if (kind === "url") { parsed.urls.push(value); parsed.urlGroups.push(group); parsed.events.push({ kind: "url", value, group }); }
+    }
+  };
+  let positional = false;
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (!positional && word === "--") { positional = true; continue; }
+    if (!positional && word.startsWith("--") && word.length > 2) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      let kind = Object.hasOwn(spec.long, name) ? spec.long[name]! : undefined;
+      if (kind === undefined && verb === "wget") {
+        const matches = Object.keys(spec.long).filter((key) => key.startsWith(name));
+        if (matches.length === 1) kind = spec.long[matches[0]!]!;
+      }
+      if (kind === undefined) {
+        const next = args[at + 1];
+        if (eq === -1 && next !== undefined && !next.startsWith("-") && !/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(next) && !next.startsWith("magnet:")) at++;
+        continue;
+      }
+      if (kind === null || kind === "remote" || kind === "remoteAll" || kind === "remoteHeader" || kind === "query"
+        || kind === "head" || kind === "spider" || kind === "recursive" || kind === "dryRun" || kind === "simulate"
+        || kind === "noDirectories" || kind === "contentDisposition" || kind === "deleteAfter" || kind === "next") record(kind, undefined);
+      else record(kind, eq === -1 ? args[++at] : word.slice(eq + 1));
+      continue;
+    }
+    if (!positional && verb === "wget" && word === "-nd") { record("noDirectories", undefined); continue; }
+    if (!positional && word.startsWith("-") && word !== "-") {
+      for (let i = 1; i < word.length; i++) {
+        const kind = Object.hasOwn(spec.short, word[i]!) ? spec.short[word[i]!]! : undefined;
+        if (kind === undefined || kind === null) { if (kind !== undefined) record(kind, undefined); continue; }
+        if (kind === "remote" || kind === "remoteHeader" || kind === "next" || kind === "query" || kind === "head" || kind === "spider" || kind === "recursive"
+          || kind === "dryRun" || kind === "simulate") { record(kind, undefined); continue; }
+        const rest = word.slice(i + 1).replace(/^=/, "");
+        record(kind, rest === "" ? args[++at] : rest);
+        break;
+      }
+      continue;
+    }
+    parsed.urls.push(word);
+    parsed.urlGroups.push(group);
+    parsed.events.push({ kind: "url", value: word, group });
+  }
+  return parsed;
+}
+
+function downloadTarget(target: string, dir: string, known: boolean): string[] {
+  if (!target || target === "-" || /^\/dev\/(?:null|stdout|stderr|fd\/\d+)$/.test(target)) return [];
+  if (/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(target) || /^~[^/]/.test(target)) return [];
+  const expanded = target.replace(/^~(?=$|\/)/, os.homedir());
+  const parts = expanded.split("/");
+  const meta = parts.findIndex((part) => /[$`*?{}[\]]/.test(part));
+  if (meta !== -1) {
+    const prefix = parts.slice(0, meta).join("/");
+    if (prefix === "" || prefix === "/") return [];
+    if (!path.isAbsolute(prefix) && !known) return [];
+    return [path.resolve(dir, prefix)];
+  }
+  if (!path.isAbsolute(expanded) && !known) return [];
+  return [path.resolve(dir, expanded)];
+}
+
+function downloadDirOption(value: string | undefined, dir: string, known: boolean): { dir: string; known: boolean } {
+  if (value === undefined) return { dir, known };
+  if (!value || /^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(value) || /^~[^/]/.test(value) || /[$`*?{}[\]]/.test(value)) return { dir, known: false };
+  const expanded = value.replace(/^~(?=$|\/)/, os.homedir());
+  if (!path.isAbsolute(expanded) && !known) return { dir, known: false };
+  return { dir: path.resolve(dir, expanded), known: true };
+}
+
+function downloadRemoteNames(url: string, keepQuery: boolean): string[] {
+  const noFragment = url.split("#")[0]!;
+  const cleaned = keepQuery ? noFragment : noFragment.split("?")[0]!;
+  const hasScheme = /^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(cleaned) || cleaned.startsWith("//");
+  const afterScheme = cleaned.replace(/^[A-Za-z][A-Za-z0-9+.-]*:\/\//, "").replace(/^\/\//, "");
+  const slash = afterScheme.indexOf("/");
+  const urlPath = hasScheme ? (slash === -1 ? "" : afterScheme.slice(slash + 1)) : afterScheme;
+  const name = urlPath.split("/").at(-1) ?? "";
+  if (!name || name === "." || name === ".." || /[$`]/.test(name)) return [];
+  const expand = (text: string): string[] => {
+    const brace = /\{([^{}]*)\}/.exec(text);
+    if (brace) {
+      const out: string[] = [];
+      for (const alt of brace[1]!.split(",")) out.push(...expand(text.slice(0, brace.index) + alt + text.slice(brace.index + brace[0].length)));
+      return out.slice(0, 32);
+    }
+    const range = /\[(\d+)-(\d+)\]|\[([a-z])-([a-z])\]/i.exec(text);
+    if (range) {
+      const out: string[] = [];
+      if (range[1] !== undefined) {
+        const width = range[1].length;
+        for (let n = Number(range[1]); n <= Number(range[2]) && out.length < 32; n++) out.push(...expand(text.slice(0, range.index) + String(n).padStart(width, "0") + text.slice(range.index + range[0].length)));
+      } else {
+        for (let n = range[3]!.charCodeAt(0); n <= range[4]!.charCodeAt(0) && out.length < 32; n++) out.push(...expand(text.slice(0, range.index) + String.fromCharCode(n) + text.slice(range.index + range[0].length)));
+      }
+      return out.slice(0, 32);
+    }
+    return [text];
+  };
+  return expand(name).filter((expanded) => expanded && !/[$`/]/.test(expanded));
+}
+
+function downloadRemoteWrites(url: string, dir: string, known: boolean, keepQuery: boolean): string[] {
+  if (!known) return [];
+  return downloadRemoteNames(url, keepQuery).map((name) => path.resolve(dir, name));
+}
+
+function downloadToolWrites(verb: string, args: string[], dir: string, known: boolean): string[] {
+  const parsed = parseDownload(verb, args);
+  if (parsed.flags.has("query")) return [];
+  const last = (kind: string) => parsed.opts.get(kind)?.at(-1);
+  const sides = () => parsed.events.filter((event) => event.kind === "side").flatMap((event) => downloadTarget(event.value, dir, known));
+  if (verb === "curl") {
+    if (!parsed.urls.length) return [];
+    const specs = parsed.events.filter((event) => event.kind === "output" || event.kind === "remote");
+    const out: string[] = [];
+    const specAt = new Map<number, number>();
+    parsed.urls.forEach((url, at) => {
+      const urlGroup = parsed.urlGroups[at] ?? 0;
+      const groupSpecs = specs.filter((event) => event.group === urlGroup);
+      const spec = groupSpecs[specAt.get(urlGroup) ?? 0];
+      specAt.set(urlGroup, (specAt.get(urlGroup) ?? 0) + 1);
+      const outputDirs = (parsed.opts.get("outputDir") ?? []).filter((_, index) => (parsed.optGroups.get("outputDir") ?? [])[index] === urlGroup);
+      const base = downloadDirOption(outputDirs.at(-1), dir, known);
+      const remoteAll = (parsed.flagGroups.get("remoteAll") ?? []).includes(urlGroup);
+      const remoteHeader = (parsed.flagGroups.get("remoteHeader") ?? []).includes(urlGroup);
+      if (spec?.kind === "output") out.push(...downloadTarget(spec.value, base.dir, base.known));
+      else if (spec?.kind === "remote" || remoteAll) {
+        if (remoteHeader) { if (base.known) out.push(base.dir); }
+        else out.push(...downloadRemoteWrites(url, base.dir, base.known, false));
+      }
+    });
+    return [...out, ...sides()];
+  }
+  if (verb === "wget") {
+    if (parsed.flags.has("spider") || parsed.flags.has("deleteAfter")) return [];
+    const base = downloadDirOption(last("prefix"), dir, known);
+    const output = last("output");
+    if (output !== undefined) return [...downloadTarget(output, dir, known), ...sides()];
+    if (!parsed.urls.length) return sides();
+    if (parsed.flags.has("contentDisposition")) return [...(base.known ? [base.dir] : []), ...sides()];
+    const out: string[] = [];
+    for (const url of parsed.urls) {
+      if (parsed.flags.has("recursive") && !parsed.flags.has("noDirectories")) {
+        const host = url.replace(/^[A-Za-z][A-Za-z0-9+.-]*:\/\//, "").split("/")[0]!.split("@").at(-1)!.split(":")[0]!;
+        if (host && !/[$`]/.test(host) && base.known) out.push(path.resolve(base.dir, host));
+      } else {
+        const names = downloadRemoteNames(url, true);
+        if (base.known) out.push(path.resolve(base.dir, names[0] ?? "index.html"));
+      }
+    }
+    return [...out, ...sides()];
+  }
+  if (verb === "aria2c") {
+    if (parsed.flags.has("dryRun")) return [];
+    const base = downloadDirOption(last("prefix"), dir, known);
+    const output = last("output");
+    if (output !== undefined) return [...downloadTarget(output, base.dir, base.known), ...sides()];
+    if (!parsed.urls.length) return sides();
+    return [...parsed.urls.flatMap((url) => downloadRemoteWrites(url, base.dir, base.known, false)), ...sides()];
+  }
+  if (verb === "axel") {
+    if (!parsed.urls.length) return [];
+    const output = last("output");
+    if (output === undefined) return parsed.urls.flatMap((url) => downloadRemoteWrites(url, dir, known, false));
+    if (output.endsWith("/")) {
+      const base = downloadDirOption(output, dir, known);
+      return parsed.urls.flatMap((url) => downloadRemoteWrites(url, base.dir, base.known, false));
+    }
+    return downloadTarget(output, dir, known);
+  }
+  if (parsed.flags.has("simulate")) return [];
+  const output = last("output");
+  let prefix = last("prefix");
+  if (prefix !== undefined && /^[A-Za-z][\w-]*:/.test(prefix)) prefix = prefix.startsWith("home:") ? prefix.slice(5) : undefined;
+  const base = downloadDirOption(prefix, dir, known);
+  if (output === undefined) return [...((parsed.urls.length || last("input") !== undefined) && base.known ? [base.dir] : []), ...sides()];
+  if (output.includes("%")) {
+    const literal = output.split("/").filter((part, index, parts) => parts.slice(0, index + 1).every((piece) => !piece.includes("%"))).join("/");
+    return [...(literal ? downloadTarget(literal, base.dir, base.known) : base.known ? [base.dir] : []), ...sides()];
+  }
+  return [...downloadTarget(output, base.dir, base.known), ...sides()];
+}
+
+function downloadLineWrites(line: string, dir: string, known: boolean): string[] {
+  return segments(line, dir).flatMap((segment) => downloadWrites(segment.raw, segment.dirKnown ? segment.dir : dir, segment.dirKnown && known));
+}
+
+function downloadWrites(words: string[], dir: string, known: boolean): string[] {
+  let at = 0;
+  let here = dir;
+  let hereKnown = known;
+  for (;;) {
+    const word = words[at] ?? "";
+    const verb = path.basename(word);
+    if (/^[A-Za-z_]\w*=/.test(word) || ["!", "then", "do", "else", "elif", "if", "while", "until", "{"].includes(word)) { at++; continue; }
+    if (verb === "command" || verb === "builtin") {
+      at++;
+      if (words[at] === "-v" || words[at] === "-V" || words[at] === "--help") return [];
+      if (words[at] === "-p") at++;
+      while (words[at] === "--") at++;
+      continue;
+    }
+    if (verb === "time") {
+      at++;
+      while (words[at] === "-p" || words[at] === "--portability") at++;
+      if (words[at]?.startsWith("--format")) at += words[at]!.includes("=") ? 1 : 2;
+      if (words[at] === "-o" || words[at] === "--output") at += 2;
+      else if (words[at]?.startsWith("--output=")) at++;
+      while (words[at] === "-a" || words[at] === "-v" || words[at] === "--append" || words[at] === "--verbose") at++;
+      continue;
+    }
+    if (verb === "chroot") {
+      at++;
+      let skipChdir = false;
+      for (; at < words.length; at++) {
+        const arg = words[at]!;
+        if (arg === "--") { at++; break; }
+        if (!arg.startsWith("-") || arg === "-") break;
+        if (!arg.startsWith("--")) return [];
+        const eq = arg.indexOf("=");
+        const name = eq === -1 ? arg.slice(2) : arg.slice(2, eq);
+        const matches = ["groups", "userspec", "skip-chdir", "help", "version"].filter((key) => key.startsWith(name));
+        if (matches.length !== 1) return [];
+        const long = matches[0]!;
+        if (long === "help" || long === "version") return [];
+        if (long === "skip-chdir") { if (eq !== -1) return []; skipChdir = true; continue; }
+        if (!(eq === -1 ? words[at + 1] : arg.slice(eq + 1))) return [];
+        if (eq === -1) at++;
+      }
+      if (words[at] !== "/" || !words[at + 1]) return [];
+      if (!skipChdir) { here = "/"; hereKnown = true; }
+      at++;
+      continue;
+    }
+    if (verb === "env") {
+      at++;
+      for (; at < words.length; at++) {
+        const arg = words[at]!;
+        if (/^[A-Za-z_]\w*=/.test(arg) || arg === "-i" || arg === "--ignore-environment" || arg === "-0" || arg === "--null" || arg === "-") continue;
+        if (arg === "--") { at++; break; }
+        if (arg === "-C" || arg === "--chdir") { const value = words[++at]; if (!value) return []; ({ dir: here, known: hereKnown } = downloadDirOption(value, here, hereKnown)); continue; }
+        if (arg.startsWith("--chdir=")) { const value = arg.slice(8); if (!value) return []; ({ dir: here, known: hereKnown } = downloadDirOption(value, here, hereKnown)); continue; }
+        if (arg === "-u" || arg === "--unset") { at++; continue; }
+        if (arg.startsWith("--unset=")) continue;
+        if (arg === "-S" || arg === "--split-string") return words[at + 1] ? downloadLineWrites(words[at + 1]!, here, hereKnown) : [];
+        if (arg.startsWith("--split-string=")) return downloadLineWrites(arg.slice(15), here, hereKnown);
+        if (/^-[iu0]*C/.test(arg)) { const value = arg.slice(arg.indexOf("C") + 1) || words[++at]; if (!value) return []; ({ dir: here, known: hereKnown } = downloadDirOption(value, here, hereKnown)); continue; }
+        if (/^-[i0]*u/.test(arg)) { if (arg.endsWith("u")) at++; continue; }
+        if (arg === "--help" || arg === "--version") return [];
+        if (arg.startsWith("-")) continue;
+        break;
+      }
+      continue;
+    }
+    if (verb === "sudo") {
+      at++;
+      for (; at < words.length; at++) {
+        const arg = words[at]!;
+        if (/^[A-Za-z_]\w*=/.test(arg)) continue;
+        if (arg === "--") { at++; break; }
+        if (arg === "--help" || arg === "--version" || arg === "-V") return [];
+        if (arg === "-D" || arg === "--chdir") { const value = words[++at]; if (!value) return []; ({ dir: here, known: hereKnown } = downloadDirOption(value, here, hereKnown)); continue; }
+        if (arg.startsWith("--chdir=")) { const value = arg.slice(8); if (!value) return []; ({ dir: here, known: hereKnown } = downloadDirOption(value, here, hereKnown)); continue; }
+        if (["-u", "-g", "-p", "-h", "-C", "-r", "-t", "-U", "--user", "--group", "--prompt", "--host", "--close-from", "--role", "--type", "--other-user"].includes(arg)) { at++; continue; }
+        if (/^--(?:user|group|prompt|host|close-from|role|type|other-user)=/.test(arg)) continue;
+        if (arg === "-i" || arg === "-s" || arg === "--login" || arg === "--shell") { hereKnown = false; continue; }
+        if (arg.startsWith("-") && arg !== "-") {
+          const cluster = arg.slice(1);
+          const valueAt = [...cluster].findIndex((letter) => "ugphCrtUD".includes(letter));
+          if (valueAt !== -1 && valueAt === cluster.length - 1) at++;
+          if (cluster.includes("i") || cluster.includes("s")) hereKnown = false;
+          continue;
+        }
+        break;
+      }
+      continue;
+    }
+    if (verb === "nice") {
+      at++;
+      if (words[at] === "-n" || words[at] === "--adjustment") at += 2;
+      else if (words[at]?.startsWith("--adjustment=") || /^-\d+$/.test(words[at] ?? "")) at++;
+      continue;
+    }
+    if (verb === "nohup" || verb === "setsid") {
+      at++;
+      if (words[at] === "--help" || words[at] === "--version") return [];
+      while (words[at]?.startsWith("-")) at++;
+      continue;
+    }
+    if (verb === "exec") {
+      at++;
+      for (; at < words.length; at++) {
+        if (words[at] === "-a") { at++; continue; }
+        if (words[at] === "--") { at++; break; }
+        if (words[at]?.startsWith("-")) continue;
+        break;
+      }
+      continue;
+    }
+    break;
+  }
+  const verb = path.basename(words[at] ?? "");
+  const args = words.slice(at + 1);
+  if (Object.hasOwn(DOWNLOAD, verb)) return downloadToolWrites(verb, args, here, hereKnown);
+  if (["bash", "sh", "zsh", "dash", "ksh"].includes(verb)) {
+    for (let i = 0; i < args.length; i++) {
+      if (args[i] === "-c" || /^-[a-z]*c$/.test(args[i]!)) return args[i + 1] ? downloadLineWrites(args[i + 1]!, here, hereKnown) : [];
+      if (!args[i]!.startsWith("-")) break;
+    }
+    return [];
+  }
+  if (verb === "find") {
+    const out: string[] = [];
+    for (let i = 0; i < args.length; i++) {
+      if (!["-exec", "-execdir", "-ok", "-okdir"].includes(args[i]!)) continue;
+      const execDir = args[i]!.endsWith("dir");
+      const inner: string[] = [];
+      for (i++; i < args.length && args[i] !== ";" && args[i] !== "+"; i++) if (args[i] !== "{}") inner.push(args[i]!);
+      out.push(...downloadWrites(inner, here, hereKnown && !execDir));
+    }
+    return out;
+  }
+  if (["pnpm", "npm", "yarn", "bun", "bunx", "npx", "pnpx"].includes(verb)) {
+    let i = 0;
+    for (; i < args.length && args[i]!.startsWith("-"); i++) {
+      const arg = args[i]!;
+      if (["-C", "--dir", "--prefix", "--cwd"].includes(arg)) { const value = args[++i]; if (!value) return []; ({ dir: here, known: hereKnown } = downloadDirOption(value, here, hereKnown)); }
+      else if (/^--(?:dir|prefix|cwd)=/.test(arg)) ({ dir: here, known: hereKnown } = downloadDirOption(arg.slice(arg.indexOf("=") + 1), here, hereKnown));
+      else if (["--filter", "-F", "--filter-prod", "--workspace", "--package", "-p"].includes(arg)) i++;
+    }
+    const runnerExec = ["exec", "dlx", "x"].includes(args[i] ?? "");
+    if (runnerExec) i++;
+    if (args[i] === "--") i++;
+    else if (!runnerExec && verb !== "npx" && verb !== "bunx" && verb !== "pnpx") return [];
+    return args[i] ? downloadWrites(args.slice(i), here, hereKnown) : [];
+  }
+  if (verb === "timeout") {
+    let i = 0;
+    for (; i < args.length && args[i]!.startsWith("-"); i++) if (["-k", "-s", "--kill-after", "--signal"].includes(args[i]!)) i++;
+    return args[i + 1] ? downloadWrites(args.slice(i + 1), here, hereKnown) : [];
+  }
+  if (verb === "stdbuf") {
+    let i = 0;
+    for (; i < args.length && args[i]!.startsWith("-"); i++) if (/^-[ioe]$/.test(args[i]!)) i++;
+    return args[i] ? downloadWrites(args.slice(i), here, hereKnown) : [];
+  }
+  if (verb === "ionice" || verb === "taskset" || verb === "chrt") {
+    let i = 0;
+    for (; i < args.length && args[i]!.startsWith("-"); i++) if (/^-[cnpt]$/.test(args[i]!) || ["--class", "--data", "--pid", "--cpu-list"].includes(args[i]!)) i++;
+    if (verb !== "ionice" && /^(?:0[xX][0-9a-fA-F]+|[\d,.-]+)$/.test(args[i] ?? "")) i++;
+    return args[i] ? downloadWrites(args.slice(i), here, hereKnown) : [];
+  }
+  if (verb === "xargs") {
+    let i = 0;
+    for (; i < args.length && args[i]!.startsWith("-"); i++) if (/^-[InPsdaEL]$/.test(args[i]!)) i++;
+    return args[i] ? downloadWrites(args.slice(i), here, hereKnown) : [];
+  }
+  if (verb === "flock") {
+    for (let i = 0; i < args.length; i++) {
+      if (["-w", "--timeout", "-E", "--conflict-exit-code"].includes(args[i]!)) { i++; continue; }
+      if (args[i] === "-c" || args[i] === "--command") return args[i + 1] ? downloadLineWrites(args[i + 1]!, here, hereKnown) : [];
+      if (!args[i]!.startsWith("-")) return args[i + 1] ? downloadWrites(args.slice(i + 1), here, hereKnown) : [];
+    }
+    return [];
+  }
+  return [];
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words: [verb, ...rest], raw, dir, dirKnown, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const base = [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const counted = [...new Set(downloadWrites(raw, dir, dirKnown))].filter((target) => !base.includes(target));
+    return [...base, ...counted];
   });
 }
 
