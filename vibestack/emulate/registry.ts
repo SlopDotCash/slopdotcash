@@ -818,7 +818,7 @@ function isIgnoredHost(lowerHost: string, ignoreHosts: readonly string[]): boole
 function isIgnoredDir(relPath: string, ignoreDirs: readonly string[]): boolean {
   const norm = normalizeRelPosix(relPath);
   for (const dir of ignoreDirs) {
-    if (norm === dir || norm.startsWith(`${dir}/`)) return true;
+    if (dir === "." || norm === dir || norm.startsWith(`${dir}/`)) return true;
   }
   return false;
 }
@@ -962,6 +962,287 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function insideRootReal(root: string, rel: string): boolean {
+  try {
+    const rootReal = fs.realpathSync(root);
+    const real = fs.realpathSync(path.join(root, rel));
+    return real === rootReal || real.startsWith(`${rootReal}${path.sep}`);
+  } catch {
+    return false;
+  }
+}
+
+function parsePantsSourceRootDirs(root: string): { dirs: string[]; excludes: string[] } {
+  const pantsPath = path.join(root, "pants.toml");
+  if (!fs.existsSync(pantsPath) || !insideRootReal(root, "pants.toml")) return { dirs: [], excludes: [] };
+  try {
+    if (fs.statSync(pantsPath).size > 1048576) return { dirs: [], excludes: [] };
+  } catch {
+    return { dirs: [], excludes: [] };
+  }
+  let text: string;
+  try {
+    text = fs.readFileSync(pantsPath, "utf8");
+  } catch {
+    return { dirs: [], excludes: [] };
+  }
+  const expandSegments = (segments: string[]): string[] => {
+    let current = [""];
+    for (const seg of segments) {
+      const next: string[] = [];
+      for (const base of current) {
+        if (seg === "*") {
+          try {
+            for (const entry of fs.readdirSync(path.join(root, base), { withFileTypes: true })) {
+              if (SKIP_DIR_NAMES.has(entry.name)) continue;
+              const rel = base ? `${base}/${entry.name}` : entry.name;
+              if (entry.isDirectory()) next.push(rel);
+              else if (entry.isSymbolicLink()) {
+                let target: string | undefined;
+                try { target = fs.realpathSync(path.join(root, rel)); } catch { target = undefined; }
+                const rootReal = fs.realpathSync(root);
+                if (target && (target === rootReal || target.startsWith(`${rootReal}${path.sep}`)) && fs.statSync(path.join(root, rel), { throwIfNoEntry: false })?.isDirectory()) next.push(rel);
+              }
+            }
+          } catch { continue; }
+        } else if (seg === "**") {
+          const visited = new Set<string>();
+          const walk = (rel: string, depth: number): void => {
+            let real: string | undefined;
+            try { real = fs.realpathSync(path.join(root, rel)); } catch { real = undefined; }
+            if (real !== undefined) {
+              if (visited.has(real)) return;
+              visited.add(real);
+            }
+            next.push(rel);
+            if (depth >= 32 || next.length > 500) return;
+            try {
+              for (const entry of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) {
+                if (SKIP_DIR_NAMES.has(entry.name)) continue;
+                const childRel = rel ? `${rel}/${entry.name}` : entry.name;
+                if (entry.isDirectory()) walk(childRel, depth + 1);
+                else if (entry.isSymbolicLink()) {
+                  let target: string | undefined;
+                  try { target = fs.realpathSync(path.join(root, childRel)); } catch { target = undefined; }
+                  const rootReal = fs.realpathSync(root);
+                  if (target && (target === rootReal || target.startsWith(`${rootReal}${path.sep}`)) && fs.statSync(path.join(root, childRel), { throwIfNoEntry: false })?.isDirectory()) walk(childRel, depth + 1);
+                }
+              }
+            } catch { return; }
+          };
+          walk(base, 0);
+        } else if (seg.includes("*") || seg.includes("?") || seg.includes("[")) {
+          let segPattern = "";
+          for (let i = 0; i < seg.length; i++) {
+            const ch = seg[i]!;
+            if (ch === "*") segPattern += "[^/]*";
+            else if (ch === "?") segPattern += "[^/]";
+            else if (ch === "[") {
+              let j = i + 1;
+              if (seg[j] === "!" || seg[j] === "^") j++;
+              if (seg[j] === "]") j++;
+              while (j < seg.length && seg[j] !== "]") j++;
+              if (j < seg.length && j > i + 1) {
+                let cls = seg.slice(i + 1, j);
+                const negated = cls.startsWith("!") || cls.startsWith("^");
+                if (negated) cls = cls.slice(1);
+                segPattern += `[${negated ? "^" : ""}${cls.replace(/\\/g, "\\\\").replace(/\]/g, "\\]")}]`;
+                i = j;
+              } else segPattern += "\\[";
+            } else segPattern += ch.replace(/[.+^${}()|\\]/g, "\\$&");
+          }
+          let segRe: RegExp;
+          try { segRe = new RegExp(`^${segPattern}$`); } catch { continue; }
+          try {
+            for (const entry of fs.readdirSync(path.join(root, base), { withFileTypes: true })) {
+              if (SKIP_DIR_NAMES.has(entry.name) || !segRe.test(entry.name)) continue;
+              const rel = base ? `${base}/${entry.name}` : entry.name;
+              if (entry.isDirectory()) next.push(rel);
+              else if (entry.isSymbolicLink()) {
+                let target: string | undefined;
+                try { target = fs.realpathSync(path.join(root, rel)); } catch { target = undefined; }
+                const rootReal = fs.realpathSync(root);
+                if (target && (target === rootReal || target.startsWith(`${rootReal}${path.sep}`)) && fs.statSync(path.join(root, rel), { throwIfNoEntry: false })?.isDirectory()) next.push(rel);
+              }
+            }
+          } catch { continue; }
+        } else {
+          next.push(base ? `${base}/${seg}` : seg);
+        }
+      }
+      current = [...new Set(next)];
+      if (current.length > 500) current = current.slice(0, 500);
+    }
+    return current;
+  };
+  const canonicalRoot = ((): string => {
+    try { return fs.realpathSync(root); } catch { return path.resolve(root); }
+  })();
+  const isContained = (rel: string): boolean => {
+    try {
+      const real = fs.realpathSync(path.join(root, rel));
+      return real === canonicalRoot || real.startsWith(`${canonicalRoot}${path.sep}`);
+    } catch { return false; }
+  };
+  const includes: { dir: string; order: number }[] = [];
+  const excludes: { dir: string; order: number }[] = [];
+  let order = 0;
+  const normalizedText = ((): string => {
+    const out: string[] = [];
+    let inSource = false;
+    let seenHeader = false;
+    const rawLines = text.split(/\r?\n/);
+    const joinedLines: string[] = [];
+    for (let li = 0; li < rawLines.length; li++) {
+      let line = rawLines[li]!;
+      if (/^\s*(?:source|"source"|'source')\s*(?:=\s*\{|\.\s*(?:root_patterns|"root_patterns"|'root_patterns')\s*=\s*\[)/.test(line)) {
+        const balance = (s: string): number => {
+          let depth = 0;
+          let quote = "";
+          for (let i = 0; i < s.length; i++) {
+            const ch = s[i]!;
+            if (quote) {
+              if (quote === '"' && ch === "\\") i++;
+              else if (ch === quote) quote = "";
+            } else if (ch === '"' || ch === "'") quote = ch;
+            else if (ch === "{" || ch === "[") depth++;
+            else if (ch === "}" || ch === "]") depth--;
+          }
+          return depth;
+        };
+        let joined = 0;
+        while (balance(line) > 0 && li + 1 < rawLines.length && joined < 64) {
+          li++;
+          joined++;
+          line += ` ${rawLines[li]!.trim()}`;
+        }
+      }
+      joinedLines.push(line);
+    }
+    for (const line of joinedLines) {
+      const header = /^\s*\[\s*(source|"source"|'source')\s*\]\s*(?:#.*)?$/.exec(line);
+      if (header) { inSource = true; seenHeader = true; out.push(line); continue; }
+      if (/^\s*\[/.test(line)) { inSource = false; seenHeader = true; }
+      const dotted = /^\s*(?:source|"source"|'source')\s*\.\s*(?:root_patterns|"root_patterns"|'root_patterns')\s*=\s*(.*)$/.exec(line);
+      if (dotted && !seenHeader) { out.push("[source]", `root_patterns = ${dotted[1]}`); continue; }
+      const inline = /^\s*(?:source|"source"|'source')\s*=\s*\{([\s\S]*)\}\s*(?:#.*)?$/.exec(line);
+      if (inline && !seenHeader) {
+        const body = inline[1]!;
+        let rpStart = -1;
+        let depth = 0;
+        let prevSignificant = "";
+        for (let i = 0; i < body.length; i++) {
+          const ch = body[i]!;
+          if (depth === 0 && (prevSignificant === "" || prevSignificant === ",")) {
+            const key = /^(?:root_patterns|"root_patterns"|'root_patterns')\s*=\s*\[/.exec(body.slice(i));
+            if (key) { rpStart = i + key[0].length - 1; break; }
+          }
+          if (ch === '"' || ch === "'") {
+            const triple = body.startsWith(ch.repeat(3), i);
+            const quoteLen = triple ? 3 : 1;
+            i += quoteLen;
+            while (i < body.length && !body.startsWith(ch.repeat(quoteLen), i)) {
+              if (ch === '"' && body[i] === "\\") i++;
+              i++;
+            }
+            i += quoteLen - 1;
+            prevSignificant = ch;
+            continue;
+          }
+          if (ch === "{" || ch === "[") depth++;
+          else if (ch === "}" || ch === "]") depth--;
+          if (!/\s/.test(ch)) prevSignificant = ch;
+        }
+        if (rpStart >= 0) {
+          const start = rpStart;
+          let quote = "";
+          let end = -1;
+          for (let i = start + 1; i < inline[1]!.length; i++) {
+            const ch = inline[1]![i]!;
+            if (quote === '"' && ch === "\\") i++;
+            else if (quote && ch === quote) quote = "";
+            else if (!quote && (ch === '"' || ch === "'")) quote = ch;
+            else if (!quote && ch === "]") { end = i; break; }
+          }
+          if (end >= 0) { out.push("[source]", `root_patterns = ${inline[1]!.slice(start, end + 1)}`); continue; }
+        }
+      }
+      if (inSource) {
+        const quoted = /^(\s*)(?:"root_patterns"|'root_patterns')(\s*=.*)$/.exec(line);
+        if (quoted) { out.push(`${quoted[1]}root_patterns${quoted[2]}`); continue; }
+      }
+      out.push(line);
+    }
+    return out.join("\n");
+  })();
+  for (const rawPattern of parseTomlStringArray(normalizedText.replace(/(["'])(!|-)?\/+\1/g, "$1$2/.$1"), /^\[\s*(?:source|"source"|'source')\s*\]$/, "root_patterns")) {
+    let raw = rawPattern.trim();
+    const negated = raw.startsWith("-") || raw.startsWith("!");
+    if (negated) raw = raw.slice(1).trim();
+    if (/^\/+\.?$/.test(raw) || raw === "." || raw === "./") {
+      order++;
+      if (negated) excludes.push({ dir: ".", order });
+      else includes.push({ dir: ".", order });
+      continue;
+    }
+    const anchored = raw.startsWith("/");
+    raw = raw.replace(/^\/+/, "");
+    if (!raw || /^[A-Za-z]:[\\/]/.test(raw)) continue;
+    const segments = raw.split("/").filter((seg) => seg !== "" && seg !== ".");
+    if (segments.length === 0 || segments.includes("..")) continue;
+    order++;
+    const expanded = anchored
+      ? expandSegments(segments)
+      : [...expandSegments(segments), ...expandSegments(["**", ...segments])];
+    for (const rel of expanded) {
+      const clean = rel === "" ? "." : normalizeRelPosix(rel);
+      if (!clean || clean.split("/").includes("..")) continue;
+      if (!isContained(clean)) continue;
+      if (negated) excludes.push({ dir: clean, order });
+      else includes.push({ dir: clean, order });
+    }
+  }
+  const covers = (ex: string, dir: string): boolean => ex === "." || dir === ex || dir.startsWith(`${ex}/`);
+  const kept = [...new Set(includes.map((inc) => inc.dir))].filter((dir) => {
+    const lastInclude = Math.max(...includes.filter((inc) => inc.dir === dir).map((inc) => inc.order));
+    return !excludes.some((ex) => covers(ex.dir, dir) && ex.order > lastInclude);
+  });
+  const narrowed: string[] = [];
+  const narrow = (ex: string, keep: string[]): void => {
+    const inside = ex === "." ? keep : keep.filter((dir) => dir.startsWith(`${ex}/`));
+    if (inside.length === 0) {
+      narrowed.push(ex);
+      return;
+    }
+    let children: fs.Dirent[];
+    try {
+      children = fs.readdirSync(path.join(root, ex), { withFileTypes: true });
+    } catch { children = []; }
+    for (const child of children) {
+      const childRel = ex === "." ? child.name : `${ex}/${child.name}`;
+      if (!child.isDirectory()) {
+        if (!child.isSymbolicLink()) { if (child.isFile()) narrowed.push(childRel); continue; }
+        try {
+          const real = fs.realpathSync(path.join(root, childRel));
+          const rootReal = fs.realpathSync(root);
+          if (!(real === rootReal || real.startsWith(`${rootReal}${path.sep}`))) continue;
+          if (!fs.statSync(path.join(root, childRel)).isDirectory()) continue;
+        } catch { continue; }
+      }
+      if (inside.includes(childRel)) continue;
+      if (inside.some((dir) => dir.startsWith(`${childRel}/`))) narrow(childRel, inside);
+      else narrowed.push(childRel);
+    }
+  };
+  for (const ex of [...new Set(excludes.map((e) => e.dir))]) {
+    const lastExcludeOrder = Math.max(...excludes.filter((e) => e.dir === ex).map((e) => e.order));
+    if (includes.some((inc) => covers(inc.dir, ex) && inc.order > lastExcludeOrder)) continue;
+    const laterKept = kept.filter((dir) => covers(ex, dir) && excludes.every((e) => e.dir !== ex || includes.some((inc) => inc.dir === dir && inc.order > e.order)));
+    if (laterKept.includes(ex)) continue;
+    narrow(ex, laterKept);
+  }
+  return { dirs: kept, excludes: [...new Set(narrowed)] };
+}
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -971,7 +1252,7 @@ function hasDirectPythonFiles(dirPath: string): boolean {
   return false;
 }
 
-function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] {
+function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): { dirs: string[]; ignoreDirs: string[] } {
   const dirs = new Set<string>();
   const candidate = (rel: string): void => {
     const norm = normalizeRelPosix(rel);
@@ -1051,6 +1332,11 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
     candidate(`${gradleMod}/src/main`);
   }
 
+  const pants = parsePantsSourceRootDirs(root);
+  for (const pantsDir of pants.dirs) {
+    candidate(pantsDir);
+  }
+
   const wsDirs = readPnpmWorkspaceDirs(root);
   if (wsDirs) {
     for (const pkgDir of wsDirs) {
@@ -1065,7 +1351,7 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
       }
     }
   }
-  return [...dirs].sort();
+  return { dirs: [...dirs].sort(), ignoreDirs: [...ignoreDirs, ...pants.excludes] };
 }
 
 function walkSourceFiles(root: string, relDir: string, ignoreDirs: readonly string[], out: string[]): void {
@@ -1082,6 +1368,7 @@ function walkSourceFiles(root: string, relDir: string, ignoreDirs: readonly stri
       walkSourceFiles(root, childRel, ignoreDirs, out);
     } else if (
       entry.isFile() &&
+      !isIgnoredDir(childRel, ignoreDirs) &&
       SOURCE_FILE_RE.test(entry.name) &&
       !entry.name.endsWith(".d.ts") &&
       !SKIP_FIXTURE_FILE_RE.test(entry.name)
@@ -1603,9 +1890,11 @@ export function auditExternalServices(root: string, options?: AuditExternalServi
     ...(options?.ignoreDirs ?? []).map((d) => normalizeRelPosix(d.trim())).filter(Boolean),
   ];
 
-  const scanDirs = options?.scanDirs ? [...options.scanDirs] : discoverSrcDirs(resolvedRoot, ignoreDirs);
+  const discovered = options?.scanDirs ? undefined : discoverSrcDirs(resolvedRoot, ignoreDirs);
+  const scanDirs = options?.scanDirs ? [...options.scanDirs] : discovered!.dirs;
+  const walkIgnoreDirs = discovered ? discovered.ignoreDirs : ignoreDirs;
   const rawFiles: string[] = [];
-  for (const dir of scanDirs) walkSourceFiles(resolvedRoot, dir, ignoreDirs, rawFiles);
+  for (const dir of scanDirs) walkSourceFiles(resolvedRoot, dir, walkIgnoreDirs, rawFiles);
   const files = [...new Set(rawFiles)].sort();
 
   const byService = new Map<string, ExternalServiceReference[]>();
