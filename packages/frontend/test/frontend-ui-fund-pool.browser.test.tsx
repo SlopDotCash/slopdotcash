@@ -61,6 +61,7 @@ async function createProject(name: string, amount?: string): Promise<string> {
   await shown(field("Points only")).toMatchObject({ checked: true });
   if (amount !== undefined) {
     await site.click(field("Monthly rewards"));
+    expect([(await site.read(named("radio", "Base"))).count, (await site.read(named("radio", "Ethereum"))).count]).toEqual([1, 0]);
     await site.fill(field("Amount / month (USDC)"), amount);
   }
   await site.click(named("button", "Next"));
@@ -137,6 +138,16 @@ const sendDeposit = async () => {
   await site.click(named("button", "Confirm deposit in wallet"));
   await shown(text("Sent, no need to send it again")).toMatchObject({ visible: true });
 };
+
+const latestPath = (id: string) => `/api/v1/payments/projects/${id}/vault/latest`;
+const latestUnread = (id: string) => site.serve(latestPath(id), 200, { projectId: id, vaults: [], servedAt: new Date().toISOString() });
+const arrived = text("has arrived and is waiting to be final. Nothing needs to be sent now. Come back in a little while.");
+const latestShows = (id: string) =>
+  expect.poll(async () => {
+    const [vault] = ((await site.fetch("GET", latestPath(id))).body as { readonly vaults: ReadonlyArray<{ readonly finalized: { readonly free: string }; readonly latest: { readonly free: string } }> }).vaults;
+    return vault !== undefined && vault.latest.free !== vault.finalized.free;
+  }, { timeout: 30_000, interval: 1_000 }).toBe(true);
+const walletSends = async () => (await site.walletAsked()).filter((asked) => asked.method === "eth_sendTransaction").length;
 
 const holdReads = async (id: string) => {
   const paths = ["/api/v1/pool-funding", `/api/v1/payments/projects/${id}/vault`];
@@ -396,6 +407,71 @@ describe("Fund a pool one step at a time", () => {
     await shown(steps).toMatchObject({ visible: true });
   });
 
+  // spec/frontend/fundPool.md, "A balance known to be old asks for nothing"; spec/settlement/vaultSnapshots.md, "A page that asks for money can read a vault's latest totals, which are never stored or shown as funds"
+  it("a deposit that is not final yet is told to the owner in another tab", async () => {
+    const id = await createProject("Arriving");
+    await site.vault({ projectId: id });
+    await pooled(id);
+    await site.wallets({ evm: { name: "Anvil Wallet" } });
+    await openFund(id);
+    await sendDeposit();
+    expect(await walletSends()).toBe(2);
+    await latestShows(id);
+    expect((await site.open(fundPath(id), "second")).status).toBe(200);
+    await shown(arrived).toMatchObject({ visible: true });
+    expect((await site.read(arrived)).text).toMatch(/^A deposit of 5 /u);
+    for (const gone of [steps, anyDepositForm, named("button", "Connect", { exact: false }), text("is funded"), text("Ready for")]) await shown(gone).toMatchObject({ count: 0 });
+    await fits();
+    await site.click(named("button", "Check again"));
+    await shown(arrived).toMatchObject({ visible: true });
+    expect(await walletSends()).toBe(2);
+  });
+
+  // spec/frontend/ownerVault.md, "A deposit asks the wallet only while the vault holds no more than its review showed"
+  it("a review open in Settings sends nothing while another deposit is not final, and opens again once it is", async () => {
+    const id = await createProject("Crossing");
+    await site.vault({ projectId: id });
+    await pooled(id);
+    await site.wallets({ evm: { name: "Anvil Wallet" } });
+    const review = named("region", "Review vault action");
+    const confirm = named("button", "Confirm deposit in wallet");
+    const within: Target = { label: "Fund or withdraw ·", exact: false };
+    expect((await site.open(`/projects/${encodeURIComponent(id)}/manage`)).status).toBe(200);
+    await site.click(named("button", "Connect Anvil Wallet", { within }));
+
+    expect((await site.open(fundPath(id), "second")).status).toBe(200);
+    await site.click(named("button", "Connect Anvil Wallet"));
+    await site.click(named("button", "Review deposit"));
+    await site.click(named("button", "Approve", { exact: false, within: review }));
+    await shown(confirm).toMatchObject({ visible: true });
+    await site.fill(field("Token amount"), "3");
+    await site.click(named("button", "Review deposit"));
+    await shown(confirm).toMatchObject({ visible: true });
+
+    await site.tab("main");
+    await site.fill(field("Token amount"), "2");
+    await site.click(named("button", "Review deposit", { within }));
+    await shown(confirm).toMatchObject({ visible: true });
+    await site.tab("second");
+    await site.click(confirm);
+    await expect.poll(walletSends, { timeout: 30_000 }).toBe(2);
+
+    await site.tab("main");
+    await site.click(confirm);
+    await shown(arrived).toMatchObject({ visible: true });
+    expect((await site.read(arrived)).text).toMatch(/^A deposit of 3 /u);
+    await shown(review).toMatchObject({ count: 0 });
+    await site.click(named("button", "Check again", { within }));
+    await shown(arrived).toMatchObject({ visible: true });
+    await shown(review).toMatchObject({ count: 0 });
+    expect(await walletSends()).toBe(2);
+    await site.finalize();
+    await site.click(named("button", "Check again", { within }));
+    await shown(confirm).toMatchObject({ visible: true });
+    await shown(arrived).toMatchObject({ count: 0 });
+    expect(await walletSends()).toBe(2);
+  });
+
   // spec/frontend/fundPool.md, "A balance known to be old asks for nothing"; spec/frontend/fundPool.md, "The deposit form arrives with the amount to deposit, and never changes one a person typed or reviewed"
   it("a deposit form in use stays while the balance is read again", async () => {
     const id = await createProject("Used");
@@ -631,6 +707,72 @@ async function openLink(id: string, months?: string) {
 }
 
 // spec/frontend/fundPool.md, "Every way into a pool leads to this page"
+// spec/frontend/fundPool.md, "Story: Fund a pool one step at a time"
+describe("Pools stand only on networks where they are paid", () => {
+  const onEthereum = (id: string, deployments: ReadonlyArray<Manifest>) =>
+    rewrite(id, (manifest) => ({
+      ...manifest,
+      rewardAsset: { network: "ethereum", chainId: "1", cluster: null, kind: "stablecoin", address: "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48", symbol: "USDC", decimals: 6, verifiedAt: "2026-11-01T00:00:00.000Z" },
+      reward: { ...(manifest.reward as Manifest), chain: "ethereum" },
+      escrow: { schemaVersion: "1", feeBasisPoints: 200, withdrawalFeeBasisPoints: 200, feeMode: "deduct-from-gross", effectiveCycle: cycleText(0), chain: "ethereum", deployments },
+    }));
+  const notPaid = text("Pools are not paid on Ethereum. Choose another network.", true);
+  const managePath = (id: string) => `/projects/${encodeURIComponent(id)}/manage`;
+
+  // spec/frontend/fundPool.md, "Saving the amount changes the reward alone"
+  it("a pool saved on Ethereum starts over at the amount, on a network that is paid", async () => {
+    const id = await createProject("Elsewhere Net");
+    await pooled(id);
+    await onEthereum(id, []);
+    await openFund(id);
+    await shown(text("Step 1", true)).toMatchObject({ visible: true });
+    await shown(notPaid).toMatchObject({ visible: true });
+    expect((await site.read(field("Network"))).text).toContain("Choose a network");
+    expect((await site.read(field("Network"))).text).not.toContain("Ethereum");
+    await shown(named("button", "Connect", { exact: false })).toMatchObject({ count: 0 });
+    await fits();
+    const before = await latest(id);
+    await site.click(named("button", "Save amount"));
+    await shown(field("Network")).toMatchObject({ focused: true });
+    expect((await latest(id)).revision).toBe(before.revision);
+    await site.select(field("Network"), "Base");
+    await shown(notPaid).toMatchObject({ count: 0 });
+    await site.click(named("button", "Save amount"));
+    await shown(text("Step 2", true)).toMatchObject({ visible: true });
+    expect((await latest(id)).manifest.reward).toMatchObject({ kind: "monthly-pool", chain: "base", monthlyCapMinor: "5000000" });
+  });
+
+  // spec/frontend/fundPool.md, "Saving the amount changes the reward alone"
+  it("Settings still saves another change of a project whose pool is on Ethereum", async () => {
+    const id = await createProject("Kept Net");
+    await pooled(id);
+    await onEthereum(id, []);
+    await site.open(managePath(id));
+    await shown(named("button", "Publish changes")).toMatchObject({ visible: true });
+    await site.click(text("Monthly rewards", true));
+    await shown(notPaid).toMatchObject({ visible: true });
+    expect((await site.read(field("Network"))).text).not.toContain("Ethereum");
+    await site.fill(field("Short description"), "Keeps its engine fast on every network.");
+    await site.click(named("button", "Publish changes"));
+    await expect.poll(async () => (await latest(id)).manifest.headline, { timeout: 30_000 }).toBe("Keeps its engine fast on every network.");
+    expect((await latest(id)).manifest.reward).toMatchObject({ chain: "ethereum", monthlyCapMinor: "5000000" });
+  });
+
+  // spec/frontend/fundPool.md, "Only a project with a monthly pool of its own and at most one paying vault is guided"
+  it("a vault on Ethereum is named, and its owner is sent to Settings for the money", async () => {
+    const id = await createProject("Stranded");
+    const deployed = await site.vault({ projectId: id });
+    await pooled(id);
+    const recorded = ((await latest(id)).manifest.escrow as { readonly deployments: ReadonlyArray<Manifest> }).deployments[0] ?? {};
+    await onEthereum(id, [{ ...recorded, network: "ethereum", vault: deployed.vault }]);
+    await openFund(id);
+    await shown(text("This project's vault is on Ethereum, and pools are not paid there.")).toMatchObject({ visible: true });
+    await shown(named("link", "withdraw the money in Settings")).toMatchObject({ visible: true, href: managePath(id) });
+    for (const gone of [steps, anyDepositForm, named("button", "Save amount")]) await shown(gone).toMatchObject({ count: 0 });
+    await fits();
+  });
+});
+
 describe("Every way into a pool leads to this page", () => {
   const settingsPath = (id: string) => `/projects/${encodeURIComponent(id)}/manage`;
   const start = named("region", "Monthly pool");
@@ -893,9 +1035,41 @@ describe("A sponsor deposits from a link", () => {
     await shown(lockLine).toMatchObject({ visible: true });
   });
 
+  // spec/frontend/fundPool.md, "A balance known to be old asks for nothing"; spec/frontend/ownerVault.md, "A deposit asks the wallet only while the vault holds no more than its review showed"
+  it("a second person with the link is told of a deposit that is not final", async () => {
+    const { id } = await sponsored("Shared Link", startingNextMonth);
+    await openLink(id, "1");
+    await sendDeposit();
+    expect(await walletSends()).toBe(2);
+    await latestShows(id);
+    expect((await site.open(`${fundPath(id)}?months=1`, "second")).status).toBe(200);
+    await shown(arrived).toMatchObject({ visible: true });
+    for (const gone of [text(`5 USDC for ${monthName(1)}`), text("Deposit by "), anyDepositForm, named("button", "Connect", { exact: false }), text("covered"), text("is funded")]) await shown(gone).toMatchObject({ count: 0 });
+    await fits();
+    await site.click(named("button", "Check again"));
+    await shown(arrived).toMatchObject({ visible: true });
+    expect(await walletSends()).toBe(2);
+  });
+
+  // spec/frontend/ownerVault.md, "A deposit asks the wallet only while the vault holds no more than its review showed"
+  it("a page that could not read the arrived deposit still opens no review for a second one", async () => {
+    const { id } = await sponsored("Unseen", startingNextMonth);
+    await latestUnread(id);
+    await openLink(id, "1");
+    await sendDeposit();
+    expect((await site.open(`${fundPath(id)}?months=1`, "second")).status).toBe(200);
+    await site.click(named("button", "Connect Anvil Wallet"));
+    await shown(field("Token amount")).toMatchObject({ value: "5" });
+    await site.click(named("button", "Review deposit"));
+    await shown(arrived).toMatchObject({ visible: true });
+    await shown(named("region", "Review vault action")).toMatchObject({ count: 0 });
+    expect(await walletSends()).toBe(2);
+  });
+
   // spec/frontend/fundPool.md, "A deposit review opens only for the month and the balance the amount was made for"; spec/frontend/fundPool.md, "A balance known to be old asks for nothing"
   it("a sponsor is not asked for money the vault already holds or for a balance that is old", async () => {
     const { id } = await sponsored("Twice", startingNextMonth);
+    await latestUnread(id);
     const reads = await holdReads(id);
     await reads("0");
     await openLink(id, "1");

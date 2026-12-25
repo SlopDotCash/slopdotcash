@@ -398,12 +398,14 @@ export effect function reviewAction(connection: Connection, operation: "deposit"
   return { kind: "evm", review, batch: offered } satisfies ActionReview
 }
 
-export type StandingReview = { readonly moved: ProjectMoved } | { readonly moved: undefined; readonly reviewed: ActionReview }
+export type StandingReview = { readonly moved: ProjectMoved } | { readonly moved: undefined; readonly arriving: string } | { readonly moved: undefined; readonly arriving: undefined; readonly reviewed: ActionReview }
 
 export effect function reviewStanding(subject: DepositSubject | undefined, connection: Connection, operation: "deposit" | "withdraw", amount: string, pool: PoolFacts | undefined, pledgeSupport: boolean, funding?: PublicFunding) {
   const moved: ProjectMoved | undefined = subject === undefined ? undefined : try movedSince(subject)
   if (moved !== undefined) return { moved } satisfies StandingReview
-  return { moved: undefined, reviewed: try reviewAction(connection, operation, amount, pool, pledgeSupport, funding) } satisfies StandingReview
+  const opened = try guardedSend(reviewAction(connection, operation, amount, pool, pledgeSupport, funding))
+  if (opened.rose) return { moved: undefined, arriving: opened.message } satisfies StandingReview
+  return { moved: undefined, arriving: undefined, reviewed: opened.value } satisfies StandingReview
 }
 
 export effect function movedOnReturn(subject: DepositSubject) {
@@ -425,8 +427,8 @@ effect function guardSolanaDeposit(shown: ReviewedFunding["plan"], current: Revi
   const opened = shown.freeBalance === null ? undefined : baseUnits(shown.freeBalance, false)
   const held = current.freeBalance === null ? undefined : baseUnits(current.freeBalance, false)
   if (opened === undefined || held === undefined) throw stopped(balanceUnchecked)
-  const answer = sendAnswer(try amountOf(opened), true, try amountOf(held))
-  if (answer === "ReceivedSince") throw new VaultBalanceRose({ message: try Effect.try({ try: () => receivedSince(opened, held, deployment, current.decimals), catch: () => stopped(balanceUnchecked) }) })
+  const answer = sendAnswer(try amountOf(opened), true, try amountOf(held), false)
+  if (answer === "ReceivedSince") throw new VaultBalanceRose({ message: try Effect.try({ try: () => receivedSince(opened, held, deployment, current.decimals), catch: () => stopped(balanceUnchecked) }), arriving: false })
 }
 
 effect function sendReviewed(connection: Connection, reviewed: ActionReview, amount: string, funding?: PublicFunding, asking?: () => void, subject?: DepositSubject) {
@@ -452,11 +454,11 @@ effect function sendReviewed(connection: Connection, reviewed: ActionReview, amo
   return try page.submit("Transfer", (before) => sendTransfer(connection.evm, evm, review.operation, step, amount, "finalized", (plan) => Effect.map(before(plan), () => asking?.()), review.freeBalance, stands))
 }
 
-export type SentAction = GuardedSend<string> | { readonly rose: true; readonly message: string; readonly moved: ProjectMoved }
+export type SentAction = GuardedSend<string> | { readonly rose: true; readonly message: string; readonly arriving: false; readonly moved: ProjectMoved }
 
 export effect function sendAction(connection: Connection, reviewed: ActionReview, amount: string, funding?: PublicFunding, asking?: () => void, subject?: DepositSubject) {
   const sent: SentAction = guardedSend(sendReviewed(connection, reviewed, amount, funding, asking, subject)) catch effect (error) => {
-    if (error instanceof ProjectMovedOn) return { rose: true, message: error.message, moved: error.moved } satisfies SentAction
+    if (error instanceof ProjectMovedOn) return { rose: true, message: error.message, arriving: false, moved: error.moved } satisfies SentAction
     throw error
   }
   return sent

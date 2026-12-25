@@ -24,7 +24,7 @@ const readingText = {
   Unread: "The vault's balance could not be read, so nothing is asked for yet.",
 } as const;
 
-export function ReadingState({ reading, onRetry }: { reading: PoolReading["reading"]; onRetry: () => void }) {
+export function ReadingState({ reading, arrived, onRetry }: Pick<PoolReading, "reading" | "arrived"> & { onRetry: () => void }) {
   if (reading === "Read") return null;
   if (reading === "Reading") return <Skeleton shape="form" count={3} label="Reading the vault's balance" />;
   const again = (
@@ -34,7 +34,7 @@ export function ReadingState({ reading, onRetry }: { reading: PoolReading["readi
   );
   return (
     <Alert variant={reading === "Unread" ? "destructive" : "info"} action={again}>
-      {readingText[reading]}
+      {reading === "DepositArriving" ? arrived : readingText[reading]}
     </Alert>
   );
 }

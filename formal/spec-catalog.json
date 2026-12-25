@@ -15243,7 +15243,7 @@
     },
     {
       "path": "spec/frontend/fundPool.md",
-      "sha256": "9554ecfb2c0b4280528a852cddd0c6807136c175709b073d4f133ab3cf35f3be",
+      "sha256": "519c480881d87c14d0d07aa0645882989b7d4924b3a2ff5cec0f1a717f23f69e",
       "module": "frontend__fundPool",
       "stories": [
         {
@@ -15270,27 +15270,34 @@
             "Guidance",
             "guidanceOf",
             "lawOnlyAnOwnPoolIsGuided",
+            "lawAnUnpaidVaultIsNeverFilled",
             "kindValues",
-            "payingVaultsValues"
+            "payingVaultsValues",
+            "unpaidVaultsValues"
           ]
         },
         {
           "heading": "Story: Fund a pool one step at a time / Saving the amount changes the reward alone",
-          "line": 72,
+          "line": 80,
           "definitions": [
             "AmountSetting",
             "amountStepSets",
             "lawNothingBesidesTheRewardChanges",
             "lawAFundedTokenStays",
+            "countedCap",
+            "lawAnUnpaidNetworkHasNoAmount",
+            "lawAPaidNetworkKeepsItsAmount",
             "lawAPendingVaultKeepsItsAmount",
             "settingValues",
             "assetFixedValues",
-            "creationSavedValues"
+            "creationSavedValues",
+            "savedCapValues",
+            "networkPaidValues"
           ]
         },
         {
           "heading": "Story: Fund a pool one step at a time / Every way into a pool leads to this page",
-          "line": 103,
+          "line": 124,
           "definitions": [
             "startsPool",
             "navigatesToPool",
@@ -15311,7 +15318,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / Funding aims at this month only while it can still count, and otherwise at the next one",
-          "line": 144,
+          "line": 165,
           "definitions": [
             "FundMonth",
             "VaultFacts",
@@ -15329,12 +15336,15 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A balance known to be old asks for nothing",
-          "line": 175,
+          "line": 196,
           "definitions": [
             "PoolReading",
             "readingUsable",
             "lawAnOldBalanceAsksForNothing",
             "lawAFinalDepositIsNotSuggestedAfterAReload",
+            "lawAnArrivedDepositIsNotAskedForAgain",
+            "keepsForm",
+            "lawAnArrivedDepositClosesAFormNobodySentFrom",
             "awaitsCount",
             "lawAMovedBalanceEndsTheWait",
             "lawAReadSinceTheDepositEndsTheWait",
@@ -15359,12 +15369,14 @@
             "sentFreeValues",
             "rowFreeValues",
             "freshReading",
-            "rValues"
+            "rValues",
+            "depositArrivingValues",
+            "inUseValues"
           ]
         },
         {
           "heading": "Story: Fund a pool one step at a time / A deposit review opens only for the month and the balance the amount was made for",
-          "line": 246,
+          "line": 288,
           "definitions": [
             "ReviewAnswer",
             "reviewAnswer",
@@ -15379,7 +15391,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / The amount to deposit covers what the vault must hold for the month to count",
-          "line": 276,
+          "line": 318,
           "definitions": [
             "lessOrZero",
             "unlockedPart",
@@ -15404,7 +15416,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / The deposit form arrives with the amount to deposit, and never changes one a person typed or reviewed",
-          "line": 326,
+          "line": 368,
           "definitions": [
             "DepositChoice",
             "AmountSource",
@@ -15419,7 +15431,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / The page shows the first unfinished step",
-          "line": 367,
+          "line": 409,
           "definitions": [
             "NewVaults",
             "totalSteps",
@@ -15445,7 +15457,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A sponsor's link carries a number of months, and the page works the amount out",
-          "line": 432,
+          "line": 474,
           "definitions": [
             "linkMonths",
             "SponsorAsk",
@@ -15474,7 +15486,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A vault creation stops before the wallet opens when the wallet cannot pay the network fee",
-          "line": 500,
+          "line": 542,
           "definitions": [
             "CreationStop",
             "creationStop",
@@ -15491,7 +15503,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A saved deposit request keeps its form open whatever the step",
-          "line": 525,
+          "line": 567,
           "definitions": [
             "requestIsMine",
             "lawAnotherAccountsRequestOpensNothing",
@@ -15506,7 +15518,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A month is called ready when nothing is missing, and funded only when pool funding says so",
-          "line": 553,
+          "line": 595,
           "definitions": [
             "heldForThisMonth",
             "saysChecking",
@@ -15523,7 +15535,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A deadline is midnight UTC on the 1st, told in the viewer's own time",
-          "line": 584,
+          "line": 626,
           "definitions": [
             "lawTheTargetIsThisMonthOrTheNext",
             "lawAMonthWithADeadlineIsTheNext",
@@ -15552,6 +15564,14 @@
         {
           "target": "./walletConsent.md",
           "line": 12
+        },
+        {
+          "target": "../settlement/vaultSnapshots.md",
+          "line": 226
+        },
+        {
+          "target": "./ownerVault.md",
+          "line": 228
         }
       ]
     },
@@ -16203,7 +16223,7 @@
     },
     {
       "path": "spec/frontend/ownerVault.md",
-      "sha256": "d98d935e872aa8209ecbe6fa8b527152ba225b9f1d45ff6d1eb1114bba115aa2",
+      "sha256": "4db140130f99a1bd5860308950b267afce40a7a346970c504ac24f8b62db53a9",
       "module": "frontend__ownerVault",
       "stories": [
         {
@@ -16212,7 +16232,7 @@
         },
         {
           "heading": "Story: Check registration and transfers automatically without retiring the owner",
-          "line": 318
+          "line": 355
         }
       ],
       "rules": [
@@ -16283,10 +16303,20 @@
           "line": 191,
           "definitions": [
             "SendAnswer",
+            "SeenFunds",
+            "depositArrived",
+            "arriving",
             "sendAnswer",
             "lawAnUnreadBalanceSendsNothing",
             "lawMoneyReceivedMeanwhileStopsTheSend",
+            "lawADepositThatIsNotFinalStopsTheSend",
             "lawAnUnchangedBalanceIsAsked",
+            "lawAHigherLatestBalanceHasArrived",
+            "lawAPayoutDoesNotHideADeposit",
+            "lawALowerLatestBalanceStopsNothing",
+            "arrivedValues",
+            "finalFundsValues",
+            "latestFundsValues",
             "openedFreeValues",
             "heldReadValues",
             "heldFreeValues"
@@ -16294,7 +16324,7 @@
         },
         {
           "heading": "Story: Create and register the vault without asking the wallet twice / A withdrawal that would break the month's promise is refused on Slop's pages",
-          "line": 223,
+          "line": 260,
           "definitions": [
             "review",
             "canSend",
@@ -16303,7 +16333,7 @@
         },
         {
           "heading": "Story: Create and register the vault without asking the wallet twice / A wallet reply settles only its own attempt; an unclear one waits for the owner",
-          "line": 256,
+          "line": 293,
           "definitions": [
             "canWalletReply",
             "walletReply",
@@ -16318,7 +16348,7 @@
         },
         {
           "heading": "Story: Check registration and transfers automatically without retiring the owner / A timer asks only for a wallet-returned hash the owner is not editing",
-          "line": 320,
+          "line": 357,
           "definitions": [
             "canEdit",
             "edit",
@@ -16330,7 +16360,7 @@
         },
         {
           "heading": "Story: Check registration and transfers automatically without retiring the owner / Only a finalized matching result registers or counts, and a refusal or failed read keeps the saved request",
-          "line": 362,
+          "line": 399,
           "definitions": [
             "canAnswer",
             "answer"
@@ -16338,7 +16368,7 @@
         },
         {
           "heading": "Story: Check registration and transfers automatically without retiring the owner / Live attempts stay saved, owned and fresh, and only an answer completes a flow",
-          "line": 393,
+          "line": 430,
           "definitions": [
             "flowSaved",
             "alwaysLiveRequestsAreSaved",
@@ -16422,11 +16452,11 @@
         },
         {
           "target": "./projections.md",
-          "line": 231
+          "line": 268
         },
         {
           "target": "./vaultLocks.md",
-          "line": 236
+          "line": 273
         }
       ]
     },
@@ -41016,7 +41046,7 @@
     },
     {
       "path": "spec/settlement/vaultSnapshots.md",
-      "sha256": "a1b07994416b5100f2e86d9d215aa8dbdd3cfd31592740bd68133edbec8f626f",
+      "sha256": "5ced99b1aab66a78af7d576c4dd182689557d3eb14bf597e1f51b38d135ef84a",
       "module": "settlement__vaultSnapshots",
       "stories": [
         {
@@ -41272,6 +41302,17 @@
             "nowValues",
             "refreshFailedValues"
           ]
+        },
+        {
+          "heading": "Story: Public vault totals show the last finalized value, never a fabricated zero / A page that asks for money can read a vault's latest totals, which are never stored or shown as funds",
+          "line": 649,
+          "definitions": [
+            "LatestRead",
+            "latestServed",
+            "lawAHalfReadVaultIsLeftOut",
+            "lawASolanaVaultIsLeftOut",
+            "latestAskedValues"
+          ]
         }
       ],
       "imports": [
@@ -41299,6 +41340,10 @@
         {
           "target": "./monthPledges.md",
           "line": 583
+        },
+        {
+          "target": "../frontend/ownerVault.md",
+          "line": 661
         }
       ]
     },

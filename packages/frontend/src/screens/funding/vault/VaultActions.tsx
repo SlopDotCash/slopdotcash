@@ -7,7 +7,7 @@ import { useMounted } from "../../../app/hooks.ts";
 import type { Batch } from "../../../../gen/frontend__batchedDeposit.ts";
 import { useMachine as useBatch } from "../../../../gen/frontend__batchedDeposit.react.ts";
 import { type PoolFacts, publicFunding } from "../../../../gen/frontend__projections.ts";
-import { actor, visibleTo } from "../../../../gen/frontend__ownerVault.ts";
+import { actor, type Flow, visibleTo } from "../../../../gen/frontend__ownerVault.ts";
 import { useMachine as useVault } from "../../../../gen/frontend__ownerVault.react.ts";
 import { formatAssetAmount, networkLabel } from "../../../kernels/assetText.ts";
 import { transactionUrl } from "../../../kernels/explorers.ts";
@@ -129,7 +129,7 @@ export function useFollowed<A, E, R>(runtime: ManagedRuntime.ManagedRuntime<R, u
   return useSyncExternalStore(entry.subscribe, () => entry.shown, () => entry.shown) as Settled<A>;
 }
 
-const sentStatus = (action: string) => `${action === "Deposit" ? "Sent" : `${action} sent`}, no need to send it again`;
+export const sentStatus = (action: string) => `${action === "Deposit" ? "Sent" : `${action} sent`}, no need to send it again`;
 
 export function NetworkName({ network }: { network: string }) {
   const label = networkLabel(network);
@@ -182,6 +182,21 @@ function SignInToFund({ title, network, loginHref }: { title: string; network: s
   );
 }
 
+export function ArrivingDeposit({ message, busy, onCheck }: { message: string; busy: boolean; onCheck: () => void }) {
+  return message === "" ? null : (
+    <Alert
+      variant="info"
+      action={
+        <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onCheck}>
+          Check again
+        </Button>
+      }
+    >
+      {message}
+    </Alert>
+  );
+}
+
 function ActionNotices({ failed, notice, unreadable, busy, onClear }: { failed: string; notice: string; unreadable: boolean; busy: boolean; onClear: () => void }) {
   return (
     <>
@@ -202,6 +217,63 @@ function choicesOf(funding: ReturnType<typeof publicFunding> | undefined, canDep
   return [...(canDeposit ? (["deposit"] as const) : []), ...(canWithdraw ? (["withdraw"] as const) : [])];
 }
 
+function useVaultAct(runtime: VaultRuntime) {
+  const { busy, error, notice, setNotice, act: ownerAct } = useAction(runtime);
+  const [autoError, setAutoError] = useState("");
+  const [arriving, setArriving] = useState("");
+  const act: typeof ownerAct = (work, then) => {
+    setAutoError("");
+    setArriving("");
+    return ownerAct(work, then);
+  };
+  return { busy, error, notice, setNotice, act, autoError, setAutoError, arriving, setArriving };
+}
+
+function SavedRequest({ batched, transfer, savedLabel, sent, network, solana, wallet, busy, act, settle, onCleared }: {
+  batched: Batch | undefined;
+  transfer: Flow | undefined;
+  savedLabel: string;
+  sent: boolean;
+  network: string;
+  solana: boolean;
+  wallet: Connection | undefined;
+  busy: boolean;
+  act: ReturnType<typeof useVaultAct>["act"];
+  settle: (outcome: Outcome) => void;
+  onCleared: () => void;
+}) {
+  if (batched !== undefined)
+    return (
+      <BatchPending
+        batch={batched}
+        sent={sent}
+        network={network}
+        canCheck={wallet !== undefined}
+        busy={busy}
+        onLookup={() => wallet && act(lookupBatch(wallet), settle)}
+        onObserve={() => wallet && act(observeBatch(wallet), settle)}
+        onRecover={(candidate) => wallet && act(recoverBatch(wallet, candidate), settle)}
+      />
+    );
+  if (transfer === undefined) return null;
+  return (
+    <PendingCheckPanel
+      action={savedLabel}
+      sent={sent}
+      hash={transfer.slot.hash || transfer.slot.candidate}
+      network={network}
+      solana={solana}
+      canCheck={wallet !== undefined}
+      busy={busy}
+      unclear={transfer.phase === "Unclear"}
+      entered={transfer.slot.hash === ""}
+      onCheck={() => wallet && act(checkSaved(wallet), ({ outcome }) => settle(outcome))}
+      onEnterHash={(candidate) => wallet && act(enterTransferHash(wallet, candidate), ({ outcome }) => settle(outcome))}
+      onConfirmUnsent={() => act(confirmTransferUnsent(), onCleared)}
+    />
+  );
+}
+
 export function VaultActions({ project, deployment, period, account, loginHref, payoutPolicy = "ordinary", canDeposit = true, pool, pledgeSupport = false, depositOnly = false, active = true, onProjectMoved, suggested, connectOffer, counted, titled = true, sayWhenSent = false, waiting = false, onWallet, onChanged, onOutdated, onDepositSent, onFinalized }: VaultActionsProps) {
   const runtime = vaultRuntime(project, deployment, period, payoutPolicy);
   const followed = useFollowed(runtime, `follow:${account}`, () => followVault(account));
@@ -209,12 +281,7 @@ export function VaultActions({ project, deployment, period, account, loginHref, 
   const vault = useVault(runtime);
   const batch = useBatch(runtime);
   const offers = useWalletOffers(runtime);
-  const { busy, error, notice, setNotice, act: ownerAct } = useAction(runtime);
-  const [autoError, setAutoError] = useState("");
-  const act: typeof ownerAct = (work, then) => {
-    setAutoError("");
-    return ownerAct(work, then);
-  };
+  const { busy, error, notice, setNotice, act, autoError, setAutoError, arriving, setArriving } = useVaultAct(runtime);
   const [cleared, setCleared] = useState(0);
   const unreadable = useSettled(runtime, `unreadable:${cleared}`, () => unreadableSaved());
   const [wallet, setWallet] = useState<Connection>();
@@ -248,6 +315,7 @@ export function VaultActions({ project, deployment, period, account, loginHref, 
     deposit.release();
   };
   const changed = (change: () => void) => {
+    setArriving("");
     change();
     closeReview();
     onChanged?.();
@@ -272,6 +340,11 @@ export function VaultActions({ project, deployment, period, account, loginHref, 
     onOutdated?.();
     return false;
   };
+  const waitsForFinal = (message: string) => {
+    closeReview();
+    setArriving(message);
+    onOutdated?.();
+  };
   const settle = (outcome: Outcome, connection = wallet) => {
     setNotice(outcome.message);
     if (outcome.answer !== "FinalRead") return;
@@ -291,6 +364,7 @@ export function VaultActions({ project, deployment, period, account, loginHref, 
     (approved) => reviewStanding(subject, approved.connection, "deposit", approved.amount, pool, pledgeSupport, depositOnly ? publicFunding(active, true, "NoSavedRequest") : undefined),
     (answer, openedFree) => {
       if (answer.moved !== undefined) return projectMoved(answer.moved);
+      if (answer.arriving !== undefined) return waitsForFinal(answer.arriving);
       if (deposit.approving()) openReview(answer.reviewed, openedFree);
     },
   );
@@ -323,6 +397,17 @@ export function VaultActions({ project, deployment, period, account, loginHref, 
     setOffered(connectOffer);
     act(connectWallet(id, true, withdrawOnly), connected);
   };
+  const monthTurned = () => operation === "deposit" && reviewFor(counted, null) !== "ReviewOpens";
+  const askReview = () => {
+    if (wallet === undefined) return;
+    if (monthTurned()) return onOutdated?.();
+    const asked = deposit.pick;
+    void act(reviewStanding(subject, wallet, operation, asked.amount, pool, pledgeSupport, funding), (answer) => {
+      if (answer.moved !== undefined) return projectMoved(answer.moved);
+      if (answer.arriving !== undefined) return waitsForFinal(answer.arriving);
+      if (openReview(answer.reviewed)) deposit.keep(asked);
+    });
+  };
   const usable = offers.filter((offer) => (solana ? offer.family === "solana" && offer.solanaFunding : offer.family === "evm"));
   const sharing = wallet === undefined && !busy && offered !== connectOffer && followed.status === "done" ? usable.find((offer) => offer.id === connectOffer) : undefined;
 
@@ -330,34 +415,8 @@ export function VaultActions({ project, deployment, period, account, loginHref, 
   if (account === 0 && !depositOnly)
     return loginHref === undefined ? null : <SignInToFund title={title} network={deployment.network} loginHref={loginHref} />;
 
-  const hashOf = (attempt: { hash: string; candidate: string }) => attempt.hash || attempt.candidate;
-
-  const pending = pendingBatch ? (
-    <BatchPending
-      batch={batched}
-      sent={sayWhenSent}
-      network={deployment.network}
-      canCheck={wallet !== undefined}
-      busy={busy}
-      onLookup={() => wallet && act(lookupBatch(wallet), settle)}
-      onObserve={() => wallet && act(observeBatch(wallet), settle)}
-      onRecover={(candidate) => wallet && act(recoverBatch(wallet, candidate), settle)}
-    />
-  ) : pendingTransfer && transfer ? (
-    <PendingCheckPanel
-      action={savedLabel}
-      sent={sayWhenSent}
-      hash={hashOf(transfer.slot)}
-      network={deployment.network}
-      solana={solana}
-      canCheck={wallet !== undefined}
-      busy={busy}
-      unclear={transfer.phase === "Unclear"}
-      entered={transfer.slot.hash === ""}
-      onCheck={() => wallet && act(checkSaved(wallet), ({ outcome }) => settle(outcome))}
-      onEnterHash={(candidate) => wallet && act(enterTransferHash(wallet, candidate), ({ outcome }) => settle(outcome))}
-      onConfirmUnsent={() => act(confirmTransferUnsent(), () => setNotice(fundingMessages.cleared))}
-    />
+  const pending = pendingBatch || pendingTransfer ? (
+    <SavedRequest batched={pendingBatch ? batched : undefined} transfer={transfer} savedLabel={savedLabel} sent={sayWhenSent} network={deployment.network} solana={solana} wallet={wallet} busy={busy} act={act} settle={settle} onCleared={() => setNotice(fundingMessages.cleared)} />
   ) : null;
 
   const failed = error || autoError || (reopened.status === "failed" && shown === undefined && approval?.id === reviews ? reopened.message : "");
@@ -368,6 +427,7 @@ export function VaultActions({ project, deployment, period, account, loginHref, 
       <VaultTitle title={titled ? title : undefined} network={deployment.network} />
       <ContractDetails vault={deployment.vault} token={deployment.asset} />
       <ActionNotices failed={failed} notice={notice} unreadable={unreadable.status === "done" && unreadable.value} busy={busy} onClear={() => act(clearUnreadableSaved(), () => setCleared((count) => count + 1))} />
+      <ArrivingDeposit message={arriving} busy={busy || waiting} onCheck={askReview} />
       {sharing === undefined ? null : (
         <SharedWallet
           key={sharing.id}
@@ -405,14 +465,7 @@ export function VaultActions({ project, deployment, period, account, loginHref, 
                 onOperation={(next) => changed(() => setChosen(next))}
                 onChoose={(next) => changed(() => deposit.choose(next))}
                 onAmount={(next) => changed(() => deposit.type(next))}
-                onReview={() => {
-                  if (operation === "deposit" && reviewFor(counted, null) !== "ReviewOpens") return onOutdated?.();
-                  const asked = deposit.pick;
-                  void act(reviewStanding(subject, wallet, operation, asked.amount, pool, pledgeSupport, funding), (answer) => {
-                    if (answer.moved !== undefined) return projectMoved(answer.moved);
-                    if (openReview(answer.reviewed)) deposit.keep(asked);
-                  });
-                }}
+                onReview={askReview}
               />
             )}
             {shown ? (
@@ -425,10 +478,15 @@ export function VaultActions({ project, deployment, period, account, loginHref, 
                 waiting={waiting}
                 formatted={formatted}
                 onSend={() => {
+                  if (monthTurned()) {
+                    closeReview();
+                    return onOutdated?.();
+                  }
                   deposit.send(step === "reset" || step === "approve");
                   act(sendAction(wallet, shown, amount, funding, operation === "deposit" && (step === "send" || step === "batch") ? onDepositSent : undefined, subject), (sent) => {
                     closeReview();
                     if (sent.rose && "moved" in sent) return projectMoved(sent.moved);
+                    if (sent.rose && sent.arriving) return waitsForFinal(sent.message);
                     if (sent.rose) {
                       setNotice(sent.message);
                       return onOutdated?.();
@@ -447,6 +505,7 @@ export function VaultActions({ project, deployment, period, account, loginHref, 
                 setWallet(undefined);
                 setOffered(connectOffer);
                 onWallet?.(undefined);
+                setArriving("");
                 closeReview();
               }}
             >

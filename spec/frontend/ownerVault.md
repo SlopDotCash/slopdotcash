@@ -199,22 +199,59 @@ review showed, nothing is sent, the review closes and the page says how much
 the vault received. When they cannot be read, nothing is sent and the page
 says so; any other failed read says its own reason. The tab remembers a
 deposit as sent only after this check, as the wallet is asked, so a stopped
-one leaves nothing behind. The read uses the same finality as the review, so a deposit that is
-not final yet does not count. A token approval moves no money into the vault
+one leaves nothing behind. A token approval moves no money into the vault
 and is not held back; the review that follows it is compared with the one the
 approval was given for.
 
+A registered vault's free funds are read as of the finalized block, so a deposit
+that is in a block but not final yet is not among them, and a second person
+could be asked for the same money. On EVM networks a deposit review therefore
+opens, and a deposit is sent, only after the vault's deposited total and free
+funds are also read in the latest block, after the finalized ones. When either
+is higher there, a deposit has arrived: no review opens, nothing is sent, an
+open review closes, and the page says how much arrived, that it is waiting to be
+final and that nothing needs to be sent now, and offers to check again. The
+deposited total only grows with deposits, so a payout or a withdrawal in the
+same blocks does not hide one; free funds that are only lower stop nothing.
+Money released back into the free funds can stop a deposit until it is final: a
+deposit held back for some minutes is accepted, one sent twice is not. When the
+latest block cannot be read, nothing is sent. Somebody who means to add more
+waits until the first deposit is final. A new vault that is not registered yet
+is read in the latest block alone, so an arrived deposit is already among its
+free funds. A Solana vault is read finalized only, so there a deposit that is
+not final yet does not count.
+
 ```quint
-type SendAnswer = DepositAsked | ReceivedSince | BalanceUnread
-pure def sendAnswer(openedFree: M::Amount, heldRead: bool, heldFree: M::Amount): SendAnswer =
+type SendAnswer = DepositAsked | ReceivedSince | DepositArriving | BalanceUnread
+type SeenFunds = { deposited: M::Amount, free: M::Amount }
+pure def depositArrived(finalFunds: SeenFunds, latestFunds: SeenFunds): bool =
+  M::compareAmounts(latestFunds.deposited, finalFunds.deposited) > 0 or M::compareAmounts(latestFunds.free, finalFunds.free) > 0
+pure def arriving(finalFunds: SeenFunds, latestFunds: SeenFunds): M::Amount =
+  if (M::compareAmounts(latestFunds.deposited, finalFunds.deposited) > 0) M::subtractAmounts(latestFunds.deposited, finalFunds.deposited)
+  else if (M::compareAmounts(latestFunds.free, finalFunds.free) > 0) M::subtractAmounts(latestFunds.free, finalFunds.free) else M::zero
+pure def sendAnswer(openedFree: M::Amount, heldRead: bool, heldFree: M::Amount, arrived: bool): SendAnswer =
   if (not(heldRead)) BalanceUnread
-  else if (M::compareAmounts(heldFree, openedFree) > 0) ReceivedSince else DepositAsked
-pure def lawAnUnreadBalanceSendsNothing(openedFree: M::Amount, heldFree: M::Amount): bool =
-  sendAnswer(openedFree, false, heldFree) == BalanceUnread
-pure def lawMoneyReceivedMeanwhileStopsTheSend(openedFree: M::Amount, heldRead: bool, heldFree: M::Amount): bool =
-  M::compareAmounts(heldFree, openedFree) > 0 implies sendAnswer(openedFree, heldRead, heldFree) != DepositAsked
+  else if (M::compareAmounts(heldFree, openedFree) > 0) ReceivedSince
+  else if (arrived) DepositArriving else DepositAsked
+pure def lawAnUnreadBalanceSendsNothing(openedFree: M::Amount, heldFree: M::Amount, arrived: bool): bool =
+  sendAnswer(openedFree, false, heldFree, arrived) == BalanceUnread
+pure def lawMoneyReceivedMeanwhileStopsTheSend(openedFree: M::Amount, heldRead: bool, heldFree: M::Amount, arrived: bool): bool =
+  M::compareAmounts(heldFree, openedFree) > 0 implies sendAnswer(openedFree, heldRead, heldFree, arrived) != DepositAsked
+pure def lawADepositThatIsNotFinalStopsTheSend(openedFree: M::Amount, heldRead: bool, heldFree: M::Amount, arrived: bool): bool =
+  arrived implies sendAnswer(openedFree, heldRead, heldFree, arrived) != DepositAsked
 pure def lawAnUnchangedBalanceIsAsked(openedFree: M::Amount, heldFree: M::Amount): bool =
-  M::compareAmounts(heldFree, openedFree) <= 0 implies sendAnswer(openedFree, true, heldFree) == DepositAsked
+  M::compareAmounts(heldFree, openedFree) <= 0 implies sendAnswer(openedFree, true, heldFree, false) == DepositAsked
+pure def lawAHigherLatestBalanceHasArrived(finalFunds: SeenFunds, latestFunds: SeenFunds): bool =
+  M::compareAmounts(latestFunds.free, finalFunds.free) > 0 implies depositArrived(finalFunds, latestFunds)
+pure def lawAPayoutDoesNotHideADeposit(finalFunds: SeenFunds, latestFunds: SeenFunds): bool =
+  M::compareAmounts(latestFunds.deposited, finalFunds.deposited) > 0 implies depositArrived(finalFunds, latestFunds)
+pure def lawALowerLatestBalanceStopsNothing(finalFunds: SeenFunds, latestFunds: SeenFunds): bool =
+  (M::compareAmounts(latestFunds.free, finalFunds.free) <= 0 and M::compareAmounts(latestFunds.deposited, finalFunds.deposited) <= 0)
+    implies not(depositArrived(finalFunds, latestFunds))
+pure val arrivedValues = Set(true, false)
+pure val finalFundsValues = Set({ deposited: M::zero, free: M::zero }, { deposited: List(500), free: List(500) })
+pure val latestFundsValues = Set({ deposited: M::zero, free: M::zero }, { deposited: List(500), free: M::zero },
+  { deposited: List(500), free: List(500) }, { deposited: List(0, 1), free: List(500) }, { deposited: List(500), free: List(0, 1) })
 pure val openedFreeValues = Set(M::zero, List(500))
 pure val heldReadValues = Set(true, false)
 pure val heldFreeValues = Set(M::zero, List(500), List(0, 1))

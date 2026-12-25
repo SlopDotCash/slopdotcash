@@ -41,7 +41,7 @@ export function SponsorPool(props: SponsorPoolProps) {
 function SponsorDeposit({ name, project, listed, deployment, account, linked, closed, moved, onProjectMoved, onSeen, pool }: SponsorPoolProps & { pool: ShownRead<PoolFundingIndex> }) {
   const active = closed === undefined;
   const { read, period, turned, depositSaved, form } = usePoolDeposit({ pool, project, shown: listed, deployment, walletConfirmed: true, account, months: [linked], offers: (facts, saved) => (active ? takesSponsorMoney(facts, linked, saved) : saved) });
-  const { nowMs, reading, facts, row, settledHere, reload } = read;
+  const { nowMs, reading, arrived, facts, row, settledHere, reload } = read;
   const [deposited, setDeposited] = useState<{ readonly hash: string | undefined }>();
   const [lockKnown, setLockKnown] = useState<boolean>();
   const told = facts === undefined ? undefined : sponsorTold({ facts, asset: listed.rewardAsset, nowMs, timeZone: new Intl.DateTimeFormat().resolvedOptions().timeZone, linked });
@@ -58,7 +58,7 @@ function SponsorDeposit({ name, project, listed, deployment, account, linked, cl
       awaitsLock={lockKnown ?? (row?.openPledgedGross ?? undefined) !== undefined}
       thanks={thanks}
       transaction={hash === undefined ? undefined : { hash, url: transactionUrl(deployment.network, hash) }}
-      reading={active ? <ReadingState reading={reading} onRetry={reload} /> : null}
+      reading={active ? <ReadingState reading={reading} arrived={arrived} onRetry={reload} /> : null}
       notice={
         <>
           {moved}

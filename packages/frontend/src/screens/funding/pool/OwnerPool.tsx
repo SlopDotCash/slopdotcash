@@ -82,7 +82,7 @@ function OwnerSteps({ runtime, base, managed, project, listed, githubId, loginHr
   const walletConfirmed = deployment !== undefined || (chain !== undefined && confirmed === chain) || (claims?.status === "done" && claims.value);
   const account = Number(githubId);
   const { read, period, turned, suggested, counted, wallet, setWallet, outdated, moveOn, form } = usePoolDeposit({ pool, project, shown: listed, deployment, walletConfirmed, account, months: ownerMonths, offers: ownerDeposits });
-  const { nowMs, reading, facts, row, newVaults, settledHere, reload } = read;
+  const { nowMs, reading, arrived, facts, row, newVaults, settledHere, reload } = read;
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState<Saving>({ status: "idle" });
   const savingRef = useRef(false);
@@ -139,7 +139,7 @@ function OwnerSteps({ runtime, base, managed, project, listed, githubId, loginHr
         walletsPending ? (
           claims?.status === "failed" ? <WalletsUnread onRetry={() => setWalletReads((count) => count + 1)} /> : <Skeleton shape="form" count={3} label="Reading your wallets" />
         ) : settledHere ? null : (
-          <ReadingState reading={reading} onRetry={reload} />
+          <ReadingState reading={reading} arrived={arrived} onRetry={reload} />
         )
       }
       notice={

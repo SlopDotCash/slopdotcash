@@ -1,7 +1,9 @@
-// spec/frontend/fundPool.md, "Story: Fund a pool one step at a time"; spec/frontend/fundPool.md, "Funding aims at this month only while it can still count, and otherwise at the next one"; spec/frontend/fundPool.md, "The amount to deposit covers what the vault must hold for the month to count"; spec/frontend/fundPool.md, "A deadline is midnight UTC on the 1st, told in the viewer's own time"
+// spec/frontend/fundPool.md, "Story: Fund a pool one step at a time"; spec/frontend/fundPool.md, "Funding aims at this month only while it can still count, and otherwise at the next one"; spec/frontend/fundPool.md, "Saving the amount changes the reward alone"; spec/frontend/fundPool.md, "The amount to deposit covers what the vault must hold for the month to count"; spec/frontend/fundPool.md, "A deadline is midnight UTC on the 1st, told in the viewer's own time"
 import { toAmount } from "@repo/settlement/kernels/amounts";
 import { isPeriod, type Period, periodContaining, periodStartSeconds, shiftPeriod } from "@repo/settlement/kernels/calendar";
-import { type FundFacts, mayStopHere, nextStep, targetPeriodOf, targetsNow } from "../../../../gen/frontend__fundPool.ts";
+import { countedCap, type FundFacts, mayStopHere, nextStep, targetPeriodOf, targetsNow } from "../../../../gen/frontend__fundPool.ts";
+import type { Chain } from "@repo/settlement/kernels/networks";
+import { MAINNETS } from "../../../kernels/assetText.ts";
 import { networkPays } from "../../../kernels/payingNetworks.ts";
 import type { FundingVault, PoolFunding } from "../../../kernels/poolFunding.ts";
 import { deploymentsOf, type FundingProject, monthlyCapAt } from "../vault/project.schema.ts";
@@ -25,8 +27,9 @@ export function targetPeriod(facts: FundFacts, nowMs: number): Period {
 }
 
 /** @throws {RangeError} */
-export function fundFacts({ project, row, funding, walletConfirmed, nowMs }: {
+export function fundFacts({ project, network, row, funding, walletConfirmed, nowMs }: {
   readonly project: FundingProject;
+  readonly network: Chain | undefined;
   readonly row: FundingVault | undefined;
   readonly funding: PoolFunding;
   readonly walletConfirmed: boolean;
@@ -36,13 +39,14 @@ export function fundFacts({ project, row, funding, walletConfirmed, nowMs }: {
   const read = exists ? row : undefined;
   const free = read?.freeBalance ?? undefined;
   if (exists && (funding.facts.read !== "PoolCurrent" || free === undefined)) return undefined;
+  const paid = exists || network === undefined || networkPays(MAINNETS[network]);
   const current = periodAt(nowMs);
   const openLocked = read?.openPledgedGross ?? undefined;
   return {
     display: funding.display,
     months: monthsShown.map((ahead) => {
       const period = shiftPeriod(current, ahead);
-      return { cap: toAmount(monthlyCapAt(project, period)), locked: toAmount(read?.pledges?.find((pledge) => pledge.period === period)?.amount ?? 0n) };
+      return { cap: countedCap(toAmount(monthlyCapAt(project, period)), paid), locked: toAmount(read?.pledges?.find((pledge) => pledge.period === period)?.amount ?? 0n) };
     }),
     priorOwed: funding.facts.priorPending ? funding.facts.priorAmount : toAmount(0n),
     walletConfirmed,

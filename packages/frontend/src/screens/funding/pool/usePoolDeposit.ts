@@ -1,7 +1,7 @@
 // spec/frontend/fundPool.md, "A deposit review opens only for the month and the balance the amount was made for"; spec/frontend/fundPool.md, "A balance known to be old asks for nothing"; spec/frontend/fundPool.md, "A saved deposit request keeps its form open whatever the step"; spec/frontend/fundPool.md, "The deposit form arrives with the amount to deposit, and never changes one a person typed or reviewed"
 import { periodContaining } from "@repo/settlement/kernels/calendar";
 import { useState } from "react";
-import type { FundFacts } from "../../../../gen/frontend__fundPool.ts";
+import { type FundFacts, keepsForm } from "../../../../gen/frontend__fundPool.ts";
 import type { PoolFundingIndex } from "../../../reads/funding.vibe";
 import type { ShownProject } from "../../projects/project.schema.ts";
 import type { ShownRead } from "../../projects/reads.vibe";
@@ -72,7 +72,7 @@ export function usePoolDeposit({ pool, project, shown, deployment, walletConfirm
   };
   const moveOn = () => setOpened((known) => (known.turned ? { ...known, turned: false } : known));
   const form: PoolDepositForm | undefined =
-    deployment !== undefined && (offered ?? (depositSaved || inUse))
+    deployment !== undefined && (offered ?? keepsForm(read.arrived !== undefined, depositSaved, inUse))
       ? {
           project,
           deployment,

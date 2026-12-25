@@ -10,6 +10,7 @@ import type { PageRuntime, SessionShown } from "../../../app/runtime.vibe";
 import { SignInPanel } from "../../../app/SignInPanel.tsx";
 import { useAddress } from "../../../app/useAddress.ts";
 import { loginHrefFor, useSession } from "../../../app/useSession.ts";
+import { networkLabel } from "../../../kernels/assetText.ts";
 import { networkPays } from "../../../kernels/payingNetworks.ts";
 import { projectOf } from "../../projects/project.schema.ts";
 import { useRun } from "../../setup/proposal/run.ts";
@@ -128,8 +129,10 @@ function Loaded({ runtime, base, shown, onRevision, onReload, gone, ...moving }:
     </FundPoolFrame>
   );
   if (listed === undefined) return unreadable;
-  const vaults = project === undefined ? 0 : deploymentsOf(project).filter((deployment) => networkPays(deployment.network)).length;
-  const guidance = guidanceOf(poolKindOf(listed), vaults);
+  const vaults = project === undefined ? [] : deploymentsOf(project);
+  const unpaid = vaults.find((deployment) => !networkPays(deployment.network));
+  const paying = vaults.filter((deployment) => networkPays(deployment.network)).length;
+  const guidance = guidanceOf(poolKindOf(listed), paying, vaults.length - paying);
   const projectHref = `/projects/${listed.slug}`;
   if (guidance === "Guided") return managed === undefined || project === undefined ? unreadable : <PoolFor runtime={runtime} base={base} managed={managed} project={project} listed={listed} active={listed.status === "active" && !gone} shown={shown} {...moving} onRevision={onRevision} onReload={onReload} />;
   return (
@@ -137,6 +140,14 @@ function Loaded({ runtime, base, shown, onRevision, onReload, gone, ...moving }:
       {moving.moved}
       {guidance === "NoMonthlyPool" ? (
         <p>This project does not use a monthly pool.</p>
+      ) : guidance === "UnpaidVault" ? (
+        <p>
+          This project's vault is on {unpaid === undefined ? "another network" : networkLabel(unpaid.network)}, and pools are not paid there. Its owner can{" "}
+          <a href={`${projectHref}/manage`} className={link}>
+            withdraw the money in Settings
+          </a>
+          .
+        </p>
       ) : (
         <p>
           This project has more than one vault.{" "}

@@ -14,9 +14,10 @@ import { monthName, releaseDay, siteMonth } from "../../../wallets/owner/monthLo
 import { type Connection, vaultRuntime } from "./funding.vibe";
 import { useNow } from "../../../app/hooks.ts";
 import { useAction } from "./hooks.ts";
+import { guardedSend } from "../../../wallets/owner/evmVault.vibe";
 import { type LockReview, connectCard, readCard, releaseCard, reviewCard, sendCard, sendsDeposit, watchCard } from "./monthLock.vibe";
 import type { FundingDeployment, FundingProject } from "./project.schema.ts";
-import { useFollowed } from "./VaultActions.tsx";
+import { ArrivingDeposit, useFollowed } from "./VaultActions.tsx";
 
 export type VaultMonthLockProps = {
   project: FundingProject;
@@ -69,7 +70,12 @@ export function VaultMonthLock({ project, deployment, period, row, free, decimal
   const readKey = [row.openPledgedGross ?? "none", free ?? "none", ...(row.pledges ?? []).map((pledge) => `${pledge.period}:${pledge.amount}:${pledge.open}`)].join(",");
   useFollowed(runtime, `lock-read:${readKey}`, () => readCard(row, free, nowSeconds));
   useFollowed(runtime, `lock-connect:${wallet?.address ?? ""}`, () => (wallet === undefined ? Effect.void : connectCard(wallet)));
-  const { busy, error, notice: rose, setNotice: setRose, act } = useAction(runtime);
+  const { busy, error, notice: rose, setNotice: setRose, act: lockAct } = useAction(runtime);
+  const [arriving, setArriving] = useState("");
+  const act: typeof lockAct = (work, then) => {
+    setArriving("");
+    return lockAct(work, then);
+  };
   const open = (row.pledges ?? []).filter((pledge) => pledge.open);
   const highest = open.reduce((most, pledge) => (pledge.amount > most ? pledge.amount : most), monthlyMinor);
   const [count, setCount] = useState(1);
@@ -89,7 +95,14 @@ export function VaultMonthLock({ project, deployment, period, row, free, decimal
   const watch = (connection: Connection) => runtime.runFork(watchCard(connection, Effect.sync(onLocked)));
   const edited = (change: () => void) => {
     change();
+    setArriving("");
     setReview(undefined);
+  };
+  const askReview = (connection: Connection) => {
+    void act(guardedSend(reviewCard(connection, count, amount, solana ? "" : deposit, monthlyMinor)), (answer) => {
+      setReview(answer.rose ? undefined : answer.value);
+      if (answer.rose) setArriving(answer.message);
+    });
   };
   const months = review?.periods ?? [];
   const first = months[0];
@@ -133,6 +146,7 @@ export function VaultMonthLock({ project, deployment, period, row, free, decimal
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       {refusal ? <Alert variant="destructive">{refusal}</Alert> : null}
       {rose || notice ? <Alert variant="info">{rose || notice}</Alert> : null}
+      {wallet === undefined ? null : <ArrivingDeposit message={arriving} busy={busy} onCheck={() => askReview(wallet)} />}
       {!owner ? (
         <p className="text-sm text-muted-foreground">{wallet === undefined ? "Connect the vault owner's wallet first." : "Only the vault owner's wallet can lock months."}</p>
       ) : checking ? (
@@ -143,7 +157,7 @@ export function VaultMonthLock({ project, deployment, period, row, free, decimal
             className="flex flex-col gap-3"
             onSubmit={(event) => {
               event.preventDefault();
-              void act(reviewCard(wallet, count, amount, solana ? "" : deposit, monthlyMinor), setReview);
+              askReview(wallet);
             }}
           >
             <RadioGroup
@@ -197,7 +211,8 @@ export function VaultMonthLock({ project, deployment, period, row, free, decimal
                     onClick={() =>
                       act(sendCard(wallet), (sent) => {
                         setReview(undefined);
-                        if (sent.rose) setRose(sent.message);
+                        if (sent.rose && sent.arriving) setArriving(sent.message);
+                        else if (sent.rose) setRose(sent.message);
                         else if (sent.value.phase === "LockChecking") watch(wallet);
                       })
                     }

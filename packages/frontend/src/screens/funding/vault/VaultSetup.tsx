@@ -62,6 +62,7 @@ import {
   watchSetupOffers,
 } from "../../../wallets/owner/vaultSetup.vibe";
 import { ContractDetails } from "./ContractDetails.tsx";
+import { guardedSend } from "../../../wallets/owner/evmVault.vibe";
 import { receivedSince } from "../../../wallets/owner/sendGuard.ts";
 import { alreadyHeld, type CountedFrom, reviewFor } from "./countedDeposit.ts";
 import { DepositAmount, type SuggestedAmount, useDepositAmount } from "./DepositAmount.tsx";
@@ -69,7 +70,7 @@ import { run, useSettled, useTabHidden } from "./hooks.ts";
 import { pageHidden } from "./pageVisibility.ts";
 import { PendingCheck } from "./PendingCheck.tsx";
 import type { FundingProject } from "./project.schema.ts";
-import { NetworkName, resetNote, signLabel } from "./VaultActions.tsx";
+import { ArrivingDeposit, NetworkName, resetNote, sentStatus, signLabel } from "./VaultActions.tsx";
 import { VaultWallet } from "./VaultWallet.tsx";
 
 export type CreationSummary = {
@@ -373,6 +374,8 @@ function useSetupOffers(runtime: SetupRuntime): ReadonlyArray<WalletOffer> {
   return useSyncExternalStore(store.subscribe, () => store.seen, () => store.seen);
 }
 
+const depositTitle = "Fund this project";
+
 export type ProvisionalDepositProps = {
   deployment: ProvisionalDeployment;
   wallets: readonly WalletOption[];
@@ -384,6 +387,7 @@ export type ProvisionalDepositProps = {
   pending?: { readonly action: string; readonly hash: string; readonly sent: boolean };
   error?: string;
   notice?: string;
+  arriving?: string;
   busy?: boolean;
   onConnect: (wallet: WalletOption) => void;
   onChooseAnother: () => void;
@@ -396,7 +400,7 @@ export type ProvisionalDepositProps = {
   onConfirmUnsent?: () => void;
 };
 
-export function ProvisionalDeposit({ deployment, wallets, address, suggested, suggestion, amount, review, pending, error, notice, busy = false, onConnect, onChooseAnother, onSuggestion, onAmount, onReview, onDeposit, onCheck, onEnterHash, onConfirmUnsent }: ProvisionalDepositProps) {
+export function ProvisionalDeposit({ deployment, wallets, address, suggested, suggestion, amount, review, pending, error, notice, arriving = "", busy = false, onConnect, onChooseAnother, onSuggestion, onAmount, onReview, onDeposit, onCheck, onEnterHash, onConfirmUnsent }: ProvisionalDepositProps) {
   const formatted = (value: bigint) => formatAssetAmount(value, { network: deployment.network, assetAddress: deployment.asset, assetDecimals: review?.decimals ?? 0 });
   const step = review === undefined ? "send" : stepOf(review);
   const rows: ReadonlyArray<readonly [string, string]> = review
@@ -408,17 +412,19 @@ export function ProvisionalDeposit({ deployment, wallets, address, suggested, su
       ]
     : [];
   return (
-    <Card className="flex flex-col gap-4" aria-label={`Fund or withdraw · ${networkLabel(deployment.network)}`}>
+    <Card className="flex flex-col gap-4" aria-label={`${depositTitle} · ${networkLabel(deployment.network)}`}>
       <CardTitle className="flex items-center gap-2">
-        Fund or withdraw <NetworkName network={deployment.network} />
+        {depositTitle} <NetworkName network={deployment.network} />
       </CardTitle>
       <ContractDetails vault={deployment.vault} token={deployment.asset} />
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       {notice ? <Alert variant="info">{notice}</Alert> : null}
+      <ArrivingDeposit message={address === undefined || pending ? "" : arriving} busy={busy} onCheck={onReview} />
       <VaultWallet legend={pending ? "Reconnect to check this transaction" : "Choose a wallet"} family="evm" address={address} disabled={busy} wallets={wallets} onConnect={onConnect} />
       {pending ? (
         <PendingCheck
           action={pending.action}
+          status={pending.sent ? sentStatus(pending.action) : undefined}
           hash={pending.hash}
           explorerUrl={transactionUrl(deployment.network, pending.hash || undefined)}
           canCheck={address !== undefined}
@@ -495,8 +501,10 @@ function OwnerProvisionalDeposit({ runtime, deployment, offers, connected, sugge
   const runningRef = useRef(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [arriving, setArriving] = useState("");
   const network = networkLabel(deployment.network);
   const closeReview = () => {
+    setArriving("");
     setReview(undefined);
     deposit.release();
   };
@@ -515,6 +523,11 @@ function OwnerProvisionalDeposit({ runtime, deployment, offers, connected, sugge
     onOutdated?.();
     return false;
   };
+  const waitsForFinal = (message: string) => {
+    closeReview();
+    setArriving(message);
+    onOutdated?.();
+  };
   const settle = (checked: ProvisionalChecked, connection = wallet) => {
     setReads((count) => count + 1);
     const view = checked.state.view;
@@ -522,8 +535,10 @@ function OwnerProvisionalDeposit({ runtime, deployment, offers, connected, sugge
       setNotice(provisionalMessages.approved);
       const approved = deposit.approve();
       if (connection === undefined || approved === undefined) return;
-      void run(runtime, reviewProvisionalDeposit(connection, approved)).then((done) => {
-        if (done.ok && deposit.approving()) openReview(done.value, openedFreeRef.current);
+      void run(runtime, guardedSend(reviewProvisionalDeposit(connection, approved))).then((done) => {
+        if (!done.ok) return;
+        if (done.value.rose) return waitsForFinal(done.value.message);
+        if (deposit.approving()) openReview(done.value.value, openedFreeRef.current);
       });
       return;
     }
@@ -545,6 +560,7 @@ function OwnerProvisionalDeposit({ runtime, deployment, offers, connected, sugge
     onBusy(true);
     setError("");
     setNotice("");
+    setArriving("");
     void run(runtime, work).then((done) => {
       runningRef.current = false;
       setBusy(false);
@@ -554,6 +570,7 @@ function OwnerProvisionalDeposit({ runtime, deployment, offers, connected, sugge
       else setError(done.message);
     });
   };
+  const monthTurned = () => reviewFor(counted, null) !== "ReviewOpens";
   const watchKey = wallet && plan?.sent && !busy ? `provisional-watch:${plan.action}:${plan.hash}` : "provisional-watch:idle";
   useSettled(runtime, watchKey, () => (watchKey === "provisional-watch:idle" || wallet === undefined ? Effect.void : Effect.asVoid(watchProvisional(wallet, pageHidden, (checked) => Effect.sync(() => settle(checked, wallet))))));
   return (
@@ -568,6 +585,7 @@ function OwnerProvisionalDeposit({ runtime, deployment, offers, connected, sugge
       pending={plan}
       error={error || (opened.status === "failed" ? opened.message : "")}
       notice={notice}
+      arriving={arriving}
       busy={busy}
       onConnect={(offer) =>
         act(connectProvisionalOwner(Number(offer.id)), (connection) => {
@@ -589,16 +607,22 @@ function OwnerProvisionalDeposit({ runtime, deployment, offers, connected, sugge
       }}
       onReview={() => {
         if (wallet === undefined) return;
-        if (reviewFor(counted, null) !== "ReviewOpens") return onOutdated?.();
-        act(reviewProvisionalDeposit(wallet, amount), (reviewed) => {
-          if (openReview(reviewed)) deposit.keep(deposit.pick);
+        if (monthTurned()) return onOutdated?.();
+        act(guardedSend(reviewProvisionalDeposit(wallet, amount)), (answer) => {
+          if (answer.rose) return waitsForFinal(answer.message);
+          if (openReview(answer.value)) deposit.keep(deposit.pick);
         });
       }}
       onDeposit={() => {
         if (wallet === undefined || review === undefined) return;
+        if (monthTurned()) {
+          closeReview();
+          return onOutdated?.();
+        }
         deposit.send(stepOf(review) === "reset" || stepOf(review) === "approve");
         act(depositProvisional(wallet, amount, review.freeBalance), (sent) => {
           closeReview();
+          if (sent.rose && sent.arriving) return waitsForFinal(sent.message);
           if (sent.rose) {
             setNotice(sent.message);
             return onOutdated?.();

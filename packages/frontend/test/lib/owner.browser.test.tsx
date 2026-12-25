@@ -15,7 +15,7 @@ import type { Wallet, WalletAccount } from "@wallet-standard/base";
 import { Effect, Exit, Fiber, Layer, ManagedRuntime, Option, Ref, Stream } from "effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import { TestClock } from "effect/testing";
-import { act } from "react";
+import { act, type ComponentProps } from "react";
 import { createRoot } from "react-dom/client";
 import { type Hex, decodeFunctionData, encodeAbiParameters, encodeFunctionData, encodeFunctionResult, erc20Abi, pad, toFunctionSelector, verifyMessage } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
@@ -47,7 +47,7 @@ import { batchFlow } from "../../src/wallets/owner/batchedDeposit.vibe";
 import { batchAwardMessages, reviewEvmAwardBatch, sendEvmAwardBatch } from "../../src/wallets/owner/awardReservationBatch.vibe";
 import { deploymentOf, vaultMonthlyCap } from "../../src/wallets/owner/commitmentCalls.ts";
 import type { OwnerPlan } from "../../src/wallets/owner/ownerPlans.schema.ts";
-import { type EvmVault, type VaultReview, checkTransfer, evmVaultMessages, reviewTransfer, sendTransfer } from "../../src/wallets/owner/evmVault.vibe";
+import { type EvmVault, type VaultReview, checkTransfer, evmVaultMessages, guardedSend, reviewTransfer, sendTransfer } from "../../src/wallets/owner/evmVault.vibe";
 import { ownerMonthlyPage } from "../../src/wallets/owner/ownerMonthly.vibe";
 import { type Answer, type OwnerVaultPage, type Saved, ownerVaultPage } from "../../src/wallets/owner/ownerVault.vibe";
 import { provisionalMessages, provisionalVault } from "../../src/wallets/owner/provisionalVault.vibe";
@@ -174,7 +174,8 @@ function fakeChain(options: {
   readonly withdrawal?: { readonly seconds: bigint; readonly fee: bigint };
 }) {
   let free = options.free ?? 10n ** 19n;
-  let failing = { call: selector("totals"), after: Number.POSITIVE_INFINITY };
+  let unsettled = 0n;
+  let failing: { call: string; after: number; tag?: string | undefined } = { call: selector("totals"), after: Number.POSITIVE_INFINITY };
   const mined: Mined[] = [];
   const seen: string[] = [];
   let walletOn = options.walletOn ?? chainId;
@@ -187,8 +188,8 @@ function fakeChain(options: {
     && mined.some((entry) => entry.block === block && entry.input.startsWith(selector("pledgeMonths")))
     ? "0x0" : hash(block.toString(16).slice(-1));
   const vaultOf = (to: string) => [nativeVault, tokenVault].find((vault) => vault.vault === to.toLowerCase());
-  const read = (to: string, data: string): string => {
-    if (data.startsWith(failing.call) && --failing.after < 0) throw new Error("RPC timeout");
+  const read = (to: string, data: string, tag: unknown): string => {
+    if ((failing.tag === undefined || failing.tag === tag) && data.startsWith(failing.call) && --failing.after < 0) throw new Error("RPC timeout");
     const vault = vaultOf(to);
     if (to.toLowerCase() === factory) {
       if (data === encodeFunctionData({ abi: factoryAbi, functionName: "registrar" }))
@@ -199,7 +200,7 @@ function fakeChain(options: {
     if (vault === undefined) return encodeAbiParameters([{ type: "uint256" }], [data.startsWith("0x70a08231") ? options.balance ?? 10n ** 21n : data.startsWith("0xdd62ed3e") && (options.approved === true || mined.some((entry) => entry.input.startsWith("0x095ea7b3"))) ? 10n ** 21n : 0n]);
     const name = escrowAbi.find((item) => item.type === "function" && data.startsWith(selector(item.name)));
     if (name === undefined || name.type !== "function") throw new Error(`unexpected call ${data}`);
-    if (name.name === "totals") return encodeFunctionResult({ abi: escrowAbi, functionName: "totals", result: [free, 0n, 0n, 0n, 0n, free, 0n, 0n, 0n, free] });
+    if (name.name === "totals") return encodeFunctionResult({ abi: escrowAbi, functionName: "totals", result: ((held: bigint) => [held, 0n, 0n, 0n, 0n, held, 0n, 0n, 0n, held] as const)(tag === "latest" ? free + unsettled : free) });
     if (name.name === "token") return encodeFunctionResult({ abi: escrowAbi, functionName: "token", result: vault.asset as Hex });
     if (name.name === "decimals") return encodeFunctionResult({ abi: escrowAbi, functionName: "decimals", result: options.decimals ?? (vault === nativeVault ? 18 : 6) });
     if (name.name === "owner") return encodeFunctionResult({ abi: escrowAbi, functionName: "owner", result: owner as Hex });
@@ -264,7 +265,7 @@ function fakeChain(options: {
       }
       if (method === "eth_call") {
         try {
-          return Promise.resolve(read(String(first?.to), String(first?.data)));
+          return Promise.resolve(read(String(first?.to), String(first?.data), params[1]));
         } catch (error) {
           return Promise.reject(error instanceof Error ? error : new Error(String(error)));
         }
@@ -388,10 +389,17 @@ function fakeChain(options: {
   const receive = (amount: bigint) => {
     free += amount;
   };
-  const failReadsAfter = (after: number, call: string = selector("totals")) => {
-    failing = { call, after };
+  const arrive = (amount: bigint) => {
+    unsettled += amount;
   };
-  return { provider, seen, mined, receive, failReadsAfter, mineCreation: () => mine({ to: factory, data: "0x" }).hash, mineCall: (call: { to: string; data: string }) => mine(call).hash, finalize: (through = BigInt(mined.length + 100)) => { finalized = through; } };
+  const settle = () => {
+    free += unsettled;
+    unsettled = 0n;
+  };
+  const failReadsAfter = (after: number, call: string = selector("totals"), tag?: string) => {
+    failing = { call, after, tag };
+  };
+  return { provider, seen, mined, receive, arrive, settle, failReadsAfter, mineCreation: () => mine({ to: factory, data: "0x" }).hash, mineCall: (call: { to: string; data: string }) => mine(call).hash, finalize: (through = BigInt(mined.length + 100)) => { finalized = through; } };
 }
 
 function selector(name: string): string {
@@ -427,6 +435,12 @@ function signingWallet(answer: (message: Hex) => Promise<string> = (message) => 
     },
   };
   return wallet;
+}
+
+function monthLater() {
+  const later = Date.now() + 40 * 86_400_000;
+  const clock = vi.spyOn(Date, "now").mockImplementation(() => later);
+  cleanups.push(() => clock.mockRestore());
 }
 
 function storageFailsOnSend(provider: { readonly request: (asked: Requested) => Promise<unknown> }) {
@@ -1240,7 +1254,25 @@ describe("Month locks", () => {
       chain.receive(5_000_000n);
       return yield* sendCard(connection);
     }));
-    expect([result, chain.seen.includes("wallet_sendCalls")]).toEqual([{ rose: true, message: "The vault received 5 USDC since you opened this. Check the amount again." }, false]);
+    expect([result, chain.seen.includes("wallet_sendCalls")]).toEqual([{ rose: true, message: "The vault received 5 USDC since you opened this. Check the amount again.", arriving: false }, false]);
+  });
+
+  // spec/frontend/ownerVault.md, "A deposit asks the wallet only while the vault holds no more than its review showed"
+  it.each([{ when: "review" }, { when: "send" }])("a deposit sent with a lock waits for one that is not final yet (%o)", async ({ when }) => {
+    const chain = fakeChain({ atomic: true, send: "mine", pledges: new Map(), current, free: 10_000_000n });
+    const runtime = cardRuntime({ owner, evm: tokenVault, solana: undefined });
+    const result = await runtime.runPromise(Effect.gen(function* () {
+      announce(crypto.randomUUID(), chain.provider);
+      const connection = yield* evmCard;
+      yield* readCard(rowOf(tokenVault, new Map(), 10_000_000n), 10_000_000n, nowSeconds());
+      yield* connectCard(connection);
+      if (when === "review") chain.arrive(5_000_000n);
+      const reviewed = yield* guardedSend(reviewCard(connection, 1, "2", "3", 1_000_000n));
+      if (reviewed.rose) return reviewed;
+      chain.arrive(5_000_000n);
+      return yield* sendCard(connection);
+    }));
+    expect([result, chain.seen.includes("wallet_sendCalls")]).toEqual([{ rose: true, message: "A deposit of 5 USDC has arrived and is waiting to be final. Nothing needs to be sent now. Come back in a little while.", arriving: true }, false]);
   });
 
   it("Solana lock review rebuilds prepared message and refuses mismatched transaction", async () => {
@@ -1670,6 +1702,21 @@ describe("Public project funding", () => {
     expect([outdated, chain.mined]).toEqual([2, []]);
   });
 
+  // spec/frontend/fundPool.md, "A deposit review opens only for the month and the balance the amount was made for"
+  it("a month that turns while a review is open sends nothing", async () => {
+    const chain = fakeChain({ atomic: false, send: "mine", approved: true, awardProxy: true, free: 1_000_000n });
+    let outdated = 0;
+    const form = await depositForm("month-turned", { suggested: months("5", "15"), counted: { free: 1_000_000n, period: periodContaining(nowSeconds()) }, onOutdated: () => (outdated += 1) });
+    act(() => announce(crypto.randomUUID(), chain.provider, "Turning wallet"));
+    await form.press("Connect Turning wallet");
+    await form.press("Review deposit");
+    await expect.poll(() => form.button("Confirm deposit in wallet")?.disabled, { timeout: 20_000 }).toBe(false);
+    monthLater();
+    await form.press("Confirm deposit in wallet");
+    await expect.poll(() => outdated, { timeout: 20_000 }).toBe(1);
+    expect([form.review(), chain.seen.includes("eth_sendTransaction")]).toEqual([undefined, false]);
+  });
+
   // spec/frontend/fundPool.md, "The deposit form arrives with the amount to deposit, and never changes one a person typed or reviewed"
   it("an approved amount is the one deposited, whatever the page suggests meanwhile", async () => {
     const chain = fakeChain({ atomic: false, send: "mine", awardProxy: true, balance: 10n ** 12n });
@@ -1853,6 +1900,76 @@ describe("Public project funding", () => {
     await form.press("Confirm deposit in wallet");
     await expect.poll(() => form.container.querySelector('[role="alert"]')?.textContent, { timeout: 20_000 }).toBe("The vault's balance could not be checked, so nothing was sent. Try again.");
     expect([form.review()?.includes("5 USDC"), chain.seen.includes("eth_sendTransaction")]).toEqual([true, false]);
+  });
+
+  const arrivedNotice = "A deposit of 5 USDC has arrived and is waiting to be final. Nothing needs to be sent now. Come back in a little while.";
+  const walletAsked = (seen: ReadonlyArray<string>) => seen.filter((method) => method === "eth_sendTransaction" || method === "wallet_sendCalls").length;
+
+  // spec/frontend/ownerVault.md, "A deposit asks the wallet only while the vault holds no more than its review showed"
+  it("a deposit that is not final yet opens no review, and one can be opened again once it is", async () => {
+    const chain = fakeChain({ atomic: false, send: "mine", approved: true, awardProxy: true, free: 1_000_000n });
+    const form = await depositForm("arrived-before", { suggested: months("5", "15") });
+    act(() => announce(crypto.randomUUID(), chain.provider, "Early wallet"));
+    await form.press("Connect Early wallet");
+    chain.arrive(5_000_000n);
+    await form.press("Review deposit");
+    await expect.poll(() => form.container.textContent, { timeout: 20_000 }).toContain(arrivedNotice);
+    expect([form.review(), walletAsked(chain.seen)]).toEqual([undefined, 0]);
+    chain.settle();
+    await form.press("Check again");
+    await expect.poll(() => form.container.textContent?.includes(arrivedNotice)).toBe(false);
+    await form.press("Review deposit");
+    await expect.poll(() => form.review() ?? "", { timeout: 20_000 }).toContain("5 USDC");
+  });
+
+  // spec/frontend/ownerVault.md, "A deposit asks the wallet only while the vault holds no more than its review showed"
+  it.each([
+    { atomic: false, label: "Confirm deposit in wallet" },
+    { atomic: true, label: "Approve and deposit in wallet" },
+  ])("a deposit that is not final yet stops the send of an open review (%o)", async ({ atomic, label }) => {
+    const chain = fakeChain({ atomic, send: "mine", approved: !atomic, awardProxy: true, free: 1_000_000n });
+    const form = await depositForm(`arrived-open-${String(atomic)}`, { suggested: months("5", "15") });
+    act(() => announce(crypto.randomUUID(), chain.provider, "Arrived wallet"));
+    await form.press("Connect Arrived wallet");
+    await form.press("Review deposit");
+    await expect.poll(() => form.button(label)?.disabled, { timeout: 20_000 }).toBe(false);
+    chain.arrive(5_000_000n);
+    await form.press(label);
+    await expect.poll(() => form.container.textContent, { timeout: 20_000 }).toContain(arrivedNotice);
+    expect([form.review(), walletAsked(chain.seen)]).toEqual([undefined, 0]);
+  });
+
+  // spec/frontend/ownerVault.md, "A deposit asks the wallet only while the vault holds no more than its review showed"
+  it("a deposit that arrives while a token approval settles opens no deposit review", async () => {
+    const chain = fakeChain({ atomic: false, send: "mine", awardProxy: true, free: 1_000_000n });
+    const form = await depositForm("arrived-approval", { suggested: months("5", "15") });
+    act(() => announce(crypto.randomUUID(), chain.provider, "Arrived approval wallet"));
+    await form.press("Connect Arrived approval wallet");
+    await form.press("Review deposit");
+    await form.press("Approve exact token amount in wallet");
+    await expect.poll(() => form.button("Check transaction")?.disabled, { timeout: 20_000 }).toBe(false);
+    chain.arrive(5_000_000n);
+    chain.finalize();
+    await expect.poll(() => form.container.textContent, { timeout: 20_000 }).toContain(arrivedNotice);
+    expect([form.review(), chain.mined.length]).toEqual([undefined, 1]);
+  });
+
+  // spec/frontend/ownerVault.md, "A deposit asks the wallet only while the vault holds no more than its review showed"
+  it("a latest balance that is lower than the final one stops no deposit, and one that cannot be read sends nothing", async () => {
+    const chain = fakeChain({ atomic: false, send: "mine", approved: true, awardProxy: true, free: 1_000_000n });
+    const form = await depositForm("latest-lower", { suggested: months("5", "15") });
+    act(() => announce(crypto.randomUUID(), chain.provider, "Lower wallet"));
+    await form.press("Connect Lower wallet");
+    chain.arrive(-500_000n);
+    await form.press("Review deposit");
+    await expect.poll(() => form.button("Confirm deposit in wallet")?.disabled, { timeout: 20_000 }).toBe(false);
+    chain.failReadsAfter(0, undefined, "latest");
+    await form.press("Confirm deposit in wallet");
+    await expect.poll(() => form.container.querySelector('[role="alert"]')?.textContent, { timeout: 20_000 }).toBe("The vault's balance could not be checked, so nothing was sent. Try again.");
+    expect(walletAsked(chain.seen)).toBe(0);
+    chain.failReadsAfter(Number.POSITIVE_INFINITY);
+    await form.press("Confirm deposit in wallet");
+    await expect.poll(() => chain.mined.map((entry) => entry.input), { timeout: 20_000 }).toContain(depositCalldata(5_000_000n));
   });
 
   // spec/frontend/ownerVault.md, "A deposit asks the wallet only while the vault holds no more than its review showed"
@@ -2696,7 +2813,7 @@ describe("Vault setup review", () => {
     const root = createRoot(document.body.appendChild(document.createElement("div")));
     cleanups.push(() => root.unmount());
     await act(() => Promise.resolve(root.render(<OwnerVaultSetup project={project} account={actor} githubId={String(actor)} loginHref="/login" onRegistered={() => undefined} suggested={[{ label: "1 month", amount: "1000" }, { label: "3 months", amount: "3000" }]} />)));
-    const form = () => document.querySelector<HTMLElement>('[aria-label^="Fund or withdraw ·"]');
+    const form = () => document.querySelector<HTMLElement>('[aria-label^="Fund this project ·"]');
     await expect.poll(() => form()?.textContent ?? "", { timeout: 20_000 }).toContain("Money sent straight to the vault's address does not count.");
     expect(asked.filter(([method]) => method === "POST")).toContainEqual(["POST", `/api/v1/project-vaults/${terms.projectId}`]);
     act(() => announce("1f0e0a01-1c2d-4e3f-9a4b-6c7d8e9f0a06", signingWallet(), "Provisional wallet"));
@@ -2713,11 +2830,9 @@ describe("Vault setup review", () => {
   const savedClaim = (chain: string, address: string): SavedClaim => ({ chain, claimId: `saved-${chain}`, address, authorized: true, firstAuthorizedAt: null });
   const elsewhere = "0x00000000000000000000000000000000000000e1";
 
-  // spec/frontend/ownerVault.md, "A deposit asks the wallet only while the vault holds no more than its review showed"; spec/frontend/fundPool.md, "A balance known to be old asks for nothing"
-  it("the setup form's deposit stops when the vault received money, and tells the page once it is final", async () => {
-    const chain = fakeChain({ atomic: false, send: "mine", approved: true, free: 1_000_000n });
+  async function setupDeposit(id: string, chain: ReturnType<typeof fakeChain>, props: Partial<ComponentProps<typeof OwnerVaultSetup>> = {}) {
     const creation = chain.mineCreation();
-    const terms = setupTerms("provisional-risen");
+    const terms = setupTerms(id);
     sessionStorage.setItem(setupKey(terms.projectId, terms.purpose), developmentCreation(creation));
     const provisional = { network: "base-mainnet", vault: tokenVault.vault, owner, asset: usdc, deploymentTransaction: creation };
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
@@ -2732,32 +2847,67 @@ describe("Vault setup review", () => {
     const project: FundingProject = { id: terms.projectId, slug: terms.projectId, reward: { kind: "monthly-pool", monthlyCapMinor: terms.monthlyCapMinor, monthlyCapDisplay: terms.monthlyCapDisplay }, escrow: { chain: "base", deployments: [] } };
     const root = createRoot(document.body.appendChild(document.createElement("div")));
     cleanups.push(() => root.unmount());
-    const finals: unknown[] = [];
     await setupRuntime(terms).runPromise(Effect.gen(function* () {
       const page = yield* provisionalVault(sessionSlots(), provisionalKey, tokenVault, owner, actor);
       yield* page.reviewCreation("OrdinaryEvmToken", true);
       yield* Ref.set((yield* SetupDesk).provisional, { deployment: provisional, vault: tokenVault, page });
     }));
-    await act(() => Promise.resolve(root.render(<OwnerVaultSetup project={project} account={actor} githubId={String(actor)} loginHref="/login" onRegistered={() => undefined} suggested={[{ label: "1 month", amount: "5" }]} onDepositFinal={(vault, free) => finals.push([vault.vault, free])} />)));
-    const form = () => document.querySelector<HTMLElement>('[aria-label^="Fund or withdraw ·"]');
+    await act(() => Promise.resolve(root.render(<OwnerVaultSetup project={project} account={actor} githubId={String(actor)} loginHref="/login" onRegistered={() => undefined} suggested={[{ label: "1 month", amount: "5" }]} {...props} />)));
+    const form = () => document.querySelector<HTMLElement>('[aria-label^="Fund this project ·"]');
     const button = (label: string) => [...(form()?.querySelectorAll("button") ?? [])].find((entry) => entry.textContent?.trim() === label);
     const press = async (label: string) => {
       await expect.poll(() => button(label)?.disabled, { timeout: 20_000 }).toBe(false);
       await act(() => Promise.resolve(button(label)?.click()));
     };
-    act(() => announce(crypto.randomUUID(), chain.provider, "Risen wallet"));
-    await press("Connect Risen wallet");
-    await press("Review deposit");
-    await expect.poll(() => button("Confirm deposit in wallet")?.disabled, { timeout: 20_000 }).toBe(false);
+    const text = () => form()?.textContent ?? "";
+    act(() => announce(crypto.randomUUID(), chain.provider, `${id} wallet`));
+    await press(`Connect ${id} wallet`);
+    return { button, press, text };
+  }
+
+  // spec/frontend/ownerVault.md, "A deposit asks the wallet only while the vault holds no more than its review showed"; spec/frontend/fundPool.md, "A balance known to be old asks for nothing"
+  it("the setup form's deposit stops when the vault received money, and tells the page once it is final", async () => {
+    const chain = fakeChain({ atomic: false, send: "mine", approved: true, free: 1_000_000n });
+    const finals: unknown[] = [];
+    const form = await setupDeposit("provisional-risen", chain, { onDepositFinal: (vault, free) => finals.push([vault.vault, free]) });
+    await form.press("Review deposit");
+    await expect.poll(() => form.button("Confirm deposit in wallet")?.disabled, { timeout: 20_000 }).toBe(false);
     chain.receive(5_000_000n);
-    await press("Confirm deposit in wallet");
-    await expect.poll(() => form()?.textContent, { timeout: 20_000 }).toContain("The vault received 5 USDC since you opened this. Check the amount again.");
-    expect([button("Confirm deposit in wallet"), chain.seen.includes("eth_sendTransaction")]).toEqual([undefined, false]);
-    await press("Review deposit");
-    await press("Confirm deposit in wallet");
+    await form.press("Confirm deposit in wallet");
+    await expect.poll(form.text, { timeout: 20_000 }).toContain("The vault received 5 USDC since you opened this. Check the amount again.");
+    expect([form.button("Confirm deposit in wallet"), chain.seen.includes("eth_sendTransaction")]).toEqual([undefined, false]);
+    await form.press("Review deposit");
+    await form.press("Confirm deposit in wallet");
     await expect.poll(() => chain.mined.at(-1)?.input, { timeout: 20_000 }).toBe(depositCalldata(5_000_000n));
     chain.finalize();
     await expect.poll(() => finals, { timeout: 30_000 }).toEqual([[tokenVault.vault, undefined], [tokenVault.vault, 6_000_000n]]);
+  });
+
+  // spec/frontend/provisionalVault.md, "Story: Retain an uncertain deposit through replacement and finality"
+  it("a deposit made on the setup form says it was sent, and then that it is verified", async () => {
+    const chain = fakeChain({ atomic: false, send: "mine", approved: true });
+    const form = await setupDeposit("provisional-finished", chain);
+    await form.press("Review deposit");
+    await form.press("Confirm deposit in wallet");
+    await expect.poll(form.text, { timeout: 20_000 }).toContain("Sent, no need to send it again");
+    expect(form.button("Review deposit")).toBeUndefined();
+    const sent = String(chain.mined.at(-1)?.hash);
+    chain.finalize();
+    await expect.poll(form.text, { timeout: 30_000 }).toContain(`Deposit verified on the finalized chain. ${sent}`);
+    expect([form.text().includes("Sent, no need to send it again"), chain.mined.filter((entry) => entry.input === depositCalldata(5_000_000n)).length]).toEqual([false, 1]);
+  });
+
+  // spec/frontend/fundPool.md, "A deposit review opens only for the month and the balance the amount was made for"
+  it("a month that turns while the setup form's review is open sends nothing", async () => {
+    const chain = fakeChain({ atomic: false, send: "mine", approved: true, free: 1_000_000n });
+    let outdated = 0;
+    const form = await setupDeposit("provisional-month", chain, { counted: { free: 1_000_000n, period: periodContaining(nowSeconds()) }, onOutdated: () => (outdated += 1) });
+    await form.press("Review deposit");
+    await expect.poll(() => form.button("Confirm deposit in wallet")?.disabled, { timeout: 20_000 }).toBe(false);
+    monthLater();
+    await form.press("Confirm deposit in wallet");
+    await expect.poll(() => outdated, { timeout: 20_000 }).toBe(1);
+    expect([form.button("Confirm deposit in wallet"), chain.seen.includes("eth_sendTransaction")]).toEqual([undefined, false]);
   });
 
   function setupServer(projectId: string, network: string | ReadonlyArray<string>, saved: ReadonlyArray<SavedClaim>, verified: (address: string, message: string, signature: string) => Promise<boolean>) {

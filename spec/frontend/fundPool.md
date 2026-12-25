@@ -55,18 +55,26 @@ pure def lawSponsorNeedsAnActiveProjectAndAVault(mayOwn: bool, active: bool, vau
 A project that only pays security reports, or only takes part in somebody
 else's prize, has no monthly pool to fund here, and the page says so. One
 page cannot tell which of several recorded paying vaults the money is for, so
-such a project is sent to its settings. A paused project is guided like an
-active one: its owner is told that it is not listed yet and may go on.
+such a project is sent to its settings. A vault may also stand on a network
+where pools are not paid, as Ethereum's are not today (`networkPays`): the page
+says so and points to the settings, where its owner can withdraw the money. A
+paused project is guided like an active one: its owner is told that it is not
+listed yet and may go on.
 
 ```quint
 type PoolKind = OwnMonthlyPool | OnlyBounties | OutsidePrize
-type Guidance = Guided | NoMonthlyPool | SeveralVaults
-pure def guidanceOf(kind: PoolKind, payingVaults: int): Guidance =
-  if (kind != OwnMonthlyPool) NoMonthlyPool else if (payingVaults > 1) SeveralVaults else Guided
-pure def lawOnlyAnOwnPoolIsGuided(kind: PoolKind, payingVaults: int): bool =
-  guidanceOf(kind, payingVaults) == Guided iff kind == OwnMonthlyPool and payingVaults <= 1
+type Guidance = Guided | NoMonthlyPool | SeveralVaults | UnpaidVault
+pure def guidanceOf(kind: PoolKind, payingVaults: int, unpaidVaults: int): Guidance =
+  if (kind != OwnMonthlyPool) NoMonthlyPool else if (payingVaults > 1) SeveralVaults
+  else if (payingVaults == 0 and unpaidVaults > 0) UnpaidVault else Guided
+pure def lawOnlyAnOwnPoolIsGuided(kind: PoolKind, payingVaults: int, unpaidVaults: int): bool =
+  guidanceOf(kind, payingVaults, unpaidVaults) == Guided
+    iff kind == OwnMonthlyPool and payingVaults <= 1 and (payingVaults != 0 or unpaidVaults <= 0)
+pure def lawAnUnpaidVaultIsNeverFilled(kind: PoolKind, unpaidVaults: int): bool =
+  unpaidVaults > 0 implies guidanceOf(kind, 0, unpaidVaults) != Guided
 pure val kindValues = Set(OwnMonthlyPool, OnlyBounties, OutsidePrize)
 pure val payingVaultsValues = Set(0, 1, 2)
+pure val unpaidVaultsValues = Set(0, 1, 2)
 ```
 
 ### Saving the amount changes the reward alone
@@ -81,6 +89,14 @@ because the vault was created for the amount the owner reviewed. A save that
 is refused because someone else changed the project meanwhile keeps the typed
 amount beside the message, and the next save is made against the new revision.
 
+This step, the settings and the form for a new project offer a monthly pool
+only the networks where pools are paid (`networkPays`), so nobody is led to a
+vault that cannot pay. A project saved earlier on another network, as Ethereum,
+still loads, and its other settings can still be saved. While it has no vault,
+an amount on such a network counts as no amount here: the page starts at the
+amount step, says that pools are not paid on that network, and saves only once
+the owner has chosen another. A private bounty keeps the networks it has.
+
 ```quint
 type AmountSetting = MonthlyAmountSetting | RewardTokenSetting | RewardNetworkSetting | AnyOtherSetting
 pure def amountStepSets(setting: AmountSetting, assetFixed: bool, creationSaved: bool): bool =
@@ -94,10 +110,15 @@ pure def lawNothingBesidesTheRewardChanges(assetFixed: bool, creationSaved: bool
   not(amountStepSets(AnyOtherSetting, assetFixed, creationSaved))
 pure def lawAFundedTokenStays(creationSaved: bool): bool =
   not(amountStepSets(RewardTokenSetting, true, creationSaved)) and not(amountStepSets(RewardNetworkSetting, true, creationSaved))
+pure def countedCap(savedCap: M::Amount, networkPaid: bool): M::Amount = if (networkPaid) savedCap else M::zero
+pure def lawAnUnpaidNetworkHasNoAmount(savedCap: M::Amount): bool = countedCap(savedCap, false) == M::zero
+pure def lawAPaidNetworkKeepsItsAmount(savedCap: M::Amount): bool = countedCap(savedCap, true) == savedCap
 pure def lawAPendingVaultKeepsItsAmount(setting: AmountSetting, assetFixed: bool): bool = not(amountStepSets(setting, assetFixed, true))
 pure val settingValues = Set(MonthlyAmountSetting, RewardTokenSetting, RewardNetworkSetting, AnyOtherSetting)
 pure val assetFixedValues = Set(true, false)
 pure val creationSavedValues = Set(true, false)
+pure val savedCapValues = Set(M::zero, List(500))
+pure val networkPaidValues = Set(true, false)
 ```
 
 ### Every way into a pool leads to this page
@@ -200,11 +221,29 @@ own two times, and the page takes that age, and the time an answer may have
 been kept on the way, from the moment its own read began. A withdrawal starts
 no such wait.
 
+A deposit that is in a block but not final yet is in neither read. The page
+therefore also reads the vault's latest totals
+([vault observations](../settlement/vaultSnapshots.md)) before it shows an
+amount, and again whenever the pool is read again. When a deposit has arrived
+([owner vault](./ownerVault.md), `arriving`), the owner's page and the sponsor's
+page say how much, that it is waiting to be final and that nothing needs to be
+sent now, in place of the steps, the amount and the deposit form, and offer to
+check again. Only a request this tab already asked the wallet for keeps its
+form, so that it can be checked. An arrived deposit makes no month ready or
+funded. When the finalized funds of that read are above the pool read's, the
+pool read is behind, as when the totals differ. When it cannot be read the page
+shows what it knows, and the check before the wallet is asked still stops a
+second deposit.
+
 ```quint
-type PoolReading = { current: bool, totalsStale: bool, totalsDiffer: bool, depositJustFinal: bool }
+type PoolReading = { current: bool, totalsStale: bool, totalsDiffer: bool, depositJustFinal: bool, depositArriving: bool }
 pure def readingUsable(r: PoolReading): bool = r.current and not(r.totalsStale) and not(r.totalsDiffer) and not(r.depositJustFinal)
+  and not(r.depositArriving)
 pure def lawAnOldBalanceAsksForNothing(r: PoolReading): bool = (r.totalsStale or r.totalsDiffer) implies not(readingUsable(r))
 pure def lawAFinalDepositIsNotSuggestedAfterAReload(r: PoolReading): bool = r.depositJustFinal implies not(readingUsable(r))
+pure def lawAnArrivedDepositIsNotAskedForAgain(r: PoolReading): bool = r.depositArriving implies not(readingUsable(r))
+pure def keepsForm(depositArriving: bool, depositSaved: bool, inUse: bool): bool = depositSaved or (inUse and not(depositArriving))
+pure def lawAnArrivedDepositClosesAFormNobodySentFrom(depositArriving: bool, inUse: bool): bool = depositArriving implies not(keepsForm(depositArriving, false, inUse))
 pure def awaitsCount(depositFinal: bool, sentFree: M::Amount, rowFree: M::Amount, readSince: bool): bool =
   depositFinal and not(readSince) and M::compareAmounts(sentFree, rowFree) == 0
 pure def lawAMovedBalanceEndsTheWait(depositFinal: bool, sentFree: M::Amount, rowFree: M::Amount, readSince: bool): bool =
@@ -238,9 +277,12 @@ pure val depositFinalValues = Set(true, false)
 pure val readSinceValues = Set(true, false)
 pure val sentFreeValues = Set(M::zero, List(500))
 pure val rowFreeValues = Set(M::zero, List(500))
-pure val freshReading: PoolReading = { current: true, totalsStale: false, totalsDiffer: false, depositJustFinal: false }
+pure val freshReading: PoolReading = { current: true, totalsStale: false, totalsDiffer: false, depositJustFinal: false, depositArriving: false }
 pure val rValues = Set(freshReading, { ...freshReading, current: false }, { ...freshReading, totalsStale: true },
-  { ...freshReading, totalsDiffer: true }, { ...freshReading, depositJustFinal: true })
+  { ...freshReading, totalsDiffer: true }, { ...freshReading, depositJustFinal: true },
+  { ...freshReading, depositArriving: true })
+pure val depositArrivingValues = Set(true, false)
+pure val inUseValues = Set(true, false)
 ```
 
 ### A deposit review opens only for the month and the balance the amount was made for
