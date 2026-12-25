@@ -51,3 +51,23 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites nlp-training", () => {
+  it("counts the file this family writes, and only that file", () => {
+    expect(shellWrites("spacy train config.cfg --output gen/model", "/repo")).toEqual(["/repo/gen/model"]);
+    expect(shellWrites("spacy train config.cfg --output=gen/model --gpu-id 0", "/repo")).toEqual(["/repo/gen/model"]);
+    expect(shellWrites("fairseq-train data-bin --save-dir gen/checkpoints", "/repo")).toEqual(["/repo/gen/checkpoints"]);
+    expect(shellWrites("fairseq-generate data-bin --path checkpoint.pt --results-path gen/results", "/repo")).toEqual(["/repo/gen/results"]);
+    expect(shellWrites("marian-train --model gen/model.npz --train-sets train.src train.tgt", "/repo")).toEqual(["/repo/gen/model.npz"]);
+    expect(shellWrites("cd gen && spacy train ../config.cfg --output model", "/repo")).toEqual(["/repo/gen/model"]);
+    expect(shellWrites("sudo fairseq-train data-bin --save-dir gen/checkpoints", "/repo")).toEqual(["/repo/gen/checkpoints"]);
+    expect(shellWrites("spacy --help", "/repo")).toEqual([]);
+    expect(shellWrites("fairseq-generate data-bin --path checkpoint.pt", "/repo")).toEqual([]);
+    expect(shellWrites("spacy train config.cfg --output -", "/repo")).toEqual([]);
+    expect(shellWrites("fairseq-train data-bin --save-dir /dev/null", "/repo")).toEqual([]);
+    expect(shellWrites("marian-train --model https://example.com/model.npz", "/repo")).toEqual([]);
+    expect(shellWrites("fairseq-generate data-bin --results-path $OUT", "/repo")).toEqual([]);
+    expect(shellWrites("echo x > gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+    expect(shellWrites("echo x | tee gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+  });
+});
