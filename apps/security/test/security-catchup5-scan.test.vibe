@@ -48,6 +48,20 @@ function sfnt(trailing: ReadonlyArray<number> = []): Uint8Array {
 }
 
 function woff(length: number, signature: number): Uint8Array {
+  if (signature === 0x774f4632) {
+    // A real minimal WOFF2: one 54-byte head table, Brotli-compressed.
+    const compressed = [27, 53, 0, 248, 39, 0, 194, 140, 0, 128, 1]
+    const bytes = new Uint8Array(48 + 2 + compressed.length)
+    const view = new DataView(bytes.buffer)
+    view.setUint32(0, signature)
+    view.setUint32(4, 0x00010000)
+    view.setUint32(8, bytes.length)
+    view.setUint16(12, 1)
+    view.setUint32(16, 82)
+    view.setUint32(20, compressed.length)
+    bytes.set([1, 54, ...compressed], 48)
+    return bytes
+  }
   const bytes = new Uint8Array(length)
   const view = new DataView(bytes.buffer)
   view.setUint32(0, signature)

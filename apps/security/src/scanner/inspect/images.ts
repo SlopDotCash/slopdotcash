@@ -237,8 +237,124 @@ function wellFormedWoff(bytes: Uint8Array): boolean {
   return end !== null && bytes.length <= align4(end);
 }
 
+const WOFF2_KNOWN_TAGS = [
+  "cmap", "head", "hhea", "hmtx", "maxp", "name", "OS/2", "post", "cvt ", "fpgm", "glyf", "loca", "prep", "CFF ", "VORG", "EBDT",
+  "EBLC", "gasp", "hdmx", "kern", "LTSH", "PCLT", "VDMX", "vhea", "vmtx", "BASE", "GDEF", "GPOS", "GSUB", "EBSC", "JSTF", "MATH",
+  "CBDT", "CBLC", "COLR", "CPAL", "SVG ", "sbix", "acnt", "avar", "bdat", "bloc", "bsln", "cvar", "fdsc", "feat", "fmtx", "fvar",
+  "gvar", "hsty", "just", "lcar", "mort", "morx", "opbd", "prop", "trak", "Zapf", "Silf", "Glat", "Gloc", "Feat", "Sill",
+] as const;
+
 function wellFormedWoff2(bytes: Uint8Array): boolean {
-  return bytes.length >= 48 && uint32(bytes, 0) === 0x774f4632 && uint32(bytes, 8) === bytes.length && uint16(bytes, 12) > 0 && uint16(bytes, 14) === 0;
+  const count = uint16(bytes, 12);
+  const flavor = uint32(bytes, 4);
+  if (bytes.length < 48 || uint32(bytes, 0) !== 0x774f4632 || uint32(bytes, 8) !== bytes.length || count === 0 || uint16(bytes, 14) !== 0) return false;
+  if (![0x00010000, 0x4f54544f, 0x74727565, 0x74797031, 0x74746366].includes(flavor)) return false;
+  let offset = 48;
+  const base128 = (): number | null => {
+    let value = 0;
+    for (let i = 0; i < 5; i += 1) {
+      if (offset >= bytes.length) return null;
+      const byte = at(bytes, offset);
+      offset += 1;
+      if (i === 0 && byte === 0x80) return null;
+      value = value * 128 + (byte & 0x7f);
+      if (value > 0xffffffff) return null;
+      if (!(byte & 0x80)) return value;
+    }
+    return null;
+  };
+  const short = (): number | null => {
+    if (offset >= bytes.length) return null;
+    const code = at(bytes, offset);
+    offset += 1;
+    if (code < 253) return code;
+    if (code === 253) {
+      if (offset + 2 > bytes.length) return null;
+      const value = uint16(bytes, offset);
+      offset += 2;
+      return value;
+    }
+    if (offset >= bytes.length) return null;
+    const value = (code === 255 ? 253 : 506) + at(bytes, offset);
+    offset += 1;
+    return value;
+  };
+  const tags: string[] = [];
+  const versions: number[] = [];
+  let stream = 0;
+  for (let i = 0; i < count; i += 1) {
+    if (offset >= bytes.length) return false;
+    const flags = at(bytes, offset);
+    offset += 1;
+    const index = flags & 0x3f;
+    const version = flags >> 6;
+    let tag: string;
+    if (index === 63) {
+      if (offset + 4 > bytes.length || !printableTag(bytes, offset)) return false;
+      tag = ascii(bytes, offset, 4);
+      offset += 4;
+    } else tag = WOFF2_KNOWN_TAGS[index] ?? "";
+    const origLength = base128();
+    if (origLength === null) return false;
+    const outline = tag === "glyf" || tag === "loca";
+    if (outline ? version !== 0 && version !== 3 : tag === "hmtx" ? version > 1 : version !== 0) return false;
+    let length = origLength;
+    if ((outline && version === 0) || (tag === "hmtx" && version === 1)) {
+      const transformLength = base128();
+      if (transformLength === null || (tag === "loca" ? transformLength !== 0 : transformLength === 0)) return false;
+      length = transformLength;
+    }
+    if (tag === "head" && origLength < 54) return false;
+    tags.push(tag);
+    versions.push(version);
+    stream += length;
+  }
+  if (!tags.includes("head") || stream === 0) return false;
+  if (flavor === 0x74746366) {
+    if (offset + 4 > bytes.length || ![0x00010000, 0x00020000].includes(uint32(bytes, offset))) return false;
+    offset += 4;
+    const fonts = short();
+    if (fonts === null || fonts === 0) return false;
+    for (let font = 0; font < fonts; font += 1) {
+      const tables = short();
+      if (tables === null || tables === 0 || tables > count || offset + 4 > bytes.length) return false;
+      if (![0x00010000, 0x4f54544f, 0x74727565, 0x74797031].includes(uint32(bytes, offset))) return false;
+      offset += 4;
+      const seen = new Set<number>();
+      let head = false;
+      for (let i = 0; i < tables; i += 1) {
+        const index = short();
+        if (index === null || index >= count || seen.has(index)) return false;
+        seen.add(index);
+        if (tags[index] === "head") head = true;
+      }
+      if (!head) return false;
+    }
+  } else {
+    if (new Set(tags).size !== tags.length) return false;
+    const glyf = tags.indexOf("glyf");
+    const loca = tags.indexOf("loca");
+    if ((glyf < 0) !== (loca < 0)) return false;
+    if (glyf >= 0 && (versions[glyf] === 0) !== (versions[loca] === 0)) return false;
+    if (glyf >= 0 && versions[glyf] === 0 && loca !== glyf + 1) return false;
+  }
+  const compressed = uint32(bytes, 20);
+  if (compressed === 0) return false;
+  let end = offset + compressed;
+  if (end > bytes.length) return false;
+  for (const [offsetAt, lengthAt, origAt] of [[28, 32, 36], [40, 44, -1]] as const) {
+    const blockOffset = uint32(bytes, offsetAt);
+    const blockLength = uint32(bytes, lengthAt);
+    if (blockLength === 0) {
+      if (blockOffset !== 0 || (origAt >= 0 && uint32(bytes, origAt) !== 0)) return false;
+      continue;
+    }
+    if (origAt >= 0 && uint32(bytes, origAt) === 0) return false;
+    if (blockOffset < end || blockOffset > end + 3 || blockOffset + blockLength > bytes.length) return false;
+    if (bytes.subarray(end, blockOffset).some((byte) => byte !== 0)) return false;
+    end = blockOffset + blockLength;
+  }
+  return bytes.length - end <= 3 && bytes.subarray(end).every((byte) => byte === 0);
 }
 
 function wellFormedBitmap(bytes: Uint8Array): boolean {
