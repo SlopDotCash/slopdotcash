@@ -930,13 +930,272 @@ export function readPnpmWorkspaceDirs(root: string): string[] | undefined {
   return [...dirs].sort();
 }
 
+function insideRootReal(root: string, rel: string): boolean {
+  try {
+    const rootReal = fs.realpathSync(root);
+    const real = fs.realpathSync(path.join(root, rel));
+    return real === rootReal || real.startsWith(rootReal.endsWith(path.sep) ? rootReal : `${rootReal}${path.sep}`);
+  } catch {
+    return false;
+  }
+}
+
+function unescapeTomlBasicDotted(value: string): string | undefined {
+  let invalid = false;
+  const out = value.replace(/\\(u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|x[0-9A-Fa-f]{2}|.)/gs, (_match, esc: string) => {
+    if (esc.startsWith("x")) return String.fromCodePoint(Number.parseInt(esc.slice(1), 16));
+    if (esc.startsWith("u") || esc.startsWith("U")) {
+      const code = Number.parseInt(esc.slice(1), 16);
+      if (code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) { invalid = true; return ""; }
+      return String.fromCodePoint(code);
+    }
+    const table: Record<string, string> = { b: "\b", t: "\t", n: "\n", f: "\f", r: "\r", e: "\x1b", "\"": "\"", "\\": "\\" };
+    if (!(esc in table)) { invalid = true; return ""; }
+    return table[esc]!;
+  });
+  return invalid ? undefined : out;
+}
+
 function parseFoundrySrcDir(root: string): string {
   const foundryPath = path.join(root, "foundry.toml");
-  if (!fs.existsSync(foundryPath)) return "src";
+  if (!fs.existsSync(foundryPath) || !insideRootReal(root, "foundry.toml")) return "src";
   try {
-    const text = fs.readFileSync(foundryPath, "utf8");
-    const match = /^\s*src\s*=\s*["']([^"']+)["']/m.exec(text);
-    if (match?.[1]?.trim()) return normalizeRelPosix(match[1].trim());
+    if (fs.statSync(foundryPath).size > 1048576) return "src";
+    const rawText = fs.readFileSync(foundryPath, "utf8")
+      .replace(/=\s*"""((?:[^"\\]|\\.|"(?=""))*?)"""/g, (m, v: string) => v.trim() && !v.trim().includes("\n") ? `= "${v.trim().replace(/(?<!\\)"/g, '\\"')}"` : m)
+      .replace(/=\s*'''((?:[^']|'(?!''))*?)'''/g, (m, v: string) => v.trim() && !v.trim().includes("\n") ? `= "${v.trim().replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"` : m);
+    const chars = rawText.split("");
+    for (let i = 0; i < rawText.length; i++) {
+      const ch = rawText[i]!;
+      if (ch === "#") {
+        while (i < rawText.length && rawText[i] !== "\n") i++;
+        continue;
+      }
+      if (ch !== '"' && ch !== "'") continue;
+      if (!rawText.startsWith(ch.repeat(3), i)) {
+        for (let j = i + 1; j < rawText.length && rawText[j] !== "\n"; j++) {
+          if (ch === '"' && rawText[j] === "\\") j++;
+          else if (rawText[j] === ch) { i = j; break; }
+          if (j === rawText.length - 1) i = j;
+        }
+        continue;
+      }
+      let end = rawText.length;
+      for (let j = i + 3; j < rawText.length; j++) {
+        if (ch === '"' && rawText[j] === "\\") { j++; continue; }
+        if (rawText[j] !== ch) continue;
+        let run = 0;
+        while (rawText[j + run] === ch) run++;
+        if (run >= 3) { end = j + Math.min(run, 5); break; }
+        j += run - 1;
+      }
+      for (let j = i; j < end; j++) if (chars[j] !== "\n") chars[j] = " ";
+      i = end - 1;
+    }
+    const text = chars.join("");
+    let section: string | null = null;
+    let fallback: string | undefined;
+    let defaultSrc: string | undefined;
+    let duplicate = false;
+    let inlineProfile = false;
+    let inlineProfileDefault = false;
+    const seenHeaders = new Set<string>();
+    const seenProfileSrc = new Set<string>();
+    const noteProfileSrc = (profile: string): void => {
+      if (seenProfileSrc.has(profile)) duplicate = true;
+      else seenProfileSrc.add(profile);
+    };
+    const noteDefault = (value: string): void => {
+      if (defaultSrc !== undefined) duplicate = true;
+      else defaultSrc = value;
+    };
+    let bracketDepth = 0;
+    for (const line of text.split(/\r?\n/)) {
+      const lineStartDepth = bracketDepth;
+      {
+        let quote = "";
+        for (let i = 0; i < line.length; i++) {
+          const ch = line[i]!;
+          if (quote) {
+            if (quote === '"' && ch === "\\") i++;
+            else if (ch === quote) quote = "";
+          } else if (ch === '"' || ch === "'") quote = ch;
+          else if (ch === "#") break;
+          else if (ch === "[") bracketDepth++;
+          else if (ch === "]" && bracketDepth > 0) bracketDepth--;
+        }
+      }
+      const header = lineStartDepth === 0 ? /^\s*\[\s*(.+?)\s*\]\s*(?:#.*)?$/.exec(line) : null;
+      if (!header && lineStartDepth === 0 && /^\s*\[+[^\]\n]*\]+[ \t]*\S/.test(line)) {
+        section = "\u0000malformed";
+        continue;
+      }
+      if (header) {
+        const segments: string[] = [];
+        let current = "";
+        let quote = "";
+        let segBasic = false;
+        let segQuoted = false;
+        let afterQuote = false;
+        const pushSeg = (): void => {
+          const seg = segQuoted ? current : current.trim();
+          segments.push(segBasic ? (unescapeTomlBasicDotted(seg) ?? "\u0000invalid") : seg);
+          current = "";
+          segBasic = false;
+          segQuoted = false;
+          afterQuote = false;
+        };
+        let escaped = false;
+        for (const ch of header[1]!) {
+          if (quote) {
+            if (escaped) { current += ch; escaped = false; }
+            else if (quote === '"' && ch === "\\") { current += ch; escaped = true; }
+            else if (ch === quote) { quote = ""; afterQuote = true; }
+            else current += ch;
+          } else if (ch === '"' || ch === "'") {
+            quote = ch;
+            if (current.trim() === "") { current = ""; segQuoted = true; }
+            if (ch === '"' && segQuoted) segBasic = true;
+          } else if (ch === ".") {
+            pushSeg();
+          } else if (!(afterQuote && (ch === " " || ch === "\t"))) {
+            current += ch;
+          }
+        }
+        pushSeg();
+        section = segments.join("\u0000");
+        if (inlineProfile && (section === "profile" || section.startsWith("profile\u0000"))) duplicate = true;
+        if (inlineProfileDefault && section === "profile\u0000default") duplicate = true;
+        if (!/^\s*\[\[/.test(line)) {
+          if (seenHeaders.has(section)) duplicate = true;
+          else seenHeaders.add(section);
+        }
+        continue;
+      }
+      const seg = (name: string): string => {
+        const hexDigit = (d: string): string => (/[a-f]/.test(d) ? `[${d}${d.toUpperCase()}]` : d);
+        const esc = (c: string): string => {
+          const hex = c.charCodeAt(0).toString(16).padStart(2, "0").split("").map(hexDigit).join("");
+          return `(?:${c}|\\\\u00${hex}|\\\\U000000${hex}|\\\\x${hex})`;
+        };
+        return `(?:${name}|"${name.split("").map(esc).join("")}"|'${name}')`;
+      };
+      const valueRe = (key: string): RegExp => new RegExp(`^\\s*${key}\\s*=\\s*(?:"((?:\\\\.|[^"\\\\])*)"|'([^']*)')\\s*(?:#.*)?$`);
+      const safeSrc = (value: string | undefined): string | undefined => {
+        if (!value || [...value].some((ch) => ch.charCodeAt(0) <= 0x1f || ch.charCodeAt(0) === 0x7f) || value.startsWith("/") || value.startsWith("\\") || /^[A-Za-z]:/.test(value) || value.split(/[\\/]/).includes("..")) return undefined;
+        return value;
+      };
+      const decoded = (m: RegExpExecArray | null): string | undefined => {
+        const basic = m?.[1];
+        const raw = (basic ?? m?.[2])?.trim();
+        if (!raw) return undefined;
+        const dec = basic !== undefined ? unescapeTomlBasicDotted(raw) : raw;
+        return dec === undefined ? undefined : safeSrc(normalizeRelPosix(dec));
+      };
+      const noteMatch = (m: RegExpExecArray | null): void => {
+        if (m) noteDefault(decoded(m) ?? "\u0000refused");
+      };
+      noteMatch(section === null ? valueRe(`${seg("profile")}\\s*\\.\\s*${seg("default")}\\s*\\.\\s*(?<![A-Za-z0-9_-])${seg("src")}`).exec(line) : null);
+      const profileSeg = `(?:([A-Za-z0-9_-]+)|"((?:\\\\.|[^"\\\\])*)"|'([^']*)')`;
+      const dottedOther = section === null
+        ? new RegExp(`^\\s*${seg("profile")}\\s*\\.\\s*${profileSeg}\\s*\\.\\s*(?<![A-Za-z0-9_-])${seg("src")}\\s*=`).exec(line)
+        : section === "profile"
+          ? new RegExp(`^\\s*${profileSeg}\\s*\\.\\s*(?<![A-Za-z0-9_-])${seg("src")}\\s*=`).exec(line)
+          : null;
+      if (dottedOther) {
+        const otherProfile = dottedOther[1] ?? (dottedOther[2] !== undefined
+          ? (unescapeTomlBasicDotted(dottedOther[2]) ?? "\u0000invalid")
+          : dottedOther[3]!);
+        if (otherProfile !== "default") noteProfileSrc(otherProfile);
+      }
+      noteMatch(section === "profile" ? valueRe(`${seg("default")}\\s*\\.\\s*(?<![A-Za-z0-9_-])${seg("src")}`).exec(line) : null);
+      const inlineQuoted = "\"(?:\\\\.|[^\"\\\\])*\"|'[^']*'";
+      const inlineBody = `(?:[^{}\\n"']|${inlineQuoted}|\\{(?:[^{}\\n"']|${inlineQuoted}|\\{(?:[^{}\\n"']|${inlineQuoted})*\\})*\\})*?`;
+      const inlineKey = (key: string): string => `(?:${inlineBody},\\s*|\\s*)${key}`;
+      const inlineTail = `(?:\\s*,[^\\n]*)?\\s*\\}\\s*(?:#.*)?$`;
+      const inlineRe = (key: string): RegExp => new RegExp(`^\\s*${key}\\s*=\\s*\\{${inlineKey(seg("src"))}\\s*=\\s*(?:"((?:\\\\.|[^"\\\\])*)"|'([^']*)')${inlineTail}`);
+      const inlineMatches = [
+        section === null
+          ? new RegExp(`^\\s*${seg("profile")}\\s*=\\s*\\{${inlineKey(seg("default"))}\\s*=\\s*\\{${inlineKey(seg("src"))}\\s*=\\s*(?:"((?:\\\\.|[^"\\\\])*)"|'([^']*)')(?:\\s*,[^\\n]*)?\\s*\\}(?:\\s*,[^\\n]*)?\\s*\\}\\s*(?:#.*)?$`).exec(line)
+          : section === "profile" ? inlineRe(seg("default")).exec(line) : null,
+        section === null ? inlineRe(`${seg("profile")}\\s*\\.\\s*${seg("default")}`).exec(line) : null,
+        section === null
+          ? new RegExp(`^\\s*${seg("profile")}\\s*=\\s*\\{${inlineKey(seg("default"))}\\s*\\.\\s*(?<![A-Za-z0-9_-])${seg("src")}\\s*=\\s*(?:"((?:\\\\.|[^"\\\\])*)"|'([^']*)')${inlineTail}`).exec(line)
+          : null,
+      ];
+      if (inlineMatches.some(Boolean)) {
+        const frames: { keys: Set<string>; pending: string }[] = [];
+        let i = 0;
+        while (i < line.length) {
+          const ch = line[i]!;
+          if (ch === "#") break;
+          if (ch === "{") { frames.push({ keys: new Set(), pending: "" }); i++; continue; }
+          if (ch === "}") { frames.pop(); i++; continue; }
+          if (ch === "," && frames.length > 0) { frames[frames.length - 1]!.pending = ""; i++; continue; }
+          if (ch === '"' || ch === "'") {
+            let j = i + 1;
+            let raw = "";
+            while (j < line.length && line[j] !== ch) {
+              if (ch === '"' && line[j] === "\\") { raw += line[j]! + (line[j + 1] ?? ""); j += 2; }
+              else { raw += line[j]; j++; }
+            }
+            const after = line.slice(j + 1);
+            const eq = /^\s*=(?!=)/.exec(after);
+            const dot = /^\s*\./.exec(after);
+            if ((eq || dot) && frames.length > 0) {
+              const name = ch === '"' ? (unescapeTomlBasicDotted(raw) ?? raw) : raw;
+              const frame = frames[frames.length - 1]!;
+              if (dot) frame.pending += `${name}\u0000`;
+              else {
+                const key = frame.pending + name;
+                if (frame.keys.has(key)) duplicate = true;
+                frame.keys.add(key);
+                frame.pending = "";
+              }
+              i = j + 1 + (eq ?? dot)![0].length;
+            } else i = j + 1;
+            continue;
+          }
+          const bare = /^[A-Za-z0-9_-]+/.exec(line.slice(i));
+          if (bare) {
+            const after = line.slice(i + bare[0].length);
+            const eq = /^\s*=(?!=)/.exec(after);
+            const dot = /^\s*\./.exec(after);
+            if ((eq || dot) && frames.length > 0) {
+              const frame = frames[frames.length - 1]!;
+              if (dot) frame.pending += `${bare[0]}\u0000`;
+              else {
+                const key = frame.pending + bare[0];
+                if (frame.keys.has(key)) duplicate = true;
+                frame.keys.add(key);
+                frame.pending = "";
+              }
+              i += bare[0].length + (eq ?? dot)![0].length;
+            } else i += bare[0].length;
+            continue;
+          }
+          i++;
+        }
+      }
+      if (section === null && /^\s*(?:profile|"profile"|'profile')\s*=\s*\{/.test(line)) inlineProfile = true;
+      if (section === null && /^\s*(?:profile|"profile"|'profile')\s*\.\s*(?:default|"default"|'default')\s*=\s*\{/.test(line)) inlineProfileDefault = true;
+      if (section === "profile" && /^\s*(?:default|"default"|'default')\s*=\s*\{/.test(line)) inlineProfileDefault = true;
+      if (inlineProfile && section === null && /^\s*(?:profile|"profile"|'profile')\s*\./.test(line)) duplicate = true;
+      if (inlineProfileDefault && section === "profile" && /^\s*(?:default|"default"|'default')\s*\./.test(line)) duplicate = true;
+      for (const m of inlineMatches) noteMatch(m);
+      const bareMatch = valueRe(seg("src")).exec(line);
+      const bareVal = decoded(bareMatch);
+      if (section === "profile\u0000default") noteMatch(bareMatch);
+      else if (bareMatch && section !== null && section.startsWith("profile\u0000") && !section.slice(8).includes("\u0000")) noteProfileSrc(section.slice(8));
+      if (bareMatch && section === null) {
+        if (fallback !== undefined) duplicate = true;
+        else fallback = bareVal ?? "\u0000refused";
+      }
+    }
+    if (duplicate) return "src";
+    if (defaultSrc === "\u0000refused") return "src";
+    if (defaultSrc) return defaultSrc;
+    if (fallback && fallback !== "\u0000refused") return fallback;
   } catch { /* ignore unreadable foundry.toml */ }
   return "src";
 }
@@ -973,11 +1232,11 @@ function hasDirectPythonFiles(dirPath: string): boolean {
 
 function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] {
   const dirs = new Set<string>();
-  const candidate = (rel: string): void => {
+  const candidate = (rel: string, guardReal = false): void => {
     const norm = normalizeRelPosix(rel);
     if (!norm || isIgnoredDir(norm, ignoreDirs)) return;
     const full = path.join(root, norm);
-    if (fs.statSync(full, { throwIfNoEntry: false })?.isDirectory()) dirs.add(norm);
+    if (fs.statSync(full, { throwIfNoEntry: false })?.isDirectory() && (!guardReal || insideRootReal(root, norm))) dirs.add(norm);
   };
   const addPolyglotDirCandidates = (baseRel: string): void => {
     const prefix = baseRel ? `${normalizeRelPosix(baseRel)}/` : "";
@@ -986,7 +1245,7 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
 
     const before = dirs.size;
     if (fs.existsSync(path.join(absBase, "foundry.toml"))) {
-      candidate(`${prefix}${parseFoundrySrcDir(absBase)}`);
+      candidate(`${prefix}${parseFoundrySrcDir(absBase)}`, true);
     } else {
       candidate(`${prefix}src`);
     }
