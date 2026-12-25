@@ -332,7 +332,7 @@ function validateContacts(terms: Fields, repositoryIds: ReadonlyArray<string>): 
   if (dispute.authority !== "advisory" && dispute.authority !== "binding") fail("dispute.authority");
   text(dispute.process, "dispute.process", 2000, 12);
   text(terms.disclosure, "disclosure", 2000, 12);
-  text(terms.safeHarbor, "safeHarbor", 4000, 12);
+  text(typeof terms.safeHarbor === "string" ? terms.safeHarbor.trim() : terms.safeHarborterms.safeHarbor, "safeHarbor", 4000, 12);
 }
 
 export interface ManifestContext {
