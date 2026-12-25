@@ -227,7 +227,7 @@ function inspectEvidence(body: string, policy: readonly PolicyText[], scope: "sl
   const section = evidenceSection(lines);
   const declared = evidenceValue(section, changeTypesLabel)?.replace(/\.$/u, "").split(",").map((type) => type.trim()) ?? [];
   const types = declared.flatMap((type) => {
-    const known = changeTypes.get(type);
+    const known = changeTypes.get(type.trim().toLowerCase().replace(/[\s_]+/gu, "-"));
     return known === undefined ? [] : [known];
   });
   const typesMalformed = declared.length === 0 || types.length !== declared.length;
