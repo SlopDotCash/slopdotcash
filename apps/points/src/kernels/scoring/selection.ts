@@ -191,8 +191,11 @@ export function isSecuritySensitiveLabel(label: string): boolean {
       if (securityWordEndsAt(label, start, phraseAt(label, start, "security"))
         || securityWordEndsAt(label, start, phraseAt(label, start, "vulnerability"))
         || securityWordEndsAt(label, start, phraseAt(label, start, "cve"))
+        || securityWordEndsAt(label, start, leakWordEnd(label, start, "api-key"))
         || securityWordEndsAt(label, start, leakWordEnd(label, start, "credential"))
-        || securityWordEndsAt(label, start, leakWordEnd(label, start, "secret"))) {
+        || securityWordEndsAt(label, start, leakWordEnd(label, start, "password"))
+        || securityWordEndsAt(label, start, leakWordEnd(label, start, "secret"))
+        || securityWordEndsAt(label, start, leakWordEnd(label, start, "token"))) {
         return true;
       }
     }
