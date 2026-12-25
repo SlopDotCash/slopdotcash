@@ -279,9 +279,10 @@ function validateScope(terms: Fields, repositoryIds: ReadonlyArray<string>): voi
 /** @throws {ManifestProblem} */
 function validateFundingAndCapacity(terms: Fields): Fields {
   const funding = record(terms.funding, "funding");
-  if (funding.state === "pledged") {
+  const state = typeof funding.state === "string" ? funding.state.trim() : funding.state;
+  if (state === "pledged") {
     exactKeys(funding, ["state"], "funding");
-  } else if (funding.state === "verified-available") {
+  } else if (state === "verified-available") {
     exactKeys(funding, ["evidence", "state", "verifiedAt"], "funding");
     text(funding.evidence, "funding.evidence", 500, 8);
     timestamp(funding.verifiedAt, "funding.verifiedAt");
