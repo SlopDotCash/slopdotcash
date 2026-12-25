@@ -4,6 +4,7 @@ import { Address, Alert, Button, Card, CardTitle, Disclosure, Field, Input, Labe
 import { Effect } from "effect";
 import { Eye } from "lucide-react";
 import { type ReactNode, useId, useRef, useState, useSyncExternalStore } from "react";
+import { type SetupControl, setupShows } from "../../../../gen/frontend__ownerVault.ts";
 import { useMachine as useVault } from "../../../../gen/frontend__ownerVault.react.ts";
 import { formatAssetAmount, formatRewardCapDisplay, knownAssetSymbol, networkLabel } from "../../../kernels/assetText.ts";
 import { transactionUrl } from "../../../kernels/explorers.ts";
@@ -154,6 +155,7 @@ export function VaultSetup(props: VaultSetupProps) {
   const bounty = purpose === "security-bounty";
   const automaticId = useId();
   const [hash, setHash] = useState("");
+  const shows = (control: SetupControl) => setupShows(control, address !== undefined, claimed);
   const solana = familyOfNetwork(network) === "solana";
   const reload = (
     <Button variant="outline" size="sm" className="self-start" disabled={busy} onClick={props.onReload}>
@@ -262,7 +264,7 @@ export function VaultSetup(props: VaultSetupProps) {
                 Choose another wallet
               </Button>
             ) : null}
-            {address && !claimed ? (
+            {shows("ConfirmControl") ? (
               <>
                 {replacing ? (
                   <dl className="flex flex-col gap-2">
@@ -284,9 +286,9 @@ export function VaultSetup(props: VaultSetupProps) {
                 </Button>
               </>
             ) : null}
-            {claimed ? (
+            {shows("CreateControl") ? (
               <>
-                {bounty ? null : (
+                {bounty || !shows("AutomaticControl") ? null : (
                   <>
                     {payment}
                     <p className="text-sm text-muted-foreground">Monthly amount: {capDisplay}. You can change this later.</p>
@@ -303,7 +305,7 @@ export function VaultSetup(props: VaultSetupProps) {
       {pending || summary || read === "signIn" ? null : (
         <Disclosure summary="Having trouble?">
           <div className="flex flex-col gap-4">
-            {address || networks.length === 0 ? null : recoverable ? (
+            {!shows("RecoverControl") || networks.length === 0 ? null : recoverable ? (
               <div className="flex flex-col gap-2">
                 <p>
                   Already created this vault? Recover it without reconnecting your confirmed wallet.

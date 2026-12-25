@@ -10,6 +10,7 @@ import { type AccountWallet, paymentsMe, projectVaultRead, projectVaultSetup } f
 import { EVM_NATIVE_ASSET, NETWORKS, chainFamily, defaultAsset, isNetworkKey } from "@repo/settlement/kernels/networks"
 import { registryProjectDigest } from "@repo/settlement/owner/ownerInstructions"
 import type { ProgramFundsView } from "@repo/ports/security"
+import { creationStop } from "../../../gen/frontend__fundPool.ts"
 import { type Answer, Machine as VaultMachine, setupConfirmed, setupMayRegister, setupReplaces } from "../../../gen/frontend__ownerVault.effect.vibe"
 import { Machine as MonthlyMachine } from "../../../gen/frontend__ownerMonthly.effect.vibe"
 import type { PoolFacts } from "../../../gen/frontend__projections.ts"
@@ -459,19 +460,22 @@ export function creationHeld(projectId: string): boolean {
   return slotOfText(readText(sessionSlots(), setupKey(projectId, "ordinary"))).kind === "owned"
 }
 
-effect function onReviewedChain(connection: EvmConnection, network: string, chainId: string) {
+effect function feeMissing(connection: EvmConnection, transaction: Readonly<Record<"from" | "to" | "data", string>>) {
+  const balance = evmRequest(connection, "eth_getBalance", [transaction.from, "latest"]) catch () => undefined
+  if (feeShort(balance, "0x1", "0x1")) return true
+  const gas = evmRequest(connection, "eth_estimateGas", [{ from: transaction.from, to: transaction.to, data: transaction.data }]) catch () => undefined
+  const price = evmRequest(connection, "eth_gasPrice", []) catch () => undefined
+  return feeShort(balance, gas, price)
+}
+
+effect function creationMayAsk(connection: EvmConnection, network: string, chainId: string, transaction: Readonly<Record<"from" | "to" | "data", string>>) {
   const chain = baseUnits(chainId, true)
   if (chain === undefined) throw stopped(setupMessages.changed)
   const reach = try reachChain(connection, chain)
-  if (reach !== "reached") throw stopped(offChainMessage(reach, networkLabel(network), chain))
-}
-
-effect function feePayable(connection: EvmConnection, network: string, transaction: Readonly<Record<"from" | "to" | "data", string>>) {
-  const balance = evmRequest(connection, "eth_getBalance", [transaction.from, "latest"]) catch () => undefined
-  if (feeShort(balance, "0x1", "0x1")) throw stopped(needsCoinMessage(network))
-  const gas = evmRequest(connection, "eth_estimateGas", [{ from: transaction.from, to: transaction.to, data: transaction.data }]) catch () => undefined
-  const price = evmRequest(connection, "eth_gasPrice", []) catch () => undefined
-  if (feeShort(balance, gas, price)) throw stopped(needsCoinMessage(network))
+  const short = reach === "reached" ? try feeMissing(connection, transaction) : false
+  const stop = creationStop(reach === "reached", short)
+  if (stop === "FeeMissing") throw stopped(needsCoinMessage(network))
+  if (stop === "WalletElsewhere" && reach !== "reached") throw stopped(offChainMessage(reach, networkLabel(network), chain))
 }
 
 export effect function createVault(connection: SetupConnection, shown: ReviewedCreation) {
@@ -483,10 +487,7 @@ export effect function createVault(connection: SetupConnection, shown: ReviewedC
   const same = fresh.review.family === "evm" && shown.review.family === "evm" ? JSON.stringify(fresh.review.transaction) === JSON.stringify(shown.review.transaction)
     : fresh.review.family === "solana" && shown.review.family === "solana" && JSON.stringify(fresh.review.creation) === JSON.stringify(shown.review.creation)
   if (!same) throw stopped(setupMessages.changed)
-  if (connection.family === "evm" && fresh.review.family === "evm") {
-    try onReviewedChain(connection.evm, shown.input.network, fresh.review.chainId)
-    try feePayable(connection.evm, shown.input.network, fresh.review.transaction)
-  }
+  if (connection.family === "evm" && fresh.review.family === "evm") try creationMayAsk(connection.evm, shown.input.network, fresh.review.chainId, fresh.review.transaction)
   const plan = planOfCreation(terms, fresh)
   const hash = try page.submit("Creation", (before) => effect {
     if (connection.family === "evm" && fresh.review.family === "evm") {

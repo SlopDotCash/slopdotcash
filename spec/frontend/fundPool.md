@@ -137,15 +137,30 @@ Two reads carry the vault's free funds: the pool read, which the amounts come
 from, and the vault's own totals, which refresh sooner. While the totals show
 another balance, or the site marks them stale because it could not refresh
 them, the page knows that its reading is behind: it says that the balance is
-being read, shows no step and asks for no money. The same holds after a
-deposit made here is final, until the balance in the pool read moves. The page
-remembers that deposit in the tab, so a reload does not suggest it again.
+being read, shows no step and asks for no money. A deposit form a person has
+already connected a wallet to stays open with what they typed, and opens no
+new review until the balance is read. After a deposit made here is final the
+page waits for the pool read to count it. It remembers in the tab the balance
+the pool read showed when the deposit was sent, so a reload does not suggest
+the deposit again. The wait ends once the pool read shows another balance, or
+agrees with totals read after the deposit was final. A withdrawal starts no
+such wait.
 
 ```quint
 type PoolReading = { current: bool, totalsStale: bool, totalsDiffer: bool, depositJustFinal: bool }
 pure def readingUsable(r: PoolReading): bool = r.current and not(r.totalsStale) and not(r.totalsDiffer) and not(r.depositJustFinal)
 pure def lawAnOldBalanceAsksForNothing(r: PoolReading): bool = (r.totalsStale or r.totalsDiffer) implies not(readingUsable(r))
 pure def lawAFinalDepositIsNotSuggestedAfterAReload(r: PoolReading): bool = r.depositJustFinal implies not(readingUsable(r))
+pure def awaitsCount(depositFinal: bool, sentFree: M::Amount, rowFree: M::Amount, readSince: bool): bool =
+  depositFinal and not(readSince) and M::compareAmounts(sentFree, rowFree) == 0
+pure def lawAMovedBalanceEndsTheWait(depositFinal: bool, sentFree: M::Amount, rowFree: M::Amount, readSince: bool): bool =
+  M::compareAmounts(sentFree, rowFree) != 0 implies not(awaitsCount(depositFinal, sentFree, rowFree, readSince))
+pure def lawAReadSinceTheDepositEndsTheWait(depositFinal: bool, sentFree: M::Amount, rowFree: M::Amount): bool =
+  not(awaitsCount(depositFinal, sentFree, rowFree, true))
+pure val depositFinalValues = Set(true, false)
+pure val readSinceValues = Set(true, false)
+pure val sentFreeValues = Set(M::zero, List(500))
+pure val rowFreeValues = Set(M::zero, List(500))
 pure val freshReading: PoolReading = { current: true, totalsStale: false, totalsDiffer: false, depositJustFinal: false }
 pure val rValues = Set(freshReading, { ...freshReading, current: false }, { ...freshReading, totalsStale: true },
   { ...freshReading, totalsDiffer: true }, { ...freshReading, depositJustFinal: true })
@@ -157,7 +172,9 @@ A suggested amount belongs to one month and one balance. The page reads the
 time again whenever it reads the pool, when the person returns to the tab and
 before a deposit review opens. When the month has changed, an open review
 closes, the amounts are worked out again and the page says that a new month
-has started. The review also reads the vault's live free funds. When the
+has started, until the person changes something or opens a review. The review
+also reads the vault's live free funds, again after a token approval, and
+compares them with the balance the page counts from at that moment. When the
 vault holds more than the balance the page counted from, for example because
 the deposit was made in another tab, no review opens: the page says what the
 vault already holds and reads the pool again.

@@ -337,6 +337,80 @@ describe("Fund a pool one step at a time", () => {
     await shown(named("region", "Review vault action")).toMatchObject({ count: 0 });
   });
 
+  const sendDeposit = async () => {
+    await site.click(named("button", "Connect Anvil Wallet"));
+    await site.click(named("button", "Review deposit"));
+    await site.click(named("button", "Approve", { exact: false, within: named("region", "Review vault action") }));
+    await site.click(named("button", "Confirm deposit in wallet"));
+    await shown(text("Sent, no need to send it again")).toMatchObject({ visible: true });
+  };
+
+  const holdReads = async (id: string) => {
+    const paths = ["/api/v1/pool-funding", `/api/v1/payments/projects/${id}/vault`];
+    const bodies = await Promise.all(paths.map(async (path) => JSON.stringify((await site.fetch("GET", path)).body)));
+    return async (free: string) => {
+      for (const [index, path] of paths.entries()) await site.serve(path, 200, JSON.parse((bodies[index] ?? "").replaceAll('"freeBalance":"0"', `"freeBalance":"${free}"`)));
+    };
+  };
+
+  // spec/frontend/fundPool.md, "A balance known to be old asks for nothing"; spec/frontend/ownerVault.md, "Only a finalized matching result registers or counts, and a refusal or failed read keeps the saved request"
+  it("a deposit the balance already counts moves on at once, and a withdrawal from Settings starts no wait", async () => {
+    const id = await createProject("Counted");
+    await site.vault({ projectId: id });
+    await pooled(id);
+    const reads = await holdReads(id);
+    await reads("0");
+    await site.wallets({ evm: { name: "Anvil Wallet" } });
+    await openFund(id);
+    await sendDeposit();
+    await reads("5000000");
+    await openFund(id);
+    await site.finalize();
+    await site.click(named("button", "Connect Anvil Wallet"));
+    await site.click(named("button", "Check transaction"));
+    await shown(named("heading", `The money is in. ${monthName(0)} is being checked.`)).toMatchObject({ visible: true });
+    await shown(text("Your deposit is in.")).toMatchObject({ count: 0 });
+
+    await site.walletAccount(6);
+    expect((await site.open(`/projects/${encodeURIComponent(id)}/manage`)).status).toBe(200);
+    const card: Target = { label: "Fund or withdraw ·", exact: false };
+    await site.click(named("button", "Connect Anvil Wallet", { within: card }));
+    await site.click(field("Withdraw free funds"));
+    await site.fill(field("Token amount"), "1");
+    await site.click(named("button", "Review withdrawal", { within: card }));
+    await site.click(named("button", "Confirm withdrawal in wallet", { within: card }));
+    await shown(named("button", "Check transaction", { within: card })).toMatchObject({ visible: true });
+    await openFund(id);
+    await site.finalize();
+    await site.click(named("button", "Connect Anvil Wallet"));
+    await site.click(named("button", "Check transaction"));
+    await shown(named("button", "Check transaction")).toMatchObject({ count: 0 });
+    await shown(text("Your deposit is in.")).toMatchObject({ count: 0 });
+    await shown(steps).toMatchObject({ visible: true });
+  });
+
+  // spec/frontend/fundPool.md, "A balance known to be old asks for nothing"; spec/frontend/fundPool.md, "The deposit form arrives with the amount to deposit, and never changes one a person typed or reviewed"
+  it("a deposit form in use stays while the balance is read again", async () => {
+    const id = await createProject("Used");
+    await site.vault({ projectId: id });
+    await pooled(id);
+    const reads = await holdReads(id);
+    await reads("0");
+    await site.wallets({ evm: { name: "Anvil Wallet" } });
+    await openFund(id);
+    await site.click(named("button", "Connect Anvil Wallet"));
+    await site.fill(field("Token amount"), "3");
+    const totals = `/api/v1/payments/projects/${id}/vault`;
+    const { body } = await site.fetch("GET", totals);
+    await site.serve(totals, 200, JSON.parse(JSON.stringify(body).replaceAll('"freeBalance":"0"', '"freeBalance":"5000000"')));
+    await site.clock(new Date(Date.now() + 3_600_000).toISOString());
+    await site.refocus();
+    await shown(text("You can review once it is.")).toMatchObject({ visible: true });
+    await shown(field("Token amount")).toMatchObject({ value: "3" });
+    await shown(named("button", "Review deposit")).toMatchObject({ disabled: true });
+    await shown(steps).toMatchObject({ count: 0 });
+  });
+
   const started = async (id: string, vault: string, free: string) => {
     await site.sql("INSERT INTO vault_month_starts(project_id,network,vault,period,free_balance,total_gross_withdrawn,block_number,block_time,observed_at) VALUES(?,'base-mainnet',?,?,?,'0','1',?,?)", id, vault, cycleText(0), free, `${cycleText(0)}-01T00:10:00.000Z`, new Date().toISOString());
     await site.sql("UPDATE vault_snapshots SET total_deposited = ?, free_balance = ? WHERE project_id = ?", free, free, id);
@@ -405,6 +479,9 @@ describe("Fund a pool one step at a time", () => {
     await shown(text("A new month has started, so the amounts were updated.", true)).toMatchObject({ visible: true });
     await shown(named("heading", `Deposit for ${monthName(1)}`)).toMatchObject({ visible: true });
     await shown(named("region", "Review vault action")).toMatchObject({ count: 0 });
+    await site.click(named("button", "Connect Anvil Wallet"));
+    await site.fill(field("Token amount"), "4");
+    await shown(text("A new month has started, so the amounts were updated.", true)).toMatchObject({ count: 0 });
     expect((await site.walletAsked()).filter((asked) => asked.method === "eth_sendTransaction")).toEqual([]);
   });
 

@@ -60,6 +60,7 @@ export type ActionReview =
 export interface Outcome {
   readonly answer: Answer
   readonly message: string
+  readonly settled?: "deposit" | "withdraw"
 }
 
 export interface SettingChecked {
@@ -421,7 +422,7 @@ function transferMessage(check: TransferCheck, operation: "deposit" | "withdraw"
   switch (check) {
     case "pending": return { answer: "StillPending", message: fromWallet ? fundingMessages.waitingWallet : fundingMessages.waiting }
     case "received": return { answer: "IncludedRead", message: receivedNotice(operation, label, hash) }
-    case "finalized": return { answer: "FinalRead", message: `${operation === "deposit" ? "Deposit" : "Withdrawal"} verified on the finalized chain. ${hash}` }
+    case "finalized": return { answer: "FinalRead", message: `${operation === "deposit" ? "Deposit" : "Withdrawal"} verified on the finalized chain. ${hash}`, settled: operation }
     case "approvalConfirmed": return { answer: "FinalRead", message: fundingMessages.approval }
     case "failed": return { answer: "Reverted", message: fundingMessages.failed }
     case "noVault": return { answer: "Reverted", message: fundingMessages.noVault }
@@ -499,7 +500,7 @@ export effect function confirmTransferUnsent() {
 }
 
 function batchOutcome(state: Batch, network: string): Outcome {
-  if (state.phase === "Verified") return { answer: "FinalRead", message: `Deposit verified on the finalized chain. ${state.transaction}` }
+  if (state.phase === "Verified") return { answer: "FinalRead", message: `Deposit verified on the finalized chain. ${state.transaction}`, settled: "deposit" }
   if (state.evidence === "ChainIncluded") return transferMessage("received", "deposit", network, state.transaction, true)
   return { answer: "StillPending", message: fundingMessages.waitingWallet }
 }

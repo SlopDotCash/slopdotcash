@@ -1653,6 +1653,37 @@ describe("Public project funding", () => {
     await expect.poll(() => chain.mined.at(-1)?.input, { timeout: 20_000 }).toBe(depositCalldata(3_000_000_000n));
   });
 
+  // spec/frontend/fundPool.md, "A deposit review opens only for the month and the balance the amount was made for"
+  it("the review after an approval compares with the balance the page counts from now", async () => {
+    const chain = fakeChain({ atomic: false, send: "mine", awardProxy: true, free: 5_000_000n });
+    let outdated = 0;
+    const props = (free: bigint): Partial<VaultActionsProps> => ({ suggested: months("5", "15"), counted: { free, period: periodContaining(nowSeconds()) }, onOutdated: () => (outdated += 1) });
+    const form = await depositForm("approved-held", props(5_000_000n));
+    act(() => announce("1f0e0a01-1c2d-4e3f-9a4b-6c7d8e9f0b0d", chain.provider, "Approved wallet"));
+    await form.press("Connect Approved wallet");
+    await form.press("Review deposit");
+    await form.press("Approve exact token amount in wallet");
+    await expect.poll(() => form.button("Check transaction")?.disabled, { timeout: 20_000 }).toBe(false);
+    await form.show(props(0n));
+    chain.finalize();
+    await expect.poll(() => form.container.textContent, { timeout: 20_000 }).toContain("The vault already holds 5 USDC.");
+    expect([form.review(), outdated]).toEqual([undefined, 1]);
+  });
+
+  // spec/frontend/fundPool.md, "A balance known to be old asks for nothing"
+  it("a form in use keeps its wallet and amount while the balance is read, and opens no review", async () => {
+    const chain = fakeChain({ atomic: false, send: "mine", approved: true, awardProxy: true });
+    const form = await depositForm("waiting-form", { suggested: months("5", "15") });
+    act(() => announce("1f0e0a01-1c2d-4e3f-9a4b-6c7d8e9f0b0e", chain.provider, "Waiting wallet"));
+    await form.press("Connect Waiting wallet");
+    await expect.poll(form.amount).toBe("5");
+    await form.type("7");
+    await form.show({ waiting: true });
+    expect([form.amount(), form.button("Review deposit")?.disabled, form.container.textContent?.includes("The vault's balance is being read.")]).toEqual(["7", true, true]);
+    await form.show({ waiting: false });
+    expect([form.amount(), form.button("Review deposit")?.disabled]).toEqual(["7", false]);
+  });
+
   // spec/frontend/fundPool.md, "The deposit form arrives with the amount to deposit, and never changes one a person typed or reviewed"
   it("a finished deposit is not suggested again until the page suggests something new", async () => {
     const chain = fakeChain({ atomic: false, send: "mine", approved: true, awardProxy: true, balance: 10n ** 12n });

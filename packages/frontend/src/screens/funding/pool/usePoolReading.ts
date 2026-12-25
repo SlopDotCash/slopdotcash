@@ -1,7 +1,8 @@
 // spec/frontend/fundPool.md, "The page shows the first unfinished step"; spec/frontend/fundPool.md, "A balance known to be old asks for nothing"; spec/frontend/fundPool.md, "A deposit review opens only for the month and the balance the amount was made for"; spec/frontend/projections.md, "Pool funding is Funded, Withdrawn or points only"; spec/settlement/vaultSnapshots.md, "A failed refresh keeps the last totals marked stale"
+import { toAmount } from "@repo/settlement/kernels/amounts";
 import { Effect } from "effect";
 import { useState } from "react";
-import { type FundFacts, type NewVaults, readingUsable } from "../../../../gen/frontend__fundPool.ts";
+import { awaitsCount, type FundFacts, type NewVaults, readingUsable } from "../../../../gen/frontend__fundPool.ts";
 import { MAINNETS } from "../../../kernels/assetText.ts";
 import { networkPays } from "../../../kernels/payingNetworks.ts";
 import type { FundingVault, PoolFunding } from "../../../kernels/poolFunding.ts";
@@ -15,7 +16,7 @@ import { reloadTotalsOf, useSettled, useTotals } from "../vault/hooks.ts";
 import { type FundingDeployment, type FundingProject, sameVault } from "../vault/project.schema.ts";
 import { readClock, usePageClock } from "./clock.ts";
 import { fundFacts } from "./facts.ts";
-import { markSettled } from "./settledDeposit.ts";
+import { depositCounted, finalDepositOf } from "./settledDeposit.ts";
 
 export type Reading = "Read" | "Reading" | "ReadingAgain" | "ReadingNewVault" | "Unread";
 
@@ -30,13 +31,12 @@ export interface PoolReading {
   readonly reload: () => void;
 }
 
-export function usePoolReading({ pool, project, shown, deployment, walletConfirmed, settledFree }: {
+export function usePoolReading({ pool, project, shown, deployment, walletConfirmed }: {
   readonly pool: ShownRead<PoolFundingIndex>;
   readonly project: FundingProject;
   readonly shown: ShownProject;
   readonly deployment: FundingDeployment | undefined;
   readonly walletConfirmed: boolean;
-  readonly settledFree: string | undefined;
 }): PoolReading {
   const nowMs = usePageClock();
   const read = useShownRead(pool, "all");
@@ -54,9 +54,13 @@ export function usePoolReading({ pool, project, shown, deployment, walletConfirm
   const snapshot = observed?.snapshots.find(same);
   const settled = status === "Current" || status === "Empty";
   const free = row?.freeBalance?.toString();
-  const settledHere = settledFree !== undefined && settledFree === free;
-  const caughtUp = deployment !== undefined && settledFree !== undefined && free !== undefined && settledFree !== free;
-  useSettled(totals, caughtUp ? `pool-caught-up:${deployment.vault}:${settledFree}:${indexed.reads}` : "pool-caught-up:no", () => Effect.sync(() => caughtUp && markSettled(deployment, undefined)));
+  const final = deployment === undefined ? undefined : finalDepositOf(deployment);
+  const rowFree = row?.freeBalance ?? undefined;
+  const totalsAgree = snapshot !== undefined && !snapshot.stale && snapshot.freeBalance === free;
+  const readSince = final !== undefined && totalsAgree && Date.parse(snapshot.observedAt) > final.atMs;
+  const settledHere = final !== undefined && rowFree !== undefined && awaitsCount(true, toAmount(final.sentFree), toAmount(rowFree), readSince);
+  const caughtUp = final !== undefined && rowFree !== undefined && !settledHere;
+  useSettled(totals, caughtUp ? `pool-caught-up:${deployment?.vault}:${final.atMs}` : "pool-caught-up:no", () => Effect.sync(() => (caughtUp && deployment !== undefined ? depositCounted(deployment) : undefined)));
   const usable = readingUsable({
     current: settled,
     totalsStale: snapshot?.stale === true,
