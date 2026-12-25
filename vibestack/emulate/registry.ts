@@ -870,7 +870,11 @@ function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; r
 function patternSegmentDeclares(part: string, name: string): boolean {
   if (part === name) return true;
   const brace = /^\{([^{}]*)\}$/.exec(part);
-  return brace ? brace[1]!.split(",").some((alt) => alt.trim() === name) : false;
+  if (brace) return brace[1]!.split(",").some((alt) => alt.trim() === name);
+  // Extglob spellings (@(lib|other), +(lib|other), ?(lib|other), *(lib|other))
+  // declare the name just like the brace spelling; !(...) negates it instead.
+  const extglob = /^[@+?*]\((.*)\)$/.exec(part);
+  return extglob ? extglob[1]!.split("|").some((alt) => alt.trim() === name) : false;
 }
 
 function patternSegmentDeclaresLib(part: string): boolean {

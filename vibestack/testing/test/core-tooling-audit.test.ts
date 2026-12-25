@@ -561,6 +561,8 @@ describe("eslint.ts security, bypass, and false-positive fixes", () => {
       ["['lib/*']", ["lib/api", "lib/web"]],
       ["['apps/lib/*']", ["apps/lib/api", "apps/lib/web"]],
       ["['apps/{lib,other}/*']", ["apps/lib/api", "apps/lib/web", "apps/other/tool"]],
+      ["['apps/@(lib|other)/*']", ["apps/lib/api", "apps/lib/web", "apps/other/tool"]],
+      ["['apps/+(lib|other)/*']", ["apps/lib/api", "apps/lib/web", "apps/other/tool"]],
     ];
     for (const [packages, expected] of cases) {
       writeTree(root, { "pnpm-workspace.yaml": `packages: ${packages}\n` });
