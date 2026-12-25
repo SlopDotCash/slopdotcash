@@ -28,5 +28,6 @@ export const SPONSOR_PROGRAMME_TERMS = {
 
 /** @throws {never} */
 export function sponsorAssetForNetwork(network: SponsorNetworkName): SponsorAssetSymbol {
-  return network === "robinhood" ? "USDG" : "USDC";
+  const recorded = typeof network === "string" ? network.trim().toLowerCase().replaceAll("-", "").replaceAll("_", "").replaceAll(" ", "") : network;
+  return recorded === "robinhood" ? "USDG" : "USDC";
 }
