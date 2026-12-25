@@ -274,10 +274,92 @@ const command = (words: string[]) => {
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+const localTarget = (value: string | undefined): string | undefined => {
+  if (!value || value === "-" || value === "/dev/null" || value === "/dev/stdout") return undefined;
+  if (/[$`]/.test(value) || /^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return undefined;
+  if (/^~[^/]/.test(value)) return undefined;
+  return value.replace(/^~(?=$|\/)/, os.homedir());
+};
+
+const optionValues = (rest: string[], long: string[], short: string): string[] => {
+  const found: string[] = [];
+  const take = (value: string | undefined) => { const target = localTarget(value); if (target) found.push(target); };
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") break;
+    if (word.startsWith("-")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      if (!long.includes(name)) {
+        if (word.startsWith("--")) continue;
+      } else {
+        if (eq === -1) take(rest[++at]); else take(word.slice(eq + 1));
+        continue;
+      }
+    }
+    const match = new RegExp(`^-[a-zA-Z]*[${short}](?:=)?(.*)$`).exec(word);
+    if (match && short) { if (match[1]) take(match[1]); else take(rest[++at]); }
+  }
+  return found;
+};
+
+const positionals = (rest: string[], valueFlags: string[]): string[] => {
+  const found: string[] = [];
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") { found.push(...rest.slice(at + 1)); break; }
+    if (word.startsWith("-") && word !== "-") {
+      if (valueFlags.includes(word.split("=")[0]!) && !word.includes("=")) at++;
+      continue;
+    }
+    found.push(word);
+  }
+  return found;
+};
+
+const helpOnly = (rest: string[]) => rest.some((word) => word === "--help" || word === "-h" || word === "--version" || word === "-V" || word === "--dry-run");
+
+function proteomicsWrites(verb: string, rest: string[]): string[] {
+  if (helpOnly(rest)) return [];
+  if (verb === "diann" || verb === "dia-nn") {
+    if (rest.some((word) => word === "--dry-run")) return [];
+    return optionValues(rest, ["--out", "--out-lib", "--out-matrices", "--out-quant", "--temp"], "");
+  }
+  if (verb === "fragpipe" || verb === "fragpipe_headless") {
+    if (rest.some((word) => word === "--dry-run")) return [];
+    return optionValues(rest, ["--workdir", "--output-dir"], "");
+  }
+  if (verb === "sage") return optionValues(rest, ["--output_directory", "--output-dir"], "o");
+  if (verb === "OpenSwathWorkflow" || verb === "openswath") return optionValues(rest, ["-out_tsv", "-out_osw", "-out_chrom", "-out_features"], "");
+  if (verb === "comet" || verb === "comet.exe") {
+    const bases = optionValues(rest, [], "N");
+    return bases.map((base) => `${base}.pep.xml`);
+  }
+  if (verb === "percolator") return optionValues(rest, ["--output-psms", "--output-peptides", "--output-proteins", "--decoy-results-psms"], "o");
+  if (verb === "tide-index" || verb === "tide-search" || verb === "crux") {
+    if (verb === "crux" && !/^(?:tide-index|tide-search|percolator|make-pin)$/.test(rest[0] ?? "")) return [];
+    return optionValues(rest, ["--output-dir", "--out", "--output"], "");
+  }
+  if (verb === "philosopher") {
+    if (rest[0] === "workspace" && rest[1] === "--init") {
+      const target = localTarget(rest[2]);
+      return target ? [target] : [];
+    }
+    return optionValues(rest, ["--output", "--out"], "o");
+  }
+  if (verb === "msfragger" || verb === "MSFragger") return optionValues(rest, ["--output-dir", "--out"], "");
+  if (verb === "alphapept" || verb === "alphadia") return optionValues(rest, ["--output", "--output-dir", "--out"], "o");
+  if (verb === "maxquant" || verb === "MaxQuantCmd") return optionValues(rest, ["--output", "--out"], "");
+  if (verb === "skyline" || verb === "SkylineCmd") return optionValues(rest, ["--out", "--output", "--export-file"], "");
+  if (verb === "mqpar" || verb === "ionquant") return optionValues(rest, ["--out", "--output"], "");
+  return [];
+}
+
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+    const family = verb ? proteomicsWrites(verb, rest) : [];
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...family, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
