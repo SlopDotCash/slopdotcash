@@ -703,7 +703,10 @@ listed. No private page (account, login, earnings, inbox, admin, private
 vetting evidence, `/security` cases), no fee or report-deposit page, no
 project management or security-program page, no contributor profile, no
 prize page (`/prizes`, `/prizes/new`, `/prizes/<id>`) and no unknown path
-is ever listed.
+is ever listed. `robots.txt` also names `/pages-sitemap.xml`, a fixed file of
+the public pages the shell's routes do not name and of `/prizes`: only pages
+with their own title, description and canonical address belong in it (operator
+decision, 25 December 2026).
 
 ```quint
 import app as A from "../app"

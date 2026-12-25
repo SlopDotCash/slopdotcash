@@ -177,6 +177,22 @@ it.effect('Name each page in the served shell head (spec/frontend/routes.md, "Ea
   const sponsorProgrammes = try servedShell("/sponsor-programmes", "local")
   const sponsorProgrammeDetail = try servedShell("/sponsor-programmes/acme-alpha-q1", "local")
   const source = try Effect.try(() => shellSource())
+  const siteDescription = "Contribute to open source or maintain your project with your coding agent."
+  const pages = try Effect.try(() => xmlOf(publicFile("pages-sitemap.xml")).texts("loc")[0] ?? [])
+  for (const address of [...pages, "https://slop.cash/how-it-works"]) {
+    const page = try servedShell(address.slice("https://slop.cash".length), "local")
+    try Effect.try(() => assert.deepStrictEqual(
+      [address, count(page, `<link rel="canonical" href="${address}"`), page.includes("<title>Slop: ship and maintain open source</title>"), count(page, siteDescription), count(page, "<noscript>")],
+      [address, 1, false, 0, 1],
+    ))
+  }
+  const worded = (page: string, words: string) => page.slice(page.indexOf("<noscript>"), page.indexOf("</noscript>")).includes(words)
+  const [howItWorks, prizes, reopened] = [try servedShell("/how-it-works", "production"), try servedShell("/prizes/", "local"), try servedShell("/prizes", "local")]
+  try Effect.try(() => assert.deepStrictEqual(
+    [worded(howItWorks, "Do security programs pay for findings?"), worded(prizes, "Two ways to award it"), prizes === reopened, worded(secure, "Why not a public issue?"),
+      /<(?:svg|form|input)|class=/u.test(secure.slice(secure.indexOf("<noscript>"), secure.indexOf("</noscript>"))), worded(home, "Turn on JavaScript"), worded(points, "Turn on JavaScript")],
+    [true, true, true, true, false, true, true],
+  ))
   try Effect.try(() => assert.deepStrictEqual(
     [count(points, 'href="https://slop.cash/"'), count(points, 'href="https://slop.cash/points"'), count(points, 'content="https://slop.cash/points"'),
       count(production, 'href="https://slop.cash/points"'), production.includes("static.cloudflareinsights.com"),
@@ -334,7 +350,7 @@ it.effect('Share a post on X and embed it elsewhere (spec/backend/blog.md, "Stor
       ["Mon, 07 Dec 2026 10:30:00 GMT", "Sun, 06 Dec 2026 09:00:00 GMT"], ["Guides, explainers and news from Slop.", "Points for accepted work &amp; more.", "No video here."],
       [["https://slop.cash/api/v1/blog/media/dddddddddddddddddddddddddddddddd", "4096", "video/mp4"]],
       [200, "", 405, "GET, HEAD", 404],
-      ["Sitemap: https://slop.cash/sitemap.xml", "Sitemap: https://slop.cash/blog/sitemap.xml"]],
+      ["Sitemap: https://slop.cash/sitemap.xml", "Sitemap: https://slop.cash/pages-sitemap.xml", "Sitemap: https://slop.cash/blog/sitemap.xml"]],
   ))
 
   // spec/backend/blog.md, "oEmbed answers a published post's address with a player no larger than the consumer asked for"
