@@ -39,17 +39,20 @@ const baseUnitsPattern = /^[1-9][0-9]{0,38}$/u;
 export function reportDepositStatus(value: unknown): ReportDepositStatus | null {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
   const { state, amount, payPath } = value as Record<string, unknown>;
-  if (typeof state !== "string" || !Object.hasOwn(statusText, state)) return null;
+  const recordedState = typeof state === "string" ? state.trim().toLowerCase() : "";
+  if (!Object.hasOwn(statusText, recordedState)) return null;
+  const recordedAmount = typeof amount === "string" ? amount.trim() : "";
+  const recordedPayPath = typeof payPath === "string" ? payPath.trim() : "";
   return {
-    state: state as ReportDepositState,
-    amountText: typeof amount === "string" && baseUnitsPattern.test(amount) ? `${formatBaseUnits({ value: BigInt(amount), decimals: slopDecimals })} SLOP` : null,
-    payPath: typeof payPath === "string" && payPathPattern.test(payPath) ? payPath : null,
+    state: recordedState as ReportDepositState,
+    amountText: baseUnitsPattern.test(recordedAmount) ? `${formatBaseUnits({ value: BigInt(recordedAmount), decimals: slopDecimals })} SLOP` : null,
+    payPath: payPathPattern.test(recordedPayPath) ? recordedPayPath : null,
   };
 }
 
 /** @throws {never} */
 export function reportDepositPathCase(payPath: string): string | null {
-  return payPathPattern.exec(payPath)?.[1] ?? null;
+  return payPathPattern.exec(payPath.trim())?.[1] ?? null;
 }
 
 /** @throws {never} */
