@@ -249,12 +249,75 @@ function elements(bytes: Uint8Array, from: number, to: number): Element[] | null
 }
 
 /** @throws {never} */
+const TRACK_ENTRY = 0xae;
+const CLUSTER = 0x1f43b675;
+const WEBM_CODECS: ReadonlyMap<string, number> = new Map([
+  ["V_VP8", 1],
+  ["V_VP9", 1],
+  ["V_AV1", 1],
+  ["A_OPUS", 2],
+  ["A_VORBIS", 2],
+]);
+
+function uintElement(bytes: Uint8Array, element: Element): number | null {
+  if (element.end - element.start < 1 || element.end - element.start > 8) return null;
+  let value = 0;
+  for (let index = element.start; index < element.end; index += 1) value = value * 256 + at(bytes, index);
+  return Number.isSafeInteger(value) ? value : null;
+}
+
+function declaredTracks(bytes: Uint8Array, tracks: Element): ReadonlySet<number> | null {
+  const entries = elements(bytes, tracks.start, tracks.end);
+  if (entries === null || entries.length === 0) return null;
+  const numbers = new Set<number>();
+  for (const entry of entries) {
+    if (entry.id === 0xec || entry.id === 0xbf) continue;
+    if (entry.id !== TRACK_ENTRY) return null;
+    const fields = elements(bytes, entry.start, entry.end);
+    if (fields === null) return null;
+    const only = (id: number) => {
+      const found = fields.filter((field) => field.id === id);
+      return found.length === 1 ? found[0] : undefined;
+    };
+    const number = only(0xd7);
+    const type = only(0x83);
+    const codec = only(0x86);
+    if (number === undefined || type === undefined || codec === undefined) return null;
+    const trackNumber = uintElement(bytes, number);
+    const trackType = uintElement(bytes, type);
+    const codecId = String.fromCharCode(...bytes.subarray(codec.start, codec.end));
+    if (trackNumber === null || trackNumber === 0 || numbers.has(trackNumber)) return null;
+    if (trackType === null || WEBM_CODECS.get(codecId) !== trackType) return null;
+    numbers.add(trackNumber);
+  }
+  return numbers.size > 0 ? numbers : null;
+}
+
+function clusterHasFrame(bytes: Uint8Array, cluster: Element, tracks: ReadonlySet<number>): boolean {
+  const blocks = elements(bytes, cluster.start, cluster.end);
+  if (blocks === null) return false;
+  return blocks.some((block) => {
+    if (block.id !== 0xa3 || block.end - block.start < 5) return false;
+    const first = at(bytes, block.start);
+    const trackLength = Math.clz32(first) - 23;
+    if (trackLength > 8 || block.start + trackLength + 4 > block.end) return false;
+    let track = first & (0xff >> trackLength);
+    for (let index = 1; index < trackLength; index += 1) track = track * 256 + at(bytes, block.start + index);
+    return tracks.has(track);
+  });
+}
+
 export function wellFormedWebm(bytes: Uint8Array): boolean {
   const [head, segment, ...rest] = elements(bytes, 0, bytes.length) ?? [];
   if (head?.id !== EBML || segment?.id !== SEGMENT || rest.length > 0) return false;
-  const doctype = elements(bytes, head.start, head.end)?.find((element) => element.id === DOCTYPE);
-  if (doctype === undefined || String.fromCharCode(...bytes.subarray(doctype.start, doctype.end)).replace(/\0+$/u, "") !== "webm") return false;
+  const header = elements(bytes, head.start, head.end);
+  const doctypes = header?.filter((element) => element.id === DOCTYPE) ?? [];
+  if (doctypes.length !== 1 || String.fromCharCode(...bytes.subarray(doctypes[0]?.start, doctypes[0]?.end)).replace(/\0+$/u, "") !== "webm") return false;
   const parts = elements(bytes, segment.start, segment.end);
-  if (parts === null || !parts.some((part) => part.id === TRACKS)) return false;
-  return parts.every((part) => SEGMENT_PARTS.has(part.id) && (part.id !== 0xec || part.end - part.start <= MAX_PADDING_TEXT || bytes.subarray(part.start, part.end).every((byte) => byte === 0)));
+  if (parts === null || !parts.every((part) => SEGMENT_PARTS.has(part.id) && (part.id !== 0xec || part.end - part.start <= MAX_PADDING_TEXT || bytes.subarray(part.start, part.end).every((byte) => byte === 0)))) return false;
+  const trackParts = parts.filter((part) => part.id === TRACKS);
+  if (trackParts.length !== 1 || trackParts[0] === undefined) return false;
+  const tracks = declaredTracks(bytes, trackParts[0]);
+  if (tracks === null) return false;
+  return parts.some((part) => part.id === CLUSTER && clusterHasFrame(bytes, part, tracks));
 }

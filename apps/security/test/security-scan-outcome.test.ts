@@ -244,7 +244,7 @@ const be32 = (value: number) => [(value >>> 24) & 0xff, (value >>> 16) & 0xff, (
 const box = (type: string, body: ReadonlyArray<number>) => [...be32(8 + body.length), ...utf8(type), ...body];
 const mp4 = [...box("ftyp", [...utf8("isom"), 0, 0, 2, 0, ...utf8("isom")]), ...box("moov", box("mvhd", new Array<number>(100).fill(0))), ...box("mdat", [1, 2, 3])];
 const ebml = (id: ReadonlyArray<number>, body: ReadonlyArray<number>) => [...id, 0x40 | (body.length >> 8), body.length & 0xff, ...body];
-const webm = [...ebml([0x1a, 0x45, 0xdf, 0xa3], ebml([0x42, 0x82], [...utf8("webm")])), ...ebml([0x18, 0x53, 0x80, 0x67], [...ebml([0x15, 0x49, 0xa9, 0x66], [0]), ...ebml([0x16, 0x54, 0xae, 0x6b], [0])])];
+const webm = [...ebml([0x1a, 0x45, 0xdf, 0xa3], ebml([0x42, 0x82], [...utf8("webm")])), ...ebml([0x18, 0x53, 0x80, 0x67], [...ebml([0x15, 0x49, 0xa9, 0x66], [0]), ...ebml([0x16, 0x54, 0xae, 0x6b], ebml([0xae], [...ebml([0xd7], [1]), ...ebml([0x83], [1]), ...ebml([0x86], [...utf8("V_VP9")])])), ...ebml([0x1f, 0x43, 0xb6, 0x75], ebml([0xa3], [0x81, 0, 0, 0x80, 0]))])];
 
 function png(): number[] {
   const chunk = (type: string, data: ReadonlyArray<number>) => [...be32(data.length), ...utf8(type), ...data, ...be32(crc32(Uint8Array.from([...utf8(type), ...data])))];
