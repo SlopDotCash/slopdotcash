@@ -177,8 +177,8 @@ effect function withVerifiedAsset(manifest: Json, prior: unknown) {
   return { ...manifest, rewardAsset: verified, ...(reward?.kind === "monthly-pool" ? { reward: { ...reward, chain: verified.network, currency: verified.symbol } } : {}) } satisfies Json
 }
 
-effect function decodedManifest(manifest: Json, trusted: Trusted) {
-  const problem = definitionProblem(manifest, trusted)
+effect function decodedManifest(manifest: Json, trusted: Trusted, saved?: Json, unchangedSavedFundingRoutes = false) {
+  const problem = definitionProblem(manifest, trusted, undefined, saved, unchangedSavedFundingRoutes)
   if (problem !== undefined) throw refusal(putProjectsById.invalidManifest, problem)
   return manifestOf(JSON.stringify(manifest), "submitted manifest") catch effect () => { throw refusal(putProjectsById.invalidManifestProjectManifestIsInvalid) }
 }
@@ -198,14 +198,14 @@ effect function notAlreadyListed(manifest: Json) {
   if (listed.some((project) => project.id === manifest.id)) throw refusal(postProjects.registryConflictTheProjectIdIsAlreadyUsed, `The project id ${String(manifest.id)} is already used by another project. Choose a different project id.`)
 }
 
-effect function registryFits(manifest: Json, replaces: boolean) {
+effect function registryFits(manifest: Json, replaces: boolean, saved?: Json, unchangedSavedFundingRoutes = false) {
   const others = (try listedManifests()).filter((listed) => !replaces || listed.id !== manifest.id).map((listed) => listed.manifest)
-  const problem = registryProblem([...others, manifest])
+  const problem = registryProblem([...others, manifest], saved, unchangedSavedFundingRoutes ? "unchanged-saved" : "candidate")
   if (problem !== undefined) throw refusal(putProjectsById.registryConflict, problem)
 }
 
-effect function transitionFits(previous: Json, next: Json, now: string, trusted?: Trusted) {
-  const problem = transitionProblem(previous, next, now, trusted)
+effect function transitionFits(previous: Json, next: Json, now: string, trusted?: Trusted, unchangedSavedFundingRoutes = false) {
+  const problem = transitionProblem(previous, next, now, trusted, unchangedSavedFundingRoutes)
   if (problem !== undefined) throw refusal(putProjectsById.invalidManifest, problem)
 }
 
@@ -481,7 +481,7 @@ effect function revise(projectId: string, actor: Actor, request: Revision, store
   const consent = editedConsent(current.manifest, prepared)
   prepared = consent.manifest
   const escrow = trustedEscrow(current.manifest, prepared)
-  try decodedManifest(prepared, { escrow, securityBounty: prepared.securityBounty })
+  try decodedManifest(prepared, { escrow, securityBounty: prepared.securityBounty }, current.manifest)
   const restricted = classified(current.manifest, prepared).restricted
   if (restricted.length > 0) throw refusal(putProjectsById.ownerFieldRestricted, `These fields do not change through owner self-service: ${restricted.join(", ")}`)
   if (programChanged) prepared = try publishedProgram({ projectId, actor, previous: current.manifest, next: prepared, status: programStatus, canManageContacts: managesContacts(current.manifest, actor, checked) })
@@ -502,9 +502,9 @@ effect function revise(projectId: string, actor: Actor, request: Revision, store
   const authority = modelRead(checked, by, idOf(primaryOf(current.manifest).githubId))
   const counts = { presentation: ownerChanges.presentation.length, executable: ownerChanges.executable.length, financial: ownerChanges.financial.length, restricted: ownerChanges.restricted.length }
   const step = try ownerStep({ current: current.manifest, prospective, added, consent, consentChanged, changes: counts, stored: stored !== undefined, actor: accessActor(actor), projectId, now, by, expectedRevision, authority, fieldsComplete: try fieldsComplete(prospective), clearance })
-  try decodedManifest(step.manifest, trusted)
+  try decodedManifest(step.manifest, trusted, current.manifest)
   try transitionFits(current.manifest, step.manifest, now, trusted)
-  try registryFits(step.manifest, true)
+  try registryFits(step.manifest, true, current.manifest)
   const manifest = applyCatchUpChange(current.manifest, step.manifest, now)
   const stale = refusal(putProjectsById.staleRevisionNoStore, "The project changed since you loaded it")
   send({ projectId, event: step.event, by, revision: { manifestText: JSON.stringify(manifest), reason: summary, actor: revisionActor(actor) } }) catch effect (error) => {
@@ -539,12 +539,12 @@ effect function moveIntegrationBranch(projectId: string, actor: Actor, request: 
   if (from === selection.name) throw refusal(putProjectsById.noChangeTheIntegrationBranchIsUnchanged)
   if (current.manifest.listingTier === "retired") throw refusal(putProjectsById.projectRestrictedARetiredProjectCannot)
   const manifest = withBranch(current.manifest, selection.name, request.contribution)
-  try decodedManifest(manifest, { escrow: current.manifest.escrow, securityBounty: current.manifest.securityBounty })
+  try decodedManifest(manifest, { escrow: current.manifest.escrow, securityBounty: current.manifest.securityBounty }, current.manifest, true)
   const proof = try readIntegrationBranchAuthority({ numericId: repository.id, nodeId: repository.node_id }, selection.name, selection.commitSha)
   if (!declarationMatches(proof, current.manifest, repository.full_name, selection.name)) throw refusal(putProjectsById.branchProofRequired)
   const now = try isoNow()
-  try transitionFits(withBranch(current.manifest, selection.name, undefined), manifest, now)
-  try registryFits(manifest, true)
+  try transitionFits(withBranch(current.manifest, selection.name, undefined), manifest, now, undefined, true)
+  try registryFits(manifest, true, current.manifest, true)
   const complete = try fieldsComplete(manifest)
   if (state.project.status === "Active" && !complete) throw refusal(putProjectsById.skillContentIncomplete)
   const clearance = clearanceOf(state.security)
