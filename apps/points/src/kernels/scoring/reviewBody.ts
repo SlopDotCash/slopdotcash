@@ -62,13 +62,22 @@ export function withoutHtmlComments(body: string): string {
       out = out + body.slice(i);
       i = body.length;
     } else {
-      const close = findFrom(body, open + 4, "-->");
+      // HTML also closes a comment abruptly (<!--> and <!--->) and with
+      // --!> (an incorrectly closed comment); text after those closes is
+      // rendered, so it is not part of the comment.
+      const abrupt = body.startsWith(">", open + 4) ? open + 5
+        : body.startsWith("->", open + 4) ? open + 6 : -1;
+      const plainClose = findFrom(body, open + 4, "-->");
+      const bangClose = findFrom(body, open + 4, "--!>");
+      const close = abrupt >= 0 ? abrupt
+        : plainClose < 0 ? (bangClose < 0 ? -1 : bangClose + 4)
+        : bangClose < 0 || plainClose < bangClose ? plainClose + 3 : bangClose + 4;
       if (close < 0) {
         out = out + body.slice(i, open);
         i = body.length;
       } else {
         out = out + body.slice(i, open);
-        i = close + 3;
+        i = close;
       }
     }
   }
