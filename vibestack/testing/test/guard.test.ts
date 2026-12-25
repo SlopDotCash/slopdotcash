@@ -51,3 +51,26 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("count the whole in-place rewriter family as writes through one table", () => {
+  it("counts the family and ignores controls", () => {
+    expect(shellWrites("awk -i inplace '{print}' gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("gawk -i inplace '{print}' gen/f gen/g", "/repo")).toEqual(["/repo/gen/f", "/repo/gen/g"]);
+    expect(shellWrites("ruby -i -pe 's/a/b/' gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("sponge gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("prettier --write gen/f.ts", "/repo")).toEqual(["/repo/gen/f.ts"]);
+    expect(shellWrites("eslint --fix gen/f.ts", "/repo")).toEqual(["/repo/gen/f.ts"]);
+    expect(shellWrites("gofmt -w gen/f.go", "/repo")).toEqual(["/repo/gen/f.go"]);
+    expect(shellWrites("rustfmt gen/f.rs", "/repo")).toEqual(["/repo/gen/f.rs"]);
+    expect(shellWrites("clang-format -i gen/f.cc", "/repo")).toEqual(["/repo/gen/f.cc"]);
+    expect(shellWrites("black gen/f.py", "/repo")).toEqual(["/repo/gen/f.py"]);
+    expect(shellWrites("ruff check --fix gen/f.py", "/repo")).toEqual(["/repo/gen/f.py"]);
+    expect(shellWrites("ruff format gen/f.py", "/repo")).toEqual(["/repo/gen/f.py"]);
+    expect(shellWrites("biome format --write gen/f.ts", "/repo")).toEqual(["/repo/gen/f.ts"]);
+    expect(shellWrites("shfmt -w gen/f.sh", "/repo")).toEqual(["/repo/gen/f.sh"]);
+    expect(shellWrites("prettier --check gen/f.ts", "/repo")).toEqual([]);
+    expect(shellWrites("awk '{print}' gen/f", "/repo")).toEqual([]);
+    expect(shellWrites("gofmt gen/f.go", "/repo")).toEqual([]);
+    expect(shellWrites("eslint gen/f.ts", "/repo")).toEqual([]);
+  });
+});
