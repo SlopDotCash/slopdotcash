@@ -62,8 +62,8 @@ export function RewardAssetFields({ choice, onChange, error, networkFixed, compa
           <TextField label="Token symbol" name={fieldName("rewardAssetSymbol")} error={error("tokenSymbol")} value={choice.tokenSymbol} onChange={(value) => onChange("tokenSymbol", value)} />
         </>
       ) : compact || choice.assetKind !== "stablecoin" ? null : (
-        <ExternalLink href={stablecoinUrl} label={`${symbol} on the ${network.name} explorer`} className="inline-flex items-center gap-1 self-start text-sm text-muted-foreground underline">
-          {symbol} <ExternalLinkIcon aria-hidden className="size-3.5" />
+        <ExternalLink href={stablecoinUrl} label={`See the token's address: ${symbol} on the ${network.name} explorer`} className="inline-flex items-center gap-1 self-start text-sm text-muted-foreground underline">
+          See the token&apos;s address <ExternalLinkIcon aria-hidden className="size-3.5" />
         </ExternalLink>
       )}
     </>

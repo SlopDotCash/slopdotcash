@@ -121,7 +121,7 @@ export function AutomaticMonthlyPayment({ project, deployment, period, account, 
         <Switch id={defaultId} checked={savedDefault} loading={busy} onCheckedChange={(next) => settingAct(saveDefault(next), setChosenDefault)} />
         <Label htmlFor={defaultId}>Pay contributors automatically each month</Label>
       </div>
-      {project.reward.monthlyCapDisplay ? <p className="text-sm text-muted-foreground">Monthly cap: {project.reward.monthlyCapDisplay}</p> : null}
+      {project.reward.monthlyCapDisplay ? <p className="text-sm text-muted-foreground">Monthly amount: {project.reward.monthlyCapDisplay}</p> : null}
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       {notice ? <Alert variant="info">{notice}</Alert> : null}
       {checked ? <SettingResult network={deployment.network} checked={checked} /> : null}
@@ -139,7 +139,7 @@ export function AutomaticMonthlyPayment({ project, deployment, period, account, 
             </>
           ) : null}
           <WalletChooser
-            legend={pending ? "Reconnect wallet" : "Owner wallet"}
+            legend={pending ? "Reconnect wallet" : "Your wallet"}
             family={family}
             address={wallet?.address}
             disabled={busy || slotUnreadable}

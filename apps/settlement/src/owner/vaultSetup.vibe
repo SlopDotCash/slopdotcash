@@ -169,7 +169,7 @@ function adminMessage(project: VaultProject): string {
   const repositories = project.terms.manifest.repositories
   const repository = Array.isArray(repositories) ? fieldsOf(repositories[0]) : undefined
   const path = currentRepositoryPath(textOf(repository?.githubUrl)) ?? textOf(repository?.id) ?? project.view.repositories[0]?.fullName ?? ""
-  return `Only the project steward or an admin of ${path} can set up the project vault.`
+  return `Only an admin of ${path} on GitHub, or the account this project is listed under, can set up its vault.`
 }
 
 effect function currentAuthority(project: VaultProject, actor: VaultActor) {

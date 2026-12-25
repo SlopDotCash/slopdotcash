@@ -179,7 +179,7 @@ function Proposal({ view, state, busy = false, savedActor, onSave, onFinalize }:
       )}
       <MetricGrid>
         <Metric label="Allocated" value={amount(sumOf(proposal.allocations.map((row) => row.grossBase)))} tone="Notice" />
-        <Metric label={proposal.earlyCloseAt === undefined ? "Monthly cap" : "Prorated cap"} value={amount(proposal.capBase)} />
+        <Metric label={proposal.earlyCloseAt === undefined ? "Monthly amount" : "Prorated cap"} value={amount(proposal.capBase)} />
       </MetricGrid>
       {proposal.allocations.length === 0 ? (
         <p className="text-sm text-muted-foreground">No allocations</p>

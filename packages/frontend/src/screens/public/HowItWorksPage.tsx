@@ -345,8 +345,8 @@ export function HowItWorksPage() {
             <Answer id="fund-your-project" question="How do I fund my project?">
               <p>On your project&apos;s manage page, under Project vault:</p>
               <ol className="mt-3 list-decimal space-y-2 pl-5">
-                <li>Connect the wallet that will own the vault and create it. On Solana that wallet needs about 0.01 SOL for the network fee; on Base, Ethereum or Robinhood Chain, a little ETH.</li>
-                <li>Deposit with Review deposit in the Fund or withdraw box. Tokens sent straight to the vault address are not counted.</li>
+                <li>Connect the wallet that will own the vault and create it. It pays a one-time network fee: have about 0.01 SOL on Solana, about $1 of ETH on Base or Robinhood Chain, or a little ETH on Ethereum.</li>
+                <li>Deposit with Review deposit in the Fund or withdraw box. Money sent straight to the vault&apos;s address does not count.</li>
                 <li>Leave auto-pay as you chose it when you created the vault. The Check or change button beside it only changes it; there is nothing to save.</li>
               </ol>
               <p className="mt-3">
