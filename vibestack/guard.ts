@@ -273,11 +273,208 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** One transfer command's arguments read as the tool reads them: operands, and each option's value (or true for a flag). */
+interface TransferScan { operands: string[]; options: Map<string, string | true> }
+
+/**
+ * Scan a transfer tool's arguments past its settings' values, so `aws s3 cp --exclude gen s3://bucket/foo.txt gen/foo.txt`
+ * writes only what it names: `--exclude=gen`, `--exclude gen`, `-Lgen` and `-rLgen` all name the same setting, and `--`
+ * ends the options.
+ */
+function transferScan(args: string[], longValues: Set<string>, shortValues: string): TransferScan {
+  const operands: string[] = [], options = new Map<string, string | true>();
+  let optionsEnded = false;
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (optionsEnded || word === "-" || !word.startsWith("-")) { operands.push(word); continue; }
+    if (word === "--") { optionsEnded = true; continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      if (eq !== -1) options.set(name, word.slice(eq + 1));
+      else if (longValues.has(name) && args[at + 1] !== undefined) options.set(name, args[++at]!);
+      else options.set(name, true);
+      continue;
+    }
+    const letters = word.slice(1);
+    for (let i = 0; i < letters.length; i++) {
+      const letter = letters[i]!;
+      if (!shortValues.includes(letter)) { options.set(letter, true); continue; }
+      const attached = letters.slice(i + 1).replace(/^=/, "");
+      if (attached) options.set(letter, attached);
+      else if (args[at + 1] !== undefined) options.set(letter, args[++at]!);
+      else options.set(letter, true);
+      break;
+    }
+  }
+  return { operands, options };
+}
+
+/** A segment's command with a delegating runner taken off its front: `pnpm exec rclone …`, `uv run aws …`, `busybox rclone …`. */
+function transferCommand(words: string[]): string[] {
+  let at = 0;
+  for (;;) {
+    const verb = words[at] ?? "";
+    if (/^(?:pnpm|npx|pnpx|npm|yarn|bun|bunx)$/.test(verb)) {
+      for (at++; words[at]?.startsWith("-"); at++) if (RUNNER_VALUES.has(words[at]!)) at++;
+      if (/^(?:exec|dlx|run|run-script|x)$/.test(words[at] ?? "")) at++;
+      continue;
+    }
+    if (/^(?:uv|pipx|poetry|hatch)$/.test(verb) && words[at + 1] === "run") {
+      at += 2;
+      const values = new Set(["--with", "--python", "--project", "--directory", "--package", "--from", "--spec"]);
+      for (; words[at]?.startsWith("-"); at++) if (values.has(words[at]!)) at++;
+      continue;
+    }
+    if (verb === "bundle" && words[at + 1] === "exec") { at += 2; continue; }
+    if (/^(?:busybox|toybox)$/.test(verb)) { at++; continue; }
+    break;
+  }
+  return words.slice(at);
+}
+
+/** Where a transfer's destination lands: the destination itself, or each source by its basename when it names a directory. */
+function transferDests(sources: string[], dest: string): string[] {
+  if (!dest.endsWith("/") && sources.length < 2) return [dest];
+  const names = sources.map((source) => (source.replace(/\/+$/, "").split("/").at(-1) ?? "").split(":").at(-1) ?? "").filter((name) => name && name !== "." && name !== "..");
+  return names.length ? names.map((name) => `${dest.replace(/\/+$/, "")}/${name}`) : [dest];
+}
+
+/**
+ * One object-storage transfer tool: the subcommand words that move files, the options that take a value, the dry-run
+ * spellings, how a remote destination reads, and the option files it also writes (`--log-file`, `--backup-dir`, `-L`).
+ */
+interface TransferTool {
+  moves: string[][];
+  longValues: Set<string>;
+  shortValues: string;
+  dry: (options: Map<string, string | true>) => boolean;
+  remote: (dest: string) => boolean;
+  writtenOptions: string[];
+  /** Operands a move needs before its destination; `s3cmd get` alone names its file by the source's basename. */
+  minOperands: number;
+  /** Sources before the destination, when the destination is not simply the last of them (`b2 download-file-by-name`). */
+  sources?: (operands: string[], move: string[]) => string[];
+}
+
+const dryFlag = (options: Map<string, string | true>) => {
+  const value = options.get("dry-run") ?? options.get("dryrun");
+  return value === true || value === "true";
+};
+const schemeRemote = (dest: string) => /^[a-z][a-z0-9+.-]*:\/\//i.test(dest);
+
+const TRANSFER_TOOLS: Record<string, TransferTool> = {
+  rclone: {
+    moves: [["copy"], ["sync"], ["move"], ["copyto"], ["moveto"], ["copyurl"]],
+    longValues: new Set(["config", "transfers", "checkers", "exclude", "include", "filter", "filter-from", "exclude-from", "include-from", "files-from", "max-age", "min-age", "max-size", "min-size", "bwlimit", "tpslimit", "retries", "low-level-retries", "timeout", "contimeout", "log-file", "log-level", "backup-dir", "suffix", "max-depth", "max-transfer", "multi-thread-streams", "buffer-size", "order-by", "header", "header-download", "metadata-set", "dump", "rc-addr", "cache-dir", "temp-dir", "stats", "progress-terminal-width"]),
+    shortValues: "",
+    dry: (options) => dryFlag(options) || options.has("n"),
+    remote: (dest) => /^:/.test(dest) || /^[A-Za-z][\w.-]*:/.test(dest),
+    writtenOptions: ["log-file", "backup-dir"],
+    minOperands: 2,
+  },
+  aws: {
+    moves: [["s3", "cp"], ["s3", "sync"], ["s3", "mv"], ["s3api", "get-object"]],
+    longValues: new Set(["profile", "region", "endpoint-url", "output", "ca-bundle", "cli-read-timeout", "cli-connect-timeout", "exclude", "include", "storage-class", "acl", "sse", "sse-kms-key-id", "sse-c", "sse-c-key", "metadata", "content-type", "content-encoding", "content-language", "cache-control", "expires", "website-redirect", "grant-read", "grant-write", "grant-read-acp", "grant-write-acp", "grant-full-control", "source-region", "page-size", "expected-size", "request-payer", "tagging", "checksum-algorithm", "copy-props", "bucket", "key", "version-id", "range", "if-match", "if-none-match", "if-modified-since", "if-unmodified-since", "part-number"]),
+    shortValues: "",
+    dry: dryFlag,
+    remote: schemeRemote,
+    writtenOptions: [],
+    minOperands: 2,
+    sources: (operands, move) => move[0] === "s3api" ? [] : operands.slice(0, -1),
+  },
+  gsutil: {
+    moves: [["cp"], ["rsync"], ["mv"]],
+    longValues: new Set(),
+    shortValues: "ahiosLxz",
+    dry: (options) => options.has("n"),
+    remote: schemeRemote,
+    writtenOptions: ["L"],
+    minOperands: 2,
+  },
+  gcloud: {
+    moves: [["storage", "cp"], ["storage", "rsync"], ["storage", "mv"]],
+    longValues: new Set(["project", "account", "configuration", "format", "verbosity", "exclude-paths", "include-paths", "exclude-patterns", "include-patterns", "storage-class", "predefined-acl", "custom-metadata", "content-type", "cache-control", "encryption-key", "decryption-keys", "manifest-path"]),
+    shortValues: "",
+    dry: dryFlag,
+    remote: schemeRemote,
+    writtenOptions: ["manifest-path"],
+    minOperands: 2,
+  },
+  azcopy: {
+    moves: [["copy"], ["sync"]],
+    longValues: new Set(["exclude-pattern", "include-pattern", "exclude-path", "include-path", "exclude-regex", "include-regex", "log-level", "output-type", "output-level", "overwrite", "from-to", "block-size-mb", "check-md5", "preserve-owner", "preserve-posix-properties", "s2s-preserve-access-tier", "trailing-dot", "cap-mbps", "decompress", "metadata", "content-type", "cache-control", "blob-type", "block-blob-tier", "page-blob-tier", "put-blob-size-mb", "list-of-files", "list-of-versions", "tenant-id"]),
+    shortValues: "",
+    dry: dryFlag,
+    remote: (dest) => /^https?:\/\//i.test(dest),
+    writtenOptions: [],
+    minOperands: 2,
+  },
+  mc: {
+    moves: [["cp"], ["mirror"], ["mv"]],
+    longValues: new Set(["config-dir", "exclude", "storage-class", "attr", "checksum", "encrypt-key", "decrypt-key", "limit-upload", "limit-download", "api", "versions", "region", "tags", "retention", "legal-hold", "metadata", "content-type"]),
+    shortValues: "",
+    dry: dryFlag,
+    remote: (dest) => !/^(\/|\.\.?\/|~\/|\.$|\.\.$)/.test(dest),
+    writtenOptions: [],
+    minOperands: 2,
+  },
+  s3cmd: {
+    moves: [["get"], ["sync"]],
+    longValues: new Set(["config", "exclude", "include", "rexclude", "rinclude", "exclude-from", "include-from", "limit", "mime-type", "encoding", "add-header", "host", "host-bucket", "access-key", "secret-key", "region", "storage-class", "server-side-encryption-kms-id", "progress-meter", "multipart-chunk-size-mb", "upload-id", "bucket-location", "acl-grant", "acl-revoke"]),
+    shortValues: "cm",
+    dry: dryFlag,
+    remote: schemeRemote,
+    writtenOptions: [],
+    minOperands: 1,
+  },
+  b2: {
+    moves: [["file", "download"], ["sync"], ["download-file-by-name"], ["download-file-by-id"]],
+    longValues: new Set(["threads", "max-download-bandwidth", "max-upload-bandwidth", "destination-prefix", "source-prefix", "exclude-regex", "include-regex", "compare-versions", "profile", "account", "key"]),
+    shortValues: "",
+    dry: dryFlag,
+    remote: schemeRemote,
+    writtenOptions: [],
+    minOperands: 2,
+    sources: (operands, move) => move[0] === "sync" ? operands.slice(0, -1) : [operands.at(-2)!],
+  },
+};
+
+/**
+ * The local files an object-storage transfer writes: the destination of a move (`rclone copy`, `aws s3 cp`,
+ * `gsutil rsync`, `gcloud storage cp`, `azcopy copy`, `mc mirror`, `s3cmd get`, `b2 sync`) when that destination is
+ * on this machine, plus the option files it writes locally (`--log-file`, `-L`, `--manifest-path`) even when the
+ * destination itself is remote or `-` — a listing and a dry run write nothing here.
+ */
+function transferWrites(words: string[]): string[] {
+  const [verb, ...args] = transferCommand(words);
+  const tool = verb !== undefined && Object.hasOwn(TRANSFER_TOOLS, verb) ? TRANSFER_TOOLS[verb]! : undefined;
+  if (!tool) return [];
+  const { operands, options } = transferScan(args, tool.longValues, tool.shortValues);
+  const move = tool.moves.find((sub) => sub.every((word, i) => operands[i] === word));
+  if (!move || tool.dry(options)) return [];
+  const rest = operands.slice(move.length);
+  if (rest.length < (move[0] === "s3api" ? 1 : tool.minOperands)) return [];
+  const written = tool.writtenOptions.flatMap((name) => {
+    const value = options.get(name);
+    return typeof value === "string" && value !== "-" ? [value] : [];
+  });
+  if (rest.length === 1 && verb === "s3cmd") {
+    const name = rest[0]!.replace(/\/+$/, "").split("/").at(-1) ?? "";
+    return name && !tool.remote(name) ? [name, ...written] : written;
+  }
+  const dest = rest.at(-1)!;
+  if (dest === "-" || tool.remote(dest)) return written;
+  const sources = tool.sources ? tool.sources(rest, move) : rest.slice(0, -1);
+  return [...transferDests(sources, dest), ...written];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and where an object-storage transfer puts its files, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...transferWrites(words)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
