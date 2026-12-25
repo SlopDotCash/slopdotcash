@@ -15243,7 +15243,7 @@
     },
     {
       "path": "spec/frontend/fundPool.md",
-      "sha256": "96555c272b500ba28b4dfe11f270d71d3913ed6c92ba1b1e527e92b140c354d3",
+      "sha256": "3746def52e41514a15c7032e4e10e8c2d8c2003876ed2b8c315a8df1fc66c257",
       "module": "frontend__fundPool",
       "stories": [
         {
@@ -15289,8 +15289,21 @@
           ]
         },
         {
-          "heading": "Story: Fund a pool one step at a time / Funding aims at this month only while it can still count, and otherwise at the next one",
+          "heading": "Story: Fund a pool one step at a time / Every way into a pool leads to this page",
           "line": 103,
+          "definitions": [
+            "startsPool",
+            "navigatesToPool",
+            "lawARecordedVaultIsNotStartedAgain",
+            "lawOnlyAnOwnPoolHasAWayIn",
+            "lawVisitorsGetNoFundPoolLink",
+            "vaultRecordedValues",
+            "maintainsValues"
+          ]
+        },
+        {
+          "heading": "Story: Fund a pool one step at a time / Funding aims at this month only while it can still count, and otherwise at the next one",
+          "line": 131,
           "definitions": [
             "FundMonth",
             "VaultFacts",
@@ -15308,7 +15321,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A balance known to be old asks for nothing",
-          "line": 134,
+          "line": 162,
           "definitions": [
             "PoolReading",
             "readingUsable",
@@ -15343,7 +15356,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A deposit review opens only for the month and the balance the amount was made for",
-          "line": 205,
+          "line": 233,
           "definitions": [
             "ReviewAnswer",
             "reviewAnswer",
@@ -15358,7 +15371,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / The amount to deposit covers what the vault must hold for the month to count",
-          "line": 235,
+          "line": 263,
           "definitions": [
             "lessOrZero",
             "unlockedPart",
@@ -15383,7 +15396,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / The deposit form arrives with the amount to deposit, and never changes one a person typed or reviewed",
-          "line": 285,
+          "line": 313,
           "definitions": [
             "DepositChoice",
             "AmountSource",
@@ -15398,7 +15411,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / The page shows the first unfinished step",
-          "line": 326,
+          "line": 354,
           "definitions": [
             "NewVaults",
             "totalSteps",
@@ -15424,7 +15437,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A sponsor's link carries a number of months, and the page works the amount out",
-          "line": 391,
+          "line": 419,
           "definitions": [
             "linkMonths",
             "SponsorAsk",
@@ -15453,7 +15466,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A vault creation stops before the wallet opens when the wallet cannot pay the network fee",
-          "line": 459,
+          "line": 487,
           "definitions": [
             "CreationStop",
             "creationStop",
@@ -15470,7 +15483,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A saved deposit request keeps its form open whatever the step",
-          "line": 484,
+          "line": 512,
           "definitions": [
             "requestIsMine",
             "lawAnotherAccountsRequestOpensNothing",
@@ -15485,7 +15498,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A month is called ready when nothing is missing, and funded only when pool funding says so",
-          "line": 512,
+          "line": 540,
           "definitions": [
             "heldForThisMonth",
             "saysChecking",
@@ -15502,7 +15515,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A deadline is midnight UTC on the 1st, told in the viewer's own time",
-          "line": 543,
+          "line": 571,
           "definitions": [
             "lawTheTargetIsThisMonthOrTheNext",
             "lawAMonthWithADeadlineIsTheNext",
@@ -16703,7 +16716,7 @@
     },
     {
       "path": "spec/frontend/presentation.md",
-      "sha256": "9d3d64421ee96a8fd8d8978d636f99c9693cf8ffc4851daf17d6021bb198261a",
+      "sha256": "21071c9d457f4c0e648deba8082a0cb3896eb9c616181c494e96b341ba5a88ec",
       "module": "frontend__presentation",
       "stories": [
         {
@@ -16724,31 +16737,31 @@
         },
         {
           "heading": "Story: Use the approved page-view beacon without exposing private navigation",
-          "line": 554
+          "line": 555
         },
         {
           "heading": "Story: Read token tickers without mistaking them for a dollar valuation",
-          "line": 600
+          "line": 601
         },
         {
           "heading": "Story: Read exact amounts in their own asset",
-          "line": 656
+          "line": 657
         },
         {
           "heading": "Story: See the site under the name it was reached by",
-          "line": 707
+          "line": 708
         },
         {
           "heading": "Story: Hand the contribution prompt to an agent",
-          "line": 731
+          "line": 732
         },
         {
           "heading": "Story: Choose the contributor or maintainer journey on Home",
-          "line": 788
+          "line": 789
         },
         {
           "heading": "Story: Open Home without a ranking of people",
-          "line": 832
+          "line": 833
         }
       ],
       "rules": [
@@ -16978,7 +16991,7 @@
         },
         {
           "heading": "Story: Use the approved page-view beacon without exposing private navigation / Only production slop.cash loads the approved first-party Cloudflare beacon",
-          "line": 556,
+          "line": 557,
           "definitions": [
             "SiteEnvironment",
             "BeaconEvidence",
@@ -16989,7 +17002,7 @@
         },
         {
           "heading": "Story: Use the approved page-view beacon without exposing private navigation / A blocked or failed beacon cannot block the page or its actions",
-          "line": 582,
+          "line": 583,
           "definitions": [
             "BeaconStatus",
             "pageMayProceed",
@@ -17000,7 +17013,7 @@
         },
         {
           "heading": "Story: Read token tickers without mistaking them for a dollar valuation / Project tokens have one dollar prefix while native and approved stablecoin tickers have none",
-          "line": 602,
+          "line": 603,
           "definitions": [
             "TickerKind",
             "DecodedTicker",
@@ -17017,7 +17030,7 @@
         },
         {
           "heading": "Story: Read exact amounts in their own asset / Amounts display exactly in their asset's decimals with grouped whole digits and no trailing fraction zeros",
-          "line": 662,
+          "line": 663,
           "definitions": [
             "ShownAmount",
             "decimalPlaces",
@@ -17036,7 +17049,7 @@
         },
         {
           "heading": "Story: See the site under the name it was reached by / The wordmark and footer domain follow the serving host",
-          "line": 712,
+          "line": 713,
           "definitions": [
             "PublicDomain",
             "publicDomain",
@@ -17046,7 +17059,7 @@
         },
         {
           "heading": "Story: Hand the contribution prompt to an agent / Agent shortcuts sit beside the generic agent setup and opening one also copies the prompt",
-          "line": 736,
+          "line": 737,
           "definitions": [
             "AgentTarget",
             "AgentPayload",
@@ -17066,7 +17079,7 @@
         },
         {
           "heading": "Story: Choose the contributor or maintainer journey on Home / Home offers a Contributor / Maintainer switch whose journey sets the heading, the prompt and every agent's skill address together",
-          "line": 793,
+          "line": 794,
           "definitions": [
             "HomeAudience",
             "CopyFeedback",
@@ -17085,7 +17098,7 @@
         },
         {
           "heading": "Story: Open Home without a ranking of people / Home shows no ranking of contributors",
-          "line": 838,
+          "line": 839,
           "definitions": [
             "homeRanksContributors",
             "lawHomeNeverRanksContributors",
@@ -17125,8 +17138,12 @@
           "line": 429
         },
         {
+          "target": "./fundPool.md",
+          "line": 519
+        },
+        {
           "target": "./projections.md#a-projects-month-shows-shares-while-funded-and-merged-pull-requests-otherwise",
-          "line": 847
+          "line": 848
         }
       ]
     },

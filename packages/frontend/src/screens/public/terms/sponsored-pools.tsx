@@ -125,8 +125,8 @@ export const sponsoredPools: TermsPage = {
       <h2>If your repo is funded</h2>
       <ul>
         <li>
-          You create the project's vault on your manage page, which takes a
-          couple of minutes. You own the vault.
+          You create the project's vault from your project's Settings, under Set
+          up a paid pool, which takes a couple of minutes. You own the vault.
         </li>
         <li>
           Slop Cash deposits into it one month at a time. The treasury holds

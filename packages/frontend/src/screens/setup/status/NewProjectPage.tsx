@@ -9,7 +9,7 @@ export function NewProjectPage(props: PageProps) {
     <ProposalPage
       {...props}
       pendingApplications={<PendingApplications runtime={props.runtime} />}
-      setupStatus={(created) => <SetupStatusPanel runtime={props.runtime} projectId={created.projectId} actorId={created.actorId} initial={created.setup} showProjectLink={false} />}
+      setupStatus={(created) => <SetupStatusPanel runtime={props.runtime} projectId={created.projectId} kind={created.kind} actorId={created.actorId} initial={created.setup} showProjectLink={false} />}
     />
   );
 }

@@ -1,7 +1,8 @@
-// spec/frontend/presentation.md, "Setup readiness shows authority, Slopbot, security and funding separately"; spec/ui/status.md, "Setup checks never look ready unless they are"; spec/backend/projectComposition.md, "The setup status names one next state from the same checks"; spec/security/enforcement.md, "Each repository clears on its own admission, exemption or retained clean scan"; spec/frontend/projections.md, "An exemption is never displayed as a passed scan"
+// spec/frontend/presentation.md, "Setup readiness shows authority, Slopbot, security and funding separately"; spec/ui/status.md, "Setup checks never look ready unless they are"; spec/backend/projectComposition.md, "The setup status names one next state from the same checks"; spec/security/enforcement.md, "Each repository clears on its own admission, exemption or retained clean scan"; spec/frontend/projections.md, "An exemption is never displayed as a passed scan"; spec/frontend/fundPool.md, "Every way into a pool leads to this page"
 import { Alert, Button, Checklist, Disclosure, NetworkMark, Skeleton, Status, TokenAmount } from "@repo/ui";
 import { isChain } from "@repo/settlement/kernels/networks";
 import { ExternalLink, RefreshCw } from "lucide-react";
+import { type PoolKind, startsPool } from "../../../../gen/frontend__fundPool.ts";
 import { CHAIN_NAMES } from "../../../kernels/assetText.ts";
 import { NetworkName } from "../../funding/vault/index.ts";
 import { ScanClearance } from "./ScanClearance.tsx";
@@ -11,6 +12,7 @@ import { type SetupFunding, setupFundingOf } from "./funding.schema.ts";
 
 export type SetupSummaryProps = {
   projectId: string;
+  kind: PoolKind;
   view: SetupView;
   onCheck: (requestScan: boolean) => void;
   showProjectLink?: boolean;
@@ -20,9 +22,23 @@ function Network({ network }: { network: string }) {
   return isChain(network) ? <NetworkMark network={CHAIN_NAMES[network]} size="sm" /> : <NetworkName network={network} />;
 }
 
-function FundingValue({ funding, slug }: { funding: SetupFunding | undefined; slug: string }) {
+function FundLink({ slug, children }: { slug: string; children: string }) {
+  return (
+    <a href={`/projects/${slug}/fund`} className="text-primary underline underline-offset-4">
+      {children}
+    </a>
+  );
+}
+
+function FundingValue({ funding, slug, kind }: { funding: SetupFunding | undefined; slug: string; kind: PoolKind }) {
   if (funding === undefined) return <Status presentation={{ tone: "Neutral", icon: "Slash", label: "Unavailable" }} />;
-  if (funding.mode === "none") return <span className="text-muted-foreground">Points only</span>;
+  if (funding.mode === "none")
+    return (
+      <>
+        <span className="text-muted-foreground">Points only</span>
+        {startsPool(kind, false) ? <FundLink slug={slug}>Set up a paid pool</FundLink> : null}
+      </>
+    );
   const bounty = funding.mode === "bounty";
   const minor = bounty ? funding.awardAmountMinor : funding.monthlyAmountMinor;
   return (
@@ -32,15 +48,13 @@ function FundingValue({ funding, slug }: { funding: SetupFunding | undefined; sl
       {bounty ? (
         <Status presentation={funding.state === "pledged" ? { tone: "Caution", icon: "Dot", label: "Pledged" } : { tone: "Positive", icon: "Check", label: "Funded" }} />
       ) : (
-        <a href={`/projects/${slug}/manage#project-vault`} className="text-primary underline underline-offset-4">
-          Fund vault
-        </a>
+        <FundLink slug={slug}>Fund vault</FundLink>
       )}
     </>
   );
 }
 
-export function SetupSummary({ projectId, view: { setup, busy, error }, onCheck, showProjectLink = true }: SetupSummaryProps) {
+export function SetupSummary({ projectId, kind, view: { setup, busy, error }, onCheck, showProjectLink = true }: SetupSummaryProps) {
   const headingId = `setup-${projectId}`;
   const checkLabel = busy ? "Checking…" : "Check again";
   const funding = setup ? setupFundingOf(setup.funding) : undefined;
@@ -98,7 +112,7 @@ export function SetupSummary({ projectId, view: { setup, busy, error }, onCheck,
           <dl className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
             <dt className="font-medium text-foreground">{funding?.mode === "bounty" ? "Private bounty" : "Funding"}</dt>
             <dd className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <FundingValue funding={funding} slug={setup.slug} />
+              <FundingValue funding={funding} slug={setup.slug} kind={kind} />
             </dd>
           </dl>
           <Disclosure summary="Check details">

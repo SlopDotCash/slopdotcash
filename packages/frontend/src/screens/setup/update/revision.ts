@@ -83,7 +83,6 @@ export interface UpdateReview {
   readonly monthly: boolean;
   readonly externalPrize: ExternalPrizeEdit | undefined;
   readonly assetFixed: boolean;
-  readonly offerVault: boolean;
   readonly stale: boolean;
   readonly countsFrom: string;
   readonly nextCycle: string;
@@ -229,7 +228,7 @@ export function nextUtcMonthStart(now: Date): string {
 }
 
 /** @throws {never} */
-export function isBountyOnly(manifest: ManagedManifest): boolean {
+function isBountyOnly(manifest: ManagedManifest): boolean {
   return manifest.securityBounty?.rewardMode === "bounty-only";
 }
 
@@ -809,7 +808,6 @@ export function reviewOf(managed: Managed, edit: Edit, now: Date, branch?: Integ
     monthly,
     externalPrize: prize.info,
     assetFixed: funding.fixed,
-    offerVault: monthly && !bountyOnly && funding.choice.mode === "monthly" && !manifest.escrow && !touched,
     stale: staleEdit(edit, managed.revision),
     countsFrom,
     nextCycle: countsFrom.slice(0, 7),

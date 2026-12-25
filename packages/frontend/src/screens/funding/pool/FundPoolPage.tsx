@@ -22,6 +22,7 @@ import { usePageClock } from "./clock.ts";
 import { FundPoolFrame } from "./FundPoolView.tsx";
 import { OwnerPool, type OwnerPoolProps } from "./OwnerPool.tsx";
 import { accessUnchecked, ownerAccess } from "./ownerAccess.vibe";
+import { poolKindOf } from "./poolKind.ts";
 import { linkedMonths } from "./sponsorLink.ts";
 import { SponsorPool } from "./SponsorPool.tsx";
 import { closedText } from "./SponsorView.tsx";
@@ -129,7 +130,7 @@ function Loaded({ runtime, base, shown, onRevision, onReload, gone, ...moving }:
   );
   if (listed === undefined) return unreadable;
   const vaults = project === undefined ? 0 : deploymentsOf(project).filter((deployment) => networkPays(deployment.network)).length;
-  const guidance = guidanceOf(listed.securityBounty?.rewardMode === "bounty-only" ? "OnlyBounties" : listed.reward.kind === "monthly-pool" ? "OwnMonthlyPool" : "OutsidePrize", vaults);
+  const guidance = guidanceOf(poolKindOf(listed), vaults);
   const projectHref = `/projects/${listed.slug}`;
   if (guidance === "Guided") return managed === undefined || project === undefined ? unreadable : <PoolFor runtime={runtime} base={base} managed={managed} project={project} listed={listed} active={listed.status === "active" && !gone} shown={shown} {...moving} onRevision={onRevision} onReload={onReload} />;
   return (

@@ -15,6 +15,7 @@ import { actorNumber } from "../../session/session.vibe";
 import { maintainerShareLines } from "../../projections/maintainerShare.ts";
 import { findProject, loadRegistry, type RegistryBoot } from "../../reads/registry.vibe";
 import { BountyFunding, BountyIntroduction, type BountyProject, bountyProjectOf } from "../funding/awards/index.ts";
+import { poolKindOf } from "../funding/pool/poolKind.ts";
 import { ProjectStandings } from "../points/index.ts";
 import { EventPools } from "../prizes/index.ts";
 import { FundedMeter } from "../cycles/CycleAllocation.tsx";
@@ -32,6 +33,7 @@ import { ProjectFeed } from "./ProjectFeed.tsx";
 import { ownerDescription } from "../home/listing.ts";
 import { ProjectHeader } from "./ProjectHeader.tsx";
 import { ProjectLinks } from "./ProjectLinks.tsx";
+import { ProjectNav } from "./ProjectNav.tsx";
 import { ProjectWork, type WorkShown } from "./ProjectWork.tsx";
 import { projectOf, type ShownProject } from "./project.schema.ts";
 import { loadWork, projectMessages, type ProjectRuntime, projectName, projectReads, projectRuntime, type RepositoryRegistryOf, type Work } from "./reads.vibe";
@@ -240,6 +242,7 @@ function ProjectOverview({ section, ...found }: Found & { section: ProjectRuntim
   return (
     <main className={pageClass} data-ui-reveal="">
       <section className="flex flex-col gap-4">
+        <ProjectNav runtime={runtime} project={{ id: project.id, slug: project.slug, kind: poolKindOf(project) }} current="overview" />
         <ProjectTop project={project} boot={boot} reads={reads} networkPays={networkPays} nowMs={nowMs} />
         <ProjectLinks record={project.record} />
         {active ? <MergeLine project={project} reads={reads} nowMs={nowMs} /> : null}

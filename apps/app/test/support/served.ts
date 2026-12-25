@@ -18,7 +18,7 @@ function redirectRules(): ReadonlyArray<{ readonly from: string; readonly answer
 }
 
 function matches(from: string, path: string): boolean {
-  const parts = from.split(patternPart).map((part) => (part === "*" ? ".*" : part.startsWith(":") ? "[^/]+" : RegExp.escape(part)));
+  const parts = from.split(patternPart).map((part) => (part === "*" ? ".*" : part.startsWith(":") ? "[^/]+" : part.replace(/[$()*+.?[\\\]^{|}]/gu, "\\$&")));
   return new RegExp(`^${parts.join("")}$`, "u").test(path);
 }
 

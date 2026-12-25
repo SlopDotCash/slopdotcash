@@ -249,11 +249,6 @@ export function UpdateForm({ review, manifest, shown, open, onOpen, onChange, on
           </div>
         </Disclosure>
       ) : null}
-      {review.offerVault ? (
-        <Button variant="secondary" className="self-start" onClick={() => onChange("fundingMode", "monthly")}>
-          Set up vault
-        </Button>
-      ) : null}
     </form>
   );
 }

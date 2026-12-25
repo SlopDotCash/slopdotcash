@@ -2,7 +2,7 @@
 import { fromAmount, parseBaseUnits, toAmount } from "@repo/settlement/kernels/amounts";
 import { type Period, periodContaining } from "@repo/settlement/kernels/calendar";
 import { isChain } from "@repo/settlement/kernels/networks";
-import { Alert, Checklist, cn, DataState, NetworkMark, sectionTitle, Skeleton } from "@repo/ui";
+import { Alert, cn, DataState, NetworkMark, sectionTitle, Skeleton } from "@repo/ui";
 import { Hourglass } from "lucide-react";
 import { useState } from "react";
 import { type Coverage, fundersView, lessThanOneMonthText, monthsCovered, type PoolFacts, publicFunding } from "../../../../gen/frontend__projections.ts";
@@ -14,7 +14,6 @@ import { loginHrefFor, useSession } from "../../../app/useSession.ts";
 import { viewActor } from "../../../session/session.vibe";
 import { CHAIN_NAMES, formatRewardMinor, type NamedRewardAsset } from "../../../kernels/assetText.ts";
 import type { FundingVault } from "../../../kernels/poolFunding.ts";
-import { networkFeeText } from "../../../wallets/owner/networkFee.ts";
 import { AutomaticMonthlyPayment } from "./AutomaticMonthlyPayment.tsx";
 import { type Connection, fundersRuntime, type ProjectMoved, savedFundingOf, savedRequestHeld, showFunders, type TotalsRuntime, type VaultTotals as TotalsRead, totalsRuntime } from "./funding.vibe";
 import { reloadTotalsOf, useSettled, useTotals } from "./hooks.ts";
@@ -24,7 +23,6 @@ import { periodOf } from "./savedPlans.ts";
 import { VaultActions } from "./VaultActions.tsx";
 import { VaultFunders } from "./VaultFunders.tsx";
 import { VaultMonthLock } from "./VaultMonthLock.tsx";
-import { OwnerVaultSetup } from "./VaultSetup.tsx";
 import { VaultTotals } from "./VaultTotals.tsx";
 
 export type EscrowFundingProps = {
@@ -34,7 +32,6 @@ export type EscrowFundingProps = {
   pool?: PoolFacts;
   vaults?: ReadonlyArray<FundingVault>;
   reloadPool?: () => void;
-  onVaultRegistered?: (notice: string | undefined) => void;
 };
 
 export type PublicListing = {
@@ -141,27 +138,7 @@ function DeploymentFunding({ project, deployment, period, now, account, githubId
   );
 }
 
-function VaultSteps({ chain, created, deposited }: { chain: string | undefined; created: boolean; deposited: boolean }) {
-  return (
-    <div className="flex flex-col gap-3 rounded-md border border-border p-4">
-      <Checklist
-        aria-label="Set up your vault"
-        items={[
-          { id: "create", label: "1. Create the vault", status: created ? "SetupReady" : "SetupMissing", value: created ? undefined : `Your wallet needs ${networkFeeText(chain)} for a one-time network fee.` },
-          { id: "deposit", label: "2. Deposit", status: deposited ? "SetupReady" : "SetupMissing", value: "Use Review deposit below. Money sent straight to the vault's address does not count." },
-        ]}
-      />
-      <p className="text-sm text-muted-foreground">
-        Auto-pay is set when you create the vault, so there is nothing to save.{" "}
-        <a className="text-primary underline underline-offset-4" href="/how-it-works#fund-your-project">
-          How funding works
-        </a>
-      </p>
-    </div>
-  );
-}
-
-export function EscrowFunding({ runtime, project: opened, listing, pool, vaults, reloadPool, onVaultRegistered }: EscrowFundingProps) {
+export function EscrowFunding({ runtime, project: opened, listing, pool, vaults, reloadPool }: EscrowFundingProps) {
   const [moved, setMoved] = useState<ProjectMoved>();
   const [movedText, setMovedText] = useState("");
   const [checksSaved, setChecksSaved] = useState<ReadonlyArray<string>>([]);
@@ -174,9 +151,8 @@ export function EscrowFunding({ runtime, project: opened, listing, pool, vaults,
   const address = useAddress();
   const nowMs = useNow();
   const [revision, setRevision] = useState(0);
-  const [registrationNotice, setRegistrationNotice] = useState("");
   const movedNotice = movedText === "" ? null : <Alert variant="warn">{movedText}</Alert>;
-  if (listing !== undefined && deployments.length === 0) return movedNotice;
+  if (deployments.length === 0) return movedNotice;
   const period = periodOf(nowMs);
   const account = shown ? viewActor(shown.view) : 0;
   const githubId = shown?.view.status === "signedIn" ? shown.view.session.githubId : "";
@@ -200,78 +176,55 @@ export function EscrowFunding({ runtime, project: opened, listing, pool, vaults,
   const offered = (deployment: FundingDeployment) => publicFunding(active, onRecord(deployment), savedFundingOf(savedHere(deployment), false, "")) !== "OfferNothing";
   const fundable = listing === undefined ? [] : deployments.filter((deployment) => offered(deployment) || checksSaved.includes(fundKey(deployment)));
   const chain = project.escrow?.chain;
-  const funded = snapshots.some((snapshot) => BigInt(snapshot.totalDeposited) > 0n);
-  const guided = listing === undefined && account > 0 && project.reward.kind === "monthly-pool" && !funded;
   return (
     <section className="flex flex-col gap-4" aria-label="Project escrow">
       <h2 className={cn(sectionTitle, "flex items-center gap-3")}>
         Project vault {chain && isChain(chain) ? <NetworkMark network={CHAIN_NAMES[chain]} showName={false} /> : null}
       </h2>
-      {guided ? <VaultSteps chain={chain} created={deployments.length > 0} deposited={funded} /> : null}
-      {deployments.length === 0 && account > 0 && onVaultRegistered !== undefined ? (
-        <OwnerVaultSetup
+      <FundingTotals runtime={totals} projectId={project.id} asset={listing?.rewardAsset} />
+      {listing !== undefined && covered !== undefined ? (
+        <p className="text-sm text-muted-foreground">
+          {covered} at {formatRewardMinor(monthlyCapAt(project, now), listing.rewardAsset)} a month
+        </p>
+      ) : null}
+      {movedNotice}
+      {fundable.map((deployment) => (
+        <PublicVaultFunding
+          key={fundKey(deployment)}
           project={project}
+          deployment={deployment}
+          period={period}
           account={account}
-          githubId={githubId}
-          loginHref={loginHref}
-          onRegistered={(notice) => {
-            setRegistrationNotice(notice ?? "");
-            onVaultRegistered(notice);
+          active={active && onRecord(deployment)}
+          showNetwork={fundable.length > 1}
+          onProjectMoved={(change) => {
+            setMoved(change);
+            setMovedText(change.message);
           }}
+          onChanged={() => setMovedText("")}
+          onFinalized={deposited}
         />
-      ) : deployments.length === 0 ? (
-        <Alert variant="warn" announcement="Polite">
-          No vault yet. Payments are not guaranteed.
-        </Alert>
-      ) : (
-        <>
-          {registrationNotice ? <Alert variant="info">{registrationNotice}</Alert> : null}
-          <FundingTotals runtime={totals} projectId={project.id} asset={listing?.rewardAsset} />
-          {listing !== undefined && covered !== undefined ? (
-            <p className="text-sm text-muted-foreground">
-              {covered} at {formatRewardMinor(monthlyCapAt(project, now), listing.rewardAsset)} a month
-            </p>
-          ) : null}
-          {movedNotice}
-          {fundable.map((deployment) => (
-            <PublicVaultFunding
-              key={fundKey(deployment)}
+      ))}
+      {listing !== undefined && snapshots.length > 0 ? <PublicFunders projectId={project.id} revision={revision} asset={listing.rewardAsset} /> : null}
+      {listing !== undefined
+        ? null
+        : deployments.map((deployment) => (
+            <DeploymentFunding
+              key={`${deployment.network}:${deployment.vault}`}
               project={project}
               deployment={deployment}
               period={period}
+              now={now}
               account={account}
-              active={active && onRecord(deployment)}
-              showNetwork={fundable.length > 1}
-              onProjectMoved={(change) => {
-                setMoved(change);
-                setMovedText(change.message);
-              }}
-              onChanged={() => setMovedText("")}
-              onFinalized={deposited}
+              githubId={githubId}
+              loginHref={loginHref}
+              pool={pool}
+              row={vaults?.find((vault) => vault.network === deployment.network && sameVault(deployment.network, vault.vault, deployment.vault))}
+              totals={shownTotals}
+              onFinalized={refreshOwnerFunding}
+              onLocked={refreshOwnerFunding}
             />
           ))}
-          {listing !== undefined && snapshots.length > 0 ? <PublicFunders projectId={project.id} revision={revision} asset={listing.rewardAsset} /> : null}
-          {listing !== undefined
-            ? null
-            : deployments.map((deployment) => (
-                <DeploymentFunding
-                  key={`${deployment.network}:${deployment.vault}`}
-                  project={project}
-                  deployment={deployment}
-                  period={period}
-                  now={now}
-                  account={account}
-                  githubId={githubId}
-                  loginHref={loginHref}
-                  pool={pool}
-                  row={vaults?.find((vault) => vault.network === deployment.network && sameVault(deployment.network, vault.vault, deployment.vault))}
-                  totals={shownTotals}
-                  onFinalized={refreshOwnerFunding}
-                  onLocked={refreshOwnerFunding}
-                />
-              ))}
-        </>
-      )}
     </section>
   );
 }

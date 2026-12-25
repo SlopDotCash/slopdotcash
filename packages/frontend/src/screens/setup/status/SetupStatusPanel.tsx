@@ -3,6 +3,7 @@ import type { SetupStatus } from "@repo/backend/client";
 import { Effect } from "effect";
 import { useRef, useState } from "react";
 import type { PageRuntime } from "../../../app/runtime.vibe";
+import type { PoolKind } from "../../../../gen/frontend__fundPool.ts";
 import { useRun } from "../proposal/run.ts";
 import { followSetup, type SetupView, setupUnfinished } from "./check.vibe";
 import { SetupSummary } from "./SetupSummary.tsx";
@@ -10,6 +11,7 @@ import { SetupSummary } from "./SetupSummary.tsx";
 export type SetupStatusPanelProps = {
   runtime: PageRuntime;
   projectId: string;
+  kind: PoolKind;
   actorId: string;
   generation?: string;
   initial?: SetupStatus;
@@ -22,7 +24,7 @@ interface Attempt {
   readonly requestScan: boolean;
 }
 
-function ActorSetup({ runtime, projectId, actorId, generation = "initial", initial, onSetup, showProjectLink }: SetupStatusPanelProps) {
+function ActorSetup({ runtime, projectId, kind, actorId, generation = "initial", initial, onSetup, showProjectLink }: SetupStatusPanelProps) {
   const [view, setView] = useState<SetupView>({ setup: initial ?? null, busy: initial === undefined, error: null });
   const [attempt, setAttempt] = useState<Attempt>({ count: 0, requestScan: false });
   const latestRef = useRef(view);
@@ -45,7 +47,7 @@ function ActorSetup({ runtime, projectId, actorId, generation = "initial", initi
   const check = (requestScan: boolean) => {
     if (!shown.busy) setAttempt(({ count }) => ({ count: count + 1, requestScan }));
   };
-  return <SetupSummary projectId={projectId} view={shown} onCheck={check} showProjectLink={showProjectLink} />;
+  return <SetupSummary projectId={projectId} kind={kind} view={shown} onCheck={check} showProjectLink={showProjectLink} />;
 }
 
 export function SetupStatusPanel(props: SetupStatusPanelProps) {

@@ -100,6 +100,34 @@ pure val assetFixedValues = Set(true, false)
 pure val creationSavedValues = Set(true, false)
 ```
 
+### Every way into a pool leads to this page
+
+An owner can start from four places, and each of them opens this page.
+Settings shows "Set up a paid pool" above its form while no vault is recorded,
+to whoever may create the vault. Anybody else who can open Settings reads the
+server's sentence naming who can. The setup summary links here beside the
+monthly amount, and beside "Points only". The screen after a project is
+created links here once an amount is saved. The project's navigation has "Fund
+pool", for its maintainers alone, and the project page shows that navigation to
+nobody else. A project that only pays security reports, or only takes part in
+somebody else's prize, is offered none of them.
+
+Settings has no setup steps and no creation form of its own, so there is one
+way to do it: the form that creates a vault or recovers an existing one is on
+this page. Once a vault is recorded, Settings keeps what only it does:
+withdrawing, locking months and changing the automatic payment.
+
+```quint
+pure def startsPool(kind: PoolKind, vaultRecorded: bool): bool = kind == OwnMonthlyPool and not(vaultRecorded)
+pure def navigatesToPool(kind: PoolKind, maintains: bool): bool = kind == OwnMonthlyPool and maintains
+pure def lawARecordedVaultIsNotStartedAgain(kind: PoolKind): bool = not(startsPool(kind, true))
+pure def lawOnlyAnOwnPoolHasAWayIn(kind: PoolKind, vaultRecorded: bool, maintains: bool): bool =
+  (startsPool(kind, vaultRecorded) or navigatesToPool(kind, maintains)) implies kind == OwnMonthlyPool
+pure def lawVisitorsGetNoFundPoolLink(kind: PoolKind): bool = not(navigatesToPool(kind, false))
+pure val vaultRecordedValues = Set(true, false)
+pure val maintainsValues = Set(true, false)
+```
+
 ### Funding aims at this month only while it can still count, and otherwise at the next one
 
 This month is the target while it has an amount, is not funded, and money or

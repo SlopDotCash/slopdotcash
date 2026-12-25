@@ -175,7 +175,7 @@ export function VaultSetup(props: VaultSetupProps) {
     </div>
   );
   return (
-    <section id="vault-setup" aria-label={bounty ? "Set up bounty vault" : "Set up project vault"} className="flex flex-col gap-4">
+    <section aria-label={bounty ? "Set up bounty vault" : "Set up project vault"} className="flex flex-col gap-4">
       <h3 className="text-lg font-semibold text-foreground">{bounty ? "Set up your bounty vault" : claimed || summary !== undefined || pending !== undefined ? "Create the vault" : "Connect your wallet"}</h3>
       <p className="text-sm text-muted-foreground">Your wallet creates and owns the vault.</p>
       {read === "signIn" ? (

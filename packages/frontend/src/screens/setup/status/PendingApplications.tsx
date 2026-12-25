@@ -5,9 +5,11 @@ import { Exit } from "effect";
 import { useState } from "react";
 import type { PageRuntime } from "../../../app/runtime.vibe";
 import { useSession } from "../../../app/useSession.ts";
+import { poolKindOf } from "../../funding/pool/poolKind.ts";
 import { slopbotInstallUrl } from "../fields/slopbot.ts";
 import { useRun } from "../proposal/run.ts";
 import { type ApplicationAction, actOnApplication, applicationUnpublished, applicationsUnloaded, cancellationUnconfirmed, pendingApplications } from "./applications.vibe";
+import { managedOf } from "../update/revision.ts";
 import { SetupStatusPanel } from "./SetupStatusPanel.tsx";
 
 type Publication =
@@ -105,7 +107,7 @@ export function PendingApplication({ runtime, application, actorId, onAccountLos
           ) : null}
         </Alert>
       ) : null}
-      {publication.status === "published" ? <SetupStatusPanel runtime={runtime} projectId={publication.projectId} actorId={actorId} initial={publication.setup} showProjectLink={false} /> : null}
+      {publication.status === "published" ? <SetupStatusPanel runtime={runtime} projectId={publication.projectId} kind={poolKindOf(managedOf(0, application.manifest)?.manifest ?? {})} actorId={actorId} initial={publication.setup} showProjectLink={false} /> : null}
     </article>
   );
 }

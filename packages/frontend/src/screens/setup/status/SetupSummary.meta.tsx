@@ -6,12 +6,13 @@ import type { SetupSummaryProps } from "./SetupSummary.tsx";
 const onCheck = fn();
 
 export const meta: ComponentMeta<SetupSummaryProps> = {
-  args: { projectId: "engine", view: { setup: ready, busy: false, error: null }, onCheck },
+  args: { projectId: "engine", kind: "OwnMonthlyPool", view: { setup: ready, busy: false, error: null }, onCheck },
   examples: {
     InstallSlopbot: { view: { setup: installNeeded, busy: false, error: null } },
     OwnerApprovedExemption: { view: { setup: ownerApproved, busy: false, error: null } },
     AuthorityUnavailable: { view: { setup: unavailable, busy: false, error: null } },
     RequestScan: { view: { setup: quarantined, busy: false, error: null } },
+    PrizeWithoutPool: { kind: "OutsidePrize", view: { setup: installNeeded, busy: false, error: null } },
     Checking: { view: { setup: null, busy: true, error: null } },
     Failed: { view: { setup: null, busy: false, error: "Your account changed. Reload the project setup." } },
   },
@@ -36,6 +37,15 @@ export const meta: ComponentMeta<SetupSummaryProps> = {
     InstallSlopbot: async () => {
       await expect(screen.getByRole("link", { name: "Install Slopbot" }).getAttribute("href")).toBe(installNeeded.nextAction.href);
       await expect(screen.getByText(/Points only/)).toBeTruthy();
+      await expect(screen.getByRole("link", { name: "Set up a paid pool" }).getAttribute("href")).toBe("/projects/engine/fund");
+    },
+    // spec/frontend/fundPool.md, "Every way into a pool leads to this page"
+    Default: async () => {
+      await expect(screen.getByRole("link", { name: "Fund vault" }).getAttribute("href")).toBe("/projects/engine/fund");
+    },
+    // spec/frontend/fundPool.md, "Every way into a pool leads to this page"
+    PrizeWithoutPool: async () => {
+      await expect(screen.queryByRole("link", { name: "Set up a paid pool" })).toBeNull();
     },
   },
 };

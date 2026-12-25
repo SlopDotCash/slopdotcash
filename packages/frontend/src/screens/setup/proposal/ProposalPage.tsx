@@ -1,4 +1,4 @@
-// spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"; spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1"; spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"; spec/backend/referralCodes.md, "A current reservation resolves through current open membership"; spec/frontend/projectDrafts.md, "A project setup draft belongs to one live document slot that a duplicated tab cannot take"
+// spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"; spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1"; spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"; spec/backend/referralCodes.md, "A current reservation resolves through current open membership"; spec/frontend/projectDrafts.md, "A project setup draft belongs to one live document slot that a duplicated tab cannot take"; spec/frontend/fundPool.md, "Every way into a pool leads to this page"
 import type { SetupStatus } from "@repo/backend/client";
 import { Alert, Button, cn, PageHeader, shell, Skeleton } from "@repo/ui";
 import { Exit } from "effect";
@@ -10,9 +10,11 @@ import type { PageRuntime, SessionShown } from "../../../app/runtime.vibe";
 import { useAddress } from "../../../app/useAddress.ts";
 import { loginHrefFor, useSession } from "../../../app/useSession.ts";
 import type { RepositoryLookup } from "@repo/backend/client";
+import type { PoolKind } from "../../../../gen/frontend__fundPool.ts";
 import { normalizeRepositoryInput, type ProposalField } from "../../../flows/projects/proposal.ts";
 import { focusField } from "../fields/ProjectFields.tsx";
 import { slopbotInstallUrl } from "../fields/slopbot.ts";
+import { setupFundingOf } from "../status/funding.schema.ts";
 import { creationUnconfirmed, createFromSetup, refreshSession } from "./create.vibe";
 import {
   attemptedThrough,
@@ -48,6 +50,7 @@ import { useWizard, useWizardStore, type WizardStore, type WizardView } from "./
 export interface CreatedProject {
   readonly projectId: string;
   readonly actorId: string;
+  readonly kind: PoolKind;
   readonly setup: SetupStatus;
   readonly referrer: string | null;
 }
@@ -67,6 +70,7 @@ const page = cn(shell, "flex max-w-240 flex-1 flex-col pt-6 pb-12");
 const header = "mb-5 [&_h1]:text-3xl lg:[&_h1]:text-5xl";
 const signInReturn = "/projects/new";
 const fundingFields = { mode: "fundingMode", network: "settlementChain", assetKind: "rewardKind", tokenAddress: "rewardAssetAddress", tokenSymbol: "rewardAssetSymbol", monthlyAmount: "monthlyPool" } as const satisfies Record<FundingField, ProposalField>;
+const poolKinds: Readonly<Record<string, PoolKind>> = { bounty: "OnlyBounties", "external-prize": "OutsidePrize" };
 const lastStep: StepIndex = 2;
 
 function lookupOf(key: string | undefined, read: Settled<RepositoryLookup> | undefined): Lookup {
@@ -171,14 +175,15 @@ function ProposalForm({ runtime, store, view, shown, pendingApplications, setupS
     inFlightRef.current = false;
     if (Exit.isSuccess(exit)) {
       if (draftPayload(store.get().wizard) === submitted) update((current) => clearedWizard(current, null));
-      return setSubmission({ status: "created", projectId: exit.value.project.id, actorId: actor.githubId, setup: exit.value.setup, referrer: saved.referrer });
+      return setSubmission({ status: "created", projectId: exit.value.project.id, actorId: actor.githubId, kind: poolKinds[p.fundingMode] ?? "OwnMonthlyPool", setup: exit.value.setup, referrer: saved.referrer });
     }
     const failure = Exit.findErrorOption(exit);
     const refused = failure._tag === "Some" && failure.value._tag === "CreationFailed" ? failure.value : undefined;
     setSubmission({ status: "failed", message: refused?.message ?? creationUnconfirmed, installSlopbot: refused?.installSlopbot ?? false });
   };
 
-  if (submission.status === "created")
+  if (submission.status === "created") {
+    const amountSaved = setupFundingOf(submission.setup.funding)?.mode === "monthly";
     return (
       <main className={page}>
         <h1 ref={focusOnMount} tabIndex={-1} className="text-2xl font-semibold text-foreground">
@@ -187,7 +192,12 @@ function ProposalForm({ runtime, store, view, shown, pendingApplications, setupS
         {setupStatus?.(submission)}
         {submission.referrer ? <p className="text-sm text-muted-foreground">Referred by @{submission.referrer}.</p> : null}
         <div className="flex flex-wrap gap-4">
-          <Button asChild>
+          {amountSaved ? (
+            <Button asChild>
+              <a href={`/projects/${submission.setup.slug}/fund`}>Fund pool</a>
+            </Button>
+          ) : null}
+          <Button asChild variant={amountSaved ? "outline" : "primary"}>
             <a href={`/projects/${submission.projectId}`}>View project</a>
           </Button>
           <Button asChild variant="outline">
@@ -205,6 +215,7 @@ function ProposalForm({ runtime, store, view, shown, pendingApplications, setupS
         </div>
       </main>
     );
+  }
 
   const picker = (
     <RepositoryPicker
