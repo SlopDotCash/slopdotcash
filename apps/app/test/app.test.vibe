@@ -186,6 +186,7 @@ it.effect('Name each page in the served shell head (spec/frontend/routes.md, "Ea
     ))
   }
   const worded = (page: string, words: string) => page.slice(page.indexOf("<noscript>"), page.indexOf("</noscript>")).includes(words)
+  for (const i of Array.from({ length: 64 }, (_, i) => i)) try servedShell(`/sponsor-programmes/no-such-${i}`, "local")
   const [howItWorks, prizes, reopened] = [try servedShell("/how-it-works", "production"), try servedShell("/prizes/", "local"), try servedShell("/prizes", "local")]
   try Effect.try(() => assert.deepStrictEqual(
     [worded(howItWorks, "Do security programs pay for findings?"), worded(prizes, "Two ways to award it"), prizes === reopened, worded(secure, "Why not a public issue?"),
