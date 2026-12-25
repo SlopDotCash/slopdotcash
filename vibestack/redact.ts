@@ -304,8 +304,52 @@ function isRedactedToken(value: string): boolean {
   }
 }
 
+
+function luhnValid(digits: string): boolean {
+  let sum = 0;
+  for (let i = 0; i < digits.length; i += 1) {
+    let d = Number(digits[digits.length - 1 - i]);
+    if (i % 2 === 1) {
+      d *= 2;
+      if (d > 9) d -= 9;
+    }
+    sum += d;
+  }
+  return digits.length >= 13 && digits.length <= 19 && sum % 10 === 0;
+}
+
+function ibanValid(raw: string): boolean {
+  const compact = raw.replace(/[\s-]/g, "").toUpperCase();
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(compact)) return false;
+  const rearranged = compact.slice(4) + compact.slice(0, 4);
+  let remainder = 0;
+  for (const ch of rearranged) {
+    const value = ch >= "0" && ch <= "9" ? ch : String(ch.charCodeAt(0) - 55);
+    for (const digit of value) remainder = (remainder * 10 + Number(digit)) % 97;
+  }
+  return remainder === 1;
+}
+
+const CARD_RE = /\b(?:\d[ -]?){12,18}\d\b/g;
+const IBAN_RE = /\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){2,7}(?:[ ]?[A-Z0-9]{1,3})?\b/g;
+const SSN_RE = /\b(?!000|666|9\d\d)\d{3}-(?!00)\d{2}-(?!0000)\d{4}\b/g;
+
+function redactFinancialIdentifiers(text: string): string {
+  CARD_RE.lastIndex = 0;
+  IBAN_RE.lastIndex = 0;
+  SSN_RE.lastIndex = 0;
+  return text
+    .replace(CARD_RE, (m) => (luhnValid(m.replace(/[ -]/g, "")) ? REDACTED : m))
+    .replace(IBAN_RE, (m) => (ibanValid(m) ? REDACTED : m))
+    .replace(SSN_RE, REDACTED);
+}
+
+function hasFinancialIdentifier(text: string): boolean {
+  return redactFinancialIdentifiers(text) !== text;
+}
+
 function redactPatternMatches(text: string): string {
-  let out = text;
+  let out = redactFinancialIdentifiers(text);
   for (const pattern of SECRET_VALUE_PATTERNS) {
     pattern.regex.lastIndex = 0;
     out = out.replace(pattern.regex, REDACTED);
@@ -558,6 +602,7 @@ export function redactPayload<T>(value: T): T {
 
 function matchStringSecretPatterns(text: string): string[] {
   const reasons: string[] = [];
+  if (hasFinancialIdentifier(text)) reasons.push("financial-identifier");
   for (const pattern of SECRET_VALUE_PATTERNS) {
     pattern.regex.lastIndex = 0;
     if (pattern.regex.test(text)) reasons.push(pattern.name);
