@@ -274,10 +274,107 @@ const command = (words: string[]) => {
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+const localTarget = (value: string | undefined): string | undefined => {
+  if (!value || value === "-" || value === "/dev/null" || value === "/dev/stdout") return undefined;
+  if (/[$`]/.test(value) || /^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return undefined;
+  if (/^~[^/]/.test(value)) return undefined;
+  return value.replace(/^~(?=$|\/)/, os.homedir());
+};
+
+const optionValues = (rest: string[], long: string[], short: string): string[] => {
+  const found: string[] = [];
+  const take = (value: string | undefined) => { const target = localTarget(value); if (target) found.push(target); };
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") break;
+    if (word.startsWith("-")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      if (long.includes(name)) {
+        if (eq === -1) take(rest[++at]); else take(word.slice(eq + 1));
+        continue;
+      }
+      if (word.startsWith("--")) continue;
+    }
+    const match = short ? new RegExp(`^-[a-zA-Z]*[${short}](?:=)?(.*)$`).exec(word) : null;
+    if (match) { if (match[1]) take(match[1]); else take(rest[++at]); }
+  }
+  return found;
+};
+
+const exactValues = (rest: string[], names: string[]): string[] => {
+  const found: string[] = [];
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") break;
+    const eq = word.indexOf("=");
+    const name = eq === -1 ? word : word.slice(0, eq);
+    if (!names.includes(name)) continue;
+    const target = localTarget(eq === -1 ? rest[++at] : word.slice(eq + 1));
+    if (target) found.push(target);
+  }
+  return found;
+};
+
+const prefixedValues = (rest: string[], prefixes: string[]): string[] => {
+  const found: string[] = [];
+  for (const word of rest) {
+    for (const prefix of prefixes) {
+      if (!word.startsWith(prefix)) continue;
+      const target = localTarget(word.slice(prefix.length).replace(/^=/, ""));
+      if (target) found.push(target);
+    }
+  }
+  return found;
+};
+
+const positionals = (rest: string[], valueFlags: string[]): string[] => {
+  const found: string[] = [];
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") { found.push(...rest.slice(at + 1)); break; }
+    if (word.startsWith("-") && word !== "-") {
+      if (valueFlags.includes(word.split("=")[0]!) && !word.includes("=")) at++;
+      continue;
+    }
+    found.push(word);
+  }
+  return found;
+};
+
+const lastPositional = (rest: string[], valueFlags: string[], least: number): string[] => {
+  const args = positionals(rest, valueFlags);
+  const target = args.length >= least ? localTarget(args.at(-1)) : undefined;
+  return target ? [target] : [];
+};
+
+const helpOnly = (rest: string[]) => rest.some((word) => word === "--help" || word === "--version" || word === "-V" || word === "--dry-run");
+
+function terminalWrites(verb: string, rest: string[]): string[] {
+  if (helpOnly(rest)) return [];
+  if (verb === "asciinema") return rest[0] === "rec" ? lastPositional(rest.slice(1), ["-t", "--title", "-i", "--idle-time-limit", "--cols", "--rows", "-e", "--env", "-c", "--command", "--stdin"], 1) : [];
+  if (verb === "script") {
+    const named = optionValues(rest, ["--log-out", "--log-io", "--log-in"], "");
+    if (named.length) return named;
+    return lastPositional(rest, ["-c", "--command", "-t", "--timing", "--log-out", "--log-io", "--log-in"], 1);
+  }
+  if (verb === "ttyrec") return lastPositional(rest, ["-e", "--command"], 1);
+  if (verb === "termtosvg") return lastPositional(rest, ["-c", "--command", "-t", "--template", "-g", "--geometry"], 1);
+  if (verb === "agg") return lastPositional(rest, ["--theme", "--font-size", "--font-family", "--speed", "--cols", "--rows"], 2);
+  if (verb === "screen") return [...prefixedValues(rest, ["-Logfile="]), ...exactValues(rest, ["-Logfile"])];
+  if (verb === "minicom") return optionValues(rest, ["--capturefile"], "C");
+  if (verb === "picocom") return optionValues(rest, ["--logfile"], "");
+  if (verb === "tio") return optionValues(rest, ["--log-file"], "");
+  if (verb === "vhs") return rest[0] === "new" ? lastPositional(rest.slice(1), [], 1) : [];
+  if (verb === "freeze" || verb === "silicon") return optionValues(rest, ["--output"], "o");
+  return [];
+}
+
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+    const family = verb ? terminalWrites(verb, rest) : [];
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...family, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
