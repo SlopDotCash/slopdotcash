@@ -51,3 +51,31 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites diagram, architecture-model or schema-diagram tools", () => {
+  it("counts the file a diagram, architecture-model or schema-diagram tool writes", () => {
+    expect(shellWrites("mmdc -i diagram.mmd -o gen/diagram.svg", "/repo")).toEqual(["/repo/gen/diagram.svg"]);
+    expect(shellWrites("plantuml -tpng -o gen/diagrams diagram.puml", "/repo")).toEqual(["/repo/gen/diagrams"]);
+    expect(shellWrites("dot -Tpng graph.gv -o gen/graph.png", "/repo")).toEqual(["/repo/gen/graph.png"]);
+    expect(shellWrites("dot -Tsvg -O gen/graph.gv", "/repo")).toEqual(["/repo/gen/graph.gv.svg"]);
+    expect(shellWrites("neato -Tpdf graph.gv -o gen/graph.pdf", "/repo")).toEqual(["/repo/gen/graph.pdf"]);
+    expect(shellWrites("d2 diagram.d2 gen/diagram.svg", "/repo")).toEqual(["/repo/gen/diagram.svg"]);
+    expect(shellWrites("drawio -x -f png -o gen/diagram.png diagram.drawio", "/repo")).toEqual(["/repo/gen/diagram.png"]);
+    expect(shellWrites("blockdiag -o gen/diagram.png diagram.diag", "/repo")).toEqual(["/repo/gen/diagram.png"]);
+    expect(shellWrites("seqdiag -o gen/sequence.png sequence.diag", "/repo")).toEqual(["/repo/gen/sequence.png"]);
+    expect(shellWrites("asy -o gen/figure.pdf figure.asy", "/repo")).toEqual(["/repo/gen/figure.pdf"]);
+    expect(shellWrites("svgbob -o gen/diagram.svg diagram.bob", "/repo")).toEqual(["/repo/gen/diagram.svg"]);
+    expect(shellWrites("structurizr export -workspace workspace.dsl -format plantuml -output gen/diagrams", "/repo")).toEqual(["/repo/gen/diagrams"]);
+    expect(shellWrites("dbml2sql schema.dbml -o gen/schema.sql", "/repo")).toEqual(["/repo/gen/schema.sql"]);
+    expect(shellWrites("sudo mmdc -i diagram.mmd -o gen/diagram.svg", "/repo")).toEqual(["/repo/gen/diagram.svg"]);
+    expect(shellWrites("cd gen && d2 diagram.d2 diagram.svg", "/repo")).toEqual(["/repo/gen/diagram.svg"]);
+  });
+
+  it("does not count runs naming no new local file", () => {
+    expect(shellWrites("mmdc --help", "/repo")).toEqual([]);
+    expect(shellWrites("dot -Tpng graph.gv", "/repo")).toEqual([]);
+    expect(shellWrites("d2 diagram.d2", "/repo")).toEqual([]);
+    expect(shellWrites("plantuml -version", "/repo")).toEqual([]);
+    expect(shellWrites("drawio diagram.drawio", "/repo")).toEqual([]);
+  });
+});
