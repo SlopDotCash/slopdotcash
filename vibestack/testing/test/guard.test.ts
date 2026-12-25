@@ -51,3 +51,24 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("fix(guard): count the file an ICC colour-profile tool writes through one table", () => {
+  it("counts the family and ignores controls", () => {
+    expect(shellWrites("tificc in.tif gen/out.tif", "/repo")).toEqual(["/repo/gen/out.tif"]);
+    expect(shellWrites("jpgicc in.jpg gen/out.jpg", "/repo")).toEqual(["/repo/gen/out.jpg"]);
+    expect(shellWrites("linkicc -o gen/link.icc a.icc b.icc", "/repo")).toEqual(["/repo/gen/link.icc"]);
+    expect(shellWrites("linkicc -ogen/link.icc a.icc b.icc", "/repo")).toEqual(["/repo/gen/link.icc"]);
+    expect(shellWrites("transicc in.txt gen/out.txt", "/repo")).toEqual(["/repo/gen/out.txt"]);
+    expect(shellWrites("applycal in.tif gen/out.tif", "/repo")).toEqual(["/repo/gen/out.tif"]);
+    expect(shellWrites("colprof gen/display", "/repo")).toEqual(["/repo/gen/display.icc"]);
+    expect(shellWrites("colprof -S A gen/display", "/repo")).toEqual(["/repo/gen/display.icc"]);
+    expect(shellWrites("cd gen && tificc ../in.tif out.tif", "/repo")).toEqual(["/repo/gen/out.tif"]);
+    expect(shellWrites("sudo jpgicc in.jpg gen/out.jpg", "/repo")).toEqual(["/repo/gen/out.jpg"]);
+    expect(shellWrites("tificc --help", "/repo")).toEqual([]);
+    expect(shellWrites("linkicc -o - a.icc b.icc", "/repo")).toEqual([]);
+    expect(shellWrites("jpgicc in.jpg /dev/null", "/repo")).toEqual([]);
+    expect(shellWrites("tificc in.tif https://example.com/out.tif", "/repo")).toEqual([]);
+    expect(shellWrites("colprof $OUT", "/repo")).toEqual([]);
+    expect(shellWrites("linkicc a.icc b.icc", "/repo")).toEqual([]);
+  });
+});
