@@ -274,10 +274,42 @@ const command = (words: string[]) => {
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+const localTarget = (value: string | undefined): string | undefined => {
+  if (!value || value === "-" || value === "/dev/null") return undefined;
+  if (/[$`]/.test(value) || /^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return undefined;
+  if (/^~[^/]/.test(value)) return undefined;
+  return value.replace(/^~(?=$|\/)/, os.homedir());
+};
+
+const ANVI_OUTPUTS = ["--output", "--output-dir", "--output-file", "--output-prefix", "--output-file-prefix", "--output-path", "--out-dir", "--outfile", "--output-db", "--output-database", "--fasta-output"];
+
+function anviWrites(verb: string, rest: string[]): string[] {
+  if (!/^anvi-[a-z0-9][a-z0-9-]*$/.test(verb)) return [];
+  if (rest.some((word) => word === "--help" || word === "-h" || word === "--version" || word.startsWith("--list-") || word.startsWith("--list="))) return [];
+  const found: string[] = [];
+  const take = (value: string | undefined) => { const target = localTarget(value); if (target) found.push(target); };
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") break;
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      const matches = ANVI_OUTPUTS.filter((option) => option.startsWith(name));
+      if (!matches.includes(name) && matches.length !== 1) continue;
+      if (eq === -1) take(rest[++at]); else take(word.slice(eq + 1));
+      continue;
+    }
+    const short = /^-[oO](?:=)?(.*)$/.exec(word);
+    if (short) { if (short[1]) take(short[1]); else take(rest[++at]); }
+  }
+  return found;
+}
+
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+    const family = verb ? anviWrites(verb, rest) : [];
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...family, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
