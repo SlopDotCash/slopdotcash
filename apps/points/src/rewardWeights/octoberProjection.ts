@@ -16,6 +16,8 @@ interface AcceptedWork {
 
 const octoberThrough = "2026-11-01T00:00:00.000Z";
 
+const canonicalCategory = (category: string): string => category.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-");
+
 export function octoberAcceptedWork(
   journal: Journal,
   projectId: string,
@@ -42,14 +44,14 @@ export function octoberAcceptedWork(
 
   const totals = new Map<string, bigint>();
   function count(award: Award): void {
-    if (award.category === "payout-received" || award.occurredAt < from || award.occurredAt >= octoberThrough) return;
+    if (canonicalCategory(award.category) === "payout-received" || award.occurredAt < from || award.occurredAt >= octoberThrough) return;
     totals.set(award.actor.id, (totals.get(award.actor.id) ?? 0n) + BigInt(award.amount));
   }
   const winningMergedPulls: Revision[] = [];
   for (const row of groups) {
     const { award } = row;
     count(award);
-    if (award.category === "merged-pull-request" && award.amount > 0 && award.occurredAt >= from && award.occurredAt < octoberThrough) {
+    if (canonicalCategory(award.category) === "merged-pull-request" && award.amount > 0 && award.occurredAt >= from && award.occurredAt < octoberThrough) {
       winningMergedPulls.push(row);
     }
   }
