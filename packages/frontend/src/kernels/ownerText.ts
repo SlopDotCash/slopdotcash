@@ -4,7 +4,7 @@ const MARKED_AMOUNT = String.raw`(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?[k
 const RATE_AMOUNT = String.raw`\d+(?:\.\d+)?(?:\s*[-–—]\s*\d+(?:\.\d+)?)?(?!\d)(?!\s*\/\s*\d)(?![a-z0-9])`;
 const PAREN_AMOUNT = String.raw`(?:${MARKED_AMOUNT}|(?:\d+\.\d+|\d+)(?:(?:\s*-\s*|\s+)(?:thousand|million|billion|trillion))?(?!\d)(?![a-z0-9])(?!\s+(?:mm|millimetres?|millimeters?|cm|centimetres?|centimeters?)\b))\s*\)`;
 const CURRENCY_CODES = String.raw`(?:usd[tcgespdy]?|eur|gbp|jpy|aud|chf|cny|nzd|hkd|sgd|krw|inr|brl|mxn|zar|pln|sek|nok|dkk|czk|huf|bgn|ils|aed|sar|qar|kwd|bhd|omr|jod|egp|ngn|kes|ghs|tnd|dzd|pkr|bdt|lkr|npr|mmk|khr|vnd|idr|myr|thb|twd|ars|clp|uyu|pyg|dop|gtq|hnl|nio|crc|pab|jmd|ttd|bbd|bsd|bzd|xcd|awg|ang|srd|gyd|uah|byn|kzt|uzs|azn|mdl|rsd|mkd|isk|hrk|afn|aoa|bif|bmd|bnd|btn|bwp|cdf|cve|djf|ern|etb|fjd|fkp|gip|gmd|gnf|htg|iqd|irr|kgs|kmf|kpw|kyd|lak|lbp|lrd|lsl|lyd|mga|mnt|mru|mur|mvr|mwk|mzn|pgk|rwf|sbd|scr|sdg|shp|sle|ssp|stn|svc|syp|szl|tjs|tmt|tzs|ugx|ves|vuv|wst|xaf|xof|xpf|zmw|zwl)`;
-const CURRENCY_SYMBOLS = String.raw`[$€£¥₹₩₺₽฿₴₸₦₫₱₼₾₪₡₭₮₵₲₨]`;
+const CURRENCY_SYMBOLS = String.raw`[$€£¥₹₩₺₽฿₴₸₦₫₱₼₾₪₡₭₮₵₲₨৳៛]`;
 const CURRENCY_AMOUNT = new RegExp(
   String.raw`${CURRENCY_SYMBOLS}\s*[~≈]?\s*(?:\d|\.\d)` +
     String.raw`|\d[\d,.]*\s*[kmb]?\+?(?:(?:\s*-\s*|\s+)(?:thousand|million|billion|trillion))?(?:\s*-\s*|\s*)(?:(?:${CURRENCY_CODES}|dollars?|bucks|euros?|pounds?|yen)\b|us\$(?![a-z0-9]))` +
