@@ -1,0 +1,108 @@
+// spec/fees/cardDeposits.md, "A deposit pays its row only as exactly the asked stablecoin, to the row's address, first"; spec/fees/cardDeposits.md, "A deposit is sent only as its row decided, and a kept one proves both parts"
+import { isoNow } from "@repo/platform/clock"
+import { D1, sql } from "@repo/platform/d1"
+import { type CardDeposit, CardDeposits, type FinalOutcome, type GoneDeposits, type ObservedDeposit } from "@repo/ports/slopbot"
+import { unknownItemGraceMs } from "../../gen/backend__submissionFeeTerms.effect.vibe"
+import { judgedPerRun } from "../../gen/fees__submissionFeeDeposits.effect.vibe"
+import { type CardLedger, cardContractMatches, cardDepositRefusal, cardDepositSend } from "./cardTerms.ts"
+import { type SendEntry, type SubmissionFeeChain, SubmissionFeeRefused } from "./chain.vibe"
+import type { DepositRow } from "./codec.vibe"
+import { failureReason } from "./steps.vibe"
+import { parked, resolvable, sentElsewhere, setDue, setJudgement, unjudgedCards } from "./store.vibe"
+
+function setJudgementIfCardPaid(deposit: DepositRow, row: CardDeposit) {
+  return sql`UPDATE submission_fee_deposits
+      SET accepted = 1, reject_reason = NULL, repository_id = ${row.repositoryId}, pull_number = ${row.pullNumber}
+    WHERE network = ${deposit.network} AND deposit_id = ${deposit.depositId} AND accepted IS NULL AND tx_hash = ${deposit.txHash}
+      AND EXISTS (SELECT 1 FROM card_deposits WHERE item = ${row.item} AND paid_network = ${deposit.network} AND paid_deposit_id = ${deposit.depositId})`
+}
+
+function waits(deposit: DepositRow, now: number) {
+  return deposit.finalizedAt === null || now - Date.parse(deposit.finalizedAt) < unknownItemGraceMs
+}
+
+effect function leftFor(network: string, depositId: number, error: unknown) {
+  try Effect.logWarning("submission_fee_card_skipped", { network, depositId, reason: failureReason(error) })
+}
+
+effect function judgeCard(card: CardLedger, deposit: DepositRow) {
+  const cards = try CardDeposits
+  const network = card.ledger
+  const row = try cards.byItem(deposit.item)
+  const reason = cardDepositRefusal(card, deposit, row)
+  if (reason === "unknown_item" && waits(deposit, try Clock.currentTimeMillis)) return "waiting" as const
+  if (reason !== null) {
+    try (try D1).run(setJudgement(deposit, { accepted: 0, reason, repositoryId: row?.repositoryId ?? null, pullNumber: row?.pullNumber ?? null }))
+    try Effect.logInfo("submission_fee_card_refused", { network, depositId: deposit.depositId, reason })
+    return "refused" as const
+  }
+  if (row === null) return "waiting" as const
+  const [marked] = try (try D1).batch([
+    try cards.markPaid(deposit, row, try isoNow()),
+    setJudgementIfCardPaid(deposit, row),
+  ])
+  if ((marked?.changes ?? 0) !== 1) {
+    try Effect.logWarning("submission_fee_card_unmarked", { network, depositId: deposit.depositId })
+    return "waiting" as const
+  }
+  try Effect.logInfo("submission_fee_card_paid", { network, depositId: deposit.depositId, repositoryId: row.repositoryId, pullNumber: row.pullNumber })
+  return "paid" as const
+}
+
+export effect function judgeCardDeposits(card: CardLedger) {
+  let judged = 0
+  let paid = 0
+  for (const deposit of try unjudgedCards(card.ledger, judgedPerRun)) {
+    const result = judgeCard(card, deposit) catch effect (error) => {
+      if (error._tag !== "ConstraintViolation" && error._tag !== "RowMismatch") throw error
+      try leftFor(card.ledger, deposit.depositId, error)
+      return "waiting" as const
+    }
+    if (result !== "waiting") judged += 1
+    if (result === "paid") paid += 1
+  }
+  return { judged, paid }
+}
+
+effect function planCard(card: CardLedger, deposit: DepositRow) {
+  const cards = try CardDeposits
+  const action = cardDepositSend(card, deposit, deposit.accepted === 1 ? try cards.byItem(deposit.item) : null)
+  if (action === null) return null
+  const refund = action === "refund"
+  if (deposit.state !== (refund ? "RefundDue" : "KeptDue")) try (try D1).run(setDue(card.ledger, deposit.depositId, refund ? "refund_due" : "kept_due"))
+  return { id: deposit.depositId, refund } satisfies SendEntry
+}
+
+export effect function planCardResolutions(card: CardLedger) {
+  const held = try parked(card.ledger)
+  const entries: SendEntry[] = []
+  for (const deposit of try resolvable(card.ledger)) {
+    const entry = planCard(card, deposit) catch effect (error) => {
+      if (error._tag !== "ConstraintViolation" && error._tag !== "RowMismatch") throw error
+      try leftFor(card.ledger, deposit.depositId, error)
+      return null
+    }
+    if (entry !== null && !held.has(entry.id)) entries.push(entry)
+  }
+  return entries.sort((left, right) => left.id - right.id)
+}
+
+export effect function checkCardName(card: CardLedger) {
+  if (try sentElsewhere(card.ledger, card.contract.toLowerCase())) throw new SubmissionFeeRefused({ issue: "The split ledger's name belongs to another contract" })
+}
+
+export effect function checkCardContract(card: CardLedger, chain: SubmissionFeeChain) {
+  if (!cardContractMatches(card, try chain.splitTerms(), chain.address())) throw new SubmissionFeeRefused({ issue: "The split contract's terms differ from the published ones" })
+}
+
+export effect function cardUnpayChanged(card: CardLedger | undefined, observed: ObservedDeposit) {
+  return card === undefined ? [] : [try (try CardDeposits).unpayChanged(observed)]
+}
+
+export effect function cardUnpayGone(card: CardLedger | undefined, gone: GoneDeposits) {
+  return card === undefined ? [] : [try (try CardDeposits).unpayWhereGone(gone)]
+}
+
+export effect function cardFinalOutcome(card: CardLedger | undefined, depositId: number, outcome: FinalOutcome, at: string) {
+  return card === undefined ? [] : [try (try CardDeposits).finalOutcome({ network: card.ledger, depositId }, outcome, at)]
+}

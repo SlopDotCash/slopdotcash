@@ -2,7 +2,7 @@
 import { type Address, EvmRpc, type Hex, evmRpc } from "@repo/platform/chain/evm"
 import { RpcMalformed, type RpcFailure, type RpcRefused } from "@repo/platform/chain/rpc"
 import { decimal, exactNumber, wholeBig } from "../evm/abi.ts"
-import { type ChainDeposit, type ResolveTransaction, type SendEntry, blockIso, decodeDeposit, decodeFeeLog, depositId, depositsCalldata, payoutFailedId, provesTransfer, resolveCalldata, transactionId } from "./abi.ts"
+import { type ChainDeposit, type ResolveTransaction, type SendEntry, type SplitTermName, type SplitTerms, blockIso, decodeDeposit, decodeFeeLog, decodeSplitTerms, depositId, depositsCalldata, payoutFailedId, provesTransfer, resolveCalldata, splitTermCalldata, transactionId } from "./abi.ts"
 import type { NetworkConfig, SubmissionFeeConfigInvalid } from "./config.vibe"
 
 export type { ChainDeposit, ResolveTransaction, SendEntry } from "./abi.ts"
@@ -111,6 +111,7 @@ export interface SubmissionFeeChain {
   blockTime(blockNumber: number, blockHash: string): string!ChainFailure
   assertResolvedTransfer(event: ResolvedEvent, transfer: Transfer): void!ChainFailure
   deposit(id: number): ChainDeposit!ChainFailure
+  splitTerms(): SplitTerms!ChainFailure
   address(): string | null
   probe(entry: SendEntry): ProbeResult!ChainFailure
   prepare<E, R>(entries: ReadonlyArray<SendEntry>, authorize: (maximumNativeWei: string) => void!E!R): PreparedSend!(ChainFailure | GasBudget | PayoutFailed | SendReverted | E)!R
@@ -235,6 +236,13 @@ function chainOver(evm: EvmRpc.Shape, network: NetworkConfig, signer: ResolverSi
     return record
   }
 
+  effect function splitTerms() {
+    const read = (name: SplitTermName) => evm.call({ to: target, data: splitTermCalldata(name), block: "latest" })
+    const terms = decodeSplitTerms({ feeWallet: try read("feeWallet"), projectBps: try read("PROJECT_BPS"), resolver: try read("resolver") })
+    if (terms === undefined) throw new RpcMalformed({ method: "eth_call", issue: "the answer is not a split contract's terms" })
+    return terms
+  }
+
   effect function probe(entry: SendEntry): ProbeResult!ChainFailure {
     const simulated = effect {
       try simulate([entry])
@@ -312,6 +320,7 @@ function chainOver(evm: EvmRpc.Shape, network: NetworkConfig, signer: ResolverSi
     blockTime,
     assertResolvedTransfer,
     deposit,
+    splitTerms,
     address: () => (signer === null ? null : signer.address.toLowerCase()),
     probe,
     prepare,

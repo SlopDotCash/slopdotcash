@@ -8,6 +8,7 @@ import type { AccountStanding, Event, Registry, RegistryRead } from "../../../ge
 import { clearanceOf, exclusionsMayBecome, unbanned } from "../../../gen/backend__projectComposition.effect.vibe"
 import type { AuthorityRead, BranchChange, Creation, NewRepository, OwnerChange, RepositoryFacts } from "../../../gen/backend__projects.effect.vibe"
 import { clearanceState } from "../../../gen/security__enforcement.effect.vibe"
+import { payoutFeeBasisPoints, withdrawalFeeBasisPoints } from "../../../gen/settlement__money.ts"
 import { type Exclusion, covers, validList } from "../../../gen/settlement__payoutExclusions.effect.vibe"
 import { statusOf } from "../../accounts/members.vibe"
 import { type AccessActor, type Checked, type RepositoryIdentity, currentPath, decided, modelRead, readAccess } from "../../authority/live.vibe"
@@ -32,6 +33,7 @@ import { primaryAuthority, primaryOf, refreshSetup, staleSetup } from "./setup.v
 const contract = { "x-slop-project-api-contract": "project-registry-v1" }
 const projectIdPattern = /^[a-z0-9](?:[a-z0-9-]{0,41}[a-z0-9])?$/u
 const applicationIdPattern = /^app_[A-Za-z0-9_-]{8,72}$/u
+const cyclePattern = /^\d{4}-(?:0[1-9]|1[0-2])$/u
 const maxGithubNames = 5
 const githubRetry = "GitHub could not be checked. Try again."
 
@@ -447,10 +449,16 @@ effect function ownedCurrent(projectId: string, actor: Actor, expectedRevision: 
   return { current, state, by, account, checked }
 }
 
-function trustedEscrow(current: Json, submitted: Json): unknown {
+function startingEscrow(prepared: Json): unknown {
+  const escrow = objectOf(newProjectEscrow(prepared.escrow))
+  const policy = { schemaVersion: "1", effectiveCycle: escrow?.effectiveCycle, chain: objectOf(prepared.rewardAsset)?.network, feeBasisPoints: payoutFeeBasisPoints, withdrawalFeeBasisPoints, feeMode: "deduct-from-gross", deployments: [] }
+  return typeof policy.effectiveCycle === "string" && cyclePattern.test(policy.effectiveCycle) && same(escrow, policy) ? escrow : undefined
+}
+
+function trustedEscrow(current: Json, prepared: Json): unknown {
   const recorded = objectOf(current.escrow)
   const unrecorded = recorded === undefined || (Array.isArray(recorded.deployments) && recorded.deployments.length === 0)
-  return (unrecorded ? newProjectEscrow(submitted.escrow) : undefined) ?? current.escrow
+  return (unrecorded ? startingEscrow(prepared) : undefined) ?? current.escrow
 }
 
 effect function revise(projectId: string, actor: Actor, request: Revision, stored: { readonly applicationId: string } | undefined) {

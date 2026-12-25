@@ -1,0 +1,94 @@
+// spec/slopbot/cardDeposits.md, "Every paid deposit gets one outcome, kept only for a confirmed rejection, and every doubt refunds"; spec/slopbot/cardDeposits.md, "A deposit is kept only after a seven-day notice of its own"
+import { isoAt } from "@repo/platform/clock"
+import { D1, rows, sql } from "@repo/platform/d1"
+import { type DepositFacts, type Ruling, depositOutcome } from "../../gen/slopbot__cardDeposits.effect.vibe"
+import { depositNoticeSeconds } from "../../gen/slopbot__cardGate.effect.vibe"
+import { secondsOf } from "../fee/store.vibe"
+import { repositoryOn } from "./depositRead.vibe"
+import { currentCardMode } from "./mode.vibe"
+import { StoredAsk, StoredMark, askStates, chargeHeldAs, marks } from "./store.vibe"
+
+const depositsPerRun = 500
+
+schema WaitingRow {
+  readonly repository_id: number
+  readonly pull_number: number
+  readonly asked_at: string
+  readonly paid_at: string
+  readonly ask: StoredAsk | null
+  readonly mark: StoredMark | null
+  readonly noticed: number
+  readonly due_at: string | null
+  readonly confirmed_at: string | null
+  readonly charge: string | null
+  readonly repository_on: number
+  readonly trusted: number
+}
+
+const noticeStart = sql`strftime('%Y-%m-%dT%H:%M:%fZ', d.paid_at, ${`+${depositNoticeSeconds} seconds`})`
+const servedNow = repositoryOn(sql`d.repository_id`)
+const finalNow = sql`EXISTS (SELECT 1 FROM submission_fee_deposits f WHERE f.network = d.paid_network AND f.deposit_id = d.paid_deposit_id AND f.finalized_at IS NOT NULL)`
+const trusted = sql`EXISTS (SELECT 1 FROM card_trusted t WHERE t.repository_id = d.repository_id AND t.github_id = d.author_id)`
+
+export function shortNoticesEnded(at: string) {
+  return sql`UPDATE card_rejections SET outcome = 'pending', confirmed_at = NULL, closed_by_id = NULL, due_at = ${at}
+    WHERE (repository_id, pull_number) IN (SELECT r.repository_id, r.pull_number FROM card_deposits d
+      CROSS JOIN card_rejections r ON r.repository_id = d.repository_id AND r.pull_number = d.pull_number
+      WHERE d.paid_at IS NOT NULL AND d.outcome IS NULL AND r.outcome IN ('pending', 'confirmed') AND r.closed_by_id IS NOT NULL AND ${noticeStart} > r.due_at
+        AND NOT EXISTS (SELECT 1 FROM card_charges c WHERE c.repository_id = d.repository_id AND c.pull_number = d.pull_number))`
+}
+
+export const waitingDeposits = sql`SELECT d.repository_id, d.pull_number, d.asked_at, d.paid_at, a.state AS ask, r.outcome AS mark, r.closed_by_id IS NOT NULL AS noticed, r.due_at, r.confirmed_at,
+    c.state AS charge, ${servedNow} AS repository_on, ${trusted} AS trusted
+  FROM card_deposits d
+  LEFT JOIN card_asks a ON a.repository_id = d.repository_id AND a.pull_number = d.pull_number
+  LEFT JOIN card_rejections r ON r.repository_id = d.repository_id AND r.pull_number = d.pull_number
+  LEFT JOIN card_charges c ON c.repository_id = d.repository_id AND c.pull_number = d.pull_number
+  WHERE d.paid_at IS NOT NULL AND d.outcome IS NULL AND ${finalNow} ORDER BY r.outcome IS 'confirmed' DESC, random() LIMIT ${depositsPerRun}`
+
+function factsOf(row: typeof WaitingRow.Type, live: boolean, now: number) {
+  const ruling: Ruling = row.mark === null ? { tag: "NoRuling" } : { tag: "Ruled", mark: marks[row.mark] }
+  return {
+    paid: true,
+    decided: false,
+    final: true,
+    live,
+    ask: row.ask === null ? "NoAsk" : askStates[row.ask],
+    ruling,
+    charge: chargeHeldAs(row.charge),
+    repositoryOn: row.repository_on === 1,
+    trusted: row.trusted === 1,
+    noticed: row.noticed === 1,
+    noticeEnds: secondsOf(row.due_at),
+    confirmedAt: secondsOf(row.confirmed_at),
+    askedAt: secondsOf(row.asked_at),
+    paidAt: secondsOf(row.paid_at),
+    now,
+  } satisfies DepositFacts
+}
+
+function outcomeWritten(row: typeof WaitingRow.Type, keep: boolean, at: string) {
+  const stands = keep
+    ? sql`${servedNow} AND NOT ${trusted} AND NOT EXISTS (SELECT 1 FROM card_charges c WHERE c.repository_id = d.repository_id AND c.pull_number = d.pull_number)
+        AND EXISTS (SELECT 1 FROM card_rejections r WHERE r.repository_id = d.repository_id AND r.pull_number = d.pull_number AND r.outcome = 'confirmed'
+          AND r.closed_by_id IS NOT NULL AND r.confirmed_at = ${row.confirmed_at} AND r.due_at = ${row.due_at})`
+    : sql`(SELECT r.outcome FROM card_rejections r WHERE r.repository_id = d.repository_id AND r.pull_number = d.pull_number) IS ${row.mark}
+        AND (SELECT a.state FROM card_asks a WHERE a.repository_id = d.repository_id AND a.pull_number = d.pull_number) IS ${row.ask}`
+  return sql`UPDATE card_deposits AS d SET outcome = ${keep ? "kept_due" : "refund_due"}, outcome_at = ${at}
+    WHERE d.repository_id = ${row.repository_id} AND d.pull_number = ${row.pull_number} AND d.paid_at = ${row.paid_at} AND d.outcome IS NULL AND ${finalNow} AND ${stands}`
+}
+
+export effect function settleDeposits() {
+  const mode = try currentCardMode()
+  if (mode === "CardOff") return 0
+  const database = try D1
+  const millis = try Clock.currentTimeMillis
+  const at = try isoAt(millis)
+  try database.run(shortNoticesEnded(at))
+  let settled = 0
+  for (const row of try rows(WaitingRow, waitingDeposits)) {
+    const outcome = depositOutcome(factsOf(row, mode === "CardLive", Math.floor(millis / 1000)))
+    if (outcome !== "LeaveDeposit") settled += try database.run(outcomeWritten(row, outcome === "KeepDeposit", at))
+  }
+  return settled
+}

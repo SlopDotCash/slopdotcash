@@ -166,7 +166,7 @@ function ProgramAnswers() {
       <Answer id="sloperator" question="Is there an app that does this for me?">
         <p>
           Sloperator runs on macOS and Linux, on the desktop or in a terminal. It can maintain your repositories under your rules or contribute to funded projects using your Claude, ChatGPT, Grok or Antigravity subscription. By default, when a contributor run opens exactly one new pull request, Sloperator uploads a cleaned trace to slop.cash for permanent private storage. Turn off Store contribution traces to stop future uploads.{" "}
-          <ExternalLink className={link} href="https://app.slop.cash">
+          <ExternalLink className={link} href="https://slop.cash/go/slop-cash/sloperator">
             Get Sloperator
           </ExternalLink>
         </p>

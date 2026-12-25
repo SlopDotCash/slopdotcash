@@ -14,6 +14,8 @@ const otherId = 9003
 const vaultedId = 9005
 const prizeOwnerId = 9006
 const pointsPoolId = 9017
+const keptVaultId = 9018
+const baseUsdc = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
 const rpcUrl = "https://rpc.base.test"
 
 interface AccessScript {
@@ -56,6 +58,7 @@ const Built = Layer.effect(World, effect {
     github.world.addRepo({ id: vaultedId, nodeId: `R_${vaultedId}`, owner: `member-${stewardId}`, name: "vaulted", defaultBranch: "main", license: { spdx: "MIT" } })
     github.world.addRepo({ id: prizeOwnerId, nodeId: `R_${prizeOwnerId}`, owner: `member-${stewardId}`, name: "prize-owner", defaultBranch: "main", license: { spdx: "MIT" } })
     github.world.addRepo({ id: pointsPoolId, nodeId: `R_${pointsPoolId}`, owner: `member-${stewardId}`, name: "points-pool", defaultBranch: "main", license: { spdx: "MIT" } })
+    github.world.addRepo({ id: keptVaultId, nodeId: `R_${keptVaultId}`, owner: `member-${stewardId}`, name: "vault-kept", defaultBranch: "main", license: { spdx: "MIT" } })
   }))
   const access: AccessScript = { permission: "admin", missing: [] }
   const slopbot = (request: Request) => new Response(JSON.stringify(repositoryAnswer(new URL(request.url), access)), { headers: { "content-type": "application/json" } })
@@ -200,6 +203,51 @@ function withoutHonor(reward: Record<string, unknown>): Record<string, unknown> 
   return Object.fromEntries(Object.entries(reward).filter(([key]) => key !== "honorSystem"))
 }
 
+function pointsOnly(project: Listed) {
+  const { rewardAsset: _usdc, reward, ...base } = manifest(project)
+  return {
+    ...base,
+    status: "active",
+    terms: { ...base.terms, effectiveAt: "2026-12-22T09:08:26.247Z" },
+    contribution: { approvedScope: "Merged pull requests that fix a reproduced bug or deliver a change the maintainers asked for, with tests or other evidence that the result works.", contributionGuide: "", supportedTasks: "", requiredTests: "", reviewExpectations: "", securityContact: "", closurePolicy: "", maintainerNotes: "" },
+    reward: { ...reward, chain: "base", rewardStartAt: "2026-12-22T09:08:26.247Z", monthlyCapMinor: "0", monthlyCapDisplay: "$0" },
+    links: { ...base.links, website: "https://nanoui.dev" },
+    slopbot: { submissionFee: { enabled: true }, wantedIssues: true, automaticClosure: true },
+  }
+}
+
+const settingsAssets = {
+  base: { network: "base", kind: "stablecoin", address: baseUsdc, symbol: "USDC" },
+  ethereum: { network: "ethereum", kind: "stablecoin", address: usdc.address, symbol: "USDC" },
+} as const
+
+function settingsSave(saved: Record<string, unknown>, chain: keyof typeof settingsAssets, month: string) {
+  return {
+    ...saved,
+    escrow: { schemaVersion: "1", effectiveCycle: month, chain, feeBasisPoints: 200, withdrawalFeeBasisPoints: 200, feeMode: "deduct-from-gross", deployments: [] },
+    rewardAsset: settingsAssets[chain],
+    reward: { kind: "monthly-pool", currency: "USDC", chain, rewardStartAt: rewardOf(saved).rewardStartAt, cycle: "calendar-month-utc", monthlyCapMinor: "1000000000", monthlyCapDisplay: "$1,000", committedMinor: "0", paymentMode: "disabled", feeBasisPoints: 200, unusedFunds: "rollover-without-cap-increase", fundingState: "pledged", ...(rewardOf(saved).cycleCaps === undefined ? {} : { cycleCaps: rewardOf(saved).cycleCaps }) },
+  }
+}
+
+function monthsFrom(first: string, last: string): ReadonlyArray<string> {
+  const months: string[] = []
+  for (let month = first; month <= last; month = nextMonthStart(Date.parse(`${month}-01T00:00:00.000Z`)).slice(0, 7)) months.push(month)
+  return months
+}
+
+effect function recordVault(id: string, escrow: unknown) {
+  const area = try Area
+  const current = try stored(id)
+  const revision = current.revision + 1
+  const text = JSON.stringify({ ...current.manifest, escrow })
+  const digest = try sha256Hex(text)
+  const at = new Date(try Clock.currentTimeMillis).toISOString()
+  try area.sql("INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, actor_github_id, actor_github_login, created_at) VALUES (?, ?, ?, ?, 'Owner registered a finalized vault.', ?, ?, ?)", id, revision, text, digest, String(stewardId), `member-${stewardId}`, at)
+  try area.sql("INSERT INTO project_revision_kinds (project_id, revision, kind) VALUES (?, ?, 'VaultRegistered')", id, revision)
+  try area.sql("UPDATE projects SET revision = ?, manifest = ?, manifest_sha256 = ?, updated_at = ? WHERE id = ?", revision, text, digest, at, id)
+}
+
 layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "180 seconds" })((it) => {
   it.effect(`An owner publishes, keeps and removes an honor-system promise in immutable revisions (spec/backend/projects.md, "An honor-system promise is the owner's opt-in on a positive monthly pool and changes no amount or payment"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1")`, () => effect {
     const area = try Area
@@ -288,32 +336,122 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
     })
   })
 
-  it.effect('An owner of a points-only project starts a monthly pool and still cannot name a vault (spec/backend/projects.md, "A finalized owner vault registration appends one revision for the current maintainer"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/frontend/fundPool.md, "Saving the amount changes the reward alone")', () => effect {
+  it.effect(`The settings save starts a monthly pool on an active points-only project and nothing in its vault policy is the owner's to choose (spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/backend/projects.md, "A finalized owner vault registration appends one revision for the current maintainer"; spec/backend/rewardAsset.md, "The reward asset's decimals come from one chain read when it is submitted or changed, never from the request")`, () => effect {
     const area = try Area
     const world = try World
     const steward = try member(stewardId)
-    const id = "points-to-pool"
-    const { rewardAsset: _usdc, ...base } = manifest(try listed(id, "points-pool", pointsPoolId))
-    const created = try area.request("/api/v1/projects", { json: { manifest: { ...base, reward: { ...base.reward, chain: "base", monthlyCapMinor: "0", monthlyCapDisplay: "$0", feeBasisPoints: 100 } } }, as: steward })
-    const points = try stored(id)
-    const rewardAsset = { network: "base", kind: "stablecoin", address: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", symbol: "USDC" }
-    const escrow = { schemaVersion: "1", effectiveCycle: "2026-11", chain: "base", feeBasisPoints: 200, withdrawalFeeBasisPoints: 200, feeMode: "deduct-from-gross", deployments: [] }
-    const pool = { ...points.manifest, rewardAsset, escrow, reward: { ...(points.manifest.reward as Record<string, unknown>), feeBasisPoints: 200, monthlyCapMinor: "5000000", monthlyCapDisplay: "$5" } }
-    const named = try revise(steward, id, { manifest: { ...pool, escrow: { ...escrow, deployments: [{ network: "base-mainnet", vault: "0x0000000000000000000000000000000000000001" }] } }, monthlyAmount: "5", expectedRevision: 1 })
-    const started = try revise(steward, id, { manifest: pool, monthlyAmount: "5", expectedRevision: 1 })
+    const project = try listed("points-to-pool", "points-pool", pointsPoolId)
+    const { id } = project
+    const points = pointsOnly(project)
+    const created = try area.request("/api/v1/projects", { json: { manifest: { ...points, status: "paused" } }, as: steward })
+    try seedExemption(id, (try stored(id)).sha256, pointsPoolId)
+    const checked = try area.request(`/api/v1/project-setup/${id}/check`, { json: {}, as: steward })
+    const active = try stored(id)
+    const month = new Date(try Clock.currentTimeMillis).toISOString().slice(0, 7)
+    const pool = settingsSave(active.manifest, "base", month)
+    const { escrow } = pool
+    const save = (revision: number, change: Readonly<Record<string, unknown>>) => revise(steward, id, { manifest: { ...pool, ...change }, monthlyAmount: "1000", expectedRevision: revision })
+    const vault = { network: "base-mainnet", vault: "0x0000000000000000000000000000000000000001" }
+    const policies: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
+      vault: { escrow: { ...escrow, deployments: [vault] } },
+      prize: { escrow: { ...escrow, deployments: [{ ...vault, kind: "prize", prizeId: "0x11" }] } },
+      attester: { escrow: { ...escrow, identityAuthority: "0x0000000000000000000000000000000000000002" } },
+      recipient: { escrow: { ...escrow, feeRecipient: "0x0000000000000000000000000000000000000002" } },
+      noFee: { escrow: { ...escrow, feeBasisPoints: 0 } },
+      noWithdrawalFee: { escrow: { ...escrow, withdrawalFeeBasisPoints: 0 } },
+      feeMode: { escrow: { ...escrow, feeMode: "charged-on-top" } },
+      version: { escrow: { ...escrow, schemaVersion: "2" } },
+      cycle: { escrow: { ...escrow, effectiveCycle: "soon" } },
+      chain: { escrow: { ...escrow, chain: "ethereum" } },
+      noList: { escrow: Object.fromEntries(Object.entries(escrow).filter(([key]) => key !== "deployments")) },
+      noAsset: { rewardAsset: undefined },
+      oldFee: { reward: { ...rewardOf(pool), feeBasisPoints: 100 } },
+      stablecoinAsToken: { rewardAsset: { network: "base", kind: "token", address: baseUsdc, symbol: "USDC" } },
+      impliedCurrency: { escrow: undefined, rewardAsset: undefined, reward: { ...rewardOf(active.manifest), currency: "SLOP" } },
+    }
+    const refused: Record<string, unknown> = {}
+    for (const [name, change] of Object.entries(policies)) refused[name] = outcome(try save(active.revision, change))
+    const address = { network: "base", asset: "USDC", address: "0x0000000000000000000000000000000000000003", effectiveAt: "2026-12-22T09:08:26.247Z", replacedAt: null }
+    const routed = try save(active.revision, { funding: { ...points.funding, addresses: [address] } })
+    const untouched = try stored(id)
+    const started = try save(active.revision, { rewardAsset: { ...pool.rewardAsset, decimals: 18 } })
     const kept = try stored(id)
+    const later: Record<string, unknown> = {}
+    for (const name of ["vault", "attester", "noFee", "noWithdrawalFee", "chain"]) later[name] = outcome(try save(kept.revision, policies[name] ?? {}))
+    later.removed = outcome(try save(kept.revision, { escrow: undefined }))
+    const moved = try revise(steward, id, { manifest: settingsSave(kept.manifest, "ethereum", month), monthlyAmount: "1000", expectedRevision: kept.revision })
+    const elsewhere = try stored(id)
     try same({
       created: created.status,
-      named: outcome(named),
-      started: [started.status, field(started.body, "message") ?? null],
-      kept: [kept.revision, field(kept.manifest, "escrow"), field(field(kept.manifest, "reward"), "monthlyCapMinor")],
+      checked: checked.status,
+      active: [active.revision, active.status, active.manifest],
+      refused,
+      routed: outcome(routed),
+      untouched: [untouched.revision, untouched.sha256 === active.sha256],
+      started: [started.status, field(started.body, "message") ?? null, field(field(started.body, "changes"), "financial")],
+      kept: [kept.revision, kept.status, field(kept.manifest, "escrow"), rewardOf(kept.manifest)],
+      asset: [field(field(kept.manifest, "rewardAsset"), "network"), field(field(kept.manifest, "rewardAsset"), "address"), field(field(kept.manifest, "rewardAsset"), "decimals")],
+      later,
+      moved: [moved.status, elsewhere.revision, field(field(elsewhere.manifest, "escrow"), "chain"), field(field(elsewhere.manifest, "rewardAsset"), "network"), rewardOf(elsewhere.manifest).monthlyCapMinor],
       unexpected: world.net.unexpected,
       outboundErrors: area.outboundErrors,
     }, {
       created: 201,
-      named: [422, "invalid_manifest"],
-      started: [200, null],
-      kept: [2, escrow, "5000000"],
+      checked: 200,
+      active: [2, "active", points],
+      refused: Object.fromEntries(Object.keys(policies).map((name) => [name, [422, "invalid_manifest"]])),
+      routed: [422, "financial_change_restricted"],
+      untouched: [2, true],
+      started: [200, null, ["escrow", "reward", "rewardAsset"]],
+      kept: [3, "active", escrow, { ...points.reward, feeBasisPoints: 200, monthlyCapMinor: "1000000000", monthlyCapDisplay: "$1,000", cycleCaps: monthsFrom("2026-12", month).map((cycleId) => ({ cycleId, monthlyCapMinor: "0" })) }],
+      asset: ["base", baseUsdc, 6],
+      later: Object.fromEntries(["vault", "attester", "noFee", "noWithdrawalFee", "chain", "removed"].map((name) => [name, [422, "invalid_manifest"]])),
+      moved: [200, 4, "ethereum", "ethereum", "1000000000"],
+      unexpected: [],
+      outboundErrors: [],
+    })
+  })
+
+  it.effect('An owner revision changes nothing in a vault policy that records a vault (spec/backend/projects.md, "A finalized owner vault registration appends one revision for the current maintainer"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision")', () => effect {
+    const area = try Area
+    const world = try World
+    const steward = try member(stewardId)
+    const id = "vault-kept"
+    const escrow = { schemaVersion: "1", effectiveCycle: "2026-11", chain: "ethereum", feeBasisPoints: 200, withdrawalFeeBasisPoints: 200, feeMode: "deduct-from-gross", deployments: [] as ReadonlyArray<unknown> }
+    const base = manifest(try listed(id, "vault-kept", keptVaultId), { escrow })
+    const created = try area.request("/api/v1/projects", { json: { manifest: { ...base, reward: { ...base.reward, feeBasisPoints: 200 } } }, as: steward })
+    const vault = { network: "ethereum-mainnet", vault: "0x0000000000000000000000000000000000000001" }
+    try recordVault(id, { ...escrow, deployments: [vault] })
+    const recorded = try stored(id)
+    const save = (change: Readonly<Record<string, unknown>>, monthlyAmount: string) => revise(steward, id, { manifest: { ...recorded.manifest, ...change }, monthlyAmount, expectedRevision: 2 })
+    const other = { network: "base-mainnet", vault: "0x0000000000000000000000000000000000000002" }
+    const policies: Readonly<Record<string, unknown>> = {
+      emptied: escrow,
+      replaced: { ...escrow, deployments: [{ ...vault, vault: other.vault }] },
+      added: { ...escrow, deployments: [vault, other] },
+      attester: { ...escrow, deployments: [{ ...vault, identityAuthority: other.vault }] },
+      fee: { ...escrow, deployments: [vault], feeBasisPoints: 0 },
+      chain: { ...escrow, deployments: [vault], chain: "base" },
+      cycle: { ...escrow, deployments: [vault], effectiveCycle: "2026-12" },
+      removed: undefined,
+    }
+    const refused: Record<string, unknown> = {}
+    for (const [name, policy] of Object.entries(policies)) refused[name] = outcome(try save({ escrow: policy }, "1500"))
+    const untouched = try stored(id)
+    const raised = try save({}, "1500")
+    const kept = try stored(id)
+    try same({
+      created: created.status,
+      refused,
+      untouched: [untouched.revision, untouched.sha256 === recorded.sha256],
+      raised: [raised.status, kept.revision, field(kept.manifest, "escrow"), rewardOf(kept.manifest).monthlyCapMinor],
+      unexpected: world.net.unexpected,
+      outboundErrors: area.outboundErrors,
+    }, {
+      created: 201,
+      refused: Object.fromEntries(Object.keys(policies).map((name) => [name, [422, "invalid_manifest"]])),
+      untouched: [2, true],
+      raised: [200, 3, { ...escrow, deployments: [vault] }, "1500000000"],
       unexpected: [],
       outboundErrors: [],
     })

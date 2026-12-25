@@ -1,10 +1,12 @@
-// spec/fees/submissionFeeDeposits.md, "A deposit is recorded once confirmed and final once finalized, and a reorganised one stops paying"; spec/fees/submissionFeeDeposits.md, "Final states and fee income follow the contract's finalized events"; spec/fees/submissionFeeReportDeposits.md, "The security area writes and decides the row; the Worker pays it and follows the chain"
+// spec/fees/submissionFeeDeposits.md, "A deposit is recorded once confirmed and final once finalized, and a reorganised one stops paying"; spec/fees/submissionFeeDeposits.md, "Final states and fee income follow the contract's finalized events"; spec/fees/submissionFeeReportDeposits.md, "The security area writes and decides the row; the Worker pays it and follows the chain"; spec/fees/cardDeposits.md, "A deposit is sent only as its row decided, and a kept one proves both parts"
 import { isoNow } from "@repo/platform/clock"
 import { D1, type Statement } from "@repo/platform/d1"
 import { ReportDeposits } from "@repo/ports/security"
 import { type GoneDeposits, type ObservedDeposit, SubmissionFeeItems } from "@repo/ports/slopbot"
 import { tokenKind } from "../../gen/backend__submissionFeeTerms.effect.vibe"
 import { confirmedPagesPerRun, finalizedPagesPerRun } from "../../gen/fees__submissionFeeDeposits.effect.vibe"
+import { cardFinalOutcome, cardUnpayChanged, cardUnpayGone } from "./cardDeposits.vibe"
+import { type CardLedger, keptPayouts } from "./cardTerms.ts"
 import { type DepositedEvent, type SubmissionFeeChain, SubmissionFeeRefused } from "./chain.vibe"
 import { observedOf } from "./codec.vibe"
 import type { NetworkConfig } from "./config.vibe"
@@ -42,27 +44,27 @@ effect function withTimes(network: string, chain: SubmissionFeeChain, events: Re
   return observed
 }
 
-effect function depositWrites(observed: ReadonlyArray<ObservedDeposit>, finalizedAt: string | null) {
+effect function depositWrites(card: CardLedger | undefined, observed: ReadonlyArray<ObservedDeposit>, finalizedAt: string | null) {
   const items = try SubmissionFeeItems
   const reports = try ReportDeposits
   const statements: Statement[] = []
-  for (const deposit of observed) statements.push(try items.unpayChanged(deposit), try reports.unpayChanged(deposit), upsertDeposit(deposit, finalizedAt))
+  for (const deposit of observed) statements.push(try items.unpayChanged(deposit), try reports.unpayChanged(deposit), ...(try cardUnpayChanged(card, deposit)), upsertDeposit(deposit, finalizedAt))
   return statements
 }
 
-effect function goneWrites(gone: GoneDeposits) {
+effect function goneWrites(card: CardLedger | undefined, gone: GoneDeposits) {
   const items = try SubmissionFeeItems
   const reports = try ReportDeposits
-  return [try items.unpayWhereGone(gone), try reports.unpayWhereGone(gone)]
+  return [try items.unpayWhereGone(gone), try reports.unpayWhereGone(gone), ...(try cardUnpayGone(card, gone))]
 }
 
-effect function resolutionWrites(network: string, resolution: Resolution) {
+effect function resolutionWrites(network: string, card: CardLedger | undefined, resolution: Resolution) {
   const items = try SubmissionFeeItems
   const reports = try ReportDeposits
   const deposit = { network, depositId: resolution.depositId }
   const outcome = resolution.state === "kept" ? "kept" : "refunded"
   const standing = network === STANDING_DEPOSIT_LEDGER ? [standingFinalOutcome(deposit, outcome, resolution.at)] : []
-  return [recordResolution(network, resolution), try items.finalOutcome(deposit, outcome, resolution.at), try reports.finalOutcome(deposit, outcome, resolution.at), ...standing]
+  return [recordResolution(network, resolution), try items.finalOutcome(deposit, outcome, resolution.at), try reports.finalOutcome(deposit, outcome, resolution.at), ...standing, ...(try cardFinalOutcome(card, resolution.depositId, outcome, resolution.at))]
 }
 
 function standingWrites(network: string) {
@@ -88,14 +90,16 @@ effect function finalizedPage(network: NetworkConfig, chain: SubmissionFeeChain,
     const stored = pending === undefined ? try storedDeposit(network.network, event.depositId) : null
     const source: Source | null = pending ?? (stored !== null && stored.finalizedAt !== null ? stored : null)
     if (source === null) throw refused("Resolved event for an unknown deposit")
-    if (tokenKind(chainOf(network.network), source.token.toLowerCase()) !== "NoToken")
-      try chain.assertResolvedTransfer(event, { token: source.token, recipient: event.refunded ? source.payer : source.keptTo, amount: source.amount })
+    if (tokenKind(network.card?.chain ?? chainOf(network.network), source.token.toLowerCase()) !== "NoToken") {
+      const payouts = event.refunded ? [{ recipient: source.payer, amount: source.amount }] : keptPayouts(network.card, source.keptTo, source.amount)
+      for (const payout of payouts) try chain.assertResolvedTransfer(event, { token: source.token, ...payout })
+    }
     resolutions.push({ depositId: event.depositId, state: event.refunded ? "refunded" : "kept", txHash: event.txHash, at })
   }
   const finalizedAt = try isoNow()
-  const statements: Statement[] = [...(try depositWrites(try withTimes(network.network, chain, [...seen.values()]), finalizedAt))]
-  for (const resolution of resolutions) statements.push(...(try resolutionWrites(network.network, resolution)))
-  statements.push(...(try goneWrites({ kind: "Reorganised", network: network.network, throughBlock: to })))
+  const statements: Statement[] = [...(try depositWrites(network.card, try withTimes(network.network, chain, [...seen.values()]), finalizedAt))]
+  for (const resolution of resolutions) statements.push(...(try resolutionWrites(network.network, network.card, resolution)))
+  statements.push(...(try goneWrites(network.card, { kind: "Reorganised", network: network.network, throughBlock: to })))
   statements.push(removeReorganised(network.network, to), ...standingWrites(network.network), advanceCursor(network.network, to + 1))
   try (try D1).batch(statements)
   return { recorded: seen.size, resolved: resolutions.length }
@@ -114,10 +118,10 @@ effect function confirmedWindow(network: NetworkConfig, chain: SubmissionFeeChai
   }
   const through = from - 1
   if (through < start) return 0
-  const statements: Statement[] = [...(try depositWrites(try withTimes(network.network, chain, found), null))]
+  const statements: Statement[] = [...(try depositWrites(network.card, try withTimes(network.network, chain, found), null))]
   if (through === confirmed) {
     const seen = found.map((event) => event.depositId)
-    statements.push(...(try goneWrites({ kind: "Missing", network: network.network, fromBlock: start, toBlock: through, seen })))
+    statements.push(...(try goneWrites(network.card, { kind: "Missing", network: network.network, fromBlock: start, toBlock: through, seen })))
     statements.push(removeMissing(network.network, start, through, seen))
   }
   if (statements.length > 0) try (try D1).batch([...statements, ...standingWrites(network.network)])

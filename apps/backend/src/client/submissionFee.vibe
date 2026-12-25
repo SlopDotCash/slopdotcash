@@ -1,4 +1,4 @@
-// spec/backend/submissionFeeTerms.md, "The submission fee terms are published constants that change only by a reviewed change"; spec/backend/submissionFeeTerms.md, "A SLOP rate is in force from its own hour, and the previous one still counts for 48 hours"; spec/backend/submissionFeeSettings.md, "Submission fee settings are exact, bounded and off unless enabled with a valid amount"
+// spec/backend/submissionFeeTerms.md, "The submission fee terms are published constants that change only by a reviewed change"; spec/backend/submissionFeeTerms.md, "A SLOP rate is in force from its own hour, and the previous one still counts for 48 hours"; spec/backend/submissionFeeSettings.md, "Submission fee settings are exact, bounded and off unless enabled with a valid amount"; spec/fees/cardDeposits.md, "A deposit pays its row only as exactly the asked stablecoin, to the row's address, first"
 import { keccak } from "@repo/platform/chain/evm"
 import type { SlopRate } from "@repo/ports/backend"
 import { feeSettingAmount } from "../../gen/backend__submissionFeeSettings.effect.vibe"
@@ -85,10 +85,18 @@ function instant(value: string) {
 }
 
 export function submissionFeeItem(repositoryId: string | number | bigint, pullNumber: string | number | bigint) {
+  return pullItem("slop-fee-v1", repositoryId, pullNumber)
+}
+
+export function cardDepositItem(repositoryId: string | number | bigint, pullNumber: string | number | bigint) {
+  return pullItem("slop-card-v1", repositoryId, pullNumber)
+}
+
+function pullItem(name: string, repositoryId: string | number | bigint, pullNumber: string | number | bigint) {
   const repository = uint64(repositoryId)
   const pull = uint64(pullNumber)
   if (repository === undefined || pull === undefined) return undefined
-  const tag = new TextEncoder().encode("slop-fee-v1")
+  const tag = new TextEncoder().encode(name)
   const packed = new Uint8Array(tag.length + 16)
   packed.set(tag, 0)
   const view = new DataView(packed.buffer)

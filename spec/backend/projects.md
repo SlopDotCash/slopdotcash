@@ -716,8 +716,11 @@ pure def stepRemovalAlwaysRetires(before: Project, via: str, after: Project): bo
 An owner manifest edit never adds or changes a vault record ("Use vault setup
 to register a verified owner vault"); the vault setup route does. While no
 vault is recorded, an owner revision may set the vault policy that comes with a
-monthly amount, its network and fees with an empty deployment list, as project
-creation may: that is how a points-only project starts a pool. The vault
+reward asset: that asset's network, the ordinary
+[payout and withdrawal fees](../settlement/money.md) deducted from the award,
+the month it starts and an empty deployment list. That is how a points-only
+project starts a pool. Any other vault policy is refused (422
+`invalid_manifest`). The vault
 setup service (`-2`) appends one revision recording one reviewed vault
 deployment, the project's ordinary escrow or its security bounty settlement
 (effective from the current UTC period), for an owner whose current

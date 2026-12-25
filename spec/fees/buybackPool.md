@@ -49,7 +49,9 @@ is a `RobinhoodFee` of USDG too, read from the submission-fee Worker's
 finalized kept rows (`buyback-store.ts` `keptSubmissionFees`). Its receipt
 key is its deposit, not the resolving transaction, because one
 `resolveMany` transaction settles up to twenty deposits, and its time is
-its finalized resolution. Kept SLOP goes to the burn address, never to the
+its finalized resolution. Slop's part of a kept USDG [card gate
+deposit](./cardDeposits.md) enters the same way, without the project's part.
+Kept SLOP goes to the burn address, never to the
 fee wallet, so it never enters `localSlopIncome`; a refund or a reclaim
 never counts.
 

@@ -1,12 +1,14 @@
 import type { AnyRoute } from "@repo/platform/route"
+import { cardDepositApi } from "./cardDeposit.vibe"
 import { distributionApi } from "./distribution.vibe"
 import { reportApi } from "./report.vibe"
 import { standingDepositApi } from "./standingDeposit.vibe"
 import { submissionFeeApi } from "./submissionFee.vibe"
 
+export * from "./cardDeposit.vibe"
 export * from "./distribution.vibe"
 export * from "./report.vibe"
 export * from "./standingDeposit.vibe"
 export * from "./submissionFee.vibe"
 
-export const api: ReadonlyArray<AnyRoute> = [...reportApi, ...submissionFeeApi, ...standingDepositApi, ...distributionApi]
+export const api: ReadonlyArray<AnyRoute> = [...reportApi, ...submissionFeeApi, ...cardDepositApi, ...standingDepositApi, ...distributionApi]

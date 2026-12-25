@@ -1,0 +1,38 @@
+// spec/fees/cardDeposits.md, "Anyone may read a deposit's state, and a way to pay is offered only while it would count"
+import { type AnyRoute, route } from "@repo/platform/route"
+import { SubmissionFeeOutcome, SubmissionFeePaid, submissionFeeCache, submissionFeePath } from "./submissionFee.vibe"
+
+export schema CardDepositWay {
+  readonly ledger: string
+  readonly network: string
+  readonly chainId: number
+  readonly contract: string
+  readonly token: string
+  readonly symbol: string
+  readonly decimals: number
+  readonly amount: string
+  readonly keptTo: string
+}
+
+export schema CardDepositAnswer {
+  readonly schema: "slop-card-deposit-v1"
+  readonly repositoryId: number
+  readonly pullNumber: number
+  readonly item: string
+  readonly amount: string
+  readonly shared: boolean
+  readonly askedAt: string
+  readonly due: ReadonlyArray<CardDepositWay>
+  readonly paid: SubmissionFeePaid | null
+  readonly outcome: SubmissionFeeOutcome | null
+  readonly outcomeAt: string | null
+  readonly resolveTransaction: string | null
+}
+
+export function cardDepositPath(repositoryId: number, pullNumber: number) {
+  return `${submissionFeePath}/cards/${repositoryId}/${pullNumber}`
+}
+
+export const cardDepositRead = route({ method: "GET", path: "/api/v1/submission-fee/cards/:repositoryId/:pullNumber", access: "public", limitKib: 1, request: undefined, answer: CardDepositAnswer, rejected: "not_found", cache: submissionFeeCache })
+
+export const cardDepositApi: ReadonlyArray<AnyRoute> = [cardDepositRead]

@@ -1,10 +1,12 @@
-// spec/fees/submissionFeeDeposits.md, "What may be sent for a deposit is the pull request row's due outcome or a refund"; spec/fees/submissionFeeDeposits.md, "Final states and fee income follow the contract's finalized events"; spec/fees/submissionFeeReportDeposits.md, "A report's deposit is kept only as burned SLOP for the row that names it"
+// spec/fees/submissionFeeDeposits.md, "What may be sent for a deposit is the pull request row's due outcome or a refund"; spec/fees/submissionFeeDeposits.md, "Final states and fee income follow the contract's finalized events"; spec/fees/submissionFeeReportDeposits.md, "A report's deposit is kept only as burned SLOP for the row that names it"; spec/fees/cardDeposits.md, "A deposit is sent only as its row decided, and a kept one proves both parts"
 import { D1 } from "@repo/platform/d1"
 import { ReportDeposits } from "@repo/ports/security"
 import { type FeeOutcome, SubmissionFeeItems } from "@repo/ports/slopbot"
 import { burnAddress, keptToFor, tokenKind } from "../../gen/backend__submissionFeeTerms.effect.vibe"
 import { type Party, canMarkDue, dueStateOf, resolveAction, resolveFactsOf } from "../../gen/fees__submissionFeeDeposits.effect.vibe"
 import { type ReportDeposit as ReportModel, canMarkDue as canMarkReportDue, reportResolveAction } from "../../gen/fees__submissionFeeReportDeposits.effect.vibe"
+import { planCardResolutions } from "./cardDeposits.vibe"
+import type { CardLedger } from "./cardTerms.ts"
 import type { SendEntry } from "./chain.vibe"
 import { type DepositRow, depositView, dueOutcome, paidByOf, refusalOf, stateText } from "./codec.vibe"
 import { reportNetwork } from "./judge.vibe"
@@ -52,8 +54,9 @@ function dueOf(deposit: DepositRow, item: PaidRow | null, report: PaidRow | null
   return { action: reportResolveAction({ resolveFacts: resolveFactsOf(view), robinhood, keptToBurn }), markable: canMarkReportDue(model, worker) }
 }
 
-export effect function planResolutions(network: string) {
+export effect function planResolutions(network: string, card?: CardLedger) {
   if (network === STANDING_DEPOSIT_LEDGER) return try planStandingResolutions(network)
+  if (card !== undefined) return try planCardResolutions(card)
   const items = try SubmissionFeeItems
   const reports = try ReportDeposits
   const held = try parked(network)

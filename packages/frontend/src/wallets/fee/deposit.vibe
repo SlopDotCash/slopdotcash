@@ -4,7 +4,7 @@ import { networkLabel } from "../../kernels/assetText.ts"
 import { WalletFailed } from "../core/discovery.vibe"
 import { type EvmConnection, evmChainId, evmRequest, requireSelected, sendTransaction } from "../core/evm.vibe"
 import { failureOf } from "../core/injected.ts"
-import { allowanceData, balanceOfData, hexQuantity, wordValue } from "../owner/evmCalls.ts"
+import { allowanceData, balanceOfData, hexQuantity, quantityValue, wordValue } from "../owner/evmCalls.ts"
 import { type WalletReceipt, atomicSupported, batchReferenceOf, batchRefusedCode, batchReport, blockHashOf, blockNumberOf, canonicalReceipt, isTransactionHash, matchesCall, receiptOf, receiptStatus, transactionOf } from "../owner/evmEvidence.ts"
 import { settled } from "../owner/ownerDecisions.ts"
 import { type DepositStep, type FeeWay, batchCalls, coversApproval, depositEvents, pausedData, reviewedDeposit, stepCall } from "./feeCalls.ts"
@@ -13,6 +13,7 @@ export interface FeeReview {
   readonly approvalNeeded: boolean
   readonly resetAllowance: boolean
   readonly batch: boolean
+  readonly noGas: boolean
 }
 
 export type FeeCheck = "pending" | "notSent" | "received" | "failed" | "approvalConfirmed" | "finalized" | "mismatch"
@@ -71,7 +72,7 @@ effect function word(connection: EvmConnection, to: string, data: string) {
   return value
 }
 
-export effect function reviewFeeDeposit(connection: EvmConnection, way: FeeWay) {
+export effect function reviewFeeDeposit(connection: EvmConnection, way: FeeWay, readGas = false) {
   const chain = try chainOf(way)
   try requireSelected(connection, chain)
   if ((try evmRequest(connection, "eth_getCode", [way.contract, "latest"])) === "0x") throw refused(depositMessages.notThere(way.network))
@@ -81,7 +82,8 @@ export effect function reviewFeeDeposit(connection: EvmConnection, way: FeeWay) 
   const allowance = try word(connection, way.token, allowanceData(connection.address, way.contract))
   const approvalNeeded = allowance < amount
   const capabilities: unknown = approvalNeeded ? evmRequest(connection, "wallet_getCapabilities", [connection.address, [hexQuantity(chain)]]) catch () => undefined : undefined
-  return { approvalNeeded, resetAllowance: approvalNeeded && allowance > 0n, batch: approvalNeeded && atomicSupported(capabilities, chain) } satisfies FeeReview
+  const gas: unknown = readGas ? evmRequest(connection, "eth_getBalance", [connection.address, "latest"]) catch () => undefined : undefined
+  return { approvalNeeded, noGas: quantityValue(gas) === 0n, resetAllowance: approvalNeeded && allowance > 0n, batch: approvalNeeded && atomicSupported(capabilities, chain) } satisfies FeeReview
 }
 
 export effect function sendFeeDeposit<E>(connection: EvmConnection, way: FeeWay, item: string, step: DepositStep, beforePrompt: void!E) {

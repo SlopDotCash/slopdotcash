@@ -193,13 +193,17 @@ pure def alwaysOpenedIsNonnegative(s: Shell): bool = s.opened >= 0
 `/secure-your-repo` and `/learn`, the beginner's page (operator decision,
 21 December 2026), and `/slopbot`, which offers Slopbot to maintainers (operator
 decision, 22 December 2026), with its card terms at `/slopbot/terms`, its maintainer terms at
-`/slopbot/maintainer-terms` (operator decision, 24 December 2026) and its card pages
+`/slopbot/maintainer-terms` and its deposit terms at `/slopbot/deposit-terms` (operator
+decisions, 24 December 2026), its card pages
 `/slopbot/card/<owner>/<repo>/<number>` and `/slopbot/setup` (operator decision,
-23 December 2026), name no route kind. `/prize-pots`, the
+23 December 2026) and its deposit page `/slopbot/deposit/<owner>/<repo>/<number>`
+(operator decision, 24 December 2026), name no route kind. `/prize-pots`, the
 old address of the prizes explainer, is a permanent redirect to `/prizes`
 (operator decision, 8 December 2026), and `/sloperator`, the old address of
 Sloperator's page, redirects permanently to `https://app.slop.cash/` (owner
-decision, 11 December 2026). The shell opens the unknown route for each, and
+decision, 11 December 2026). `/slop-tech` and `/vibestack` forward to
+`https://slop.tech/` and `https://vibestack.fun/`, so a counted link can lead
+from one Slop product to another (operator decision, 24 December 2026). The shell opens the unknown route for each, and
 the frontend shows the page the address names instead of the not-found page.
 
 ```quint
