@@ -273,11 +273,86 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+const gatkTarget = (target: string | undefined): string | undefined =>
+  target && target !== "-" && target !== "/dev/stdout" && !/[$`]/.test(target) && !/^[a-z][a-z0-9+.-]*:\/\//i.test(target) && !/^~[^/]/.test(target)
+    ? target.replace(/^~(?=$|\/)/, os.homedir())
+    : undefined;
+
+const GATK_LAUNCHER_VALUES = new Set(["--java-options", "--tmp-dir", "--spark-master", "--spark-runner", "--spark-properties-file", "--gcs-project-for-requester-pays", "--gcs-max-retries"]);
+const GATK_OUTPUT_OPTIONS = new Set(["--output", "--output-prefix", "--output-dir", "--output-directory", "--bam-output", "--f1r2-tar-gz", "--metrics-file", "--genomicsdb-workspace-path", "--contamination-table", "--tumor-segmentation", "--segments", "--allelic-counts", "--denoised-copy-ratios", "--model-begin", "--model-end", "--baf-pileup", "--read-filter-metrics", "--summary-file", "--interval-file", "--variant-index-file"]);
+const GATK_SETTING_SUFFIX = /-(?:mode|format|type|level|compression|strategy|index|indices|setting|settings)$/;
+
+function gatkWrites(verb: string | undefined, args: string[]): string[] {
+  if (verb !== "gatk" && verb !== "gatk4") return [];
+  let at = 0;
+  while (at < args.length) {
+    const arg = args[at]!;
+    if (arg === "--help" || arg === "-h" || arg === "--version" || arg === "--list") return [];
+    const eq = arg.indexOf("=");
+    const name = eq === -1 ? arg : arg.slice(0, eq);
+    if (GATK_LAUNCHER_VALUES.has(name)) { at += eq === -1 ? 2 : 1; continue; }
+    if (arg.startsWith("-")) { at++; continue; }
+    break;
+  }
+  const tool = args[at];
+  if (!tool || !/^[A-Z][A-Za-z0-9]*$/.test(tool)) return [];
+  const rest = args.slice(at + 1);
+  if (rest.some((arg) => arg === "--help" || arg === "-h")) return [];
+  const outputs: string[] = [];
+  let input: string | undefined, reference: string | undefined, variantIndex = false, bamIndex = false;
+  for (let i = 0; i < rest.length; i++) {
+    const arg = rest[i]!;
+    const eq = arg.indexOf("=");
+    const name = eq === -1 ? arg : arg.slice(0, eq);
+    const attached = eq === -1 ? undefined : arg.slice(eq + 1);
+    const value = () => attached ?? rest[++i];
+    if (name === "--create-output-variant-index" || name === "--create-output-bam-index") {
+      const setting = attached ?? (/^(?:true|false)$/i.test(rest[i + 1] ?? "") ? rest[++i] : "true");
+      if (/^true$/i.test(setting)) { if (name.includes("variant")) variantIndex = true; else bamIndex = true; }
+      continue;
+    }
+    if (name === "-O" || /^-[A-Za-z]*O/.test(name)) {
+      const short = arg.startsWith("-O") ? arg.slice(2).replace(/^=/, "") : "";
+      outputs.push(short === "" ? value()! : short);
+      continue;
+    }
+    if (name === "-I" || name === "--input" || arg.startsWith("-I")) { input = arg.startsWith("-I") && arg.length > 2 ? arg.slice(2).replace(/^=/, "") : value(); continue; }
+    if (name === "-R" || name === "--reference" || arg.startsWith("-R")) { reference = arg.startsWith("-R") && arg.length > 2 ? arg.slice(2).replace(/^=/, "") : value(); continue; }
+    if (GATK_OUTPUT_OPTIONS.has(name) || (name.startsWith("--") && name.includes("output") && !GATK_SETTING_SUFFIX.test(name))) {
+      outputs.push(value()!);
+      continue;
+    }
+  }
+  const named = outputs.map(gatkTarget).filter((target): target is string => target !== undefined);
+  const sidecars: string[] = [];
+  if (named.length === 0 && tool === "IndexFeatureFile" && input !== undefined) {
+    const beside = gatkTarget(input);
+    if (beside) sidecars.push(beside + (/\.gz$/i.test(beside) ? ".tbi" : ".idx"));
+  }
+  if (named.length === 0 && tool === "CreateSequenceDictionary" && reference !== undefined) {
+    const beside = gatkTarget(reference);
+    if (beside) sidecars.push(beside.replace(/\.(?:fa|fasta|fna)$/i, "") + ".dict");
+  }
+  if (named.length === 0 && tool === "BuildBamIndex" && input !== undefined) {
+    const beside = gatkTarget(input);
+    if (beside) sidecars.push(beside.replace(/\.bam$/i, "") + ".bai");
+  }
+  for (const output of named) {
+    if (variantIndex) {
+      if (/\.vcf\.gz$/i.test(output) || /\.bed\.gz$/i.test(output)) sidecars.push(output + ".tbi");
+      else if (/\.vcf$/i.test(output)) sidecars.push(output + ".idx");
+      else if (/\.bcf$/i.test(output)) sidecars.push(output + ".csi");
+    }
+    if (bamIndex && /\.bam$/i.test(output)) sidecars.push(output.replace(/\.bam$/i, "") + ".bai");
+  }
+  return [...named, ...sidecars];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and what a GATK tool writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...gatkWrites(verb, rest)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
