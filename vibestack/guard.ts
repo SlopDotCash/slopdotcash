@@ -273,11 +273,182 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+interface DlSpec {
+  mode: string;
+  outLong?: string[];
+  outShort?: string;
+  dirLong?: string[];
+  dirShort?: string;
+  sideLong?: string[];
+  sideShort?: string;
+  valueLong?: string[];
+  valueShort?: string;
+  inputLong?: string[];
+  inputShort?: string;
+  stop?: string[];
+  noMain?: string[];
+}
+
+const DOWNLOAD: Record<string, DlSpec> = {
+  curl: {
+    mode: "curl", outLong: ["output"], outShort: "o", dirLong: ["output-dir"],
+    sideLong: ["cookie-jar", "dump-header", "trace", "trace-ascii", "etag-save", "libcurl"],
+    sideShort: "Dc",
+    valueLong: ["url", "config", "data", "data-raw", "data-binary", "data-urlencode", "data-ascii", "form", "form-string", "header", "user", "user-agent", "referer", "proxy", "proxy-user", "cookie", "upload-file", "request", "write-out", "max-time", "connect-timeout", "retry", "retry-delay", "retry-max-time", "limit-rate", "max-filesize", "range", "continue-at", "time-cond", "cert", "key", "cacert", "capath", "ciphers", "tls-max", "resolve", "connect-to", "interface", "local-port", "unix-socket", "abstract-unix-socket", "dns-servers", "dns-interface", "dns-ipv4-addr", "dns-ipv6-addr", "happy-eyeballs-timeout-ms", "keepalive-time", "max-redirs", "oauth2-bearer", "aws-sigv4", "delegation", "krb", "service-name", "mail-from", "mail-rcpt", "mail-auth", "quote", "ftp-account", "ftp-alternative-to-user", "ftp-method", "ftp-ssl-ccc-mode", "tftp-blksize", "telnet-option", "netrc-file", "cert-type", "key-type", "engine", "pinnedpubkey", "proxy-cacert", "proxy-capath", "proxy-cert", "proxy-key", "proxy-ciphers", "proxy-tls-max", "proxy-header", "preproxy", "socks5", "socks5-hostname", "proxy1.0", "proxy-http-version", "parallel-max", "speed-limit", "speed-time", "expect100-timeout", "proto", "proto-default", "proto-redir", "rate", "etag-compare", "variable", "expand-data", "expand-form", "expand-header", "expand-json", "expand-output", "expand-url", "expand-variable", "json", "url-query", "request-target", "alt-svc", "hsts", "doh-url", "ech", "curves", "sigalgs", "haproxy-clientip", "crlfile", "hostpubmd5", "hostpubsha256", "knownhosts", "pubkey", "pass", "ftp-port", "socks4", "socks4a", "socks5-gssapi-service", "proxy-tlsauth-type", "tlsauth-type", "tlsauth-password", "tlsauth-username", "ciphers13", "tls13-ciphers", "signature-algorithms", "create-file-mode"],
+    valueShort: "KdfFHuexTwbCQrCytzmXYEUPt",
+    inputLong: ["config"], inputShort: "K",
+    stop: ["--help", "-h", "--version", "-V", "--manual", "-M"],
+  },
+  wget: {
+    mode: "wget", outLong: ["output-document"], outShort: "O", dirLong: ["directory-prefix"], dirShort: "P",
+    sideLong: ["output-file", "append-output", "save-cookies", "warc-file"],
+    sideShort: "oa",
+    valueLong: ["config", "execute", "header", "post-data", "post-file", "body-data", "body-file", "method", "user", "password", "http-user", "http-password", "ftp-user", "ftp-password", "proxy-user", "proxy-password", "use-proxy", "tries", "timeout", "dns-timeout", "connect-timeout", "read-timeout", "wait", "waitretry", "quota", "limit-rate", "bind-address", "bind-dns-address", "accept", "reject", "accept-regex", "reject-regex", "domains", "exclude-domains", "follow-tags", "ignore-tags", "include-directories", "exclude-directories", "level", "cut-dirs", "default-page", "restrict-file-names", "load-cookies", "referer", "user-agent", "input-file", "base", "ca-certificate", "ca-directory", "certificate", "certificate-type", "private-key", "private-key-type", "crl-file", "pinnedpubkey", "secure-protocol", "ciphers", "max-redirect", "local-encoding", "remote-encoding", "dns-servers", "warc-header", "warc-max-size", "warc-tempdir", "start-pos", "progress", "compression", "if-modified-since", "chunk-size", "metalink-index", "preferred-location", "retry-on-http-error", "prefer-family"],
+    valueShort: "eQltTwARIXUBDY",
+    inputLong: ["input-file", "load-cookies", "config"], inputShort: "i",
+    stop: ["--help", "-h", "--version", "-V"],
+    noMain: ["--spider", "--delete-after"],
+  },
+  aria2c: {
+    mode: "aria2", outLong: ["out"], outShort: "o", dirLong: ["dir"], dirShort: "d",
+    sideLong: ["save-session", "log", "save-cookies"],
+    sideShort: "l",
+    valueLong: ["input-file", "load-cookies", "ca-certificate", "certificate", "private-key", "conf-path", "max-concurrent-downloads", "split", "max-connection-per-server", "min-split-size", "max-overall-download-limit", "max-download-limit", "max-overall-upload-limit", "max-upload-limit", "seed-time", "seed-ratio", "bt-max-peers", "bt-request-peer-speed-limit", "bt-max-open-files", "bt-tracker", "bt-exclude-tracker", "bt-tracker-connect-timeout", "bt-tracker-interval", "bt-tracker-timeout", "dht-entry-point", "dht-entry-point6", "dht-file-path", "dht-file-path6", "dht-listen-port", "dht-message-timeout", "listen-port", "rpc-listen-port", "rpc-secret", "rpc-user", "rpc-passwd", "rpc-certificate", "rpc-private-key", "http-user", "http-passwd", "ftp-user", "ftp-passwd", "all-proxy", "all-proxy-user", "all-proxy-passwd", "http-proxy", "https-proxy", "ftp-proxy", "no-proxy", "header", "user-agent", "referer", "connect-timeout", "timeout", "max-tries", "retry-wait", "lowest-speed-limit", "max-file-not-found", "file-allocation", "index-out", "select-file", "torrent-file", "metalink-file", "metalink-language", "metalink-location", "metalink-os", "metalink-version", "metalink-preferred-protocol", "save-session-interval", "auto-save-interval", "console-log-level", "log-level", "summary-interval", "async-dns-server", "bt-external-ip", "bt-min-crypto-level", "bt-prioritize-piece", "bt-stop-timeout", "checksum", "disk-cache", "event-poll", "gid", "interface", "max-resume-failure-tries", "max-download-result", "metalink-base-uri", "min-tls-version", "multiple-interface", "no-file-allocation-limit", "optimize-concurrent-downloads", "piece-length", "proxy-method", "server-stat-if", "server-stat-of", "server-stat-timeout", "socket-recv-buffer-size", "ssh-host-key-md", "stop", "stop-with-process", "stream-piece-selector", "uri-selector", "dht-listen-addr", "dht-listen-addr6", "content-disposition-default-utf8"],
+    valueShort: "ijxsk",
+    inputLong: ["input-file", "load-cookies", "conf-path", "torrent-file", "metalink-file"], inputShort: "i",
+    stop: ["--help", "-h", "--version", "-v"],
+    noMain: ["--dry-run", "--show-files"],
+  },
+  axel: {
+    mode: "axel", outLong: ["output"], outShort: "o",
+    valueLong: ["num-connections", "max-speed", "header", "user-agent", "timeout", "buffer-size"],
+    valueShort: "nsHUT",
+    stop: ["--help", "-h", "--version", "-V"],
+  },
+  "yt-dlp": {
+    mode: "ytdlp", outLong: ["output"], outShort: "o", dirLong: ["paths"], dirShort: "P",
+    sideLong: ["download-archive", "cookies"],
+    valueLong: ["format", "format-sort", "merge-output-format", "remux-video", "recode-video", "convert-subs", "convert-thumbnails", "exec", "proxy", "username", "password", "video-password", "twofactor", "netrc-location", "netrc-cmd", "batch-file", "load-info-json", "cookies-from-browser", "cache-dir", "plugin-dirs", "extractor-args", "extractor-retries", "retries", "fragment-retries", "file-access-retries", "socket-timeout", "source-address", "xff", "referer", "user-agent", "add-header", "playlist-items", "match-filter", "break-match-filter", "date", "datebefore", "dateafter", "min-filesize", "max-filesize", "min-views", "max-views", "age-limit", "limit-rate", "throttled-rate", "concurrent-fragments", "buffer-size", "http-chunk-size", "downloader", "downloader-args", "external-downloader", "external-downloader-args", "postprocessor-args", "ffmpeg-location", "encoding", "sleep-requests", "sleep-interval", "max-sleep-interval", "sleep-subtitles", "sub-langs", "sub-format", "sponsorblock-mark", "sponsorblock-remove", "sponsorblock-chapter-title", "sponsorblock-api", "print-to-file", "print", "output-na-placeholder", "trim-filenames", "parse-metadata", "replace-in-metadata", "concat-playlist", "fixup", "progress-template", "progress-delta", "default-search", "config-locations", "wait-for-video", "color", "compat-options", "alias", "preset-alias", "geo-verification-proxy", "geo-bypass-country", "geo-bypass-ip-block", "client-certificate", "client-certificate-key", "client-certificate-password", "ap-mso", "ap-username", "ap-password", "match-title", "reject-title", "playlist-start", "playlist-end", "max-downloads", "postprocessor"],
+    valueShort: "fSraNIAupt",
+    inputLong: ["batch-file", "load-info-json"], inputShort: "a",
+    stop: ["--help", "-h", "--version"],
+    noMain: ["--simulate", "-s", "--get-url", "-g", "--get-title", "-e", "--get-id", "--get-thumbnail", "--get-description", "--get-duration", "--get-filename", "--get-format", "--dump-json", "-j", "--dump-single-json", "-J", "--list-formats", "-F", "--list-subs", "--list-thumbnails", "--list-extractors", "--extractor-descriptions"],
+  },
+};
+DOWNLOAD["youtube-dl"] = DOWNLOAD["yt-dlp"]!;
+
+const dlUsable = (target: string) => target !== "" && target !== "-" && !/^[A-Za-z][\w+.-]*:\/\//.test(target)
+  && !/^\/dev\/(?:null|stdout|stderr|fd\/\d+)$/.test(target) && !/[$`]/.test(target) && !/^~[^/]/.test(target);
+
+const dlExpand = (target: string) => target === "~" ? os.homedir() : target.replace(/^~\//, `${os.homedir()}/`);
+
+const dlJoin = (dir: string | undefined, target: string) => dir && !path.isAbsolute(target) ? path.join(dlExpand(dir), dlExpand(target)) : dlExpand(target);
+
+const dlRemoteName = (url: string) => {
+  const clean = url.split(/[?#]/)[0]!;
+  if (clean.endsWith("/")) return "";
+  const pathPart = clean.replace(/^[A-Za-z][\w+.-]*:\/\/[^/]+/, "");
+  if (pathPart === clean && !clean.includes("/")) return "";
+  return pathPart.split("/").at(-1) ?? "";
+};
+
+function downloadWrites(verb: string, rest: string[]): string[] {
+  const spec = Object.hasOwn(DOWNLOAD, verb) ? DOWNLOAD[verb]! : undefined;
+  if (!spec) return [];
+  if (rest.some((word) => new Set(spec.stop ?? []).has(word))) return [];
+  const outLong = new Set(spec.outLong ?? []), dirLong = new Set(spec.dirLong ?? []), sideLong = new Set(spec.sideLong ?? []);
+  const inputLong = new Set(spec.inputLong ?? []);
+  const valueLong = new Set([...(spec.valueLong ?? []), ...outLong, ...dirLong, ...sideLong, ...inputLong]);
+  const valueShort = new Set([...(spec.valueShort ?? "").replace(/\s/g, ""), ...(spec.outShort ?? ""), ...(spec.dirShort ?? ""), ...(spec.sideShort ?? ""), ...(spec.inputShort ?? "")]);
+  const opts = new Map<string, string[]>();
+  const positionals: string[] = [];
+  const record = (name: string, value: string) => opts.set(name, [...(opts.get(name) ?? []), value]);
+  let literal = false;
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (literal || word === "-" || !word.startsWith("-")) { positionals.push(word); continue; }
+    if (word === "--") { literal = true; continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      if (eq !== -1) record(name, word.slice(eq + 1));
+      else if (valueLong.has(name) && rest[at + 1] !== undefined) record(name, rest[++at]!);
+      else record(name, "");
+      continue;
+    }
+    const letters = word.slice(1);
+    for (let i = 0; i < letters.length; i++) {
+      const letter = letters[i]!;
+      if (valueShort.has(letter)) {
+        const attached = letters.slice(i + 1).replace(/^=/, "");
+        record(letter, attached !== "" ? attached : rest[at + 1] !== undefined ? rest[++at]! : "");
+        break;
+      }
+      record(letter, "");
+    }
+  }
+  const named = (longs: Set<string>, short?: string) => [...longs].flatMap((name) => opts.get(name) ?? []).concat(short ? [...short].flatMap((letter) => opts.get(letter) ?? []) : []);
+  const outs = named(outLong, spec.outShort);
+  const dirs = named(dirLong, spec.dirShort);
+  const dir = dirs.at(-1);
+  const sides = named(sideLong, spec.sideShort);
+  const hasInput = named(inputLong, spec.inputShort).length > 0;
+  const hasSource = positionals.length > 0 || hasInput || (opts.get("url")?.length ?? 0) > 0;
+  const noMain = (spec.noMain ?? []).some((flag) => flag.startsWith("--") ? opts.has(flag.slice(2)) : opts.has(flag.slice(1)));
+  const targets: string[] = [];
+  if (hasSource && !noMain) {
+    if (spec.mode === "curl") {
+      targets.push(...outs.map((out) => dlJoin(dir, out)));
+      if ((opts.has("remote-name") || opts.has("remote-name-all") || opts.has("O")) && !opts.has("remote-header-name") && !opts.has("J")) {
+        for (const url of [...positionals, ...(opts.get("url") ?? [])]) {
+          const name = dlRemoteName(url);
+          if (name) targets.push(dlJoin(dir, name));
+        }
+      }
+    } else if (spec.mode === "wget") {
+      if (outs.length) targets.push(...outs);
+      else if (positionals.length && !opts.has("content-disposition")) {
+        for (const url of positionals) targets.push(dlJoin(dir, dlRemoteName(url) || "index.html"));
+      } else if (hasInput && dir) targets.push(dlJoin(dir, "index.html"));
+    } else if (spec.mode === "aria2") {
+      if (outs.length) targets.push(...outs.map((out) => dlJoin(dir, out)));
+      else if (!(opts.get("index-out")?.length)) for (const url of positionals) {
+        const name = dlRemoteName(url);
+        if (name && !url.startsWith("magnet:")) targets.push(dlJoin(dir, name));
+      }
+      for (const value of opts.get("index-out") ?? []) {
+        const name = value.split("=").slice(1).join("=");
+        if (name) targets.push(dlJoin(dir, name));
+      }
+      if (!outs.length && !positionals.length && hasInput && dir) targets.push(dlJoin(dir, "download"));
+    } else if (spec.mode === "axel") {
+      if (outs.length) {
+        for (const out of outs) {
+          if (out.endsWith("/")) {
+            const name = positionals[0] ? dlRemoteName(positionals[0]!) : "";
+            if (name) targets.push(path.join(dlExpand(out), name));
+          } else targets.push(out);
+        }
+      } else for (const url of positionals) {
+        const name = dlRemoteName(url);
+        if (name) targets.push(name);
+      }
+    } else if (spec.mode === "ytdlp") {
+      const cleanDir = dir?.replace(/^(?:home|temp|subtitle|thumbnail|description|infojson|link|pl_thumbnail|pl_description|pl_infojson|pl_video|chapter):/, "");
+      const templates = outs.map((out) => out.replace(/^(?:subtitle|thumbnail|description|infojson|link|pl_thumbnail|pl_description|pl_infojson|pl_video|chapter):/, ""));
+      if (templates.length) targets.push(...templates.map((template) => dlJoin(cleanDir, template)));
+      else targets.push(dlJoin(cleanDir, "%(title)s.%(ext)s"));
+    }
+  }
+  return [...targets, ...sides].filter(dlUsable).map(dlExpand);
+}
+
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...downloadWrites(verb ?? "", rest)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
