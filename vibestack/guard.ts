@@ -273,11 +273,47 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+
+const localFile = (value: string | undefined): string | undefined => {
+  if (!value || value === "-" || value === "/dev/null" || /[$`]/.test(value)) return undefined;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(value) || /^\/vsi[a-z0-9]*\//i.test(value) || /^~[^/]/.test(value)) return undefined;
+  return value.replace(/^~(?=$|\/)/, os.homedir());
+};
+
+const ANVI_LONG = ["--output", "--output-dir", "--output-file", "--output-prefix", "--output-file-prefix",
+  "--output-path", "--out-dir", "--outfile", "--output-db", "--output-database", "--fasta-output"];
+const anviWrites = (verb: string, rest: string[]): string[] => {
+  if (!/^anvi-[a-z0-9-]+$/.test(verb)) return [];
+  if (rest.some((word) => word === "--help" || word.startsWith("--list-"))) return [];
+  const out: string[] = [];
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") break;
+    let value: string | undefined;
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      const matches = ANVI_LONG.includes(name) ? [name] : ANVI_LONG.filter((option) => option.startsWith(name));
+      if (matches.length !== 1) continue;
+      value = eq === -1 ? rest[++at] : word.slice(eq + 1);
+    } else if (word === "-o" || word === "-O") value = rest[++at];
+    else {
+      const short = /^-[oO]=?(\S.*)$/.exec(word);
+      if (!short) continue;
+      value = short[1];
+    }
+    if (value?.startsWith("--")) continue;
+    const file = localFile(value);
+    if (file) out.push(file);
+  }
+  return out;
+};
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...(verb ? anviWrites(verb, rest) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
