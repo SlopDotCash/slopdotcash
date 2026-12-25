@@ -19,7 +19,7 @@ export const meta: ComponentMeta<SponsorViewProps> = {
     Funded: { told: sponsorFunded },
     NoAmount: { told: sponsorNoAmount, deposit: undefined },
     Reading: { told: undefined, deposit: undefined, reading: <Alert variant="info">The vault's balance is being read, so nothing is asked for yet.</Alert> },
-    Thanks: { told: undefined, deposit: undefined, thanks: true, awaitsLock: true },
+    Thanks: { told: undefined, deposit: undefined, thanks: true, awaitsLock: true, onAgain: undefined },
     ThanksCounted: { told: sponsorCovered, deposit: undefined, thanks: true, onAgain: () => undefined },
   },
   play: {
