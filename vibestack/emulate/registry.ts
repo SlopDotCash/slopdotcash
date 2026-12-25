@@ -962,6 +962,16 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function insideRootReal(root: string, rel: string): boolean {
+  try {
+    const rootReal = fs.realpathSync(root);
+    const real = fs.realpathSync(path.join(root, rel));
+    return real === rootReal || real.startsWith(`${rootReal}${path.sep}`);
+  } catch {
+    return false;
+  }
+}
+
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -971,7 +981,50 @@ function hasDirectPythonFiles(dirPath: string): boolean {
   return false;
 }
 
-function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] {
+function maskTomlMultilineStrings(text: string): string {
+  const chars = text.split("");
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i]!;
+    if (ch === "#") {
+      while (i < text.length && text[i] !== "\n") i++;
+      continue;
+    }
+    if (ch !== '"' && ch !== "'") { i++; continue; }
+    if (text.startsWith(ch.repeat(3), i)) {
+      let end = i + 3;
+      let terminated = false;
+      while (end < text.length) {
+        if (ch === '"' && text[end] === "\\") { end += 2; continue; }
+        if (text.startsWith(ch.repeat(3), end)) {
+          let run = 0;
+          while (text[end + run] === ch) run++;
+          end += Math.min(run, 5);
+          terminated = true;
+          break;
+        }
+        end++;
+      }
+      if (terminated) {
+        for (let j = i; j < Math.min(end, text.length); j++) if (chars[j] !== "\n") chars[j] = " ";
+        i = end;
+      } else {
+        i += 3;
+      }
+      continue;
+    }
+    i++;
+    while (i < text.length && text[i] !== "\n") {
+      if (ch === '"' && text[i] === "\\") { i += 2; continue; }
+      if (text[i] === ch) { i++; break; }
+      i++;
+    }
+  }
+  return chars.join("");
+}
+
+
+function discoverSrcDirs(root: string, ignoreDirs: readonly string[], excludedDirs: string[] = [], uvScanDirs: string[] = [], otherScanDirs: string[] = []): string[] {
   const dirs = new Set<string>();
   const candidate = (rel: string): void => {
     const norm = normalizeRelPosix(rel);
@@ -997,14 +1050,229 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
     candidate(`${prefix}src/main/java`);
     candidate(`${prefix}src/main`);
 
-    if (fs.existsSync(path.join(absBase, "pyproject.toml"))) {
+    if (fs.existsSync(path.join(absBase, "pyproject.toml")) && insideRootReal(absBase, "pyproject.toml")) {
       try {
-        const pyText = fs.readFileSync(path.join(absBase, "pyproject.toml"), "utf8");
+        const pyOversized = fs.statSync(path.join(absBase, "pyproject.toml")).size > 1048576;
+        const pyRaw = fs.readFileSync(path.join(absBase, "pyproject.toml"), "utf8");
+        let inUvWorkspace = false;
+        const pyText = pyOversized ? "" : maskTomlMultilineStrings(pyRaw.replace(/\"\"\"(?:\r?\n)?([^\"\n]*?)(?:\r?\n)?\"\"\"|'''(?:\r?\n)?([^'\n]*?)(?:\r?\n)?'''/g, (_m, basic: string | undefined, literal: string | undefined) => basic !== undefined && basic.includes("'") ? `"${basic}"` : `'${basic ?? literal ?? ""}'`).split("\n").map((rawLine) => {
+          const decodeKeyEscapes = (text: string): string => text.replace(/\\(u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8})/g, (_m, esc: string) => {
+            const code = parseInt(esc.slice(1), 16);
+            return code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : `\\${esc}`;
+          });
+          const keyPrefix = /^\s*\[.*\]\s*(?:#.*)?$/.test(rawLine)
+            ? rawLine
+            : (/^([ \t]*(?:"(?:\\.|[^"\\])*"|'[^']*'|[A-Za-z0-9_-]+)(?:[ \t]*\.[ \t]*(?:"(?:\\.|[^"\\])*"|'[^']*'|[A-Za-z0-9_-]+))*[ \t]*=)/.exec(rawLine)?.[1] ?? "");
+          const line = keyPrefix ? decodeKeyEscapes(keyPrefix) + rawLine.slice(keyPrefix.length) : rawLine;
+          const header = /^\s*\[\s*(?:tool|"tool"|'tool')\s*\.\s*(?:uv|"uv"|'uv')\s*\.\s*(?:workspace|"workspace"|'workspace')\s*\]\s*(?:#.*)?$/.test(line);
+          if (/^\s*\[/.test(line)) inUvWorkspace = header;
+          const scoped = inUvWorkspace
+            ? line.replace(/^([ \t]*)(?:"(members|exclude)"|'(members|exclude)')([ \t]*=)/, "$1$2$3$4")
+            : line;
+          if (!inUvWorkspace && !/(?:workspace|"workspace"|'workspace')\s*\.\s*(?:members|exclude|"members"|"exclude"|'members'|'exclude')\s*=/.test(line)) return scoped;
+          let decoded = "";
+          let quote = "";
+          for (let i = 0; i < scoped.length; i++) {
+            const ch = scoped[i]!;
+            if (quote === '"' && ch === "\\") {
+              const esc = /^\\(u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8})/.exec(scoped.slice(i));
+              if (esc) {
+                const code = parseInt(esc[1]!.slice(1), 16);
+                decoded += code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : esc[0];
+                i += esc[0].length - 1;
+              } else {
+                decoded += scoped.slice(i, i + 2);
+                i++;
+              }
+            } else {
+              if (ch === '"' || ch === "'") quote = quote === ch ? "" : quote || ch;
+              decoded += ch;
+            }
+          }
+          return decoded;
+        }).join("\n"));
+        const unescapeUvPattern = (pat: string): string => pat.replace(/\\(u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|.)/g, (_m, esc: string) => {
+          if (esc.startsWith("u") || esc.startsWith("U")) {
+            const code = parseInt(esc.slice(1), 16);
+            return code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : `\\${esc}`;
+          }
+          return esc === "n" ? "\n" : esc === "t" ? "\t" : esc === "r" ? "\r" : esc;
+        });
+        const uvExcluded = new Set<string>();
+        const uvDottedKey = (name: string): string => `(?:workspace|"workspace"|'workspace')\\s*\\.\\s*(?:${name}|"${name}"|'${name}')`;
+        const uvHeader = /^\[\s*(?:tool|\"tool\"|'tool')\s*\.\s*(?:uv|\"uv\"|'uv')\s*\.\s*(?:workspace|\"workspace\"|'workspace')\s*\]$/;
+        const uvToolHeader = /^\[\s*(?:tool|\"tool\"|'tool')\s*\.\s*(?:uv|\"uv\"|'uv')\s*\]$/;
+        const uvToolOnlyHeader = /^\[\s*(?:tool|"tool"|'tool')\s*\]$/;
+        const uvInline = (name: string): string[] => {
+          const out: string[] = [];
+          const tableBody = (text: string, brace: number): string | undefined => {
+            let depth = 0;
+            let quote = "";
+            for (let i = brace; i < text.length; i++) {
+              const ch = text[i]!;
+              if (quote) {
+                if (quote === '"' && ch === "\\") i++;
+                else if (ch === quote) quote = "";
+              } else if (ch === '"' || ch === "'") quote = ch;
+              else if (ch === "{") depth++;
+              else if (ch === "}" && --depth === 0) return text.slice(brace + 1, i);
+            }
+            return undefined;
+          };
+          const masked = (body: string): string => {
+            let result = "";
+            let depth = 0;
+            let quote = "";
+            let blank = false;
+            for (let i = 0; i < body.length; i++) {
+              const ch = body[i]!;
+              if (quote) {
+                if (quote === '"' && ch === "\\" && i + 1 < body.length) { result += depth > 0 || blank ? "  " : body.slice(i, i + 2); i++; }
+                else { const closing = ch === quote; if (closing) quote = ""; result += depth > 0 || (blank && !closing) ? " " : ch; }
+              } else if (ch === '"' || ch === "'") {
+                quote = ch;
+                let content = "";
+                for (let j = i + 1; j < body.length && body[j] !== ch; j++) {
+                  if (ch === '"' && body[j] === "\\" && j + 1 < body.length) {
+                    const esc = body[j + 1]!;
+                    if (esc === "u" || esc === "U") {
+                      const len = esc === "u" ? 4 : 8;
+                      const hex = body.slice(j + 2, j + 2 + len);
+                      if (hex.length === len && /^[0-9A-Fa-f]+$/.test(hex)) {
+                        const code = parseInt(hex, 16);
+                        content += code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : "\u0000";
+                        j += 1 + len;
+                      } else { content += "\u0000"; j++; }
+                    } else {
+                      const table: Record<string, string> = { b: "\b", t: "\t", n: "\n", f: "\f", r: "\r", e: "\x1b", '"': '"', "\\": "\\" };
+                      content += table[esc] ?? "\u0000";
+                      j++;
+                    }
+                  } else content += body[j];
+                }
+                blank = !["members", "exclude", "workspace", "uv", "tool"].includes(content);
+                result += depth > 0 ? " " : ch;
+              }
+              else if (ch === "{") { depth++; result += ch; }
+              else if (ch === "}") { depth--; result += ch; }
+              else result += depth > 0 ? (ch === "\n" ? ch : " ") : ch;
+            }
+            return result;
+          };
+          const escKey = (key: string): string => {
+            const hex = (ch: string): string => ch.charCodeAt(0).toString(16).padStart(2, "0").split("").map((h) => /[a-f]/.test(h) ? `[${h}${h.toUpperCase()}]` : h).join("");
+            const escaped = key.split("").map((ch) => `(?:${ch}|\\\\u00${hex(ch)}|\\\\U000000${hex(ch)})`).join("");
+            return `(?:${key}|"${escaped}"|'${key}')`;
+          };
+          const childTable = (body: string, key: string): string | undefined => {
+            const start = new RegExp(`(?:^|,)\\s*${escKey(key)}\\s*=\\s*\\{`).exec(masked(body));
+            return start ? tableBody(body, start.index + start[0].length - 1) : undefined;
+          };
+          const arrayValues = (body: string): void => {
+            const start = new RegExp(`(?:^|,)\\s*${escKey(name)}\\s*=\\s*\\[`).exec(masked(body));
+            if (!start) return;
+            let depth = 0;
+            let quote = "";
+            const from = start.index + start[0].length - 1;
+            for (let i = from; i < body.length; i++) {
+              const ch = body[i]!;
+              if (quote) {
+                if (quote === '"' && ch === "\\") i++;
+                else if (ch === quote) quote = "";
+              } else if (ch === '"' || ch === "'") quote = ch;
+              else if (ch === "[") depth++;
+              else if (ch === "]" && --depth === 0) {
+                for (const m of body.slice(from + 1, i).matchAll(/"((?:\\.|[^"\\])*)"|'([^']*)'/g)) out.push(m[1] ?? m[2]!.replaceAll("\\", "/"));
+                return;
+              }
+            }
+          };
+          let section: string | null = null;
+          const uvLines = pyText.split(/\r?\n/);
+          for (let lineIndex = 0; lineIndex < uvLines.length; lineIndex++) {
+            const trimmed = uvLines[lineIndex]!.trim();
+            if (trimmed.startsWith("[")) {
+              const header = trimmed.replace(/\s*#.*$/, "");
+              section = uvToolHeader.test(header) ? "tool.uv" : uvToolOnlyHeader.test(header) ? "tool" : "other";
+              continue;
+            }
+            const segRe = (n: string): string => `(?:${n}|"${n}"|'${n}')`;
+            const dotted = (parts: string[]): RegExp => new RegExp(`^${parts.map(segRe).join("\\s*\\.\\s*")}\\s*=\\s*\\{`);
+            const forms: Array<{ re: RegExp; child: string[] }> = section === null
+              ? [{ re: dotted(["tool", "uv", "workspace"]), child: [] }, { re: dotted(["tool", "uv"]), child: ["workspace"] }, { re: dotted(["tool"]), child: ["uv", "workspace"] }]
+              : section === "tool" ? [{ re: dotted(["uv", "workspace"]), child: [] }, { re: dotted(["uv"]), child: ["workspace"] }]
+              : section === "tool.uv" ? [{ re: dotted(["workspace"]), child: [] }]
+              : [];
+            let start: RegExpExecArray | null = null;
+            let child: string[] = [];
+            for (const form of forms) {
+              start = form.re.exec(trimmed);
+              if (start) { child = form.child; break; }
+            }
+            if (!start) continue;
+            let body = tableBody([trimmed, ...uvLines.slice(lineIndex + 1)].join("\n"), start[0].length - 1);
+            for (const key of child) {
+              if (body === undefined) break;
+              body = childTable(body, key);
+            }
+            if (body !== undefined) arrayValues(body);
+          }
+          return out;
+        };
+        const uvRootText = "[tool.uv.workspace]\n" + pyText.split(/^[ \t]*\[/m)[0]!;
+        const uvFullDottedKey = (name: string): string => `(?:uv|"uv"|'uv')\\s*\\.\\s*${uvDottedKey(name)}`;
+        const uvRootDottedKey = (name: string): string => `(?:tool|"tool"|'tool')\\s*\\.\\s*${uvFullDottedKey(name)}`;
+        for (const rawPat of [...parseTomlStringArray(pyText, uvHeader, "exclude"), ...parseTomlStringArray(pyText, uvToolHeader, uvDottedKey("exclude")), ...parseTomlStringArray(pyText, uvToolOnlyHeader, uvFullDottedKey("exclude")), ...parseTomlStringArray(uvRootText, uvHeader, uvRootDottedKey("exclude")), ...uvInline("exclude")]) {
+          const pat = unescapeUvPattern(rawPat);
+          const cleanPat = pat.trim();
+          if (!cleanPat || cleanPat.startsWith("/") || cleanPat.startsWith("\\") || /^[A-Za-z]:[\\/]/.test(cleanPat) || cleanPat.split("/").includes("..")) continue;
+          for (const expanded of expandWorkspacePattern(absBase, cleanPat)) {
+            if (expanded === "." || (!expanded.startsWith("/") && !expanded.split("/").includes(".."))) uvExcluded.add(expanded);
+          }
+        }
+        for (const ex of uvExcluded) {
+          if (ex !== ".") excludedDirs.push(`${prefix}${ex}`);
+        }
+        const uvDirs: string[] = [];
+        const uvSeen = new Set<string>();
+        let canonicalBase = absBase;
+        try { canonicalBase = fs.realpathSync(absBase); } catch { void 0; }
+        for (const rawPat of [...parseTomlStringArray(pyText, uvHeader, "members"), ...parseTomlStringArray(pyText, uvToolHeader, uvDottedKey("members")), ...parseTomlStringArray(pyText, uvToolOnlyHeader, uvFullDottedKey("members")), ...parseTomlStringArray(uvRootText, uvHeader, uvRootDottedKey("members")), ...uvInline("members")]) {
+          const pat = unescapeUvPattern(rawPat).trim();
+          if (!pat || pat.startsWith("/") || pat.startsWith("\\") || /^[A-Za-z]:[\\/]/.test(pat) || pat.split("/").includes("..")) continue;
+          for (const memberDir of expandWorkspacePattern(absBase, pat)) {
+            if (memberDir === "." || uvSeen.has(memberDir) || uvExcluded.has(memberDir) || [...uvExcluded].some((ex) => memberDir.startsWith(`${ex}/`))) continue;
+            if (!fs.existsSync(path.join(absBase, memberDir, "pyproject.toml"))) continue;
+            try {
+              const realManifest = fs.realpathSync(path.join(absBase, memberDir, "pyproject.toml"));
+              if (realManifest !== canonicalBase && !realManifest.startsWith(`${canonicalBase}${path.sep}`)) continue;
+            } catch { continue; }
+            let realMember: string;
+            try { realMember = fs.realpathSync(path.join(absBase, memberDir)); } catch { continue; }
+            if (realMember !== canonicalBase && !realMember.startsWith(`${canonicalBase}${path.sep}`)) continue;
+            const excludedByReal = [...uvExcluded].filter((ex) => ex !== ".").some((ex) => {
+              try {
+                const exReal = fs.realpathSync(path.join(absBase, ex));
+                return realMember === exReal || realMember.startsWith(`${exReal}${path.sep}`);
+              } catch {
+                return false;
+              }
+            });
+            if (excludedByReal) continue;
+            uvSeen.add(memberDir);
+            uvDirs.push(memberDir);
+          }
+        }
+        for (const pkg of uvDirs) {
+          uvScanDirs.push(normalizeRelPosix(`${prefix}${pkg}`));
+          candidate(`${prefix}${pkg}`);
+        }
         for (const pkg of [
-          ...parseTomlStringArray(pyText, /^\[tool\.hatch\.build\.targets\.wheel\]$/i, "packages"),
-          ...parseTomlStringArray(pyText, /^\[tool\.setuptools(?:\.packages(?:\.find)?)?\]$/i, "packages"),
-          ...parseTomlStringArray(pyText, /^\[tool\.setuptools\.packages\.find\]$/i, "where"),
+          ...parseTomlStringArray(pyRaw, /^\[tool\.hatch\.build\.targets\.wheel\]$/i, "packages"),
+          ...parseTomlStringArray(pyRaw, /^\[tool\.setuptools(?:\.packages(?:\.find)?)?\]$/i, "packages"),
+          ...parseTomlStringArray(pyRaw, /^\[tool\.setuptools\.packages\.find\]$/i, "where"),
         ]) {
+          otherScanDirs.push(normalizeRelPosix(`${prefix}${pkg}`));
           candidate(`${prefix}${pkg}`);
         }
       } catch { /* ignore */ }
@@ -1603,9 +1871,18 @@ export function auditExternalServices(root: string, options?: AuditExternalServi
     ...(options?.ignoreDirs ?? []).map((d) => normalizeRelPosix(d.trim())).filter(Boolean),
   ];
 
-  const scanDirs = options?.scanDirs ? [...options.scanDirs] : discoverSrcDirs(resolvedRoot, ignoreDirs);
+  const excludedDirs: string[] = [];
+  const uvScanDirs: string[] = [];
+  const otherScanDirs: string[] = [];
+  const scanDirs = options?.scanDirs ? [...options.scanDirs] : discoverSrcDirs(resolvedRoot, ignoreDirs, excludedDirs, uvScanDirs, otherScanDirs);
   const rawFiles: string[] = [];
-  for (const dir of scanDirs) walkSourceFiles(resolvedRoot, dir, ignoreDirs, rawFiles);
+  for (const dir of scanDirs) {
+    const normDir = normalizeRelPosix(dir);
+    const fromUv = uvScanDirs.includes(normDir);
+    const fromOther = otherScanDirs.includes(normDir) || !fromUv;
+    if (fromUv) walkSourceFiles(resolvedRoot, dir, [...ignoreDirs, ...excludedDirs.filter((ex) => normalizeRelPosix(ex) !== normDir)], rawFiles);
+    if (fromOther) walkSourceFiles(resolvedRoot, dir, [...ignoreDirs], rawFiles);
+  }
   const files = [...new Set(rawFiles)].sort();
 
   const byService = new Map<string, ExternalServiceReference[]>();
