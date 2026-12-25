@@ -10,5 +10,5 @@ export function depositHeldOn(column: CaseColumn): Statement {
 
 /** @throws {never} */
 export function depositHeldFor(caseId: string): Statement {
-  return { text: `SELECT 1 AS held WHERE ${depositHeldOn("?").text}`, params: [caseId] };
+  return { text: `SELECT 1 AS held WHERE ${depositHeldOn("?").text}`, params: [typeof caseId === "string" ? caseId.trim() : caseId] };
 }
