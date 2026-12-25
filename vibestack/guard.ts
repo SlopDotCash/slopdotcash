@@ -273,11 +273,62 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+
+function nestedWrites(verb: string, rest: string[], dir: string): string[] {
+  if (verb === "bash" || verb === "sh" || verb === "zsh" || verb === "dash") {
+    const at = rest.findIndex((word) => /^-[a-zA-Z]*c$/.test(word));
+    return at !== -1 && rest[at + 1] ? shellWrites(rest[at + 1]!, dir) : [];
+  }
+  if (verb === "eval") return rest.length ? shellWrites(rest.join(" "), dir) : [];
+  if (verb === "xargs") {
+    let at = 0;
+    while (at < rest.length && rest[at]!.startsWith("-")) at += /^(-I|-n|-P|-s|-E|-d|-a|--max-args|--max-procs|--replace|--delimiter|--arg-file)$/.test(rest[at]!) ? 2 : 1;
+    return at < rest.length ? shellWrites(rest.slice(at).join(" "), dir) : [];
+  }
+  if (verb === "find") {
+    const out: string[] = [];
+    for (let i = 0; i < rest.length; i += 1) {
+      if (rest[i] === "-exec" || rest[i] === "-execdir") {
+        const cmd: string[] = [];
+        for (let j = i + 1; j < rest.length && rest[j] !== ";" && rest[j] !== "+"; j += 1) cmd.push(rest[j]!);
+        out.push(...shellWrites(cmd.filter((word) => word !== "{}").join(" "), dir));
+      }
+    }
+    return out;
+  }
+  return [];
+}
+
+function nestedDeletes(verb: string, rest: string[], dir: string): string[] {
+  if (verb === "bash" || verb === "sh" || verb === "zsh" || verb === "dash") {
+    const at = rest.findIndex((word) => /^-[a-zA-Z]*c$/.test(word));
+    return at !== -1 && rest[at + 1] ? shellDeletes(rest[at + 1]!, dir) : [];
+  }
+  if (verb === "eval") return rest.length ? shellDeletes(rest.join(" "), dir) : [];
+  if (verb === "xargs") {
+    let at = 0;
+    while (at < rest.length && rest[at]!.startsWith("-")) at += /^(-I|-n|-P|-s|-E|-d|-a|--max-args|--max-procs|--replace|--delimiter|--arg-file)$/.test(rest[at]!) ? 2 : 1;
+    return at < rest.length ? shellDeletes(rest.slice(at).join(" "), dir) : [];
+  }
+  if (verb === "find") {
+    const out: string[] = [];
+    for (let i = 0; i < rest.length; i += 1) {
+      if (rest[i] === "-exec" || rest[i] === "-execdir") {
+        const cmd: string[] = [];
+        for (let j = i + 1; j < rest.length && rest[j] !== ";" && rest[j] !== "+"; j += 1) cmd.push(rest[j]!);
+        out.push(...shellDeletes(cmd.filter((word) => word !== "{}").join(" "), dir));
+      }
+    }
+    return out;
+  }
+  return [];
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target)).concat(verb ? nestedWrites(verb, rest, dir) : []);
   });
 }
 
@@ -289,7 +340,7 @@ export function shellDeletes(line: string, cwd: string): string[] {
       for (; args[0]?.startsWith("-"); args = args.slice(args[0] === "-C" || args[0] === "-c" ? 2 : 1)) if (args[0] === "-C" && args[1]) base = path.resolve(base, args[1]);
       if (args[0] !== "rm") return [];
       args = args.slice(1);
-    } else if (verb !== "rm" && verb !== "unlink") return [];
+    } else if (verb !== "rm" && verb !== "unlink") return verb ? nestedDeletes(verb, rest, dir) : [];
     return args.filter((word) => !word.startsWith("-")).map((target) => path.resolve(base, target));
   });
 }
