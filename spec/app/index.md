@@ -205,6 +205,9 @@ decision, 11 December 2026). `/slop-tech` and `/vibestack` forward to
 `https://slop.tech/` and `https://vibestack.fun/`, so a counted link can lead
 from one Slop product to another (operator decision, 24 December 2026). The shell opens the unknown route for each, and
 the frontend shows the page the address names instead of the not-found page.
+Cloudflare counts every line of the redirect file from the first pattern on
+towards a limit of 100 and ignores the lines past it, so the exact addresses
+stand above every pattern, where they are not counted.
 
 ```quint
 pure val frontendAddresses = Set("record", "receipts", "earnings-board", "deposit", "seasons", "proving-ground",

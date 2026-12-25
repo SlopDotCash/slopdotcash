@@ -8,7 +8,7 @@ import { current, opened, routes } from "../src/routes.vibe"
 import { documentHead } from "../src/head.ts"
 import { blogReadsOf, documents, type BlogReads } from "../src/worker/document.vibe"
 import pagesWorker, { type PagesEnv } from "../src/worker/pages.vibe"
-import { pageRequest, postings, publicFile, redirectOf, shellAssets, shellSource, stubCaches, xmlOf } from "./support/served.ts"
+import { dynamicRedirects, pageRequest, postings, publicFile, redirectOf, shellAssets, shellSource, stubCaches, xmlOf } from "./support/served.ts"
 
 effect function load(path: string, search: string, hash: string) {
   provide routes {
@@ -113,6 +113,14 @@ it.effect('Open a page by its address (spec/app/index.md, "Story: Open a page by
     ["/prize-pots", "/prize-pots/", "/sloperator", "/sloperator/", "/slop-tech", "/slop-tech/", "/vibestack", "/vibestack/"].map(redirectOf),
     ["/prizes 301", "/prizes 301", "https://app.slop.cash/ 301", "https://app.slop.cash/ 301",
       "https://slop.tech/ 302", "https://slop.tech/ 302", "https://vibestack.fun/ 302", "https://vibestack.fun/ 302"],
+  ))
+  // spec/app/index.md, "The record, receipts, earnings board, deposit, seasons, proving ground, sponsor programmes, recruiting and terms addresses are unknown to the shell"
+  const shellPages = ["admin", "account", "points", "requested", "record", "receipts", "earnings-board", "recruiting", "checks", "deposit", "seasons", "referrals", "buyback", "october-allocation", "sponsored-pools", "privacy", "secure-your-repo", "learn", "slopbot", "prizes", "prizes/new", "proving-ground", "sponsor-programmes", "earnings", "inbox", "vetting-evidence", "security", "wallet", "projects/new"]
+  try Effect.try(() => assert.isAtMost(dynamicRedirects(), 90))
+  try Effect.try(() => assert.deepStrictEqual(shellPages.flatMap((page) => [`/${page}`, `/${page}/`]).filter((path) => redirectOf(path) !== "/ 200"), []))
+  try Effect.try(() => assert.deepStrictEqual(
+    ["/x-sec", "/x-sec/", "/projects", "/projects/", "/projects/slop/fund", "/projects/slop/fund/", "/prizes/pz_1", "/go/li"].map(redirectOf),
+    ["/secure-your-repo?src=x-sec 302", "/secure-your-repo?src=x-sec 302", "/#projects 301", "/#projects 301", "/ 200", "/ 200", "/ 200", "https://slop.cash/ 302"],
   ))
   // spec/app/index.md, "A counted link forwards to its page and passes its source on"
   const links: Array<string> = []

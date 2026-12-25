@@ -7,9 +7,29 @@ export function shellSource(): string {
   return readFileSync(new URL("../../index.html", import.meta.url), "utf8");
 }
 
+const patternPart = /(\*|:[A-Za-z]\w*)/u;
+
+function redirectRules(): ReadonlyArray<{ readonly from: string; readonly answer: string }> {
+  const lines = publicFile("_redirects").split("\n").map((line) => line.trim());
+  return lines.filter((line) => line !== "" && !line.startsWith("#")).map((line) => {
+    const [from = "", ...answer] = line.split(/\s+/u);
+    return { from, answer: answer.join(" ") };
+  });
+}
+
+function matches(from: string, path: string): boolean {
+  const parts = from.split(patternPart).map((part) => (part === "*" ? ".*" : part.startsWith(":") ? "[^/]+" : RegExp.escape(part)));
+  return new RegExp(`^${parts.join("")}$`, "u").test(path);
+}
+
 export function redirectOf(path: string): string | undefined {
-  const rules = readFileSync(new URL("../../public/_redirects", import.meta.url), "utf8").split("\n");
-  return rules.find((rule) => rule.startsWith(`${path} `))?.slice(path.length + 1);
+  return redirectRules().find((rule) => matches(rule.from, path))?.answer;
+}
+
+export function dynamicRedirects(): number {
+  const rules = redirectRules();
+  const first = rules.findIndex((rule) => patternPart.test(rule.from));
+  return first === -1 ? 0 : rules.length - first;
 }
 
 /** @throws {never} */
