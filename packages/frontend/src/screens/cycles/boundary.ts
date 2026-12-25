@@ -14,8 +14,19 @@ export function nextBoundary(nowMs: number, candidates: ReadonlyArray<number | u
 }
 
 /** @throws {never} */
+function dayExists(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T/u.exec(value);
+  if (match === null || !Number.isFinite(Date.parse(value))) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return daysInMonth !== undefined && day >= 1 && day <= daysInMonth;
+}
+
 export function staleFrom(generatedAt: string): number {
-  return Date.parse(generatedAt) + snapshotStaleAfterMs + 1;
+  return dayExists(generatedAt) ? Date.parse(generatedAt) + snapshotStaleAfterMs + 1 : Number.NaN;
 }
 
 export function useBoundaryTime<R>(runtime: ManagedRuntime.ManagedRuntime<R, unknown>, candidates: ReadonlyArray<number | undefined>): number {
