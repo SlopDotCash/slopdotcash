@@ -11,26 +11,29 @@ export const scoreTiers: ScoreTier[] = ["micro", "small", "medium", "large", "xl
 /** @throws {never} */
 //@ pure
 export function scoreTierThirds(tier: ScoreTier): number {
-  return tier === "micro" ? 1 : tier === "small" ? 3 : tier === "medium" ? 9 : tier === "large" ? 24 : tier === "xl" ? 45 : 75;
+  const recorded = typeof tier === "string" ? tier.trim().toLowerCase() : tier;
+  return recorded === "micro" ? 1 : recorded === "small" ? 3 : recorded === "medium" ? 9 : recorded === "large" ? 24 : recorded === "xl" ? 45 : 75;
 }
 
 /** @throws {never} */
 //@ pure
 export function valueTierThirds(tier: ValueTier): number {
-  return tier === "none" ? 0 : tier === "micro" ? 1 : tier === "small" ? 3 : tier === "medium" ? 9 : tier === "large" ? 24 : tier === "xl" ? 45 : 75;
+  const recorded = typeof tier === "string" ? tier.trim().toLowerCase() : tier;
+  return recorded === "none" ? 0 : recorded === "micro" ? 1 : recorded === "small" ? 3 : recorded === "medium" ? 9 : recorded === "large" ? 24 : recorded === "xl" ? 45 : 75;
 }
 
 /** @throws {never} */
 //@ pure
 export function reviewTierThirds(tier: ReviewTier): number {
-  return tier === "none" ? 0 : tier === "triage" ? 1 : tier === "standard" ? 3 : tier === "deep" ? 9 : 24;
+  const recorded = typeof tier === "string" ? tier.trim().toLowerCase() : tier;
+  return recorded === "none" ? 0 : recorded === "triage" ? 1 : recorded === "standard" ? 3 : recorded === "deep" ? 9 : 24;
 }
 
 /** @throws {never} */
 export function scoreTierBand(tier: ScoreTier): number {
   //@ ensures \result >= 0 && \result <= 5
   //@ ensures sizePoints(\result) === 10 * scoreTierThirds(tier)
-  switch (tier) {
+  switch (typeof tier === "string" ? tier.trim().toLowerCase() : tier) {
     case "micro":
       return 0;
     case "small":
@@ -51,12 +54,13 @@ export function valueTierBand(tier: ValueTier): number {
   //@ ensures \result >= 0 && \result <= 5
   //@ ensures sizePoints(\result) >= 10
   //@ ensures tier !== "none" ==> sizePoints(\result) === 10 * valueTierThirds(tier)
-  return tier === "none" ? 0
-    : tier === "micro" ? 0
-    : tier === "small" ? 1
-    : tier === "medium" ? 2
-    : tier === "large" ? 3
-    : tier === "xl" ? 4
+  const recorded = typeof tier === "string" ? tier.trim().toLowerCase() : tier;
+  return recorded === "none" ? 0
+    : recorded === "micro" ? 0
+    : recorded === "small" ? 1
+    : recorded === "medium" ? 2
+    : recorded === "large" ? 3
+    : recorded === "xl" ? 4
     : 5;
 }
 
