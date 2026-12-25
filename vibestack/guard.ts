@@ -273,11 +273,64 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+
+const PLACEMENT_VALUE_OPTIONS: Record<string, Set<string>> = {
+  cp: new Set(["-t", "--target-directory", "-S", "--suffix"]),
+  mv: new Set(["-t", "--target-directory", "-S", "--suffix"]),
+  install: new Set(["-t", "--target-directory", "-m", "--mode", "-o", "--owner", "-g", "--group", "-S", "--suffix"]),
+  ln: new Set(["-t", "--target-directory", "-S", "--suffix"]),
+  touch: new Set(["-d", "--date", "-t", "-r", "--reference"]),
+  mkdir: new Set(["-m", "--mode"]),
+  truncate: new Set(["-s", "--size", "-r", "--reference"]),
+  rsync: new Set(["-e", "--rsh", "--files-from", "--exclude", "--include", "--filter", "--chmod", "--timeout", "--bwlimit", "--out-format", "--log-file"]),
+};
+
+function placementOperands(verb: string, rest: string[]): { operands: string[]; targetDir?: string } {
+  const values = PLACEMENT_VALUE_OPTIONS[verb] ?? new Set<string>();
+  const operands: string[] = [];
+  let targetDir: string | undefined;
+  for (let i = 0; i < rest.length; i += 1) {
+    const word = rest[i]!;
+    if (word === "--") { operands.push(...rest.slice(i + 1)); break; }
+    const eq = /^--(target-directory)=(.+)$/.exec(word);
+    if (eq) { targetDir = eq[2]; continue; }
+    if (word.startsWith("-") && word !== "-") {
+      if (values.has(word)) {
+        if (word === "-t" || word === "--target-directory") targetDir = rest[i + 1];
+        i += 1;
+      } else if (/^-t.+/.test(word) && (verb === "cp" || verb === "mv" || verb === "install" || verb === "ln")) {
+        targetDir = word.slice(2);
+      }
+      continue;
+    }
+    operands.push(word);
+  }
+  return { operands, targetDir };
+}
+
+function placementWrites(verb: string, rest: string[]): string[] {
+  if (verb === "dd") {
+    const of = rest.find((word) => word.startsWith("of="));
+    return of ? [of.slice(3)] : [];
+  }
+  if (!Object.hasOwn(PLACEMENT_VALUE_OPTIONS, verb)) return [];
+  const { operands, targetDir } = placementOperands(verb, rest);
+  if (verb === "touch" || verb === "mkdir" || verb === "truncate") return operands;
+  if (targetDir !== undefined) return operands.map((source) => path.join(targetDir, path.basename(source)));
+  if (operands.length < 2) return [];
+  const dest = operands.at(-1)!;
+  if (verb === "rsync" && (/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(dest) || /^[^/]+:/.test(dest))) return [];
+  const sources = operands.slice(0, -1);
+  if (verb === "rsync") return [dest];
+  if (sources.length > 1 || dest.endsWith("/")) return sources.map((source) => path.join(dest, path.basename(source)));
+  return [dest];
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...(verb ? placementWrites(verb, rest) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
