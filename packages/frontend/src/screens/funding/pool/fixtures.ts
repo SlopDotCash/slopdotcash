@@ -1,7 +1,9 @@
-// spec/frontend/fundPool.md, "The page shows the first unfinished step"
+// spec/frontend/fundPool.md, "The page shows the first unfinished step"; spec/frontend/fundPool.md, "A sponsor's link carries a number of months, and the page works the amount out"
 import { toAmount } from "@repo/settlement/kernels/amounts";
 import type { FundFacts } from "../../../../gen/frontend__fundPool.ts";
 import type { RewardAsset } from "../../../kernels/rewardSummary.ts";
+import type { LinkMonths } from "./sponsorLink.ts";
+import { sponsorTold, type SponsorTold } from "./sponsorTold.ts";
 import { toldOf, type Told } from "./steps.ts";
 
 const asset: RewardAsset = { network: "base", kind: "stablecoin", address: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", symbol: "USDC", decimals: 6 };
@@ -41,3 +43,11 @@ export const finished = told({ vault: true, free: 1_000_000_000n });
 export const checking = told({ capNow: 1_000_000_000n, vault: true, free: 1_000_000_000n, read: false });
 export const nextMonth = told({ capNow: 1_000_000_000n, vault: true, free: 1_000_000_000n, funded: true });
 export const running = told({ capNow: 1_000_000_000n, vault: true, free: 2_000_000_000n, funded: true });
+
+const asked = (pool: Pool, linked: LinkMonths): SponsorTold => sponsorTold({ facts: factsOf({ vault: true, ...pool }), asset, nowMs, timeZone: "America/New_York", linked });
+
+export const sponsorAsked = asked({}, 3);
+export const sponsorCovered = asked({ free: 1_000_000_000n }, 1);
+export const sponsorLocks = asked({ locks: true }, 1);
+export const sponsorFunded = asked({ capNow: 1_000_000_000n, free: 1_000_000_000n, funded: true }, 1);
+export const sponsorNoAmount = asked({ cap: 0n }, 1);

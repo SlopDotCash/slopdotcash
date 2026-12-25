@@ -7,6 +7,8 @@ import type { PoolRead } from "../gen/frontend__projections.ts";
 import { networkPays } from "../src/kernels/payingNetworks.ts";
 import { type FundingVault, poolFunding } from "../src/kernels/poolFunding.ts";
 import { deadlineText, fundFacts, guidable, lockOpensText, stopHereText, targetPeriod } from "../src/screens/funding/pool/facts.ts";
+import { linkedMonths, sponsorLink } from "../src/screens/funding/pool/sponsorLink.ts";
+import { sponsorTold } from "../src/screens/funding/pool/sponsorTold.ts";
 import { suggestionsOf, toldOf } from "../src/screens/funding/pool/steps.ts";
 import { deploymentsOf, type FundingProject, fundingProjectOf, monthlyCapAt } from "../src/screens/funding/vault/project.schema.ts";
 
@@ -238,5 +240,41 @@ describe("what the page says", () => {
   it("a finished page says what happens when the month begins", () => {
     const shown = told({ ...january, vault: { ...vault, free: usd(1000) } });
     expect([shown.heading, shown.ready, shown.undone]).toEqual(["Ready for January", "When January starts, the pool shows as funded and work merged that month shares it.", "Withdrawing before January begins would undo this."]);
+  });
+});
+
+// spec/frontend/fundPool.md, "A sponsor's link carries a number of months, and the page works the amount out"
+describe("the sponsor's link", () => {
+  const asked = (facts: FundFacts, linked: 1 | 3) => sponsorTold({ facts, asset: usdc, nowMs: now, timeZone: "America/New_York", linked });
+
+  it("carries one or three months, and reads anything else as one", () => {
+    expect([sponsorLink("nanoui", 1), sponsorLink("nanoui", 3)]).toEqual(["/projects/nanoui/fund?months=1", "/projects/nanoui/fund?months=3"]);
+    expect(["?months=1", "?months=3", "", "?months=2", "?months=12", "?months=-3", "?months=3.0", "?months=many", "?months=33333", "?months="].map(linkedMonths)).toEqual([1, 3, 1, 1, 1, 1, 1, 1, 1, 1]);
+  });
+
+  it("asks for what is missing for the link's months", () => {
+    expect([asked(january, 1).amount, asked(january, 3).amount]).toEqual(["1,000 USDC for January", "3,000 USDC for January to March"]);
+    expect(asked({ ...january, vault: { ...vault, free: usd(400) } }, 3)).toMatchObject({ ask: "SponsorPays", amount: "2,600 USDC for January to March", monthly: "1,000 USDC a month on Base", deadline: "Deposit by December 31, 7:00 PM for January to count.", awaitsLock: false });
+    expect(suggestionsOf(january, 6, now, [3])).toEqual([{ label: "January to March", amount: "3000" }]);
+  });
+
+  it("suggests nothing for a covered link, and never calls it funded by itself", () => {
+    const full = { ...january, vault: { ...vault, free: usd(1000) } };
+    expect(asked(full, 1)).toMatchObject({ ask: "SponsorCovered", covered: "January is covered. You can still add to the pool.", deadline: undefined, funded: undefined });
+    expect(asked(full, 3).ask).toBe("SponsorPays");
+    expect(asked({ ...january, vault: { ...vault, free: usd(3000) } }, 3).covered).toBe("January to March are covered. You can still add to the pool.");
+    expect(asked({ ...january, display: "PoolFunded", months: caps(1000, 1000, 1000, 1000) }, 1)).toMatchObject({ funded: "December is funded.", amount: "2,000 USDC for January" });
+  });
+
+  it("takes no money for a month without an amount", () => {
+    expect(asked({ ...january, months: caps(0, 0, 1000, 1000) }, 3)).toMatchObject({ ask: "SponsorNoAmount", month: "January", covered: undefined, deadline: undefined });
+  });
+
+  it("says who still has to lock, and promises no more for a running month", () => {
+    const locking = { ...january, vault: locks };
+    expect(asked(locking, 1)).toMatchObject({ awaitsLock: true, deadline: "Deposit by December 31, 7:00 PM for January to count." });
+    expect([asked(lockedJanuary, 1).awaitsLock, asked(lockedJanuary, 3).awaitsLock]).toEqual([false, true]);
+    expect(asked({ ...midMonth, vault: locks }, 1).deadline).toBe("December can still count.");
+    expect(asked(midMonth, 1).deadline).toBe("December counts as soon as the full amount is in.");
   });
 });

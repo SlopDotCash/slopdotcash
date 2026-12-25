@@ -388,6 +388,48 @@ pure val fValues = Set(
   { ...runningPool, months: List(lockedMonth, lockedMonth, lockedMonth, lockedMonth), vault: { ...emptyVault, locks: true, free: List(0, 4), openLocked: List(0, 4) } })
 ```
 
+### A sponsor's link carries a number of months, and the page works the amount out
+
+The owner can copy a link for somebody else who pays. It names the project
+and one or three months, never an amount: the page works the amount out from
+the pool as it is when the link is opened, with the same reading, the same
+waits and the same review as the owner's own deposit. Any other number reads
+as one month. The page shows the project, its monthly amount, the wallet that
+owns the vault, the deadline and one deposit form, with the no-refund
+disclosure above it. It shows nothing that only concerns the owner: no steps,
+no saved wallet, no automatic payment and no lock.
+
+When the months of the link are covered the page suggests no amount and says
+that a sponsor can still add to the pool. While the month the money would be
+for has no amount, the page takes no money, except to finish a deposit that a
+wallet was already asked for. In a vault with locks it adds that the owner
+still has to lock the month before it counts, for as long as a month of the
+link is not locked at its amount. After a deposit is final the page says
+thanks and that the pool holds the money, and offers another deposit only once
+the balance has been read again. It never says that the deposit funded a month:
+the pool funding read alone says that.
+
+```quint
+pure def linkMonths(linked: int): int = if (linked == 3) 3 else 1
+type SponsorAsk = SponsorPays | SponsorCovered | SponsorNoAmount
+pure def sponsorAsk(f: FundFacts, linked: int): SponsorAsk =
+  if (not(M::positiveAmount(targetCap(f)))) SponsorNoAmount
+    else if (M::positiveAmount(missing(f, linkMonths(linked)))) SponsorPays else SponsorCovered
+pure def takesSponsorMoney(f: FundFacts, linked: int, depositSaved: bool): bool = depositSaved or sponsorAsk(f, linked) != SponsorNoAmount
+pure def monthUnlocked(f: FundFacts, linked: int, offset: int): bool =
+  offset < linkMonths(linked) and M::positiveAmount(unlockedPart(monthAt(f, targetIndex(f) + offset), true))
+pure def awaitsLock(f: FundFacts, linked: int): bool =
+  f.vault.locks and (monthUnlocked(f, linked, 0) or monthUnlocked(f, linked, 1) or monthUnlocked(f, linked, 2))
+pure def lawALinkIsForOneOrThreeMonths(linked: int): bool = linkMonths(linked) == 1 or linkMonths(linked) == 3
+pure def lawAnyOtherNumberReadsAsOne(linked: int): bool = linked != 3 implies linkMonths(linked) == 1
+pure def lawACoveredLinkSuggestsNothing(f: FundFacts, linked: int): bool =
+  sponsorAsk(f, linked) == SponsorCovered implies not(M::positiveAmount(missing(f, linkMonths(linked))))
+pure def lawAMonthWithoutAnAmountTakesNoMoney(f: FundFacts, linked: int): bool =
+  not(M::positiveAmount(targetCap(f))) implies not(takesSponsorMoney(f, linked, false))
+pure def lawOnlyAVaultWithLocksAwaitsOne(f: FundFacts, linked: int): bool = awaitsLock(f, linked) implies f.vault.locks
+pure val linkedValues = Set(0, 1, 2, 3, 12)
+```
+
 ### A vault creation stops before the wallet opens when the wallet cannot pay the network fee
 
 Creating the vault costs a network fee in the network's own coin. When the

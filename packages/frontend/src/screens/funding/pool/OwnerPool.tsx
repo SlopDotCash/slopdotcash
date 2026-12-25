@@ -1,37 +1,33 @@
-// spec/frontend/fundPool.md, "The page shows the first unfinished step"; spec/frontend/fundPool.md, "A balance known to be old asks for nothing"; spec/frontend/fundPool.md, "A deposit review opens only for the month and the balance the amount was made for"; spec/frontend/fundPool.md, "Saving the amount changes the reward alone"; spec/frontend/fundPool.md, "A saved deposit request keeps its form open whatever the step"; spec/frontend/fundPool.md, "The deposit form arrives with the amount to deposit, and never changes one a person typed or reviewed"
+// spec/frontend/fundPool.md, "The page shows the first unfinished step"; spec/frontend/fundPool.md, "A balance known to be old asks for nothing"; spec/frontend/fundPool.md, "A deposit review opens only for the month and the balance the amount was made for"; spec/frontend/fundPool.md, "Saving the amount changes the reward alone"; spec/frontend/fundPool.md, "A saved deposit request keeps its form open whatever the step"; spec/frontend/fundPool.md, "The deposit form arrives with the amount to deposit, and never changes one a person typed or reviewed"; spec/frontend/fundPool.md, "A sponsor's link carries a number of months, and the page works the amount out"
 import { fromAmount } from "@repo/settlement/kernels/amounts";
-import { periodContaining } from "@repo/settlement/kernels/calendar";
-import { Alert, Button, Skeleton, Status } from "@repo/ui";
+import { Alert, Button, Skeleton } from "@repo/ui";
 import { Exit } from "effect";
 import { useRef, useState } from "react";
-import { monthAt, nextStep, opensForm, targetsNow } from "../../../../gen/frontend__fundPool.ts";
-import { useOnce } from "../../../app/hooks.ts";
+import { type FundFacts, monthAt, nextStep, opensForm, targetsNow } from "../../../../gen/frontend__fundPool.ts";
 import type { PageRuntime } from "../../../app/runtime.vibe";
 import { networkPays } from "../../../kernels/payingNetworks.ts";
+import { writeClipboard } from "../../../platform/navigatorClipboard.ts";
 import type { PoolFundingIndex } from "../../../reads/funding.vibe";
 import { creationHeld } from "../../../wallets/owner/vaultSetup.vibe";
 import type { ShownProject } from "../../projects/project.schema.ts";
-import { projectReads, projectRuntime, type ShownRead } from "../../projects/reads.vibe";
+import type { ShownRead } from "../../projects/reads.vibe";
 import { failureMessage, useRun } from "../../setup/proposal/run.ts";
 import { type CurrentRevision, publicationUnconfirmed, publishUpdate } from "../../setup/update/actions.vibe";
 import type { Managed } from "../../setup/update/revision.ts";
-import type { SuggestedAmount } from "../vault/DepositAmount.tsx";
-import { type Connection, savedRequestHeld } from "../vault/funding.vibe";
 import { deploymentsOf, type FundingProject } from "../vault/project.schema.ts";
-import { periodOf } from "../vault/savedPlans.ts";
 import { VaultActions } from "../vault/VaultActions.tsx";
 import { VaultMonthLock } from "../vault/VaultMonthLock.tsx";
 import { OwnerVaultSetup } from "../vault/VaultSetup.tsx";
-import type { CountedFrom } from "../vault/countedDeposit.ts";
 import type { RewardChange } from "./amount.ts";
 import { AmountStep } from "./AmountStep.tsx";
-import { readClock } from "./clock.ts";
 import { ConnectVaultWallet } from "./ConnectVaultWallet.tsx";
-import { FundPoolFrame, FundPoolView } from "./FundPoolView.tsx";
+import { CopySponsorLink } from "./CopySponsorLink.tsx";
+import { FundPoolView } from "./FundPoolView.tsx";
 import { walletConfirmedOn } from "./ownerAccess.vibe";
-import { depositFinal, depositSent } from "./settledDeposit.ts";
-import { suggestionsOf, toldOf } from "./steps.ts";
-import { type PoolReading, usePoolReading } from "./usePoolReading.ts";
+import { PoolNotices, ReadingState, WithPoolReads } from "./PoolReads.tsx";
+import { depositFinal } from "./settledDeposit.ts";
+import { toldOf } from "./steps.ts";
+import { usePoolDeposit } from "./usePoolDeposit.ts";
 
 export type OwnerPoolProps = {
   runtime: PageRuntime;
@@ -45,57 +41,20 @@ export type OwnerPoolProps = {
   onReload: () => void;
 };
 
+const ownerMonths = [1, 3] as const;
+const ownerDeposits = (facts: FundFacts, depositSaved: boolean) => opensForm(facts, "StepDeposit", depositSaved);
+
 type Saving = { readonly status: "idle" | "saving" } | { readonly status: "failed"; readonly message: string };
 
 const walletsUnread = "Your saved wallets could not be read, so the next step is not known yet.";
 const pendingCreation = "Wait until the vault is recorded, then change the amount.";
 
 export function OwnerPool(props: OwnerPoolProps) {
-  const reads = useOnce(projectRuntime(props.runtime), "reads", () => projectReads());
-  if (reads.status === "done") return <OwnerSteps {...props} pool={reads.value.pool} />;
   const { manifest } = props.managed;
   return (
-    <FundPoolFrame name={manifest.name} projectHref={`/projects/${manifest.slug}`}>
-      {reads.status === "failed" ? <Alert variant="destructive">{reads.message}</Alert> : <Skeleton shape="form" count={3} label="Reading the pool" />}
-    </FundPoolFrame>
-  );
-}
-
-const readingText = {
-  ReadingAgain: "The vault's balance is being read, so nothing is asked for yet. This can take a few minutes.",
-  ReadingNewVault: "Reading the new vault's balance. This can take a few minutes.",
-  Unread: "The vault's balance could not be read, so nothing is asked for yet.",
-} as const;
-
-function ReadingState({ reading, onRetry }: { reading: PoolReading["reading"]; onRetry: () => void }) {
-  if (reading === "Read") return null;
-  if (reading === "Reading") return <Skeleton shape="form" count={3} label="Reading the vault's balance" />;
-  const again = (
-    <Button variant="outline" size="sm" onClick={onRetry}>
-      {reading === "Unread" ? "Retry" : "Check again"}
-    </Button>
-  );
-  return (
-    <Alert variant={reading === "Unread" ? "destructive" : "info"} action={again}>
-      {readingText[reading]}
-    </Alert>
-  );
-}
-
-function PoolNotices({ recorded, turned, settled, onRetry }: { recorded: string; turned: boolean; settled: boolean; onRetry: () => void }) {
-  return (
-    <>
-      {recorded ? <Alert variant="info">{recorded}</Alert> : null}
-      {turned ? <Alert variant="info">A new month has started, so the amounts were updated.</Alert> : null}
-      {settled ? (
-        <div className="flex flex-wrap items-center gap-3">
-          <Status presentation={{ tone: "Notice", icon: "Clock", label: "Your deposit is in. The amounts here update once the vault's balance is read again." }} />
-          <Button variant="outline" size="sm" onClick={onRetry}>
-            Check again
-          </Button>
-        </div>
-      ) : null}
-    </>
+    <WithPoolReads runtime={props.runtime} name={manifest.name} projectHref={`/projects/${manifest.slug}`}>
+      {(pool) => <OwnerSteps {...props} pool={pool} />}
+    </WithPoolReads>
   );
 }
 
@@ -121,43 +80,18 @@ function OwnerSteps({ runtime, base, managed, project, listed, githubId, loginHr
   const [walletReads, setWalletReads] = useState(0);
   const claims = useRun(runtime, deployment !== undefined || chain === undefined ? undefined : `fundWallet:${githubId}:${chain}:${walletReads}`, () => walletConfirmedOn(chain ?? "base", githubId), walletsUnread);
   const walletConfirmed = deployment !== undefined || (chain !== undefined && confirmed === chain) || (claims?.status === "done" && claims.value);
-  const { nowMs, reading, facts, funding, row, newVaults, settledHere, reload } = usePoolReading({ pool, project, shown: listed, deployment, walletConfirmed });
+  const account = Number(githubId);
+  const { read, period, turned, suggested, counted, wallet, setWallet, outdated, moveOn, form } = usePoolDeposit({ pool, project, shown: listed, deployment, walletConfirmed, account, months: ownerMonths, offers: ownerDeposits });
+  const { nowMs, reading, facts, row, newVaults, settledHere, reload } = read;
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState<Saving>({ status: "idle" });
   const savingRef = useRef(false);
   const [offer, setOffer] = useState<number>();
-  const [wallet, setWallet] = useState<Connection>();
   const [recorded, setRecorded] = useState("");
-  const [kept, setKept] = useState<ReadonlyArray<SuggestedAmount>>();
-  const [opened, setOpened] = useState(() => ({ period: periodOf(nowMs), turned: false }));
-
-  const [formShown, setFormShown] = useState(false);
-
-  const account = Number(githubId);
-  const period = periodOf(nowMs);
-  if (opened.period !== period) {
-    setOpened({ period, turned: true });
-    setKept(undefined);
-  }
   const { manifest } = managed;
   const projectHref = `/projects/${manifest.slug}`;
   const decimals = listed.rewardAsset?.decimals ?? 6;
   const told = facts === undefined ? undefined : toldOf({ facts, asset: listed.rewardAsset, nowMs, newVaults, timeZone: new Intl.DateTimeFormat().resolvedOptions().timeZone });
-  const fresh = facts === undefined ? [] : suggestionsOf(facts, decimals, nowMs);
-  if (fresh.length > 0 && JSON.stringify(fresh) !== JSON.stringify(kept)) setKept(fresh);
-  const suggested = fresh.length > 0 ? fresh : facts === undefined ? kept : undefined;
-  const depositSaved = deployment !== undefined && savedRequestHeld(project, deployment, period, account);
-  const offersDeposit = facts === undefined ? undefined : opensForm(facts, "StepDeposit", depositSaved);
-  if (offersDeposit !== undefined && offersDeposit !== formShown) setFormShown(offersDeposit);
-  const inUse = formShown && wallet !== undefined && !settledHere;
-  const free = row?.freeBalance ?? undefined;
-  const month = periodContaining(Math.floor(nowMs / 1000));
-  const counted: CountedFrom | undefined = deployment === undefined ? { period: month, free: 0n } : free === undefined ? undefined : { period: month, free };
-  const outdated = () => {
-    readClock();
-    reload();
-  };
-  const moveOn = () => setOpened((known) => (known.turned ? { ...known, turned: false } : known));
   const walletsPending = facts !== undefined && !facts.vault.exists && !walletConfirmed && claims !== undefined && claims.status !== "done" && nextStep(facts) === "StepWallet";
   const step = walletsPending ? undefined : told?.step;
   const needsPolicy = project.escrow === undefined && (step === "StepWallet" || step === "StepVault");
@@ -209,7 +143,7 @@ function OwnerSteps({ runtime, base, managed, project, listed, githubId, loginHr
         )
       }
       notice={
-        <PoolNotices recorded={recorded} turned={opened.turned} settled={settledHere} onRetry={reload} />
+        <PoolNotices recorded={recorded} turned={turned} settled={settledHere} onRetry={reload} />
       }
       amount={
         choosing ? (
@@ -238,33 +172,9 @@ function OwnerSteps({ runtime, base, managed, project, listed, githubId, loginHr
         ) : null
       }
       deposit={
-        deployment !== undefined && (offersDeposit ?? (depositSaved || inUse)) ? (
-          <VaultActions
-            key={`${deployment.vault}:${period}`}
-            depositOnly
-            titled={false}
-            sayWhenSent
-            project={project}
-            deployment={deployment}
-            period={period}
-            account={account}
-            loginHref={loginHref}
-            pool={funding.facts}
-            suggested={suggested}
-            connectOffer={offer}
-            counted={counted}
-            onWallet={setWallet}
-            waiting={facts === undefined}
-            onChanged={moveOn}
-            onOutdated={outdated}
-            onDepositSent={() => depositSent(deployment, free)}
-            onFinalized={(settled, live) => {
-              if (settled === "deposit") depositFinal(deployment, free, live);
-              reload();
-            }}
-          />
-        ) : null
+        form === undefined ? null : <VaultActions key={`${form.deployment.vault}:${period}`} depositOnly titled={false} sayWhenSent loginHref={loginHref} connectOffer={offer} {...form} />
       }
+      share={step === "StepDeposit" ? <CopySponsorLink origin={location.origin} slug={manifest.slug} open={listed.status === "active"} onCopy={writeClipboard} /> : null}
       lock={
         deployment !== undefined && facts !== undefined && step === "StepLock" && targetsNow(facts) && row !== undefined ? (
           <>

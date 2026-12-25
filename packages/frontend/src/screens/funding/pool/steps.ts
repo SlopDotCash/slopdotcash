@@ -7,6 +7,7 @@ import type { RewardAsset } from "../../../kernels/rewardSummary.ts";
 import type { SuggestedAmount } from "../vault/DepositAmount.tsx";
 import { networkFeeText } from "../../../wallets/owner/networkFee.ts";
 import { deadlineText, lockOpensText, stopHereText, targetPeriod } from "./facts.ts";
+import type { LinkMonths } from "./sponsorLink.ts";
 
 export type StepState = "done" | "current" | "later";
 
@@ -40,11 +41,16 @@ export function monthText(period: number): string {
 }
 
 /** @throws {RangeError} */
-export function suggestionsOf(facts: FundFacts, decimals: number, nowMs: number): ReadonlyArray<SuggestedAmount> {
+export function monthsText(facts: FundFacts, months: LinkMonths, nowMs: number): string {
   const first = targetPeriod(facts, nowMs);
-  return ([1, 3] as const).flatMap((months) => {
+  return months === 1 ? monthText(first) : `${monthText(first)} to ${monthText(shiftPeriod(first, months - 1))}`;
+}
+
+/** @throws {RangeError} */
+export function suggestionsOf(facts: FundFacts, decimals: number, nowMs: number, asked: ReadonlyArray<LinkMonths> = [1, 3]): ReadonlyArray<SuggestedAmount> {
+  return asked.flatMap((months) => {
     const value = fromAmount(missing(facts, months));
-    return value === 0n ? [] : [{ label: months === 1 ? monthText(first) : `${monthText(first)} to ${monthText(shiftPeriod(first, months - 1))}`, amount: formatBaseUnits({ value, decimals, grouping: false }) }];
+    return value === 0n ? [] : [{ label: monthsText(facts, months, nowMs), amount: formatBaseUnits({ value, decimals, grouping: false }) }];
   });
 }
 

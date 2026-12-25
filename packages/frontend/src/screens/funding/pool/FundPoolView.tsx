@@ -40,6 +40,7 @@ export type FundPoolViewProps = {
   amount?: ReactNode;
   setup?: ReactNode;
   deposit?: ReactNode;
+  share?: ReactNode;
   lock?: ReactNode;
 };
 
@@ -63,7 +64,7 @@ function StepRow({ step, index, onEdit }: { step: ShownStep; index: number; onEd
   );
 }
 
-export function FundPoolView({ name, projectHref, settingsHref, paused = false, told, reading, notice, onEditAmount, amount, setup, deposit, lock }: FundPoolViewProps) {
+export function FundPoolView({ name, projectHref, settingsHref, paused = false, told, reading, notice, onEditAmount, amount, setup, deposit, share, lock }: FundPoolViewProps) {
   const current = told?.steps.find((step) => step.state === "current");
   const heading = told?.heading;
   return (
@@ -102,6 +103,7 @@ export function FundPoolView({ name, projectHref, settingsHref, paused = false, 
       {amount ? <Panel title={current?.id === "StepAmount" && heading ? heading : "Change the monthly amount"}>{amount}</Panel> : null}
       {setup ? <Panel quiet title={heading ?? "Create the vault"}>{setup}</Panel> : null}
       {deposit ? <Panel title={current?.id === "StepDeposit" && heading ? heading : "Your deposit"}>{deposit}</Panel> : null}
+      {share ? <Panel title="Someone else is paying? Copy a link">{share}</Panel> : null}
       {lock || told?.lockOpens ? (
         <Panel title={heading ?? "Lock the month"}>
           {told?.lockOpens ? <p className="text-foreground">{told.lockOpens}</p> : null}
@@ -123,7 +125,7 @@ export function FundPoolView({ name, projectHref, settingsHref, paused = false, 
   );
 }
 
-function Panel({ title, quiet = false, children }: { title: string; quiet?: boolean; children: ReactNode }) {
+export function Panel({ title, quiet = false, children }: { title: string; quiet?: boolean; children: ReactNode }) {
   return (
     <section aria-label={title} className="flex flex-col gap-4">
       {quiet ? null : <h2 className="text-lg font-semibold text-foreground">{title}</h2>}

@@ -85,6 +85,11 @@ export function deadlineText(facts: FundFacts, nowMs: number, timeZone: string, 
 }
 
 /** @throws {RangeError} */
+export function sponsorDeadlineText(facts: FundFacts, nowMs: number, timeZone: string): string {
+  return targetsNow(facts) && facts.vault.locks ? `${targetMonth(targetPeriod(facts, nowMs))} can still count.` : deadlineText(facts, nowMs, timeZone, false);
+}
+
+/** @throws {RangeError} */
 export function stopHereText(facts: FundFacts, nowMs: number, timeZone: string): string | undefined {
   return mayStopHere(facts) && !targetsNow(facts) ? `You can stop here and come back before ${startText(targetPeriod(facts, nowMs), timeZone)}.` : undefined;
 }

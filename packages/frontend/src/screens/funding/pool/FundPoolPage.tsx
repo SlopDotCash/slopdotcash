@@ -1,4 +1,4 @@
-// spec/frontend/fundPool.md, "Story: Fund a pool one step at a time"; spec/frontend/fundPool.md, "The owner sees every step, a sponsor only a deposit into an active project's vault"; spec/frontend/fundPool.md, "Only a project with a monthly pool of its own and at most one paying vault is guided"
+// spec/frontend/fundPool.md, "Story: Fund a pool one step at a time"; spec/frontend/fundPool.md, "The owner sees every step, a sponsor only a deposit into an active project's vault"; spec/frontend/fundPool.md, "Only a project with a monthly pool of its own and at most one paying vault is guided"; spec/frontend/fundPool.md, "A sponsor's link carries a number of months, and the page works the amount out"
 import { Alert, Button, NotFound, Skeleton } from "@repo/ui";
 import { Lock } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -8,6 +8,7 @@ import type { PageProps, RegisteredPage } from "../../../app/pages.ts";
 import { pageShellClass } from "../../../app/PageShell.tsx";
 import type { PageRuntime, SessionShown } from "../../../app/runtime.vibe";
 import { SignInPanel } from "../../../app/SignInPanel.tsx";
+import { useAddress } from "../../../app/useAddress.ts";
 import { loginHrefFor, useSession } from "../../../app/useSession.ts";
 import { networkPays } from "../../../kernels/payingNetworks.ts";
 import { projectOf } from "../../projects/project.schema.ts";
@@ -18,6 +19,9 @@ import { deploymentsOf, fundingProjectOf } from "../vault/project.schema.ts";
 import { FundPoolFrame } from "./FundPoolView.tsx";
 import { OwnerPool, type OwnerPoolProps } from "./OwnerPool.tsx";
 import { accessUnchecked, ownerAccess } from "./ownerAccess.vibe";
+import { linkedMonths } from "./sponsorLink.ts";
+import { SponsorPool } from "./SponsorPool.tsx";
+import { closedText } from "./SponsorView.tsx";
 
 const link = "text-primary underline underline-offset-4";
 
@@ -45,6 +49,7 @@ function PoolFor({ shown, active, ...pool }: Pool & { shown: SessionShown; activ
   const githubId = view.status === "signedIn" ? view.session.githubId : undefined;
   const access = useRun(runtime, githubId === undefined ? undefined : `vaultOwner:${base.projectId}:${githubId}:${attempt}`, () => ownerAccess(base.projectId, githubId ?? ""), accessUnchecked);
   const projectHref = `/projects/${managed.manifest.slug}`;
+  const address = new URL(useAddress(), "https://slop.invalid");
   const loginHref = loginHrefFor(shown, `${projectHref}/fund`);
   const framed = (children: ReactNode) => (
     <FundPoolFrame name={managed.manifest.name} projectHref={projectHref}>
@@ -53,28 +58,23 @@ function PoolFor({ shown, active, ...pool }: Pool & { shown: SessionShown; activ
   );
   if (view.status === "checking" || access?.status === "running") return framed(<Skeleton shape="form" count={3} label="Checking access" />);
   const check = access?.status === "failed" ? { kind: "Failed" as const, message: access.message } : access?.value;
-  const viewer = viewerOf(check?.kind === "Owner", active, deploymentsOf(project).some((deployment) => networkPays(deployment.network)));
+  const deployment = deploymentsOf(project).find((candidate) => networkPays(candidate.network));
+  const viewer = viewerOf(check?.kind === "Owner", active, deployment !== undefined);
   if (viewer === "FundOwner" && githubId !== undefined) return <OwnerPool key={githubId} {...pool} githubId={githubId} loginHref={loginHref} />;
   if (check?.kind === "Failed") return framed(<Retry message={check.message} onRetry={() => setAttempt((count) => count + 1)} />);
-  if (viewer === "FundSponsor")
-    return framed(
+  if (viewer === "FundSponsor" && deployment !== undefined)
+    return <SponsorPool key={githubId ?? "signed-out"} runtime={runtime} name={managed.manifest.name} project={project} listed={pool.listed} deployment={deployment} account={Number(githubId ?? 0)} linked={linkedMonths(address.search)} />;
+  if (view.status !== "signedIn") return framed(
       <>
-        <p>This project is open for funding.</p>
-        {view.status === "signedIn" ? null : (
-          <p className="text-sm text-muted-foreground">
-            Is this your project?{" "}
-            <a href={loginHref} className={link}>
-              Sign in with GitHub
-            </a>
-          </p>
-        )}
+        <p>{closedText}</p>
+        <SignInPanel view={view} href={loginHref} purpose="Is this your project? Sign in to fund its pool." />
       </>,
     );
-  if (view.status !== "signedIn") return framed(<SignInPanel view={view} href={loginHref} purpose="Is this your project? Sign in to fund its pool." />);
   return framed(
     <div role="status" className="flex items-start gap-3">
       <Lock aria-hidden className="mt-1 size-4 shrink-0" />
       <div className="flex flex-col gap-1">
+        <p>{closedText}</p>
         <p>{check?.kind === "NotOwner" ? check.message : accessUnchecked}</p>
         <p className="text-muted-foreground">Ask someone with that access to open this page.</p>
       </div>
