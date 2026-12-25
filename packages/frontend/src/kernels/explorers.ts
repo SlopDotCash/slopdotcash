@@ -33,20 +33,25 @@ const CLUSTER_SUFFIX: Readonly<Record<string, string>> = Object.freeze({
 
 /** @throws {never} */
 export function evmExplorerOrigin(network: string): string {
-  return network === "base" || network === "robinhood" ? EVM_EXPLORER_ORIGIN[network] : EVM_EXPLORER_ORIGIN.ethereum;
+  // A network name is the same network however it is cased or
+  // padded; "Base" used to fall through to the Ethereum origin
+  // and link a Base asset to Etherscan.
+  const normalized = network.trim().toLowerCase();
+  return normalized === "base" || normalized === "robinhood" ? EVM_EXPLORER_ORIGIN[normalized] : EVM_EXPLORER_ORIGIN.ethereum;
 }
 
 /** @throws {never} */
 export function transactionUrl(network: string, id: string | null | undefined): string | undefined {
-  const prefix = Object.hasOwn(TRANSACTION_PREFIX, network) ? TRANSACTION_PREFIX[network] : undefined; 
-  const suffix = Object.hasOwn(CLUSTER_SUFFIX, network) ? CLUSTER_SUFFIX[network] : "";
+  const normalized = network.trim().toLowerCase();
+  const prefix = Object.hasOwn(TRANSACTION_PREFIX, normalized) ? TRANSACTION_PREFIX[normalized] : undefined;
+  const suffix = Object.hasOwn(CLUSTER_SUFFIX, normalized) ? CLUSTER_SUFFIX[normalized] : "";
   const trimmed = id?.trim() ?? "";
   return trimmed && prefix ? `${prefix}${encodeURIComponent(trimmed)}${suffix}` : undefined;
 }
 
 /** @throws {never} */
 export function assetUrl({ kind, network, address }: ExplorerAsset): string {
-  if (network === "solana") {
+  if (network.trim().toLowerCase() === "solana") {
     if (kind === "native") return "https://solscan.io/";
     return address.endsWith("pump") ? `https://pump.fun/coin/${encodeURIComponent(address)}` : `https://solscan.io/token/${encodeURIComponent(address)}`;
   }
