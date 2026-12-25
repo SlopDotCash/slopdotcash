@@ -273,11 +273,198 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/**
+ * The formatters and linters that rewrite the files they are given: some only under a flag (`prettier --write`,
+ * `eslint --fix`, `gofmt -w`), some by default unless told to check (`black`, `rustfmt`, `ruff format`, `deno fmt`).
+ * One table for the family: how each tool is switched on, the check and dry-run forms that switch it back off, the
+ * options whose value is not a file, the options whose value is a file the tool writes (a report), and the
+ * subcommands that do the rewriting where a tool has them. A dry run never writes; a check flag only stops a
+ * by-default tool, since `gofmt -w -d` and `prettier --write --check` still write.
+ */
+interface Formatter {
+  always?: boolean;
+  write?: string[];
+  writeLetters?: string;
+  check?: string[];
+  checkLetters?: string;
+  dry?: string[];
+  dryLetters?: string;
+  values?: string[];
+  valueLetters?: string;
+  valuePrefixes?: string[];
+  outputs?: string[];
+  outputLetters?: string;
+  outputReplaces?: boolean;
+  generated?: Record<string, string>;
+  flags?: string[];
+  unknownLongValue?: boolean;
+  subs?: Record<string, Formatter>;
+  otherSubs?: string[];
+  subRequired?: boolean;
+}
+const FORMATTERS: Record<string, Formatter> = {
+  prettier: { write: ["write"], writeLetters: "w", check: ["check", "list-different"], checkLetters: "cl", values: ["config", "config-precedence", "ignore-path", "plugin", "parser", "stdin-filepath", "tab-width", "print-width", "trailing-comma", "prose-wrap", "arrow-parens", "end-of-line", "html-whitespace-sensitivity", "embedded-language-formatting", "quote-props", "object-wrap"] },
+  eslint: { write: ["fix"], dry: ["fix-dry-run", "stdin"], values: ["config", "ext", "ignore-path", "ignore-pattern", "parser", "parser-options", "plugin", "rule", "resolve-plugins-relative-to", "format", "max-warnings", "stdin-filename", "cache-location", "cache-strategy", "flag", "concurrency", "fix-type"], valueLetters: "cf", outputs: ["output-file"], outputLetters: "o" },
+  biome: { values: ["config-path", "max-diagnostics", "only", "skip", "diagnostic-level", "log-level", "log-kind"], valuePrefixes: ["formatter-", "javascript-", "json-", "css-", "graphql-", "html-", "linter-", "assist-"], subs: { format: { write: ["write", "fix"] }, check: { write: ["write", "fix"] }, lint: { write: ["write", "fix"] } }, otherSubs: ["ci", "migrate", "init", "explain", "version", "help", "lsp-proxy", "rage", "search", "clean"], subRequired: true },
+  oxlint: { write: ["fix", "fix-suggestions", "fix-dangerously"], values: ["config", "deny", "allow", "warn", "format", "ignore-pattern", "tsconfig", "threads"], valueLetters: "cDAWf" },
+  stylelint: { write: ["fix"], values: ["config", "config-basedir", "custom-syntax", "formatter", "ignore-path", "ignore-pattern", "max-warnings", "stdin-filename", "cache-location", "cache-strategy", "fix-type"], valueLetters: "fi", outputs: ["output-file"], outputLetters: "o" },
+  markdownlint: { write: ["fix"], dry: ["stdin"], values: ["config", "ignore", "enable", "disable"], valueLetters: "ci", outputs: ["output"], outputLetters: "o" },
+  "markdownlint-cli2": { write: ["fix"], values: ["config", "format"], outputs: ["output"] },
+  black: { always: true, check: ["check", "diff"], values: ["line-length", "target-version", "config", "include", "exclude", "extend-exclude", "force-exclude", "stdin-filename", "required-version", "workers"], valueLetters: "ltW" },
+  isort: { always: true, check: ["check-only", "diff"], checkLetters: "cd", dry: ["stdout"], values: ["profile", "settings-path", "settings-file", "line-length", "multi-line-output", "indent", "known-first-party", "known-third-party", "known-local-folder", "src", "skip", "skip-glob", "extend-skip", "extend-skip-glob"], valueLetters: "wmp" },
+  ruff: { write: ["fix", "fix-only"], dry: ["diff"], values: ["config", "select", "ignore", "extend-select", "extend-ignore", "target-version", "line-length", "output-format", "cache-dir", "exclude", "extend-exclude", "per-file-ignores", "stdin-filename", "fixable", "unfixable", "extend-fixable", "extend-unfixable", "required-version"], subs: { format: { always: true, check: ["check", "diff"] }, check: { write: ["fix", "fix-only"], dry: ["diff"] } }, otherSubs: ["rule", "linter", "config", "clean", "server", "analyze", "version", "help"] },
+  gofmt: { writeLetters: "w", checkLetters: "dl", valueLetters: "r" },
+  goimports: { writeLetters: "w", checkLetters: "dl", values: ["local", "srcdir"] },
+  gofumpt: { writeLetters: "w", checkLetters: "d", values: ["lang"] },
+  rustfmt: { always: true, check: ["check"], values: ["config-path", "edition", "config", "file-lines", "color", "style-edition", "emit"] },
+  "clang-format": { writeLetters: "i", dry: ["dry-run"], dryLetters: "n", values: ["style", "fallback-style", "assume-filename", "lines", "offset", "length", "cursor", "qualifier-alignment", "sort-includes"] },
+  shfmt: { write: ["write"], writeLetters: "w", check: ["diff", "list", "find"], checkLetters: "dlf", values: ["indent", "filename", "language-dialect"], valueLetters: "i" },
+  taplo: { values: ["config", "schema", "log-level"], subs: { fmt: { always: true, check: ["check", "diff"] }, format: { always: true, check: ["check", "diff"] } }, otherSubs: ["lint", "get", "completions", "help"], subRequired: true },
+  dprint: { values: ["config", "plugins"], valueLetters: "c", subs: { fmt: { always: true }, format: { always: true } }, otherSubs: ["check", "init", "config", "completions", "output-file-path", "output-resolved-config", "clear-cache", "help"], subRequired: true },
+  deno: { values: ["config"], valueLetters: "c", subs: { fmt: { always: true, check: ["check"], values: ["config", "ignore", "ext", "line-width", "indent-width", "prose-wrap"], valueLetters: "c" }, lint: { write: ["fix"], values: ["config", "ignore", "rules-tags", "rules-exclude", "rules-include"], valueLetters: "c" } }, otherSubs: ["run", "test", "check", "task", "eval", "compile", "bundle", "doc", "info", "upgrade", "install", "uninstall", "cache", "coverage", "bench", "add", "remove", "init", "publish", "help"], subRequired: true },
+  autopep8: { write: ["in-place"], writeLetters: "i", check: ["diff"], checkLetters: "d", values: ["max-line-length", "indent-size", "select", "ignore", "exclude", "line-range", "jobs", "hang-closing"], valueLetters: "j" },
+  yapf: { write: ["in-place"], writeLetters: "i", check: ["diff"], checkLetters: "d", values: ["style", "lines", "exclude"], valueLetters: "le" },
+  rubocop: { write: ["autocorrect", "autocorrect-all", "auto-correct"], writeLetters: "aA", values: ["config", "only", "except", "require", "format", "cache-root"], valueLetters: "crf", outputs: ["out"], outputLetters: "o", generated: { "auto-gen-config": ".rubocop_todo.yml", "auto-gen-only-exclude": ".rubocop_todo.yml" } },
+  standardrb: { write: ["fix", "fix-unsafely"], values: ["config", "format", "only", "except", "require"], generated: { "generate-todo": ".standard_todo.yml" } },
+  "php-cs-fixer": { subs: { fix: { always: true, dry: ["dry-run"], values: ["config", "rules", "using-cache", "cache-file", "path-mode", "format", "show-progress", "allow-risky"] } }, otherSubs: ["describe", "help", "list", "self-update", "check"], subRequired: true },
+  pint: { always: true, check: ["test", "diff"], values: ["config", "preset"] },
+  swiftformat: { always: true, dry: ["dryrun", "lint"], values: ["config", "exclude", "swiftversion", "indent", "tabwidth", "linebreaks", "semicolons", "trimwhitespace", "wrapcollections", "wrapparameters", "wraparguments", "closingparen", "funcattributes", "typeattributes", "varattributes", "header", "ifdef", "importgrouping", "trailingcommas"], flags: ["verbose", "quiet", "lenient", "strict"], unknownLongValue: true },
+  ktlint: { write: ["format"], writeLetters: "F", dry: ["stdin"], values: ["editorconfig", "reporter", "log-level", "baseline"] },
+  "google-java-format": { write: ["replace"], writeLetters: "i", dry: ["dry-run"], dryLetters: "n", check: ["set-exit-if-changed"], values: ["lines", "offset", "length", "assume-filename"] },
+  scalafmt: { always: true, check: ["test", "check", "diff"], values: ["config", "exclude", "mode"], valueLetters: "c" },
+  "elm-format": { write: ["yes"], dry: ["validate"], outputs: ["output"], outputLetters: "o", outputReplaces: true },
+  ormolu: { writeLetters: "i", values: ["mode", "config", "ghc-opt"], valueLetters: "m" },
+  "stylish-haskell": { write: ["in-place"], writeLetters: "i", values: ["config"], valueLetters: "c" },
+  mix: { subs: { format: { always: true, check: ["check", "check-formatted"], values: ["dot-formatter", "stdin-filename"], generated: { migrate: ".formatter.exs" } } }, subRequired: true },
+};
+
+/** A formatter verb by its name: a path (`./node_modules/.bin/prettier`) and a script suffix (`prettier.cjs`) taken off. */
+const formatterName = (word: string) => path.basename(word).replace(/\.(?:[cm]?js|exe)$/, "");
+
+/**
+ * The formatter a segment runs, with a runner taken off its front (`npx prettier`, `pnpm exec eslint`,
+ * `pnpm prettier`, `uv run ruff`, `bundle exec rubocop`, `python3 -m black`), or undefined when it runs none.
+ * A script name (`pnpm run format`) is not a formatter: what it runs cannot be told from the command line.
+ */
+function formatterWords(words: string[]): string[] | undefined {
+  const verb = formatterName(words[0] ?? "");
+  if (Object.hasOwn(FORMATTERS, verb)) return [verb, ...words.slice(1)];
+  if (/^python[\d.]*$/.test(verb)) {
+    for (let at = 1; at < words.length && words[at]!.startsWith("-"); at++) {
+      if (words[at] === "-c") return undefined;
+      if (words[at] === "-m") {
+        const module = words[at + 1] ?? "";
+        return Object.hasOwn(FORMATTERS, module) ? [module, ...words.slice(at + 2)] : undefined;
+      }
+    }
+    return undefined;
+  }
+  const direct = ["npx", "pnpx", "bunx", "uvx"].includes(verb);
+  const optionalSub = ["pnpm", "yarn", "npm", "bun"].includes(verb);
+  const requiredSub: Record<string, string[]> = { uv: ["run"], poetry: ["run"], pdm: ["run"], hatch: ["run"], pipx: ["run"], bundle: ["exec"] };
+  if (!direct && !optionalSub && !Object.hasOwn(requiredSub, verb)) return undefined;
+  const runnerValues = new Set(["package", "filter", "filter-prod", "dir", "prefix", "workspace", "cwd", "with", "from", "python", "directory", "project", "config"]);
+  let at = 1, subSeen = direct;
+  for (; at < words.length; at++) {
+    const word = words[at]!;
+    if (word === "--") { at++; break; }
+    if (word.startsWith("-")) {
+      const name = word.replace(/^--?/, "").split("=")[0]!;
+      if (name === "call" || (name === "c" && verb === "npx")) return undefined;
+      if (!word.includes("=") && (runnerValues.has(name) || "pFC".includes(name) && word.length === 2)) at++;
+      continue;
+    }
+    if (!subSeen && (optionalSub ? ["exec", "dlx", "x", "run", "run-script"].includes(word) : requiredSub[verb]!.includes(word) || (verb === "uv" && word === "tool"))) {
+      subSeen = true;
+      continue;
+    }
+    break;
+  }
+  if (!subSeen && !optionalSub) return undefined;
+  const tool = formatterName(words[at] ?? "");
+  return Object.hasOwn(FORMATTERS, tool) ? [tool, ...words.slice(at + 1)] : undefined;
+}
+
+/** What one formatter command writes, as written; empty for any other verb, a check, or a dry run. */
+function formatter(words: string[]): string[] {
+  const unwrapped = formatterWords(words);
+  if (!unwrapped) return [];
+  let spec = FORMATTERS[unwrapped[0]!]!;
+  let args = unwrapped.slice(1);
+  if (spec.subs) {
+    let at = 0;
+    for (; at < args.length; at++) {
+      const word = args[at]!;
+      if (word === "--help" || word === "--version" || word === "-h") return [];
+      if (word === "--" || word === "-" || !word.startsWith("-")) break;
+      if (word.startsWith("--")) {
+        if (!word.includes("=") && (spec.values ?? []).includes(word.slice(2))) at++;
+      } else if ([...word.slice(1)].some((letter) => (spec.valueLetters ?? "").includes(letter)) && (spec.valueLetters ?? "").includes(word.at(-1)!)) at++;
+    }
+    const first = args[at];
+    if (first !== undefined && Object.hasOwn(spec.subs, first)) {
+      const sub = spec.subs[first]!;
+      spec = { ...spec, ...sub, values: [...(spec.values ?? []), ...(sub.values ?? [])], valueLetters: (spec.valueLetters ?? "") + (sub.valueLetters ?? ""), subs: undefined, subRequired: undefined };
+      args = args.slice(at + 1);
+    } else if (spec.subRequired || (first !== undefined && (spec.otherSubs ?? []).includes(first))) return [];
+  }
+  const operands: string[] = [], extra: string[] = [];
+  let write = false, check = false, dry = false, options = true;
+  const noteValue = (name: string, value: string | undefined) => {
+    if (name === "mode" || name === "m") {
+      if (value === "inplace") write = true;
+      else if (value === "check" || value === "stdout" || value === "diff") dry = true;
+    }
+    if (name === "emit" && value === "stdout") dry = true;
+  };
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (!options || word === "-" || !word.startsWith("-")) { operands.push(word); continue; }
+    if (word === "--") { options = false; continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      let value = eq === -1 ? undefined : word.slice(eq + 1);
+      if (name === "help" || name === "version") return [];
+      if ((spec.outputs ?? []).includes(name)) {
+        if (value === undefined) value = args[++at];
+        if (value !== undefined) extra.push(value);
+      } else if ((spec.values ?? []).includes(name) || (spec.valuePrefixes ?? []).some((prefix) => name.startsWith(prefix))) {
+        if (value === undefined) value = args[++at];
+        noteValue(name, value);
+      } else if ((spec.write ?? []).includes(name)) write = true;
+      else if ((spec.dry ?? []).includes(name)) dry = true;
+      else if ((spec.check ?? []).includes(name)) check = true;
+      else if (spec.generated && Object.hasOwn(spec.generated, name)) extra.push(spec.generated[name]!);
+      else if (spec.unknownLongValue && value === undefined && !(spec.flags ?? []).includes(name) && args[at + 1] !== undefined && !args[at + 1]!.startsWith("-")) at++;
+      continue;
+    }
+    for (let i = 1; i < word.length; i++) {
+      const letter = word[i]!;
+      if (letter === "h") return [];
+      if ((spec.outputLetters ?? "").includes(letter) || (spec.valueLetters ?? "").includes(letter)) {
+        const value = i + 1 < word.length ? word.slice(i + 1) : args[++at];
+        if ((spec.outputLetters ?? "").includes(letter)) { if (value !== undefined) extra.push(value); }
+        else noteValue(letter, value);
+        break;
+      }
+      if ((spec.writeLetters ?? "").includes(letter)) write = true;
+      else if ((spec.dryLetters ?? "").includes(letter)) dry = true;
+      else if ((spec.checkLetters ?? "").includes(letter)) check = true;
+    }
+  }
+  if (spec.outputReplaces && extra.length) return [...new Set(extra)];
+  const rewrites = !dry && (spec.always ? !check : write);
+  const files = rewrites ? operands.filter((operand) => operand !== "-" && operand !== "/dev/stdin" && !operand.startsWith("!")) : [];
+  return [...new Set([...files, ...extra])];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the files a formatter or linter rewrites in place, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap((segment) => {
+    const { words: [verb, ...rest], dir, writes } = segment;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...formatter(segment.words)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
