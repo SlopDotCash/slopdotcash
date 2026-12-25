@@ -139,14 +139,19 @@ export function canonical(value: unknown): string {
 }
 
 /** @throws {never} */
+function basisPoints(value: unknown): unknown {
+  return typeof value === "string" && /^[0-9]+$/u.test(value.trim()) ? Number(value.trim()) : value;
+}
+
+/** @throws {never} */
 export function isFullAwardSplit(split: unknown): boolean {
-  return member(split, "researcherBasisPoints") === SECURITY_FULL_AWARD_SPLIT.researcherBasisPoints && member(split, "slopBasisPoints") === SECURITY_FULL_AWARD_SPLIT.slopBasisPoints;
+  return basisPoints(member(split, "researcherBasisPoints")) === SECURITY_FULL_AWARD_SPLIT.researcherBasisPoints && basisPoints(member(split, "slopBasisPoints")) === SECURITY_FULL_AWARD_SPLIT.slopBasisPoints;
 }
 
 /** @throws {never} */
 export function splitKindOf(split: unknown): AwardSplit {
   if (isFullAwardSplit(split)) return "FullAward";
-  const onTop = member(split, "researcherBasisPoints") === SECURITY_FEE_ON_TOP_SPLIT.researcherBasisPoints && member(split, "slopBasisPoints") === SECURITY_FEE_ON_TOP_SPLIT.slopBasisPoints;
+  const onTop = basisPoints(member(split, "researcherBasisPoints")) === SECURITY_FEE_ON_TOP_SPLIT.researcherBasisPoints && basisPoints(member(split, "slopBasisPoints")) === SECURITY_FEE_ON_TOP_SPLIT.slopBasisPoints;
   return onTop ? "FeeOnTop" : "StandardSplit";
 }
 
@@ -354,7 +359,7 @@ function assertSecurityBountyTerms(value: unknown, context: ManifestContext): Fi
   exactKeys(split, ["researcherBasisPoints", "slopBasisPoints"], "split");
   const kind = splitKindOf(split);
   const fullAward = kind === "FullAward";
-  if (kind === "StandardSplit" && (split.researcherBasisPoints !== SECURITY_SPLIT.researcherBasisPoints || split.slopBasisPoints !== SECURITY_SPLIT.slopBasisPoints)) fail("split", "must be an approved 75/25, 100/0 or 100/15 fee-on-top researcher/Slop split");
+  if (kind === "StandardSplit" && (basisPoints(split.researcherBasisPoints) !== SECURITY_SPLIT.researcherBasisPoints || basisPoints(split.slopBasisPoints) !== SECURITY_SPLIT.slopBasisPoints)) fail("split", "must be an approved 75/25, 100/0 or 100/15 fee-on-top researcher/Slop split");
   if (fullAward && terms.fundingPolicy !== "after-approval") fail("fundingPolicy", "must be after-approval for a full-award program");
   if (fullAward && terms.settlement !== undefined) fail("settlement", "cannot bind the 25% bounty vault to a full-award program");
   if (terms.settlement !== undefined && canonical(terms.settlement) !== canonical(context.trustedSettlement)) fail("settlement", "changes only through vault setup, which records verified deployments");
