@@ -433,18 +433,24 @@ export function ownerChangeOf(input: OwnerInput): OwnerChange {
 /** @throws {never} */
 export function frozenAsset(terms: unknown): AssetIdentity | undefined {
   const asset = member(terms, "asset");
-  const network = member(asset, "network");
+  const recordedNetwork = member(asset, "network");
+  const network = typeof recordedNetwork === "string" ? recordedNetwork.trim().toLowerCase() : recordedNetwork;
+  const recordedCurrency = member(terms, "currency");
+  const currency = typeof recordedCurrency === "string" ? recordedCurrency.trim().toUpperCase() : recordedCurrency;
   if (isChain(network)) {
-    const address = member(asset, "address");
+    const recordedAddress = member(asset, "address");
+    const address = typeof recordedAddress === "string" ? recordedAddress.trim() : recordedAddress;
     const decimals = member(asset, "decimals");
-    const symbol = member(asset, "symbol");
+    const recordedSymbol = member(asset, "symbol");
+    const symbol = typeof recordedSymbol === "string" ? recordedSymbol.trim() : recordedSymbol;
     if (typeof address !== "string" || typeof decimals !== "number" || typeof symbol !== "string") return undefined;
-    return member(terms, "currency") === symbol && member(terms, "decimals") === decimals ? { chain: network, address, symbol, decimals } : undefined;
+    return currency === symbol.toUpperCase() && member(terms, "decimals") === decimals ? { chain: network, address, symbol, decimals } : undefined;
   }
-  const chain = member(terms, "network");
+  const recordedChain = member(terms, "network");
+  const chain = typeof recordedChain === "string" ? recordedChain.trim().toLowerCase() : recordedChain;
   if (!isChain(chain)) return undefined;
   const stablecoin = chains[chain].stablecoin;
-  return member(terms, "currency") === stablecoin.symbol && member(terms, "decimals") === stablecoin.decimals ? stablecoin : undefined;
+  return currency === stablecoin.symbol && member(terms, "decimals") === stablecoin.decimals ? stablecoin : undefined;
 }
 
 /** @throws {never} */
