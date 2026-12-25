@@ -347,7 +347,8 @@ function assertSecurityBountyTerms(value: unknown, context: ManifestContext): Fi
   exactKeys(terms, [...keys, ...(terms.settlement === undefined ? [] : ["settlement"]), ...(terms.fundingPolicy === undefined ? [] : ["fundingPolicy"])], "");
   if (terms.version !== "1") fail("version");
   if (typeof terms.status !== "string" || !Object.hasOwn(statuses, terms.status)) fail("status");
-  if (!rewardModes.includes(String(terms.rewardMode))) fail("rewardMode");
+  const rewardMode = typeof terms.rewardMode === "string" ? terms.rewardMode.trim().toLowerCase().replaceAll("_", "-") : terms.rewardMode;
+  if (!rewardModes.includes(String(rewardMode))) fail("rewardMode");
   if (!eligibilities.includes(String(terms.eligibility))) fail("eligibility");
   if (terms.fundingPolicy !== undefined && terms.fundingPolicy !== "after-approval") fail("fundingPolicy");
   const split = record(terms.split, "split");
@@ -364,7 +365,7 @@ function assertSecurityBountyTerms(value: unknown, context: ManifestContext): Fi
   validateScope(terms, repositoryIds);
   validateContacts(terms, repositoryIds);
   const reward = context.reward;
-  if (terms.rewardMode === "bounty-only" && (member(reward, "kind") !== "monthly-pool" || member(reward, "monthlyCapMinor") !== "0" || member(reward, "committedMinor") !== "0" || member(reward, "paymentMode") !== "disabled" || (isRecord(reward) && (Object.hasOwn(reward, "reviewBudget") || Object.hasOwn(reward, "cycleCaps"))))) {
+  if (rewardMode === "bounty-only" && (member(reward, "kind") !== "monthly-pool" || member(reward, "monthlyCapMinor") !== "0" || member(reward, "committedMinor") !== "0" || member(reward, "paymentMode") !== "disabled" || (isRecord(reward) && (Object.hasOwn(reward, "reviewBudget") || Object.hasOwn(reward, "cycleCaps"))))) {
     fail("rewardMode", "bounty-only requires a $0 monthly pool with payments disabled");
   }
   if (terms.status === "open" && terms.fundingPolicy !== "after-approval" && funding.state !== "verified-available") fail("status", "open requires verified available funding");
