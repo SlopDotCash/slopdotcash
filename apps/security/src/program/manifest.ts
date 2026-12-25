@@ -543,7 +543,7 @@ export function programTermsOf(terms: unknown): ProgramTerms | undefined {
     const network = member(deployment, "network");
     const vault = member(deployment, "vault");
     const asset = member(deployment, "asset");
-    return typeof network === "string" && typeof vault === "string" && typeof asset === "string" ? [{ network, vault, asset }] : [];
+    return typeof network === "string" && typeof vault === "string" && typeof asset === "string" ? [{ network: network.trim(), vault: vault.trim(), asset: asset.trim() }] : [];
   });
   return { amount, deployments };
 }
