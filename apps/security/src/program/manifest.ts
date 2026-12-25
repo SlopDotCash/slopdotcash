@@ -227,15 +227,16 @@ function validateApprovers(value: unknown): void {
 function validateAmount(terms: Fields, kind: AwardSplit): void {
   const amount = record(terms.amount, "amount");
   exactKeys(amount, ["currency", "decimals", "grossMinor", "network", ...(amount.asset === undefined ? [] : ["asset"])], "amount");
+  const decimals = typeof amount.decimals === "string" && /^[0-9]+$/u.test(amount.decimals.trim()) ? Number(amount.decimals.trim()) : amount.decimals;
   if (amount.asset !== undefined) {
     const asset = assertRewardAsset(amount.asset, "amount.asset");
     if (amount.currency !== asset.symbol) fail("amount.currency");
-    if (amount.decimals !== asset.decimals) fail("amount.decimals");
+    if (decimals !== asset.decimals) fail("amount.decimals");
     if (amount.network !== asset.network) fail("amount.network");
   } else {
     const currency = typeof amount.currency === "string" && Object.hasOwn(legacyCurrencies, amount.currency) ? legacyCurrencies[amount.currency] : undefined;
     if (currency === undefined) fail("amount.currency");
-    if (amount.decimals !== currency.decimals) fail("amount.decimals");
+    if (decimals !== currency.decimals) fail("amount.decimals");
     if (!currency.networks.includes(amount.network as string | null)) fail("amount.network");
   }
   const gross = amount.grossMinor;
@@ -306,7 +307,7 @@ function validateSettlement(terms: Fields): void {
     const network = member(deployment, "network");
     const reviewed = typeof network === "string" && Object.hasOwn(escrowNetworks, network) ? escrowNetworks[network] : undefined;
     const asset = member(deployment, "asset");
-    if (reviewed === undefined || reviewed.usdc === null || amount.decimals !== 6 || typeof asset !== "string" || !sameAddress(reviewed.chain, reviewed.usdc, asset)) fail("settlement", "requires the reviewed USDC asset on this network");
+    if (reviewed === undefined || reviewed.usdc === null || !(amount.decimals === 6 || (typeof amount.decimals === "string" && amount.decimals.trim() === "6")) || typeof asset !== "string" || !sameAddress(reviewed.chain, reviewed.usdc, asset)) fail("settlement", "requires the reviewed USDC asset on this network");
   }
 }
 
