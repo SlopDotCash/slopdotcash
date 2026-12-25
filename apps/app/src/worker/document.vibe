@@ -7,7 +7,8 @@ import { boundedBytes } from "@repo/platform/browser"
 import { type Tier, productionBeaconTag, tierOf } from "@repo/platform/config"
 import { document, documentHeaders, refusal, unconditional, unvalidated, xmlDocument } from "./html.ts"
 import { type BeaconEvidence, type SiteEnvironment, analyticsMayLoad } from "@repo/frontend/presentation"
-import { extraRouteHead, extraRouteOf } from "@repo/frontend/app/extraRouteHead"
+import { extraRouteHead, extraRouteOf, pageDescriptions } from "@repo/frontend/app/extraRouteHead"
+import { pageText } from "@repo/frontend/app/pageText"
 import { initial, open } from "../../gen/app.ts"
 import { segmentsOf } from "../address.ts"
 import { countedLink } from "./countedLink.ts"
@@ -91,16 +92,17 @@ function addressHead(pathname: string, search: string) {
   const normalizedPath = segments.length === 0 ? "/" : `/${segments.join("/")}`
   const extraRoute = extraRouteOf(normalizedPath)
   const extra = extraRoute === undefined ? undefined : extraRouteHead(extraRoute)
-  const canonical = extra === undefined ? documentHead(open(initial, segments, withX, false).route, undefined)?.canonical : extra.canonical
-  if (canonical === undefined || canonical === homeAddress) return undefined
+  const head = extra ?? documentHead(open(initial, segments, withX, false).route, undefined)
+  const canonical = head?.canonical
+  if (head === undefined || canonical === undefined || canonical === homeAddress) return undefined
   const base: Array<Replacement> = [['href="https://slop.cash/"', `href="${canonical}"`, 1], ['content="https://slop.cash/"', `content="${canonical}"`, 1]]
-  if (extra !== undefined) {
-    base.push(
-      ["<title>Slop: ship and maintain open source</title>", `<title>${extra.title}</title>`, 1],
-      ['content="Slop: ship and maintain open source"', `content="${extra.title}"`, 2],
-    )
-  }
-  if (extra?.description !== undefined) base.push([siteDescription, `content="${attribute(extra.description)}"`, 3])
+  const title = attribute(head.title)
+  base.push(
+    ["<title>Slop: ship and maintain open source</title>", `<title>${title}</title>`, 1],
+    ['content="Slop: ship and maintain open source"', `content="${title}"`, 2],
+  )
+  const description = extra?.description ?? pageDescriptions[normalizedPath]
+  if (description !== undefined) base.push([siteDescription, `content="${attribute(description)}"`, 3])
   if (extra?.image !== undefined) {
     base.push(
       ['content="https://slop.cash/og-slop-cash.png"', `content="${attribute(extra.image.url)}"`, 2],
@@ -109,6 +111,17 @@ function addressHead(pathname: string, search: string) {
   }
   if (extra?.feed !== undefined) base.push([manifestLink, `<link rel="alternate" type="application/rss+xml" href="${extra.feed}" title="Slop blog" />\n    ${manifestLink}`, 1])
   return base
+}
+
+const texts = new Map<string, string | undefined>()
+
+function withText(html: string, pathname: string) {
+  const segments = segmentsOf(pathname)
+  if (segments === undefined) return html
+  const path = `/${segments.join("/")}`
+  if (!texts.has(path) && texts.size < 64) texts.set(path, pageText(path))
+  const text = texts.get(path)
+  return text === undefined ? html : html.replace(/<noscript>[\s\S]*?<\/noscript>/u, () => `<noscript>${text}</noscript>`)
 }
 
 function attribute(value: string) {
@@ -225,7 +238,7 @@ effect function served(assets: Fetcher, environment: string | undefined, data: R
   const sponsor = cash && sponsorPage(pathname)
   const post = slug === undefined || request.method !== "GET" ? undefined : try blog.head(slug)
   const head = post === "missing" ? missingPostHead : post !== undefined ? blogHead(post) : cash && !sponsor && slug === undefined ? addressHead(pathname, search) : undefined
-  const rewrite = (html: string) => sponsor ? withHead(html, sponsorHead) : head === undefined ? html : withHead(html, head)
+  const rewrite = (html: string) => sponsor ? withHead(html, sponsorHead) : head === undefined ? html : withText(withHead(html, head), pathname)
   const headers = documentHeaders(response, !cash)
   if (request.method === "HEAD") return document(response, headers)
   const tier = environments[try tierOf(environment)]
