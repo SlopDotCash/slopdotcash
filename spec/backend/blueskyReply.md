@@ -247,7 +247,7 @@ The text is plain. Line endings become line feeds, tabs become spaces and
 the ends are trimmed; a text that then holds a control, formatting, private
 use or direction character is refused, never silently changed. A text that
 shows nothing, only white space, joiners, combining marks, variation
-selectors and blank fillers such as the blank Braille pattern and the Hangul
+selectors, formatting characters and blank fillers such as the blank Braille pattern and the Hangul
 fillers, counts as no graphemes and is refused as empty. Links are not
 turned into facets, and there are no mentions and no images.
 
