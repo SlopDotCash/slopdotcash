@@ -136,21 +136,153 @@ function readJsonRecord(filePath: string): Record<string, unknown> | undefined {
   }
 }
 
-function readWorkspaceCatalogVibestack(root: string): string | undefined {
+/** Every dependency field pnpm lets a specifier (plain, local-link, or `catalog:`) sit in, in the order they win. */
+const DEPENDENCY_FIELDS = ["devDependencies", "dependencies", "optionalDependencies", "peerDependencies"] as const;
+
+/** The protocols that name a directory on this machine rather than a published version. */
+const LOCAL_LINK_RE = /^(?:file:|link:|portal:|workspace:)/i;
+
+/**
+ * One YAML scalar as pnpm reads it in pnpm-workspace.yaml: plain (a range keeps its spaces, a ` #` comment
+ * does not), single- or double-quoted, an `&anchor` on the value, a `*alias` to an anchored scalar, or a
+ * `!!str`-style tag in front. Anchors met on the way are recorded for later aliases.
+ */
+function yamlScalar(raw: string, anchors: Map<string, string>): string | undefined {
+  let text = raw.trim();
+  const tag = /^(?:!!\w+|!<[^>]*>)\s+/.exec(text);
+  if (tag) text = text.slice(tag[0].length).trim();
+  const anchor = /^&([A-Za-z0-9_-]+)(?:\s+([\s\S]*))?$/.exec(text);
+  if (anchor) {
+    if (anchor[2] === undefined) return undefined;
+    const value = yamlScalar(anchor[2], anchors);
+    if (value !== undefined) anchors.set(anchor[1], value);
+    return value;
+  }
+  const alias = /^\*([A-Za-z0-9_-]+)\s*(?:#.*)?$/.exec(text);
+  if (alias) return anchors.get(alias[1]);
+  if (text.startsWith("'")) {
+    let value = "";
+    for (let i = 1; i < text.length; i++) {
+      if (text[i] !== "'") value += text[i];
+      else if (text[i + 1] === "'") { value += "'"; i++; }
+      else return value;
+    }
+    return undefined;
+  }
+  if (text.startsWith('"')) {
+    for (let i = 1; i < text.length; i++) {
+      if (text[i] === "\\") i++;
+      else if (text[i] === '"') {
+        try { return JSON.parse(text.slice(0, i + 1)) as string; } catch { return undefined; }
+      }
+    }
+    return undefined;
+  }
+  const plain = text.replace(/\s+#.*$/, "").trim();
+  return plain || undefined;
+}
+
+/** Split one `key: value` line (block or flow) at the colon YAML ends the key at, unquoting the key. */
+function yamlEntry(text: string, anchors: Map<string, string>): { key: string; value: string } | undefined {
+  const match = /^("(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^:#][^:]*?)\s*:(?:\s+([\s\S]*))?$/.exec(text.trim());
+  if (!match) return undefined;
+  const key = yamlScalar(match[1], anchors);
+  return key === undefined ? undefined : { key, value: match[2] ?? "" };
+}
+
+/** The entries of a flow mapping (`{ vibestack: 1.2.3, react: 19.0.0 }`), values still raw for yamlScalar. */
+function yamlFlowEntries(text: string): Map<string, string> | undefined {
+  const trimmed = text.trim();
+  if (!trimmed.startsWith("{")) return undefined;
+  let depth = 0;
+  let quote: string | undefined;
+  let end = -1;
+  for (let i = 0; i < trimmed.length; i++) {
+    const ch = trimmed[i];
+    if (quote === "'") { if (ch === "'") quote = trimmed[i + 1] === "'" ? (i++, "'") : undefined; }
+    else if (quote === '"') { if (ch === "\\") i++; else if (ch === '"') quote = undefined; }
+    else if (ch === "'" || ch === '"') quote = ch;
+    else if (ch === "{") depth++;
+    else if (ch === "}" && --depth === 0) { end = i; break; }
+  }
+  if (end < 0) return undefined;
+  const entries = new Map<string, string>();
+  const anchors = new Map<string, string>();
+  let start = 1;
+  depth = 0;
+  quote = undefined;
+  const take = (part: string) => {
+    const entry = yamlEntry(part, anchors);
+    if (entry) entries.set(entry.key, entry.value);
+  };
+  for (let i = 1; i < end; i++) {
+    const ch = trimmed[i];
+    if (quote === "'") { if (ch === "'") quote = trimmed[i + 1] === "'" ? (i++, "'") : undefined; }
+    else if (quote === '"') { if (ch === "\\") i++; else if (ch === '"') quote = undefined; }
+    else if (ch === "'" || ch === '"') quote = ch;
+    else if (ch === "{") depth++;
+    else if (ch === "}") depth--;
+    else if (ch === "," && depth === 0) { take(trimmed.slice(start, i)); start = i + 1; }
+  }
+  take(trimmed.slice(start, end));
+  return entries;
+}
+
+/**
+ * The vibestack entry of one pnpm catalog: the default `catalog:` for `catalog:`, or the named
+ * `catalogs: <name>:` for `catalog:<name>`, in block or flow form. Other sections (overrides and
+ * the like) and other catalogs never answer for it.
+ */
+function readWorkspaceCatalogVibestack(root: string, catalogName: string | undefined): string | undefined {
   const wsFile = path.join(root, "pnpm-workspace.yaml");
   if (!fs.existsSync(wsFile)) return undefined;
   try {
     const lines = fs.readFileSync(wsFile, "utf8").replace(/^\uFEFF/, "").split(/\r?\n/);
-    let inCatalog = false;
+    const anchors = new Map<string, string>();
     for (const raw of lines) {
-      const line = raw.replace(/\s+#.*$/, "");
-      if (/^[^\s#]/.test(line)) {
-        inCatalog = /^catalog:\s*$/.test(line);
+      const anchored = /(?:^|:\s+|-\s+)&([A-Za-z0-9_-]+)\s+(\S[\s\S]*)$/.exec(raw.trim());
+      if (anchored && !anchored[2].startsWith("{")) {
+        const value = yamlScalar(anchored[2], anchors);
+        if (value !== undefined) anchors.set(anchored[1], value);
+      }
+    }
+    let section: "catalog" | "catalogs" | undefined;
+    let inWantedCatalog = false;
+    let catalogIndent = -1;
+    for (const raw of lines) {
+      const indent = raw.length - raw.trimStart().length;
+      const text = raw.trim();
+      if (!text || text.startsWith("#") || text === "---" || text === "...") continue;
+      const entry = yamlEntry(text, anchors);
+      if (indent === 0) {
+        section = entry?.key === "catalog" || entry?.key === "catalogs" ? entry.key : undefined;
+        inWantedCatalog = false;
+        catalogIndent = -1;
+        if (!entry || !section) continue;
+        const flow = yamlFlowEntries(entry.value.replace(/^&[A-Za-z0-9_-]+\s+/, ""));
+        if (!flow) continue;
+        const wanted = section === "catalog"
+          ? (catalogName === undefined ? flow.get("vibestack") : undefined)
+          : (catalogName === undefined ? undefined : yamlFlowEntries(flow.get(catalogName) ?? "")?.get("vibestack"));
+        if (wanted !== undefined) return yamlScalar(wanted, anchors);
         continue;
       }
-      if (!inCatalog) continue;
-      const match = /^\s+["']?vibestack["']?:\s*["']?([^"'\s]+)["']?\s*$/.exec(line);
-      if (match?.[1]) return match[1];
+      if (!entry || !section) continue;
+      if (section === "catalog") {
+        if (catalogName === undefined && entry.key === "vibestack") return yamlScalar(entry.value, anchors);
+        continue;
+      }
+      if (catalogIndent < 0 || indent <= catalogIndent) {
+        catalogIndent = indent;
+        inWantedCatalog = entry.key === catalogName;
+        if (inWantedCatalog) {
+          const flow = yamlFlowEntries(entry.value.replace(/^&[A-Za-z0-9_-]+\s+/, ""));
+          const wanted = flow?.get("vibestack");
+          if (wanted !== undefined) return yamlScalar(wanted, anchors);
+        }
+      } else if (inWantedCatalog && entry.key === "vibestack") {
+        return yamlScalar(entry.value, anchors);
+      }
     }
   } catch {
     /* ignore unreadable workspace file */
@@ -160,13 +292,14 @@ function readWorkspaceCatalogVibestack(root: string): string | undefined {
 
 function readPackageVibestackSpecifier(root: string, pkg: Record<string, unknown> | undefined): string | undefined {
   if (!pkg) return undefined;
-  for (const field of ["devDependencies", "dependencies"] as const) {
+  for (const field of DEPENDENCY_FIELDS) {
     const group = pkg[field];
     if (group && typeof group === "object" && !Array.isArray(group)) {
       const value = (group as Record<string, unknown>).vibestack;
       if (typeof value === "string" && value.trim()) {
         const trimmed = value.trim();
-        if (trimmed === "catalog:") return readWorkspaceCatalogVibestack(root) ?? trimmed;
+        const catalog = /^catalog:(.*)$/.exec(trimmed);
+        if (catalog) return readWorkspaceCatalogVibestack(root, catalog[1].trim() || undefined) ?? trimmed;
         return trimmed;
       }
     }
@@ -212,7 +345,7 @@ export function detectProjectVibestack(root: string): ProjectVibestackInfo {
 
   const rootPkg = readJsonRecord(path.join(resolvedRoot, "package.json"));
   const specifier = readPackageVibestackSpecifier(resolvedRoot, rootPkg);
-  const isLocalLink = typeof specifier === "string" && /^(?:file:|link:|workspace:)/i.test(specifier);
+  const isLocalLink = typeof specifier === "string" && LOCAL_LINK_RE.test(specifier);
   const movingLatestUrl = isMovingLatestTarballUrl(specifier);
 
   const installedVersion = resolveInstalledVibestackVersion(resolvedRoot);
@@ -325,8 +458,6 @@ export function shouldSkipVersionCheck(env: Readonly<Record<string, string | und
 }
 
 const REFRESH_PROBE_SCRIPT = `
-import fs from "node:fs";
-import path from "node:path";
 const cacheFile = process.argv[1];
 const timeoutMs = Number(process.argv[2] || "1200");
 const url = ${JSON.stringify(LATEST_RELEASE_URL)};
