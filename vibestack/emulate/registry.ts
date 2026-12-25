@@ -962,6 +962,498 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function truffleRegexAllowed(out: string): boolean {
+  const trimmed = out.replace(/\s+$/, "");
+  if (!trimmed) return true;
+  if (trimmed.endsWith("++") || trimmed.endsWith("--")) return false;
+  const word = /([A-Za-z_$][\w$]*)$/.exec(trimmed)?.[1];
+  if (word) {
+    if (trimmed[trimmed.length - word.length - 1] === ".") return false;
+    return ["return", "typeof", "case", "in", "of", "new", "delete", "void", "instanceof", "yield", "await", "throw", "do", "else"].includes(word);
+  }
+  if (trimmed.endsWith(")")) {
+    let depth = 0;
+    for (let i = trimmed.length - 1; i >= 0; i--) {
+      if (trimmed[i] === ")") depth++;
+      else if (trimmed[i] === "(" && --depth === 0) {
+        const before = /([A-Za-z_$][\w$]*)\s*$/.exec(trimmed.slice(0, i))?.[1];
+        return before !== undefined && ["if", "while", "for", "with", "catch", "switch"].includes(before);
+      }
+    }
+    return false;
+  }
+  return "(=:,!&|?{};+-*%<>^~".includes(trimmed[trimmed.length - 1]!);
+}
+
+function stripTruffleComments(text: string): string {
+  let out = "";
+  const stack: Array<{ kind: "template" } | { kind: "expr"; depth: number }> = [];
+  let quote: string | undefined;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    const top = stack[stack.length - 1];
+    if (quote) {
+      out += ch;
+      if (ch === "\\" && i + 1 < text.length) out += text[++i];
+      else if (ch === quote) quote = undefined;
+      continue;
+    }
+    if (top?.kind === "template") {
+      if (ch === "\\" && i + 1 < text.length) { out += ch + text[++i]; continue; }
+      if (ch === "`") { stack.pop(); out += ch; continue; }
+      if (ch === "$" && text[i + 1] === "{") { stack.push({ kind: "expr", depth: 1 }); out += "${"; i++; continue; }
+      out += ch;
+      continue;
+    }
+    if (ch === '"' || ch === "'") { quote = ch; out += ch; continue; }
+    if (ch === "`") { stack.push({ kind: "template" }); out += ch; continue; }
+    if (ch === "{" && top?.kind === "expr") { top.depth++; out += ch; continue; }
+    if (ch === "}" && top?.kind === "expr") {
+      top.depth--;
+      if (top.depth === 0) stack.pop();
+      out += ch;
+      continue;
+    }
+    if (ch === "/" && text[i + 1] === "/") {
+      while (i < text.length && text[i] !== "\n") i++;
+      out += "\n";
+      continue;
+    }
+    if (ch === "/" && text[i + 1] === "*") {
+      i += 2;
+      while (i < text.length && !(text[i] === "*" && text[i + 1] === "/")) i++;
+      i++;
+      out += " ";
+      continue;
+    }
+    if (ch === "/" && truffleRegexAllowed(out)) {
+      let inClass = false;
+      out += ch;
+      for (i++; i < text.length && text[i] !== "\n"; i++) {
+        const c = text[i]!;
+        out += c;
+        if (c === "\\" && i + 1 < text.length) { out += text[++i]; continue; }
+        if (c === "[") inClass = true;
+        else if (c === "]") inClass = false;
+        else if (c === "/" && !inClass) break;
+      }
+      continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
+function maskTruffleStrings(text: string): string {
+  const chars = text.split("");
+  const maskSpan = (from: number, to: number): void => {
+    if (text.slice(from, to) === "contracts_directory") {
+      let prev = from - 2;
+      while (prev >= 0 && /\s/.test(text[prev]!)) prev--;
+      let next = to + 1;
+      while (next < text.length && /\s/.test(text[next]!)) next++;
+      if ((text[prev] === "{" || text[prev] === "," || text[prev] === "[") && text[next] === ":") return;
+      if (text[prev] === "[" && text[next] === "]") {
+        let after = next + 1;
+        while (after < text.length && /\s/.test(text[after]!)) after++;
+        if (text[after] === ":") return;
+      }
+    }
+    for (let k = from; k < to; k++) if (chars[k] !== "\n") chars[k] = " ";
+  };
+  const stack: Array<{ kind: "template"; partStart: number } | { kind: "expr"; depth: number }> = [];
+  let codePrefix = "";
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    const top = stack[stack.length - 1];
+    if (top?.kind === "template") {
+      if (ch === "\\") { i++; continue; }
+      if (ch === "`") { maskSpan(top.partStart, i); stack.pop(); codePrefix += "`"; continue; }
+      if (ch === "$" && text[i + 1] === "{") {
+        maskSpan(top.partStart, i);
+        stack.push({ kind: "expr", depth: 1 });
+        codePrefix += "${";
+        i++;
+        continue;
+      }
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      let j = i + 1;
+      while (j < text.length && text[j] !== ch && text[j] !== "\n") {
+        if (text[j] === "\\") j++;
+        j++;
+      }
+      maskSpan(i + 1, j);
+      codePrefix += ch + ch;
+      i = j;
+      continue;
+    }
+    if (ch === "`") { stack.push({ kind: "template", partStart: i + 1 }); codePrefix += "`"; continue; }
+    if (ch === "{" && top?.kind === "expr") { top.depth++; codePrefix += ch; continue; }
+    if (ch === "}" && top?.kind === "expr") {
+      top.depth--;
+      codePrefix += ch;
+      if (top.depth === 0) {
+        stack.pop();
+        const tpl = stack[stack.length - 1];
+        if (tpl?.kind === "template") tpl.partStart = i + 1;
+      }
+      continue;
+    }
+    if (ch === "/" && truffleRegexAllowed(codePrefix)) {
+      let inClass = false;
+      let j = i + 1;
+      for (; j < text.length && text[j] !== "\n"; j++) {
+        const c = text[j]!;
+        if (c === "\\") { j++; continue; }
+        if (c === "[") inClass = true;
+        else if (c === "]") inClass = false;
+        else if (c === "/" && !inClass) break;
+      }
+      maskSpan(i + 1, j);
+      codePrefix += "//";
+      i = j;
+      continue;
+    }
+    codePrefix += ch;
+  }
+  return chars.join("");
+}
+
+function insideRootReal(root: string, rel: string): boolean {
+  try {
+    const rootReal = fs.realpathSync(root);
+    const real = fs.realpathSync(path.join(root, rel));
+    return real === rootReal || real.startsWith(`${rootReal}${path.sep}`);
+  } catch {
+    return false;
+  }
+}
+
+function parseTruffleContractsDir(root: string): string | undefined {
+  const configName = ["truffle-config.js", "truffle-config.cjs", "truffle-config.ts", "truffle.js"]
+    .find((name) => fs.existsSync(path.join(root, name)));
+  if (!configName || !insideRootReal(root, configName)) return undefined;
+  const defaultContracts = (): string | undefined => insideRootReal(root, "contracts") ? "contracts" : undefined;
+  let text: string;
+  try {
+    if (fs.statSync(path.join(root, configName)).size > 1048576) return defaultContracts();
+    text = stripTruffleComments(fs.readFileSync(path.join(root, configName), "utf8"));
+  } catch {
+    return undefined;
+  }
+  const masked = maskTruffleStrings(text);
+  const decodeEscapes = (value: string): string => value.replace(/\\(u\{[0-9a-fA-F]+\}|u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|[\s\S])/g, (_m, esc: string) => {
+    if (esc.startsWith("u{")) {
+      const code = parseInt(esc.slice(2, -1), 16);
+      return code <= 0x10ffff ? String.fromCodePoint(code) : _m;
+    }
+    if (esc.startsWith("u") || esc.startsWith("x")) return String.fromCharCode(parseInt(esc.slice(1), 16));
+    return esc === "n" ? "\n" : esc === "t" ? "\t" : esc === "r" ? "\r" : esc === "0" ? "\0" : esc;
+  });
+  const objectSpanAt = (open: number): { start: number; end: number } | undefined => {
+    let depth = 0;
+    for (let i = open; i < masked.length; i++) {
+      if (masked[i] === "{") depth++;
+      else if (masked[i] === "}" && --depth === 0) return { start: open, end: i };
+    }
+    return undefined;
+  };
+  const braceDepthAt = (index: number): number => {
+    let depth = 0;
+    for (let i = 0; i < index; i++) {
+      if (masked[i] === "{") depth++;
+      else if (masked[i] === "}") depth--;
+    }
+    return depth;
+  };
+  const exportedObjectSpan = (from: number): { start: number; end: number } | undefined => {
+    let i = from;
+    while (i < masked.length && /\s/.test(masked[i]!)) i++;
+    if (masked[i] === "{") return objectSpanAt(i);
+    const ident = /^[A-Za-z_$][\w$]*/.exec(masked.slice(i))?.[0];
+    if (!ident || ["function", "class"].includes(ident)) return undefined;
+    const decl = new RegExp(
+      `(?:\\b(?:const|let|var)\\s+|(?<![\\w$.]))${ident.replace(/[$]/g, "\\$")}\\s*=(?!=)\\s*\\{`, "g");
+    let span: { start: number; end: number } | undefined;
+    let spanAt = -1;
+    for (const m of masked.matchAll(decl)) {
+      if (m.index >= i) break;
+      if (braceDepthAt(m.index) !== 0) continue;
+      const found = objectSpanAt(m.index + m[0].length - 1);
+      if (found) { span = found; spanAt = m.index; }
+    }
+    if (span) {
+      const rebind = new RegExp(`(?<![\\w$.])${ident.replace(/[$]/g, "\\$")}\\s*=(?!=)`, "g");
+      for (const m of masked.matchAll(rebind)) {
+        if (m.index > spanAt && m.index < i && braceDepthAt(m.index) === 0 && !masked.slice(m.index).match(new RegExp(`^(?<![\\w$.])${ident.replace(/[$]/g, "\\$")}\\s*=(?!=)\\s*\\{`))) return undefined;
+      }
+    }
+    return span;
+  };
+  const exportMatches = [...masked.matchAll(
+    /\bmodule\s*\.\s*exports\s*=(?!=)|\bexport\s+default\b|\bexport\s*=(?!=)/g)]
+    .filter((m) => braceDepthAt(m.index) === 0);
+  const lastExport = exportMatches[exportMatches.length - 1];
+  const rebindMatches = [...masked.matchAll(
+    /\bmodule\s*\.\s*exports\s*=(?!=)|(?<![\w$.])exports\s*=(?!=)/g)]
+    .filter((m) => braceDepthAt(m.index) === 0);
+  const assignMatches = [...masked.matchAll(
+    /(\bmodule\s*\.\s*exports|(?<![\w$.])exports)\s*\.\s*contracts_directory\s*=(?!=)/g)]
+    .filter((m) => braceDepthAt(m.index) === 0)
+    .filter((m) => m[1]!.includes("module") || !rebindMatches.some((r) => r.index < m.index));
+  const assignMatch = assignMatches[assignMatches.length - 1];
+  let useAssign = assignMatch && (!lastExport || assignMatch.index > lastExport.index);
+  let keyMatch: RegExpMatchArray | undefined;
+  let aliasMatch: RegExpMatchArray | undefined;
+  let aliasIndex: number | undefined;
+  let shorthandValue: string | undefined;
+  let shorthandRefused = false;
+  let spreadRefused = false;
+  if (!useAssign && lastExport) {
+    const span = exportedObjectSpan(lastExport.index + lastExport[0].length);
+    if (span) {
+      const depthAt = (index: number): number => {
+        let depth = 0;
+        for (let i = span.start; i < index; i++) {
+          if (masked[i] === "{") depth++;
+          else if (masked[i] === "}") depth--;
+        }
+        return depth;
+      };
+      const topLevelSlotAt = (index: number): boolean => {
+        let paren = 0;
+        let bracket = 0;
+        for (let i = span.start; i < index; i++) {
+          if (masked[i] === "(") paren++;
+          else if (masked[i] === ")") paren--;
+          else if (masked[i] === "[") bracket++;
+          else if (masked[i] === "]") bracket--;
+        }
+        if (depthAt(index) !== 1 || paren !== 0 || bracket !== 0) return false;
+        let prev = index - 1;
+        while (prev > span.start && /\s/.test(masked[prev]!)) prev--;
+        return masked[prev] === "{" || masked[prev] === ",";
+      };
+      let chosenAt = -1;
+      for (const m of masked.matchAll(/(?:\[\s*["'`])?\bcontracts_directory["'`]?(?:\s*\])?\s*:/g)) {
+        if (m.index <= span.start) continue;
+        if (m.index >= span.end) break;
+        let prev = m.index - 1;
+        while (prev > span.start && /\s/.test(masked[prev]!)) prev--;
+        const inSlot = masked[prev] === "{" || masked[prev] === "," || masked[prev] === '"' || masked[prev] === "'" || masked[prev] === "`";
+        if (depthAt(m.index) === 1 && inSlot) { keyMatch = m; chosenAt = m.index; shorthandValue = undefined; }
+      }
+      for (const m of masked.matchAll(/\bget\s+(?:["'`])?contracts_directory["'`]?\s*\(\s*\)\s*\{\s*return\s+/g)) {
+        if (m.index <= span.start || m.index >= span.end || m.index < chosenAt) continue;
+        if (depthAt(m.index) !== 1 || !topLevelSlotAt(m.index)) continue;
+        const lit = /^(["'`])((?:\\.|(?!\1)[^\\])*)\1/.exec(text.slice(m.index + m[0].length));
+        if (!lit) {
+          shorthandValue = undefined;
+          shorthandRefused = false;
+          keyMatch = m;
+          chosenAt = m.index;
+          continue;
+        }
+        shorthandValue = /^\s*\+/.test(text.slice(m.index + m[0].length + lit[0].length)) ? undefined : decodeEscapes(lit[2]!);
+        shorthandRefused = false;
+        keyMatch = m;
+        chosenAt = m.index;
+      }
+      for (const m of masked.matchAll(/\bcontracts_directory\s*(?=[,}])/g)) {
+        if (useAssign || m.index <= span.start || m.index >= span.end || m.index < chosenAt) continue;
+        if (!topLevelSlotAt(m.index)) continue;
+        const decls = [...masked.slice(0, span.start).matchAll(
+          /(?:\b(?:const|let|var)\s+)contracts_directory\s*=\s*(?:path\.(?:join|resolve)\(\s*__dirname\s*(?:\s*,\s*(["'`])((?:\\.|(?!\1)[^\\])*)\1)+\s*,?\s*\)|(["'`])((?:\\.|(?!\3)[^\\])*)\3)/g)];
+        const maskedDecl = decls[decls.length - 1];
+        const decl = maskedDecl
+          ? /^(?:\b(?:const|let|var)\s+)contracts_directory\s*=\s*(?:path\.(join|resolve)\(\s*__dirname\s*((?:\s*,\s*(["'`])((?:\\.|(?!\3)[^\\])*)\3)+)\s*,?\s*\)|(["'`])((?:\\.|(?!\5)[^\\])+)\5)/
+            .exec(text.slice(maskedDecl.index))
+          : undefined;
+        if (!maskedDecl || !decl) {
+          shorthandValue = undefined;
+          shorthandRefused = false;
+          keyMatch = m;
+          chosenAt = m.index;
+          continue;
+        }
+        if (/^\s*\+/.test(text.slice(maskedDecl.index + decl[0].length)) ||
+            /(?<![\w$.])contracts_directory\s*=(?!=)/.test(masked.slice(maskedDecl.index + decl[0].length, span.start))) {
+          shorthandValue = undefined;
+          keyMatch = m;
+          chosenAt = m.index;
+          continue;
+        }
+        const declSegments = decl[2]
+          ? [...decl[2].matchAll(/(["'`])((?:\\.|(?!\1)[^\\])*)\1/g)].map((segment) => decodeEscapes(segment[2]!))
+          : undefined;
+        shorthandRefused = decl[1] === "resolve" && !!declSegments?.some((segment) => segment.startsWith("/") || segment.startsWith("\\") || /^[A-Za-z]:[\\/]/.test(segment));
+        shorthandValue = declSegments ? declSegments.join("/") : decodeEscapes(decl[6]!);
+        keyMatch = m;
+        chosenAt = m.index;
+      }
+      const aliasIdent = /^\s*([A-Za-z_$][\w$]*)\s*(?:;|$)/m.exec(masked.slice(lastExport.index + lastExport[0].length))?.[1];
+      if (aliasIdent && !["function", "class"].includes(aliasIdent)) {
+        const aliasRe = new RegExp(`(?<![\\w$.])${aliasIdent.replace(/[$]/g, "\\$")}\\s*\\.\\s*contracts_directory\\s*=(?!=)`, "g");
+        for (const m of masked.matchAll(aliasRe)) {
+          if (m.index <= span.start || braceDepthAt(m.index) !== 0) continue;
+          keyMatch = m;
+          aliasMatch = m;
+          aliasIndex = m.index;
+          shorthandValue = undefined;
+          shorthandRefused = false;
+          useAssign = true;
+        }
+      }
+      for (const m of masked.matchAll(/\.\.\./g)) {
+        if (aliasIndex !== undefined && aliasIndex > span.end) break;
+        if (m.index <= span.start || m.index >= span.end || m.index < chosenAt) continue;
+        if (depthAt(m.index) !== 1 || !topLevelSlotAt(m.index)) continue;
+        const spreadRest = masked.slice(m.index + 3);
+        const identMatch = /^\s*([A-Za-z_$][\w$]*)/.exec(spreadRest);
+        if (!identMatch || identMatch[1] === "require") { spreadRefused = true; continue; }
+        const ident = identMatch[1]!.replace(/[$]/g, "\\$");
+        const decl = new RegExp(
+          `(?:\\b(?:const|let|var)\\s+|(?<![\\w$.]))${ident}\\s*=(?!=)\\s*\\{`, "g");
+        let baseSpan: { start: number; end: number } | undefined;
+        for (const d of masked.matchAll(decl)) {
+          if (d.index >= span.start) break;
+          if (braceDepthAt(d.index) !== 0) continue;
+          baseSpan = objectSpanAt(d.index + d[0].length - 1) ?? baseSpan;
+        }
+        if (!baseSpan) { spreadRefused = true; continue; }
+        let baseKeyAt = -1;
+        const baseDepthAt = (index: number): number => {
+          let depth = 0;
+          for (let i = baseSpan.start; i < index; i++) {
+            if (masked[i] === "{") depth++;
+            else if (masked[i] === "}") depth--;
+          }
+          return depth;
+        };
+        const baseSlotAt = (index: number): boolean => {
+          if (baseDepthAt(index) !== 1) return false;
+          let prev = index - 1;
+          while (prev > baseSpan.start && /\s/.test(masked[prev]!)) prev--;
+          return masked[prev] === "{" || masked[prev] === ",";
+        };
+        for (const km of masked.matchAll(/(?:\[\s*["'`])?\bcontracts_directory["'`]?(?:\s*\])?\s*:/g)) {
+          if (km.index <= baseSpan.start) continue;
+          if (km.index >= baseSpan.end) break;
+          if (baseDepthAt(km.index) === 1) { keyMatch = km; chosenAt = m.index; baseKeyAt = km.index; shorthandValue = undefined; }
+        }
+        for (const gm of masked.matchAll(/\bget\s+(?:["'`])?contracts_directory["'`]?\s*\(\s*\)\s*\{\s*return\s+/g)) {
+          if (gm.index <= baseSpan.start || gm.index >= baseSpan.end || gm.index < baseKeyAt) continue;
+          if (!baseSlotAt(gm.index)) continue;
+          const lit = /^(["'`])((?:\\.|(?!\1)[^\\])*)\1/.exec(text.slice(gm.index + gm[0].length));
+          shorthandValue = lit && !/^\s*\+/.test(text.slice(gm.index + gm[0].length + lit[0].length))
+            ? decodeEscapes(lit[2]!) : undefined;
+          keyMatch = gm; chosenAt = m.index; baseKeyAt = gm.index;
+        }
+        for (const sm of masked.matchAll(/\bcontracts_directory\s*(?=[,}])/g)) {
+          if (sm.index <= baseSpan.start || sm.index >= baseSpan.end || sm.index < baseKeyAt) continue;
+          if (!baseSlotAt(sm.index)) continue;
+          const decls = [...masked.slice(0, baseSpan.start).matchAll(
+            /(?:\b(?:const|let|var)\s+)contracts_directory\s*=\s*(?:path\.(?:join|resolve)\(\s*__dirname\s*(?:\s*,\s*(["'`])((?:\\.|(?!\1)[^\\])*)\1)+\s*,?\s*\)|(["'`])((?:\\.|(?!\3)[^\\])*)\3)/g)];
+          const maskedDecl = decls[decls.length - 1];
+          const decl = maskedDecl
+            ? /^(?:\b(?:const|let|var)\s+)contracts_directory\s*=\s*(?:path\.(join|resolve)\(\s*__dirname\s*((?:\s*,\s*(["'`])((?:\\.|(?!\3)[^\\])*)\3)+)\s*,?\s*\)|(["'`])((?:\\.|(?!\5)[^\\])+)\5)/
+              .exec(text.slice(maskedDecl.index))
+            : undefined;
+          if (!maskedDecl || !decl ||
+              /^\s*\+/.test(text.slice(maskedDecl.index + decl[0].length)) ||
+              /(?<![\w$.])contracts_directory\s*=(?!=)/.test(masked.slice(maskedDecl.index + decl[0].length, baseSpan.start))) {
+            shorthandValue = undefined;
+          } else {
+            const declSegments = decl[2]
+              ? [...decl[2].matchAll(/(["'`])((?:\\.|(?!\1)[^\\])*)\1/g)].map((segment) => decodeEscapes(segment[2]!))
+              : undefined;
+            shorthandRefused = decl[1] === "resolve" && !!declSegments?.some((segment) => segment.startsWith("/") || segment.startsWith("\\") || /^[A-Za-z]:[\\/]/.test(segment));
+            shorthandValue = declSegments ? declSegments.join("/") : decodeEscapes(decl[6]!);
+          }
+          keyMatch = sm; chosenAt = m.index; baseKeyAt = sm.index;
+        }
+      }
+    }
+  }
+  if (!keyMatch && !useAssign) return defaultContracts();
+  const chosen = aliasMatch && aliasIndex !== undefined && (!assignMatch || aliasIndex > assignMatch.index) ? aliasMatch : useAssign ? assignMatch : keyMatch!;
+  const rest = text.slice(chosen.index);
+  const joinMatch = useAssign
+    ? /^(?:\bmodule\s*\.\s*exports|exports|[A-Za-z_$][\w$]*)\s*\.\s*contracts_directory\s*=\s*path\.(join|resolve)\(\s*__dirname\s*((?:\s*,\s*(["'`])((?:\\.|(?!\3)[^\\])*)\3)+)\s*,?\s*\)/.exec(rest)
+    : shorthandValue !== undefined ? undefined
+    : /^(?:\[\s*["'`])?\bcontracts_directory["`']?(?:\s*\])?\s*:\s*path\.(join|resolve)\(\s*__dirname\s*((?:\s*,\s*(["'`])((?:\\.|(?!\3)[^\\])*)\3)+)\s*,?\s*\)/.exec(rest);
+  const match = joinMatch ? undefined : useAssign
+    ? /^(?:\bmodule\s*\.\s*exports|exports|[A-Za-z_$][\w$]*)\s*\.\s*contracts_directory\s*=\s*(["'`])((?:\\.|(?!\1)[^\\])+)\1/.exec(rest)
+    : /^(?:\[\s*["'`])?\bcontracts_directory["'`]?(?:\s*\])?\s*:\s*(["'`])((?:\\.|(?!\1)[^\\])+)\1/.exec(rest);
+  if (!joinMatch && !match && shorthandValue === undefined) {
+    const valueRest = /^(?:(?:\bmodule\s*\.\s*exports|exports|[A-Za-z_$][\w$]*)\s*\.\s*contracts_directory\s*=|(?:\[\s*["'`])?\bcontracts_directory["'`]?(?:\s*\])?\s*:)\s*/.exec(rest);
+    const expr = valueRest ? rest.slice(valueRest[0].length) : "";
+    const segmentsOf = (args: string): string[] => [...args.matchAll(/(["'`])((?:\\.|(?!\1)[^\\])*)\1/g)].map((segment) => decodeEscapes(segment[2]!));
+    const joinCall = /^(?:require\(\s*(["'])(?:node:)?path\1\s*\)\s*\.\s*(join|resolve)|([A-Za-z_$][\w$]*))\s*\(\s*__dirname\s*((?:\s*,\s*(["'`])((?:\\.|(?!\5)[^\\])*)\5)+)\s*,?\s*\)/.exec(expr);
+    if (joinCall && joinCall[2]) {
+      const segs = segmentsOf(joinCall[4]!);
+      shorthandRefused = joinCall[2] === "resolve" && segs.some((segment) => segment.startsWith("/") || segment.startsWith("\\") || /^[A-Za-z]:[\\/]/.test(segment));
+      shorthandValue = segs.join("/");
+    } else if (joinCall && joinCall[3] !== undefined) {
+      const ident = joinCall[3]!;
+      let fn: string | undefined;
+      for (const d of text.slice(0, chosen.index).matchAll(/\b(?:const|let|var)\s*\{([^}]*)\}\s*=\s*require\(\s*(["'])(?:node:)?path\2\s*\)/g)) {
+        if (!/^\s*(?:const|let|var)\b/.test(masked.slice(d.index, d.index + 10))) continue;
+        for (const part of d[1]!.split(",")) {
+          const pair = /^\s*(join|resolve)(?:\s*:\s*([A-Za-z_$][\w$]*))?\s*$/.exec(part);
+          if (pair && (pair[2] ?? pair[1]) === ident) fn = pair[1];
+        }
+      }
+      const rebind = new RegExp(`(?<![\\w$.])${ident.replace(/[$]/g, "\\$")}\\s*=(?!=)`);
+      if (fn && !rebind.test(masked.slice(0, chosen.index)) && !/^\s*\+/.test(expr.slice(joinCall[0].length))) {
+        const segs = segmentsOf(joinCall[4]!);
+        shorthandRefused = fn === "resolve" && segs.some((segment) => segment.startsWith("/") || segment.startsWith("\\") || /^[A-Za-z]:[\\/]/.test(segment));
+        shorthandValue = segs.join("/");
+      }
+    } else {
+      const identMatch = /^([A-Za-z_$][\w$]*)\s*(?=[,}\n;]|$)/.exec(expr);
+      if (identMatch && !["true", "false", "null", "undefined"].includes(identMatch[1]!)) {
+        const ident = identMatch[1]!.replace(/[$]/g, "\$");
+        const decls = [...masked.slice(0, chosen.index).matchAll(new RegExp(
+          `(?:\\b(?:const|let|var)\\s+)${ident}\\s*=\\s*(?:path\\.(?:join|resolve)\\(\\s*__dirname\\s*(?:\\s*,\\s*(["'\`])((?:\\\\.|(?!\\1)[^\\\\])*)\\1)+\\s*,?\\s*\\)|(["'\`])((?:\\\\.|(?!\\3)[^\\\\])*)\\3)`, "g"))];
+        const maskedDecl = decls[decls.length - 1];
+        if (maskedDecl) {
+          const decl = new RegExp(`^(?:\\b(?:const|let|var)\\s+)${ident}\\s*=\\s*(?:path\\.(join|resolve)\\(\\s*__dirname\\s*((?:\\s*,\\s*(["'\`])((?:\\\\.|(?!\\3)[^\\\\])*)\\3)+)\\s*,?\\s*\\)|(["'\`])((?:\\\\.|(?!\\5)[^\\\\])+)\\5)`)
+            .exec(text.slice(maskedDecl.index));
+          if (decl && !/^\s*\+/.test(text.slice(maskedDecl.index + decl[0].length)) &&
+              !new RegExp(`(?<![\\w$.])${ident}\\s*=(?!=)`).test(masked.slice(maskedDecl.index + decl[0].length, chosen.index))) {
+            const segs = decl[2] ? segmentsOf(decl[2]) : undefined;
+            shorthandRefused = decl[1] === "resolve" && !!segs?.some((segment) => segment.startsWith("/") || segment.startsWith("\\") || /^[A-Za-z]:[\\/]/.test(segment));
+            shorthandValue = segs ? segs.join("/") : decodeEscapes(decl[6]!);
+          }
+        }
+      }
+    }
+  }
+  if (shorthandRefused || spreadRefused) return undefined;
+  if (!joinMatch && !match && shorthandValue === undefined) return defaultContracts();
+  if (joinMatch?.[1] === "resolve" && [...joinMatch[2]!.matchAll(/(["'`])((?:\\.|(?!\1)[^\\])*)\1/g)]
+      .some((segment) => { const value = decodeEscapes(segment[2]!); return value.startsWith("/") || value.startsWith("\\") || /^[A-Za-z]:[\\/]/.test(value); })) return undefined;
+  const valueEnd = (joinMatch ?? match)?.[0].length ?? 0;
+  if (/^\s*\+/.test(rest.slice(valueEnd))) return defaultContracts();
+  const raw = (shorthandValue !== undefined ? shorthandValue : joinMatch
+    ? [...joinMatch[2]!.matchAll(/(["'`])((?:\\.|(?!\1)[^\\])*)\1/g)].map((segment) => decodeEscapes(segment[2]!)).join("/")
+    : decodeEscapes(match![2]!)).trim();
+  if (raw === "." || raw === "./") return ".";
+  if (raw.includes("${")) return defaultContracts();
+  if (!raw || raw.startsWith("/") || /^[A-Za-z]:[\\/]/.test(raw)) return undefined;
+  const rel = normalizeRelPosix(raw);
+  if (!rel || rel.split("/").includes("..")) return undefined;
+  try {
+    const rootReal = fs.realpathSync(root);
+    const real = fs.realpathSync(path.join(root, rel));
+    if (real !== rootReal && !real.startsWith(`${rootReal}${path.sep}`)) return undefined;
+  } catch { return undefined; }
+  return rel;
+}
+
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -1050,6 +1542,9 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
   for (const gradleMod of parseGradleIncludedModules(root)) {
     candidate(`${gradleMod}/src/main`);
   }
+
+  const truffleContracts = parseTruffleContractsDir(root);
+  if (truffleContracts) candidate(truffleContracts);
 
   const wsDirs = readPnpmWorkspaceDirs(root);
   if (wsDirs) {
