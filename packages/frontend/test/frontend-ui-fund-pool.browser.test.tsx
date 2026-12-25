@@ -736,6 +736,7 @@ describe("Every way into a pool leads to this page", () => {
   it("a project created with an amount is sent straight to its pool", async () => {
     const id = await createProject("Paid", "5");
     await shown(fundPool).toMatchObject({ count: 1, visible: true, href: fundPath(id) });
+    await shown(named("link", "Fund", { exact: false, within: setupBox })).toMatchObject({ count: 0 });
     await site.click(fundPool);
     await at(fundPath(id));
     await shown(text("Step 2", true)).toMatchObject({ visible: true });
