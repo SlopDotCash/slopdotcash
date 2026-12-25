@@ -231,7 +231,7 @@ export function encodedWord(text: string): string {
 /** @throws {never} */
 export function encodeHeaderValue(value: string): string {
   //@ ensures forall(k, 0 <= k && k < \result.length ==> isMailCode(\result.charCodeAt(k)))
-  const clean = stripControls(value);
+  const clean = stripControls(value).trim();
   const ascii = isAsciiText(clean);
   if (ascii && !clean.includes("=?")) return clean;
   let out = "";
