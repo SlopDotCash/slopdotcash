@@ -227,13 +227,14 @@ function validateApprovers(value: unknown): void {
 function validateAmount(terms: Fields, kind: AwardSplit): void {
   const amount = record(terms.amount, "amount");
   exactKeys(amount, ["currency", "decimals", "grossMinor", "network", ...(amount.asset === undefined ? [] : ["asset"])], "amount");
+  const currencySpelling = typeof amount.currency === "string" ? amount.currency.trim().toUpperCase() : amount.currency;
   if (amount.asset !== undefined) {
     const asset = assertRewardAsset(amount.asset, "amount.asset");
-    if (amount.currency !== asset.symbol) fail("amount.currency");
+    if (currencySpelling !== asset.symbol) fail("amount.currency");
     if (amount.decimals !== asset.decimals) fail("amount.decimals");
     if (amount.network !== asset.network) fail("amount.network");
   } else {
-    const currency = typeof amount.currency === "string" && Object.hasOwn(legacyCurrencies, amount.currency) ? legacyCurrencies[amount.currency] : undefined;
+    const currency = typeof currencySpelling === "string" && Object.hasOwn(legacyCurrencies, currencySpelling) ? legacyCurrencies[currencySpelling] : undefined;
     if (currency === undefined) fail("amount.currency");
     if (amount.decimals !== currency.decimals) fail("amount.decimals");
     if (!currency.networks.includes(amount.network as string | null)) fail("amount.network");
