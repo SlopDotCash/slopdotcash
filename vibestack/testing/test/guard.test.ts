@@ -51,3 +51,24 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites slicer", () => {
+  it("counts the file this family writes, and only that file", () => {
+    expect(shellWrites("CuraEngine slice -j printer.def.json -o gen/model.gcode -l model.stl", "/repo")).toEqual(["/repo/gen/model.gcode"]);
+    expect(shellWrites("curaengine slice -j printer.def.json -o gen/model.gcode -l model.stl", "/repo")).toEqual(["/repo/gen/model.gcode"]);
+    expect(shellWrites("slic3r -o gen/model.gcode model.stl", "/repo")).toEqual(["/repo/gen/model.gcode"]);
+    expect(shellWrites("slic3r --output gen/model.gcode model.stl", "/repo")).toEqual(["/repo/gen/model.gcode"]);
+    expect(shellWrites("superslicer --export-gcode -o gen/model.gcode model.stl", "/repo")).toEqual(["/repo/gen/model.gcode"]);
+    expect(shellWrites("superslicer --output=gen/model.gcode model.stl", "/repo")).toEqual(["/repo/gen/model.gcode"]);
+    expect(shellWrites("cd gen && slic3r -o model.gcode ../model.stl", "/repo")).toEqual(["/repo/gen/model.gcode"]);
+    expect(shellWrites("sudo CuraEngine slice -j printer.def.json -o gen/model.gcode -l model.stl", "/repo")).toEqual(["/repo/gen/model.gcode"]);
+    expect(shellWrites("slic3r --help", "/repo")).toEqual([]);
+    expect(shellWrites("slic3r model.stl", "/repo")).toEqual([]);
+    expect(shellWrites("slic3r -o - model.stl", "/repo")).toEqual([]);
+    expect(shellWrites("CuraEngine slice -j printer.def.json -o /dev/null -l model.stl", "/repo")).toEqual([]);
+    expect(shellWrites("slic3r -o https://example.com/model.gcode model.stl", "/repo")).toEqual([]);
+    expect(shellWrites("superslicer -o $OUT model.stl", "/repo")).toEqual([]);
+    expect(shellWrites("echo x > gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+    expect(shellWrites("echo x | tee gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+  });
+});
