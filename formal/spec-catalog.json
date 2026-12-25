@@ -15847,7 +15847,7 @@
     },
     {
       "path": "spec/frontend/ownerVault.md",
-      "sha256": "f47ca611d2b9c589571d5902f96834b8c463bd33f049e547d807ad46ac4b28a3",
+      "sha256": "69a0eb5f948710cf819d8bbb611b5872c1b12e9d35d3aaecc8da94b7a28ed973",
       "module": "frontend__ownerVault",
       "stories": [
         {
@@ -15856,7 +15856,7 @@
         },
         {
           "heading": "Story: Check registration and transfers automatically without retiring the owner",
-          "line": 196
+          "line": 250
         }
       ],
       "rules": [
@@ -15899,8 +15899,26 @@
           ]
         },
         {
-          "heading": "Story: Create and register the vault without asking the wallet twice / A withdrawal that would break the month's promise is refused on Slop's pages",
+          "heading": "Story: Create and register the vault without asking the wallet twice / The owner confirms the wallet for the chosen network in the setup form, and sees the address it replaces first",
           "line": 117,
+          "definitions": [
+            "setupReplaces",
+            "setupConfirmed",
+            "setupMayRegister",
+            "afterSetupConfirmation",
+            "lawAnUnseenAddressIsNeverReplaced",
+            "lawConfirmingAllowsTheReview",
+            "lawOtherNetworksKeepTheirWallet",
+            "setupChainValues",
+            "setupWalletValues",
+            "heldWalletValues",
+            "savedWalletsValues",
+            "shownWalletsValues"
+          ]
+        },
+        {
+          "heading": "Story: Create and register the vault without asking the wallet twice / A withdrawal that would break the month's promise is refused on Slop's pages",
+          "line": 171,
           "definitions": [
             "review",
             "canSend",
@@ -15909,7 +15927,7 @@
         },
         {
           "heading": "Story: Create and register the vault without asking the wallet twice / A wallet reply settles only its own attempt; an unclear one waits for the owner",
-          "line": 150,
+          "line": 204,
           "definitions": [
             "canWalletReply",
             "walletReply",
@@ -15921,7 +15939,7 @@
         },
         {
           "heading": "Story: Check registration and transfers automatically without retiring the owner / A timer asks only for a wallet-returned hash the owner is not editing",
-          "line": 198,
+          "line": 252,
           "definitions": [
             "canEdit",
             "edit",
@@ -15933,7 +15951,7 @@
         },
         {
           "heading": "Story: Check registration and transfers automatically without retiring the owner / Only a finalized matching result registers or counts, and a refusal or failed read keeps the saved request",
-          "line": 240,
+          "line": 294,
           "definitions": [
             "canAnswer",
             "answer"
@@ -15941,7 +15959,7 @@
         },
         {
           "heading": "Story: Check registration and transfers automatically without retiring the owner / Live attempts stay saved, owned and fresh, and only an answer completes a flow",
-          "line": 271,
+          "line": 325,
           "definitions": [
             "flowSaved",
             "alwaysLiveRequestsAreSaved",
@@ -15990,7 +16008,9 @@
         "frontend__walletAttempt",
         "frontend__projections",
         "frontend__vaultLocks",
-        "settlement__money"
+        "settlement__money",
+        "backend__wallets",
+        "frontend__walletConsent"
       ],
       "references": [
         {
@@ -16018,12 +16038,16 @@
           "line": 41
         },
         {
+          "target": "../backend/wallets.md",
+          "line": 122
+        },
+        {
           "target": "./projections.md",
-          "line": 125
+          "line": 179
         },
         {
           "target": "./vaultLocks.md",
-          "line": 130
+          "line": 184
         }
       ]
     },
@@ -19061,7 +19085,7 @@
     },
     {
       "path": "spec/frontend/walletConsent.md",
-      "sha256": "c1008dc16bfdb06d162a7a82e8ccd8f3ea6cfba08b8cbd5f7b0c584dfef98a7d",
+      "sha256": "dad43e687c72c5bea138551b29626a0018f4ca0816268c2cc665f7a6effdce65",
       "module": "frontend__walletConsent",
       "stories": [
         {
@@ -19070,11 +19094,11 @@
         },
         {
           "heading": "Story: Sign exactly the binding the server prepared",
-          "line": 126
+          "line": 127
         },
         {
           "heading": "Story: Claim a reserved award from one link",
-          "line": 310
+          "line": 311
         }
       ],
       "rules": [
@@ -19119,7 +19143,7 @@
         },
         {
           "heading": "Story: Sign exactly the binding the server prepared / The prepared and signed bytes must equal the server's message before posting",
-          "line": 128,
+          "line": 129,
           "definitions": [
             "canPrepare",
             "prepare",
@@ -19135,7 +19159,7 @@
         },
         {
           "heading": "Story: Sign exactly the binding the server prepared / Posting names the expected account; a 401 asks to sign in again, and closing discards late replies",
-          "line": 190,
+          "line": 191,
           "definitions": [
             "PostResult",
             "canPost",
@@ -19148,7 +19172,7 @@
         },
         {
           "heading": "Story: Sign exactly the binding the server prepared / Rules",
-          "line": 215,
+          "line": 216,
           "definitions": [
             "signedPhase",
             "alwaysSignatureMatchesPrepared",
@@ -19197,7 +19221,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link / Payouts offers Claim on a reserved vault award while its network has no confirmed wallet",
-          "line": 335,
+          "line": 336,
           "definitions": [
             "ClaimableWallet",
             "sameFamily",
@@ -19211,7 +19235,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link / A claim connects one wallet of the award's family and never replaces a confirmed address",
-          "line": 360,
+          "line": 361,
           "definitions": [
             "claimAccepts",
             "lawClaimKeepsConfirmedAddress",
@@ -19220,7 +19244,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link / A claim signs the binding only for the address confirmed on the award's network",
-          "line": 381,
+          "line": 382,
           "definitions": [
             "claimReview",
             "lawClaimReviewsOnlyTheConfirmedAddress",
@@ -19232,7 +19256,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link / A member chooses public reuse once for the confirmed wallet on each signed network",
-          "line": 416,
+          "line": 417,
           "definitions": [
             "publicReuseChecked",
             "reuseSaveEnabled",
@@ -19242,7 +19266,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link / Each claim attempt starts from the registry, so a retry never registers a network that confirmed the address",
-          "line": 447,
+          "line": 448,
           "definitions": [
             "claimRegisters",
             "lawRetryRegistersNoConfirmedNetwork"
@@ -19267,12 +19291,16 @@
           "line": 17
         },
         {
+          "target": "./ownerVault.md",
+          "line": 109
+        },
+        {
           "target": "../backend/bindingConsent.md",
-          "line": 152
+          "line": 153
         },
         {
           "target": "../backend/wallets.md",
-          "line": 320
+          "line": 321
         }
       ]
     },

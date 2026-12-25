@@ -1,4 +1,4 @@
-import { base58Encode, base64Encode } from "@repo/platform/chain/solana";
+import { base58Encode, base64Decode, base64Encode } from "@repo/platform/chain/solana";
 import { webCrypto } from "@repo/platform/crypto";
 import { PLEDGED_FUNDS_SELECTOR, escrowAbi, evmAddress, factoryAbi } from "@repo/settlement/chain/evm/abi";
 import { depositCalldata, expirePledgeCalldata, pledgeMonthsCalldata, setMonthlyCommitmentCalldata } from "@repo/settlement/chain/evm/actions";
@@ -17,7 +17,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import { TestClock } from "effect/testing";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { type Hex, decodeFunctionData, encodeAbiParameters, encodeFunctionData, encodeFunctionResult, erc20Abi, pad, toFunctionSelector } from "viem";
+import { type Hex, decodeFunctionData, encodeAbiParameters, encodeFunctionData, encodeFunctionResult, erc20Abi, pad, toFunctionSelector, verifyMessage } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { editorOpen } from "../../gen/frontend__ownerMonthly.ts";
@@ -101,10 +101,10 @@ afterAll(() => {
 
 const cleanups: Array<() => void> = [];
 const networkFetch = globalThis.fetch.bind(globalThis);
-let answering: ((path: string, method: string) => Response | undefined) | undefined;
+let answering: ((path: string, method: string, body: BodyInit | null | undefined) => Response | Promise<Response> | undefined) | undefined;
 const answeredFetch: typeof globalThis.fetch = (input, init) => {
   const path = new URL(input instanceof Request ? input.url : String(input), location.origin).pathname;
-  const answer = answering?.(path, (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase());
+  const answer = answering?.(path, (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase(), init?.body);
   return answer === undefined ? networkFetch(input, init) : Promise.resolve(answer);
 };
 globalThis.fetch = answeredFetch;
@@ -395,8 +395,8 @@ function started() {
   return runtime;
 }
 
-function announce(uuid: string, provider: unknown) {
-  window.dispatchEvent(new CustomEvent("eip6963:announceProvider", { detail: Object.freeze({ info: { uuid, name: "Owner wallet", rdns: "test.owner", icon: "data:image/svg+xml,<svg/>" }, provider }) }));
+function announce(uuid: string, provider: unknown, name = "Owner wallet") {
+  window.dispatchEvent(new CustomEvent("eip6963:announceProvider", { detail: Object.freeze({ info: { uuid, name, rdns: "test.owner", icon: "data:image/svg+xml,<svg/>" }, provider }) }));
 }
 
 type Requested = { readonly method: string; readonly params?: ReadonlyArray<unknown> };
@@ -2022,5 +2022,173 @@ describe("Vault setup review", () => {
     const form = () => document.querySelector<HTMLElement>('[aria-label^="Fund or withdraw ·"]');
     await expect.poll(() => form()?.textContent ?? "", { timeout: 20_000 }).toContain("Direct transfers are not credited");
     expect(asked.filter(([method]) => method === "POST")).toContainEqual(["POST", `/api/v1/project-vaults/${terms.projectId}`]);
+  });
+
+  type SavedClaim = { readonly chain: string; readonly claimId: string; readonly address: string; readonly authorized: boolean; readonly firstAuthorizedAt: null };
+  const savedClaim = (chain: string, address: string): SavedClaim => ({ chain, claimId: `saved-${chain}`, address, authorized: true, firstAuthorizedAt: null });
+  const elsewhere = "0x00000000000000000000000000000000000000e1";
+
+  function setupServer(projectId: string, network: string, saved: ReadonlyArray<SavedClaim>, verified: (address: string, message: string, signature: string) => Promise<boolean>) {
+    const posted: string[] = [];
+    const server = { posted, session: String(actor), wallets: [...saved] };
+    const registered = new Map<string, { chain: string; address: string }>();
+    const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+    answering = async (path, method, sent) => {
+      const body = (method === "POST" ? await new Response(sent).json() : {}) as Record<string, string>;
+      if (method === "POST") posted.push([path.split("/").at(-1), body.chain ?? registered.get(body.claimId ?? "")?.chain].join(" "));
+      if (path === `/api/v1/project-vaults/${projectId}`) return json({ revision: 7, networks: [network] });
+      if (path === "/api/v1/project-session") return json({ session: { githubId: server.session, githubLogin: "owner", admin: false } });
+      if (path === "/api/v1/payments/me") return json({ githubUserId: String(actor), wallets: server.wallets, payments: [], monthlyAwards: [], balances: [], directTransfers: [], walletObservations: [] });
+      const claim = registered.get(body.claimId ?? "");
+      const message = `Slop payout wallet ${claim?.address} on ${claim?.chain}`;
+      if (path.endsWith("/register")) {
+        const claimId = `claim-${registered.size + 1}`;
+        registered.set(claimId, { chain: body.chain ?? "", address: body.address ?? "" });
+        return json({ claimId });
+      }
+      if (path.endsWith("/challenge")) return json({ challengeId: "challenge", message, address: claim?.address, chain: claim?.chain, expiresAt: "2026-12-24T12:10:00.000Z" });
+      if (path.endsWith("/authorize")) return (await verified(claim?.address ?? "", message, body.signature ?? "")) ? json({ authorized: true }) : json({ error: "wallet_signature_required", message: "" }, 403);
+      return json({ error: "not_found", message: "Not found" }, 404);
+    };
+    cleanups.push(() => {
+      answering = undefined;
+    });
+    return server;
+  }
+
+  async function setupForm(projectId: string, connected: (offer: number) => void = () => undefined) {
+    const terms = setupTerms(projectId);
+    const project: FundingProject = { id: projectId, slug: projectId, reward: { kind: "monthly-pool", monthlyCapMinor: terms.monthlyCapMinor, monthlyCapDisplay: terms.monthlyCapDisplay }, escrow: { chain: "base", deployments: [] } };
+    const container = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(container);
+    cleanups.push(() => root.unmount());
+    await act(() => Promise.resolve(root.render(<OwnerVaultSetup project={project} account={actor} githubId={String(actor)} loginHref="/login" onRegistered={() => undefined} onConnected={connected} />)));
+    const button = (label: string) => [...container.querySelectorAll("button")].find((entry) => entry.textContent?.trim() === label);
+    const enabled = (label: string) => button(label)?.disabled === false;
+    const press = async (label: string) => {
+      await expect.poll(() => enabled(label), { timeout: 20_000 }).toBe(true);
+      await act(() => Promise.resolve(button(label)?.click()));
+    };
+    return { container, enabled, press };
+  }
+
+  function signingWallet(answer: (message: Hex) => Promise<string> = (message) => account.signMessage({ message: { raw: message } })) {
+    const asked: string[] = [];
+    const wallet = {
+      asked,
+      selected: account.address as string,
+      request: ({ method, params = [] }: Requested) => {
+        asked.push(method);
+        if (method === "eth_requestAccounts" || method === "eth_accounts") return Promise.resolve([wallet.selected]);
+        if (method === "personal_sign") return answer(params[0] as Hex);
+        return Promise.reject(Object.assign(new Error(`unsupported ${method}`), { code: 4200 }));
+      },
+    };
+    return wallet;
+  }
+
+  const signedByOwner = (address: string, message: string, signature: string) => verifyMessage({ address: address as Hex, message, signature: signature as Hex });
+  const confirmations = ["register base", "challenge base", "authorize base"];
+  const confirmTitle = "Your GitHub identity and this address become public and permanent.";
+
+  // spec/frontend/ownerVault.md, "The owner confirms the wallet for the chosen network in the setup form, and sees the address it replaces first"
+  it("an unconfirmed wallet is confirmed on this page with one signature", async () => {
+    const server = setupServer("confirm-setup", "base-mainnet", [], signedByOwner);
+    const connected: number[] = [];
+    const page = await setupForm("confirm-setup", (offer) => connected.push(offer));
+    const wallet = signingWallet();
+    act(() => announce("1f0e0a01-1c2d-4e3f-9a4b-6c7d8e9f0a01", wallet, "Confirm wallet"));
+    await page.press("Connect Confirm wallet");
+    await expect.poll(() => page.enabled("Confirm this wallet")).toBe(true);
+    expect({ warned: page.container.textContent?.includes(confirmTitle), account: page.container.querySelector('a[href^="/account"]'), review: page.enabled("Review vault creation"), posted: server.posted, connected: connected.length }).toEqual({ warned: true, account: null, review: false, posted: [], connected: 1 });
+    await page.press("Confirm this wallet");
+    await expect.poll(() => page.enabled("Review vault creation")).toBe(true);
+    expect({ posted: server.posted, signatures: wallet.asked.filter((method) => method === "personal_sign").length, connects: wallet.asked.filter((method) => method === "eth_requestAccounts").length, address: page.container.textContent?.includes(owner), offered: page.enabled("Confirm this wallet") }).toEqual({ posted: confirmations, signatures: 1, connects: 1, address: true, offered: false });
+  });
+
+  // spec/frontend/ownerVault.md, "The owner confirms the wallet for the chosen network in the setup form, and sees the address it replaces first"
+  it("a different saved wallet is replaced only after a yes, never unseen", async () => {
+    const saved = "0x00000000000000000000000000000000000000d1";
+    const server = setupServer("replace-setup", "base-mainnet", [savedClaim("robinhood", elsewhere), savedClaim("base", saved)], signedByOwner);
+    const page = await setupForm("replace-setup");
+    const wallet = signingWallet();
+    act(() => announce("1f0e0a01-1c2d-4e3f-9a4b-6c7d8e9f0a02", wallet, "Replace wallet"));
+    await page.press("Connect Replace wallet");
+    await expect.poll(() => page.enabled("Confirm this wallet")).toBe(true);
+    const shown = page.container.textContent ?? "";
+    expect({ shown: [saved, owner, elsewhere].map((address) => shown.includes(address)), posted: server.posted }).toEqual({ shown: [true, true, false], posted: [] });
+    server.wallets = [savedClaim("base", elsewhere)];
+    await page.press("Confirm this wallet");
+    await expect.poll(() => page.container.textContent).toContain("Your saved wallet changed. Reload the setup options before confirming.");
+    expect({ posted: server.posted, signed: wallet.asked.includes("personal_sign") }).toEqual({ posted: [], signed: false });
+    server.wallets = [savedClaim("base", saved)];
+    await page.press("Confirm this wallet");
+    await expect.poll(() => page.enabled("Review vault creation")).toBe(true);
+    expect({ posted: server.posted, saved: page.container.textContent?.includes(saved) }).toEqual({ posted: confirmations, saved: false });
+  });
+
+  // spec/frontend/ownerVault.md, "The owner confirms the wallet for the chosen network in the setup form, and sees the address it replaces first"
+  it("a declined signature keeps the page usable", async () => {
+    const server = setupServer("declined-setup", "base-mainnet", [], signedByOwner);
+    const page = await setupForm("declined-setup");
+    let declines = 1;
+    const wallet = signingWallet((message) => (declines-- > 0 ? Promise.reject(Object.assign(new Error("User rejected"), { code: 4001 })) : account.signMessage({ message: { raw: message } })));
+    act(() => announce("1f0e0a01-1c2d-4e3f-9a4b-6c7d8e9f0a03", wallet, "Declining wallet"));
+    await page.press("Connect Declining wallet");
+    await page.press("Confirm this wallet");
+    await expect.poll(() => page.container.textContent).toContain("You declined the wallet request.");
+    expect({ review: page.enabled("Review vault creation"), authorized: server.posted.includes("authorize base") }).toEqual({ review: false, authorized: false });
+    await page.press("Confirm this wallet");
+    await expect.poll(() => page.enabled("Review vault creation")).toBe(true);
+  });
+
+  // spec/frontend/ownerVault.md, "The owner confirms the wallet for the chosen network in the setup form, and sees the address it replaces first"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"
+  it("a changed wallet or GitHub account registers nothing", async () => {
+    const server = setupServer("changed-setup", "base-mainnet", [], signedByOwner);
+    const page = await setupForm("changed-setup");
+    const wallet = signingWallet();
+    act(() => announce("1f0e0a01-1c2d-4e3f-9a4b-6c7d8e9f0a04", wallet, "Changing wallet"));
+    await page.press("Connect Changing wallet");
+    wallet.selected = elsewhere;
+    await page.press("Confirm this wallet");
+    await expect.poll(() => page.container.textContent).toContain("The wallet account or network changed. Connect and review again.");
+    wallet.selected = account.address;
+    server.session = "77";
+    await page.press("Confirm this wallet");
+    await expect.poll(() => page.container.textContent).toContain("Your account changed. Reload the setup options before continuing.");
+    expect({ posted: server.posted, signed: wallet.asked.includes("personal_sign") }).toEqual({ posted: [], signed: false });
+  });
+
+  // spec/frontend/ownerVault.md, "The owner confirms the wallet for the chosen network in the setup form, and sees the address it replaces first"; spec/frontend/wallets.md, "A Solana wallet qualifies only with a solana chain, connect and sign-message features"
+  it("a Solana owner confirms the wallet with one signed message", async () => {
+    const keys = await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"]);
+    const raw = new Uint8Array(await crypto.subtle.exportKey("raw", keys.publicKey));
+    const solanaAccount: WalletAccount = { address: base58Encode(raw), publicKey: raw, chains: ["solana:mainnet"], features: ["solana:signMessage", "solana:signTransaction"] };
+    let signatures = 0;
+    const wallet = {
+      version: "1.0.0",
+      name: "Confirm Solana",
+      icon: "data:image/svg+xml,<svg/>",
+      chains: ["solana:mainnet"],
+      accounts: [solanaAccount],
+      features: {
+        "standard:connect": { version: "1.0.0", connect: () => Promise.resolve({ accounts: [solanaAccount] }) },
+        "solana:signMessage": {
+          version: "1.0.0",
+          signMessage: async ({ message }: { message: Uint8Array }) => {
+            signatures += 1;
+            return [{ signedMessage: message, signature: new Uint8Array(await crypto.subtle.sign("Ed25519", keys.privateKey, Uint8Array.from(message))) }];
+          },
+        },
+      },
+    } as unknown as Wallet;
+    cleanups.push(getWallets().register(wallet));
+    const server = setupServer("solana-setup", "solana-mainnet", [], (address, message, signature) =>
+      crypto.subtle.verify("Ed25519", keys.publicKey, Uint8Array.from(base64Decode(signature) ?? []), new TextEncoder().encode(message)).then((valid) => valid && address === solanaAccount.address));
+    const page = await setupForm("solana-setup");
+    await page.press("Connect Confirm Solana");
+    await page.press("Confirm this wallet");
+    await expect.poll(() => page.enabled("Review vault creation")).toBe(true);
+    expect({ posted: server.posted, signatures }).toEqual({ posted: ["register solana", "challenge solana", "authorize solana"], signatures: 1 });
   });
 });

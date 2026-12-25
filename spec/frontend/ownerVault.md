@@ -114,6 +114,60 @@ pure def canReviewDeposit(v: OwnerVault, by: int): bool = by == actor(v) and v.c
 pure def reviewDeposit(v: OwnerVault, by: int): OwnerVault = withFlow(Transfer, reviewed(v.transfer, true), { ...v, notice: Quiet })
 ```
 
+### The owner confirms the wallet for the chosen network in the setup form, and sees the address it replaces first
+
+A vault is created only by a wallet the owner has confirmed on the vault's
+network. The owner confirms it in the setup form itself, which stays open
+with the wallet connected (operator decision, 24 December 2026). The
+[wallet registry](../backend/wallets.md) registers the address for that
+network's chain alone and asks the wallet for one signature. The owner's
+other networks keep the wallets saved for them. The form says beforehand
+that the GitHub identity and the address become public for good. When the
+chain already has a different saved address, confirmed or not, the form
+shows it beside the connected one, and nothing is registered until the owner
+presses the button.
+
+The confirmation reads the saved wallets again first. If it would replace an
+address the form did not show, it registers nothing and asks the owner to
+reload. If the connected address turns out to be confirmed already, it asks
+for no signature. It also registers nothing when the signed-in account, or
+the connected EVM wallet's account, is no longer the one the form shows. A
+declined signature leaves the address saved but unconfirmed and the form
+usable, so the owner can press again. Once the wallet is confirmed the server
+reviews the creation as before.
+
+```quint
+import wallets as W from "../backend/wallets"
+import walletConsent as WC from "./walletConsent"
+pure def setupReplaces(savedWallets: List[WC::ClaimableWallet], setupChain: W::WalletChain, setupWallet: str): str =
+  savedWallets.select(w => w.chain == setupChain and w.address != setupWallet).listMap(w => w.address).nthOr(0, "")
+pure def setupConfirmed(savedWallets: List[WC::ClaimableWallet], setupChain: W::WalletChain, setupWallet: str): bool =
+  savedWallets.some(w => w.chain == setupChain and w.confirmed and w.address == setupWallet)
+pure def setupMayRegister(shownWallets: List[WC::ClaimableWallet], savedWallets: List[WC::ClaimableWallet],
+  setupChain: W::WalletChain, setupWallet: str): bool =
+  setupReplaces(savedWallets, setupChain, setupWallet) == ""
+    or setupReplaces(savedWallets, setupChain, setupWallet) == setupReplaces(shownWallets, setupChain, setupWallet)
+pure def afterSetupConfirmation(savedWallets: List[WC::ClaimableWallet], setupChain: W::WalletChain, setupWallet: str): List[WC::ClaimableWallet] =
+  savedWallets.select(w => w.chain != setupChain).append({ chain: setupChain, address: setupWallet, confirmed: true })
+pure def lawAnUnseenAddressIsNeverReplaced(shownWallets: List[WC::ClaimableWallet], savedWallets: List[WC::ClaimableWallet],
+  setupChain: W::WalletChain, setupWallet: str): bool =
+  (setupMayRegister(shownWallets, savedWallets, setupChain, setupWallet) and setupReplaces(savedWallets, setupChain, setupWallet) != "")
+    implies setupReplaces(shownWallets, setupChain, setupWallet) == setupReplaces(savedWallets, setupChain, setupWallet)
+pure def lawConfirmingAllowsTheReview(savedWallets: List[WC::ClaimableWallet], setupChain: W::WalletChain, setupWallet: str): bool =
+  setupConfirmed(afterSetupConfirmation(savedWallets, setupChain, setupWallet), setupChain, setupWallet)
+pure def lawOtherNetworksKeepTheirWallet(savedWallets: List[WC::ClaimableWallet], setupChain: W::WalletChain, setupWallet: str,
+  heldWallet: WC::ClaimableWallet): bool =
+  heldWallet.chain != setupChain implies
+    (savedWallets.includes(heldWallet) iff afterSetupConfirmation(savedWallets, setupChain, setupWallet).includes(heldWallet))
+pure val setupChainValues = Set(W::Base, W::Robinhood, W::Solana)
+pure val setupWalletValues = Set("w1", "w2")
+pure val heldWalletValues = Set({ chain: W::Base, address: "w1", confirmed: true }, { chain: W::Robinhood, address: "w2", confirmed: false })
+pure val savedWalletsValues = Set(List(), List({ chain: W::Base, address: "w1", confirmed: true }),
+  List({ chain: W::Base, address: "w2", confirmed: false }, { chain: W::Robinhood, address: "w2", confirmed: false }))
+pure val shownWalletsValues = Set(List(), List({ chain: W::Base, address: "w1", confirmed: true }),
+  List({ chain: W::Base, address: "w2", confirmed: false }))
+```
+
 ### A withdrawal that would break the month's promise is refused on Slop's pages
 
 `withdrawal` is the gross amount of a withdrawal review, zero for a deposit.

@@ -32,6 +32,8 @@ export error RegistrationFailed { message: string }
 
 export type RegistrationError = SignedOut | AccountChanged | RegistrationFailed | WalletError
 
+export const publicIdentityNotice = "Your GitHub identity and this address become public and permanent."
+
 export const accountChangedMessage = "Your account changed. Reload your payouts before continuing."
 
 export function familyChains(family: Family): ReadonlyArray<Chain> {

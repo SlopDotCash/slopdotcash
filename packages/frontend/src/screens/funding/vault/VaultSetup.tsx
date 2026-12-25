@@ -1,11 +1,13 @@
-// spec/frontend/ownerVault.md, "Only a finalized matching result registers or counts, and a refusal or failed read keeps the saved request"; spec/frontend/ownerVault.md, "A timer asks only for a wallet-returned hash the owner is not editing"; spec/frontend/provisionalVault.md, "Reviewed identity and current chain evidence govern the form"; spec/frontend/provisionalVault.md, "Registration polling leaves an open wallet prompt and last verified form alone on unavailable reads"; spec/frontend/provisionalVault.md, "Only the owner opens the provisional token deposit prompt, after storage saves its attempt"; spec/frontend/provisionalVault.md, "Included deposits are received pending finality only when there is an exact deposit event"
+// spec/frontend/ownerVault.md, "The owner confirms the wallet for the chosen network in the setup form, and sees the address it replaces first"; spec/frontend/ownerVault.md, "Only a finalized matching result registers or counts, and a refusal or failed read keeps the saved request"; spec/frontend/ownerVault.md, "A timer asks only for a wallet-returned hash the owner is not editing"; spec/frontend/provisionalVault.md, "Reviewed identity and current chain evidence govern the form"; spec/frontend/provisionalVault.md, "Registration polling leaves an open wallet prompt and last verified form alone on unavailable reads"; spec/frontend/provisionalVault.md, "Only the owner opens the provisional token deposit prompt, after storage saves its attempt"; spec/frontend/provisionalVault.md, "Included deposits are received pending finality only when there is an exact deposit event"
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
 import { Address, Alert, Button, Card, CardTitle, Disclosure, Field, Input, Label, RadioGroup, Select, Skeleton, Status, Switch, WalletChooser, type WalletOption } from "@repo/ui";
 import { Effect } from "effect";
+import { Eye } from "lucide-react";
 import { type ReactNode, useId, useRef, useState, useSyncExternalStore } from "react";
 import { useMachine as useVault } from "../../../../gen/frontend__ownerVault.react.ts";
 import { formatAssetAmount, formatRewardCapDisplay, knownAssetSymbol, networkLabel } from "../../../kernels/assetText.ts";
 import { transactionUrl } from "../../../kernels/explorers.ts";
+import { publicIdentityNotice } from "../../../wallets/core/registration.vibe";
 import { depositVerified, provisionalMessages, provisionalReceived, stepOf } from "../../../wallets/owner/provisionalVault.vibe";
 import {
   askRegistrationSoon,
@@ -15,6 +17,7 @@ import {
   clearProvisionalUnsent,
   clearUnreadableCreation,
   confirmCreationUnsent,
+  confirmSetupWallet,
   connectProvisionalOwner,
   connectSetupWallet,
   createVault,
@@ -36,7 +39,9 @@ import {
   reviewCreation,
   reviewProvisionalDeposit,
   type ReviewedCreation,
+  savedAddressReplaced,
   type SetupConnection,
+  type SetupOptions,
   type SetupPurpose,
   type SetupRuntime,
   type SetupServices,
@@ -77,6 +82,7 @@ export type VaultSetupProps = {
   wallets: readonly WalletOption[];
   address?: string;
   claimed: boolean;
+  replacing?: string;
   recoverable: boolean;
   automatic: boolean;
   capDisplay: string;
@@ -91,6 +97,7 @@ export type VaultSetupProps = {
   onNetwork: (network: string) => void;
   onConnect: (wallet: WalletOption) => void;
   onChooseAnother: () => void;
+  onConfirm: () => void;
   onAutomatic: (automatic: boolean) => void;
   onReview: () => void;
   onRecover: () => void;
@@ -137,7 +144,7 @@ function Summary({ purpose, summary }: { purpose: SetupPurpose; summary: Creatio
 }
 
 export function VaultSetup(props: VaultSetupProps) {
-  const { purpose, read, loginHref, networks, network, wallets, address, claimed, recoverable, automatic, capDisplay, summary, existing = false, pending, unreadable = false, funding, error, notice, busy = false } = props;
+  const { purpose, read, loginHref, networks, network, wallets, address, claimed, replacing, recoverable, automatic, capDisplay, summary, existing = false, pending, unreadable = false, funding, error, notice, busy = false } = props;
   const bounty = purpose === "security-bounty";
   const automaticId = useId();
   const [hash, setHash] = useState("");
@@ -219,7 +226,7 @@ export function VaultSetup(props: VaultSetupProps) {
               </Field>
             )}
             <WalletChooser
-              legend="Connect your confirmed owner wallet"
+              legend="Connect your owner wallet"
               family={solana ? "solana" : "evm"}
               address={address}
               wallets={wallets}
@@ -233,12 +240,26 @@ export function VaultSetup(props: VaultSetupProps) {
               </Button>
             ) : null}
             {address && !claimed ? (
-              <p className="text-sm text-foreground">
-                <a href="/account#wallets" className="text-primary underline-offset-4 hover:underline">
-                  Confirm this wallet in your account
-                </a>
-                , then reload the setup options.
-              </p>
+              <>
+                {replacing ? (
+                  <dl className="flex flex-col gap-2">
+                    <dt className="text-sm text-muted-foreground">Saved {networkLabel(network)} address this wallet replaces</dt>
+                    <dd>
+                      <Address value={replacing} label="Saved address" />
+                    </dd>
+                  </dl>
+                ) : null}
+                <p className="flex items-start gap-2 text-sm text-foreground">
+                  <Eye aria-hidden className="mt-0.5 size-4 shrink-0" />
+                  <span>
+                    <strong>{publicIdentityNotice}</strong>
+                    {replacing ? " The earlier address stays public. Choose automatic payouts separately for the new address." : null} One signature confirms it for {networkLabel(network)}. Signing moves no funds.
+                  </span>
+                </p>
+                <Button className="self-start" disabled={busy || unreadable} onClick={props.onConfirm}>
+                  Confirm this wallet
+                </Button>
+              </>
             ) : null}
             {bounty ? null : (
               <>
@@ -265,12 +286,7 @@ export function VaultSetup(props: VaultSetupProps) {
                     </Button>
                   </div>
                 ) : (
-                  <p>
-                    <a href="/account#wallets" className="text-primary underline-offset-4 hover:underline">
-                      Confirm a wallet
-                    </a>{" "}
-                    for this network, then reload the setup options.
-                  </p>
+                  <p>Connect the wallet that owns the vault and confirm it here first.</p>
                 )}
               </Disclosure>
             )}
@@ -528,6 +544,7 @@ function OwnerProvisionalDeposit({ runtime, deployment, offers, connected, onBus
 }
 
 const live = new Set(["Awaiting", "Sent", "Unclear"]);
+const confirmedOptions = new WeakMap<SetupOptions, SetupOptions>();
 
 export type OwnerVaultSetupProps = {
   project: FundingProject;
@@ -536,9 +553,10 @@ export type OwnerVaultSetupProps = {
   githubId: string;
   loginHref: string;
   onRegistered: (notice: string | undefined) => void;
+  onConnected?: (offer: number) => void;
 };
 
-export function OwnerVaultSetup({ project, purpose = "ordinary", account, githubId, loginHref, onRegistered }: OwnerVaultSetupProps) {
+export function OwnerVaultSetup({ project, purpose = "ordinary", account, githubId, loginHref, onRegistered, onConnected }: OwnerVaultSetupProps) {
   const reward = project.reward;
   const runtime = setupRuntime({ projectId: project.id, purpose, rewardAsset: reward.asset?.address, rewardDecimals: reward.asset?.decimals, monthlyCapMinor: reward.monthlyCapMinor ?? "0", monthlyCapDisplay: reward.monthlyCapDisplay ?? "" });
   const vault = useVault(runtime);
@@ -591,7 +609,8 @@ export function OwnerVaultSetup({ project, purpose = "ordinary", account, github
   const hash = flow === undefined ? "" : flow.slot.hash || flow.slot.candidate;
   const watchKey = pending && plan !== undefined && flow?.phase === "Sent" && flow.slot.hash !== "" && !busy ? `watch:${flow.slot.identity}:${flow.slot.hash}` : "watch:idle";
   useSettled(runtime, watchKey, () => (watchKey === "watch:idle" ? Effect.void : watchRegistration(true, (shown) => Effect.sync(() => registration(shown, false, plan?.network ?? "")))));
-  const options = load.status === "done" && load.value.kind === "ready" ? load.value.options : undefined;
+  const loaded = load.status === "done" && load.value.kind === "ready" ? load.value.options : undefined;
+  const options = loaded && (confirmedOptions.get(loaded) ?? loaded);
   const network = plan?.network ?? chosen ?? options?.networks[0] ?? "";
   const family = familyOfNetwork(network);
   const claim = options !== undefined && wallet !== undefined ? claimFor(options, network, wallet.address) : undefined;
@@ -621,6 +640,7 @@ export function OwnerVaultSetup({ project, purpose = "ordinary", account, github
       wallets={offers.filter((offer) => offer.family === family).map((offer) => ({ id: String(offer.id), name: offer.name, icon: offer.icon }))}
       address={wallet?.address}
       claimed={claim !== undefined}
+      replacing={options !== undefined && wallet !== undefined ? savedAddressReplaced(options, network, wallet.address) : undefined}
       recoverable={confirmed.length === 1}
       automatic={automatic}
       capDisplay={formatRewardCapDisplay(reward.monthlyCapDisplay ?? "")}
@@ -655,9 +675,11 @@ export function OwnerVaultSetup({ project, purpose = "ordinary", account, github
         act(connectSetupWallet(Number(offer.id), network), (connection) => {
           setWallet(connection);
           setReview(undefined);
+          onConnected?.(Number(offer.id));
         })
       }
       onChooseAnother={() => setWallet(undefined)}
+      onConfirm={() => loaded && options && wallet && act(confirmSetupWallet(wallet, network, githubId, options), (confirmed) => confirmedOptions.set(loaded, confirmed))}
       onAutomatic={(next) => {
         setAutomatic(next);
         setReview(undefined);

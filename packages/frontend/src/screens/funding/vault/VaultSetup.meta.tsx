@@ -5,6 +5,7 @@ import { ProvisionalDeposit, type ProvisionalDepositProps, type VaultSetupProps 
 
 const onReview = fn();
 const onCreate = fn();
+const onConfirm = fn();
 const onRegisterExisting = fn();
 const onConfirmUnsent = fn();
 const onEnterHash = fn();
@@ -44,6 +45,7 @@ export const meta: ComponentMeta<VaultSetupProps> = {
     onNetwork: fn(),
     onConnect: fn(),
     onChooseAnother: fn(),
+    onConfirm,
     onAutomatic: fn(),
     onReview,
     onRecover: fn(),
@@ -59,7 +61,7 @@ export const meta: ComponentMeta<VaultSetupProps> = {
   examples: {
     Loading: { read: "loading" },
     SignIn: { read: "signIn" },
-    Unconfirmed: { address: owner },
+    Unconfirmed: { address: owner, replacing: "0x5e1f0000000000000000000000000000000000d1" },
     Confirmed: { address: owner, claimed: true },
     Reviewed: { address: owner, claimed: true, summary },
     Existing: { claimed: true, summary, existing: true },
@@ -77,9 +79,12 @@ export const meta: ComponentMeta<VaultSetupProps> = {
       await userEvent.click(screen.getByRole("button", { name: "Review vault creation" }));
       await expect(onReview).toHaveBeenCalledTimes(1);
     },
-    // spec/frontend/provisionalVault.md, "Reviewed identity and current chain evidence govern the form"
+    // spec/frontend/ownerVault.md, "The owner confirms the wallet for the chosen network in the setup form, and sees the address it replaces first"
     Unconfirmed: async () => {
+      onConfirm.mockClear();
       await expect(screen.getByRole("button", { name: "Review vault creation" })).toBeDisabled();
+      await userEvent.click(screen.getByRole("button", { name: "Confirm this wallet" }));
+      await expect(onConfirm).toHaveBeenCalledTimes(1);
     },
     // spec/frontend/ownerVault.md, "Only a finalized matching result registers or counts, and a refusal or failed read keeps the saved request"
     Existing: async () => {

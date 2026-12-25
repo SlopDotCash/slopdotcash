@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 import { type Chain, NETWORKS } from "@repo/settlement/kernels/networks";
 import { CHAIN_NAMES, formatAssetAmount, networkLabel } from "../../kernels/assetText.ts";
 import type { Family, WalletOffer } from "../../wallets/core/discovery.vibe";
-import { familyChains, familyLabels, type SavedWallet } from "../../wallets/core/registration.vibe";
+import { familyChains, familyLabels, publicIdentityNotice, type SavedWallet } from "../../wallets/core/registration.vibe";
 import type { PaymentsAccount, WalletPanel } from "./walletPanel.vibe";
 
 export type WalletManagementProps = {
@@ -159,7 +159,7 @@ function FamilyCard({ account, family, panel, onPick, onConfirmChange, onKeepSav
             <p className="flex items-start gap-2">
               <Eye aria-hidden className="mt-0.5 size-4 shrink-0" />
               <span>
-                <strong>Your GitHub identity and this address become public and permanent.</strong> The earlier address stays public. Choose automatic payouts separately for the new address. Your payout message and signature may become public on-chain.
+                <strong>{publicIdentityNotice}</strong> The earlier address stays public. Choose automatic payouts separately for the new address. Your payout message and signature may become public on-chain.
               </span>
             </p>
             <div className="flex flex-wrap gap-2">
