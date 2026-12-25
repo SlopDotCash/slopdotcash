@@ -12,13 +12,17 @@ type ListedPost = Pick<BlogPostSummary, "slug" | "title" | "summary" | "authorNa
 type LivePost = ListedPost & { readonly publishedAt: string };
 
 /** @throws {never} */
+function recordedSlug(slug: string): string {
+  return slug.trim().replace(/^\/+|\/+$/gu, "");
+}
+
 export function postAddress(slug: string): string {
-  return `${blogAddress}/${slug}`;
+  return `${blogAddress}/${recordedSlug(slug)}`;
 }
 
 /** @throws {never} */
 export function playerAddress(slug: string): string {
-  return `${siteOrigin}/api/v1/blog/posts/${slug}/player`;
+  return `${siteOrigin}/api/v1/blog/posts/${recordedSlug(slug)}/player`;
 }
 
 /** @throws {never} */
