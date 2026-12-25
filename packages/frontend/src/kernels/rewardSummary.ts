@@ -60,9 +60,25 @@ function compactWhole(value: string): string {
   return /^[\d,]+$/u.test(value) ? compact.format(BigInt(value.replaceAll(",", ""))).toLowerCase() : value;
 }
 
+const closeDayPattern = /^(\d{4})-(\d{2})-(\d{2})(?:T|$)/u;
+const closeDaysInMonth = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] as const;
+
+/** @throws {never} */
+function closeDayExists(closesAt: string): boolean {
+  const match = closeDayPattern.exec(closesAt);
+  if (match === null) return true;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1) return false;
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  return day <= (closeDaysInMonth[month - 1] ?? 31) + (month === 2 && leap ? 1 : 0);
+}
+
 /** @throws {never} */
 export function securityBountyStatusAt(bounty: Pick<SecurityBounty, "status" | "closesAt">, nowMs: number = Date.now()): SecurityProgramStatus {
   if (bounty.status !== "open" || bounty.closesAt == null) return bounty.status;
+  if (!closeDayExists(bounty.closesAt)) return "closed";
   const closesAtMs = Date.parse(bounty.closesAt);
   return Number.isFinite(closesAtMs) && closesAtMs <= nowMs ? "closed" : bounty.status;
 }
