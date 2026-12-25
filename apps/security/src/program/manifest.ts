@@ -292,7 +292,7 @@ function validateFundingAndCapacity(terms: Fields): Fields {
   exactKeys(capacity, ["awards", "closesAt", "exhaustionRule"], "capacity");
   if (!(terms.fundingPolicy === "after-approval" && capacity.awards === null)) integer(capacity.awards, "capacity.awards", 1, 1000);
   if (capacity.closesAt !== null) timestamp(capacity.closesAt, "capacity.closesAt");
-  text(capacity.exhaustionRule, "capacity.exhaustionRule", 1000, 12);
+  text(typeof capacity.exhaustionRule === "string" ? capacity.exhaustionRule.trim() : capacity.exhaustionRulecapacity.exhaustionRule, "capacity.exhaustionRule", 1000, 12);
   return funding;
 }
 
