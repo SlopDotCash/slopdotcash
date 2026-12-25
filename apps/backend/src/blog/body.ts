@@ -9,7 +9,8 @@ const languagePattern = /^[a-z0-9+#-]{0,24}$/u;
 const rangePattern = /^bytes=(\d*)-(\d*)$/u;
 
 /** @throws {never} */
-export function validSlug(slug: string): boolean {
+export function validSlug(recorded: string): boolean {
+  const slug = recorded.trim().toLowerCase();
   return slugAllowed(slugPattern.test(slug), slug);
 }
 
