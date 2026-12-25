@@ -348,7 +348,8 @@ function assertSecurityBountyTerms(value: unknown, context: ManifestContext): Fi
   if (terms.version !== "1") fail("version");
   if (typeof terms.status !== "string" || !Object.hasOwn(statuses, terms.status)) fail("status");
   if (!rewardModes.includes(String(terms.rewardMode))) fail("rewardMode");
-  if (!eligibilities.includes(String(terms.eligibility))) fail("eligibility");
+  const eligibility = typeof terms.eligibility === "string" ? terms.eligibility.trim().toLowerCase().replaceAll("_", "-") : terms.eligibility;
+  if (!eligibilities.includes(String(eligibility))) fail("eligibility");
   if (terms.fundingPolicy !== undefined && terms.fundingPolicy !== "after-approval") fail("fundingPolicy");
   const split = record(terms.split, "split");
   exactKeys(split, ["researcherBasisPoints", "slopBasisPoints"], "split");
@@ -472,7 +473,8 @@ export function offerOf(terms: unknown): Offer {
   const amount = member(terms, "amount");
   const gross = member(amount, "grossMinor");
   const policy: FundingPolicy = member(terms, "fundingPolicy") === "after-approval" ? "AfterApproval" : "Prefunded";
-  const eligibility: Eligibility = member(terms, "eligibility") === "in-scope-security" ? "InScopeSecurity" : "CriticalLossOfFunds";
+  const recordedEligibility = member(terms, "eligibility");
+  const eligibility: Eligibility = typeof recordedEligibility === "string" && recordedEligibility.trim().toLowerCase().replaceAll("_", "-") === "in-scope-security" ? "InScopeSecurity" : "CriticalLossOfFunds";
   const split = splitKindOf(member(terms, "split"));
   return { status: programStatus(terms), policy, eligibility, gross: limbsOf(typeof gross === "string" ? gross : ""), split, asset: modelAsset(amount), excludedFindings: exclusionLengths(scopeExclusions(terms)) };
 }
