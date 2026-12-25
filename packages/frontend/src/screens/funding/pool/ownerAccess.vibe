@@ -1,0 +1,28 @@
+// spec/frontend/fundPool.md, "The owner sees every step, a sponsor only a deposit into an active project's vault"; spec/frontend/fundPool.md, "The page shows the first unfinished step"
+import { paymentsMe, projectVaultRead } from "@repo/settlement/client"
+import type { Chain } from "@repo/settlement/kernels/networks"
+import { call } from "../../../platform/api.vibe"
+
+export const accessUnchecked = "Your access to this project's vault could not be checked. Retry."
+
+const readLimitBytes = 1_048_576
+const deadlineMs = 45_000
+
+export type OwnerAccess =
+  | { readonly kind: "Owner" }
+  | { readonly kind: "NotOwner"; readonly message: string }
+  | { readonly kind: "Failed"; readonly message: string }
+
+export effect function ownerAccess(projectId: string, githubId: string) {
+  const read = call(projectVaultRead, { params: { id: projectId }, query: { purpose: "ordinary" } }, { limitBytes: readLimitBytes, deadlineMs, expectedActor: githubId }) catch (failure) => {
+    if (failure._tag === "Refused" && failure.status === 403) return { kind: "NotOwner", message: failure.message } satisfies OwnerAccess
+    return { kind: "Failed", message: accessUnchecked } satisfies OwnerAccess
+  }
+  const access: OwnerAccess = "kind" in read ? read : { kind: "Owner" }
+  return access
+}
+
+export effect function walletConfirmedOn(chain: Chain, githubId: string) {
+  const { wallets } = try call(paymentsMe, {}, { limitBytes: readLimitBytes, deadlineMs, expectedActor: githubId })
+  return wallets.some((wallet) => wallet.authorized && wallet.chain === chain)
+}

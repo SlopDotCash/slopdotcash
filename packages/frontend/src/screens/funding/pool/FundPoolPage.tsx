@@ -1,11 +1,136 @@
-// spec/frontend/fundPool.md, "Story: Fund a pool one step at a time"
-import { cn, PageHeader, shell } from "@repo/ui";
-import type { RegisteredPage } from "../../../app/pages.ts";
+// spec/frontend/fundPool.md, "Story: Fund a pool one step at a time"; spec/frontend/fundPool.md, "The owner sees every step, a sponsor only a deposit into an active project's vault"; spec/frontend/fundPool.md, "Only a project with a monthly pool of its own and at most one paying vault is guided"
+import { Alert, Button, NotFound, Skeleton } from "@repo/ui";
+import { Lock } from "lucide-react";
+import { type ReactNode, useState } from "react";
+import { guidanceOf, viewerOf } from "../../../../gen/frontend__fundPool.ts";
+import { NotFoundHead } from "../../../app/notFoundHead.ts";
+import type { PageProps, RegisteredPage } from "../../../app/pages.ts";
+import { pageShellClass } from "../../../app/PageShell.tsx";
+import type { PageRuntime, SessionShown } from "../../../app/runtime.vibe";
+import { SignInPanel } from "../../../app/SignInPanel.tsx";
+import { loginHrefFor, useSession } from "../../../app/useSession.ts";
+import { networkPays } from "../../../kernels/payingNetworks.ts";
+import { projectOf } from "../../projects/project.schema.ts";
+import { useRun } from "../../setup/proposal/run.ts";
+import { type CurrentRevision, currentRevision, revisionUnreadable } from "../../setup/update/actions.vibe";
+import { managedOf } from "../../setup/update/revision.ts";
+import { deploymentsOf, fundingProjectOf } from "../vault/project.schema.ts";
+import { FundPoolFrame } from "./FundPoolView.tsx";
+import { OwnerPool, type OwnerPoolProps } from "./OwnerPool.tsx";
+import { accessUnchecked, ownerAccess } from "./ownerAccess.vibe";
 
-const page = cn(shell, "flex-1 py-8");
+const link = "text-primary underline underline-offset-4";
 
-export const FundPoolPage: RegisteredPage = () => (
-  <main className={page}>
-    <PageHeader title="Fund this pool" />
-  </main>
-);
+function Retry({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <Alert
+      variant="destructive"
+      action={
+        <Button variant="outline" size="sm" onClick={onRetry}>
+          Retry
+        </Button>
+      }
+    >
+      {message}
+    </Alert>
+  );
+}
+
+type Pool = Omit<OwnerPoolProps, "githubId" | "loginHref">;
+
+function PoolFor({ shown, active, ...pool }: Pool & { shown: SessionShown; active: boolean }) {
+  const { runtime, base, managed, project } = pool;
+  const { view } = shown;
+  const [attempt, setAttempt] = useState(0);
+  const githubId = view.status === "signedIn" ? view.session.githubId : undefined;
+  const access = useRun(runtime, githubId === undefined ? undefined : `vaultOwner:${base.projectId}:${githubId}:${attempt}`, () => ownerAccess(base.projectId, githubId ?? ""), accessUnchecked);
+  const projectHref = `/projects/${managed.manifest.slug}`;
+  const loginHref = loginHrefFor(shown, `${projectHref}/fund`);
+  const framed = (children: ReactNode) => (
+    <FundPoolFrame name={managed.manifest.name} projectHref={projectHref}>
+      {children}
+    </FundPoolFrame>
+  );
+  if (view.status === "checking" || access?.status === "running") return framed(<Skeleton shape="form" count={3} label="Checking access" />);
+  const check = access?.status === "failed" ? { kind: "Failed" as const, message: access.message } : access?.value;
+  const viewer = viewerOf(check?.kind === "Owner", active, deploymentsOf(project).some((deployment) => networkPays(deployment.network)));
+  if (viewer === "FundOwner" && githubId !== undefined) return <OwnerPool key={githubId} {...pool} githubId={githubId} loginHref={loginHref} />;
+  if (check?.kind === "Failed") return framed(<Retry message={check.message} onRetry={() => setAttempt((count) => count + 1)} />);
+  if (viewer === "FundSponsor")
+    return framed(
+      <>
+        <p>This project is open for funding.</p>
+        {view.status === "signedIn" ? null : (
+          <p className="text-sm text-muted-foreground">
+            Is this your project?{" "}
+            <a href={loginHref} className={link}>
+              Sign in with GitHub
+            </a>
+          </p>
+        )}
+      </>,
+    );
+  if (view.status !== "signedIn") return framed(<SignInPanel view={view} href={loginHref} purpose="Is this your project? Sign in to fund its pool." />);
+  return framed(
+    <div role="status" className="flex items-start gap-3">
+      <Lock aria-hidden className="mt-1 size-4 shrink-0" />
+      <div className="flex flex-col gap-1">
+        <p>{check?.kind === "NotOwner" ? check.message : accessUnchecked}</p>
+        <p className="text-muted-foreground">Ask someone with that access to open this page.</p>
+      </div>
+    </div>,
+  );
+}
+
+function Loaded({ runtime, base, shown, onRevision, onReload }: { runtime: PageRuntime; base: CurrentRevision; shown: SessionShown; onRevision: (revision: CurrentRevision) => void; onReload: () => void }) {
+  const managed = managedOf(base.revision, base.manifest);
+  const project = fundingProjectOf(base.manifest);
+  const listed = projectOf(base.manifest);
+  const unreadable = (
+    <FundPoolFrame>
+      <Retry message={revisionUnreadable} onRetry={onReload} />
+    </FundPoolFrame>
+  );
+  if (listed === undefined) return unreadable;
+  const vaults = project === undefined ? 0 : deploymentsOf(project).filter((deployment) => networkPays(deployment.network)).length;
+  const guidance = guidanceOf(listed.securityBounty?.rewardMode === "bounty-only" ? "OnlyBounties" : listed.reward.kind === "monthly-pool" ? "OwnMonthlyPool" : "OutsidePrize", vaults);
+  const projectHref = `/projects/${listed.slug}`;
+  if (guidance === "Guided") return managed === undefined || project === undefined ? unreadable : <PoolFor runtime={runtime} base={base} managed={managed} project={project} listed={listed} active={listed.status === "active"} shown={shown} onRevision={onRevision} onReload={onReload} />;
+  return (
+    <FundPoolFrame name={listed.name} projectHref={projectHref}>
+      {guidance === "NoMonthlyPool" ? (
+        <p>This project does not use a monthly pool.</p>
+      ) : (
+        <p>
+          This project has more than one vault.{" "}
+          <a href={`${projectHref}/manage`} className={link}>
+            Fund each vault in Settings
+          </a>
+        </p>
+      )}
+    </FundPoolFrame>
+  );
+}
+
+export const FundPoolPage: RegisteredPage = ({ runtime, route }: PageProps) => {
+  const segment = route.projectId;
+  const [reloads, setReloads] = useState(0);
+  const [loaded, setLoaded] = useState<CurrentRevision>();
+  const read = useRun(runtime, `fund:${segment}:${reloads}`, () => currentRevision(segment), revisionUnreadable, {
+    settle: (value) => {
+      if (value !== undefined) setLoaded((known) => (known !== undefined && known.projectId === value.projectId && known.revision > value.revision ? known : value));
+    },
+  });
+  const shown = useSession(runtime);
+  const reload = () => setReloads((count) => count + 1);
+  const base = loaded ?? (read?.status === "done" ? read.value : undefined);
+  if (base === undefined && read?.status === "done")
+    return (
+      <NotFound title="Project not found" className={pageShellClass("md", "6")}>
+        <NotFoundHead />
+      </NotFound>
+    );
+  if (base === undefined || shown === undefined)
+    return <FundPoolFrame>{read?.status === "failed" ? <Retry message={read.message} onRetry={reload} /> : <Skeleton shape="form" count={3} label="Loading project" />}</FundPoolFrame>;
+  return <Loaded runtime={runtime} base={base} shown={shown} onRevision={setLoaded} onReload={reload} />;
+};

@@ -1,0 +1,298 @@
+// spec/frontend/fundPool.md, "Story: Fund a pool one step at a time"
+import { creationOf } from "@repo/settlement/chain/evm/creation";
+import { createVaultCalldata } from "@repo/settlement/chain/evm/factories";
+import { registryProjectDigest } from "@repo/settlement/owner/ownerInstructions";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { accessible, at, named, shown, signIn, signOut, site } from "./support/ui/browser.ts";
+import type { Target } from "./support/ui/protocol.ts";
+
+const owner = { id: 2101, login: "octo-owner" } as const;
+const helper = { id: 2102, login: "octo-helper" } as const;
+const roles = { ADMIN_GITHUB_IDS: "9001", PROJECT_MODERATOR_GITHUB_IDS: "9001", OPERATOR_GITHUB_IDS: "9001" };
+const refusedLoads = "^console Failed to load resource: the server responded with a status of 40[0139]";
+const missingSnapshots = ["^404 GET /data/", "^console Failed to load resource: the server responded with a status of 404"] as const;
+const usdc = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913";
+const factory = "0x00000000000000000000000000000000000000fa";
+const vaultPath = (id: string) => `/api/v1/project-vaults/${encodeURIComponent(id)}`;
+
+const field = (label: string): Target => ({ label });
+const text = (value: string, exact = false): Target => ({ text: value, exact });
+const steps = named("region", "Steps");
+const anyDepositForm: Target = { text: "Direct transfers are not credited" };
+
+type Manifest = Readonly<Record<string, unknown>>;
+
+const cycleOf = (monthsAhead: number) => {
+  const now = new Date();
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + monthsAhead, 1));
+};
+const cycleText = (monthsAhead: number) => cycleOf(monthsAhead).toISOString().slice(0, 7);
+const monthName = (monthsAhead: number) => new Intl.DateTimeFormat("en", { month: "long", timeZone: "UTC" }).format(cycleOf(monthsAhead));
+const parsed = (value: unknown): unknown => (typeof value === "string" ? JSON.parse(value) : value);
+
+async function sha256(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+const latest = async (id: string) => {
+  const [row] = await site.sql("SELECT revision, status, manifest FROM projects WHERE id = ?", id);
+  return { revision: Number(row?.revision), status: String(row?.status), manifest: parsed(row?.manifest) as Manifest };
+};
+
+let repositoryIds = 90_000;
+
+async function createProject(name: string): Promise<string> {
+  repositoryIds += 1;
+  const repository = `${owner.login}/${name.toLowerCase().replaceAll(" ", "-")}`;
+  await site.repository({ id: repositoryIds, owner: owner.login, name: repository.split("/")[1] ?? "", fork: false, archived: false, license: "MIT", files: { "README.md": `# ${name}\n`, "CONTRIBUTING.md": "Open a pull request against main.\n" } });
+  await site.permission(repository, owner.login, "admin");
+  await site.installation({ id: repositoryIds, account: owner.login, repositories: [repository] });
+  await signIn(owner.login, "/projects/new");
+  if ((await site.read(named("textbox", "GitHub repository"))).count === 0) await site.select(field("GitHub repository"), "Enter repository…");
+  await site.fill(named("textbox", "GitHub repository"), repository);
+  await shown(field("Integration branch")).toMatchObject({ disabled: false });
+  await site.select(field("Integration branch"), "main");
+  await site.fill(field("Project name"), name);
+  await site.fill(field("Short description"), `${name} keeps its engine fast and correct.`);
+  await site.fill(field("Goal"), `Make ${name} the dependable engine contributors reach for first.`);
+  await site.fill(field("Acceptance criteria"), "Every change ships with a passing test and a short note.");
+  await site.click(named("button", "Next"));
+  await shown(field("Points only")).toMatchObject({ checked: true });
+  await site.click(named("button", "Next"));
+  await shown(named("article", "Listing preview")).toMatchObject({ visible: true });
+  await site.click(named("button", "Create project"));
+  await shown(named("heading", "Project created", { level: 1 })).toMatchObject({ focused: true });
+  const href = (await site.read(named("link", "Manage project"))).href ?? "";
+  return decodeURIComponent(new URL(href, await site.where()).pathname.split("/")[2] ?? "");
+}
+
+async function rewrite(id: string, change: (manifest: Manifest) => Manifest) {
+  const before = await latest(id);
+  const written = JSON.stringify(change(before.manifest));
+  const digest = await sha256(written);
+  const now = new Date().toISOString();
+  await site.sql("INSERT INTO project_revisions(project_id,revision,manifest,manifest_sha256,reason,actor_github_id,actor_github_login,created_at) VALUES(?,?,?,?,?,?,?,?)", id, before.revision + 1, written, digest, "Journey", String(owner.id), owner.login, now);
+  await site.sql("INSERT INTO project_revision_kinds(project_id,revision,kind) VALUES(?,?,'OwnerUpdate')", id, before.revision + 1);
+  await site.sql("UPDATE projects SET revision = ?, manifest = ?, manifest_sha256 = ?, updated_at = ? WHERE id = ?", before.revision + 1, written, digest, now, id);
+}
+
+async function pooled(id: string, reward: Manifest = {}) {
+  await rewrite(id, (manifest) => {
+    const escrow = manifest.escrow as { readonly deployments?: ReadonlyArray<{ readonly asset?: string }> } | undefined;
+    return {
+      ...manifest,
+      rewardAsset: { network: "base", chainId: "8453", cluster: null, kind: "stablecoin", address: escrow?.deployments?.[0]?.asset ?? usdc, symbol: "USDC", decimals: 6, verifiedAt: "2026-11-01T00:00:00.000Z" },
+      reward: { ...(manifest.reward as Manifest), kind: "monthly-pool", currency: "USDC", chain: "base", rewardStartAt: `${cycleText(0)}-01T00:00:00.000Z`, monthlyCapMinor: "5000000", monthlyCapDisplay: "$5", feeBasisPoints: 200, ...reward },
+    };
+  });
+}
+
+const bountyOnly = (repository: string): Manifest => ({
+  version: "1",
+  status: "open",
+  rewardMode: "bounty-only",
+  eligibility: "in-scope-security",
+  fundingPolicy: "after-approval",
+  amount: { currency: "USDC", decimals: 6, grossMinor: "10000000", network: "base" },
+  split: { researcherBasisPoints: 7500, slopBasisPoints: 2500 },
+  sponsor: { name: "Slop", githubId: null },
+  funding: { state: "pledged" },
+  capacity: { awards: null, closesAt: null, exhaustionRule: "Each qualifying finding is decided on its own." },
+  scope: { sourceRevisions: [{ repository, commit: "0".repeat(40) }], deployments: [], includedAssets: [repository], excludedDependencies: [], testingPermission: "Use local tests only.", severityRubric: "Critical findings lose funds.", lossDefinition: "Any loss of user funds." },
+  intake: { kind: "github-private-vulnerability-reporting", repository },
+  responseTargets: { acknowledgeHours: 24, triageBusinessDays: 3, updateIntervalDays: 7 },
+  approvers: { technical: [], financial: [], dispute: [] },
+  dispute: { authority: "advisory", process: "Request a review through the private case appeal." },
+  disclosure: "Keep reports private until the owner approves disclosure.",
+  safeHarbor: "Report in good faith and follow the published testing rules.",
+});
+
+const startingNextMonth: Manifest = { cycleCaps: [{ cycleId: cycleText(0), monthlyCapMinor: "0" }] };
+
+const fundPath = (id: string) => `/projects/${encodeURIComponent(id)}/fund`;
+
+async function openFund(id: string) {
+  expect((await site.open(fundPath(id))).status).toBe(200);
+  await shown(named("heading", "Fund ", { level: 1, exact: false })).toMatchObject({ visible: true });
+}
+
+async function fits() {
+  for (const width of [1280, 375]) {
+    await site.view(width, 900, true);
+    await accessible();
+  }
+  await site.view(1280, 900, true);
+}
+
+beforeEach(async () => {
+  await site.start();
+  await site.deploy(roles);
+  await site.allow(...missingSnapshots);
+  for (const user of [owner, helper]) await site.user(user.id, user.login);
+  await site.backendRpc();
+});
+
+afterEach(async () => {
+  expect(await site.popups()).toBe(0);
+  expect(await site.diagnostics()).toEqual({ console: [], failed: [] });
+});
+
+afterAll(() => site.stop());
+
+describe("Fund a pool one step at a time", () => {
+  // spec/frontend/fundPool.md, "The page shows the first unfinished step"; spec/frontend/fundPool.md, "Saving the amount changes the reward alone"; spec/frontend/fundPool.md, "The deposit form arrives with the amount to deposit, and never changes one a person typed or reviewed"; spec/frontend/fundPool.md, "A vault creation stops before the wallet opens when the wallet cannot pay the network fee"
+  it("an owner goes from points only to a deposit on one page", async () => {
+    const id = await createProject("Stepped");
+    await site.wallets({ evm: { name: "Anvil Wallet" } });
+    await site.walletAccount(6);
+    const wallet = String((await site.walletAddresses()).evm).toLowerCase();
+    const before = await latest(id);
+    await openFund(id);
+    await shown(text("Step 1 of 4", true)).toMatchObject({ visible: true });
+    await shown(field("Network")).toMatchObject({ visible: true, disabled: false });
+    await shown(field("Amount a month (USDC)")).toMatchObject({ value: "" });
+    await fits();
+
+    await site.fill(field("Amount a month (USDC)"), "5");
+    await site.click(named("button", "Save amount"));
+    await shown(text("Step 2 of 4", true)).toMatchObject({ visible: true });
+    const saved = await latest(id);
+    expect(saved.revision).toBe(before.revision + 1);
+    const rewardFields = new Set(["reward", "rewardAsset", "escrow"]);
+    const rest = (manifest: Manifest) => Object.fromEntries(Object.entries(manifest).filter(([key]) => !rewardFields.has(key)));
+    expect(rest(saved.manifest)).toEqual(rest(before.manifest));
+    expect(saved.manifest.reward).toMatchObject({ kind: "monthly-pool", monthlyCapMinor: "5000000", currency: "USDC", chain: "base" });
+
+    await shown(named("button", "Connect Anvil Wallet")).toMatchObject({ visible: true, disabled: false });
+    await fits();
+    await site.click(named("button", "Connect Anvil Wallet"));
+    await shown(text("Your GitHub identity and this address become public and permanent.")).toMatchObject({ visible: true });
+    await site.click(named("button", "Confirm this wallet"));
+    await shown(text("Step 3 of 4", true)).toMatchObject({ visible: true });
+    await shown(named("switch", "Automatic monthly payment")).toMatchObject({ checked: true });
+
+    const { reward } = (await latest(id)).manifest as { readonly reward: { readonly monthlyCapMinor: string; readonly monthlyCapDisplay: string } };
+    const creation = creationOf({ owner: wallet, projectDigest: registryProjectDigest(id), asset: usdc, bounty: false, monthlyCap: 5_000_000n, automatic: true });
+    if (creation === undefined) throw new Error("no creation");
+    const review = { payoutPolicy: "ordinary", family: "evm", network: "base-mainnet", owner: wallet, asset: usdc, cap: reward.monthlyCapMinor, capDisplay: reward.monthlyCapDisplay, automatic: true, chainId: "8453", existingVault: null, transaction: { from: wallet, to: factory, data: createVaultCalldata(creation), value: "0x0" } };
+    await site.serve(vaultPath(id), 200, { revision: saved.revision, networks: ["base-mainnet"], review });
+    await site.click(named("button", "Review vault creation"));
+    await site.click(named("button", "Create vault in wallet"));
+    await expect.poll(async () => (await site.walletAsked()).some((asked) => asked.method === "eth_sendTransaction"), { timeout: 30_000 }).toBe(true);
+    await shown(text("Pending · don't resend")).toMatchObject({ visible: true });
+
+    const deployed = await site.vault({ projectId: id });
+    await rewrite(id, (manifest) => ({ ...manifest, rewardAsset: { ...(manifest.rewardAsset as Manifest), address: deployed.asset } }));
+    const recorded = await latest(id);
+    await site.serve(vaultPath(id), 200, { status: "registered", deployment: {}, project: {}, revision: recorded.revision, notice: "Vault registered." });
+    await site.click(named("button", "Check transaction"));
+    await shown(text("Step 4 of 4", true)).toMatchObject({ visible: true });
+    await shown(field("Token amount")).toMatchObject({ value: "5" });
+    await shown(anyDepositForm).toMatchObject({ count: 1 });
+    await at(fundPath(id));
+  });
+
+  // spec/frontend/fundPool.md, "The page shows the first unfinished step"
+  it("coming back lands on the unfinished step", async () => {
+    const id = await createProject("Returned");
+    await site.vault({ projectId: id });
+    await pooled(id);
+    await openFund(id);
+    await shown(text("Step 4 of 4", true)).toMatchObject({ visible: true });
+    await shown({ ...named("img", "Done"), within: steps }).toMatchObject({ count: 3 });
+    await shown(anyDepositForm).toMatchObject({ visible: true });
+    await shown(named("button", "Save amount")).toMatchObject({ count: 0 });
+    await fits();
+  });
+
+  // spec/frontend/fundPool.md, "A saved deposit request keeps its form open whatever the step"; spec/frontend/fundPool.md, "The deposit form arrives with the amount to deposit, and never changes one a person typed or reviewed"
+  it("a pending deposit is not offered again", async () => {
+    const id = await createProject("Pending");
+    await site.vault({ projectId: id });
+    await pooled(id);
+    await site.wallets({ evm: { name: "Anvil Wallet" } });
+    await openFund(id);
+    await site.click(named("button", "Connect Anvil Wallet"));
+    await shown(field("Token amount")).toMatchObject({ value: "5", disabled: false });
+    await site.click(named("button", "Review deposit"));
+    const review = named("region", "Review vault action");
+    await site.click(named("button", "Approve", { exact: false, within: review }));
+    await shown(named("button", "Confirm deposit in wallet")).toMatchObject({ visible: true, disabled: false });
+    await site.click(named("button", "Confirm deposit in wallet"));
+    await expect.poll(async () => (await site.walletAsked()).filter((asked) => asked.method === "eth_sendTransaction").length, { timeout: 30_000 }).toBe(2);
+    await shown(text("Sent, no need to send it again")).toMatchObject({ visible: true });
+
+    await openFund(id);
+    await shown(text("Sent, no need to send it again")).toMatchObject({ visible: true });
+    for (const label of ["Review deposit", "Confirm deposit in wallet"]) await shown(named("button", label)).toMatchObject({ count: 0 });
+  });
+
+  // spec/frontend/fundPool.md, "The owner sees every step, a sponsor only a deposit into an active project's vault"
+  it("someone with only write access is told who to ask", async () => {
+    await site.allow(refusedLoads, `^403 GET /api/v1/project-vaults/`);
+    const id = await createProject("Guarded");
+    await site.permission(`${owner.login}/guarded`, helper.login, "write");
+    await signOut(owner.login);
+    await signIn(helper.login, fundPath(id));
+    await shown(text("Only the project steward or an admin of", false)).toMatchObject({ visible: true });
+    await shown(steps).toMatchObject({ count: 0 });
+    await shown(named("textbox")).toMatchObject({ count: 0 });
+    await fits();
+  });
+
+  // spec/frontend/fundPool.md, "The page shows the first unfinished step"
+  it("a paused project explains the wait and still lets the owner continue", async () => {
+    const id = await createProject("Waiting");
+    expect((await latest(id)).status).toBe("paused");
+    await openFund(id);
+    await shown(text("This project is paused, so it is not listed yet.")).toMatchObject({ visible: true });
+    await site.fill(field("Amount a month (USDC)"), "5");
+    await site.click(named("button", "Save amount"));
+    await shown(text("Step 2 of 4", true)).toMatchObject({ visible: true });
+    await shown(text("This project is paused, so it is not listed yet.")).toMatchObject({ visible: true });
+  });
+
+  // spec/frontend/fundPool.md, "Only a project with a monthly pool of its own and at most one paying vault is guided"
+  it("a project without a monthly pool of its own is turned away", async () => {
+    const id = await createProject("Elsewhere");
+    const { manifest } = await latest(id);
+    const { repository } = manifest.links as { readonly repository: string };
+    const kinds: ReadonlyArray<Manifest> = [
+      { ...manifest, securityBounty: bountyOnly(new URL(repository).pathname.slice(1)) },
+      { ...manifest, reward: { ...(manifest.reward as Manifest), kind: "external-prize-share", externalOpportunity: { name: "Cup", advertisedAmountDisplay: "$100,000", deadlineAt: cycleOf(3).toISOString() } } },
+    ];
+    for (const kind of kinds) {
+      await rewrite(id, () => kind);
+      await openFund(id);
+      await shown(text("This project does not use a monthly pool.", true)).toMatchObject({ visible: true });
+      await shown(steps).toMatchObject({ count: 0 });
+      await shown(named("button", "Save amount")).toMatchObject({ count: 0 });
+    }
+  });
+
+  // spec/frontend/fundPool.md, "A month is called ready when nothing is missing, and funded only when pool funding says so"
+  it("the finished page says Ready, not funded", async () => {
+    const id = await createProject("Finished");
+    await site.vault({ projectId: id });
+    await pooled(id, startingNextMonth);
+    await site.sql("UPDATE vault_snapshots SET total_deposited = '5000000', free_balance = '5000000' WHERE project_id = ?", id);
+    await openFund(id);
+    await shown(named("heading", `Ready for ${monthName(1)}`)).toMatchObject({ visible: true });
+    await shown(text(`Withdrawing before ${monthName(1)} begins would undo this.`, true)).toMatchObject({ visible: true });
+    await shown(text("is funded")).toMatchObject({ count: 0 });
+    await fits();
+  });
+
+  // spec/frontend/fundPool.md, "A month is called ready when nothing is missing, and funded only when pool funding says so"
+  it("a month is called funded once pool funding says so", async () => {
+    const id = await createProject("Running");
+    const deployed = await site.vault({ projectId: id });
+    await pooled(id);
+    await site.sql("INSERT INTO vault_month_starts(project_id,network,vault,period,free_balance,total_gross_withdrawn,block_number,block_time,observed_at) VALUES(?,'base-mainnet',?,?,'10000000','0','1',?,?)", id, deployed.vault, cycleText(0), `${cycleText(0)}-01T00:10:00.000Z`, new Date().toISOString());
+    await site.sql("UPDATE vault_snapshots SET total_deposited = '10000000', free_balance = '10000000' WHERE project_id = ?", id);
+    await openFund(id);
+    await shown(text(`${monthName(0)} is funded.`, true)).toMatchObject({ visible: true });
+    await shown(named("heading", `Ready for ${monthName(1)}`)).toMatchObject({ visible: true });
+  });
+});

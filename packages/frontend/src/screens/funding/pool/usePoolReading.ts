@@ -1,0 +1,64 @@
+// spec/frontend/fundPool.md, "The page shows the first unfinished step"; spec/frontend/projections.md, "Pool funding is Funded, Withdrawn or points only"; spec/settlement/vaultSnapshots.md, "A failed refresh keeps the last totals marked stale"
+import { Effect } from "effect";
+import { useState } from "react";
+import type { FundFacts } from "../../../../gen/frontend__fundPool.ts";
+import { useNow } from "../../../app/hooks.ts";
+import { networkPays } from "../../../kernels/payingNetworks.ts";
+import type { FundingVault, PoolFunding } from "../../../kernels/poolFunding.ts";
+import type { PoolFundingIndex } from "../../../reads/funding.vibe";
+import { useShownRead } from "../../projects/hooks.ts";
+import type { ShownProject } from "../../projects/project.schema.ts";
+import type { ShownRead } from "../../projects/reads.vibe";
+import { projectFunding } from "../../projects/summary.ts";
+import { totalsRuntime } from "../vault/funding.vibe";
+import { reloadTotalsOf, useSettled, useTotals } from "../vault/hooks.ts";
+import { type FundingDeployment, type FundingProject, sameVault } from "../vault/project.schema.ts";
+import { fundFacts } from "./facts.ts";
+
+export type Reading = "Read" | "Reading" | "ReadingNewVault" | "Unread";
+
+export interface PoolReading {
+  readonly nowMs: number;
+  readonly reading: Reading;
+  readonly facts: FundFacts | undefined;
+  readonly funding: PoolFunding;
+  readonly row: FundingVault | undefined;
+  readonly reload: () => void;
+}
+
+export function usePoolReading({ pool, project, shown, deployment, walletConfirmed }: {
+  readonly pool: ShownRead<PoolFundingIndex>;
+  readonly project: FundingProject;
+  readonly shown: ShownProject;
+  readonly deployment: FundingDeployment | undefined;
+  readonly walletConfirmed: boolean;
+}): PoolReading {
+  const nowMs = useNow();
+  const read = useShownRead(pool, "all");
+  const totals = totalsRuntime(project.id);
+  const observed = useTotals(totals, project.id);
+  const [seen, setSeen] = useState({ observed, reads: 0 });
+  if (seen.observed !== observed) setSeen({ observed, reads: seen.reads + 1 });
+  const status = read.status === "Loading" && read.value !== undefined ? "Current" : read.status;
+  const vaults = read.value?.get(project.id);
+  const same = (vault: { readonly network: string; readonly vault: string }) => deployment !== undefined && vault.network === deployment.network && sameVault(deployment.network, vault.vault, deployment.vault);
+  const row = vaults?.find(same);
+  const snapshot = observed?.snapshots.find(same);
+  const settled = status === "Current" || status === "Empty";
+  const behind = settled && deployment !== undefined && (row === undefined || (typeof snapshot?.freeBalance === "string" && snapshot.freeBalance !== row.freeBalance?.toString()));
+  useSettled(totals, behind ? `pool-behind:${deployment.vault}:${seen.reads}` : "pool-behind:no", () => (behind ? Effect.sync(() => read.onRetry?.()) : Effect.void));
+  const funding = projectFunding({ project: shown, read: { status, vaults }, networkPays, nowMs });
+  const facts = fundFacts({ project, row, funding, walletConfirmed, nowMs });
+  const reading = facts !== undefined ? "Read" : status === "Loading" ? "Reading" : settled ? "ReadingNewVault" : "Unread";
+  return {
+    nowMs,
+    reading,
+    facts,
+    funding,
+    row,
+    reload: () => {
+      read.onRetry?.();
+      reloadTotalsOf(totals, project.id);
+    },
+  };
+}

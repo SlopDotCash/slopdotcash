@@ -1,0 +1,40 @@
+// spec/frontend/fundPool.md, "The page shows the first unfinished step"
+import { toAmount } from "@repo/settlement/kernels/amounts";
+import type { FundFacts } from "../../../../gen/frontend__fundPool.ts";
+import type { RewardAsset } from "../../../kernels/rewardSummary.ts";
+import { toldOf, type Told } from "./steps.ts";
+
+const asset: RewardAsset = { network: "base", kind: "stablecoin", address: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", symbol: "USDC", decimals: 6 };
+const nowMs = Date.parse("2026-12-10T12:00:00Z");
+
+interface Pool {
+  readonly cap?: bigint;
+  readonly capNow?: bigint;
+  readonly confirmed?: boolean;
+  readonly vault?: boolean;
+  readonly locks?: boolean;
+  readonly free?: bigint;
+  readonly funded?: boolean;
+}
+
+function factsOf({ cap = 1_000_000_000n, capNow = 0n, confirmed = false, vault = false, locks = false, free = 0n, funded = false }: Pool): FundFacts {
+  const later = { cap: toAmount(cap), locked: toAmount(0n) };
+  return {
+    display: funded ? "PoolFunded" : "PointsOnly",
+    months: [{ cap: toAmount(capNow), locked: toAmount(0n) }, later, later, later],
+    priorOwed: toAmount(0n),
+    walletConfirmed: confirmed || vault,
+    vault: { exists: vault, locks, startedEarlier: false, free: toAmount(free), openLocked: toAmount(0n) },
+  };
+}
+
+const told = (pool: Pool): Told => toldOf({ facts: factsOf(pool), asset, nowMs, timeZone: "America/New_York" });
+
+export const amountStep = told({ cap: 0n });
+export const walletStep = told({});
+export const vaultStep = told({ confirmed: true });
+export const depositStep = told({ vault: true });
+export const lockLater = told({ vault: true, locks: true, free: 1_000_000_000n });
+export const lockNow = told({ capNow: 1_000_000_000n, vault: true, locks: true, free: 1_000_000_000n });
+export const finished = told({ vault: true, free: 1_000_000_000n });
+export const running = told({ capNow: 1_000_000_000n, vault: true, free: 2_000_000_000n, funded: true });
