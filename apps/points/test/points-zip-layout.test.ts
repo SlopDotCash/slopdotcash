@@ -29,6 +29,7 @@ function centralDirectory(options: { extraLength?: number; commentLength?: numbe
   put16(bytes, 32, options.commentLength ?? 0);
   bytes[46] = 0x61;
   bytes.set([0x50, 0x4b, 0x05, 0x06], end);
+  put16(bytes, end + 8, 1);
   put16(bytes, end + 10, 1);
   put32(bytes, end + 12, options.directorySize ?? 47);
   put32(bytes, end + 16, 0);
@@ -75,6 +76,19 @@ describe("zip central directory", () => {
     const empty = centralDirectory({ directorySize: 47 });
     put16(empty, empty.length - 22 + 10, 0);
     expect(directoryRecords(empty, empty.length - 22).error).toBe(2);
+  });
+
+  it("refuses an end record that names another disk or a different entry count on this disk", () => {
+    for (const [offset, value] of [
+      [4, 1],
+      [6, 1],
+      [8, 0],
+      [8, 2],
+    ] as const) {
+      const bytes = centralDirectory();
+      put16(bytes, bytes.length - 22 + offset, value);
+      expect(directoryRecords(bytes, bytes.length - 22).error).toBe(1);
+    }
   });
 
   it("refuses a record whose extra field or comment crosses the declared directory end", () => {
