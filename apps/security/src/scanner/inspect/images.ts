@@ -158,24 +158,73 @@ function wellFormedWebp(bytes: Uint8Array): boolean {
   if (le(4) + 8 !== bytes.length) return false;
   const first = ascii(bytes, 12, 4);
   if (first !== "VP8 " && first !== "VP8L" && first !== "VP8X") return false;
+  const dimensions = (tag: string, start: number, size: number): readonly [number, number] | null => {
+    if (tag === "VP8L") {
+      if (size < 5 || at(bytes, start) !== 0x2f) return null;
+      const bits = le(start + 1);
+      return bits >>> 29 === 0 ? [(bits & 0x3fff) + 1, ((bits >>> 14) & 0x3fff) + 1] : null;
+    }
+    if (size < 10 || at(bytes, start + 3) !== 0x9d || at(bytes, start + 4) !== 0x01 || at(bytes, start + 5) !== 0x2a) return null;
+    const width = (at(bytes, start + 6) | (at(bytes, start + 7) << 8)) & 0x3fff;
+    const height = (at(bytes, start + 8) | (at(bytes, start + 9) << 8)) & 0x3fff;
+    return width > 0 && height > 0 ? [width, height] : null;
+  };
   let offset = 12;
   let chunks = 0;
-  let hasImage = false;
+  let canvas: readonly [number, number] | null = null;
+  let animated = false;
+  let still = false;
+  let frames = 0;
+  let anim = false;
   while (offset < bytes.length) {
     if (offset + 8 > bytes.length) return false;
     const tag = ascii(bytes, offset, 4);
     if (!/^[A-Z0-9 ]{4}$/u.test(tag)) return false;
     const size = le(offset + 4);
-    if (tag === "VP8X" && (chunks !== 0 || size !== 10)) return false;
-    if (tag === "VP8 " || tag === "VP8L") hasImage = true;
-    if (tag === "ANMF") {
-      if (first !== "VP8X") return false;
-      hasImage = true;
+    const start = offset + 8;
+    if (start + size + (size % 2) > bytes.length) return false;
+    if (tag === "VP8X") {
+      if (chunks !== 0 || size !== 10 || (at(bytes, start) & 0xc1) !== 0 || le(start) >>> 8 !== 0) return false;
+      animated = (at(bytes, start) & 0x02) !== 0;
+      const le24 = (index: number) => at(bytes, index) | (at(bytes, index + 1) << 8) | (at(bytes, index + 2) << 16);
+      canvas = [le24(start + 4) + 1, le24(start + 7) + 1];
+    } else if (tag === "VP8 " || tag === "VP8L") {
+      const image = dimensions(tag, start, size);
+      if (still || frames > 0 || image === null || (canvas !== null && (image[0] !== canvas[0] || image[1] !== canvas[1]))) return false;
+      still = true;
+    } else if (tag === "ANIM") {
+      if (!animated || anim || frames > 0 || size !== 6) return false;
+      anim = true;
+    } else if (tag === "ANMF") {
+      if (!animated || !anim || still || canvas === null || size < 16) return false;
+      const le24 = (index: number) => at(bytes, index) | (at(bytes, index + 1) << 8) | (at(bytes, index + 2) << 16);
+      const frame: readonly [number, number] = [le24(start + 6) + 1, le24(start + 9) + 1];
+      if (le24(start) * 2 + frame[0] > canvas[0] || le24(start + 3) * 2 + frame[1] > canvas[1]) return false;
+      let inner = start + 16;
+      let image = false;
+      let alpha = false;
+      while (inner < start + size) {
+        if (inner + 8 > start + size) return false;
+        const innerTag = ascii(bytes, inner, 4);
+        const innerSize = le(inner + 4);
+        if (inner + 8 + innerSize + (innerSize % 2) > start + size) return false;
+        if (innerTag === "ALPH") {
+          if (alpha || image || innerSize === 0) return false;
+          alpha = true;
+        } else if (innerTag === "VP8 " || innerTag === "VP8L") {
+          const frameImage = dimensions(innerTag, inner + 8, innerSize);
+          if (image || frameImage === null || frameImage[0] !== frame[0] || frameImage[1] !== frame[1]) return false;
+          image = true;
+        } else return false;
+        inner += 8 + innerSize + (innerSize % 2);
+      }
+      if (!image || inner !== start + size) return false;
+      frames += 1;
     }
-    offset += 8 + size + (size % 2);
+    offset = start + size + (size % 2);
     chunks += 1;
   }
-  return chunks > 0 && hasImage && offset === bytes.length;
+  return chunks > 0 && (still || frames > 0) && animated === frames > 0 && offset === bytes.length;
 }
 
 const uint16 = (bytes: Uint8Array, index: number) => (at(bytes, index) << 8) | at(bytes, index + 1);
