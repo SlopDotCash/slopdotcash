@@ -28,8 +28,12 @@ provided a second refresh, with slop-oncall requesting a collection when
 the site's data was over 30 hours old. On 13 December 2026 the operator
 disabled the GitHub workflow. Its cron, dispatch and follow-up triggers
 remain in the file but do not run while disabled. Do not restore an
-on-time start. Two concurrent collectors share the collector App's
-GraphQL allowance and can exhaust it.
+on-time start. Since 23 December 2026 (operator decision) that server starts a
+run every four hours instead of every six, unless one is still running, and
+each run reads only what changed
+([delta collection](../points/census.md#story-delta-collection)). Two
+concurrent collectors share the collector App's GraphQL allowance and can
+exhaust it.
 
 ## Story: Keep published contribution data fresh without a person watching it
 
