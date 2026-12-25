@@ -112,6 +112,12 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   },
   { name: "bearer-token", regex: /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi },
   { name: "basic-auth", regex: /\bBasic\s+[A-Za-z0-9+/=]{6,}/gi },
+  { name: "age-secret-key", regex: /\bAGE-SECRET-KEY-1[QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L]{58}(?![QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L])/g },
+  { name: "bitcoin-wif", regex: /\b[5KL][1-9A-HJ-NP-Za-km-z]{50,51}(?![1-9A-HJ-NP-Za-km-z])/g },
+  { name: "putty-private-key", regex: /PuTTY-User-Key-File-\d+:[\s\S]*?(?:Private-MAC: [0-9a-fA-F]+|$)/g },
+  { name: "ssh2-private-key", regex: /---- BEGIN SSH2 ENCRYPTED PRIVATE KEY ----[\s\S]*?(?:---- END SSH2 ENCRYPTED PRIVATE KEY ----|$)/g },
+  { name: "minisign-secret-key", regex: /\bRW[ST][A-Za-z0-9+/=]{40,}(?![A-Za-z0-9+/=])/g },
+  { name: "jwk-private-component", regex: /"d"\s*:\s*"[A-Za-z0-9_-]{32,}"/g },
   {
     name: "url-userinfo",
     regex: /\b(?:https?|wss?|postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|ftps?|sftp|ldaps?|smtps?):\/\/[^\s/@"'`<>]*:[^\s/@"'`<>]+@[^\s"'`<>]+/gi,
