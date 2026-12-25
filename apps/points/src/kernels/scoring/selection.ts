@@ -68,7 +68,7 @@ export function phraseAt(text: string, start: number, phrase: string): number {
     //@ invariant 0 <= i && i <= phrase.length
     const expected = phrase.charCodeAt(i);
     const actual = foldCode(text.charCodeAt(start + i));
-    const separator = expected === 45 && (actual === 45 || actual === 32);
+    const separator = expected === 45 && (actual === 45 || actual === 32 || actual === 95);
     if (!separator && actual !== expected) return -1;
     i = i + 1;
   }
