@@ -1740,6 +1740,49 @@ describe("Public project funding", () => {
     expect(asked).toEqual([false]);
   });
 
+  // spec/frontend/projections.md, "A public deposit asks the wallet only while the project stands as it was reviewed"
+  it.each([
+    { atomic: false, approved: false, label: "Approve exact token amount in wallet" },
+    { atomic: false, approved: true, label: "Confirm deposit in wallet" },
+    { atomic: true, approved: false, label: "Approve and deposit in wallet" },
+  ])("a public deposit reads the project again right before the wallet is asked (%o)", async ({ atomic, approved, label }) => {
+    const chain = fakeChain({ atomic, send: "mine", approved, awardProxy: true, balance: 10n ** 12n });
+    const id = `standing-${String(atomic)}-${String(approved)}`;
+    let answer: "same" | "unread" | "paused" = "same";
+    answering = (path) => {
+      if (path !== `/api/v1/projects/${id}`) return undefined;
+      if (answer === "unread") return Response.json({ error: "unavailable", message: "Unavailable." }, { status: 503 });
+      const now = { ...project, id, slug: id, status: answer === "paused" ? "paused" : "active", escrow: { ...project.escrow, deployments: [tokenDeployment] } };
+      return Response.json({ schemaVersion: "1", project: now, revision: 2, manifestSha256: "a".repeat(64), updatedAt: "2026-12-01T00:00:00.000Z", skillsPublished: false, vetting: {} });
+    };
+    cleanups.push(() => (answering = undefined));
+    const moved: string[] = [];
+    const form = await depositForm(id, { suggested: months("5", "15"), onProjectMoved: ({ message }) => moved.push(message) });
+    const prompts = () => chain.seen.filter((method) => method === "eth_sendTransaction" || method === "wallet_sendCalls");
+    const alert = () => form.container.querySelector('[role="alert"]')?.textContent;
+    act(() => announce(crypto.randomUUID(), chain.provider, "Public wallet"));
+    await form.press("Connect Public wallet");
+    answer = "unread";
+    await form.press("Review deposit");
+    await expect.poll(alert, { timeout: 20_000 }).toBe("The project could not be read, so nothing was sent. Try again.");
+    expect(form.review()).toBeUndefined();
+    answer = "same";
+    await form.press("Review deposit");
+    await expect.poll(() => form.button(label)?.disabled, { timeout: 20_000 }).toBe(false);
+    answer = "unread";
+    await form.press(label);
+    await expect.poll(alert, { timeout: 20_000 }).toBe("The project could not be read, so nothing was sent. Try again.");
+    expect([prompts(), form.review() === undefined, moved]).toEqual([[], false, []]);
+    answer = "paused";
+    await form.press(label);
+    await expect.poll(() => moved, { timeout: 20_000 }).toEqual(["This project was paused or closed, so it takes no deposits now. No new deposit was sent."]);
+    expect([prompts(), form.review()]).toEqual([[], undefined]);
+    answer = "same";
+    await form.press("Review deposit");
+    await form.press(label);
+    await expect.poll(() => prompts().length, { timeout: 20_000 }).toBe(1);
+  });
+
   // spec/frontend/ownerVault.md, "A deposit asks the wallet only while the vault holds no more than its review showed"
   it.each([
     { send: "approval", approved: false, fails: "totals", label: "Approve exact token amount in wallet" },
@@ -1793,8 +1836,7 @@ describe("Public project funding", () => {
     expect([form.review(), chain.mined.length]).toEqual([undefined, 1]);
   });
 
-  // spec/frontend/ownerVault.md, "A deposit asks the wallet only while the vault holds no more than its review showed"
-  it.each([{ live: "6000000", unread: false }, { live: null, unread: true }])("a Solana deposit is not signed when the vault received money or cannot be read (%o)", async ({ live, unread }) => {
+  async function solanaSend(live: string | null, status?: string) {
     const [{ wallet, solanaWallet, signed }, program, vault] = await Promise.all([solanaSigner("Funding Solana", "solana:devnet"), solanaKey(), solanaKey()]);
     cleanups.push(getWallets().register(solanaWallet));
     const blockhash = base58Encode(new Uint8Array(32).fill(9));
@@ -1803,6 +1845,10 @@ describe("Public project funding", () => {
     const transaction = base64Encode(unsignedWire(compiled.bytes));
     let free: string | null = "1000000";
     answering = (path) => {
+      if (path === `/api/v1/projects/${project.id}`) {
+        const now = { ...project, status, escrow: { chain: "solana", deployments: [solana] } };
+        return Response.json({ schemaVersion: "1", project: now, revision: 2, manifestSha256: "a".repeat(64), updatedAt: "2026-12-01T00:00:00.000Z", skillsPublished: false, vetting: {} });
+      }
       if (!path.endsWith("/solana-funding")) return undefined;
       if (free === null) return new Response(JSON.stringify({ error: "unavailable", message: "" }), { status: 503, headers: { "content-type": "application/json" } });
       const plan = { operation: "deposit", wallet: wallet.address, gross: "2000000000", blockhash, lastValidBlockHeight: 100, transaction, networkFeeLamports: "5000", tokenProgram: "11111111111111111111111111111111", fee: "0", net: "2000000000", decimals: 9, freeBalance: free };
@@ -1812,7 +1858,8 @@ describe("Public project funding", () => {
       answering = undefined;
     });
     const solana: FundingDeployment = { network: "solana-devnet", vault: vault.address, asset: "11111111111111111111111111111111", owner: wallet.address, programId: program.address, projectPda: vault.address };
-    const runtime = ManagedRuntime.make(vaultServices({ ...project, escrow: { chain: "solana", deployments: [solana] } }, solana, period));
+    const funded = { ...project, escrow: { chain: "solana", deployments: [solana] } };
+    const runtime = ManagedRuntime.make(vaultServices(funded, solana, period));
     cleanups.push(() => void runtime.dispose());
     const sent = await runtime.runPromise(Effect.gen(function* () {
       const offers = yield* Effect.flatMap(WalletChoice, (choice) => choice.current());
@@ -1820,9 +1867,19 @@ describe("Public project funding", () => {
       yield* followVault(actor);
       const reviewed = yield* reviewAction(connection, "deposit", "2", undefined, false, offered);
       free = live;
-      return yield* Effect.match(sendAction(connection, reviewed, "2", offered), { onFailure: (error) => error.message, onSuccess: (done) => (done.rose ? done.message : "sent") });
+      return yield* Effect.match(sendAction(connection, reviewed, "2", offered, undefined, status === undefined ? undefined : { project: funded, deployment: solana, period }), { onFailure: (error) => error.message, onSuccess: (done) => (done.rose ? done.message : "sent") });
     }));
-    expect([sent, signed.length]).toEqual([unread ? "The vault's balance could not be checked, so nothing was sent. Try again." : "The vault received 0.005 SOL since you opened this. Check the amount again.", 0]);
+    return [sent, signed.length];
+  }
+
+  // spec/frontend/ownerVault.md, "A deposit asks the wallet only while the vault holds no more than its review showed"
+  it.each([{ live: "6000000", unread: false }, { live: null, unread: true }])("a Solana deposit is not signed when the vault received money or cannot be read (%o)", async ({ live, unread }) => {
+    expect(await solanaSend(live)).toEqual([unread ? "The vault's balance could not be checked, so nothing was sent. Try again." : "The vault received 0.005 SOL since you opened this. Check the amount again.", 0]);
+  });
+
+  // spec/frontend/projections.md, "A public deposit asks the wallet only while the project stands as it was reviewed"
+  it("a public Solana deposit is not signed once the project is paused", async () => {
+    expect(await solanaSend("1000000", "paused")).toEqual(["This project was paused or closed, so it takes no deposits now. No new deposit was sent.", 0]);
   });
 
   // spec/frontend/fundPool.md, "A balance known to be old asks for nothing"

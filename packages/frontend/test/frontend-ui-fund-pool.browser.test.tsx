@@ -610,6 +610,17 @@ const closedToSponsors = text("This project is not open for funding yet.");
 const span = (first: number, last: number) => `${monthName(first)} to ${monthName(last)}`;
 const noRefund = "Depositors have no refund right.";
 
+const review = named("region", "Review vault action");
+const pausedNow = "This project was paused or closed, so it takes no deposits now. No new deposit was sent.";
+const walletPrompts = async () => (await site.walletAsked()).filter((asked) => asked.method === "eth_sendTransaction" || asked.method === "wallet_sendCalls");
+
+async function stopped(message: string) {
+  await shown(text(message)).toMatchObject({ visible: true });
+  await shown(closedToSponsors).toMatchObject({ visible: true });
+  for (const absent of [review, field("Token amount"), named("button", "Connect", { exact: false }), text(noRefund)]) await shown(absent).toMatchObject({ count: 0 });
+  expect(await walletPrompts()).toEqual([]);
+}
+
 async function openLink(id: string, months?: string) {
   expect((await site.open(`${fundPath(id)}${months === undefined ? "" : `?months=${months}`}`)).status).toBe(200);
   await shown(named("heading", "Fund ", { level: 1, exact: false })).toMatchObject({ visible: true });
@@ -640,9 +651,13 @@ describe("A sponsor deposits from a link", () => {
     await site.click(named("button", "Check transaction"));
     await shown(thanks).toMatchObject({ visible: true });
     await shown(text("is funded")).toMatchObject({ count: 0 });
+    const sentHash = (await site.read(named("group", "Transaction"))).text;
+    expect(sentHash).toMatch(/^0x[0-9a-f]{64}$/u);
     for (const reload of [false, true]) {
       if (reload) await openLink(id, "3");
       await shown(thanks).toMatchObject({ visible: true });
+      await shown(named("group", "Transaction")).toMatchObject({ text: sentHash });
+      await shown(named("link", "View on explorer", { exact: false })).toMatchObject({ href: `https://basescan.org/tx/${sentHash}` });
       await shown(anyDepositForm).toMatchObject({ count: 0 });
       await shown(text(`15 USDC for ${span(1, 3)}`)).toMatchObject({ count: 0 });
       await shown(named("button", "Make another deposit")).toMatchObject({ count: 0 });
@@ -750,6 +765,164 @@ describe("A sponsor deposits from a link", () => {
     expect((await site.open(`${fundPath(id)}?months=1`, "second")).status).toBe(200);
     await shown(text("The vault's balance is being read, so nothing is asked for yet.")).toMatchObject({ visible: true });
     await shown(anyDepositForm).toMatchObject({ count: 0 });
+  });
+
+  // spec/frontend/projections.md, "A public deposit asks the wallet only while the project stands as it was reviewed"
+  it("a project paused while the form is open takes no deposit", async () => {
+    const { id } = await sponsored("Halted", startingNextMonth);
+    await openLink(id, "1");
+    await site.click(named("button", "Connect Anvil Wallet"));
+    await shown(field("Token amount")).toMatchObject({ value: "5" });
+    await paused(id);
+    await site.refocus();
+    await stopped(pausedNow);
+    await fits();
+
+    await activated(id);
+    await openLink(id, "1");
+    await site.click(named("button", "Connect Anvil Wallet"));
+    await shown(named("button", "Review deposit")).toMatchObject({ visible: true, disabled: false });
+    await paused(id);
+    await site.click(named("button", "Review deposit"));
+    await stopped(pausedNow);
+  });
+
+  // spec/frontend/projections.md, "A public deposit asks the wallet only while the project stands as it was reviewed"
+  it("a project paused while a review is open asks the wallet for nothing", async () => {
+    const { id } = await sponsored("Halting", startingNextMonth);
+    await openLink(id, "1");
+    await site.click(named("button", "Connect Anvil Wallet"));
+    await site.click(named("button", "Review deposit"));
+    await shown(named("button", "Approve", { exact: false, within: review })).toMatchObject({ visible: true, disabled: false });
+    await paused(id);
+    await site.click(named("button", "Approve", { exact: false, within: review }));
+    await stopped(pausedNow);
+  });
+
+  // spec/frontend/projections.md, "A public deposit asks the wallet only while the project stands as it was reviewed"
+  it("a monthly amount changed while a review is open closes the review and shows the new amount", async () => {
+    const { id } = await sponsored("Repriced", startingNextMonth);
+    await openLink(id, "1");
+    await site.click(named("button", "Connect Anvil Wallet"));
+    await site.click(named("button", "Review deposit"));
+    await shown(named("button", "Approve", { exact: false, within: review })).toMatchObject({ visible: true, disabled: false });
+    await pooled(id, { monthlyCapMinor: "7000000", monthlyCapDisplay: "$7", ...startingNextMonth });
+    await activated(id);
+    await site.click(named("button", "Approve", { exact: false, within: review }));
+    await shown(text("This project's monthly amount changed. No new deposit was sent. Check the amount again before you deposit.")).toMatchObject({ visible: true });
+    await shown(review).toMatchObject({ count: 0 });
+    await shown(text(`7 USDC for ${monthName(1)}`, true)).toMatchObject({ visible: true });
+    await shown(field("Token amount")).toMatchObject({ value: "7" });
+    expect(await walletPrompts()).toEqual([]);
+    await fits();
+    await site.click(named("button", "Review deposit"));
+    await shown(named("button", "Approve", { exact: false, within: review })).toMatchObject({ visible: true, disabled: false });
+    await shown(text("This project's monthly amount changed.")).toMatchObject({ count: 0 });
+  });
+
+  // spec/frontend/projections.md, "A public deposit asks the wallet only while the project stands as it was reviewed"
+  it("a replaced vault stops the deposit, and a project that cannot be read can be tried again", async () => {
+    const { id } = await sponsored("Swapped", startingNextMonth);
+    await openLink(id, "1");
+    await site.click(named("button", "Connect Anvil Wallet"));
+    await site.click(named("button", "Review deposit"));
+    const approve = named("button", "Approve", { exact: false, within: review });
+    await shown(approve).toMatchObject({ visible: true, disabled: false });
+    await site.allow(`^503 GET /api/v1/projects/${id}`, "^console Failed to load resource: the server responded with a status of 503");
+    await site.fail("GET", `/api/v1/projects/${id}`, 503, { error: "unavailable", message: "Unavailable." });
+    await site.click(approve);
+    await shown(text("The project could not be read, so nothing was sent. Try again.")).toMatchObject({ visible: true });
+    expect(await walletPrompts()).toEqual([]);
+    await site.unfail("GET", `/api/v1/projects/${id}`);
+    await rewrite(id, (manifest) => {
+      const escrow = manifest.escrow as { readonly deployments: ReadonlyArray<Manifest> };
+      return { ...manifest, escrow: { ...escrow, deployments: escrow.deployments.map((deployment) => ({ ...deployment, vault: "0x00000000000000000000000000000000000000fb" })) } };
+    });
+    await site.click(approve);
+    await shown(text("This project's vault was replaced. No new deposit was sent. Check the new vault before you deposit.")).toMatchObject({ visible: true });
+    await shown(review).toMatchObject({ count: 0 });
+    expect(await walletPrompts()).toEqual([]);
+  });
+
+  // spec/frontend/fundPool.md, "A saved deposit request keeps its form open whatever the step"; spec/frontend/projections.md, "The public page offers only a deposit, after the no-refund disclosure"
+  it("a sent deposit can still be checked after the project was paused", async () => {
+    const { id } = await sponsored("Parked", startingNextMonth);
+    const reads = await holdReads(id);
+    await reads("0");
+    await openLink(id, "1");
+    await sendDeposit();
+    await paused(id);
+    await openLink(id, "1");
+    await shown(closedToSponsors).toMatchObject({ visible: true });
+    await shown(text("Sent, no need to send it again")).toMatchObject({ visible: true });
+    for (const absent of [field("Token amount"), named("button", "Review deposit"), text(noRefund), text("Deposit by ")]) await shown(absent).toMatchObject({ count: 0 });
+    await fits();
+    await site.finalize();
+    await site.click(named("button", "Connect Anvil Wallet"));
+    await site.click(named("button", "Check transaction"));
+    await shown(thanks).toMatchObject({ visible: true });
+    await shown(closedToSponsors).toMatchObject({ visible: true });
+    for (const absent of [field("Token amount"), named("button", "Make another deposit")]) await shown(absent).toMatchObject({ count: 0 });
+  });
+
+  // spec/frontend/fundPool.md, "The owner sees every step, a sponsor only a deposit into an active project's vault"
+  it("somebody signed in who is not the owner deposits, and an unread access check offers no form", async () => {
+    await site.allow(refusedLoads, "^40[13] GET /api/v1/project-vaults/", "^503 GET /api/v1/project-vaults/", "^console Failed to load resource: the server responded with a status of 503");
+    const { id } = await sponsored("Befriended", startingNextMonth);
+    const reads = await holdReads(id);
+    await reads("0");
+    await signIn(helper.login, `${fundPath(id)}?months=1`);
+    await site.fail("GET", vaultPath(id), 503, { error: "unavailable", message: "Unavailable." });
+    await openLink(id, "1");
+    await shown(named("button", "Retry")).toMatchObject({ visible: true });
+    for (const absent of [anyDepositForm, named("button", "Connect", { exact: false }), steps]) await shown(absent).toMatchObject({ count: 0 });
+    await site.unfail("GET", vaultPath(id));
+    await site.click(named("button", "Retry"));
+    await shown(text(`5 USDC for ${monthName(1)}`, true)).toMatchObject({ visible: true });
+    await shown(steps).toMatchObject({ count: 0 });
+    await sendDeposit();
+    await site.finalize();
+    await site.click(named("button", "Check transaction"));
+    await shown(thanks).toMatchObject({ visible: true });
+  });
+
+  // spec/frontend/fundPool.md, "A deposit review opens only for the month and the balance the amount was made for"
+  it("the month changes while a sponsor's form is open", async () => {
+    const { id } = await sponsored("Turning");
+    const turn = cycleOf(1).getTime();
+    await site.clock(new Date(turn - 60_000).toISOString());
+    await openLink(id, "1");
+    await shown(text(`5 USDC for ${monthName(0)}`, true)).toMatchObject({ visible: true });
+    await site.click(named("button", "Connect Anvil Wallet"));
+    await shown(named("button", "Review deposit")).toMatchObject({ visible: true, disabled: false });
+    await site.clock(new Date(turn).toISOString());
+    await site.click(named("button", "Review deposit"));
+    await shown(text("A new month has started, so the amounts were updated.", true)).toMatchObject({ visible: true });
+    await shown({ ...text(monthName(1)), within: main }).toMatchObject({ visible: true });
+    await shown(review).toMatchObject({ count: 0 });
+    expect(await walletPrompts()).toEqual([]);
+  });
+
+  // spec/frontend/fundPool.md, "The deposit form arrives with the amount to deposit, and never changes one a person typed or reviewed"
+  it("a suggestion does not come back once a reading suggested nothing", async () => {
+    const { id } = await sponsored("Forgotten", startingNextMonth);
+    const reads = await holdReads(id);
+    await reads("0");
+    await openLink(id, "1");
+    await site.click(named("button", "Connect Anvil Wallet"));
+    await shown(field("Token amount")).toMatchObject({ value: "5" });
+    await reads("5000000");
+    await site.clock(new Date(Date.now() + 3_600_000).toISOString());
+    await site.refocus();
+    await shown(text(`${monthName(1)} is covered.`)).toMatchObject({ visible: true });
+    await shown(field("Token amount")).toMatchObject({ value: "" });
+    const totals = `/api/v1/payments/projects/${id}/vault`;
+    const { body } = await site.fetch("GET", totals);
+    await site.serve(totals, 200, JSON.parse(JSON.stringify(body).replaceAll('"freeBalance":"5000000"', '"freeBalance":"6000000"')));
+    await site.clock(new Date(Date.now() + 7_200_000).toISOString());
+    await site.refocus();
+    await shown(text("You can review once it is.")).toMatchObject({ visible: true });
+    await shown(field("Token amount")).toMatchObject({ value: "" });
   });
 
   // spec/frontend/fundPool.md, "A sponsor's link carries a number of months, and the page works the amount out"

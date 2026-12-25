@@ -10,6 +10,7 @@ import { deadlineText, fundFacts, guidable, lockOpensText, stopHereText, targetP
 import { linkedMonths, sponsorLink } from "../src/screens/funding/pool/sponsorLink.ts";
 import { sponsorTold } from "../src/screens/funding/pool/sponsorTold.ts";
 import { suggestionsOf, toldOf } from "../src/screens/funding/pool/steps.ts";
+import { standingOf } from "../src/screens/funding/vault/standing.ts";
 import { deploymentsOf, type FundingProject, fundingProjectOf, monthlyCapAt } from "../src/screens/funding/vault/project.schema.ts";
 
 const usd = (n: number) => toAmount(BigInt(n) * 1_000_000n);
@@ -276,5 +277,53 @@ describe("the sponsor's link", () => {
     expect([asked(lockedJanuary, 1).awaitsLock, asked(lockedJanuary, 3).awaitsLock]).toEqual([false, true]);
     expect(asked({ ...midMonth, vault: locks }, 1).deadline).toBe("December can still count.");
     expect(asked(midMonth, 1).deadline).toBe("December counts as soon as the full amount is in.");
+  });
+
+  it("gives no deadline once the first month is covered, and names the months the money is for", () => {
+    const held = (free: number) => asked({ ...january, vault: { ...vault, free: usd(free) } }, 3);
+    expect(held(1000)).toEqual({
+      ask: "SponsorPays",
+      months: "February to March",
+      month: "January",
+      amount: "2,000 USDC for February to March",
+      monthly: "1,000 USDC a month on Base",
+      covered: "January is covered. This money is for February to March.",
+      besides: undefined,
+      deadline: undefined,
+      funded: undefined,
+      awaitsLock: false,
+    });
+    expect(held(2000)).toMatchObject({ amount: "1,000 USDC for March", covered: "January to February are covered. This money is for March.", deadline: undefined });
+    expect(held(999)).toMatchObject({ amount: "2,001 USDC for January to March", covered: undefined, deadline: "Deposit by December 31, 7:00 PM for January to count." });
+  });
+
+  it("names only months that have an amount", () => {
+    const gap = { ...january, months: caps(0, 1000, 0, 1000) };
+    expect(asked({ ...gap, vault: { ...vault, free: usd(2000) } }, 3).covered).toBe("January and March are covered. You can still add to the pool.");
+    expect(asked({ ...january, months: caps(0, 1000, 0, 0), vault: { ...vault, free: usd(1000) } }, 3).covered).toBe("January is covered. You can still add to the pool.");
+    expect(asked(gap, 3).amount).toBe("2,000 USDC for January and March");
+  });
+
+  it("says what an amount above the named months keeps covered", () => {
+    const running = { ...january, display: "PoolFunded" as const, months: caps(1000, 1000, 1000, 1000) };
+    expect([asked(january, 1).besides, asked(running, 1).amount, asked(running, 1).besides]).toEqual([undefined, "2,000 USDC for January", "1,000 USDC of it keeps December covered."]);
+    expect(asked({ ...running, priorOwed: usd(300) }, 1).besides).toBe("1,300 USDC of it keeps December and November's unpaid amount covered.");
+    expect(asked({ ...january, priorOwed: usd(300) }, 3)).toMatchObject({ amount: "3,300 USDC for January to March", besides: "300 USDC of it keeps November's unpaid amount covered." });
+    expect(asked({ ...running, vault: { ...vault, free: usd(1000) } }, 1).besides).toBeUndefined();
+  });
+});
+
+// spec/frontend/projections.md, "A public deposit asks the wallet only while the project stands as it was reviewed"
+describe("a public deposit and the project it was reviewed against", () => {
+  const [deployment] = deploymentsOf(thousand);
+  const standing = (now: FundingProject, active = true) => standingOf(thousand, deployment ?? expect.fail("no vault"), month("2026-12"), { active, project: now });
+
+  it("stands only while the project is active with the same vault and amounts", () => {
+    expect(standing(projectWith({ monthlyCapMinor: "1000000000" }))).toBe("StandsAsReviewed");
+    expect(standing(thousand, false)).toBe("ProjectClosed");
+    expect(standing(projectWith({ monthlyCapMinor: "1000000000" }, [{ vault: other }]))).toBe("VaultReplaced");
+    expect(standing(projectWith({ monthlyCapMinor: "2000000000" }))).toBe("AmountChanged");
+    expect(standing(projectWith({ monthlyCapMinor: "1000000000", cycleCaps: [{ cycleId: "2027-02", monthlyCapMinor: "5" }] }))).toBe("AmountChanged");
+    expect(standing(projectWith({ monthlyCapMinor: "1000000000", kind: "external-prize-share" }))).toBe("AmountChanged");
   });
 });
