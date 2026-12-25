@@ -1783,6 +1783,40 @@ describe("Public project funding", () => {
     await expect.poll(() => prompts().length, { timeout: 20_000 }).toBe(1);
   });
 
+  // spec/frontend/projections.md, "A public deposit asks the wallet only while the project stands as it was reviewed"; spec/frontend/ownerVault.md, "A deposit asks the wallet only while the vault holds no more than its review showed"
+  it.each([
+    { atomic: false, approved: true, change: "deposit", label: "Confirm deposit in wallet" },
+    { atomic: false, approved: true, change: "network", label: "Confirm deposit in wallet" },
+    { atomic: false, approved: false, change: "network", label: "Approve exact token amount in wallet" },
+    { atomic: true, approved: false, change: "deposit", label: "Approve and deposit in wallet" },
+    { atomic: true, approved: false, change: "network", label: "Approve and deposit in wallet" },
+  ] as const)("a change made while the project is read again stops the send (%o)", async ({ atomic, approved, change, label }) => {
+    const chain = fakeChain({ atomic, send: "mine", approved, awardProxy: true, balance: 10n ** 12n, free: 1_000_000n });
+    const id = `slow-project-${String(atomic)}-${String(approved)}-${change}`;
+    let reading: (() => void) | undefined;
+    let slow = false;
+    answering = (path) => {
+      if (path !== `/api/v1/projects/${id}`) return undefined;
+      const now = { ...project, id, slug: id, status: "active", escrow: { ...project.escrow, deployments: [tokenDeployment] } };
+      const answer = () => Response.json({ schemaVersion: "1", project: now, revision: 2, manifestSha256: "a".repeat(64), updatedAt: "2026-12-01T00:00:00.000Z", skillsPublished: false, vetting: {} });
+      return slow ? new Promise<Response>((resolve) => (reading = () => resolve(answer()))) : answer();
+    };
+    cleanups.push(() => (answering = undefined));
+    const form = await depositForm(id, { suggested: months("5", "15"), onProjectMoved: () => undefined });
+    act(() => announce(crypto.randomUUID(), chain.provider, "Slow wallet"));
+    await form.press("Connect Slow wallet");
+    await form.press("Review deposit");
+    await expect.poll(() => form.button(label)?.disabled, { timeout: 20_000 }).toBe(false);
+    slow = true;
+    await form.press(label);
+    await expect.poll(() => reading !== undefined, { timeout: 20_000 }).toBe(true);
+    if (change === "deposit") chain.receive(5_000_000n);
+    else await chain.provider.request({ method: "wallet_switchEthereumChain", params: [{ chainId: "0x1" }] });
+    reading?.();
+    await expect.poll(() => form.container.textContent, { timeout: 20_000 }).toContain(change === "deposit" ? "The vault received 5 USDC since you opened this. Check the amount again." : "Switch your wallet to ");
+    expect(chain.seen.filter((method) => method === "eth_sendTransaction" || method === "wallet_sendCalls")).toEqual([]);
+  });
+
   // spec/frontend/ownerVault.md, "A deposit asks the wallet only while the vault holds no more than its review showed"
   it.each([
     { send: "approval", approved: false, fails: "totals", label: "Approve exact token amount in wallet" },
@@ -1836,7 +1870,7 @@ describe("Public project funding", () => {
     expect([form.review(), chain.mined.length]).toEqual([undefined, 1]);
   });
 
-  async function solanaSend(live: string | null, status?: string) {
+  async function solanaSend(live: string | null, status?: string, whileRead?: string) {
     const [{ wallet, solanaWallet, signed }, program, vault] = await Promise.all([solanaSigner("Funding Solana", "solana:devnet"), solanaKey(), solanaKey()]);
     cleanups.push(getWallets().register(solanaWallet));
     const blockhash = base58Encode(new Uint8Array(32).fill(9));
@@ -1847,6 +1881,7 @@ describe("Public project funding", () => {
     answering = (path) => {
       if (path === `/api/v1/projects/${project.id}`) {
         const now = { ...project, status, escrow: { chain: "solana", deployments: [solana] } };
+        free = whileRead ?? free;
         return Response.json({ schemaVersion: "1", project: now, revision: 2, manifestSha256: "a".repeat(64), updatedAt: "2026-12-01T00:00:00.000Z", skillsPublished: false, vetting: {} });
       }
       if (!path.endsWith("/solana-funding")) return undefined;
@@ -1875,6 +1910,11 @@ describe("Public project funding", () => {
   // spec/frontend/ownerVault.md, "A deposit asks the wallet only while the vault holds no more than its review showed"
   it.each([{ live: "6000000", unread: false }, { live: null, unread: true }])("a Solana deposit is not signed when the vault received money or cannot be read (%o)", async ({ live, unread }) => {
     expect(await solanaSend(live)).toEqual([unread ? "The vault's balance could not be checked, so nothing was sent. Try again." : "The vault received 0.005 SOL since you opened this. Check the amount again.", 0]);
+  });
+
+  // spec/frontend/projections.md, "A public deposit asks the wallet only while the project stands as it was reviewed"
+  it("a public Solana deposit is not signed when the vault received money while the project was read", async () => {
+    expect(await solanaSend("1000000", "active", "6000000")).toEqual(["The vault received 0.005 SOL since you opened this. Check the amount again.", 0]);
   });
 
   // spec/frontend/projections.md, "A public deposit asks the wallet only while the project stands as it was reviewed"

@@ -777,8 +777,11 @@ its vault or change its monthly amount while somebody has the form open. So
 wherever somebody other than the owner deposits, the project's page and the
 sponsor's link alike, the page reads the project again when the person returns
 to the tab, before a review opens, the one after a token approval included,
-and immediately before the wallet is asked for an approval, a reset or the
-deposit. While the project is not active, its vault is another one, or its
+and before the wallet is asked for an approval, a reset or the deposit. That
+last read comes first of the final three: the project, then the
+[vault's live free funds](./ownerVault.md#a-deposit-asks-the-wallet-only-while-the-vault-holds-no-more-than-its-review-showed)
+for a deposit, then the wallet's account and network, so a slow project read
+hides neither a deposit nor a network change made meanwhile. While the project is not active, its vault is another one, or its
 monthly amount differs from the one the form was built on, the review closes,
 the wallet is asked for nothing, the page says what changed and shows the
 project as it is now. A project that cannot be read opens no review and sends

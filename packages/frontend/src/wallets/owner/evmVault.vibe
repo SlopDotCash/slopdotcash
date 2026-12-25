@@ -291,7 +291,7 @@ function withdrawalRefusal(caught: unknown) {
   return locked === undefined ? undefined : refused(locked)
 }
 
-export effect function sendTransfer<E>(connection: EvmConnection, vault: EvmVault, operation: Operation, step: Step, amount: string, evidence: Evidence, beforePrompt: (plan: EvmCallPlan) => void!E, openedFree?: bigint) {
+export effect function sendTransfer<E, S = never>(connection: EvmConnection, vault: EvmVault, operation: Operation, step: Step, amount: string, evidence: Evidence, beforePrompt: (plan: EvmCallPlan) => void!E, openedFree?: bigint, stands?: void!S) {
   const guarded = operation === "deposit" && step === "send" ? openedFree : undefined
   const review = try reviewTransfer(connection, vault, operation, amount, evidence, false, guarded)
   const native = termsOf(vault).native
@@ -301,17 +301,19 @@ export effect function sendTransfer<E>(connection: EvmConnection, vault: EvmVaul
   const call: Call = try callOf(vault, operation, step, review.gross)
   const transaction = { from: connection.address, ...call }
   try evmRequest(connection, "eth_estimateGas", [transaction], operation === "withdraw" ? withdrawalRefusal : undefined)
+  if (stands !== undefined) try stands
   try guardDeposit(connection, vault, evidence, guarded, review.decimals)
   try requireVaultWallet(connection, vault)
   return try sendTransaction(connection, vault.chainId, transaction, beforePrompt(callPlan(connection.address, vault.chainId, call)))
 }
 
-export effect function sendBatch<E, R>(connection: EvmConnection, vault: EvmVault, amount: string, evidence: Evidence, beforePrompt: (plan: EvmBatchPlan) => void!E!R, extraCalls: ReadonlyArray<Call> = [], openedFree?: bigint) {
+export effect function sendBatch<E, R, S = never>(connection: EvmConnection, vault: EvmVault, amount: string, evidence: Evidence, beforePrompt: (plan: EvmBatchPlan) => void!E!R, extraCalls: ReadonlyArray<Call> = [], openedFree?: bigint, stands?: void!S) {
   const review = try reviewTransfer(connection, vault, "deposit", amount, evidence, extraCalls.length > 0, openedFree)
   if (!review.batch) throw new VaultBatchUnavailable({ message: evmVaultMessages.batchUnavailable })
   const calls = try Effect.try({ try: () => batchCalls(termsOf(vault), review.gross, review, extraCalls), catch: () => refused(decimalRefusal("OutOfRange", 0)) })
   const [first] = calls
   if (first !== undefined) try evmRequest(connection, "eth_estimateGas", [{ from: connection.address, ...first }])
+  if (stands !== undefined) try stands
   try guardDeposit(connection, vault, evidence, openedFree, review.decimals)
   try requireVaultWallet(connection, vault)
   try beforePrompt(batchPlan(connection.address, vault.chainId, calls))

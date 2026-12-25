@@ -431,24 +431,25 @@ effect function guardSolanaDeposit(shown: ReviewedFunding["plan"], current: Revi
 
 effect function sendReviewed(connection: Connection, reviewed: ActionReview, amount: string, funding?: PublicFunding, asking?: () => void, subject?: DepositSubject) {
   const services = try Effect.context<HttpClient.HttpClient>()
-  const stands = Effect.provide(subject === undefined ? Effect.void : requireStanding(subject), services)
+  const stands = subject === undefined ? undefined : Effect.provide(requireStanding(subject), services)
   try publicGuard(funding, reviewed.kind === "evm" ? reviewed.review.operation : reviewed.funding.plan.operation)
   const { evm, solana, page, batch } = try VaultDesk
   if (reviewed.kind === "solana") {
     if (solana === undefined || connection.family !== "solana") throw stopped(fundingMessages.unsupported)
     const shown = reviewed.funding.plan
+    if (stands !== undefined) try stands
     const current: ReviewedFunding = reviewFunding(solana, connection.solana, shown.operation, amount) catch effect (error) => {
       throw shown.operation === "deposit" && error._tag === "FundingRefused" && error.message === solanaFundingMessages.unavailable ? stopped(balanceUnchecked) : error
     }
     if (current.plan.gross !== shown.gross || current.plan.fee !== shown.fee || current.plan.net !== shown.net || current.plan.decimals !== shown.decimals) throw stopped(fundingMessages.reviewChanged)
     if (shown.operation === "deposit") try guardSolanaDeposit(shown, current.plan)
-    return try page.submit("Transfer", (before) => sendFunding(solana, connection.solana, current, (plan) => Effect.andThen(stands, Effect.map(before(plan), () => asking?.()))))
+    return try page.submit("Transfer", (before) => sendFunding(solana, connection.solana, current, (plan) => Effect.map(before(plan), () => asking?.())))
   }
   if (evm === undefined || connection.family !== "evm") throw stopped(fundingMessages.unsupported)
   if (reviewed.batch) return (try batch.send(connection.evm, evm, amount, "finalized", reviewed.review.freeBalance, asking, stands)).reference
   const { review } = reviewed
   const step = review.resetAllowance ? "reset" : review.approvalNeeded ? "approve" : "send"
-  return try page.submit("Transfer", (before) => sendTransfer(connection.evm, evm, review.operation, step, amount, "finalized", (plan) => Effect.andThen(stands, Effect.map(before(plan), () => asking?.())), review.freeBalance))
+  return try page.submit("Transfer", (before) => sendTransfer(connection.evm, evm, review.operation, step, amount, "finalized", (plan) => Effect.map(before(plan), () => asking?.()), review.freeBalance, stands))
 }
 
 export type SentAction = GuardedSend<string> | { readonly rose: true; readonly message: string; readonly moved: ProjectMoved }
