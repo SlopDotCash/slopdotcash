@@ -962,6 +962,378 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function parseAnchorProgramDirs(root: string): string[] {
+  const anchorPath = path.join(root, "Anchor.toml");
+  if (!fs.existsSync(anchorPath)) return [];
+  try {
+    const realRoot = fs.realpathSync(root);
+    const realAnchor = fs.realpathSync(anchorPath);
+    if (realAnchor !== realRoot && !realAnchor.startsWith(realRoot + path.sep)) return [];
+  } catch { return []; }
+  const dirs = new Set<string>();
+  const isSafeRel = (rel: string): boolean =>
+    !!rel && ![...rel].some((ch) => ch.charCodeAt(0) <= 0x1f || ch.charCodeAt(0) === 0x7f) &&
+    !path.isAbsolute(rel) && !/^[a-zA-Z]:/.test(rel) &&
+    !rel.split("/").some((seg) => seg === ".." || SKIP_DIR_NAMES.has(seg));
+  const decodeTomlBasic = (value: string): string | undefined => {
+    let out = "";
+    for (let i = 0; i < value.length; i++) {
+      const ch = value[i]!;
+      if (ch !== "\\") { out += ch; continue; }
+      const next = value[++i];
+      const simple: Record<string, string> = { b: "\b", t: "\t", n: "\n", f: "\f", r: "\r", '"': '"', "\\": "\\" };
+      if (next !== undefined && next in simple) { out += simple[next]; continue; }
+      if (next === "u" || next === "U") {
+        const width = next === "u" ? 4 : 8;
+        const hex = value.slice(i + 1, i + 1 + width);
+        if (!new RegExp(`^[0-9a-fA-F]{${width}}$`).test(hex)) return undefined;
+        const code = parseInt(hex, 16);
+        if (code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) return undefined;
+        out += String.fromCodePoint(code);
+        i += width;
+        continue;
+      }
+      return undefined;
+    }
+    return out;
+  };
+  const decodeMember = (value: string): string | undefined => value.includes("\\")
+    ? decodeTomlBasic(value)
+    : value
+        .replace(/\/\/u([0-9a-fA-F]{4})/g, (_m, hex: string) => `/${String.fromCharCode(parseInt(hex, 16))}`)
+        .replace(/\/\/U([0-9a-fA-F]{8})/g, (_m, hex: string) => {
+          const code = parseInt(hex, 16);
+          return code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? `/${String.fromCodePoint(code)}` : _m;
+        });
+  const canonicalRoot = ((): string => {
+    try { return fs.realpathSync(root); } catch { return path.resolve(root); }
+  })();
+  const canon = (rel: string): string => {
+    const norm = path.posix.normalize(normalizeRelPosix(rel));
+    return norm === "." ? "." : norm.replace(/\/+$/, "");
+  };
+  const isContained = (rel: string): boolean => {
+    try {
+      const real = fs.realpathSync(path.join(root, rel));
+      return real === canonicalRoot || real.startsWith(canonicalRoot + path.sep);
+    } catch { return false; }
+  };
+  const addCustomLibDir = (clean: string): void => {
+    try {
+      if (!isContained(clean === "." ? "Cargo.toml" : `${clean}/Cargo.toml`)) return;
+      if (fs.statSync(path.join(root, clean, "Cargo.toml")).size > 1048576) return;
+      const cargo = fs.readFileSync(path.join(root, clean, "Cargo.toml"), "utf8");
+      let inLib = false;
+      let seenHeader = false;
+      let inlineLibBuffer: string | undefined;
+      for (const rawCargoLine of cargo.split(/\r?\n/)) {
+        let line = rawCargoLine;
+        if (inlineLibBuffer !== undefined) {
+          line = `${inlineLibBuffer} ${rawCargoLine.trim()}`;
+          if (!rawCargoLine.includes("}")) { inlineLibBuffer = line; continue; }
+          inlineLibBuffer = undefined;
+        } else if (!seenHeader && /^\s*(?:lib|"lib"|'lib')\s*=\s*\{[^}]*$/.test(rawCargoLine)) {
+          inlineLibBuffer = rawCargoLine.trim();
+          continue;
+        }
+        const header = /^\s*\[\s*(.+?)\s*\]\s*(?:#.*)?$/.exec(line);
+        if (header) {
+          seenHeader = true;
+          inLib = header[1]!.replace(/["'\s]/g, "") === "lib";
+          continue;
+        }
+        const inline = seenHeader ? undefined
+          : /^\s*(?:lib|"lib"|'lib')\s*=\s*\{[^}]*?(?:path|"path"|'path')\s*=\s*(?:"([^"]+)"|'([^']+)')/.exec(line)
+            ?? /^\s*(?:lib|"lib"|'lib')\s*\.\s*(?:path|"path"|'path')\s*=\s*(?:"([^"]+)"|'([^']+)')/.exec(line);
+        const match = inline ?? (inLib ? /^\s*(?:path|"path"|'path')\s*=\s*(?:"([^"]+)"|'([^']+)')/.exec(line) : undefined);
+        const raw = match?.[1] !== undefined ? decodeTomlBasic(match[1].trim()) : match?.[2]?.trim();
+        if (!raw) continue;
+        const libRel = normalizeRelPosix(path.posix.join(clean, raw));
+        if (!isSafeRel(libRel)) continue;
+        const dir = path.posix.dirname(libRel);
+        if (dir === clean) {
+          if (isContained(libRel) && fs.statSync(path.join(root, libRel), { throwIfNoEntry: false })?.isFile()) dirs.add(libRel);
+          continue;
+        }
+        if (clean !== "." && dir.startsWith(`${clean}/`)) {
+          if (isSafeRel(dir) && isContained(dir) && isContained(libRel) && fs.statSync(path.join(root, libRel), { throwIfNoEntry: false })?.isFile()) dirs.add(dir);
+        } else if (isContained(libRel) && fs.statSync(path.join(root, libRel), { throwIfNoEntry: false })?.isFile()) {
+          dirs.add(libRel);
+        }
+      }
+    } catch { return; }
+  };
+  const addProgramDir = (rel: string): void => {
+    const clean = normalizeRelPosix(rel).replace(/\/Cargo\.toml$/, "");
+    if (clean === ".") {
+      if (isContained("src") && fs.statSync(path.join(root, "src"), { throwIfNoEntry: false })?.isDirectory()) dirs.add("src");
+      addCustomLibDir(clean);
+      return;
+    }
+    if (!isSafeRel(clean) || !isContained(clean)) return;
+    const srcRel = clean.endsWith("/src") ? clean : `${clean}/src`;
+    if (isContained(srcRel) && fs.statSync(path.join(root, srcRel), { throwIfNoEntry: false })?.isDirectory()) dirs.add(srcRel);
+    addCustomLibDir(clean);
+  };
+  let members: string[] = [];
+  let rootMember = false;
+  let rootExcluded = false;
+  const excluded = new Set<string>();
+  const excludedPatterns: string[] = [];
+  try {
+    const decodeBasicEscapesInText = (input: string): string => {
+      let out = "";
+      let quote = "";
+      for (let i = 0; i < input.length; i++) {
+        const ch = input[i]!;
+        if (!quote) {
+          if (ch === '"' || ch === "'") quote = ch;
+          out += ch;
+          continue;
+        }
+        if (ch === quote) { quote = ""; out += ch; continue; }
+        if (quote === '"' && ch === "\\" && i + 1 < input.length) {
+          const next = input[i + 1]!;
+          if (next === "u" || next === "U") {
+            const width = next === "u" ? 4 : 8;
+            const hex = input.slice(i + 2, i + 2 + width);
+            const code = /^[0-9a-fA-F]+$/.test(hex) && hex.length === width ? parseInt(hex, 16) : -1;
+            if (code >= 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff)) {
+              out += String.fromCodePoint(code);
+              i += 1 + width;
+            } else { out += "\u0000"; i += 1; }
+            continue;
+          }
+          const simple: Record<string, string> = { b: "\b", t: "\t", n: "\n", f: "\f", r: "\r" };
+          if (next in simple) { out += simple[next]; i += 1; continue; }
+          if (next === '"' || next === "\\") { out += ch + next; i += 1; continue; }
+          out += "\u0000";
+          i += 1;
+          continue;
+        }
+        out += ch;
+      }
+      return out;
+    };
+    const text = decodeBasicEscapesInText(fs.statSync(anchorPath).size > 1048576 ? "" : fs.readFileSync(anchorPath, "utf8")).replace(/^([ \t]*)\[[ \t]*(?:"workspace"|'workspace')[ \t]*\]/gm, "$1[workspace]").replace(/^([ \t]*)\[[ \t]*workspace[ \t]*\][ \t]*#.*$/gm, "$1[workspace]").replace(/^([ \t]*)(?:"(members|exclude)"|'(members|exclude)')([ \t]*=)/gm, "$1$2$3$4");
+    members = parseTomlStringArray(text, /^\[\s*workspace\s*\]$/, "members");
+    const extraExcluded: string[] = [];
+    {
+      const firstHeader = text.search(/^[ \t]*\[/m);
+      const rootText = firstHeader === -1 ? text : text.slice(0, firstHeader);
+      const arrayStrings = (body: string, key: string): string[] => {
+        const keyRe = new RegExp(`(?:${key}|"${key}"|'${key}')\\s*=\\s*\\[`, "y");
+        let start: RegExpExecArray | null = null;
+        {
+          let depth = 0;
+          let quote = "";
+          for (let i = 0; i < body.length && !start; i++) {
+            const ch = body[i]!;
+            if (quote) {
+              if (quote === '"' && ch === "\\") i++;
+              else if (ch === quote) quote = "";
+            } else if (ch === '"' || ch === "'") {
+              if (depth === 0) { keyRe.lastIndex = i; start = keyRe.exec(body); if (start) break; }
+              quote = ch;
+            } else if (ch === "{" || ch === "[") depth++;
+            else if (ch === "}" || ch === "]") depth--;
+            else if (depth === 0 && /[A-Za-z_]/.test(ch) && (i === 0 || /[,{\s.]/.test(body[i - 1]!))) {
+              keyRe.lastIndex = i; start = keyRe.exec(body);
+            }
+          }
+        }
+        if (!start) return [];
+        let depth = 0;
+        let quote = "";
+        const from = start.index + start[0].length - 1;
+        for (let i = from; i < body.length; i++) {
+          const ch = body[i]!;
+          if (quote) {
+            if (quote === '"' && ch === "\\") i++;
+            else if (ch === quote) quote = "";
+          } else if (ch === '"' || ch === "'") quote = ch;
+          else if (ch === "[") depth++;
+          else if (ch === "]" && --depth === 0) {
+            return [...body.slice(from + 1, i).matchAll(/"([^"]*)"|'([^']*)'/g)].map((m) => (m[1] ?? m[2] ?? "").trim());
+          }
+        }
+        return [];
+      };
+      const inlineStart = /^[ \t]*(?:workspace|"workspace"|'workspace')[ \t]*=[ \t]*\{/m.exec(rootText);
+      if (inlineStart) {
+        let depth = 0;
+        let quote = "";
+        const from = inlineStart.index + inlineStart[0].length - 1;
+        for (let i = from; i < rootText.length; i++) {
+          const ch = rootText[i]!;
+          if (quote) {
+            if (quote === '"' && ch === "\\") i++;
+            else if (ch === quote) quote = "";
+          } else if (ch === '"' || ch === "'") quote = ch;
+          else if (ch === "{") depth++;
+          else if (ch === "}" && --depth === 0) {
+            const body = rootText.slice(from + 1, i);
+            members.push(...arrayStrings(body, "members"));
+            extraExcluded.push(...arrayStrings(body, "exclude"));
+            break;
+          }
+        }
+      }
+      for (const key of ["members", "exclude"] as const) {
+        const dotted = new RegExp(`^[ \\t]*(?:workspace|"workspace"|'workspace')[ \\t]*\\.[ \\t]*(?:${key}|"${key}"|'${key}')[ \\t]*=[ \\t]*\\[`, "m").exec(rootText);
+        if (!dotted) continue;
+        const values = arrayStrings(rootText.slice(dotted.index).replace(/^[^=]*=/, `${key} =`), key);
+        if (key === "members") members.push(...values);
+        else extraExcluded.push(...values);
+      }
+      if (members.some((m) => m === "." || m === "./")) rootMember = true;
+      if (extraExcluded.some((m) => m === "." || m === "./")) rootExcluded = true;
+    }
+    {
+      let inWorkspace = false;
+      let collecting: string | undefined;
+      let buffer = "";
+      for (const rawLine of text.split(/\r?\n/)) {
+        const line = rawLine.trim();
+        if (!collecting && line.startsWith("[")) {
+          inWorkspace = /^\[\s*workspace\s*\]\s*(?:#.*)?$/.test(line);
+          continue;
+        }
+        if (!inWorkspace) continue;
+        if (!collecting) {
+          const m = /^(members|exclude)\s*=\s*(.*)$/.exec(line);
+          if (!m || !m[2]!.trimStart().startsWith("[")) continue;
+          collecting = m[1]!;
+          buffer = m[2]!;
+        } else {
+          buffer += `\n${line}`;
+        }
+        let quote: string | undefined;
+        let end = -1;
+        for (let i = 0; i < buffer.length; i++) {
+          const ch = buffer[i]!;
+          if (quote) {
+            if (ch === "\\") i++;
+            else if (ch === quote) quote = undefined;
+          } else if (ch === '"' || ch === "'") quote = ch;
+          else if (ch === "#") { while (i < buffer.length && buffer[i] !== "\n") i++; }
+          else if (ch === "]") { end = i; break; }
+        }
+        if (end < 0) continue;
+        const live = buffer.slice(0, end).split("");
+        {
+          let q: string | undefined;
+          for (let i = 0; i < live.length; i++) {
+            const ch = live[i]!;
+            if (q) {
+              if (ch === "\\") i++;
+              else if (ch === q) q = undefined;
+            } else if (ch === '"' || ch === "'") q = ch;
+            else if (ch === "#") { while (i < live.length && live[i] !== "\n") live[i++] = " "; i--; }
+          }
+        }
+        for (const str of live.join("").matchAll(/"([^"]*)"|'([^']*)'/g)) {
+          const value = (str[1] ?? str[2] ?? "").trim().replaceAll("\\", "/");
+          if (value !== "." && value !== "./") continue;
+          if (collecting === "members") rootMember = true;
+          else rootExcluded = true;
+        }
+        collecting = undefined;
+        buffer = "";
+      }
+    }
+    members = members.map(decodeMember).filter((m): m is string => m !== undefined);
+    for (const pat of [...parseTomlStringArray(text, /^\[\s*workspace\s*\]$/, "exclude"), ...extraExcluded]
+      .map(decodeMember).filter((m): m is string => m !== undefined)) {
+      const clean = normalizeRelPosix(pat).replace(/\/Cargo\.toml$/, "");
+      if (!isSafeRel(clean)) continue;
+      excluded.add(canon(clean));
+      excludedPatterns.push(clean);
+      if (clean.split("**").length <= 5) {
+        for (const expanded of expandWorkspacePattern(root, clean)) excluded.add(canon(expanded));
+      }
+    }
+  } catch { excludedPatterns.push(); }
+  const matchSegment = (seg: string, value: string): boolean => {
+    let reachable = new Set<number>([0]);
+    for (let i = 0; i < seg.length; i++) {
+      const next = new Set<number>();
+      if (seg.startsWith("**", i)) {
+        i++;
+        for (const at of reachable) for (let j = at; j <= value.length; j++) next.add(j);
+      } else if (seg[i] === "*") {
+        for (const at of reachable) {
+          for (let j = at; j <= value.length && value[j - 1] !== "/"; j++) next.add(j);
+        }
+      } else if (seg[i] === "?") {
+        for (const at of reachable) if (at < value.length && value[at] !== "/") next.add(at + 1);
+      } else {
+        for (const at of reachable) if (value[at] === seg[i]) next.add(at + 1);
+      }
+      reachable = next;
+      if (reachable.size === 0) return false;
+    }
+    return reachable.has(value.length);
+  };
+  const excludedMatchers = excludedPatterns.map((pat) => pat.split("/").map((seg) =>
+    seg === "**" ? undefined : seg));
+  const matchExcluded = (segs: (string | undefined)[], target: string): boolean => {
+    const parts = target.split("/");
+    let reachable = new Set<number>([0]);
+    for (const seg of segs) {
+      const next = new Set<number>();
+      for (const at of reachable) {
+        if (seg === undefined) {
+          for (let j = at; j <= parts.length; j++) next.add(j);
+        } else if (at < parts.length && matchSegment(seg, parts[at]!)) {
+          next.add(at + 1);
+        }
+      }
+      reachable = next;
+      if (reachable.size === 0) return false;
+    }
+    return reachable.has(parts.length);
+  };
+  const isExcluded = (rel: string): boolean => {
+    const target = canon(rel).replace(/\/src$/, "");
+    if (excluded.has(target)) return true;
+    return excludedMatchers.some((segs) => matchExcluded(segs, target) || matchExcluded(segs, `${target}/src`));
+  };
+  for (const pat of members) {
+    const clean = normalizeRelPosix(pat);
+    if (!isSafeRel(clean.replace(/\/\*$/, ""))) continue;
+    for (const memberDir of expandWorkspacePattern(root, clean)) {
+      if (!isExcluded(memberDir) && !(memberDir === "." && rootExcluded)) addProgramDir(memberDir);
+    }
+  }
+  if (rootMember && !rootExcluded && !isExcluded(".")) addProgramDir(".");
+  try {
+    if (members.some((m) => isSafeRel(normalizeRelPosix(m).replace(/\/*$/, "")))) throw new Error("declared members are authoritative");
+    for (const entry of fs.readdirSync(path.join(root, "programs"), { withFileTypes: true })) {
+      if (SKIP_DIR_NAMES.has(entry.name)) continue;
+      const isDir = entry.isDirectory() ||
+        (entry.isSymbolicLink() &&
+          fs.statSync(path.join(root, "programs", entry.name), { throwIfNoEntry: false })?.isDirectory());
+      if (isDir && !isExcluded(`programs/${entry.name}`)) {
+        addProgramDir(`programs/${entry.name}`);
+      }
+    }
+  } catch { void dirs; }
+  const sorted = [...dirs].sort();
+  const seenReals = new Set<string>();
+  return sorted.filter((dir) => {
+    if (sorted.some((other) =>
+      other !== dir && dir.startsWith(`${other}/`) &&
+      fs.statSync(path.join(root, other), { throwIfNoEntry: false })?.isDirectory())) return false;
+    try {
+      const real = fs.realpathSync(path.join(root, dir));
+      if (seenReals.has(real)) return false;
+      seenReals.add(real);
+    } catch { seenReals.add(dir); }
+    return true;
+  });
+}
+
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -1037,7 +1409,7 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
   if (fs.existsSync(cargoPath)) {
     try {
       const cargoText = fs.readFileSync(cargoPath, "utf8");
-      const members = parseTomlStringArray(cargoText, /^\[workspace\]$/i, "members");
+      const members = parseTomlStringArray(cargoText, /^\[\s*workspace\s*\]$/i, "members");
       for (const pat of members) {
         for (const memberDir of expandWorkspacePattern(root, pat)) {
           if (isIgnoredDir(memberDir, ignoreDirs)) continue;
@@ -1049,6 +1421,12 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
 
   for (const gradleMod of parseGradleIncludedModules(root)) {
     candidate(`${gradleMod}/src/main`);
+  }
+
+  for (const anchorDir of parseAnchorProgramDirs(root)) {
+    if (fs.statSync(path.join(root, anchorDir), { throwIfNoEntry: false })?.isFile()) {
+      if (!isIgnoredDir(anchorDir, ignoreDirs)) dirs.add(anchorDir);
+    } else candidate(anchorDir);
   }
 
   const wsDirs = readPnpmWorkspaceDirs(root);
@@ -1073,6 +1451,11 @@ function walkSourceFiles(root: string, relDir: string, ignoreDirs: readonly stri
   if (isIgnoredDir(normDir, ignoreDirs)) return;
   const fullDir = path.resolve(root, normDir);
   if (!fs.existsSync(fullDir)) return;
+  if (fs.statSync(fullDir, { throwIfNoEntry: false })?.isFile()) {
+    const name = path.posix.basename(normDir);
+    if (SOURCE_FILE_RE.test(name) && !name.endsWith(".d.ts") && !SKIP_FIXTURE_FILE_RE.test(name)) out.push(normDir);
+    return;
+  }
   for (const entry of fs.readdirSync(fullDir, { withFileTypes: true })) {
     if (SKIP_DIR_NAMES.has(entry.name)) continue;
     const childRel = normalizeRelPosix(path.posix.join(normDir, entry.name));
