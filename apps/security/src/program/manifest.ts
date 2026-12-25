@@ -464,6 +464,7 @@ export function programStatus(terms: unknown): ProgramStatus {
 /** @throws {never} */
 export function scopeExclusions(terms: unknown): ExclusionScope {
   const lines = member(member(terms, "scope"), "excludedFindings");
+  if (typeof lines === "string") return lines.trim() === "" ? {} : { excludedFindings: [lines] };
   return Array.isArray(lines) && lines.every((line) => typeof line === "string") ? { excludedFindings: lines } : {};
 }
 
