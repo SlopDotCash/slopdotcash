@@ -8,29 +8,40 @@ export type ValueTier = "none" | ScoreTier;
 export type ReviewTier = "none" | "triage" | "standard" | "deep" | "specialist";
 
 export const scoreTiers: ScoreTier[] = ["micro", "small", "medium", "large", "xl", "exceptional"];
+
+// A tier name is the same tier however it is cased or padded.
+// Read raw, a "Micro" / " none " record fell through every
+// comparison below to the exceptional maximum (75 thirds),
+// and scoreTierBand returned no band at all.
+function normalizedTier(tier: string): string {
+  return tier.trim().toLowerCase();
+}
 /** @throws {never} */
 //@ pure
 export function scoreTierThirds(tier: ScoreTier): number {
-  return tier === "micro" ? 1 : tier === "small" ? 3 : tier === "medium" ? 9 : tier === "large" ? 24 : tier === "xl" ? 45 : 75;
+  const normalized = normalizedTier(tier);
+  return normalized === "micro" ? 1 : normalized === "small" ? 3 : normalized === "medium" ? 9 : normalized === "large" ? 24 : normalized === "xl" ? 45 : 75;
 }
 
 /** @throws {never} */
 //@ pure
 export function valueTierThirds(tier: ValueTier): number {
-  return tier === "none" ? 0 : tier === "micro" ? 1 : tier === "small" ? 3 : tier === "medium" ? 9 : tier === "large" ? 24 : tier === "xl" ? 45 : 75;
+  const normalized = normalizedTier(tier);
+  return normalized === "none" ? 0 : normalized === "micro" ? 1 : normalized === "small" ? 3 : normalized === "medium" ? 9 : normalized === "large" ? 24 : normalized === "xl" ? 45 : 75;
 }
 
 /** @throws {never} */
 //@ pure
 export function reviewTierThirds(tier: ReviewTier): number {
-  return tier === "none" ? 0 : tier === "triage" ? 1 : tier === "standard" ? 3 : tier === "deep" ? 9 : 24;
+  const normalized = normalizedTier(tier);
+  return normalized === "none" ? 0 : normalized === "triage" ? 1 : normalized === "standard" ? 3 : normalized === "deep" ? 9 : 24;
 }
 
 /** @throws {never} */
 export function scoreTierBand(tier: ScoreTier): number {
   //@ ensures \result >= 0 && \result <= 5
   //@ ensures sizePoints(\result) === 10 * scoreTierThirds(tier)
-  switch (tier) {
+  switch (normalizedTier(tier)) {
     case "micro":
       return 0;
     case "small":
@@ -51,12 +62,13 @@ export function valueTierBand(tier: ValueTier): number {
   //@ ensures \result >= 0 && \result <= 5
   //@ ensures sizePoints(\result) >= 10
   //@ ensures tier !== "none" ==> sizePoints(\result) === 10 * valueTierThirds(tier)
-  return tier === "none" ? 0
-    : tier === "micro" ? 0
-    : tier === "small" ? 1
-    : tier === "medium" ? 2
-    : tier === "large" ? 3
-    : tier === "xl" ? 4
+  const normalized = normalizedTier(tier);
+  return normalized === "none" ? 0
+    : normalized === "micro" ? 0
+    : normalized === "small" ? 1
+    : normalized === "medium" ? 2
+    : normalized === "large" ? 3
+    : normalized === "xl" ? 4
     : 5;
 }
 
