@@ -274,10 +274,170 @@ const command = (words: string[]) => {
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+const localFile = (value: string | undefined): string | undefined => {
+  if (!value || value === "-" || value === "/dev/null" || value === "/dev/stdout" || value === ":memory:") return undefined;
+  if (/[$`]/.test(value) || /^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return undefined;
+  if (/^~[^/]/.test(value)) return undefined;
+  return value.replace(/^~(?=$|\/)/, os.homedir());
+};
+
+const optVals = (rest: string[], long: string[], short: string): string[] => {
+  const found: string[] = [];
+  const take = (value: string | undefined) => { const target = localFile(value); if (target) found.push(target); };
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") break;
+    if (word.startsWith("-")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      if (long.includes(name)) {
+        if (eq === -1) take(rest[++at]); else take(word.slice(eq + 1));
+        continue;
+      }
+      if (word.startsWith("--")) continue;
+    }
+    if (!short || !word.startsWith("-") || word.startsWith("--")) continue;
+    for (let pos = 1; pos < word.length; pos++) {
+      if (!short.includes(word[pos]!) || !/^[a-zA-Z]*$/.test(word.slice(1, pos))) continue;
+      const tail = word.slice(pos + 1);
+      const attached = tail === "" || /^[=/.~0-9]/.test(tail) || (pos <= 3 && tail.includes("/")) || (pos === 1 && tail.includes("."));
+      if (!attached) continue;
+      if (tail) take(tail.replace(/^=/, "")); else take(rest[++at]);
+      break;
+    }
+  }
+  return found;
+};
+
+const exactVals = (rest: string[], names: string[]): string[] => {
+  const found: string[] = [];
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") break;
+    const eq = word.indexOf("=");
+    const name = eq === -1 ? word : word.slice(0, eq);
+    if (!names.includes(name)) continue;
+    const target = localFile(eq === -1 ? rest[++at] : word.slice(eq + 1));
+    if (target) found.push(target);
+  }
+  return found;
+};
+
+const prefixVals = (rest: string[], prefixes: string[]): string[] => {
+  const found: string[] = [];
+  for (const word of rest) {
+    for (const prefix of prefixes) {
+      if (!word.startsWith(prefix)) continue;
+      const target = localFile(word.slice(prefix.length).replace(/^=/, ""));
+      if (target) found.push(target);
+    }
+  }
+  return found;
+};
+
+const posArgs = (rest: string[], valueFlags: string[]): string[] => {
+  const found: string[] = [];
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") { found.push(...rest.slice(at + 1)); break; }
+    if (word.startsWith("-") && word !== "-") {
+      if (valueFlags.includes(word.split("=")[0]!) && !word.includes("=")) at++;
+      continue;
+    }
+    found.push(word);
+  }
+  return found;
+};
+
+const lastPos = (rest: string[], valueFlags: string[], least: number): string[] => {
+  const args = posArgs(rest, valueFlags);
+  const target = args.length >= least ? localFile(args.at(-1)) : undefined;
+  return target ? [target] : [];
+};
+
+const ciPrefixVals = (rest: string[], prefixes: string[]): string[] => {
+  const found: string[] = [];
+  for (const word of rest) {
+    for (const prefix of prefixes) {
+      if (!word.toLowerCase().startsWith(prefix)) continue;
+      const target = localFile(word.slice(prefix.length).replace(/^=/, ""));
+      if (target) found.push(target);
+    }
+  }
+  return found;
+};
+
+const quietRun = (rest: string[]) => rest.some((word) => word === "--help" || word === "--version" || word === "-V" || word === "--dry-run" || word === "-n" && rest.includes("--dry-run"));
+
+function compilerWrites(verb: string, rest: string[]): string[] {
+  if (quietRun(rest)) return [];
+  if (/^(?:gcc|g\+\+|cc|c\+\+|clang|clang\+\+|tcc|nvcc|hipcc|icx|icpx|gfortran|flang|rustc|swiftc|ocamlc|ocamlopt|ghc|idris2?|emcc|tinygo|gopherjs|crystal|dmd|ldc2|gdc|elm|asc|lean)$/.test(verb)) {
+    if (verb === "elm") return rest[0] === "make" ? prefixVals(rest, ["--output="]) : [];
+    if (verb === "tinygo" || verb === "gopherjs" || verb === "crystal") return /^(?:build)$/.test(rest[0] ?? "") ? optVals(rest, ["--output"], "o") : [];
+    if (verb === "dmd" || verb === "ldc2") return prefixVals(rest, ["-of=", "-of"]);
+    const outs = optVals(rest, ["--output"], "o");
+    if (outs.length) return outs;
+    if (verb === "rustc") return prefixVals(rest, ["--emit=link=", "--emit=asm=", "--emit=llvm-ir="]);
+    if (verb === "ghc") return optVals(rest, ["--outputdir"], "");
+    return [];
+  }
+  if (verb === "zig") {
+    if (/^(?:cc|c\+\+)$/.test(rest[0] ?? "")) return optVals(rest, [], "o");
+    if (/^build-(?:exe|lib|obj)$/.test(rest[0] ?? "")) return prefixVals(rest, ["-femit-bin=", "-femit-asm=", "-femit-llvm-ir="]);
+    return [];
+  }
+  if (verb === "cargo") return rest[0] === "build" ? optVals(rest, ["--target-dir"], "") : [];
+  if (verb === "go") return rest[0] === "build" ? optVals(rest, ["--output"], "o") : [];
+  if (/^(?:javac|kotlinc|scalac|groovyc|ecj)$/.test(verb)) return optVals(rest, [], "d");
+  if (verb === "erlc" || verb === "elixirc") return optVals(rest, [], "o");
+  if (verb === "dotnet") return /^(?:build|publish)$/.test(rest[0] ?? "") ? optVals(rest, ["--output"], "o") : [];
+  if (verb === "msbuild" || verb === "xbuild") return ciPrefixVals(rest, ["/p:outputpath=", "-p:outputpath="]);
+  if (verb === "csc" || verb === "mcs") return ciPrefixVals(rest, ["-out:", "/out:"]);
+  if (verb === "fsharpc") return optVals(rest, [], "o");
+  if (verb === "swift") return rest[0] === "build" ? optVals(rest, ["--build-path"], "") : [];
+  if (verb === "nim") return /^(?:compile|c)$/.test(rest[0] ?? "") ? prefixVals(rest, ["-o:", "--out:", "-o=", "--out="]) : [];
+  if (verb === "dune") return rest[0] === "build" ? optVals(rest, ["--build-dir"], "") : [];
+  if (verb === "cabal") return rest[0] === "build" ? prefixVals(rest, ["--builddir="]) : [];
+  if (verb === "stack") return rest[0] === "build" ? optVals(rest, ["--work-dir"], "") : [];
+  if (verb === "cmake") {
+    const buildDirs = optVals(rest, [], "B");
+    if (buildDirs.length) return buildDirs;
+    return rest[0] === "--build" ? lastPos(rest.slice(1), ["--target", "--config", "-j", "--parallel"], 1) : [];
+  }
+  if (verb === "meson") {
+    if (rest[0] === "setup") return lastPos(rest.slice(1), ["--prefix", "--buildtype", "--backend", "--cross-file", "--native-file"], 1);
+    if (rest[0] === "compile") return optVals(rest, [], "C");
+    return [];
+  }
+  if (verb === "qmake" || verb === "qmake6") return optVals(rest, [], "o");
+  if (verb === "gn") return rest[0] === "gen" ? lastPos(rest.slice(1), ["--args", "--ide", "--root"], 1) : [];
+  if (verb === "tsc") return [...optVals(rest, ["--outDir"], ""), ...optVals(rest, ["--outFile"], "")];
+  if (verb === "esbuild") return [...prefixVals(rest, ["--outfile=", "--outdir="])];
+  if (verb === "rollup") return [...optVals(rest, ["--file", "--dir"], "o")];
+  if (verb === "webpack") return optVals(rest, ["--output-path"], "");
+  if (verb === "vite") return rest[0] === "build" ? optVals(rest, ["--outDir"], "") : [];
+  if (verb === "parcel") return rest[0] === "build" ? optVals(rest, ["--dist-dir"], "") : [];
+  if (verb === "swc") return [...optVals(rest, ["--out-file"], "o"), ...optVals(rest, ["--out-dir"], "d")];
+  if (verb === "babel") return [...optVals(rest, ["--out-file"], "o"), ...optVals(rest, ["--out-dir"], "d")];
+  if (/^(?:terser|uglifyjs)$/.test(verb)) return optVals(rest, ["--output"], "o");
+  if (verb === "closure-compiler") return optVals(rest, ["--js_output_file"], "");
+  if (verb === "wasm-pack") return rest[0] === "build" ? optVals(rest, ["--out-dir"], "d") : [];
+  if (verb === "wasm-bindgen") return optVals(rest, ["--out-dir"], "");
+  if (verb === "spago") return rest[0] === "bundle" ? optVals(rest, ["--outfile"], "") : [];
+  if (verb === "pyinstaller") return [...optVals(rest, ["--distpath"], ""), ...optVals(rest, ["--workpath"], "")];
+  if (verb === "nuitka") return prefixVals(rest, ["--output-dir=", "--output-filename="]);
+  if (verb === "shiv") return optVals(rest, ["--output"], "o");
+  if (verb === "python" || verb === "python3") return rest[0] === "-m" && rest[1] === "zipapp" ? optVals(rest.slice(2), ["--output"], "o") : [];
+  if (verb === "cython") return optVals(rest, [], "o");
+  if (verb === "R") return rest[0] === "CMD" && rest[1] === "INSTALL" ? optVals(rest, [], "l") : [];
+  return [];
+}
+
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+    const family = verb ? compilerWrites(verb, rest) : [];
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...family, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
