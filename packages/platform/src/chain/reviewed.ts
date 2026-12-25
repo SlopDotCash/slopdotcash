@@ -193,9 +193,11 @@ export const REVIEWED_PRIZE_FACTORIES: ReadonlyArray<ReviewedPrizeFactory> = [
   },
 ];
 
+const canonicalNetwork = (network: string): string => network.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-");
+
 /** @throws {never} */
 export function reviewedPrizeFactory(network: string): ReviewedPrizeFactory | undefined {
-  return REVIEWED_PRIZE_FACTORIES.find((entry) => entry.network === network);
+  return REVIEWED_PRIZE_FACTORIES.find((entry) => canonicalNetwork(entry.network) === canonicalNetwork(network));
 }
 
 export const REVIEWED_SOLANA_PROGRAMS: ReadonlyArray<ReviewedSolanaProgram> = [
@@ -238,5 +240,5 @@ export const REVIEWED_SOLANA_PRIZE_PROGRAMS: ReadonlyArray<ReviewedSolanaPrizePr
 
 /** @throws {never} */
 export function reviewedSolanaPrizeProgram(network: string): ReviewedSolanaPrizeProgram | undefined {
-  return REVIEWED_SOLANA_PRIZE_PROGRAMS.find((entry) => entry.network === network);
+  return REVIEWED_SOLANA_PRIZE_PROGRAMS.find((entry) => canonicalNetwork(entry.network) === canonicalNetwork(network));
 }
