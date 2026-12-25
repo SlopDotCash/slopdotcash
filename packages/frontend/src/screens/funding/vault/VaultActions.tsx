@@ -1,6 +1,6 @@
 // spec/frontend/ownerVault.md, "A deposit asks the wallet only while the vault holds no more than its review showed"; spec/frontend/fundPool.md, "A saved deposit request keeps its form open whatever the step"; spec/frontend/ownerVault.md, "A flow sends only after storage saves its attempt"; spec/frontend/ownerVault.md, "A withdrawal that would break the month's promise is refused on Slop's pages"; spec/frontend/ownerVault.md, "A timer asks only for a wallet-returned hash the owner is not editing"; spec/frontend/batchedDeposit.md, "Capabilities that require a wallet upgrade use the separate-signature path"; spec/frontend/batchedDeposit.md, "Included or missing-event evidence leaves verification pending"; spec/settlement/vault.md, "Only the fixed refund destination receives free funds"; spec/settlement/escrow.md, "Only the owner withdraws unused free funds, to itself, less a 2% fee rounded up"; spec/frontend/composition.md, "A focus identity refresh changes the account only through sign-in or sign-out"; spec/frontend/vaultLocks.md, "A vault with month locks refuses a withdrawal into its locked funds before the wallet is asked, and Slop's own guard applies only to a vault without them"; spec/frontend/projections.md, "The public page offers only a deposit, after the no-refund disclosure"; spec/settlement/escrow.md, "A vault starts empty with an immutable network, asset, purpose, owner and fee recipient"; spec/security/program.md, "Funding state comes only from a fresh finalized bounty-vault snapshot"
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
-import { Address, Alert, Button, Card, CardTitle, NetworkMark, isMarkedNetwork, RadioGroup, Status, WalletChooser } from "@repo/ui";
+import { Address, Alert, Button, Card, CardTitle, NetworkMark, isMarkedNetwork, RadioGroup, Status } from "@repo/ui";
 import { Effect, type ManagedRuntime } from "effect";
 import { useRef, useState, useSyncExternalStore } from "react";
 import { useMounted } from "../../../app/hooks.ts";
@@ -46,6 +46,7 @@ import { DepositAmount, type DepositPick, type SuggestedAmount, useDepositAmount
 import { type Settled, run, useAction, useSettled, useTabHidden, useWalletOffers } from "./hooks.ts";
 import { PendingCheck } from "./PendingCheck.tsx";
 import type { FundingDeployment, FundingProject } from "./project.schema.ts";
+import { VaultWallet } from "./VaultWallet.tsx";
 import { receivedSince } from "../../../wallets/owner/sendGuard.ts";
 
 export type VaultActionsProps = {
@@ -346,7 +347,7 @@ export function VaultActions({ project, deployment, period, account, loginHref, 
           }}
         />
       )}
-      <WalletChooser
+      <VaultWallet
         legend={pending ? "Reconnect to check this transaction" : "Choose a wallet"}
         family={solana ? "solana" : "evm"}
         address={wallet?.address}
@@ -444,14 +445,18 @@ function TransferForm({ operation, choices, hint, suggested, pick, busy, waiting
         if (!waiting) onReview();
       }}
     >
-      <RadioGroup
-        legend="Action"
-        value={operation}
-        disabled={busy}
-        hint={hint}
-        options={choices.map((choice) => ({ value: choice, label: choice === "deposit" ? "Deposit tokens" : "Withdraw free funds" }))}
-        onValueChange={(value) => onOperation(value === "withdraw" ? "withdraw" : "deposit")}
-      />
+      {choices.length === 1 && operation === "deposit" ? (
+        hint === undefined ? null : <p className="text-sm text-muted-foreground">{hint}</p>
+      ) : (
+        <RadioGroup
+          legend="Action"
+          value={operation}
+          disabled={busy}
+          hint={hint}
+          options={choices.map((choice) => ({ value: choice, label: choice === "deposit" ? "Deposit tokens" : "Withdraw free funds" }))}
+          onValueChange={(value) => onOperation(value === "withdraw" ? "withdraw" : "deposit")}
+        />
+      )}
       <DepositAmount suggested={suggested} chosen={pick.label} amount={pick.amount} disabled={busy} onChoose={onChoose} onAmount={onAmount} />
       {waiting ? <Status presentation={{ tone: "Neutral", icon: "Clock", label: "The vault's balance is being read. You can review once it is." }} /> : null}
       <Button type="submit" variant="secondary" loading={busy} disabled={waiting || pick.amount.trim() === ""}>

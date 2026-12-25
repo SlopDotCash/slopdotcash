@@ -1142,7 +1142,8 @@ describe("Fund, reserve and pay one month through its own vault", () => {
     await shown({ text: deployed.vault, within: card }).toMatchObject({ count: 1 });
     await site.click(named("button", "Connect Anvil Wallet", { within: card }));
     await shown(field("Token amount")).toMatchObject({ visible: true, disabled: false });
-    await shown(field("Deposit tokens")).toMatchObject({ checked: true });
+    await shown(named("group", "Your wallet", { within: card })).toMatchObject({ visible: true });
+    await shown(field("Deposit tokens")).toMatchObject({ count: 0 });
     await shown(field("Withdraw free funds")).toMatchObject({ count: 0 });
     await shown({ text: "Withdraw free funds", exact: true }).toMatchObject({ count: 0 });
     expect(await site.walletAsked()).not.toContainEqual(expect.objectContaining({ method: "eth_sendTransaction" }));
@@ -1180,7 +1181,8 @@ describe("Fund, reserve and pay one month through its own vault", () => {
     await shown({ text: deployed.vault, within: card }).toMatchObject({ count: 1 });
     await shown(named("link", "Sign in with GitHub", { within: card })).toMatchObject({ count: 0 });
     await site.click(named("button", "Connect Anvil Wallet", { within: card }));
-    await shown(field("Deposit tokens")).toMatchObject({ checked: true });
+    await shown(named("group", "Your wallet", { within: card })).toMatchObject({ visible: true });
+    await shown(field("Deposit tokens")).toMatchObject({ count: 0 });
     await shown(field("Withdraw free funds")).toMatchObject({ count: 0 });
 
     await site.fill(field("Token amount"), "5");
@@ -1221,7 +1223,8 @@ describe("Deposit and withdraw only free funds", () => {
     await site.click(named("button", "Choose another wallet", { within: card }));
     await site.walletAccount(0);
     await site.click(named("button", "Connect Anvil Wallet", { within: card }));
-    await shown(field("Deposit tokens")).toMatchObject({ checked: true });
+    await shown(named("group", "Your wallet", { within: card })).toMatchObject({ visible: true });
+    await shown(field("Deposit tokens")).toMatchObject({ count: 0 });
     await shown(field("Withdraw free funds")).toMatchObject({ count: 0 });
     await shown({ text: "Only the vault owner's wallet can withdraw free funds.", within: card }).toMatchObject({ visible: true });
   });

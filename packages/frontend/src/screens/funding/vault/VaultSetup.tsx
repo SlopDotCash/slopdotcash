@@ -1,6 +1,6 @@
 // spec/frontend/ownerVault.md, "A deposit asks the wallet only while the vault holds no more than its review showed"; spec/frontend/ownerVault.md, "The owner confirms the wallet for the chosen network in the setup form, and sees the address it replaces first"; spec/frontend/ownerVault.md, "Only a finalized matching result registers or counts, and a refusal or failed read keeps the saved request"; spec/frontend/ownerVault.md, "A timer asks only for a wallet-returned hash the owner is not editing"; spec/frontend/provisionalVault.md, "Reviewed identity and current chain evidence govern the form"; spec/frontend/provisionalVault.md, "Registration polling leaves an open wallet prompt and last verified form alone on unavailable reads"; spec/frontend/provisionalVault.md, "Only the owner opens the provisional token deposit prompt, after storage saves its attempt"; spec/frontend/provisionalVault.md, "Included deposits are received pending finality only when there is an exact deposit event"
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
-import { Address, Alert, Button, Card, CardTitle, Disclosure, Field, Input, Label, RadioGroup, Select, Skeleton, Status, Switch, WalletChooser, type WalletOption } from "@repo/ui";
+import { Address, Alert, Button, Card, CardTitle, Disclosure, Field, Input, Label, Select, Skeleton, Status, Switch, WalletChooser, type WalletOption } from "@repo/ui";
 import { Effect } from "effect";
 import { Eye } from "lucide-react";
 import { type ReactNode, useId, useRef, useState, useSyncExternalStore } from "react";
@@ -70,6 +70,7 @@ import { pageHidden } from "./pageVisibility.ts";
 import { PendingCheck } from "./PendingCheck.tsx";
 import type { FundingProject } from "./project.schema.ts";
 import { NetworkName, resetNote, signLabel } from "./VaultActions.tsx";
+import { VaultWallet } from "./VaultWallet.tsx";
 
 export type CreationSummary = {
   readonly network: string;
@@ -414,7 +415,7 @@ export function ProvisionalDeposit({ deployment, wallets, address, suggested, su
       <ContractDetails vault={deployment.vault} token={deployment.asset} />
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       {notice ? <Alert variant="info">{notice}</Alert> : null}
-      <WalletChooser legend={pending ? "Reconnect to check this transaction" : "Choose a wallet"} family="evm" address={address} disabled={busy} wallets={wallets} onConnect={onConnect} />
+      <VaultWallet legend={pending ? "Reconnect to check this transaction" : "Choose a wallet"} family="evm" address={address} disabled={busy} wallets={wallets} onConnect={onConnect} />
       {pending ? (
         <PendingCheck
           action={pending.action}
@@ -435,7 +436,6 @@ export function ProvisionalDeposit({ deployment, wallets, address, suggested, su
               onReview();
             }}
           >
-            <RadioGroup legend="Action" value="deposit" disabled={busy} options={[{ value: "deposit", label: "Deposit tokens" }]} />
             <DepositAmount suggested={suggested} chosen={suggestion} amount={amount} disabled={busy} onChoose={onSuggestion} onAmount={onAmount} />
             <Button type="submit" variant="secondary" loading={busy} disabled={amount.trim() === ""}>
               Review deposit
