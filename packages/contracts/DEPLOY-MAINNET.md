@@ -261,6 +261,33 @@ The deployer `0x5d9823205961809c02ddeb9e736254367706eEDe` paid gas and holds
 no role. Sourcify has a full match. The Etherscan-family explorers are not
 verified.
 
+### Split deposit contracts for the card gate (25 December 2026)
+
+`SplitDeposits` (`contracts/evm/src/SplitDeposits.sol`, not upgradeable) holds
+the refundable US$5 deposits of `spec/fees/cardDeposits.md`. It was deployed on
+Base and Robinhood Chain on 25 December 2026 by the steps in
+[`docs/split-deposits-deploy-runbook.md`](../../docs/split-deposits-deploy-runbook.md),
+from source commit `4ef5de1837243f039d203f0f68efec662d012e2a`.
+
+| Network                | Contract | Deployment transaction | Block | Block time (UTC) |
+| ---------------------- | -------- | ---------------------- | ----- | ---------------- |
+| Base (8453)            | `0x668933DF476F2eF370a76D607dd61689B61C4725` | `0x78bc8c949f65ce1effb61dcce5bab1b4d009d788f3c00bf9b4d479200e79a40d` | 75013785 | 2026-12-25T10:05:32Z |
+| Robinhood Chain (4663) | `0xC0d04fa86E4fb283c17f2Ec0149a578f92E29Cba` | `0x910bce3545dc03483b14f624ac471b81057addba7a96d101e0964b09dfa57b0f` | 146301164 | 2026-12-25T10:05:43Z |
+
+The Base address equals the prize factory's address on Robinhood Chain: the same
+deployer sent both from the same nonce. They are different contracts.
+
+Read back on both chains the same day: owner
+`0xbCA4736F59d03F07cFac9415A5936fECb06b2eA7` (the S.P. operating wallet), no
+pending owner, resolver `0xB3a6E36f23B74C870b56fE3CCE425a78a0a8f525` (the
+submission-fee Worker's), fee wallet `0x8f77C37D8650776bFe73c9b12B15209eE15D9b86`,
+project part 7,500 basis points, reclaim delay 3,888,000 seconds (45 days), no
+deposits, deposits not paused, and runtime code hash (keccak-256)
+`0xb1dd8da808c78a37773abb6c4b26abda68684e8f9da8d11c9cc033f2128851fc`, the hash
+of the local build. Sourcify has a `match` on each chain. The deployer
+`0x5d9823205961809c02ddeb9e736254367706eEDe` paid gas and holds no role. The
+contract was reviewed by AI only; there has been no independent audit.
+
 ### Prize factory
 
 Deployed 8 December 2026 on Base and Robinhood Chain. `contracts/evm/script/DeployPrizeFactory.s.sol` deploys a

@@ -5365,7 +5365,7 @@
     },
     {
       "path": "spec/cards/shares.md",
-      "sha256": "9c7c012d7cb3059dd3ead8d3f10efb8ae652baa6c62e95380825d1804458c1e4",
+      "sha256": "9ed990541cc903c871a7d01fb6a2e5a53423b073c5aa0e6696a922ca77cba1a3",
       "module": "cards__shares",
       "stories": [
         {
@@ -11950,7 +11950,7 @@
     },
     {
       "path": "spec/fees/cardDeposits.md",
-      "sha256": "91afada46ca4df4d56ed58eed1d4d2a54b282f67e1771775ce809ea3e8775822",
+      "sha256": "95cdb1413a8820d7cbbfecfda0935ba2b20b0dcb1604800a6e13a00c7e711ce6",
       "module": "fees__cardDeposits",
       "stories": [
         {

@@ -56,9 +56,9 @@ type CardLedger = { ledger: str, chain: str, contract: str, startBlock: int, fee
 pure val cardDepositMinor = 5000000
 pure val cardDepositBps = 7500
 pure val cardLedgers: List[CardLedger] = List(
-  { ledger: "base-split", chain: "base-mainnet", contract: "", startBlock: 0,
+  { ledger: "base-split", chain: "base-mainnet", contract: "0x668933DF476F2eF370a76D607dd61689B61C4725", startBlock: 75013785,
     feeWallet: "0x8f77C37D8650776bFe73c9b12B15209eE15D9b86", closed: false },
-  { ledger: "robinhood-split", chain: "robinhood-mainnet", contract: "", startBlock: 0,
+  { ledger: "robinhood-split", chain: "robinhood-mainnet", contract: "0xC0d04fa86E4fb283c17f2Ec0149a578f92E29Cba", startBlock: 146301164,
     feeWallet: "0x8f77C37D8650776bFe73c9b12B15209eE15D9b86", closed: false })
 pure def cardLedgerPublished(published: CardLedger): bool = published.contract != "" and published.startBlock > 0
 pure def cardLedgerOffered(published: CardLedger): bool = cardLedgerPublished(published) and not(published.closed)

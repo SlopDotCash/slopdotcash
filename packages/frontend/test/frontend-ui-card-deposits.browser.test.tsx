@@ -340,13 +340,13 @@ describe("Read about deposits only once they are open", () => {
     await render(<RecordTermsPage name={name} deposits={false} />);
     await expect.element(page.getByRole("heading", { level: 1 })).toBeVisible();
     expect(words()).not.toMatch(/USDC|USDG|stablecoin/u);
-    const closed = words();
-    document.body.replaceChildren();
-    await render(<RecordTermsPage name={name} />);
-    await says(closed);
     document.body.replaceChildren();
     await render(<RecordTermsPage name={name} deposits />);
     await says("USDC");
+    const opened = words();
+    document.body.replaceChildren();
+    await render(<RecordTermsPage name={name} />);
+    await says(opened);
     expect(words()).not.toMatch(/buyback|burn/u);
     await fits(`open-${name.replace("/", "-")}`);
   });

@@ -1,6 +1,5 @@
 // spec/slopbot/cardDeposits.md, "Story: Pay a refundable stablecoin deposit instead of saving a card"
 import { layer } from "@effect/vitest"
-import { cardLedgers } from "../gen/fees__cardDeposits.effect.vibe"
 import { handleCardReview } from "../src/cards/review.vibe"
 import { CardDeposits, type FeeDeposit } from "@repo/ports/slopbot"
 import { CardDepositsLive } from "../src/cards/depositRows.vibe"
@@ -42,7 +41,7 @@ effect function keptBefore(repo: CardRepo, count: number, at: string) {
 
 layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
   it.effect(`with no published contract the gate says and stores what it did before (spec/slopbot/cardDeposits.md, "A live ask fixes where a kept deposit goes, and says so")`, () => inWorld(effect {
-    try same(cardLedgers.map((ledger) => ledger.contract), ["", ""])
+    try same((try CardWorld).world.ledgers.map((ledger) => ledger.contract), ["", ""])
     const repo = try newRepo("inert")
     try withWallet(repo)
     try newUser("ines")
