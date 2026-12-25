@@ -853,35 +853,420 @@ function inferServiceFromEnv(envVar: string): string {
 function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; readonly excludes: string[] } | undefined {
   const wsFile = path.join(root, "pnpm-workspace.yaml");
   if (!fs.existsSync(wsFile)) return undefined;
+  if (fs.statSync(wsFile).size > 1048576) return undefined;
   const content = fs.readFileSync(wsFile, "utf8");
   const includes: string[] = [];
   const excludes: string[] = [];
+  const unescapeDouble = (value: string): string | undefined => {
+    let out = "";
+    for (let i = 0; i < value.length; i++) {
+      const ch = value[i]!;
+      if (ch === '"') return undefined;
+      if (ch !== "\\") {
+        out += ch;
+        continue;
+      }
+      const esc = value[i + 1];
+      if (esc === undefined) return undefined;
+      const table: Record<string, string> = { "0": "\0", a: "\x07", b: "\b", t: "\t", "\t": "\t", n: "\n", v: "\x0b", f: "\f", r: "\r", e: "\x1b", " ": " ", '"': '"', "/": "/", "\\": "\\", N: "\u0085", _: "\u00a0", L: "\u2028", P: "\u2029" };
+      if (esc === "x" || esc === "u" || esc === "U") {
+        const width = esc === "x" ? 2 : esc === "u" ? 4 : 8;
+        const hex = value.slice(i + 2, i + 2 + width);
+        if (!new RegExp(`^[0-9A-Fa-f]{${width}}$`).test(hex)) return undefined;
+        const code = Number.parseInt(hex, 16);
+        if (code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) return undefined;
+        out += String.fromCodePoint(code);
+        i += 1 + width;
+      } else if (esc in table) {
+        out += table[esc];
+        i += 1;
+      } else {
+        return undefined;
+      }
+    }
+    return out;
+  };
+  const anchors = new Map<string, string[]>();
+  const decodeScalar = (raw: string, aliasDepth = 0): string => {
+    let val = raw.trim();
+    let anchorName = "";
+    for (;;) {
+      const anchorPrefix = /^&([^\s\[\]{},]+)\s+/.exec(val);
+      if (anchorPrefix) { anchorName = anchorPrefix[1]!; val = val.slice(anchorPrefix[0].length).trim(); continue; }
+      const tagPrefix = /^!![A-Za-z][\w-]*\s+/.exec(val);
+      if (tagPrefix) { val = val.slice(tagPrefix[0].length).trim(); continue; }
+      break;
+    }
+    const alias = /^\*([^\s\[\]{},]+)$/.exec(val);
+    if (alias) {
+      const beforeIncludes = includes.length;
+      const beforeExcludes = excludes.length;
+      if (aliasDepth < 8) for (const anchored of anchors.get(alias[1]!) ?? []) decodeScalar(anchored, aliasDepth + 1);
+      if (anchorName) anchors.set(anchorName, [...includes.slice(beforeIncludes), ...excludes.slice(beforeExcludes).map((entry) => `!${entry}`)]);
+      return val;
+    }
+    const beforeIncludes = includes.length;
+    const beforeExcludes = excludes.length;
+    let negated = false;
+    if (val.startsWith("!")) {
+      negated = true;
+      val = val.slice(1).trim();
+    }
+    let quoted = false;
+    if (val.startsWith("'") || val.startsWith('"')) {
+      quoted = true;
+      const quote = val[0]!;
+      if (val.length < 2 || !val.endsWith(quote)) return val;
+      const inner = val.slice(1, -1);
+      if (quote === "'") {
+        if (inner.replace(/''/g, "").includes("'")) return val;
+        val = inner.replace(/''/g, "'").replace(/\s*\n\s*/g, " ");
+      } else {
+        const decoded = unescapeDouble(inner.replace(/(\\+)\n[ \t]*/g, (m, run: string) => run.length % 2 === 1 ? "\\".repeat(run.length - 1) : m).replace(/[ \t]*\n[ \t]*/g, " "));
+        if (decoded === undefined) return val;
+        val = decoded;
+      }
+    }
+    if (!quoted) val = val.trim();
+    if (!quoted && (val.startsWith("[") || val.startsWith("{"))) return val;
+    if (!negated && val.startsWith("!")) {
+      negated = true;
+      val = val.slice(1);
+      if (!quoted) val = val.trim();
+    }
+    if (negated) excludes.push(normalizeRelPosix(val));
+    else if (val) includes.push(normalizeRelPosix(val));
+    if (anchorName) anchors.set(anchorName, [...includes.slice(beforeIncludes).map((entry) => entry), ...excludes.slice(beforeExcludes).map((entry) => `!${entry}`)]);
+    return val;
+  };
+  const negationBang = (before: string): boolean => /(?:^|[\[{,:]\s*|\s-\s*)!\s*$/.test(before);
+  const openFlowQuote = (buf: string): string => {
+    let quote = "";
+    for (let i = 0; i < buf.length; i++) {
+      const ch = buf[i]!;
+      if (quote === '"' && ch === "\\") i++;
+      else if (quote === "'" && ch === "'" && buf[i + 1] === "'") i++;
+      else if (quote && ch === quote) quote = "";
+      else if (!quote && (ch === '"' || ch === "'")) {
+        const before = buf.slice(Math.max(0, i - 512), i).trimEnd();
+        if (!before || /[,\[]$/.test(before) || negationBang(before) || /(?:^|[!,[])(?:!![A-Za-z][\w-]*\s+)?&[^\s[\]{},]+$/.test(before) || /(?:^|[!,[])(?:&[^\s[\]{},]+\s+)?!![A-Za-z][\w-]*$/.test(before)) quote = ch;
+      }
+    }
+    return quote;
+  };
+  const stripYamlComment = (line: string, carriedQuote = ""): string => {
+    let quote = carriedQuote;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i]!;
+      if (quote === '"' && ch === "\\") i++;
+      else if (quote === "'" && ch === "'" && line[i + 1] === "'") i++;
+      else if (quote && ch === quote) quote = "";
+      else if (!quote && (ch === '"' || ch === "'")) {
+        const before = line.slice(Math.max(0, i - 512), i).trimEnd();
+        if (!before || /[\s[,:]$/.test(before) || negationBang(before) || /(?:^|\s)-$/.test(before) || /(?:^|[\s![,:-])(?:!![A-Za-z][\w-]*\s+)?&[^\s[\]{},]+$/.test(before) || /(?:^|[\s![,:-])(?:&[^\s[\]{},]+\s+)?!![A-Za-z][\w-]*$/.test(before)) quote = ch;
+      } else if (!quote && ch === "#" && (i === 0 || /\s/.test(line[i - 1]!))) return line.slice(0, i);
+    }
+    return line;
+  };
+  const splitFlowItems = (body: string): string[] => {
+    const items: string[] = [];
+    let quote = "";
+    let depth = 0;
+    const braceBalanced = (() => {
+      let q = "";
+      let open = 0;
+      let close = 0;
+      for (let i = 0; i < body.length; i++) {
+        const ch = body[i]!;
+        if (q === '"' && ch === "\\") i++;
+        else if (q === "'" && ch === "'" && body[i + 1] === "'") i++;
+        else if (q && ch === q) q = "";
+        else if (!q && (ch === '"' || ch === "'")) {
+          const before = body.slice(Math.max(0, i - 512), i).trimEnd();
+          if (!before || /[,\[]$/.test(before) || negationBang(before) || /(?:^|[!,[])(?:!![A-Za-z][\w-]*\s+)?&[^\s[\]{},]+$/.test(before) || /(?:^|[!,[])(?:&[^\s[\]{},]+\s+)?!![A-Za-z][\w-]*$/.test(before)) q = ch;
+        } else if (!q && ch === "{") open++;
+        else if (!q && ch === "}") close++;
+      }
+      return open === close;
+    })();
+    let current = "";
+    for (let i = 0; i < body.length; i++) {
+      const ch = body[i]!;
+      if (quote === '"' && ch === "\\" && i + 1 < body.length) {
+        current += ch + body[++i];
+        continue;
+      }
+      if (quote === "'" && ch === "'" && body[i + 1] === "'") {
+        current += "''";
+        i++;
+        continue;
+      }
+      if (quote && ch === quote) quote = "";
+      else if (!quote && (ch === '"' || ch === "'")) {
+        const before = current.trimEnd();
+        if (!before || negationBang(before) || /^(?:!![A-Za-z][\w-]*\s+)?&[^\s[\]{},]+$/.test(before) || /^(?:&[^\s[\]{},]+\s+)?!![A-Za-z][\w-]*$/.test(before)) quote = ch;
+      } else if (!quote && (ch === "[" || (ch === "{" && braceBalanced))) depth++;
+      else if (!quote && (ch === "]" || (ch === "}" && braceBalanced))) depth = Math.max(0, depth - 1);
+      if (!quote && depth === 0 && ch === ",") {
+        items.push(current);
+        current = "";
+        continue;
+      }
+      current += ch;
+    }
+    if (current.trim()) items.push(current);
+    return items;
+  };
+  const flowEnd = (body: string): number => {
+    let quote = "";
+    let depth = 0;
+    for (let i = 0; i < body.length; i++) {
+      const ch = body[i]!;
+      if (quote === '"' && ch === "\\") i++;
+      else if (quote === "'" && ch === "'" && body[i + 1] === "'") i++;
+      else if (quote && ch === quote) quote = "";
+      else if (!quote && (ch === '"' || ch === "'")) {
+        const before = body.slice(Math.max(0, i - 512), i).trimEnd();
+        if (!before || /[,\[]$/.test(before) || negationBang(before) || /(?:^|[!,[])(?:!![A-Za-z][\w-]*\s+)?&[^\s[\]{},]+$/.test(before) || /(?:^|[!,[])(?:&[^\s[\]{},]+\s+)?!![A-Za-z][\w-]*$/.test(before)) quote = ch;
+      } else if (!quote && ch === "[") depth++;
+      else if (!quote && ch === "]") {
+        if (depth === 0) return i;
+        depth--;
+      }
+    }
+    return -1;
+  };
   let inPackages = false;
+  let seenPackages = false;
+  let duplicatePackages = false;
+  const resetPackages = (): void => { if (seenPackages) duplicatePackages = true; includes.length = 0; excludes.length = 0; seenPackages = true; };
+  let packagesIndent = 0;
+  let rootIndent = -1;
   for (const rawLine of content.split(/\r?\n/)) {
-    const noComment = rawLine.replace(/#.*$/, "");
-    if (!noComment.trim()) continue;
-    if (/^\s*packages\s*:\s*$/.test(noComment)) {
-      inPackages = true;
+    const stripped = stripYamlComment(rawLine);
+    if (!stripped.trim() || stripped.trim() === "---") continue;
+    rootIndent = stripped.length - stripped.trimStart().length;
+    break;
+  }
+  let blockItem: { value: string; quote: string } | undefined;
+  const openScalarQuote = (raw: string): string => {
+    let val = raw.trim();
+    for (;;) {
+      const prefix = /^(?:&[^\s[\]{},]+|!![A-Za-z][\w-]*)\s+/.exec(val);
+      if (!prefix) break;
+      val = val.slice(prefix[0].length).trim();
+    }
+    if (val.startsWith("!")) val = val.slice(1).trim();
+    if (!val.startsWith('"') && !val.startsWith("'")) return "";
+    const quote = val[0]!;
+    for (let i = 1; i < val.length; i++) {
+      if (quote === '"' && val[i] === "\\") i++;
+      else if (quote === "'" && val[i] === "'" && val[i + 1] === "'") i++;
+      else if (val[i] === quote) return "";
+    }
+    return quote;
+  };
+  let bareDashIndent: number | undefined;
+  let flowBody: string | undefined;
+  let flowQuote = "";
+  let flowDepth = 0;
+  let flowTail = "";
+  let flowSeenNonSpace = false;
+  const scanFlowSegment = (segment: string): number => {
+    let seenSegNonSpace = false;
+    for (let i = 0; i < segment.length; i++) {
+      const ch = segment[i]!;
+      if (flowQuote === '"' && ch === "\\") { seenSegNonSpace = true; i++; continue; }
+      if (flowQuote === "'" && ch === "'" && segment[i + 1] === "'") { seenSegNonSpace = true; i++; continue; }
+      if (flowQuote && ch === flowQuote) flowQuote = "";
+      else if (!flowQuote && (ch === '"' || ch === "'")) {
+        const before = (flowTail + segment.slice(Math.max(0, i - 512), i)).slice(-512).trimEnd();
+        if ((!before && !flowSeenNonSpace && !seenSegNonSpace) || /[,\[]$/.test(before) || negationBang(before) || /(?:^|[!,[])(?:!![A-Za-z][\w-]*\s+)?&[^\s[\]{},]+$/.test(before) || /(?:^|[!,[])(?:&[^\s[\]{},]+\s+)?!![A-Za-z][\w-]*$/.test(before)) flowQuote = ch;
+      } else if (!flowQuote && ch === "[") flowDepth++;
+      else if (!flowQuote && ch === "]") {
+        if (flowDepth === 0) { flowTail = (flowTail + segment.slice(0, i + 1)).slice(-512); flowSeenNonSpace = flowSeenNonSpace || seenSegNonSpace; return i; }
+        flowDepth--;
+      }
+      if (!/\s/.test(ch)) seenSegNonSpace = true;
+    }
+    flowTail = (flowTail + segment).slice(-512);
+    flowSeenNonSpace = flowSeenNonSpace || seenSegNonSpace;
+    return -1;
+  };
+  const beginFlow = (body: string): void => {
+    flowBody = body; flowQuote = ""; flowDepth = 0; flowTail = ""; flowSeenNonSpace = false;
+    scanFlowSegment(body);
+  };
+  let flowAnchorName: string | undefined;
+  let flowAnchorOnly = false;
+  let packagesAnchorName: string | undefined;
+  let packagesAnchorItems: string[] = [];
+  let anchorBlock: { name: string; indent: number; items: string[] } | undefined;
+  let rootBraceDepth = 0;
+  const braceDelta = (line: string): number => {
+    let delta = 0;
+    let quote = "";
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i]!;
+      if (quote === '"' && ch === "\\") i++;
+      else if (quote === "'" && ch === "'" && line[i + 1] === "'") i++;
+      else if (quote && ch === quote) quote = "";
+      else if (!quote && (ch === '"' || ch === "'")) {
+        const before = line.slice(Math.max(0, i - 512), i).trimEnd();
+        if (!before || /[\s[,:{]$/.test(before) || negationBang(before) || /(?:^|\s)-$/.test(before) || /(?:^|[\s![,:{-])(?:!![A-Za-z][\w-]*\s+)?&[^\s[\]{},]+$/.test(before) || /(?:^|[\s![,:{-])(?:&[^\s[\]{},]+\s+)?!![A-Za-z][\w-]*$/.test(before)) quote = ch;
+      }
+      else if (!quote && ch === "{") delta++;
+      else if (!quote && ch === "}") delta--;
+    }
+    return delta;
+  };
+  for (const rawLine of content.split(/\r?\n/)) {
+    if (blockItem) {
+      blockItem.value += `\n${stripYamlComment(rawLine, blockItem.quote)}`;
+      if (!openScalarQuote(blockItem.value)) {
+        decodeScalar(blockItem.value);
+        if (packagesAnchorName) { packagesAnchorItems.push(blockItem.value); anchors.set(packagesAnchorName, [...packagesAnchorItems]); }
+        blockItem = undefined;
+      }
       continue;
     }
+    const noComment = stripYamlComment(rawLine, flowBody !== undefined ? flowQuote : "");
+    if (flowBody !== undefined) {
+      const segment = `\n${noComment}`;
+      const segEnd = scanFlowSegment(segment);
+      const end = segEnd >= 0 ? flowBody.length + segEnd : -1;
+      flowBody += segment;
+      if (end >= 0) {
+        const flowItems = splitFlowItems(flowBody.slice(0, end));
+        if (!flowAnchorOnly) for (const item of flowItems) decodeScalar(item);
+        if (flowAnchorName) anchors.set(flowAnchorName, flowItems);
+        flowAnchorName = undefined;
+        flowAnchorOnly = false;
+        flowBody = undefined;
+        inPackages = false;
+      }
+      continue;
+    }
+    if (!noComment.trim() || noComment.trim() === "---") continue;
+    const lineIndent = noComment.length - noComment.trimStart().length;
+    const yamlEscapedKey = (name: string): string => {
+      const hex = (ch: string): string =>
+        ch.charCodeAt(0).toString(16).padStart(2, "0").split("").map((h) => /[a-f]/.test(h) ? `[${h}${h.toUpperCase()}]` : h).join("");
+      const escaped = name.split("").map((ch) => `(?:${ch}|\\\\x${hex(ch)}|\\\\u00${hex(ch)}|\\\\U000000${hex(ch)})`).join("");
+      return `(?:${name}|"${escaped}"|'${name}')`;
+    };
+    const packagesKey = yamlEscapedKey("packages");
+    const flowStart = (lineIndent === rootIndent || rootBraceDepth === 1)
+      ? new RegExp(`^\\s*${packagesKey}\\s*:\\s*(?:&([^\\s\\[\\]{},]+)\\s+)?(?:!![A-Za-z][\\w-]*\\s+)?(?:&([^\\s\\[\\]{},]+)\\s+)?\\[(.*)$`).exec(noComment)
+        ?? (lineIndent === rootIndent ? new RegExp(`^\\s*\\{(?:[^{}\\[\\]'"]|'[^']*'|"[^"]*"|\\{[^{}]*\\}|\\[[^\\[\\]]*\\])*,?\\s*${packagesKey}\\s*:\\s*(?:&([^\\s\\[\\]{},]+)\\s+)?(?:!![A-Za-z][\\w-]*\\s+)?(?:&([^\\s\\[\\]{},]+)\\s+)?\\[(.*)$`).exec(noComment) : null)
+      : null;
+    if (rootBraceDepth > 0 || noComment.trim() === "{") {
+      if (!flowStart && !inPackages) rootBraceDepth = Math.max(0, rootBraceDepth + braceDelta(noComment));
+    }
+    if (flowStart) {
+      resetPackages();
+      const flowAnchor = flowStart[1] ?? flowStart[2];
+      const flowItems = (body: string): void => {
+        const items = splitFlowItems(body);
+        for (const item of items) decodeScalar(item);
+        if (flowAnchor) anchors.set(flowAnchor, items);
+      };
+      const end = flowEnd(flowStart[3]!);
+      if (end >= 0) {
+        flowItems(flowStart[3]!.slice(0, end));
+        const rest = flowStart[3]!.slice(end + 1).replace(/'[^']*'|"[^"]*"/g, "");
+        const head = flowStart[0].replace(/'[^']*'|"[^"]*"/g, "").replace(/\[[^\]]*\]/g, "[]");
+        const headKeys = head.match(new RegExp(`${packagesKey}\\s*:`, "g"))?.length ?? 0;
+        if (headKeys > 1 || new RegExp(`${packagesKey}\\s*:`).test(rest)) duplicatePackages = true;
+        inPackages = false;
+      } else {
+        beginFlow(flowStart[3]!);
+        flowAnchorName = flowAnchor;
+        inPackages = true;
+      }
+      continue;
+    }
+    const packagesBlock = lineIndent === rootIndent ? new RegExp(`^\\s*${packagesKey}\\s*:\\s*(?:&([^\\s\\[\\]{},]+)\\s*)?(?:!![A-Za-z][\\w-]*\\s*)?(?:&([^\\s\\[\\]{},]+)\\s*)?$`).exec(noComment) : null;
+    if (packagesBlock) {
+      resetPackages();
+      packagesAnchorName = packagesBlock[1] ?? packagesBlock[2];
+      packagesAnchorItems = [];
+      if (packagesAnchorName) anchors.set(packagesAnchorName, []);
+      inPackages = true;
+      packagesIndent = lineIndent;
+      continue;
+    }
+    const packagesAlias = lineIndent === rootIndent ? new RegExp(`^\\s*${packagesKey}\\s*:\\s*\\*([^\\s\\[\\]{},]+)\\s*$`).exec(noComment) : null;
+    if (packagesAlias) {
+      resetPackages();
+      for (const anchored of anchors.get(packagesAlias[1]!) ?? []) decodeScalar(anchored);
+      inPackages = false;
+      continue;
+    }
+    if (!inPackages) {
+      const anchorFlow = /^\s*[^\s:#][^:]*:\s*(?:!![A-Za-z][\w-]*\s+)?&([^\s\[\]{},]+)\s+(?:!![A-Za-z][\w-]*\s+)?\[(.*)$/.exec(noComment);
+      if (anchorFlow) {
+        const anchorEnd = flowEnd(anchorFlow[2]!);
+        if (anchorEnd >= 0) anchors.set(anchorFlow[1]!, splitFlowItems(anchorFlow[2]!.slice(0, anchorEnd)));
+        else { beginFlow(anchorFlow[2]!); flowAnchorName = anchorFlow[1]!; flowAnchorOnly = true; }
+        continue;
+      }
+      const anchorScalar = /^\s*[^\s:#][^:]*:\s*(?:&([^\s\[\]{},]+)\s+!![A-Za-z][\w-]*|!![A-Za-z][\w-]*\s+&([^\s\[\]{},]+)|&([^\s\[\]{},]+))\s+(\S.*)$/.exec(noComment);
+      if (anchorScalar && lineIndent === rootIndent && !anchorScalar[4]!.startsWith("[") && !anchorScalar[4]!.startsWith("{")) { anchors.set((anchorScalar[1] ?? anchorScalar[2] ?? anchorScalar[3])!, [anchorScalar[4]!.trim()]); continue; }
+      const anchorBlockStart = /^(\s*)[^\s:#][^:]*:\s*(?:!![A-Za-z][\w-]*\s+)?&([^\s\[\]{},]+)(?:\s+!![A-Za-z][\w-]*)?\s*$/.exec(noComment);
+      if (anchorBlockStart && lineIndent === rootIndent) { anchorBlock = { name: anchorBlockStart[2]!, indent: lineIndent, items: [] }; continue; }
+      if (anchorBlock) {
+        const anchorItem = /^\s*-\s*(.+?)\s*$/.exec(noComment);
+        if (anchorItem && lineIndent >= anchorBlock.indent) { anchorBlock.items.push(anchorItem[1]!); anchors.set(anchorBlock.name, [...anchorBlock.items]); continue; }
+        anchorBlock = undefined;
+      }
+    }
+    if (inPackages && bareDashIndent !== undefined) {
+      const dashIndent = bareDashIndent;
+      bareDashIndent = undefined;
+      if (lineIndent > dashIndent && !/^\s*-\s/.test(noComment) && !/^\s*-\s*$/.test(noComment)) {
+        const scalar = noComment.trim();
+        const openQuote = openScalarQuote(scalar);
+        if (openQuote) { blockItem = { value: scalar, quote: openQuote }; continue; }
+        decodeScalar(scalar);
+        if (packagesAnchorName) { packagesAnchorItems.push(scalar); anchors.set(packagesAnchorName, [...packagesAnchorItems]); }
+        continue;
+      }
+    }
     if (inPackages) {
-      if (!/^\s/.test(noComment)) {
+      const nextFlow = lineIndent > packagesIndent && !includes.length && !excludes.length ? /^\s*\[(.*)$/.exec(noComment) : null;
+      if (nextFlow) {
+        const end = flowEnd(nextFlow[1]!);
+        if (end >= 0) {
+          const items = splitFlowItems(nextFlow[1]!.slice(0, end));
+          for (const item of items) decodeScalar(item);
+          if (packagesAnchorName) { packagesAnchorItems.push(...items); anchors.set(packagesAnchorName, [...packagesAnchorItems]); }
+          inPackages = false;
+        } else {
+          beginFlow(nextFlow[1]!);
+          flowAnchorName = packagesAnchorName;
+        }
+        continue;
+      }
+      const bareDash = /^(\s*)-\s*$/.exec(noComment);
+      if (bareDash && lineIndent >= packagesIndent) { bareDashIndent = lineIndent; continue; }
+      const itemMatch = /^\s*-\s*(.+?)\s*$/.exec(noComment);
+      if (lineIndent < packagesIndent || (lineIndent === packagesIndent && !itemMatch)) {
         inPackages = false;
         continue;
       }
-      const itemMatch = /^\s*-\s*(.+?)\s*$/.exec(noComment);
       if (!itemMatch) continue;
-      let val = itemMatch[1]!.trim();
-      if ((val.startsWith("'") && val.endsWith("'")) || (val.startsWith('"') && val.endsWith('"'))) {
-        val = val.slice(1, -1);
-      }
-      val = val.trim();
-      if (!val) continue;
-      if (val.startsWith("!")) excludes.push(normalizeRelPosix(val.slice(1)));
-      else includes.push(normalizeRelPosix(val));
+      const openQuote = openScalarQuote(itemMatch[1]!);
+      if (openQuote) { blockItem = { value: itemMatch[1]!, quote: openQuote }; continue; }
+      decodeScalar(itemMatch[1]!);
+      if (packagesAnchorName) { packagesAnchorItems.push(itemMatch[1]!); anchors.set(packagesAnchorName, [...packagesAnchorItems]); }
     }
   }
-  return includes.length > 0 ? { includes, excludes } : undefined;
+  if (flowBody !== undefined || blockItem !== undefined) {
+    includes.length = 0;
+    excludes.length = 0;
+  }
+  return seenPackages && !duplicatePackages && includes.length > 0 ? { includes, excludes } : undefined;
 }
 
 function expandWorkspacePattern(root: string, pattern: string): string[] {
