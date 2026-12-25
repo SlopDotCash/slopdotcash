@@ -274,10 +274,49 @@ const command = (words: string[]) => {
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+const localTarget = (value: string | undefined): string | undefined => {
+  if (!value || value === "-" || value === "/dev/null") return undefined;
+  if (/[$`]/.test(value) || /^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return undefined;
+  if (/^~[^/]/.test(value)) return undefined;
+  return value.replace(/^~(?=$|\/)/, os.homedir());
+};
+
+const GRASS_KEYS: Record<string, string[]> = {
+  "ps.map": ["output"],
+  "r.report": ["output", "outfile"],
+  "r.stats": ["output", "outfile"],
+  "r.pack": ["output"],
+  "v.pack": ["output"],
+  "r3.pack": ["output"],
+  "d.mon": ["output"],
+  "v.out.postgis": ["dsn"],
+  "v.out.geopackage": ["dsn"],
+  "db.out.ogr": ["dsn"],
+};
+
+function grassWrites(verb: string, rest: string[]): string[] {
+  const exporter = /^(?:r|v|r3|d)\.out\.[a-z0-9.]+$/.test(verb) || verb === "t.rast.export" || verb === "t.vect.export";
+  const keys = GRASS_KEYS[verb] ?? (exporter ? ["output", "out", "file", "outfile"] : undefined);
+  if (!keys) return [];
+  if (rest.some((word) => word === "--help" || word === "--interface-description" || word === "--ui" || word === "--version")) return [];
+  if (verb === "d.mon" && !rest.some((word) => word.startsWith("start="))) return [];
+  const found: string[] = [];
+  for (const word of rest) {
+    const eq = word.indexOf("=");
+    if (eq === -1 || !keys.includes(word.slice(0, eq))) continue;
+    const value = word.slice(eq + 1);
+    if (/^\/vsi[a-z0-9]*\//i.test(value) || /^[a-z][a-z0-9]*:/i.test(value)) continue;
+    const target = localTarget(value);
+    if (target) found.push(target);
+  }
+  return found;
+}
+
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+    const family = verb ? grassWrites(verb, rest) : [];
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...family, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
