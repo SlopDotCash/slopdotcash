@@ -22,7 +22,8 @@ export interface Episode {
 
 //@ pure
 export function restrictive(action: string): boolean {
-  return action === "quarantine" || action === "ban";
+  const recorded = action.trim().toLowerCase();
+  return recorded === "quarantine" || recorded === "ban";
 }
 
 //@ pure
