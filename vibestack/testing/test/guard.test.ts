@@ -51,3 +51,24 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("fix(guard): count the file a ray-tracing renderer writes through one table", () => {
+  it("counts the family and ignores controls", () => {
+    expect(shellWrites("pbrt --outfile gen/render.exr scene.pbrt", "/repo")).toEqual(["/repo/gen/render.exr"]);
+    expect(shellWrites("pbrt scene.pbrt --outfile=gen/render.exr", "/repo")).toEqual(["/repo/gen/render.exr"]);
+    expect(shellWrites("appleseed.cli -o gen/render.png scene.appleseed", "/repo")).toEqual(["/repo/gen/render.png"]);
+    expect(shellWrites("appleseed.cli --output gen/render.png scene.appleseed", "/repo")).toEqual(["/repo/gen/render.png"]);
+    expect(shellWrites("luxcorerender -o gen/render.png scene.cfg", "/repo")).toEqual(["/repo/gen/render.png"]);
+    expect(shellWrites("luxcorerender --output=gen/render.png scene.cfg", "/repo")).toEqual(["/repo/gen/render.png"]);
+    expect(shellWrites("kick -o gen/render.exr scene.ass", "/repo")).toEqual(["/repo/gen/render.exr"]);
+    expect(shellWrites("kick -ogen/render.exr scene.ass", "/repo")).toEqual(["/repo/gen/render.exr"]);
+    expect(shellWrites("cd gen && pbrt --outfile render.exr ../scene.pbrt", "/repo")).toEqual(["/repo/gen/render.exr"]);
+    expect(shellWrites("sudo appleseed.cli -o gen/render.png scene.appleseed", "/repo")).toEqual(["/repo/gen/render.png"]);
+    expect(shellWrites("pbrt --help", "/repo")).toEqual([]);
+    expect(shellWrites("kick -o - scene.ass", "/repo")).toEqual([]);
+    expect(shellWrites("pbrt --outfile /dev/null scene.pbrt", "/repo")).toEqual([]);
+    expect(shellWrites("appleseed.cli -o https://example.com/render.png scene.appleseed", "/repo")).toEqual([]);
+    expect(shellWrites("luxcorerender -o $OUT scene.cfg", "/repo")).toEqual([]);
+    expect(shellWrites("pbrt scene.pbrt", "/repo")).toEqual([]);
+  });
+});
