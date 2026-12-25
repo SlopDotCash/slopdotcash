@@ -274,10 +274,178 @@ const command = (words: string[]) => {
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+const localFile = (value: string | undefined): string | undefined => {
+  if (!value || value === "-" || value === "/dev/null" || value === "/dev/stdout" || value === ":memory:") return undefined;
+  if (/[$`]/.test(value) || /^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return undefined;
+  if (/^~[^/]/.test(value)) return undefined;
+  return value.replace(/^~(?=$|\/)/, os.homedir());
+};
+
+const optVals = (rest: string[], long: string[], short: string): string[] => {
+  const found: string[] = [];
+  const take = (value: string | undefined) => { const target = localFile(value); if (target) found.push(target); };
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") break;
+    if (word.startsWith("-")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      if (long.includes(name)) {
+        if (eq === -1) take(rest[++at]); else take(word.slice(eq + 1));
+        continue;
+      }
+      if (word.startsWith("--")) continue;
+    }
+    if (!short || !word.startsWith("-") || word.startsWith("--")) continue;
+    for (let pos = 1; pos < word.length; pos++) {
+      if (!short.includes(word[pos]!) || !/^[a-zA-Z]*$/.test(word.slice(1, pos))) continue;
+      const tail = word.slice(pos + 1);
+      const attached = tail === "" || /^[=/.~0-9]/.test(tail) || (pos <= 3 && tail.includes("/")) || (pos === 1 && tail.includes("."));
+      if (!attached) continue;
+      if (tail) take(tail.replace(/^=/, "")); else take(rest[++at]);
+      break;
+    }
+  }
+  return found;
+};
+
+const exactVals = (rest: string[], names: string[]): string[] => {
+  const found: string[] = [];
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") break;
+    const eq = word.indexOf("=");
+    const name = eq === -1 ? word : word.slice(0, eq);
+    if (!names.includes(name)) continue;
+    const target = localFile(eq === -1 ? rest[++at] : word.slice(eq + 1));
+    if (target) found.push(target);
+  }
+  return found;
+};
+
+const prefixVals = (rest: string[], prefixes: string[]): string[] => {
+  const found: string[] = [];
+  for (const word of rest) {
+    for (const prefix of prefixes) {
+      if (!word.startsWith(prefix)) continue;
+      const target = localFile(word.slice(prefix.length).replace(/^=/, ""));
+      if (target) found.push(target);
+    }
+  }
+  return found;
+};
+
+const posArgs = (rest: string[], valueFlags: string[]): string[] => {
+  const found: string[] = [];
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") { found.push(...rest.slice(at + 1)); break; }
+    if (word.startsWith("-") && word !== "-") {
+      if (valueFlags.includes(word.split("=")[0]!) && !word.includes("=")) at++;
+      continue;
+    }
+    found.push(word);
+  }
+  return found;
+};
+
+const lastPos = (rest: string[], valueFlags: string[], least: number): string[] => {
+  const args = posArgs(rest, valueFlags);
+  const target = args.length >= least ? localFile(args.at(-1)) : undefined;
+  return target ? [target] : [];
+};
+
+const ciPrefixVals = (rest: string[], prefixes: string[]): string[] => {
+  const found: string[] = [];
+  for (const word of rest) {
+    for (const prefix of prefixes) {
+      if (!word.toLowerCase().startsWith(prefix)) continue;
+      const target = localFile(word.slice(prefix.length).replace(/^=/, ""));
+      if (target) found.push(target);
+    }
+  }
+  return found;
+};
+
+const quietRun = (rest: string[]) => rest.some((word) => word === "--help" || word === "--version" || word === "-V" || word === "--dry-run" || word === "-n" && rest.includes("--dry-run"));
+
+function containerWrites(verb: string, rest: string[]): string[] {
+  if (quietRun(rest)) return [];
+  if (verb === "docker") {
+    const args = rest[0] === "buildx" ? rest.slice(1) : rest;
+    if (args[0] === "build") {
+      const found: string[] = [];
+      for (const word of args) {
+        const match = /(?:^|,)dest=([^,]+)/.exec(word);
+        const target = match && word.includes("type=") ? localFile(match[1]) : undefined;
+        if (target) found.push(target);
+      }
+      return found;
+    }
+    if (args[0] === "save" || args[0] === "export") return optVals(args, ["--output"], "o");
+    if (args[0] === "image" && args[1] === "save") return optVals(args, ["--output"], "o");
+    if (args[0] === "container" && args[1] === "export") return optVals(args, ["--output"], "o");
+    if (args[0] === "compose" && args[1] === "config") return optVals(args, ["--output"], "o");
+    return [];
+  }
+  if (verb === "podman" || verb === "nerdctl" || verb === "img") {
+    if (rest[0] === "save" || rest[0] === "export") return optVals(rest, ["--output"], "o");
+    if (rest[0] === "image" && rest[1] === "save") return optVals(rest, ["--output"], "o");
+    return [];
+  }
+  if (verb === "buildah") return rest[0] === "push" ? prefixVals(rest, ["oci-archive:", "docker-archive:"]) : [];
+  if (verb === "ctr") return rest[0] === "images" && rest[1] === "export" ? (() => { const args = posArgs(rest.slice(2), ["--platform"]); const target = args.length >= 2 ? localFile(args[0]) : undefined; return target ? [target] : []; })() : [];
+  if (verb === "crane") return /^(?:pull|export)$/.test(rest[0] ?? "") ? lastPos(rest.slice(1), ["--platform", "--format"], 2) : [];
+  if (verb === "skopeo") return rest[0] === "copy" ? prefixVals(rest, ["oci-archive:", "docker-archive:", "dir:"]) : [];
+  if (verb === "ko") return rest[0] === "publish" ? optVals(rest, ["--tarball"], "") : [];
+  if (verb === "pack") return /^(?:package-buildpack|create-builder)$/.test(rest[0] ?? "") ? (() => { const args = posArgs(rest.slice(1), ["--config", "--target", "--flatten", "--publish"]); const target = args.length ? localFile(args[0]) : undefined; return target ? [target] : []; })() : [];
+  if (verb === "skaffold") {
+    if (rest[0] === "build") return optVals(rest, ["--file-output"], "");
+    if (rest[0] === "render") return optVals(rest, ["--output"], "o");
+    return [];
+  }
+  if (verb === "kind") return rest[0] === "export" && rest[1] === "logs" ? lastPos(rest.slice(2), ["--name", "-n"], 1) : [];
+  if (verb === "minikube") return rest[0] === "image" && rest[1] === "save" ? lastPos(rest.slice(2), ["--daemon", "--profile", "-p"], 2) : [];
+  if (verb === "talosctl") return rest[0] === "gen" && rest[1] === "config" ? optVals(rest, ["--output-dir"], "o") : [];
+  if (verb === "ansible-galaxy") {
+    if (rest[0] === "collection" && rest[1] === "build") return optVals(rest, ["--output-path"], "");
+    if (rest[0] === "init") return optVals(rest, ["--init-path"], "");
+    return [];
+  }
+  if (verb === "vagrant") return rest[0] === "package" ? optVals(rest, ["--output"], "") : [];
+  if (verb === "lxc" || verb === "incus") {
+    if (rest[0] === "export") return lastPos(rest.slice(1), ["--compression", "--instance-only"], 2);
+    if (rest[0] === "image" && rest[1] === "export") return lastPos(rest.slice(2), [], 2);
+    return [];
+  }
+  if (verb === "virsh") {
+    if (rest[0] === "save") return lastPos(rest.slice(1), ["--bypass-cache", "--xml", "--running", "--paused"], 2);
+    if (rest[0] === "screenshot") return lastPos(rest.slice(1), ["--screen"], 2);
+    if (rest[0] === "vol-download") return lastPos(rest.slice(1), ["--pool", "--offset", "--length", "--sparse"], 3);
+    return [];
+  }
+  if (verb === "nix") {
+    if (rest[0] === "build") return optVals(rest, ["--out-link"], "o");
+    if (rest[0] === "copy") return prefixVals(rest, ["--to=file://"]);
+    return [];
+  }
+  if (verb === "flatpak") {
+    if (rest[0] === "build-bundle") return (() => { const args = posArgs(rest.slice(1), ["--repo-url", "--runtime-repo", "--arch", "--gpg-keys", "--gpg-sign"]); const target = args.length >= 2 ? localFile(args[0]) : undefined; return target ? [target] : []; })();
+    if (rest[0] === "build-export") return (() => { const args = posArgs(rest.slice(1), ["--update-appstream", "--gpg-sign", "--gpg-homedir"]); const target = args.length >= 2 ? localFile(args[0]) : undefined; return target ? [target] : []; })();
+    return [];
+  }
+  if (verb === "snapcraft") return rest[0] === "pack" ? optVals(rest, ["--output"], "o") : [];
+  if (verb === "snap") return rest[0] === "download" ? prefixVals(rest, ["--target-directory="]) : [];
+  if (verb === "appimagetool") return lastPos(rest, ["--comp", "--sign", "--sign-key", "--runtime-file", "-n", "--no-appstream"], 2);
+  if (verb === "kpt") return rest[0] === "pkg" && rest[1] === "get" ? lastPos(rest.slice(2), ["--for-deployment", "--strategy"], 2) : [];
+  return [];
+}
+
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+    const family = verb ? containerWrites(verb, rest) : [];
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...family, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
