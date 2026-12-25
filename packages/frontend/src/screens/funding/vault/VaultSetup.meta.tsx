@@ -14,6 +14,7 @@ const owner = "0x5e1f0000000000000000000000000000000000b0";
 const summary = { network: "base-mainnet", owner, asset: "USDC", capDisplay: "1,000 USDC", automatic: true };
 const onDeposit = fn();
 const onClearProvisional = fn();
+const onSuggestion = fn();
 const included = "The vault is on Base but its creation is not finalized yet. You can fund it below now. A deposit counts once Base finalizes it.";
 const provisional: ProvisionalDepositProps = {
   deployment: { network: "base-mainnet", vault: "0x5e1f0000000000000000000000000000000000aa", owner, asset: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", deploymentTransaction: walletHash },
@@ -70,6 +71,7 @@ export const meta: ComponentMeta<VaultSetupProps> = {
     Unclear: { summary, pending: { hash: "", unclear: true } },
     RefusedCandidate: { summary, pending: { hash: walletHash, unclear: false, entered: true }, notice: "Registration could not be verified. Check again." },
     ProvisionalDeposit: { summary, pending: { hash: walletHash, unclear: false }, notice: included, funding: <ProvisionalDeposit {...provisional} /> },
+    ProvisionalSuggested: { summary, pending: { hash: walletHash, unclear: false }, funding: <ProvisionalDeposit {...provisional} review={undefined} suggested={[{ label: "1 month", amount: "1000" }, { label: "3 months", amount: "3000" }]} suggestion="1 month" amount="1000" onSuggestion={onSuggestion} /> },
     ProvisionalUnsent: { summary, pending: { hash: walletHash, unclear: false }, funding: <ProvisionalDeposit {...provisional} review={undefined} pending={{ action: "Deposit", hash: "", sent: false }} onConfirmUnsent={onClearProvisional} /> },
   },
   play: {
@@ -98,6 +100,12 @@ export const meta: ComponentMeta<VaultSetupProps> = {
       onDeposit.mockClear();
       await userEvent.click(screen.getByRole("button", { name: "Approve exact token amount in wallet" }));
       await expect([onDeposit.mock.calls.length, screen.queryByRole("button", { name: "Confirm deposit in wallet" })]).toEqual([1, null]);
+    },
+    // spec/frontend/fundPool.md, "The deposit form arrives with the amount to deposit, and never changes one a person typed or reviewed"
+    ProvisionalSuggested: async () => {
+      onSuggestion.mockClear();
+      await userEvent.click(screen.getByRole("radio", { name: "3 months" }));
+      await expect(onSuggestion.mock.calls).toEqual([["3 months"]]);
     },
     // spec/frontend/provisionalVault.md, "Only the owner opens the provisional token deposit prompt, after storage saves its attempt"
     ProvisionalUnsent: async () => {

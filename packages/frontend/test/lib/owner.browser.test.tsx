@@ -38,7 +38,7 @@ import { VaultDesk, checkSetting, confirmTransferUnsent, connectWallet, followVa
 import type { FundingDeployment, FundingProject } from "../../src/screens/funding/vault/project.schema.ts";
 import { vaultKeys as fundingKeys } from "../../src/screens/funding/vault/savedPlans.ts";
 import { type LockConnection, connectCard, lockDesk, lockMachine, readCard, releaseCard, reviewCard, sendCard, sendsDeposit, watchCard } from "../../src/screens/funding/vault/monthLock.vibe";
-import { useFollowed } from "../../src/screens/funding/vault/VaultActions.tsx";
+import { VaultActions, type VaultActionsProps, useFollowed } from "../../src/screens/funding/vault/VaultActions.tsx";
 import { WalletChoice, walletChoiceServices } from "../../src/wallets/core/discovery.vibe";
 import { connectEvm } from "../../src/wallets/core/evm.vibe";
 import { connectSolana } from "../../src/wallets/core/solana.vibe";
@@ -59,7 +59,7 @@ import { parsePeriod } from "@repo/settlement/kernels/calendar";
 import { AwardsDesk, awardsServices, checkCommitment, checkSavedRelease, connectOwner, connectReleaseOwner, followAwards, reviewRelease, sendRelease } from "../../src/screens/funding/awards/awards.vibe";
 import { frozenMonth } from "../../src/screens/funding/awards/fixtures.ts";
 import { OwnerVaultSetup } from "../../src/screens/funding/vault/VaultSetup.tsx";
-import { SetupDesk, bountyFundsServices, checkRegistration, connectSetupWallet, createVault, readBountyFunds, reviewCreation, savedCreation, setupKey, setupServices } from "../../src/wallets/owner/vaultSetup.vibe";
+import { SetupDesk, bountyFundsServices, checkRegistration, connectSetupWallet, createVault, readBountyFunds, reviewCreation, savedCreation, setupKey, setupRuntime, setupServices } from "../../src/wallets/owner/vaultSetup.vibe";
 
 const account = privateKeyToAccount("0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d");
 const owner = account.address.toLowerCase();
@@ -169,6 +169,8 @@ function fakeChain(options: {
   readonly awardBatch?: "complete" | "partial" | "malformed-status";
   readonly awardProxy?: boolean;
   readonly free?: bigint;
+  readonly decimals?: number;
+  readonly balance?: bigint;
   readonly withdrawal?: { readonly seconds: bigint; readonly fee: bigint };
 }) {
   const free = options.free ?? 10n ** 19n;
@@ -192,12 +194,12 @@ function fakeChain(options: {
       const found = vaultKeys.find((entry) => data.toLowerCase() === encodeFunctionData({ abi: factoryAbi, functionName: "vaults", args: [entry.key] }).toLowerCase());
       return encodeAbiParameters([{ type: "address" }], [(found?.vault.vault ?? "0x0000000000000000000000000000000000000000") as Hex]);
     }
-    if (vault === undefined) return encodeAbiParameters([{ type: "uint256" }], [data.startsWith("0x70a08231") ? 10n ** 21n : data.startsWith("0xdd62ed3e") && options.approved === true ? 10n ** 21n : 0n]);
+    if (vault === undefined) return encodeAbiParameters([{ type: "uint256" }], [data.startsWith("0x70a08231") ? options.balance ?? 10n ** 21n : data.startsWith("0xdd62ed3e") && options.approved === true ? 10n ** 21n : 0n]);
     const name = escrowAbi.find((item) => item.type === "function" && data.startsWith(selector(item.name)));
     if (name === undefined || name.type !== "function") throw new Error(`unexpected call ${data}`);
     if (name.name === "totals") return encodeFunctionResult({ abi: escrowAbi, functionName: "totals", result: [free, 0n, 0n, 0n, 0n, free, 0n, 0n, 0n, free] });
     if (name.name === "token") return encodeFunctionResult({ abi: escrowAbi, functionName: "token", result: vault.asset as Hex });
-    if (name.name === "decimals") return encodeFunctionResult({ abi: escrowAbi, functionName: "decimals", result: vault === nativeVault ? 18 : 6 });
+    if (name.name === "decimals") return encodeFunctionResult({ abi: escrowAbi, functionName: "decimals", result: options.decimals ?? (vault === nativeVault ? 18 : 6) });
     if (name.name === "owner") return encodeFunctionResult({ abi: escrowAbi, functionName: "owner", result: owner as Hex });
     if (name.name === "feeRecipient") return encodeFunctionResult({ abi: escrowAbi, functionName: "feeRecipient", result: feeRecipient });
     if (name.name === "factory") return encodeFunctionResult({ abi: escrowAbi, functionName: "factory", result: factory });
@@ -399,7 +401,24 @@ function announce(uuid: string, provider: unknown, name = "Owner wallet") {
   window.dispatchEvent(new CustomEvent("eip6963:announceProvider", { detail: Object.freeze({ info: { uuid, name, rdns: "test.owner", icon: "data:image/svg+xml,<svg/>" }, provider }) }));
 }
 
+const setupTerms = (projectId: string) => ({ projectId, purpose: "ordinary" as const, rewardAsset: undefined, rewardDecimals: undefined, monthlyCapMinor: "250000000", monthlyCapDisplay: "250 USDC" });
+
 type Requested = { readonly method: string; readonly params?: ReadonlyArray<unknown> };
+
+function signingWallet(answer: (message: Hex) => Promise<string> = (message) => account.signMessage({ message: { raw: message } })) {
+  const asked: string[] = [];
+  const wallet = {
+    asked,
+    selected: account.address as string | undefined,
+    request: ({ method, params = [] }: Requested) => {
+      asked.push(method);
+      if (method === "eth_requestAccounts" || method === "eth_accounts") return Promise.resolve(wallet.selected === undefined ? [] : [wallet.selected]);
+      if (method === "personal_sign") return answer(params[0] as Hex);
+      return Promise.reject(Object.assign(new Error(`unsupported ${method}`), { code: 4200 }));
+    },
+  };
+  return wallet;
+}
 
 function storageFailsOnSend(provider: { readonly request: (asked: Requested) => Promise<unknown> }) {
   const descriptor = Object.getOwnPropertyDescriptor(Storage.prototype, "setItem");
@@ -1508,6 +1527,136 @@ describe("Public project funding", () => {
     });
   });
 
+  const tokenDeployment: FundingDeployment = {
+    network: "base-mainnet",
+    vault: tokenVault.vault,
+    asset: tokenVault.asset,
+    owner,
+    codeSha256,
+    factory,
+    factoryCodeSha256: codeSha256,
+    registrar,
+    feeRecipient,
+    bindingDelaySeconds: "0",
+    evmUpgrade: { vaultImplementation: factoryImplementation, vaultImplementationCodeSha256: codeSha256, factoryImplementation, factoryImplementationCodeSha256: codeSha256 },
+  };
+  const months = (one: string, three: string) => [{ label: "1 month", amount: one }, { label: "3 months", amount: three }];
+
+  async function depositForm(id: string, props: Partial<VaultActionsProps>) {
+    const container = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(container);
+    cleanups.push(() => root.unmount());
+    const show = (next: Partial<VaultActionsProps>) =>
+      act(() => Promise.resolve(root.render(<VaultActions depositOnly project={{ ...project, id, slug: id }} deployment={tokenDeployment} period={period} account={actor} onFinalized={() => undefined} {...next} />)));
+    await show(props);
+    const labeled = (label: string) => {
+      const found = [...container.querySelectorAll("label")].find((entry) => entry.textContent === label)?.htmlFor;
+      return found === undefined ? null : document.getElementById(found);
+    };
+    const button = (label: string) => [...container.querySelectorAll("button")].find((entry) => entry.textContent?.trim() === label);
+    const press = async (label: string) => {
+      await expect.poll(() => button(label)?.disabled, { timeout: 20_000 }).toBe(false);
+      await act(() => Promise.resolve(button(label)?.click()));
+    };
+    const type = (text: string) =>
+      act(() => {
+        const input = labeled("Token amount") as HTMLInputElement;
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, text);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        return Promise.resolve();
+      });
+    return {
+      container,
+      show,
+      press,
+      type,
+      button,
+      choose: (label: string) => act(() => Promise.resolve(labeled(label)?.click())),
+      chosen: () => ["1 month", "3 months", "Another amount"].filter((label) => labeled(label)?.getAttribute("aria-checked") === "true"),
+      amount: () => (labeled("Token amount") as HTMLInputElement | null)?.value,
+      review: () => container.querySelector('[aria-label="Review vault action"]')?.textContent ?? undefined,
+    };
+  }
+
+  // spec/frontend/fundPool.md, "The deposit form arrives with the amount to deposit, and never changes one a person typed or reviewed"
+  it("the form arrives with one month's amount, and only an untyped one follows the page", async () => {
+    const chain = fakeChain({ atomic: false, send: "mine", awardProxy: true, balance: 10n ** 12n });
+    const form = await depositForm("suggested-amount", { suggested: months("1000", "3000") });
+    act(() => announce("1f0e0a01-1c2d-4e3f-9a4b-6c7d8e9f0b01", chain.provider, "Suggested wallet"));
+    await form.press("Connect Suggested wallet");
+    await expect.poll(form.amount).toBe("1000");
+    expect(form.chosen()).toEqual(["1 month"]);
+    await form.choose("3 months");
+    expect([form.amount(), form.chosen()]).toEqual(["3000", ["3 months"]]);
+    await form.show({ suggested: months("900", "2900") });
+    expect([form.amount(), form.chosen()]).toEqual(["2900", ["3 months"]]);
+    await form.press("Review deposit");
+    await expect.poll(() => form.review() ?? "", { timeout: 20_000 }).toContain("2,900 USDC");
+    await form.show({ suggested: months("800", "2800") });
+    expect([form.amount(), form.review()?.includes("2,900 USDC")]).toEqual(["2900", true]);
+    await form.choose("1 month");
+    expect([form.amount(), form.review()]).toEqual(["800", undefined]);
+    await form.type("50");
+    expect([form.amount(), form.chosen()]).toEqual(["50", ["Another amount"]]);
+    await form.show({ suggested: months("700", "2700") });
+    expect([form.amount(), form.chosen()]).toEqual(["50", ["Another amount"]]);
+    await form.show({ suggested: [] });
+    expect([form.amount(), form.chosen(), form.container.textContent?.includes("Another amount")]).toEqual(["50", [], false]);
+  });
+
+  // spec/frontend/fundPool.md, "The deposit form arrives with the amount to deposit, and never changes one a person typed or reviewed"
+  it("an approved amount is the one deposited, whatever the page suggests meanwhile", async () => {
+    const chain = fakeChain({ atomic: false, send: "mine", awardProxy: true, balance: 10n ** 12n });
+    const form = await depositForm("approving-amount", { suggested: months("1000", "3000") });
+    act(() => announce("1f0e0a01-1c2d-4e3f-9a4b-6c7d8e9f0b02", chain.provider, "Approving wallet"));
+    await form.press("Connect Approving wallet");
+    await form.choose("3 months");
+    await form.press("Review deposit");
+    await form.press("Approve exact token amount in wallet");
+    await expect.poll(() => form.button("Check transaction")?.disabled, { timeout: 20_000 }).toBe(false);
+    await form.show({ suggested: months("400", "1200") });
+    chain.finalize();
+    await expect.poll(() => form.review() ?? "", { timeout: 20_000 }).toContain("3,000 USDC");
+    expect([form.amount(), form.chosen()]).toEqual(["3000", ["3 months"]]);
+  });
+
+  // spec/frontend/fundPool.md, "The deposit form arrives with the amount to deposit, and never changes one a person typed or reviewed"
+  it("a token with 18 decimals is filled in whole tokens and reviewed and sent to the last base unit", async () => {
+    const gross = 530_000_000_000_000_000_000_000n;
+    const chain = fakeChain({ atomic: true, send: "mine", awardProxy: true, decimals: 18, balance: gross });
+    const form = await depositForm("eighteen-decimals", { suggested: months("530000", "1590000") });
+    act(() => announce("1f0e0a01-1c2d-4e3f-9a4b-6c7d8e9f0b03", chain.provider, "Eighteen wallet"));
+    await form.press("Connect Eighteen wallet");
+    await expect.poll(form.amount).toBe("530000");
+    await form.press("Review deposit");
+    await expect.poll(() => form.review() ?? "", { timeout: 20_000 }).toContain("530,000");
+    await form.press("Approve and deposit in wallet");
+    await expect.poll(() => chain.mined.map((entry) => entry.input), { timeout: 20_000 }).toContain(depositCalldata(gross));
+  });
+
+  // spec/frontend/fundPool.md, "The deposit form arrives with the amount to deposit, and never changes one a person typed or reviewed"
+  it("a wallet connected at the vault setup is connected here without a request, and one that shares nothing is not", async () => {
+    const chain = fakeChain({ atomic: false, send: "mine" });
+    const strange = signingWallet();
+    strange.selected = undefined;
+    const setup = setupRuntime(setupTerms("offered-setup"));
+    const current = Effect.flatMap(WalletChoice, (choice) => choice.current());
+    await setup.runPromise(current);
+    announce("1f0e0a01-1c2d-4e3f-9a4b-6c7d8e9f0b04", strange, "Strange wallet");
+    announce("1f0e0a01-1c2d-4e3f-9a4b-6c7d8e9f0b05", chain.provider, "Setup wallet");
+    const offers = await setup.runPromise(current);
+    const offer = (name: string) => offers.find((entry) => entry.name === name)?.id ?? 0;
+    const form = await depositForm("offered-wallet", { suggested: months("1000", "3000"), connectOffer: offer("Setup wallet") });
+    await expect.poll(form.amount).toBe("1000");
+    expect(chain.seen.filter((method) => !["eth_accounts", "eth_chainId"].includes(method))).toEqual([]);
+    await form.press("Choose another wallet");
+    await expect.poll(() => form.button("Connect Setup wallet")?.disabled).toBe(false);
+    expect(form.amount()).toBe(undefined);
+    const refused = await depositForm("offered-stranger", { suggested: months("1000", "3000"), connectOffer: offer("Strange wallet") });
+    await expect.poll(() => strange.asked).toEqual(["eth_accounts"]);
+    expect([refused.button("Connect Strange wallet")?.disabled, refused.amount(), refused.container.querySelector('[role="alert"]')]).toEqual([false, undefined, null]);
+  });
+
   it("free funds of 253 USDC against 250 a month cover one month, less than 250 covers less than one, and a vault with no free balance on record shows nothing", () => {
     const now = periodContaining(nowSeconds());
     const normalize = (coverage: ReturnType<typeof publicCoverage>) => (coverage.tag === "Covers" ? { tag: coverage.tag, months: toAmount(fromAmount(coverage.months)) } : coverage);
@@ -1951,7 +2100,6 @@ describe("Vault setup review", () => {
   });
 
   const usdc = tokenVault.asset;
-  const setupTerms = (projectId: string) => ({ projectId, purpose: "ordinary" as const, rewardAsset: undefined, rewardDecimals: undefined, monthlyCapMinor: "250000000", monthlyCapDisplay: "250 USDC" });
   const developmentCreation = (transaction: string) => JSON.stringify({ version: 1, input: { network: "base-mainnet", claimId: "c1", automatic: true, expectedRevision: 7 }, review: { owner, asset: usdc, capDisplay: "250 USDC", payoutPolicy: "ordinary" }, hash: transaction });
   const registerBody = { step: "register", expectedRevision: 7, network: "base-mainnet", claimId: "c1", automatic: true, payoutPolicy: "ordinary", transactionId: hash("c") };
 
@@ -2018,10 +2166,18 @@ describe("Vault setup review", () => {
     const project: FundingProject = { id: terms.projectId, slug: terms.projectId, reward: { kind: "monthly-pool", monthlyCapMinor: terms.monthlyCapMinor, monthlyCapDisplay: terms.monthlyCapDisplay }, escrow: { chain: "base", deployments: [] } };
     const root = createRoot(document.body.appendChild(document.createElement("div")));
     cleanups.push(() => root.unmount());
-    await act(() => Promise.resolve(root.render(<OwnerVaultSetup project={project} account={actor} githubId={String(actor)} loginHref="/login" onRegistered={() => undefined} />)));
+    await act(() => Promise.resolve(root.render(<OwnerVaultSetup project={project} account={actor} githubId={String(actor)} loginHref="/login" onRegistered={() => undefined} suggested={[{ label: "1 month", amount: "1000" }, { label: "3 months", amount: "3000" }]} />)));
     const form = () => document.querySelector<HTMLElement>('[aria-label^="Fund or withdraw ·"]');
     await expect.poll(() => form()?.textContent ?? "", { timeout: 20_000 }).toContain("Direct transfers are not credited");
     expect(asked.filter(([method]) => method === "POST")).toContainEqual(["POST", `/api/v1/project-vaults/${terms.projectId}`]);
+    act(() => announce("1f0e0a01-1c2d-4e3f-9a4b-6c7d8e9f0a06", signingWallet(), "Provisional wallet"));
+    const connect = () => [...(form()?.querySelectorAll("button") ?? [])].find((button) => button.textContent?.trim() === "Connect Provisional wallet");
+    await expect.poll(() => connect()?.disabled, { timeout: 20_000 }).toBe(false);
+    await act(() => Promise.resolve(connect()?.click()));
+    const amount = () => form()?.querySelector<HTMLInputElement>("input[inputmode=decimal]")?.value;
+    await expect.poll(amount, { timeout: 20_000 }).toBe("1000");
+    await act(() => Promise.resolve([...(form()?.querySelectorAll("label") ?? [])].find((label) => label.textContent === "3 months")?.click()));
+    expect(amount()).toBe("3000");
   });
 
   type SavedClaim = { readonly chain: string; readonly claimId: string; readonly address: string; readonly authorized: boolean; readonly firstAuthorizedAt: null };
@@ -2071,21 +2227,6 @@ describe("Vault setup review", () => {
       await act(() => Promise.resolve(button(label)?.click()));
     };
     return { container, button, enabled, loading, press };
-  }
-
-  function signingWallet(answer: (message: Hex) => Promise<string> = (message) => account.signMessage({ message: { raw: message } })) {
-    const asked: string[] = [];
-    const wallet = {
-      asked,
-      selected: account.address as string,
-      request: ({ method, params = [] }: Requested) => {
-        asked.push(method);
-        if (method === "eth_requestAccounts" || method === "eth_accounts") return Promise.resolve([wallet.selected]);
-        if (method === "personal_sign") return answer(params[0] as Hex);
-        return Promise.reject(Object.assign(new Error(`unsupported ${method}`), { code: 4200 }));
-      },
-    };
-    return wallet;
   }
 
   const signedByOwner = (address: string, message: string, signature: string) => verifyMessage({ address: address as Hex, message, signature: signature as Hex });

@@ -128,6 +128,41 @@ pure val countValues = Set(1, 2, 3)
 pure val mValues = Set(noMonth, { cap: List(500), locked: List(0) }, { cap: List(500), locked: List(400) }, { cap: List(500), locked: List(900) })
 ```
 
+### The deposit form arrives with the amount to deposit, and never changes one a person typed or reviewed
+
+A deposit cannot be taken back, so the form says which amount it holds. The
+page hands it its suggestions, such as "1 month" and "3 months", each with the
+amount that is missing. The form shows the first one filled in and offers the
+others and "Another amount" beside it. The amount stays a plain field: typing
+in it chooses "Another amount". When the page reads the pool again a suggested
+amount follows the new value. An amount the person typed does not, and
+neither does a reviewed one while its review is open or its approval or
+deposit is still pending, so the wallet is asked for what was reviewed. A
+finished approval opens the review of a deposit of the same amount, unless
+the person changed it meanwhile. Changing the choice or the amount closes the
+review. A suggestion fills in a deposit only, never a
+withdrawal. Without suggestions the form is the ordinary one with an empty
+amount. The deposit form of a vault whose creation is not final behaves the
+same.
+
+The form is also already connected to the wallet the person connected
+elsewhere on the page, when that wallet still shares its account. Finding out
+opens nothing in the wallet and asks for no signature. If the wallet does not
+share one, the form keeps its connect buttons.
+
+```quint
+type DepositChoice = DepositUntouched | DepositSuggested | DepositTyped
+type AmountSource = FromSuggestion | FromPerson | FromReview
+pure def amountSource(choice: DepositChoice, reviewHeld: bool): AmountSource =
+  if (reviewHeld) FromReview else if (choice == DepositTyped) FromPerson else FromSuggestion
+pure def lawATypedAmountIsNeverReplaced(reviewHeld: bool): bool = amountSource(DepositTyped, reviewHeld) != FromSuggestion
+pure def lawAReviewedAmountStays(choice: DepositChoice): bool = amountSource(choice, true) == FromReview
+pure def lawOnlyAnOpenReviewStopsASuggestion(choice: DepositChoice): bool =
+  choice != DepositTyped implies amountSource(choice, false) == FromSuggestion
+pure val choiceValues = Set(DepositUntouched, DepositSuggested, DepositTyped)
+pure val reviewHeldValues = Set(true, false)
+```
+
 ### The page shows the first unfinished step
 
 The step follows from the facts alone, so a reload or another device lands on

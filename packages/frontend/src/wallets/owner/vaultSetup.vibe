@@ -20,7 +20,7 @@ import { browserServices } from "../../platform/layer.vibe"
 import { storageKeys } from "../../platform/storage.vibe"
 import { sessionLayer } from "../../session/session.vibe"
 import { walletChains } from "../core/binding.vibe"
-import { WalletChanged, WalletChoice, type WalletOffer, changedMessage, walletChoiceServices } from "../core/discovery.vibe"
+import { WalletChanged, WalletChoice, type WalletOffer, changedMessage, walletChoiceServices, walletMemo } from "../core/discovery.vibe"
 import { type EvmConnection, connectEvm, evmAccount, evmRequest, sendTransaction } from "../core/evm.vibe"
 import { checkActor, evmSigner, registerChain, solanaSigner } from "../core/registration.vibe"
 import { type SolanaConnection, connectSolana } from "../core/solana.vibe"
@@ -170,7 +170,6 @@ export service SetupDesk {
 }
 
 const shared = Layer.provideMerge(Layer.mergeAll(walletChoiceServices, sessionLayer), browserServices)
-const memo = Layer.makeMemoMapUnsafe()
 
 export function setupKey(projectId: string, purpose: SetupPurpose): string {
   return `${storageKeys.vaultSetup.key}${projectId}${purpose === "security-bounty" ? ":security-bounty" : ""}`
@@ -197,7 +196,7 @@ export function setupRuntime(terms: SetupTerms): SetupRuntime {
   const key = [terms.projectId, terms.purpose, terms.rewardAsset ?? "", String(terms.rewardDecimals ?? ""), terms.monthlyCapMinor, terms.monthlyCapDisplay].join("\n")
   const known = setups.get(key)
   if (known !== undefined) return known
-  const made = ManagedRuntime.make(setupServices(terms), { memoMap: memo })
+  const made = ManagedRuntime.make(setupServices(terms), { memoMap: walletMemo })
   setups.set(key, made)
   return made
 }
@@ -696,7 +695,7 @@ const fundsRuntimes = new Map<string, FundsRuntime>()
 export function bountyFundsRuntime(projectId: string): FundsRuntime {
   const known = fundsRuntimes.get(projectId)
   if (known !== undefined) return known
-  const made = ManagedRuntime.make(bountyFundsServices(projectId), { memoMap: memo })
+  const made = ManagedRuntime.make(bountyFundsServices(projectId), { memoMap: walletMemo })
   fundsRuntimes.set(projectId, made)
   return made
 }

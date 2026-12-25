@@ -1,8 +1,9 @@
 // spec/frontend/ownerVault.md, "A flow sends only after storage saves its attempt"; spec/frontend/ownerVault.md, "A withdrawal that would break the month's promise is refused on Slop's pages"; spec/frontend/ownerVault.md, "A timer asks only for a wallet-returned hash the owner is not editing"; spec/frontend/batchedDeposit.md, "Capabilities that require a wallet upgrade use the separate-signature path"; spec/frontend/batchedDeposit.md, "Included or missing-event evidence leaves verification pending"; spec/settlement/vault.md, "Only the fixed refund destination receives free funds"; spec/settlement/escrow.md, "Only the owner withdraws unused free funds, to itself, less a 2% fee rounded up"; spec/frontend/composition.md, "A focus identity refresh changes the account only through sign-in or sign-out"; spec/frontend/vaultLocks.md, "A vault with month locks refuses a withdrawal into its locked funds before the wallet is asked, and Slop's own guard applies only to a vault without them"; spec/frontend/projections.md, "The public page offers only a deposit, after the no-refund disclosure"; spec/settlement/escrow.md, "A vault starts empty with an immutable network, asset, purpose, owner and fee recipient"; spec/security/program.md, "Funding state comes only from a fresh finalized bounty-vault snapshot"
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
-import { Address, Alert, Button, Card, CardTitle, Disclosure, Field, Input, NetworkMark, isMarkedNetwork, RadioGroup, Status, WalletChooser } from "@repo/ui";
+import { Address, Alert, Button, Card, CardTitle, Disclosure, NetworkMark, isMarkedNetwork, RadioGroup, Status, WalletChooser } from "@repo/ui";
 import { Effect, type ManagedRuntime } from "effect";
 import { useState, useSyncExternalStore } from "react";
+import { useMounted } from "../../../app/hooks.ts";
 import type { Batch } from "../../../../gen/frontend__batchedDeposit.ts";
 import { useMachine as useBatch } from "../../../../gen/frontend__batchedDeposit.react.ts";
 import { type PoolFacts, publicFunding } from "../../../../gen/frontend__projections.ts";
@@ -18,6 +19,7 @@ import {
   type Connection,
   checkSaved,
   confirmTransferUnsent,
+  connectShared,
   connectWallet,
   enterTransferHash,
   fundingMessages,
@@ -30,6 +32,7 @@ import {
   savedFundingOf,
   sendAction,
   vaultRuntime,
+  type VaultRuntime,
   watchBatch,
   watchSaved,
   followVault,
@@ -37,6 +40,7 @@ import {
   clearUnreadableSaved,
   tabHidden,
 } from "./funding.vibe";
+import { DepositAmount, type SuggestedAmount, useDepositAmount } from "./DepositAmount.tsx";
 import { type Settled, run, useAction, useSettled, useTabHidden, useWalletOffers } from "./hooks.ts";
 import { PendingCheck } from "./PendingCheck.tsx";
 import type { FundingDeployment, FundingProject } from "./project.schema.ts";
@@ -52,6 +56,8 @@ export type VaultActionsProps = {
   pool?: PoolFacts;
   pledgeSupport?: boolean;
   depositOnly?: boolean;
+  suggested?: ReadonlyArray<SuggestedAmount>;
+  connectOffer?: number;
   onWallet?: (connection: Connection | undefined) => void;
   onFinalized: () => void;
 };
@@ -108,9 +114,16 @@ export function NetworkName({ network }: { network: string }) {
   return isMarkedNetwork(label) ? <NetworkMark network={label} size="sm" /> : <span>{label}</span>;
 }
 
-export function VaultActions({ project, deployment, period, account, loginHref, payoutPolicy = "ordinary", canDeposit = true, pool, pledgeSupport = false, depositOnly = false, onWallet, onFinalized }: VaultActionsProps) {
+function SharedWallet({ runtime, offer, withdrawOnly, onSettled }: { runtime: VaultRuntime; offer: number; withdrawOnly: boolean; onSettled: (connection: Connection | undefined) => void }) {
+  useMounted(runtime, () =>
+    Effect.flatMap(Effect.match(connectShared(offer, withdrawOnly), { onFailure: () => undefined, onSuccess: (connection) => connection }), (connection) => Effect.sync(() => onSettled(connection))),
+  );
+  return null;
+}
+
+export function VaultActions({ project, deployment, period, account, loginHref, payoutPolicy = "ordinary", canDeposit = true, pool, pledgeSupport = false, depositOnly = false, suggested, connectOffer, onWallet, onFinalized }: VaultActionsProps) {
   const runtime = vaultRuntime(project, deployment, period, payoutPolicy);
-  useFollowed(runtime, `follow:${account}`, () => followVault(account));
+  const followed = useFollowed(runtime, `follow:${account}`, () => followVault(account));
   useTabHidden(runtime, tabHidden);
   const vault = useVault(runtime);
   const batch = useBatch(runtime);
@@ -125,7 +138,7 @@ export function VaultActions({ project, deployment, period, account, loginHref, 
   const unreadable = useSettled(runtime, `unreadable:${cleared}`, () => unreadableSaved());
   const [wallet, setWallet] = useState<Connection>();
   const [chosen, setChosen] = useState<Operation>("deposit");
-  const [amount, setAmount] = useState("");
+  const [offered, setOffered] = useState<number>();
   const [review, setReview] = useState<ActionReview>();
   const family = familyOf(deployment);
   const solana = family === "solana";
@@ -153,16 +166,23 @@ export function VaultActions({ project, deployment, period, account, loginHref, 
             : [];
   const operation: Operation = choices.includes(chosen) ? chosen : (choices[0] ?? "deposit");
   const shown = review !== undefined && (review.kind === "evm" ? review.review.operation : review.funding.plan.operation) === operation ? review : undefined;
+  const deposit = useDepositAmount(operation === "deposit" ? suggested : undefined, shown !== undefined || pendingTransfer || pendingBatch);
+  const { amount } = deposit.pick;
   const title = funding === undefined ? "Fund or withdraw" : "Fund this project";
 
+  const closeReview = () => {
+    setReview(undefined);
+    deposit.release();
+  };
   const settle = (outcome: Outcome, connection = wallet) => {
     setNotice(outcome.message);
     if (outcome.answer !== "FinalRead") return;
     if (outcome.message !== fundingMessages.approval) return onFinalized();
-    if (connection === undefined || amount.trim() === "" || !canDeposit) return;
+    const approved = deposit.approve();
+    if (connection === undefined || approved === undefined || !canDeposit) return;
     setChosen("deposit");
-    void run(runtime, reviewAction(connection, "deposit", amount, pool, pledgeSupport, depositOnly ? publicFunding(true, true, "NoSavedRequest") : undefined)).then((done) => {
-      if (done.ok) setReview(done.value);
+    void run(runtime, reviewAction(connection, "deposit", approved, pool, pledgeSupport, depositOnly ? publicFunding(true, true, "NoSavedRequest") : undefined)).then((done) => {
+      if (done.ok && deposit.approving()) setReview(done.value);
     });
   };
   const watched = (outcome: Outcome, connection: Connection) => {
@@ -176,15 +196,21 @@ export function VaultActions({ project, deployment, period, account, loginHref, 
   const watchBatched = (connection: Connection) => {
     runtime.runFork(watchBatch(connection, (outcome) => Effect.sync(() => settle(outcome))));
   };
-  const connect = (id: number) =>
-    act(connectWallet(id, true, !canDeposit && !pendingTransfer && !pendingBatch), (connection) => {
-      setWallet(connection);
-      onWallet?.(connection);
-      setReview(undefined);
-      if (depositOnly || connection.address.toLowerCase() !== deployment.owner.toLowerCase()) setChosen("deposit");
-      watch(connection);
-      if (pendingBatch) watchBatched(connection);
-    });
+  const withdrawOnly = !canDeposit && !pendingTransfer && !pendingBatch;
+  const connected = (connection: Connection) => {
+    setWallet(connection);
+    onWallet?.(connection);
+    closeReview();
+    if (depositOnly || connection.address.toLowerCase() !== deployment.owner.toLowerCase()) setChosen("deposit");
+    watch(connection);
+    if (pendingBatch) watchBatched(connection);
+  };
+  const connect = (id: number) => {
+    setOffered(connectOffer);
+    act(connectWallet(id, true, withdrawOnly), connected);
+  };
+  const usable = offers.filter((offer) => (solana ? offer.family === "solana" && offer.solanaFunding : offer.family === "evm"));
+  const sharing = wallet === undefined && !busy && offered !== connectOffer && followed.status === "done" ? usable.find((offer) => offer.id === connectOffer) : undefined;
 
   if (family === undefined) return null;
   if (account === 0 && !depositOnly)
@@ -249,12 +275,24 @@ export function VaultActions({ project, deployment, period, account, loginHref, 
           I checked wallet activity; clear the unreadable local record
         </Button>
       ) : null}
+      {sharing === undefined ? null : (
+        <SharedWallet
+          key={sharing.id}
+          runtime={runtime}
+          offer={sharing.id}
+          withdrawOnly={withdrawOnly}
+          onSettled={(connection) => {
+            setOffered(sharing.id);
+            if (connection !== undefined) connected(connection);
+          }}
+        />
+      )}
       <WalletChooser
         legend={pending ? "Reconnect to check this transaction" : "Choose a wallet"}
         family={solana ? "solana" : "evm"}
         address={wallet?.address}
         disabled={busy}
-        wallets={offers.filter((offer) => (solana ? offer.family === "solana" && offer.solanaFunding : offer.family === "evm")).map((offer) => ({ id: String(offer.id), name: offer.name, icon: offer.icon }))}
+        wallets={usable.map((offer) => ({ id: String(offer.id), name: offer.name, icon: offer.icon }))}
         onConnect={(offer) => connect(Number(offer.id))}
       />
       {pending ??
@@ -265,7 +303,11 @@ export function VaultActions({ project, deployment, period, account, loginHref, 
                 className="flex flex-col gap-3"
                 onSubmit={(event) => {
                   event.preventDefault();
-                  void act(reviewAction(wallet, operation, amount, pool, pledgeSupport, funding), setReview);
+                  const asked = deposit.pick;
+                  void act(reviewAction(wallet, operation, asked.amount, pool, pledgeSupport, funding), (reviewed) => {
+                    deposit.keep(asked);
+                    setReview(reviewed);
+                  });
                 }}
               >
                 <RadioGroup
@@ -276,57 +318,54 @@ export function VaultActions({ project, deployment, period, account, loginHref, 
                   options={choices.map((choice) => ({ value: choice, label: choice === "deposit" ? "Deposit tokens" : "Withdraw free funds" }))}
                   onValueChange={(value) => {
                     setChosen(value === "withdraw" ? "withdraw" : "deposit");
-                    setReview(undefined);
+                    closeReview();
                   }}
                 />
-                <Field label="Token amount">
-                  <Input
-                    inputMode="decimal"
-                    value={amount}
-                    disabled={busy}
-                    onChange={(event) => {
-                      setAmount(event.target.value);
-                      setReview(undefined);
-                    }}
-                  />
-                </Field>
+                <DepositAmount
+                  suggested={operation === "deposit" ? suggested : undefined}
+                  chosen={deposit.pick.label}
+                  amount={amount}
+                  disabled={busy}
+                  onChoose={(label) => {
+                    deposit.choose(label);
+                    closeReview();
+                  }}
+                  onAmount={(next) => {
+                    deposit.type(next);
+                    closeReview();
+                  }}
+                />
                 <Button type="submit" variant="secondary" loading={busy} disabled={amount.trim() === ""}>
                   Review {operation === "deposit" ? "deposit" : "withdrawal"}
                 </Button>
               </form>
             )}
             {shown ? (
-              <section aria-label="Review vault action" className="flex flex-col gap-3">
-                <ReviewFacts review={shown} operation={operation} formatted={formatted} />
-                <p className="text-sm text-foreground">
-                  {operation === "deposit"
-                    ? "This deposit joins the project's free funds. Only the vault owner can award them, or withdraw them less a 2% withdrawal fee to the refund destination below. Depositors have no refund right."
-                    : "Reserved awards cannot be withdrawn. Funds go only to the refund destination below."}
-                </p>
-                <Address value={deployment.owner} label="Refund destination" />
-                {step === "reset" ? <p className="text-sm text-muted-foreground">{resetNote}</p> : null}
-                <Button
-                  loading={busy}
-                  onClick={() =>
-                    act(sendAction(wallet, shown, amount, funding), (sent) => {
-                      setReview(undefined);
-                      setNotice(step === "batch" ? fundingMessages.waitingWallet : `Submitted ${sent}. ${fundingMessages.waitingWallet}`);
-                      if (step === "batch") watchBatched(wallet);
-                      else watch(wallet);
-                    })
-                  }
-                >
-                  {signLabel(step, operation)}
-                </Button>
-              </section>
+              <ReviewedAction
+                review={shown}
+                operation={operation}
+                step={step}
+                owner={deployment.owner}
+                busy={busy}
+                formatted={formatted}
+                onSend={() =>
+                  act(sendAction(wallet, shown, amount, funding), (sent) => {
+                    closeReview();
+                    setNotice(step === "batch" ? fundingMessages.waitingWallet : `Submitted ${sent}. ${fundingMessages.waitingWallet}`);
+                    if (step === "batch") watchBatched(wallet);
+                    else watch(wallet);
+                  })
+                }
+              />
             ) : null}
             <Button
               variant="ghost"
               disabled={busy}
               onClick={() => {
                 setWallet(undefined);
+                setOffered(connectOffer);
                 onWallet?.(undefined);
-                setReview(undefined);
+                closeReview();
               }}
             >
               Choose another wallet
@@ -335,6 +374,34 @@ export function VaultActions({ project, deployment, period, account, loginHref, 
         ) : null)}
       {busy ? <Status presentation={{ tone: "Neutral", icon: "Spinner", label: "Waiting for wallet or chain response…" }} /> : null}
     </Card>
+  );
+}
+
+type ReviewedActionProps = {
+  review: ActionReview;
+  operation: Operation;
+  step: DepositStep;
+  owner: string;
+  busy: boolean;
+  formatted: (value: bigint, decimals: number) => string;
+  onSend: () => void;
+};
+
+function ReviewedAction({ review, operation, step, owner, busy, formatted, onSend }: ReviewedActionProps) {
+  return (
+    <section aria-label="Review vault action" className="flex flex-col gap-3">
+      <ReviewFacts review={review} operation={operation} formatted={formatted} />
+      <p className="text-sm text-foreground">
+        {operation === "deposit"
+          ? "This deposit joins the project's free funds. Only the vault owner can award them, or withdraw them less a 2% withdrawal fee to the refund destination below. Depositors have no refund right."
+          : "Reserved awards cannot be withdrawn. Funds go only to the refund destination below."}
+      </p>
+      <Address value={owner} label="Refund destination" />
+      {step === "reset" ? <p className="text-sm text-muted-foreground">{resetNote}</p> : null}
+      <Button loading={busy} onClick={onSend}>
+        {signLabel(step, operation)}
+      </Button>
+    </section>
   );
 }
 

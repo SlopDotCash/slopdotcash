@@ -58,6 +58,7 @@ import {
   watchRegistration,
   watchSetupOffers,
 } from "../../../wallets/owner/vaultSetup.vibe";
+import { DepositAmount, type SuggestedAmount, useDepositAmount } from "./DepositAmount.tsx";
 import { run, useSettled, useTabHidden } from "./hooks.ts";
 import { pageHidden } from "./pageVisibility.ts";
 import { PendingCheck } from "./PendingCheck.tsx";
@@ -350,6 +351,8 @@ export type ProvisionalDepositProps = {
   deployment: ProvisionalDeployment;
   wallets: readonly WalletOption[];
   address?: string;
+  suggested?: ReadonlyArray<SuggestedAmount>;
+  suggestion?: string;
   amount: string;
   review?: TransferReview;
   pending?: { readonly action: string; readonly hash: string; readonly sent: boolean };
@@ -358,6 +361,7 @@ export type ProvisionalDepositProps = {
   busy?: boolean;
   onConnect: (wallet: WalletOption) => void;
   onChooseAnother: () => void;
+  onSuggestion?: (label: string | undefined) => void;
   onAmount: (amount: string) => void;
   onReview: () => void;
   onDeposit: () => void;
@@ -366,7 +370,7 @@ export type ProvisionalDepositProps = {
   onConfirmUnsent?: () => void;
 };
 
-export function ProvisionalDeposit({ deployment, wallets, address, amount, review, pending, error, notice, busy = false, onConnect, onChooseAnother, onAmount, onReview, onDeposit, onCheck, onEnterHash, onConfirmUnsent }: ProvisionalDepositProps) {
+export function ProvisionalDeposit({ deployment, wallets, address, suggested, suggestion, amount, review, pending, error, notice, busy = false, onConnect, onChooseAnother, onSuggestion, onAmount, onReview, onDeposit, onCheck, onEnterHash, onConfirmUnsent }: ProvisionalDepositProps) {
   const formatted = (value: bigint) => formatAssetAmount(value, { network: deployment.network, assetAddress: deployment.asset, assetDecimals: review?.decimals ?? 0 });
   const step = review === undefined ? "send" : stepOf(review);
   const rows: ReadonlyArray<readonly [string, string]> = review
@@ -413,9 +417,7 @@ export function ProvisionalDeposit({ deployment, wallets, address, amount, revie
             }}
           >
             <RadioGroup legend="Action" value="deposit" disabled={busy} options={[{ value: "deposit", label: "Deposit tokens" }]} />
-            <Field label="Token amount">
-              <Input inputMode="decimal" value={amount} disabled={busy} onChange={(event) => onAmount(event.target.value)} />
-            </Field>
+            <DepositAmount suggested={suggested} chosen={suggestion} amount={amount} disabled={busy} onChoose={onSuggestion} onAmount={onAmount} />
             <Button type="submit" variant="secondary" loading={busy} disabled={amount.trim() === ""}>
               Review deposit
             </Button>
@@ -453,30 +455,38 @@ type OwnerProvisionalDepositProps = {
   deployment: ProvisionalDeployment;
   offers: ReadonlyArray<WalletOffer>;
   connected?: EvmConnection;
+  suggested?: ReadonlyArray<SuggestedAmount>;
   onBusy: (busy: boolean) => void;
   onFinalized: () => void;
 };
 
-function OwnerProvisionalDeposit({ runtime, deployment, offers, connected, onBusy, onFinalized }: OwnerProvisionalDepositProps) {
+function OwnerProvisionalDeposit({ runtime, deployment, offers, connected, suggested, onBusy, onFinalized }: OwnerProvisionalDepositProps) {
   const opened = useSettled(runtime, `provisional:${deployment.vault}:${deployment.deploymentTransaction}`, () => openProvisional(deployment));
   const [reads, setReads] = useState(0);
   const saved = useSettled(runtime, `provisional-saved:${deployment.vault}:${opened.status}:${reads}`, () => savedProvisional());
   const [wallet, setWallet] = useState<EvmConnection | undefined>(connected);
-  const [amount, setAmount] = useState("");
   const [review, setReview] = useState<TransferReview>();
+  const plan = saved.status === "done" ? saved.value : undefined;
+  const deposit = useDepositAmount(suggested, review !== undefined || plan !== undefined);
+  const { amount } = deposit.pick;
   const [busy, setBusy] = useState(false);
   const runningRef = useRef(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const network = networkLabel(deployment.network);
+  const closeReview = () => {
+    setReview(undefined);
+    deposit.release();
+  };
   const settle = (checked: ProvisionalChecked, connection = wallet) => {
     setReads((count) => count + 1);
     const view = checked.state.view;
     if (checked.approval && checked.state.approval === "ApprovalConfirmed") {
       setNotice(provisionalMessages.approved);
-      if (connection === undefined || amount.trim() === "") return;
-      void run(runtime, reviewProvisionalDeposit(connection, amount)).then((done) => {
-        if (done.ok) setReview(done.value);
+      const approved = deposit.approve();
+      if (connection === undefined || approved === undefined) return;
+      void run(runtime, reviewProvisionalDeposit(connection, approved)).then((done) => {
+        if (done.ok && deposit.approving()) setReview(done.value);
       });
       return;
     }
@@ -504,7 +514,6 @@ function OwnerProvisionalDeposit({ runtime, deployment, offers, connected, onBus
       else setError(done.message);
     });
   };
-  const plan = saved.status === "done" ? saved.value : undefined;
   const watchKey = wallet && plan?.sent && !busy ? `provisional-watch:${plan.action}:${plan.hash}` : "provisional-watch:idle";
   useSettled(runtime, watchKey, () => (watchKey === "provisional-watch:idle" || wallet === undefined ? Effect.void : Effect.asVoid(watchProvisional(wallet, pageHidden, (checked) => Effect.sync(() => settle(checked, wallet))))));
   return (
@@ -512,6 +521,8 @@ function OwnerProvisionalDeposit({ runtime, deployment, offers, connected, onBus
       deployment={deployment}
       wallets={offers.filter((offer) => offer.family === "evm").map((offer) => ({ id: String(offer.id), name: offer.name, icon: offer.icon }))}
       address={wallet?.address}
+      suggested={suggested}
+      suggestion={deposit.pick.label}
       amount={amount}
       review={review}
       pending={plan}
@@ -521,22 +532,32 @@ function OwnerProvisionalDeposit({ runtime, deployment, offers, connected, onBus
       onConnect={(offer) =>
         act(connectProvisionalOwner(Number(offer.id)), (connection) => {
           setWallet(connection);
-          setReview(undefined);
+          closeReview();
         })
       }
       onChooseAnother={() => {
         setWallet(undefined);
-        setReview(undefined);
+        closeReview();
+      }}
+      onSuggestion={(label) => {
+        deposit.choose(label);
+        closeReview();
       }}
       onAmount={(next) => {
-        setAmount(next);
-        setReview(undefined);
+        deposit.type(next);
+        closeReview();
       }}
-      onReview={() => wallet && act(reviewProvisionalDeposit(wallet, amount), setReview)}
+      onReview={() =>
+        wallet &&
+        act(reviewProvisionalDeposit(wallet, amount), (reviewed) => {
+          deposit.keep(deposit.pick);
+          setReview(reviewed);
+        })
+      }
       onDeposit={() =>
         wallet &&
         act(depositProvisional(wallet, amount), () => {
-          setReview(undefined);
+          closeReview();
           setNotice(provisionalMessages.waiting);
         })
       }
@@ -555,11 +576,12 @@ export type OwnerVaultSetupProps = {
   account: number;
   githubId: string;
   loginHref: string;
+  suggested?: ReadonlyArray<SuggestedAmount>;
   onRegistered: (notice: string | undefined) => void;
   onConnected?: (offer: number) => void;
 };
 
-export function OwnerVaultSetup({ project, purpose = "ordinary", account, githubId, loginHref, onRegistered, onConnected }: OwnerVaultSetupProps) {
+export function OwnerVaultSetup({ project, purpose = "ordinary", account, githubId, loginHref, suggested, onRegistered, onConnected }: OwnerVaultSetupProps) {
   const reward = project.reward;
   const runtime = setupRuntime({ projectId: project.id, purpose, rewardAsset: reward.asset?.address, rewardDecimals: reward.asset?.decimals, monthlyCapMinor: reward.monthlyCapMinor ?? "0", monthlyCapDisplay: reward.monthlyCapDisplay ?? "" });
   const vault = useVault(runtime);
@@ -666,6 +688,7 @@ export function OwnerVaultSetup({ project, purpose = "ordinary", account, github
             deployment={provisional}
             offers={offers}
             connected={wallet?.family === "evm" && wallet.address.toLowerCase() === provisional.owner ? wallet.evm : undefined}
+            suggested={suggested}
             onBusy={(running) => {
               fundingBusyRef.current = running;
               void run(runtime, setupEditing(running));
