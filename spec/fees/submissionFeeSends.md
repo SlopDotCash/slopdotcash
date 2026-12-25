@@ -174,7 +174,8 @@ that loses never broadcasts. Bytes lost before they were recorded are never
 broadcast. A broadcast that fails leaves the send `unknown`. While a send is
 `submitted` or `unknown`, each live run reconciles it, before it scans or
 judges, so that a failure there never holds back a ledger sharing the key,
-and signs nothing:
+and signs nothing. When the reconciling itself fails, the run still scans and
+judges, then raises that failure before it sends anything. The outcomes are:
 a finalized successful receipt makes it `finalized`; a reverted receipt, or
 its nonce used by another finalized transaction, makes it `failed`, which
 is final, and its deposits stay due for a later send; otherwise the same

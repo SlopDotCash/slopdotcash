@@ -69,7 +69,7 @@ effect function runNetwork(network: NetworkConfig, config: SendConfig, signer: R
   if (connected === null) return { ...unread, status: "chain_mismatch" } satisfies NetworkResult
   const chain = labelled(connected, "chain")
   if ((try chain.chainId()) !== network.chainId) return { ...unread, status: "chain_mismatch" } satisfies NetworkResult
-  const inFlight = config.mode === "Live" && (try step("reconcile", settleOpenSend(network, config, chain)))
+  const settled = config.mode === "Live" ? try Effect.result(step("reconcile", settleOpenSend(network, config, chain))) : null
   if (network.card !== undefined) try step("contract", checkCardName(network.card))
   const scanned = try step("scan", scan(network, chain))
   const judged = try step("judge", judgeDeposits(network.network, network.card))
@@ -78,6 +78,7 @@ effect function runNetwork(network: NetworkConfig, config: SendConfig, signer: R
     const sent = try step("send", send(network, config, chain, try planned(network, chain)))
     return { ...ran, ...sent } satisfies NetworkResult
   }
+  const inFlight = settled !== null && (try Effect.fromResult(settled))
   const released = try step("recheck", recheck(network.network, config, chain))
   if (inFlight) return { ...ran, released, send: "in_flight" } satisfies NetworkResult
   if (try step("reconcile", siblingInFlight(siblings))) return { ...ran, released, send: "sibling_in_flight" } satisfies NetworkResult

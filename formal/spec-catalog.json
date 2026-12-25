@@ -14033,7 +14033,7 @@
     },
     {
       "path": "spec/fees/submissionFeeSends.md",
-      "sha256": "6ce5d90a77118c5e51c0dc08b39c5a560e11fa3d73ae8e140bac0aba600077db",
+      "sha256": "bfc986d02bc620ac8af73d865cb85a544f956755b85bfdff73c32dfbe57f7d3d",
       "module": "fees__submissionFeeSends",
       "stories": [
         {
@@ -14042,7 +14042,7 @@
         },
         {
           "heading": "Story: Isolate Solana failed sends and configuration errors",
-          "line": 349
+          "line": 350
         }
       ],
       "rules": [
@@ -14151,7 +14151,7 @@
         },
         {
           "heading": "Story: Send only what is due, once, inside the native ceilings / A deposit whose payout the token refuses is parked and never holds up the rest",
-          "line": 245,
+          "line": 246,
           "definitions": [
             "parkedChecksPerRun",
             "parkedRecheckMs",
@@ -14183,7 +14183,7 @@
         },
         {
           "heading": "Story: Isolate Solana failed sends and configuration errors / A Solana deposit whose send landed and failed goes alone, and a failed single send is parked and sent last",
-          "line": 356,
+          "line": 357,
           "definitions": [
             "solanaMaxBatch",
             "solanaExpiredReason",
@@ -14205,7 +14205,7 @@
         },
         {
           "heading": "Story: Isolate Solana failed sends and configuration errors / A Solana configuration error fails only the Solana ledger and never stops the EVM ledgers",
-          "line": 404,
+          "line": 405,
           "definitions": [
             "WorkerLedgerResult",
             "WorkerOutcomes",

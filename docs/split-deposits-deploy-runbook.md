@@ -18,8 +18,10 @@ until its address is recorded in a separate change. The scripts fix every value:
 | Project part | 75% | No |
 | Reclaim delay | 45 days | No |
 
-If the fee wallet ever moves, deploy a new contract and follow "Move to a new
-contract" below.
+If the fee wallet ever moves, settle or send back the open deposits, then deploy new
+contracts on both chains and follow "Move to a new contract" below for both in one
+release: an ask has one kept-to address for every chain, so a deposit with no project
+part would otherwise pay 75% to the old fee wallet, which never counts as fee income.
 
 ## Deploy
 

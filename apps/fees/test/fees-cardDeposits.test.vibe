@@ -1,7 +1,7 @@
 import { layer } from "@effect/vitest"
 import { cardDepositItem } from "@repo/backend/client"
 import { D1, type Statement, rows, sql } from "@repo/platform/d1"
-import { feeNetworks, feeWallet } from "../gen/backend__submissionFeeTerms.ts"
+import { burnAddress, feeNetworks, feeWallet } from "../gen/backend__submissionFeeTerms.ts"
 import { type CardLedger, cardLedgers, cardProjectPart, cardSlopPart } from "../gen/fees__cardDeposits.ts"
 import { incomeEvidence } from "../src/buyback/income.vibe"
 import { fromAmount } from "@repo/settlement/kernels/amounts"
@@ -368,6 +368,38 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "240 seconds" })((it) =
     const freed = sendsOf(try pass(world), names)
     try same({ failing: failing[0], alone: [failing[1] === "none", freed[1] === "none"], freed: freed[0], sent: base.sent.map((raw) => sentTo(raw).to) }, {
       failing: "sibling_in_flight", alone: [false, false], freed: "sent", sent: [baseSplit, sharedContract],
+    })
+  }))
+
+  it.effect(`A ledger whose open send cannot be read still records and marks deposits paid, raises the failure before sending, and holds the others only while that send is open (spec/fees/submissionFeeSends.md, "A signed send is recorded before broadcast and one send per network is in flight"; spec/fees/submissionFeeDeposits.md, "Slopbot asks and decides; the Worker marks paid and judges")`, () => Effect.scoped(effect {
+    const world = try opened("fees-card-unread")
+    const { base, robinhood } = world
+    const names = ["base-mainnet", "base-split", STANDING_DEPOSIT_LEDGER, "robinhood-split"]
+    const at = "2027-01-31T00:00:00.000Z"
+    const due = 100n * 10n ** 18n
+    try askCard(world, 1, project)
+    try write(world, sql`INSERT INTO submission_fee_items (repository_id, pull_number, project_id, item, stable_minor, asked_at) VALUES (900, 5, 'acme', ${word(5)}, '2000000', ${asked})`)
+    try write(world, sql`INSERT INTO standing_deposits (id, github_id, round, item, slop_amount, slop_per_usd, asked_at) VALUES ('sd_unread_row', 7001, 1, ${word(6)}, ${due.toString()}, '10', ${asked})`)
+    for (const [index, network] of ["base-mainnet", STANDING_DEPOSIT_LEDGER].entries()) try write(world, sql`INSERT INTO submission_fee_sends (id, network, mode, contract, deposits, resolver, tx_id, raw_tx, evm_nonce, maximum_native_wei, state, reason, block_number, created_at, updated_at, finalized_at)
+      VALUES (${`sfs_${String(index).padStart(32, "0")}`}, ${network}, 'live', ${other}, '[{"id":50,"refund":true}]', ${resolver}, ${word(80 + index)}, '0x0200000000', 6, '7000', 'submitted', NULL, NULL, ${at}, ${at}, NULL)`)
+    pay(base, sharedContract, 1, word(5), { amount: 2_000_000n, keptTo: slopWallet })
+    pay(robinhood, standingContract, 1, word(6), { token: slop, amount: due, keptTo: burnAddress as Hex })
+    pay(base, baseSplit, 1, itemOf(1))
+    try refundable(world, base, "base-mainnet", sharedContract, 2)
+    const first = sendsOf(try pass(world), names)
+    const unread = try seen(world)
+    const again = sendsOf(try pass(world), names)
+    const signed = base.sent.length + robinhood.sent.length
+    try write(world, sql`UPDATE submission_fee_sends SET state = 'failed', reason = 'test' WHERE state = 'submitted'`)
+    const freed = sendsOf(try pass(world), names)
+    const failed = "submission_fee_operation_failed"
+    try same({ first, again, signed, freed: freed[0], deposits: unread.deposits, ask: unread.asks[1] }, {
+      first: [failed, "sibling_in_flight", failed, "sibling_in_flight"],
+      again: [failed, "sibling_in_flight", failed, "sibling_in_flight"],
+      signed: 0,
+      freed: "sent",
+      deposits: { "base-mainnet:1": [1, null, "open"], "base-mainnet:2": [0, "amount_below_due", "open"], "base-split:1": [1, null, "open"], [`${STANDING_DEPOSIT_LEDGER}:1`]: [1, null, "open"] },
+      ask: ["base-split", 1, null],
     })
   }))
 
