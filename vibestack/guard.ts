@@ -274,10 +274,90 @@ const command = (words: string[]) => {
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+const localTarget = (value: string | undefined): string | undefined => {
+  if (!value || value === "-" || value === "/dev/null" || value === "/dev/stdout") return undefined;
+  if (/[$`]/.test(value) || /^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return undefined;
+  if (/^~[^/]/.test(value)) return undefined;
+  return value.replace(/^~(?=$|\/)/, os.homedir());
+};
+
+const optionValues = (rest: string[], long: string[], short: string): string[] => {
+  const found: string[] = [];
+  const take = (value: string | undefined) => { const target = localTarget(value); if (target) found.push(target); };
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") break;
+    if (word.startsWith("-")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      if (!long.includes(name)) {
+        if (word.startsWith("--")) continue;
+      } else {
+        if (eq === -1) take(rest[++at]); else take(word.slice(eq + 1));
+        continue;
+      }
+    }
+    const match = new RegExp(`^-[a-zA-Z]*[${short}](?:=)?(.*)$`).exec(word);
+    if (match && short) { if (match[1]) take(match[1]); else take(rest[++at]); }
+  }
+  return found;
+};
+
+const positionals = (rest: string[], valueFlags: string[]): string[] => {
+  const found: string[] = [];
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") { found.push(...rest.slice(at + 1)); break; }
+    if (word.startsWith("-") && word !== "-") {
+      if (valueFlags.includes(word.split("=")[0]!) && !word.includes("=")) at++;
+      continue;
+    }
+    found.push(word);
+  }
+  return found;
+};
+
+const helpOnly = (rest: string[]) => rest.some((word) => word === "--help" || word === "-h" || word === "--version" || word === "-V" || word === "--dry-run");
+
+const UCSC_LAST: Record<string, number> = {
+  blat: 3, gfClient: 5, pslFilter: 2, pslReps: 4, pslCDnaFilter: 2, faToTwoBit: 2, twoBitToFa: 2,
+  bedToBigBed: 3, wigToBigWig: 3, bedGraphToBigWig: 3, bigBedToBed: 2, bigWigToWig: 2, bigWigToBedGraph: 2,
+  genePredToBed: 2, bedToGenePred: 2, faToNib: 2, nibFrag: 5, bedClip: 3, bedSort: 2, bedRemoveOverlap: 2,
+  pslToBed: 2, axtToPsl: 4, mafToPsl: 3, chainNet: 5, netToBed: 2, gff3ToGenePred: 2, gtfToGenePred: 2,
+  genePredToGtf: 3, twoBitInfo: 2, faSplit: 3, faFilter: 2, faRc: 2, pslSwap: 2, pslCat: 0,
+};
+
+function ucscWrites(verb: string, rest: string[]): string[] {
+  if (helpOnly(rest)) return [];
+  if (verb === "liftOver") {
+    const args = positionals(rest, ["-minMatch", "-minBlocks", "-minSizeT", "-minSizeQ", "-minChainT", "-minChainQ", "-multiple", "-errorHelp"]);
+    return args.slice(2, 4).map((value) => localTarget(value)).filter((target): target is string => Boolean(target));
+  }
+  if (verb === "pslSort") {
+    const args = positionals(rest, []);
+    const target = args[0] === "dirs" || args[0] === "files" ? localTarget(args[1]) : undefined;
+    return target ? [target] : [];
+  }
+  const arity = UCSC_LAST[verb];
+  if (arity === undefined) return [];
+  const args = positionals(rest, ["-t", "-q", "-ooc", "-minIdentity", "-minScore", "-maxIntron", "-out", "-chrom", "-start", "-end", "-bed", "-maxItems"]);
+  if (verb === "pslCat") {
+    const named = optionValues(rest, [], "");
+    void named;
+    const out = rest.findIndex((word) => word === "-out" || word.startsWith("-out="));
+    const target = out === -1 ? undefined : localTarget(rest[out]!.includes("=") ? rest[out]!.split("=")[1] : rest[out + 1]);
+    return target ? [target] : [];
+  }
+  if (args.length < arity) return [];
+  const target = localTarget(args[arity - 1]);
+  return target ? [target] : [];
+}
+
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+    const family = verb ? ucscWrites(verb, rest) : [];
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...family, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
