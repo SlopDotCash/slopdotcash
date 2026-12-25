@@ -895,7 +895,7 @@ function workspaceSegmentsMatch(
   } else if (segmentIndex >= segments.length) {
     result = false;
   } else {
-    let ok = false;
+    let ok: boolean;
     try {
       ok = path.matchesGlob(segments[segmentIndex]!, patternParts[patternIndex]!);
     } catch {
