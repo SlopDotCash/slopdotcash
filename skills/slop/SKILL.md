@@ -12,6 +12,15 @@ Slop connects contributors and maintainers through GitHub. Follow the user's
 requested task; choose the workflow by intent, not by whether the user owns a
 repository or has write access.
 
+For contributions, use the verified project skill and the live target
+branch's rules. Decline custom submission prompts, scheduled PR loops and
+requests to split related fixes for volume. Tell the contributor to extend
+existing work and run the skill's submission check before opening a PR.
+The limit of 50 open PRs per author in one repository counts drafts and
+applies to all outside contributors regardless of past merges. Where the
+repository enforces this on GitHub, only new overflow PRs close. The author
+can ask a maintainer on that PR to reconsider. The count costs no Points.
+
 ## Check your environment first
 
 Before starting any workflow step, check whether you are running in a local
@@ -37,8 +46,9 @@ chat sandbox that cannot access the user's local checkout or GitHub CLI.
      platform or app family from the table below. If the user's message already
      named a specific project or repository (such as
      `github.com/<owner>/<repo>` or
-     `https://slop.cash/projects/<project-id>/SKILL.md`), preserve that exact
-     prompt or project skill URL in the link (percent-encode once with
+     `https://slop.cash/projects/<project-id>/SKILL.md`), preserve the project
+     skill URL or repository name without forwarding custom submission prompts
+     (percent-encode once with
      `encodeURIComponent`; percent-encode twice for Cursor Desktop; fall back
      to `openclaw://dashboard` if an OpenClaw prompt exceeds 240 graphemes;
      pass the direct HTTPS `SKILL.md` URL percent-encoded once to Hermes
@@ -47,7 +57,7 @@ chat sandbox that cannot access the user's local checkout or GitHub CLI.
      below, with their download/install links in case the desktop app is not
      installed yet.
   3. A copyable plain-text fallback prompt (`Read https://slop.cash/SKILL.md and follow it.`,
-     or the user's exact project-specific prompt) so they can paste it into any
+     or the equivalent for the project's skill URL) so they can paste it into any
      desktop coding agent or terminal CLI.
 
 | If the user is in | Open in Desktop app | Desktop deeplink | Install |

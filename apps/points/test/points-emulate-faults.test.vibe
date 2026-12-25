@@ -9,7 +9,7 @@ effect function same(actual: unknown, expected: unknown) {
 }
 
 it.live(
-  'Tangled completedTickets, PLC handleOf, and Wayback capture handle gzipped happy paths, transient 500 retries, permanent outages, malformed JSON, and unsafe Wayback redirects cleanly (spec/points/tangledAwards.md, "A ticket is prepared only when its head landed, its author is linked, its record was captured and its file was admitted"; spec/points/window.md, "A hosted feed outage is read again on the configured delays; any other failure stops at once")',
+  'Tangled completedTickets, PLC handleOf, and Wayback capture handle happy paths, transient 500 retries, permanent outages, malformed JSON, unreadable records and unsafe Wayback redirects cleanly (spec/points/tangledAwards.md, "A ticket is prepared only when its head landed, its author is linked, its record was captured and its file was admitted"; spec/points/window.md, "A hosted feed outage is read again on the configured delays; any other failure stops at once")',
   () => effect {
     const box = try acquireRelease(
       promise(() => startEmulatedBox()),
@@ -78,10 +78,14 @@ it.live(
       }))
       const waybackOffOrigin = capture(targetUrl) catch (error) => error._tag
 
-      try Effect.try(() => box.servers.tangled.setReplayMode(targetUrl, "other-capture", "points-faults"))
-      const waybackOtherCapture = capture(targetUrl) catch (error) => error._tag
-      try Effect.try(() => box.servers.tangled.setReplayMode(targetUrl, "same-capture", "points-faults"))
-      const waybackSameCaptureOk = try capture(targetUrl)
+      try promise(() => box.controls.tangled.armFault({
+        path: "/xrpc/org.tangled.track.getTicket",
+        status: 503,
+        remaining: 1,
+        namespace: "points-faults",
+      }))
+      const recordUnreadable = capture(targetUrl) catch (error) => error._tag
+      const capturedAgain = try capture(targetUrl)
 
       try Effect.try(() => box.assertNoUnexpectedOutbound())
 
@@ -98,8 +102,8 @@ it.live(
           wayback500,
           wayback429,
           waybackOffOrigin,
-          waybackOtherCapture,
-          waybackSameCaptureOk: waybackSameCaptureOk.contentSha256 === capturedOk.contentSha256,
+          recordUnreadable,
+          capturedAgain: capturedAgain.contentSha256 === capturedOk.contentSha256,
         },
         {
           ticketCount: 1,
@@ -113,8 +117,8 @@ it.live(
           wayback500: "CaptureFailed",
           wayback429: "CaptureFailed",
           waybackOffOrigin: "CaptureFailed",
-          waybackOtherCapture: "CaptureFailed",
-          waybackSameCaptureOk: true,
+          recordUnreadable: "CaptureFailed",
+          capturedAgain: true,
         },
       )
     }

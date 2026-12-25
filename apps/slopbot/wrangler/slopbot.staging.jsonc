@@ -7,6 +7,8 @@
   "preview_urls": false,
   "vars": {
     "SLOP_ENVIRONMENT": "staging",
+    "CARD_MODE": "off",
+    "CARD_PILOT_REPOSITORIES": "",
     "HUMAN_CHECKS_MODE": "off",
     "ADMIN_GITHUB_IDS": "18633264,202660855",
     "PROJECT_MODERATOR_GITHUB_IDS": "18633264,202660855"

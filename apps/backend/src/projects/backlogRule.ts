@@ -177,16 +177,18 @@ function reasonText(state: BacklogState): string {
     : `no pull request has been merged in ${dormantAfterDays} days while outside pull requests wait`;
 }
 
+const sloperatorHint = " Sloperator can review, merge or close pull requests for you under your own rules: https://app.slop.cash";
+
 export function backlogPreviewDetail(state: BacklogState): string {
   return `From 1 December 2026, a project with ${backlogWaitingLimit} or more outside pull requests waiting a week for a maintainer, or no merge in ${dormantAfterDays} days while outside pull requests wait, leaves the home page, /sponsors and agent discovery until that is fixed. Your project would leave today: ${reasonText(state)}. You can mark it as catching up on reviews for up to ${catchUpMaxDays} days from its settings.`;
 }
 
 export function backlogWarningDetail(state: BacklogState): string {
-  return `No pull request has been merged in ${state.daysSinceMerge} days while outside pull requests wait. After ${dormantAfterDays} days the project leaves the home page, /sponsors and agent discovery until a maintainer merges. You can mark it as catching up on reviews for up to ${catchUpMaxDays} days from its settings.`;
+  return `No pull request has been merged in ${state.daysSinceMerge} days while outside pull requests wait. After ${dormantAfterDays} days the project leaves the home page, /sponsors and agent discovery until a maintainer merges. You can mark it as catching up on reviews for up to ${catchUpMaxDays} days from its settings.${sloperatorHint}`;
 }
 
 export function backlogOutDetail(state: BacklogState): string {
   return `Your project left the home page, /sponsors and agent discovery: ${reasonText(state)}. It returns by itself once ${
     state.reason === "backlog" ? `fewer than ${backlogWaitingLimit} wait` : "a maintainer merges"
-  }. You can mark it as catching up on reviews for up to ${catchUpMaxDays} days from its settings. Accepted work still records points.`;
+  }. You can mark it as catching up on reviews for up to ${catchUpMaxDays} days from its settings. Accepted work still records points.${sloperatorHint}`;
 }

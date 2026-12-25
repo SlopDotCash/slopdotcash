@@ -1,0 +1,88 @@
+// spec/slopbot/cardGate.md, "The gate runs only on an enabled public repository with no Slop project"
+import { layer } from "@effect/vitest"
+import { dispatchCardChecks } from "../src/cards/dispatch.vibe"
+import { cardGateMode, cardModeOf, servesRepository } from "../src/cards/mode.vibe"
+import { CardWorld, ask, cardWorld, carded, charge, check, code, command, day, hour, inWorld, maintainerId, newPull, newRepo, newUser, onGithub, outcome, read, rejected, same, saved, setState, ticks, wait, write } from "./support/cards.vibe"
+
+const mona = { id: maintainerId, login: "mona" }
+
+layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
+  it.effect(`Paused asks, closes, saves and confirms nothing, and a waive, a trust and a merge still count (spec/slopbot/cardGate.md, "The gate runs only on an enabled public repository with no Slop project"; spec/slopbot/cardGate.md, "Waive and trust work only for someone with write access")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    const fresh = try newRepo("fresh")
+    try newUser("finn")
+    const unasked = try newPull(fresh, "finn", "Fresh")
+    const waiting = try newRepo("waiting")
+    try newUser("wes")
+    const asked = try newPull(waiting, "wes", "Waiting")
+    try same(try check(waiting, asked), "card:asked")
+    const { repo, number } = try rejected("charged", "cleo")
+    const landed = try carded("landed", "lena")
+    const due = try rejected("due", "dora")
+    const paid = (repositoryId: number, pull: number) => write(`INSERT INTO card_charges (repository_id, pull_number, github_id, amount_minor, mode, payment_ref, state, created_at, updated_at) VALUES (${repositoryId}, ${pull}, 1, 200, 'live', 'pi_${pull}', 'paid', 'a', 'a')`)
+    try paid(repo.repositoryId, number)
+    try wait(3 * day + hour)
+    world.mode = "CardPaused"
+    world.sent.length = 0
+    try same([try dispatchCardChecks(), world.sent.length], [0, 0])
+    for (const [where, pull] of [[fresh, unasked], [waiting, asked], [due.repo, due.number]] as const) try same(try check(where, pull), "card:paused")
+    try same([try ask(fresh, unasked), try ask(waiting, asked), (try onGithub(waiting, asked)).state, try outcome(due.repo, due.number)], [undefined, "asked", "open", "pending"])
+    try same(try command(repo, number, { id: 77, login: "stranger" }, "/slopbot waive"), "card:ignored")
+    try same([try command(repo, number, mona, "/slopbot waive"), try outcome(repo, number)], ["card:waived", "waived"])
+    try same(try command(fresh, unasked, mona, "/slopbot trust @finn"), "card:trusted")
+    try setState(landed.repo, landed.number, "mona", "closed")
+    world.hub.merge(landed.repo, landed.number)
+    try same([try check(landed.repo, landed.number), try ask(landed.repo, landed.number)], ["card:merged", "settled"])
+    try same((try onGithub(landed.repo, landed.number)).labels, [saved])
+    world.mode = "CardLive"
+  }))
+
+  it.effect(`Paused still finds a waive whose delivery was lost after the charge, and ends and confirms nothing meanwhile (spec/slopbot/cardGate.md, "A charged rejection is read for a lost waive once a day for a week")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    const { repo, id, number } = try rejected("pausedwaive", "pia")
+    const open = try rejected("pausedopen", "pam")
+    try wait(3 * day)
+    try same(try ticks(), ["card:confirmed", "card:confirmed"])
+    try charge(repo, number, id)
+    world.hub.comment(repo, number, "mona", "/slopbot waive")
+    world.mode = "CardPaused"
+    try wait(40 * day)
+    try same([try ticks(), try outcome(repo, number), try outcome(open.repo, open.number)], [["card:waived"], "waived", "confirmed"])
+    world.mode = "CardLive"
+  }))
+
+  it.effect(`Each ask's row names the mode it was made in (spec/slopbot/cardGate.md, "The gate runs only on an enabled public repository with no Slop project")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    for (const [mode, name] of [["CardRecord", "record"], ["CardTest", "test"], ["CardLive", "live"]] as const) {
+      world.pilot = []
+      const repo = try newRepo(`mode-${name}`)
+      try newUser(`author-${name}`)
+      world.mode = mode
+      world.pilot = mode === "CardTest" ? [repo.repositoryId] : []
+      const number = try newPull(repo, `author-${name}`, name)
+      try check(repo, number)
+      try same(try read(`SELECT mode, amount_minor, share_told FROM card_asks WHERE repository_id = ${repo.repositoryId}`), [{ mode: name, amount_minor: 500, share_told: 0 }])
+    }
+    world.pilot = []
+    world.mode = "CardLive"
+  }))
+
+  it.effect(`Cards turn on only where the card service serves them (spec/slopbot/cardGate.md, "The gate runs only on an enabled public repository with no Slop project")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    const repo = world.hub.repo("offered")
+    const codes = []
+    for (const [mode, pilot] of [["CardOff", []], ["CardPaused", []], ["CardTest", []], ["CardLive", [1]], ["CardLive", undefined], ["CardTest", [repo.repositoryId]], ["CardLive", [1, repo.repositoryId]], ["CardLive", []]] as const) {
+      world.mode = mode
+      world.pilot = pilot
+      codes.push(try code(repo.path, repo.repositoryId))
+    }
+    world.mode = "CardLive"
+    world.pilot = []
+    const no = "cards_not_offered"
+    try same(codes, [no, no, no, no, no, "on", "on", "on"])
+    try same(cardModeOf("paused"), "CardPaused")
+    const served = []
+    for (const list of [undefined, "", " 5, 7 ", "5,x", "8"]) provide cardGateMode("live", list) { served.push(try servesRepository(7)) }
+    try same(served, [true, true, true, false, false])
+  }))
+})

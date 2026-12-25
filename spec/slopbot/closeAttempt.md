@@ -40,6 +40,8 @@ revision is not disputed, the fence names the decided project and its current
 approved revision, and the worker still holds an unexpired review lease. The
 capacity grant must cite that same observation, fence and lease token, so a
 stale switch, consent or registry read can never authorize a reservation.
+For `out_of_scope` each recheck must still find the repository's explicit
+category opt-in and the author's exact participation, even under `all_prs`.
 
 ```quint
 import categories as F from "./categories"
@@ -219,7 +221,7 @@ pure def stepRetryNeedsFreshRecheck(before: CloseAttempt, via: str, after: Close
 pure def alwaysCandidateStaysEligible(c: CloseAttempt): bool =
   (C::confirms(c.candidate.triage, c.candidate.confirm) or C::evidenceCandidate(c.candidate.triage)) and
   c.candidate.identity.kind == C::PullRequest and
-  F::permittedAction(c.candidate.triage.verdict.category) == F::CloseAllowed and c.candidate.decidedSeq > 0
+  F::canQualifyForClose(c.candidate.triage.verdict.category) and c.candidate.decidedSeq > 0
 pure def stepRejectedHistoryRetained(before: CloseAttempt, after: CloseAttempt): bool =
   after.rejected.length() >= before.rejected.length() and before.rejected.every(r => after.rejected.includes(r))
 pure def stepConfirmedIsFinal(before: CloseAttempt, after: CloseAttempt): bool = before.attempt.state == Confirmed implies

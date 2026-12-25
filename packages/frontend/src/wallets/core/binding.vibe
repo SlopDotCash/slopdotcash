@@ -6,11 +6,11 @@ import { type Consent, type Event as ConsentEvent, type PostResult, Machine as C
 import { networkLabel } from "../../kernels/assetText.ts"
 import { type CallFailure, type CallOptions, call } from "../../platform/api.vibe"
 import type { Session } from "../../session/session.vibe"
-import { type EvmBindingTerms, type SolanaBindingContext, attesterKey, evmChainIdOf, attesterSignature, canonicalJson, destinationSignature, expectedEvmBinding, expectedSolanaMessage, preparedMessage, withoutDestinationSignature } from "./bindingPlan.ts"
+import { type EvmBindingTerms, type SolanaBindingContext, attesterKey, evmChainIdOf, attesterSignature, canonicalJson, destinationSignature, expectedEvmBinding, expectedSolanaMessage, preparedMessage, withAttesterSignature, withoutDestinationSignature } from "./bindingPlan.ts"
 import { type WalletChoice, type WalletError } from "./discovery.vibe"
 import { type EvmConnection, connectEvm, evmAccount, offChainMessage, reachChain, signTypedData } from "./evm.vibe"
 import { accountChangedMessage, checkActor } from "./registration.vibe"
-import { type SolanaConnection, connectSolana, solanaSignTransaction } from "./solana.vibe"
+import { type SolanaConnection, changesUnattested, connectSolana, solanaSignTransaction } from "./solana.vibe"
 import { signedIn } from "../../sender.auth.vibe"
 
 module verified {
@@ -53,6 +53,7 @@ interface Review {
   readonly expectedVersion: string
   readonly expiresAt: string
   readonly prepared: Uint8Array | undefined
+  readonly attestation: Uint8Array | undefined
   readonly signature: string
   readonly signed: Uint8Array | undefined
 }
@@ -238,7 +239,7 @@ export const payoutBinding = Layer.effect(PayoutBinding, effect {
     const message = named ? expectedSolanaMessage(bytes, context) : undefined
     const attestation = answer.attesterSignature === undefined ? attesterSignature(bytes) : base64Decode(answer.attesterSignature)
     const attested = message !== undefined && attestation !== undefined && sameText(message, preparedMessage(bytes)) && (try verifyMessageSignature(attesterKey(bytes), preparedMessage(bytes), attestation))
-    try edit((current) => ({ ...current, prepared: bytes }))
+    try edit((current) => ({ ...current, prepared: bytes, attestation: attested ? attestation : undefined }))
     const rebuilt = attested && message !== undefined ? base64Encode(joined(bytes.slice(0, 129), message)) : ""
     const next = try tell({ type: "prepareReply", request: state.request, message: base64Encode(bytes), rebuilt, intent: state.request }, server)
     if (next.phase === "Refused") try Ref.update(flow, (held) => ({ ...held, problem: !named ? mismatchedSolana : message === undefined ? unverifiedSolana : differsSolana }))
@@ -284,8 +285,11 @@ export const payoutBinding = Layer.effect(PayoutBinding, effect {
     const prepared = review.prepared
     const destination = publicKey(state.walletAccount)
     if (prepared === undefined || destination === undefined) return try stopped(invalidSignature)
-    const signed = solanaSignTransaction(connection, solanaChainOf(review.payment.network), prepared) catch (error) => ({ failed: error })
-    if ("failed" in signed) return try walletStopped(signed.failed)
+    const attestation = (try changesUnattested(connection)) ? review.attestation : undefined
+    const handed = attestation === undefined ? prepared : withAttesterSignature(prepared, attestation)
+    const returned = solanaSignTransaction(connection, solanaChainOf(review.payment.network), handed) catch (error) => ({ failed: error })
+    if ("failed" in returned) return try walletStopped(returned.failed)
+    const signed = signedCompletesPrepared(handed, returned, destination) ? withAttesterSignature(returned, attesterSignature(prepared)) : returned
     const intact = signedCompletesPrepared(prepared, signed, destination) && (try verifyMessageSignature(destination, preparedMessage(prepared), destinationSignature(signed)))
     try edit((current) => ({ ...current, signed }))
     const next = try tell({
@@ -360,7 +364,7 @@ export const payoutBinding = Layer.effect(PayoutBinding, effect {
       if (!canOpenReview(state, chain, "PayoutDialog", claimWallet, state.actor)) return try view()
       try tell({ type: "openReview", chain, surface: "PayoutDialog", claimWallet }, state.actor)
       try Ref.set(flow, {
-        review: { payment, actorId, connected: undefined, expected: undefined, expectedVersion: "", expiresAt: "", prepared: undefined, signature: "", signed: undefined },
+        review: { payment, actorId, connected: undefined, expected: undefined, expectedVersion: "", expiresAt: "", prepared: undefined, attestation: undefined, signature: "", signed: undefined },
         problem: "",
         notice: "",
         accessLost: undefined,

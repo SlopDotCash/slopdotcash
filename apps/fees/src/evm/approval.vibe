@@ -52,7 +52,5 @@ export effect function approvalSettled(landed: Landed, expected: ExpectedApprova
     || !boundedApproval(transaction.input, transaction.value, expected.spender, expected.amount))
     throw new ApprovalRefused({ issue: "Approval receipt differs from its bounded intent" })
   const allowance = try allowanceOf(expected.token, spenderAddress(expected.spender), receipt.blockNumber)
-  const succeeded = receipt.status === "success"
-  if (succeeded && allowance !== expected.amount) throw new ApprovalRefused({ issue: "Finalized approval allowance differs" })
-  return { succeeded, allowance } satisfies ApprovalEvidence
+  return { succeeded: receipt.status === "success" && allowance === expected.amount, allowance } satisfies ApprovalEvidence
 }

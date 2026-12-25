@@ -44,6 +44,7 @@ export const MISSION_READY_LABEL = "mission-ready";
  */
 export const WANTED_LABEL = "slop-wanted";
 export const MAX_OPEN_ITEMS = 10_000;
+const AUTHOR_OPEN_LIMIT = 50;
 // The repository-size bound protects discovery. This smaller work-epoch bound
 // is the liveness contract: one run has a finite frozen PR frontier and may
 // advance after that frontier is dispositioned even while new PRs arrive.
@@ -1503,6 +1504,94 @@ export function readGhAuthenticatedIdentity(spawn = spawnSync) {
     throw new TypeError("GitHub authenticated identity is invalid");
   }
   return { host: "github.com", id, login };
+}
+
+function submissionRead(endpoint, spawn) {
+  const result = spawn(
+    "gh",
+    ["api", "--hostname", "github.com", "--method", "GET", endpoint],
+    { encoding: "utf8", maxBuffer: MAX_GH_REPORT_BYTES, windowsHide: true },
+  );
+  if (result.error) throw result.error;
+  if (result.status !== 0) return undefined;
+  try {
+    return JSON.parse(result.stdout);
+  } catch {
+    return undefined;
+  }
+}
+
+function submissionExemption(repo, identity, spawn) {
+  const { login, id } = identity;
+  const [owner] = repo.split("/");
+  if (owner.toLowerCase() === login.toLowerCase()) {
+    const repository = submissionRead(`repos/${repo}`, spawn);
+    if (
+      repository?.owner?.id === id &&
+      typeof repository.full_name === "string" &&
+      repository.full_name.toLowerCase() === repo.toLowerCase()
+    ) return "team";
+  }
+  const permission = submissionRead(
+    `repos/${repo}/collaborators/${login}/permission`,
+    spawn,
+  );
+  if (
+    permission?.user?.id === id &&
+    ["admin", "maintain", "write"].includes(permission.permission)
+  ) return "maintainer";
+  const membership = submissionRead(`user/memberships/orgs/${owner}`, spawn);
+  if (
+    membership?.state === "active" &&
+    membership.user?.id === id &&
+    typeof membership.organization?.login === "string" &&
+    membership.organization.login.toLowerCase() === owner.toLowerCase()
+  ) return "team";
+  return null;
+}
+
+function checkSubmission(repo, identity, spawn) {
+  const { id, login } = identity;
+  if (!Number.isSafeInteger(id) || !/^[A-Za-z0-9-]+$/u.test(login)) {
+    throw new TypeError("Check the GitHub account before submitting");
+  }
+  const endpoint = `repos/${repo}/issues?state=open&creator=${encodeURIComponent(login)}&per_page=${ACTIVITY_PAGE_SIZE}&sort=created&direction=desc`;
+  const seen = new Set();
+  const openPullRequests = [];
+  for (let page = 1; ; page += 1) {
+    const items = submissionRead(`${endpoint}&page=${page}`, spawn);
+    if (!Array.isArray(items) || items.length > ACTIVITY_PAGE_SIZE) {
+      throw new TypeError("Incomplete open-item inventory. Stop before submitting.");
+    }
+    for (const item of items) {
+      const record = asRecord(item, "open item");
+      const number = asNumberField(record, "number", "open item");
+      const isPull = record.pull_request !== undefined;
+      const url = `https://github.com/${repo}/${isPull ? "pull" : "issues"}/${number}`;
+      if (
+        !Number.isSafeInteger(number) || number <= 0 || seen.has(number) ||
+        record.state !== "open" || accountId(record.user) !== id ||
+        accountLogin(record.user).toLowerCase() !== login.toLowerCase() ||
+        asStringField(record, "html_url", "open item").toLowerCase() !== url.toLowerCase()
+      ) {
+        throw new Error("Cannot verify the repository, author or open items. Stop before submitting.");
+      }
+      seen.add(number);
+      if (isPull) openPullRequests.push(number);
+      if (openPullRequests.length === AUTHOR_OPEN_LIMIT) break;
+    }
+    if (openPullRequests.length === AUTHOR_OPEN_LIMIT || items.length < ACTIVITY_PAGE_SIZE) break;
+  }
+  const atLimit = openPullRequests.length === AUTHOR_OPEN_LIMIT;
+  const exemption = atLimit ? submissionExemption(repo, identity, spawn) : null;
+  const canOpen = !atLimit || exemption !== null;
+  if (canOpen) {
+    const current = readGhAuthenticatedIdentity(spawn);
+    if (current.id !== id || current.login !== login) {
+      throw new Error("GitHub identity changed. Stop before submitting.");
+    }
+  }
+  return { repository: repo, author: login, openPullRequests, atLimit, exemption, canOpen };
 }
 
 function fileSystemErrorCode(error) {
@@ -3782,6 +3871,8 @@ export function parseCliArguments(
     const argument = args[index];
     if (argument === "--json") {
       options.json = true;
+    } else if (argument === "--check-submission") {
+      options.checkSubmission = true;
     } else if (argument === "--epoch-only") {
       options.epochOnly = true;
     } else if (argument === "--help" || argument === "-h") {
@@ -3851,6 +3942,13 @@ export function parseCliArguments(
   const completionRequested =
     options.completeEpochPath !== undefined ||
     options.dispositionsPath !== undefined;
+  if (
+    options.checkSubmission &&
+    (options.repo !== defaultRepository || options.help || options.epochOnly ||
+      completionRequested || options.recheckPr !== undefined)
+  ) {
+    throw new TypeError("--check-submission only checks this skill's repository and runs alone");
+  }
   if (completionRequested) {
     if (
       typeof options.completeEpochPath !== "string" ||
@@ -3887,6 +3985,7 @@ Read and paginate open GitHub issues and pull requests without changing them.
 Options:
   --repo <owner/name>  Repository to inspect (default: this skill's project)
   --json               Print stable machine-readable JSON
+  --check-submission   Check the limit of 50 open PRs, including drafts, before new work
   --epoch-only         Print only the finite review epoch JSON
   --recheck-pr <n>     GET one live PR head before publishing a review
   --expected-head <sha>  Frozen epoch head required by --recheck-pr
@@ -3957,6 +4056,22 @@ export function main(args = process.argv.slice(2)) {
   const liveReportLock = acquireLiveReportLock(authenticatedIdentity);
   let discoveryFailed = true;
   try {
+    if (options.checkSubmission) {
+      const result = checkSubmission(
+        selectionPolicy.repositoryId,
+        authenticatedIdentity,
+        createGhCommandBudget(liveReportLock.spawn).run,
+      );
+      process.stdout.write(`${JSON.stringify(result)}\n`);
+      if (!result.canOpen) {
+        process.stderr.write(
+          `[Slop] Stop. At least ${AUTHOR_OPEN_LIMIT} of your PRs are open in ${result.repository} and no team access was verified. Prior merges do not raise the limit. Update related work in place. The count alone costs no Points.\n`,
+        );
+        process.exitCode = 2;
+      }
+      discoveryFailed = false;
+      return;
+    }
     let rateLimits = { preflight: true };
     const { report } = retryChangedLiveInventory(
       ({ commandBudget }) => {

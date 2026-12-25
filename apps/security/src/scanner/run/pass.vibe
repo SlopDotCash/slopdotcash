@@ -15,7 +15,7 @@ import { attemptMachine, fetched, interrupted, publishedDigest, receiptOf, reuse
 import { type QueuedScan, composeAcquisitionRefusal, composeScanResult, coveredByBoundedScan, primaryOutcome, specialistOutcome } from "./compose.ts"
 import { type EvidenceObject, retainEvidence } from "./evidence.vibe"
 import { type Assignment, QueuedRefusal, acquireQueued, failureLabel, readPendingAssessments } from "./queue.vibe"
-import { ScanService, signedCall, signedJson } from "./service.vibe"
+import { ScanService, ServiceUnavailable, signedCall, signedJson } from "./service.vibe"
 
 export service ScanSettings {
   readonly primary: ScannerProfile
@@ -34,6 +34,7 @@ export type AssessmentOutcome =
 
 export interface ScanPassReport {
   readonly refreshed: boolean
+  readonly refreshFailure?: string
   readonly assessments: ReadonlyArray<AssessmentOutcome>
 }
 
@@ -50,10 +51,11 @@ function retry(assessmentId: string, step: RetryStep, reason?: string): Assessme
 }
 
 effect function refresh() {
-  const answer = signedCall({ step: "refresh", method: "POST", path: "/api/v1/vetting/refresh", body: new TextEncoder().encode("{}"), contentType: "application/json", timeoutMs: 30_000, limitBytes: 64 * 1024 }) catch effect () => {
-    return undefined
+  const answer = signedCall({ step: "refresh", method: "POST", path: "/api/v1/vetting/refresh", body: new TextEncoder().encode("{}"), contentType: "application/json", timeoutMs: 30_000, limitBytes: 64 * 1024 }) catch effect (error) => {
+    return error
   }
-  return answer !== undefined && answer.status >= 200 && answer.status <= 299
+  if (!("bytes" in answer)) return failureLabel(answer)
+  return answer.status >= 200 && answer.status <= 299 ? undefined : failureLabel(new ServiceUnavailable({ step: "refresh", status: answer.status }))
 }
 
 effect function acquiredInputs(directory: string) {
@@ -282,7 +284,7 @@ export effect function runScanPass() {
   const settings = try ScanSettings
   const fs = try FileSystem.FileSystem
   try fs.makeDirectory(settings.workDirectory, { recursive: true, mode: 0o700 })
-  const refreshed = try refresh()
+  const refreshFailure = try refresh()
   const pending = try readPendingAssessments()
   const assessments: AssessmentOutcome[] = []
   for (const assignment of pending) {
@@ -294,5 +296,5 @@ export effect function runScanPass() {
     const outcome = try exit(scanOne(assignment, machine))
     assessments.push(Exit.isSuccess(outcome) ? outcome.value : retry(assignment.assessmentId, "assessment", failureLabel(Cause.squash(outcome.cause))))
   }
-  return { refreshed, assessments } satisfies ScanPassReport
+  return { refreshed: refreshFailure === undefined, ...(refreshFailure === undefined ? {} : { refreshFailure }), assessments } satisfies ScanPassReport
 }

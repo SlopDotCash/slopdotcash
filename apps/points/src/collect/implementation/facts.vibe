@@ -6,10 +6,11 @@ import { type AcceptanceMarkers, type AcceptedTextAttribution, type Implementati
 import { type AcceptedImplementationPredecessor, previousPositiveImplementationSources } from "../../score/history.vibe"
 import type { MergedRepository } from "../merged/collection.vibe"
 import type { MergedOutcome } from "../merged/wire.vibe"
-import type { ImplementationMemo, ImplementationMemoStats } from "./memo.vibe"
+import { type CarriedAnswers, type ImplementationAnswers, carriedDigest, carriedLineProof } from "./answers.vibe"
+import { type ImplementationMemo, type ImplementationMemoStats, digestKey, lineAuditSuffix, lineKey } from "./memo.vibe"
 import { type AcceptedImplementationProofs, type AcceptedLineProof, ImplementationEvidenceUnavailable, type LineProofReader, type ProofReader, type ProofRepository, emptyChangeDigest } from "./native.vibe"
 import { maxMalformedItems } from "../merged/wire.vibe"
-import { earlierImplementationPredecessor, implementationNodes, readPreviousImplementationSources } from "./previous.vibe"
+import { type UnansweredImplementations, earlierImplementationPredecessor, implementationNodes, readPreviousImplementationSources } from "./previous.vibe"
 import { type AcceptedImplementationSource, type AcceptedLineSource, type CurrentAcceptance, currentAcceptance, dedupedSources, implementationDigestCandidates, implementationSourcesByShape } from "./sources.vibe"
 
 export type JournalReader = () => (PointsJournal | null)!ImplementationEvidenceUnavailable
@@ -21,6 +22,8 @@ export interface ImplementationRequest {
   readonly memo: ImplementationMemo | undefined
   readonly onAuditMismatch?: () => void!!
   readonly onMemoRead?: (stats: ImplementationMemoStats) => void!!
+  readonly answers?: ImplementationAnswers
+  readonly carried?: CarriedAnswers
 }
 
 export type ImplementationEvidence = Pick<ImplementationHistory, "acceptedImplementationDigests" | "acceptedTextAttribution" | "previousImplementationDigests" | "previousAcceptedOrdinaryOwners" | "unresolvedImplementationSources">
@@ -72,11 +75,18 @@ export function unresolvedImplementationComparisons(current: ReadonlyMap<string,
   return holds
 }
 
-export effect function readImplementationProofs(read: ProofReader, repository: ProofRepository, sources: ReadonlyArray<AcceptedImplementationSource>, memo: ImplementationMemo | undefined) {
+export effect function readImplementationProofs(read: ProofReader, repository: ProofRepository, sources: ReadonlyArray<AcceptedImplementationSource>, memo: ImplementationMemo | undefined, differed: (pullRequestId: string) => void!!, known: Pick<ImplementationRequest, "answers" | "carried"> = {}) {
   const digests = new Map<string, string>()
+  const unavailable = new Set<string>()
   const missing: AcceptedImplementationSource[] = []
   const audited: AcceptedImplementationSource[] = []
   for (const source of sources) {
+    const carried = carriedDigest(known.carried, repository.node_id, source)
+    if (carried !== undefined) {
+      if (carried === "unavailable") unavailable.add(source.id)
+      else if (carried !== "unprovable") digests.set(source.id, carried)
+      continue
+    }
     const digest = memo?.digest(repository.node_id, source)
     if (digest === undefined) missing.push(source)
     else {
@@ -86,11 +96,13 @@ export effect function readImplementationProofs(read: ProofReader, repository: P
     }
   }
   if (memo !== undefined) memo.stats.digestsRead += missing.length + audited.length
-  if (missing.length + audited.length === 0) return { digests, unavailable: new Set<string>() } satisfies AcceptedImplementationProofs
-  const current = try read(repository, [...missing, ...audited])
-  const unavailable = new Set(current.unavailable)
+  const current: AcceptedImplementationProofs = missing.length + audited.length === 0 ? { digests: new Map(), unavailable: new Set() } : try read(repository, [...missing, ...audited])
+  for (const id of current.unavailable) unavailable.add(id)
   for (const source of audited) {
-    if (!unavailable.delete(source.id) && memo !== undefined) try memo.auditDigest(digests.get(source.id) ?? "", current.digests.get(source.id))
+    if (unavailable.delete(source.id) || memo === undefined || memo.auditDigest(repository.node_id, source, current.digests.get(source.id))) continue
+    digests.delete(source.id)
+    missing.push(source)
+    try differed(source.id)
   }
   for (const source of missing) {
     const digest = current.digests.get(source.id)
@@ -98,6 +110,7 @@ export effect function readImplementationProofs(read: ProofReader, repository: P
     digests.set(source.id, digest)
     if (memo !== undefined) try memo.rememberDigest(repository.node_id, source, digest)
   }
+  for (const source of sources) known.answers?.digests.set(digestKey(repository.node_id, source), digests.get(source.id) ?? (unavailable.has(source.id) ? "unavailable" : "unprovable"))
   return { digests, unavailable } satisfies AcceptedImplementationProofs
 }
 
@@ -127,26 +140,40 @@ function usableLineProof(proof: AcceptedLineProof, source: AcceptedLineSource) {
     proof.byCommit.size === source.submittedOids.length && source.submittedOids.every((oid) => proof.byCommit.has(oid))
 }
 
-effect function lineProof(read: LineProofReader, repository: ProofRepository, source: AcceptedLineSource, request: ImplementationRequest) {
+effect function auditDiffered(request: ImplementationRequest, entry: string, repository: string, number: number | undefined) {
+  if (request.onAuditMismatch !== undefined) try request.onAuditMismatch()
+  else try Console.error(`[slop.cash] accepted implementation memo: the saved ${entry} of ${repository}#${number} differed from its live read; only that entry is replaced`)
+}
+
+effect function readableLineProof(read: LineProofReader, repository: ProofRepository, source: AcceptedLineSource) {
+  const proof: AcceptedLineProof | undefined | "unread" = read(repository, source) catch () => "unread" as const
+  return proof === "unread" || (proof !== undefined && usableLineProof(proof, source)) ? proof : undefined
+}
+
+effect function memoLineProof(read: LineProofReader, repository: ProofRepository, source: AcceptedLineSource, request: ImplementationRequest, number: number) {
   const memo = request.memo
   const saved = memo?.lineProof(repository.node_id, source)
-  const auditing = saved !== undefined && memo !== undefined && (try memo.audits(repository.node_id, `${source.id}:lines`))
-  if (saved !== undefined && !auditing) {
-    if (memo !== undefined) memo.stats.linesReused += 1
+  if (memo !== undefined && saved !== undefined && !(try memo.audits(repository.node_id, `${source.id}${lineAuditSuffix}`))) {
+    memo.stats.linesReused += 1
     return saved
   }
   if (memo !== undefined) memo.stats.linesRead += 1
-  const live = try read(repository, source)
-  if (saved !== undefined && memo !== undefined) {
-    const differed = memo.auditLineProof(saved, live === undefined || !usableLineProof(live, source) ? undefined : live) catch effect () => {
-      if (request.onAuditMismatch !== undefined) try request.onAuditMismatch()
-      else try Console.error("[slop.cash] accepted implementation memo: a saved line proof differed from its live read; every saved entry discarded, reading evidence live")
-      return "differed" as const
-    }
-    if (differed === "differed") return live
+  const live = try readableLineProof(read, repository, source)
+  if (live === "unread") return saved ?? live
+  if (memo === undefined) return live
+  if (saved !== undefined && !memo.auditLineProof(repository.node_id, source, live)) {
+    try auditDiffered(request, "line proof", repository.full_name, number)
   }
-  if (memo !== undefined && live !== undefined && usableLineProof(live, source)) try memo.rememberLineProof(repository.node_id, source, live)
+  if (live !== undefined) try memo.rememberLineProof(repository.node_id, source, live)
   return live
+}
+
+effect function lineProof(read: LineProofReader, repository: ProofRepository, source: AcceptedLineSource, request: ImplementationRequest, number: number) {
+  const carried = carriedLineProof(request.carried, repository.node_id, source)
+  if (carried !== undefined) return carried === "unprovable" || carried === "unavailable" ? undefined : carried
+  const proof = try memoLineProof(read, repository, source, request, number)
+  request.answers?.lines.set(lineKey(repository.node_id, source), proof === undefined ? "unprovable" : proof === "unread" ? "unavailable" : proof)
+  return proof
 }
 
 export effect function publishedJournalReader() {
@@ -166,14 +193,14 @@ export effect function publishedJournalReader() {
   return reader
 }
 
-export effect function acceptanceAnswers(ids: ReadonlyArray<string>, saved: SavedAcceptance | undefined) {
+export effect function acceptanceAnswers(ids: ReadonlyArray<string>, saved: SavedAcceptance | undefined, unanswered?: UnansweredImplementations) {
   const reused = new Map<string, unknown>()
   const asked: string[] = []
   for (const id of ids) {
     if (saved !== undefined && saved.unchanged(id) && saved.nodes.has(id)) reused.set(id, saved.nodes.get(id))
     else asked.push(id)
   }
-  const read = asked.length === 0 ? new Map<string, unknown>() : try implementationNodes(asked)
+  const read = asked.length === 0 ? new Map<string, unknown>() : try implementationNodes(asked, unanswered)
   const nodes = new Map<string, unknown>()
   for (const id of ids) {
     if (reused.has(id)) nodes.set(id, reused.get(id))
@@ -184,10 +211,12 @@ export effect function acceptanceAnswers(ids: ReadonlyArray<string>, saved: Save
 
 export effect function implementationFacts(input: ImplementationInput) {
   const { request } = input
+  const known = { ...(request.answers === undefined ? {} : { answers: request.answers }), ...(request.carried === undefined ? {} : { carried: request.carried }) }
   const outcomes = input.repositories.flatMap((repository) => repository.outcomes)
-  const nodes = try acceptanceAnswers([...new Set(outcomes.map((outcome) => outcome.id))], input.saved)
+  const unanswered: UnansweredImplementations | undefined = input.reuseLineProofs === undefined ? undefined : new Set()
+  const nodes = try acceptanceAnswers([...new Set(outcomes.map((outcome) => outcome.id))], input.saved, unanswered)
   const acceptances = new Map<string, CurrentAcceptance>()
-  const unreadable = new Set<string>()
+  const unreadable = new Set<string>(unanswered)
   for (const [index, outcome] of outcomes.entries()) {
     if (acceptances.has(outcome.id) || unreadable.has(outcome.id)) continue
     const read = currentAcceptance(nodes.get(outcome.id), outcome, `implementation sources[${index}]`) catch effect (error) => {
@@ -219,7 +248,9 @@ export effect function implementationFacts(input: ImplementationInput) {
         mergedBefore: input.windowFrom,
         recordedThrough: input.recordedThrough,
       })
-      const prior = try readPreviousImplementationSources({ repositoryNodeId: repository.preflight.id, shapes: new Set(byShape.keys()), sources: priorSources, memo: request.memo, carriedOrdinaryOids: carried })
+      const numbers = new Map([...repository.outcomes, ...priorSources].map(({ id, number }) => [id, number] as const))
+      const differed = (entry: string) => (id: string) => auditDiffered(request, entry, repository.target.id, numbers.get(id))
+      const prior = try readPreviousImplementationSources({ repositoryNodeId: repository.preflight.id, shapes: new Set(byShape.keys()), sources: priorSources, memo: request.memo, carriedOrdinaryOids: carried, differed: differed("earlier pull request"), ...(unanswered === undefined ? {} : { unanswered }), ...known })
       const present = implementationDigestCandidates(current, new Set([...prior.candidates.keys(), ...prior.unresolvedShapes]))
       const previous = present.length > 0 ? [...prior.candidates.values()].flat() : []
       const native = try readImplementationProofs(
@@ -227,6 +258,8 @@ export effect function implementationFacts(input: ImplementationInput) {
         { full_name: repository.target.id, node_id: repository.preflight.id, private: false },
         dedupedSources([...present, ...previous, ...prior.submittedOrdinaryCandidates.map((candidate) => candidate.source)]),
         request.memo,
+        differed("implementation digest"),
+        known,
       )
       const priorById = new Map(priorSources.map((source) => [source.id, source] as const))
       const repoKey = repository.target.id.toLowerCase()
@@ -256,19 +289,7 @@ export effect function implementationFacts(input: ImplementationInput) {
       }
     }
   }
-  for (let audited = false; ; audited = true) {
-    acceptedImplementationDigests.clear()
-    previousImplementationDigests.clear()
-    previousAcceptedOrdinaryOwners.clear()
-    unresolvedImplementationSources.clear()
-    const failed = collectRepositories() catch effect (error) => {
-      if (audited || error._tag !== "ImplementationMemoAudit") throw error
-      if (request.onAuditMismatch !== undefined) try request.onAuditMismatch()
-      else try Console.error("[slop.cash] accepted implementation memo: a saved entry differed from its live read; every saved entry discarded, reading evidence live")
-      return "retry" as const
-    }
-    if (failed !== "retry") break
-  }
+  try collectRepositories()
   for (const id of unreadable) unresolvedImplementationSources.add(id)
   const markers = new Map([...acceptances].map(([id, acceptance]) => [id, acceptance.markers] as const))
   const acceptedTextAttribution = new Map<string, AcceptedTextAttribution | null>()
@@ -280,8 +301,8 @@ export effect function implementationFacts(input: ImplementationInput) {
         if ((outcome.commits?.length ?? 0) < 2) continue
         const source = acceptances.get(outcome.id)?.lineSource
         const datedSource = source === undefined ? undefined : { ...source, filterNoise: millisOf(outcome.mergedAt) >= traceDoublingFromMs }
-        const proof = datedSource === undefined ? undefined : input.reuseLineProofs === true ? (try lineProof(readLines, name, datedSource, request)) : (try readLines(name, datedSource))
-        if (source === undefined || proof === undefined || !usableLineProof(proof, source)) {
+        const proof = datedSource === undefined ? undefined : input.reuseLineProofs === true ? (try lineProof(readLines, name, datedSource, request, outcome.number)) : (try readableLineProof(readLines, name, datedSource))
+        if (proof === undefined || proof === "unread") {
           acceptedTextAttribution.set(outcome.id, null)
           continue
         }

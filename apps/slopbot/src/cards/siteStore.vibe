@@ -1,0 +1,93 @@
+// spec/cards/shares.md, "A contributor sees how often the project merges, from five decided pull requests on"; spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/slopbot/cardPages.md, "Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out"
+import { first, list, rows, sql } from "@repo/platform/d1"
+import { recordEntry, recordPulls, recordShown } from "../../gen/cards__shares.effect.vibe"
+import { type AskState, type CardMode, oldRejectionCents } from "../../gen/slopbot__cardGate.effect.vibe"
+import { type Money, type Outcome, mayWaive, pullShown } from "../../gen/slopbot__cardPages.effect.vibe"
+import { type PullKey, StoredAsk, StoredMark, askMode, askStates, marks, storedMarks } from "./store.vibe"
+
+schema StoredCharge = "recorded" | "sending" | "paid" | "failed" | "refunded" | "disputed"
+schema RepositoryId { readonly repository_id: number }
+schema PullRow {
+  readonly pull_number: number
+  readonly author_id: number
+  readonly author_login: string
+  readonly asked_at: string
+  readonly amount_minor: number
+  readonly state: StoredAsk
+  readonly outcome: StoredMark | null
+  readonly due_at: string | null
+  readonly charge: StoredCharge | null
+}
+schema PersonRow { readonly github_id: number; readonly added_at: string; readonly login: string }
+schema DecidedRow { readonly merged_at: string | null; readonly outcome: StoredMark | null }
+schema NoticeRow { readonly owner: string; readonly repo: string; readonly pull_number: number; readonly due_at: string; readonly noticed: number; readonly amount_minor: number }
+
+const recentPulls = 50
+const charges = { recorded: "Recorded", sending: "Sending", paid: "Paid", failed: "Failed", refunded: "Refunded", disputed: "Disputed" } as const
+const decisions = list(["none", ...storedMarks.filter((mark) => recordEntry(marks[mark], true) !== "NotDecided")])
+const standing = list(["pending", "confirmed"])
+
+const joined = sql`SELECT a.pull_number, a.author_id, a.author_login, a.asked_at, a.amount_minor, a.state, r.outcome, r.due_at, c.state AS charge
+  FROM card_asks a
+  LEFT JOIN card_rejections r ON r.repository_id = a.repository_id AND r.pull_number = a.pull_number
+  LEFT JOIN card_charges c ON c.repository_id = a.repository_id AND c.pull_number = a.pull_number`
+
+function setupPullOf(row: typeof PullRow.Type) {
+  const ask: AskState = askStates[row.state]
+  const ruling: Outcome = row.outcome === null ? { tag: "NoOutcome" } : { tag: "Marked", mark: marks[row.outcome] }
+  const money: Money = row.charge === null ? { tag: "NoMoney" } : { tag: "Held", state: charges[row.charge] }
+  const shown = pullShown(ask, ruling, money)
+  return {
+    number: row.pull_number,
+    login: row.author_login,
+    authorId: row.author_id,
+    askedAt: row.asked_at,
+    amountMinor: row.amount_minor,
+    chargesAfter: shown === "InNotice" ? row.due_at : null,
+    shown,
+    mayWaive: mayWaive(shown),
+  }
+}
+
+export effect function cardRepositoryNamed(owner: string, repo: string) {
+  const found = try first(RepositoryId, sql`SELECT repository_id FROM card_repositories WHERE lower(owner) = ${owner.toLowerCase()} AND lower(repo) = ${repo.toLowerCase()} ORDER BY updated_at DESC LIMIT 1`)
+  return found?.repository_id
+}
+
+export effect function setupPulls(repositoryId: number) {
+  const found = try rows(PullRow, sql`${joined} WHERE a.repository_id = ${repositoryId} ORDER BY a.asked_at DESC, a.pull_number DESC LIMIT ${recentPulls}`)
+  return found.map((row) => {
+    const { number, login, askedAt, amountMinor, chargesAfter, shown, mayWaive: waivable } = setupPullOf(row)
+    return { number, login, askedAt, amountMinor, chargesAfter, shown, mayWaive: waivable }
+  })
+}
+
+export effect function setupPull(pull: PullKey) {
+  const row = try first(PullRow, sql`${joined} WHERE a.repository_id = ${pull.repositoryId} AND a.pull_number = ${pull.number}`)
+  return row === undefined ? undefined : setupPullOf(row)
+}
+
+export effect function mergeRecord(repositoryId: number, mode: CardMode) {
+  const decided = try rows(DecidedRow, sql`SELECT a.merged_at, r.outcome FROM card_asks a
+    LEFT JOIN card_rejections r ON r.repository_id = a.repository_id AND r.pull_number = a.pull_number AND r.closed_at IS NOT NULL AND r.outcome IN ${decisions}
+    WHERE a.repository_id = ${repositoryId} AND a.mode = ${askMode(mode)} AND a.comment_id IS NOT NULL AND (a.merged_at IS NOT NULL OR r.outcome IS NOT NULL)
+    ORDER BY COALESCE(a.merged_at, r.closed_at) DESC, a.pull_number DESC LIMIT ${recordPulls}`)
+  if (!recordShown(decided.length)) return null
+  const merged = decided.filter((row) => row.merged_at !== null || row.outcome !== null && recordEntry(marks[row.outcome], true) === "CountsAsMerged").length
+  return { merged, decided: decided.length }
+}
+
+export effect function trustedPeople(repositoryId: number) {
+  const found = try rows(PersonRow, sql`SELECT t.github_id, t.added_at, t.login FROM card_trusted t WHERE t.repository_id = ${repositoryId} ORDER BY t.added_at, t.github_id`)
+  return found.map((row) => ({ githubId: row.github_id, addedAt: row.added_at, login: row.login }))
+}
+
+export effect function ownNotices(githubId: number) {
+  const found = try rows(NoticeRow, sql`SELECT g.owner, g.repo, r.pull_number, r.due_at, r.closed_by_id IS NOT NULL AS noticed, COALESCE(a.amount_minor, ${oldRejectionCents}) AS amount_minor
+    FROM card_rejections r JOIN card_repositories g ON g.repository_id = r.repository_id
+    LEFT JOIN card_asks a ON a.repository_id = r.repository_id AND a.pull_number = r.pull_number
+    WHERE r.author_id = ${githubId} AND r.outcome IN ${standing}
+      AND NOT EXISTS (SELECT 1 FROM card_charges c WHERE c.repository_id = r.repository_id AND c.pull_number = r.pull_number)
+    ORDER BY r.due_at LIMIT 50`)
+  return found.map((row) => ({ repository: `${row.owner}/${row.repo}`, pullNumber: row.pull_number, amountMinor: row.amount_minor, chargesAfter: row.noticed === 1 ? row.due_at : null }))
+}

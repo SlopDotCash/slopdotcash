@@ -1,0 +1,339 @@
+// spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"
+import { parseRepoInput, repoInputRule } from "@repo/backend/client";
+import { Alert, Button, Checkbox, ExternalLink, Field, Input, Label, ListItem, PageHeader, Skeleton } from "@repo/ui";
+import type { Effect } from "effect";
+import { ShieldCheck } from "lucide-react";
+import { type FormEvent, type ReactNode, useId, useState } from "react";
+import { retryOnce, useAction, usePrivateOnce } from "../../app/hooks.ts";
+import { PageShell } from "../../app/PageShell.tsx";
+import type { PageRuntime, PageServices } from "../../app/runtime.vibe";
+import { SignInPanel } from "../../app/SignInPanel.tsx";
+import { loginHrefFor, useSession } from "../../app/useSession.ts";
+import type { SessionView } from "../../session/session.vibe";
+import { useQuery, writeQuery } from "../points/query.ts";
+import { slopbotInstallUrl } from "../setup/fields/slopbot.ts";
+import { RepositoryPicker } from "../setup/proposal/RepositoryPicker.tsx";
+import { type CardRepositoryView, acceptShare, loadSetup, setupKey, switchCards, trustPerson, untrustPerson, waivePull } from "./cards.vibe";
+import { dollars } from "./money.ts";
+import { cardTerms, maintainerTerms } from "./terms.ts";
+import { pullUrl, pullWord, utc } from "./text.ts";
+
+export const CARD_SETUP_PAGE = "/slopbot/setup";
+
+const heading = "text-xl font-semibold text-foreground";
+const panel = "flex flex-col gap-4 rounded-lg border border-border bg-card p-4";
+const linkClass = "text-primary underline underline-offset-4";
+
+interface Shared {
+  readonly actor: string;
+  readonly view: CardRepositoryView;
+  readonly busy: boolean;
+  readonly save: (work: Effect.Effect<CardRepositoryView, { readonly message: string }, PageServices>, said: string, then?: () => void) => void;
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section aria-label={title} className="flex flex-col gap-3">
+      <h2 className={heading}>{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+function Gate({ actor, view, busy, save }: Shared) {
+  const { enabled, repository, enabledSince } = view;
+  return (
+    <Section title="Ask new contributors for a card">
+      <div className={panel}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="min-w-0 flex-1 basis-56">
+            {enabled ? `On${enabledSince === null ? "" : ` since ${utc(enabledSince)}`}. Pull requests opened before that are never asked.` : "Off. Nobody is asked for a card on this repository."}
+          </p>
+          <Button variant={enabled ? "outline" : "primary"} loading={busy} onClick={() => save(switchCards(actor, repository, !enabled), enabled ? "Turned off. Nothing more is asked or charged here." : "Turned on for new pull requests.")}>
+            {enabled ? "Turn off" : "Turn on"}
+          </Button>
+        </div>
+        <ul className="flex list-disc flex-col gap-2 pl-5 text-sm">
+          <li>Slopbot asks a new contributor to save a card and closes the pull request after 24 hours without one. Saving a card reopens it.</li>
+          <li>They pay nothing if you merge or use the work, and {cardTerms.amount} if you close it without using it. {cardTerms.payer}, which provides this service, makes the charge.</li>
+          <li>People with write access, bots, anyone with a merged pull request here and people you trust are never asked.</li>
+          <li>Slopbot gives {cardTerms.noticeDays} days&apos; notice before a charge. You can waive it at any time.</li>
+        </ul>
+        <Alert variant="warn" announcement="Silent">
+          If a job closes old pull requests, run it as a bot. A job that uses a person&apos;s own token looks like that person rejecting the work.
+        </Alert>
+      </div>
+    </Section>
+  );
+}
+
+function OfferShare({ actor, view, busy, save }: Shared) {
+  const id = useId();
+  const [agreed, setAgreed] = useState(false);
+  const [missing, setMissing] = useState(false);
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    setMissing(!agreed);
+    if (agreed) save(acceptShare(actor, view.repository), "The share is on for new pull requests.");
+  };
+  return (
+    <form className="flex flex-col items-start gap-4" onSubmit={submit}>
+      <ul className="flex list-disc flex-col gap-2 pl-5 text-sm">
+        <li>
+          Your project gets {maintainerTerms.percent}% of each {cardTerms.amount} charge after Stripe&apos;s fee, up to {dollars(maintainerTerms.monthlyCap)} a month.
+        </li>
+        <li>Each share waits {maintainerTerms.waitDays} days. A refund or a dispute cancels it.</li>
+        <li>Slopbot tells the contributor that the project gets part.</li>
+        <li>Someone with admin access has to turn this on.</li>
+      </ul>
+      <div className="flex items-start gap-3">
+        <Checkbox
+          id={id}
+          className="mt-0.5"
+          checked={agreed}
+          invalid={missing}
+          aria-describedby={missing ? `${id}-missing` : undefined}
+          onCheckedChange={(next) => {
+            setAgreed(next === true);
+            setMissing(false);
+          }}
+        />
+        <Label htmlFor={id} className="leading-prose">
+          <span>
+            I accept the{" "}
+            <a className={linkClass} href={maintainerTerms.page}>
+              maintainer terms
+            </a>{" "}
+            for this repository.
+          </span>
+        </Label>
+      </div>
+      {missing ? (
+        <p id={`${id}-missing`} role="alert" className="text-sm text-destructive">
+          Tick the box to continue.
+        </p>
+      ) : null}
+      <Button type="submit" loading={busy}>
+        Start earning
+      </Button>
+    </form>
+  );
+}
+
+function ShareStatus(shared: Shared) {
+  const { status } = shared.view.earning;
+  switch (status) {
+    case "earns":
+      return <p>The share is on. New contributors are told that the project gets part of what they pay.</p>;
+    case "not-opted-in":
+      return <OfferShare {...shared} />;
+    case "too-new":
+    case "too-few-people":
+      return <p>This repository can&apos;t earn yet. It needs to be at least 6 months old, with merged work from 3 outside people. Slopbot still works here for free.</p>;
+    case "unknown":
+      return <p>We haven&apos;t finished checking this repository on GitHub. Reload the page in a few minutes.</p>;
+    default: {
+      const _exhaustive: never = status;
+      return _exhaustive;
+    }
+  }
+}
+
+function Share(shared: Shared) {
+  const { status, waitingMinor, readyMinor, monthMinor, pausedUntil } = shared.view.earning;
+  return (
+    <Section title="Get paid for rejected pull requests">
+      <div className={panel}>
+        {status === "earns" || waitingMinor + readyMinor > 0 ? (
+          <ul className="flex flex-wrap gap-x-6 gap-y-2 font-medium">
+            <li>{dollars(waitingMinor)} waiting</li>
+            <li>{dollars(readyMinor)} ready</li>
+            <li>
+              {dollars(monthMinor)} of {dollars(maintainerTerms.monthlyCap)} this month
+            </li>
+          </ul>
+        ) : null}
+        {pausedUntil === null ? null : (
+          <Alert variant="warn" announcement="Silent">
+            New shares are paused after two disputed charges. Email{" "}
+            <a className={linkClass} href={`mailto:${cardTerms.help}`}>
+              {cardTerms.help}
+            </a>
+            . The pause ends by itself on {utc(pausedUntil)}.
+          </Alert>
+        )}
+        <ShareStatus {...shared} />
+        <p className="text-sm text-muted-foreground">
+          Payouts have not started yet. Until they do, we record your project&apos;s shares. At first, we plan to pay people and companies in the United States, Canada, the United Kingdom, the European Economic Area and Switzerland.{" "}
+          <a className={linkClass} href={maintainerTerms.page}>
+            Read the maintainer terms
+          </a>
+        </p>
+      </div>
+    </Section>
+  );
+}
+
+function Trusted({ actor, view, busy, save }: Shared) {
+  const [login, setLogin] = useState("");
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const typed = login.trim();
+    if (typed !== "") save(trustPerson(actor, view.repository, typed), `${typed.replace(/^@/u, "")} is trusted here.`, () => setLogin(""));
+  };
+  return (
+    <Section title="People you trust">
+      <div className={panel}>
+        <p>Slopbot never asks these people for a card on this repository.</p>
+        {view.trusted.length > 0 ? (
+          <ul>
+            {view.trusted.map((person) => {
+              const name = person.login ?? `GitHub account ${String(person.githubId)}`;
+              return (
+                <ListItem
+                  key={person.githubId}
+                  title={name}
+                  detail={`Added ${utc(person.addedAt)}`}
+                  actions={
+                    <Button variant="outline" size="sm" aria-label={`Remove ${name}`} disabled={busy} onClick={() => save(untrustPerson(actor, view.repository, person.githubId), `${name} is no longer trusted here.`)}>
+                      Remove
+                    </Button>
+                  }
+                />
+              );
+            })}
+          </ul>
+        ) : null}
+        <form className="flex flex-col items-start gap-3" onSubmit={submit}>
+          <Field label="GitHub login" className="w-full max-w-md">
+            <Input value={login} autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={40} required onChange={(event) => setLogin(event.currentTarget.value)} />
+          </Field>
+          <Button type="submit" size="sm" loading={busy}>
+            Trust this person
+          </Button>
+        </form>
+      </div>
+    </Section>
+  );
+}
+
+function Pulls({ actor, view, busy, save }: Shared) {
+  return (
+    <Section title="Recent pull requests">
+      {view.pulls.length === 0 ? (
+        <p>Slopbot has not asked anyone for a card here yet.</p>
+      ) : (
+        <ul>
+          {view.pulls.map((pull) => (
+            <ListItem
+              key={pull.number}
+              title={
+                <ExternalLink href={pullUrl(view.repository, pull.number)} className={linkClass}>
+                  #{pull.number} by {pull.login}
+                </ExternalLink>
+              }
+              detail={pullWord(pull)}
+              actions={
+                pull.mayWaive ? (
+                  <Button variant="outline" size="sm" aria-label={`Waive #${String(pull.number)}`} disabled={busy} onClick={() => save(waivePull(actor, view.repository, pull.number), `Waived #${String(pull.number)}. Nothing is charged for it, and a charge already made is refunded.`)}>
+                    Waive
+                  </Button>
+                ) : undefined
+              }
+            />
+          ))}
+        </ul>
+      )}
+    </Section>
+  );
+}
+
+function Repository({ runtime, actor, repository }: { runtime: PageRuntime; actor: string; repository: string }) {
+  const key = setupKey(actor, repository);
+  const read = usePrivateOnce(runtime, key, () => loadSetup(actor, repository));
+  const [changed, setChanged] = useState<CardRepositoryView>();
+  const { busy, error, notice, setNotice, act } = useAction(runtime, "That was not saved. Try again.");
+  const save: Shared["save"] = (work, said, then) =>
+    act(work, (view) => {
+      setChanged(view);
+      setNotice(view.told ? said : `${said} Slopbot could not update the pull request on GitHub yet. Comment /slopbot waive there to have it say so.`);
+      then?.();
+    });
+  if (read.status === "running") return <Skeleton shape="form" count={3} label="Checking your access" />;
+  if (read.status === "failed") {
+    return (
+      <Alert variant="destructive" action={<Button variant="outline" size="sm" onClick={() => retryOnce(runtime, key)}>Retry</Button>}>
+        {read.message}
+      </Alert>
+    );
+  }
+  if (!read.value.on) return <p>The card gate is not on yet. Nothing changes on your repository.</p>;
+  const shared: Shared = { actor, view: changed ?? read.value, busy, save };
+  return (
+    <div className="flex flex-col gap-8">
+      <div aria-live="polite" className="contents">
+        {notice ? <p role="status" className="font-medium">{notice}</p> : null}
+      </div>
+      {error ? <Alert variant="destructive">{error}</Alert> : null}
+      {shared.view.testMode ? <Alert variant="info">Test mode. No real money moves.</Alert> : null}
+      <Gate {...shared} />
+      <Share {...shared} />
+      <Trusted {...shared} />
+      <Pulls {...shared} />
+    </div>
+  );
+}
+
+function SignedIn({ runtime, actor, session, loginHref }: { runtime: PageRuntime; actor: string; session: SessionView; loginHref: string }) {
+  const open = useQuery().params.get("repo") ?? "";
+  const [selected, setSelected] = useState(open);
+  const [invalid, setInvalid] = useState(false);
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const path = parseRepoInput(selected);
+    setInvalid(path === undefined);
+    if (path !== undefined) writeQuery({ repo: path });
+  };
+  const path = parseRepoInput(open);
+  return (
+    <div className="flex flex-col gap-8">
+      <form className="flex flex-col items-start gap-3" onSubmit={submit}>
+        <div className="w-full max-w-lg">
+          <RepositoryPicker runtime={runtime} session={session} loginHref={loginHref} selected={selected} onChoose={setSelected} {...(invalid ? { error: repoInputRule } : {})} />
+        </div>
+        <Button type="submit">Open repository</Button>
+      </form>
+      {path === undefined ? null : <Repository key={path.toLowerCase()} runtime={runtime} actor={actor} repository={path} />}
+    </div>
+  );
+}
+
+export function CardSetupPage({ runtime }: { runtime: PageRuntime }) {
+  const shown = useSession(runtime);
+  const query = useQuery().params.get("repo");
+  const view = shown?.view;
+  const here = query === null ? CARD_SETUP_PAGE : `${CARD_SETUP_PAGE}?repo=${encodeURIComponent(query)}`;
+  return (
+    <PageShell width="md" gap="8">
+      <PageHeader title="Set up cards for new contributors" icon={<ShieldCheck className="size-6 text-primary" />} />
+      <div className="flex flex-col gap-3">
+        <p>
+          Slopbot has to be on the repository first.{" "}
+          <ExternalLink href={slopbotInstallUrl} className={linkClass}>
+            Install Slopbot on GitHub
+          </ExternalLink>
+        </p>
+        <p>Then pick a public repository you can write to. It is free for you.</p>
+      </div>
+      {shown === undefined || view === undefined || view.status === "checking" ? (
+        <Skeleton label="Checking sign-in" className="h-12 w-52" />
+      ) : view.status !== "signedIn" ? (
+        <SignInPanel view={view} href={loginHrefFor(shown, here)} purpose="Sign in with GitHub to set up a repository." />
+      ) : view.session.wallet === true ? (
+        <p>Sign in with GitHub to set up a repository.</p>
+      ) : (
+        <SignedIn key={view.session.githubId} runtime={runtime} actor={view.session.githubId} session={view} loginHref={loginHrefFor(shown, here)} />
+      )}
+    </PageShell>
+  );
+}

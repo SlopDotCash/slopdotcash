@@ -66,7 +66,9 @@ const initialContribution = (): Contribution => ({
 });
 
 const collected = (view: ProjectView) => view.registered && !view.retired && !view.legacy && !view.paused && !view.flagged && !view.quarantined;
-const policyPermits = (policy: PolicyCheck) => policy.approvedScope && policy.instructionsFollowed && policy.privateReportingRoute;
+const policyPermits = (policy: PolicyCheck) => policy.approvedScope && policy.instructionsFollowed && policy.privateReportingRoute
+  && policy.standardWorkflow && !policy.relatedPullOpen && policy.openPulls >= 0
+  && (policy.verifiedTeamAccess || policy.openPulls < 50);
 const active = (c: Contribution) => c.phase === "Selected" || c.phase === "Working" || c.phase === "Tested";
 const submitted = (c: Contribution) => c.phase === "Submitted" || c.phase === "Accepted" || c.phase === "Closed";
 const eligible = (c: Contribution) => c.blocker === "Clear" && c.available && c.policyPermits && c.bounded;

@@ -22,10 +22,10 @@ They need Foundry 1.7.1 (it installs solc 0.8.30), a Rust toolchain with
 `cargo`, and `z3` on `PATH` (4.12.5 is the version checked). Cargo builds
 into `solana/.cache/target`.
 
-An SBF build needs Anchor 0.32.1 and the Solana platform tools v1.52:
+An SBF build needs Anchor 0.32.3, Agave 4.3.0 and the Solana platform tools v1.57:
 `solana/scripts/build-local.sh`. `cargo-build-sbf` stops on any directory in
 `~/.cache/solana` that is not a tools version; run it with `HOME` pointing to
-a directory whose `.cache/solana` holds only `v1.52`.
+a directory whose `.cache/solana` holds only `v1.57`.
 
 ## Money invariants
 

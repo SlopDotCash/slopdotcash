@@ -9,12 +9,14 @@ import { type GitHubFake, githubFake } from "@repo/platform/testing/github"
 import { migrationsDir } from "@repo/platform/testing/paths"
 import type { RegistryObservation } from "../gen/slopbot__repositoryScope.ts"
 import { Rejected as RequestRejected, apiStart } from "../gen/slopbot__valueRequests.effect.vibe"
+import { mergedPullInsert } from "../src/ingress/valueRequest.vibe"
 import { consumeValueRequest } from "../src/value/inference/consumer.vibe"
 import { leaseSources } from "../src/value/requests/leases.vibe"
-import { type Gathered, type Run, abandonUnfinished, aggregate, claimRequest, claimScope, dueRead, dueRequests, idle as idleRun, parkedScope, pickDue, recordOutcome, releaseUnqueuedClaim, resumeParked, startRequest, startRun } from "../src/value/requests/store.vibe"
+import { type Gathered, type Run, abandonUnfinished, aggregate, claimRequest, claimScope, dueRead, dueRequests, idle as idleRun, parkedScope, pickDue, pullOf, recordOutcome, releaseUnqueuedClaim, resumeParked, startRequest, startRun } from "../src/value/requests/store.vibe"
 import { confirmedReopen } from "../src/closeAttempt/penalty.vibe"
 import { flagsRead } from "../src/holds/store.vibe"
 import { slotsAggregate } from "../src/routing/capacity.vibe"
+import { valueHistoryRead } from "../src/value/history/read.vibe"
 import { Retention } from "../src/value/workUnits/types.vibe"
 import { fileOf, patchOf, scripted as scriptInference, seeded as seededInference, services as inferenceServices } from "./support/inferenceWorker.vibe"
 import { rewriteNext } from "./support/proofsWorker.vibe"
@@ -242,9 +244,13 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       parkedVersion: try plan(parked.version),
       unread: try plan(dueRead("unread", "2026-11-02T00:00:00.000Z", 122, [501])),
       unreadAfter: try plan(dueRead("unread", "2026-11-02T00:00:00.000Z", 122, [501], { delivery_id: "plan-delivery", installation_id: 501, repository_id: 7001, owner: "ada", repo: "alpha", pull_request_number: 1, due_at: "2026-11-01T00:00:00.000Z" })),
+      merged: try plan(dueRead("merged", "2026-11-02T00:00:00.000Z", 122, [501])),
+      mergedAfter: try plan(dueRead("merged", "2026-11-02T00:00:00.000Z", 122, [501], { delivery_id: "plan-delivery", installation_id: 501, repository_id: 7001, owner: "ada", repo: "alpha", pull_request_number: 1, due_at: "2026-11-01T00:00:00.000Z" })),
+      mergedInsert: try plan(mergedPullInsert("plan-delivery")),
       slots: try plan(slotsAggregate({ repositoryId: 7001, authorId: 1, reviewKey: "plan-review", since: "2026-11-01T00:00:00.000Z" }, undefined).reads[0] ?? sql`SELECT 1`),
       slotsVersion: try plan(slotsAggregate({ repositoryId: 7001, authorId: 1, reviewKey: "plan-review", since: "2026-11-01T00:00:00.000Z" }, undefined).version),
     }
+    const history = try plan(valueHistoryRead({ id: "ada/alpha", nodeId: "R_plan" }, 1, 0))
     const all = Object.values(plans).flat()
     try same({
       deliveryScans: all.filter((line) => /^SCAN (d|slopbot_deliveries)\b/.test(line)),
@@ -254,10 +260,14 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       leasesIndexed: plans.leases.some((line) => line.includes("slopbot_value_source_leases_delivery")),
       unreadSorted: [...plans.unread, ...plans.unreadAfter].filter((line) => line.includes("TEMP B-TREE")),
       unreadIndexed: plans.unread.some((line) => line.includes("slopbot_value_requests_arrival")) && plans.unreadAfter.some((line) => line.startsWith("SEARCH") && line.includes("slopbot_value_requests_arrival")),
+      mergedSorted: [...plans.merged, ...plans.mergedAfter].filter((line) => line.includes("TEMP B-TREE")),
+      mergedIndexed: plans.merged[0]?.includes("slopbot_value_merged_pulls_arrival") === true && plans.mergedAfter[0]?.startsWith("SEARCH m") === true && plans.mergedAfter[0].includes("slopbot_value_merged_pulls_arrival"),
+      requestScans: [...plans.merged, ...plans.mergedAfter, ...plans.mergedInsert].filter((line) => /^SCAN (r|o|p)\b/.test(line)),
       slotWalks: [...plans.slots, ...plans.slotsVersion].filter((line) => /slopbot_reviews_(author|digest)\b/.test(line) || /^SCAN (c|slopbot_close_attempts)$/.test(line) || /^SCAN (r|slopbot_reviews)$/.test(line)),
       slotsByRow: plans.slots.some((line) => line.startsWith("SEARCH r USING INTEGER PRIMARY KEY")),
       closesIndexed: plans.slots.some((line) => line.startsWith("SEARCH c USING INDEX slopbot_close_attempts_review")),
-    }, { deliveryScans: [], leaseScans: [], correlated: [], reopenIndexed: true, leasesIndexed: true, unreadSorted: [], unreadIndexed: true, slotWalks: [], slotsByRow: true, closesIndexed: true })
+      historyIndexed: history.some((line) => line.startsWith("SEARCH slopbot_value_journal USING INDEX slopbot_value_journal_pull_number")),
+    }, { deliveryScans: [], leaseScans: [], correlated: [], reopenIndexed: true, leasesIndexed: true, unreadSorted: [], unreadIndexed: true, mergedSorted: [], mergedIndexed: true, requestScans: [], slotWalks: [], slotsByRow: true, closesIndexed: true, historyIndexed: true })
   })
   it.effect(`Value requests settle in order, back off, park and resume, and overlapping groups never both lease (spec/slopbot/valueRequests.md, "Story: Claim each due request alone for its pull request"; spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/valueRequests.md, "Every other claim of a run goes to the oldest never-started request"; spec/slopbot/valueRequests.md, "The outcome follows the consumer's checks in order"; spec/slopbot/valueRequests.md, "Blocked and transient outcomes back off per pull request, final ones stop"; spec/slopbot/valueRequests.md, "A parked request resumes when its repository is active again, checked in rotation"; spec/slopbot/valueRequests.md, "Overlapping groups contend by permanent source ID")`, () => effect {
     try batch([
@@ -302,20 +312,21 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     const checked = try (try D1).all(sql`SELECT repository_id, owner, repo, checked_at FROM slopbot_value_parked_checks WHERE repository_id = 7001`)
     try batch(try revised("Alpha", "active", "Activated"))
     clock.set(t0 + 14_470_000)
-    const resumed = try resumeParked()
+    const tooSoon = try resumeParked()
+    const resumed = try resumeParked(20, 60)
     const due = pickDue(try dueRequests(1), { startedAt: 0, claims: 0 }, new Set())?.deliveryId
     try batch(requested("vr-c1", 7, at(14_480)))
     clock.set(t0 + 14_490_000)
     const freshSlot = pickDue(try dueRequests(1), { startedAt: 0, claims: 0 }, new Set())?.deliveryId
     const otherSlot = pickDue(try dueRequests(1), { startedAt: 0, claims: 1 }, new Set())?.deliveryId
 
-    try same({ first, busy, expired, outcomes: [incomplete, budget, transient, published, parked], leases: [leased, overlapping, disjoint], resumes: [stillPaused, resumed], due, slots: [freshSlot, otherSlot], checked }, {
+    try same({ first, busy, expired, outcomes: [incomplete, budget, transient, published, parked], leases: [leased, overlapping, disjoint], resumes: [stillPaused, tooSoon, resumed], due, slots: [freshSlot, otherSlot], checked }, {
       first: "vr-a1",
       busy: undefined,
       expired: "refused",
       outcomes: ["SourceIncomplete", "BudgetWait", "Retry", "Published", "Parked"],
       leases: [true, false, true],
-      resumes: [0, 1],
+      resumes: [0, 0, 1],
       due: "vr-b1",
       slots: ["vr-c1", "vr-b1"],
       checked: [{ repository_id: 7001, owner: "ada", repo: "alpha", checked_at: at(14_410) }],
@@ -795,6 +806,50 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       released: 1,
       afterRelease: [{ state: "waiting", outcome: "retry", unfinished_claims: 0, reason: "queue-send-failed" }],
       reclaimedKind: "claimed",
+    })
+  })
+
+  it.effect(`Merged pull requests are the first never-started requests, oldest first, the other half of a run still takes the oldest of any kind, and a started one leaves the list (spec/slopbot/valueRequests.md, "Merged pull requests are the first never-started requests of a run"; spec/slopbot/valueRequests.md, "Every other claim of a run goes to the oldest never-started request")`, () => effect {
+    const base = t0 + 900 * 24 * 3600 * 1000
+    const early = (second: number) => `2019-01-01T00:00:${String(second).padStart(2, "0")}.000Z`
+    clock.set(base)
+    try batch([
+      sql`INSERT OR IGNORE INTO slopbot_installations (installation_id, account_id, account_login, account_type, created_at, source_updated_at) VALUES (501, 101, 'ada', 'User', ${seededAt}, 1)`,
+      ...requested("mf-closed-1", 81, early(1)),
+      ...requested("mf-closed-2", 82, early(2)),
+      ...requested("mf-merged-1", 83, early(3)),
+      ...requested("mf-merged-1b", 83, early(4)),
+      ...requested("mf-merged-2", 84, early(5)),
+      mergedPullInsert("mf-merged-2"),
+      mergedPullInsert("mf-merged-1"),
+      mergedPullInsert("mf-merged-1b"),
+    ])
+    const listed = effect {
+      return (try (try D1).all(sql`SELECT delivery_id FROM slopbot_value_merged_pulls WHERE delivery_id LIKE 'mf-%' ORDER BY received_at`)).map((row) => (row as { readonly delivery_id: string }).delivery_id)
+    }
+    const before = try listed
+    const due = try dueRequests(10)
+    const taken = new Set<string>()
+    const order: Array<string | undefined> = []
+    for (const claims of [0, 1, 2, 3]) {
+      const picked = pickDue({ ...due, expired: [] }, { startedAt: 0, claims }, taken)
+      if (picked !== undefined) taken.add(pullOf(picked))
+      order.push(picked?.deliveryId)
+    }
+    const paused = try dueRequests(10, [501])
+    const started = try claimed(try startRun(), "mf-merged-1")
+    const afterClaim = try listed
+    try recordOutcome(started.claim, { ...publishable, evidenceComplete: false }, [], "evidence")
+    try batch([mergedPullInsert("mf-merged-1b")])
+    const relisted = try listed
+    const next = pickDue({ ...(try dueRequests(10)), expired: [] }, { startedAt: 0, claims: 0 }, new Set())?.deliveryId
+    try same({ before, order, paused: paused.fresh.filter((request) => request.deliveryId.startsWith("mf-")), afterClaim, relisted, next }, {
+      before: ["mf-merged-1", "mf-merged-2"],
+      order: ["mf-merged-1", "mf-closed-1", "mf-merged-2", "mf-closed-2"],
+      paused: [],
+      afterClaim: ["mf-merged-2"],
+      relisted: ["mf-merged-2"],
+      next: "mf-merged-2",
     })
   })
 })

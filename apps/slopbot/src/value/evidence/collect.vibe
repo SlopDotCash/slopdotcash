@@ -27,7 +27,7 @@ import {
 } from "../proofs/comparisons.vibe"
 import { fetched } from "../proofs/reads.vibe"
 import { recoverNegotiatedDiff, recoverOmittedCommitCounts } from "../proofs/recoverDiff.vibe"
-import { Acceptance, type CollectedChanges, nativeMergeContext, noChangePromotionContext } from "./acceptance.vibe"
+import { Acceptance, type AcceptanceFailure, type CollectedChanges, nativeMergeContext, noChangePromotionContext } from "./acceptance.vibe"
 import { collectBranchPolicy, matchesHistoricalIntegrationBranch } from "./branchPolicy.vibe"
 import { type ReferenceDiscussion, relatedPullRequests } from "./references.vibe"
 import {
@@ -77,6 +77,7 @@ schema CommitPage {
   readonly stats: Stats
   readonly files: ReadonlyArray<RawFile>
 }
+schema CommitParents { readonly sha: string; readonly parents: ReadonlyArray<Head> }
 schema ComparePage { readonly total_commits: number; readonly commits: ReadonlyArray<Commit> }
 schema MergeBase { readonly merge_base_commit?: Head | null }
 schema RepositoryIdentity { readonly id: number; readonly node_id: string }
@@ -116,7 +117,10 @@ export interface Collection {
   readonly recovered?: Recovered
   readonly historicalAcceptance?: HistoricalAcceptance
   readonly negotiatedDiff?: boolean
+  readonly current?: (pull: Pull) => boolean
 }
+
+export const sourceChangedAfterCensus = "Value source changed after the outcome census"
 
 export effect function read<S extends Schema.ConstraintDecoder<unknown>>(path: string, schema: S, limitBytes = objectLimitBytes) {
   const raw = try fetched(path, limitBytes)
@@ -124,7 +128,7 @@ export effect function read<S extends Schema.ConstraintDecoder<unknown>>(path: s
   return try decoded(schema, raw, path)
 }
 
-export effect function pages<S extends Schema.ConstraintDecoder<unknown>>(path: string, item: S) {
+export effect function pages<S extends Schema.ConstraintDecoder<unknown>>(path: string, item: S, seen?: (entry: unknown) => void) {
   const items: Array<S["Type"]> = []
   const pageSizes: number[] = []
   const list = Schema.Array(item)
@@ -133,9 +137,30 @@ export effect function pages<S extends Schema.ConstraintDecoder<unknown>>(path: 
     const batch = try fetched(location, listingLimitBytes)
     if (!Array.isArray(batch)) throw new EvidenceRefused({ reason: `Evidence unavailable: ${path}` })
     items.push(...(try decoded(list, batch, location)))
+    if (seen !== undefined) for (const entry of batch) seen(entry)
     pageSizes.push(batch.length)
     if (batch.length < evidencePageSize) return { items, pageSizes } satisfies Listed<S["Type"]>
   }
+}
+
+const teamAssociations: ReadonlySet<unknown> = new Set(["OWNER", "MEMBER", "COLLABORATOR"])
+
+schema Identified { readonly node_id: string }
+
+effect function associated<S extends Schema.ConstraintDecoder<unknown>>(path: string, item: S) {
+  const team = new Set<string>()
+  const listed = try pages(path, item, (entry) => {
+    if (Schema.is(Identified)(entry) && "author_association" in entry && teamAssociations.has(entry.author_association)) team.add(entry.node_id)
+  })
+  return { ...listed, team }
+}
+
+effect function heldByTeamOnly<A extends { readonly limitations: ReadonlyArray<Limitation> }>(outsiders: boolean, read: (all: boolean) => A!AcceptanceFailure!GitHub) {
+  const all = read(true) catch effect (error) => {
+    if (outsiders && error._tag === "EvidenceRefused") return undefined
+    throw error
+  }
+  return all === undefined || (outsiders && all.limitations.length > 0) ? try read(false) : all
 }
 
 function fileChange(file: RawFile, intern: (text: string) => string): FileChange {
@@ -230,6 +255,8 @@ export effect function commitChanges(repository: string, sha: string, label: str
 }
 
 effect function octopusHeader(repository: string, sha: string, headSha: string) {
+  const commit: CommitParents | undefined = read(`/repos/${repository}/git/commits/${sha}`, CommitParents) catch () => undefined
+  if (commit?.sha === sha && !octopusIntegratesHead(commit.parents.length, commit.parents.some((parent) => parent.sha === headSha))) return undefined
   const header = try read(`/repos/${repository}/commits/${sha}?per_page=1`, CommitPage, listingLimitBytes)
   if (header === undefined || header.sha !== sha) return "unreadable" as const
   if (!octopusIntegratesHead(header.parents.length, header.parents.some((parent) => parent.sha === headSha))) return undefined
@@ -335,16 +362,18 @@ export effect function collectEvidence(collection: Collection) {
   const path = `${root}/pulls/${number}`
   const pull = try read(path, Pull)
   if (pull === undefined) throw new EvidenceRefused({ reason: "Pull request unavailable" })
+  if (collection.current !== undefined && !collection.current(pull)) throw new EvidenceRefused({ reason: sourceChangedAfterCensus })
   const useNegotiatedDiff = negotiatedDiff === true && policy !== null && pull.merged_at !== null
   const [listedFiles, commits, listedReviews, listedComments, listedReviewComments] = try.all [
     pages(`${path}/files`, RawFile),
     pullCommits(root, path, pull),
-    pages(`${path}/reviews`, Review),
-    pages(`${root}/issues/${number}/comments`, Comment),
+    associated(`${path}/reviews`, Review),
+    associated(`${root}/issues/${number}/comments`, Comment),
     pages(`${path}/comments`, Comment),
   ]
   const reviews = listedReviews.items
   const comments = listedComments.items
+  const team = { comments: comments.filter((entry) => listedComments.team.has(entry.node_id)), reviews: reviews.filter((entry) => listedReviews.team.has(entry.node_id)) }
   const reviewComments = listedReviewComments.items
   const limitations: Limitation[] = []
   if (policy === null) limitations.push("Registered repository scoring policy is unavailable")
@@ -462,13 +491,14 @@ export effect function collectEvidence(collection: Collection) {
       limitations: changes.limitations,
     } satisfies CommitAttribution
   }, { concurrency: 4 })
-  const indirect = try acceptance.indirect(
-    { repository, repositoryNodeId: identity.node_id, repositoryPolicy: policy, pull, commits, comments },
+  const indirect = try heldByTeamOnly(comments.length > team.comments.length, (all) => acceptance.indirect(
+    { repository, repositoryNodeId: identity.node_id, repositoryPolicy: policy, pull, commits, comments: all ? comments : team.comments },
     (sha) => commitChanges(repository, sha, "Indirect integration commit", recovered),
-  )
+  ))
   limitations.push(...indirect.limitations)
   const retained = indirect.acceptance === undefined
-    ? try acceptance.retained({ repository, repositoryNodeId: identity.node_id, repositoryDatabaseId: identity.id, pull, comments, reviews })
+    ? try heldByTeamOnly(comments.length > team.comments.length || reviews.length > team.reviews.length, (all) =>
+      acceptance.retained({ repository, repositoryNodeId: identity.node_id, repositoryDatabaseId: identity.id, pull, ...(all ? { comments, reviews } : team) }))
     : { references: [], limitations: [] }
   limitations.push(...retained.limitations)
   if (indirect.acceptance !== undefined) {

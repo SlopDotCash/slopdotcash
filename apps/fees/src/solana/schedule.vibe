@@ -1,0 +1,39 @@
+// spec/fees/conversion.md, "A claim delivers the accrued amount to the configured fee wallet and shares the native budget"
+import { JsonRpcSchedule } from "@repo/platform/chain/rpc"
+
+export interface SolanaPacing {
+  readonly spacingMs: number
+  readonly minimumWaitMs: number
+  readonly maximumWaitMs: number
+  readonly retries: number
+}
+
+export const solanaPacing: SolanaPacing = { spacingMs: 120, minimumWaitMs: 1_000, maximumWaitMs: 10_000, retries: 3 }
+
+export effect function pacedSolana(rpcUrl: Redacted.Redacted<string>, pacing: SolanaPacing = solanaPacing) {
+  const selected = Redacted.value(rpcUrl)
+  const gate = try Semaphore.make(1)
+  let free = 0
+  let retries = pacing.retries
+  effect function started(waitMs: number) {
+    const now = try Clock.currentTimeMillis
+    const at = Math.max(now + waitMs, free)
+    if (at > now) try sleep(Duration.millis(at - now))
+    free = at + pacing.spacingMs
+  }
+  return {
+    run: ({ url, method }, exchange) => {
+      if (url !== selected) return exchange
+      effect function attempt(waitMs: number): Effect.Success<typeof exchange>!Effect.Error<typeof exchange>!Effect.Services<typeof exchange> {
+        try started(waitMs)
+        return exchange catch effect (error) => {
+          const asked = error._tag === "RpcUnavailable" && error.httpStatus === 429 ? error.retryAfterMs ?? pacing.minimumWaitMs : undefined
+          if (asked === undefined || asked > pacing.maximumWaitMs || retries <= 0 || method === "sendTransaction") throw error
+          retries -= 1
+          return try attempt(Math.max(pacing.minimumWaitMs, asked))
+        }
+      }
+      return Semaphore.withPermit(gate, attempt(0))
+    },
+  } satisfies JsonRpcSchedule
+}

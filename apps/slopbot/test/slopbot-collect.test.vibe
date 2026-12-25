@@ -10,7 +10,7 @@ import { outboundVia } from "@repo/platform/http"
 import { type Handler, internet } from "@repo/platform/testing/internet"
 import { asFetch } from "@repo/platform/testing/quotes"
 import { graphqlClient } from "@repo/points/collect"
-import { type CensusOutcome, type ValueCensus, ValueInputs } from "@repo/ports/points"
+import { type CensusOutcome, type ValueCensus, ValueInputs, attributionChangedLimitation } from "@repo/ports/points"
 import { type ValueInputsOptions, collectValueInputs } from "../src/value/collect/inputs.vibe"
 import { recoverValueSourceFiles } from "../src/value/collect/recovery.vibe"
 import { attributionSourceChanged } from "../src/value/collect/discussion.vibe"
@@ -95,9 +95,22 @@ it.live('Outside strict mode a changed attribution source holds that pull reques
   const list = { add: (nodeId: string, reason: string) => { dirty.set(nodeId, reason) } }
   provide inputsOver(world, feed) {
     const read = try (try ValueInputs).load({ value: [], attribution: [stale], dirty: list })
-    try same({ holds: read.attributionHolds, credits: read.retainedCommitCredits.length, dirty: [...dirty] }, { holds: [{ sourceId: stale.id, limitations: [attributionSourceChanged] }], credits: 0, dirty: [[stale.id, attributionSourceChanged]] })
+    try same({ holds: read.attributionHolds, credits: read.retainedCommitCredits.length, dirty: [...dirty] }, { holds: [{ sourceId: stale.id, limitations: [attributionSourceChanged] }], credits: 0, dirty: [[stale.id, attributionChangedLimitation]] })
   }
   try same({ commitPages: requested(world, /^GET \/repos\/ada\/widgets\/commits\//u), feed: feed.asked.length }, { commitPages: 0, feed: 0 })
+})
+
+it.live('A source that changed after the census is refused right after its pull request read, before its file, commit and discussion pages are read (spec/points/referenceDiscussion.md, "A counted discussion read binds the census source and never replaces the retained-copy proof")', () => effect {
+  const world = try seeded()
+  const outbound = outboundVia({ fetch: async (request) => asFetch(world.fake.handler)(request) })
+  provide Layer.provide(github({ token: Redacted.make(world.token), userAgent: "slopbot-evidence" }), outbound), acceptanceRecorder().layer, webCrypto {
+    const pages = /^GET \/repos\/ada\/widgets\/(?:pulls\/1\/(?:files|commits|reviews|comments)|issues\/1\/comments)/u
+    const refusal = try Effect.flip(collectEvidence({ repository, number: 1, policy: policyOf(world), current: () => false }))
+    const refused = { tag: refusal._tag, reason: Reflect.get(refusal, "reason"), pull: requested(world, /^GET \/repos\/ada\/widgets\/pulls\/1$/u), pages: requested(world, pages) }
+    try same(refused, { tag: "EvidenceRefused", reason: "Value source changed after the outcome census", pull: 1, pages: 0 })
+    const evidence = try collectEvidence({ repository, number: 1, policy: policyOf(world), current: () => true })
+    try same({ number: evidence.pull.number, pages: requested(world, pages) > 0 }, { number: 1, pages: true })
+  }
 })
 
 it.live('GitHub read failures report a safe stage and endpoint family (spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window")', () => effect {

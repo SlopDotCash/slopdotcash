@@ -244,3 +244,23 @@ lemma lawRenamingAnOwnerDoesNotListIt_ensures(candidates: seq<PublicCandidate>, 
   PubliclyRankedFilter(candidates);
   ProofLib.FilterAppend((c: PublicCandidate) => !(ownerAccount(c.actor, c.logins)), candidates, owner);
 }
+
+// spec/frontend/projections.md, "A project's month shows shares while funded and merged pull requests otherwise"
+lemma lawAShareStaysWithinTheWhole_ensures(earned: int, monthTotal: int)
+  ensures (lawAShareStaysWithinTheWhole(earned, monthTotal) == true)
+{
+  if 0 < earned < monthTotal {
+    QuotientStaysBelow(earned * 10000, monthTotal, 10000);
+  }
+}
+
+lemma QuotientStaysBelow(part: int, whole: int, limit: int)
+  requires 0 <= part && 0 < whole && part < limit * whole
+  ensures 0 <= part / whole < limit
+{
+  var q := part / whole;
+  if limit <= q {
+    assert (q - limit) * whole >= 0;
+    assert q * whole <= part;
+  }
+}

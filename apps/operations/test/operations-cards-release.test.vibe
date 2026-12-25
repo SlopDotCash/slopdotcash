@@ -1,0 +1,64 @@
+// spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled"; spec/cards/charges.md, "Off is inert, record writes only a note, and a key works only in its own mode"; spec/operations/release.md, "Slopbot, the card service and the site release with one card mode and one list of repositories"
+import { assert, layer } from "@effect/vitest"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { repoRoot } from "@repo/platform/testing/paths"
+import { type Reviewed, driftMessage, isolationIssue, readReviewed, secretDrift } from "../src/release/publish/config.vibe"
+import { configsFor, publicationOrder } from "../src/release/publish/order.vibe"
+import { siteServices } from "../src/release/publish/publisher.vibe"
+
+function withVars(reviewed: ReadonlyArray<Reviewed>, vars: Readonly<Record<string, Readonly<Record<string, string>>>>) {
+  return reviewed.map((entry): Reviewed => ({ ...entry, file: { ...entry.file, vars: { ...entry.file.vars, ...vars[entry.file.name] } } }))
+}
+
+layer(NodeServices.layer)((it) => {
+  it.effect("The card service ships private and in live mode for every repository, with a release that needs neither Stripe secret and refuses any other", () => effect {
+    const reviewed = try readReviewed(repoRoot)
+    const found = configsFor(reviewed, "CardService", "Production")
+    const cards = try fromNullishOr(typeof found === "string" ? undefined : found[0])
+    const { name, vars, triggers, workers_dev: workersDev, preview_urls: previews } = cards.file
+    const drift = (names: ReadonlyArray<string>) => driftMessage(name, secretDrift(cards, names))
+    assert.deepStrictEqual({ name, mode: vars?.CARD_MODE, pilot: vars?.CARD_PILOT_REPOSITORIES, crons: triggers?.crons, workersDev, previews, routes: "routes" in cards.raw, last: publicationOrder.at(-1), staging: configsFor(reviewed, "CardService", "Staging") }, {
+      name: "slop-cards",
+      mode: "live",
+      pilot: undefined,
+      crons: ["*/5 * * * *", "23 6 * * *"],
+      workersDev: false,
+      previews: false,
+      routes: false,
+      last: "CardService",
+      staging: "CardService is not published in staging",
+    })
+    assert.deepStrictEqual([drift([]), drift(["STRIPE_API_KEY", "STRIPE_WEBHOOK_SECRET"]), drift(["GITHUB_TOKEN"])], [undefined, undefined, "slop-cards holds secrets its reviewed configuration does not list: GITHUB_TOKEN"])
+    const holders = reviewed.filter((entry) => JSON.stringify(entry.raw).includes("STRIPE_")).map((entry) => entry.file.name)
+    assert.deepStrictEqual(holders, ["slop-cards"])
+  })
+
+  it.effect("A release whose Slopbot, card service and site differ on the card mode or the repositories stops before it publishes anything", () => effect {
+    const reviewed = try readReviewed(repoRoot)
+    const issue = (slopbot: Readonly<Record<string, string>>, cards: Readonly<Record<string, string>>, site = slopbot) => isolationIssue(withVars(reviewed, { "slop-slopbot": slopbot, "slop-cards": cards, "eliza-computer": site }))
+    const listed = { CARD_MODE: "test", CARD_PILOT_REPOSITORIES: "11, 12" }
+    const disagreement = "CARD_MODE and CARD_PILOT_REPOSITORIES must be the same in Slopbot, the card service and the site, and CARD_MODE one of off, record, test, live and paused"
+    assert.deepStrictEqual({
+      shipped: isolationIssue(reviewed),
+      same: issue(listed, { ...listed, CARD_PILOT_REPOSITORIES: "12,11" }),
+      paused: issue({ CARD_MODE: "paused" }, { CARD_MODE: "paused" }),
+      slopbotAhead: issue({ CARD_MODE: "live" }, { CARD_MODE: "off" }),
+      serviceAhead: issue({ CARD_MODE: "off" }, { CARD_MODE: "live" }),
+      otherList: issue(listed, { ...listed, CARD_PILOT_REPOSITORIES: "11" }),
+      siteBehind: issue(listed, listed, {}),
+      unknown: issue({ CARD_MODE: "on" }, { CARD_MODE: "on" }),
+    }, { shipped: undefined, same: undefined, paused: undefined, slopbotAhead: disagreement, serviceAhead: disagreement, otherList: disagreement, siteBehind: disagreement, unknown: disagreement })
+  })
+
+  it.effect("The site reaches the card service only after a production release published it", () => effect {
+    const reviewed = try readReviewed(repoRoot)
+    const site = try fromNullishOr(reviewed.find((entry) => entry.path.endsWith("pages.production.jsonc")))
+    const bindings = (environment: "Production" | "Staging", cards: string | undefined, entry = site) => {
+      const services = siteServices(entry, environment, { notify: undefined, cards }, [])
+      return typeof services === "string" ? services : services.filter((binding) => binding.binding === "SLOP_CARDS")
+    }
+    assert.deepStrictEqual([bindings("Production", undefined), bindings("Production", "slop-cards"), bindings("Staging", "slop-cards")], [[], [{ binding: "SLOP_CARDS", service: "slop-cards" }], []])
+    const named = { ...site, file: { ...site.file, services: [...site.file.services ?? [], { binding: "SLOP_CARDS", service: "slop-cards" }] } }
+    assert.strictEqual(typeof bindings("Production", undefined, named), "string")
+  })
+})

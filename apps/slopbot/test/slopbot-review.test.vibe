@@ -38,7 +38,7 @@ async function seed() {
   const fake = githubFake()
   const world = fake.world
   world.addUser({ id: 100, login: "ada" })
-  const authors = ["quiet", "stale", "binary", "large", "wide", "spammer", "offtopic", "blank", "copycat", "terra", "backstop", "blocked", "capped", "admitted", "restarted", "lapsed", "held", "earlier", "triplicate", "manycopy"]
+  const authors = ["quiet", "stale", "binary", "large", "wide", "spammer", "offtopic", "blank", "copycat", "terra", "backstop", "blocked", "capped", "admitted", "restarted", "lapsed", "held", "earlier", "triplicate", "manycopy", "limitcopy"]
   authors.forEach((login, index) => world.addUser({ id: 300 + index, login }))
   world.addRepo({ id: repositoryId, owner: "ada", name: "widgets", files: policy })
   const items = {
@@ -64,6 +64,7 @@ async function seed() {
     secondCopy: world.addIssue({ repo, author: "triplicate", title: "COPY-TOKEN export loses rows", body: "Exporting a sheet drops the last row." }),
     thirdCopy: world.addIssue({ repo, author: "triplicate", title: "COPY-TOKEN export loses rows", body: "Exporting a sheet drops the last row." }),
     manyCopies: Array.from({ length: 27 }, () => world.addIssue({ repo, author: "manycopy", title: "MANYCOPY-TOKEN export loses rows", body: "Exporting a sheet drops the last row." })),
+    limitCopies: Array.from({ length: 52 }, () => world.addIssue({ repo, author: "limitcopy", title: "LIMITCOPY-TOKEN export loses rows", body: "Exporting a sheet drops the last row." })),
   }
   world.addComment(repo, items.quiet, { author: "copycat", body: `${marker}\nCopied marker from someone else.` })
   world.addInstallation({ id: installationId, account: "ada", repositories: "all", permissions: { metadata: "read", contents: "read", issues: "write", pull_requests: "write" } })
@@ -394,6 +395,32 @@ layer(reviewArea(bothKeys), { excludeTestServices: true, timeout: "240 seconds" 
       original: { kind: "settled", result: "review published (no finding)" },
       latest: { kind: "finding", category: "duplicate", deterministic: true, grounded: true, related: true, uncertain: false, mode: "close", scope: "contributor", triage: null },
       modelCalls: 26,
+      unanswered: 0,
+    })
+  })
+
+  it.effect('The duplicate lookup examines at most 50 earlier copies, so an open original after 50 closed copies is not reported as related (spec/slopbot/closure.md, "Grounding and the duplicate relation are checked by the service, never taken from the model")', () => effect {
+    const area = try Area
+    const { fake, providers, items } = try World
+    try installed(area)
+    for (let index = 0; index < 52; index += 1) providers.reply(about("LIMITCOPY-TOKEN"), useful)
+    const start = providers.calls.length
+    for (const copy of items.limitCopies.slice(0, 50)) {
+      try reviewed(area, copy)
+      try Effect.try(() => { fake.world.item(repo, copy).state = "closed" })
+      try area.sql("UPDATE slopbot_reviews SET created_at = '2000-01-01T00:00:00.000Z', completed_at = '2000-01-01T00:00:00.000Z' WHERE item_node_id = ?", try nodeOf(fake, copy))
+    }
+    const original = try reviewed(area, items.limitCopies[50] ?? 0)
+    const latest = try reviewed(area, items.limitCopies[51] ?? 0)
+    try same({
+      original,
+      latest,
+      modelCalls: providers.calls.length - start,
+      unanswered: providers.unanswered.length,
+    }, {
+      original: { kind: "settled", result: "review published (no finding)" },
+      latest: { kind: "settled", result: "review published (no finding)" },
+      modelCalls: 52,
       unanswered: 0,
     })
   })

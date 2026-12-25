@@ -1,4 +1,4 @@
-// spec/slopbot/valueInference.md, "Admit at most three unresolved or non-free attempts for the same key"; spec/slopbot/historicalImport.md, "An opted-in refusal returns only its own correlation and the fixed terminal projection"; spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/assessmentAudit.md, "A replay qualifies only an exact merged scope, and its private review is staged only on request after exact readback"; spec/points/corrections.md, "A historical source retains its original carrier and every successor"; spec/slopbot/readyLabel.md, "The pilot workflow merges only on Slop's own repository when switched on, into the registered integration branch, and never touches `.github/`"
+// spec/points/tangledAwards.md, "An award carries the size Slopbot gave the merge, from 1 to 8 Points"; spec/slopbot/valueInference.md, "Admit at most three unresolved or non-free attempts for the same key"; spec/slopbot/historicalImport.md, "An opted-in refusal returns only its own correlation and the fixed terminal projection"; spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/assessmentAudit.md, "A replay qualifies only an exact merged scope, and its private review is staged only on request after exact readback"; spec/points/corrections.md, "A historical source retains its original carrier and every successor"; spec/slopbot/readyLabel.md, "The pilot workflow merges only on Slop's own repository when switched on, into the registered integration branch, and never touches `.github/`"
 import { webCrypto } from "@repo/platform/crypto"
 import { outbound } from "@repo/platform/http"
 import { type Command, program } from "@repo/platform/program"
@@ -9,6 +9,8 @@ import { inspectValueIntakeCommand } from "./inspectValueIntake.vibe"
 import { inspectValueIntakeHistoryCommand } from "./inspectValueIntakeHistory.vibe"
 import { qualifyValueModelsCommand } from "./qualify.vibe"
 import { readyAutoMergeCommand } from "./readyAutoMerge.vibe"
+import { sizeLandedCommand } from "./sizeLanded.vibe"
+import { sizeTangledMergeCommand } from "./sizeTangledMerge.vibe"
 import { reviewedReplay } from "./replay.vibe"
 import { reviewedHistoricalPublication } from "./reviewedPublication.vibe"
 import { valueSettingsCommand } from "./valueSettings.vibe"
@@ -29,5 +31,7 @@ program({
     "value-settings": command(valueSettingsCommand),
     corrections: command(correctionsCommand),
     "ready-auto-merge": command(readyAutoMergeCommand),
+    "size-tangled-merge": command(sizeTangledMergeCommand),
+    "size-landed": command(sizeLandedCommand),
   },
 }).runMain()

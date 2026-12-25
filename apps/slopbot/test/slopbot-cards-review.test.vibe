@@ -1,0 +1,240 @@
+// spec/slopbot/cardGate.md, "Story: Ask a new contributor to save a card, and record what a maintainer decided"
+import { layer } from "@effect/vitest"
+import { dueStatements } from "../src/cards/dispatch.vibe"
+import { setTrusted, turnOffCards, turnOnCards } from "../src/cards/repositories.vibe"
+import { CardWorld, actor, ask, cardWorld, carded, charge, check, command, day, explained, hour, inWorld, maintainerId, minute, newPull, newRepo, newUser, onGithub, outcome, rejected, same, saveCard, saved, setState, ticks, wait, write } from "./support/cards.vibe"
+
+layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
+  it.effect(`Work landed under an unlinked commit email owes nothing (spec/slopbot/cardGate.md, "A close counts as a rejection only when someone with write access closed carded work that did not land")`, () => inWorld(effect {
+    const { hub } = (try CardWorld).world
+    const { repo, number } = try carded("unlinked", "una")
+    hub.unlinkedCommit(repo, { name: "Una", email: "una@home.example" }, "Change by una (#12)")
+    try setState(repo, number, "mona", "closed")
+    try same(try check(repo, number, maintainerId), "card:landed")
+  }))
+
+  it.effect(`A commit in this repository that names the pull request counts as landed on any branch, and one in a fork does not (spec/slopbot/cardGate.md, "A close counts as a rejection only when someone with write access closed carded work that did not land")`, () => inWorld(effect {
+    const { hub } = (try CardWorld).world
+    const landed = try carded("branched", "bela")
+    hub.landOnBranch(landed.repo, landed.number, "stable")
+    try setState(landed.repo, landed.number, "mona", "closed")
+    try same(try check(landed.repo, landed.number, maintainerId), "card:landed")
+    const forked = try carded("forked", "finn")
+    hub.landOnBranch(forked.repo, forked.number, "stable", "finn/forked")
+    try setState(forked.repo, forked.number, "mona", "closed")
+    try same(try check(forked.repo, forked.number, maintainerId), "card:notice")
+  }))
+
+  it.effect(`A commit that closes the pull request counts as landed when its event is a second off the close (spec/slopbot/cardGate.md, "A close counts as a rejection only when someone with write access closed carded work that did not land")`, () => inWorld(effect {
+    const { hub } = (try CardWorld).world
+    const { repo, number } = try carded("closing", "cleo")
+    try setState(repo, number, "mona", "closed")
+    hub.changeClose(repo, number, { later: 1000, commit: "a".repeat(40) })
+    try same(try check(repo, number, maintainerId), "card:landed")
+  }))
+
+  it.effect(`The repository's owner closing carded work is a rejection (spec/slopbot/cardGate.md, "A close counts as a rejection only when someone with write access closed carded work that did not land")`, () => inWorld(effect {
+    const { repo, number } = try carded("owned", "opal")
+    try setState(repo, number, "ada", "closed")
+    try same(try check(repo, number, 500), "card:notice")
+  }))
+
+  it.effect(`A close made through a GitHub App on a person's behalf is a bot's (spec/slopbot/cardGate.md, "A close counts as a rejection only when someone with write access closed carded work that did not land")`, () => inWorld(effect {
+    const { hub } = (try CardWorld).world
+    const { repo, number } = try carded("viaapp", "vera")
+    try setState(repo, number, "mona", "closed")
+    hub.changeClose(repo, number, { viaApp: "stale" })
+    try same(try check(repo, number, maintainerId), "card:settled")
+  }))
+
+  it.effect(`A waive whose delivery was lost is read from the pull request before anything is confirmed (spec/slopbot/cardGate.md, "A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it"; spec/slopbot/cardGate.md, "Waive and trust work only for someone with write access")`, () => inWorld(effect {
+    const { hub } = (try CardWorld).world
+    const { repo, number } = try rejected("lostwaive", "lola")
+    hub.comment(repo, number, "mona", "Good try.\n/slopbot waive")
+    try wait(3 * day)
+    try same(try ticks(), ["card:waived"])
+    try same(try outcome(repo, number), "waived")
+    const refused = try rejected("notwaived", "nate")
+    hub.comment(refused.repo, refused.number, "nate", "/slopbot waive")
+    try wait(3 * day)
+    hub.fail(/\/issues\/\d+\/comments/u, 500, 1)
+    try same(try ticks(), ["card:waiting"])
+    try wait(6 * hour)
+    try same(try ticks(), ["card:confirmed"])
+  }))
+
+  it.effect(`A waive whose delivery was lost after the charge is found within a day, and only a maintainer's counts (spec/slopbot/cardGate.md, "A charged rejection is read for a lost waive once a day for a week")`, () => inWorld(effect {
+    const { hub } = (try CardWorld).world
+    const { repo, id, number } = try rejected("latewaive", "liv")
+    try wait(3 * day)
+    try same(try ticks(), ["card:confirmed"])
+    try charge(repo, number, id)
+    hub.comment(repo, number, "liv", "/slopbot waive")
+    try wait(6 * hour)
+    try same([try ticks(), try ticks()], [["card:charged"], []])
+    hub.comment(repo, number, "mona", "/slopbot waive")
+    try turnOffCards(actor, { repository: repo.path, repositoryId: repo.repositoryId })
+    try wait(day - minute)
+    try same(try ticks(), [])
+    try wait(minute)
+    try same([try ticks(), try outcome(repo, number)], [["card:waived"], "waived"])
+    try wait(day)
+    try same(try ticks(), [])
+  }))
+
+  it.effect(`The daily look ends with one last look when the seven days do, and an unreadable pull request is tried an hour later (spec/slopbot/cardGate.md, "A charged rejection is read for a lost waive once a day for a week")`, () => inWorld(effect {
+    const { hub } = (try CardWorld).world
+    const { repo, id, number } = try rejected("lastlook", "lars")
+    try wait(3 * day)
+    try ticks()
+    try charge(repo, number, id)
+    try wait(6 * hour)
+    hub.fail(/\/issues\/\d+\/comments/u, 500, 1)
+    try same([try ticks(), try ticks()], [["card:charged"], []])
+    try wait(hour)
+    hub.fail(new RegExp(`/repositories/${repo.repositoryId}/pulls/${number}$`, "u"), 404, 1)
+    try same([try ticks(), try ticks()], [["card:pull-absent"], []])
+    try wait(hour)
+    const looks: string[] = []
+    for (let step = 8; step < 7 * 24; step++) {
+      looks.push(...(try ticks()))
+      try wait(hour)
+    }
+    try same(looks, looks.map(() => "card:charged"))
+    try same(looks.length, 7)
+    hub.comment(repo, number, "mona", "/slopbot waive")
+    try same([try ticks(), try outcome(repo, number)], [["card:waived"], "waived"])
+    const quiet = try rejected("afterweek", "abe")
+    try wait(3 * day)
+    try ticks()
+    try charge(quiet.repo, quiet.number, quiet.id)
+    try wait(7 * day)
+    try same(try ticks(), ["card:charged"])
+    hub.comment(quiet.repo, quiet.number, "mona", "/slopbot waive")
+    try wait(2 * day)
+    try same(try ticks(), [])
+  }))
+
+  it.effect(`Slopbot removed from this repository alone during the notice ends it (spec/slopbot/cardGate.md, "The gate runs only on an enabled public repository with no Slop project"; spec/slopbot/cardGate.md, "A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it")`, () => inWorld(effect {
+    const { hub } = (try CardWorld).world
+    const { repo, number } = try rejected("oneout", "orla")
+    hub.uninstallFrom(repo)
+    try wait(3 * day)
+    const steps = try ticks()
+    hub.installEverywhere()
+    try same([steps, try outcome(repo, number)], [["card:unclear"], "unclear"])
+  }))
+
+  it.effect(`Someone trusted, given write access or merged during the notice is not charged (spec/slopbot/cardGate.md, "A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it")`, () => inWorld(effect {
+    const { hub } = (try CardWorld).world
+    const trusted = try rejected("nowtrusted", "tia")
+    try setTrusted(actor, { repository: trusted.repo.path, repositoryId: trusted.repo.repositoryId }, { id: trusted.id, login: "friend" }, true)
+    try same(try outcome(trusted.repo, trusted.number), "unclear")
+    const member = try rejected("nowmember", "mel")
+    hub.member(member.repo, "mel")
+    const merged = try rejected("nowmerged", "meg")
+    hub.merge(merged.repo, try newPull(merged.repo, "meg", "Another"))
+    try wait(3 * day)
+    try same(try ticks(), ["card:unclear", "card:unclear"])
+    const before = try carded("earlier", "eli")
+    hub.merge(before.repo, try newPull(before.repo, "eli", "Another"))
+    try setState(before.repo, before.number, "mona", "closed")
+    try same(try check(before.repo, before.number, maintainerId), "card:settled")
+  }))
+
+  it.effect(`Waive works after the gate is off or the repository went private, and trust does not (spec/slopbot/cardGate.md, "Waive and trust work only for someone with write access")`, () => inWorld(effect {
+    const { hub } = (try CardWorld).world
+    const mona = { id: maintainerId, login: "mona" }
+    const off = try rejected("offwaive", "ora")
+    try write(`INSERT INTO card_charges (repository_id, pull_number, github_id, amount_minor, mode, payment_ref, state, created_at, updated_at) VALUES (${off.repo.repositoryId}, ${off.number}, ${off.id}, 200, 'live', 'pi_2', 'paid', '2027-01-15T00:00:00.000Z', '2027-01-15T00:00:00.000Z')`)
+    try turnOffCards(actor, { repository: off.repo.path, repositoryId: off.repo.repositoryId })
+    try same(try command(off.repo, off.number, mona, "/slopbot trust @ora"), "card:ignored")
+    try same(try command(off.repo, off.number, { id: off.id, login: "ora" }, "/slopbot waive"), "card:ignored")
+    try same([try command(off.repo, off.number, mona, "/slopbot waive"), try outcome(off.repo, off.number)], ["card:waived", "waived"])
+    const hidden = try rejected("hiddenwaive", "hal")
+    hub.hide(hidden.repo)
+    try same([try command(hidden.repo, hidden.number, mona, "/slopbot waive"), try outcome(hidden.repo, hidden.number)], ["card:waived", "waived"])
+  }))
+
+  it.effect(`Reopening and closing again does not outlast the 30 days (spec/slopbot/cardGate.md, "A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it")`, () => inWorld(effect {
+    const { repo, number } = try carded("outlast", "otis")
+    try wait(28 * day)
+    try setState(repo, number, "mona", "closed")
+    try same(try check(repo, number, maintainerId), "card:notice")
+    try wait(2 * day)
+    try setState(repo, number, "mona", "open")
+    try wait(hour)
+    try setState(repo, number, "mona", "closed")
+    try wait(day)
+    try same(try ticks(), ["card:expired"])
+    try same(try outcome(repo, number), "expired")
+  }))
+
+  it.effect(`Turning the gate off and on again takes back an earlier ask instead of closing it (spec/slopbot/cardGate.md, "An ask without a card closes the pull request once, a day later, and a saved card lifts it")`, () => inWorld(effect {
+    const repo = try newRepo("toggled")
+    try newUser("tova")
+    const number = try newPull(repo, "tova", "Early")
+    try check(repo, number)
+    const request = { repository: repo.path, repositoryId: repo.repositoryId }
+    try wait(hour)
+    try turnOffCards(actor, request)
+    try turnOnCards(actor, request)
+    try wait(day)
+    try same(try ticks(), ["card:taken-back"])
+    const pull = try onGithub(repo, number)
+    try same([pull.state, pull.labels], ["open", []])
+  }))
+
+  it.effect(`A refusal that closed the pull request but could not comment is finished later (spec/slopbot/cardGate.md, "Only a new contributor's new pull request is asked, and at most five undecided ones a person")`, () => inWorld(effect {
+    const { hub } = (try CardWorld).world
+    const repo = try newRepo("halfway")
+    const id = try newUser("hana")
+    try saveCard(id)
+    for (let count = 0; count < 5; count++) try check(repo, try newPull(repo, "hana", `Change ${count}`))
+    const sixth = try newPull(repo, "hana", "Change 5")
+    hub.fail(/\/issues\/\d+\/comments/u, 422, 1)
+    const failed = check(repo, sixth) catch () => "failed"
+    try same([failed, try ask(repo, sixth), (try onGithub(repo, sixth)).state], ["failed", "closed", "closed"])
+    try wait(11 * minute)
+    try same(try ticks(), ["card:closed"])
+    try same((try onGithub(repo, sixth)).comments.length, 1)
+  }))
+
+  it.effect(`A close whose reply was lost still lets a saved card reopen the pull request (spec/slopbot/cardGate.md, "An ask without a card closes the pull request once, a day later, and a saved card lifts it")`, () => inWorld(effect {
+    const { hub } = (try CardWorld).world
+    const repo = try newRepo("lostreply")
+    const id = try newUser("lev")
+    const number = try newPull(repo, "lev", "Lost")
+    try check(repo, number)
+    try wait(day)
+    hub.loseReply(/PATCH .*\/pulls\/\d+$/u)
+    const closing = ticks() catch () => ["failed"]
+    try same([closing, (try onGithub(repo, number)).state], [["failed"], "closed"])
+    try saveCard(id)
+    try ticks(2)
+    const reopened = try onGithub(repo, number)
+    try same([reopened.state, reopened.labels, try ask(repo, number)], ["open", [saved], "carded"])
+  }))
+
+  it.effect(`A waive or a reopen edits the notice so it names no charge date (spec/slopbot/cardGate.md, "A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it"; spec/slopbot/cardGate.md, "Waive and trust work only for someone with write access")`, () => inWorld(effect {
+    const waived = try rejected("editwaive", "ed")
+    try command(waived.repo, waived.number, { id: maintainerId, login: "mona" }, "/slopbot waive")
+    const reopened = try rejected("editopen", "eva")
+    try setState(reopened.repo, reopened.number, "mona", "open")
+    try check(reopened.repo, reopened.number, maintainerId, true)
+    const notices = [...(try onGithub(waived.repo, waived.number)).comments, ...(try onGithub(reopened.repo, reopened.number)).comments].filter((body) => body.includes("slopbot:card-notice"))
+    try same([notices.length, notices.some((body) => body.includes("will be made on"))], [2, false])
+  }))
+
+  it.effect(`The five-minute look reads its due rows through indexes (spec/slopbot/cardGate.md, "An ask without a card closes the pull request once, a day later, and a saved card lifts it"; spec/slopbot/cardGate.md, "A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    const at = new Date(world.clock.now()).toISOString()
+    const plans: string[] = []
+    for (const statement of dueStatements({ mode: "CardLive", at, claimedBefore: at, undecidedSince: at, strandedSince: at })) {
+      const inlined = statement.params.reduce<string>((text, value) => text.replace("?", typeof value === "string" ? `'${value}'` : String(value)), statement.text)
+      plans.push(...(try explained(inlined)))
+    }
+    try same(plans.filter((step) => /^SCAN /u.test(step)), [])
+    try same(["card_asks_open", "card_asks_unwritten", "card_rejections_due"].filter((index) => !plans.some((step) => step.includes(index))), [])
+  }))
+})

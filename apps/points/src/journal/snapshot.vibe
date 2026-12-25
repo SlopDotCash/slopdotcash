@@ -1,4 +1,4 @@
-// spec/points/journal.md, "Work units are formed, promoted and accepted inside the journal"; spec/points/journal.md, "One current accepted unit is credited once with its whole value"; spec/points/journal.md, "One verified accepted source creates one first revision per key"; spec/points/journal.md, "Only an exact fresh collection can journal an unseen allocated review omitted from its rolling score"; spec/points/journal.md, "A recorded award follows the latest complete snapshot's score"; spec/points/journal.md, "A source re-scored by the ingestion producer appends a reassessment"; spec/points/journal.md, "A complete newer snapshot zeroes superseded credit inside its window"; spec/points/journal.md, "A later assessment that reaches an October-protected source holds the overlapping work and records each hold"; spec/points/journal.md, "Revisions bind a key, a recorded rule and a reconciling decision"; spec/points/workUnits.md, "Acceptance and freezing follow the accepted merge and the reward month"; spec/points/journal.md, "A doubling that no longer equals its author's unit share is zeroed in the same batch"; spec/points/reverts.md, "A revert never rewrites a frozen month; it flags the reverted merge for its owner"; spec/points/journal.md, "Only a strict snapshot records repository coverage; a full or delta snapshot records one marker"
+// spec/points/journal.md, "Work units are formed, promoted and accepted inside the journal"; spec/points/journal.md, "One current accepted unit is credited once with its whole value"; spec/points/journal.md, "One verified accepted source creates one first revision per key"; spec/points/journal.md, "Only an exact fresh collection can journal an unseen allocated review omitted from its rolling score"; spec/points/journal.md, "A recorded award follows the latest complete snapshot's score"; spec/points/journal.md, "A source re-scored by the ingestion producer appends a reassessment"; spec/points/journal.md, "A complete newer snapshot zeroes superseded credit inside its window"; spec/points/journal.md, "A later assessment that reaches an October-protected source holds the overlapping work and records each hold"; spec/points/journal.md, "Revisions bind a key, a recorded rule and a reconciling decision"; spec/points/workUnits.md, "Acceptance and freezing follow the accepted merge and the reward month"; spec/points/journal.md, "A doubling that no longer equals its author's unit share is zeroed in the same batch"; spec/points/reverts.md, "A revert never rewrites a frozen month; it flags the reverted merge for its owner"; spec/points/journal.md, "Only a strict snapshot records repository coverage; a full or delta snapshot records one marker"; spec/points/journal.md, "A full snapshot records which repositories it read in full"
 import { isoAt, millisOf } from "@repo/platform/clock"
 import { type ImplementationAllocation, type LeaderboardSnapshot, type ScoreEvent, type ValueCoverage, valueScoringApprovedHistoryFrom } from "../client/snapshot/schema.vibe"
 import { implementationShares } from "../client/snapshot/shares.vibe"
@@ -6,10 +6,10 @@ import { POINTS_PER_THIRD, pointsOfThirdsText } from "../client/units/scoreUnits
 import type { Award, Revision as Row } from "../kernels/records/canonical.ts"
 import { pointKey } from "../kernels/records/ids.vibe"
 import { instantOf } from "../kernels/records/instants.ts"
-import { workUnitSlug } from "../score/facts.vibe"
+import { traceDoublingFromMs, workUnitSlug } from "../score/facts.vibe"
 import {
   type BatchMode, type Decision, type Event, type JointHoldInput, type JointHoldReason, type SourceActor, type SourceCoverage, type SourceRule, type Supersession, implementationPoolHeld, jointHoldReason, jointStands,
-  coverageRepositories, freshSnapshotMatches, noDecision, octoberDuplicateRetirementReason, octoberOriginalContributorReason, octoberProtectionReason, reviewedSourceHeld, unassessedSourceHeld, unseenOmittedReview, verifiedAllocationReason,
+  coverageRepositories, freshSnapshotMatches, fullReadPrefix, noDecision, octoberDuplicateRetirementReason, octoberOriginalContributorReason, octoberProtectionReason, recordsFullReads, reviewedSourceHeld, unassessedSourceHeld, unseenOmittedReview, verifiedAllocationReason,
 } from "../../gen/points__journal.effect.vibe"
 import { periodOf } from "../../gen/points__periods.effect.vibe"
 import type { Provenance as Phase, Scored } from "../../gen/points__scoringPolicy.ts"
@@ -538,13 +538,14 @@ effect function creditUnitGroup(store: Store, repositories: Repositories, snapsh
       if (sharesDiffer(prior.shares, members, opened.names.actorIds)) hold(store, { subject: unit, reason: "a recorded unit's shares change only through complete changed-line evidence", digest })
       return []
     }
-    if (prior.amount > 0 && members.some(({ award }) => award.provisional)) {
+    const valued = members.every(({ award, event }) => millisOf(award.occurredAt) >= traceDoublingFromMs && valueDecision.test(event.scoreDecisionSourceId ?? ""))
+    if (prior.amount > 0 && !valued && members.some(({ award }) => award.provisional)) {
       hold(store, { subject: unit, reason: "a unit value changes only through a scored assessment or ratification", digest })
       return []
     }
     const status = coverage.get(first.award.sourceId)
     const scored: Scored = {
-      phase: scorePhases[status?.status ?? ""] ?? "LegacyScored", project, unit: recorded, head: "", acceptedAt: 0, policy: "ValueV1",
+      phase: valued ? "Assessed" : scorePhases[status?.status ?? ""] ?? "LegacyScored", project, unit: recorded, head: "", acceptedAt: 0, policy: "ValueV1",
       legacyPoints: 0, points: total, frozen: false, frozenPoints: 0, held: false, pendingBand: 0, rubric: "", model: "", billingProven: false, jointWithheld: false,
     }
     const refused = try sendAll(opened, [{ type: "rescoreUnit", s: scored, reason: first.event.reason, digest }])
@@ -746,6 +747,7 @@ export effect function applySnapshot(store: Store, repositories: Repositories, s
   for (const repository of coverageRepositories(mode, snapshot.repositories.map((entry) => entry.id))) {
     if (!existing.has(`${repository}:${digest}`)) store.coverage.push({ repository, from: snapshot.window.from, to: snapshot.window.to, digest })
   }
+  if (recordsFullReads(mode)) for (const { id } of snapshot.repositories) store.coverage.push({ repository: `${fullReadPrefix}${id}`, from: snapshot.window.from, to: snapshot.window.to, digest })
   const unavailable = new Set((snapshot.source.heldWorkUnits ?? []).flatMap((unit) => unit.sourceNodeIds))
   const snapshotAwards: Credited[] = []
   for (const event of snapshot.ledger) {

@@ -321,10 +321,12 @@ pure def sometimesRetiredThenRebound(b: Binding): bool = b.phase == Bound and b.
 The identity attester binds, cancels its own obsolete binding transaction,
 signs monthly roots and approves whole-reserve release. Each fee-wallet key
 claims and converts fees and runs the buyback purchases inside its own
-wallet. Under the repository owner's request of 6 December 2026 no service
-key signs a SLOP burn: the [purchase pool](../fees/buybackPool.md) keeps the
-burn share for contributors, and a burn the fee wallet signed earlier keeps
-only its same-nonce fee replacement, with unchanged content. The referral
+wallet, including the burn of half of all acquired SLOP to the dead address
+that the [purchase pool](../fees/buybackPool.md) decides (operator decision,
+14 December 2026, which withdraws the 6 December 2026 request that ended
+burns); a recorded burn keeps only its same-nonce fee replacement, with
+unchanged content. A burn sends SLOP to an address nobody controls, not to a
+payee, so it is not a movement of funds toward a payment. The referral
 poster posts roots. The dispute resolver (owner decision, 11 December 2026)
 only settles a disputed [human-check deposit](../contracts/humanCheckDeposits.md)
 to one of its two fixed outcomes, a whole refund to the requester or the fixed
@@ -341,7 +343,11 @@ rule's law (`lawServiceKeysNeverMoveFunds`) now exempts exactly the dispute
 resolver's `DisputeResolution` and the fee wallet's `DistributionFunding`
 below; before the decision no service key moved funds.
 
-Owner decision, 11 December 2026 ("Approve both, dry_run"): the Robinhood
+Operator decision, 14 December 2026: the contributor distribution is
+withdrawn and `SLOP_DISTRIBUTION_MODE` is `off`, so the funding transfer and
+the distribution roots below are never signed; the pool's contributor share
+is always zero. The permissions below record the withdrawn design. Owner
+decision, 11 December 2026 ("Approve both, dry_run"): the Robinhood
 Chain fee-wallet key may also transfer SLOP, and only SLOP, to the pinned
 [contributor distributor](./slopDistribution.md) in exactly the amount the
 next filed root needs ([distributor funding](../fees/distributionFunding.md)),
@@ -365,7 +371,7 @@ type Signer = IdentityAttester | FeeWallet | ReferralPoster | DistributionPoster
 pure def permittedOperation(signer: Signer, operation: Operation): bool =
   if (signer == IdentityAttester) operation == Bind or operation == CancelOwnBinding or operation == MonthlyRoot or operation == ReserveReleaseApproval
   else if (signer == FeeWallet) operation == FeeClaim or operation == FeeConversion or operation == FeeReplacement
-    or operation == BuybackBridge or operation == BuybackPurchase or operation == DistributionFunding
+    or operation == BuybackBridge or operation == BuybackPurchase or operation == BuybackBurn or operation == DistributionFunding
   else if (signer == ReferralPoster) operation == ReferralRoot
   else if (signer == DistributionPoster) operation == DistributionRoot
   else if (signer == DisputeResolver) operation == DisputeResolution
@@ -393,7 +399,6 @@ pure def lawRootPostersStaySeparate(signer: Signer): bool =
     and (permittedOperation(signer, DistributionRoot) implies signer == DistributionPoster)
 pure def lawOnlyAttesterSignsRoots(signer: Signer): bool =
   (serviceSigner(signer) and permittedOperation(signer, MonthlyRoot)) implies signer == IdentityAttester
-pure def lawNoServiceKeyBurns(signer: Signer): bool = serviceSigner(signer) implies not(permittedOperation(signer, BuybackBurn))
 pure val signerValues = Set(IdentityAttester, FeeWallet, ReferralPoster, DistributionPoster, DisputeResolver, ProjectOwner, Anyone)
 pure val operationValues = Set(Bind, CancelOwnBinding, MonthlyRoot, ReserveReleaseApproval, FeeClaim, FeeConversion,
   FeeReplacement, BuybackBridge, BuybackPurchase, BuybackBurn, ReferralRoot, Pay, Withdraw, Deposit, ReleaseSubmission, Upgrade, ManualAward,

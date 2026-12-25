@@ -221,6 +221,7 @@ export function VaultActions({ project, deployment, period, account, loginHref, 
       canCheck={wallet !== undefined}
       busy={busy}
       unclear={transfer.phase === "Unclear"}
+      entered={transfer.slot.hash === ""}
       onCheck={() => wallet && act(checkSaved(wallet), ({ outcome }) => settle(outcome))}
       onEnterHash={(candidate) => wallet && act(enterTransferHash(wallet, candidate), ({ outcome }) => settle(outcome))}
       onConfirmUnsent={() => act(confirmTransferUnsent(), () => setNotice(fundingMessages.cleared))}
@@ -376,6 +377,7 @@ function PendingCheckPanel({
   canCheck,
   busy,
   unclear,
+  entered,
   onCheck,
   onEnterHash,
   onConfirmUnsent,
@@ -387,6 +389,7 @@ function PendingCheckPanel({
   canCheck: boolean;
   busy: boolean;
   unclear: boolean;
+  entered: boolean;
   onCheck: () => void;
   onEnterHash: (candidate: string) => void;
   onConfirmUnsent: () => void;
@@ -400,7 +403,7 @@ function PendingCheckPanel({
       canCheck={canCheck}
       busy={busy}
       onCheck={onCheck}
-      onEnterHash={hash === "" ? onEnterHash : undefined}
+      onEnterHash={hash === "" || entered ? onEnterHash : undefined}
       onConfirmUnsent={unclear && hash === "" ? onConfirmUnsent : undefined}
     />
   );

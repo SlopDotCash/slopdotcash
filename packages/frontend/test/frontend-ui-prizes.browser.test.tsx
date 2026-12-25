@@ -566,6 +566,40 @@ describe("Create a prize pot", () => {
     expect(typeof sent.requestKey).toBe("string");
   });
 
+  // spec/settlement/prizePots.md, "A draft outside any bound is refused with one fixed code"
+  it("a split prize starts at 21 payout days and stops a window over 28 days unless it ends on the 1st, while picks keep 14 days and long windows", async () => {
+    const created: string[] = [];
+    const backend = fakeBackend({ account: sponsor, pots: [] });
+    await render({ ...blank, kind: "PrizeNew" }, backend, (runtime) => <NewPrize runtime={runtime} open={["base-mainnet"]} onCreated={(id) => created.push(id)} />);
+    const days = () => page.getByLabelText("Payout days after the window", { exact: true });
+    await expect.element(days()).toHaveAttribute("min", "21");
+    await expect.element(days()).toHaveValue(21);
+    await expect.element(text("The split is published after the next full data update following the last day: within about a week, or a few days after month end for a calendar month.")).toBeVisible();
+    await userEvent.fill(page.getByRole("textbox", { name: "Title", exact: true }), "Parser prize");
+    await userEvent.fill(page.getByRole("textbox", { name: "Description", exact: true }), "A prize for parser work merged in the window.");
+    await userEvent.fill(page.getByRole("searchbox", { name: "Find a repo", exact: true }), "pars");
+    await userEvent.click(page.getByRole("checkbox", { name: "acme/parser", exact: true }));
+    await userEvent.fill(page.getByRole("textbox", { name: "Amount (USDC)", exact: true }), "100");
+    await userEvent.fill(page.getByLabelText("Window starts (UTC)", { exact: true }), "2027-01-04");
+    await userEvent.fill(page.getByLabelText("Window ends (UTC)", { exact: true }), "2027-02-04");
+    await expect.element(text("A split prize runs for at most 28 days, or a calendar month when it ends on the 1st.")).toBeVisible();
+    await expect.element(button("Create the prize")).toBeDisabled();
+    await userEvent.click(page.getByRole("radio", { name: "Sponsor picks winners", exact: true }));
+    expect(page.getByText("A split prize runs for at most 28 days, or a calendar month when it ends on the 1st.").elements()).toHaveLength(0);
+    await expect.element(days()).toHaveAttribute("min", "14");
+    await expect.element(button("Create the prize")).toBeEnabled();
+    await userEvent.click(page.getByRole("radio", { name: "Split by merged work", exact: true }));
+    await expect.element(days()).toHaveAttribute("min", "21");
+    await userEvent.fill(page.getByLabelText("Window ends (UTC)", { exact: true }), "2027-02-01");
+    expect(page.getByText("A split prize runs for at most 28 days, or a calendar month when it ends on the 1st.").elements()).toHaveLength(0);
+    await userEvent.fill(page.getByLabelText("Window starts (UTC)", { exact: true }), "2027-01-01");
+    expect(page.getByText("A split prize runs for at most 28 days, or a calendar month when it ends on the 1st.").elements()).toHaveLength(0);
+    await userEvent.fill(page.getByLabelText("Window starts (UTC)", { exact: true }), "2027-01-04");
+    await userEvent.click(button("Create the prize"));
+    await expect.poll(() => created).toEqual(["pz_new"]);
+    expect(backend.posted.at(-1)?.body).toMatchObject({ rule: "split", payoutDays: 21 });
+  });
+
   it("a network with a reviewed project token offers it, and the amount is sent in that token's decimals", async () => {
     const created: string[] = [];
     const newRoute: Route = { ...blank, kind: "PrizeNew" };
@@ -622,6 +656,8 @@ describe("Create a prize pot", () => {
     expect(page.getByRole("searchbox", { name: "Find a repo" }).elements()).toHaveLength(0);
     expect(page.getByRole("radio", { name: "Sponsor picks winners" }).elements()).toHaveLength(0);
     expect(page.getByLabelText("Window starts (UTC)").elements()).toHaveLength(0);
+    expect(page.getByText("A split prize runs for at most 28 days, or a calendar month when it ends on the 1st.").elements()).toHaveLength(0);
+    await expect.element(page.getByLabelText("Payout days after the window", { exact: true })).toHaveAttribute("min", "21");
     await userEvent.fill(page.getByRole("textbox", { name: "Title", exact: true }), "Cup pool");
     await userEvent.fill(page.getByRole("textbox", { name: "Description", exact: true }), "Pays everyone whose work was merged.");
     await userEvent.fill(page.getByRole("textbox", { name: "Amount (USDC)", exact: true }), "100");

@@ -1,4 +1,5 @@
 import { assert, layer } from "@effect/vitest"
+import { TestClock } from "effect/testing"
 module stagedGitHub {
   import { execFileSync } from "node:child_process"
   import { writeFileSync } from "node:fs"
@@ -82,6 +83,33 @@ module stagedGitHub {
       const body = url.pathname === "/api/v1/projects" ? { schemaVersion: "1", projects: [], restrictions: [] } : url.pathname === "/api/v1/prizes" ? { pots: [] } : { schemaVersion: "1", revisions: [] }
       return Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } }))
     }
+  }
+
+  export type Fault = number | "lost" | "cut" | "hang" | "shape"
+
+  /** @throws {never} */
+  export function faultyRegistry(origin: string, failingPath: string, faults: ReadonlyArray<Fault>, elapsed: { readonly seconds: number }): { readonly fetchImpl: typeof globalThis.fetch; readonly at: number[] } {
+    const at: number[] = []
+    const headers = { "content-type": "application/json" }
+    const fetchImpl: typeof globalThis.fetch = (input) => {
+      const path = (input instanceof Request ? input.url : String(input)).slice(origin.length).replace(/\?snapshot=.*$/u, "")
+      const body = path === "/api/v1/projects" ? { schemaVersion: "1", projects: [], restrictions: [] } : path === "/api/v1/project-revisions" ? { schemaVersion: "1", revisions: [] } : { pots: [] }
+      const healthy = () => Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers }))
+      if (path !== failingPath) return healthy()
+      const fault = faults[at.length]
+      at.push(elapsed.seconds)
+      if (fault === undefined) return healthy()
+      if (fault === "hang") return new Promise<Response>(() => undefined)
+      if (fault === "lost") return Promise.reject(new Error("offline"))
+      if (fault === "cut") return Promise.resolve(new Response(new ReadableStream({ start: (controller) => { controller.error(new Error("cut")) } }), { status: 200, headers }))
+      return Promise.resolve(new Response(fault === "shape" ? "[]" : JSON.stringify({ error: "refused" }), { status: fault === "shape" ? 200 : fault, headers }))
+    }
+    return { fetchImpl, at }
+  }
+
+  /** @throws {never} */
+  export async function settled(): Promise<void> {
+    for (let turn = 0; turn < 200; turn += 1) await Promise.resolve()
   }
 
   /** @throws {never} */
@@ -693,7 +721,7 @@ mkdir -p "$BUNDLE/github"
 }
 import { collectionWorkflows, reviewedWorkflow } from workflowShape
 import { type ActionRun, type Outcome, type Shape, type World, type WorldOptions, actionJobs, actionRun, actionsRepository, actionsWorld, checkpoint } from actionsSimulation
-import { type StagedProducer, type StagedRecord, advanceBranch, emptyRegistry, hangNext, recordFetch, refuseNext, stagedHistory, stagedProducer } from stagedGitHub
+import { type Fault, type StagedProducer, type StagedRecord, advanceBranch, emptyRegistry, faultyRegistry, hangNext, recordFetch, refuseNext, settled, stagedHistory, stagedProducer } from stagedGitHub
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { gitBytes, systemGit } from "@repo/platform/git"
@@ -702,7 +730,7 @@ import { type GitHubFake, githubFake } from "@repo/platform/testing/github"
 import { release } from "../src/programs/release.vibe"
 import { LockUnobserved } from "../src/publicationLock/group.vibe"
 import { BundleRefused } from "../src/release/manifest/inventory.vibe"
-import { canonicalSnapshot, githubDigest, publishedRegistryPath, registrySnapshotPath, releaseRegistry } from "../src/release/run/collect.vibe"
+import { canonicalSnapshot, githubDigest, publishedRegistryPath, registrySnapshotPath, consistentRegistry, releaseRegistry } from "../src/release/run/collect.vibe"
 import { StagingHistoryRefused } from "../src/release/run/history.vibe"
 import { readCollection, writeCollection } from "../src/release/manifest/release.vibe"
 import { DataOptionsRefused, releaseCoverage } from "../src/release/coverage/options.vibe"
@@ -776,7 +804,7 @@ effect function git(directory: string, args: ReadonlyArray<string>) {
   return new TextDecoder().decode(bytes).trim()
 }
 
-const recordedOrder: ReadonlyArray<Service> = ["PaymentAttesters", "IdentityWorker", "VettingSandbox", "Referral", "RepositoryAccess", "FeeConverter", "Notify", "VettingBackup", "VettingRetention", "Slopbot", "SubmissionFee"]
+const recordedOrder: ReadonlyArray<Service> = ["PaymentAttesters", "IdentityWorker", "VettingSandbox", "Referral", "RepositoryAccess", "FeeConverter", "Notify", "VettingBackup", "VettingRetention", "Slopbot", "SubmissionFee", "CardService"]
 
 function recorder(calls: string[], afterFirstWorker?: void!!) {
   effect function refused(stage: string) {
@@ -830,14 +858,69 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
     const failing = recordFetch(new Map<string, () => { readonly status?: number; readonly body: unknown }>([
       [`${origin}/api/v1/projects`, () => ({ body: { schemaVersion: "1", projects: [], restrictions: [] } })],
       [`${origin}/api/v1/project-revisions`, () => ({ body: { schemaVersion: "1", revisions: [] } })],
-      [`${origin}/api/v1/prizes?all=1`, () => ({ status: 503, body: { error: "unavailable" } })],
+      [`${origin}/api/v1/prizes?all=1`, () => ({ status: 403, body: { error: "unavailable" } })],
     ]))
     const refused = provideService(releaseRegistry(origin), FetchHttpClient.Fetch, failing.fetchImpl) catch (error) => String((error as { readonly message?: unknown }).message)
     try Effect.try(() => assert.deepStrictEqual({ prizes: (JSON.parse(text) as { readonly prizes: unknown }).prizes, seen, routeless: (JSON.parse(routelessText) as { readonly prizes: unknown }).prizes, refused }, {
       prizes: [{ id: "p_one", deployment }],
       seen: [`${origin}/api/v1/projects`, `${origin}/api/v1/project-revisions`, `${origin}/api/v1/prizes?all=1`],
       routeless: [],
-      refused: "/api/v1/prizes?all=1 returned HTTP 503",
+      refused: "/api/v1/prizes?all=1 returned HTTP 403",
+    }))
+  })
+
+  it.effect('a registry read that meets a 5xx, a 429, a lost connection or a timeout is made again in place after 2, 10, 30 and 60 seconds, and any other refusal, and any refusal outside the release registry read, stops at once (spec/operations/release.md, "Normal releases need verified registry and GitHub collections for this environment")', () => effect {
+    const origin = "http://127.0.0.1:8789"
+    const paths = ["/api/v1/projects", "/api/v1/project-revisions", "/api/v1/prizes?all=1"]
+    effect function read(failingPath: string, faults: ReadonlyArray<Fault>, load: (from: string) => ReturnType<typeof releaseRegistry> | ReturnType<typeof consistentRegistry> = releaseRegistry) {
+      const elapsed = { seconds: 0 }
+      const registry = faultyRegistry(origin, failingPath, faults, elapsed)
+      const done = { outcome: "" }
+      provide TestClock.layer() {
+        const reading = effect {
+          done.outcome = Effect.map(provideService(load(origin), FetchHttpClient.Fetch, registry.fetchImpl), () => "read") catch (error) => String((error as { readonly message?: unknown }).message)
+        }
+        try Effect.forkChild(reading)
+        for (let second = 0; second < 400 && done.outcome === ""; second += 1) {
+          for (let turn = 0; turn < 4 && done.outcome === ""; turn += 1) {
+            try TestClock.adjust(0)
+            try Effect.promise(() => settled())
+          }
+          if (done.outcome !== "") break
+          elapsed.seconds += 1
+          try TestClock.adjust("1 second")
+        }
+      }
+      return { outcome: done.outcome, at: registry.at }
+    }
+    const five = (fault: Fault) => Array.from({ length: 5 }, () => fault)
+    const observed: Record<string, unknown> = {}
+    for (const path of paths) observed[path] = try read(path, [503])
+    observed["limited"] = try read(paths[0] ?? "", [429])
+    observed["lost"] = try read(paths[0] ?? "", ["lost"])
+    observed["cut"] = try read(paths[0] ?? "", ["cut"])
+    observed["hang"] = try read(paths[0] ?? "", ["hang"])
+    observed["five503"] = try read(paths[0] ?? "", five(503))
+    observed["fiveLost"] = try read(paths[0] ?? "", five("lost"))
+    observed["absent"] = try read(paths[0] ?? "", five(404))
+    observed["denied"] = try read(paths[0] ?? "", five(403))
+    observed["shape"] = try read(paths[0] ?? "", five("shape"))
+    observed["feed"] = try read(paths[0] ?? "", [503], (from) => consistentRegistry(from, { fresh: true }))
+    const once = { outcome: "read", at: [0, 2] }
+    try Effect.try(() => assert.deepStrictEqual(observed, {
+      "/api/v1/projects": once,
+      "/api/v1/project-revisions": once,
+      "/api/v1/prizes?all=1": once,
+      limited: once,
+      lost: once,
+      cut: once,
+      hang: { outcome: "read", at: [0, 32] },
+      feed: { outcome: "/api/v1/projects returned HTTP 503", at: [0] },
+      five503: { outcome: "/api/v1/projects returned HTTP 503", at: [0, 2, 12, 42, 102] },
+      fiveLost: { outcome: "/api/v1/projects is unreachable", at: [0, 2, 12, 42, 102] },
+      absent: { outcome: `${origin} does not serve the project registry API`, at: [0] },
+      denied: { outcome: "/api/v1/projects returned HTTP 403", at: [0] },
+      shape: { outcome: "Project registry response has an unexpected shape", at: [0] },
     }))
   })
 
@@ -1069,6 +1152,12 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
 
     const stagedInOrder = try staged(inOrder)
     const stagedSkipped = try staged([{ sha: tested }, { sha: newer, workflow: controller }])
+    const stagedMonthlySkipped = try staged([{ sha: tested }, { sha: newer, workflow: ".github/workflows/monthly-rewards.yml" }])
+    const stagedMonthlyThenDeploy = try staged([
+      { sha: tested },
+      { sha: newer, workflow: ".github/workflows/deploy.yml" },
+      { sha: newer, workflow: ".github/workflows/monthly-rewards.yml" },
+    ])
     const stagedLegacyPreCutover = try staged([
       { sha: tested },
       { sha: divergent, ref: "development", createdAt: "2026-11-24T12:00:00Z" },
@@ -1196,6 +1285,8 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       stagingManifested,
       stagedInOrder: stagedInOrder.step,
       stagedSkipped: stagedSkipped.step,
+      stagedMonthlySkipped: stagedMonthlySkipped.step,
+      stagedMonthlyThenDeploy: stagedMonthlyThenDeploy.step,
       stagedLegacyPreCutover: stagedLegacyPreCutover.step,
       stagedLegacyPostCutover: stagedLegacyPostCutover.step,
       stagedStagingPostCutover: stagedStagingPostCutover.step,
@@ -1308,6 +1399,8 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
         stagingManifested: "ok",
         stagedInOrder: { outcome: "ReleaseStopped:PartiallyPublished", reads: ["history"], calls: ["prepare"], rereadSamePage: false },
         stagedSkipped: { outcome: "ReleaseStopped:PartiallyPublished", reads: ["history", "statuses", "run"], calls: ["prepare"], rereadSamePage: false },
+        stagedMonthlySkipped: { outcome: "ReleaseStopped:PartiallyPublished", reads: ["history", "statuses", "run"], calls: ["prepare"], rereadSamePage: false },
+        stagedMonthlyThenDeploy: { outcome: "ReleaseStopped:Superseded", reads: ["history", "statuses", "run", "statuses", "run"], calls: [], rereadSamePage: false },
         stagedLegacyPreCutover: { outcome: "ReleaseStopped:PartiallyPublished", reads: ["history"], calls: ["prepare"], rereadSamePage: false },
         stagedLegacyPostCutover: { outcome: "StagingHistoryRefused: Unknown staging deployment provenance; require human review", reads: ["history"], calls: [], rereadSamePage: false },
         stagedStagingPostCutover: { outcome: "StagingHistoryRefused: Unknown staging deployment provenance; require human review", reads: ["history"], calls: [], rereadSamePage: false },

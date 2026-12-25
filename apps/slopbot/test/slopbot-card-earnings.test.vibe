@@ -1,0 +1,287 @@
+// spec/cards/shares.md, "Story: Record a project's share of a rejection its contributor paid for"; spec/slopbot/cardPages.md, "Story: Save a card, see what it paid, and run the gate from the site"
+import { layer } from "@effect/vitest"
+import { maintainerTermsVersion, tellsShare } from "../gen/cards__shares.effect.vibe"
+import { rejectionCents } from "../gen/slopbot__cardGate.effect.vibe"
+import { earningFor, refreshEarning } from "../src/cards/earnings.vibe"
+import { type Site, maintainer, siteWith } from "./support/cardPageSite.vibe"
+import type { CardRepo } from "./support/cardWorld.ts"
+import { CardWorld, cardWorld, day, hour, inWorld, installId, maintainerId, minute, newPull, newRepo, newUser, ownerId, read, same, wait, write } from "./support/cards.vibe"
+
+const stranger = 777
+const orgInstall = 901
+const counting = /\/pulls\?state=closed/u
+
+effect function mergeFrom(repo: CardRepo, author: string) {
+  const { world } = try CardWorld
+  world.hub.merge(repo, try newPull(repo, author, `Work by ${author}`))
+}
+
+effect function grown(name: string, days: number, people: number, owner = "ada") {
+  const { world } = try CardWorld
+  const made = try newRepo(name)
+  const repo = owner === "ada" ? made : world.hub.transfer(made, owner)
+  world.hub.createdAt(repo, world.clock.now() - days * day)
+  for (let person = 0; person < people; person++) {
+    try newUser(`${name}-${person}`)
+    try mergeFrom(repo, `${name}-${person}`)
+  }
+  return repo
+}
+
+function pullOf(repo: CardRepo) {
+  const [owner = ""] = repo.path.split("/")
+  return { installationId: owner === "ada" ? installId : orgInstall, repositoryId: repo.repositoryId, owner, repo: repo.name, number: 1 }
+}
+
+effect function earningSeen(site: Site, repo: CardRepo) {
+  const { body } = try site.ask(`/repositories?repository=${repo.path}`, { member: maintainer })
+  return body.earning as Readonly<Record<string, unknown>>
+}
+
+function optIn(site: Site, repo: CardRepo, termsVersion: string = maintainerTermsVersion, member = maintainer) {
+  return site.ask("/repositories/earn", { method: "POST", member, body: { repository: repo.path, termsVersion } })
+}
+
+effect function acceptances(repo: CardRepo) {
+  return (try read(`SELECT owner_id, terms_version, admin_id, admin_login FROM card_earning_acceptances WHERE repository_id = ${repo.repositoryId} ORDER BY acceptance_id`)).map((row) => Object.values(row))
+}
+
+effect function optedIn(repo: CardRepo) {
+  return try read(`SELECT owner_id, opted_in_by, terms_version FROM card_earnings WHERE repository_id = ${repo.repositoryId}`)
+}
+
+effect function looks(repo: CardRepo) {
+  const { world } = try CardWorld
+  return world.hub.readsOf(new RegExp(`/repositories/${repo.repositoryId}${counting.source}`, "u"))
+}
+
+effect function admin() {
+  (try CardWorld).world.permission = "admin"
+}
+
+layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
+  it.effect(`a repository earns at 183 days with merged work from three outside people (spec/cards/shares.md, "A repository earns at 183 days with merged work from three outside people"; spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on")`, () => inWorld(effect {
+    const site = try siteWith("live")
+    try admin()
+    const good = try grown("aged", 183, 3)
+    try same((try earningSeen(site, good)).status, "not-opted-in")
+    const answer = try optIn(site, good)
+    try same([answer.status, answer.body.earning], [200, { status: "earns", waitingMinor: 0, readyMinor: 0, monthMinor: 0, pausedUntil: null }])
+    try same([try earningFor(good.repositoryId, ownerId), try refreshEarning(pullOf(good))], ["Earns", "Earns"])
+    for (const [name, days, people, status, error] of [
+      ["young", 182, 3, "too-new", "repository_too_new"],
+      ["lonely", 183, 2, "too-few-people", "too_few_people"],
+    ] as const) {
+      const repo = try grown(name, days, people)
+      try same((try earningSeen(site, repo)).status, status)
+      const refused = try optIn(site, repo)
+      try same([refused.status, refused.body.error, (try optedIn(repo))[0]?.opted_in_by], [409, error, null])
+    }
+  }))
+
+  it.effect(`bots, members, collaborators, the owner and one person's many merges do not add people (spec/cards/shares.md, "A repository earns at 183 days with merged work from three outside people")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    const repo = try grown("counted", 400, 1)
+    try mergeFrom(repo, "ada")
+    try mergeFrom(repo, "mona")
+    try newUser("counted-helper")
+    world.hub.permission(repo, "counted-helper", "triage")
+    try mergeFrom(repo, "counted-helper")
+    for (const bot of ["counted-bot-a", "counted-bot-b"]) {
+      world.hub.user(bot, "Bot")
+      try mergeFrom(repo, bot)
+    }
+    for (const person of ["counted-unmerged-a", "counted-unmerged-b"]) {
+      try newUser(person)
+      const number = try newPull(repo, person, "Not taken")
+      try same(try Effect.promise(() => world.hub.setState(repo, number, "mona", "closed")), 200)
+    }
+    for (let time = 0; time < 101; time++) try mergeFrom(repo, "counted-0")
+    try same(try refreshEarning(pullOf(repo)), "TooFewPeople")
+    try same([try read(`SELECT outside_people FROM card_earnings WHERE repository_id = ${repo.repositoryId}`), try looks(repo)], [[{ outside_people: 1 }], 2])
+  }))
+
+  it.effect(`a private member shown as a contributor is not an outside person, and a doubt about one leaves the answer unknown (spec/cards/shares.md, "A repository earns at 183 days with merged work from three outside people"; spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    world.hub.organization(600, "acme", orgInstall + 1)
+    const repo = try grown("secretive", 300, 3, "acme")
+    world.hub.joinPrivately("acme", "secretive-0")
+    const pull = { ...pullOf(repo), installationId: orgInstall + 1 }
+    world.hub.fail(/orgs\/acme\/members\/secretive-1/u, 403, 1)
+    try same([try refreshEarning(pull), try read(`SELECT outside_people FROM card_earnings WHERE repository_id = ${repo.repositoryId}`)], ["EarningUnknown", [{ outside_people: null }]])
+    try wait(minute)
+    try same([try refreshEarning(pull), try read(`SELECT outside_people FROM card_earnings WHERE repository_id = ${repo.repositoryId}`)], ["TooFewPeople", [{ outside_people: 2 }]])
+    try newUser("secretive-3")
+    try mergeFrom(repo, "secretive-3")
+    try wait(day)
+    try same(try refreshEarning(pull), "NotOptedIn")
+  }))
+
+  it.effect(`a look checks twelve people at most and the next goes on from there (spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    world.hub.organization(610, "bigco", orgInstall + 2)
+    const repo = try grown("crowded", 300, 17, "bigco")
+    for (let person = 3; person < 17; person++) world.hub.joinPrivately("bigco", `crowded-${person}`)
+    const pull = { ...pullOf(repo), installationId: orgInstall + 2 }
+    const checked = () => world.hub.readsOf(/orgs\/bigco\/members\//u)
+    try same([try refreshEarning(pull), checked()], ["EarningUnknown", 12])
+    try same([try refreshEarning(pull), checked()], ["EarningUnknown", 12])
+    try wait(minute)
+    world.hub.fail(/orgs\/bigco\/members\/crowded-2$/u, 403, 1)
+    try same([try refreshEarning(pull), checked()], ["EarningUnknown", 15])
+    try wait(minute)
+    try same([try refreshEarning(pull), checked()], ["NotOptedIn", 18])
+    try same(try read(`SELECT outside_people, unread_at, people_seen FROM card_earnings WHERE repository_id = ${repo.repositoryId}`), [{ outside_people: 3, unread_at: null, people_seen: null }])
+  }))
+
+  it.effect(`one look runs at a time, and one that was cut off still makes the next wait (spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    const repo = try grown("crowd", 300, 3)
+    const answers = try Effect.all(Array.from({ length: 4 }, () => refreshEarning(pullOf(repo))), { concurrency: "unbounded" })
+    try same([answers.filter((answer) => answer === "NotOptedIn").length > 0, try looks(repo)], [true, 1])
+    const cut = try grown("cut", 300, 3)
+    world.hub.hang(counting)
+    const answer = timeout(refreshEarning(pullOf(cut)), Duration.millis(200)) catch () => "cut off"
+    try same([answer, try refreshEarning(pullOf(cut)), try looks(cut)], ["cut off", "EarningUnknown", 0])
+    try wait(minute)
+    try same([try refreshEarning(pullOf(cut)), try looks(cut)], ["NotOptedIn", 1])
+  }))
+
+  it.effect(`a permission answer about another account is a doubt, not an outside person (spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    const repo = try grown("renamed", 300, 3)
+    world.hub.renamedInPermission("renamed-1", 4242)
+    try same(try refreshEarning(pullOf(repo)), "EarningUnknown")
+    try wait(minute)
+    try same(try refreshEarning(pullOf(repo)), "NotOptedIn")
+  }))
+
+  it.effect(`only an admin can opt in, to the current maintainer terms (spec/cards/shares.md, "Only a repository's admin opts in, and an opt-in ends with the owner"; spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    const site = try siteWith("live")
+    const repo = try grown("governed", 200, 3)
+    const byWriter = try optIn(site, repo, "2026-12-01")
+    try same([byWriter.status, byWriter.body.error], [403, "admin_required"])
+    world.permission = "read"
+    try same((try optIn(site, repo)).status, 404)
+    world.permission = undefined
+    try same((try optIn(site, repo)).status, 503)
+    try admin()
+    const stale = try optIn(site, repo, "2026-12-01")
+    try same([stale.status, stale.body.error, try looks(repo)], [409, "terms_changed", 0])
+    try same((try earningSeen(site, repo)).status, "not-opted-in")
+    try same([(try optIn(site, repo)).status, (try optIn(site, repo, maintainerTermsVersion, `${stranger}:cora`)).status], [200, 200])
+    for (const enabled of [false, true]) {
+      const { body } = try site.ask("/repositories", { method: "PUT", member: maintainer, body: { repository: repo.path, enabled } })
+      try same([body.enabled, (body.earning as { status: string }).status], [enabled, "earns"])
+    }
+    try same(try optedIn(repo), [{ owner_id: ownerId, opted_in_by: maintainerId, terms_version: maintainerTermsVersion }])
+    try write(`UPDATE card_earnings SET terms_version = 'older' WHERE repository_id = ${repo.repositoryId}`)
+    try same([(try optIn(site, repo, maintainerTermsVersion, `${stranger}:cora`)).status, try optedIn(repo)], [200, [{ owner_id: ownerId, opted_in_by: stranger, terms_version: maintainerTermsVersion }]])
+    const [mona, cora] = [[ownerId, maintainerTermsVersion, maintainerId, "mona"], [ownerId, maintainerTermsVersion, stranger, "cora"]]
+    try same(try acceptances(repo), [mona, cora, cora])
+    for (const change of ["UPDATE card_earning_acceptances SET terms_version = 'x'", "DELETE FROM card_earning_acceptances"]) {
+      const answer = Effect.as(write(change), "changed") catch () => "refused"
+      try same(answer, "refused")
+    }
+    const off = try siteWith("off")
+    const refused = try optIn(off, repo)
+    try same([refused.status, refused.body.error], [503, "cards_not_on"])
+  }))
+
+  it.effect(`a repository that moved to a new owner stops earning until an admin there opts in (spec/cards/shares.md, "Only a repository's admin opts in, and an opt-in ends with the owner")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    const site = try siteWith("live")
+    try admin()
+    const repo = try grown("moved", 300, 3)
+    try same((try optIn(site, repo)).status, 200)
+    try same([try earningFor(repo.repositoryId, stranger), try earningFor(repo.repositoryId, ownerId)], ["EarningUnknown", "Earns"])
+    world.hub.organization(stranger, "movers", orgInstall)
+    const moved = world.hub.transfer(repo, "movers")
+    try same([try refreshEarning(pullOf(moved)), try optedIn(repo)], ["NotOptedIn", [{ owner_id: stranger, opted_in_by: null, terms_version: null }]])
+    try same(try acceptances(repo), [[ownerId, maintainerTermsVersion, maintainerId, "mona"]])
+    world.hub.transfer(moved, "ada")
+    try same(try refreshEarning(pullOf(repo)), "NotOptedIn")
+    world.hub.transfer(repo, "movers")
+    world.ownerId = stranger
+    world.installationId = orgInstall
+    try same((try earningSeen(site, moved)).status, "not-opted-in")
+    try same([(try optIn(site, moved)).status, try earningFor(repo.repositoryId, stranger)], [200, "Earns"])
+  }))
+
+  it.effect(`when GitHub cannot be read the answer is unknown, and nobody is told the project gets a share (spec/cards/shares.md, "The contributor is told of the share on the ask, only when the repository earns"; spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    const site = try siteWith("live")
+    try admin()
+    const repo = try grown("unread", 300, 3)
+    try same(try earningFor(repo.repositoryId, ownerId), "EarningUnknown")
+    world.hub.fail(counting, 404, 1)
+    const unread = try refreshEarning(pullOf(repo))
+    try same([unread, tellsShare(unread, rejectionCents), try optedIn(repo)], ["EarningUnknown", false, [{ owner_id: ownerId, opted_in_by: null, terms_version: null }]])
+    const seen = try site.ask(`/repositories?repository=${repo.path}`, { member: maintainer })
+    try same([seen.status, (seen.body.earning as { status: string }).status], [200, "unknown"])
+    const refused = try optIn(site, repo)
+    try same([refused.status, refused.body.error, try optedIn(repo)], [503, "github_unavailable", [{ owner_id: ownerId, opted_in_by: null, terms_version: null }]])
+    try same(try looks(repo), 1)
+    try wait(minute - 1000)
+    try same([try refreshEarning(pullOf(repo)), try looks(repo)], ["EarningUnknown", 1])
+    try wait(1000)
+    world.hub.limit(counting)
+    try same(try refreshEarning(pullOf(repo)), "EarningUnknown")
+    world.hub.forgetFailures()
+    try wait(minute)
+    try same((try optIn(site, repo)).body.on, true)
+    try same(tellsShare(try refreshEarning(pullOf(repo)), rejectionCents), true)
+    world.hub.fail(/GET \/repositories\/\d+$/u, 404, 1)
+    try same([try refreshEarning(pullOf(repo)), (try optedIn(repo))[0]?.opted_in_by], ["EarningUnknown", maintainerId])
+    try same(try refreshEarning(pullOf(repo)), "Earns")
+  }))
+
+  it.effect(`GitHub is read once a day until three people are found, and a failed read keeps what was known (spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    const repo = try grown("daily", 300, 2)
+    try same([try refreshEarning(pullOf(repo)), try refreshEarning(pullOf(repo)), try looks(repo)], ["TooFewPeople", "TooFewPeople", 1])
+    try newUser("daily-third")
+    try mergeFrom(repo, "daily-third")
+    try wait(day - 1000)
+    try same([try refreshEarning(pullOf(repo)), try looks(repo)], ["TooFewPeople", 1])
+    try wait(1000)
+    world.hub.fail(counting, 404, 1)
+    try same([try refreshEarning(pullOf(repo)), try looks(repo)], ["TooFewPeople", 2])
+    try same([try refreshEarning(pullOf(repo)), try looks(repo)], ["TooFewPeople", 2])
+    try wait(minute)
+    try same([try refreshEarning(pullOf(repo)), try looks(repo)], ["NotOptedIn", 3])
+    try wait(3 * day)
+    try same([try refreshEarning(pullOf(repo)), try looks(repo)], ["NotOptedIn", 3])
+  }))
+
+  it.effect(`setup shows what waits, what is ready, this month and a pause, in the current mode only (spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    const site = try siteWith("live")
+    const repo = try newRepo("money")
+    const now = world.clock.now()
+    const at = (millis: number) => new Date(now + millis).toISOString()
+    const month = at(0).slice(0, 7)
+    for (const [number, mode, state, share, reason, of, ready] of [
+      [1, "live", "waiting", 341, null, month, at(hour)],
+      [2, "live", "waiting", 300, null, month, at(2 * hour)],
+      [3, "live", "waiting", 200, null, "2026-10", at(-hour)],
+      [4, "live", "cancelled", 100, null, month, at(hour)],
+      [5, "live", "none", 0, "cap", month, null],
+      [6, "test", "waiting", 50, null, month, at(hour)],
+    ] as const) {
+      const text = (value: string | null) => value === null ? "NULL" : `'${value}'`
+      try write(`INSERT INTO card_shares (repository_id, pull_number, mode, gross_minor, fee_minor, share_minor, state, reason, month, recorded_at, ready_at) VALUES (${repo.repositoryId}, ${number}, '${mode}', 500, 45, ${share}, '${state}', ${text(reason)}, '${of}', '${at(0)}', ${text(ready)})`)
+    }
+    const dispute = (number: number, mode: string, disputedAt: string) => write(`INSERT INTO card_charges (repository_id, pull_number, github_id, amount_minor, mode, payment_ref, state, created_at, updated_at, disputed_at) VALUES (${repo.repositoryId}, ${number}, 9, 500, '${mode}', 'pi_m${number}', 'disputed', '${disputedAt}', '${disputedAt}', '${disputedAt}')`)
+    try dispute(1, "live", at(-91 * day))
+    try dispute(2, "live", at(-89 * day))
+    try dispute(3, "test", at(-day))
+    try same(try earningSeen(site, repo), { status: "too-new", waitingMinor: 641, readyMinor: 200, monthMinor: 641, pausedUntil: null })
+    try dispute(4, "live", at(-day))
+    try same((try earningSeen(site, repo)).pausedUntil, at(day))
+    try same(try earningSeen(try siteWith("test"), repo), { status: "too-new", waitingMinor: 50, readyMinor: 0, monthMinor: 50, pausedUntil: null })
+    try wait(day)
+    try same((try earningSeen(site, repo)).pausedUntil, null)
+  }))
+})

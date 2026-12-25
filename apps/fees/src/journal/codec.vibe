@@ -586,6 +586,7 @@ export effect function decodeJournal(instance: Instance, names: Names, [locks, c
   const importedRows = new Set(modelGas.filter((entry) => entry.imported).map((entry) => entry.row))
   const current = nextRun - 1
   const runValue = modelRows.reduce((total, row) => row.runId === current && !importedRows.has(row.id) && ((row.state === "Quoted" && !row.live) || (row.kind === "Conversion" && row.attempts.length > 0)) ? total + row.valueMicro : total, 0)
+  const vaults = instance.vaults.map((vault) => ({ vault: names.number("vault", vault.vault), deployment: names.number("deployment", vault.deployment), token: tokenOf(vault.token) }))
   const holdings = decodeHoldings(instance, names, tokens, modelRows)
 
   const state = try decodeState({
@@ -598,7 +599,7 @@ export effect function decodeJournal(instance: Instance, names: Names, [locks, c
     runValue,
     receipts: instance.receipts.map((receipt) => names.number("receipt", receipt)),
     holdings,
-    vaults: instance.vaults.map((vault) => ({ vault: names.number("vault", vault.vault), deployment: names.number("deployment", vault.deployment), token: tokenOf(vault.token) })),
+    vaults,
     rows: modelRows,
     gas: modelGas,
     overrun,

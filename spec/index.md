@@ -18,6 +18,7 @@ packages and apps against this specification tree.
 - [Backend and account records](./backend/)
 - [Contributor skills and work](./contributor/)
 - [Slopbot](./slopbot/)
+- [Cards](./cards/)
 - [Points and source integrity](./points/)
 - [Security admission and private reports](./security/)
 - [Vaults and settlement](./settlement/)

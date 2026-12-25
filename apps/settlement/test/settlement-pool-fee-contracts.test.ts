@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { basisPointsScale, deployedVaultFeeDivisor, ordinaryFeeDivisor, withdrawalFeeBasisPoints } from "../gen/settlement__money.ts";
+import { ordinaryFeeBase } from "../src/kernels/fees.ts";
 
 const source = (path: string): string => readFileSync(new URL(`../../../${path}`, import.meta.url), "utf8");
 
@@ -24,6 +25,10 @@ test("the Solana vault fee divides by the deployed divisor", () => {
 });
 
 test("the off-chain award and withdrawal rates equal the deployed vault rate", () => {
+  const divisor = BigInt(deployedVaultFeeDivisor);
+  for (const gross of [1n, divisor - 1n, divisor, divisor + 1n, 1_000_000_000n, 530_000n * 10n ** 18n + 1n]) {
+    expect(ordinaryFeeBase(gross)).toBe(gross / divisor + (gross % divisor === 0n ? 0n : 1n));
+  }
   expect(ordinaryFeeDivisor).toBe(deployedVaultFeeDivisor);
   expect(withdrawalFeeBasisPoints).toBe(basisPointsScale / deployedVaultFeeDivisor);
 });

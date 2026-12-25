@@ -5,7 +5,7 @@
     "resolvedBranch": "main",
     "commit": "1ab0580604d66f57f662a6b47fab89b2a11e7da3",
     "path": "docs/slop-product-requirements.md",
-    "sha256": "9192a261983a82f63b7378547ed1e531d5cc23d4509b7d0023f6419827c526c2",
+    "sha256": "37ef11aea2d572994c5f2cc1a61274c8c13e1ea8c3193372d739b728736f9092",
     "matchingMainCommit": null
   },
   "meaning": "Every source subsection is retained. Domain mapping is not transition equivalence or implementation acceptance.",
@@ -1015,6 +1015,64 @@
           ]
         },
         {
+          "spec": "spec/backend/slopbotEarlyAccess.md",
+          "rules": [
+            "Story: Ask for Slopbot early access",
+            "Story: Ask for Slopbot early access / A signed-in member joins once per public repository, and joining turns nothing on"
+          ]
+        },
+        {
+          "spec": "spec/cards/charges.md",
+          "rules": [
+            "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due",
+            "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Off is inert, record writes only a note, and a key works only in its own mode",
+            "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Consent is written before Stripe is asked, and only the author of a standing ask may save a card",
+            "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A card is saved from Stripe's own record, and backs at most three GitHub accounts",
+            "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / One statement claims a charge, and it needs a fresh confirmation, a real ask and an active card of the same mode",
+            "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A claimed charge is looked up at Stripe before every send, and never sent blindly",
+            "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Waived and landed work is refunded whatever the repository does now, and a first charge on request",
+            "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Stripe's notices count only with a valid signature over the exact bytes received",
+            "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A person can remove their card at any time, and records are compared with Stripe every day"
+          ]
+        },
+        {
+          "spec": "spec/cards/shares.md",
+          "rules": [
+            "Story: Record a project's share of a rejection its contributor paid for",
+            "Story: Record a project's share of a rejection its contributor paid for / Only a repository's admin opts in, and an opt-in ends with the owner",
+            "Story: Record a project's share of a rejection its contributor paid for / A repository earns at 183 days with merged work from three outside people",
+            "Story: Record a project's share of a rejection its contributor paid for / The contributor is told of the share on the ask, only when the repository earns",
+            "Story: Record a project's share of a rejection its contributor paid for / A contributor sees how often the project merges, from five decided pull requests on",
+            "Story: Record a project's share of a rejection its contributor paid for / The share is 75% of what is left after Stripe's fee, and stops at $100 a month",
+            "Story: Record a project's share of a rejection its contributor paid for / A charge shares nothing when its price is old, nobody was told, the card is linked, disputes pause it, the month is full or nothing is left",
+            "Story: Record a project's share of a rejection its contributor paid for / Shares are recorded in a step of their own, once, and never on a guessed fee",
+            "Story: Record a project's share of a rejection its contributor paid for / A share is cancelled when its charge goes back, is disputed or no longer stands"
+          ]
+        },
+        {
+          "spec": "spec/slopbot/cardPages.md",
+          "rules": [
+            "Story: Save a card, see what it paid, and run the gate from the site",
+            "Story: Save a card, see what it paid, and run the gate from the site / The site passes on only the signed-in member's own ID, and is plainly not on without the card service",
+            "Story: Save a card, see what it paid, and run the gate from the site / The card page sends only the author of a standing ask to Stripe, and says what the service knows now",
+            "Story: Save a card, see what it paid, and run the gate from the site / Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out",
+            "Story: Save a card, see what it paid, and run the gate from the site / Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub",
+            "Story: Save a card, see what it paid, and run the gate from the site / Setup shows whether a repository earns, and its admin turns the share on"
+          ]
+        },
+        {
+          "spec": "spec/slopbot/cardGate.md",
+          "rules": [
+            "Story: Ask a new contributor to save a card, and record what a maintainer decided",
+            "Story: Ask a new contributor to save a card, and record what a maintainer decided / The gate runs only on an enabled public repository with no Slop project",
+            "Story: Ask a new contributor to save a card, and record what a maintainer decided / Only a new contributor's new pull request is asked, and at most five undecided ones a person",
+            "Story: Ask a new contributor to save a card, and record what a maintainer decided / An ask without a card closes the pull request once, a day later, and a saved card lifts it",
+            "Story: Ask a new contributor to save a card, and record what a maintainer decided / A close counts as a rejection only when someone with write access closed carded work that did not land",
+            "Story: Ask a new contributor to save a card, and record what a maintainer decided / A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it",
+            "Story: Ask a new contributor to save a card, and record what a maintainer decided / Waive and trust work only for someone with write access"
+          ]
+        },
+        {
           "spec": "spec/backend/submissionFeeSettings.md",
           "rules": [
             "Story: Owners turn the submission fee on within fixed bounds / Submission fee settings are exact, bounded and off unless enabled with a valid amount"
@@ -1982,7 +2040,7 @@
           "spec": "spec/fees/buybackPool.md",
           "rules": [
             "Story: Buy SLOP only within one set of caps and only from receipts",
-            "Story: Keep a quarter of everything acquired for contributors",
+            "Story: Burn half of everything acquired, once",
             "Story: Credit each proven arrival and each Robinhood share once"
           ]
         },
@@ -2133,6 +2191,18 @@
           "rules": [
             "Story: Credit the implementation author without rewarding a carrier PR",
             "Story: Credit the implementation author without rewarding a carrier PR / A joint assessment credits a retained copy to its original author, a verified repair to its accepted author, and holds an unverified repair"
+          ]
+        },
+        {
+          "spec": "spec/slopbot/landedSize.md",
+          "rules": [
+            "Story: Size a merge from what landed"
+          ]
+        },
+        {
+          "spec": "spec/slopbot/landedDaily.md",
+          "rules": [
+            "Story: Size new merges with nobody involved"
           ]
         },
         {

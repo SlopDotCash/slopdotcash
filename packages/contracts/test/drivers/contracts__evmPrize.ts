@@ -375,14 +375,7 @@ export const driver: Driver<Observed> & AsyncDisposable = {
     await fixture.reset();
     walk = freshPrizeWalk();
   },
-  dispatch: async (_key, event, by) => {
-    try {
-      return (await accepted(event, senderOf(event, by), by)) ? "accepted" : "refused";
-    } catch (error) {
-      if (error instanceof Unrepresentable) return "refused";
-      throw error;
-    }
-  },
+  dispatch: async (_key, event, by) => ((await accepted(event, senderOf(event, by), by)) ? "accepted" : "refused"),
   observe: () => observePrize(ready(), walk),
   [Symbol.asyncDispose]: async () => {
     await fixture?.[Symbol.asyncDispose]();

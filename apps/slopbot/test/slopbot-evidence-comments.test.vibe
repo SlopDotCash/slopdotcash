@@ -1,0 +1,102 @@
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { assert, it } from "@effect/vitest"
+import { Response as WebResponse } from "miniflare"
+import { webCrypto } from "@repo/platform/crypto"
+import { systemGit } from "@repo/platform/git"
+import { github } from "@repo/platform/github"
+import { outboundVia } from "@repo/platform/http"
+import { internet } from "@repo/platform/testing/internet"
+import { asFetch } from "@repo/platform/testing/quotes"
+import { graphqlClient } from "@repo/points/collect"
+import { ValueInputs, assemblyHoldLimitation } from "@repo/ports/points"
+import { collectValueInputs } from "../src/value/collect/inputs.vibe"
+import { collectRetainedMergeReferences } from "../src/value/retained/reference.vibe"
+import { acceptanceWith } from "../src/value/workUnits/acceptance.vibe"
+import { journalUnserved } from "./support/collectWorld.vibe"
+import { policyOf, repository, seeded } from "./support/evidenceWorker.vibe"
+
+type Mode = "strict" | "full"
+interface Plan {
+  readonly by?: string
+  readonly body?: string
+  readonly history?: "shared" | "separate"
+  readonly unassociated?: boolean
+}
+
+effect function run(plan: Plan, mode: Mode) {
+  const world = try seeded()
+  const git = world.fake.world
+  try Effect.try(() => git.addUser({ id: 666, login: "outsider" }))
+  const at = "2026-12-05T12:00:00Z"
+  const base = try Effect.try(() => git.addCommit(repository, { branch: "main", author: "ada", date: "2026-12-01T00:00:00Z", files: { "a.txt": "one\n" } }))
+  const closedHead = try Effect.try(() => git.addCommit(repository, { branch: "closed-work", parents: [base], author: "grace", date: "2026-12-02T00:00:00Z", files: { "c.txt": "closed\n" } }))
+  try Effect.try(() => git.addPull({ repo: repository, number: 6, author: "grace", title: "Unrelated closed work", state: "closed", createdAt: "2026-12-02T00:00:00Z", closedAt: "2026-12-03T00:00:00Z", headSha: closedHead, commits: [closedHead], files: [{ path: "c.txt", status: "added", additions: 1, deletions: 0, patch: "@@ -0,0 +1 @@\n+closed" }] }))
+  const head = try Effect.try(() => git.addCommit(repository, { branch: "merged-work", parents: [base], date: "2026-12-05T09:00:00Z", files: { "v.txt": "merged\n" } }))
+  const merge = try Effect.try(() => git.addCommit(repository, { branch: "main", parents: [base, head], author: "ada", date: at, files: { "v.txt": "merged\n" } }))
+  try Effect.try(() => git.addPull({ repo: repository, number: 8, author: "carol", title: "Merged work", body: "Follows #6.", createdAt: "2026-12-05T10:00:00Z", headSha: head, commits: [head], mergedAt: at, mergeCommit: merge, files: [{ path: "v.txt", status: "added", additions: 1, deletions: 0, patch: "@@ -0,0 +1 @@\n+merged" }] }))
+  let separate = ""
+  let body = plan.body
+  if (plan.history !== undefined) {
+    const carried = try Effect.try(() => git.addCommit(repository, { branch: "carried", parents: [base, closedHead], author: "outsider", files: { "c.txt": "closed\n" } }))
+    separate = try Effect.try(() => git.addCommit(repository, { branch: "separate", parents: [], author: "outsider", files: { "o.txt": "o\n" } }))
+    body = `merged ${carried} ${plan.history === "separate" ? separate : ""}`
+  }
+  const comment = body
+  if (comment !== undefined) try Effect.try(() => git.addComment(repository, 6, { author: plan.by ?? "outsider", body: comment, createdAt: "2026-12-19T12:00:00Z" }))
+  const pull = try Effect.try(() => git.pull(repository, 8))
+  const net = internet({
+    github: async (request) => {
+      const url = new URL(request.url)
+      if (separate !== "" && url.pathname.includes(`/compare/${separate}...`)) return WebResponse.json({ message: "No common ancestor between the two commits" }, { status: 404 })
+      const answered = await world.fake.handler(request)
+      if (plan.unassociated !== true || !url.pathname.endsWith("/comments")) return answered
+      return new WebResponse((await answered.text()).replaceAll("author_association", "association"), { status: answered.status, headers: { "content-type": "application/json" } })
+    },
+    hosts: { "slopbot.slop.cash": (request) => {
+      const url = new URL(request.url)
+      const unserved = journalUnserved(url)
+      if (unserved !== undefined) return unserved
+      const joint = url.pathname === "/v1/work-unit-assessments"
+      return WebResponse.json({ schemaVersion: joint ? "slop-work-unit-history:v1" : "slop-value-history:v1", repository: url.searchParams.get("repository"), repositoryNodeId: url.searchParams.get("repositoryNodeId"), pullRequestNumber: Number(url.searchParams.get("pull")), records: [], nextAfter: null, ...(joint ? { throughSequence: 0, totalRecords: 0 } : {}) })
+    } },
+  })
+  const outbound = outboundVia({ fetch: async (request) => asFetch(net.handler)(request) })
+  const reads = Layer.mergeAll(Layer.provide(github({ token: Redacted.make(world.token), userAgent: "x" }), outbound), Layer.provide(graphqlClient({ token: Redacted.make(world.token) }), outbound), acceptanceWith(collectRetainedMergeReferences))
+  const outcome = { id: pull.nodeId, url: `https://github.com/${repository}/pull/8`, number: 8, headRefOid: head, updatedAt: pull.updatedAt, mergedAt: at, closedAt: at, commits: [{ oid: head, author: null, parentCount: 1 }] }
+  const dirty = new Map<string, string>()
+  provide Layer.provide(collectValueInputs({ repositories: [policyOf(world)] }), Layer.mergeAll(reads, outbound, webCrypto, systemGit, NodeServices.layer)) {
+    const read = (try ValueInputs).load({ value: [], attribution: [outcome], ...(mode === "full" ? { dirty: { add: (id: string, reason: string) => { dirty.set(id, reason) } } } : {}) })
+    return Effect.map(read, (inputs) => ({
+      ended: "loaded" as string,
+      holds: inputs.attributionHolds.map((hold) => ({ merged: hold.sourceId === pull.nodeId, limitations: hold.limitations, monthWaits: hold.limitations.includes(assemblyHoldLimitation) })),
+    })) catch (error) => ({ ended: `${error._tag}: ${error.message}`, holds: [] })
+  }
+}
+
+const seventeen = `merged ${Array.from({ length: 17 }, (_, index) => `deadbe${index.toString(16).padStart(2, "0")}`).join(" ")}`
+
+for (const mode of ["strict", "full"] as const) {
+  it.live(`A comment by an account without a repository association holds no merged pull request in a ${mode} read (spec/slopbot/valueEvidence.md, "Evidence is complete only when every listed page was read; a page cap never implies coverage")`, () => effect {
+    const plain = try run({ body: "Thanks." }, mode)
+    const plans: Readonly<Record<string, Plan>> = {
+      unresolved: { body: "merged deadbeef" },
+      many: { body: seventeen },
+      shared: { history: "shared" },
+      separate: { history: "separate" },
+      unreadable: { by: "ada", body: "merged deadbeef", unassociated: true },
+    }
+    const found: Record<string, unknown> = {}
+    for (const [name, plan] of Object.entries(plans)) found[name] = try run(plan, mode)
+    try Effect.try(() => assert.deepStrictEqual(found, Object.fromEntries(Object.keys(plans).map((name) => [name, plain]))))
+  }, 60_000)
+
+  it.live(`A comment by the repository owner still asks for the commit it names in a ${mode} read (spec/slopbot/valueEvidence.md, "Evidence is complete only when every listed page was read; a page cap never implies coverage")`, () => effect {
+    const unresolved = try run({ by: "ada", body: "merged deadbeef" }, mode)
+    const many = try run({ by: "ada", body: seventeen }, mode)
+    const named = [unresolved, many].map((result) => result.ended + JSON.stringify(result.holds))
+    try Effect.try(() => {
+      assert.match(named[0] ?? "", /commit hint deadbeef could not be resolved/u)
+      assert.match(named[1] ?? "", /discovery bounds reached/u)
+    })
+  }, 60_000)
+}

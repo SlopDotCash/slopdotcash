@@ -1,0 +1,95 @@
+// spec/cards/shares.md, "The contributor is told of the share on the ask, only when the repository earns"; spec/slopbot/cardGate.md, "Only a new contributor's new pull request is asked, and at most five undecided ones a person"; spec/slopbot/cardGate.md, "A close counts as a rejection only when someone with write access closed carded work that did not land"
+import { cardCloseSeconds, undecidedLimit } from "../../gen/slopbot__cardGate.effect.vibe"
+
+export const waiveCommand = /(?:^|\r?\n)\s*\/slopbot\s+waive(?=\s|$)/u
+export const cardMarker = "<!-- slopbot:card -->"
+export const cardNeededLabel = "slopbot:card-needed"
+export const cardSavedLabel = "slopbot:card-saved"
+
+const hours = cardCloseSeconds / 3600
+const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+
+export interface CardPull {
+  readonly owner: string
+  readonly repo: string
+  readonly number: number
+}
+
+function dollars(amountMinor: number) {
+  return `$${amountMinor / 100}`
+}
+
+function terms(amountMinor: number, shared: boolean) {
+  return `You pay nothing if it's merged. If it's rejected, you pay ${dollars(amountMinor)}.${shared ? " The project gets part of that." : ""}`
+}
+
+function waivedSentence(amountMinor: number) {
+  return `A maintainer waived the ${dollars(amountMinor)} for this pull request. Nothing is charged for it, and a charge already made is refunded.`
+}
+
+function saveLink(pull: CardPull) {
+  return `[Save a card](https://slop.cash/slopbot/card/${pull.owner}/${pull.repo}/${pull.number}).`
+}
+
+function marked(marker: string, text: string) {
+  return `${marker}\n${text}`
+}
+
+export function dayOf(iso: string) {
+  const day = new Date(iso)
+  return `${day.getUTCDate()} ${months[day.getUTCMonth()] ?? ""} ${day.getUTCFullYear()}`
+}
+
+export function askText(pull: CardPull, amountMinor: number, shared: boolean) {
+  return marked(cardMarker, `Thanks for the pull request. This project asks new contributors to save a card before a maintainer reviews their work. ${terms(amountMinor, shared)} ${saveLink(pull)} You have ${hours} hours. You can come back later.`)
+}
+
+export function savedText(amountMinor: number, shared: boolean) {
+  return marked(cardMarker, `Thanks for the pull request. This project asks new contributors to save a card before a maintainer reviews their work, and yours is saved. ${terms(amountMinor, shared)}`)
+}
+
+export function closedText(pull: CardPull, amountMinor: number, shared: boolean) {
+  return marked(cardMarker, `This pull request was closed because no card was saved within ${hours} hours. ${saveLink(pull)} Slopbot reopens it once you do. ${terms(amountMinor, shared)}`)
+}
+
+export function refusedText(pull: CardPull, holder: boolean) {
+  const next = holder ? "Slopbot reopens it once one of them is decided." : `Slopbot reopens it once one of them is decided and a card is saved. ${saveLink(pull)}`
+  return marked(cardMarker, `You already have ${undecidedLimit} undecided pull requests in repositories that use Slopbot, so this one is closed for now. ${next}`)
+}
+
+export function takenBackText() {
+  return marked(cardMarker, "No card is needed for this pull request.")
+}
+
+export function waivedText(amountMinor: number) {
+  return marked(cardMarker, waivedSentence(amountMinor))
+}
+
+export function noticeMarker(closedAt: string) {
+  return `<!-- slopbot:card-notice:${closedAt} -->`
+}
+
+export function noticeText(closedAt: string, chargedOn: string, amountMinor: number) {
+  return marked(noticeMarker(closedAt), `This pull request was closed without being merged. The ${dollars(amountMinor)} charge will be made on ${dayOf(chargedOn)}. A maintainer can waive it by commenting \`/slopbot waive\`, and should if this work landed another way.`)
+}
+
+export type NoticeEnd = "waived" | "reopened" | "landed" | "unclear" | "expired"
+
+const noticeEnds: Readonly<Record<Exclude<NoticeEnd, "waived">, string>> = {
+  reopened: "This pull request was reopened, so that close is not charged. A charge already on its way is refunded.",
+  landed: "This work landed, so nothing is charged for it, and a charge already made is refunded.",
+  unclear: "Nothing is charged for this pull request. A charge already on its way is refunded.",
+  expired: "Nothing is charged for this pull request.",
+}
+
+export function endedNoticeText(closedAt: string, end: NoticeEnd, amountMinor: number) {
+  return marked(noticeMarker(closedAt), end === "waived" ? waivedSentence(amountMinor) : noticeEnds[end])
+}
+
+export function trustMarker(commentId: number) {
+  return `<!-- slopbot:card-trust:${commentId} -->`
+}
+
+export function trustText(commentId: number, login: string) {
+  return marked(trustMarker(commentId), `@${login} is trusted in this repository and is not asked for a card here.`)
+}

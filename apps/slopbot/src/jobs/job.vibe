@@ -1,4 +1,4 @@
-// spec/slopbot/jobQueue.md, "A failed or contended handler retries with a bounded delay"; spec/slopbot/webhookDelivery.md, "Current registration determines valuation and queue scope"; spec/slopbot/readyLabel.md, "A push, a review decision or a finished review queues a check, and the pull request's own events are GitHub's"; spec/slopbot/submissionFeeGate.md, "Due checks are claimed before they are sent, 20 every five minutes"; spec/slopbot/jobQueue.md, "A value job runs at most once and leaves recovery to its claim's lease"
+// spec/slopbot/jobQueue.md, "A failed or contended handler retries with a bounded delay"; spec/slopbot/webhookDelivery.md, "Current registration determines valuation and queue scope"; spec/slopbot/readyLabel.md, "A push, a review decision or a finished review queues a check, and the pull request's own events are GitHub's"; spec/slopbot/submissionFeeGate.md, "Due checks are claimed before they are sent, 20 every five minutes"; spec/slopbot/jobQueue.md, "A value job runs at most once and leaves recovery to its claim's lease"; spec/slopbot/cardGate.md, "Waive and trust work only for someone with write access"
 import type { Queue } from "@repo/platform/bindings"
 
 export const appealCommands = ["accept", "reject", "uphold", "deny"] as const
@@ -123,9 +123,32 @@ export schema DirectPushJob {
   readonly number: number
 }
 
-export const JobSchema = Schema.Union([ReviewJob, AppealJob, AppealCommandJob, AppealDueJob, MaintainerHoldJob, ReadyLabelJob, SubmissionFeeJob, ValueJob, PointsDisputeJob, DirectPushJob])
+export schema CardJob {
+  readonly kind: "card"
+  readonly task: "check" | "waive" | "trust"
+  readonly deliveryId: string
+  readonly installationId: number
+  readonly repositoryId: number
+  readonly owner: string
+  readonly repo: string
+  readonly itemKind: "pull_request"
+  readonly number: number
+  readonly senderId: number
+  readonly senderLogin: string
+  readonly reopened?: boolean
+  readonly commentId?: number
+  readonly login?: string
+  readonly dueAt?: string
+  readonly heldUntil?: string
+}
 
-export type Job = typeof JobSchema.Type
+const DeliveredJob = Schema.Union([ReviewJob, AppealJob, AppealCommandJob, AppealDueJob, MaintainerHoldJob, ReadyLabelJob, SubmissionFeeJob, ValueJob, PointsDisputeJob, DirectPushJob])
+
+export const JobSchema = Schema.Union([DeliveredJob, CardJob])
+
+export type Job = typeof DeliveredJob.Type
+
+export type QueuedJob = typeof JobSchema.Type
 
 export function pointsDisputeJob(appealKey: string): PointsDisputeJob {
   return { kind: "points_dispute", appealKey, deliveryId: `points-dispute:${appealKey}`, number: 0 }
@@ -149,15 +172,21 @@ export function feeJob(base: FeeBase): SubmissionFeeJob {
   return { kind: "submission_fee", itemKind: "pull_request", ...base }
 }
 
+export type CardBase = Omit<CardJob, "kind" | "itemKind">
+
+export function cardJob(base: CardBase): CardJob {
+  return { kind: "card", itemKind: "pull_request", ...base }
+}
+
 export error NotAJob { reason: string }
 
 export error QueueUnavailable { kind: string }
 
 export service JobQueue {
-  send(job: Job, delaySeconds: number): void!QueueUnavailable
+  send(job: QueuedJob, delaySeconds: number): void!QueueUnavailable
 }
 
-export function jobQueue(binding: Queue<Job>) {
+export function jobQueue(binding: Queue<QueuedJob>) {
   return Layer.succeed(JobQueue, {
     send: (job, delaySeconds) => tryPromise({ try: () => binding.send(job, delaySeconds > 0 ? { delaySeconds } : undefined), catch: () => new QueueUnavailable({ kind: job.kind }) }),
   })
@@ -173,6 +202,6 @@ export effect function parseJob(text: string) {
   return try decodeJob(value)
 }
 
-export effect function send(job: Job, delaySeconds: number = 0) {
+export effect function send(job: QueuedJob, delaySeconds: number = 0) {
   try (try JobQueue).send(job, delaySeconds)
 }

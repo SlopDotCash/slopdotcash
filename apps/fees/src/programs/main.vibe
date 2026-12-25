@@ -6,7 +6,7 @@ import { outbound } from "@repo/platform/http"
 import { type Command, program } from "@repo/platform/program"
 import { RpcUsage, rotateRobinhoodRpc } from "@repo/operations/rpc"
 import { decodeDistribution } from "../buybackDistribution/config.vibe"
-import { isolatePublication, preflight, summary, unpublished } from "../runtime/config.vibe"
+import { approvedReadiness, isolatePublication, preflight, summary, unpublished } from "../runtime/config.vibe"
 import type { FeeVars } from "../runtime/networks.vibe"
 import { zeroOrderProbe } from "../rpcProbe/probe.vibe"
 import { inspectFeeOperations } from "./feeOperations.vibe"
@@ -49,7 +49,7 @@ effect function preflightRelease(args: ReadonlyArray<string>) {
     releaseVariable: true,
     source: isolatePublication,
     previous: unpublished,
-    ownerApproval: { entries: [], replacementActive: false },
+    ownerApproval: approvedReadiness(worker.vars as FeeVars),
   })
   const distribution = try decodeDistribution(worker.vars as FeeVars, derived.environment)
   try Console.log(`${summary(derived)}; SLOP distribution ${distribution.mode}`)

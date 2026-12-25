@@ -8,11 +8,13 @@ import { outboundVia } from "@repo/platform/http"
 import type { Fetcher } from "@repo/platform/bindings"
 import { type ValueCensus, ValueInputs } from "@repo/ports/points"
 import { decodeBase, encodeBase } from "../src/collect/base/base.vibe"
-import { type DirtyList, rereadsOf, searchRangeMarker } from "../src/collect/delta/dirty.vibe"
+import { type DirtyList, dirtyList, isSearchRangeMarker, rereadsOf, searchRangeMarker } from "../src/collect/delta/dirty.vibe"
 import { MergedRecordInvalid, eachItem, maxMalformedItems } from "../src/collect/merged/wire.vibe"
 import { openEvidenceCurrent } from "../src/census/collect.vibe"
 import { withoutItems } from "../src/collect/merged/collection.vibe"
 import { type Collection, type CollectRequest, SnapshotAssembly, collectSnapshot } from "../src/collect/run/pipeline.vibe"
+import { countingTimes } from "../src/collect/run/leftOut.vibe"
+import type { AssemblyHold } from "../src/client/snapshot/schema.vibe"
 import { graphqlClient } from "../src/ingestion/graphql.vibe"
 import { snapshotAssembly } from "../src/score/assemble/assemble.vibe"
 import { acceptedReviewHistoryJson, repositoryRegistry } from "./support/catchup3-e1/world.ts"
@@ -583,5 +585,65 @@ describe(`Every kind of single-item change is read again, and a malformed answer
         })
       })
     }
+  })
+})
+
+const leftOut = 'spec/points/window.md, "The snapshot lists every item a full or delta collection left out, with each month it could count in"'
+
+function holdsOf(raw: unknown) {
+  return (raw as { readonly assemblyHolds?: ReadonlyArray<AssemblyHold> }).assemblyHolds ?? []
+}
+
+describe(`A snapshot names what a tolerant read left out (${leftOut})`, () => {
+  it.live("a merged pull request a full run could not read is listed in every month it could count in, and a later delta that reads it lists nothing", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const mergedAt = (try collected(world, cutoff)).collection.work.outcomes.find(({ id }) => id === world.ids.stacked)?.mergedAt ?? ""
+        const clean = try collected(world, cutoff, { mode: "full", dirty: dirtyList() })
+        const full = try collected(world, cutoff, { mode: "full", dirty: dirtyList() }, (fetcher) => itemsGone(fetcher, [world.ids.stacked], "LeaderboardPullRequestDetails"))
+        const base = { ...try savedBase(full.collection), dirty: [world.ids.stacked] }
+        const cleared = try collected(world, cutoff, { mode: "delta", base, dirty: dirtyList() })
+        const again = try collected(world, cutoff, { mode: "delta", base, dirty: dirtyList() }, (fetcher) => itemsGone(fetcher, [world.ids.stacked], "LeaderboardReviewedMergedNodes"))
+        try check(() => {
+          const listed = countingTimes(Date.parse(mergedAt), cutoff - 35 * day, cutoff).map((time) => ({ pullRequestId: world.ids.stacked, repository, occurredAt: iso(time) }))
+          assert.isFalse(full.collection.work.outcomes.some(({ id }) => id === world.ids.stacked))
+          assert.deepStrictEqual(holdsOf(clean.raw), [])
+          assert.deepStrictEqual(holdsOf(full.raw), listed)
+          assert.isTrue(listed.some((hold) => hold.occurredAt.startsWith("2026-10-31T23:59:59.999")))
+          assert.isTrue(cleared.collection.work.outcomes.some(({ id }) => id === world.ids.stacked))
+          assert.deepStrictEqual(holdsOf(cleared.raw), [])
+          assert.deepStrictEqual(holdsOf(again.raw), listed)
+        })
+      })
+    }
+  })
+
+  it.live("a merged search that never settles is listed by its range, and an open item left out is not listed", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const open = try Effect.try(() => openItems(world))
+        const unsettled = try collected(world, cutoff, { mode: "full", dirty: dirtyList() }, searchCountDrift)
+        const openGone = try collected(world, cutoff, { mode: "full", dirty: dirtyList() }, (fetcher) => itemsGone(fetcher, [nodeIdOf(world, open.pull)], "LeaderboardPullRequestDetails"))
+        try check(() => {
+          const ranges = holdsOf(unsettled.raw)
+          assert.isAbove(ranges.length, 0)
+          assert.isTrue(ranges.every((hold) => isSearchRangeMarker(hold.pullRequestId) && hold.repository === repository))
+          assert.isFalse(openGone.collection.openPullRequests.some(({ id }) => id === nodeIdOf(world, open.pull)))
+          assert.deepStrictEqual(holdsOf(openGone.raw), [])
+        })
+      })
+    }
+  })
+
+  it("an item counts at the end of each month between its opening and its merge, at the merge, and to the window's end when its time is unknown", () => {
+    const from = Date.parse("2026-11-27T00:10:00.000Z")
+    const to = Date.parse("2027-01-01T00:10:00.000Z")
+    assert.deepStrictEqual(countingTimes(Date.parse("2026-12-05T10:00:00.000Z"), from, to).map(iso), ["2026-11-30T23:59:59.999Z", "2026-12-05T10:00:00.000Z"])
+    assert.deepStrictEqual(countingTimes(undefined, from, to).map(iso), ["2026-11-30T23:59:59.999Z", "2026-12-31T23:59:59.999Z", "2027-01-01T00:09:59.999Z"])
+    assert.deepStrictEqual(countingTimes(Date.parse("2026-12-05T10:00:00.000Z"), from, to, Date.parse("2026-12-01T00:00:00.000Z")).map(iso), ["2026-12-05T10:00:00.000Z"])
+    assert.deepStrictEqual(countingTimes(Date.parse("2026-12-05T10:00:00.000Z"), from, to, Date.parse("2026-11-30T12:00:00.000Z")).map(iso), ["2026-11-30T23:59:59.999Z", "2026-12-05T10:00:00.000Z"])
+    assert.deepStrictEqual(countingTimes(Date.parse("2026-11-20T00:00:00.000Z"), from, to).map(iso), ["2026-11-20T00:00:00.000Z"])
   })
 })

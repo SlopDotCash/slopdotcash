@@ -82,7 +82,7 @@ export type VaultSetupProps = {
   capDisplay: string;
   summary?: CreationSummary;
   existing?: boolean;
-  pending?: { readonly hash: string; readonly unclear: boolean };
+  pending?: { readonly hash: string; readonly unclear: boolean; readonly entered?: boolean };
   unreadable?: boolean;
   funding?: ReactNode;
   error?: string;
@@ -174,7 +174,7 @@ export function VaultSetup(props: VaultSetupProps) {
             canCheck
             busy={busy}
             onCheck={props.onCheck}
-            onEnterHash={pending.hash === "" ? props.onEnterHash : undefined}
+            onEnterHash={pending.hash === "" || pending.entered ? props.onEnterHash : undefined}
             onConfirmUnsent={pending.unclear ? props.onConfirmUnsent : undefined}
           />
           {funding}
@@ -626,7 +626,7 @@ export function OwnerVaultSetup({ project, purpose = "ordinary", account, github
       capDisplay={formatRewardCapDisplay(reward.monthlyCapDisplay ?? "")}
       summary={summary}
       existing={review !== undefined && review.review.existingVault !== null}
-      pending={pending && flow ? { hash, unclear: flow.phase === "Unclear" } : undefined}
+      pending={pending && flow ? { hash, unclear: flow.phase === "Unclear", entered: flow.slot.hash === "" } : undefined}
       unreadable={unreadable.status === "done" && unreadable.value}
       funding={
         pending && hash !== "" && provisional && provisional.deploymentTransaction === hash.toLowerCase() ? (

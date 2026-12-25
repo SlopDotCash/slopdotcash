@@ -263,7 +263,13 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
     const fs = try FileSystem.FileSystem
     const files = try Path.Path
     const api = cloudflareFake({ accountId })
-    const served: Served = try acquireRelease(promise(() => serve(api.handler)), (server) => promise(() => server.close()))
+    const lateVersion = { reads: 0 }
+    const provider: Handler = (request) => {
+      if (lateVersion.reads === 0 || request.method !== "GET" || !/\/workers\/scripts\/slop-notify\/versions\/[^/]+$/u.test(new URL(request.url).pathname)) return api.handler(request)
+      lateVersion.reads -= 1
+      return Response.json({ success: false, errors: [{ code: 100146, message: "The requested Worker version could not be found, please check the ID being passed and try again." }], messages: [], result: null }, { status: 404 })
+    }
+    const served: Served = try acquireRelease(promise(() => serve(provider)), (server) => promise(() => server.close()))
     for (const name of ["eliza-gate", "slop-notify", attesterName, prizeAttesterName, splitSignerName, solanaAttesterName, solanaPrizeAttesterName, "slop-payments-base-sepolia-staging-dispatcher", "slop-payments-solana-devnet-staging-relayer", "slop-testnet-keeper-base-sepolia"]) try existingWorker(served, name)
     const directory = try fs.makeTempDirectoryScoped({ prefix: "slop-publish-" })
     const root = files.join(directory, "checkout")
@@ -363,7 +369,9 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
       const strayed = try settled(publishing.publish("Notify", target))
       const strayUploads = (api.state.versions["slop-notify"] ?? []).length - versionsBefore
       try secret(served, "DELETE", "STRAY_SECRET")
+      lateVersion.reads = 2
       const tag = publishing.publish("Notify", target) catch (error) => described(error)
+      const lateReadsLeft = lateVersion.reads
       const [serving] = api.state.deployments["slop-notify"]?.at(-1)?.versions ?? []
       const version = (api.state.versions["slop-notify"] ?? []).find((candidate) => candidate.id === serving?.versionId)
       try secret(served, "PUT", "SIGNER_PRIVATE_KEY", prizeAttesterName)
@@ -585,6 +593,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
         strayed,
         strayUploads,
         tag,
+        lateReadsLeft,
         serving: { percentage: serving?.percentage, tag: version?.tag },
         attester,
         prizeWorkers,
@@ -634,6 +643,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
       strayed: "publish Notify: slop-notify holds secrets its reviewed configuration does not list: STRAY_SECRET",
       strayUploads: 0,
       tag: sourceSha,
+      lateReadsLeft: 0,
       serving: { percentage: 100, tag: sourceSha },
       attester: { tag: sourceSha, pins: ["PAYMENT_DEPLOYMENTS", "PAYMENT_DEPLOYMENTS_PART_1", "PAYMENT_DEPLOYMENTS_PART_2"], framed: true, schedules: ["*/5 * * * *"], unpinnedUploads: 0 },
       prizeWorkers: {
@@ -706,7 +716,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
         schedules: [...feeCrons].sort(),
         liveStray: { outcome: "Submission fee resolver secret inventory is not ready", uploads: 0 },
       },
-      repoTables: { owned: 304, reuse: "backend", undeclared: undefined },
+      repoTables: { owned: 321, reuse: "backend", undeclared: undefined },
       sandboxContainer: {
         missingMerge: "the release bundle has no built apps/security/sandbox/.build/merge.mjs for slop-vetting-sandbox-staging",
         tag: sourceSha,

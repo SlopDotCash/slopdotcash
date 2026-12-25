@@ -18,6 +18,8 @@ schema LoggedPageEvent {
   readonly receivedAt: string
   readonly repositoryNodeId?: string
   readonly nodeIds?: ReadonlyArray<string>
+  readonly event?: string
+  readonly action?: string
 }
 
 schema LoggedPage {

@@ -587,6 +587,58 @@ it.effect('A review of a merged pull request that awaits its value assessment ea
   try Effect.try(() => assert.deepStrictEqual(plain(after), [["PR_301:merged", 3], ["PR_301:value-review:PRR_p1", 3]]))
 })
 
+it.effect('Standard size: from 1 December 2026 a merge and its first review are worth the same whether they wait for a size or are sized small, a medium one is worth three times that, and November keeps its bands (spec/points/allocation.md, "From December 2026 every accepted unit is worth the standard size and only a standout is worth more"; spec/points/scoringPolicy.md, "The acceptance instant selects the policy")', () => effect {
+  const landed = (number: number, month: string, tier?: "micro" | "small" | "medium" | "exceptional", band: "standard" | "deep" = "standard") => {
+    const unsized = pull(number, `2026-${month}T12:00:00Z`, vic, [commit(`s${number}`, vic, 10, 2)], { reviews: [review(`PRR_s${number}`, rev1, "APPROVED", `2026-${month}T09:00:00Z`, substantive)] })
+    return tier === undefined ? unsized : { ...unsized, assessment: assessment(tier, `head-${number}`, "f", "Sized change."), reviewValues: [valued(`PRR_s${number}`, band)] }
+  }
+  const scoring = try scoreSnapshot(facts([
+    landed(401, "12-02"), landed(402, "12-02", "micro"), landed(403, "12-02", "small"), landed(404, "12-02", "medium", "deep"), landed(405, "12-02", "exceptional", "deep"),
+    landed(406, "11-28", "small"), landed(407, "11-28", "medium", "deep"),
+  ], { windowFrom: "2026-11-05T00:00:00.000Z", windowTo: "2026-12-10T00:00:00.000Z" }))
+  try Effect.try(() => assert.deepStrictEqual(Object.fromEntries(scoring.ledger.map((event) => [event.id, event.scoreThirds] as const)), {
+    "PR_401:merged": 1, "PR_401:value-review:PRR_s401": 1,
+    "PR_402:merged": 1, "PR_402:value-review:PRR_s402": 1,
+    "PR_403:merged": 1, "PR_403:value-review:PRR_s403": 1,
+    "PR_404:merged": 3, "PR_404:value-review:PRR_s404": 3,
+    "PR_405:merged": 45, "PR_405:value-review:PRR_s405": 3,
+    "PR_406:merged": 3, "PR_406:value-review:PRR_s406": 3,
+    "PR_407:merged": 9, "PR_407:value-review:PRR_s407": 9,
+  }))
+})
+
+it.effect('Author review limit: from January 2027 a reviewer earns credit for the first five reviews of one author on a project in a month, the next reviewer moves up, and December, another author, a new month and merge credit are untouched (spec/points/reviews.md, "At most five reviews of one author earn credit per reviewer, project and month")', () => effect {
+  const day = (month: string, date: number, hour: string) => `${month}-${String(date).padStart(2, "0")}T${hour}:00:00Z`
+  const change = (number: number, month: string, date: number, author: Actor, second: boolean) => pull(number, day(month, date, "12"), author, [commit(`n${number}`, author, 10, 2)], {
+    reviews: [
+      review(`PRR_n${number}`, rev1, "APPROVED", day(month, date, "09"), substantive),
+      ...(second ? [review(`PRR_m${number}`, rev2, "APPROVED", day(month, date, "10"), substantive)] : []),
+    ],
+  })
+  const reviewers = (scoring: { readonly ledger: ReadonlyArray<{ readonly category: string; readonly source: { readonly id: string } }> }) => scoring.ledger.filter((event) => event.category === "substantive-review").map((event) => event.source.id).sort()
+  const december = [1, 2, 3, 4, 5, 6, 7].map((date) => change(1200 + date, "2026-12", date, vic, false))
+  const before = try scoreSnapshot(facts(december, { windowFrom: "2026-11-20T00:00:00.000Z", windowTo: "2026-12-25T00:00:00.000Z" }))
+  try Effect.try(() => assert.deepStrictEqual(reviewers(before), december.map((entry) => `PRR_n${entry.number}`).sort()))
+  const january = [2, 3, 4, 5, 6, 7, 8].map((date) => change(1300 + date, "2027-01", date, vic, date === 7))
+  const other = change(1320, "2027-01", 9, lee, false)
+  const unpaired = closed(1330, day("2027-01", 10, "12"), vic, [commit("n1330", vic, 3, 0)], {
+    assessment: assessment("small", "head-1330", "a", "Closed change."),
+    reviewValues: [valued("PRR_n1330", "deep")],
+    reviews: [review("PRR_n1330", rev1, "APPROVED", day("2027-01", 10, "09"), substantive)],
+  })
+  const february = change(1340, "2027-02", 1, vic, false)
+  const after = try scoreSnapshot(facts([...january, other, february], { closedUnmerged: [unpaired], windowFrom: "2027-01-01T00:00:00.000Z", windowTo: "2027-02-05T00:00:00.000Z" }))
+  try Effect.try(() => assert.deepStrictEqual(plain({
+    credited: reviewers(after),
+    limited: after.reviewExclusions.filter((exclusion) => exclusion.reason === "review-credit-author-limit").map((exclusion) => exclusion.reviewId).sort(),
+    merges: after.ledger.filter((event) => event.category === "merged-pull-request").length,
+  }), {
+    credited: ["PRR_m1307", "PRR_n1302", "PRR_n1303", "PRR_n1304", "PRR_n1305", "PRR_n1306", "PRR_n1320", "PRR_n1340"],
+    limited: ["PRR_n1307", "PRR_n1308", "PRR_n1330"],
+    merges: 9,
+  }))
+})
+
 it.effect('Closed window bound: a closed unmerged pull request closed exactly at the window end is outside its census, while one closed a millisecond earlier is admitted (spec/points/window.md, "A window spans exactly 35 days and never moves back"; spec/points/window.md, "Each permanent ID is recorded once with the reason it counts or not")', () => effect {
   const atWindowEnd = closed(804, "2026-11-16T00:00:00.000Z", oscar, [commit("o4", oscar, 3, 0)], {
     assessment: assessment("small", "head-804", "a", "Closed change."),

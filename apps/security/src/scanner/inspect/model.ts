@@ -7,6 +7,8 @@ export type ScanSurface = (typeof SCAN_SURFACES)[number];
 export const SCAN_THREATS = ["wallet-drainer", "credential-theft", "secret-exfiltration", "unsafe-execution", "prompt-injection"] as const;
 export type ScanThreat = (typeof SCAN_THREATS)[number];
 
+export const MATCH_PREFIX = "/slop-scan/match/";
+
 export type ArtifactType = "binary" | "archive" | "obfuscated-script" | "native-module" | "wasm" | "bytecode" | "second-stage" | "other";
 export type ArtifactState = "quarantined" | "released" | "blocked";
 export type ArtifactAnalysis = "pending" | "static-clean" | "detonation-clean" | "suspicious" | "malicious";
@@ -45,6 +47,14 @@ export interface ScanFinding {
   readonly summary: string;
   readonly evidence: string;
   readonly path: string;
+}
+
+export interface RuleMatch {
+  readonly id: string;
+  readonly path: string;
+  readonly category: ScanThreat;
+  readonly summary: string;
+  readonly template: boolean;
 }
 
 export type SurfaceState = "complete" | "partial" | "unsupported";
@@ -92,6 +102,8 @@ export interface RepositoryInspection {
   readonly derivedFiles: ReadonlyArray<ScanInputFile>;
   readonly dependencyLocks: ReadonlyArray<{ readonly path: string; readonly sha256: string }>;
   readonly visibilityGaps: ReadonlyArray<string>;
+  readonly notes: ReadonlyArray<string>;
+  readonly matches: ReadonlyArray<RuleMatch>;
   readonly downloads: ReadonlyArray<string>;
   readonly deterministic: ReadonlyArray<DeterministicRecord>;
   readonly media: ReadonlyArray<MediaRecord>;

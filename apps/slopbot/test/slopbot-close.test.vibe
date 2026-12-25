@@ -21,7 +21,11 @@ const repo: Target = { id: 8201, path: "ada/closing", projectId: "close-project"
 const capped: Target = { id: 8202, path: "ada/capped", projectId: "capped-project" }
 const brakes: Target = { id: 8203, path: "ada/brakes", projectId: "brakes-project" }
 const raceRepo: Target = { id: 8204, path: "ada/race", projectId: "race-project" }
-const policy = { "README.md": "Keep changes small.\n", "CONTRIBUTING.md": "Every change must link an approved issue before review.\n" }
+const scopeRepo: Target = { id: 8205, path: "ada/scope", projectId: "scope-project" }
+const scopeRule = "Do not add promotional release notes."
+const scopeText = "Add promotional release notes for the next version."
+const policy = { "README.md": "Keep changes small.\n", "CONTRIBUTING.md": `Every change must link an approved issue before review.\n${scopeRule}\n` }
+const scopePolicy = { ...policy, ".github/slopbot.json": JSON.stringify({ version: 1, audience: "protection", closure: true, closureScope: "all_prs", categories: { out_of_scope: "close" } }) }
 const oneCloseADay = { ...policy, ".github/slopbot.json": JSON.stringify({ version: 1, audience: "protection", closure: true, dailyCloseCap: 1 }) }
 const spamText = "Buy cheap tokens at spam-shop today and get rich."
 const spamQuote = "Buy cheap tokens at spam-shop"
@@ -32,12 +36,14 @@ const day = 86_400_000
 const holdMillis = 604_800_000
 const release = JSON.stringify({ sequence: 1, branch: "main", workflow: "production-release", reviewedPullRequest: 77, sourceSha: "release-1" })
 const qualification = (category: string) => ({ by: 4, review: { category, realCases: 3, counterexamples: 2, evidenceDigest: `reviewed-${category}`, reviewer: 7, elapsedDays: 1 } })
-const qualified = JSON.stringify({
+const activationRecords = {
   decisions: [{ kind: "QualifierNamed", reference: "test decision naming the qualifier", actor: 4 }],
   qualifications: [qualification("Spam"), qualification("Scam")],
-})
-const projects = [repo, capped, brakes, raceRepo].map((target) => ({ projectId: target.projectId, path: target.path, repositoryId: String(target.id), rowStatus: "Active", retirement: "NotRetired", restriction: "Clear", closureConsent: true }))
-const authors = ["mia", "sam", "cap1", "cap2", "brk1", "brk2", "slow", "rej", "reo", "late", "dis", "wait", "act", "who", "kim", "rev", "hrace", "hpending"]
+}
+const qualified = JSON.stringify(activationRecords)
+const projects = [repo, capped, brakes, raceRepo, scopeRepo].map((target) => ({ projectId: target.projectId, path: target.path, repositoryId: String(target.id), rowStatus: "Active", retirement: "NotRetired", restriction: "Clear", closureConsent: true }))
+const scopeAuthors = ["defaultmode", "scopeguest", "scopeoff", "scopeunqualified", "scopenoconsent", "scopedissent", "scopeverified"] as const
+const authors = ["mia", "sam", "cap1", "cap2", "brk1", "brk2", "slow", "rej", "reo", "late", "dis", "wait", "act", "who", "kim", "rev", "hrace", "hpending", ...scopeAuthors]
 const blockedByCapacity = "_This item was not closed: closure authority changed, the daily cap was reached, or a close is already pending._"
 
 function verdict(category: string, summary: string, quote: string) {
@@ -59,7 +65,14 @@ async function seed() {
   world.addRepo({ id: capped.id, owner: "ada", name: "capped", files: oneCloseADay })
   world.addRepo({ id: brakes.id, owner: "ada", name: "brakes", files: policy })
   world.addRepo({ id: raceRepo.id, owner: "ada", name: "race", files: policy })
+  world.addRepo({ id: scopeRepo.id, owner: "ada", name: "scope", files: scopePolicy })
+  const scopeItems = {} as Record<typeof scopeAuthors[number], number>
+  for (const login of scopeAuthors) {
+    const path = login === "defaultmode" ? repo.path : scopeRepo.path
+    scopeItems[login] = await pullOf(world, path, login, `${login.toUpperCase()}-TOKEN release notes`, `${scopeText}\n\nMade via @slopdotcash`)
+  }
   const items = {
+    ...scopeItems,
     mia: await pullOf(world, repo.path, "mia", "MIA-TOKEN tokens", spamText),
     sam: await pullOf(world, repo.path, "sam", "SAM-TOKEN airdrop", scamText),
     cap1: await pullOf(world, capped.path, "cap1", "CAP1-TOKEN tokens", spamText),
@@ -121,7 +134,7 @@ const Closing = Layer.unwrap(effect {
 })
 
 const idOf = (login: string) => 601 + authors.indexOf(login)
-const targetOf = (login: Author) => login.startsWith("cap") ? capped : login.startsWith("brk") ? brakes : login.startsWith("h") ? raceRepo : repo
+const targetOf = (login: Author) => login.startsWith("scope") ? scopeRepo : login.startsWith("cap") ? capped : login.startsWith("brk") ? brakes : login.startsWith("h") ? raceRepo : repo
 
 function about(token: string) {
   return (call: ProviderCall) => call.route === "orbio" && call.messages.some((message) => message.content.includes(token))
@@ -220,7 +233,7 @@ effect function closedMonth(login: Author) {
 
 effect function penaltyLine(login: Author, points: number, moderated: boolean) {
   const { period } = try closedMonth(login)
-  return `_Under the published penalty table, this close removes ${points} points from the author's ${period} Slop Score. A month never goes below zero, and approved, scheduled or paid awards do not change.${moderated ? " A Slop moderator also reviews the account." : ""}_`
+  return `_Under the published penalty table, Slopbot recorded a debit of ${points} Slop Points for this PR. It affects only this project's accepted-work Points for ${period} UTC, down to zero. Approved, scheduled and paid awards stay unchanged. An upheld appeal reverses the debit.${moderated ? " A Slop moderator also reviews the account." : ""}_`
 }
 
 effect function reopenedOnGitHub(login: Author) {
@@ -258,9 +271,9 @@ effect function reopenOf(area: AreaShape, login: Author, revision: string, occur
 }
 
 layer(Closing, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
-  it.effect(`A confirmed close records the debit in GitHub's close month, every close candidate carries its category label before GitHub's close, a scam close with a moderator-review penalty adds the moderator label and one notice per moderator while one without a recorded penalty sends none, and a reached cap or a tripped breaker labels instead (spec/slopbot/closeAttempt.md, "A reservation needs a later recheck than the decision, the current fence and the review lease"; spec/slopbot/closeAttempt.md, "The request is sent at most once, by the reserving lease, on the reservation's recheck or a later one"; spec/slopbot/closeAttempt.md, "A close that a later recheck or capacity refuses is labeled instead and never retried for this revision"; spec/slopbot/closeAttempt.md, "A confirmed scam closure notifies each moderator once and adds the moderator label"; spec/slopbot/closeCapacity.md, "Confirmed closes in the rolling day plus every unresolved attempt consume the daily cap"; spec/slopbot/closeCapacity.md, "The reopen-rate breaker stops new reservations after more than one in ten recent closes was reversed"; spec/slopbot/closeCapacity.md, "A reservation is admitted only under the current registry fence and review lease, at most one pending per item"; spec/points/penalties.md, "A confirmed close records the published debit once per PR, never after a confirmed reopen of that revision")`, () => effect {
+  it.effect(`A confirmed close records the debit in GitHub's close month, every close candidate carries its category label before GitHub's close, a scam close with a moderator-review penalty adds the moderator label and one notice per moderator while one without a recorded penalty sends none, and a reached cap or a tripped breaker labels instead (spec/slopbot/review.md, "Each item carries one Slopbot review comment, found again only through the App's own actor, and echoed text is neutralized"; spec/slopbot/closeAttempt.md, "A reservation needs a later recheck than the decision, the current fence and the review lease"; spec/slopbot/closeAttempt.md, "The request is sent at most once, by the reserving lease, on the reservation's recheck or a later one"; spec/slopbot/closeAttempt.md, "A close that a later recheck or capacity refuses is labeled instead and never retried for this revision"; spec/slopbot/closeAttempt.md, "A confirmed scam closure notifies each moderator once and adds the moderator label"; spec/slopbot/closeCapacity.md, "Confirmed closes in the rolling day plus every unresolved attempt consume the daily cap"; spec/slopbot/closeCapacity.md, "The reopen-rate breaker stops new reservations after more than one in ten recent closes was reversed"; spec/slopbot/closeCapacity.md, "A reservation is admitted only under the current registry fence and review lease, at most one pending per item"; spec/points/penalties.md, "A confirmed close records the published debit once per PR, never after a confirmed reopen of that revision")`, () => effect {
     const area = try Area
-    const { items, net, providers } = try World
+    const { fake, items, net, providers } = try World
     try installed(area)
     for (const login of ["mia", "sam", "cap1", "cap2", "brk1", "brk2", "rev"] as const) try eligible(area, login)
     for (const login of ["mia", "cap1", "cap2", "brk1", "brk2"] as const) try answers(login, spam, spam)
@@ -281,7 +294,14 @@ layer(Closing, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     const tripped = try closeOf(area, "brk2")
     const reviewedOnly = try closeOf(area, "rev")
     const samNode = (try itemOf("sam")).nodeId
+    const warnings = []
+    for (const login of ["mia", "cap2", "rev"] as const) {
+      const item = try itemOf(login)
+      const body = item.comments.find((comment) => comment.author.id === fake.app.bot.id)?.body ?? ""
+      warnings.push({ login, policy: body.includes("up to 30 Slop Points"), appeal: body.includes("/slopbot appeal") })
+    }
     try same({
+      warnings,
       outcomes: { ...outcomes, brk2: tripped, rev: reviewedOnly },
       writes: { mia: try written("mia"), sam: try written("sam"), cap1: try written("cap1"), cap2: try written("cap2"), brk2: try written("brk2"), rev: try written("rev") },
       attempts: { mia: try attemptsOf(area, "mia"), sam: try attemptsOf(area, "sam"), cap2: try attemptsOf(area, "cap2"), brk2: try attemptsOf(area, "brk2") },
@@ -291,6 +311,11 @@ layer(Closing, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       patches: [try closePatches("mia"), try closePatches("sam"), try closePatches("cap2"), try closePatches("brk2"), try closePatches("rev")],
       unexpected: [net.unexpected.length, providers.unanswered.length, area.outboundErrors.length],
     }, {
+      warnings: [
+        { login: "mia", policy: false, appeal: true },
+        { login: "cap2", policy: true, appeal: true },
+        { login: "rev", policy: false, appeal: true },
+      ],
       outcomes: {
         mia: { kind: "close", result: "closed (spam)" },
         sam: { kind: "close", result: "closed (scam)" },
@@ -553,5 +578,43 @@ layer(Closing, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       hpPenalty: [],
       unexpected: [0, 0, 0],
     })
+  })
+
+  it.effect(`An explicit, qualified out-of-scope close requires both agreeing reviews and verified participation even under all_prs, with no Points debit (spec/slopbot/closure.md, "Closing also needs current production activation, a qualified category and every independent gate"; spec/slopbot/closure.md, "The effective policy keeps file opt-outs, category restrictions and the saved project consent"; spec/slopbot/closureActivation.md, "Each closable category needs its own reviewed real cases and counterexamples, recorded by the decided qualifier"; spec/slopbot/closeAttempt.md, "A reservation needs a later recheck than the decision, the current fence and the review lease"; spec/slopbot/categories.md, "The verdict schema has ten categories and the PRD table names their actions")`, () => effect {
+    const area = try Area
+    const { net, providers } = try World
+    try installed(area)
+    const finding = JSON.stringify({ category: "out_of_scope", confidence: 0.97, rule_refs: [{ source: "CONTRIBUTING.md", quote: scopeRule }], evidence: [scopeText], summary: "Remove the promotional notes.", limitations: [], objective_defect: null })
+    const dissent = JSON.stringify({ category: "none", confidence: 0.97, rule_refs: [], evidence: [], summary: "These are permitted release notes.", limitations: [], objective_defect: null })
+    const withScope = JSON.stringify({ ...activationRecords, qualifications: [...activationRecords.qualifications, qualification("OutOfScope")] })
+    const outcomes = []
+    for (const login of scopeAuthors) {
+      const consent = login !== "scopenoconsent"
+      try area.redeploy({ vars: {
+        SLOPBOT_CLOSURE_ENABLED: login === "scopeoff" ? "false" : "true",
+        TEST_PROJECTS: JSON.stringify(projects.map((entry) => ({ ...entry, closureConsent: consent }))),
+        TEST_ACTIVATION_RECORDS: login === "scopeunqualified" ? qualified : withScope,
+      } })
+      if (login === "scopeguest") {
+        try area.sql("INSERT INTO points_members (actor_id, github_id, login, joined_at, public, welcome) VALUES (?, ?, ?, ?, 0, 5)", `actor-${login}`, String(idOf(login)), login, try isoNow())
+      } else try eligible(area, login)
+      try answers(login, finding)
+      if (login === "scopeverified" || login === "scopedissent") try answers(login, login === "scopeverified" ? finding : dissent)
+      const before = providers.calls.length
+      try closeOf(area, login)
+      const item = try written(login)
+      outcomes.push([login, item.state, item.labels, providers.calls.length - before, try closePatches(login), try penaltyOf(area, login)])
+    }
+    const label = ["slopbot: out of scope"]
+    try same(outcomes, [
+      ["defaultmode", "open", label, 1, 0, []],
+      ["scopeguest", "open", label, 1, 0, []],
+      ["scopeoff", "open", label, 1, 0, []],
+      ["scopeunqualified", "open", label, 1, 0, []],
+      ["scopenoconsent", "open", label, 1, 0, []],
+      ["scopedissent", "open", [], 2, 0, []],
+      ["scopeverified", "closed", label, 2, 1, []],
+    ])
+    try same([net.unexpected.length, providers.unanswered.length, area.outboundErrors.length], [0, 0, 0])
   })
 })

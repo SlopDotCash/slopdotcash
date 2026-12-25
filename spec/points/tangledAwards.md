@@ -34,7 +34,7 @@ when the project has no Tangled copy. It prints one line per completed ticket,
 ticket's target branch is the one its record names, or the copy's default
 branch when it names none. A prepared ticket's file is
 `<out>/award-tangled-<ticket>.json`: id `award_tangled_<project>_<ticket>`,
-the project and repository of its copy, 1 point, reviewer `drew-dot-com`,
+the project and repository of its copy, 1 point until it is sized, reviewer `drew-dot-com`,
 source `external` on platform `web` with the ticket's public record
 `https://api.tangled.org/xrpc/org.tangled.track.getTicket?uri=at:%2F%2F<repository identifier>%2Forg.tangled.track.ticket%2F<ticket>`,
 written in exactly the form the Wayback Machine names its capture by: the
@@ -45,7 +45,9 @@ pull request page `<Tangled copy>/pulls/<ticket>`. Its decision is the placehold
 `https://github.com/SlopDotCash/slopdotcash/pull/1` and its review time is
 the preparation time, or its capture time if that is later, until
 `tangled finalize <file> <pull request> <reviewedAt>` names the award's own
-pull request. The daily workflow runs the command for each copy in turn and
+pull request. Beside each award file the command writes
+`<out>/change-tangled-<ticket>.json`, the merged change Slopbot sizes, and
+`tangled size <award file> <size file>` writes that size into the award. The daily workflow runs the command for each copy in turn and
 files each copy's awards under `evaluations/<project>/`.
 
 ## Story: Credit a merge on Charter's Tangled copy through a reviewed award
@@ -62,12 +64,15 @@ as well as by a merge, so the completed state alone is no proof. Its author's
 account identifier must be in the public list of links; an unlinked merge is
 held and found again on every run, and is prepared once the author links.
 Then the ticket's public record is captured by the Wayback Machine, and the
-file cites that capture of the exact record URL, the sha256 of the captured
-bytes and the capture time. The captured bytes are read from the capture
-itself: a replay may redirect only to the same capture of the exact record
-URL, with or without the `id_` marker, and any other redirect is no evidence.
-A failed capture, or a capture older than the merge, holds the ticket and
-writes nothing. Last, the ticket's file is admitted on its own as an
+file cites that capture of the exact record URL, the capture time and the
+sha256 of the record as `api.tangled.org` serves it. The record is read
+immediately before and after the capture is asked for, and a record whose
+bytes differ between the two reads is no evidence. The command does not read
+the capture back: the Wayback Machine refuses automated reads of its captures
+(checked 21 December 2026), so anyone comparing the two opens the cited
+capture themselves (operator decision, 21 December 2026).
+A failed capture, an unreadable record, or a capture older than the merge,
+holds the ticket and writes nothing. Last, the ticket's file is admitted on its own as an
 evaluation manifest; a refused file holds that ticket alone.
 A held ticket's reason is the first check it failed: `not-landed`,
 `unlinked`, `month-closed`, `capture`, then `admission`.
@@ -117,6 +122,35 @@ pure def lawOwnerNeverAwarded(skipped: bool, landed: bool, linked: bool, open: b
   ticketStatus(copyOwner, skipped, landed, linked, open, captured, admitted) == TicketSkipped
 pure def lawOneAwardPerTicket(author: str, landed: bool, linked: bool, open: bool, captured: bool, admitted: bool): bool =
   ticketStatus(author, true, landed, linked, open, captured, admitted) == TicketSkipped
+```
+
+### An award carries the size Slopbot gave the merge, from 1 to 8 Points
+
+Operator decision, 21 December 2026: a Tangled merge is credited by its size,
+like a merge on GitHub. Slopbot reads the merged change with the same
+instructions, size bands and models as a GitHub merge ([Work-unit value
+inference](../slopbot/valueInference.md)): the title and description, the
+commits, each changed file's patch, and the project's `CONTRIBUTING.md` as it
+stood before the change. The change is the difference between the merged head
+and the point where it left the target branch; when the target branch was
+fast-forwarded only the last commit is certain to be the contributor's own, so
+only that commit is sized. Everything in the change is untrusted data.
+
+An award is a whole number of Points from 1 to 8, so `micro` and `small` are 1
+Point, `medium` is 3, and `large` and every larger size are 8. A merge Slopbot
+could not size, or in which it found no separate retained value, carries the
+smallest award and says so, and the owner decides on its pull request. The
+award's reason states the size. The owner may refuse the award or change its
+Points before merging it.
+
+```quint
+type MergeSize = SizeUnknown | SizeNone | SizeMicro | SizeSmall | SizeMedium | SizeLarge | SizeXl | SizeExceptional
+pure def awardPoints(mergeSize: MergeSize): int =
+  if (mergeSize == SizeMedium) 3
+  else if (mergeSize == SizeLarge or mergeSize == SizeXl or mergeSize == SizeExceptional) 8
+  else 1
+pure def lawAwardPointsAdmitted(mergeSize: MergeSize): bool = awardPoints(mergeSize) >= 1 and awardPoints(mergeSize) <= 8
+pure def lawUnsizedIsSmallest(mergeSize: MergeSize): bool = awardPoints(SizeUnknown) <= awardPoints(mergeSize)
 ```
 
 ### A merge whose month is past its cutoff is held

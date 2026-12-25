@@ -1,0 +1,43 @@
+// spec/fees/conversion.md, "A claim delivers the accrued amount to the configured fee wallet and shares the native budget"
+import { expect, it } from "@effect/vitest"
+import { JsonRpcSchedule, jsonRpc } from "@repo/platform/chain/rpc"
+import { pacedSolana } from "../src/solana/schedule.vibe"
+import { type RateLimited, rateLimited as limited } from "./support/rateLimited.ts"
+
+const url = "https://solana.example/rpc"
+const quick = { spacingMs: 40, minimumWaitMs: 60, maximumWaitMs: 200, retries: 3 }
+
+effect function read(fake: RateLimited, methods: ReadonlyArray<string>, paced: boolean) {
+  const program = effect {
+    const rpc = try jsonRpc({ urls: Redacted.make([url]), timeoutMs: 1_000, maxBytes: 1_024 })
+    return try Effect.forEach(methods, (method) => Effect.exit(rpc.call(method, [], Schema.Number)), { concurrency: "unbounded" })
+  }
+  const schedule = try pacedSolana(Redacted.make(url), quick)
+  const chosen = paced ? Effect.provideService(program, JsonRpcSchedule, schedule) : program
+  const exits = try Effect.provideService(Effect.provide(chosen, FetchHttpClient.layer), FetchHttpClient.Fetch, fake.fetch)
+  return exits.map((exit) => Exit.isSuccess(exit))
+}
+
+const burst = ["getSlot", "getAccountInfo", "getBalance", "getBlockHeight"]
+
+it.live("A burst of Solana reads is refused without pacing and answered with it", () => effect {
+  expect(try read(limited(25, 0), burst, false)).toContain(false)
+  const fake = limited(25, 0)
+  expect(try read(fake, burst, true)).toEqual([true, true, true, true])
+  expect(fake.starts.length).toBe(burst.length)
+})
+
+it.live("A rate-limited Solana read repeats at most three times in a run, and a send never repeats", () => effect {
+  const recovers = limited(0, 2)
+  expect(try read(recovers, ["getSlot"], true)).toEqual([true])
+  expect(recovers.starts.length).toBe(3)
+  const refused = limited(0, 9)
+  expect(try read(refused, ["getSlot", "getSlot"], true)).toEqual([false, false])
+  expect(refused.starts.length).toBe(5)
+  const send = limited(0, 1)
+  expect(try read(send, ["sendTransaction"], true)).toEqual([false])
+  expect(send.starts.length).toBe(1)
+  const long = limited(0, 1, "30")
+  expect(try read(long, ["getSlot"], true)).toEqual([false])
+  expect(long.starts.length).toBe(1)
+})

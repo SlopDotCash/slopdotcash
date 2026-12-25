@@ -86,6 +86,54 @@ export function mergedPull(world: Seeded, title: string, mergedAt: string): numb
   return world.fake.world.addPull({ repo: repository, author: "grace", title, mergedAt, commits: [world.commits.grace], headSha: world.commits.grace, headRef: title.toLowerCase().replaceAll(" ", "-") });
 }
 
+/** @throws {Error} */
+export function branchedPull(world: Seeded, branch: string, lines: number, mergedAt: string): string {
+  const fake = world.fake.world;
+  const listed = fake.repo(repository);
+  const base = listed.branches.get(listed.defaultBranch) ?? "";
+  const path = `src/${branch}.ts`;
+  const text = (count: number) => Array.from({ length: count }, (_, index) => `${branch} ${index}\n`).join("");
+  const patch = fake.addCommit(repository, { branch, parents: [base], author: "grace", files: { [path]: text(1) } });
+  const tested = fake.addCommit(repository, { branch, parents: [patch], author: "grace", files: { [path]: text(lines) } });
+  const accepted = fake.addCommit(repository, { parents: [base, tested], author: "ada", files: { [path]: text(lines) } });
+  const number = fake.addPull({
+    repo: repository, author: "grace", title: `Submit ${branch}`, mergedAt, commits: [patch, tested], headSha: tested, headRef: branch, mergeCommit: accepted,
+    files: [{ path, additions: lines, deletions: 0, status: "added" }],
+  });
+  return fake.pull(repository, number).nodeId;
+}
+
+export const addedRepository = "ada/gears";
+
+export interface AddedItems {
+  readonly early: string;
+  readonly closed: string;
+  readonly issue: string;
+  readonly openPull: string;
+  readonly openIssue: string;
+  readonly outside: string;
+}
+
+/** @throws {Error} */
+export function addRepository(world: Seeded, daysBefore: (days: number) => string): AddedItems {
+  const { world: fake } = world.fake;
+  const created = fake.addRepo({ id: 7002, owner: "ada", name: "gears" });
+  const repo = addedRepository;
+  const commit = fake.addCommit(repo, { branch: "early", parents: [created.branches.get(created.defaultBranch) ?? ""], author: "grace", files: { "src/gear.ts": "one\ntwo\n" } });
+  const issue = fake.addIssue({ repo, author: "linus", title: "Teeth slip", state: "closed", createdAt: daysBefore(25), closedAt: daysBefore(20) });
+  const files = [{ path: "src/gear.ts", additions: 2, deletions: 0, status: "added" as const }];
+  const pull = { repo, commits: [commit], headSha: commit, files };
+  const early = fake.addPull({ ...pull, author: "grace", title: "Mesh the gears", body: `Fixes #${issue}`, mergedAt: daysBefore(20), headRef: "early" });
+  fake.addReview(repo, early, { author: "linus", state: "APPROVED", body: "The teeth line up now, checked against the drawing.", submittedAt: daysBefore(21) });
+  const closed = fake.addPull({ ...pull, author: "linus", title: "Closed before the base", state: "closed", closedAt: daysBefore(1), headRef: "closed" });
+  const outside = fake.addPull({ ...pull, author: "grace", title: "Merged before the window", mergedAt: daysBefore(40), headRef: "outside" });
+  const openPull = fake.addPull({ ...pull, author: "linus", title: "Open since long ago", createdAt: daysBefore(12), headRef: "open" });
+  const openIssue = fake.addIssue({ repo, author: "grace", title: "Open for weeks", createdAt: daysBefore(12) });
+  world.extra = { repository: repo, nodeId: created.nodeId };
+  const id = (number: number) => fake.item(repo, number).nodeId;
+  return { early: id(early), closed: id(closed), issue: id(issue), openPull: id(openPull), openIssue: id(openIssue), outside: id(outside) };
+}
+
 /** @throws {never} */
 export function nodeIdOf(world: Seeded, number: number): string {
   return world.fake.world.findRepo(repository)?.items.get(number)?.nodeId ?? "";
