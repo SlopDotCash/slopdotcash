@@ -273,11 +273,83 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+const gatkLocal = (value: string | undefined): value is string =>
+  value !== undefined && value !== "" && value !== "-" && !value.startsWith("-") && value !== "/dev/stdout" && value !== "/dev/null" && !/^[a-z][\w+.-]*:\/\//i.test(value);
+
+const GATK_OUTPUT_OPTIONS = new Set([
+  "output", "output-prefix", "output-dir", "output-directory", "output-vcf", "output-bam", "output-file",
+  "output-path", "output-table", "output-metrics", "output-report", "output-index", "metrics-file", "f1r2-tar-gz",
+  "genomicsdb-workspace-path",
+]);
+
+const isGatkOutputOption = (name: string) =>
+  GATK_OUTPUT_OPTIONS.has(name) || (name.endsWith("-output") && !/-(?:mode|format|type|level|compression|strategy)$/.test(name));
+
+const variantIndexFor = (output: string) =>
+  /\.vcf\.gz$/i.test(output) ? `${output}.tbi` : /\.bcf$/i.test(output) ? `${output}.csi` : /\.vcf$/i.test(output) ? `${output}.idx` : undefined;
+
+const bamIndexFor = (output: string) => (/\.bam$/i.test(output) ? output.replace(/\.bam$/i, ".bai") : undefined);
+
+function gatkWrites(verb: string | undefined, rest: string[]): string[] {
+  if (verb !== "gatk") return [];
+  const launcherValues = new Set(["--java-options", "--tmp-dir", "--spark-master", "--spark-runner"]);
+  let at = 0;
+  while (rest[at]?.startsWith("--")) {
+    const word = rest[at]!;
+    at += !word.includes("=") && launcherValues.has(word) ? 2 : 1;
+  }
+  const tool = rest[at] ?? "";
+  if (!/^[A-Z][A-Za-z0-9]+$/.test(tool)) return [];
+  const writes: string[] = [];
+  let input: string | undefined;
+  let reference: string | undefined;
+  let variantIndex = false;
+  let bamIndex = false;
+  for (let i = at + 1; i < rest.length; i++) {
+    const word = rest[i]!;
+    const long = /^--([a-z0-9-]+)(?:=(.*))?$/.exec(word);
+    if (long) {
+      const name = long[1]!;
+      const take = () => long[2] ?? rest[++i];
+      if (isGatkOutputOption(name)) {
+        const value = take();
+        if (gatkLocal(value)) writes.push(value);
+      } else if (name === "input") input = take();
+      else if (name === "reference") reference = take();
+      else if (name === "create-output-variant-index" || name === "create-output-bam-index") {
+        const value = long[2] ?? (/^(?:true|false)$/.test(rest[i + 1] ?? "") ? rest[++i] : "true");
+        if (name === "create-output-variant-index") variantIndex = value !== "false";
+        else bamIndex = value !== "false";
+      }
+      continue;
+    }
+    const short = /^-([OIR])(?:=(.*))?$/.exec(word) ?? /^-([OIR])(.+)$/.exec(word);
+    if (short) {
+      const value = short[2] ?? rest[++i];
+      if (short[1] === "O") { if (gatkLocal(value)) writes.push(value); }
+      else if (short[1] === "I") input = value;
+      else reference = value;
+    }
+  }
+  if (!writes.length && tool === "IndexFeatureFile" && gatkLocal(input)) {
+    const index = variantIndexFor(input) ?? (/\.gz$/i.test(input) ? `${input}.tbi` : `${input}.idx`);
+    writes.push(index);
+  }
+  if (!writes.length && tool === "CreateSequenceDictionary" && gatkLocal(reference)) {
+    writes.push(/\.(?:fa|fasta|fna)(?:\.gz)?$/i.test(reference) ? reference.replace(/\.(?:fa|fasta|fna)(?:\.gz)?$/i, ".dict") : `${reference}.dict`);
+  }
+  const sidecars = writes.flatMap((output) => [
+    ...(variantIndex ? [variantIndexFor(output)].filter((value): value is string => value !== undefined) : []),
+    ...(bamIndex ? [bamIndexFor(output)].filter((value): value is string => value !== undefined) : []),
+  ]);
+  return [...writes, ...sidecars];
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...gatkWrites(verb, rest)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
