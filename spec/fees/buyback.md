@@ -38,7 +38,9 @@ submission deposit contract sent to this fee wallet in the network's USDC
 when its pull request closed unmerged; it counts once per deposit, at the
 time of its finalized `Resolved` event (`buyback-store.ts`
 `keptSubmissionFees`). Any bridge source network with a published submission
-deposit contract credits kept USDC submission fees on its own network.
+deposit contract credits kept USDC submission fees on its own network. On
+Base, Slop's part of a kept [card gate deposit](./cardDeposits.md) is kept
+submission fee income too, and the project's part never is.
 A fee in another token counts once, as its conversion output. Each source key counts once.
 Recording income needs no mode: income from the activation instant counts
 even while the buyback is off, and earlier income never counts.

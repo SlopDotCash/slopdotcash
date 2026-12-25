@@ -2,6 +2,7 @@
 import type { Fetcher } from "@repo/platform/bindings"
 import { area } from "@repo/platform/worker"
 import { SlopbotAudienceLive } from "./audience/port.vibe"
+import { CardDepositsLive } from "./cards/depositRows.vibe"
 import { cardErrands } from "./cards/jobsRoute.vibe"
 import { cardOperatorRoutes } from "./cards/operator.vibe"
 import { cardRoutes } from "./cards/site.vibe"
@@ -18,6 +19,7 @@ import { assessmentRoutes } from "./value/inbox/routes.vibe"
 import { valueQueueRoutes } from "./value/requests/operator.vibe"
 
 export { SlopbotAudienceLive } from "./audience/port.vibe"
+export { CardDepositsLive } from "./cards/depositRows.vibe"
 export { SubmissionFeeItemsLive } from "./fee/items.vibe"
 export { cardGateMode } from "./cards/mode.vibe"
 export { cardServiceVia } from "./cards/service.vibe"
@@ -35,5 +37,5 @@ export const slopbot = area({
   name: "slopbot",
   api,
   routes: Layer.mergeAll(assessmentRoutes, summaryRoutes, importRoutes, valueQueueRoutes, dlqRoutes, marketplaceRoutes, humanCheckRoutes, cardRoutes, cardOperatorRoutes),
-  provides: Layer.mergeAll(ReportingReadinessLive, SlopbotAudienceLive, SubmissionFeeItemsLive),
+  provides: Layer.mergeAll(ReportingReadinessLive, SlopbotAudienceLive, SubmissionFeeItemsLive, CardDepositsLive),
 })

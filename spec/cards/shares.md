@@ -90,7 +90,7 @@ The card page says how many of the last 20 decided pull requests whose
 contributor had saved a card were merged. A pull request nobody saved a card for
 is left out, because it can only ever show as merged. A merge counts when the
 ask was carded, the pull request had already been rejected, or its author's card
-was active when it was merged. A pull request is decided when it was merged or
+was active or its [deposit](../slopbot/cardDeposits.md) paid when it was merged. A pull request is decided when it was merged or
 has a rejection that is pending, confirmed, waived or landed. Landed work counts as
 merged, and the other three as not merged: a waive forgives the price, not the
 decision. A waive on a pull request nobody closed is no rejection yet. A

@@ -3,33 +3,36 @@ import { PageHeader } from "@repo/ui";
 import type { ReactNode } from "react";
 import { type TermsPageName } from "../../app/extraRouteHead.ts";
 import { PageShell } from "../../app/PageShell.tsx";
+import { depositsEverOpen, depositsOpen } from "../../wallets/fee/cardTerms.ts";
 import { buyback } from "./terms/buyback.tsx";
 import { learn } from "./terms/learn.tsx";
 import { octoberAllocation } from "./terms/october-allocation.tsx";
 import { privacy } from "./terms/privacy.tsx";
 import { referrals } from "./terms/referrals.tsx";
 import { secureYourRepo } from "./terms/secure-your-repo.tsx";
+import { slopbotDepositTerms } from "./terms/slopbot-deposit-terms.tsx";
 import { slopbotMaintainerTerms } from "./terms/slopbot-maintainer-terms.tsx";
 import { slopbotTerms } from "./terms/slopbot-terms.tsx";
 import { slopbot } from "./terms/slopbot.tsx";
 import { sponsoredPools } from "./terms/sponsored-pools.tsx";
 import type { TermsPage } from "./terms/terms.ts";
 
-export const TERMS_PAGES = {
-  referrals,
-  buyback,
-  "october-allocation": octoberAllocation,
-  "sponsored-pools": sponsoredPools,
+const termsPages: Readonly<Record<TermsPageName, (deposits: boolean) => TermsPage>> = {
+  referrals: () => referrals,
+  buyback: () => buyback,
+  "october-allocation": () => octoberAllocation,
+  "sponsored-pools": () => sponsoredPools,
   privacy,
-  "secure-your-repo": secureYourRepo,
-  learn,
+  "secure-your-repo": () => secureYourRepo,
+  learn: () => learn,
   slopbot,
-  "slopbot/terms": slopbotTerms,
+  "slopbot/terms": () => slopbotTerms,
   "slopbot/maintainer-terms": slopbotMaintainerTerms,
-} satisfies Record<TermsPageName, TermsPage>;
+  "slopbot/deposit-terms": slopbotDepositTerms,
+};
 
-export function RecordTermsPage({ name, live }: { name: TermsPageName; live?: ReactNode }) {
-  const page = TERMS_PAGES[name];
+export function RecordTermsPage({ name, live, deposits = name === "slopbot" || name === "slopbot/deposit-terms" ? depositsOpen : depositsEverOpen }: { name: TermsPageName; live?: ReactNode; deposits?: boolean }) {
+  const page = termsPages[name](deposits);
   return (
     <PageShell width="md" gap="6">
       <PageHeader title={page.title} />

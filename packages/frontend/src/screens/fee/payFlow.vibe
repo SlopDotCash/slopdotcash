@@ -1,6 +1,6 @@
 // spec/frontend/feePages.md, "Story: Pay a refundable deposit for a pull request or a private report from any wallet"; spec/frontend/feePages.md, "A pay page offers a way to pay only from a record that equals the published terms"; spec/frontend/feePages.md, "Nothing is offered while the deposit is switched off, and a recorded deposit is still shown"; spec/frontend/feePages.md, "The wallet is asked only after a fresh read shows the same amount due, from one saved attempt per item"; spec/frontend/feePages.md, "A deposit is received at canonical inclusion and finished only at finality, and a deposit from the tab blocks another for an hour"; spec/frontend/walletAttempt.md, "A wallet prompt starts only after storage creates an empty slot"
 import { switchedOn as submissionFeeSwitchedOn } from "@repo/backend/client"
-import { reportDepositPath, submissionFeePath } from "@repo/fees/client"
+import { cardDepositPath, reportDepositPath, submissionFeePath } from "@repo/fees/client"
 import { REPORT_DEPOSIT_SWITCHED_ON } from "@repo/security/client"
 import type { Proven, Sender } from "../../../gen/_machine.ts"
 import { type ChainResult, type Event, type FreshRead, type NotAnEvent, type PayFlow, type Rejected, adapter, autoAskDelay, bundle, canAnswer, canAsk, canConfirmDue, canConfirmUnsent, canConnectWallet, canDisconnectWallet, canEnterHash, canObserveClock, canObserveNoRecord, canObserveRecord, canOpenPage, canReadFails, canReview, canSetTabHidden, canWalletReply, chainReader, clock, depositedWithinHour, initial, machineOver, payer, reader, recordRefreshDue, recordRefreshSeconds, recordShown, recordValid, tab, timer } from "../../../gen/frontend__feePages.effect.vibe"
@@ -16,7 +16,7 @@ import { type FeeCheck, type FeeReview, checkFeeBatch, checkFeeDeposit, depositM
 import { type Deposited, type FeeTerms, type FeeWay, type SavedDeposit, type SavedStep, type SolanaFeeWay, depositedOf, feeDepositKey, keepDeposited, planText, publishedTerms, savedDepositOf, termsOf, wayKey } from "../../wallets/fee/feeCalls.ts"
 import { compareAndWrite, readText } from "../../wallets/owner/flowSlots.ts"
 import { type SlotKeeper, keptOrChanged, sameSlot, slotChangedMessage, slotKeeper, storageBlockedMessage } from "../../wallets/owner/slotKeeper.vibe"
-import { type FeeRepository, type FeeSubject, type ShownRecord, checkedRecord, feeRatesOf, feeRepository, feeRoute, listsSlop, pullRequestSubject, reportCase, reportSubject, standingSubject, stillDue, stillDueSolana } from "./record.ts"
+import { type FeeRepository, type FeeSubject, type ShownRecord, cardSubject, checkedRecord, feeRatesOf, feeRepository, feeRoute, listsSlop, pullRequestSubject, reportCase, reportSubject, standingSubject, stillDue, stillDueSolana } from "./record.ts"
 import { signedIn } from "../../sender.auth.vibe"
 
 export type { Deposited, FeeRepository, FeeReview, FeeWay, ShownRecord, SolanaFeeWay }
@@ -24,19 +24,21 @@ export type { Deposited, FeeRepository, FeeReview, FeeWay, ShownRecord, SolanaFe
 export type PayAddress =
   | { readonly kind: "pullRequest"; readonly owner: string; readonly repo: string; readonly number: string }
   | { readonly kind: "report"; readonly caseId: string }
+  | { readonly kind: "cardDeposit"; readonly owner: string; readonly repo: string; readonly number: string; readonly repositoryId: string }
   | { readonly kind: "standingDeposit"; readonly githubId: string; readonly item: string }
 
-export type Noun = "pull request" | "report" | "standing deposit"
+export type Noun = "pull request" | "report" | "standing deposit" | "card deposit"
 
 export interface FeeSetupShape {
   readonly submissionFee: boolean
   readonly reportDeposit: boolean
+  readonly cardDeposit: boolean
   readonly terms: FeeTerms
 }
 
 export service FeeSetup: FeeSetupShape {}
 
-export const publishedSetup = Layer.succeed(FeeSetup, { submissionFee: submissionFeeSwitchedOn, reportDeposit: REPORT_DEPOSIT_SWITCHED_ON, terms: publishedTerms })
+export const publishedSetup = Layer.succeed(FeeSetup, { submissionFee: submissionFeeSwitchedOn, reportDeposit: REPORT_DEPOSIT_SWITCHED_ON, cardDeposit: false, terms: publishedTerms })
 
 export const standingTerms: FeeTerms = {
   ...publishedTerms,
@@ -45,7 +47,7 @@ export const standingTerms: FeeTerms = {
   ),
 }
 
-export const standingSetup = Layer.succeed(FeeSetup, { submissionFee: true, reportDeposit: true, terms: standingTerms })
+export const standingSetup = Layer.succeed(FeeSetup, { submissionFee: true, reportDeposit: true, cardDeposit: false, terms: standingTerms })
 
 export interface Reviewed {
   readonly way: FeeWay
@@ -69,7 +71,17 @@ export interface FeeShown {
 export error PayRefused { message: string }
 
 const words = {
+  "card deposit": {
+    thing: "pull request",
+    unavailable: "The deposit record is unavailable.",
+    refused: "The deposit record for this pull request could not be checked against Slop's published addresses. Do not pay from this page.",
+    recorded: "Slop records the deposit",
+    kept: "a kept deposit",
+    alreadyPaid: "The deposit for this pull request is already recorded. Nothing was sent.",
+    changed: "The deposit for this pull request changed. Nothing was sent. Review the payment again.",
+  },
   "pull request": {
+    thing: "pull request",
     unavailable: "The fee record is unavailable.",
     refused: "The fee record for this pull request could not be checked against Slop's published addresses. Do not pay from this page.",
     recorded: "Slop records the pull request as paid",
@@ -78,6 +90,7 @@ const words = {
     changed: "The fee due for this pull request changed. Nothing was sent. Review the payment again.",
   },
   report: {
+    thing: "report",
     unavailable: "The deposit record is unavailable.",
     refused: "The deposit record for this report could not be checked against Slop's published addresses. Do not pay from this page.",
     recorded: "Slop records the deposit",
@@ -86,6 +99,7 @@ const words = {
     changed: "The deposit due for this report changed. Nothing was sent. Review the payment again.",
   },
   "standing deposit": {
+    thing: "standing deposit",
     unavailable: "The standing deposit is unavailable.",
     refused: "The standing deposit record could not be checked against Slop's published addresses. Do not pay from this page.",
     recorded: "Slop records your standing deposit",
@@ -97,7 +111,7 @@ const words = {
 
 export const payMessages = {
   slopUnread: "Slop's published SLOP rate could not be read just now, so the SLOP amount could not be checked. Nothing was sent. Try again, or pay in a stablecoin.",
-  onChain: (noun: Noun) => `A deposit from this browser tab is already on chain for this ${noun}. Nothing was sent.`,
+  onChain: (thing: string) => `A deposit from this browser tab is already on chain for this ${thing}. Nothing was sent.`,
   reconnect: (wallet: string) => `Reconnect the wallet that submitted this payment: ${wallet}`,
   chooseWallet: "Choose a wallet first.",
   declined: "You declined the wallet request. Nothing was sent.",
@@ -203,12 +217,14 @@ function subjectOf(address: PayAddress, repository: FeeRepository | undefined): 
     return standingSubject(address.githubId, address.item)
   }
   const route = feeRoute(address.owner, address.repo, address.number)
+  if (address.kind === "cardDeposit") return route === undefined ? undefined : cardSubject(address.repositoryId, route.number)
   return route === undefined || repository === undefined ? undefined : pullRequestSubject(repository.repositoryId, route.number)
 }
 
 function pathOf(subject: FeeSubject): string {
   if (subject.kind === "PullRequestFee") return `${submissionFeePath}/items/${subject.repositoryId}/${subject.pullNumber}`
   if (subject.kind === "StandingDeposit") return STANDING_DEPOSIT_API
+  if (subject.kind === "CardDeposit") return cardDepositPath(Number(subject.repositoryId), subject.pullNumber)
   return reportDepositPath(subject.caseId)
 }
 
@@ -233,10 +249,10 @@ function receivedNotice(setup: FeeSetupShape, said: typeof words[Noun], way: Fee
 
 function openingOf(address: PayAddress, addressed: boolean, repository: FeeRepository | undefined, registryFailed: boolean, setup: FeeSetupShape) {
   return {
-    subject: address.kind === "pullRequest" ? "PullRequestFee" : "ReportDeposit",
+    subject: address.kind === "pullRequest" ? "PullRequestFee" : address.kind === "cardDeposit" ? "CardDeposit" : "ReportDeposit",
     addressed,
     registered: address.kind !== "pullRequest" || repository !== undefined || registryFailed,
-    switchedOn: address.kind === "pullRequest" ? setup.submissionFee : setup.reportDeposit,
+    switchedOn: address.kind === "pullRequest" ? setup.submissionFee : address.kind === "cardDeposit" ? setup.cardDeposit : setup.reportDeposit,
   } as const
 }
 
@@ -244,7 +260,7 @@ effect function readFeeRecord(subject: FeeSubject | undefined, terms: FeeTerms) 
   if (subject === undefined) return { kind: "failed" } satisfies Read
   const headers: Readonly<Record<string, string>> = subject.kind === "StandingDeposit" ? { "x-slop-expected-github-id": subject.githubId } : {}
   const limit = subject.kind === "ReportDeposit" ? reportLimitBytes : itemLimitBytes
-  const label = subject.kind === "PullRequestFee" ? "submission fee record" : subject.kind === "StandingDeposit" ? "standing deposit" : "report deposit record"
+  const label = subject.kind === "PullRequestFee" ? "submission fee record" : subject.kind === "StandingDeposit" ? "standing deposit" : subject.kind === "CardDeposit" ? "deposit record" : "report deposit record"
   const body: unknown = fetched(pathOf(subject), limit, label, headers) catch () => undefined
   if (body === undefined) return { kind: "failed" } satisfies Read
   if (body === absent) return { kind: "missing" } satisfies Read
@@ -255,7 +271,7 @@ effect function readFeeRecord(subject: FeeSubject | undefined, terms: FeeTerms) 
     if (row === undefined) return { kind: "missing" } satisfies Read
     return { kind: "checked", checked: checkedRecord(row, subject, terms, undefined) } satisfies Read
   }
-  const rates = listsSlop(body) ? try readRates() : undefined
+  const rates = subject.kind !== "CardDeposit" && listsSlop(body) ? try readRates() : undefined
   return { kind: "checked", checked: checkedRecord(body, subject, terms, rates) } satisfies Read
 }
 
@@ -300,13 +316,13 @@ export effect function openPayPage(address: PayAddress, storage: SlotStorage | u
 export effect function feeDesk(address: PayAddress, storage: SlotStorage | undefined) {
   const setup = try FeeSetup
   const crypto = try Experimental.Crypto.Crypto
-  const noun: Noun = address.kind === "report" ? "report" : address.kind === "standingDeposit" ? "standing deposit" : "pull request"
+  const noun: Noun = address.kind === "report" ? "report" : address.kind === "cardDeposit" ? "card deposit" : address.kind === "standingDeposit" ? "standing deposit" : "pull request"
   const said = words[noun]
   const route = address.kind === "pullRequest" ? feeRoute(address.owner, address.repo, address.number) : undefined
   const boot = route === undefined ? undefined : try bootedRegistry()
   const repository = route === undefined || boot === undefined ? undefined : feeRepository(route, boot)
   const subject = subjectOf(address, repository)
-  const addressed = address.kind === "report" ? reportCase(address.caseId) !== undefined : address.kind === "standingDeposit" ? subject !== undefined : route !== undefined
+  const addressed = address.kind === "report" ? reportCase(address.caseId) !== undefined : address.kind === "pullRequest" ? route !== undefined : subject !== undefined
   const registryFailed = boot?.error !== undefined && repository === undefined
   const item = subject?.item ?? ""
   const kept = subject === undefined ? undefined : storage
@@ -377,7 +393,7 @@ export effect function feeDesk(address: PayAddress, storage: SlotStorage | undef
 
   effect function reviewWith(connection: EvmConnection, way: FeeWay) {
     try switchFeeChain(connection, way)
-    const facts = try reviewFeeDeposit(connection, way)
+    const facts = try reviewFeeDeposit(connection, way, address.kind === "cardDeposit")
     try update((current) => ({ ...current, reviewed: { way, facts } }))
     return facts
   }
@@ -531,7 +547,7 @@ export effect function feeDesk(address: PayAddress, storage: SlotStorage | undef
       const reviewed = current.reviewed
       if (connection === undefined || reviewed === undefined) throw new PayRefused({ message: payMessages.chooseWallet })
       try observeNow()
-      if (depositedWithinHour(try machine.get())) throw new PayRefused({ message: payMessages.onChain(noun) })
+      if (depositedWithinHour(try machine.get())) throw new PayRefused({ message: payMessages.onChain(said.thing) })
       try confirmFresh(reviewed.way)
       return try submit(connection, reviewed)
     },

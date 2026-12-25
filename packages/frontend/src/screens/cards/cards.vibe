@@ -11,6 +11,7 @@ import {
   cardStart,
   cardTrust,
   cardUntrust,
+  cardWallet,
   cardWaive,
   savedCardRead,
   savedCardRemove,
@@ -90,6 +91,10 @@ export effect function trustPerson(actor: string, repository: string, login: str
 
 export effect function untrustPerson(actor: string, repository: string, githubId: number) {
   return call(cardUntrust, { body: { repository, githubId } }, setupOptions(actor)) catch effect (failure) => { throw failed(failure) }
+}
+
+export effect function setWallet(actor: string, repository: string, address: string | null) {
+  return call(cardWallet, { body: { repository, address } }, setupOptions(actor)) catch effect (failure) => { throw failed(failure) }
 }
 
 export effect function waivePull(actor: string, repository: string, number: number) {

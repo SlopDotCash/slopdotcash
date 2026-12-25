@@ -3,9 +3,10 @@ import { area } from "@repo/platform/worker"
 import { DistributionRoutes } from "./buybackDistribution/routes.vibe"
 import { api } from "./client/index.vibe"
 import { feeReportRoutes } from "./report/routes.vibe"
+import { CardDepositRoutes } from "./submissionFee/cardRoutes.vibe"
 import { StandingDepositRoutes } from "./submissionFee/standingRoutes.vibe"
 import { SubmissionFeeRoutes } from "./submissionFee/routes.vibe"
 
 export { type SolanaFeeDeployment, type SolanaPayEnv, type SolanaPayOverrides, SolanaSubmissionFeeDeployment, resolveSolanaPayDeployment, solanaSubmissionFeeDeployment } from "./submissionFee/solanaPay.vibe"
 
-export const fees = area({ name: "fees", api, routes: Layer.mergeAll(feeReportRoutes, SubmissionFeeRoutes, StandingDepositRoutes, DistributionRoutes), provides: Layer.empty })
+export const fees = area({ name: "fees", api, routes: Layer.mergeAll(feeReportRoutes, SubmissionFeeRoutes, CardDepositRoutes, StandingDepositRoutes, DistributionRoutes), provides: Layer.empty })

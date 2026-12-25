@@ -21,5 +21,6 @@ PRD sections 6 and 11 govern fee-only services and SLOP buyback. No fee operatio
 - [Submission fee resolver sends](./submissionFeeSends.md)
 - [Submission fee SLOP rate](./submissionFeeRate.md)
 - [Standing submission fee deposits](./submissionFeeStandingDeposits.md)
+- [Stablecoin deposits of the card gate](./cardDeposits.md)
 - [Human check dispute resolutions](./humanCheckResolutions.md)
 - [Settlement and signer boundaries](../settlement/)

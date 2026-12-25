@@ -1,6 +1,7 @@
 // spec/slopbot/cardPages.md, "Story: Save a card, see what it paid, and run the gate from the site"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"
 import { buttonVariants } from "@repo/ui";
-import { cardTerms } from "../../cards/terms.ts";
+import { depositTerms } from "../../cards/deposits.ts";
+import { cardTerms, maintainerTerms } from "../../cards/terms.ts";
 import type { TermsPage } from "./terms.ts";
 
 const { amount, help, noticeDays, page, payer } = cardTerms;
@@ -13,7 +14,7 @@ function AddSlopbot() {
   );
 }
 
-export const slopbot: TermsPage = {
+export const slopbot = (deposits: boolean): TermsPage => ({
   title: "Keep junk pull requests out of your repo",
   stamp: "Slopbot for GitHub",
   status: (
@@ -36,20 +37,31 @@ export const slopbot: TermsPage = {
       <h2>How it works</h2>
       <ol>
         <li>
-          <strong>Someone new opens a pull request.</strong> Slopbot asks them
-          to save a card.
+          <strong>Someone new opens a pull request.</strong>{" "}
+          {deposits ? (
+            <>
+              Slopbot gives them a choice: save a card or pay a refundable{" "}
+              {depositTerms.price} deposit in USDC or USDG.
+            </>
+          ) : (
+            <>Slopbot asks them to save a card.</>
+          )}
         </li>
         <li>
-          <strong>No card in 24 hours?</strong> Slopbot closes it. Saving a card
-          later reopens it.
+          <strong>{deposits ? "Neither" : "No card"} in 24 hours?</strong>{" "}
+          Slopbot closes it.{" "}
+          {deposits ? "Doing either later reopens it." : "Saving a card later reopens it."}
         </li>
         <li>
-          <strong>Card saved?</strong> Slopbot adds an AI review, and you review
-          as usual.
+          <strong>{deposits ? "Card saved or deposit paid?" : "Card saved?"}</strong>{" "}
+          Slopbot adds an AI review, and you review as usual.
         </li>
         <li>
           <strong>You decide.</strong> Merge it and they pay nothing. Reject it
           and they pay {amount} after {noticeDays} days&apos; notice.
+          {deposits
+            ? ` A deposit comes back if you merge, and is kept ${String(depositTerms.noticeDays)} days after the notice if you reject.`
+            : null}
         </li>
       </ol>
 
@@ -93,12 +105,35 @@ export const slopbot: TermsPage = {
         They save the card on Stripe&apos;s page, and one card works on every
         repo that uses Slopbot. Closing their own pull request costs nothing.
       </p>
+      {deposits ? (
+        <>
+          <p>
+            Someone who picks the deposit pays it from their own wallet, in USDC
+            on Base or USDG on Robinhood Chain. It covers that one pull request.
+          </p>
+
+          <h2>Your project can get part of it</h2>
+          <p>
+            If your repo qualifies, your project can get part of what a rejected
+            contributor pays. Its part of a kept deposit, {depositTerms.projectPart},
+            goes straight to your project&apos;s own wallet. Card payouts have not
+            started yet. Read the{" "}
+            <a href={maintainerTerms.page}>maintainer terms</a>.
+          </p>
+        </>
+      ) : null}
 
       <h2>Who provides it</h2>
       <p>
         {payer} provides the card service under license from Slop Cash, and makes
         the charge. Read the <a href={page}>card terms</a>.
       </p>
+      {deposits ? (
+        <p>
+          Slop Cash alone provides the deposit. Read the{" "}
+          <a href={depositTerms.page}>deposit terms</a>.
+        </p>
+      ) : null}
 
       <p>
         <AddSlopbot />
@@ -112,7 +147,12 @@ export const slopbot: TermsPage = {
   links: (
     <>
       <a href="/">slop.cash</a> · <a href={page}>Card terms</a> ·{" "}
+      {deposits ? (
+        <>
+          <a href={depositTerms.page}>Deposit terms</a> ·{" "}
+        </>
+      ) : null}
       <a href="/privacy">Privacy policy</a>
     </>
   ),
-};
+});

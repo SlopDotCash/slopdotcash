@@ -1,10 +1,11 @@
-// spec/cards/shares.md, "A contributor sees how often the project merges, from five decided pull requests on"; spec/slopbot/cardPages.md, "The site passes on only the signed-in member's own ID, and is plainly not on without the card service"; spec/slopbot/cardPages.md, "The card page sends only the author of a standing ask to Stripe, and says what the service knows now"; spec/slopbot/cardPages.md, "Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out"; spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on"
+// spec/cards/shares.md, "A contributor sees how often the project merges, from five decided pull requests on"; spec/slopbot/cardPages.md, "The site passes on only the signed-in member's own ID, and is plainly not on without the card service"; spec/slopbot/cardPages.md, "The card page sends only the author of a standing ask to Stripe, and says what the service knows now"; spec/slopbot/cardPages.md, "Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out"; spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on"; spec/slopbot/cardDeposits.md, "An admin sets the wallet a project's part goes to, and a new owner clears it"
 import { isoNow, nowSeconds } from "@repo/platform/clock"
 import { GitHub } from "@repo/platform/github"
 import { type Actor, Refused, handle, handleRaw, requestBytes } from "@repo/platform/http"
 import { termsVersion } from "../../gen/cards__charges.effect.vibe"
 import { earningAgeSeconds, earningPeople, maintainerTermsVersion, optInAnswer } from "../../gen/cards__shares.effect.vibe"
 import { type HolderState, type OptInStep, cardHeld, optInStep, setupAdmitted, setupWindowSeconds, siteCards } from "../../gen/slopbot__cardPages.effect.vibe"
+import type { WalletStep } from "../../gen/slopbot__cardDeposits.effect.vibe"
 import { type CardMode, rejectionCents } from "../../gen/slopbot__cardGate.effect.vibe"
 import {
   type CardStartBody,
@@ -18,17 +19,20 @@ import {
   cardTrust,
   cardUntrust,
   cardWaive,
+  cardWallet,
   savedCardRead,
   savedCardRemove,
 } from "../client/cards.vibe"
 import { absentOn404 } from "../context/load.vibe"
 import { parseRepoQuery, refused, verifiedAccess } from "../marketplace/routes.vibe"
 import { earningView, recordOptIn, refreshEarning } from "./earnings.vibe"
+import { heldDeposit } from "./depositRead.vibe"
 import { CardErrands } from "./jobsRoute.vibe"
 import { setTrusted, turnOffCards, turnOnCards } from "./repositories.vibe"
 import { CardService } from "./service.vibe"
 import { cardRepositoryNamed, mergeRecord, ownNotices, setupPull, setupPulls, trustedPeople } from "./siteStore.vibe"
 import { askRow, cardRepository, noteSource, noticesOf, standingAsksOf, waiveRejection } from "./store.vibe"
+import { changeWallet, depositsView } from "./wallet.vibe"
 
 schema NamedRepository { readonly id: number; readonly full_name: string }
 schema NamedAccount { readonly id: number; readonly login: string; readonly type: string }
@@ -163,8 +167,8 @@ interface Shown {
 
 effect function repositoryView(shown: Shown, ownerId: number, mode: CardMode) {
   const { repositoryId } = shown
-  const [trusted, pulls, earning] = try.all [trustedPeople(repositoryId), setupPulls(repositoryId), earningView(repositoryId, ownerId, mode)]
-  return { on: true, ...shown, trusted, pulls, earning } as const
+  const [trusted, pulls, earning, deposits] = try.all [trustedPeople(repositoryId), setupPulls(repositoryId), earningView(repositoryId, ownerId, mode), depositsView(repositoryId, ownerId)]
+  return { on: true, ...shown, trusted, pulls, earning, deposits } as const
 }
 
 effect function maintained(actor: Actor, repository: string) {
@@ -210,6 +214,21 @@ effect function optedIn(actor: Actor, repository: string, accepted: string) {
   return try settled(held, true)
 }
 
+const walletRefusals: Readonly<Record<Exclude<WalletStep, "RecordWallet" | "ClearWallet">, readonly [number, string, string]>> = {
+  WalletNotAdmin: [403, "admin_required", "Only someone with admin access to the repository can change its wallet."],
+  WalletTermsNeeded: [409, "terms_needed", "Turn the project's share on first. That accepts the maintainer terms."],
+  WalletMistyped: [400, "invalid_address", "That address is mistyped. Copy it from your wallet with its capital letters."],
+  WalletReserved: [400, "address_refused", "That address can't get the project's part. Use the project's own wallet."],
+}
+
+effect function walletChanged(actor: Actor, repository: string, address: string | null) {
+  const held = try maintained(actor, repository)
+  if (held.admin) try earningNow(held)
+  const step = try changeWallet({ repositoryId: held.canonical.repositoryId, ownerId: held.ownerId, admin: held.admin, by: Number(actor.githubId), address })
+  if (step !== "RecordWallet" && step !== "ClearWallet") throw refused(...walletRefusals[step])
+  return try settled(held, true)
+}
+
 effect function switched(actor: Actor, repository: string, enabled: boolean, source: string | null | undefined) {
   const held = try maintained(actor, repository)
   if (enabled) {
@@ -250,6 +269,7 @@ effect function waivedBy(actor: Actor, repository: string, number: number) {
   const pull = { repositoryId: held.canonical.repositoryId, number }
   const found = Number.isSafeInteger(number) && number > 0 ? try setupPull(pull) : undefined
   if (found === undefined) throw refused(404, "pull_not_asked", "Slopbot did not ask for a card on that pull request.")
+  if ((try heldDeposit(pull)).paid === "PaidKept") throw refused(409, "deposit_kept", "Its deposit was already kept, and a kept deposit can't be sent back.")
   if (!found.mayWaive && found.shown !== "ChargeWaived" && found.shown !== "RefundComing") throw refused(409, "nothing_to_waive", "There is nothing left to waive on that pull request.")
   try waiveRejection(pull, found.authorId)
   return try settled(held, try errand(actor, held, "waive", [number]))
@@ -274,5 +294,6 @@ export const cardRoutes = Layer.mergeAll(
   handle(cardUntrust, ({ actor, body }) => untrustedBy(actor, body.repository, body.githubId)),
   handle(cardWaive, ({ actor, body }) => waivedBy(actor, body.repository, body.number)),
   handle(cardEarnOptIn, ({ actor, body }) => optedIn(actor, body.repository, body.termsVersion)),
+  handle(cardWallet, ({ actor, body }) => walletChanged(actor, body.repository, body.address)),
   handleRaw(cardNotice, () => noticed()),
 )

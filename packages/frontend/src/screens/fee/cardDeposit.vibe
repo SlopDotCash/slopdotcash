@@ -1,0 +1,60 @@
+// spec/frontend/feePages.md, "The card gate's deposit is exactly US$5 in a chain's stablecoin, kept to the address its ask fixed"; spec/frontend/feePages.md, "Nothing is offered while the deposit is switched off, and a recorded deposit is still shown"
+import { type CardLedger, cardLedgers } from "../../../gen/fees__cardDeposits.ts"
+import { cardDepositsOpen } from "../../../gen/frontend__feePages.ts"
+import { fetchBounded } from "../../platform/bounded.vibe"
+import { sessionSlots } from "../../wallets/core/slots.ts"
+import { cardFeeTerms } from "../../wallets/fee/cardTerms.ts"
+import { type FeePay, FeeSetup, openPayPage } from "./payFlow.vibe"
+import { feeRoute } from "./record.ts"
+
+export type FeeSetupLayer = Layer.Layer<FeeSetup>
+
+export interface PullAddress {
+  readonly owner: string
+  readonly repo: string
+  readonly number: string
+}
+
+export type OpenedDeposit =
+  | { readonly kind: "notAddressed" }
+  | { readonly kind: "notOpen" }
+  | { readonly kind: "hidden" }
+  | { readonly kind: "open"; readonly named: string; readonly pay: FeePay }
+
+export error RepositoryUnread { message: string }
+
+const githubLimitBytes = 65_536
+const unread = "GitHub did not answer, so this page can't check the pull request. Try again."
+const notOpen: OpenedDeposit = { kind: "notOpen" }
+const notAddressed: OpenedDeposit = { kind: "notAddressed" }
+const hidden: OpenedDeposit = { kind: "hidden" }
+const namePattern = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/u
+
+export function cardDepositSetup(ledgers: ReadonlyArray<CardLedger> = cardLedgers): FeeSetupLayer {
+  return Layer.succeed(FeeSetup, { submissionFee: false, reportDeposit: false, cardDeposit: cardDepositsOpen([...ledgers]), terms: cardFeeTerms(ledgers) })
+}
+
+export const publishedCardSetup: FeeSetupLayer = cardDepositSetup()
+
+effect function publicRepository(owner: string, repo: string) {
+  const body: unknown = provideService(fetchBounded(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`, githubLimitBytes, "GitHub"), HttpClient.TracerPropagationEnabled, false) catch effect (error) => {
+    if (error._tag === "Refused" && error.status === 404) return undefined
+    throw new RepositoryUnread({ message: unread })
+  }
+  if (body === undefined) return undefined
+  const found = body as Readonly<Record<string, unknown>> | null
+  const id = found?.id
+  const name = found?.full_name
+  if (typeof id !== "number" || !Number.isSafeInteger(id) || id < 1 || typeof name !== "string" || !namePattern.test(name)) throw new RepositoryUnread({ message: unread })
+  return { repositoryId: String(id), named: name }
+}
+
+export effect function openCardDeposit(address: PullAddress) {
+  const setup = try FeeSetup
+  if ((setup.terms.card?.ledgers.length ?? 0) === 0) return notOpen
+  if (feeRoute(address.owner, address.repo, address.number) === undefined) return notAddressed
+  const repository = try publicRepository(address.owner, address.repo)
+  if (repository === undefined) return hidden
+  const pay: FeePay = try openPayPage({ kind: "cardDeposit", ...address, repositoryId: repository.repositoryId }, sessionSlots())
+  return { kind: "open", named: repository.named, pay } satisfies OpenedDeposit
+}
