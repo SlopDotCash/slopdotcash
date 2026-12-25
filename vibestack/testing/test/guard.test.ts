@@ -51,3 +51,27 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites GATK tools", () => {
+  it("counts what a GATK tool writes", () => {
+    expect(shellWrites("gatk HaplotypeCaller -I in.bam -R ref.fa -O gen/calls.vcf.gz", "/repo")).toEqual(["/repo/gen/calls.vcf.gz"]);
+    expect(shellWrites("gatk Mutect2 -I tumor.bam -R ref.fa --output gen/somatic.vcf.gz", "/repo")).toEqual(["/repo/gen/somatic.vcf.gz"]);
+    expect(shellWrites("gatk MarkDuplicates -I in.bam -O gen/dedup.bam -M gen/metrics.txt", "/repo")).toEqual(["/repo/gen/dedup.bam", "/repo/gen/metrics.txt"]);
+    expect(shellWrites("gatk BaseRecalibrator -I in.bam -R ref.fa --known-sites sites.vcf -O gen/recal.table", "/repo")).toEqual(["/repo/gen/recal.table"]);
+    expect(shellWrites("gatk ApplyBQSR -I in.bam -R ref.fa --bqsr-recal-file recal.table -O gen/recal.bam", "/repo")).toEqual(["/repo/gen/recal.bam"]);
+    expect(shellWrites("gatk GenomicsDBImport -V calls.g.vcf.gz --genomicsdb-workspace-path gen/workspace", "/repo")).toEqual(["/repo/gen/workspace"]);
+    expect(shellWrites("gatk GenotypeGVCFs -R ref.fa -V gendb://workspace -O gen/genotyped.vcf.gz", "/repo")).toEqual(["/repo/gen/genotyped.vcf.gz"]);
+    expect(shellWrites("gatk SelectVariants -V in.vcf.gz --select-type-to-include SNP -O gen/snps.vcf.gz", "/repo")).toEqual(["/repo/gen/snps.vcf.gz"]);
+    expect(shellWrites("gatk CollectSequencingArtifactMetrics -I in.bam -R ref.fa -O gen/artifacts", "/repo")).toEqual(["/repo/gen/artifacts"]);
+    expect(shellWrites("picard MarkDuplicates I=in.bam O=gen/dedup.bam M=gen/metrics.txt", "/repo")).toEqual(["/repo/gen/dedup.bam", "/repo/gen/metrics.txt"]);
+    expect(shellWrites("sudo gatk HaplotypeCaller -I in.bam -O gen/calls.vcf.gz", "/repo")).toEqual(["/repo/gen/calls.vcf.gz"]);
+    expect(shellWrites("cd gen && gatk HaplotypeCaller -I in.bam -O calls.vcf.gz", "/repo")).toEqual(["/repo/gen/calls.vcf.gz"]);
+  });
+
+  it("does not count runs naming no new local file", () => {
+    expect(shellWrites("gatk --list", "/repo")).toEqual([]);
+    expect(shellWrites("gatk HaplotypeCaller -I in.bam -R ref.fa", "/repo")).toEqual([]);
+    expect(shellWrites("gatk --help", "/repo")).toEqual([]);
+    expect(shellWrites("picard MarkDuplicates I=in.bam", "/repo")).toEqual([]);
+  });
+});
