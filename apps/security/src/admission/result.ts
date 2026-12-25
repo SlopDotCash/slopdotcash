@@ -512,7 +512,7 @@ const advisoryGap = new RegExp(`^(?:${reviewers.join("|")}):(?:${scanThreats.joi
 
 /** @throws {never} */
 export function advisoryReviewGap(gap: string): boolean {
-  return advisoryGap.test(gap);
+  return advisoryGap.test(gap.trim().toLowerCase());
 }
 const open = new Set(["high", "critical"]);
 
@@ -533,8 +533,9 @@ const reviewGap = new RegExp(`^(?:${reviewers.join("|")}):`, "u");
 
 /** @throws {never} */
 export function gapReason(gap: string): ReasonCode | null {
-  if (advisoryReviewGap(gap)) return null;
-  return reviewGap.test(gap) ? "incomplete-review" : unverifiedGap.test(gap) ? "unverified-execution" : "unread-content";
+  const recorded = gap.trim();
+  if (advisoryReviewGap(recorded)) return null;
+  return reviewGap.test(recorded.toLowerCase()) ? "incomplete-review" : unverifiedGap.test(recorded) ? "unverified-execution" : "unread-content";
 }
 
 /** @throws {never} */
