@@ -424,8 +424,8 @@ export function ownerChangeOf(input: OwnerInput): OwnerChange {
     boundVault: Array.isArray(deployments) && deployments.length > 0,
     namesSettlement: member(next, "settlement") !== undefined,
     assetChanged: canonical(assetTerms(previous)) !== canonical(assetTerms(next)),
-    opening: input.effectiveStatus === "open",
-    afterApproval: member(next, "fundingPolicy") === "after-approval",
+    opening: typeof input.effectiveStatus === "string" && input.effectiveStatus.trim().toLowerCase() === "open",
+    afterApproval: (() => { const recorded = member(next, "fundingPolicy"); return typeof recorded === "string" && recorded.trim().toLowerCase().replace(/_/gu, "-") === "after-approval"; })(),
     fundsAvailable: input.fundsAvailable,
   };
 }
