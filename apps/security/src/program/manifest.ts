@@ -260,7 +260,7 @@ function validateScope(terms: Fields, repositoryIds: ReadonlyArray<string>): voi
   list(scope.deployments, "scope.deployments", 0, 50, (entry, field) => {
     const deployment = record(entry, field);
     exactKeys(deployment, ["address", "codeIdentity", "network"], field);
-    text(deployment.network, `${field}.network`, 40, 2, /^[a-z0-9-]+$/u);
+    text(typeof deployment.network === "string" ? deployment.network.trim() : deployment.network, `${field}.network`, 40, 2, /^[a-z0-9-]+$/u);
     text(deployment.address, `${field}.address`, 128, 8, /^[A-Za-z0-9]+$/u);
     if (deployment.codeIdentity !== null) text(deployment.codeIdentity, `${field}.codeIdentity`, 200, 8);
   });
