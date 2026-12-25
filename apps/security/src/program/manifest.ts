@@ -318,7 +318,8 @@ function validateContacts(terms: Fields, repositoryIds: ReadonlyArray<string>): 
   if (sponsor.githubId !== null) text(sponsor.githubId, "sponsor.githubId", 20, 1, githubIdPattern);
   const intake = record(terms.intake, "intake");
   exactKeys(intake, ["kind", "repository"], "intake");
-  if (intake.kind !== "github-private-vulnerability-reporting") fail("intake.kind", "must be GitHub private vulnerability reporting");
+  const intakeKind = typeof intake.kind === "string" ? intake.kind.trim().toLowerCase() : intake.kind;
+  if (intakeKind !== "github-private-vulnerability-reporting") fail("intake.kind", "must be GitHub private vulnerability reporting");
   if (!repositoryIds.includes(String(intake.repository).toLowerCase())) fail("intake.repository", "must be one of the project repositories");
   const targets = record(terms.responseTargets, "responseTargets");
   exactKeys(targets, ["acknowledgeHours", "triageBusinessDays", "updateIntervalDays"], "responseTargets");
