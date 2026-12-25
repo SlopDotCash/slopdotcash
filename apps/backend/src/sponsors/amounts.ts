@@ -1,18 +1,20 @@
 // spec/backend/sponsorProgrammes.md, "A programme binds its sponsor, project, months, fee rate, rules digest, and signed terms"; spec/backend/sponsorProgrammes.md, "Only an out-of-rotation project unlocks a sponsor reallocation or refund intent"
-const positiveMinorPattern = /^[1-9][0-9]{0,38}$/u;
-const nonNegativeMinorPattern = /^(?:0|[1-9][0-9]*)$/u;
+const positiveMinorPattern = /^0*[1-9][0-9]{0,38}$/u;
+const nonNegativeMinorPattern = /^[0-9]+$/u;
 const maxMinorAmount = (1n << 128n) - 1n;
 
 /** @throws {never} */
 export function parsePositiveMinor(raw: string): bigint | undefined {
-  if (!positiveMinorPattern.test(raw)) return undefined;
-  const value = BigInt(raw);
+  const recorded = typeof raw === "string" ? raw.trim() : raw;
+  if (!positiveMinorPattern.test(recorded)) return undefined;
+  const value = BigInt(recorded);
   return value > 0n && value <= maxMinorAmount ? value : undefined;
 }
 
 /** @throws {never} */
 export function parseNonNegativeMinor(raw: string): bigint {
-  return nonNegativeMinorPattern.test(raw) ? BigInt(raw) : 0n;
+  const recorded = typeof raw === "string" ? raw.trim() : raw;
+  return nonNegativeMinorPattern.test(recorded) ? BigInt(recorded) : 0n;
 }
 
 /** @throws {never} */
