@@ -3254,7 +3254,7 @@
     },
     {
       "path": "spec/backend/projects.md",
-      "sha256": "13b02cd515789e07ab39a38de689a8e8b11e1458934ca13e5196203c26a02f1b",
+      "sha256": "33ccd8ed9415066b10537dae64a1a72d6035bf4efc97718bd29cd54273094e41",
       "module": "backend__projects",
       "stories": [
         {
@@ -3267,7 +3267,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval",
-          "line": 851
+          "line": 857
         }
       ],
       "rules": [
@@ -3521,7 +3521,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / A current repository administrator moves the integration branch with a committed declaration",
-          "line": 786,
+          "line": 792,
           "definitions": [
             "BranchChange",
             "canMoveBranch",
@@ -3536,7 +3536,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / Administrators hold, delist, change the steward or place a project",
-          "line": 853,
+          "line": 859,
           "definitions": [
             "Exception",
             "exceptionAppendsValid",
@@ -3555,7 +3555,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / A restriction retires the listing and reinstatement restores only a paused Community listing",
-          "line": 977,
+          "line": 983,
           "definitions": [
             "retirableForRestriction",
             "withRestrictionRetirement",
@@ -3568,7 +3568,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / Funding is a fact of the current revision and the clock only advances",
-          "line": 1006,
+          "line": 1012,
           "definitions": [
             "canAdvanceMonth",
             "advanceMonth",
@@ -3579,7 +3579,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / Reachable registry outcomes",
-          "line": 1032,
+          "line": 1038,
           "definitions": [
             "listed",
             "sometimesCreatedPaused",
@@ -3701,16 +3701,20 @@
           "line": 682
         },
         {
+          "target": "../settlement/money.md",
+          "line": 720
+        },
+        {
           "target": "../settlement/vaultSnapshots.md",
-          "line": 736
+          "line": 742
         },
         {
           "target": "../security/program.md",
-          "line": 740
+          "line": 746
         },
         {
           "target": "./projectComposition.md",
-          "line": 796
+          "line": 802
         }
       ]
     },
