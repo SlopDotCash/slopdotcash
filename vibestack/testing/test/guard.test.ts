@@ -51,3 +51,28 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites gltf-usd-asset", () => {
+  it("counts the file this family writes, and only that file", () => {
+    expect(shellWrites("gltfpack -i model.gltf -o gen/model.glb", "/repo")).toEqual(["/repo/gen/model.glb"]);
+    expect(shellWrites("obj2gltf -i model.obj -o gen/model.gltf", "/repo")).toEqual(["/repo/gen/model.gltf"]);
+    expect(shellWrites("fbx2gltf -i model.fbx -o gen/model", "/repo")).toEqual(["/repo/gen/model"]);
+    expect(shellWrites("fbx2gltf --input model.fbx --output gen/model.glb", "/repo")).toEqual(["/repo/gen/model.glb"]);
+    expect(shellWrites("collada2gltf -i model.dae -o gen/model.gltf", "/repo")).toEqual(["/repo/gen/model.gltf"]);
+    expect(shellWrites("gltf-pipeline -i model.gltf -o gen/model.glb", "/repo")).toEqual(["/repo/gen/model.glb"]);
+    expect(shellWrites("assimp export model.obj gen/model.gltf", "/repo")).toEqual(["/repo/gen/model.gltf"]);
+    expect(shellWrites("assimp export model.fbx gen/model.obj", "/repo")).toEqual(["/repo/gen/model.obj"]);
+    expect(shellWrites("usdcat --out gen/scene.usda scene.usd", "/repo")).toEqual(["/repo/gen/scene.usda"]);
+    expect(shellWrites("usdzip gen/scene.usdz scene.usd", "/repo")).toEqual(["/repo/gen/scene.usdz"]);
+    expect(shellWrites("cd gen && gltfpack -i ../model.gltf -o model.glb", "/repo")).toEqual(["/repo/gen/model.glb"]);
+    expect(shellWrites("sudo obj2gltf -i model.obj -o gen/model.gltf", "/repo")).toEqual(["/repo/gen/model.gltf"]);
+    expect(shellWrites("assimp info model.obj", "/repo")).toEqual([]);
+    expect(shellWrites("gltfpack --help", "/repo")).toEqual([]);
+    expect(shellWrites("gltfpack -i model.gltf -o -", "/repo")).toEqual([]);
+    expect(shellWrites("obj2gltf -i model.obj -o /dev/null", "/repo")).toEqual([]);
+    expect(shellWrites("gltf-pipeline -i model.gltf -o https://example.com/model.glb", "/repo")).toEqual([]);
+    expect(shellWrites("usdcat --out $OUT scene.usd", "/repo")).toEqual([]);
+    expect(shellWrites("echo x > gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+    expect(shellWrites("echo x | tee gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+  });
+});
