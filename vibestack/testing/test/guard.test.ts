@@ -51,3 +51,25 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites root-particle", () => {
+  it("counts the file this family writes, and only that file", () => {
+    expect(shellWrites("hadd gen/merged.root a.root b.root", "/repo")).toEqual(["/repo/gen/merged.root"]);
+    expect(shellWrites("hadd -f gen/merged.root a.root b.root", "/repo")).toEqual(["/repo/gen/merged.root"]);
+    expect(shellWrites("rootcp input.root gen/output.root", "/repo")).toEqual(["/repo/gen/output.root"]);
+    expect(shellWrites("rootcling -f gen/dictionary.cpp -c classes.h", "/repo")).toEqual(["/repo/gen/dictionary.cpp"]);
+    expect(shellWrites("genreflex classes.h -o gen/dictionary.cpp", "/repo")).toEqual(["/repo/gen/dictionary.cpp"]);
+    expect(shellWrites("xrdcp input.root gen/output.root", "/repo")).toEqual(["/repo/gen/output.root"]);
+    expect(shellWrites("gfal-copy input.root gen/output.root", "/repo")).toEqual(["/repo/gen/output.root"]);
+    expect(shellWrites("cd gen && hadd merged.root ../a.root ../b.root", "/repo")).toEqual(["/repo/gen/merged.root"]);
+    expect(shellWrites("sudo rootcp input.root gen/output.root", "/repo")).toEqual(["/repo/gen/output.root"]);
+    expect(shellWrites("hadd --help", "/repo")).toEqual([]);
+    expect(shellWrites("rootls input.root", "/repo")).toEqual([]);
+    expect(shellWrites("hadd - a.root", "/repo")).toEqual([]);
+    expect(shellWrites("rootcp input.root /dev/null", "/repo")).toEqual([]);
+    expect(shellWrites("xrdcp input.root https://example.com/output.root", "/repo")).toEqual([]);
+    expect(shellWrites("genreflex classes.h -o $OUT", "/repo")).toEqual([]);
+    expect(shellWrites("echo x > gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+    expect(shellWrites("echo x | tee gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+  });
+});
