@@ -51,3 +51,30 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites hpc-scheduler", () => {
+  it("counts the file this family writes, and only that file", () => {
+    expect(shellWrites("sbatch -o gen/job.out run.sh", "/repo")).toEqual(["/repo/gen/job.out"]);
+    expect(shellWrites("sbatch --output=gen/job.out --error=gen/job.err run.sh", "/repo")).toEqual(["/repo/gen/job.out", "/repo/gen/job.err"]);
+    expect(shellWrites("sbatch -ogen/job.out -egen/job.err run.sh", "/repo")).toEqual(["/repo/gen/job.out", "/repo/gen/job.err"]);
+    expect(shellWrites("sbatch --output gen/job-%j.out run.sh", "/repo")).toEqual(["/repo/gen/job-%j.out"]);
+    expect(shellWrites("qsub -o gen/job.out -e gen/job.err run.sh", "/repo")).toEqual(["/repo/gen/job.out", "/repo/gen/job.err"]);
+    expect(shellWrites("qsub -q batch -o gen/job.out run.sh", "/repo")).toEqual(["/repo/gen/job.out"]);
+    expect(shellWrites("bsub -o gen/job.out -e gen/job.err ./run", "/repo")).toEqual(["/repo/gen/job.out", "/repo/gen/job.err"]);
+    expect(shellWrites("bsub -q normal -o gen/job.out ./run", "/repo")).toEqual(["/repo/gen/job.out"]);
+    expect(shellWrites("msub -o gen/job.out -e gen/job.err run.sh", "/repo")).toEqual(["/repo/gen/job.out", "/repo/gen/job.err"]);
+    expect(shellWrites("oarsub -O gen/job.out -E gen/job.err ./run", "/repo")).toEqual(["/repo/gen/job.out", "/repo/gen/job.err"]);
+    expect(shellWrites("flux batch --output=gen/job.out --error=gen/job.err run.sh", "/repo")).toEqual(["/repo/gen/job.out", "/repo/gen/job.err"]);
+    expect(shellWrites("flux submit --output gen/job.out ./run", "/repo")).toEqual(["/repo/gen/job.out"]);
+    expect(shellWrites("cd gen && sbatch -o job.out ../run.sh", "/repo")).toEqual(["/repo/gen/job.out"]);
+    expect(shellWrites("sudo sbatch -o gen/job.out run.sh", "/repo")).toEqual(["/repo/gen/job.out"]);
+    expect(shellWrites("sbatch --help", "/repo")).toEqual([]);
+    expect(shellWrites("qsub -o - run.sh", "/repo")).toEqual([]);
+    expect(shellWrites("sbatch -o /dev/null run.sh", "/repo")).toEqual([]);
+    expect(shellWrites("bsub -o https://example.com/job.out ./run", "/repo")).toEqual([]);
+    expect(shellWrites("sbatch -o $OUT run.sh", "/repo")).toEqual([]);
+    expect(shellWrites("sbatch run.sh", "/repo")).toEqual([]);
+    expect(shellWrites("echo x > gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+    expect(shellWrites("echo x | tee gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+  });
+});
