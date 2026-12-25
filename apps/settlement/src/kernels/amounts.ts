@@ -3,7 +3,7 @@ import { type Amount, maxU128, maxU64, withinMaximum } from "../../gen/settlemen
 
 const LIMB = 1000n;
 const CANONICAL = /^(?:0|[1-9][0-9]*)$/u;
-const DECIMAL = /^(0|[1-9][0-9]*)(\.[0-9]+)?$/u;
+const DECIMAL = /^([0-9]+)(\.[0-9]+)?$/u;
 const NATIVE_COST = /^[1-9][0-9]{0,77}$/u;
 const MAX_UINT256 = (1n << 256n) - 1n;
 
@@ -34,26 +34,33 @@ export type Family = "evm" | "solana";
 const limbMaximum = { evm: maxU128, solana: maxU64 } as const satisfies Record<Family, Amount>;
 
 /** @throws {never} */
+const recordedFamily = (family: Family): string => typeof family === "string" ? family.trim().toLowerCase() : family;
+
+/** @throws {never} */
 export function maxBaseUnitsFor(family: Family): bigint {
-  return family === "solana" ? MAX_SOLANA_BASE_UNITS : MAX_BASE_UNITS;
+  return recordedFamily(family) === "solana" ? MAX_SOLANA_BASE_UNITS : MAX_BASE_UNITS;
 }
 
 /** @throws {never} */
 export function withinNetworkRange(value: bigint, family: Family): boolean {
-  return value >= 0n && withinMaximum(toAmount(value), limbMaximum[family]);
+  const recorded = recordedFamily(family);
+  return value >= 0n && (recorded === "evm" || recorded === "solana") && withinMaximum(toAmount(value), limbMaximum[recorded]);
 }
 
 /** @throws {never} */
 export function parseBaseUnits(text: string, maximum: bigint = MAX_BASE_UNITS): bigint | undefined {
-  if (text.length > maximum.toString().length || !CANONICAL.test(text)) return undefined;
-  const value = BigInt(text);
+  const recorded = typeof text === "string" ? text.trim() : text;
+  const digits = typeof recorded === "string" ? recorded.replace(/^0+(?=.)/u, "") : recorded;
+  if (typeof digits !== "string" || digits.length > maximum.toString().length || !CANONICAL.test(digits)) return undefined;
+  const value = BigInt(digits);
   return value <= maximum ? value : undefined;
 }
 
 /** @throws {never} */
 export function parseNativeCostLimit(text: string): bigint | undefined {
-  if (!NATIVE_COST.test(text)) return undefined;
-  const value = BigInt(text);
+  const recorded = typeof text === "string" ? text.trim().replace(/^0+(?=.)/u, "") : text;
+  if (typeof recorded !== "string" || !NATIVE_COST.test(recorded)) return undefined;
+  const value = BigInt(recorded);
   return value <= MAX_UINT256 ? value : undefined;
 }
 
@@ -65,12 +72,12 @@ const decimalsValid = (decimals: number) => Number.isInteger(decimals) && decima
 
 /** @throws {never} */
 export function parseDecimalAmount({ text, decimals, maximum = MAX_BASE_UNITS }: { text: string; decimals: number; maximum?: bigint }): ParsedDecimal {
-  const match = DECIMAL.exec(text);
+  const match = DECIMAL.exec(typeof text === "string" ? text.trim() : text);
   if (!match || !decimalsValid(decimals)) return { kind: "Refused", reason: "NotDecimal" };
   const whole = match[1] ?? "";
   const fraction = (match[2] ?? ".").slice(1);
   if (fraction.length > decimals) return { kind: "Refused", reason: "TooManyDecimals" };
-  if (whole.length > maximum.toString().length) return { kind: "Refused", reason: "OutOfRange" };
+  if (whole.replace(/^0+(?=.)/u, "").length > maximum.toString().length) return { kind: "Refused", reason: "OutOfRange" };
   const amount = BigInt(whole) * 10n ** BigInt(decimals) + BigInt(fraction || "0") * 10n ** BigInt(decimals - fraction.length);
   return amount > 0n && amount <= maximum ? { kind: "Parsed", amount } : { kind: "Refused", reason: "OutOfRange" };
 }
