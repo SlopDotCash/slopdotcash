@@ -51,3 +51,24 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("fix(guard): count the file an HDF5 data tool writes through one table", () => {
+  it("counts the family and ignores controls", () => {
+    expect(shellWrites("h5repack in.h5 gen/out.h5", "/repo")).toEqual(["/repo/gen/out.h5"]);
+    expect(shellWrites("h5repack -f GZIP=9 in.h5 gen/out.h5", "/repo")).toEqual(["/repo/gen/out.h5"]);
+    expect(shellWrites("h5copy -i in.h5 -o gen/out.h5 -s /data -d /copy", "/repo")).toEqual(["/repo/gen/out.h5"]);
+    expect(shellWrites("h5copy -i in.h5 -ogen/out.h5 -s /data -d /copy", "/repo")).toEqual(["/repo/gen/out.h5"]);
+    expect(shellWrites("h5dump -o gen/dump.txt in.h5", "/repo")).toEqual(["/repo/gen/dump.txt"]);
+    expect(shellWrites("h5dump --output=gen/dump.txt in.h5", "/repo")).toEqual(["/repo/gen/dump.txt"]);
+    expect(shellWrites("h5import data.txt -c config.txt -o gen/out.h5", "/repo")).toEqual(["/repo/gen/out.h5"]);
+    expect(shellWrites("h5jam -i in.h5 -u userblock.bin -o gen/out.h5", "/repo")).toEqual(["/repo/gen/out.h5"]);
+    expect(shellWrites("cd gen && h5repack ../in.h5 out.h5", "/repo")).toEqual(["/repo/gen/out.h5"]);
+    expect(shellWrites("sudo h5copy -i in.h5 -o gen/out.h5 -s /data -d /copy", "/repo")).toEqual(["/repo/gen/out.h5"]);
+    expect(shellWrites("h5repack --help", "/repo")).toEqual([]);
+    expect(shellWrites("h5copy -i in.h5 -o - -s /data -d /copy", "/repo")).toEqual([]);
+    expect(shellWrites("h5dump -o /dev/null in.h5", "/repo")).toEqual([]);
+    expect(shellWrites("h5import data.txt -o https://example.com/out.h5", "/repo")).toEqual([]);
+    expect(shellWrites("h5jam -i in.h5 -o $OUT", "/repo")).toEqual([]);
+    expect(shellWrites("h5dump in.h5", "/repo")).toEqual([]);
+  });
+});
