@@ -304,8 +304,31 @@ function isRedactedToken(value: string): boolean {
   }
 }
 
+
+const LABELLED_SECRET_RE =
+  /(^|[\s{[,;])((?:"|')?(?:password|passwd|pwd|passphrase|api[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?token|auth[_-]?token|client[_-]?secret|shared[_-]?secret|webhook[_-]?secret|private[_-]?key|secret[_-]?key|signing[_-]?key|encryption[_-]?key|session[_-]?id|credentials?|secret|token)(?:"|')?\s*[:=]\s*)("[^"\n]{4,}"|'[^'\n]{4,}'|[^\s,;}\]]{4,})/gi;
+
+function redactLabelledAssignments(text: string): string {
+  LABELLED_SECRET_RE.lastIndex = 0;
+  return text.replace(LABELLED_SECRET_RE, (full, lead: string, label: string, value: string) => {
+    const bare = value.replace(/^["']|["']$/g, "");
+    if (bare === REDACTED || bare.startsWith("[REDACTED") || /^(?:true|false|null|undefined)$/.test(bare)) return full;
+    const quoted = value.startsWith('"') ? `"${REDACTED}"` : value.startsWith("'") ? `'${REDACTED}'` : REDACTED;
+    return `${lead}${label}${quoted}`;
+  });
+}
+
+function hasLabelledAssignment(text: string): boolean {
+  LABELLED_SECRET_RE.lastIndex = 0;
+  for (const m of text.matchAll(LABELLED_SECRET_RE)) {
+    const bare = m[3]!.replace(/^["']|["']$/g, "");
+    if (bare !== REDACTED && !bare.startsWith("[REDACTED") && !/^(?:true|false|null|undefined)$/.test(bare)) return true;
+  }
+  return false;
+}
+
 function redactPatternMatches(text: string): string {
-  let out = text;
+  let out = redactLabelledAssignments(text);
   for (const pattern of SECRET_VALUE_PATTERNS) {
     pattern.regex.lastIndex = 0;
     out = out.replace(pattern.regex, REDACTED);
@@ -558,6 +581,7 @@ export function redactPayload<T>(value: T): T {
 
 function matchStringSecretPatterns(text: string): string[] {
   const reasons: string[] = [];
+  if (hasLabelledAssignment(text)) reasons.push("labelled-secret-assignment");
   for (const pattern of SECRET_VALUE_PATTERNS) {
     pattern.regex.lastIndex = 0;
     if (pattern.regex.test(text)) reasons.push(pattern.name);
