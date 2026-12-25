@@ -51,3 +51,22 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("fix(guard): count the file a board-game engine or tournament tool writes through one table", () => {
+  it("counts the family and ignores controls", () => {
+    expect(shellWrites("cutechess-cli -engine cmd=stockfish -engine cmd=lc0 -pgnout gen/games.pgn", "/repo")).toEqual(["/repo/gen/games.pgn"]);
+    expect(shellWrites("cutechess-cli -pgnout gen/games.pgn -rounds 10", "/repo")).toEqual(["/repo/gen/games.pgn"]);
+    expect(shellWrites("ordo -p games.pgn -o gen/ratings.txt", "/repo")).toEqual(["/repo/gen/ratings.txt"]);
+    expect(shellWrites("ordo -o gen/ratings.txt -p games.pgn", "/repo")).toEqual(["/repo/gen/ratings.txt"]);
+    expect(shellWrites("gnugo --mode gtp --outfile gen/game.sgf", "/repo")).toEqual(["/repo/gen/game.sgf"]);
+    expect(shellWrites("gnugo --outfile=gen/game.sgf --level 10", "/repo")).toEqual(["/repo/gen/game.sgf"]);
+    expect(shellWrites("cd gen && cutechess-cli -pgnout games.pgn -rounds 10", "/repo")).toEqual(["/repo/gen/games.pgn"]);
+    expect(shellWrites("sudo ordo -p games.pgn -o gen/ratings.txt", "/repo")).toEqual(["/repo/gen/ratings.txt"]);
+    expect(shellWrites("cutechess-cli --help", "/repo")).toEqual([]);
+    expect(shellWrites("ordo -p games.pgn -o -", "/repo")).toEqual([]);
+    expect(shellWrites("gnugo --outfile /dev/null", "/repo")).toEqual([]);
+    expect(shellWrites("cutechess-cli -pgnout https://example.com/games.pgn", "/repo")).toEqual([]);
+    expect(shellWrites("ordo -p games.pgn -o $OUT", "/repo")).toEqual([]);
+    expect(shellWrites("gnugo --mode gtp", "/repo")).toEqual([]);
+  });
+});
