@@ -259,12 +259,26 @@ export function codePoints(text: string, from: number, to: number): number {
 }
 
 /** @throws {never} */
+export function fenceRun(body: string, at: number): number {
+  //@ requires 0 <= at && at <= body.length
+  //@ ensures 0 <= \result && at + \result <= body.length
+  let run = 0;
+  while (at + run < body.length && body.charCodeAt(at + run) === 96) {
+    //@ invariant 0 <= run && at + run <= body.length
+    //@ decreases body.length - at - run
+    run = run + 1;
+  }
+  return run;
+}
+
+/** @throws {never} */
 export function fencedRecordEnd(body: string, at: number, name: string): number {
   //@ requires 0 <= at && at <= body.length
   //@ ensures \result === -1 || (at < \result && \result <= body.length)
   const open = skipFenceIndent(body, at);
-  if (!body.startsWith("```" + name, open)) return -1;
-  const content = newlineEnd(body, skipBlanks(body, open + 3 + name.length));
+  const run = fenceRun(body, open);
+  if (run < 3 || !body.startsWith(name, open + run)) return -1;
+  const content = newlineEnd(body, skipBlanks(body, open + run + name.length));
   if (content < 0) return -1;
   let end = content;
   while (end < body.length && body.charCodeAt(end) !== 10 && body.charCodeAt(end) !== 13) {
@@ -275,8 +289,9 @@ export function fencedRecordEnd(body: string, at: number, name: string): number 
   const close = newlineEnd(body, end);
   if (close < 0) return -1;
   const fence = skipFenceIndent(body, close);
-  if (!body.startsWith("```", fence)) return -1;
-  const after = skipBlanks(body, fence + 3);
+  const closing = fenceRun(body, fence);
+  if (closing < run) return -1;
+  const after = skipBlanks(body, fence + closing);
   return after === body.length || isLineBreak(body.charCodeAt(after)) ? after : -1;
 }
 
@@ -284,8 +299,9 @@ export function fencedRecordEnd(body: string, at: number, name: string): number 
 export function recordLine(body: string, at: number, name: string): string {
   //@ requires 0 <= at && at <= body.length
   const open = skipFenceIndent(body, at);
-  if (!body.startsWith("```" + name, open)) return "";
-  const content = newlineEnd(body, skipBlanks(body, open + 3 + name.length));
+  const run = fenceRun(body, open);
+  if (run < 3 || !body.startsWith(name, open + run)) return "";
+  const content = newlineEnd(body, skipBlanks(body, open + run + name.length));
   if (content < 0) return "";
   let end = content;
   while (end < body.length && body.charCodeAt(end) !== 10 && body.charCodeAt(end) !== 13) {
