@@ -8,6 +8,7 @@ describe("reviewIdentityOf", () => {
     const plain = reviewIdentityOf("https://github.com/SlopDotCash/slopdotcash/pull/12#pullrequestreview-34", repositoryId);
     expect(plain).toBe("slopdotcash/slopdotcash/pull/12");
     expect(reviewIdentityOf("https://github.com/%73lopdotcash/slopdotcash/pull/12#discussion_r56", repositoryId)).toBe(plain);
+    expect(reviewIdentityOf("https://github.com/SlopDotCash/slopdotcash/%70ull/%31%32#pullrequestreview-34", repositoryId)).toBe(plain);
     expect(reviewIdentityOf("https://github.com/slopdotcash%2Fevil/slopdotcash/pull/12#pullrequestreview-34", repositoryId)).toBeUndefined();
     expect(reviewIdentityOf("https://github.com/slop%zz/slopdotcash/pull/12#pullrequestreview-34", repositoryId)).toBeUndefined();
   });

@@ -1,7 +1,6 @@
 // spec/points/journal.md, "Public totals are views of the latest revisions, with penalties bounded by the month's credit"
 import type { Award, Revision } from "./records/canonical.ts";
 
-const reviewPath = /^\/([^/]+)\/([^/]+)\/pull\/([1-9][0-9]*)$/iu;
 const reviewFragment = /^#(?:pullrequestreview-|discussion_r)[0-9]+$/u;
 
 /** @throws {never} */
@@ -9,21 +8,22 @@ export function reviewIdentityOf(url: string, repositoryId: (ownerRepo: string) 
   const parsed = URL.parse(url);
   if (parsed === null || parsed.protocol !== "https:" || parsed.hostname.toLowerCase() !== "github.com" || parsed.username !== "" ||
     parsed.password !== "" || parsed.port !== "" || parsed.search !== "") return undefined;
-  const path = reviewPath.exec(parsed.pathname);
-  if (path === null || !reviewFragment.test(parsed.hash.toLowerCase())) return undefined;
+  const path = parsed.pathname.split("/");
+  if (path.length !== 5 || path[0] !== "" || !reviewFragment.test(parsed.hash.toLowerCase())) return undefined;
   const segments: string[] = [];
-  for (const segment of [path[1] ?? "", path[2] ?? ""]) {
+  for (const segment of path.slice(1)) {
     let decoded: string;
     try {
       decoded = decodeURIComponent(segment);
     } catch {
       return undefined;
     }
-    if (!/^[A-Za-z0-9._-]+$/u.test(decoded)) return undefined;
     segments.push(decoded);
   }
+  if (!/^[A-Za-z0-9._-]+$/u.test(segments[0] ?? "") || !/^[A-Za-z0-9._-]+$/u.test(segments[1] ?? "") ||
+    (segments[2] ?? "").toLowerCase() !== "pull" || !/^[1-9][0-9]*$/u.test(segments[3] ?? "")) return undefined;
   const ownerRepo = `${segments[0] ?? ""}/${segments[1] ?? ""}`;
-  return `${(repositoryId(ownerRepo) ?? ownerRepo).toLowerCase()}/pull/${path[3] ?? ""}`;
+  return `${(repositoryId(ownerRepo) ?? ownerRepo).toLowerCase()}/pull/${segments[3] ?? ""}`;
 }
 
 /** @throws {never} */
