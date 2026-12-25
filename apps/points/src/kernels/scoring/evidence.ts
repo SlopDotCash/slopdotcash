@@ -26,17 +26,19 @@ export interface EvidenceAssessment { points: number; maxPoints: number; categor
 export const evidencePointCap = 6;
 export const findingOrder: EvidenceCategory[] = ["domain-artifact", "logs", "screenshot", "trajectory", "video"];
 
+const canonicalCategory = (category: string): EvidenceCategory => category.trim().toLowerCase().replaceAll(/[\s_]+/gu, "-") as EvidenceCategory;
+
 /** @throws {never} */
 export function evidenceWeight(category: EvidenceCategory): number {
   //@ ensures 1 <= \result && \result <= 2
   //@ ensures category === "video" ==> \result === 2
-  return category === "video" ? 2 : 1;
+  return canonicalCategory(category) === "video" ? 2 : 1;
 }
 
 /** @throws {never} */
 export function evidenceCategoryRank(category: EvidenceCategory): number {
   //@ ensures 0 <= \result && \result <= 4
-  switch (category) {
+  switch (canonicalCategory(category)) {
     case "screenshot":
       return 0;
     case "video":
@@ -71,7 +73,7 @@ export function verifiedClaims(sources: TextSource[], artifacts: VerifiedArtifac
       const source = sources[index];
       const bound = source.kind === "body" && !source.authorBot && source.artifactId === artifact.pullRequestId
         && source.updatedAt === artifact.sourceUpdatedAt && source.body === artifact.sourceBody && artifact.artifactIdentity.length > 0;
-      if (bound) claims.push({ identity: artifact.artifactIdentity, category: artifact.category, sourceId: source.id });
+      if (bound) claims.push({ identity: artifact.artifactIdentity, category: canonicalCategory(artifact.category), sourceId: source.id });
     }
   }
   return claims;
@@ -80,7 +82,7 @@ export function verifiedClaims(sources: TextSource[], artifacts: VerifiedArtifac
 /** @throws {never} */
 export function identityHasOneCategory(claims: Claim[], identity: string, category: EvidenceCategory): boolean {
   for (const claim of claims) {
-    if (claim.identity === identity && claim.category !== category) return false;
+    if (claim.identity === identity && canonicalCategory(claim.category) !== canonicalCategory(category)) return false;
   }
   return true;
 }
@@ -118,7 +120,7 @@ export function insertSorted(ids: string[], id: string): string[] {
 export function categorySourceIds(claims: Claim[], category: EvidenceCategory): string[] {
   let ids: string[] = [];
   for (const claim of claims) {
-    if (claim.category === category && identityHasOneCategory(claims, claim.identity, category)) {
+    if (canonicalCategory(claim.category) === canonicalCategory(category) && identityHasOneCategory(claims, claim.identity, category)) {
       ids = insertSorted(ids, claim.sourceId);
     }
   }
