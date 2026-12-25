@@ -273,11 +273,51 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+const namedFile = (value: string, dir: string): string | undefined => {
+  if (!value || value === "-" || /[$`]/.test(value)) return undefined;
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(value) || /^\/dev\/(?:null|stdout|stderr)$/.test(value)) return undefined;
+  if (/^~\+(?=$|\/)/.test(value)) return path.resolve(dir, value.slice(2).replace(/^\//, ""));
+  if (/^~[^/]/.test(value)) return undefined;
+  return path.resolve(dir, value.replace(/^~(?=$|\/)/, os.homedir()));
+};
+
+const ANVI_OUTPUT = [
+  "--output", "--output-dir", "--output-file", "--output-prefix", "--output-file-prefix",
+  "--output-path", "--out-dir", "--outfile", "--output-db", "--output-database", "--fasta-output",
+];
+
+const anviOutput = (name: string) => ANVI_OUTPUT.includes(name)
+  || (name.length >= 7 && ANVI_OUTPUT.filter((option) => option.startsWith(name)).length === 1);
+
+const anvioWrites = (verb: string, rest: string[], dir: string): string[] => {
+  if (!/^anvi-[a-z0-9][a-z0-9-]*$/.test(verb)) return [];
+  if (rest.some((word) => /^(?:--help|--version|-h)$/.test(word) || word.startsWith("--list-"))) return [];
+  const out: string[] = [];
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") break;
+    let value: string | undefined, joined = false;
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      if (eq > 2 && anviOutput(word.slice(0, eq))) { value = word.slice(eq + 1); joined = true; }
+      else if (eq === -1 && anviOutput(word)) value = rest[++at];
+    } else if (/^-[oO]$/.test(word)) value = rest[++at];
+    else if (/^-[oO]=/.test(word)) { value = word.slice(3); joined = true; }
+    else if (/^-[oO]./.test(word)) { value = word.slice(2); joined = true; }
+    if (value === undefined || (!joined && value.startsWith("-"))) continue;
+    const target = namedFile(value, dir);
+    if (target) out.push(target);
+  }
+  return out;
+};
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const plain = [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])]
+      .filter(Boolean).map((target) => path.resolve(dir, target));
+    return verb ? [...plain, ...anvioWrites(verb, rest, dir)] : plain;
   });
 }
 

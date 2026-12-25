@@ -51,3 +51,37 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites anvi'o programs", () => {
+  it("counts the file an anvi'o program names in each option form", () => {
+    expect(shellWrites("anvi-profile -c contigs.db -o gen/out", "/repo")).toEqual(["/repo/gen/out"]);
+    expect(shellWrites("anvi-gen-contigs-database -f contigs.fa -o gen/contigs.db", "/repo")).toEqual(["/repo/gen/contigs.db"]);
+    expect(shellWrites("anvi-summarize -c contigs.db -p profile.db --output-dir gen/summary", "/repo")).toEqual(["/repo/gen/summary"]);
+    expect(shellWrites("anvi-export-table -p profile.db --table t -o=gen/t.txt", "/repo")).toEqual(["/repo/gen/t.txt"]);
+    expect(shellWrites("anvi-get-sequences-for-gene-calls -c contigs.db -ogen/genes.fa", "/repo")).toEqual(["/repo/gen/genes.fa"]);
+    expect(shellWrites("anvi-gen-variability-profile -c contigs.db -p profile.db -O gen/var", "/repo")).toEqual(["/repo/gen/var"]);
+    expect(shellWrites("anvi-export-locus -c contigs.db --output-dir=gen/locus", "/repo")).toEqual(["/repo/gen/locus"]);
+    expect(shellWrites("anvi-export-locus -c contigs.db --fasta gen/locus.fa", "/repo")).toEqual(["/repo/gen/locus.fa"]);
+    expect(shellWrites("sudo /usr/bin/anvi-script-reformat-fasta in.fa -o gen/out.fa", "/repo")).toEqual(["/repo/gen/out.fa"]);
+    expect(shellWrites("env FOO=1 anvi-profile -c contigs.db --output gen/out", "/repo")).toEqual(["/repo/gen/out"]);
+    expect(shellWrites("cd gen && anvi-profile -c contigs.db -o out", "/repo")).toEqual(["/repo/gen/out"]);
+    expect(shellWrites("anvi-gen-genomes-storage -i list.txt -o gen/genomes.db --output-prefix gen/prefix", "/repo"))
+      .toEqual(["/repo/gen/genomes.db", "/repo/gen/prefix"]);
+  });
+
+  it("does not count a run naming no new local file", () => {
+    expect(shellWrites("anvi-profile --help", "/repo")).toEqual([]);
+    expect(shellWrites("anvi-profile -c contigs.db --list-collections", "/repo")).toEqual([]);
+    expect(shellWrites("command -v anvi-profile", "/repo")).toEqual([]);
+    expect(shellWrites("anvi-export-table -p profile.db --table t -o -", "/repo")).toEqual([]);
+    expect(shellWrites("anvi-export-table -p profile.db -o /dev/null", "/repo")).toEqual([]);
+    expect(shellWrites("anvi-export-table -p profile.db -o https://example.com/t.txt", "/repo")).toEqual([]);
+    expect(shellWrites("anvi-profile -c contigs.db -o ~root/out", "/repo")).toEqual([]);
+    expect(shellWrites("anvi-profile -c contigs.db -o $OUT", "/repo")).toEqual([]);
+    expect(shellWrites("anvi-profile -c gen/contigs.db -p gen/profile.db", "/repo")).toEqual([]);
+    expect(shellWrites("anvi-profile -c contigs.db --output-d gen/out", "/repo")).toEqual([]);
+    expect(shellWrites("anvi-profile -c contigs.db -- -o gen/out", "/repo")).toEqual([]);
+    expect(shellWrites("r.out.gdal input=dem output=gen/dem.tif", "/repo")).toEqual([]);
+    expect(shellWrites("echo x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+  });
+});
