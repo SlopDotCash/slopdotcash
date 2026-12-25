@@ -65,8 +65,16 @@ export function zeroedPoolCap({ monthlyPool, monthlyCapMinor, hasCycleCaps, asse
   return { monthlyCapMinor: 0n, monthlyCapDisplay: assetKind !== undefined && assetKind !== "stablecoin" ? "0 TOKEN" : "$0" };
 }
 
-const canonicalVault = (vault: string) => (vault.startsWith("0x") ? vault.toLowerCase() : vault);
-const vaultKey = (network: string, vault: string) => `${network}\n${canonicalVault(vault)}`;
+// A vault address is the same vault however its hex prefix and
+// digits are cased or the record is padded: "0XaBc" names the
+// deployment recorded as "0xAbC", and keying them apart made
+// the paying vault's free balance read as unknown. The network
+// name is likewise one network however it is cased or padded.
+const canonicalVault = (vault: string) => {
+  const trimmed = vault.trim();
+  return /^0x/iu.test(trimmed) ? trimmed.toLowerCase() : trimmed;
+};
+const vaultKey = (network: string, vault: string) => `${network.trim().toLowerCase()}\n${canonicalVault(vault)}`;
 
 /** @throws {never} */
 export function payingVaultFreeMinor(
