@@ -51,3 +51,26 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("fix(guard): count the file a shader compiler writes through one table", () => {
+  it("counts the family and ignores controls", () => {
+    expect(shellWrites("glslangValidator -V shader.vert -o gen/shader.spv", "/repo")).toEqual(["/repo/gen/shader.spv"]);
+    expect(shellWrites("glslangValidator -V -o gen/shader.spv shader.frag", "/repo")).toEqual(["/repo/gen/shader.spv"]);
+    expect(shellWrites("glslc shader.vert -o gen/shader.spv", "/repo")).toEqual(["/repo/gen/shader.spv"]);
+    expect(shellWrites("glslc -fshader-stage=fragment shader.frag -ogen/shader.spv", "/repo")).toEqual(["/repo/gen/shader.spv"]);
+    expect(shellWrites("spirv-as shader.spvasm -o gen/shader.spv", "/repo")).toEqual(["/repo/gen/shader.spv"]);
+    expect(shellWrites("spirv-dis shader.spv -o gen/shader.spvasm", "/repo")).toEqual(["/repo/gen/shader.spvasm"]);
+    expect(shellWrites("dxc -T vs_6_0 -E main shader.hlsl -Fo gen/shader.dxil", "/repo")).toEqual(["/repo/gen/shader.dxil"]);
+    expect(shellWrites("dxc -T ps_6_0 -E main shader.hlsl -Fo=gen/shader.dxil", "/repo")).toEqual(["/repo/gen/shader.dxil"]);
+    expect(shellWrites("slangc shader.slang -target spirv -o gen/shader.spv", "/repo")).toEqual(["/repo/gen/shader.spv"]);
+    expect(shellWrites("tint shader.wgsl -f msl -o gen/shader.msl", "/repo")).toEqual(["/repo/gen/shader.msl"]);
+    expect(shellWrites("cd gen && glslc ../shader.vert -o shader.spv", "/repo")).toEqual(["/repo/gen/shader.spv"]);
+    expect(shellWrites("sudo spirv-as shader.spvasm -o gen/shader.spv", "/repo")).toEqual(["/repo/gen/shader.spv"]);
+    expect(shellWrites("glslc --help", "/repo")).toEqual([]);
+    expect(shellWrites("glslangValidator -V shader.vert -o -", "/repo")).toEqual([]);
+    expect(shellWrites("spirv-dis shader.spv -o /dev/null", "/repo")).toEqual([]);
+    expect(shellWrites("dxc -T vs_6_0 shader.hlsl -Fo https://example.com/shader.dxil", "/repo")).toEqual([]);
+    expect(shellWrites("tint shader.wgsl -o $OUT", "/repo")).toEqual([]);
+    expect(shellWrites("glslc shader.vert", "/repo")).toEqual([]);
+  });
+});
