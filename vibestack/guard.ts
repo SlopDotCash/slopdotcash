@@ -153,7 +153,7 @@ export function simple(words: string[]): string[] {
 }
 
 /** One simple command of a shell line: its words with quotes taken off, where it runs, and the files its redirections write. */
-export interface Segment { words: string[]; dir: string; writes: string[] }
+export interface Segment { words: string[]; dir: string; writes: string[]; prevDir?: string }
 
 /**
  * The simple commands of a shell line, split only on operators outside quotes, with heredoc bodies left out, `$(…)`
@@ -161,8 +161,8 @@ export interface Segment { words: string[]; dir: string; writes: string[] }
  */
 export function segments(command: string, cwd: string): Segment[] {
   const out: Segment[] = [];
-  let dir: string = cwd, words: string[] = [], writes: string[] = [], word = "", quoted = false, redirect = false, heredocs: string[] = [];
-  const subshells: string[] = [];
+  let dir: string = cwd, prevDir: string | undefined, words: string[] = [], writes: string[] = [], word = "", quoted = false, redirect = false, heredocs: string[] = [];
+  const subshells: [string, string | undefined][] = [];
   const endWord = () => {
     if (word !== "" || quoted) {
       if (redirect) { writes.push(word); redirect = false; } else words.push(word);
@@ -172,7 +172,7 @@ export function segments(command: string, cwd: string): Segment[] {
   const endSegment = () => {
     endWord();
     words = simple(words);
-    if (words.length || writes.length) out.push({ words, dir, writes });
+    if (words.length || writes.length) out.push({ words, dir, writes, prevDir });
     if (words[0] === "cd") {
       let operand: string | undefined;
       for (let at = 1; at < words.length; at++) {
@@ -181,8 +181,10 @@ export function segments(command: string, cwd: string): Segment[] {
         operand = words[at];
         break;
       }
-      const target = operand === undefined ? os.homedir() : operand.replace(/^~(?=$|\/)/, os.homedir());
-      if (!/[$`]/.test(target) && target !== "-") dir = path.resolve(dir, target);
+      const target = operand === undefined ? os.homedir()
+        : operand === "-" ? prevDir
+        : operand.replace(/^~(?=$|\/)/, os.homedir()).replace(/^~\+(?=$|\/)/, dir).replace(/^~-(?=$|\/)/, prevDir ?? "~-");
+      if (target !== undefined && !/[$`]/.test(target) && !target.startsWith("~-")) { prevDir = dir; dir = path.resolve(dir, target); }
     }
     words = []; writes = [];
   };
@@ -238,8 +240,8 @@ export function segments(command: string, cwd: string): Segment[] {
       }
       continue;
     }
-    if (c === "(" && word === "" && !quoted) { endSegment(); subshells.push(dir); continue; }
-    if (c === ")" && subshells.length) { endSegment(); dir = subshells.pop()!; continue; }
+    if (c === "(" && word === "" && !quoted) { endSegment(); subshells.push([dir, prevDir]); continue; }
+    if (c === ")" && subshells.length) { endSegment(); [dir, prevDir] = subshells.pop()!; continue; }
     if (c === " " || c === "\t") { endWord(); continue; }
     if (c === "#" && word === "" && !quoted && !redirect) {
       while (i + 1 < command.length && command[i + 1] !== "\n") i++;
@@ -273,11 +275,45 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+const expandTarget = (value: string, dir: string, prevDir?: string) => path.resolve(dir,
+  value.replace(/^~(?=$|\/)/, os.homedir()).replace(/^~\+(?=$|\/)/, dir).replace(/^~-(?=$|\/)/, prevDir ?? "~-"));
+
+const localTarget = (value: string, dir: string, prevDir?: string): string | undefined => {
+  if (!value || value === "-" || /[$`]/.test(value)) return undefined;
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(value) || /^[A-Z][A-Z0-9_]*:/.test(value)) return undefined;
+  if (/^~[^+\/-]/.test(value) || (/^~-(?=$|\/)/.test(value) && prevDir === undefined)) return undefined;
+  return expandTarget(value, dir, prevDir);
+};
+
+const GRASS_OUTPUT_KEYS: Record<string, string[]> = {
+  "d.mon": ["output"],
+  "ps.map": ["output"],
+  "r.report": ["output"],
+  "r.stats": ["output"],
+  "v.out.postgis": ["dsn"],
+};
+
+const grassWrites = (verb: string, rest: string[], dir: string, prevDir?: string): string[] => {
+  const exportModule = /^[a-z][a-z0-9]*\.out\.[a-z0-9_.]+$/.test(verb) || /^t\.(?:rast|rast3d|vect)\.export$/.test(verb);
+  const keys = GRASS_OUTPUT_KEYS[verb] ?? (exportModule ? ["output", "out", "file", "outfile"] : undefined);
+  if (!keys) return [];
+  if (rest.some((word) => /^(?:--help|--version|--interface-description|--script|-h)$/.test(word))) return [];
+  if (verb === "d.mon" && !rest.some((word) => word === "start" || word.startsWith("start="))) return [];
+  return rest.flatMap((word) => {
+    const eq = word.indexOf("=");
+    if (eq <= 0 || !keys.includes(word.slice(0, eq))) return [];
+    const target = localTarget(word.slice(eq + 1), dir, prevDir);
+    return target ? [target] : [];
+  });
+};
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the file a GRASS GIS export module names, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes, prevDir }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const targets = [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])]
+      .filter(Boolean).map((target) => expandTarget(target, dir, prevDir));
+    return [...targets, ...(verb ? grassWrites(verb, rest, dir, prevDir) : [])];
   });
 }
 
