@@ -348,7 +348,7 @@ function assertSecurityBountyTerms(value: unknown, context: ManifestContext): Fi
   if (terms.version !== "1") fail("version");
   if (typeof terms.status !== "string" || !Object.hasOwn(statuses, terms.status)) fail("status");
   if (!rewardModes.includes(String(terms.rewardMode))) fail("rewardMode");
-  if (!eligibilities.includes(String(terms.eligibility))) fail("eligibility");
+  if (!eligibilities.includes(String(typeof terms.eligibility === "string" ? terms.eligibility.trim() : terms.eligibility))) fail("eligibility");
   if (terms.fundingPolicy !== undefined && terms.fundingPolicy !== "after-approval") fail("fundingPolicy");
   const split = record(terms.split, "split");
   exactKeys(split, ["researcherBasisPoints", "slopBasisPoints"], "split");
