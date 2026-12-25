@@ -51,3 +51,22 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites web-audit", () => {
+  it("counts the file this family writes, and only that file", () => {
+    expect(shellWrites("goaccess access.log -o gen/report.html", "/repo")).toEqual(["/repo/gen/report.html"]);
+    expect(shellWrites("goaccess access.log --output=gen/report.json", "/repo")).toEqual(["/repo/gen/report.json"]);
+    expect(shellWrites("sitespeed.io --outputFolder gen/results https://example.com", "/repo")).toEqual(["/repo/gen/results"]);
+    expect(shellWrites("unlighthouse --site https://example.com --output-path gen/report", "/repo")).toEqual(["/repo/gen/report"]);
+    expect(shellWrites("cd gen && goaccess ../access.log -o report.html", "/repo")).toEqual(["/repo/gen/report.html"]);
+    expect(shellWrites("sudo goaccess access.log -o gen/report.html", "/repo")).toEqual(["/repo/gen/report.html"]);
+    expect(shellWrites("goaccess --help", "/repo")).toEqual([]);
+    expect(shellWrites("goaccess access.log", "/repo")).toEqual([]);
+    expect(shellWrites("goaccess access.log -o -", "/repo")).toEqual([]);
+    expect(shellWrites("goaccess access.log -o /dev/null", "/repo")).toEqual([]);
+    expect(shellWrites("sitespeed.io --outputFolder https://example.com/results https://example.com", "/repo")).toEqual([]);
+    expect(shellWrites("unlighthouse --site https://example.com --output-path $OUT", "/repo")).toEqual([]);
+    expect(shellWrites("echo x > gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+    expect(shellWrites("echo x | tee gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+  });
+});
