@@ -58,14 +58,21 @@ export function matchesReviewedProgram(creation: SolanaCreation, reviewed: Revie
     && creation.feeRecipient === reviewed.feeRecipient && creation.bindingDelay === reviewed.bindingDelay && creation.rotationDelay === reviewed.rotationDelay;
 }
 
+const canonicalPurpose = (purpose: Purpose): Purpose => {
+  const key = purpose.trim().toLowerCase().replaceAll(/[\s_-]+/gu, "");
+  return key === "ordinary" ? "Ordinary" : key === "bounty" ? "Bounty" : key === "sponsoredbounty" ? "SponsoredBounty" : purpose;
+};
+
 /** @throws {never} */
 export function initializeVault(creation: SolanaCreation): PlannedCreation {
   if (creation.bindingDelay > MAX_BINDING_DELAY || creation.rotationDelay > MAX_ROTATION_DELAY) return { kind: "refused", issue: "delayOutOfRange" };
-  const bounty = creation.purpose !== "Ordinary";
+  const purpose = canonicalPurpose(creation.purpose);
+  const bounty = purpose !== "Ordinary";
   if (bounty && creation.monthly !== undefined) return { kind: "refused", issue: "bountyHasNoMonthlyPolicy" };
   if (!bounty && creation.monthly === undefined) return { kind: "refused", issue: "monthlyPolicyRequired" };
-  const { program, owner, asset } = creation;
-  const project = projectAddress(program, owner, creation.projectDigest, creation.purpose);
+  const { program, owner } = creation;
+  const asset: SolanaCreationAsset = creation.asset.kind.trim().toLowerCase() === "native" ? { kind: "Native" } : creation.asset;
+  const project = projectAddress(program, owner, creation.projectDigest, purpose);
   const vault = vaultAddress(program, project);
   const config = configAddress(program);
   const accounts = asset.kind === "Native"
@@ -75,7 +82,7 @@ export function initializeVault(creation: SolanaCreation): PlannedCreation {
     program,
     accounts,
     data: anchorData(asset.kind === "Native" ? "initialize_native" : "initialize", digestBytes(creation.projectDigest), digestBytes(creation.networkDomain),
-      keyBytes(creation.identityAuthority), keyBytes(creation.feeRecipient), u64le(creation.bindingDelay), u64le(creation.rotationDelay), Uint8Array.of(PURPOSE_BYTE[creation.purpose])),
+      keyBytes(creation.identityAuthority), keyBytes(creation.feeRecipient), u64le(creation.bindingDelay), u64le(creation.rotationDelay), Uint8Array.of(PURPOSE_BYTE[purpose])),
   };
   if (creation.monthly === undefined) return { kind: "planned", plan: { project, vault, config, instructions: [initialize] } };
   const monthly = setMonthlyCommitment({ program, project, owner, cap: creation.monthly.cap, enabled: creation.monthly.enabled });
