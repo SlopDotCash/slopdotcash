@@ -118,7 +118,8 @@ function integer(value: unknown, field: string, min: number, max: number): numbe
 
 /** @throws {never} */
 function isExactUtc(value: unknown): boolean {
-  return typeof value === "string" && exactUtc.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value;
+  const text = typeof value === "string" ? value.trim() : value;
+  return typeof text === "string" && exactUtc.test(text) && Number.isFinite(Date.parse(text)) && new Date(text).toISOString() === text;
 }
 
 /** @throws {ManifestProblem} */
