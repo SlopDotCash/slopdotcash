@@ -51,3 +51,25 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites osint-recon", () => {
+  it("counts the file this family writes, and only that file", () => {
+    expect(shellWrites("sherlock alice -o gen/alice.txt", "/repo")).toEqual(["/repo/gen/alice.txt"]);
+    expect(shellWrites("sherlock alice --folderoutput gen/results", "/repo")).toEqual(["/repo/gen/results"]);
+    expect(shellWrites("theHarvester -d example.com -b bing -f gen/report", "/repo")).toEqual(["/repo/gen/report"]);
+    expect(shellWrites("sublist3r -d example.com -o gen/subdomains.txt", "/repo")).toEqual(["/repo/gen/subdomains.txt"]);
+    expect(shellWrites("zmap -p 443 -o gen/hosts.csv", "/repo")).toEqual(["/repo/gen/hosts.csv"]);
+    expect(shellWrites("zmap -p 80 --output-file=gen/hosts.csv", "/repo")).toEqual(["/repo/gen/hosts.csv"]);
+    expect(shellWrites("dnsrecon -d example.com --json gen/results.json", "/repo")).toEqual(["/repo/gen/results.json"]);
+    expect(shellWrites("cd gen && sherlock alice -o alice.txt", "/repo")).toEqual(["/repo/gen/alice.txt"]);
+    expect(shellWrites("sudo zmap -p 443 -o gen/hosts.csv", "/repo")).toEqual(["/repo/gen/hosts.csv"]);
+    expect(shellWrites("sherlock --help", "/repo")).toEqual([]);
+    expect(shellWrites("theHarvester -d example.com -b bing", "/repo")).toEqual([]);
+    expect(shellWrites("sherlock alice -o -", "/repo")).toEqual([]);
+    expect(shellWrites("zmap -p 443 -o /dev/null", "/repo")).toEqual([]);
+    expect(shellWrites("sublist3r -d example.com -o https://example.com/subdomains.txt", "/repo")).toEqual([]);
+    expect(shellWrites("dnsrecon -d example.com --json $OUT", "/repo")).toEqual([]);
+    expect(shellWrites("echo x > gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+    expect(shellWrites("echo x | tee gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+  });
+});
