@@ -15,10 +15,13 @@ const CURRENCY_AMOUNT = new RegExp(
 );
 
 // Codes that are also English words or names (ALL, TOP, TRY, PEN, CUP, MAD,
-// MOP, BOB, GEL, CAD, RON, COP, RUB, BAM, NAD, SOS, YER) only state an amount in uppercase:
-// lowercase "all 3 of us", "try 2 times", "rub 2 coats" or "cop 2 wins" is
-// owner text, not a stated amount. A separate case-sensitive regex keeps
-// that rule without relying on RegExp modifier groups.
+// MOP, BOB, GEL, CAD, RON, COP, RUB, BAM, NAD, SOS, YER) only state an amount
+// bare in uppercase: lowercase "all 3 of us", "try 2 times", "rub 2 coats" or
+// "cop 2 wins" is owner text, not a stated amount. A separate case-sensitive
+// regex keeps that rule without relying on RegExp modifier groups. Lowercase
+// forms do state an amount with explicit pay/rate context ("We pay cad 500 a
+// month"), gated the same way as the PHP/AMD tech codes below, so casing
+// alone does not decide whether a stated amount leaks.
 const HOMOGRAPH_CODES = String.raw`(?:ALL|TOP|TRY|PEN|CUP|MAD|MOP|BOB|GEL|CAD|RON|COP|RUB|BAM|NAD|SOS|YER)`;
 const HOMOGRAPH_AMOUNT = new RegExp(
   String.raw`\b${HOMOGRAPH_CODES}(?![A-Za-z])(?:\s*[-:]\s*[~≈]?\s*|\s*\$?\s*[~≈]?\s*)(?:${MARKED_AMOUNT}|(?!\d{4}(?!\d))\d+(?:\.\d+)?[kmbKMB]?(?!\d)(?![.,]\d)(?!\s*\/\s*\d)(?![A-Za-z0-9])(?!\s+(?:roadmap|ways|steps|compatibility|version|mm|millimetres?|millimeters?|cm|centimetres?|centimeters?)\b))` +
@@ -33,6 +36,12 @@ const HOMOGRAPH_AMOUNT = new RegExp(
 // an amount only with pay/rate/end context, amount-before-code, a
 // parenthesised amount, or (PHP only, whose versions are small x.y) a
 // bare three-or-more-digit / k-m-b amount like "PHP 500 is available".
+const HOMOGRAPH_CONTEXT_AMOUNT = new RegExp(
+  String.raw`(?<=\b(?:pay|pays|paid|paying|earn|earns|earned|earning|receive|receives|received|get|gets|win|wins|share|shares|reward|rewards|payout|bonus|prize|bounty|salary|grant|funding|funded|cost|costs|costing|price|priced|budget|fee|fees|charge|charges|spend|spends|spent|worth|total)\b[^.!?]{0,80})\d[\d,.]*\s*[kmb]?\+?(?:\s*-\s*|\s*)${HOMOGRAPH_CODES}\b` +
+    String.raw`|\b${HOMOGRAPH_CODES}(?![a-z])(?:\s*[-:]\s*[~≈]?\s*|\s*\$?\s*[~≈]?\s*)(?:(?<=\b(?:pay|pays|paid|paying|earn|earns|earned|earning|receive|receives|received|get|gets|win|wins|share|shares|reward|rewards|payout|bonus|prize|bounty|salary|grant|funding|funded|cost|costs|costing|price|priced|budget|fee|fees|charge|charges|spend|spends|spent|worth|total)\b[^.!?]{0,80})(?:${MARKED_AMOUNT}|(?:\d+\.\d+|\d+)(?!\d)(?!\s*\/\s*\d)(?![a-z0-9]))|(?:${MARKED_AMOUNT})(?=\s+(?:(?:a|per)\s+\w+|monthly|weekly|daily|bounty|bounties|reward|rewards|prize|prizes|payout|payouts|bonus|bonuses)\b)|${RATE_AMOUNT}\+?(?=\s+(?:a|per)\s+\w)|${RATE_AMOUNT}\+?(?=\s+(?:monthly|weekly|daily)\b)|${RATE_AMOUNT}\+?(?=\s+(?:bounty|bounties|reward|rewards|prize|prizes|payout|payouts|bonus|bonuses)\b)|(?:\d+\.\d+|\d+)(?:\s*[-–—]\s*(?:\d+\.\d+|\d+))?(?!\d)(?!\s*\/\s*\d)(?![a-z0-9])(?=\s*[.!?]*\s*$))`,
+  "iu",
+);
+
 const TECH_CODES = String.raw`(?:php|amd)`;
 const TECH_CURRENCY_AMOUNT = new RegExp(
   String.raw`\d[\d,.]*\s*[kmb]?\+?(?:\s*-\s*|\s*)${TECH_CODES}\b(?!\s+(?:chips?|series|support|version|compatibility|daily)\b)` +
@@ -44,7 +53,7 @@ const TECH_CURRENCY_AMOUNT = new RegExp(
 
 /** @throws {never} */
 function statesAmount(sentence: string, symbol: string | undefined): boolean {
-  if (CURRENCY_AMOUNT.test(sentence) || HOMOGRAPH_AMOUNT.test(sentence) || TECH_CURRENCY_AMOUNT.test(sentence)) return true;
+  if (CURRENCY_AMOUNT.test(sentence) || HOMOGRAPH_AMOUNT.test(sentence) || HOMOGRAPH_CONTEXT_AMOUNT.test(sentence) || TECH_CURRENCY_AMOUNT.test(sentence)) return true;
   if (symbol === undefined || !/^[a-z0-9]+$/iu.test(symbol)) return false;
   return new RegExp(
     String.raw`\d[\d,.]*\s*[kmb]?\+?(?:(?:\s*-\s*|\s+)(?:thousand|million|billion|trillion))?(?:\s*-\s*|\s*)\$?${symbol}\b|(?<=\b(?:pay|pays|paid|paying|earn|earns|earned|earning|receive|receives|received|get|gets|win|wins|share|shares|reward|rewards|payout|bonus|prize|bounty|salary|grant|funding|funded|cost|costs|costing|price|priced|budget|fee|fees|charge|charges|spend|spends|spent|worth|total)\b[^.!?]{0,80})(?<![\w$])\$?${symbol}(?:${AMOUNT}|\d+)(?!\d)(?!\s*\/\s*\d)(?![a-z0-9])|(?<![\w$])\$?${symbol}(?:${AMOUNT}|\d+)(?!\d)(?!\s*\/\s*\d)(?![a-z0-9])\+?(?=\s+(?:(?:a|per)\s+\w|monthly|weekly|daily|bounty|bounties|reward|rewards|prize|prizes|payout|payouts|bonus|bonuses)\b)|(?<![\w$])\$?${symbol}\s*\(\s*(?:${PAREN_AMOUNT})|(?<![\w$])\$?${symbol}(?:\s+|\s*[-:]\s*)(?:${MARKED_AMOUNT}|(?<=\b(?:pay|pays|paid|paying|earn|earns|earned|earning|receive|receives|received|get|gets|win|wins|share|shares|reward|rewards|payout|bonus|prize|bounty|salary|grant|funding|funded|cost|costs|costing|price|priced|budget|fee|fees|charge|charges|spend|spends|spent|worth|total)\b[^.!?]{0,80})(?:\d+\.\d+|\d+)(?!\d)(?!\s*\/\s*\d)(?![a-z0-9])|${RATE_AMOUNT}\+?(?=\s+(?:a|per)\s+\w)|${RATE_AMOUNT}\+?(?=\s+(?:monthly|weekly|daily)\b)|${RATE_AMOUNT}\+?(?=\s+(?:bounty|bounties|reward|rewards|prize|prizes|payout|payouts|bonus|bonuses)\b)|(?:\d+\.\d+|\d+)(?:\s*[-–—]\s*(?:\d+\.\d+|\d+))?(?!\d)(?!\s*\/\s*\d)(?![a-z0-9])(?=\s*[.!?]*\s*$)|\d+(?:\s*[-–—]\s*\d+)?\+?(?!\d)(?![.,]\d)(?!\s*\/\s*\d)(?![a-z0-9])(?!\s+(?:roadmap|ways|steps|compatibility|version|mm|millimetres?|millimeters?|cm|centimetres?|centimeters?)\b)(?!\s*[-–—]\s*\d+\+?\s+(?:roadmap|ways|steps)\b)(?!\+\s+(?:roadmap|ways|steps)\b))(?![a-z0-9])`,
