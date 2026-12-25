@@ -658,3 +658,23 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
     expect(isFreshDist(root)).toBe(false);
   });
 });
+
+describe("redact non-PEM private key material", () => {
+  it("redacts private keys outside PEM armour", () => {
+    expect(redactStringSecrets("key AGE-SECRET-KEY-1QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7LQPZRY9X8GF2TVDW0S3JN54KHCE end")).not.toContain("AGE-SECRET-KEY-1QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7LQPZRY9X8GF2TVDW0S3JN54KHCE");
+    expect(findSecrets("key AGE-SECRET-KEY-1QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7LQPZRY9X8GF2TVDW0S3JN54KHCE end").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("key 5KJvsngHeMpm884wtkJNzQGaCErckhHJBGFsvd3VyK5qMZXj3hS end")).not.toContain("5KJvsngHeMpm884wtkJNzQGaCErckhHJBGFsvd3VyK5qMZXj3hS");
+    expect(findSecrets("key 5KJvsngHeMpm884wtkJNzQGaCErckhHJBGFsvd3VyK5qMZXj3hS end").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("key LaB3aB3aB3aB3aB3aB3aB3aB3aB3aB3aB3aB3aB3aB3aB3aB3aB3 end")).not.toContain("LaB3aB3aB3aB3aB3aB3aB3aB3aB3aB3aB3aB3aB3aB3aB3aB3aB3");
+    expect(findSecrets("key LaB3aB3aB3aB3aB3aB3aB3aB3aB3aB3aB3aB3aB3aB3aB3aB3aB3 end").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("key RWSAb3+/xY9Ab3+/xY9Ab3+/xY9Ab3+/xY9Ab3+/xY9Ab3+/xY9 end")).not.toContain("RWSAb3+/xY9Ab3+/xY9Ab3+/xY9Ab3+/xY9Ab3+/xY9Ab3+/xY9");
+    expect(findSecrets("key RWSAb3+/xY9Ab3+/xY9Ab3+/xY9Ab3+/xY9Ab3+/xY9Ab3+/xY9 end").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("PuTTY-User-Key-File-2: ssh-rsa\nPrivate-Lines: 1\nAAAAsecretline\nPrivate-MAC: 0123456789abcdef")).not.toContain("AAAAsecretline");
+    expect(findSecrets("PuTTY-User-Key-File-2: ssh-rsa\nPrivate-Lines: 1\nAAAAsecretline\nPrivate-MAC: 0123456789abcdef").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("jwk {\"kty\":\"EC\",\"d\":\"Ab3-_xY9Ab3-_xY9Ab3-_xY9Ab3-_xY9Ab3-_xY9Ab3-_xY9\"}")).not.toContain("Ab3-_xY9Ab3-_xY9Ab3-_xY9Ab3-_xY9Ab3-_xY9Ab3-_xY9");
+    expect(findSecrets("jwk {\"kty\":\"EC\",\"d\":\"Ab3-_xY9Ab3-_xY9Ab3-_xY9Ab3-_xY9Ab3-_xY9Ab3-_xY9\"}").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("AGE-SECRET-KEY-1SHORT")).toBe("AGE-SECRET-KEY-1SHORT");
+    expect(redactStringSecrets("the word 5KJvsng is short")).toBe("the word 5KJvsng is short");
+    expect(redactStringSecrets("public key age1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq")).toBe("public key age1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq");
+  });
+});
