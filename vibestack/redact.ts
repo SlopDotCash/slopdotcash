@@ -375,6 +375,27 @@ function redactInlineParamsAndPatterns(text: string): string {
   return redactPatternMatches(scrubbed);
 }
 
+
+const CREDENTIAL_PATH_SEGMENT =
+  /^(?:reset|password-reset|verify|verification|confirm|confirmation|activate|activation|invite|invitation|magic|magic-link|login|auth|token|access-token|share|shared|download|unsubscribe|recover|recovery|validate|approve|sign|signature|webhook|callback)$/i;
+const CREDENTIAL_PATH_TOKEN = /^[A-Za-z0-9][A-Za-z0-9._~+/=-]{15,}$/;
+
+function redactCredentialPath(pathname: string): string {
+  const parts = pathname.split("/");
+  return parts
+    .map((part, i) => {
+      if (i === 0 || !CREDENTIAL_PATH_TOKEN.test(part) || part === REDACTED) return part;
+      const prev = parts.slice(0, i).filter(Boolean).at(-1) ?? "";
+      const prevPrev = parts.slice(0, i - 1).filter(Boolean).at(-1) ?? "";
+      return CREDENTIAL_PATH_SEGMENT.test(prev) || CREDENTIAL_PATH_SEGMENT.test(prevPrev) ? REDACTED : part;
+    })
+    .join("/");
+}
+
+function hasCredentialPath(pathname: string): boolean {
+  return redactCredentialPath(pathname) !== pathname;
+}
+
 function redactParsedUrl(rawUrl: string): string | undefined {
   const isAbsolute = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(rawUrl);
   const isRelative = !isAbsolute && (rawUrl.startsWith("/") || rawUrl.startsWith("?") || rawUrl.startsWith("#"));
@@ -399,7 +420,7 @@ function redactParsedUrl(rawUrl: string): string | undefined {
       const frag = parsed.hash.slice(1);
       parsed.hash = `#${redactParamString(frag)}`;
     }
-    let pathname = redactPatternMatches(parsed.pathname);
+    let pathname = redactCredentialPath(redactPatternMatches(parsed.pathname));
     if (isAbsolute && RPC_PATH_HOST_RE.test(parsed.hostname)) {
       pathname = pathname.replace(RPC_PATH_KEY_RE, `$1${REDACTED}$3`);
     }
@@ -586,6 +607,9 @@ function scanUrlSecrets(rawUrl: string, currentPath: string, out: SecretMatch[])
           out.push({ path: `${currentPath}?${paramKey}`, reason });
         }
       }
+    }
+    if (hasCredentialPath(parsed.pathname)) {
+      out.push({ path: currentPath, reason: "unredacted-credential-path" });
     }
     if (parsed.hash && parsed.hash.length > 1) {
       const frag = parsed.hash.slice(1);
