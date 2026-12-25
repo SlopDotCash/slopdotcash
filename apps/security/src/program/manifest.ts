@@ -551,11 +551,13 @@ export function programTermsOf(terms: unknown): ProgramTerms | undefined {
 /** @throws {never} */
 export function fundsCompatible(award: unknown, funds: ProgramFundsView): boolean {
   const terms = awardAssetTerms(award);
-  const deployment = Object.hasOwn(escrowNetworks, funds.deploymentNetwork) ? escrowNetworks[funds.deploymentNetwork] : undefined;
+  const deploymentNetwork = funds.deploymentNetwork.trim().toLowerCase().replace(/_/gu, "-");
+  const deployment = Object.hasOwn(escrowNetworks, deploymentNetwork) ? escrowNetworks[deploymentNetwork] : undefined;
   if (terms === undefined || deployment === undefined || deployment.chain !== terms.network) return false;
-  if (terms.currency !== funds.currency || terms.decimals !== funds.decimals || terms.network !== funds.network) return false;
-  if (terms.asset === undefined) return terms.currency === "USDC" && terms.decimals === 6 && deployment.usdc !== null && sameAddress(deployment.chain, deployment.usdc, funds.assetAddress);
-  return terms.asset.network === deployment.chain && terms.asset.symbol === terms.currency && terms.asset.decimals === terms.decimals && sameAddress(deployment.chain, terms.asset.address, funds.assetAddress);
+  const currency = terms.currency.trim();
+  if (currency !== funds.currency.trim() || terms.decimals !== funds.decimals || terms.network !== funds.network) return false;
+  if (terms.asset === undefined) return currency === "USDC" && terms.decimals === 6 && deployment.usdc !== null && sameAddress(deployment.chain, deployment.usdc, funds.assetAddress);
+  return terms.asset.network === deployment.chain && terms.asset.symbol.trim() === currency && terms.asset.decimals === terms.decimals && sameAddress(deployment.chain, terms.asset.address, funds.assetAddress);
 }
 
 /** @throws {never} */
