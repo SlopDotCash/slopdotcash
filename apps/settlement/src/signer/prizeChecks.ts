@@ -59,6 +59,8 @@ export type PrizePrecheck = { readonly kind: "wait" } | { readonly kind: "refuse
 
 export type PrizeDecision = { readonly kind: "refused"; readonly reason: PrizeRefusal } | { readonly kind: "sign"; readonly plan: PrizeListPlan };
 
+const canonicalKind = (kind: string): string => kind.trim().toLowerCase().replaceAll(/[\s_-]+/gu, "-");
+
 export const refused = (reason: PrizeRefusal) => ({ kind: "refused", reason }) as const;
 const wait = { kind: "wait" } as const;
 
@@ -98,15 +100,16 @@ function picksTiming(row: PrizeListRow, view: PrizeTimingView): PrizeRefusal | "
 
 /** @throws {never} */
 export function prizePrecheck(row: PrizeListRow, view: PrizeTimingView): PrizePrecheck {
-  if (row.kind !== view.rule) return refused("wrong_kind");
+  const kind = canonicalKind(row.kind);
+  if (kind !== canonicalKind(view.rule)) return refused("wrong_kind");
   if (view.finalizedTime < view.windowEnd) return wait;
-  const timing = row.kind === "split" ? splitTiming(row, view) : picksTiming(row, view);
+  const timing = kind === "split" ? splitTiming(row, view) : picksTiming(row, view);
   if (timing === "wait") return wait;
   if (timing !== undefined) return refused(timing);
   const parsed = parsedAwards(row.entries);
   const excluded = excludedIds(row.excludedActorIds);
   if (parsed === undefined || excluded === undefined) return refused("bad_entries");
-  if (row.kind === "picks") {
+  if (kind === "picks") {
     if (parsed.reasons.some((reason) => reason === undefined || !reasonLengthOk(trimmedCharacters(reason)))) return refused("reason_missing");
     if (parsed.awards.length > PRIZE_CHUNK_MAX) return refused("too_many");
   }
@@ -118,7 +121,7 @@ export function prizeDecision(row: PrizeListRow, view: PrizeVaultView, awards: R
   const barred = new Set([...TEAM_GITHUB_IDS.map((id) => wholeAmount(id, U64_MAX)), ...excluded]);
   if (awards.some((award) => barred.has(award.actorId))) return refused("excluded_actor");
   if (awards.some((award) => consumed.has(award.sourceDigest.toLowerCase() as Bytes32))) return refused("source_used");
-  const plan = prizeListPlan(view.chainId, view.vault, row.kind, row.sequence, awards);
+  const plan = prizeListPlan(view.chainId, view.vault, canonicalKind(row.kind) as PrizeListRow["kind"], row.sequence, awards);
   if (plan === undefined || wholeAmount(row.total, U128_MAX) !== plan.total || row.count !== plan.count) return refused("bad_entries");
   if (plan.total > view.freeBalance) return refused("over_balance");
   return { kind: "sign", plan };
