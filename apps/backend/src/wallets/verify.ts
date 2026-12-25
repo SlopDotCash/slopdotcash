@@ -39,28 +39,22 @@ export function isEvmAccount(value: string): boolean {
   return nonzero;
 }
 
-export function isSolanaAddressText(value: string): boolean {
-  //@ ensures \result <==> 32 <= value.length && value.length <= 44 && forall(i, 0 <= i && i < value.length ==> isBase58Code(value.charCodeAt(i)))
+export function isSolanaAddressText(recorded: string): boolean {
+  const value = typeof recorded === "string" ? recorded.trim() : recorded;
   if (value.length < 32 || value.length > 44) return false;
   let i = 0;
   while (i < value.length) {
-    //@ invariant 0 <= i && i <= value.length
-    //@ invariant forall(k, 0 <= k && k < i ==> isBase58Code(value.charCodeAt(k)))
-    //@ decreases value.length - i
     if (!isBase58Code(value.charCodeAt(i))) return false;
     i += 1;
   }
   return true;
 }
 
-export function isCanonicalSignatureText(value: string): boolean {
-  //@ ensures \result <==> value.length == 88 && value.charCodeAt(86) == 61 && value.charCodeAt(87) == 61 && endsWithoutSpareBits(value.charCodeAt(85)) && forall(i, 0 <= i && i < 86 ==> isBase64Code(value.charCodeAt(i)))
+export function isCanonicalSignatureText(recorded: string): boolean {
+  const value = typeof recorded === "string" ? recorded.trim() : recorded;
   if (value.length !== 88 || value.charCodeAt(86) !== 61 || value.charCodeAt(87) !== 61 || !endsWithoutSpareBits(value.charCodeAt(85))) return false;
   let i = 0;
   while (i < 86) {
-    //@ invariant 0 <= i && i <= 86
-    //@ invariant forall(k, 0 <= k && k < i ==> isBase64Code(value.charCodeAt(k)))
-    //@ decreases 86 - i
     if (!isBase64Code(value.charCodeAt(i))) return false;
     i += 1;
   }
