@@ -41,7 +41,8 @@ export function contentSecurityPolicy(nonce: string): string {
 
 /** @throws {never} */
 export function signedInPage(site: string, nonce: string): string {
-  const resume = site.startsWith("http:") ? `queueMicrotask(() => window.location.replace(${escapeInlineJson(site)}));` : "";
+  const target = site.trim();
+  const resume = /^http:/iu.test(target) ? `queueMicrotask(() => window.location.replace(${escapeInlineJson(target)}));` : "";
   return `<!doctype html><html><head><meta charset="utf-8"><title></title></head><body><script nonce="${escapeHtml(nonce)}">window.close();${resume}</script></body></html>`;
 }
 
