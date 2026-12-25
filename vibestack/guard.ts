@@ -273,11 +273,418 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+interface TabScan {
+  operands: string[];
+  options: Map<string, string[]>;
+  flags: Set<string>;
+}
+
+function tabScan(args: string[], takes: Record<string, number> = {}): TabScan {
+  const operands: string[] = [], options = new Map<string, string[]>(), flags = new Set<string>();
+  const record = (name: string, value: string) => options.set(name, [...(options.get(name) ?? []), value]);
+  const countOf = (name: string) => (Object.hasOwn(takes, name) ? takes[name] : undefined);
+  const valueLike = (word: string | undefined) => word !== undefined && (!word.startsWith("-") || /^-\d/.test(word) || word === "-");
+  const consume = (name: string, count: number, at: number): number => {
+    if (count === -1) {
+      let taken = 0;
+      while (valueLike(args[at + 1])) { record(name, args[++at]!); taken++; }
+      if (taken === 0) record(name, "");
+      return at;
+    }
+    if (args[at + 1] === undefined) record(name, "");
+    for (let n = 0; n < count && args[at + 1] !== undefined; n++) record(name, args[++at]!);
+    return at;
+  };
+  let optionsEnded = false;
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (optionsEnded || word === "-" || !word.startsWith("-") && !word.startsWith("+")
+      || (/^-\d/.test(word) && countOf(word[1]!) === undefined && countOf(word.slice(1).split("=")[0]!) === undefined)) { operands.push(word); continue; }
+    if (word === "--") { optionsEnded = true; continue; }
+    if (word.startsWith("+")) {
+      const body = word.slice(1), eq = body.indexOf("=");
+      const name = eq === -1 ? body.split("+")[0]! : body.slice(0, eq);
+      const count = countOf(name);
+      if (count === 0 && eq !== -1 && /^(?:false|0|no|off|none)$/i.test(body.slice(eq + 1))) record(name, body.slice(eq + 1));
+      else if (count === 0) flags.add(name);
+      else if (eq !== -1) record(name, body.slice(eq + 1));
+      else if (body.includes("+")) record(name, body.slice(body.indexOf("+") + 1));
+      else if (count !== undefined) at = consume(name, count, at);
+      else flags.add(name);
+      continue;
+    }
+    const candidate = word.slice(word.startsWith("--") ? 2 : 1).split(/[:=]/)[0]!;
+    if (word.startsWith("--") || (word.length > 2 && countOf(candidate) !== undefined)) {
+      const body = word.slice(word.startsWith("--") ? 2 : 1), eq = body.indexOf("=");
+      const name = eq === -1 ? body : body.slice(0, eq);
+      const count = countOf(name) ?? countOf(candidate);
+      if (count === 0 && eq !== -1 && /^(?:false|0|no|off|none)$/i.test(body.slice(eq + 1))) record(name, body.slice(eq + 1));
+      else if (count === 0) flags.add(name);
+      else if (eq !== -1) record(name, body.slice(eq + 1));
+      else if (body.includes(":") && countOf(candidate) !== undefined) record(candidate, body.slice(body.indexOf(":") + 1));
+      else if (count !== undefined) at = consume(name, count, at);
+      else flags.add(name);
+      continue;
+    }
+    const letters = word.slice(1);
+    for (let i = 0; i < letters.length; i++) {
+      const letter = letters[i]!;
+      const count = countOf(letter);
+      if (count === undefined || count === 0) { flags.add(letter); continue; }
+      const attached = letters.slice(i + 1).replace(/^=/, "");
+      if (attached && !attached.startsWith(":")) record(letter, attached);
+      else at = consume(attached ? letter + attached : letter, count, at);
+      break;
+    }
+  }
+  return { operands, options, flags };
+}
+
+function tabCommand(words: string[]): string[] {
+  let at = 0;
+  for (;;) {
+    const verb = words[at] ?? "";
+    if (/^(?:pnpm|npx|pnpx|npm|yarn|bun|bunx)$/.test(verb)) {
+      let next = at + 1;
+      const values = new Set(["--filter", "-F", "--filter-prod", "-C", "--dir", "--prefix", "--workspace", "--cwd", "--package", "-p", "--call", "-c", "--registry", "--userconfig", "--node-options"]);
+      for (; words[next]?.startsWith("-"); next++) if (values.has(words[next]!.split("=")[0]!)) next++;
+      if (/^(?:exec|dlx|x)$/.test(words[next] ?? "")) { at = next + 1; continue; }
+      if (/^(?:npx|pnpx|bunx|yarn)$/.test(verb) && words[next] !== undefined && !/^(?:run|run-script)$/.test(words[next]!)) { at = next; continue; }
+      break;
+    }
+    if (verb === "bun" && words[at + 1] === "x") { at += 2; continue; }
+    if (verb === "deno" && words[at + 1] === "x") { at += 2; continue; }
+    if (/^(?:uv|pipx|poetry|hatch|pdm)$/.test(verb) && words[at + 1] === "run") {
+      at += 2;
+      const values = new Set(["--with", "--python", "--project", "--directory", "--package", "--from", "--spec"]);
+      for (; words[at]?.startsWith("-"); at++) if (values.has(words[at]!.split("=")[0]!)) at++;
+      continue;
+    }
+    if ((verb === "uv" && words[at + 1] === "tool" && words[at + 2] === "run")
+      || (verb === "pipx" && words[at + 1] === "run")) {
+      at += verb === "uv" ? 3 : 2;
+      const values = new Set(["--with", "--python", "--package", "--from", "--spec", "--index-url", "--pip-args"]);
+      for (; words[at]?.startsWith("-"); at++) if (values.has(words[at]!.split("=")[0]!)) at++;
+      continue;
+    }
+    if (verb === "uvx") {
+      at++;
+      const values = new Set(["--from", "--with", "--python", "--package", "--index-url"]);
+      for (; words[at]?.startsWith("-"); at++) if (values.has(words[at]!.split("=")[0]!)) at++;
+      continue;
+    }
+    if (/^(?:conda|micromamba|mamba)$/.test(verb) && words[at + 1] === "run") {
+      at += 2;
+      const values = new Set(["-n", "--name", "-p", "--prefix", "--cwd"]);
+      for (; words[at]?.startsWith("-"); at++) if (values.has(words[at]!.split("=")[0]!)) at++;
+      continue;
+    }
+    if (verb === "bundle" && words[at + 1] === "exec") { at += 2; continue; }
+    if (verb === "stdbuf") {
+      at++;
+      const values = new Set(["-i", "--input", "-o", "--output", "-e", "--error"]);
+      for (; words[at]?.startsWith("-"); at++) {
+        const word = words[at]!;
+        if (word === "--") { at++; break; }
+        if (!word.includes("=") && values.has(word)) at++;
+      }
+      continue;
+    }
+    if (verb === "timeout") {
+      at++;
+      const values = new Set(["-k", "--kill-after", "-s", "--signal"]);
+      for (; words[at]?.startsWith("-"); at++) {
+        const word = words[at]!;
+        if (word === "--") { at++; break; }
+        if (!word.includes("=") && values.has(word)) at++;
+      }
+      if (/^[\d.]+[smhd]?$/.test(words[at] ?? "")) at++;
+      continue;
+    }
+    break;
+  }
+  const rest = words.slice(at);
+  if (rest[0]?.includes("/") && !rest[0].startsWith("@")) rest[0] = path.basename(rest[0]);
+  if (/^(?:busybox|toybox|coreutils)$/.test(rest[0] ?? "") && rest[1] !== undefined && !rest[1].startsWith("-")) {
+    return [path.basename(rest[1]), ...rest.slice(2)];
+  }
+  return rest;
+}
+
+const tabNamed = ({ options }: TabScan, ...names: string[]) => names.flatMap((name) => options.get(name) ?? []);
+
+function tabLocal(target: string | undefined): string | undefined {
+  if (target === undefined || target === "" || target === "-" || target === "/dev/null"
+    || target.startsWith("/dev/") || /^(?:stdout|stderr|null:)$/i.test(target) || target === "NULL"
+    || /[$`]/.test(target)) return undefined;
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(target)) return undefined;
+  return target;
+}
+
+const tabTargets = (targets: (string | undefined)[]) =>
+  [...new Set(targets.map(tabLocal).filter((target): target is string => target !== undefined))];
+
+const tabAsking = (scan: TabScan) =>
+  ["help", "version", "dry-run", "dryrun", "h", "V"].some((name) => scan.flags.has(name));
+
+const tabAskingFirst = (args: string[]) =>
+  /^(?:--help|-help|help|--version|-version|version|-\?|\/\?)$/.test(args[0] ?? "");
+
+const tabBase = (file: string) => file.split("/").at(-1) ?? file;
+
+const tabPlace = (dir: string | undefined, name: string) =>
+  dir === undefined || name.startsWith("/") ? name
+    : `${dir.replace(/\/$/, "")}/${name.replace(/^\.\//, "")}`;
+
+const tabDirOf = (file: string) => file.includes("/") ? file.slice(0, file.lastIndexOf("/")) || "/" : ".";
+
+interface TabSpec {
+  takes?: Record<string, number>;
+  sub?: Record<string, TabSpec>;
+  allowNoSub?: boolean;
+  silent?: string[];
+  silentValues?: Record<string, string[]>;
+  require?: string[];
+  requireValues?: Record<string, string[]>;
+  out?: string[];
+  outDefault?: string;
+  operandOut?: "first" | "second" | "last" | "all" | "none";
+  operandUnlessOut?: boolean;
+  operandSuffix?: string;
+  operandReplace?: [RegExp, string];
+  flagFiles?: Record<string, string | string[]>;
+  stopAtDashDash?: boolean;
+  afterDashDashSilent?: string[];
+  requireOperand?: boolean;
+  asking?: boolean;
+  silentSubs?: string[];
+}
+
+const tabFlag = (scan: TabScan, name: string) =>
+  scan.flags.has(name)
+  || (scan.options.get(name) ?? []).some((value) => value !== "" && !/^(?:false|0|no|off|none)$/i.test(value));
+
+const tabValue = (scan: TabScan, values: Record<string, string[]> | undefined) =>
+  Object.entries(values ?? {}).some(([name, wanted]) =>
+    (scan.options.get(name) ?? []).some((value) => wanted.includes(value)));
+
+const TAB_COMMON: Record<string, number> = { help: 0, version: 0, verbose: 0, quiet: 0, debug: 0, trace: 0,
+  profile: 0, benchmark: 0, test: 0, check: 0, list: 0, info: 0 };
+
+const tabTool = (spec: TabSpec) => (args: string[]): string[] => {
+  const asking = spec.asking !== false;
+  if (asking && tabAskingFirst(args)) return [];
+  const dashDash = args.indexOf("--");
+  if (dashDash !== -1 && (spec.afterDashDashSilent ?? []).some((word) => args.slice(dashDash + 1).includes(word))) return [];
+  const scan = tabScan(spec.stopAtDashDash && dashDash !== -1 ? args.slice(0, dashDash) : args, { ...TAB_COMMON, ...(spec.takes ?? {}) });
+  if (asking && tabAsking(scan)) return [];
+  let operands = scan.operands;
+  let active = spec;
+  if (spec.sub) {
+    if (operands[0] !== undefined && (spec.silentSubs ?? []).includes(operands[0])) return [];
+    const sub = operands[0] !== undefined && Object.hasOwn(spec.sub, operands[0]) ? spec.sub[operands[0]] : undefined;
+    if (sub) { active = { ...spec, ...sub, sub: undefined }; operands = operands.slice(1); }
+    else if (!spec.allowNoSub) return [];
+  }
+  if ((active.silent ?? []).some((name) => tabFlag(scan, name))) return [];
+  if (tabValue(scan, active.silentValues)) return [];
+  const required = active.require === undefined && active.requireValues === undefined
+    || (active.require ?? []).some((name) => tabFlag(scan, name) || tabNamed(scan, name).some(Boolean))
+    || tabValue(scan, active.requireValues);
+  if (!required) return [];
+  if (active.requireOperand && operands.length === 0) return [];
+  const out = tabNamed(scan, ...(active.out ?? [])).filter(Boolean);
+  let operandFiles: string[] = [];
+  if (!(active.operandUnlessOut && out.length)) {
+    const picked = active.operandOut === "first" ? operands.slice(0, 1)
+      : active.operandOut === "second" ? operands.slice(1, 2)
+      : active.operandOut === "last" ? operands.slice(-1)
+      : active.operandOut === "all" ? operands : [];
+    operandFiles = picked.map((file) => {
+      let name = file;
+      if (active.operandReplace) name = name.replace(active.operandReplace[0], active.operandReplace[1]);
+      if (active.operandSuffix && !name.endsWith(active.operandSuffix)) name += active.operandSuffix;
+      return name;
+    });
+  }
+  const flagFiles = Object.entries(active.flagFiles ?? {})
+    .filter(([name]) => tabFlag(scan, name))
+    .flatMap(([, file]) => Array.isArray(file) ? file : [file]);
+  const files = [...out, ...operandFiles, ...flagFiles];
+  const resolved = tabTargets(files);
+  if (!resolved.length && !files.length && active.outDefault !== undefined) return tabTargets([active.outDefault]);
+  return resolved;
+};
+
+
+const tabHere = (takes: Record<string, number> = {}, extra: TabSpec = {}) =>
+  tabTool({ takes, outDefault: ".", ...extra });
+
+const tabDataFile = (takes: Record<string, number> = {}, extra: TabSpec = {}) =>
+  tabTool({ takes, outDefault: ".", operandOut: "first", ...extra });
+
+const tabOutOnly = (takes: Record<string, number> = {}, out: string[] = ["o", "output"]) =>
+  tabTool({ takes: { ...Object.fromEntries(out.map((name) => [name, 1])), ...takes }, out });
+
+const tabSilent = (takes: Record<string, number> = {}) => tabTool({ takes });
+
+const tabConvert = (takes: Record<string, number> = {}) =>
+  tabTool({ takes: { s: 1, sheet: 1, d: 1, delimiter: 1, e: 1, encoding: 1, ...takes },
+    operandOut: "second" });
+
+const tabMiller = (args: string[]): string[] => {
+  if (tabAskingFirst(args)) return [];
+  const scan = tabScan(args, { ...TAB_COMMON, I: 0, "in-place": 0, f: 1, csv: 0, tsv: 0,
+    json: 0, ojson: 0, icsv: 0, itsv: 0, ijson: 0, s: 1, S: 1, F: 1, R: 1 });
+  if (tabAsking(scan)) return [];
+  if (!tabFlag(scan, "I") && !tabFlag(scan, "in-place")) return [];
+  const file = scan.operands.at(-1);
+  return file === undefined ? [] : tabTargets([file]);
+};
+
+const tabCsvsql = (args: string[]): string[] => {
+  if (tabAskingFirst(args)) return [];
+  const scan = tabScan(args, { ...TAB_COMMON, db: 1, insert: 0, query: 1, tables: 1,
+    overwrite: 0, "no-inference": 0, "no-constraints": 0 });
+  if (tabAsking(scan) || !tabFlag(scan, "insert")) return [];
+  const db = tabNamed(scan, "db").filter(Boolean).at(-1);
+  if (db === undefined) return [];
+  const file = db.replace(/^sqlite:\/\/\//, "").replace(/^sqlite:\/\//, "");
+  return file === db && /^[a-z][a-z0-9+.-]*:\/\//i.test(db) ? [] : tabTargets([file]);
+};
+
+const tabCsvclean = (args: string[]): string[] => {
+  if (tabAskingFirst(args)) return [];
+  const scan = tabScan(args, { ...TAB_COMMON, n: 0, "dry-run": 0, d: 1, delimiter: 1, q: 1,
+    quotechar: 1, u: 1, quoting: 1, p: 1, escapechar: 1, z: 1, maxfieldsize: 1, e: 1,
+    encoding: 1, K: 1, "skip-lines": 1, "date-format": 1, "datetime-format": 1, snifflimit: 1 });
+  if (tabAsking(scan) || tabFlag(scan, "n")) return [];
+  const input = scan.operands[0];
+  if (input === undefined || input === "-") return tabTargets(["stdin_out.csv", "stdin_err.csv"]);
+  const slash = input.lastIndexOf("/"), dot = input.lastIndexOf(".");
+  const base = dot > slash + 1 ? input.slice(0, dot) : input;
+  return tabTargets([`${base}_out.csv`, `${base}_err.csv`]);
+};
+
+const TAB_TOOLS: Record<string, (args: string[]) => string[]> = {
+  "sc-im": tabDataFile({}),
+  sc: tabDataFile({}),
+  oleo: tabDataFile({}),
+  pyspread: tabDataFile({}),
+  gnumeric: tabDataFile({}),
+  calligrasheets: tabDataFile({}),
+  kspread: tabDataFile({}),
+  visidata: tabHere({}),
+  vd: tabHere({}),
+  csvpy: tabHere({}),
+  xlsx2csv: tabConvert(),
+  csv2xlsx: tabConvert(),
+  ods2csv: tabConvert(),
+  xlsx2ods: tabConvert(),
+  csv2ods: tabConvert(),
+  xls2csv: tabConvert(),
+  xls2xlsx: tabConvert(),
+  ods2xlsx: tabConvert(),
+  excel2csv: tabConvert(),
+  csv2excel: tabConvert(),
+  csv2parquet: tabConvert(),
+  parquet2csv: tabConvert(),
+  csvtotable: tabConvert({ c: 1, caption: 1 }),
+  csv2md: tabConvert(),
+  md2csv: tabConvert(),
+  csv2yaml: tabConvert(),
+  yaml2csv: tabConvert(),
+  csv2xml: tabConvert(),
+  xml2csv: tabConvert(),
+  xlsx2json: tabConvert(),
+  csv2html: tabConvert(),
+  csv2table: tabConvert(),
+  csv2json: tabTool({ takes: { o: 1, output: 1 }, out: ["o", "output"],
+    operandOut: "second", operandUnlessOut: true }),
+  qsv: tabOutOnly({}),
+  xan: tabOutOnly({}),
+  xsv: tabOutOnly({}),
+  csvtk: tabOutOnly({}, ["o", "out-file"]),
+  csvfix: tabOutOnly({}),
+  tabula: tabOutOnly({ f: 1, format: 1, p: 1, pages: 1 }),
+  json2csv: tabOutOnly({ i: 1, input: 1 }),
+  miller: tabMiller,
+  mlr: tabMiller,
+  csvsql: tabCsvsql,
+  csvclean: tabCsvclean,
+  csvcut: tabSilent({ c: 1, columns: 1 }),
+  csvformat: tabSilent({}),
+  csvgrep: tabSilent({ c: 1, columns: 1, m: 1, match: 1, r: 1, regex: 1 }),
+  csvjoin: tabSilent({ c: 1, columns: 1 }),
+  csvjson: tabSilent({}),
+  csvlook: tabSilent({}),
+  csvsort: tabSilent({ c: 1, columns: 1 }),
+  csvstack: tabSilent({ g: 1, groups: 1 }),
+  csvstat: tabSilent({}),
+  in2csv: tabSilent({ f: 1, format: 1, s: 1, sheet: 1 }),
+  sql2csv: tabSilent({ db: 1, query: 1 }),
+  "tsv-filter": tabSilent({}),
+  "tsv-select": tabSilent({}),
+  "tsv-summarize": tabSilent({}),
+  "tsv-join": tabSilent({}),
+  "tsv-sample": tabSilent({}),
+  "tsv-uniq": tabSilent({}),
+  "tsv-append": tabSilent({}),
+  csv2tsv: tabSilent({}),
+  tsv2csv: tabSilent({}),
+  datamash: tabSilent({}),
+  csvtool: tabSilent({}),
+  csvquote: tabSilent({}),
+  ssdiff: tabSilent({}),
+  ssgrep: tabSilent({}),
+  "parquet-tools": tabSilent({}),
+  tabulate: tabSilent({ f: 1, format: 1 }),
+  tabview: tabSilent({}),
+  csvview: tabSilent({}),
+  csview: tabSilent({}),
+  csvlens: tabSilent({}),
+  "tidy-viewer": tabSilent({}),
+  frictionless: tabSilent({}),
+  goodtables: tabSilent({}),
+  csvlint: tabSilent({}),
+  "csv-validator": tabSilent({}),
+  csvq: tabSilent({}),
+  trdsql: tabSilent({}),
+  octosql: tabSilent({}),
+  textql: tabSilent({}),
+  q: tabSilent({}),
+};
+
+function tabName(verb: string): string {
+  const base = tabBase(verb);
+  return base.replace(/@[^/]+$/, "");
+}
+
+function tabWrites(words: string[]): string[] {
+  const command = tabCommand(words);
+  if (/^python[0-9.]*$/.test(command[0] ?? "") && command[1] === "-m") {
+    return [];
+  }
+  if (command[0] === "go" && command[1] === "run") {
+    const at = command.findIndex((word, i) => i > 1 && !word.startsWith("-"));
+    if (at !== -1) {
+      const name = tabName(command[at]!);
+      const tool = Object.hasOwn(TAB_TOOLS, name) ? TAB_TOOLS[name]! : undefined;
+      if (tool) return tabTargets(tool(command.slice(at + 1)));
+    }
+    return [];
+  }
+  const name = tabName(command[0] ?? "");
+  const tool = Object.hasOwn(TAB_TOOLS, name) ? TAB_TOOLS[name]! : undefined;
+  return tabTargets(tool ? tool(command.slice(1)) : []);
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...tabWrites(words)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
