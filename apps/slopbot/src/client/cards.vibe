@@ -63,7 +63,7 @@ export schema CardSetupPull {
   readonly chargesAfter: string | null
   readonly shown: "WaitingForCard" | "WaitingForDecision" | "ClosedWithoutCard" | "InNotice" | "ChargeSending" | "ChargePaid" | "ChargeFailed" | "ChargeDisputed" | "RefundComing" | "ChargeRefunded" | "ChargeWaived" | "ChargeNoted" | "OwesNothing"
   readonly mayWaive: boolean
-  readonly deposit?: "held" | "kept" | "sent-back"
+  readonly deposit?: "held" | "refund-due" | "kept-due" | "kept" | "sent-back"
 }
 
 export schema CardEarningView {

@@ -502,7 +502,7 @@ describe("Run the card gate on a repository", () => {
     const pull = (number: number, shown: string, deposit?: string) => ({ number, login: ada.login, askedAt: from(-day), amountMinor: 500, chargesAfter: shown === "InNotice" ? from(5 * day) : null, shown, mayWaive: deposit === "held", ...(deposit === undefined ? {} : { deposit }) });
     const view = (deposits?: { offered: boolean; wallet: string | null; monthMinor: number; totalMinor: number }, status = "earns") => ({
       on: true, repository, repositoryId, enabled: true, enabledSince: from(-day), testMode: false, told: true, trusted: [],
-      pulls: [pull(61, "WaitingForDecision", "held"), pull(62, "InNotice", "held"), pull(63, "OwesNothing", "sent-back"), pull(64, "ChargeNoted", "kept"), pull(65, "WaitingForCard")],
+      pulls: [pull(61, "WaitingForDecision", "held"), pull(62, "InNotice", "held"), pull(63, "OwesNothing", "sent-back"), pull(64, "ChargeNoted", "kept"), pull(65, "WaitingForCard"), pull(66, "OwesNothing", "refund-due"), pull(67, "ChargeNoted", "kept-due")],
       earning: { status, waitingMinor: 0, readyMinor: 0, monthMinor: 0, pausedUntil: null },
       ...(deposits === undefined ? {} : { deposits }),
     });
@@ -521,7 +521,7 @@ describe("Run the card gate on a repository", () => {
     await site.open(setupPath);
     await says("No wallet is set, so a kept deposit goes to Slop Cash and your project gets nothing.");
     await says("Copy it from your wallet, with its capital letters. This one address receives on both chains, so it must accept USDC on Base and USDG on Robinhood Chain.");
-    for (const text of ["Deposit held, waiting for you", "Closed, deposit held, to be kept after", "Deposit sent back", "Deposit kept", "Waiting for a card"]) await shown({ text }).toMatchObject({ visible: true });
+    for (const text of ["Deposit held, waiting for you", "Closed, deposit held, to be kept after", "Deposit sent back", "Deposit kept", "Waiting for a card", "Deposit to be sent back", "Deposit to be kept"]) await shown({ text }).toMatchObject({ visible: true });
     await accessible();
     await picture("setup-wallet-none");
 

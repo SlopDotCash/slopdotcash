@@ -38,7 +38,7 @@ const joined = sql`SELECT a.pull_number, a.author_id, a.author_login, a.asked_at
 
 function depositShown(row: typeof PullRow.Type) {
   if (row.paid_at === null) return undefined
-  return row.deposit === null ? "held" as const : row.deposit === "kept_due" || row.deposit === "kept" ? "kept" as const : "sent-back" as const
+  return row.deposit === null ? "held" as const : row.deposit === "kept_due" ? "kept-due" as const : row.deposit === "kept" ? "kept" as const : row.deposit === "refund_due" ? "refund-due" as const : "sent-back" as const
 }
 
 function setupPullOf(row: typeof PullRow.Type) {
@@ -55,7 +55,7 @@ function setupPullOf(row: typeof PullRow.Type) {
     amountMinor: row.amount_minor,
     chargesAfter: shown === "InNotice" ? row.due_at : null,
     shown,
-    mayWaive: mayWaive(shown) && deposit !== "kept",
+    mayWaive: mayWaive(shown) && deposit !== "kept" && deposit !== "kept-due",
     ...deposit === undefined ? {} : { deposit },
   }
 }
