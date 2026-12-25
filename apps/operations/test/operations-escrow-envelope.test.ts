@@ -100,6 +100,23 @@ describe("decodeSignedEvm secp256k1 and EIP-1559 bounds", () => {
     expect(decodeSignedEvm(type2Tx({ priorityFee: 1n, maxFee: 2n, r: 1n, accessList: entry })).kind).toBe("decoded");
   });
 
+  it("rejects EIP-1559 transactions whose access list is not address/storage-key pairs", () => {
+    const address = encBytes(new Uint8Array(20).fill(0x22));
+    const key = encBytes(new Uint8Array(32).fill(0x33));
+    const malformed = [
+      encBytes(new Uint8Array(20).fill(0x22)),
+      encList([address]),
+      encList([encList([encBytes(new Uint8Array(19).fill(0x22)), encList([key])])]),
+      encList([encList([address, encList([encBytes(new Uint8Array(31).fill(0x33))])])]),
+      encList([encList([address, encList([key]), encList([])])]),
+    ];
+    for (const accessList of malformed) {
+      expect(decodeSignedEvm(type2Tx({ priorityFee: 1n, maxFee: 2n, r: 1n, accessList })).kind).toBe("malformed");
+    }
+    const valid = encList([encList([address, encList([key])])]);
+    expect(decodeSignedEvm(type2Tx({ priorityFee: 1n, maxFee: 2n, r: 1n, accessList: valid })).kind).toBe("decoded");
+  });
+
   it("rejects EIP-1559 transactions with a non-canonical maxPriorityFeePerGas item", () => {
     const leadingZero = encBytes(Uint8Array.of(0x00, 0x01));
     const res = decodeSignedEvm(type2Tx({ priorityFee: 1n, maxFee: 2n, r: 1n, rawPriorityItem: leadingZero }));
