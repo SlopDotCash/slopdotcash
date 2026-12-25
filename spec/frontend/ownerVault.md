@@ -80,8 +80,9 @@ pure val hiddenAskLimit = 120
 pure val refusalLimit = 3
 pure val idleFlow: Flow = { phase: Idle, slot: WA::noAttempt, slotOwner: 0, awaiting: "", sentLifetime: 0, inflight: NoCheck,
   autoAsks: 0, refusals: 0, stopped: false, hiddenAsks: 0, depositOnly: false }
-pure val initial: OwnerVault = { owner: 0, lifetime: 0, editing: false, creation: idleFlow, transfer: idleFlow, notice: Quiet, lateReplies: 0,
+pure val initial: OwnerVault = { owner: 0, lifetime: 1, editing: false, creation: idleFlow, transfer: idleFlow, notice: Quiet, lateReplies: 0,
   used: List(), hidden: false }
+pure val registeredPage: OwnerVault = { ...initial, creation: { ...idleFlow, phase: Done } }
 pure def flowOf(v: OwnerVault, target: Target): Flow = if (target == Creation) v.creation else v.transfer
 pure def withFlow(target: Target, flow: Flow, v: OwnerVault): OwnerVault =
   if (target == Creation) { ...v, creation: flow } else { ...v, transfer: flow }
@@ -206,7 +207,11 @@ pure def send(v: OwnerVault, target: Target, identity: str, stored: bool, by: in
 
 A returned hash is saved with compare-and-set; a decline clears the exact
 unsigned record. Each reply carries the page lifetime its request was sent
-in, and is applied once. A reply after an account change or sign-out still
+in, and is applied once. A page opens in lifetime 1 and every sign-in or
+sign-out starts the next one, so a visitor who never signs in has a lifetime
+too: the hash of their deposit is recorded, and their decline returns to the
+review, exactly as the owner's. A recorded send lifetime of 0 means no
+request waits for a reply. A reply after an account change or sign-out still
 lands in its own account's slot and leaves the notice alone. It changes
 nothing on screen while another account or no one is signed in. If the same
 account has signed in again and is shown its resumed attempt, that attempt
@@ -235,6 +240,18 @@ pure def walletReply(v: OwnerVault, target: Target, lifetime: int, identity: str
     { ...v, lateReplies: v.lateReplies + 1 })
   else withFlow(target, { ...flow, slot: slot, awaiting: "", sentLifetime: 0,
     phase: if (reply == WA::Signed) Sent else if (reply == WA::Declined) Reviewed else Unclear }, v)
+pure def depositAsked(identity: str): OwnerVault =
+  send(reviewDeposit(registeredPage, visitor), Transfer, identity, true, visitor)
+pure def lawASignedOutDepositIsRecordedAsSent(identity: str, hash: str): bool =
+  (identity != "" and hash != "") implies (
+    canWalletReply(depositAsked(identity), Transfer, depositAsked(identity).lifetime, identity, WA::Signed, hash, adapter)
+    and walletReply(depositAsked(identity), Transfer, depositAsked(identity).lifetime, identity, WA::Signed, hash, adapter).transfer.phase == Sent
+    and walletReply(depositAsked(identity), Transfer, depositAsked(identity).lifetime, identity, WA::Signed, hash, adapter).transfer.slot.hash == hash)
+pure def lawASignedOutDeclineReturnsToTheReview(identity: str): bool =
+  identity != "" implies (
+    canWalletReply(depositAsked(identity), Transfer, depositAsked(identity).lifetime, identity, WA::Declined, "", adapter)
+    and walletReply(depositAsked(identity), Transfer, depositAsked(identity).lifetime, identity, WA::Declined, "", adapter).transfer.phase == Reviewed
+    and walletReply(depositAsked(identity), Transfer, depositAsked(identity).lifetime, identity, WA::Declined, "", adapter).transfer.slot == WA::noAttempt)
 pure def canConfirmUnsent(v: OwnerVault, target: Target, by: int): bool = mayAct(v, flowOf(v, target), by)
   and flowOf(v, target).phase == Unclear
 pure def confirmUnsent(v: OwnerVault, target: Target, by: int): OwnerVault =
@@ -389,7 +406,7 @@ pure def stepOnlyFinalResultsComplete(before: OwnerVault, via: str, after: Owner
   (before.creation.phase != Done and after.creation.phase == Done) or (before.transfer.phase != Done and after.transfer.phase == Done)
     implies via == "answer"
 pure def sometimesRegisteredWithoutClick(v: OwnerVault): bool = v.creation.phase == Done and v.creation.autoAsks > 0
-pure def sometimesUnclearResumed(v: OwnerVault): bool = v.creation.phase == Unclear and v.lifetime > 1
+pure def sometimesUnclearResumed(v: OwnerVault): bool = v.creation.phase == Unclear and v.lifetime > 2
 pure def sometimesOtherAccountSeesNothing(v: OwnerVault): bool = v.owner > 0 and v.creation.phase == Idle
   and v.creation.slot != WA::noAttempt and v.creation.slotOwner != v.owner
 pure def sometimesWithdrawalRefused(v: OwnerVault): bool = v.notice == WithdrawalRefused
@@ -404,7 +421,7 @@ pure def sometimesLateReply(v: OwnerVault): bool = v.lateReplies > 0
 pure def sometimesDepositedWithoutSession(v: OwnerVault): bool = v.owner == 0 and v.transfer.depositOnly and v.transfer.phase == Sent
 pure val accountValues = Set(1, 2)
 pure val byValues = Set(1, 2, server, adapter, timer, tab, visitor)
-pure val lifetimeValues = Set(1, 2)
+pure val lifetimeValues = Set(1, 2, 3)
 pure val identityValues = Set("c1", "c2", "t1")
 pure val hashValues = Set("", "h1")
 pure val candidateValues = Set("h2")
@@ -416,21 +433,21 @@ pure val weight_ask = 4
 pure val weight_answer = 6
 pure val eval_witness_sometimesDepositedWithoutSession = (("signIn", 1, 1),
   ("review", Creation, M::zero, P::fundedPool, VL::noLocks, 1), ("send", Creation, "c1", true, 1),
-  ("walletReply", Creation, 1, "c1", WA::Signed, "h1", adapter), ("ask", Creation, OwnerCheck, 1),
-  ("answer", Creation, 1, OwnerCheck, FinalRead, server), ("signOut", 1), ("reviewDeposit", visitor),
-  ("send", Transfer, "t1", true, visitor), ("walletReply", Transfer, 2, "t1", WA::Signed, "h1", adapter))
+  ("walletReply", Creation, 2, "c1", WA::Signed, "h1", adapter), ("ask", Creation, OwnerCheck, 1),
+  ("answer", Creation, 2, OwnerCheck, FinalRead, server), ("signOut", 1), ("reviewDeposit", visitor),
+  ("send", Transfer, "t1", true, visitor), ("walletReply", Transfer, 3, "t1", WA::Signed, "h1", adapter))
 pure val eval_witness_sometimesReceived = (("signIn", 1, 1),
   ("review", Creation, M::zero, P::fundedPool, VL::noLocks, 1), ("send", Creation, "c1", true, 1),
-  ("walletReply", Creation, 1, "c1", WA::Signed, "h1", adapter), ("ask", Creation, OwnerCheck, 1),
-  ("answer", Creation, 1, OwnerCheck, FinalRead, server),
+  ("walletReply", Creation, 2, "c1", WA::Signed, "h1", adapter), ("ask", Creation, OwnerCheck, 1),
+  ("answer", Creation, 2, OwnerCheck, FinalRead, server),
   ("review", Transfer, M::zero, P::fundedPool, VL::noLocks, 1), ("send", Transfer, "t1", true, 1),
-  ("walletReply", Transfer, 1, "t1", WA::Signed, "h1", adapter), ("ask", Transfer, OwnerCheck, 1),
-  ("answer", Transfer, 1, OwnerCheck, IncludedRead, adapter))
+  ("walletReply", Transfer, 2, "t1", WA::Signed, "h1", adapter), ("ask", Transfer, OwnerCheck, 1),
+  ("answer", Transfer, 2, OwnerCheck, IncludedRead, adapter))
 pure val eval_witness_sometimesCounted = (("signIn", 1, 1),
   ("review", Creation, M::zero, P::fundedPool, VL::noLocks, 1), ("send", Creation, "c1", true, 1),
-  ("walletReply", Creation, 1, "c1", WA::Signed, "h1", adapter), ("ask", Creation, OwnerCheck, 1),
-  ("answer", Creation, 1, OwnerCheck, FinalRead, server),
+  ("walletReply", Creation, 2, "c1", WA::Signed, "h1", adapter), ("ask", Creation, OwnerCheck, 1),
+  ("answer", Creation, 2, OwnerCheck, FinalRead, server),
   ("review", Transfer, M::zero, P::fundedPool, VL::noLocks, 1), ("send", Transfer, "t1", true, 1),
-  ("walletReply", Transfer, 1, "t1", WA::Signed, "h1", adapter), ("ask", Transfer, OwnerCheck, 1),
-  ("answer", Transfer, 1, OwnerCheck, FinalRead, adapter))
+  ("walletReply", Transfer, 2, "t1", WA::Signed, "h1", adapter), ("ask", Transfer, OwnerCheck, 1),
+  ("answer", Transfer, 2, OwnerCheck, FinalRead, adapter))
 ```

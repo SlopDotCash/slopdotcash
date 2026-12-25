@@ -15861,7 +15861,7 @@
     },
     {
       "path": "spec/frontend/ownerVault.md",
-      "sha256": "b2e6f8102bb3abc761ac377c623e8c71e3bb2fc57f80439701a2767a488dffad",
+      "sha256": "00031d34b50c24e8e5cf3f5e452f7966e9a312e86a5041bb7eba57b562d763c3",
       "module": "frontend__ownerVault",
       "stories": [
         {
@@ -15870,7 +15870,7 @@
         },
         {
           "heading": "Story: Check registration and transfers automatically without retiring the owner",
-          "line": 251
+          "line": 268
         }
       ],
       "rules": [
@@ -15895,6 +15895,7 @@
             "refusalLimit",
             "idleFlow",
             "initial",
+            "registeredPage",
             "flowOf",
             "withFlow",
             "visibleTo",
@@ -15914,7 +15915,7 @@
         },
         {
           "heading": "Story: Create and register the vault without asking the wallet twice / The owner confirms the wallet for the chosen network in the setup form, and sees the address it replaces first",
-          "line": 117,
+          "line": 118,
           "definitions": [
             "setupReplaces",
             "setupConfirmed",
@@ -15932,7 +15933,7 @@
         },
         {
           "heading": "Story: Create and register the vault without asking the wallet twice / A withdrawal that would break the month's promise is refused on Slop's pages",
-          "line": 172,
+          "line": 173,
           "definitions": [
             "review",
             "canSend",
@@ -15941,10 +15942,13 @@
         },
         {
           "heading": "Story: Create and register the vault without asking the wallet twice / A wallet reply settles only its own attempt; an unclear one waits for the owner",
-          "line": 205,
+          "line": 206,
           "definitions": [
             "canWalletReply",
             "walletReply",
+            "depositAsked",
+            "lawASignedOutDepositIsRecordedAsSent",
+            "lawASignedOutDeclineReturnsToTheReview",
             "canConfirmUnsent",
             "confirmUnsent",
             "canEnterCandidate",
@@ -15953,7 +15957,7 @@
         },
         {
           "heading": "Story: Check registration and transfers automatically without retiring the owner / A timer asks only for a wallet-returned hash the owner is not editing",
-          "line": 253,
+          "line": 270,
           "definitions": [
             "canEdit",
             "edit",
@@ -15965,7 +15969,7 @@
         },
         {
           "heading": "Story: Check registration and transfers automatically without retiring the owner / Only a finalized matching result registers or counts, and a refusal or failed read keeps the saved request",
-          "line": 295,
+          "line": 312,
           "definitions": [
             "canAnswer",
             "answer"
@@ -15973,7 +15977,7 @@
         },
         {
           "heading": "Story: Check registration and transfers automatically without retiring the owner / Live attempts stay saved, owned and fresh, and only an answer completes a flow",
-          "line": 326,
+          "line": 343,
           "definitions": [
             "flowSaved",
             "alwaysLiveRequestsAreSaved",
@@ -16053,15 +16057,15 @@
         },
         {
           "target": "../backend/wallets.md",
-          "line": 122
+          "line": 123
         },
         {
           "target": "./projections.md",
-          "line": 180
+          "line": 181
         },
         {
           "target": "./vaultLocks.md",
-          "line": 185
+          "line": 186
         }
       ]
     },

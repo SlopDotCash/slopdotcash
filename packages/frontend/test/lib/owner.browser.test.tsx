@@ -34,7 +34,7 @@ import { OwnerCommitment } from "../../src/screens/funding/awards/OwnerCommitmen
 import { type PageRuntime, pageRuntime } from "../../src/app/runtime.vibe";
 import { EscrowFunding, publicCoverage } from "../../src/screens/funding/vault/EscrowFunding.tsx";
 import { lockProject, usdcSnapshot } from "../../src/screens/funding/vault/fixtures.ts";
-import { VaultDesk, checkSetting, confirmTransferUnsent, connectWallet, followVault, fundersServicesOf, fundingMessages, reviewAction, savedAction, savedFundingOf, savedRequestHeld, showFunders, vaultServices } from "../../src/screens/funding/vault/funding.vibe";
+import { VaultDesk, checkSetting, confirmTransferUnsent, connectWallet, followVault, fundersServicesOf, fundingMessages, reviewAction, savedAction, savedFundingOf, savedRequestHeld, showFunders, vaultServices, vaultRuntime } from "../../src/screens/funding/vault/funding.vibe";
 import type { FundingDeployment, FundingProject } from "../../src/screens/funding/vault/project.schema.ts";
 import { vaultKeys as fundingKeys } from "../../src/screens/funding/vault/savedPlans.ts";
 import { type LockConnection, connectCard, lockDesk, lockMachine, readCard, releaseCard, reviewCard, sendCard, sendsDeposit, watchCard } from "../../src/screens/funding/vault/monthLock.vibe";
@@ -154,7 +154,7 @@ interface FactoryObservation {
 
 function fakeChain(options: {
   readonly atomic: boolean;
-  readonly send: "mine" | "unclear";
+  readonly send: "mine" | "unclear" | "declined";
   readonly approved?: boolean;
   readonly estimateReverts?: { readonly call: string; readonly error: unknown };
   readonly pledges?: Pledges;
@@ -194,7 +194,7 @@ function fakeChain(options: {
       const found = vaultKeys.find((entry) => data.toLowerCase() === encodeFunctionData({ abi: factoryAbi, functionName: "vaults", args: [entry.key] }).toLowerCase());
       return encodeAbiParameters([{ type: "address" }], [(found?.vault.vault ?? "0x0000000000000000000000000000000000000000") as Hex]);
     }
-    if (vault === undefined) return encodeAbiParameters([{ type: "uint256" }], [data.startsWith("0x70a08231") ? options.balance ?? 10n ** 21n : data.startsWith("0xdd62ed3e") && options.approved === true ? 10n ** 21n : 0n]);
+    if (vault === undefined) return encodeAbiParameters([{ type: "uint256" }], [data.startsWith("0x70a08231") ? options.balance ?? 10n ** 21n : data.startsWith("0xdd62ed3e") && (options.approved === true || mined.some((entry) => entry.input.startsWith("0x095ea7b3"))) ? 10n ** 21n : 0n]);
     const name = escrowAbi.find((item) => item.type === "function" && data.startsWith(selector(item.name)));
     if (name === undefined || name.type !== "function") throw new Error(`unexpected call ${data}`);
     if (name.name === "totals") return encodeFunctionResult({ abi: escrowAbi, functionName: "totals", result: [free, 0n, 0n, 0n, 0n, free, 0n, 0n, 0n, free] });
@@ -275,6 +275,7 @@ function fakeChain(options: {
       if (method === "wallet_getCapabilities") return Promise.resolve(options.atomic ? { [quantity(BigInt(chainId))]: { atomic: { status: "supported" } } } : {});
       if (method === "eth_sendTransaction") {
         if (options.send === "unclear") return Promise.reject(new Error("RPC timeout"));
+        if (options.send === "declined") return Promise.reject(Object.assign(new Error("User rejected the request"), { code: 4001 }));
         const asked = first as unknown as { to: string; data: string; value?: string };
         return Promise.resolve(mine({ ...asked, ...options.edit?.(asked) }).hash);
       }
@@ -1545,9 +1546,13 @@ describe("Public project funding", () => {
   async function depositForm(id: string, props: Partial<VaultActionsProps>) {
     const container = document.body.appendChild(document.createElement("div"));
     const root = createRoot(container);
-    cleanups.push(() => root.unmount());
+    const funded = { ...project, id, slug: id };
+    cleanups.push(() => {
+      root.unmount();
+      void vaultRuntime(funded, tokenDeployment, period).dispose();
+    });
     const show = (next: Partial<VaultActionsProps>) =>
-      act(() => Promise.resolve(root.render(<VaultActions depositOnly project={{ ...project, id, slug: id }} deployment={tokenDeployment} period={period} account={actor} onFinalized={() => undefined} {...next} />)));
+      act(() => Promise.resolve(root.render(<VaultActions depositOnly project={funded} deployment={tokenDeployment} period={period} account={actor} onFinalized={() => undefined} {...next} />)));
     await show(props);
     const labeled = (label: string) => {
       const found = [...container.querySelectorAll("label")].find((entry) => entry.textContent === label)?.htmlFor;
@@ -1655,6 +1660,35 @@ describe("Public project funding", () => {
     const refused = await depositForm("offered-stranger", { suggested: months("1000", "3000"), connectOffer: offer("Strange wallet") });
     await expect.poll(() => strange.asked).toEqual(["eth_accounts"]);
     expect([refused.button("Connect Strange wallet")?.disabled, refused.amount(), refused.container.querySelector('[role="alert"]')]).toEqual([false, undefined, null]);
+  });
+
+  // spec/frontend/ownerVault.md, "A wallet reply settles only its own attempt; an unclear one waits for the owner"
+  it("a signed-out sponsor's approval leads to the deposit, and the deposit shows as sent", async () => {
+    const chain = fakeChain({ atomic: false, send: "mine", awardProxy: true, balance: 10n ** 12n });
+    const form = await depositForm("signed-out-deposit", { account: 0, suggested: months("1000", "3000") });
+    act(() => announce("1f0e0a01-1c2d-4e3f-9a4b-6c7d8e9f0b06", chain.provider, "Sponsor wallet"));
+    await form.press("Connect Sponsor wallet");
+    await form.press("Review deposit");
+    await form.press("Approve exact token amount in wallet");
+    await expect.poll(() => form.container.querySelector(`[href$="${hash("1")}"]`) !== null, { timeout: 20_000 }).toBe(true);
+    chain.finalize(10n);
+    await form.press("Confirm deposit in wallet");
+    await expect.poll(() => form.container.querySelector(`[href$="${hash("2")}"]`) !== null, { timeout: 20_000 }).toBe(true);
+    expect(chain.mined.map((entry) => entry.input).at(-1)).toBe(depositCalldata(1_000_000_000n));
+    expect([form.container.querySelector("input"), form.review(), form.button("Review deposit"), form.button("Confirm deposit in wallet")]).toEqual([null, undefined, undefined, undefined]);
+  });
+
+  // spec/frontend/ownerVault.md, "A wallet reply settles only its own attempt; an unclear one waits for the owner"
+  it("a signed-out sponsor who declines the deposit is back at its review", async () => {
+    const chain = fakeChain({ atomic: false, send: "declined", approved: true, awardProxy: true, balance: 10n ** 12n });
+    const form = await depositForm("signed-out-decline", { account: 0, suggested: months("1000", "3000") });
+    act(() => announce("1f0e0a01-1c2d-4e3f-9a4b-6c7d8e9f0b07", chain.provider, "Refusing wallet"));
+    await form.press("Connect Refusing wallet");
+    await form.press("Review deposit");
+    await form.press("Confirm deposit in wallet");
+    await expect.poll(() => form.container.textContent, { timeout: 20_000 }).toContain("You declined the wallet request. Nothing was sent.");
+    await expect.poll(() => form.button("Confirm deposit in wallet")?.disabled, { timeout: 5_000 }).toBe(false);
+    expect([form.review()?.includes("1,000 USDC"), form.amount(), chain.mined.length]).toEqual([true, "1000", 0]);
   });
 
   it("free funds of 253 USDC against 250 a month cover one month, less than 250 covers less than one, and a vault with no free balance on record shows nothing", () => {
