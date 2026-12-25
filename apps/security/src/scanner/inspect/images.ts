@@ -80,7 +80,7 @@ function wellFormedJpeg(bytes: Uint8Array): boolean {
   if (n < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return false;
   if (bytes[n - 2] !== 0xff || bytes[n - 1] !== 0xd9) return false;
   let offset = 2;
-  let hasSof = false;
+  let frameComponents: number[] = [];
   let hasSos = false;
   while (offset + 2 <= n) {
     if (bytes[offset] !== 0xff) return false;
@@ -90,7 +90,7 @@ function wellFormedJpeg(bytes: Uint8Array): boolean {
       continue;
     }
     if (marker === 0x00 || marker === 0xd8) return false;
-    if (marker === 0xd9) return hasSof && hasSos && offset + 2 === n;
+    if (marker === 0xd9) return frameComponents.length > 0 && hasSos && offset + 2 === n;
     if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
       offset += 2;
       continue;
@@ -98,13 +98,42 @@ function wellFormedJpeg(bytes: Uint8Array): boolean {
     if (offset + 4 > n) return false;
     const length = (at(bytes, offset + 2) << 8) | at(bytes, offset + 3);
     if (length < 2 || offset + 2 + length > n) return false;
-    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) hasSof = true;
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      const components = at(bytes, offset + 9);
+      if (
+        frameComponents.length > 0 ||
+        length !== 8 + 3 * components ||
+        components < 1 ||
+        components > 4 ||
+        (at(bytes, offset + 4) !== 8 && at(bytes, offset + 4) !== 12) ||
+        ((at(bytes, offset + 5) << 8) | at(bytes, offset + 6)) === 0 ||
+        ((at(bytes, offset + 7) << 8) | at(bytes, offset + 8)) === 0
+      )
+        return false;
+      frameComponents = Array.from({ length: components }, (_, index) => at(bytes, offset + 10 + 3 * index));
+      const sampled = frameComponents.every((_, index) => {
+        const sampling = at(bytes, offset + 11 + 3 * index);
+        return sampling >> 4 >= 1 && sampling >> 4 <= 4 && (sampling & 0x0f) >= 1 && (sampling & 0x0f) <= 4 && at(bytes, offset + 12 + 3 * index) <= 3;
+      });
+      if (!sampled || new Set(frameComponents).size !== components) return false;
+    }
     offset += 2 + length;
     if (marker === 0xda) {
-      if (!hasSof) return false;
+      const scanComponents = at(bytes, offset - length + 2);
+      const selectors = Array.from({ length: scanComponents }, (_, index) => at(bytes, offset - length + 3 + 2 * index));
+      if (
+        frameComponents.length === 0 ||
+        length !== 6 + 2 * scanComponents ||
+        scanComponents < 1 ||
+        scanComponents > frameComponents.length ||
+        new Set(selectors).size !== scanComponents ||
+        selectors.some((selector) => !frameComponents.includes(selector))
+      )
+        return false;
       hasSos = true;
-      offset = skipJpegScan(bytes, offset);
-      if (offset < 0) return false;
+      const scanEnd = skipJpegScan(bytes, offset);
+      if (scanEnd <= offset) return false;
+      offset = scanEnd;
     }
   }
   return false;
