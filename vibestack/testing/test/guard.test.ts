@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decide, shellWrites } from "../../guard.ts";
+import { decide, shellDeletes, shellWrites } from "../../guard.ts";
 
 describe("shellWrites", () => {
   it("counts >&file as a write, like &>file and >file", () => {
@@ -49,5 +49,22 @@ describe("shell comments", () => {
     expect(shellWrites("echo a#b > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("echo '# > gen/f'", "/repo")).toEqual([]);
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+  });
+});
+
+describe("count the whole destructive-verb family as deletes through one table", () => {
+  it("counts the family and ignores controls", () => {
+    expect(shellDeletes("shred gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellDeletes("shred -n 3 -z gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellDeletes("srm -r gen/d", "/repo")).toEqual(["/repo/gen/d"]);
+    expect(shellDeletes("wipe gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellDeletes("rmdir gen/d", "/repo")).toEqual(["/repo/gen/d"]);
+    expect(shellDeletes("find gen -name '*.tmp' -delete", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellDeletes("find . -type f -delete", "/repo")).toEqual(["/repo"]);
+    expect(shellDeletes("git clean -fd gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellDeletes("git clean -n gen", "/repo")).toEqual([]);
+    expect(shellDeletes("find gen -name '*.tmp'", "/repo")).toEqual([]);
+    expect(shellDeletes("ls gen", "/repo")).toEqual([]);
+    expect(shellDeletes("rm gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
