@@ -962,6 +962,179 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function insideRootReal(root: string, rel: string): boolean {
+  try {
+    const rootReal = fs.realpathSync(root);
+    const real = fs.realpathSync(path.join(root, rel));
+    return real === rootReal || real.startsWith(rootReal.endsWith(path.sep) ? rootReal : `${rootReal}${path.sep}`);
+  } catch {
+    return false;
+  }
+}
+
+function parseBuckCellDirs(root: string): string[] {
+  const cells = new Map<string, { rel: string; seq: number }>();
+  const repositories = new Map<string, { rel: string; seq: number }>();
+  let cellSeq = 0;
+  const fragmentNames: string[] = [];
+  const visitedFragmentDirs = new Set<string>();
+  const collectFragments = (rel: string, depth: number): void => {
+    if (depth > 32 || fragmentNames.length >= 256 || visitedFragmentDirs.size >= 256 || !insideRootReal(root, rel)) return;
+    let real: string;
+    try {
+      real = fs.realpathSync(path.join(root, rel));
+    } catch {
+      return;
+    }
+    if (visitedFragmentDirs.has(real)) return;
+    visitedFragmentDirs.add(real);
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(path.join(root, rel), { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (fragmentNames.length >= 256) return;
+      const child = `${rel}/${entry.name}`;
+      let followed: fs.Stats | fs.Dirent | undefined = entry;
+      if (entry.isSymbolicLink()) {
+        try {
+          followed = fs.statSync(path.join(root, child), { throwIfNoEntry: false });
+        } catch {
+          followed = undefined;
+        }
+      }
+      if (followed?.isFile()) fragmentNames.push(child);
+      else if (followed?.isDirectory()) collectFragments(child, depth + 1);
+    }
+  };
+  collectFragments(".buckconfig.d", 0);
+  fragmentNames.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  let expandBudget = 10000;
+  let expandByteBudget = 16777216;
+  const expandConfig = (name: string, seen: Set<string>, depth: number): string[] => {
+    if (depth > 32 || expandBudget <= 0 || !insideRootReal(root, name)) return [];
+    expandBudget -= 1;
+    let real: string;
+    try {
+      real = fs.realpathSync(path.join(root, name));
+    } catch {
+      return [];
+    }
+    if (seen.has(real)) return [];
+    let text: string;
+    try {
+      if (fs.statSync(path.join(root, name)).size > 1048576) return [];
+      text = fs.readFileSync(path.join(root, name), "utf8");
+      if (text.length > expandByteBudget) { expandByteBudget = 0; return []; }
+      expandByteBudget -= text.length;
+    } catch {
+      return [];
+    }
+    const nextSeen = new Set(seen);
+    nextSeen.add(real);
+    const logical: string[] = [];
+    for (const physicalRaw of text.split(/\r?\n/)) {
+      const physical = physicalRaw.trimEnd();
+      const prevLine = logical[logical.length - 1] ?? "";
+      const trailingSlashes = prevLine.length - prevLine.replace(/\\+$/, "").length;
+      let commentAt = -1;
+      {
+        let quote = "";
+        let lastNonSpace = "";
+        for (let i = 0; i < prevLine.length; i++) {
+          const ch = prevLine[i]!;
+          if (quote) {
+            if (ch === quote && prevLine[i - 1] !== "\\") quote = "";
+          } else if ((ch === '"' || ch === "'") && lastNonSpace === "=") {
+            quote = ch;
+          } else if ((ch === "#" || ch === ";") && (i === 0 || /\s/.test(prevLine[i - 1]!) || prevLine[i - 1] === "]")) {
+            commentAt = i;
+            break;
+          }
+          if (!/\s/.test(ch)) lastNonSpace = ch;
+        }
+      }
+      const prevIsComment = commentAt >= 0 && prevLine.length - trailingSlashes > commentAt;
+      if (logical.length > 0 && !prevIsComment && trailingSlashes % 2 === 1) {
+        logical[logical.length - 1] = logical[logical.length - 1]!.slice(0, -1) + physical.trimStart();
+      } else {
+        logical.push(physical);
+      }
+    }
+    const out: string[] = [];
+    for (const line of logical) {
+      const include = /^\s*<\??file:([^>]+)>\s*(?:[#;].*)?$/.exec(line);
+      if (!include) {
+        out.push(line);
+        continue;
+      }
+      const target = include[1]!.trim();
+      if (!target || target.startsWith("/") || /^[A-Za-z]:[\\/]/.test(target)) continue;
+      const dir = path.posix.dirname(name.split(path.sep).join("/"));
+      const rel = normalizeRelPosix(path.posix.normalize(dir === "." ? target : `${dir}/${target}`));
+      if (rel && !rel.split("/").includes("..")) {
+        for (const included of expandConfig(rel, nextSeen, depth + 1)) out.push(included);
+      }
+    }
+    return out;
+  };
+  for (const name of [...fragmentNames, ".buckconfig", ".buckconfig.local"]) {
+    if (!fs.existsSync(path.join(root, name))) continue;
+    if (name === ".buckconfig" || name === ".buckconfig.local") {
+      expandBudget = Math.max(expandBudget, 10000);
+      expandByteBudget = Math.max(expandByteBudget, 16777216);
+    }
+    let inCells = false;
+    let inRepositories = false;
+    const logicalLines = expandConfig(name, new Set<string>(), 0);
+    for (const rawLine of logicalLines) {
+      let stripped = rawLine;
+      let quote = "";
+      let lastNonSpace = "";
+      for (let i = 0; i < rawLine.length; i++) {
+        const ch = rawLine[i]!;
+        if (quote) {
+          if (ch === quote && rawLine[i - 1] !== "\\") quote = "";
+        } else if ((ch === '"' || ch === "'") && lastNonSpace === "=") {
+          quote = ch;
+        } else if ((ch === "#" || ch === ";") && (i === 0 || /\s/.test(rawLine[i - 1]!) || rawLine[i - 1] === "]")) {
+          stripped = rawLine.slice(0, i);
+          break;
+        }
+        if (!/\s/.test(ch)) lastNonSpace = ch;
+      }
+      const line = stripped.trim();
+      if (!line) continue;
+      if (line.startsWith("[")) {
+        inCells = /^\[\s*cells\s*\]$/.test(line);
+        inRepositories = /^\[\s*repositories\s*\]$/.test(line);
+        continue;
+      }
+      if (!inCells && !inRepositories) continue;
+      const target = inCells ? cells : repositories;
+      const match = /^([A-Za-z0-9_][A-Za-z0-9_.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|(.*?))\s*$/.exec(line);
+      if (!match) continue;
+      const raw = (match[2] ?? match[3] ?? match[4] ?? "").trim();
+      if (raw.includes("${")) { cells.delete(match[1]!); repositories.delete(match[1]!); continue; }
+      if (!raw || raw.startsWith("/") || /^[A-Za-z]:[\\/]/.test(raw)) {
+        cells.delete(match[1]!); repositories.delete(match[1]!);
+        continue;
+      }
+      const rel = raw === "." || raw === "./" ? "." : normalizeRelPosix(raw);
+      if (rel && !rel.split("/").includes("..")) target.set(match[1]!, { rel, seq: cellSeq++ });
+      else { cells.delete(match[1]!); repositories.delete(match[1]!); }
+    }
+  }
+  const chosen = new Map<string, { rel: string; seq: number }>();
+  for (const entry of [...repositories, ...cells]) {
+    const prev = chosen.get(entry[0]);
+    if (!prev || entry[1].seq > prev.seq) chosen.set(entry[0], entry[1]);
+  }
+  return [...new Set([...chosen.values()].map((entry) => entry.rel))].filter((rel) => insideRootReal(root, rel));
+}
+
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -1049,6 +1222,10 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
 
   for (const gradleMod of parseGradleIncludedModules(root)) {
     candidate(`${gradleMod}/src/main`);
+  }
+
+  for (const cellDir of parseBuckCellDirs(root)) {
+    candidate(cellDir);
   }
 
   const wsDirs = readPnpmWorkspaceDirs(root);
