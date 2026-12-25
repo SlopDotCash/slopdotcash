@@ -192,6 +192,7 @@ const MAX_PADDING_TEXT = 256;
 export function wellFormedMp4(bytes: Uint8Array): boolean {
   const seen = new Set<string>();
   let offset = 0;
+  let mediaBytes = 0;
   while (offset + 8 <= bytes.length) {
     const type = String.fromCharCode(...bytes.subarray(offset + 4, offset + 8));
     const short = uint32(bytes, offset);
@@ -202,10 +203,27 @@ export function wellFormedMp4(bytes: Uint8Array): boolean {
     if (size < header || offset + size > bytes.length) return false;
     const body = bytes.subarray(offset + header, offset + size);
     if (PADDING_BOXES.has(type) && body.length > MAX_PADDING_TEXT && body.some((byte) => byte !== 0)) return false;
+    if (type === "ftyp" && (body.length < 8 || body.length % 4 !== 0 || ![...body.subarray(0, 4), ...body.subarray(8)].every((byte) => byte >= 0x20 && byte <= 0x7e))) return false;
+    if (type === "moov") {
+      if (seen.has("moov")) return false;
+      let child = 0;
+      let movieHeader = false;
+      while (child + 8 <= body.length) {
+        const childType = String.fromCharCode(...body.subarray(child + 4, child + 8));
+        const childShort = uint32(body, child);
+        const childHeader = childShort === 1 ? 16 : 8;
+        const childSize = childShort === 1 ? uint32(body, child + 8) * 0x100000000 + uint32(body, child + 12) : childShort;
+        if (childSize < childHeader || child + childSize > body.length || ![...body.subarray(child + 4, child + 8)].every((byte) => byte >= 0x20 && byte <= 0x7e)) return false;
+        if (childType === "mvhd") movieHeader = true;
+        child += childSize;
+      }
+      if (child !== body.length || !movieHeader) return false;
+    }
+    if (type === "mdat" || type === "moof") mediaBytes += body.length;
     seen.add(type);
     offset += size;
   }
-  return offset === bytes.length && seen.has("moov") && (seen.has("mdat") || seen.has("moof"));
+  return offset === bytes.length && seen.has("moov") && mediaBytes > 0;
 }
 
 interface Element {
