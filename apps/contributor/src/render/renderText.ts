@@ -77,7 +77,7 @@ export function withoutTokenFrom(text: string, token: string, i: number): string
 /** @throws {never} */
 //@ pure
 export function strayPlaceholder(text: string): boolean {
-  return withoutTokenFrom(withoutTokenFrom(withoutTokenFrom(withoutTokenFrom(text, skillToken, 0), projectToken, 0), repositoryToken, 0), branchToken, 0).includes(opening);
+  return withoutTokenFrom(withoutTokenFrom(withoutTokenFrom(withoutTokenFrom(text, skillToken, 0), projectToken, 0), repositoryToken, 0), branchToken, 0).toLowerCase().includes(opening.toLowerCase());
 }
 
 /** @throws {never} */
@@ -161,7 +161,7 @@ export function withoutToken(text: string, token: string): string {
 export function holdsStrayPlaceholder(text: string): boolean {
   //@ ensures \result === strayPlaceholder(text)
   const checked = withoutToken(withoutToken(withoutToken(withoutToken(text, skillToken), projectToken), repositoryToken), branchToken);
-  return checked.includes(opening);
+  return checked.toLowerCase().includes(opening.toLowerCase());
 }
 
 /** @throws {never} */
