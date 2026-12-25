@@ -51,3 +51,33 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites photogrammetry", () => {
+  it("counts the file this family writes, and only that file", () => {
+    expect(shellWrites("colmap feature_extractor --database_path gen/database.db --image_path images", "/repo")).toEqual(["/repo/gen/database.db"]);
+    expect(shellWrites("colmap exhaustive_matcher --database_path gen/database.db", "/repo")).toEqual(["/repo/gen/database.db"]);
+    expect(shellWrites("colmap mapper --database_path database.db --image_path images --output_path gen/sparse", "/repo")).toEqual(["/repo/gen/sparse"]);
+    expect(shellWrites("colmap model_converter --input_path sparse/0 --output_path gen/model.ply --output_type PLY", "/repo")).toEqual(["/repo/gen/model.ply"]);
+    expect(shellWrites("colmap image_undistorter --image_path images --input_path sparse/0 --output_path gen/dense", "/repo")).toEqual(["/repo/gen/dense"]);
+    expect(shellWrites("meshroom_batch --input images --output gen/meshroom", "/repo")).toEqual(["/repo/gen/meshroom"]);
+    expect(shellWrites("aliceVision_featureExtraction --input sfm.abc --output gen/features", "/repo")).toEqual(["/repo/gen/features"]);
+    expect(shellWrites("aliceVision_featureMatching --input sfm.abc --featuresFolder features --output gen/matches", "/repo")).toEqual(["/repo/gen/matches"]);
+    expect(shellWrites("aliceVision_structureFromMotion --input sfm.abc --output gen/sfm.abc", "/repo")).toEqual(["/repo/gen/sfm.abc"]);
+    expect(shellWrites("aliceVision_meshing --input sfm.abc --outputMesh gen/mesh.obj", "/repo")).toEqual(["/repo/gen/mesh.obj"]);
+    expect(shellWrites("aliceVision_texturing --input mesh.obj --output gen/textures", "/repo")).toEqual(["/repo/gen/textures"]);
+    expect(shellWrites("openMVG_main_SfMInit_ImageListing -i images -o gen/matches", "/repo")).toEqual(["/repo/gen/matches"]);
+    expect(shellWrites("openMVG_main_ComputeFeatures -i gen/matches/sfm_data.json -o gen/matches", "/repo")).toEqual(["/repo/gen/matches"]);
+    expect(shellWrites("openMVG_main_IncrementalSfM -i matches/sfm_data.json -m matches -o gen/reconstruction", "/repo")).toEqual(["/repo/gen/reconstruction"]);
+    expect(shellWrites("openMVG_main_GlobalSfM -i matches/sfm_data.json -m matches -o gen/reconstruction", "/repo")).toEqual(["/repo/gen/reconstruction"]);
+    expect(shellWrites("cd gen && colmap mapper --database_path ../database.db --image_path ../images --output_path sparse", "/repo")).toEqual(["/repo/gen/sparse"]);
+    expect(shellWrites("sudo colmap feature_extractor --database_path gen/database.db --image_path images", "/repo")).toEqual(["/repo/gen/database.db"]);
+    expect(shellWrites("colmap --help", "/repo")).toEqual([]);
+    expect(shellWrites("colmap gui", "/repo")).toEqual([]);
+    expect(shellWrites("colmap mapper --database_path database.db --image_path images --output_path -", "/repo")).toEqual([]);
+    expect(shellWrites("colmap mapper --output_path /dev/null", "/repo")).toEqual([]);
+    expect(shellWrites("openMVG_main_ComputeFeatures -i sfm_data.json -o https://example.com/matches", "/repo")).toEqual([]);
+    expect(shellWrites("meshroom_batch --input images --output $OUT", "/repo")).toEqual([]);
+    expect(shellWrites("echo x > gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+    expect(shellWrites("echo x | tee gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+  });
+});
