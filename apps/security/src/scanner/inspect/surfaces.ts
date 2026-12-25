@@ -158,7 +158,7 @@ const VENDORED = /(?:^|\/)(?:vendor|third_party|third-party|node_modules)\//u;
 
 /** @throws {never} */
 export function basename(path: string): string {
-  return path.slice(path.lastIndexOf("/") + 1).toLowerCase();
+  return path.slice(Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1).toLowerCase();
 }
 
 /** @throws {never} */
@@ -178,7 +178,7 @@ export function opaqueArtifact(path: string, bytes: Uint8Array): boolean {
 
 /** @throws {never} */
 export function surfacesOf(path: string): ScanSurface[] {
-  const lower = path.toLowerCase();
+  const lower = path.toLowerCase().replaceAll("\\", "/");
   const name = basename(path);
   const surfaces = new Set<ScanSurface>();
   const rubyManifest = !name.endsWith(".lock") && /^(?:gemfile(?:\..+)?|.+\.gemfile|gems\.rb)$/u.test(name);
@@ -220,7 +220,7 @@ const GIT_HOOK = /^(?:applypatch-msg|pre-applypatch|post-applypatch|pre-commit|p
 
 /** @throws {never} */
 export function startsByItself(path: string): boolean {
-  const lower = path.toLowerCase();
+  const lower = path.toLowerCase().replaceAll("\\", "/");
   const name = basename(path);
   if (STARTED_BY_TOOLS.has(name) || GIT_HOOK.test(name) || inDirectory(lower, ".githooks") || inDirectory(lower, ".husky") || inDirectory(lower, ".devcontainer") || inDirectory(lower, ".vscode")) return true;
   return surfacesOf(path).includes("installScripts") && !PERSON_STARTED.test(lower) && !CONTAINER_RECIPE.test(lower);
@@ -229,7 +229,7 @@ export function startsByItself(path: string): boolean {
 /** @throws {never} */
 export function bulkClass(path: string, surfaces: ReadonlyArray<ScanSurface>): BulkClass | null {
   if (surfaces.includes("installScripts") || surfaces.includes("agentInstructions") || surfaces.includes("manifests")) return null;
-  const lower = path.toLowerCase();
+  const lower = path.toLowerCase().replaceAll("\\", "/");
   if (surfaces.includes("dependencies")) return "lockfile";
   if (VENDORED.test(lower)) return "vendored";
   if (GENERATED.test(lower)) return "generated";
