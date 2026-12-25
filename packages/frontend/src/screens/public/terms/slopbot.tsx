@@ -22,7 +22,7 @@ export const slopbot = (deposits: boolean): TermsPage => ({
       <p className="text-base">
         <strong>
           Slopbot asks new contributors to save a card
-          {deposits ? ` or pay a refundable ${depositTerms.price} deposit` : ""}{" "}
+          {deposits ? ` or pay a refundable ${amount} deposit` : ""}{" "}
           before you review their pull request. Merge it and it costs them
           nothing. Reject it and it costs them {amount}.
         </strong>
