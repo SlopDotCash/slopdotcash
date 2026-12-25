@@ -339,9 +339,10 @@ function presence(value: number): number {
   return value > 0 ? 1 : 0
 }
 
-function sameRewardAsset(left: Manifest["rewardAsset"], right: Manifest["rewardAsset"]): boolean {
-  if (left === undefined || right === undefined) return left === right
-  return left.network === right.network && left.address === right.address && left.decimals === right.decimals
+function sameRewardAsset(previous: Manifest, manifest: Manifest): boolean {
+  const left = assetOf(previous)
+  const right = assetOf(manifest)
+  return left.identity === right.identity && left.decimals === right.decimals
 }
 
 function sameLicense(left: License, right: License): boolean {
@@ -361,7 +362,7 @@ export function mismatchOf(manifest: Manifest, projectId: string, expected: Proj
   if (!sameLicense(licenseOf(manifest), expected.license)) return "repositoryLicense"
   if (networkOf(manifest) !== expected.network) return "rewardAsset.network"
   if (submitted.assetKey !== expected.asset) return "rewardAsset"
-  if (submitted.previous !== undefined && expected.asset === submitted.previousAsset && !sameRewardAsset(submitted.previous.rewardAsset, manifest.rewardAsset)) return "rewardAsset"
+  if (submitted.previous !== undefined && expected.asset === submitted.previousAsset && !sameRewardAsset(submitted.previous, manifest)) return "rewardAsset"
   if (!sameExclusions(exclusionsOf(manifest), expected.exclusions)) return "reward.payoutExclusions"
   if ((manifest.reward.honorSystem === true) !== expected.honorSystem) return "reward.honorSystem"
   if (shareOfReward(manifest.reward) !== expected.share) return "reward.maintainerShare"

@@ -466,11 +466,12 @@ effect function revise(projectId: string, actor: Actor, request: Revision, store
   if (prepared.id !== projectId) throw refusal(putProjectsById.invalidManifestProjectIdCannotChange)
   const consent = editedConsent(current.manifest, prepared)
   prepared = consent.manifest
-  try decodedManifest(prepared, { escrow: current.manifest.escrow, securityBounty: prepared.securityBounty })
+  let trusted: Trusted = { escrow: current.manifest.escrow ?? newProjectEscrow(prepared.escrow), securityBounty: prepared.securityBounty }
+  try decodedManifest(prepared, trusted)
   const restricted = classified(current.manifest, prepared).restricted
   if (restricted.length > 0) throw refusal(putProjectsById.ownerFieldRestricted, `These fields do not change through owner self-service: ${restricted.join(", ")}`)
   if (programChanged) prepared = try publishedProgram({ projectId, actor, previous: current.manifest, next: prepared, status: programStatus, canManageContacts: managesContacts(current.manifest, actor, checked) })
-  const trusted: Trusted = { escrow: current.manifest.escrow, securityBounty: prepared.securityBounty }
+  trusted = { escrow: trusted.escrow, securityBounty: prepared.securityBounty }
   const changes = classified(current.manifest, prepared)
   if (changes.presentation.length + changes.executable.length + changes.financial.length === 0) throw refusal(putProjectsById.noChange)
   const now = try isoNow()
