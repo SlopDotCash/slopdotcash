@@ -58,6 +58,55 @@ function nonPublicIpv4(hostname: string): boolean {
   );
 }
 
+function ipv6Groups(hostname: string): number[] | undefined {
+  if (!hostname.startsWith("[") || !hostname.endsWith("]")) return undefined;
+  const inner = hostname.slice(1, -1);
+  const halves = inner.split("::");
+  if (halves.length > 2) return undefined;
+  const parseSide = (side: string): number[] | undefined => {
+    if (side === "") return [];
+    const groups: number[] = [];
+    const parts = side.split(":");
+    for (const [index, part] of parts.entries()) {
+      if (part.includes(".")) {
+        if (index !== parts.length - 1 || !ipv4Pattern.test(part)) return undefined;
+        const octets = part.split(".").map(Number);
+        if (octets.some((octet) => octet > 255)) return undefined;
+        groups.push(((octets[0] ?? 0) << 8) | (octets[1] ?? 0), ((octets[2] ?? 0) << 8) | (octets[3] ?? 0));
+      } else {
+        if (!/^[0-9a-f]{1,4}$/iu.test(part)) return undefined;
+        groups.push(Number.parseInt(part, 16));
+      }
+    }
+    return groups;
+  };
+  const head = parseSide(halves[0] ?? "");
+  const tail = halves.length === 2 ? parseSide(halves[1] ?? "") : [];
+  if (head === undefined || tail === undefined) return undefined;
+  if (halves.length === 1) return head.length === 8 ? head : undefined;
+  const missing = 8 - head.length - tail.length;
+  return missing >= 1 ? [...head, ...Array.from({ length: missing }, () => 0), ...tail] : undefined;
+}
+
+function publicIpv6(hostname: string): boolean {
+  const groups = ipv6Groups(hostname);
+  if (groups === undefined) return false;
+  const [first = 0, second = 0, third = 0, fourth = 0] = groups;
+  const leadingZeros = (count: number) => groups.slice(0, count).every((group) => group === 0);
+  if (leadingZeros(7) && (groups[7] === 0 || groups[7] === 1)) return false;
+  if (leadingZeros(5) && groups[5] === 0xffff) return false;
+  if (first === 0x0064 && second === 0xff9b) return false;
+  if (first === 0x0100 && second === 0 && third === 0 && fourth === 0) return false;
+  if (first === 0x2001 && second <= 0x01ff) return false;
+  if (first === 0x2001 && second === 0x0db8) return false;
+  if (first === 0x3fff && (second & 0xf000) === 0) return false;
+  if (first === 0x5f00) return false;
+  if ((first & 0xfe00) === 0xfc00) return false;
+  if ((first & 0xffc0) === 0xfe80) return false;
+  if ((first & 0xff00) === 0xff00) return false;
+  return true;
+}
+
 const withScheme = (text: string) => (hostPortPattern.test(text) || !schemePattern.test(text) ? `https://${text}` : text);
 
 /** @throws {never} */
@@ -90,7 +139,8 @@ export function normalizeWebsiteInput(input: string): LinkInput {
   if (parsed === null) return { ok: false, error: "Enter a website address." };
   if (parsed.protocol !== "https:") return { ok: false, error: "Use an https:// address." };
   const hostname = parsed.hostname.replace(/\.$/u, "");
-  const refused = !httpsAddressPattern.test(value) || value.length > maxLinkLength || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "" || !hostname.includes(".") || hostname.split(".").some((label) => label === "") || nonPublicIpv4(hostname) || /\s/u.test(value);
+  const ipv6 = hostname.startsWith("[");
+  const refused = !httpsAddressPattern.test(value) || value.length > maxLinkLength || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "" || (ipv6 ? !publicIpv6(hostname) : !hostname.includes(".") || hostname.split(".").some((label) => label === "") || nonPublicIpv4(hostname)) || /\s/u.test(value);
   return refused ? { ok: false, error: `Enter an https:// address of at most ${maxLinkLength} characters, without a #section.` } : { ok: true, value };
 }
 
