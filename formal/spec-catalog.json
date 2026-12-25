@@ -15084,7 +15084,7 @@
     },
     {
       "path": "spec/frontend/fundPool.md",
-      "sha256": "f49673aa7685ac5bbc0b2140f5c8c7ccdc94fb472f16dd2d9d0a89a53e5ada6d",
+      "sha256": "609946fe5490d956630bf834052f477312bc72b67ca1813db58ce6f57c7a3d3e",
       "module": "frontend__fundPool",
       "stories": [
         {
@@ -15161,9 +15161,15 @@
             "awaitsLive",
             "lawABalanceThatHoldsTheDepositEndsTheWait",
             "lawAShortBalanceIsWaitedFor",
+            "cameInSince",
+            "lawAnUnmovedPageBalanceClosesNothing",
+            "lawABalanceTheReviewShowedClosesNothing",
             "observedAfter",
             "lawAReadBegunBeforeTheDepositEndsNoWait",
             "lawAnOldObservationEndsNoWait",
+            "openedCountedValues",
+            "openedFreeValues",
+            "countedNowValues",
             "startedAtValues",
             "ageMsValues",
             "keptMsValues",
@@ -15178,7 +15184,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A deposit review opens only for the month and the balance the amount was made for",
-          "line": 193,
+          "line": 205,
           "definitions": [
             "ReviewAnswer",
             "reviewAnswer",
@@ -15193,7 +15199,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / The amount to deposit covers what the vault must hold for the month to count",
-          "line": 223,
+          "line": 235,
           "definitions": [
             "lessOrZero",
             "unlockedPart",
@@ -15218,7 +15224,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / The deposit form arrives with the amount to deposit, and never changes one a person typed or reviewed",
-          "line": 273,
+          "line": 285,
           "definitions": [
             "DepositChoice",
             "AmountSource",
@@ -15233,7 +15239,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / The page shows the first unfinished step",
-          "line": 314,
+          "line": 326,
           "definitions": [
             "NewVaults",
             "totalSteps",
@@ -15259,7 +15265,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A vault creation stops before the wallet opens when the wallet cannot pay the network fee",
-          "line": 379,
+          "line": 391,
           "definitions": [
             "CreationStop",
             "creationStop",
@@ -15276,7 +15282,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A saved deposit request keeps its form open whatever the step",
-          "line": 404,
+          "line": 416,
           "definitions": [
             "requestIsMine",
             "lawAnotherAccountsRequestOpensNothing",
@@ -15291,7 +15297,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A month is called ready when nothing is missing, and funded only when pool funding says so",
-          "line": 429,
+          "line": 441,
           "definitions": [
             "heldForThisMonth",
             "saysChecking",
@@ -15308,7 +15314,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A deadline is midnight UTC on the 1st, told in the viewer's own time",
-          "line": 460,
+          "line": 472,
           "definitions": [
             "lawTheTargetIsThisMonthOrTheNext",
             "lawAMonthWithADeadlineIsTheNext",
@@ -15988,7 +15994,7 @@
     },
     {
       "path": "spec/frontend/ownerVault.md",
-      "sha256": "a6293b28b213b28c9cc660a0912f98889e45a9f8d1215b4848c6573ca493b966",
+      "sha256": "d98d935e872aa8209ecbe6fa8b527152ba225b9f1d45ff6d1eb1114bba115aa2",
       "module": "frontend__ownerVault",
       "stories": [
         {
@@ -15997,7 +16003,7 @@
         },
         {
           "heading": "Story: Check registration and transfers automatically without retiring the owner",
-          "line": 316
+          "line": 318
         }
       ],
       "rules": [
@@ -16079,7 +16085,7 @@
         },
         {
           "heading": "Story: Create and register the vault without asking the wallet twice / A withdrawal that would break the month's promise is refused on Slop's pages",
-          "line": 221,
+          "line": 223,
           "definitions": [
             "review",
             "canSend",
@@ -16088,7 +16094,7 @@
         },
         {
           "heading": "Story: Create and register the vault without asking the wallet twice / A wallet reply settles only its own attempt; an unclear one waits for the owner",
-          "line": 254,
+          "line": 256,
           "definitions": [
             "canWalletReply",
             "walletReply",
@@ -16103,7 +16109,7 @@
         },
         {
           "heading": "Story: Check registration and transfers automatically without retiring the owner / A timer asks only for a wallet-returned hash the owner is not editing",
-          "line": 318,
+          "line": 320,
           "definitions": [
             "canEdit",
             "edit",
@@ -16115,7 +16121,7 @@
         },
         {
           "heading": "Story: Check registration and transfers automatically without retiring the owner / Only a finalized matching result registers or counts, and a refusal or failed read keeps the saved request",
-          "line": 360,
+          "line": 362,
           "definitions": [
             "canAnswer",
             "answer"
@@ -16123,7 +16129,7 @@
         },
         {
           "heading": "Story: Check registration and transfers automatically without retiring the owner / Live attempts stay saved, owned and fresh, and only an answer completes a flow",
-          "line": 391,
+          "line": 393,
           "definitions": [
             "flowSaved",
             "alwaysLiveRequestsAreSaved",
@@ -16207,11 +16213,11 @@
         },
         {
           "target": "./projections.md",
-          "line": 229
+          "line": 231
         },
         {
           "target": "./vaultLocks.md",
-          "line": 234
+          "line": 236
         }
       ]
     },

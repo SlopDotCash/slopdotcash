@@ -64,3 +64,15 @@ lemma lawLockedFundsAreKept_ensures(f: FundFacts, count: int)
     RequiredKeeps(f, count);
   }
 }
+
+lemma lawAnUnmovedPageBalanceClosesNothing_ensures(openedCounted: seq<int>, openedFree: seq<int>)
+  ensures (lawAnUnmovedPageBalanceClosesNothing(openedCounted, openedFree) == true)
+{
+  settlement__money_lawEqualReflexive_ensures(openedCounted);
+}
+
+lemma lawABalanceTheReviewShowedClosesNothing_ensures(openedCounted: seq<int>, openedFree: seq<int>)
+  ensures (lawABalanceTheReviewShowedClosesNothing(openedCounted, openedFree) == true)
+{
+  settlement__money_lawEqualReflexive_ensures(openedFree);
+}

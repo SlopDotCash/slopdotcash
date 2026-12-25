@@ -95,7 +95,7 @@ export effect function batchFlow(storage: SlotStorage | undefined, key: string) 
       try sent({ type: "review", capability: capabilityOf(review) }, owner)
       return try machine.get()
     },
-    send: effect (connection: EvmConnection, vault: EvmVault, amount: string, evidence: Evidence, openedFree?: bigint) => {
+    send: effect (connection: EvmConnection, vault: EvmVault, amount: string, evidence: Evidence, openedFree?: bigint, asking?: () => void) => {
       const state = try machine.get()
       if (keeper.unreadable("intent")) try stopped(batchMessages.unreadable)
       if (live(state) || keeper.read("intent").kind !== "empty") try stopped(batchMessages.occupied)
@@ -112,6 +112,7 @@ export effect function batchFlow(storage: SlotStorage | undefined, key: string) 
         if (!(try sent({ type: "saveIntent", intent, digest, stored: true }, state.owner))) try stopped(batchMessages.occupied)
         if ((try machine.get()).phase !== "IntentSaved") try stopped(batchMessages.occupied)
         saved = true
+        asking?.()
       }
       const reference: string = sendBatch(connection, vault, amount, evidence, beforePrompt, [], openedFree) catch effect (error) => {
         if (!saved) throw error

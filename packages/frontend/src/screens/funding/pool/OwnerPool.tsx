@@ -89,7 +89,7 @@ function PoolNotices({ recorded, turned, settled, onRetry }: { recorded: string;
       {turned ? <Alert variant="info">A new month has started, so the amounts were updated.</Alert> : null}
       {settled ? (
         <div className="flex flex-wrap items-center gap-3">
-          <Status presentation={{ tone: "Notice", icon: "Clock", label: "Your deposit is in. The amounts here update within a few minutes." }} />
+          <Status presentation={{ tone: "Notice", icon: "Clock", label: "Your deposit is in. The amounts here update once the vault's balance is read again." }} />
           <Button variant="outline" size="sm" onClick={onRetry}>
             Check again
           </Button>

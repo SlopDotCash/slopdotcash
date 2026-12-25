@@ -140,9 +140,12 @@ them, the page knows that its reading is behind: it says that the balance is
 being read, shows no step and asks for no money. A deposit form a person has
 already connected a wallet to stays open with what they typed. Until the
 balance is read it opens no new review, not even the one that follows a token
-approval, and a review that is open cannot be sent. If the balance turns out
-higher than the review showed, the review closes and says what came in. After a deposit made here is final the
-page waits for the pool read to count it. It remembers in the tab the balance
+approval, and a review that is open cannot be sent. If the balance read
+later is above both what the page showed when the review opened and what the
+review showed, money came in: the review closes, says how much, and the
+amounts are read again. A page balance that was already above the review's is
+an older reading, for example from before a withdrawal, and closes nothing.
+After a deposit made here is final the page waits for the pool read to count it. It remembers in the tab the balance
 the pool read showed when the deposit was sent, so a reload does not suggest
 the deposit again. A deposit that became final here without such a record, for
 example one sent from the setup form or from Settings, waits too. When the
@@ -172,11 +175,20 @@ pure def lawABalanceThatHoldsTheDepositEndsTheWait(liveFree: M::Amount, rowFree:
   M::compareAmounts(rowFree, liveFree) >= 0 implies not(awaitsLive(liveFree, rowFree, readSince))
 pure def lawAShortBalanceIsWaitedFor(liveFree: M::Amount, rowFree: M::Amount): bool =
   M::compareAmounts(rowFree, liveFree) < 0 implies awaitsLive(liveFree, rowFree, false)
+pure def cameInSince(openedCounted: M::Amount, openedFree: M::Amount, countedNow: M::Amount): bool =
+  M::compareAmounts(countedNow, openedCounted) > 0 and M::compareAmounts(countedNow, openedFree) > 0
+pure def lawAnUnmovedPageBalanceClosesNothing(openedCounted: M::Amount, openedFree: M::Amount): bool =
+  not(cameInSince(openedCounted, openedFree, openedCounted))
+pure def lawABalanceTheReviewShowedClosesNothing(openedCounted: M::Amount, openedFree: M::Amount): bool =
+  not(cameInSince(openedCounted, openedFree, openedFree))
 pure def observedAfter(startedAt: int, ageMs: int, keptMs: int, finalAt: int): bool = startedAt - ageMs - keptMs >= finalAt
 pure def lawAReadBegunBeforeTheDepositEndsNoWait(startedAt: int, ageMs: int, keptMs: int, finalAt: int): bool =
   (ageMs >= 0 and keptMs >= 0 and startedAt < finalAt) implies not(observedAfter(startedAt, ageMs, keptMs, finalAt))
 pure def lawAnOldObservationEndsNoWait(startedAt: int, ageMs: int, keptMs: int, finalAt: int): bool =
   (keptMs >= 0 and ageMs > startedAt - finalAt) implies not(observedAfter(startedAt, ageMs, keptMs, finalAt))
+pure val openedCountedValues = Set(M::zero, List(500), List(0, 1))
+pure val openedFreeValues = Set(M::zero, List(500))
+pure val countedNowValues = Set(M::zero, List(500), List(0, 1))
 pure val startedAtValues = Set(0, 100, 200)
 pure val ageMsValues = Set(0, 50, 150)
 pure val keptMsValues = Set(0, 60)

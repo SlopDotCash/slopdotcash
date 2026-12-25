@@ -41,7 +41,7 @@ import {
   tabHidden,
 } from "./funding.vibe";
 import { ContractDetails } from "./ContractDetails.tsx";
-import { alreadyHeld, type CountedFrom, reviewFor } from "./countedDeposit.ts";
+import { alreadyHeld, type CountedFrom, cameIn, reviewFor } from "./countedDeposit.ts";
 import { DepositAmount, type DepositPick, type SuggestedAmount, useDepositAmount } from "./DepositAmount.tsx";
 import { type Settled, run, useAction, useSettled, useTabHidden, useWalletOffers } from "./hooks.ts";
 import { PendingCheck } from "./PendingCheck.tsx";
@@ -141,11 +141,13 @@ function useApprovedReview<E, R>(runtime: ManagedRuntime.ManagedRuntime<R, unkno
   useSettled(runtime, `approved:${approval?.id ?? 0}`, () => (approval === undefined ? Effect.void : Effect.map(review(approval), (reviewed) => open(reviewed, approval.free))));
 }
 
-function useRisenReview(runtime: VaultRuntime, id: number, shown: ActionReview | undefined, countedFree: bigint | undefined, close: (from: bigint, to: bigint, decimals: number) => void) {
+type OpenedReview = { readonly id: number; readonly counted: bigint | undefined };
+
+function useRisenReview(runtime: VaultRuntime, opened: OpenedReview, shown: ActionReview | undefined, countedFree: bigint | undefined, close: (from: bigint, to: bigint, decimals: number) => void) {
   const held = shown === undefined ? undefined : heldIn(shown);
   const from = held?.free ?? undefined;
-  const rose = from !== undefined && countedFree !== undefined && countedFree > from;
-  useSettled(runtime, `rose:${rose ? id : 0}`, () => Effect.sync(() => (rose && held !== undefined ? close(from, countedFree, held.decimals) : undefined)));
+  const rose = from !== undefined && opened.counted !== undefined && countedFree !== undefined && cameIn(opened.counted, from, countedFree);
+  useSettled(runtime, `rose:${rose ? opened.id : 0}`, () => Effect.sync(() => (rose && held !== undefined ? close(from, countedFree, held.decimals) : undefined)));
 }
 
 function SignInToFund({ title, network, loginHref }: { title: string; network: string; loginHref: string }) {
@@ -184,7 +186,7 @@ export function VaultActions({ project, deployment, period, account, loginHref, 
   const [chosen, setChosen] = useState<Operation>("deposit");
   const [offered, setOffered] = useState<number>();
   const [review, setReview] = useState<ActionReview>();
-  const [reviewId, setReviewId] = useState(0);
+  const [opened, setOpened] = useState<OpenedReview>({ id: 0, counted: undefined });
   const openedFreeRef = useRef<bigint>(undefined);
   const [approval, setApproval] = useState<Approval>();
   const family = familyOf(deployment);
@@ -222,7 +224,7 @@ export function VaultActions({ project, deployment, period, account, loginHref, 
     const rose = openedFree !== undefined && free !== null && free > openedFree;
     if (answer === "ReviewOpens" && !rose) {
       reviews += 1;
-      setReviewId(reviews);
+      setOpened({ id: reviews, counted: counted?.free });
       openedFreeRef.current = free ?? undefined;
       setReview(reviewed);
       onChanged?.();
@@ -253,9 +255,10 @@ export function VaultActions({ project, deployment, period, account, loginHref, 
     (approved) => reviewAction(approved.connection, "deposit", approved.amount, pool, pledgeSupport, depositOnly ? publicFunding(true, true, "NoSavedRequest") : undefined),
     (reviewed, openedFree) => deposit.approving() && openReview(reviewed, openedFree),
   );
-  useRisenReview(runtime, reviewId, operation === "deposit" ? shown : undefined, waiting || busy ? undefined : counted?.free, (from, to, decimals) => {
+  useRisenReview(runtime, opened, operation === "deposit" ? shown : undefined, waiting || busy ? undefined : counted?.free, (from, to, decimals) => {
     closeReview();
     setNotice(receivedSince(from, to, deployment, decimals));
+    onOutdated?.();
   });
   const watched = (outcome: Outcome, connection: Connection) => {
     if (outcome.answer === "Refused" || outcome.answer === "ReadFailed") return setAutoError(outcome.message);
@@ -386,8 +389,7 @@ export function VaultActions({ project, deployment, period, account, loginHref, 
                 formatted={formatted}
                 onSend={() => {
                   deposit.send(step === "reset" || step === "approve");
-                  if (operation === "deposit" && (step === "send" || step === "batch")) onDepositSent?.();
-                  act(sendAction(wallet, shown, amount, funding), (sent) => {
+                  act(sendAction(wallet, shown, amount, funding, operation === "deposit" && (step === "send" || step === "batch") ? onDepositSent : undefined), (sent) => {
                     closeReview();
                     if (sent.rose) {
                       setNotice(sent.message);

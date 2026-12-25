@@ -197,7 +197,9 @@ reads the vault's live free funds once more after everything else is prepared
 and immediately before the wallet is asked. When they are higher than the
 review showed, nothing is sent, the review closes and the page says how much
 the vault received. When they cannot be read, nothing is sent and the page
-says so. The read uses the same finality as the review, so a deposit that is
+says so; any other failed read says its own reason. The tab remembers a
+deposit as sent only after this check, as the wallet is asked, so a stopped
+one leaves nothing behind. The read uses the same finality as the review, so a deposit that is
 not final yet does not count. A token approval moves no money into the vault
 and is not held back; the review that follows it is compared with the one the
 approval was given for.

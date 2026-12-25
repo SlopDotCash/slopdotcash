@@ -321,7 +321,8 @@ describe("Fund a pool one step at a time", () => {
     await site.finalize();
     await site.click(named("button", "Check transaction"));
     const settled = async () => {
-      await shown(text("Your deposit is in. The amounts here update within a few minutes.")).toMatchObject({ visible: true });
+      await shown(text("Your deposit is in. The amounts here update once the vault's balance is read again.")).toMatchObject({ visible: true });
+      await shown(named("button", "Check again")).toMatchObject({ visible: true, disabled: false });
       await shown(anyDepositForm).toMatchObject({ count: 0 });
       await shown(steps).toMatchObject({ count: 0 });
     };
@@ -477,7 +478,8 @@ describe("Fund a pool one step at a time", () => {
     }
     for (const reload of [false, true]) {
       if (reload) await openFund(id);
-      await shown(text("Your deposit is in. The amounts here update within a few minutes.")).toMatchObject({ visible: true });
+      await shown(text("Your deposit is in. The amounts here update once the vault's balance is read again.")).toMatchObject({ visible: true });
+      await shown(named("button", "Check again")).toMatchObject({ visible: true, disabled: false });
       await shown(anyDepositForm).toMatchObject({ count: 0 });
       await shown(steps).toMatchObject({ count: 0 });
     }

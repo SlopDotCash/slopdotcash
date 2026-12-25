@@ -412,7 +412,7 @@ effect function guardSolanaDeposit(shown: ReviewedFunding["plan"], current: Revi
   if (answer === "ReceivedSince") throw new VaultBalanceRose({ message: try Effect.try({ try: () => receivedSince(opened, held, deployment, current.decimals), catch: () => stopped(balanceUnchecked) }) })
 }
 
-effect function sendReviewed(connection: Connection, reviewed: ActionReview, amount: string, funding?: PublicFunding) {
+effect function sendReviewed(connection: Connection, reviewed: ActionReview, amount: string, funding?: PublicFunding, asking?: () => void) {
   try publicGuard(funding, reviewed.kind === "evm" ? reviewed.review.operation : reviewed.funding.plan.operation)
   const { evm, solana, page, batch } = try VaultDesk
   if (reviewed.kind === "solana") {
@@ -423,17 +423,17 @@ effect function sendReviewed(connection: Connection, reviewed: ActionReview, amo
     }
     if (current.plan.gross !== shown.gross || current.plan.fee !== shown.fee || current.plan.net !== shown.net || current.plan.decimals !== shown.decimals) throw stopped(fundingMessages.reviewChanged)
     if (shown.operation === "deposit") try guardSolanaDeposit(shown, current.plan)
-    return try page.submit("Transfer", (before) => sendFunding(solana, connection.solana, current, before))
+    return try page.submit("Transfer", (before) => sendFunding(solana, connection.solana, current, (plan) => Effect.map(before(plan), () => asking?.())))
   }
   if (evm === undefined || connection.family !== "evm") throw stopped(fundingMessages.unsupported)
-  if (reviewed.batch) return (try batch.send(connection.evm, evm, amount, "finalized", reviewed.review.freeBalance)).reference
+  if (reviewed.batch) return (try batch.send(connection.evm, evm, amount, "finalized", reviewed.review.freeBalance, asking)).reference
   const { review } = reviewed
   const step = review.resetAllowance ? "reset" : review.approvalNeeded ? "approve" : "send"
-  return try page.submit("Transfer", (before) => sendTransfer(connection.evm, evm, review.operation, step, amount, "finalized", before, review.freeBalance))
+  return try page.submit("Transfer", (before) => sendTransfer(connection.evm, evm, review.operation, step, amount, "finalized", (plan) => Effect.map(before(plan), () => asking?.()), review.freeBalance))
 }
 
-export effect function sendAction(connection: Connection, reviewed: ActionReview, amount: string, funding?: PublicFunding) {
-  return try guardedSend(sendReviewed(connection, reviewed, amount, funding))
+export effect function sendAction(connection: Connection, reviewed: ActionReview, amount: string, funding?: PublicFunding, asking?: () => void) {
+  return try guardedSend(sendReviewed(connection, reviewed, amount, funding, asking))
 }
 
 function transferMessage(check: TransferCheck, operation: "deposit" | "withdraw", network: string, hash: string, fromWallet: boolean): Outcome {
