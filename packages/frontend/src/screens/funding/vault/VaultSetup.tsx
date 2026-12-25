@@ -493,6 +493,7 @@ function OwnerProvisionalDeposit({ runtime, deployment, offers, connected, sugge
     if (view === "Received") setNotice(provisionalReceived(network, checked.hash));
     else if (view === "DepositVerified") {
       setNotice(depositVerified(checked.hash));
+      deposit.finish(checked.hash);
       onFinalized();
     } else if (view === "NoVault") setNotice(provisionalMessages.noVault);
     else if (view === "DepositFailed") setNotice(provisionalMessages.depositFailed);
@@ -554,13 +555,14 @@ function OwnerProvisionalDeposit({ runtime, deployment, offers, connected, sugge
           setReview(reviewed);
         })
       }
-      onDeposit={() =>
-        wallet &&
+      onDeposit={() => {
+        if (wallet === undefined || review === undefined) return;
+        deposit.send(stepOf(review) === "reset" || stepOf(review) === "approve");
         act(depositProvisional(wallet, amount), () => {
           closeReview();
           setNotice(provisionalMessages.waiting);
-        })
-      }
+        });
+      }}
       onCheck={() => wallet && act(checkProvisional(wallet), (checked) => settle(checked, wallet))}
       onEnterHash={(candidate) => wallet && act(recoverProvisionalHash(wallet, candidate), (checked) => settle(checked, wallet))}
       onConfirmUnsent={wallet === undefined ? undefined : () => act(clearProvisionalUnsent(wallet), () => setNotice(setupMessages.cleared))}

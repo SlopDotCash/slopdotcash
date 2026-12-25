@@ -11,6 +11,7 @@ type Chosen = DepositPick & { readonly by: DepositChoice };
 
 const none: readonly SuggestedAmount[] = [];
 const another = "another";
+const untouched: Chosen = { by: "DepositUntouched", amount: "" };
 
 function suggestedPick(chosen: Chosen, suggested: readonly SuggestedAmount[]): DepositPick {
   const [first] = suggested;
@@ -19,34 +20,58 @@ function suggestedPick(chosen: Chosen, suggested: readonly SuggestedAmount[]): D
   return suggested.find((entry) => entry.label === chosen.label) ?? { amount: chosen.amount };
 }
 
-export function useDepositAmount(suggested: readonly SuggestedAmount[] = none, held = false) {
-  const [chosen, setChosen] = useState<Chosen>({ by: "DepositUntouched", amount: "" });
+export function useDepositAmount(suggested: readonly SuggestedAmount[] = none, held = false, offering = true) {
+  const [chosen, setChosen] = useState<Chosen>(untouched);
   const [reviewed, setReviewed] = useState<DepositPick>();
-  const reviewedRef = useRef<DepositPick>(undefined);
   const [approved, setApproved] = useState(false);
+  const [finished, setFinished] = useState(false);
   const approvedRef = useRef(false);
+  const sentRef = useRef<DepositPick>(undefined);
+  const finishedRef = useRef("");
+  const offer = JSON.stringify(suggested);
+  const [offered, setOffered] = useState(offer);
+  if (offered !== offer) {
+    setOffered(offer);
+    setFinished(false);
+  }
   const mark = (value: boolean) => {
     approvedRef.current = value;
     setApproved(value);
   };
-  const source = amountSource(chosen.by, (held || approved) && reviewed !== undefined);
-  const pick = source === "FromReview" && reviewed !== undefined ? reviewed : source === "FromPerson" ? { amount: chosen.amount } : suggestedPick(chosen, suggested);
+  const change = (next: Chosen) => {
+    sentRef.current = undefined;
+    setFinished(false);
+    setChosen(next);
+  };
+  const entries = offering ? suggested : none;
+  const source = amountSource(finished ? "DepositFinished" : chosen.by, (held || approved) && reviewed !== undefined);
+  const pick = source === "FromReview" && reviewed !== undefined ? reviewed : source === "FromNobody" ? { amount: "" } : source === "FromPerson" ? { amount: chosen.amount } : suggestedPick(chosen, entries);
   return {
     pick,
-    keep: (asked: DepositPick) => {
-      reviewedRef.current = asked;
-      setReviewed(asked);
+    keep: setReviewed,
+    send: (approval: boolean) => {
+      sentRef.current = approval ? pick : undefined;
     },
     approve: () => {
-      mark(reviewedRef.current !== undefined);
-      return reviewedRef.current?.amount;
+      const sent = sentRef.current;
+      sentRef.current = undefined;
+      if (sent !== undefined) mark(true);
+      return sent?.amount;
     },
     approving: () => approvedRef.current,
     release: () => mark(false),
-    type: (amount: string) => setChosen({ by: "DepositTyped", amount }),
+    finish: (transfer: string) => {
+      if (finishedRef.current === transfer) return;
+      finishedRef.current = transfer;
+      sentRef.current = undefined;
+      mark(false);
+      setChosen(untouched);
+      setFinished(true);
+    },
+    type: (amount: string) => change({ by: "DepositTyped", amount }),
     choose: (label: string | undefined) => {
-      const entry = suggested.find((offered) => offered.label === label);
-      setChosen(entry === undefined ? { by: "DepositTyped", amount: pick.amount } : { by: "DepositSuggested", ...entry });
+      const entry = entries.find((option) => option.label === label);
+      change(entry === undefined ? { by: "DepositTyped", amount: pick.amount } : { by: "DepositSuggested", ...entry });
     },
   };
 }

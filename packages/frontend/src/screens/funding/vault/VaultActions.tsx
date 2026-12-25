@@ -121,6 +121,12 @@ function SharedWallet({ runtime, offer, withdrawOnly, onSettled }: { runtime: Va
   return null;
 }
 
+function choicesOf(funding: ReturnType<typeof publicFunding> | undefined, canDeposit: boolean, canWithdraw: boolean): Operation[] {
+  if (funding === "OfferNothing") return [];
+  if (funding !== undefined) return ["deposit"];
+  return [...(canDeposit ? (["deposit"] as const) : []), ...(canWithdraw ? (["withdraw"] as const) : [])];
+}
+
 export function VaultActions({ project, deployment, period, account, loginHref, payoutPolicy = "ordinary", canDeposit = true, pool, pledgeSupport = false, depositOnly = false, suggested, connectOffer, onWallet, onFinalized }: VaultActionsProps) {
   const runtime = vaultRuntime(project, deployment, period, payoutPolicy);
   const followed = useFollowed(runtime, `follow:${account}`, () => followVault(account));
@@ -152,21 +158,10 @@ export function VaultActions({ project, deployment, period, account, loginHref, 
   const label = useSettled(runtime, `label:${transfer?.slot.identity ?? ""}:${cleared}`, () => savedAction());
   const savedLabel = label.status === "done" ? label.value : "Transaction";
   const funding = depositOnly ? publicFunding(true, true, savedFundingOf(pendingBatch, pendingTransfer, savedLabel)) : undefined;
-  const choices: Operation[] =
-    funding === "OfferNothing"
-      ? []
-      : funding !== undefined
-        ? ["deposit"]
-        : isOwner && !promiseUnread
-          ? canDeposit
-            ? ["deposit", "withdraw"]
-            : ["withdraw"]
-          : canDeposit
-            ? ["deposit"]
-            : [];
+  const choices = choicesOf(funding, canDeposit, isOwner && !promiseUnread);
   const operation: Operation = choices.includes(chosen) ? chosen : (choices[0] ?? "deposit");
   const shown = review !== undefined && (review.kind === "evm" ? review.review.operation : review.funding.plan.operation) === operation ? review : undefined;
-  const deposit = useDepositAmount(operation === "deposit" ? suggested : undefined, shown !== undefined || pendingTransfer || pendingBatch);
+  const deposit = useDepositAmount(suggested, shown !== undefined || pendingTransfer || pendingBatch, operation === "deposit");
   const { amount } = deposit.pick;
   const title = funding === undefined ? "Fund or withdraw" : "Fund this project";
 
@@ -177,7 +172,10 @@ export function VaultActions({ project, deployment, period, account, loginHref, 
   const settle = (outcome: Outcome, connection = wallet) => {
     setNotice(outcome.message);
     if (outcome.answer !== "FinalRead") return;
-    if (outcome.message !== fundingMessages.approval) return onFinalized();
+    if (outcome.message !== fundingMessages.approval) {
+      deposit.finish(outcome.message);
+      return onFinalized();
+    }
     const approved = deposit.approve();
     if (connection === undefined || approved === undefined || !canDeposit) return;
     setChosen("deposit");
@@ -348,14 +346,15 @@ export function VaultActions({ project, deployment, period, account, loginHref, 
                 owner={deployment.owner}
                 busy={busy}
                 formatted={formatted}
-                onSend={() =>
+                onSend={() => {
+                  deposit.send(step === "reset" || step === "approve");
                   act(sendAction(wallet, shown, amount, funding), (sent) => {
                     closeReview();
                     setNotice(step === "batch" ? fundingMessages.waitingWallet : `Submitted ${sent}. ${fundingMessages.waitingWallet}`);
                     if (step === "batch") watchBatched(wallet);
                     else watch(wallet);
-                  })
-                }
+                  });
+                }}
               />
             ) : null}
             <Button

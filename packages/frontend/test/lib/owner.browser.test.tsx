@@ -1623,6 +1623,98 @@ describe("Public project funding", () => {
     chain.finalize();
     await expect.poll(() => form.review() ?? "", { timeout: 20_000 }).toContain("3,000 USDC");
     expect([form.amount(), form.chosen()]).toEqual(["3000", ["3 months"]]);
+    await form.press("Confirm deposit in wallet");
+    await expect.poll(() => chain.mined.at(-1)?.input, { timeout: 20_000 }).toBe(depositCalldata(3_000_000_000n));
+  });
+
+  // spec/frontend/fundPool.md, "The deposit form arrives with the amount to deposit, and never changes one a person typed or reviewed"
+  it("a finished deposit is not suggested again until the page suggests something new", async () => {
+    const chain = fakeChain({ atomic: false, send: "mine", approved: true, awardProxy: true, balance: 10n ** 12n });
+    const form = await depositForm("finished-deposit", { suggested: months("1000", "3000") });
+    act(() => announce("1f0e0a01-1c2d-4e3f-9a4b-6c7d8e9f0b08", chain.provider, "Finishing wallet"));
+    await form.press("Connect Finishing wallet");
+    await form.press("Review deposit");
+    await form.press("Confirm deposit in wallet");
+    await expect.poll(() => form.container.querySelector(`[href$="${hash("1")}"]`) !== null, { timeout: 20_000 }).toBe(true);
+    chain.finalize();
+    await expect.poll(form.amount, { timeout: 20_000 }).toBe("");
+    await form.show({ suggested: months("1000", "3000") });
+    expect([form.amount(), form.chosen(), form.button("Review deposit")?.disabled]).toEqual(["", ["Another amount"], true]);
+    await form.choose("3 months");
+    expect([form.amount(), form.chosen()]).toEqual(["3000", ["3 months"]]);
+  });
+
+  // spec/frontend/fundPool.md, "The deposit form arrives with the amount to deposit, and never changes one a person typed or reviewed"
+  it("new suggestions fill in again after a finished deposit", async () => {
+    const chain = fakeChain({ atomic: false, send: "mine", approved: true, awardProxy: true, balance: 10n ** 12n });
+    const form = await depositForm("refilled-deposit", { suggested: months("1000", "3000") });
+    act(() => announce("1f0e0a01-1c2d-4e3f-9a4b-6c7d8e9f0b09", chain.provider, "Refilling wallet"));
+    await form.press("Connect Refilling wallet");
+    await form.type("70");
+    await form.press("Review deposit");
+    await form.press("Confirm deposit in wallet");
+    await expect.poll(() => chain.mined.at(-1)?.input, { timeout: 20_000 }).toBe(depositCalldata(70_000_000n));
+    chain.finalize();
+    await expect.poll(form.amount, { timeout: 20_000 }).toBe("");
+    await form.show({ suggested: months("930", "2930") });
+    expect([form.amount(), form.chosen()]).toEqual(["930", ["1 month"]]);
+  });
+
+  const heldRequests = (provider: { request: (asked: { method: string; params?: readonly unknown[] }) => Promise<unknown> }) => {
+    const request = provider.request.bind(provider);
+    const waiting: Array<() => void> = [];
+    const held = { method: "", waiting, release: () => { held.method = ""; for (const go of waiting.splice(0)) go(); } };
+    provider.request = async (asked) => {
+      if (asked.method === held.method) {
+        held.method = "";
+        await new Promise<void>((go) => waiting.push(go));
+      }
+      return request(asked);
+    };
+    return held;
+  };
+
+  // spec/frontend/fundPool.md, "The deposit form arrives with the amount to deposit, and never changes one a person typed or reviewed"
+  it("a second, late result of one approval brings nothing back", async () => {
+    const chain = fakeChain({ atomic: false, send: "mine", awardProxy: true, balance: 10n ** 12n });
+    const held = heldRequests(chain.provider);
+    const form = await depositForm("late-approval", { suggested: months("1000", "3000") });
+    act(() => announce("1f0e0a01-1c2d-4e3f-9a4b-6c7d8e9f0b0a", chain.provider, "Late wallet"));
+    await form.press("Connect Late wallet");
+    await form.press("Review deposit");
+    held.method = "eth_getTransactionReceipt";
+    await form.press("Approve exact token amount in wallet");
+    await expect.poll(() => held.waiting.length, { timeout: 20_000 }).toBe(1);
+    chain.finalize();
+    await form.press("Check transaction");
+    await expect.poll(() => form.review() ?? "", { timeout: 20_000 }).toContain("1,000 USDC");
+    await form.type("50");
+    const asked = chain.seen.length;
+    held.release();
+    await expect.poll(() => chain.seen.length, { timeout: 20_000 }).toBeGreaterThan(asked + 2);
+    await Effect.runPromise(Effect.sleep(500));
+    expect([form.amount(), form.review()]).toEqual(["50", undefined]);
+  });
+
+  // spec/frontend/fundPool.md, "The deposit form arrives with the amount to deposit, and never changes one a person typed or reviewed"
+  it("the review an approval opens is dropped when the amount changed meanwhile", async () => {
+    const chain = fakeChain({ atomic: false, send: "mine", awardProxy: true, balance: 10n ** 12n });
+    const held = heldRequests(chain.provider);
+    const form = await depositForm("dropped-review", { suggested: months("1000", "3000") });
+    act(() => announce("1f0e0a01-1c2d-4e3f-9a4b-6c7d8e9f0b0b", chain.provider, "Dropping wallet"));
+    await form.press("Connect Dropping wallet");
+    await form.press("Review deposit");
+    await form.press("Approve exact token amount in wallet");
+    await expect.poll(() => form.container.querySelector(`[href$="${hash("1")}"]`) !== null, { timeout: 20_000 }).toBe(true);
+    held.method = "eth_call";
+    chain.finalize();
+    await expect.poll(() => [held.waiting.length, form.amount()], { timeout: 20_000 }).toEqual([1, "1000"]);
+    await form.type("50");
+    const asked = chain.seen.length;
+    held.release();
+    await expect.poll(() => chain.seen.length, { timeout: 20_000 }).toBeGreaterThan(asked + 2);
+    await Effect.runPromise(Effect.sleep(500));
+    expect([form.amount(), form.review()]).toEqual(["50", undefined]);
   });
 
   // spec/frontend/fundPool.md, "The deposit form arrives with the amount to deposit, and never changes one a person typed or reviewed"

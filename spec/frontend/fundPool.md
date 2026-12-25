@@ -140,7 +140,11 @@ neither does a reviewed one while its review is open or its approval or
 deposit is still pending, so the wallet is asked for what was reviewed. A
 finished approval opens the review of a deposit of the same amount, unless
 the person changed it meanwhile. Changing the choice or the amount closes the
-review. A suggestion fills in a deposit only, never a
+review. Each approval sent opens at most one such review: a second result of
+the same approval opens nothing and brings no amount back. A finished
+transfer leaves the amount empty, so a deposit just made is not suggested
+again: the form stays empty until the person picks or types an amount, or
+the page suggests other amounts. A suggestion fills in a deposit only, never a
 withdrawal. Without suggestions the form is the ordinary one with an empty
 amount. The deposit form of a vault whose creation is not final behaves the
 same.
@@ -151,15 +155,17 @@ opens nothing in the wallet and asks for no signature. If the wallet does not
 share one, the form keeps its connect buttons.
 
 ```quint
-type DepositChoice = DepositUntouched | DepositSuggested | DepositTyped
-type AmountSource = FromSuggestion | FromPerson | FromReview
+type DepositChoice = DepositUntouched | DepositSuggested | DepositTyped | DepositFinished
+type AmountSource = FromSuggestion | FromPerson | FromReview | FromNobody
 pure def amountSource(choice: DepositChoice, reviewHeld: bool): AmountSource =
-  if (reviewHeld) FromReview else if (choice == DepositTyped) FromPerson else FromSuggestion
+  if (reviewHeld) FromReview else if (choice == DepositTyped) FromPerson
+    else if (choice == DepositFinished) FromNobody else FromSuggestion
 pure def lawATypedAmountIsNeverReplaced(reviewHeld: bool): bool = amountSource(DepositTyped, reviewHeld) != FromSuggestion
 pure def lawAReviewedAmountStays(choice: DepositChoice): bool = amountSource(choice, true) == FromReview
 pure def lawOnlyAnOpenReviewStopsASuggestion(choice: DepositChoice): bool =
-  choice != DepositTyped implies amountSource(choice, false) == FromSuggestion
-pure val choiceValues = Set(DepositUntouched, DepositSuggested, DepositTyped)
+  (choice == DepositUntouched or choice == DepositSuggested) implies amountSource(choice, false) == FromSuggestion
+pure def lawAFinishedDepositIsNotSuggestedAgain(reviewHeld: bool): bool = amountSource(DepositFinished, reviewHeld) != FromSuggestion
+pure val choiceValues = Set(DepositUntouched, DepositSuggested, DepositTyped, DepositFinished)
 pure val reviewHeldValues = Set(true, false)
 ```
 

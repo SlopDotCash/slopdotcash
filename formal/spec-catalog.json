@@ -15084,7 +15084,7 @@
     },
     {
       "path": "spec/frontend/fundPool.md",
-      "sha256": "a0e69f97b009d7c990e9ad9d7a6a8d5bd86fffcba212ec06cc48042a05d366ad",
+      "sha256": "70c9f68f3e142da4cb6139b1f1f07c9ae3f3baa6332ce1997116f9428c6c7700",
       "module": "frontend__fundPool",
       "stories": [
         {
@@ -15156,13 +15156,14 @@
             "lawATypedAmountIsNeverReplaced",
             "lawAReviewedAmountStays",
             "lawOnlyAnOpenReviewStopsASuggestion",
+            "lawAFinishedDepositIsNotSuggestedAgain",
             "choiceValues",
             "reviewHeldValues"
           ]
         },
         {
           "heading": "Story: Fund a pool one step at a time / The page shows the first unfinished step",
-          "line": 166,
+          "line": 172,
           "definitions": [
             "FundStep",
             "nextStep",
@@ -15181,7 +15182,7 @@
         },
         {
           "heading": "Story: Fund a pool one step at a time / A deadline is midnight UTC on the 1st, told in the viewer's own time",
-          "line": 216,
+          "line": 222,
           "definitions": [
             "lawTheTargetIsThisMonthOrTheNext",
             "lawAMonthWithADeadlineIsTheNext",
