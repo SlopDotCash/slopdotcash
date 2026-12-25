@@ -55,6 +55,10 @@ export const aWebsiteIsAnHttpsAddressAndABareDomainGainsHttps = vectors<string, 
   ["", none],
   ["http://example.org", { ok: false, error: "Use an https:// address." }],
   ["https://example.org/#about", { ok: false, error: "Enter an https:// address of at most 500 characters, without a #section." }],
+  ["https://example.org/docs%3Fname", { ok: true, value: "https://example.org/docs%3Fname" }],
+  ["https://example.org?", { ok: false, error: "Enter an https:// address of at most 500 characters, without a #section." }],
+  ["https://example.org/docs?", { ok: false, error: "Enter an https:// address of at most 500 characters, without a #section." }],
+  ["example.org?", { ok: false, error: "Enter an https:// address of at most 500 characters, without a #section." }],
 ], normalizeWebsiteInput);
 
 export const otherSchemesCredentialsSectionsAndLongAddressesAreRefused = vectors<string, boolean>([
