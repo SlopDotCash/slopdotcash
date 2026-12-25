@@ -26,12 +26,13 @@ export function storedOutcome(outcome: AccrualOutcome): StoredOutcome {
 /** @throws {never} */
 export function modelOutcome(stored: StoredOutcome): AccrualOutcome {
   //@ ensures storedOutcome(\result) === stored
-  return stored === "accrued" ? "Accrued"
-    : stored === "project_cap" ? "ProjectCap"
-    : stored === "pool_cap" ? "PoolCap"
-    : stored === "window_closed" ? "WindowClosed"
-    : stored === "held" ? "Held"
-    : stored === "referrer_excluded" ? "ReferrerExcluded"
+  const recorded = typeof stored === "string" ? stored.trim().toLowerCase().replaceAll("-", "_") : stored;
+  return recorded === "accrued" ? "Accrued"
+    : recorded === "project_cap" ? "ProjectCap"
+    : recorded === "pool_cap" ? "PoolCap"
+    : recorded === "window_closed" ? "WindowClosed"
+    : recorded === "held" ? "Held"
+    : recorded === "referrer_excluded" ? "ReferrerExcluded"
     : "AssetNotEligible";
 }
 
@@ -39,7 +40,8 @@ export function modelOutcome(stored: StoredOutcome): AccrualOutcome {
 //@ pure
 export function countsTowardTotals(stored: StoredOutcome): boolean {
   //@ ensures \result <==> (stored === "accrued" || stored === "project_cap" || stored === "pool_cap")
-  return stored === "accrued" || stored === "project_cap" || stored === "pool_cap";
+  const recorded = typeof stored === "string" ? stored.trim().toLowerCase().replaceAll("-", "_") : stored;
+  return recorded === "accrued" || recorded === "project_cap" || recorded === "pool_cap";
 }
 
 /** @throws {never} */
