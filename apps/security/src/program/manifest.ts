@@ -279,9 +279,10 @@ function validateScope(terms: Fields, repositoryIds: ReadonlyArray<string>): voi
 /** @throws {ManifestProblem} */
 function validateFundingAndCapacity(terms: Fields): Fields {
   const funding = record(terms.funding, "funding");
-  if (funding.state === "pledged") {
+  const fundingState = typeof funding.state === "string" ? funding.state.trim().toLowerCase().replace(/_/gu, "-") : funding.state;
+  if (fundingState === "pledged") {
     exactKeys(funding, ["state"], "funding");
-  } else if (funding.state === "verified-available") {
+  } else if (fundingState === "verified-available") {
     exactKeys(funding, ["evidence", "state", "verifiedAt"], "funding");
     text(funding.evidence, "funding.evidence", 500, 8);
     timestamp(funding.verifiedAt, "funding.verifiedAt");
@@ -367,7 +368,8 @@ function assertSecurityBountyTerms(value: unknown, context: ManifestContext): Fi
   if (terms.rewardMode === "bounty-only" && (member(reward, "kind") !== "monthly-pool" || member(reward, "monthlyCapMinor") !== "0" || member(reward, "committedMinor") !== "0" || member(reward, "paymentMode") !== "disabled" || (isRecord(reward) && (Object.hasOwn(reward, "reviewBudget") || Object.hasOwn(reward, "cycleCaps"))))) {
     fail("rewardMode", "bounty-only requires a $0 monthly pool with payments disabled");
   }
-  if (terms.status === "open" && terms.fundingPolicy !== "after-approval" && funding.state !== "verified-available") fail("status", "open requires verified available funding");
+  const fundingState = typeof funding.state === "string" ? funding.state.trim().toLowerCase().replace(/_/gu, "-") : funding.state;
+  if (terms.status === "open" && terms.fundingPolicy !== "after-approval" && fundingState !== "verified-available") fail("status", "open requires verified available funding");
   return terms;
 }
 
