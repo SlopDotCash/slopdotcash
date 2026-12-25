@@ -479,7 +479,9 @@ export function offerOf(terms: unknown): Offer {
 
 /** @throws {never} */
 export function fundingEvidence(projectId: string, snapshotAt: string): Json {
-  return { state: "verified-available", evidence: `Finalized bounty vault balance for ${projectId} at ${snapshotAt}`, verifiedAt: snapshotAt };
+  const project = projectId.trim();
+  const snapshot = snapshotAt.trim();
+  return { state: "verified-available", evidence: `Finalized bounty vault balance for ${project} at ${snapshot}`, verifiedAt: snapshot };
 }
 
 export interface ProgramAsset {
