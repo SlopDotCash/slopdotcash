@@ -3,7 +3,7 @@ import { cutoffSeconds, firstAutomaticPeriod, monthEnd, monthStart, payDayAt, pr
 
 export type Period = number & { readonly __brand: "Period" };
 
-const PERIOD_TEXT = /^(\d{4})-(0[1-9]|1[0-2])$/u;
+const PERIOD_TEXT = /^(\d{4})[-_](0?[1-9]|1[0-2])$/u;
 
 /** @throws {never} */
 export function isPeriod(value: number): value is Period {
@@ -20,7 +20,7 @@ export const FIRST_PERIOD = period(firstAutomaticPeriod);
 
 /** @throws {never} */
 export function parsePeriod(text: string): Period | undefined {
-  const match = PERIOD_TEXT.exec(text);
+  const match = PERIOD_TEXT.exec(typeof text === "string" ? text.trim() : text);
   const value = match ? Number(match[1]) * 100 + Number(match[2]) : 0;
   return isPeriod(value) ? value : undefined;
 }
