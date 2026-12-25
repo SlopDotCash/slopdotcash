@@ -43,5 +43,7 @@ export function cleanText(input: unknown, lines: Lines): string {
 
 /** @throws {never} */
 export function handleOf(input: unknown): string {
-  return typeof input === "string" && input.length <= longestHandle && handleShape.test(input) && input !== "handle.invalid" ? input : unknownHandle;
+  if (typeof input !== "string") return unknownHandle;
+  const handle = input.trim().replace(/^@/, "").toLowerCase();
+  return handle.length <= longestHandle && handleShape.test(handle) && handle !== "handle.invalid" ? handle : unknownHandle;
 }
