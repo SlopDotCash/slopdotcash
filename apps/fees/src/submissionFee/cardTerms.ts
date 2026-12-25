@@ -57,12 +57,14 @@ export function cardLedgerServed(card: CardLedger): boolean {
 
 /** @throws {never} */
 export function cardLedgerOf(network: string, ledgers: readonly CardLedger[] = cardLedgers): CardLedger | undefined {
-  return ledgers.find((each) => each.ledger === network);
+  const key = network.trim().toLowerCase();
+  return ledgers.find((each) => each.ledger.trim().toLowerCase() === key);
 }
 
 /** @throws {never} */
 export function keptLedgersOf(network: string, ledgers: readonly CardLedger[] = cardLedgers): readonly string[] {
-  return [network, ...ledgers.filter((each) => each.chain === network).map((each) => each.ledger)];
+  const key = network.trim().toLowerCase();
+  return [key, ...ledgers.filter((each) => each.chain.trim().toLowerCase() === key).map((each) => each.ledger)];
 }
 
 function paidByOf(deposit: { readonly network: string; readonly depositId: number }, row: CardPaidRow | null): PaidBy {
