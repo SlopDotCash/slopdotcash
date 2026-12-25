@@ -51,3 +51,32 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites gatk", () => {
+  it("counts the file a GATK tool writes, and only that file", () => {
+    expect(shellWrites("gatk HaplotypeCaller -R ref.fa -I in.bam -O gen/out.g.vcf.gz", "/repo")).toEqual(["/repo/gen/out.g.vcf.gz"]);
+    expect(shellWrites("gatk Mutect2 -R ref.fa -I tumor.bam --output gen/somatic.vcf.gz", "/repo")).toEqual(["/repo/gen/somatic.vcf.gz"]);
+    expect(shellWrites("gatk GenotypeGVCFs -R ref.fa -V cohort.g.vcf.gz -O gen/genotyped.vcf.gz", "/repo")).toEqual(["/repo/gen/genotyped.vcf.gz"]);
+    expect(shellWrites("gatk BaseRecalibrator -I in.bam -R ref.fa --known-sites sites.vcf -O gen/recal.table", "/repo")).toEqual(["/repo/gen/recal.table"]);
+    expect(shellWrites("gatk ApplyBQSR -I in.bam --bqsr-recal-file recal.table -O gen/recal.bam", "/repo")).toEqual(["/repo/gen/recal.bam"]);
+    expect(shellWrites("gatk MarkDuplicatesSpark -I in.bam -O gen/dedup.bam", "/repo")).toEqual(["/repo/gen/dedup.bam"]);
+    expect(shellWrites("gatk CollectInsertSizeMetrics -I in.bam -O gen/metrics.txt -H gen/histogram.pdf", "/repo")).toEqual(["/repo/gen/metrics.txt", "/repo/gen/histogram.pdf"]);
+    expect(shellWrites("gatk FilterMutectCalls -V in.vcf.gz -O gen/filtered.vcf.gz", "/repo")).toEqual(["/repo/gen/filtered.vcf.gz"]);
+    expect(shellWrites("gatk SelectVariants -V in.vcf.gz --select-type-to-include SNP -O gen/snps.vcf.gz", "/repo")).toEqual(["/repo/gen/snps.vcf.gz"]);
+    expect(shellWrites("gatk CreateSequenceDictionary -R ref.fa -O gen/ref.dict", "/repo")).toEqual(["/repo/gen/ref.dict"]);
+    expect(shellWrites("gatk --java-options -Xmx4g HaplotypeCaller -I in.bam -O gen/out.vcf.gz", "/repo")).toEqual(["/repo/gen/out.vcf.gz"]);
+    expect(shellWrites("picard MarkDuplicates I=in.bam O=gen/dedup.bam M=gen/metrics.txt", "/repo")).toEqual(["/repo/gen/dedup.bam", "/repo/gen/metrics.txt"]);
+    expect(shellWrites("picard SortSam I=in.bam O=gen/sorted.bam SORT_ORDER=coordinate", "/repo")).toEqual(["/repo/gen/sorted.bam"]);
+    expect(shellWrites("cd gen && gatk HaplotypeCaller -I ../in.bam -O out.vcf.gz", "/repo")).toEqual(["/repo/gen/out.vcf.gz"]);
+    expect(shellWrites("sudo gatk VariantFiltration -V in.vcf.gz -O gen/filtered.vcf.gz", "/repo")).toEqual(["/repo/gen/filtered.vcf.gz"]);
+    expect(shellWrites("gatk HaplotypeCaller -I in.bam", "/repo")).toEqual([]);
+    expect(shellWrites("picard ValidateSamFile I=in.bam MODE=SUMMARY", "/repo")).toEqual([]);
+    expect(shellWrites("gatk -O -", "/repo")).toEqual([]);
+    expect(shellWrites("gatk -O /dev/null", "/repo")).toEqual([]);
+    expect(shellWrites("gatk -O https://example.com/out", "/repo")).toEqual([]);
+    expect(shellWrites("gatk -O $OUT", "/repo")).toEqual([]);
+    expect(shellWrites("gatk --help", "/repo")).toEqual([]);
+    expect(shellWrites("echo x > gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+    expect(shellWrites("echo x | tee gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+  });
+});
