@@ -274,10 +274,110 @@ const command = (words: string[]) => {
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+const localTarget = (value: string | undefined): string | undefined => {
+  if (!value || value === "-" || value === "/dev/null" || value === "/dev/stdout") return undefined;
+  if (/[$`]/.test(value) || /^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return undefined;
+  if (/^~[^/]/.test(value)) return undefined;
+  return value.replace(/^~(?=$|\/)/, os.homedir());
+};
+
+const optionValues = (rest: string[], long: string[], short: string): string[] => {
+  const found: string[] = [];
+  const take = (value: string | undefined) => { const target = localTarget(value); if (target) found.push(target); };
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") break;
+    if (word.startsWith("-")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      if (long.includes(name)) {
+        if (eq === -1) take(rest[++at]); else take(word.slice(eq + 1));
+        continue;
+      }
+      if (word.startsWith("--")) continue;
+    }
+    const match = short ? new RegExp(`^-[a-zA-Z]*[${short}](?:=)?(.*)$`).exec(word) : null;
+    if (match) { if (match[1]) take(match[1]); else take(rest[++at]); }
+  }
+  return found;
+};
+
+const exactValues = (rest: string[], names: string[]): string[] => {
+  const found: string[] = [];
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") break;
+    const eq = word.indexOf("=");
+    const name = eq === -1 ? word : word.slice(0, eq);
+    if (!names.includes(name)) continue;
+    const target = localTarget(eq === -1 ? rest[++at] : word.slice(eq + 1));
+    if (target) found.push(target);
+  }
+  return found;
+};
+
+const prefixedValues = (rest: string[], prefixes: string[]): string[] => {
+  const found: string[] = [];
+  for (const word of rest) {
+    for (const prefix of prefixes) {
+      if (!word.startsWith(prefix)) continue;
+      const target = localTarget(word.slice(prefix.length).replace(/^=/, ""));
+      if (target) found.push(target);
+    }
+  }
+  return found;
+};
+
+const positionals = (rest: string[], valueFlags: string[]): string[] => {
+  const found: string[] = [];
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") { found.push(...rest.slice(at + 1)); break; }
+    if (word.startsWith("-") && word !== "-") {
+      if (valueFlags.includes(word.split("=")[0]!) && !word.includes("=")) at++;
+      continue;
+    }
+    found.push(word);
+  }
+  return found;
+};
+
+const lastPositional = (rest: string[], valueFlags: string[], least: number): string[] => {
+  const args = positionals(rest, valueFlags);
+  const target = args.length >= least ? localTarget(args.at(-1)) : undefined;
+  return target ? [target] : [];
+};
+
+const helpOnly = (rest: string[]) => rest.some((word) => word === "--help" || word === "--version" || word === "-V" || word === "--dry-run");
+
+function crawlWrites(verb: string, rest: string[]): string[] {
+  if (helpOnly(rest)) return [];
+  if (verb === "scrapy") {
+    if (/^(?:crawl|runspider)$/.test(rest[0] ?? "")) return [...optionValues(rest, ["--output"], ""), ...exactValues(rest, ["-o", "-O"])];
+    if (rest[0] === "startproject") return lastPositional(rest.slice(1), [], 1);
+    return [];
+  }
+  if (verb === "gallery-dl") {
+    if (rest.includes("--simulate") || rest.includes("-s")) return [];
+    return [...optionValues(rest, ["--destination", "--directory", "--download-archive"], ""), ...exactValues(rest, ["-d", "-D"])];
+  }
+  if (verb === "instaloader") return optionValues(rest, ["--dirname-pattern", "--download-archive"], "");
+  if (verb === "monolith") return optionValues(rest, ["--output"], "o");
+  if (verb === "single-file") return lastPositional(rest, ["--browser-executable-path", "--browser-args", "--filename-template", "--user-agent", "--http-proxy-server"], 2);
+  if (verb === "trafilatura") return optionValues(rest, ["--output-dir"], "");
+  if (verb === "katana") return [...optionValues(rest, ["-output", "--output", "-store-response-dir", "--store-response-dir"], ""), ...exactValues(rest, ["-o", "-srd"])];
+  if (verb === "waybackpack") return optionValues(rest, ["--dir"], "d");
+  if (verb === "archivebox") return rest[0] === "init" ? lastPositional(rest.slice(1), [], 1) : [];
+  if (verb === "gau") return exactValues(rest, ["--o"]);
+  if (verb === "twint") return [...optionValues(rest, ["--output"], ""), ...exactValues(rest, ["-o"])];
+  return [];
+}
+
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+    const family = verb ? crawlWrites(verb, rest) : [];
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...family, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
