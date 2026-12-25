@@ -51,3 +51,24 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites water-simulation", () => {
+  it("counts the file this family writes, and only that file", () => {
+    expect(shellWrites("epanet network.inp gen/report.txt", "/repo")).toEqual(["/repo/gen/report.txt"]);
+    expect(shellWrites("epanet network.inp gen/report.txt gen/output.bin", "/repo")).toEqual(["/repo/gen/report.txt", "/repo/gen/output.bin"]);
+    expect(shellWrites("runepanet network.inp gen/report.txt gen/output.bin", "/repo")).toEqual(["/repo/gen/report.txt", "/repo/gen/output.bin"]);
+    expect(shellWrites("swmm catchment.inp gen/report.txt", "/repo")).toEqual(["/repo/gen/report.txt"]);
+    expect(shellWrites("swmm catchment.inp gen/report.txt gen/output.bin", "/repo")).toEqual(["/repo/gen/report.txt", "/repo/gen/output.bin"]);
+    expect(shellWrites("runswmm catchment.inp gen/report.txt gen/output.bin", "/repo")).toEqual(["/repo/gen/report.txt", "/repo/gen/output.bin"]);
+    expect(shellWrites("cd gen && epanet ../network.inp report.txt output.bin", "/repo")).toEqual(["/repo/gen/report.txt", "/repo/gen/output.bin"]);
+    expect(shellWrites("sudo swmm catchment.inp gen/report.txt gen/output.bin", "/repo")).toEqual(["/repo/gen/report.txt", "/repo/gen/output.bin"]);
+    expect(shellWrites("epanet --help", "/repo")).toEqual([]);
+    expect(shellWrites("swmm catchment.inp", "/repo")).toEqual([]);
+    expect(shellWrites("epanet network.inp -", "/repo")).toEqual([]);
+    expect(shellWrites("swmm catchment.inp /dev/null", "/repo")).toEqual([]);
+    expect(shellWrites("epanet network.inp https://example.com/report.txt", "/repo")).toEqual([]);
+    expect(shellWrites("swmm catchment.inp $OUT", "/repo")).toEqual([]);
+    expect(shellWrites("echo x > gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+    expect(shellWrites("echo x | tee gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+  });
+});
