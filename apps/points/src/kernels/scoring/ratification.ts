@@ -142,7 +142,7 @@ export function distinctNodeIds(ids: string[], limit: number): boolean {
 /** @throws {never} */
 //@ pure
 export function validReason(reason: string): boolean {
-  return reason.length >= 12 && reason.length <= 4096;
+  return reason.trim().length >= 12 && reason.length <= 4096;
 }
 
 /** @throws {never} */
