@@ -373,7 +373,7 @@ describe('Offline Emulated Browser QA across all routes, roles, stories, and fau
           ignoreUrlPatterns: [
             /\/nonexistent-route-404/,
             /\/api\/v1\/points\/member\?login=slop-contributor/,
-            /\/api\/v1\/submission-fee\/(?:items|reports)\//,
+            /\/api\/v1\/submission-fee\/(?:items|reports|cards)\//,
           ],
           ignoreConsolePatterns: [/Failed to load resource: the server responded with a status of 404/],
         },

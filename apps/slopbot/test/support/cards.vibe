@@ -117,10 +117,12 @@ function cardServices(state: CardWorldState, database: Layer.Layer<D1>) {
   )
 }
 
+export const unsetLedgers: ReadonlyArray<CardLedger> = cardLedgers.map((ledger) => ({ ...ledger, contract: "", startBlock: 0 }))
+
 export const cardWorld = Layer.effect(CardWorld, effect {
   const memory = try Effect.try(() => openMemoryD1(readMigrations()))
   const clock = settableClock(t0)
-  const state: CardWorldState = { hub: cardGitHub(() => clock.now(), ownerId, maintainerId, installId), clock, sent: [], mode: "CardLive", pilot: [], ledgers: cardLedgers, banned: false, permission: "write", ownerId, installationId: installId, before: undefined }
+  const state: CardWorldState = { hub: cardGitHub(() => clock.now(), ownerId, maintainerId, installId), clock, sent: [], mode: "CardLive", pilot: [], ledgers: unsetLedgers, banned: false, permission: "write", ownerId, installationId: installId, before: undefined }
   const watched: D1Database = { prepare: (text) => {
     state.before?.(text)
     return memory.database.prepare(text)
@@ -268,7 +270,7 @@ export effect function inWorld<A, E, R>(program: A!E!R) {
   world.hub.installEverywhere()
   world.mode = "CardLive"
   world.pilot = []
-  world.ledgers = cardLedgers
+  world.ledgers = unsetLedgers
   world.before = undefined
   world.permission = "write"
   world.ownerId = ownerId
