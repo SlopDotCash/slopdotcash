@@ -4,14 +4,15 @@ import type { Kind } from "../../gen/operations__notifications.ts";
 
 //@ pure
 export function isStoredKind(stored: string): boolean {
-  return stored === "application_approved" || stored === "application_rejected" || stored === "project_revision"
-    || stored === "award_reserved" || stored === "payment_paid" || stored === "payout_held" || stored === "wallet_changed"
-    || stored === "project_quarantined" || stored === "project_banned" || stored === "reinstatement_requested"
-    || stored === "project_reinstated" || stored === "reinstatement_denied" || stored === "reinstatement_review"
-    || stored === "payout_exception" || stored === "security_case" || stored === "project_ready"
-    || stored === "project_scan_failed" || stored === "project_installation_lost" || stored === "security_report_received"
-    || stored === "slopbot_appeal_review" || stored === "slopbot_scam_review" || stored === "trace_licensing_available"
-    || stored === "human_check_dispute_review" || stored === "human_check_update";
+  const recorded = typeof stored === "string" ? stored.trim().toLowerCase().replaceAll("-", "_") : stored;
+  return recorded === "application_approved" || recorded === "application_rejected" || recorded === "project_revision"
+    || recorded === "award_reserved" || recorded === "payment_paid" || recorded === "payout_held" || recorded === "wallet_changed"
+    || recorded === "project_quarantined" || recorded === "project_banned" || recorded === "reinstatement_requested"
+    || recorded === "project_reinstated" || recorded === "reinstatement_denied" || recorded === "reinstatement_review"
+    || recorded === "payout_exception" || recorded === "security_case" || recorded === "project_ready"
+    || recorded === "project_scan_failed" || recorded === "project_installation_lost" || recorded === "security_report_received"
+    || recorded === "slopbot_appeal_review" || recorded === "slopbot_scam_review" || recorded === "trace_licensing_available"
+    || recorded === "human_check_dispute_review" || recorded === "human_check_update";
 }
 
 //@ pure
@@ -45,30 +46,31 @@ export function storedKind(kind: Kind): string {
 
 //@ pure
 export function kindOfStored(stored: string): Kind {
+  const recorded = typeof stored === "string" ? stored.trim().toLowerCase().replaceAll("-", "_") : stored;
   //@ requires isStoredKind(stored)
   //@ ensures storedKind(\result) === stored
-  if (stored === "application_approved") return "ApplicationApproved";
-  if (stored === "application_rejected") return "ApplicationRejected";
-  if (stored === "project_revision") return "ProjectRevision";
-  if (stored === "award_reserved") return "AwardReserved";
-  if (stored === "payment_paid") return "PaymentPaid";
-  if (stored === "payout_held") return "PayoutHeld";
-  if (stored === "wallet_changed") return "WalletChanged";
-  if (stored === "project_quarantined") return "ProjectQuarantined";
-  if (stored === "project_banned") return "ProjectBanned";
-  if (stored === "reinstatement_requested") return "ReinstatementRequested";
-  if (stored === "project_reinstated") return "ProjectReinstated";
-  if (stored === "reinstatement_denied") return "ReinstatementDenied";
-  if (stored === "reinstatement_review") return "ReinstatementReview";
-  if (stored === "payout_exception") return "PayoutException";
-  if (stored === "security_case") return "SecurityCase";
-  if (stored === "project_ready") return "ProjectReady";
-  if (stored === "project_scan_failed") return "ProjectScanFailed";
-  if (stored === "project_installation_lost") return "ProjectInstallationLost";
-  if (stored === "security_report_received") return "SecurityReportReceived";
-  if (stored === "slopbot_appeal_review") return "SlopbotAppealReview";
-  if (stored === "slopbot_scam_review") return "SlopbotScamReview";
-  if (stored === "human_check_dispute_review") return "HumanCheckDisputeReview";
-  if (stored === "human_check_update") return "HumanCheckUpdate";
+  if (recorded === "application_approved") return "ApplicationApproved";
+  if (recorded === "application_rejected") return "ApplicationRejected";
+  if (recorded === "project_revision") return "ProjectRevision";
+  if (recorded === "award_reserved") return "AwardReserved";
+  if (recorded === "payment_paid") return "PaymentPaid";
+  if (recorded === "payout_held") return "PayoutHeld";
+  if (recorded === "wallet_changed") return "WalletChanged";
+  if (recorded === "project_quarantined") return "ProjectQuarantined";
+  if (recorded === "project_banned") return "ProjectBanned";
+  if (recorded === "reinstatement_requested") return "ReinstatementRequested";
+  if (recorded === "project_reinstated") return "ProjectReinstated";
+  if (recorded === "reinstatement_denied") return "ReinstatementDenied";
+  if (recorded === "reinstatement_review") return "ReinstatementReview";
+  if (recorded === "payout_exception") return "PayoutException";
+  if (recorded === "security_case") return "SecurityCase";
+  if (recorded === "project_ready") return "ProjectReady";
+  if (recorded === "project_scan_failed") return "ProjectScanFailed";
+  if (recorded === "project_installation_lost") return "ProjectInstallationLost";
+  if (recorded === "security_report_received") return "SecurityReportReceived";
+  if (recorded === "slopbot_appeal_review") return "SlopbotAppealReview";
+  if (recorded === "slopbot_scam_review") return "SlopbotScamReview";
+  if (recorded === "human_check_dispute_review") return "HumanCheckDisputeReview";
+  if (recorded === "human_check_update") return "HumanCheckUpdate";
   return "TraceLicensingAvailable";
 }
