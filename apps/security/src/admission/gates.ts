@@ -73,11 +73,13 @@ export function dispositionProven(disposition: string, confirmed: boolean, surfa
   //@ ensures disposition === "incomplete" ==> (\result <==> !confirmed)
   //@ ensures disposition === "clean" ==> (\result <==> !confirmed && forall(k, 0 <= k && k < surfaces.length ==> surfaces[k] === "complete") && forall(k, 0 <= k && k < checks.length ==> checks[k] !== "not-run"))
   //@ ensures disposition !== "clean" && disposition !== "incomplete" && disposition !== "malicious" ==> !\result
-  if (disposition === "malicious") return confirmed;
+  const recorded = typeof disposition === "string" ? disposition.trim().toLowerCase() : disposition;
+  if (recorded === "malicious") return confirmed;
   if (confirmed) return false;
-  if (disposition === "incomplete") return true;
-  if (disposition !== "clean") return false;
-  const complete = allAre(surfaces, "complete");
-  const run = noneAre(checks, "not-run");
+  if (recorded === "incomplete") return true;
+  if (recorded !== "clean") return false;
+  const spelled = (values: string[]): string[] => values.map((value) => typeof value === "string" ? value.trim().toLowerCase().replaceAll("_", "-").replaceAll(" ", "-") : value);
+  const complete = allAre(spelled(surfaces), "complete");
+  const run = noneAre(spelled(checks), "not-run");
   return complete && run;
 }
