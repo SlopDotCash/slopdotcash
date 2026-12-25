@@ -30,7 +30,7 @@ export function normalizeOrigin(raw: string): string | undefined {
     const parsed = new URL(trimmed);
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return undefined;
     if (parsed.username !== "" || parsed.password !== "") return undefined;
-    if (parsed.pathname !== "/" || parsed.search !== "" || parsed.hash !== "") return undefined;
+    if (parsed.pathname !== "/" || parsed.search !== "" || parsed.hash !== "" || parsed.port === "0") return undefined;
     return parsed.origin;
   } catch {
     return undefined;
