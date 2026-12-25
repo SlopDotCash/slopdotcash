@@ -37,7 +37,11 @@ export interface LedgerView {
 }
 
 function chainOf(network: string): Chain | undefined {
-  return Object.hasOwn(MAINNETS, network) ? (network as Chain) : undefined;
+  // A chain name is the same chain however it is cased or
+  // padded; a "Base" / " base " ledger line used to read as an
+  // unknown chain and drop the whole ledger view.
+  const normalized = network.trim().toLowerCase();
+  return Object.hasOwn(MAINNETS, normalized) ? (normalized as Chain) : undefined;
 }
 
 /** @throws {RangeError} */
