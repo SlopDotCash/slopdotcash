@@ -941,14 +941,119 @@ function parseFoundrySrcDir(root: string): string {
   return "src";
 }
 
+function gradleStringEnd(text: string, start: number, quoteLen: number, groovy = false): number {
+  const quote = text[start]!;
+  let i = start + quoteLen;
+  while (i < text.length) {
+    const ch = text[i]!;
+    if ((quoteLen === 1 || groovy) && ch === "\\") { i += 2; continue; }
+    if (text.startsWith(quote.repeat(quoteLen), i)) return i;
+    if (quoteLen === 1 && ch === "\n") return i;
+    if (quote === '"' && ch === "$" && text[i + 1] === "{") {
+      let depth = 1;
+      i += 2;
+      while (i < text.length && depth > 0) {
+        const inner = text[i]!;
+        if (inner === '"' || inner === "'") {
+          const innerLen = text.startsWith(inner.repeat(3), i) ? 3 : 1;
+          const innerEnd = gradleStringEnd(text, i, innerLen, groovy);
+          i = Math.min(innerEnd + innerLen, text.length);
+          continue;
+        }
+        if (inner === "{") depth++;
+        else if (inner === "}") depth--;
+        i++;
+      }
+      continue;
+    }
+    i++;
+  }
+  return i;
+}
+
+function stripGradleComments(text: string, nested: boolean): string {
+  let out = "";
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    const next = text[i + 1] ?? "";
+    if (ch === '"' || ch === "'") {
+      const quoteLen = text.startsWith(ch.repeat(3), i) ? 3 : 1;
+      const stop = Math.min(gradleStringEnd(text, i, quoteLen, !nested) + quoteLen, text.length);
+      out += text.slice(i, stop);
+      i = stop - 1;
+    } else if (!nested && ch === "$" && next === "/" && /(?:^|[=(:,[!&|?;{~+\-*/%<>]|\b(?:return|case|in|assert))\s*$/.test(out) && !/(?:\+\+|--)\s*$/.test(out)) {
+      let j = i + 2;
+      while (j < text.length && !(text[j] === "/" && text[j + 1] === "$")) j++;
+      const stop = Math.min(j + 2, text.length);
+      out += text.slice(i, stop).replace(/[^\n]/g, " ");
+      i = stop - 1;
+    } else if (!nested && ch === "/" && next !== "/" && next !== "*" && /(?:^|[=(:,[!&|?;{~+\-*/%<>]|\b(?:return|case|in|assert))\s*$/.test(out) && !/(?:\+\+|--)\s*$/.test(out)) {
+      let j = i + 1;
+      while (j < text.length && text[j] !== "/" && text[j] !== "\n") { if (text[j] === "\\") j++; j++; }
+      if (text[j] === "/") {
+        out += text.slice(i, j + 1).replace(/[^\n]/g, " ");
+        i = j;
+      } else out += ch;
+    } else if (ch === "/" && next === "/") {
+      while (i < text.length && text[i] !== "\n") { out += " "; i++; }
+      i--;
+    } else if (ch === "/" && next === "*") {
+      let depth = 1;
+      out += "  ";
+      i += 2;
+      while (i < text.length) {
+        if (nested && text[i] === "/" && text[i + 1] === "*") { depth++; out += "  "; i += 2; }
+        else if (text[i] === "*" && text[i + 1] === "/") {
+          depth--; out += "  "; i += 2;
+          if (depth === 0) break;
+        } else {
+          out += text[i] === "\n" ? "\n" : " ";
+          i++;
+        }
+      }
+      i--;
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+}
+
+function maskGradleDecoyStrings(text: string, groovy = true): string {
+  let out = "";
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (ch !== '"' && ch !== "'") {
+      out += ch;
+      continue;
+    }
+    const triple = text.startsWith(ch.repeat(3), i);
+    const quoteLen = triple ? 3 : 1;
+    const end = gradleStringEnd(text, i, quoteLen, groovy);
+    const content = text.slice(i + quoteLen, end);
+    const stop = Math.min(end + quoteLen, text.length);
+    const isPathArgument = /(?:\b(?:file|File|dir)\s*\(\s*(?:rootDir\s*,\s*)?|\bprojectDir\s*=\s*|\binclude\s*\(\s*(?:(?:"[^"]*"|'[^']*')\s*,\s*)*|\binclude\s+)$/.test(out);
+    if (!isPathArgument && (/\binclude\w*\s*(?:\(|["']|\s+\S)/.test(content) || /\bproject\s*\(/.test(content))) {
+      out += ch.repeat(quoteLen) + content.replace(/[^\n]/g, " ") + text.slice(end, stop);
+    } else if (isPathArgument && (/\binclude\w*\s*\(/.test(content) || /\bproject\s*\(/.test(content) || /\bprojectDir\s*=/.test(content))) {
+      out += ch.repeat(quoteLen) + content.replace(/\b(?:include\w*|projectDir|project)\b/g, (m) => " ".repeat(m.length)) + text.slice(end, stop);
+    } else {
+      out += text.slice(i, stop);
+    }
+    i = stop - 1;
+  }
+  return out;
+}
+
 function parseGradleIncludedModules(root: string): string[] {
   const modules: string[] = [];
+  const projectDirs = new Map<string, string>();
   for (const name of ["settings.gradle.kts", "settings.gradle"]) {
     const filePath = path.join(root, name);
     if (!fs.existsSync(filePath)) continue;
     try {
-      const text = fs.readFileSync(filePath, "utf8");
-      for (const callMatch of text.matchAll(/\binclude\s*(?:\(([^)]*)\)|([^\r\n]+))/g)) {
+      const text = maskGradleDecoyStrings(stripGradleComments(fs.readFileSync(filePath, "utf8"), name.endsWith(".kts")), !name.endsWith(".kts"));
+      for (const callMatch of text.matchAll(/\binclude(?=\s*(?:\(|["']))\s*(?:\(([^)]*)\)|([^\r\n]+))/g)) {
         const argList = callMatch[1] ?? callMatch[2] ?? "";
         for (const strMatch of argList.matchAll(/["']([^"']+)["']/g)) {
           const raw = strMatch[1]!.trim().replace(/^:+/, "");
@@ -957,9 +1062,17 @@ function parseGradleIncludedModules(root: string): string[] {
           if (rel && !rel.startsWith("..")) modules.push(rel);
         }
       }
+      for (const dirMatch of text.matchAll(/\bproject\s*\(\s*["']([^"']+)["']\s*\)\s*\.\s*projectDir\s*=\s*(?:(?:file|new\s+File|File)\s*\(\s*(?:rootDir\s*,\s*)?|layout\s*\.\s*projectDirectory\s*\.\s*dir\s*\(\s*)["']([^"']+)["']\s*\)(?:\s*\.\s*asFile\b)?/g)) {
+        const raw = dirMatch[1]!.trim().replace(/^:+/, "");
+        const rel = normalizeRelPosix(raw.replaceAll(":", "/"));
+        const dirTrimmed = dirMatch[2]!.trim().replace(/^\$(?:rootDir|\{rootDir\})\//, "");
+        const dir = normalizeRelPosix(dirTrimmed) || (dirTrimmed === "." || dirTrimmed === "./" ? "." : "");
+        if (rel && dir && !dir.includes("$") && !dir.startsWith("/") && !/^[A-Za-z]:[\\/]/.test(dir) && !dir.split("/").includes("..")) projectDirs.set(rel, dir);
+      }
     } catch { /* ignore unreadable settings.gradle */ }
+    break;
   }
-  return [...new Set(modules)];
+  return [...new Set(modules.map((mod) => projectDirs.get(mod) ?? mod))];
 }
 
 function hasDirectPythonFiles(dirPath: string): boolean {
