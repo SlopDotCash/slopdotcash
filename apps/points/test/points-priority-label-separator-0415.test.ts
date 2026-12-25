@@ -12,6 +12,11 @@ describe("priority labels", () => {
     expect(workItemPriority(["priority:low"])).toBe("low");
     expect(isContributorReadyLabel("priority:high")).toBe(true);
     expect(isContributorReadyLabel("priority/high")).toBe(true);
+    expect(isContributorReadyLabel("priority: high")).toBe(true);
+    expect(isContributorReadyLabel("priority / high")).toBe(true);
+    expect(isContributorReadyLabel("priority:  high")).toBe(true);
+    expect(isContributorReadyLabel("priority : high")).toBe(true);
+    expect(isContributorReadyLabel("priority: highest")).toBe(false);
   });
 
   it("keeps the existing spellings and non-matches", () => {

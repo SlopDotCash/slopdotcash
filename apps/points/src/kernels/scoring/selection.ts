@@ -262,8 +262,8 @@ export function isContributorReadyLabel(normalized: string): boolean {
   return normalized === "bug-confirmed" || normalized === "demo-blocker" || normalized === "good first issue"
     || normalized === "help wanted" || normalized === "launch-qa" || normalized === "mission-ready"
     || normalized === "needs-review" || normalized === "needs testing" || normalized === "p0" || normalized === "p1"
-    || normalized === "p2" || normalized === "priority: high" || normalized === "priority:high"
-    || normalized === "priority/high" || normalized === "triage-reviewed";
+    || normalized === "p2" || priorityLabelWord(normalized) === "high"
+    || normalized === "triage-reviewed";
 }
 
 /** @throws {never} */
