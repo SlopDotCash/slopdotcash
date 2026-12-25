@@ -51,3 +51,28 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites SAGA tools", () => {
+  it("counts the file a SAGA tool writes", () => {
+    expect(shellWrites("saga_cmd grid_filter 0 -INPUT dem.sgrd -RESULT gen/smooth.sgrd", "/repo")).toEqual(["/repo/gen/smooth.sgrd"]);
+    expect(shellWrites("saga_cmd grid_calculus 1 -GRIDS dem.sgrd -RESULT=gen/calc.sgrd", "/repo")).toEqual(["/repo/gen/calc.sgrd"]);
+    expect(shellWrites("saga_cmd shapes_polygons 1 -SHAPES in.shp -TARGET gen/out.shp", "/repo")).toEqual(["/repo/gen/out.shp"]);
+    expect(shellWrites("saga_cmd io_gdal 0 -GRIDS dem.tif -OUTPUT gen/dem.sgrd", "/repo")).toEqual(["/repo/gen/dem.sgrd"]);
+    expect(shellWrites("saga_cmd grid_tools 15 -INPUT dem.sgrd -OUT_GRID gen/merged.sgrd", "/repo")).toEqual(["/repo/gen/merged.sgrd"]);
+    expect(shellWrites("saga_cmd shapes_tools 2 -SHAPES in.shp -OUT_SHAPES gen/out.shp", "/repo")).toEqual(["/repo/gen/out.shp"]);
+    expect(shellWrites("saga_cmd table_tools 3 -TABLE in.dbf -OUT_TABLE gen/out.dbf", "/repo")).toEqual(["/repo/gen/out.dbf"]);
+    expect(shellWrites("saga_cmd grid_filter 0 -INPUT dem.sgrd -RESULT gen/a.sgrd -TARGET gen/b.sgrd", "/repo")).toEqual(["/repo/gen/a.sgrd", "/repo/gen/b.sgrd"]);
+    expect(shellWrites("sudo saga_cmd grid_filter 0 -INPUT dem.sgrd -RESULT gen/smooth.sgrd", "/repo")).toEqual(["/repo/gen/smooth.sgrd"]);
+    expect(shellWrites("cd gen && saga_cmd grid_filter 0 -INPUT dem.sgrd -RESULT smooth.sgrd", "/repo")).toEqual(["/repo/gen/smooth.sgrd"]);
+  });
+
+  it("does not count runs naming no new local file", () => {
+    expect(shellWrites("saga_cmd grid_filter 0 -INPUT gen/dem.sgrd", "/repo")).toEqual([]);
+    expect(shellWrites("saga_cmd --help", "/repo")).toEqual([]);
+    expect(shellWrites("saga_cmd grid_filter", "/repo")).toEqual([]);
+    expect(shellWrites("saga_cmd grid_filter 0 -INPUT dem.sgrd -RESULT -", "/repo")).toEqual([]);
+    expect(shellWrites("saga_cmd grid_filter 0 -INPUT dem.sgrd -RESULT /dev/null", "/repo")).toEqual([]);
+    expect(shellWrites("saga_cmd grid_filter 0 -INPUT dem.sgrd -RESULT $OUT/smooth.sgrd", "/repo")).toEqual([]);
+    expect(shellWrites("qgis_process run native:buffer -- INPUT=in.gpkg OUTPUT=gen/out.gpkg", "/repo")).toEqual([]);
+  });
+});
