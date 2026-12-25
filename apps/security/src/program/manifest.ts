@@ -346,7 +346,8 @@ function assertSecurityBountyTerms(value: unknown, context: ManifestContext): Fi
   const terms = record(value, "");
   exactKeys(terms, [...keys, ...(terms.settlement === undefined ? [] : ["settlement"]), ...(terms.fundingPolicy === undefined ? [] : ["fundingPolicy"])], "");
   if (terms.version !== "1") fail("version");
-  if (typeof terms.status !== "string" || !Object.hasOwn(statuses, terms.status)) fail("status");
+  const termsStatus = typeof terms.status === "string" ? terms.status.trim().toLowerCase() : terms.status;
+  if (typeof termsStatus !== "string" || !Object.hasOwn(statuses, termsStatus)) fail("status");
   if (!rewardModes.includes(String(terms.rewardMode))) fail("rewardMode");
   if (!eligibilities.includes(String(terms.eligibility))) fail("eligibility");
   if (terms.fundingPolicy !== undefined && terms.fundingPolicy !== "after-approval") fail("fundingPolicy");
@@ -367,7 +368,7 @@ function assertSecurityBountyTerms(value: unknown, context: ManifestContext): Fi
   if (terms.rewardMode === "bounty-only" && (member(reward, "kind") !== "monthly-pool" || member(reward, "monthlyCapMinor") !== "0" || member(reward, "committedMinor") !== "0" || member(reward, "paymentMode") !== "disabled" || (isRecord(reward) && (Object.hasOwn(reward, "reviewBudget") || Object.hasOwn(reward, "cycleCaps"))))) {
     fail("rewardMode", "bounty-only requires a $0 monthly pool with payments disabled");
   }
-  if (terms.status === "open" && terms.fundingPolicy !== "after-approval" && funding.state !== "verified-available") fail("status", "open requires verified available funding");
+  if (termsStatus === "open" && terms.fundingPolicy !== "after-approval" && funding.state !== "verified-available") fail("status", "open requires verified available funding");
   return terms;
 }
 
@@ -457,7 +458,8 @@ export function modelAsset(terms: unknown): string {
 
 /** @throws {never} */
 export function programStatus(terms: unknown): ProgramStatus {
-  const status = member(terms, "status");
+  const recorded = member(terms, "status");
+  const status = typeof recorded === "string" ? recorded.trim().toLowerCase() : recorded;
   return typeof status === "string" && Object.hasOwn(statuses, status) ? statuses[status] : "Unpublished";
 }
 
