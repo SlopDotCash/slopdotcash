@@ -343,11 +343,11 @@ export function HowItWorksPage() {
               </p>
             </Answer>
             <Answer id="fund-your-project" question="How do I fund my project?">
-              <p>Open your project&apos;s Settings and press Set up a paid pool. Only an admin of the repository on GitHub, or the account the project is listed under, can set up the vault. One page takes you through it and shows the next step each time you come back:</p>
+              <p>Open your project&apos;s Settings and press Set up a paid pool. Once the vault exists, press Fund pool in Settings. Only an admin of the repository on GitHub, or the account the project is listed under, can set up the vault. One page takes you through it and shows the next step each time you come back:</p>
               <ol className="mt-3 list-decimal space-y-2 pl-5">
                 <li>Save the monthly amount. The page names the first month it applies to.</li>
                 <li>Connect and confirm the wallet that will own the vault. Your GitHub identity and that address become public and permanent.</li>
-                <li>Create the vault. Your wallet pays a one-time network fee: have about 0.01 SOL on Solana, about $1 of ETH on Base or Robinhood Chain, or a little ETH on Ethereum. Contributors are paid automatically each month unless you switch that off.</li>
+                <li>Create the vault. Your wallet pays a one-time network fee: have about 0.01 SOL on Solana, or about $1 of ETH on Base or Robinhood Chain. Contributors are paid automatically each month unless you switch that off.</li>
                 <li>Deposit. The page fills in the amount and says by when it has to arrive. Money sent straight to the vault&apos;s address does not count.</li>
                 <li>Some vaults have month locks. There, a month counts only once you lock it, and the page lets you lock it when it begins. If you deposit for a coming month, come back when that month begins to lock it.</li>
               </ol>
