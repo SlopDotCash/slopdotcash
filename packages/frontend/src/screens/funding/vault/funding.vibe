@@ -427,7 +427,8 @@ effect function guardSolanaDeposit(shown: ReviewedFunding["plan"], current: Revi
   const opened = shown.freeBalance === null ? undefined : baseUnits(shown.freeBalance, false)
   const held = current.freeBalance === null ? undefined : baseUnits(current.freeBalance, false)
   if (opened === undefined || held === undefined) throw stopped(balanceUnchecked)
-  const answer = sendAnswer(try amountOf(opened), true, try amountOf(held), false)
+  const funds = { deposited: try amountOf(0n), free: try amountOf(held) }
+  const answer = sendAnswer(try amountOf(opened), true, funds, funds)
   if (answer === "ReceivedSince") throw new VaultBalanceRose({ message: try Effect.try({ try: () => receivedSince(opened, held, deployment, current.decimals), catch: () => stopped(balanceUnchecked) }), arriving: false })
 }
 

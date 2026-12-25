@@ -8,7 +8,7 @@ import { fromAmount, toAmount as amountOf } from "@repo/settlement/kernels/amoun
 import { ordinaryFeeBase, payoutFeeAccepted } from "@repo/settlement/kernels/fees"
 import { EVM_NATIVE_ASSET } from "@repo/settlement/kernels/networks"
 import { type ApprovalEvidence, approvalSettled } from "../../../gen/frontend__batchedDeposit.ts"
-import { type SeenFunds, arriving, depositArrived as hasArrived, sendAnswer } from "../../../gen/frontend__ownerVault.ts"
+import { type SeenFunds, arriving, sendAnswer } from "../../../gen/frontend__ownerVault.ts"
 import { networkLabel } from "../../kernels/assetText.ts"
 import { WalletFailed } from "../core/discovery.vibe"
 import { type EvmConnection, evmChainId, evmRequest, offChainMessage, reachChain, requireSelected, sendTransaction } from "../core/evm.vibe"
@@ -263,37 +263,34 @@ export effect function liveFree(connection: EvmConnection, vault: EvmVault, evid
   return (try readVault(connection, vault, evidence)).counters.free
 }
 
-effect function seenFunds(connection: EvmConnection, vault: EvmVault, evidence: Evidence) {
-  const counters = decodeCounters(try vaultRead(connection, vault, TOTALS_CALL, evidence))
+function fundsOf(counters: { readonly deposited: bigint; readonly free: bigint }) {
+  return Effect.try({ try: (): SeenFunds => ({ deposited: amountOf(counters.deposited), free: amountOf(counters.free) }), catch: () => refused(balanceUnchecked) })
+}
+
+effect function heldFunds(connection: EvmConnection, vault: EvmVault, evidence: Evidence) {
+  const held = try fundsOf((try readVault(connection, vault, evidence)).counters)
+  if (evidence === "latest") return { held, latest: held }
+  const counters = decodeCounters(try vaultRead(connection, vault, TOTALS_CALL, "latest"))
   if (counters === undefined) throw refused(balanceUnchecked)
-  return try Effect.try({ try: (): SeenFunds => ({ deposited: amountOf(counters.deposited), free: amountOf(counters.free) }), catch: () => refused(balanceUnchecked) })
-}
-
-effect function arrivingIn(connection: EvmConnection, vault: EvmVault, evidence: Evidence) {
-  if (evidence === "latest") return { arrived: false, amount: 0n }
-  const finalFunds = try seenFunds(connection, vault, "finalized")
-  const latestFunds = try seenFunds(connection, vault, "latest")
-  return { arrived: hasArrived(finalFunds, latestFunds), amount: fromAmount(arriving(finalFunds, latestFunds)) }
-}
-
-effect function guardAnswer(connection: EvmConnection, vault: EvmVault, evidence: Evidence, openedFree: bigint, held: bigint | undefined, decimals: number) {
-  const seen: { readonly arrived: boolean; readonly amount: bigint } | undefined = held === undefined ? undefined : (arrivingIn(connection, vault, evidence) catch () => undefined)
-  const answer = try Effect.try({ try: () => sendAnswer(amountOf(openedFree), seen !== undefined, amountOf(held ?? 0n), seen?.arrived === true), catch: () => refused(balanceUnchecked) })
-  if (answer === "BalanceUnread" || held === undefined || seen === undefined) throw refused(balanceUnchecked)
-  if (answer === "DepositAsked") return
-  const waits = answer === "DepositArriving"
-  throw new VaultBalanceRose({ message: try Effect.try({ try: () => waits ? depositArrived(seen.amount, vault, decimals) : receivedSince(openedFree, held, vault, decimals), catch: () => refused(balanceUnchecked) }), arriving: waits })
+  return { held, latest: try fundsOf(counters) }
 }
 
 effect function guardDeposit(connection: EvmConnection, vault: EvmVault, evidence: Evidence, openedFree: bigint | undefined, decimals: number) {
   if (openedFree === undefined) return
-  const held: bigint | undefined = liveFree(connection, vault, evidence) catch () => undefined
-  try guardAnswer(connection, vault, evidence, openedFree, held, decimals)
+  const seen: { readonly held: SeenFunds; readonly latest: SeenFunds } | undefined = heldFunds(connection, vault, evidence) catch () => undefined
+  if (seen === undefined) throw refused(balanceUnchecked)
+  const rose = try Effect.try({ try: () => {
+    const answer = sendAnswer(amountOf(openedFree), true, seen.held, seen.latest)
+    if (answer === "DepositAsked") return
+    const waits = answer === "DepositArriving"
+    return new VaultBalanceRose({ message: waits ? depositArrived(fromAmount(arriving(seen.held, seen.latest)), vault, decimals) : receivedSince(openedFree, fromAmount(seen.held.free), vault, decimals), arriving: waits })
+  }, catch: () => refused(balanceUnchecked) })
+  if (rose !== undefined) throw rose
 }
 
 export effect function reviewTransfer(connection: EvmConnection, vault: EvmVault, operation: Operation, amount: string, evidence: Evidence, extraCall: boolean = false) {
   const review = try transferFacts(connection, vault, operation, amount, evidence, extraCall)
-  if (operation === "deposit") try guardAnswer(connection, vault, evidence, review.freeBalance, review.freeBalance, review.decimals)
+  if (operation === "deposit") try guardDeposit(connection, vault, evidence, review.freeBalance, review.decimals)
   return review
 }
 

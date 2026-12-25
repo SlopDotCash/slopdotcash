@@ -207,8 +207,11 @@ A registered vault's free funds are read as of the finalized block, so a deposit
 that is in a block but not final yet is not among them, and a second person
 could be asked for the same money. On EVM networks a deposit review therefore
 opens, and a deposit is sent, only after the vault's deposited total and free
-funds are also read in the latest block, after the finalized ones. When either
-is higher there, a deposit has arrived: no review opens, nothing is sent, an
+funds are also read in the latest block, after the finalized ones. The same
+finalized totals are compared with the review and with the latest block, and
+the finalized block is not read again in between, so a deposit that becomes
+final while the page checks is still seen. When either is higher in the latest
+block, a deposit has arrived: no review opens, nothing is sent, an
 open review closes, and the page says how much arrived, that it is waiting to be
 final and that nothing needs to be sent now, and offers to check again. The
 deposited total only grows with deposits, so a payout or a withdrawal in the
@@ -229,18 +232,21 @@ pure def depositArrived(finalFunds: SeenFunds, latestFunds: SeenFunds): bool =
 pure def arriving(finalFunds: SeenFunds, latestFunds: SeenFunds): M::Amount =
   if (M::compareAmounts(latestFunds.deposited, finalFunds.deposited) > 0) M::subtractAmounts(latestFunds.deposited, finalFunds.deposited)
   else if (M::compareAmounts(latestFunds.free, finalFunds.free) > 0) M::subtractAmounts(latestFunds.free, finalFunds.free) else M::zero
-pure def sendAnswer(openedFree: M::Amount, heldRead: bool, heldFree: M::Amount, arrived: bool): SendAnswer =
+pure def sendAnswer(openedFree: M::Amount, heldRead: bool, finalFunds: SeenFunds, latestFunds: SeenFunds): SendAnswer =
   if (not(heldRead)) BalanceUnread
-  else if (M::compareAmounts(heldFree, openedFree) > 0) ReceivedSince
-  else if (arrived) DepositArriving else DepositAsked
-pure def lawAnUnreadBalanceSendsNothing(openedFree: M::Amount, heldFree: M::Amount, arrived: bool): bool =
-  sendAnswer(openedFree, false, heldFree, arrived) == BalanceUnread
-pure def lawMoneyReceivedMeanwhileStopsTheSend(openedFree: M::Amount, heldRead: bool, heldFree: M::Amount, arrived: bool): bool =
-  M::compareAmounts(heldFree, openedFree) > 0 implies sendAnswer(openedFree, heldRead, heldFree, arrived) != DepositAsked
-pure def lawADepositThatIsNotFinalStopsTheSend(openedFree: M::Amount, heldRead: bool, heldFree: M::Amount, arrived: bool): bool =
-  arrived implies sendAnswer(openedFree, heldRead, heldFree, arrived) != DepositAsked
-pure def lawAnUnchangedBalanceIsAsked(openedFree: M::Amount, heldFree: M::Amount): bool =
-  M::compareAmounts(heldFree, openedFree) <= 0 implies sendAnswer(openedFree, true, heldFree, false) == DepositAsked
+  else if (M::compareAmounts(finalFunds.free, openedFree) > 0) ReceivedSince
+  else if (depositArrived(finalFunds, latestFunds)) DepositArriving else DepositAsked
+pure def lawAnUnreadBalanceSendsNothing(openedFree: M::Amount, finalFunds: SeenFunds, latestFunds: SeenFunds): bool =
+  sendAnswer(openedFree, false, finalFunds, latestFunds) == BalanceUnread
+pure def lawMoneyReceivedMeanwhileStopsTheSend(openedFree: M::Amount, heldRead: bool, finalFunds: SeenFunds, latestFunds: SeenFunds): bool =
+  M::compareAmounts(finalFunds.free, openedFree) > 0 implies sendAnswer(openedFree, heldRead, finalFunds, latestFunds) != DepositAsked
+pure def lawADepositThatIsNotFinalStopsTheSend(openedFree: M::Amount, heldRead: bool, finalFunds: SeenFunds, latestFunds: SeenFunds): bool =
+  depositArrived(finalFunds, latestFunds) implies sendAnswer(openedFree, heldRead, finalFunds, latestFunds) != DepositAsked
+pure def lawMoreInTheLatestBlockThanTheReviewStopsTheSend(openedFree: M::Amount, heldRead: bool, finalFunds: SeenFunds, latestFunds: SeenFunds): bool =
+  M::compareAmounts(latestFunds.free, openedFree) > 0 implies sendAnswer(openedFree, heldRead, finalFunds, latestFunds) != DepositAsked
+pure def lawAnUnchangedBalanceIsAsked(openedFree: M::Amount, finalFunds: SeenFunds, latestFunds: SeenFunds): bool =
+  (M::compareAmounts(finalFunds.free, openedFree) <= 0 and not(depositArrived(finalFunds, latestFunds)))
+    implies sendAnswer(openedFree, true, finalFunds, latestFunds) == DepositAsked
 pure def lawAHigherLatestBalanceHasArrived(finalFunds: SeenFunds, latestFunds: SeenFunds): bool =
   M::compareAmounts(latestFunds.free, finalFunds.free) > 0 implies depositArrived(finalFunds, latestFunds)
 pure def lawAPayoutDoesNotHideADeposit(finalFunds: SeenFunds, latestFunds: SeenFunds): bool =
@@ -248,13 +254,11 @@ pure def lawAPayoutDoesNotHideADeposit(finalFunds: SeenFunds, latestFunds: SeenF
 pure def lawALowerLatestBalanceStopsNothing(finalFunds: SeenFunds, latestFunds: SeenFunds): bool =
   (M::compareAmounts(latestFunds.free, finalFunds.free) <= 0 and M::compareAmounts(latestFunds.deposited, finalFunds.deposited) <= 0)
     implies not(depositArrived(finalFunds, latestFunds))
-pure val arrivedValues = Set(true, false)
 pure val finalFundsValues = Set({ deposited: M::zero, free: M::zero }, { deposited: List(500), free: List(500) })
 pure val latestFundsValues = Set({ deposited: M::zero, free: M::zero }, { deposited: List(500), free: M::zero },
   { deposited: List(500), free: List(500) }, { deposited: List(0, 1), free: List(500) }, { deposited: List(500), free: List(0, 1) })
 pure val openedFreeValues = Set(M::zero, List(500))
 pure val heldReadValues = Set(true, false)
-pure val heldFreeValues = Set(M::zero, List(500), List(0, 1))
 ```
 
 ### A withdrawal that would break the month's promise is refused on Slop's pages
