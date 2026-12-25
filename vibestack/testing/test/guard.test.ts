@@ -51,3 +51,21 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("fix(guard): count the file an embroidery or braille-transcription tool writes through one table", () => {
+  it("counts the family and ignores controls", () => {
+    expect(shellWrites("libembroidery-convert in.dst gen/out.pes", "/repo")).toEqual(["/repo/gen/out.pes"]);
+    expect(shellWrites("libembroidery-convert in.pes gen/out.dst", "/repo")).toEqual(["/repo/gen/out.dst"]);
+    expect(shellWrites("embroidermodder2 in.dst gen/out.pes", "/repo")).toEqual(["/repo/gen/out.pes"]);
+    expect(shellWrites("file2brl in.txt gen/out.brf", "/repo")).toEqual(["/repo/gen/out.brf"]);
+    expect(shellWrites("xml2brl in.xml gen/out.brf", "/repo")).toEqual(["/repo/gen/out.brf"]);
+    expect(shellWrites("cd gen && libembroidery-convert ../in.dst out.pes", "/repo")).toEqual(["/repo/gen/out.pes"]);
+    expect(shellWrites("sudo file2brl in.txt gen/out.brf", "/repo")).toEqual(["/repo/gen/out.brf"]);
+    expect(shellWrites("libembroidery-convert --help", "/repo")).toEqual([]);
+    expect(shellWrites("file2brl in.txt -", "/repo")).toEqual([]);
+    expect(shellWrites("xml2brl in.xml /dev/null", "/repo")).toEqual([]);
+    expect(shellWrites("embroidermodder2 in.dst https://example.com/out.pes", "/repo")).toEqual([]);
+    expect(shellWrites("libembroidery-convert in.dst $OUT", "/repo")).toEqual([]);
+    expect(shellWrites("file2brl in.txt", "/repo")).toEqual([]);
+  });
+});
