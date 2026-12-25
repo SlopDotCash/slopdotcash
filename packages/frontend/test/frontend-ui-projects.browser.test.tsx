@@ -1272,6 +1272,45 @@ it("the public deposit form closes when the project is paused", async () => {
   expect((await site.walletAsked()).filter((asked) => asked.method === "eth_sendTransaction" || asked.method === "wallet_sendCalls")).toEqual([]);
 });
 
+// spec/frontend/projections.md, "The public page offers only a deposit, after the no-refund disclosure"; spec/frontend/fundPool.md, "A saved deposit request keeps its form open whatever the step"
+it("a panel kept for a sent request offers no new deposit while the vault's balance is not on record", async () => {
+  const fullName = await repository(users.pia, "unread-vault");
+  const id = await createProject(users.pia, fullName, "Unread vault");
+  await site.vault({ projectId: id });
+  await monthlyPool(id, users.pia, { escrow: true });
+  await signOut(users.pia.login);
+  await site.wallets({ evm: { name: "Anvil Wallet" } });
+  const totals = `/api/v1/payments/projects/${id}/vault`;
+  const recorded = (await site.fetch("GET", totals)).body as Manifest;
+  const open = async () => {
+    expect((await site.open(`/projects/${encodeURIComponent(id)}/funding`)).status).toBe(200);
+  };
+  const escrow = named("region", "Project escrow");
+  const card: Target = { label: "Fund this project ·", exact: false };
+  const approve = named("button", "in wallet", { exact: false, within: named("region", "Review vault action", { within: card }) });
+  await open();
+  await site.click(named("button", "Fund this project", { exact: false, within: escrow }));
+  await site.click(named("button", "Connect Anvil Wallet", { within: card }));
+  await site.fill(field("Token amount"), "5");
+  await site.click(named("button", "Review deposit", { within: card }));
+  await site.click(approve);
+  await site.click(named("button", "Confirm deposit in wallet", { within: card }));
+  await shown(named("button", "Check transaction", { within: card })).toMatchObject({ visible: true });
+
+  await site.serve(totals, 200, { ...recorded, snapshots: [] });
+  await open();
+  await shown(named("button", "Check transaction", { within: card })).toMatchObject({ visible: true });
+  await site.finalize();
+  await site.click(named("button", "Connect Anvil Wallet", { within: card }));
+  await site.click(named("button", "Check transaction", { within: card }));
+  await shown({ text: "Deposit verified on the finalized chain.", within: card }).toMatchObject({ visible: true });
+  for (const absent of [field("Token amount"), named("button", "Review deposit", { within: card }), { text: "Depositors have no refund right.", within: escrow }]) await shown(absent).toMatchObject({ count: 0 });
+
+  await site.unserve(totals);
+  await open();
+  await shown(named("button", "Fund this project", { exact: false, within: escrow })).toMatchObject({ visible: true });
+});
+
 // spec/settlement/escrow.md, "Story: Deposit and withdraw only free funds"
 describe("Deposit and withdraw only free funds", () => {
   // spec/settlement/escrow.md, "Only the owner withdraws unused free funds, to itself, less a 2% fee rounded up"; spec/frontend/ownerVault.md, "A flow sends only after storage saves its attempt"

@@ -196,7 +196,8 @@ export function EscrowFunding({ runtime, project: opened, listing, pool, vaults,
   const savedHere = (deployment: FundingDeployment) => savedRequestHeld(project, deployment, period, account);
   const held = listing === undefined ? [] : deployments.filter((deployment) => !checksSaved.includes(fundKey(deployment)) && savedHere(deployment)).map(fundKey);
   if (held.length > 0) setChecksSaved([...checksSaved, ...held]);
-  const offered = (deployment: FundingDeployment) => publicFunding(active, snapshotOf(snapshots, deployment) !== undefined, savedFundingOf(savedHere(deployment), false, "")) !== "OfferNothing";
+  const onRecord = (deployment: FundingDeployment) => snapshotOf(snapshots, deployment) !== undefined;
+  const offered = (deployment: FundingDeployment) => publicFunding(active, onRecord(deployment), savedFundingOf(savedHere(deployment), false, "")) !== "OfferNothing";
   const fundable = listing === undefined ? [] : deployments.filter((deployment) => offered(deployment) || checksSaved.includes(fundKey(deployment)));
   const chain = project.escrow?.chain;
   const funded = snapshots.some((snapshot) => BigInt(snapshot.totalDeposited) > 0n);
@@ -239,7 +240,7 @@ export function EscrowFunding({ runtime, project: opened, listing, pool, vaults,
               deployment={deployment}
               period={period}
               account={account}
-              active={active}
+              active={active && onRecord(deployment)}
               showNetwork={fundable.length > 1}
               onProjectMoved={(change) => {
                 setMoved(change);
