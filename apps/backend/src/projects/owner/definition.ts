@@ -293,7 +293,16 @@ function assertFundingAddresses(value: unknown, field: string, historical: boole
       );
     });
   const closedBySuccessorOf = (route: Json): boolean => storedSentinelOf(route) && typeof route.replacedAt === "string" && chainReachesLiveRoute(route, route, new Set([route]));
-  const repairsSavedSentinel = value.some((candidate) => isRecord(candidate) && closedBySuccessorOf(candidate) && savedRoutes.has(canonical({ ...candidate, replacedAt: null })));
+  // A transition may close at most one funding route, so repairing one saved
+  // sentinel must not deadlock on another saved sentinel that is still live:
+  // only a route byte-identical (canonical) to a saved route is exempt, and
+  // only while a different saved sentinel is closed by a valid successor.
+  // A new or tampered sentinel never matches a saved route and still fails.
+  const repairedSavedSentinels = new Set(
+    value
+      .filter((candidate): candidate is Json => isRecord(candidate) && closedBySuccessorOf(candidate) && savedRoutes.has(canonical({ ...candidate, replacedAt: null })))
+      .map((candidate) => canonical({ ...candidate, replacedAt: null })),
+  );
   value.forEach((candidate, index) => {
     const routeField = `${field}[${index}]`;
     const route = record(candidate, routeField);
@@ -303,7 +312,10 @@ function assertFundingAddresses(value: unknown, field: string, historical: boole
     if (asset === undefined || route.asset !== asset) fail(`${routeField} network or asset is unsupported`);
     const storedSentinel = storedSentinelOf(route);
     const closedBySuccessor = closedBySuccessorOf(route);
-    const unchangedSavedSentinel = (repairsSavedSentinel || unchangedSavedRoutes) && storedSentinel && savedRoutes.has(canonical(route));
+    const unchangedSavedSentinel =
+      storedSentinel &&
+      savedRoutes.has(canonical(route)) &&
+      (unchangedSavedRoutes || (repairedSavedSentinels.size > 0 && !repairedSavedSentinels.has(canonical(route))));
     if (!isFundingAddress(route.network, route.address) && !(storedSentinel && (historical || closedBySuccessor || unchangedSavedSentinel))) fail(`${routeField}.address is invalid`);
     const effectiveAt = timestamp(route.effectiveAt, `${routeField}.effectiveAt`);
     const replacedAt = route.replacedAt === null ? null : timestamp(route.replacedAt, `${routeField}.replacedAt`);
