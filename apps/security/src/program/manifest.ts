@@ -229,11 +229,12 @@ function validateAmount(terms: Fields, kind: AwardSplit): void {
   exactKeys(amount, ["currency", "decimals", "grossMinor", "network", ...(amount.asset === undefined ? [] : ["asset"])], "amount");
   if (amount.asset !== undefined) {
     const asset = assertRewardAsset(amount.asset, "amount.asset");
-    if (amount.currency !== asset.symbol) fail("amount.currency");
+    if (typeof amount.currency !== "string" || amount.currency.trim().toUpperCase() !== asset.symbol) fail("amount.currency");
     if (amount.decimals !== asset.decimals) fail("amount.decimals");
     if (amount.network !== asset.network) fail("amount.network");
   } else {
-    const currency = typeof amount.currency === "string" && Object.hasOwn(legacyCurrencies, amount.currency) ? legacyCurrencies[amount.currency] : undefined;
+    const recordedCurrency = typeof amount.currency === "string" ? amount.currency.trim().toUpperCase() : amount.currency;
+    const currency = typeof recordedCurrency === "string" && Object.hasOwn(legacyCurrencies, recordedCurrency) ? legacyCurrencies[recordedCurrency] : undefined;
     if (currency === undefined) fail("amount.currency");
     if (amount.decimals !== currency.decimals) fail("amount.decimals");
     if (!currency.networks.includes(amount.network as string | null)) fail("amount.network");
