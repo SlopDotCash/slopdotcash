@@ -273,11 +273,204 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+interface DocSpec {
+  mode: string;
+  ext?: string;
+  outLong?: string[];
+  outShort?: string;
+  dirLong?: string[];
+  dirShort?: string;
+  sideLong?: string[];
+  sideShort?: string;
+  valueLong?: string[];
+  valueShort?: string;
+  stop?: string[];
+}
+
+const DOCUMENT: Record<string, DocSpec> = {
+  pandoc: {
+    mode: "named", outLong: ["output"], outShort: "o", sideLong: ["extract-media", "log"],
+    valueLong: ["from", "to", "read", "write", "data-dir", "metadata", "metadata-file", "variable", "template", "css", "include-in-header", "include-before-body", "include-after-body", "reference-doc", "reference-odt", "reference-pptx", "syntax-definition", "highlight-style", "pdf-engine", "pdf-engine-opt", "filter", "lua-filter", "bibliography", "csl", "citation-abbreviations", "mathjax", "katex", "webtex", "toc-depth", "number-offset", "top-level-division", "slide-level", "reference-location", "tab-stop", "wrap", "columns", "dpi", "eol", "ipynb-output", "resource-path", "request-header", "abbreviations", "default-image-extension", "shift-heading-level-by", "base-header-level", "title-prefix", "id-prefix", "epub-cover-image", "epub-metadata", "epub-embed-font", "epub-chapter-level", "epub-subdirectory", "chunk-template", "split-level", "trace", "verbosity"],
+    valueShort: "ftrwVHMABcD",
+    stop: ["--help", "-h", "--version", "--list-input-formats", "--list-output-formats", "--list-extensions", "--list-highlight-languages", "--list-highlight-styles", "--print-default-template", "--print-default-data-file", "--print-highlight-style", "--bash-completion"],
+  },
+  soffice: {
+    mode: "convert", dirLong: ["outdir"],
+    valueLong: ["convert-to", "infilter", "env", "accept", "unaccept", "language", "pidfile", "version", "convert-to", "printer-name"],
+    stop: ["--help", "-h", "--version"],
+  },
+  typst: {
+    mode: "compile", ext: "pdf",
+    valueLong: ["format", "font-path", "input", "ppi", "pages", "pdf-standard", "creation-timestamp", "diagnostic-format", "jobs", "root", "package-path", "package-cache-path", "cert"],
+    valueShort: "f",
+    stop: ["--help", "-h", "--version", "-V"],
+  },
+  tectonic: {
+    mode: "derived", ext: "pdf", dirLong: ["outdir"],
+    valueLong: ["outdir", "outfmt", "format", "bundle", "web-bundle", "pass", "reruns", "chatter", "color"],
+    valueShort: "ZX",
+    stop: ["--help", "-h", "--version", "-V"],
+  },
+  pdflatex: { mode: "tex", ext: "pdf" },
+  xelatex: { mode: "tex", ext: "pdf" },
+  lualatex: { mode: "tex", ext: "pdf" },
+  latex: { mode: "tex", ext: "dvi" },
+  wkhtmltopdf: {
+    mode: "last",
+    valueLong: ["page-size", "page-width", "page-height", "orientation", "margin-top", "margin-bottom", "margin-left", "margin-right", "encoding", "user-style-sheet", "zoom", "dpi", "image-dpi", "image-quality", "javascript-delay", "window-status", "cookie", "custom-header", "username", "password", "proxy", "ssl-crt-path", "ssl-key-path", "ssl-key-password", "run-script", "title", "header-left", "header-center", "header-right", "header-font-name", "header-font-size", "header-spacing", "footer-left", "footer-center", "footer-right", "footer-font-name", "footer-font-size", "footer-spacing", "cover", "toc-header-text", "xsl-style-sheet", "allow", "cache-dir", "cookie-jar", "replace", "minimum-font-size"],
+    valueShort: "sO",
+    stop: ["--help", "-h", "--version", "-V", "--extended-help", "--manpage", "--readme", "--htmldoc"],
+  },
+  weasyprint: {
+    mode: "pair",
+    valueLong: ["format", "encoding", "stylesheet", "media-type", "base-url", "attachment", "pdf-variant", "pdf-version", "pdf-identifier", "cache-folder", "timeout", "allowed-protocols", "dpi", "jpeg-quality"],
+    valueShort: "fseamu",
+    stop: ["--help", "-h", "--version"],
+  },
+  asciidoctor: {
+    mode: "asciidoc", ext: "html", outLong: ["out-file"], outShort: "o", dirLong: ["destination-dir"], dirShort: "D",
+    valueLong: ["backend", "doctype", "attribute", "require", "template-dir", "template-engine", "base-dir", "source-dir", "safe-mode", "failure-level", "log-level"],
+    valueShort: "bdaSr",
+    stop: ["--help", "-h", "--version", "-V"],
+  },
+  "ebook-convert": {
+    mode: "pair",
+    valueLong: ["title", "authors", "author-sort", "publisher", "series", "series-index", "isbn", "tags", "comments", "language", "cover", "read-metadata-from-opf", "input-profile", "output-profile", "base-font-size", "font-size-mapping", "minimum-line-height", "line-height", "margin-top", "margin-bottom", "margin-left", "margin-right", "embed-font-family", "extra-css", "filter-css", "level1-toc", "level2-toc", "level3-toc", "toc-title", "max-toc-links", "chapter", "chapter-mark", "page-breaks-before", "pdf-page-size", "pdf-default-font-size", "pdf-mono-font-size", "pdf-serif-family", "pdf-sans-family", "pdf-mono-family", "pdf-page-margin-left", "pdf-page-margin-right", "pdf-page-margin-top", "pdf-page-margin-bottom", "epub-version", "epub-cover-image-size"],
+    stop: ["--help", "-h", "--version"],
+  },
+  qpdf: {
+    mode: "pair",
+    valueLong: ["password", "encrypt", "pages", "collate", "split-pages", "object-streams", "stream-data", "compression-level", "decode-level", "json-key", "json-object", "object", "show-object", "add-attachment", "remove-attachment", "copy-attachments-from", "attachment", "key", "password-mode", "input-encoding", "static-id", "static-aes-iv", "keep-files-open-threshold", "job-json-file", "rotate", "underlay", "overlay", "from", "to", "repeat", "min-version", "force-version", "ii-min-bytes", "max-inline-image-size"],
+    stop: ["--help", "-h", "--version", "--check", "--is-encrypted", "--requires-password", "--show-encryption", "--show-npages", "--list-attachments", "--check-linearization", "--show-linearization", "--json-help", "--job-json-help"],
+  },
+  pdftk: { mode: "keyword", stop: ["--help", "-h", "--version"] },
+  pdfunite: { mode: "last", stop: ["--help", "-h", "-v", "--version"] },
+  pdfseparate: { mode: "pair", valueShort: "fl", stop: ["--help", "-h", "-v", "--version"] },
+  mutool: { mode: "mutool", outShort: "o", valueShort: "rAWCHFp", stop: ["--help", "-h"] },
+  gs: { mode: "ghostscript", outShort: "o", valueShort: "sdI", stop: ["--help", "-h", "--version"] },
+  ghostscript: { mode: "ghostscript", outShort: "o", valueShort: "sdI", stop: ["--help", "-h", "--version"] },
+};
+const RST: DocSpec = {
+  mode: "pair",
+  valueLong: ["stylesheet", "stylesheet-path", "template", "input-encoding", "output-encoding", "language", "tab-width", "footnote-references", "attribution", "initial-header-level", "field-name-limit", "option-limit", "report-level", "halt-level", "warning-stream", "title", "generator", "date", "time", "source-link", "source-url", "toc-entry-backlinks", "footnote-backlinks", "section-numbering", "embed-stylesheet", "link-stylesheet", "syntax-highlight", "math-output", "strip-comments", "strip-elements-with-class", "strip-class", "traceback", "expose-internal-attribute", "cloak-email-addresses", "file-insertion-enabled", "raw-enabled", "report", "halt", "strict", "lax", "pep-references", "rfc-references", "pep-base-url", "pep-file-url-template", "rfc-base-url", "smart-quotes", "smartquotes-locales", "word-level-inline-markup", "character-level-inline-markup", "sectsubtitle-xform", "doctitle-xform", "section-subtitles", "strip-elements", "config", "infile", "outfile"],
+};
+for (const name of ["rst2html", "rst2html5", "rst2latex", "rst2xetex", "rst2man", "rst2odt", "rst2xml", "rst2pseudoxml"]) DOCUMENT[name] = RST;
+DOCUMENT.libreoffice = DOCUMENT.soffice!;
+
+const docUsable = (target: string) => target !== "" && target !== "-" && !/^[A-Za-z][\w+.-]*:\/\//.test(target)
+  && !/^\/dev\/(?:null|stdout|stderr|fd\/\d+)$/.test(target) && !/[$`]/.test(target) && !/^~[^/]/.test(target);
+
+const docExpand = (target: string) => target === "~" ? os.homedir() : target.replace(/^~\//, `${os.homedir()}/`);
+
+const docJoin = (dir: string | undefined, target: string) => dir && !path.isAbsolute(target) ? path.join(docExpand(dir), docExpand(target)) : docExpand(target);
+
+const docDerived = (input: string, ext: string, dir?: string) => {
+  const base = path.basename(input).replace(/\.[^.]+$/, "");
+  const name = `${base}.${ext}`;
+  return dir ? path.join(docExpand(dir), name) : path.join(path.dirname(docExpand(input)), name);
+};
+
+function documentWrites(verb: string, rest: string[]): string[] {
+  const spec = Object.hasOwn(DOCUMENT, verb) ? DOCUMENT[verb]! : undefined;
+  if (!spec) return [];
+  const stop = new Set(spec.stop ?? ["--help", "-h", "--version"]);
+  if (rest.some((word) => stop.has(word))) return [];
+  const outLong = new Set(spec.outLong ?? []), dirLong = new Set(spec.dirLong ?? []), sideLong = new Set(spec.sideLong ?? []);
+  const valueLong = new Set([...(spec.valueLong ?? []), ...outLong, ...dirLong, ...sideLong]);
+  const valueShort = new Set([...(spec.valueShort ?? ""), ...(spec.outShort ?? ""), ...(spec.dirShort ?? ""), ...(spec.sideShort ?? "")]);
+  const opts = new Map<string, string[]>();
+  const positionals: string[] = [];
+  const record = (name: string, value: string) => opts.set(name, [...(opts.get(name) ?? []), value]);
+  let literal = false;
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (literal || word === "-" || !word.startsWith("-")) { positionals.push(word); continue; }
+    if (word === "--") { literal = true; continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      if (eq !== -1) record(name, word.slice(eq + 1));
+      else if (valueLong.has(name) && rest[at + 1] !== undefined) record(name, rest[++at]!);
+      else record(name, "");
+      continue;
+    }
+    if (spec.mode === "tex" && word.length > 2 && /^-[A-Za-z][\w-]*(?:=.*)?$/.test(word)) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(1) : word.slice(1, eq);
+      const texValues = new Set(["jobname", "output-directory", "aux-directory", "interaction", "synctex", "progname", "fmt", "translate-file", "cnf-line", "kpathsea-debug", "output-format", "enc", "mltex", "etex", "pdftex", "luatex", "xetex"]);
+      if (eq !== -1) record(name, word.slice(eq + 1));
+      else if (texValues.has(name) && rest[at + 1] !== undefined) record(name, rest[++at]!);
+      else record(name, "");
+      continue;
+    }
+    const letters = word.slice(1);
+    for (let i = 0; i < letters.length; i++) {
+      const letter = letters[i]!;
+      if (valueShort.has(letter)) {
+        const attached = letters.slice(i + 1).replace(/^=/, "");
+        record(letter, attached !== "" ? attached : rest[at + 1] !== undefined ? rest[++at]! : "");
+        break;
+      }
+      record(letter, "");
+    }
+  }
+  const named = (longs: Set<string>, short?: string) => [...longs].flatMap((name) => opts.get(name) ?? []).concat(short ? [...short].flatMap((letter) => opts.get(letter) ?? []) : []);
+  const outs = named(outLong, spec.outShort);
+  const dirs = named(dirLong, spec.dirShort);
+  const dir = dirs.at(-1);
+  const sides = named(sideLong, spec.sideShort);
+  const targets: string[] = [];
+  if (spec.mode === "named") targets.push(...outs);
+  else if (spec.mode === "convert") {
+    const format = opts.get("convert-to")?.at(-1);
+    if (format) for (const input of positionals) if (docUsable(input)) targets.push(docDerived(input, format.split(":")[0]!, dir ?? "."));
+  } else if (spec.mode === "compile") {
+    if ((positionals[0] === "compile" || positionals[0] === "watch") && positionals[1] && docUsable(positionals[1])) {
+      const format = (opts.get("format") ?? opts.get("f"))?.at(-1) ?? spec.ext!;
+      targets.push(positionals[2] ?? docDerived(positionals[1], format));
+    }
+  } else if (spec.mode === "derived") {
+    for (const input of positionals.filter((word) => word !== "compile")) if (docUsable(input)) targets.push(docDerived(input, spec.ext!, dir ?? "."));
+  } else if (spec.mode === "tex") {
+    const job = opts.get("jobname")?.at(-1);
+    const outDir = opts.get("output-directory")?.at(-1);
+    const draft = opts.has("draftmode");
+    const ext = opts.get("output-format")?.at(-1) ?? spec.ext!;
+    const input = positionals.find((word) => !word.startsWith("\\"));
+    if (input && docUsable(input) && !draft) {
+      const name = `${job ? path.basename(job) : path.basename(input).replace(/\.[^.]+$/, "")}.${ext}`;
+      targets.push(outDir ? path.join(docExpand(outDir), name) : name);
+    }
+  } else if (spec.mode === "asciidoc") {
+    const backend = (opts.get("backend") ?? opts.get("b"))?.at(-1);
+    const ext = backend === "docbook" || backend === "docbook5" ? "xml" : backend === "pdf" ? "pdf" : backend === "manpage" ? "1" : spec.ext!;
+    if (outs.length) targets.push(...outs.map((out) => docJoin(dir, out)));
+    else for (const input of positionals) if (docUsable(input)) targets.push(docDerived(input, ext, dir));
+  } else if (spec.mode === "last") {
+    if (positionals.length >= 2) targets.push(positionals.at(-1)!);
+  } else if (spec.mode === "pair") {
+    if (opts.has("replace-input") && positionals[0]) targets.push(positionals[0]);
+    else if (opts.has("encrypt") && positionals.length >= 2) targets.push(positionals.at(-1)!);
+    else if (positionals.length >= 2) targets.push(positionals[1]!);
+  } else if (spec.mode === "keyword") {
+    const at = positionals.indexOf("output");
+    if (at !== -1 && positionals[at + 1]) targets.push(positionals[at + 1]!);
+  } else if (spec.mode === "mutool") {
+    if (positionals[0] === "draw" || positionals[0] === "convert") targets.push(...outs);
+    else if (positionals[0] === "clean" && positionals[2]) targets.push(positionals[2]!);
+  } else if (spec.mode === "ghostscript") {
+    targets.push(...outs);
+    for (const value of opts.get("s") ?? []) if (value.startsWith("OutputFile=")) targets.push(value.slice(11));
+  }
+  return [...targets, ...sides].filter(docUsable).map(docExpand);
+}
+
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...documentWrites(verb ?? "", rest)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
