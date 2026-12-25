@@ -274,10 +274,112 @@ const command = (words: string[]) => {
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+const localTarget = (value: string | undefined): string | undefined => {
+  if (!value || value === "-" || value === "/dev/null" || value === "/dev/stdout") return undefined;
+  if (/[$`]/.test(value) || /^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return undefined;
+  if (/^~[^/]/.test(value)) return undefined;
+  return value.replace(/^~(?=$|\/)/, os.homedir());
+};
+
+const optionValues = (rest: string[], long: string[], short: string): string[] => {
+  const found: string[] = [];
+  const take = (value: string | undefined) => { const target = localTarget(value); if (target) found.push(target); };
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") break;
+    if (word.startsWith("-")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      if (!long.includes(name)) {
+        if (word.startsWith("--")) continue;
+      } else {
+        if (eq === -1) take(rest[++at]); else take(word.slice(eq + 1));
+        continue;
+      }
+    }
+    const match = new RegExp(`^-[a-zA-Z]*[${short}](?:=)?(.*)$`).exec(word);
+    if (match && short) { if (match[1]) take(match[1]); else take(rest[++at]); }
+  }
+  return found;
+};
+
+const positionals = (rest: string[], valueFlags: string[]): string[] => {
+  const found: string[] = [];
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") { found.push(...rest.slice(at + 1)); break; }
+    if (word.startsWith("-") && word !== "-") {
+      if (valueFlags.includes(word.split("=")[0]!) && !word.includes("=")) at++;
+      continue;
+    }
+    found.push(word);
+  }
+  return found;
+};
+
+const helpOnly = (rest: string[]) => rest.some((word) => word === "--help" || word === "-h" || word === "--version" || word === "-V" || word === "--dry-run");
+
+function documentWrites(verb: string, rest: string[]): string[] {
+  if (helpOnly(rest)) return [];
+  if (verb === "pandoc") return optionValues(rest, ["--output", "--log", "--extract-media", "--resource-path-out"], "o");
+  if (verb === "soffice" || verb === "libreoffice") {
+    if (!rest.some((word) => word.startsWith("--convert-to"))) return [];
+    const format = rest.find((word) => word.startsWith("--convert-to"))!.split("=")[1] ?? rest[rest.indexOf(rest.find((word) => word.startsWith("--convert-to"))!) + 1];
+    const dirs = optionValues(rest, ["--outdir"], "");
+    const dir = dirs[0] ?? ".";
+    if (!format) return dirs;
+    const ext = format.split(":")[0]!;
+    return positionals(rest, ["--convert-to", "--outdir", "--infilter", "--outfilter"])
+      .map((input) => localTarget(`${dir}/${path.basename(input).replace(/\.[^.]+$/, "")}.${ext}`))
+      .filter((target): target is string => Boolean(target));
+  }
+  if (/^(?:pdflatex|xelatex|lualatex|latex|platex|uplatex)$/.test(verb)) {
+    const dirs = optionValues(rest, ["--output-directory", "-output-directory"], "");
+    const jobs = optionValues(rest, ["--jobname", "-jobname"], "");
+    const inputs = positionals(rest, ["--output-directory", "-output-directory", "--jobname", "-jobname", "--interaction", "-interaction"]);
+    const stem = jobs[0] ?? (inputs[0] ? path.basename(inputs[0]).replace(/\.[^.]+$/, "") : undefined);
+    if (!stem) return dirs;
+    const target = localTarget(stem.includes("/") ? `${stem}.pdf` : path.join(dirs[0] ?? ".", `${stem}.pdf`));
+    return target ? [target] : [];
+  }
+  if (verb === "tectonic") return optionValues(rest, ["--outdir"], "");
+  if (verb === "typst") {
+    if (rest[0] !== "compile") return [];
+    const args = positionals(rest.slice(1), ["--root", "--font-path", "--format", "-f", "--ppi"]);
+    const target = localTarget(args[1] ?? (args[0] ? args[0].replace(/\.[^.]+$/, ".pdf") : undefined));
+    return target ? [target] : [];
+  }
+  if (/^(?:wkhtmltopdf|wkhtmltoimage|weasyprint|qpdf|pdfjam|mutool)$/.test(verb)) {
+    const named = optionValues(rest, ["--output", "--outfile"], "o");
+    if (named.length) return named;
+    const args = positionals(rest, ["--page-size", "--margin-top", "--margin-bottom", "--margin-left", "--margin-right", "--zoom", "--encoding", "--password", "--pages", "--nup", "--suffix"]);
+    const target = verb === "mutool" ? undefined : localTarget(args.at(-1));
+    return args.length >= 2 && target ? [target] : [];
+  }
+  if (verb === "asciidoctor" || verb === "asciidoc") return optionValues(rest, ["--out-file", "--destination-dir"], "oD");
+  if (/^rst2(?:html|latex|xml|odt|man|pseudoxml)(?:\.py)?$/.test(verb) || verb === "rst2html5") {
+    const args = positionals(rest, ["--stylesheet", "--template", "--input-encoding", "--output-encoding"]);
+    const target = args.length >= 2 ? localTarget(args.at(-1)) : undefined;
+    return target ? [target] : [];
+  }
+  if (verb === "gs" || verb === "ghostscript") {
+    const found: string[] = [];
+    for (const word of rest) {
+      const match = /^-sOutputFile=(.+)$/.exec(word);
+      const target = match ? localTarget(match[1]) : undefined;
+      if (target && !target.includes("%")) found.push(target);
+    }
+    return found;
+  }
+  if (verb === "groff" || verb === "troff") return [];
+  return [];
+}
+
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+    const family = verb ? documentWrites(verb, rest) : [];
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...family, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
