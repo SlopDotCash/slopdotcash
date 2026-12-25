@@ -45,6 +45,14 @@ function gzipHeader(bytes: Uint8Array, archiveSha256: string, sourcePath: string
     if (at + 2 > bytes.length - 8) throw new Error("Truncated gzip extra length");
     const length = (bytes[at] ?? 0) | ((bytes[at + 1] ?? 0) << 8);
     at += 2;
+    let subfield = at;
+    const extraEnd = at + length;
+    while (subfield < extraEnd) {
+      if (subfield + 4 > extraEnd) throw new Error("Truncated gzip extra subfield");
+      const subfieldLength = (bytes[subfield + 2] ?? 0) | ((bytes[subfield + 3] ?? 0) << 8);
+      subfield += 4 + subfieldLength;
+      if (subfield > extraEnd) throw new Error("Gzip extra subfield overruns the extra field");
+    }
     field("extra", at + length);
   }
   for (const [flag, name] of [
