@@ -31,7 +31,7 @@ const forbiddenBranchCharacters = /[~^:?*[\\]/u;
 
 /** @throws {never} */
 export function isProjectId(value: unknown): value is string {
-  return typeof value === "string" && projectIdPattern.test(value);
+  return typeof value === "string" && projectIdPattern.test(value.trim().toLowerCase());
 }
 
 /** @throws {never} */
@@ -43,7 +43,7 @@ export function isRepositoryId(value: unknown): value is string {
 
 /** @throws {never} */
 export function isDigest(value: unknown): value is string {
-  return typeof value === "string" && digestPattern.test(value);
+  return typeof value === "string" && digestPattern.test(value.trim().toLowerCase());
 }
 
 /** @throws {never} */
