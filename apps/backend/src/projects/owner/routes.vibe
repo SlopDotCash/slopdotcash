@@ -284,7 +284,7 @@ effect function create(actor: Actor) {
   const submitted = objectOf(request.manifest)
   if (submitted === undefined) throw refusal(putProjectsById.invalidManifestProjectManifestIsInvalid)
   const staged = newProjectManifest(try withBountyAmount(try withMonthlyAmount(try withVerifiedAsset(submitted, undefined), request.monthlyAmount), undefined, request.bountyAmount))
-  const decoded = try decodedManifest(staged, { escrow: newProjectEscrow(staged.escrow), securityBounty: staged.securityBounty })
+  const decoded = try decodedManifest(staged, { escrow: staged.escrow === undefined ? undefined : startingEscrow(staged), securityBounty: staged.securityBounty })
   const refused = try newProjectRefusal(staged, { githubId: actor.githubId, githubLogin: actor.login }, false, try isoNow())
   if (refused !== undefined) throw refused
   const manifest = staged.securityBounty === undefined ? staged : try publishedProgram({ projectId: decoded.id, actor, previous: undefined, next: staged, status: undefined, canManageContacts: false })
