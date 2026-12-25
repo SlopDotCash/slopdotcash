@@ -290,7 +290,7 @@ function validateFundingAndCapacity(terms: Fields): Fields {
   }
   const capacity = record(terms.capacity, "capacity");
   exactKeys(capacity, ["awards", "closesAt", "exhaustionRule"], "capacity");
-  if (!(terms.fundingPolicy === "after-approval" && capacity.awards === null)) integer(capacity.awards, "capacity.awards", 1, 1000);
+  if (!((typeof terms.fundingPolicy === "string" ? terms.fundingPolicy.trim() : terms.fundingPolicy) === "after-approval" && capacity.awards === null)) integer(capacity.awards, "capacity.awards", 1, 1000);
   if (capacity.closesAt !== null) timestamp(capacity.closesAt, "capacity.closesAt");
   text(capacity.exhaustionRule, "capacity.exhaustionRule", 1000, 12);
   return funding;
@@ -349,13 +349,14 @@ function assertSecurityBountyTerms(value: unknown, context: ManifestContext): Fi
   if (typeof terms.status !== "string" || !Object.hasOwn(statuses, terms.status)) fail("status");
   if (!rewardModes.includes(String(terms.rewardMode))) fail("rewardMode");
   if (!eligibilities.includes(String(terms.eligibility))) fail("eligibility");
-  if (terms.fundingPolicy !== undefined && terms.fundingPolicy !== "after-approval") fail("fundingPolicy");
+  const fundingPolicy = typeof terms.fundingPolicy === "string" ? terms.fundingPolicy.trim() : terms.fundingPolicy;
+  if (fundingPolicy !== undefined && fundingPolicy !== "after-approval") fail("fundingPolicy");
   const split = record(terms.split, "split");
   exactKeys(split, ["researcherBasisPoints", "slopBasisPoints"], "split");
   const kind = splitKindOf(split);
   const fullAward = kind === "FullAward";
   if (kind === "StandardSplit" && (split.researcherBasisPoints !== SECURITY_SPLIT.researcherBasisPoints || split.slopBasisPoints !== SECURITY_SPLIT.slopBasisPoints)) fail("split", "must be an approved 75/25, 100/0 or 100/15 fee-on-top researcher/Slop split");
-  if (fullAward && terms.fundingPolicy !== "after-approval") fail("fundingPolicy", "must be after-approval for a full-award program");
+  if (fullAward && fundingPolicy !== "after-approval") fail("fundingPolicy", "must be after-approval for a full-award program");
   if (fullAward && terms.settlement !== undefined) fail("settlement", "cannot bind the 25% bounty vault to a full-award program");
   if (terms.settlement !== undefined && canonical(terms.settlement) !== canonical(context.trustedSettlement)) fail("settlement", "changes only through vault setup, which records verified deployments");
   validateAmount(terms, kind);
@@ -367,7 +368,7 @@ function assertSecurityBountyTerms(value: unknown, context: ManifestContext): Fi
   if (terms.rewardMode === "bounty-only" && (member(reward, "kind") !== "monthly-pool" || member(reward, "monthlyCapMinor") !== "0" || member(reward, "committedMinor") !== "0" || member(reward, "paymentMode") !== "disabled" || (isRecord(reward) && (Object.hasOwn(reward, "reviewBudget") || Object.hasOwn(reward, "cycleCaps"))))) {
     fail("rewardMode", "bounty-only requires a $0 monthly pool with payments disabled");
   }
-  if (terms.status === "open" && terms.fundingPolicy !== "after-approval" && funding.state !== "verified-available") fail("status", "open requires verified available funding");
+  if (terms.status === "open" && fundingPolicy !== "after-approval" && funding.state !== "verified-available") fail("status", "open requires verified available funding");
   return terms;
 }
 
