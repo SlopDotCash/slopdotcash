@@ -273,11 +273,341 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+type DownloadEntry = { opt: string; value: string };
+
+type DownloadSpec = {
+  kind: string;
+  sub?: string[][];
+  globalValues?: Set<string>;
+  globalDir?: string;
+  outputs?: Set<string>;
+  dirs?: Set<string>;
+  side?: Set<string>;
+  values?: Set<string>;
+  urls?: Set<string>;
+  inputs?: Set<string>;
+  multi?: Record<string, [number, number]>;
+  query?: Set<string>;
+  queryShort?: string;
+  queryPrefixes?: string[];
+  suppress?: Set<string>;
+  suppressShort?: string;
+  noDownload?: Set<string>;
+  remote?: string;
+};
+
+type ParsedDownload = {
+  outputs: DownloadEntry[];
+  dirs: DownloadEntry[];
+  side: DownloadEntry[];
+  positionals: string[];
+  urls: string[];
+  flags: Set<string>;
+  input: boolean;
+  noDownload: boolean;
+  base?: string;
+};
+
+const setOf = (...items: string[]) => new Set(items);
+
+const CURL_SPEC: DownloadSpec = {
+  kind: "curl",
+  outputs: setOf("-o", "--output"),
+  dirs: setOf("--output-dir"),
+  side: setOf("-D", "--dump-header", "-c", "--cookie-jar", "--trace", "--trace-ascii", "--etag-save", "--libcurl", "--stderr"),
+  urls: setOf("--url"),
+  values: setOf("-E", "-C", "--continue-at", "-H", "--header", "-A", "--user-agent", "-u", "--user", "-d", "--data", "--data-raw", "--data-binary", "--data-urlencode", "--data-ascii", "--json", "-X", "--request", "-e", "--referer", "-b", "--cookie", "-K", "--config", "-x", "--proxy", "-U", "--proxy-user", "-F", "--form", "--form-string", "-T", "--upload-file", "-r", "--range", "-w", "--write-out", "-m", "--max-time", "--connect-timeout", "--retry", "--retry-delay", "--retry-max-time", "--limit-rate", "--cacert", "--capath", "--cert", "--cert-type", "--key", "--key-type", "--pass", "--engine", "--resolve", "--connect-to", "--interface", "--local-port", "--dns-servers", "--doh-url", "--oauth2-bearer", "--aws-sigv4", "--unix-socket", "--abstract-unix-socket", "--pinnedpubkey", "--ciphers", "--tls-max", "--http-version", "--proxy-header", "--etag-compare", "--time-cond", "-z", "-Q", "--quote", "-P", "--ftp-port", "-t", "--telnet-option", "-y", "--speed-time", "-Y", "--speed-limit", "--keepalive-time", "--max-filesize", "--max-redirs", "--proto", "--proto-redir", "--preproxy", "--socks5", "--socks5-hostname", "--mail-from", "--mail-rcpt", "--mail-auth", "--krb", "--delegation", "--service-name", "--login-options", "--ftp-account", "--ftp-method", "--ftp-alternative-to-user", "--parallel-max", "--hostpubmd5", "--hostpubsha256", "--expect100-timeout", "--happy-eyeballs-timeout-ms", "--ipfs-gateway", "--keylog", "--variable", "--expand-variable", "--expand-json", "--expand-data", "--expand-header", "--expand-output", "--expand-url", "--expand-user", "--upload-flags", "--ech", "--ssl-sessions", "--tlsv1.0-ciphers", "--curves", "--sigalgs", "--proxy-ciphers", "--proxy-tls-max", "--proxy-cacert", "--proxy-capath", "--proxy-cert", "--proxy-cert-type", "--proxy-key", "--proxy-key-type", "--proxy-pass", "--proxy-pinnedpubkey", "--proxy-service-name", "--proxy-tlsauthtype", "--proxy-tlspassword", "--proxy-tlsuser", "--tlsauthtype", "--tlspassword", "--tlsuser"),
+  query: setOf("--help", "--version", "--manual"),
+  queryShort: "hVM",
+};
+
+const WGET_SPEC: DownloadSpec = {
+  kind: "wget",
+  outputs: setOf("-O", "--output-document"),
+  dirs: setOf("-P", "--directory-prefix"),
+  side: setOf("-o", "--output-file", "-a", "--append-output", "--save-cookies"),
+  inputs: setOf("-i", "--input-file"),
+  values: setOf("--header", "--post-data", "--post-file", "--body-data", "--body-file", "--method", "--user", "--password", "--http-user", "--http-password", "--ftp-user", "--ftp-password", "--proxy-user", "--proxy-password", "--referer", "-U", "--user-agent", "-e", "--execute", "-B", "--base", "-T", "--timeout", "--dns-timeout", "--connect-timeout", "--read-timeout", "-t", "--tries", "-w", "--wait", "--waitretry", "--limit-rate", "-Q", "--quota", "-A", "--accept", "-R", "--reject", "-D", "--domains", "--exclude-domains", "-I", "--include-directories", "-X", "--exclude-directories", "-l", "--level", "--bind-address", "--ca-certificate", "--ca-directory", "--certificate", "--certificate-type", "--private-key", "--private-key-type", "--config", "--load-cookies", "--follow-tags", "--ignore-tags", "--accept-regex", "--reject-regex", "--regex-type", "--restrict-file-names", "--cut-dirs", "--default-page", "--local-encoding", "--remote-encoding", "--compression", "--max-redirect", "--secure-protocol", "--ciphers", "--pinnedpubkey", "--crl-file", "--random-file", "--egd-file", "--proxy", "--https-proxy", "--http-proxy", "--ftp-proxy", "--prefer-family", "--retry-on-http-error", "--chunk-size", "--dns-servers", "--local-address", "--start-pos"),
+  query: setOf("--help", "--version"),
+  queryShort: "hV",
+  noDownload: setOf("--spider"),
+};
+
+const ARIA2_SPEC: DownloadSpec = {
+  kind: "aria2",
+  outputs: setOf("-o", "--out"),
+  dirs: setOf("-d", "--dir"),
+  side: setOf("-l", "--log", "--save-session", "--index-out", "--save-cookies", "--server-stat-of"),
+  inputs: setOf("-i", "--input-file"),
+  values: setOf("-x", "--max-connection-per-server", "-s", "--split", "-k", "--min-split-size", "-j", "--max-concurrent-downloads", "-m", "--max-tries", "-U", "--user-agent", "--header", "--referer", "--http-user", "--http-passwd", "--ftp-user", "--ftp-passwd", "--all-proxy", "--all-proxy-user", "--all-proxy-passwd", "--http-proxy", "--https-proxy", "--ftp-proxy", "--timeout", "--connect-timeout", "--retry-wait", "--lowest-speed-limit", "--max-download-limit", "--max-overall-download-limit", "--max-upload-limit", "--max-overall-upload-limit", "--seed-time", "--seed-ratio", "--listen-port", "--dht-listen-port", "--bt-max-peers", "--checksum", "--select-file", "--bt-tracker", "--bt-exclude-tracker", "--certificate", "--private-key", "--ca-certificate", "--conf-path", "--netrc-path", "--load-cookies", "--server-stat-if", "--server-stat-timeout", "--file-allocation", "--disk-cache", "--rpc-listen-port", "--rpc-secret", "--rpc-user", "--rpc-passwd", "--stop", "--stop-with-process", "--summary-interval", "--console-log-level", "--log-level", "--download-result", "--max-file-not-found", "--uri-selector", "--piece-length", "--bt-request-peer-speed-limit", "--bt-max-open-files", "--dht-file-path", "--dht-file-path6", "--save-session-interval", "--auto-save-interval", "--metalink-language", "--metalink-location", "--metalink-os", "--metalink-version", "--metalink-preferred-protocol", "--max-resume-failure-tries", "--min-tls-version", "--on-download-complete", "--on-download-error", "--on-download-pause", "--on-download-start", "--on-download-stop", "--on-bt-download-complete", "--socket-recv-buffer-size", "--dht-entry-point", "--dht-entry-point6", "--dht-message-timeout", "--gid", "--max-download-result", "--metalink-base-uri", "--multiple-interface", "--peer-id-prefix", "--peer-agent", "--proxy-method", "--realtime-chunk-checksum", "--rpc-max-request-size", "--stream-piece-selector", "--use-head"),
+  query: setOf("--help", "--version"),
+  queryShort: "hv",
+  suppress: setOf("--dry-run"),
+};
+
+const AXEL_SPEC: DownloadSpec = {
+  kind: "axel",
+  outputs: setOf("-o", "--output"),
+  values: setOf("-n", "--num-connections", "-s", "--max-speed", "-H", "--header", "-U", "--user-agent", "-T", "--timeout", "-B", "--buffer-size"),
+  query: setOf("--help", "--version"),
+  queryShort: "hV",
+};
+
+const YTDLP_SPEC: DownloadSpec = {
+  kind: "ytdlp",
+  outputs: setOf("-o", "--output"),
+  dirs: setOf("-P", "--paths"),
+  side: setOf("--download-archive", "--cookies"),
+  inputs: setOf("-a", "--batch-file"),
+  multi: { "--print-to-file": [2, 1], "--replace-in-metadata": [3, -1] },
+  values: setOf("-f", "--format", "-S", "--format-sort", "--merge-output-format", "--remux-video", "--recode-video", "--audio-format", "--audio-quality", "--sub-langs", "--sub-format", "--convert-subs", "--convert-thumbnails", "--proxy", "-u", "--username", "-p", "--password", "--video-password", "--referer", "--user-agent", "--add-header", "--extractor-args", "-I", "--playlist-items", "--max-downloads", "--min-filesize", "--max-filesize", "--date", "--dateafter", "--datebefore", "--match-filter", "--break-match-filter", "--download-sections", "--ffmpeg-location", "--external-downloader", "--external-downloader-args", "-N", "--concurrent-fragments", "-r", "--limit-rate", "--throttled-rate", "-R", "--retries", "--fragment-retries", "--extractor-retries", "--file-access-retries", "--retry-sleep", "--socket-timeout", "--source-address", "--xff", "--cookies-from-browser", "--cache-dir", "--config-locations", "--plugin-dirs", "--sponsorblock-mark", "--sponsorblock-remove", "--sponsorblock-chapter-title", "--sponsorblock-api", "--http-chunk-size", "--sleep-interval", "--max-sleep-interval", "--sleep-requests", "--sleep-subtitles", "--age-limit", "--playlist-start", "--playlist-end", "--max-views", "--min-views", "--ap-username", "--ap-password", "--ap-mso", "--client-certificate", "--client-certificate-key", "--client-certificate-password", "--impersonate", "--buffer-size", "--use-postprocessor", "--postprocessor-args", "--parse-metadata", "--remove-chapters", "-t", "--preset-alias", "-O", "--load-info-json", "--geo-verification-proxy", "--fixup", "--wait-for-video", "--trim-filenames", "--compat-options", "--alias", "--update-to", "--color", "--progress-delta", "--encoding", "--generic-extractor-args"),
+  query: setOf("--help", "--version"),
+  queryShort: "h",
+  queryPrefixes: ["--get-", "--dump-"],
+  suppress: setOf("--simulate", "--list-formats", "--list-subs", "--list-thumbnails", "--skip-download", "--print"),
+  suppressShort: "sFgejJ",
+};
+
+const CLONE_VALUES = setOf("--depth", "-b", "--branch", "-o", "--origin", "-c", "--config", "--template", "--separate-git-dir", "--reference", "--reference-if-able", "-j", "--jobs", "--filter", "--server-option", "-u", "--upload-pack", "--bundle-uri", "--revision", "-r", "--rev", "-e", "--ssh", "--remotecmd", "--username", "--password", "--config-dir", "--config-option", "--accept", "--editor-cmd", "--diff-cmd", "--diff3-cmd", "--extensions", "--changelist", "--targets", "--encoding", "--log-encoding", "--shallow-since", "--shallow-exclude", "--updaterev");
+
+const LAST_LONG = setOf("--rsh", "--filter", "--exclude", "--include", "--exclude-from", "--include-from", "--files-from", "--chmod", "--chown", "--usermap", "--groupmap", "--out-format", "--password-file", "--rsync-path", "--backup-dir", "--suffix", "--max-size", "--min-size", "--partial-dir", "--iconv", "--address", "--sockopts", "--contimeout", "--timeout", "--bwlimit", "--port", "--checksum-seed", "--log-file-format", "--copy-dest", "--link-dest", "--compare-dest", "--temp-dir", "--config", "--transfers", "--checkers", "--max-age", "--min-age", "--retries", "--user-agent", "--header", "--exclude-pattern", "--include-pattern", "--exclude-path", "--include-regex", "--exclude-regex", "--from-to", "--overwrite", "--check-md5", "--trailing-dot", "--trusted-microsoft-suffixes", "--put-blob-size-mb", "--blob-type", "--block-blob-tier", "--page-blob-tier", "--metadata", "--content-type", "--content-encoding", "--content-language", "--content-disposition", "--cache-control", "--list-of-files", "--list-of-versions", "--as-subdir", "--log-level", "--output-type", "--cap-mbps", "--block-size-mb", "--storage-class", "--acl", "--expires", "--sse", "--sse-kms-key-id", "--page-size", "--expected-size", "--source-region", "--website-redirect", "--grants", "--request-payer", "--tagging", "--checksum-algorithm", "--region", "--profile", "--endpoint-url", "--output", "--query", "--ca-bundle", "--block-size", "--modify-window", "--max-delete", "--info", "--debug", "--protocol", "--stop-after", "--stop-at", "--compress-level", "--skip-compress", "--checksum-choice", "--compress-choice", "--max-alloc", "--write-batch", "--only-write-batch", "--read-batch");
+
+const DOWNLOAD_SPECS: Record<string, DownloadSpec> = {
+  curl: CURL_SPEC,
+  wget: WGET_SPEC,
+  wget2: WGET_SPEC,
+  aria2c: ARIA2_SPEC,
+  axel: AXEL_SPEC,
+  "yt-dlp": YTDLP_SPEC,
+  "youtube-dl": YTDLP_SPEC,
+  git: { kind: "clone", sub: [["clone"]], globalValues: setOf("-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env"), globalDir: "-C", values: CLONE_VALUES, query: setOf("--help"), queryShort: "h" },
+  hg: { kind: "clone", sub: [["clone"]], globalValues: setOf("-R", "--repository", "--config"), globalDir: "--cwd", values: CLONE_VALUES, query: setOf("--help"), queryShort: "h" },
+  svn: { kind: "clone", sub: [["checkout", "co"]], values: CLONE_VALUES, query: setOf("--help"), queryShort: "h" },
+  scp: { kind: "last", remote: "scp", values: new Set([...LAST_LONG, "-P", "-i", "-F", "-o", "-c", "-l", "-J", "-S"]), query: setOf("--help") },
+  rsync: { kind: "last", remote: "scp", side: setOf("--log-file", "--write-batch", "--only-write-batch"), values: new Set([...LAST_LONG, "-e", "-f", "-T", "-B"]), query: setOf("--help", "--version"), queryShort: "h", suppress: setOf("--dry-run", "--list-only"), suppressShort: "n" },
+  rclone: { kind: "last", remote: "rclone", sub: [["copy", "sync", "move", "copyto", "moveto"]], globalValues: setOf("--config", "--cache-dir"), side: setOf("--log-file"), values: new Set([...LAST_LONG]), query: setOf("--help", "--version"), queryShort: "h", suppress: setOf("--dry-run"), suppressShort: "n" },
+  aws: { kind: "last", remote: "s3", sub: [["s3"], ["cp", "sync"]], globalValues: setOf("--profile", "--region", "--endpoint-url", "--output", "--query", "--ca-bundle", "--cli-connect-timeout", "--cli-read-timeout", "--color"), values: new Set([...LAST_LONG]), query: setOf("--help"), suppress: setOf("--dryrun") },
+  gsutil: { kind: "last", remote: "gs", sub: [["cp"]], globalValues: setOf("-o", "-h"), side: setOf("-L"), values: new Set([...LAST_LONG, "-a", "-z"]), query: setOf("--help") },
+  azcopy: { kind: "last", remote: "scheme", sub: [["copy"]], values: new Set([...LAST_LONG]), query: setOf("--help"), queryShort: "h", suppress: setOf("--dry-run") },
+  pip: { kind: "dirCwd", sub: [["download"]], globalValues: setOf("-i", "--index-url", "--extra-index-url", "-f", "--find-links", "--proxy", "--timeout", "--retries", "--trusted-host", "--cert", "--client-cert", "--cache-dir", "--log", "--config-file"), dirs: setOf("-d", "--dest", "--destination"), side: setOf("--report"), inputs: setOf("-r", "--requirement"), values: setOf("-r", "--requirement", "-c", "--constraint", "-i", "--index-url", "--extra-index-url", "-f", "--find-links", "--platform", "--python-version", "--implementation", "--abi", "--only-binary", "--no-binary", "--cache-dir", "--proxy", "--timeout", "--retries", "--trusted-host", "--cert", "--client-cert", "--global-option", "--build-option", "--src", "--exists-action", "--log", "--config-file", "--python", "--use-feature", "--use-deprecated", "--root-user-action", "--resume-retries", "--progress-bar", "--config-settings", "--target", "-t", "--upgrade-strategy", "--omit", "--include"), query: setOf("--help", "--version"), queryShort: "h" },
+  pip3: { kind: "dirCwd", sub: [["download"]], globalValues: setOf("-i", "--index-url", "--extra-index-url", "-f", "--find-links", "--proxy", "--timeout", "--retries", "--trusted-host", "--cert", "--client-cert", "--cache-dir", "--log", "--config-file"), dirs: setOf("-d", "--dest", "--destination"), side: setOf("--report"), inputs: setOf("-r", "--requirement"), values: setOf("-r", "--requirement", "-c", "--constraint", "-i", "--index-url", "--extra-index-url", "-f", "--find-links", "--platform", "--python-version", "--implementation", "--abi", "--only-binary", "--no-binary", "--cache-dir", "--proxy", "--timeout", "--retries", "--trusted-host", "--cert", "--client-cert", "--global-option", "--build-option", "--src", "--exists-action", "--log", "--config-file", "--python", "--use-feature", "--use-deprecated", "--root-user-action", "--resume-retries", "--progress-bar", "--config-settings", "--target", "-t", "--upgrade-strategy", "--omit", "--include"), query: setOf("--help", "--version"), queryShort: "h" },
+  npm: { kind: "dirCwd", sub: [["pack"]], globalValues: setOf("--prefix", "--registry", "--cache", "--userconfig", "--globalconfig", "--loglevel", "-w", "--workspace"), dirs: setOf("--pack-destination"), values: setOf("--registry", "--tag", "-w", "--workspace", "--prefix", "--cache", "--userconfig", "--globalconfig", "--loglevel", "--otp", "--scope", "--access", "--cache-max", "--cache-min", "--fetch-retries", "--fetch-retry-factor", "--fetch-retry-mintimeout", "--fetch-retry-maxtimeout", "--fetch-timeout", "--maxsockets", "--proxy", "--https-proxy", "--noproxy", "--ca", "--cafile", "--cert", "--key", "--script-shell", "--shell", "--editor", "--init-module", "--init-author-name", "--init-author-email", "--init-author-url", "--init-license", "--init-version", "--init-type", "--save-prefix", "--install-strategy", "--omit", "--include", "--node-options", "--scripts-prepend-node-path", "--before", "--min-release-age", "--allow-git", "--allow-remote", "--allow-directory", "--allow-file", "--allow-scripts"), query: setOf("--help", "--version"), queryShort: "h", suppress: setOf("--dry-run") },
+  hf: { kind: "dirCwd", sub: [["download"]], dirs: setOf("--local-dir"), values: setOf("--cache-dir", "--repo-type", "--revision", "--include", "--exclude", "--token", "--max-workers", "--etag-timeout", "--endpoint", "--local-dir-use-symlinks"), query: setOf("--help"), queryShort: "h" },
+  "huggingface-cli": { kind: "dirCwd", sub: [["download"]], dirs: setOf("--local-dir"), values: setOf("--cache-dir", "--repo-type", "--revision", "--include", "--exclude", "--token", "--max-workers", "--etag-timeout", "--endpoint", "--local-dir-use-symlinks"), query: setOf("--help"), queryShort: "h" },
+  gdown: { kind: "gdown", outputs: setOf("-O", "--output"), values: setOf("--proxy", "--speed", "--cookies", "--user-agent", "--format"), query: setOf("--help", "--version"), queryShort: "hV" },
+  ipfs: { kind: "ipfs", sub: [["get"]], globalValues: setOf("--api", "--config", "--repo-dir"), outputs: setOf("-o", "--output"), values: setOf("-l", "--compress-level", "--timeout", "--api", "--config", "--repo-dir"), query: setOf("--help"), queryShort: "h" },
+  "you-get": { kind: "youget", dirs: setOf("-o", "--output-dir"), outputs: setOf("-O", "--output-filename"), values: setOf("-f", "--format", "--stream-id", "--itag", "-x", "--http-proxy", "-y", "--extractor-proxy", "--socks-proxy", "-c", "--cookies", "-t", "--timeout", "-p", "--player", "--lang"), query: setOf("--help", "--version"), queryShort: "hV", suppress: setOf("--info", "--json", "--url"), suppressShort: "iju" },
+  lux: { kind: "youget", dirs: setOf("-o", "--output-dir"), outputs: setOf("-O", "--output-name"), values: setOf("-c", "--cookie", "-f", "--format", "--items", "--retry", "-n", "--thread", "--refer", "--user-agent", "-u", "--aria2-addr", "--aria2-method", "--aria2-token", "--file-name-length", "--start", "--end"), query: setOf("--help", "--version"), queryShort: "h", suppress: setOf("--info", "--json"), suppressShort: "ij" },
+  megaget: { kind: "mega", dirs: setOf("--path"), values: setOf("-u", "--username", "-p", "--password", "--config", "--proxy"), query: setOf("--help", "--version"), queryShort: "h" },
+  megadl: { kind: "mega", dirs: setOf("--path"), values: setOf("-u", "--username", "-p", "--password", "--config", "--proxy"), query: setOf("--help", "--version"), queryShort: "h" },
+};
+
+function parseDownload(spec: DownloadSpec, rest: string[]): ParsedDownload | undefined {
+  const parsed: ParsedDownload = { outputs: [], dirs: [], side: [], positionals: [], urls: [], flags: new Set(), input: false, noDownload: false };
+  let at = 0;
+  if (spec.sub) {
+    for (const alternatives of spec.sub) {
+      let matched = false;
+      while (at < rest.length) {
+        const word = rest[at]!;
+        if (alternatives.includes(word)) { at++; matched = true; break; }
+        if (word === "--help" || word === "--version" || word === "-h") return undefined;
+        if (!word.startsWith("-") || word === "-") return undefined;
+        const eq = word.indexOf("=");
+        const name = eq === -1 ? word : word.slice(0, eq);
+        if (spec.globalDir && (name === spec.globalDir || (spec.globalDir.length === 2 && word.startsWith(spec.globalDir) && word.length > 2))) {
+          if (eq !== -1) parsed.base = word.slice(eq + 1);
+          else if (word.length > spec.globalDir.length) parsed.base = word.slice(spec.globalDir.length);
+          else parsed.base = rest[++at];
+          at++;
+          continue;
+        }
+        if (eq === -1 && spec.globalValues?.has(name)) at += 2;
+        else if (eq === -1 && word.length === 2 && spec.globalValues?.has(word)) at += 2;
+        else at++;
+      }
+      if (!matched) return undefined;
+    }
+  }
+  const record = (opt: string, value: string | undefined) => {
+    if (value === undefined) return;
+    if (spec.outputs?.has(opt)) parsed.outputs.push({ opt, value });
+    else if (spec.dirs?.has(opt)) parsed.dirs.push({ opt, value });
+    else if (spec.side?.has(opt)) parsed.side.push({ opt, value });
+    else if (spec.urls?.has(opt)) parsed.urls.push(value);
+    else if (spec.inputs?.has(opt)) parsed.input = true;
+  };
+  const takesValue = (opt: string) => Boolean(spec.outputs?.has(opt) || spec.dirs?.has(opt) || spec.side?.has(opt) || spec.values?.has(opt) || spec.urls?.has(opt) || spec.inputs?.has(opt));
+  for (; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") { parsed.positionals.push(...rest.slice(at + 1)); break; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      const attached = eq === -1 ? undefined : word.slice(eq + 1);
+      if (spec.query?.has(name) || spec.suppress?.has(name) || spec.queryPrefixes?.some((prefix) => name.startsWith(prefix))) return undefined;
+      if (spec.noDownload?.has(name)) { parsed.noDownload = true; parsed.flags.add(name); continue; }
+      const multi = spec.multi?.[name];
+      if (multi) {
+        const taken: string[] = attached === undefined ? [] : [attached];
+        while (taken.length < multi[0] && at + 1 < rest.length) taken.push(rest[++at]!);
+        if (multi[1] >= 0 && taken[multi[1]] !== undefined) parsed.side.push({ opt: name, value: taken[multi[1]]! });
+        parsed.flags.add(name);
+        continue;
+      }
+      if (takesValue(name)) record(name, attached ?? rest[++at]);
+      else parsed.flags.add(name);
+      continue;
+    }
+    if (word.startsWith("-") && word !== "-") {
+      const letters = word.slice(1);
+      for (let index = 0; index < letters.length; index++) {
+        const letter = letters[index]!;
+        const opt = `-${letter}`;
+        if (spec.queryShort?.includes(letter) || spec.suppressShort?.includes(letter)) return undefined;
+        if (takesValue(opt)) {
+          const attached = letters.slice(index + 1).replace(/^=/, "");
+          record(opt, attached !== "" ? attached : rest[++at]);
+          break;
+        }
+        parsed.flags.add(letter);
+      }
+      continue;
+    }
+    parsed.positionals.push(word);
+  }
+  return parsed;
+}
+
+const downloadTarget = (value: string): string | undefined => {
+  if (!value || value === "-" || value === "/dev/null" || value === "/dev/stdout" || value === "/dev/stderr") return undefined;
+  if (/[$`]/.test(value) || /^~[^/]/.test(value) || /^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return undefined;
+  return value === "~" || value.startsWith("~/") ? path.join(os.homedir(), value.slice(1)) : value;
+};
+
+const joinDownload = (dir: string | undefined, name: string): string => {
+  if (!dir || name.startsWith("/")) return name;
+  if (name === ".") return dir;
+  if (dir === ".") return name;
+  return `${dir.replace(/\/+$/, "")}/${name}`;
+};
+
+const remoteName = (value: string): string => {
+  if (value.startsWith("magnet:")) {
+    const named = /[?&]dn=([^&]+)/.exec(value);
+    if (!named) return "";
+    try { return decodeURIComponent(named[1]!.replace(/\+/g, " ")); } catch { return named[1]!; }
+  }
+  const clean = value.split(/[?#]/)[0]!;
+  const afterScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(clean) ? clean.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/]*/, "") : clean;
+  const trimmed = afterScheme.replace(/\/+$/, "");
+  let name = trimmed.slice(trimmed.lastIndexOf("/") + 1);
+  if (!trimmed.includes("/") && name.includes(":")) name = name.slice(name.lastIndexOf(":") + 1);
+  return name === "." || name === ".." ? "" : name;
+};
+
+const templatePath = (value: string): string => {
+  const stripped = value.replace(/%\([^)]*\)[#0\- +]*\d*(?:\.\d+)?[a-zA-Z]/g, "").replace(/\/{2,}/g, "/");
+  const trimmed = stripped.replace(/\/\.$/, "").replace(/\/$/, "");
+  return trimmed === "" || trimmed === "." ? "." : trimmed;
+};
+
+const pathsDir = (dirs: DownloadEntry[]): string | undefined => {
+  for (const { value } of dirs) {
+    const typed = /^([a-z]+):(.+)$/.exec(value);
+    if (typed && typed[1]!.length > 1) {
+      if (typed[1] === "home") return typed[2];
+      continue;
+    }
+    return value;
+  }
+  return undefined;
+};
+
+const isRemoteDest = (remote: string | undefined, dest: string): boolean => {
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(dest)) return true;
+  if (remote === "s3") return dest.startsWith("s3:");
+  if (remote === "gs") return dest.startsWith("gs:");
+  if (remote === "scheme") return false;
+  if (remote === "rclone") return dest.startsWith(":") || (/^[A-Za-z0-9_-]+:/.test(dest) && !/^[A-Za-z]:[\\/]/.test(dest));
+  return /^\[[^\]]+\]:/.test(dest) || /^[^/@:]+@[^/:]+:/.test(dest) || (/^[^/:]+:/.test(dest) && !/^[A-Za-z]:[\\/]/.test(dest));
+};
+
+function downloadWrites(verb: string, rest: string[]): string[] {
+  const spec = DOWNLOAD_SPECS[verb];
+  if (!spec) return [];
+  const parsed = parseDownload(spec, rest);
+  if (!parsed) return [];
+  const dir = parsed.dirs.at(-1)?.value;
+  const primary: string[] = [];
+  if (spec.kind === "curl") {
+    for (const { value } of parsed.outputs) primary.push(joinDownload(dir, value));
+    if (parsed.flags.has("O") || parsed.flags.has("--remote-name") || parsed.flags.has("--remote-name-all")) {
+      const urls = [...parsed.positionals, ...parsed.urls];
+      if (parsed.flags.has("J") || parsed.flags.has("--remote-header-name")) {
+        if (urls.length) primary.push(dir ?? ".");
+      } else {
+        for (const url of urls) {
+          const name = remoteName(url);
+          if (name) primary.push(joinDownload(dir, name));
+        }
+      }
+    }
+  } else if (spec.kind === "wget") {
+    if (!parsed.noDownload) {
+      if (parsed.outputs.length) for (const { value } of parsed.outputs) primary.push(value);
+      else if (parsed.positionals.length) for (const url of parsed.positionals) primary.push(joinDownload(dir, remoteName(url) || "index.html"));
+      else if (parsed.input) primary.push(dir ?? ".");
+    }
+    if ((parsed.flags.has("b") || parsed.flags.has("--background")) && !parsed.side.some(({ opt }) => opt === "-o" || opt === "-a" || opt === "--output-file" || opt === "--append-output")) parsed.side.push({ opt: "-b", value: "wget-log" });
+  } else if (spec.kind === "aria2") {
+    if (parsed.outputs.length) for (const { value } of parsed.outputs) primary.push(joinDownload(dir, value));
+    else if (parsed.positionals.length) for (const url of parsed.positionals) {
+      const name = remoteName(url);
+      primary.push(name ? joinDownload(dir, name) : dir ?? ".");
+    }
+    else if (parsed.input) primary.push(dir ?? ".");
+  } else if (spec.kind === "axel") {
+    if (parsed.outputs.length) for (const { value } of parsed.outputs) primary.push(value.endsWith("/") ? joinDownload(value, remoteName(parsed.positionals[0] ?? "") || ".") : value);
+    else for (const url of parsed.positionals) primary.push(remoteName(url) || ".");
+  } else if (spec.kind === "ytdlp") {
+    const home = pathsDir(parsed.dirs);
+    if (parsed.outputs.length) for (const { value } of parsed.outputs) primary.push(value === "-" ? value : joinDownload(home, templatePath(value)));
+    else if ((parsed.positionals.length || parsed.input) && !(parsed.side.some(({ opt }) => opt === "--print-to-file") && !parsed.flags.has("--no-simulate"))) primary.push(home ?? ".");
+  } else if (spec.kind === "clone") {
+    if (parsed.positionals.length) {
+      const source = parsed.positionals[0]!;
+      const derived = remoteName(source).replace(/\.git$/, "") || ".";
+      primary.push(joinDownload(parsed.base, parsed.positionals[1] ?? derived));
+    }
+  } else if (spec.kind === "last") {
+    if (parsed.positionals.length >= 2) {
+      const dest = parsed.positionals.at(-1)!;
+      if (!isRemoteDest(spec.remote, dest)) primary.push(dest);
+    }
+  } else if (spec.kind === "dirCwd") {
+    primary.push(dir ?? ".");
+  } else if (spec.kind === "mega") {
+    if (parsed.positionals.length || dir) primary.push(dir ?? ".");
+  } else if (spec.kind === "youget") {
+    if (parsed.outputs.length) for (const { value } of parsed.outputs) primary.push(joinDownload(dir, value));
+    else if (parsed.positionals.length) primary.push(dir ?? ".");
+  } else if (spec.kind === "gdown") {
+    if (parsed.outputs.length) for (const { value } of parsed.outputs) primary.push(value);
+    else if (parsed.positionals.length || parsed.flags.has("--id") || parsed.flags.has("--folder")) primary.push(".");
+  } else if (spec.kind === "ipfs") {
+    if (parsed.outputs.length) for (const { value } of parsed.outputs) primary.push(value);
+    else if (parsed.positionals.length) primary.push(remoteName(parsed.positionals[0]!) || ".");
+  }
+  const side = parsed.side.map(({ opt, value }) => opt === "--index-out" ? value.replace(/^\d+=/, "") : value);
+  return [...primary, ...side].map(downloadTarget).filter((value): value is string => value !== undefined);
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...(verb ? downloadWrites(verb, rest) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
