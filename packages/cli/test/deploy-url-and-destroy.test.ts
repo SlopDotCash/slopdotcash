@@ -232,6 +232,36 @@ describe("deploy URL extraction and destroy flag handling", () => {
     }
   });
 
+  test("a trailing-dot spelling of an excluded dashboard host is still excluded", async () => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-deploy-dot-url-"));
+    const site = await startSiteServer();
+    try {
+      const output = [
+        `Deployed worker ${site.baseUrl}/`,
+        "Dashboard https://app.alchemy.run./",
+        "Console https://dash.cloudflare.com./",
+      ].join("\n");
+      writeFakeAlchemy(scratch, `process.stdout.write(${JSON.stringify(`${output}\n`)});`);
+
+      const recorder = createRecorder();
+      const code = await runCli({
+        argv: ["deploy", "--stage", "dev_dot", "--json"],
+        commands,
+        rootDir: scratch,
+        cwd: scratch,
+        io: recorder.io,
+      });
+
+      expect(code).toBe(0);
+      const parsed = JSON.parse(recorder.out()) as DeployPayload;
+      expect(parsed.ok).toBe(true);
+      expect(parsed.data?.url).toBe(site.baseUrl);
+    } finally {
+      await closeServer(site.server);
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
   test("verifies the origin when deployment output contains only a URL with a non-root path while keeping --url strict", async () => {
     const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-deploy-path-url-"));
     const site = await startSiteServer();
