@@ -16,7 +16,7 @@ const CURRENCY_AMOUNT = new RegExp(
 
 const HOMOGRAPH_CODES = String.raw`(?:ALL|TOP|TRY|PEN|CUP|MAD|MOP|BOB|GEL|CAD|RON|COP|RUB|BAM|NAD|SOS|YER)`;
 const HOMOGRAPH_AMOUNT = new RegExp(
-  String.raw`\b${HOMOGRAPH_CODES}(?![A-Za-z])(?:\s*[-:=]\s*[~≈]?\s*|\s*\$?\s*[~≈]?\s*)(?:${MARKED_AMOUNT})` +
+  String.raw`\b${HOMOGRAPH_CODES}(?![A-Za-z])(?:\s*[-:=]\s*[~≈]?\s*|\s*\$?\s*[~≈]?\s*)(?:${MARKED_AMOUNT})(?!\s+(?i:members?|reasons?|users?|people|persons?|participants?|contributors?|developers?|builders?|agents?|teams?|projects?|tasks?|items?|entries|posts?|comments?|followers?|subscribers?|customers?|clients?|students?|players?|wins?|designs?|sketches|coats?|times?|skills?|seasons?)\b)` +
     String.raw`|(?:${MARKED_AMOUNT})\+?(?:\s*-\s*|\s*)${HOMOGRAPH_CODES}\b` +
     String.raw`|\b${HOMOGRAPH_CODES}\s*\(\s*(?:${PAREN_AMOUNT})`,
   "u",
@@ -33,7 +33,7 @@ const TECH_CURRENCY_AMOUNT = new RegExp(
   String.raw`\d[\d,.]*\s*[kmb]?\+?(?:\s*-\s*|\s*)${TECH_CODES}\b(?!\s+(?:chips?|series|support|version|compatibility|daily)\b)` +
     String.raw`|\b${TECH_CODES}(?![a-z])\s*\(\s*(?:${PAREN_AMOUNT})` +
     String.raw`|\b${TECH_CODES}(?![a-z])(?:\s*[-:=]\s*[~≈]?\s*|\s*\$?\s*[~≈]?\s*)(?:(?<=\b(?:pay|pays|paid|paying|earn|earns|earned|earning|receive|receives|received|get|gets|win|wins|share|shares|reward|rewards|payout|bonus|prize|bounty|salary|grant|funding|funded|cost|costs|costing|price|priced|budget|fee|fees|charge|charges|spend|spends|spent|worth|total)\b[^.!?]{0,80})(?:\d+\.\d+|\d+)(?!\d)(?!\s*\/\s*\d)(?![a-z0-9])|${RATE_AMOUNT}\+?(?=\s+(?:a|per)\s+\w)|${RATE_AMOUNT}\+?(?=\s+(?:monthly|weekly)\b)|${RATE_AMOUNT}\+?(?=\s+(?:bounty|bounties|reward|rewards|prize|prizes|payout|payouts|bonus|bonuses)\b)|(?:\d+\.\d+|\d+)(?:\s*[-–—]\s*(?:\d+\.\d+|\d+))?(?!\d)(?!\s*\/\s*\d)(?![a-z0-9])(?=\s*[.!?]*\s*$))` +
-    String.raw`|\bphp(?![a-z])(?:\s*[-:=]\s*[~≈]?\s*|\s*\$?\s*[~≈]?\s*)(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?[kmb]|\d{3,})(?!\d)(?![a-z0-9])(?!\s+(?:support|version|compatibility|series)\b)`,
+    String.raw`|\bphp(?![a-z])(?:\s*[-:=]\s*[~≈]?\s*|\s*\$?\s*[~≈]?\s*)(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?[kmb]|\d{3,})(?!\d)(?![a-z0-9])(?!\s+(?:support|version|compatibility|series|errors?|status(?:es)?|responses?|requests?|warnings?|notices?|exceptions?|failures?|bugs?|issues?)\b)`,
   "iu",
 );
 
