@@ -51,3 +51,23 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites mesh-conversion", () => {
+  it("counts the file this family writes, and only that file", () => {
+    expect(shellWrites("meshlabserver -i model.ply -o gen/model.obj", "/repo")).toEqual(["/repo/gen/model.obj"]);
+    expect(shellWrites("meshlabserver -i model.stl -o gen/model.ply -s filter.mlx", "/repo")).toEqual(["/repo/gen/model.ply"]);
+    expect(shellWrites("admesh --write-ascii-stl=gen/model.stl model.stl", "/repo")).toEqual(["/repo/gen/model.stl"]);
+    expect(shellWrites("admesh --write-binary-stl gen/model.stl model.stl", "/repo")).toEqual(["/repo/gen/model.stl"]);
+    expect(shellWrites("admesh --write-off=gen/model.off model.stl", "/repo")).toEqual(["/repo/gen/model.off"]);
+    expect(shellWrites("cd gen && meshlabserver -i ../model.ply -o model.obj", "/repo")).toEqual(["/repo/gen/model.obj"]);
+    expect(shellWrites("sudo admesh --write-ascii-stl=gen/model.stl model.stl", "/repo")).toEqual(["/repo/gen/model.stl"]);
+    expect(shellWrites("meshlabserver --help", "/repo")).toEqual([]);
+    expect(shellWrites("admesh model.stl", "/repo")).toEqual([]);
+    expect(shellWrites("meshlabserver -i model.ply -o -", "/repo")).toEqual([]);
+    expect(shellWrites("admesh --write-ascii-stl=/dev/null model.stl", "/repo")).toEqual([]);
+    expect(shellWrites("meshlabserver -i model.ply -o https://example.com/model.obj", "/repo")).toEqual([]);
+    expect(shellWrites("admesh --write-binary-stl $OUT model.stl", "/repo")).toEqual([]);
+    expect(shellWrites("echo x > gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+    expect(shellWrites("echo x | tee gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+  });
+});
