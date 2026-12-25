@@ -5,7 +5,7 @@ import { depositNoticeDays, depositReclaimDays, depositUndecidedDays } from "../
 import { depositPrice, projectPart, slopPart } from "../../wallets/fee/cardTerms.ts";
 
 export const depositTerms = {
-  version: "2026-12-24",
+  version: "2026-12-26",
   page: "/slopbot/deposit-terms",
   help: "hello@slop.cash",
   price: depositPrice,

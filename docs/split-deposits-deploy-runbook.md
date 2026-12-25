@@ -29,11 +29,11 @@ From the merged commit, in `packages/contracts/evm`. Leave out `--broadcast` for
 dry run that sends nothing. The keystore password prompt is hidden.
 
 ```sh
-forge script script/DeploySplitDepositsBase.s.sol:DeploySplitDepositsBase --rpc-url https://base-rpc.publicnode.com --account slop-deployer --broadcast
+forge script script/DeploySplitDepositsBase.s.sol:DeploySplitDepositsBase --rpc-url https://base-rpc.publicnode.com --account slop-deployer --sender 0x5d9823205961809c02ddeb9e736254367706eEDe --broadcast
 ```
 
 ```sh
-forge script script/DeploySplitDepositsRobinhood.s.sol:DeploySplitDepositsRobinhood --rpc-url https://rpc.mainnet.chain.robinhood.com --account slop-deployer --broadcast
+forge script script/DeploySplitDepositsRobinhood.s.sol:DeploySplitDepositsRobinhood --rpc-url https://rpc.mainnet.chain.robinhood.com --account slop-deployer --sender 0x5d9823205961809c02ddeb9e736254367706eEDe --broadcast
 ```
 
 ## Check
