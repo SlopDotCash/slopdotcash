@@ -45,6 +45,19 @@ const termsTitles: Readonly<Record<TermsPageName, string>> = {
   "slopbot/deposit-terms": "Deposit terms for Slopbot",
 };
 
+export const pageDescriptions: Readonly<Record<string, string>> = {
+  "/how-it-works": "How Slop splits a project's monthly pool by merged work, what it costs, and how contributors and maintainers get started.",
+  "/prizes": "Put up a prize for work on open-source repos. Slop splits it by the work maintainers merged, or pays the winners you name.",
+  "/points": "Everyone with merged work on the open-source projects listed on Slop.",
+  "/projects/new": "List your open-source repo on Slop for free. Add private security reports, pull request review and, if you want, a paid pool.",
+  "/requested": "Open-source repos that Slop contributors with merged work have asked to work on.",
+  "/record": "Slop's public record: merged work, contributors, projects and payments.",
+  "/receipts": "Every monthly pool that paid outside contributors through Slop, with its payment record.",
+  "/secure-your-repo": "A free private inbox for security reports on your open-source repo. Every report needs proof you can run, and spam is closed for you.",
+  "/learn": "Learn to code with your own coding agent by making a first change to a real open-source project.",
+  "/referrals": "How Slop's referral program works: name your link, refer an open-source project, and the terms that apply.",
+};
+
 const slopbotPreview = {
   description: "Slopbot asks new contributors to save a card. Merge their pull request and they pay nothing. Reject it and they pay $5. Free for maintainers.",
   image: { url: `${SITE_ORIGIN}/og-slop-cash-slopbot.png`, alt: "Keep junk pull requests out of your repo." },

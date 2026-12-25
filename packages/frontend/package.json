@@ -6,6 +6,7 @@
   "exports": {
     "./app": "./src/app/index.ts",
     "./app/extraRouteHead": "./src/app/extraRouteHead.ts",
+    "./app/pageText": "./src/app/pageText.tsx",
     "./presentation": "./gen/frontend__presentation.ts",
     "./routes": "./gen/frontend__routes.ts",
     "./platform/api": {
