@@ -1278,6 +1278,40 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
         }
         continue;
       }
+      // An anchor can also be defined on a sequence item of some other
+      // top-level list before `packages:` (`shared: [- &one libs/one]`
+      // written as a block sequence): register it so a later alias in
+      // `packages:` resolves instead of leaking the literal `*one`.
+      const seqItem = /^(\s*)-(?:\s+(.*)|\s*)$/u.exec(line);
+      if (seqItem) {
+        const { anchor, rest } = extractYamlAnchor((seqItem[2] ?? "").trim());
+        if (anchor) {
+          if (!rest) {
+            // Anchored block sequence: its items follow, indented past
+            // this item (pendingAnchor collects them like a key's).
+            pendingAnchor = { name: anchor, indent: seqItem[1]!.length + 1, items: [] };
+          } else if (rest.startsWith("[")) {
+            const endIdx = findFlowClose(rest);
+            if (endIdx >= 0) {
+              anchors.set(anchor, splitYamlFlowItems(rest.slice(1, endIdx), anchors));
+            } else {
+              pendingFlowAnchor = {
+                name: anchor,
+                buffer: rest,
+                quote: stripped.quote,
+                scalarStart: stripped.scalarStart,
+              };
+            }
+          } else if (!/^[^'"][^:]*:(?:\s|$)/u.test(rest)) {
+            // Anchored scalar (an anchored mapping item is not a package
+            // list, so `key: value` items are left unregistered).
+            const resolved = resolveYamlAlias(rest, anchors);
+            anchors.set(anchor, resolved ?? [unquoteYamlScalar(rest)].filter(Boolean));
+          }
+        }
+        // Fall through: an anchored mapping value on the item
+        // (`- foo: &a libs/one`) is still registered by keyLine below.
+      }
       const keyLine = new RegExp(
         `^(\\s*)(?:${yamlPropertyPattern}\\s+)?(?:"[^"]+"|'[^']+'|[^:\\s][^:]*?)\\s*:(.*)$`,
         "u",

@@ -402,6 +402,21 @@ describe("eslint.ts security, bypass, and false-positive fixes", () => {
       "libs/*",
     ]);
     expect(parsePnpmWorkspacePackages("packages:\n  - '*one'\n")).toEqual(["*one"]);
+    // Anchors defined on sequence items before `packages:` resolve too.
+    expect(
+      parsePnpmWorkspacePackages("shared:\n  - &one libs/one\npackages: [*one]\n"),
+    ).toEqual(["libs/one"]);
+    expect(
+      parsePnpmWorkspacePackages("shared:\n  - &one libs/one\npackages:\n  - *one\n  - apps/*\n"),
+    ).toEqual(["libs/one", "apps/*"]);
+    expect(
+      parsePnpmWorkspacePackages("shared:\n  - &members [libs/one, libs/two]\npackages: *members\n"),
+    ).toEqual(["libs/one", "libs/two"]);
+    expect(
+      parsePnpmWorkspacePackages(
+        "shared:\n  - &members\n    - libs/one\n    - libs/two\npackages: *members\n",
+      ),
+    ).toEqual(["libs/one", "libs/two"]);
     expect(parsePnpmWorkspacePackages("!!str packages: [apps/*]\n")).toEqual(["apps/*"]);
     expect(parsePnpmWorkspacePackages("packages: [&a !!str 'a # b/*', apps/*]\n")).toEqual(["a # b/*", "apps/*"]);
     expect(parsePnpmWorkspacePackages("packages:\n  - !!str &a 'a # b/*'\n  - apps/*\n")).toEqual(["a # b/*", "apps/*"]);
