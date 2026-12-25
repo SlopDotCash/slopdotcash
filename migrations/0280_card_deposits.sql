@@ -18,6 +18,11 @@ CREATE TABLE card_wallet_changes (
 
 CREATE INDEX card_wallet_changes_repository ON card_wallet_changes (repository_id, change_id);
 
+CREATE TRIGGER card_wallet_changes_no_update BEFORE UPDATE ON card_wallet_changes
+BEGIN SELECT RAISE(ABORT, 'wallet changes are permanent'); END;
+CREATE TRIGGER card_wallet_changes_no_delete BEFORE DELETE ON card_wallet_changes
+BEGIN SELECT RAISE(ABORT, 'wallet changes are permanent'); END;
+
 CREATE TABLE card_deposits (
   repository_id INTEGER NOT NULL CHECK (repository_id > 0),
   pull_number INTEGER NOT NULL CHECK (pull_number > 0),
