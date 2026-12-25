@@ -4,7 +4,7 @@ import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { existsSync } from "node:fs";
 import { type IncomingMessage, type Server, type ServerResponse, createServer } from "node:http";
 import { join } from "node:path";
-import { Request as WorkerRequest, type Response as WorkerResponse } from "miniflare";
+import { Request as WorkerRequest, Response as WorkerResponse } from "miniflare";
 import { createBuilder } from "vite";
 import {
   type QaEvidenceBundle,
@@ -895,6 +895,16 @@ export async function bootEmulatedApp(options: BootEmulatedAppOptions = {}): Pro
         }
         if (url.origin === IDENTITY_ORIGIN) {
           await fulfillWorkerRoute(route, dispatchIdentity, url.href);
+          return;
+        }
+        if (url.origin === "https://api.github.com" && req.method() === "GET" && /^\/repos\/[^/]+\/[^/]+$/u.test(url.pathname)) {
+          const anyOrigin = async (request: WorkerRequest): Promise<WorkerResponse> => {
+            const answer = await box.outboundHandler(request);
+            const headers = new Headers([...answer.headers]);
+            headers.set("access-control-allow-origin", "*");
+            return new WorkerResponse(await answer.text(), { status: answer.status, headers: [...headers] });
+          };
+          await fulfillWorkerRoute(route, anyOrigin, url.href);
           return;
         }
         if (url.origin === "https://github.com" && url.pathname === "/login/oauth/authorize") {
