@@ -114,14 +114,22 @@ export function reviewContent(review: ReviewFacts): ReviewContent {
 
 /** @throws {never} */
 export function sameReviewActor(left: ReviewActor, right: ReviewActor): boolean {
-  return left.id === right.id || left.login.toLowerCase() === right.login.toLowerCase();
+  // An empty id or login names nobody: two records that both lack
+  // an id (or a login) are not thereby the same actor, and
+  // treating them as one excluded a real review as self-review.
+  const sameId = left.id.trim() !== "" && left.id === right.id;
+  const sameLogin = left.login.trim() !== ""
+    && left.login.toLowerCase() === right.login.toLowerCase();
+  return sameId || sameLogin;
 }
 
 /** @throws {never} */
 //@ pure
 export function isNonBotReviewActor(actor: ReviewActor | null): boolean {
   if (actor === null) return false;
-  return actor.kind !== "Bot";
+  // The bot kind is one word however it is cased or padded; a
+  // "bot" / " Bot " record is still a bot reviewer.
+  return actor.kind.trim().toLowerCase() !== "bot";
 }
 
 /** @throws {never} */
@@ -133,9 +141,9 @@ export function reviewExclusionReason(review: ReviewFacts, pull: PullFacts): Rev
   const reviewer = review.author;
   const author = pull.author;
   if (reviewer === null) return "missing-reviewer";
-  if (reviewer.kind === "Bot") return "bot-reviewer";
+  if (!isNonBotReviewActor(reviewer)) return "bot-reviewer";
   if (author === null) return "missing-pull-request-author";
-  if (author.kind === "Bot") return "bot-pull-request-author";
+  if (!isNonBotReviewActor(author)) return "bot-pull-request-author";
   if (sameReviewActor(reviewer, author)) return "self-review";
   if (review.submittedAt < 0) return "missing-submission-time";
   if (pull.mergedAt < 0) return "unmerged-pull-request";
@@ -151,7 +159,7 @@ export function isExpandableReviewOpportunity(review: ReviewFacts, pull: PullFac
   const reviewer = review.author;
   const author = pull.author;
   if (pull.mergedAt >= 0 || pull.externalPrize || reviewer === null || author === null) return false;
-  if (reviewer.kind === "Bot" || author.kind === "Bot" || sameReviewActor(reviewer, author)) return false;
+  if (!isNonBotReviewActor(reviewer) || !isNonBotReviewActor(author) || sameReviewActor(reviewer, author)) return false;
   const content = reviewContent(review);
   if (review.submittedAt < 0 || !decided(content)) return false;
   if (review.state === "APPROVED" && review.submittedAt >= approvalScoringEndsAt) return false;
