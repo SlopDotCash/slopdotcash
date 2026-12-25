@@ -51,3 +51,33 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites EMBOSS sequence analysis tools", () => {
+  it("counts the file a EMBOSS sequence analysis tool writes", () => {
+    expect(shellWrites("cons in.msf -outseq gen/cons.fa", "/repo")).toEqual(["/repo/gen/cons.fa"]);
+    expect(shellWrites("cons -sequence in.msf -outseq fasta::gen/cons.fa", "/repo")).toEqual(["/repo/gen/cons.fa"]);
+    expect(shellWrites("descseq in.fa gen/desc.fa", "/repo")).toEqual(["/repo/gen/desc.fa"]);
+    expect(shellWrites("seqret in.fa gen/out.fa", "/repo")).toEqual(["/repo/gen/out.fa"]);
+    expect(shellWrites("revseq -sequence in.fa -outseq gen/rev.fa", "/repo")).toEqual(["/repo/gen/rev.fa"]);
+    expect(shellWrites("transeq in.fa gen/prot.fa", "/repo")).toEqual(["/repo/gen/prot.fa"]);
+    expect(shellWrites("needle -asequence a.fa -bsequence b.fa -outfile gen/align.txt", "/repo")).toEqual(["/repo/gen/align.txt"]);
+    expect(shellWrites("water a.fa b.fa -outfile gen/align.txt", "/repo")).toEqual(["/repo/gen/align.txt"]);
+    expect(shellWrites("getorf in.fa -outseq gen/orfs.fa", "/repo")).toEqual(["/repo/gen/orfs.fa"]);
+    expect(shellWrites("restrict in.fa -outfile gen/sites.txt", "/repo")).toEqual(["/repo/gen/sites.txt"]);
+    expect(shellWrites("pepstats in.fa -outfile gen/stats.txt", "/repo")).toEqual(["/repo/gen/stats.txt"]);
+    expect(shellWrites("extractseq in.fa -outseq gen/part.fa", "/repo")).toEqual(["/repo/gen/part.fa"]);
+    expect(shellWrites("sudo cons in.msf -outseq gen/cons.fa", "/repo")).toEqual(["/repo/gen/cons.fa"]);
+    expect(shellWrites("cd gen && cons in.msf -outseq cons.fa", "/repo")).toEqual(["/repo/gen/cons.fa"]);
+  });
+
+  it("does not count runs naming no new local file", () => {
+    expect(shellWrites("cons --help", "/repo")).toEqual([]);
+    expect(shellWrites("cons -help", "/repo")).toEqual([]);
+    expect(shellWrites("cons in.msf -outseq stdout", "/repo")).toEqual([]);
+    expect(shellWrites("cons in.msf -outseq -", "/repo")).toEqual([]);
+    expect(shellWrites("embossversion", "/repo")).toEqual([]);
+    expect(shellWrites("wossname", "/repo")).toEqual([]);
+    expect(shellWrites("cons in.msf", "/repo")).toEqual([]);
+    expect(shellWrites("cons in.msf -outseq $OUT/cons.fa", "/repo")).toEqual([]);
+  });
+});
