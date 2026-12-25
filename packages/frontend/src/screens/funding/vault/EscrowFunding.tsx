@@ -14,6 +14,7 @@ import { loginHrefFor, useSession } from "../../../app/useSession.ts";
 import { viewActor } from "../../../session/session.vibe";
 import { CHAIN_NAMES, formatRewardMinor, type NamedRewardAsset } from "../../../kernels/assetText.ts";
 import type { FundingVault } from "../../../kernels/poolFunding.ts";
+import { networkFeeText } from "../../../wallets/owner/networkFee.ts";
 import { AutomaticMonthlyPayment } from "./AutomaticMonthlyPayment.tsx";
 import { type Connection, fundersRuntime, showFunders, type TotalsRuntime, type VaultTotals as TotalsRead, totalsRuntime } from "./funding.vibe";
 import { reloadTotalsOf, useSettled, useTotals } from "./hooks.ts";
@@ -138,18 +139,14 @@ function DeploymentFunding({ project, deployment, period, now, account, githubId
   );
 }
 
-function networkFee(chain: string | undefined): string {
-  return chain === "solana" ? "about 0.01 SOL" : "a little ETH";
-}
-
 function VaultSteps({ chain, created, deposited }: { chain: string | undefined; created: boolean; deposited: boolean }) {
   return (
     <div className="flex flex-col gap-3 rounded-md border border-border p-4">
       <Checklist
         aria-label="Set up your vault"
         items={[
-          { id: "create", label: "1. Create the vault", status: created ? "SetupReady" : "SetupMissing", value: created ? undefined : `The owner wallet needs ${networkFee(chain)} for the network fee.` },
-          { id: "deposit", label: "2. Deposit", status: deposited ? "SetupReady" : "SetupMissing", value: "Use Review deposit below. Tokens sent straight to the vault address are not counted." },
+          { id: "create", label: "1. Create the vault", status: created ? "SetupReady" : "SetupMissing", value: created ? undefined : `Your wallet needs ${networkFeeText(chain)} for a one-time network fee.` },
+          { id: "deposit", label: "2. Deposit", status: deposited ? "SetupReady" : "SetupMissing", value: "Use Review deposit below. Money sent straight to the vault's address does not count." },
         ]}
       />
       <p className="text-sm text-muted-foreground">

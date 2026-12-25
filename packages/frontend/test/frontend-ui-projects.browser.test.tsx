@@ -1137,6 +1137,8 @@ describe("Fund, reserve and pay one month through its own vault", () => {
     await shown(card).toMatchObject({ count: 0 });
     await site.click(named("button", "Fund this project", { exact: false, within: escrow }));
     await shown(card).toMatchObject({ visible: true });
+    await shown({ text: deployed.vault, within: card }).toMatchObject({ count: 0 });
+    await site.click(named("button", "Contract details", { within: card }));
     await shown({ text: deployed.vault, within: card }).toMatchObject({ count: 1 });
     await site.click(named("button", "Connect Anvil Wallet", { within: card }));
     await shown(field("Token amount")).toMatchObject({ visible: true, disabled: false });
@@ -1173,6 +1175,8 @@ describe("Fund, reserve and pay one month through its own vault", () => {
     await shown(card).toMatchObject({ count: 0 });
     await site.click(named("button", "Fund this project", { exact: false, within: escrow }));
     await shown(card).toMatchObject({ visible: true });
+    await shown({ text: deployed.vault, within: card }).toMatchObject({ count: 0 });
+    await site.click(named("button", "Contract details", { within: card }));
     await shown({ text: deployed.vault, within: card }).toMatchObject({ count: 1 });
     await shown(named("link", "Sign in with GitHub", { within: card })).toMatchObject({ count: 0 });
     await site.click(named("button", "Connect Anvil Wallet", { within: card }));

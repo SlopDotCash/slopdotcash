@@ -4,6 +4,7 @@ import { U128_MAX, decodeUint } from "@repo/settlement/chain/evm/abi"
 import { staleAfterMs } from "@repo/settlement/client"
 import { fromAmount, toAmount } from "@repo/settlement/kernels/amounts"
 import { parsePeriod } from "@repo/settlement/kernels/calendar"
+import { requestIsMine } from "../../../../gen/frontend__fundPool.ts"
 import type { PoolFacts, PublicFunding, SavedFunding } from "../../../../gen/frontend__projections.ts"
 import { owedNow, publicSendAllowed } from "../../../../gen/frontend__projections.effect.vibe"
 import { type Answer, Machine as VaultMachine, actor } from "../../../../gen/frontend__ownerVault.effect.vibe"
@@ -211,11 +212,14 @@ export effect function showFunders(projectId: string) {
   return read.value()
 }
 
-export function savedRequestHeld(project: FundingProject, deployment: FundingDeployment, period: string): boolean {
+export function savedRequestHeld(project: FundingProject, deployment: FundingDeployment, period: string, account: number): boolean {
   const keys = vaultKeys(project.id, deployment, period)
   const storage = sessionSlots()
   const slots = [keys.transfer, keys.batch, ...(familyOf(deployment) === "evm" ? [provisionalSlotKey(deployment.network, deployment.vault)] : [])]
-  return slots.some((key) => slotOfText(readText(storage, key)).kind === "owned")
+  return slots.some((key) => {
+    const read = slotOfText(readText(storage, key))
+    return read.kind === "owned" && requestIsMine(read.slot.account, account)
+  })
 }
 
 export function savedFundingOf(batchSaved: boolean, transferSaved: boolean, label: string): SavedFunding {

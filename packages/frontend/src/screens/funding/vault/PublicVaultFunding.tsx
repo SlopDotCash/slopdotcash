@@ -1,4 +1,4 @@
-// spec/frontend/projections.md, "The public page offers only a deposit, after the no-refund disclosure"; spec/frontend/ownerVault.md, "A flow sends only after storage saves its attempt"
+// spec/frontend/projections.md, "The public page offers only a deposit, after the no-refund disclosure"; spec/frontend/ownerVault.md, "A flow sends only after storage saves its attempt"; spec/frontend/fundPool.md, "A saved deposit request keeps its form open whatever the step"
 import { Button, Skeleton } from "@repo/ui";
 import { lazy, Suspense, useState } from "react";
 import { noRefundDisclosure } from "../../../../gen/frontend__projections.ts";
@@ -18,7 +18,8 @@ export type PublicVaultFundingProps = {
 };
 
 export function PublicVaultFunding({ project, deployment, period, account, showNetwork, onFinalized }: PublicVaultFundingProps) {
-  const [open, setOpen] = useState(() => savedRequestHeld(project, deployment, period));
+  const [open, setOpen] = useState(false);
+  if (!open && savedRequestHeld(project, deployment, period, account)) setOpen(true);
   return (
     <div className="flex flex-col gap-3">
       <p className="text-sm text-foreground">{noRefundDisclosure}</p>

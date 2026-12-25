@@ -61,6 +61,7 @@ export const meta: ComponentMeta<VaultSetupProps> = {
   },
   examples: {
     Loading: { read: "loading" },
+    Disconnected: {},
     SignIn: { read: "signIn" },
     Unconfirmed: { address: owner, replacing: "0x5e1f0000000000000000000000000000000000d1" },
     Confirmed: { address: owner, claimed: true },
@@ -75,16 +76,23 @@ export const meta: ComponentMeta<VaultSetupProps> = {
     ProvisionalUnsent: { summary, pending: { hash: walletHash, unclear: false }, funding: <ProvisionalDeposit {...provisional} review={undefined} pending={{ action: "Deposit", hash: "", sent: false }} onConfirmUnsent={onClearProvisional} /> },
   },
   play: {
+    // spec/frontend/ownerVault.md, "The owner confirms the wallet for the chosen network in the setup form, and sees the address it replaces first"
+    Disconnected: async () => {
+      const shown = () => [screen.queryByRole("button", { name: "Recover existing vault" }) !== null, screen.queryByRole("button", { name: "Reload setup options" }) !== null];
+      await expect([screen.getByRole("heading", { level: 3 }).textContent, screen.queryByRole("button", { name: "Create vault" }), screen.queryByRole("switch"), ...shown()]).toEqual(["Connect your wallet", null, null, false, false]);
+      await userEvent.click(screen.getByRole("button", { name: "Having trouble?" }));
+      await expect(shown()).toEqual([true, true]);
+    },
     // spec/frontend/provisionalVault.md, "Reviewed identity and current chain evidence govern the form"
     Confirmed: async () => {
       onReview.mockClear();
-      await userEvent.click(screen.getByRole("button", { name: "Review vault creation" }));
+      await userEvent.click(screen.getByRole("button", { name: "Create vault" }));
       await expect(onReview).toHaveBeenCalledTimes(1);
     },
     // spec/frontend/ownerVault.md, "The owner confirms the wallet for the chosen network in the setup form, and sees the address it replaces first"
     Unconfirmed: async () => {
       onConfirm.mockClear();
-      await expect(screen.getByRole("button", { name: "Review vault creation" })).toBeDisabled();
+      await expect([screen.queryByRole("button", { name: "Create vault" }), screen.queryByRole("switch")]).toEqual([null, null]);
       await userEvent.click(screen.getByRole("button", { name: "Confirm this wallet" }));
       await expect(onConfirm).toHaveBeenCalledTimes(1);
     },

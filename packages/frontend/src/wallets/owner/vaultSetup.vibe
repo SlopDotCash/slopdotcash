@@ -15,7 +15,7 @@ import { Machine as MonthlyMachine } from "../../../gen/frontend__ownerMonthly.e
 import type { PoolFacts } from "../../../gen/frontend__projections.ts"
 import { zero } from "../../../gen/settlement__money.ts"
 import { networkLabel } from "../../kernels/assetText.ts"
-import { feeShort } from "./networkFee.ts"
+import { feeShort, networkFeeOn } from "./networkFee.ts"
 import { unreadLocks } from "../../kernels/poolFunding.ts"
 import { type CallFailure, InvalidResponse, call } from "../../platform/api.vibe"
 import { browserServices } from "../../platform/layer.vibe"
@@ -23,7 +23,7 @@ import { storageKeys } from "../../platform/storage.vibe"
 import { sessionLayer } from "../../session/session.vibe"
 import { walletChains } from "../core/binding.vibe"
 import { WalletChanged, WalletChoice, type WalletOffer, changedMessage, walletChoiceServices, walletMemo } from "../core/discovery.vibe"
-import { type EvmConnection, connectEvm, evmAccount, evmRequest, sendTransaction } from "../core/evm.vibe"
+import { type EvmConnection, connectEvm, evmAccount, evmRequest, offChainMessage, reachChain, sendTransaction } from "../core/evm.vibe"
 import { checkActor, evmSigner, registerChain, solanaSigner } from "../core/registration.vibe"
 import { type SolanaConnection, connectSolana } from "../core/solana.vibe"
 import { sessionSlots } from "../core/slots.ts"
@@ -134,12 +134,18 @@ export const setupMessages = {
   bountyFunds: "Bounty funds could not load.",
 } as const
 
+const reloadMessages: ReadonlySet<string> = new Set([setupMessages.accountChanged, setupMessages.savedElsewhere, setupMessages.mismatch])
+
+export function asksForReload(message: string): boolean {
+  return reloadMessages.has(message)
+}
+
 export function reviewedWalletMessage(network: string): string {
   return `Connect the reviewed wallet on ${network}.`
 }
 
 export function needsCoinMessage(network: string): string {
-  return `This wallet needs a little ETH on ${networkLabel(network)} for the network fee.`
+  return `This wallet needs ${networkFeeOn(network)} for the one-time network fee.`
 }
 
 export function creationNotKept(sent: SentCreation): string {
@@ -453,6 +459,13 @@ export function creationHeld(projectId: string): boolean {
   return slotOfText(readText(sessionSlots(), setupKey(projectId, "ordinary"))).kind === "owned"
 }
 
+effect function onReviewedChain(connection: EvmConnection, network: string, chainId: string) {
+  const chain = baseUnits(chainId, true)
+  if (chain === undefined) throw stopped(setupMessages.changed)
+  const reach = try reachChain(connection, chain)
+  if (reach !== "reached") throw stopped(offChainMessage(reach, networkLabel(network), chain))
+}
+
 effect function feePayable(connection: EvmConnection, network: string, transaction: Readonly<Record<"from" | "to" | "data", string>>) {
   const balance = evmRequest(connection, "eth_getBalance", [transaction.from, "latest"]) catch () => undefined
   if (feeShort(balance, "0x1", "0x1")) throw stopped(needsCoinMessage(network))
@@ -470,7 +483,10 @@ export effect function createVault(connection: SetupConnection, shown: ReviewedC
   const same = fresh.review.family === "evm" && shown.review.family === "evm" ? JSON.stringify(fresh.review.transaction) === JSON.stringify(shown.review.transaction)
     : fresh.review.family === "solana" && shown.review.family === "solana" && JSON.stringify(fresh.review.creation) === JSON.stringify(shown.review.creation)
   if (!same) throw stopped(setupMessages.changed)
-  if (connection.family === "evm" && fresh.review.family === "evm") try feePayable(connection.evm, shown.input.network, fresh.review.transaction)
+  if (connection.family === "evm" && fresh.review.family === "evm") {
+    try onReviewedChain(connection.evm, shown.input.network, fresh.review.chainId)
+    try feePayable(connection.evm, shown.input.network, fresh.review.transaction)
+  }
   const plan = planOfCreation(terms, fresh)
   const hash = try page.submit("Creation", (before) => effect {
     if (connection.family === "evm" && fresh.review.family === "evm") {

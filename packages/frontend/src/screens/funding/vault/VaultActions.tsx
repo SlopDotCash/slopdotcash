@@ -1,6 +1,6 @@
 // spec/frontend/fundPool.md, "A saved deposit request keeps its form open whatever the step"; spec/frontend/ownerVault.md, "A flow sends only after storage saves its attempt"; spec/frontend/ownerVault.md, "A withdrawal that would break the month's promise is refused on Slop's pages"; spec/frontend/ownerVault.md, "A timer asks only for a wallet-returned hash the owner is not editing"; spec/frontend/batchedDeposit.md, "Capabilities that require a wallet upgrade use the separate-signature path"; spec/frontend/batchedDeposit.md, "Included or missing-event evidence leaves verification pending"; spec/settlement/vault.md, "Only the fixed refund destination receives free funds"; spec/settlement/escrow.md, "Only the owner withdraws unused free funds, to itself, less a 2% fee rounded up"; spec/frontend/composition.md, "A focus identity refresh changes the account only through sign-in or sign-out"; spec/frontend/vaultLocks.md, "A vault with month locks refuses a withdrawal into its locked funds before the wallet is asked, and Slop's own guard applies only to a vault without them"; spec/frontend/projections.md, "The public page offers only a deposit, after the no-refund disclosure"; spec/settlement/escrow.md, "A vault starts empty with an immutable network, asset, purpose, owner and fee recipient"; spec/security/program.md, "Funding state comes only from a fresh finalized bounty-vault snapshot"
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
-import { Address, Alert, Button, Card, CardTitle, Disclosure, NetworkMark, isMarkedNetwork, RadioGroup, Status, WalletChooser } from "@repo/ui";
+import { Address, Alert, Button, Card, CardTitle, NetworkMark, isMarkedNetwork, RadioGroup, Status, WalletChooser } from "@repo/ui";
 import { Effect, type ManagedRuntime } from "effect";
 import { useState, useSyncExternalStore } from "react";
 import { useMounted } from "../../../app/hooks.ts";
@@ -40,6 +40,8 @@ import {
   clearUnreadableSaved,
   tabHidden,
 } from "./funding.vibe";
+import { ContractDetails } from "./ContractDetails.tsx";
+import { alreadyHeld, type CountedFrom, reviewFor } from "./countedDeposit.ts";
 import { DepositAmount, type SuggestedAmount, useDepositAmount } from "./DepositAmount.tsx";
 import { type Settled, run, useAction, useSettled, useTabHidden, useWalletOffers } from "./hooks.ts";
 import { PendingCheck } from "./PendingCheck.tsx";
@@ -58,8 +60,11 @@ export type VaultActionsProps = {
   depositOnly?: boolean;
   suggested?: ReadonlyArray<SuggestedAmount>;
   connectOffer?: number;
+  counted?: CountedFrom;
+  titled?: boolean;
   sayWhenSent?: boolean;
   onWallet?: (connection: Connection | undefined) => void;
+  onOutdated?: () => void;
   onFinalized: () => void;
 };
 
@@ -130,7 +135,7 @@ function choicesOf(funding: ReturnType<typeof publicFunding> | undefined, canDep
   return [...(canDeposit ? (["deposit"] as const) : []), ...(canWithdraw ? (["withdraw"] as const) : [])];
 }
 
-export function VaultActions({ project, deployment, period, account, loginHref, payoutPolicy = "ordinary", canDeposit = true, pool, pledgeSupport = false, depositOnly = false, suggested, connectOffer, sayWhenSent = false, onWallet, onFinalized }: VaultActionsProps) {
+export function VaultActions({ project, deployment, period, account, loginHref, payoutPolicy = "ordinary", canDeposit = true, pool, pledgeSupport = false, depositOnly = false, suggested, connectOffer, counted, titled = true, sayWhenSent = false, onWallet, onOutdated, onFinalized }: VaultActionsProps) {
   const runtime = vaultRuntime(project, deployment, period, payoutPolicy);
   const followed = useFollowed(runtime, `follow:${account}`, () => followVault(account));
   useTabHidden(runtime, tabHidden);
@@ -172,6 +177,19 @@ export function VaultActions({ project, deployment, period, account, loginHref, 
     setReview(undefined);
     deposit.release();
   };
+  const formatted = (value: bigint, decimals: number) => formatAssetAmount(value, { network: deployment.network, assetAddress: deployment.asset, assetDecimals: decimals });
+  const openReview = (reviewed: ActionReview): boolean => {
+    const { free, decimals } = heldIn(reviewed);
+    const answer = operation === "deposit" ? reviewFor(counted, free) : "ReviewOpens";
+    if (answer === "ReviewOpens") {
+      setReview(reviewed);
+      return true;
+    }
+    closeReview();
+    if (answer === "AlreadyHeld") setNotice(alreadyHeld(formatted(free ?? 0n, decimals)));
+    onOutdated?.();
+    return false;
+  };
   const settle = (outcome: Outcome, connection = wallet) => {
     setNotice(outcome.message);
     if (outcome.answer !== "FinalRead") return;
@@ -183,7 +201,7 @@ export function VaultActions({ project, deployment, period, account, loginHref, 
     if (connection === undefined || approved === undefined || !canDeposit) return;
     setChosen("deposit");
     void run(runtime, reviewAction(connection, "deposit", approved, pool, pledgeSupport, depositOnly ? publicFunding(true, true, "NoSavedRequest") : undefined)).then((done) => {
-      if (done.ok && deposit.approving()) setReview(done.value);
+      if (done.ok && deposit.approving()) openReview(done.value);
     });
   };
   const watched = (outcome: Outcome, connection: Connection) => {
@@ -226,7 +244,6 @@ export function VaultActions({ project, deployment, period, account, loginHref, 
       </Card>
     );
 
-  const formatted = (value: bigint, decimals: number) => formatAssetAmount(value, { network: deployment.network, assetAddress: deployment.asset, assetDecimals: decimals });
   const hashOf = (attempt: { hash: string; candidate: string }) => attempt.hash || attempt.candidate;
 
   const pending = pendingBatch ? (
@@ -261,16 +278,8 @@ export function VaultActions({ project, deployment, period, account, loginHref, 
 
   return (
     <Card className="flex flex-col gap-4" aria-label={`${title} · ${network}`}>
-      <CardTitle className="flex items-center gap-2">
-        {title} <NetworkName network={deployment.network} />
-      </CardTitle>
-      <Disclosure summary="Contract details" defaultOpen={depositOnly || pending !== null || shown !== undefined}>
-        <div className="flex flex-col gap-2">
-          <Address value={deployment.vault} label="Vault" />
-          <Address value={deployment.asset} label="Token" />
-        </div>
-      </Disclosure>
-      <Status presentation={{ tone: "Caution", icon: "Alert", label: "Direct transfers are not credited" }} />
+      <VaultTitle title={titled ? title : undefined} network={deployment.network} />
+      <ContractDetails vault={deployment.vault} token={deployment.asset} />
       {error || autoError ? <Alert variant="destructive">{error || autoError}</Alert> : null}
       {notice ? <Alert variant="info">{notice}</Alert> : null}
       {unreadable.status === "done" && unreadable.value ? (
@@ -306,10 +315,10 @@ export function VaultActions({ project, deployment, period, account, loginHref, 
                 className="flex flex-col gap-3"
                 onSubmit={(event) => {
                   event.preventDefault();
+                  if (operation === "deposit" && reviewFor(counted, null) !== "ReviewOpens") return onOutdated?.();
                   const asked = deposit.pick;
                   void act(reviewAction(wallet, operation, asked.amount, pool, pledgeSupport, funding), (reviewed) => {
-                    deposit.keep(asked);
-                    setReview(reviewed);
+                    if (openReview(reviewed)) deposit.keep(asked);
                   });
                 }}
               >
@@ -379,6 +388,21 @@ export function VaultActions({ project, deployment, period, account, loginHref, 
       {busy ? <Status presentation={{ tone: "Neutral", icon: "Spinner", label: "Waiting for wallet or chain response…" }} /> : null}
     </Card>
   );
+}
+
+function VaultTitle({ title, network }: { title: string | undefined; network: FundingDeployment["network"] }) {
+  if (title === undefined) return <NetworkName network={network} />;
+  return (
+    <CardTitle className="flex items-center gap-2">
+      {title} <NetworkName network={network} />
+    </CardTitle>
+  );
+}
+
+function heldIn(review: ActionReview): { readonly free: bigint | null; readonly decimals: number } {
+  if (review.kind === "evm") return { free: review.review.freeBalance, decimals: review.review.decimals };
+  const { freeBalance, decimals } = review.funding.plan;
+  return { free: freeBalance === null ? null : BigInt(freeBalance), decimals };
 }
 
 type ReviewedActionProps = {

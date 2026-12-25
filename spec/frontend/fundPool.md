@@ -19,13 +19,14 @@ which is the pool funding read's `priorAmount` while `priorPending` and zero
 after that), whether the owner confirmed a wallet on the project's network,
 and the recorded vault: whether it has locks (its cached read carries an open
 pledged total), whether it was read in a month before this one
-(`startedEarlier`), its free funds and its open locked total. A project
-without a vault has empty vault facts. A vault that cannot be read is not an
-empty one: while a recorded vault's reading is loading, stale, failed or
-missing there are no facts at all, and the page asks for nothing. While the
-page reads the pool again it keeps the last current reading, so a form in use
-stays where it is. A vault recorded a moment ago has no reading yet: the page
-says that it is reading the new vault's balance.
+(`startedEarlier`), whether this month's first reading exists (`startRead`),
+its free funds and its open locked total. A project without a vault has empty
+vault facts. A vault that cannot be read is not an empty one: while a recorded
+vault's reading is loading, stale, failed or missing there are no facts at
+all, and the page asks for nothing. While the page reads the pool again it
+keeps the last current reading, so a form in use stays where it is. A vault
+recorded a moment ago has no reading yet: the page says that it is reading the
+new vault's balance.
 
 ## Story: Fund a pool one step at a time
 
@@ -76,7 +77,9 @@ is chosen for a project that has no reward yet. Once a vault is recorded, or
 money is committed, the token and the network stay as they are. The amount
 starts when a settings change would start it, and the step names that month.
 While a vault creation is still being checked the amount cannot be changed,
-because the vault was created for the amount the owner reviewed.
+because the vault was created for the amount the owner reviewed. A save that
+is refused because someone else changed the project meanwhile keeps the typed
+amount beside the message, and the next save is made against the new revision.
 
 ```quint
 type AmountSetting = MonthlyAmountSetting | RewardTokenSetting | RewardNetworkSetting | AnyOtherSetting
@@ -111,7 +114,7 @@ import projections as P from "./projections"
 import calendar as C from "../settlement/calendar"
 import money as M from "../settlement/money"
 type FundMonth = { cap: M::Amount, locked: M::Amount }
-type VaultFacts = { exists: bool, locks: bool, startedEarlier: bool, free: M::Amount, openLocked: M::Amount }
+type VaultFacts = { exists: bool, locks: bool, startedEarlier: bool, startRead: bool, free: M::Amount, openLocked: M::Amount }
 type FundFacts = { display: P::PoolDisplay, months: List[FundMonth], priorOwed: M::Amount, walletConfirmed: bool, vault: VaultFacts }
 pure val noMonth: FundMonth = { cap: M::zero, locked: M::zero }
 pure def monthAt(f: FundFacts, index: int): FundMonth = f.months.nthOr(index, noMonth)
@@ -126,6 +129,54 @@ pure def lawAMissedFirstReadAimsAtNextMonth(f: FundFacts): bool =
   (f.vault.exists and not(f.vault.locks) and f.vault.startedEarlier) implies not(targetsNow(f)) and targetCap(f) == monthAt(f, 1).cap
 pure def lawALockCanStillSaveThisMonth(f: FundFacts): bool =
   (f.vault.exists and f.vault.locks and M::positiveAmount(monthAt(f, 0).cap) and f.display != P::PoolFunded) implies targetsNow(f)
+```
+
+### A balance known to be old asks for nothing
+
+Two reads carry the vault's free funds: the pool read, which the amounts come
+from, and the vault's own totals, which refresh sooner. While the totals show
+another balance, or the site marks them stale because it could not refresh
+them, the page knows that its reading is behind: it says that the balance is
+being read, shows no step and asks for no money. The same holds after a
+deposit made here is final, until the balance in the pool read moves. The page
+remembers that deposit in the tab, so a reload does not suggest it again.
+
+```quint
+type PoolReading = { current: bool, totalsStale: bool, totalsDiffer: bool, depositJustFinal: bool }
+pure def readingUsable(r: PoolReading): bool = r.current and not(r.totalsStale) and not(r.totalsDiffer) and not(r.depositJustFinal)
+pure def lawAnOldBalanceAsksForNothing(r: PoolReading): bool = (r.totalsStale or r.totalsDiffer) implies not(readingUsable(r))
+pure def lawAFinalDepositIsNotSuggestedAfterAReload(r: PoolReading): bool = r.depositJustFinal implies not(readingUsable(r))
+pure val freshReading: PoolReading = { current: true, totalsStale: false, totalsDiffer: false, depositJustFinal: false }
+pure val rValues = Set(freshReading, { ...freshReading, current: false }, { ...freshReading, totalsStale: true },
+  { ...freshReading, totalsDiffer: true }, { ...freshReading, depositJustFinal: true })
+```
+
+### A deposit review opens only for the month and the balance the amount was made for
+
+A suggested amount belongs to one month and one balance. The page reads the
+time again whenever it reads the pool, when the person returns to the tab and
+before a deposit review opens. When the month has changed, an open review
+closes, the amounts are worked out again and the page says that a new month
+has started. The review also reads the vault's live free funds. When the
+vault holds more than the balance the page counted from, for example because
+the deposit was made in another tab, no review opens: the page says what the
+vault already holds and reads the pool again.
+
+```quint
+type ReviewAnswer = ReviewOpens | MonthChanged | AlreadyHeld
+pure def reviewAnswer(countedPeriod: int, periodNow: int, countedFree: M::Amount, liveFree: M::Amount): ReviewAnswer =
+  if (countedPeriod != periodNow) MonthChanged
+  else if (M::compareAmounts(liveFree, countedFree) > 0) AlreadyHeld else ReviewOpens
+pure def lawAnotherMonthOpensNoReview(countedPeriod: int, periodNow: int, countedFree: M::Amount, liveFree: M::Amount): bool =
+  countedPeriod != periodNow implies reviewAnswer(countedPeriod, periodNow, countedFree, liveFree) != ReviewOpens
+pure def lawMoneyAlreadyInIsNotSentAgain(countedPeriod: int, periodNow: int, countedFree: M::Amount, liveFree: M::Amount): bool =
+  M::compareAmounts(liveFree, countedFree) > 0 implies reviewAnswer(countedPeriod, periodNow, countedFree, liveFree) != ReviewOpens
+pure def lawAVaultWithNothingNewOpensTheReview(countedPeriod: int, countedFree: M::Amount, liveFree: M::Amount): bool =
+  M::compareAmounts(liveFree, countedFree) <= 0 implies reviewAnswer(countedPeriod, countedPeriod, countedFree, liveFree) == ReviewOpens
+pure val countedPeriodValues = Set(202612, 202701)
+pure val periodNowValues = Set(202612, 202701)
+pure val countedFreeValues = Set(M::zero, List(500))
+pure val liveFreeValues = Set(M::zero, List(500), List(0, 1))
 ```
 
 ### The amount to deposit covers what the vault must hold for the month to count
@@ -181,8 +232,8 @@ pure val mValues = Set(noMonth, { cap: List(500), locked: List(0) }, { cap: List
 ### The deposit form arrives with the amount to deposit, and never changes one a person typed or reviewed
 
 A deposit cannot be taken back, so the form says which amount it holds. The
-page hands it its suggestions, such as "1 month" and "3 months", each with the
-amount that is missing. The form shows the first one filled in and offers the
+page hands it its suggestions, named after the months they pay for, such as
+"January" and "January to March", each with the amount that is missing. The form shows the first one filled in and offers the
 others and "Another amount" beside it. The amount stays a plain field: typing
 in it chooses "Another amount". When the page reads the pool again a suggested
 amount follows the new value. An amount the person typed does not, and
@@ -227,8 +278,21 @@ Without a vault it is the wallet until one is confirmed, then the vault. A
 vault that misses money for one month needs a deposit, and one with locks
 then needs the target month locked at its amount. Only then is the page
 complete, which says that the month is ready and never that it is funded.
+The page says so when the owner's saved wallets cannot be read, and offers to
+read them again: it does not fall back to the wallet step. The number of
+steps is given once it is known whether the vault has locks: from the vault
+itself, or before it exists from the network when every new vault there has
+them. Until then the page counts the step alone.
 
 ```quint
+type NewVaults = NewVaultsHaveLocks | NewVaultsUnknown
+pure def totalSteps(vaultMade: bool, withLocks: bool, newVaults: NewVaults): int =
+  if (vaultMade) (if (withLocks) 5 else 4) else if (newVaults == NewVaultsHaveLocks) 5 else 0
+pure def lawAnUnknownTotalIsNotShown(withLocks: bool): bool = totalSteps(false, withLocks, NewVaultsUnknown) == 0
+pure def lawTheVaultDecidesItsSteps(withLocks: bool, newVaults: NewVaults): bool = totalSteps(true, withLocks, newVaults) == (if (withLocks) 5 else 4)
+pure val vaultMadeValues = Set(true, false)
+pure val withLocksValues = Set(true, false)
+pure val newVaultsValues = Set(NewVaultsHaveLocks, NewVaultsUnknown)
 type FundStep = StepAmount | StepWallet | StepVault | StepDeposit | StepLock | StepComplete
 pure def nextStep(f: FundFacts): FundStep =
   if (not(M::positiveAmount(targetCap(f)))) StepAmount
@@ -244,7 +308,7 @@ pure def lawALockIsAskedOnlyOfAVaultWithLocks(f: FundFacts): bool = nextStep(f) 
 pure def lawCompleteMeansCoveredAndLocked(f: FundFacts): bool =
   nextStep(f) == StepComplete implies M::positiveAmount(targetCap(f)) and not(M::positiveAmount(missing(f, 1)))
     and (f.vault.locks implies M::compareAmounts(monthAt(f, targetIndex(f)).locked, targetCap(f)) >= 0)
-pure val emptyVault: VaultFacts = { exists: true, locks: false, startedEarlier: true, free: M::zero, openLocked: M::zero }
+pure val emptyVault: VaultFacts = { exists: true, locks: false, startedEarlier: true, startRead: true, free: M::zero, openLocked: M::zero }
 pure val fullMonth: FundMonth = { cap: List(0, 1), locked: M::zero }
 pure val lockedMonth: FundMonth = { cap: List(0, 1), locked: List(0, 1) }
 pure val nextMonthPool: FundFacts = { display: P::PointsOnly, months: List(noMonth, fullMonth, fullMonth, fullMonth), priorOwed: M::zero,
@@ -263,6 +327,8 @@ pure val fValues = Set(
   startingPool,
   { ...startingPool, vault: { ...emptyVault, startedEarlier: false, free: List(50) } },
   { ...startingPool, vault: { ...emptyVault, locks: true, free: List(200) } },
+  { ...startingPool, vault: { ...emptyVault, startedEarlier: false, startRead: false, free: List(200) } },
+  { ...startingPool, vault: { ...emptyVault, startRead: false, free: List(200) } },
   { ...runningPool, vault: { ...emptyVault, free: List(738) } },
   { ...runningPool, priorOwed: List(0, 1), vault: { ...emptyVault, free: List(0, 2) } },
   { ...runningPool, priorOwed: List(0, 1), vault: { ...emptyVault, free: List(0, 3) } },
@@ -274,9 +340,17 @@ pure val fValues = Set(
 Creating the vault costs a network fee in the network's own coin. When the
 wallet's balance of it is below the estimated fee, the page says which coin
 is missing and the wallet is not asked. A balance or an estimate that cannot
-be read stops nothing: the wallet then decides.
+be read stops nothing: the wallet then decides. The balance that counts is the
+one on the vault's network, so the wallet is brought there first. A wallet
+that does not go there is told to switch, and nothing is said about the fee.
 
 ```quint
+type CreationStop = WalletElsewhere | FeeMissing | NothingStops
+pure def creationStop(onNetwork: bool, short: bool): CreationStop =
+  if (not(onNetwork)) WalletElsewhere else if (short) FeeMissing else NothingStops
+pure def lawAnotherNetworksBalanceIsNotJudged(short: bool): bool = creationStop(false, short) == WalletElsewhere
+pure val onNetworkValues = Set(true, false)
+pure val shortValues = Set(true, false)
 pure def feeStops(read: bool, balance: M::Amount, fee: M::Amount): bool = read and M::compareAmounts(balance, fee) < 0
 pure def lawAnUnreadBalanceStopsNothing(balance: M::Amount, fee: M::Amount): bool = not(feeStops(false, balance, fee))
 pure def lawAWalletThatCanPayIsAsked(read: bool, balance: M::Amount, fee: M::Amount): bool =
@@ -292,9 +366,16 @@ The page opens the form of the first unfinished step and no other. A request
 that a wallet was asked for is an exception: until its result is settled the
 deposit form stays open beside the current step, says that the deposit was
 sent and need not be sent again, and offers no new deposit. It never moves
-the step back or forward, since the step follows from the facts.
+the step back or forward, since the step follows from the facts. A request
+opens the form only for the account that saved it. One saved while signed out
+belongs to the tab, and opens for whoever uses it.
 
 ```quint
+pure def requestIsMine(savedBy: int, account: int): bool = savedBy == account or savedBy == 0
+pure def lawAnotherAccountsRequestOpensNothing(savedBy: int, account: int): bool =
+  (savedBy != 0 and savedBy != account) implies not(requestIsMine(savedBy, account))
+pure val savedByValues = Set(0, 1, 2)
+pure val accountValues = Set(0, 1, 2)
 pure def opensForm(f: FundFacts, asked: FundStep, depositSaved: bool): bool =
   asked == nextStep(f) or (asked == StepDeposit and depositSaved and f.vault.exists)
 pure def lawTheFirstUnfinishedStepIsOpen(f: FundFacts, depositSaved: bool): bool = opensForm(f, nextStep(f), depositSaved)
@@ -306,13 +387,30 @@ pure val depositSavedValues = Set(true, false)
 
 ### A month is called ready when nothing is missing, and funded only when pool funding says so
 
-A complete page says that the target month is ready, and in a vault without
-locks that withdrawing before the month begins would undo it. It says that
-this month is funded only while the pool funding read says so, and says it of
-no other month.
+A complete page says that the coming month is ready, what happens when it
+begins, and in a vault without locks that withdrawing before then would undo
+it. It says that this month is funded only while the pool funding read says
+so, and says it of no other month. A running month is never called ready.
+While its money is in but the pool funding read does not count it yet, as
+before the first reading of the month, the page says that the month is being
+checked.
+
+A funded month, or one being checked, comes first on the page. What is left
+to do is then for the next month alone. The page names that month everywhere
+and says that the owner can stop here and until when they can come back, so
+that a finished payment does not look like a failed one.
 
 ```quint
-pure def saysReady(f: FundFacts): bool = nextStep(f) == StepComplete
+pure def heldForThisMonth(f: FundFacts): bool = not(f.vault.locks) and not(f.vault.startRead)
+  and M::compareAmounts(f.vault.free, M::addAmounts(monthAt(f, 0).cap, f.priorOwed)) >= 0
+pure def saysChecking(f: FundFacts): bool = f.vault.exists and f.display != P::PoolFunded and M::positiveAmount(monthAt(f, 0).cap)
+  and ((nextStep(f) == StepComplete and targetsNow(f)) or heldForThisMonth(f))
+pure def saysReady(f: FundFacts): bool = nextStep(f) == StepComplete and not(targetsNow(f))
+pure def mayStopHere(f: FundFacts): bool = (saysFunded(f) or saysChecking(f)) and nextStep(f) != StepComplete
+pure def lawARunningMonthIsNeverReady(f: FundFacts): bool = targetsNow(f) implies not(saysReady(f))
+pure def lawACheckedMonthIsNotCalledFunded(f: FundFacts): bool = saysChecking(f) implies not(saysFunded(f))
+pure def lawACompletePageSaysSomething(f: FundFacts): bool = nextStep(f) == StepComplete implies (saysReady(f) or saysChecking(f))
+pure def lawStoppingHereLeavesThisMonthDone(f: FundFacts): bool = (mayStopHere(f) and saysFunded(f)) implies not(targetsNow(f))
 pure def saysFunded(f: FundFacts): bool = f.display == P::PoolFunded
 pure def lawFundedIsThePoolReadsWord(f: FundFacts): bool = saysFunded(f) iff f.display == P::PoolFunded
 pure def lawAReadyMonthIsNotTheFundedOne(f: FundFacts): bool = (saysReady(f) and saysFunded(f)) implies not(targetsNow(f))
@@ -320,9 +418,11 @@ pure def lawAReadyMonthIsNotTheFundedOne(f: FundFacts): bool = (saysReady(f) and
 
 ### A deadline is midnight UTC on the 1st, told in the viewer's own time
 
-Money for a month that has not begun has to be in the vault, and locked where
-the vault has locks, when that month begins at 00:00 UTC on the 1st. The page
-writes that instant as a day and hour in the viewer's time zone. While this
+Money for a month that has not begun has to be in the vault when that month
+begins at 00:00 UTC on the 1st. Where the vault has locks the month can be
+locked only from that instant on, so the owner is told to deposit by then and
+to come back then. The page writes the instant as a day and hour in the
+viewer's time zone. While this
 month can still count there is no such deadline: in a vault without locks it
 counts as soon as the full amount is in, a vault with locks needs this month
 locked, and before there is a vault the page says only that this month can

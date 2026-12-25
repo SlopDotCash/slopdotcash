@@ -138,6 +138,13 @@ signature leaves the address saved but unconfirmed and the form usable, and
 the form says to press the same button again. Once the wallet is confirmed the server
 reviews the creation as before.
 
+The form shows a control only while it applies. Before the wallet is
+confirmed these are the network, the connection and the confirmation. After
+it, the automatic-payment choice and the button that creates the vault take
+their place. Recovering an existing vault and reading the options again sit
+in one closed section at the bottom. When the options could not be read, or a
+message asks to read them again, that button stands beside the message.
+
 ```quint
 import wallets as W from "../backend/wallets"
 import walletConsent as WC from "./walletConsent"
@@ -145,6 +152,17 @@ pure def setupReplaces(savedWallets: List[WC::ClaimableWallet], setupChain: W::W
   savedWallets.select(w => w.chain == setupChain and w.address != setupWallet).listMap(w => w.address).nthOr(0, "")
 pure def setupConfirmed(savedWallets: List[WC::ClaimableWallet], setupChain: W::WalletChain, setupWallet: str): bool =
   savedWallets.some(w => w.chain == setupChain and w.confirmed and w.address == setupWallet)
+type SetupControl = ConfirmControl | AutomaticControl | CreateControl | RecoverControl
+pure def setupShows(control: SetupControl, setupConnected: bool, setupWalletConfirmed: bool): bool = match control {
+  | ConfirmControl => setupConnected and not(setupWalletConfirmed)
+  | AutomaticControl => setupConnected and setupWalletConfirmed
+  | CreateControl => setupConnected and setupWalletConfirmed
+  | RecoverControl => not(setupConnected)
+}
+pure def lawNothingIsCreatedBeforeTheWalletIsConfirmed(control: SetupControl, setupConnected: bool): bool =
+  (control == AutomaticControl or control == CreateControl) implies not(setupShows(control, setupConnected, false))
+pure val controlValues = Set(ConfirmControl, AutomaticControl, CreateControl, RecoverControl)
+pure val setupConnectedValues = Set(true, false)
 pure def setupMayRegister(shownWallets: List[WC::ClaimableWallet], savedWallets: List[WC::ClaimableWallet],
   setupChain: W::WalletChain, setupWallet: str): bool =
   setupReplaces(savedWallets, setupChain, setupWallet) == ""
