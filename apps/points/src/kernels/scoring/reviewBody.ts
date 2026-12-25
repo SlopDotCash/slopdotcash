@@ -99,10 +99,11 @@ export function substantiveLength(body: string): number {
 //@ pure
 export function reviewDecision(state: ReviewState): ReviewDecision {
   //@ ensures (\result === "ApprovedDecision" || \result === "ChangesRequestedDecision") === (state === "APPROVED" || state === "CHANGES_REQUESTED")
-  return state === "APPROVED" ? "ApprovedDecision"
-    : state === "CHANGES_REQUESTED" ? "ChangesRequestedDecision"
-    : state === "COMMENTED" ? "CommentedOnly"
-    : state === "DISMISSED" ? "DismissedReview"
+  const canonical = state.trim().toUpperCase().replaceAll(/[\s-]+/gu, "_");
+  return canonical === "APPROVED" ? "ApprovedDecision"
+    : canonical === "CHANGES_REQUESTED" ? "ChangesRequestedDecision"
+    : canonical === "COMMENTED" ? "CommentedOnly"
+    : canonical === "DISMISSED" ? "DismissedReview"
     : "PendingReview";
 }
 
@@ -154,6 +155,6 @@ export function isExpandableReviewOpportunity(review: ReviewFacts, pull: PullFac
   if (reviewer.kind === "Bot" || author.kind === "Bot" || sameReviewActor(reviewer, author)) return false;
   const content = reviewContent(review);
   if (review.submittedAt < 0 || !decided(content)) return false;
-  if (review.state === "APPROVED" && review.submittedAt >= approvalScoringEndsAt) return false;
+  if (review.state.trim().toUpperCase().replaceAll(/[\s-]+/gu, "_") === "APPROVED" && review.submittedAt >= approvalScoringEndsAt) return false;
   return emptyReview(content);
 }
