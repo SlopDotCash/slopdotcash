@@ -1,4 +1,4 @@
-// spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"; spec/settlement/money.md, "Each fee rate is named once"; spec/backend/projects.md, "An external prize opens through self-service with its rules, its event window and its founder's pledge, before the event starts"
+// spec/frontend/fundPool.md, "Saving the amount changes the reward alone"; spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"; spec/settlement/money.md, "Each fee rate is named once"; spec/backend/projects.md, "An external prize opens through self-service with its rules, its event window and its founder's pledge, before the event starts"
 import { Status } from "@repo/ui";
 import { ListChecks, type LucideIcon, Shield, Trophy, Wallet } from "lucide-react";
 import { payoutFeeBasisPoints } from "../../../../gen/settlement__money.ts";
@@ -48,7 +48,7 @@ export function FundingFields({ choice, onChange, error, networkFixed, compact =
       />
       {mode === "none" || mode === "external-prize" ? null : (
         <>
-          <RewardAssetFields choice={choice} onChange={onChange} error={error} networkFixed={networkFixed} networkError={networkError} compact={compact} />
+          <RewardAssetFields choice={choice} onChange={onChange} error={error} networkFixed={networkFixed} pool={mode === "monthly"} networkError={networkError} compact={compact} />
           <TextField
             label={bounty ? `Award (${symbol})` : `Amount / month (${symbol})`}
             name="monthlyPool"

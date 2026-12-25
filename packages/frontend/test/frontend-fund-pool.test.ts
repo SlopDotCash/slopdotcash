@@ -3,6 +3,11 @@ import { fromAmount, toAmount } from "@repo/settlement/kernels/amounts";
 import { type Period, parsePeriod, periodStartSeconds } from "@repo/settlement/kernels/calendar";
 import { describe, expect, it } from "vitest";
 import { type FundFacts, missing, nextStep, required, saysChecking, saysReady, targetsNow, viewerOf } from "../gen/frontend__fundPool.ts";
+import type { Chain } from "@repo/settlement/kernels/networks";
+import { MAINNETS } from "../src/kernels/assetText.ts";
+import { poolChains, rewardChains } from "../src/screens/setup/fields/rewardAsset.ts";
+import { emptyProposal } from "../src/flows/projects/proposal.ts";
+import { proposalErrors } from "../src/screens/setup/proposal/form.ts";
 import type { PoolRead } from "../gen/frontend__projections.ts";
 import { networkPays } from "../src/kernels/payingNetworks.ts";
 import { type FundingVault, poolFunding } from "../src/kernels/poolFunding.ts";
@@ -39,11 +44,11 @@ const row = (facts: Partial<FundingVault>): FundingVault => ({ network: "base-ma
 const startOf = (text: string, freeBalance = 0n) => ({ period: month(text), freeBalance, totalGrossWithdrawn: 0n, blockTime: periodStartSeconds(month(text)) + 60 });
 const thousand = projectWith({ monthlyCapMinor: "1000000000" });
 const factsOf = (
-  { project = thousand, vaultRow, read = "PoolCurrent", nowMs = now }: { project?: FundingProject; vaultRow?: FundingVault; read?: PoolRead; nowMs?: number },
+  { project = thousand, network = "base", vaultRow, read = "PoolCurrent", nowMs = now }: { project?: FundingProject; network?: Chain; vaultRow?: FundingVault; read?: PoolRead; nowMs?: number },
 ) => {
   const pool = { monthlyPool: true, deployments: deploymentsOf(project), capFor: (period: Period) => monthlyCapAt(project, period) };
   const funding = poolFunding({ pool, read, vaults: vaultRow === undefined ? [] : [vaultRow], networkPays, nowMs });
-  return fundFacts({ project, row: vaultRow, funding, walletConfirmed: true, nowMs });
+  return fundFacts({ project, network, row: vaultRow, funding, walletConfirmed: true, nowMs });
 };
 const known = (facts: FundFacts | undefined) => facts ?? expect.fail("the facts are not known");
 
@@ -153,6 +158,21 @@ describe("the facts read from the project and its vault", () => {
     const facts = known(factsOf({ project: projectWith({ monthlyCapMinor: "1000000000" }, []), read }));
     expect(facts.vault).toEqual({ ...noVault, startedEarlier: false, startRead: false });
     expect(nextStep(facts)).toBe("StepVault");
+  });
+
+  // spec/frontend/fundPool.md, "Saving the amount changes the reward alone"
+  it("counts no amount on a network where pools are not paid while there is no vault", () => {
+    const project = projectWith({ monthlyCapMinor: "1000000000" }, []);
+    expect(nextStep(known(factsOf({ project, network: "ethereum" })))).toBe("StepAmount");
+    expect(nextStep(known(factsOf({ project, network: "solana" })))).toBe("StepVault");
+  });
+
+  // spec/frontend/fundPool.md, "Saving the amount changes the reward alone"
+  it("offers a pool exactly the networks where pools are paid, and a bounty all of them", () => {
+    expect(poolChains.map(([chain]) => chain)).toEqual(rewardChains.map(([chain]) => chain).filter((chain) => networkPays(MAINNETS[chain])));
+    expect([poolChains.some(([chain]) => chain === "ethereum"), rewardChains.some(([chain]) => chain === "ethereum")]).toEqual([false, true]);
+    const errorOn = (fundingMode: string, settlementChain: string) => proposalErrors({ ...emptyProposal, fundingMode, settlementChain }).settlementChain;
+    expect([errorOn("monthly", "ethereum"), errorOn("monthly", "base"), errorOn("bounty", "ethereum")]).toEqual(["Pools are not paid on Ethereum. Choose another network.", undefined, undefined]);
   });
 
   it("guides a project with at most one recorded paying vault", () => {

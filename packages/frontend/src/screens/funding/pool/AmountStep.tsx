@@ -3,7 +3,7 @@ import { Alert, Button } from "@repo/ui";
 import { useState } from "react";
 import { focusField, TextField } from "../../setup/fields/ProjectFields.tsx";
 import { RewardAssetFields } from "../../setup/fields/RewardAssetFields.tsx";
-import { rewardSymbol } from "../../setup/fields/rewardAsset.ts";
+import { poolPaidOn, rewardSymbol } from "../../setup/fields/rewardAsset.ts";
 import { type Managed, reviewOf, untouched, withField } from "../../setup/update/revision.ts";
 import { cycleMonth, type RewardChange, rewardChange } from "./amount.ts";
 
@@ -32,6 +32,7 @@ export function AmountStep({ managed, nowMs, saving = false, error, onSave, onCa
     setAttempted(true);
     const invalid = ownFields.find((field) => review.errors[field] !== undefined);
     if (invalid !== undefined) return focusField(fieldNames[invalid]);
+    if (!poolPaidOn(choice.network)) return focusField("settlementChain");
     if (change === undefined) return onCancel?.();
     onSave(change);
   };
@@ -54,7 +55,7 @@ export function AmountStep({ managed, nowMs, saving = false, error, onSave, onCa
         hint={`Starts in ${cycleMonth(review.nextCycle)}.`}
         onChange={(value) => update("monthlyAmount", value)}
       />
-      <RewardAssetFields choice={choice} networkFixed={review.assetFixed} error={shown} onChange={update} />
+      <RewardAssetFields pool choice={choice} networkFixed={review.assetFixed} error={shown} onChange={update} />
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" loading={saving}>
