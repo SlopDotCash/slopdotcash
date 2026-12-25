@@ -189,8 +189,9 @@ it.effect('Name each page in the served shell head (spec/frontend/routes.md, "Ea
   const [howItWorks, prizes, reopened] = [try servedShell("/how-it-works", "production"), try servedShell("/prizes/", "local"), try servedShell("/prizes", "local")]
   try Effect.try(() => assert.deepStrictEqual(
     [worded(howItWorks, "Do security programs pay for findings?"), worded(prizes, "Two ways to award it"), prizes === reopened, worded(secure, "Why not a public issue?"),
-      /<(?:svg|form|input)|class=/u.test(secure.slice(secure.indexOf("<noscript>"), secure.indexOf("</noscript>"))), worded(home, "Turn on JavaScript"), worded(points, "Turn on JavaScript")],
-    [true, true, true, true, false, true, true],
+      /<(?:svg|form|input)|class=/u.test(secure.slice(secure.indexOf("<noscript>"), secure.indexOf("</noscript>"))), worded(home, "Turn on JavaScript"), worded(points, "Turn on JavaScript"),
+      /<(?:svg|form|button|input)|class=/u.test(learn.slice(learn.indexOf("<noscript>"), learn.indexOf("</noscript>"))), worded(learn, "Paste this into your coding agent:")],
+    [true, true, true, true, false, true, true, false, true],
   ))
   try Effect.try(() => assert.deepStrictEqual(
     [count(points, 'href="https://slop.cash/"'), count(points, 'href="https://slop.cash/points"'), count(points, 'content="https://slop.cash/points"'),

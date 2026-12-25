@@ -26,7 +26,7 @@ export function pageText(path: string): string | undefined {
   const page = pageOf(path);
   if (page === undefined) return undefined;
   return renderToStaticMarkup(page)
-    .replaceAll(/<(svg|form)\b[\s\S]*?<\/\1>/gu, "")
+    .replaceAll(/<(svg|form|button)\b[\s\S]*?<\/\1>/gu, "")
     .replaceAll(/<([a-z][a-z0-9]*)\b[^>]*>/gu, (tag: string, name: string) => {
       const href = name === "a" ? /\shref="[^"]*"/u.exec(tag)?.[0] ?? "" : "";
       return `<${name}${href}>`;
