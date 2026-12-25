@@ -231,12 +231,13 @@ function validateAmount(terms: Fields, kind: AwardSplit): void {
     const asset = assertRewardAsset(amount.asset, "amount.asset");
     if (amount.currency !== asset.symbol) fail("amount.currency");
     if (amount.decimals !== asset.decimals) fail("amount.decimals");
-    if (amount.network !== asset.network) fail("amount.network");
+    if (typeof amount.network !== "string" || amount.network.trim().toLowerCase() !== asset.network) fail("amount.network");
   } else {
     const currency = typeof amount.currency === "string" && Object.hasOwn(legacyCurrencies, amount.currency) ? legacyCurrencies[amount.currency] : undefined;
     if (currency === undefined) fail("amount.currency");
     if (amount.decimals !== currency.decimals) fail("amount.decimals");
-    if (!currency.networks.includes(amount.network as string | null)) fail("amount.network");
+    const recordedNetwork = typeof amount.network === "string" ? amount.network.trim().toLowerCase() : amount.network;
+    if (!currency.networks.includes(recordedNetwork as string | null)) fail("amount.network");
   }
   const gross = amount.grossMinor;
   if (typeof gross !== "string" || !baseUnits.test(gross) || gross === "0") fail("amount.grossMinor", "is invalid: gross amount must be positive integer minor units");
