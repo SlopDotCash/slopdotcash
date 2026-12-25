@@ -21,7 +21,16 @@ export function superseded(votes: HeadVote[], k: number): boolean {
   return false;
 }
 
-export function headDecision(votes: HeadVote[]): HeadVerdict {
+function recordedState(state: HeadState): HeadState {
+  const spelled = typeof state === "string" ? state.trim().toLowerCase().replaceAll("_", "").replaceAll("-", "").replaceAll(" ", "") : state;
+  if (spelled === "changesrequested") return "ChangesRequested";
+  if (spelled === "approved") return "Approved";
+  if (spelled === "dismissed") return "Dismissed";
+  return state;
+}
+
+export function headDecision(recordedVotes: HeadVote[]): HeadVerdict {
+  const votes = recordedVotes.map((vote) => ({ ...vote, state: recordedState(vote.state) }));
   //@ ensures \result === "ChangesRequested" <==> exists(k, 0 <= k && k < votes.length && votes[k].atHead && votes[k].state === "ChangesRequested" && forall(j, 0 <= j && j < votes.length ==> !(votes[j].reviewer === votes[k].reviewer && votes[j].submittedAt > votes[k].submittedAt)))
   //@ ensures \result === "Approved" ==> exists(k, 0 <= k && k < votes.length && votes[k].atHead && votes[k].state === "Approved" && forall(j, 0 <= j && j < votes.length ==> !(votes[j].reviewer === votes[k].reviewer && votes[j].submittedAt > votes[k].submittedAt)))
   //@ ensures \result === "None" ==> forall(k, 0 <= k && k < votes.length && votes[k].atHead && votes[k].state !== "Dismissed" ==> exists(j, 0 <= j && j < votes.length && votes[j].reviewer === votes[k].reviewer && votes[j].submittedAt > votes[k].submittedAt))
