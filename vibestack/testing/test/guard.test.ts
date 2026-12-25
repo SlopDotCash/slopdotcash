@@ -51,3 +51,37 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites download tools", () => {
+  it("counts the file a download tool writes", () => {
+    expect(shellWrites("curl -o gen/f.bin https://example.com/f.bin", "/repo")).toEqual(["/repo/gen/f.bin"]);
+    expect(shellWrites("curl -sLo gen/f.bin https://example.com/f.bin", "/repo")).toEqual(["/repo/gen/f.bin"]);
+    expect(shellWrites("curl --output=gen/f.bin https://example.com/f.bin", "/repo")).toEqual(["/repo/gen/f.bin"]);
+    expect(shellWrites("curl -O https://example.com/files/f.bin", "/repo")).toEqual(["/repo/f.bin"]);
+    expect(shellWrites("curl --remote-name --output-dir gen https://example.com/files/f.bin", "/repo")).toEqual(["/repo/gen/f.bin"]);
+    expect(shellWrites("wget -O gen/f.bin https://example.com/f.bin", "/repo")).toEqual(["/repo/gen/f.bin"]);
+    expect(shellWrites("wget --output-document=gen/f.bin https://example.com/f.bin", "/repo")).toEqual(["/repo/gen/f.bin"]);
+    expect(shellWrites("wget -P gen https://example.com/files/f.bin", "/repo")).toEqual(["/repo/gen/f.bin"]);
+    expect(shellWrites("wget https://example.com/files/f.bin", "/repo")).toEqual(["/repo/f.bin"]);
+    expect(shellWrites("aria2c -o f.bin -d gen https://example.com/f.bin", "/repo")).toEqual(["/repo/gen/f.bin"]);
+    expect(shellWrites("aria2c -d gen https://example.com/files/f.bin", "/repo")).toEqual(["/repo/gen/f.bin"]);
+    expect(shellWrites("axel -o gen/f.bin https://example.com/f.bin", "/repo")).toEqual(["/repo/gen/f.bin"]);
+    expect(shellWrites("yt-dlp -o gen/video.mp4 https://example.com/watch", "/repo")).toEqual(["/repo/gen/video.mp4"]);
+    expect(shellWrites("gallery-dl -d gen https://example.com/gallery", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("gh release download v1 -D gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("sudo curl -o gen/f.bin https://example.com/f.bin", "/repo")).toEqual(["/repo/gen/f.bin"]);
+    expect(shellWrites("cd gen && wget https://example.com/files/f.bin", "/repo")).toEqual(["/repo/gen/f.bin"]);
+  });
+
+  it("does not count runs naming no new local file", () => {
+    expect(shellWrites("curl https://example.com/f.bin", "/repo")).toEqual([]);
+    expect(shellWrites("curl --help", "/repo")).toEqual([]);
+    expect(shellWrites("curl -o - https://example.com/f.bin", "/repo")).toEqual([]);
+    expect(shellWrites("curl -o /dev/null https://example.com/f.bin", "/repo")).toEqual([]);
+    expect(shellWrites("wget -O - https://example.com/f.bin", "/repo")).toEqual([]);
+    expect(shellWrites("yt-dlp --get-url https://example.com/watch", "/repo")).toEqual([]);
+    expect(shellWrites("yt-dlp -o gen/%(title)s.mp4 https://example.com/watch", "/repo")).toEqual([]);
+    expect(shellWrites("gallery-dl --get-urls https://example.com/gallery", "/repo")).toEqual([]);
+    expect(shellWrites("curl -o $OUT/f.bin https://example.com/f.bin", "/repo")).toEqual([]);
+  });
+});
