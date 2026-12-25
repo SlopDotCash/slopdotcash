@@ -345,7 +345,8 @@ export interface ManifestContext {
 function assertSecurityBountyTerms(value: unknown, context: ManifestContext): Fields {
   const terms = record(value, "");
   exactKeys(terms, [...keys, ...(terms.settlement === undefined ? [] : ["settlement"]), ...(terms.fundingPolicy === undefined ? [] : ["fundingPolicy"])], "");
-  if (terms.version !== "1") fail("version");
+  const termsVersion = typeof terms.version === "number" && Number.isSafeInteger(terms.version) ? String(terms.version) : typeof terms.version === "string" ? terms.version.trim() : terms.version;
+  if (termsVersion !== "1") fail("version");
   if (typeof terms.status !== "string" || !Object.hasOwn(statuses, terms.status)) fail("status");
   if (!rewardModes.includes(String(terms.rewardMode))) fail("rewardMode");
   if (!eligibilities.includes(String(terms.eligibility))) fail("eligibility");
