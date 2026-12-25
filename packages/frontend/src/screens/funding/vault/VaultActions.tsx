@@ -1,4 +1,4 @@
-// spec/frontend/ownerVault.md, "A deposit asks the wallet only while the vault holds no more than its review showed"; spec/frontend/fundPool.md, "A saved deposit request keeps its form open whatever the step"; spec/frontend/ownerVault.md, "A flow sends only after storage saves its attempt"; spec/frontend/ownerVault.md, "A withdrawal that would break the month's promise is refused on Slop's pages"; spec/frontend/ownerVault.md, "A timer asks only for a wallet-returned hash the owner is not editing"; spec/frontend/batchedDeposit.md, "Capabilities that require a wallet upgrade use the separate-signature path"; spec/frontend/batchedDeposit.md, "Included or missing-event evidence leaves verification pending"; spec/settlement/vault.md, "Only the fixed refund destination receives free funds"; spec/settlement/escrow.md, "Only the owner withdraws unused free funds, to itself, less a 2% fee rounded up"; spec/frontend/composition.md, "A focus identity refresh changes the account only through sign-in or sign-out"; spec/frontend/vaultLocks.md, "A vault with month locks refuses a withdrawal into its locked funds before the wallet is asked, and Slop's own guard applies only to a vault without them"; spec/frontend/projections.md, "The public page offers only a deposit, after the no-refund disclosure"; spec/settlement/escrow.md, "A vault starts empty with an immutable network, asset, purpose, owner and fee recipient"; spec/security/program.md, "Funding state comes only from a fresh finalized bounty-vault snapshot"
+// spec/frontend/ownerVault.md, "A deposit asks the wallet only while the vault holds no more than its review showed"; spec/frontend/fundPool.md, "A saved deposit request keeps its form open whatever the step"; spec/frontend/ownerVault.md, "A flow sends only after storage saves its attempt"; spec/frontend/ownerVault.md, "A withdrawal that would break the month's promise is refused on Slop's pages"; spec/frontend/ownerVault.md, "A timer asks only for a wallet-returned hash the owner is not editing"; spec/frontend/batchedDeposit.md, "Capabilities that require a wallet upgrade use the separate-signature path"; spec/frontend/batchedDeposit.md, "Included or missing-event evidence leaves verification pending"; spec/settlement/vault.md, "Only the fixed refund destination receives free funds"; spec/settlement/escrow.md, "Only the owner withdraws unused free funds, to itself, less a 2% fee rounded up"; spec/frontend/composition.md, "A focus identity refresh changes the account only through sign-in or sign-out"; spec/frontend/vaultLocks.md, "A vault with month locks refuses a withdrawal into its locked funds before the wallet is asked, and Slop's own guard applies only to a vault without them"; spec/frontend/projections.md, "The public page offers only a deposit, after the no-refund disclosure"; spec/frontend/projections.md, "A public deposit asks the wallet only while the project stands as it was reviewed"; spec/settlement/escrow.md, "A vault starts empty with an immutable network, asset, purpose, owner and fee recipient"; spec/security/program.md, "Funding state comes only from a fresh finalized bounty-vault snapshot"
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
 import { Address, Alert, Button, Card, CardTitle, NetworkMark, isMarkedNetwork, RadioGroup, Status } from "@repo/ui";
 import { Effect, type ManagedRuntime } from "effect";
@@ -27,7 +27,11 @@ import {
   observeBatch,
   type Outcome,
   recoverBatch,
-  reviewAction,
+  type DepositSubject,
+  movedOnReturn,
+  type ProjectMoved,
+  reviewStanding,
+  type StandingReview,
   savedAction,
   savedFundingOf,
   sendAction,
@@ -46,6 +50,7 @@ import { DepositAmount, type DepositPick, type SuggestedAmount, useDepositAmount
 import { type Settled, run, useAction, useSettled, useTabHidden, useWalletOffers } from "./hooks.ts";
 import { PendingCheck } from "./PendingCheck.tsx";
 import type { FundingDeployment, FundingProject } from "./project.schema.ts";
+import { useReturns } from "./returns.ts";
 import { VaultWallet } from "./VaultWallet.tsx";
 import { receivedSince } from "../../../wallets/owner/sendGuard.ts";
 
@@ -60,6 +65,8 @@ export type VaultActionsProps = {
   pool?: PoolFacts;
   pledgeSupport?: boolean;
   depositOnly?: boolean;
+  active?: boolean;
+  onProjectMoved?: (moved: ProjectMoved) => void;
   suggested?: ReadonlyArray<SuggestedAmount>;
   connectOffer?: number;
   counted?: CountedFrom;
@@ -70,7 +77,7 @@ export type VaultActionsProps = {
   onChanged?: () => void;
   onOutdated?: () => void;
   onDepositSent?: () => void;
-  onFinalized: (settled?: Operation, free?: bigint) => void;
+  onFinalized: (settled?: Operation, free?: bigint, hash?: string) => void;
 };
 
 type Operation = "deposit" | "withdraw";
@@ -138,8 +145,21 @@ function SharedWallet({ runtime, offer, withdrawOnly, onSettled }: { runtime: Va
 
 type Approval = { readonly id: number; readonly connection: Connection; readonly amount: string; readonly free: bigint | undefined };
 
-function useApprovedReview<E, R>(runtime: ManagedRuntime.ManagedRuntime<R, unknown>, approval: Approval | undefined, review: (approval: Approval) => Effect.Effect<ActionReview, E, R>, open: (reviewed: ActionReview, openedFree: bigint | undefined) => void) {
-  useSettled(runtime, `approved:${approval?.id ?? 0}`, () => (approval === undefined ? Effect.void : Effect.map(review(approval), (reviewed) => open(reviewed, approval.free))));
+function useApprovedReview<E, R>(runtime: ManagedRuntime.ManagedRuntime<R, unknown>, approval: Approval | undefined, review: (approval: Approval) => Effect.Effect<StandingReview, E, R>, open: (reviewed: StandingReview, openedFree: bigint | undefined) => void) {
+  return useSettled(runtime, `approved:${approval?.id ?? 0}`, () => (approval === undefined ? Effect.void : Effect.map(review(approval), (reviewed) => open(reviewed, approval.free))));
+}
+
+function useStanding(runtime: VaultRuntime, reviewed: DepositSubject, idle: boolean, closeReview: () => void, onProjectMoved: ((moved: ProjectMoved) => void) | undefined) {
+  const subject = onProjectMoved === undefined ? undefined : reviewed;
+  const moved = (change: ProjectMoved) => {
+    closeReview();
+    onProjectMoved?.(change);
+  };
+  const returns = useReturns();
+  useSettled(runtime, `stands:${idle ? (returns ?? "no") : "no"}`, () =>
+    subject === undefined || !idle || returns === undefined ? Effect.void : Effect.map(movedOnReturn(subject), (change) => (change === undefined ? undefined : moved(change))),
+  );
+  return [subject, moved] as const;
 }
 
 type OpenedReview = { readonly id: number; readonly counted: bigint | undefined };
@@ -162,13 +182,27 @@ function SignInToFund({ title, network, loginHref }: { title: string; network: s
   );
 }
 
+function ActionNotices({ failed, notice, unreadable, busy, onClear }: { failed: string; notice: string; unreadable: boolean; busy: boolean; onClear: () => void }) {
+  return (
+    <>
+      {failed ? <Alert variant="destructive">{failed}</Alert> : null}
+      {notice ? <Alert variant="info">{notice}</Alert> : null}
+      {unreadable ? (
+        <Button variant="secondary" disabled={busy} onClick={onClear}>
+          I checked wallet activity; clear the unreadable local record
+        </Button>
+      ) : null}
+    </>
+  );
+}
+
 function choicesOf(funding: ReturnType<typeof publicFunding> | undefined, canDeposit: boolean, canWithdraw: boolean): Operation[] {
   if (funding === "OfferNothing") return [];
   if (funding !== undefined) return ["deposit"];
   return [...(canDeposit ? (["deposit"] as const) : []), ...(canWithdraw ? (["withdraw"] as const) : [])];
 }
 
-export function VaultActions({ project, deployment, period, account, loginHref, payoutPolicy = "ordinary", canDeposit = true, pool, pledgeSupport = false, depositOnly = false, suggested, connectOffer, counted, titled = true, sayWhenSent = false, waiting = false, onWallet, onChanged, onOutdated, onDepositSent, onFinalized }: VaultActionsProps) {
+export function VaultActions({ project, deployment, period, account, loginHref, payoutPolicy = "ordinary", canDeposit = true, pool, pledgeSupport = false, depositOnly = false, active = true, onProjectMoved, suggested, connectOffer, counted, titled = true, sayWhenSent = false, waiting = false, onWallet, onChanged, onOutdated, onDepositSent, onFinalized }: VaultActionsProps) {
   const runtime = vaultRuntime(project, deployment, period, payoutPolicy);
   const followed = useFollowed(runtime, `follow:${account}`, () => followVault(account));
   useTabHidden(runtime, tabHidden);
@@ -201,7 +235,7 @@ export function VaultActions({ project, deployment, period, account, loginHref, 
   const pendingBatch = batched !== undefined && vault.state !== undefined && batchLive.has(batched.phase) && batched.owner === actor(vault.state);
   const label = useSettled(runtime, `label:${transfer?.slot.identity ?? ""}:${cleared}`, () => savedAction());
   const savedLabel = label.status === "done" ? label.value : "Transaction";
-  const funding = depositOnly ? publicFunding(true, true, savedFundingOf(pendingBatch, pendingTransfer, savedLabel)) : undefined;
+  const funding = depositOnly ? publicFunding(active, true, savedFundingOf(pendingBatch, pendingTransfer, savedLabel)) : undefined;
   const choices = choicesOf(funding, canDeposit, isOwner && !promiseUnread);
   const operation: Operation = choices.includes(chosen) ? chosen : (choices[0] ?? "deposit");
   const shown = review !== undefined && (review.kind === "evm" ? review.review.operation : review.funding.plan.operation) === operation ? review : undefined;
@@ -219,6 +253,7 @@ export function VaultActions({ project, deployment, period, account, loginHref, 
     onChanged?.();
   };
   const formatted = (value: bigint, decimals: number) => formatAssetAmount(value, { network: deployment.network, assetAddress: deployment.asset, assetDecimals: decimals });
+  const [subject, projectMoved] = useStanding(runtime, { project, deployment, period }, active && !busy && !pendingTransfer && !pendingBatch, closeReview, onProjectMoved);
   const openReview = (reviewed: ActionReview, openedFree?: bigint): boolean => {
     const { free, decimals } = heldIn(reviewed);
     const answer = operation === "deposit" ? reviewFor(counted, free) : "ReviewOpens";
@@ -242,7 +277,7 @@ export function VaultActions({ project, deployment, period, account, loginHref, 
     if (outcome.answer !== "FinalRead") return;
     if (outcome.message !== fundingMessages.approval) {
       deposit.finish(outcome.message);
-      return onFinalized(outcome.settled, outcome.free);
+      return onFinalized(outcome.settled, outcome.free, outcome.hash);
     }
     const approved = deposit.approve();
     if (connection === undefined || approved === undefined || !canDeposit) return;
@@ -250,11 +285,14 @@ export function VaultActions({ project, deployment, period, account, loginHref, 
     reviews += 1;
     setApproval({ id: reviews, connection, amount: approved, free: openedFreeRef.current });
   };
-  useApprovedReview(
+  const reopened = useApprovedReview(
     runtime,
     waiting ? undefined : approval,
-    (approved) => reviewAction(approved.connection, "deposit", approved.amount, pool, pledgeSupport, depositOnly ? publicFunding(true, true, "NoSavedRequest") : undefined),
-    (reviewed, openedFree) => deposit.approving() && openReview(reviewed, openedFree),
+    (approved) => reviewStanding(subject, approved.connection, "deposit", approved.amount, pool, pledgeSupport, depositOnly ? publicFunding(active, true, "NoSavedRequest") : undefined),
+    (answer, openedFree) => {
+      if (answer.moved !== undefined) return projectMoved(answer.moved);
+      if (deposit.approving()) openReview(answer.reviewed, openedFree);
+    },
   );
   useRisenReview(runtime, opened, operation === "deposit" ? shown : undefined, waiting || busy ? undefined : counted?.free, (from, to, decimals) => {
     closeReview();
@@ -322,19 +360,14 @@ export function VaultActions({ project, deployment, period, account, loginHref, 
     />
   ) : null;
 
+  const failed = error || autoError || (reopened.status === "failed" && shown === undefined && approval?.id === reviews ? reopened.message : "");
   const step: DepositStep = shown?.kind === "evm" ? stepOf({ ...shown.review, batch: shown.batch }) : "send";
 
   return (
     <Card className="flex flex-col gap-4" aria-label={`${title} · ${network}`}>
       <VaultTitle title={titled ? title : undefined} network={deployment.network} />
       <ContractDetails vault={deployment.vault} token={deployment.asset} />
-      {error || autoError ? <Alert variant="destructive">{error || autoError}</Alert> : null}
-      {notice ? <Alert variant="info">{notice}</Alert> : null}
-      {unreadable.status === "done" && unreadable.value ? (
-        <Button variant="secondary" disabled={busy} onClick={() => act(clearUnreadableSaved(), () => setCleared((count) => count + 1))}>
-          I checked wallet activity; clear the unreadable local record
-        </Button>
-      ) : null}
+      <ActionNotices failed={failed} notice={notice} unreadable={unreadable.status === "done" && unreadable.value} busy={busy} onClear={() => act(clearUnreadableSaved(), () => setCleared((count) => count + 1))} />
       {sharing === undefined ? null : (
         <SharedWallet
           key={sharing.id}
@@ -347,16 +380,18 @@ export function VaultActions({ project, deployment, period, account, loginHref, 
           }}
         />
       )}
-      <VaultWallet
-        legend={pending ? "Reconnect to check this transaction" : "Choose a wallet"}
-        family={solana ? "solana" : "evm"}
-        address={wallet?.address}
-        disabled={busy}
-        wallets={usable.map((offer) => ({ id: String(offer.id), name: offer.name, icon: offer.icon }))}
-        onConnect={(offer) => connect(Number(offer.id))}
-      />
+      {funding === "OfferNothing" ? null : (
+        <VaultWallet
+          legend={pending ? "Reconnect to check this transaction" : "Choose a wallet"}
+          family={solana ? "solana" : "evm"}
+          address={wallet?.address}
+          disabled={busy}
+          wallets={usable.map((offer) => ({ id: String(offer.id), name: offer.name, icon: offer.icon }))}
+          onConnect={(offer) => connect(Number(offer.id))}
+        />
+      )}
       {pending ??
-        (wallet ? (
+        (wallet && funding !== "OfferNothing" ? (
           <>
             {choices.length === 0 ? null : (
               <TransferForm
@@ -373,8 +408,9 @@ export function VaultActions({ project, deployment, period, account, loginHref, 
                 onReview={() => {
                   if (operation === "deposit" && reviewFor(counted, null) !== "ReviewOpens") return onOutdated?.();
                   const asked = deposit.pick;
-                  void act(reviewAction(wallet, operation, asked.amount, pool, pledgeSupport, funding), (reviewed) => {
-                    if (openReview(reviewed)) deposit.keep(asked);
+                  void act(reviewStanding(subject, wallet, operation, asked.amount, pool, pledgeSupport, funding), (answer) => {
+                    if (answer.moved !== undefined) return projectMoved(answer.moved);
+                    if (openReview(answer.reviewed)) deposit.keep(asked);
                   });
                 }}
               />
@@ -390,8 +426,9 @@ export function VaultActions({ project, deployment, period, account, loginHref, 
                 formatted={formatted}
                 onSend={() => {
                   deposit.send(step === "reset" || step === "approve");
-                  act(sendAction(wallet, shown, amount, funding, operation === "deposit" && (step === "send" || step === "batch") ? onDepositSent : undefined), (sent) => {
+                  act(sendAction(wallet, shown, amount, funding, operation === "deposit" && (step === "send" || step === "batch") ? onDepositSent : undefined, subject), (sent) => {
                     closeReview();
+                    if (sent.rose && "moved" in sent) return projectMoved(sent.moved);
                     if (sent.rose) {
                       setNotice(sent.message);
                       return onOutdated?.();

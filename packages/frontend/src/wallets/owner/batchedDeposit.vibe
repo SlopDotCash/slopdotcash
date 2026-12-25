@@ -5,7 +5,7 @@ import { visitor } from "../../../gen/frontend__ownerVault.effect.vibe"
 import { WalletDeclined } from "../core/discovery.vibe"
 import type { EvmConnection } from "../core/evm.vibe"
 import type { SlotStorage } from "../core/slots.ts"
-import { type EvmVault, type Evidence, type TransferReview, batchProgress, checkBatchDeposit, sendBatch } from "./evmVault.vibe"
+import { type EvmVault, type Evidence, type TransferReview, VaultBatchUnavailable, batchProgress, checkBatchDeposit, sendBatch } from "./evmVault.vibe"
 import { type EvmBatchPlan, planOf, planText } from "./ownerPlans.schema.ts"
 import { keptOrChanged, sameSlot, slotChangedMessage, slotKeeper, storageBlockedMessage, unreadableMessage } from "./slotKeeper.vibe"
 import { signedIn } from "../../sender.auth.vibe"
@@ -95,13 +95,14 @@ export effect function batchFlow(storage: SlotStorage | undefined, key: string) 
       try sent({ type: "review", capability: capabilityOf(review) }, owner)
       return try machine.get()
     },
-    send: effect (connection: EvmConnection, vault: EvmVault, amount: string, evidence: Evidence, openedFree?: bigint, asking?: () => void) => {
+    send: effect <E extends { readonly _tag: string } = never>(connection: EvmConnection, vault: EvmVault, amount: string, evidence: Evidence, openedFree?: bigint, asking?: () => void, stands?: void!E) => {
       const state = try machine.get()
       if (keeper.unreadable("intent")) try stopped(batchMessages.unreadable)
       if (live(state) || keeper.read("intent").kind !== "empty") try stopped(batchMessages.occupied)
       const intent = state.intent + 1
       let saved = false
       const beforePrompt = effect (plan: EvmBatchPlan) => {
+        if (stands !== undefined) try stands
         const text = planText(plan)
         const digest = try sha256Hex(text)
         keeper.propose("intent", text)
@@ -116,7 +117,7 @@ export effect function batchFlow(storage: SlotStorage | undefined, key: string) 
       }
       const reference: string = sendBatch(connection, vault, amount, evidence, beforePrompt, [], openedFree) catch effect (error) => {
         if (!saved) throw error
-        if (error._tag === "VaultBatchUnavailable") {
+        if (error instanceof VaultBatchUnavailable) {
           try sent({ type: "refuseBatch" }, walletAdapter)
           throw new BatchStopped({ message: error.message })
         }

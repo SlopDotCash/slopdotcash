@@ -51,3 +51,5 @@ export const sponsorCovered = asked({ free: 1_000_000_000n }, 1);
 export const sponsorLocks = asked({ locks: true }, 1);
 export const sponsorFunded = asked({ capNow: 1_000_000_000n, free: 1_000_000_000n, funded: true }, 1);
 export const sponsorNoAmount = asked({ cap: 0n }, 1);
+export const sponsorLater = asked({ free: 1_000_000_000n }, 3);
+export const sponsorKeepsMore = asked({ capNow: 1_000_000_000n, funded: true }, 1);

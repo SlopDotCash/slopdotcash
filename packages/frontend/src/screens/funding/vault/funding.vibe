@@ -1,4 +1,4 @@
-// spec/frontend/ownerVault.md, "A deposit asks the wallet only while the vault holds no more than its review showed"; spec/frontend/ownerVault.md, "A flow sends only after storage saves its attempt"; spec/frontend/ownerVault.md, "A withdrawal that would break the month's promise is refused on Slop's pages"; spec/frontend/ownerVault.md, "A wallet reply settles only its own attempt; an unclear one waits for the owner"; spec/frontend/ownerVault.md, "A timer asks only for a wallet-returned hash the owner is not editing"; spec/frontend/ownerVault.md, "Only a finalized matching result registers or counts, and a refusal or failed read keeps the saved request"; spec/frontend/batchedDeposit.md, "Capabilities that require a wallet upgrade use the separate-signature path"; spec/frontend/batchedDeposit.md, "Included or missing-event evidence leaves verification pending"; spec/frontend/ownerMonthly.md, "Commitment, automatic-payment setting and reserve release each keep one recoverable attempt"; spec/settlement/monthlySettings.md, "The default starts on, and each change appends the next sequence"; spec/settlement/vaultSnapshots.md, "A failed refresh keeps the last totals marked stale"; spec/frontend/vaultLocks.md, "A vault with month locks refuses a withdrawal into its locked funds before the wallet is asked, and Slop's own guard applies only to a vault without them"; spec/frontend/monthLock.md, "The card appears only once the finalized read shows pledge support"; spec/frontend/projections.md, "The public page offers only a deposit, after the no-refund disclosure"; spec/settlement/vaultDeposits.md, "The funders read lists the newest 50 deposits with the full count and names a depositor only by one public, open, wallet-signed registration"; spec/settlement/escrow.md, "A vault starts empty with an immutable network, asset, purpose, owner and fee recipient"; spec/security/program.md, "Funding state comes only from a fresh finalized bounty-vault snapshot"; spec/settlement/ownerTransactions.md, "The pending request is saved before the wallet call and recovered without resubmission"
+// spec/frontend/ownerVault.md, "A deposit asks the wallet only while the vault holds no more than its review showed"; spec/frontend/ownerVault.md, "A flow sends only after storage saves its attempt"; spec/frontend/ownerVault.md, "A withdrawal that would break the month's promise is refused on Slop's pages"; spec/frontend/ownerVault.md, "A wallet reply settles only its own attempt; an unclear one waits for the owner"; spec/frontend/ownerVault.md, "A timer asks only for a wallet-returned hash the owner is not editing"; spec/frontend/ownerVault.md, "Only a finalized matching result registers or counts, and a refusal or failed read keeps the saved request"; spec/frontend/batchedDeposit.md, "Capabilities that require a wallet upgrade use the separate-signature path"; spec/frontend/batchedDeposit.md, "Included or missing-event evidence leaves verification pending"; spec/frontend/ownerMonthly.md, "Commitment, automatic-payment setting and reserve release each keep one recoverable attempt"; spec/settlement/monthlySettings.md, "The default starts on, and each change appends the next sequence"; spec/settlement/vaultSnapshots.md, "A failed refresh keeps the last totals marked stale"; spec/frontend/vaultLocks.md, "A vault with month locks refuses a withdrawal into its locked funds before the wallet is asked, and Slop's own guard applies only to a vault without them"; spec/frontend/monthLock.md, "The card appears only once the finalized read shows pledge support"; spec/frontend/projections.md, "The public page offers only a deposit, after the no-refund disclosure"; spec/frontend/projections.md, "A public deposit asks the wallet only while the project stands as it was reviewed"; spec/settlement/vaultDeposits.md, "The funders read lists the newest 50 deposits with the full count and names a depositor only by one public, open, wallet-signed registration"; spec/settlement/escrow.md, "A vault starts empty with an immutable network, asset, purpose, owner and fee recipient"; spec/security/program.md, "Funding state comes only from a fresh finalized bounty-vault snapshot"; spec/settlement/ownerTransactions.md, "The pending request is saved before the wallet call and recovered without resubmission"
 import { millisOf } from "@repo/platform/clock"
 import { U128_MAX, decodeUint } from "@repo/settlement/chain/evm/abi"
 import { staleAfterMs } from "@repo/settlement/client"
@@ -33,7 +33,7 @@ import { type ChainStatus, type MonthlySetting, type ProjectReward, type Setting
 import { batchCalls, batchPlan } from "../../../wallets/owner/evmCalls.ts"
 import { lockedTotal } from "../../../wallets/owner/evmMonthLock.vibe"
 import { monthName } from "../../../wallets/owner/monthLockPeriods.ts"
-import { type EvmVault, type TransferCheck, type TransferReview, VaultBalanceRose, checkTransfer, guardedSend, liveFree, plannedTransfer, reviewTransfer, sendTransfer } from "../../../wallets/owner/evmVault.vibe"
+import { type EvmVault, type GuardedSend, type TransferCheck, type TransferReview, VaultBalanceRose, checkTransfer, guardedSend, liveFree, plannedTransfer, reviewTransfer, sendTransfer } from "../../../wallets/owner/evmVault.vibe"
 import { readText, slotOfText } from "../../../wallets/owner/flowSlots.ts"
 import { monthlyMessages, ownerMonthlyPage } from "../../../wallets/owner/ownerMonthly.vibe"
 import type { EvmBatchPlan, OwnerPlan } from "../../../wallets/owner/ownerPlans.schema.ts"
@@ -43,11 +43,14 @@ import { receivedNotice } from "../../../wallets/owner/receivedNotice.ts"
 import { balanceUnchecked, receivedSince } from "../../../wallets/owner/sendGuard.ts"
 import { type ReviewedFunding, type SolanaVault, checkFunding, reviewFunding, sendFunding, solanaFundingMessages } from "../../../wallets/owner/solanaVault.vibe"
 import { lockServices } from "./monthLock.vibe"
+import { type DepositSubject, type ProjectMoved, ProjectMovedOn, movedSince, requireStanding } from "./projectStanding.vibe"
 import { pageHidden } from "./pageVisibility.ts"
 import type { FundingDeployment, FundingProject, FundingReward } from "./project.schema.ts"
 import { type SavedTransfer, type VaultKeys, evmTerms, sameBatch, savedSetting, solanaTerms, storedPlan, transferCandidates, vaultKeys } from "./savedPlans.ts"
 
 export type Family = "evm" | "solana"
+
+export type { DepositSubject, ProjectMoved }
 
 export type { MonthlySetting, ProjectDeposits, PublicFunding, SettingReview, TransferReview, VaultTotals, WalletOffer }
 
@@ -64,6 +67,7 @@ export interface Outcome {
   readonly message: string
   readonly settled?: "deposit" | "withdraw"
   readonly free?: bigint
+  readonly hash?: string
 }
 
 export interface SettingChecked {
@@ -394,6 +398,19 @@ export effect function reviewAction(connection: Connection, operation: "deposit"
   return { kind: "evm", review, batch: offered } satisfies ActionReview
 }
 
+export type StandingReview = { readonly moved: ProjectMoved } | { readonly moved: undefined; readonly reviewed: ActionReview }
+
+export effect function reviewStanding(subject: DepositSubject | undefined, connection: Connection, operation: "deposit" | "withdraw", amount: string, pool: PoolFacts | undefined, pledgeSupport: boolean, funding?: PublicFunding) {
+  const moved: ProjectMoved | undefined = subject === undefined ? undefined : try movedSince(subject)
+  if (moved !== undefined) return { moved } satisfies StandingReview
+  return { moved: undefined, reviewed: try reviewAction(connection, operation, amount, pool, pledgeSupport, funding) } satisfies StandingReview
+}
+
+export effect function movedOnReturn(subject: DepositSubject) {
+  const moved: ProjectMoved | undefined = movedSince(subject) catch () => undefined
+  return moved
+}
+
 effect function batchOffered(batch: BatchFlow, by: number, review: TransferReview) {
   const state = try batch.machine.get()
   if (!canReviewBatch(state, capabilityOf(review), by)) {
@@ -412,7 +429,9 @@ effect function guardSolanaDeposit(shown: ReviewedFunding["plan"], current: Revi
   if (answer === "ReceivedSince") throw new VaultBalanceRose({ message: try Effect.try({ try: () => receivedSince(opened, held, deployment, current.decimals), catch: () => stopped(balanceUnchecked) }) })
 }
 
-effect function sendReviewed(connection: Connection, reviewed: ActionReview, amount: string, funding?: PublicFunding, asking?: () => void) {
+effect function sendReviewed(connection: Connection, reviewed: ActionReview, amount: string, funding?: PublicFunding, asking?: () => void, subject?: DepositSubject) {
+  const services = try Effect.context<HttpClient.HttpClient>()
+  const stands = Effect.provide(subject === undefined ? Effect.void : requireStanding(subject), services)
   try publicGuard(funding, reviewed.kind === "evm" ? reviewed.review.operation : reviewed.funding.plan.operation)
   const { evm, solana, page, batch } = try VaultDesk
   if (reviewed.kind === "solana") {
@@ -423,17 +442,23 @@ effect function sendReviewed(connection: Connection, reviewed: ActionReview, amo
     }
     if (current.plan.gross !== shown.gross || current.plan.fee !== shown.fee || current.plan.net !== shown.net || current.plan.decimals !== shown.decimals) throw stopped(fundingMessages.reviewChanged)
     if (shown.operation === "deposit") try guardSolanaDeposit(shown, current.plan)
-    return try page.submit("Transfer", (before) => sendFunding(solana, connection.solana, current, (plan) => Effect.map(before(plan), () => asking?.())))
+    return try page.submit("Transfer", (before) => sendFunding(solana, connection.solana, current, (plan) => Effect.andThen(stands, Effect.map(before(plan), () => asking?.()))))
   }
   if (evm === undefined || connection.family !== "evm") throw stopped(fundingMessages.unsupported)
-  if (reviewed.batch) return (try batch.send(connection.evm, evm, amount, "finalized", reviewed.review.freeBalance, asking)).reference
+  if (reviewed.batch) return (try batch.send(connection.evm, evm, amount, "finalized", reviewed.review.freeBalance, asking, stands)).reference
   const { review } = reviewed
   const step = review.resetAllowance ? "reset" : review.approvalNeeded ? "approve" : "send"
-  return try page.submit("Transfer", (before) => sendTransfer(connection.evm, evm, review.operation, step, amount, "finalized", (plan) => Effect.map(before(plan), () => asking?.()), review.freeBalance))
+  return try page.submit("Transfer", (before) => sendTransfer(connection.evm, evm, review.operation, step, amount, "finalized", (plan) => Effect.andThen(stands, Effect.map(before(plan), () => asking?.())), review.freeBalance))
 }
 
-export effect function sendAction(connection: Connection, reviewed: ActionReview, amount: string, funding?: PublicFunding, asking?: () => void) {
-  return try guardedSend(sendReviewed(connection, reviewed, amount, funding, asking))
+export type SentAction = GuardedSend<string> | { readonly rose: true; readonly message: string; readonly moved: ProjectMoved }
+
+export effect function sendAction(connection: Connection, reviewed: ActionReview, amount: string, funding?: PublicFunding, asking?: () => void, subject?: DepositSubject) {
+  const sent: SentAction = guardedSend(sendReviewed(connection, reviewed, amount, funding, asking, subject)) catch effect (error) => {
+    if (error instanceof ProjectMovedOn) return { rose: true, message: error.message, moved: error.moved } satisfies SentAction
+    throw error
+  }
+  return sent
 }
 
 function transferMessage(check: TransferCheck, operation: "deposit" | "withdraw", network: string, hash: string, fromWallet: boolean): Outcome {
@@ -441,7 +466,7 @@ function transferMessage(check: TransferCheck, operation: "deposit" | "withdraw"
   switch (check) {
     case "pending": return { answer: "StillPending", message: fromWallet ? fundingMessages.waitingWallet : fundingMessages.waiting }
     case "received": return { answer: "IncludedRead", message: receivedNotice(operation, label, hash) }
-    case "finalized": return { answer: "FinalRead", message: `${operation === "deposit" ? "Deposit" : "Withdrawal"} verified on the finalized chain. ${hash}`, settled: operation }
+    case "finalized": return { answer: "FinalRead", message: `${operation === "deposit" ? "Deposit" : "Withdrawal"} verified on the finalized chain. ${hash}`, settled: operation, hash }
     case "approvalConfirmed": return { answer: "FinalRead", message: fundingMessages.approval }
     case "failed": return { answer: "Reverted", message: fundingMessages.failed }
     case "noVault": return { answer: "Reverted", message: fundingMessages.noVault }
@@ -526,7 +551,7 @@ export effect function confirmTransferUnsent() {
 }
 
 function batchOutcome(state: Batch, network: string): Outcome {
-  if (state.phase === "Verified") return { answer: "FinalRead", message: `Deposit verified on the finalized chain. ${state.transaction}`, settled: "deposit" }
+  if (state.phase === "Verified") return { answer: "FinalRead", message: `Deposit verified on the finalized chain. ${state.transaction}`, settled: "deposit", hash: state.transaction }
   if (state.evidence === "ChainIncluded") return transferMessage("received", "deposit", network, state.transaction, true)
   return { answer: "StillPending", message: fundingMessages.waitingWallet }
 }

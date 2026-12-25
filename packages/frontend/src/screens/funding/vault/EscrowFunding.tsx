@@ -1,4 +1,4 @@
-// spec/settlement/vaultSnapshots.md, "A failed refresh keeps the last totals marked stale"; spec/frontend/ownerVault.md, "Only a finalized matching result registers or counts, and a refusal or failed read keeps the saved request"; spec/ui/status.md, "Read states show loading, emptiness, staleness and failure differently"; spec/frontend/requests.md, "Only the current request may publish its validated result"; spec/frontend/ownerVault.md, "A withdrawal that would break the month's promise is refused on Slop's pages"; spec/frontend/monthLock.md, "The card appears only once the finalized read shows pledge support"; spec/frontend/vaultLocks.md, "A vault with month locks refuses a withdrawal into its locked funds before the wallet is asked, and Slop's own guard applies only to a vault without them"; spec/frontend/projections.md, "The public page offers only a deposit, after the no-refund disclosure"; spec/frontend/projections.md, "Free funds show how many whole months of the current amount they cover"; spec/frontend/projections.md, "Story: Let anyone fund a project from its public page and see who funded"
+// spec/settlement/vaultSnapshots.md, "A failed refresh keeps the last totals marked stale"; spec/frontend/ownerVault.md, "Only a finalized matching result registers or counts, and a refusal or failed read keeps the saved request"; spec/ui/status.md, "Read states show loading, emptiness, staleness and failure differently"; spec/frontend/requests.md, "Only the current request may publish its validated result"; spec/frontend/ownerVault.md, "A withdrawal that would break the month's promise is refused on Slop's pages"; spec/frontend/monthLock.md, "The card appears only once the finalized read shows pledge support"; spec/frontend/vaultLocks.md, "A vault with month locks refuses a withdrawal into its locked funds before the wallet is asked, and Slop's own guard applies only to a vault without them"; spec/frontend/projections.md, "The public page offers only a deposit, after the no-refund disclosure"; spec/frontend/projections.md, "A public deposit asks the wallet only while the project stands as it was reviewed"; spec/frontend/projections.md, "Free funds show how many whole months of the current amount they cover"; spec/frontend/projections.md, "Story: Let anyone fund a project from its public page and see who funded"
 import { fromAmount, parseBaseUnits, toAmount } from "@repo/settlement/kernels/amounts";
 import { type Period, periodContaining } from "@repo/settlement/kernels/calendar";
 import { isChain } from "@repo/settlement/kernels/networks";
@@ -16,7 +16,7 @@ import { CHAIN_NAMES, formatRewardMinor, type NamedRewardAsset } from "../../../
 import type { FundingVault } from "../../../kernels/poolFunding.ts";
 import { networkFeeText } from "../../../wallets/owner/networkFee.ts";
 import { AutomaticMonthlyPayment } from "./AutomaticMonthlyPayment.tsx";
-import { type Connection, fundersRuntime, showFunders, type TotalsRuntime, type VaultTotals as TotalsRead, totalsRuntime } from "./funding.vibe";
+import { type Connection, fundersRuntime, type ProjectMoved, savedFundingOf, savedRequestHeld, showFunders, type TotalsRuntime, type VaultTotals as TotalsRead, totalsRuntime } from "./funding.vibe";
 import { reloadTotalsOf, useSettled, useTotals } from "./hooks.ts";
 import { deploymentsOf, type FundingDeployment, type FundingProject, monthlyCapAt, sameVault } from "./project.schema.ts";
 import { PublicVaultFunding } from "./PublicVaultFunding.tsx";
@@ -159,7 +159,10 @@ function VaultSteps({ chain, created, deposited }: { chain: string | undefined; 
   );
 }
 
-export function EscrowFunding({ runtime, project, listing, pool, vaults, reloadPool, onVaultRegistered }: EscrowFundingProps) {
+export function EscrowFunding({ runtime, project: opened, listing, pool, vaults, reloadPool, onVaultRegistered }: EscrowFundingProps) {
+  const [moved, setMoved] = useState<ProjectMoved>();
+  const project = moved?.project ?? opened;
+  const active = moved?.active ?? listing?.active ?? false;
   const deployments = deploymentsOf(project);
   const totals = totalsRuntime(project.id);
   const shownTotals = useTotals(totals, project.id);
@@ -168,7 +171,8 @@ export function EscrowFunding({ runtime, project, listing, pool, vaults, reloadP
   const nowMs = useNow();
   const [revision, setRevision] = useState(0);
   const [registrationNotice, setRegistrationNotice] = useState("");
-  if (listing !== undefined && deployments.length === 0) return null;
+  const movedNotice = moved === undefined ? null : <Alert variant="warn">{moved.message}</Alert>;
+  if (listing !== undefined && deployments.length === 0) return movedNotice;
   const period = periodOf(nowMs);
   const account = shown ? viewActor(shown.view) : 0;
   const githubId = shown?.view.status === "signedIn" ? shown.view.session.githubId : "";
@@ -185,8 +189,8 @@ export function EscrowFunding({ runtime, project, listing, pool, vaults, reloadP
   const now = periodContaining(Math.floor(nowMs / 1000));
   const snapshots = shownTotals?.snapshots ?? [];
   const covered = listing === undefined || shownTotals === undefined ? undefined : coverageText(publicCoverage(project, snapshots, listing.networkPays, now));
-  const fundable =
-    listing === undefined || shownTotals === undefined ? [] : deployments.filter((deployment) => publicFunding(listing.active, snapshotOf(snapshots, deployment) !== undefined, "NoSavedRequest") !== "OfferNothing");
+  const savedFor = (deployment: FundingDeployment) => savedFundingOf(savedRequestHeld(project, deployment, period, account), false, "");
+  const fundable = listing === undefined ? [] : deployments.filter((deployment) => publicFunding(active, snapshotOf(snapshots, deployment) !== undefined, savedFor(deployment)) !== "OfferNothing");
   const chain = project.escrow?.chain;
   const funded = snapshots.some((snapshot) => BigInt(snapshot.totalDeposited) > 0n);
   const guided = listing === undefined && account > 0 && project.reward.kind === "monthly-pool" && !funded;
@@ -220,6 +224,7 @@ export function EscrowFunding({ runtime, project, listing, pool, vaults, reloadP
               {covered} at {formatRewardMinor(monthlyCapAt(project, now), listing.rewardAsset)} a month
             </p>
           ) : null}
+          {movedNotice}
           {fundable.map((deployment) => (
             <PublicVaultFunding
               key={`fund:${deployment.network}:${deployment.vault}`}
@@ -227,7 +232,9 @@ export function EscrowFunding({ runtime, project, listing, pool, vaults, reloadP
               deployment={deployment}
               period={period}
               account={account}
+              active={active}
               showNetwork={fundable.length > 1}
+              onProjectMoved={setMoved}
               onFinalized={deposited}
             />
           ))}

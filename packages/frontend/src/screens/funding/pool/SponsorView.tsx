@@ -1,5 +1,5 @@
 // spec/frontend/fundPool.md, "A sponsor's link carries a number of months, and the page works the amount out"; spec/frontend/fundPool.md, "The owner sees every step, a sponsor only a deposit into an active project's vault"
-import { Address, Button, StatusIcon } from "@repo/ui";
+import { Address, Button, ExternalLink, StatusIcon } from "@repo/ui";
 import type { ReactNode } from "react";
 import { FundPoolFrame, Panel } from "./FundPoolView.tsx";
 import type { SponsorTold } from "./sponsorTold.ts";
@@ -14,6 +14,8 @@ export type SponsorViewProps = {
   told?: SponsorTold;
   awaitsLock?: boolean;
   thanks?: boolean;
+  transaction?: { hash: string; url?: string };
+  closed?: ReactNode;
   reading?: ReactNode;
   notice?: ReactNode;
   deposit?: ReactNode;
@@ -29,7 +31,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function Thanks({ awaitsLock, projectHref, onAgain }: { awaitsLock: boolean; projectHref: string; onAgain?: () => void }) {
+function Thanks({ awaitsLock, projectHref, transaction, onAgain }: { awaitsLock: boolean; projectHref: string; transaction: SponsorViewProps["transaction"]; onAgain?: () => void }) {
   return (
     <section role="status" aria-label="Your deposit" className="flex flex-col gap-4">
       <h2 className="flex items-center gap-2 text-lg font-semibold text-foreground">
@@ -37,6 +39,16 @@ function Thanks({ awaitsLock, projectHref, onAgain }: { awaitsLock: boolean; pro
         Thank you. The pool now holds your deposit.
       </h2>
       {awaitsLock ? <p className="text-foreground">{lockText}</p> : null}
+      {transaction ? (
+        <div className="flex min-w-0 flex-col gap-1">
+          <Address value={transaction.hash} label="Transaction" copyLabel="Copy transaction" />
+          {transaction.url ? (
+            <ExternalLink href={transaction.url} className="self-start text-sm text-primary underline underline-offset-4">
+              View on explorer
+            </ExternalLink>
+          ) : null}
+        </div>
+      ) : null}
       <div className="flex flex-wrap gap-3">
         <Button asChild variant="secondary">
           <a href={projectHref}>See the project page</a>
@@ -51,14 +63,15 @@ function Thanks({ awaitsLock, projectHref, onAgain }: { awaitsLock: boolean; pro
   );
 }
 
-export function SponsorView({ name, projectHref, owner, told, awaitsLock = false, thanks = false, reading, notice, deposit, onAgain }: SponsorViewProps) {
-  const closed = told?.ask === "SponsorNoAmount";
-  const asks = !thanks && told !== undefined && !closed ? told : undefined;
+export function SponsorView({ name, projectHref, owner, told, awaitsLock = false, thanks = false, transaction, closed, reading, notice, deposit, onAgain }: SponsorViewProps) {
+  const unpriced = told?.ask === "SponsorNoAmount";
+  const asks = !thanks && told !== undefined && !unpriced ? told : undefined;
   return (
     <FundPoolFrame name={name} projectHref={projectHref}>
       {told?.funded ? <p className="text-foreground">{told.funded}</p> : null}
-      {thanks ? <Thanks awaitsLock={awaitsLock} projectHref={projectHref} onAgain={onAgain} /> : null}
-      {closed && !thanks ? (
+      {thanks ? <Thanks awaitsLock={awaitsLock} projectHref={projectHref} transaction={transaction} onAgain={onAgain} /> : null}
+      {closed}
+      {unpriced && !thanks ? (
         <p className="text-foreground">
           {closedText} It has no monthly amount for {told.month}.
         </p>
@@ -69,11 +82,12 @@ export function SponsorView({ name, projectHref, owner, told, awaitsLock = false
             <span className="font-semibold">{asks.amount}</span>
           </Row>
         ) : null}
-        {told === undefined || closed ? null : <Row label="Monthly amount">{told.monthly}</Row>}
+        {told === undefined || unpriced ? null : <Row label="Monthly amount">{told.monthly}</Row>}
         <Row label="Vault owner">
           <Address value={owner} label="Vault owner" />
         </Row>
       </dl>
+      {asks?.besides ? <p className="text-foreground">{asks.besides}</p> : null}
       {asks?.covered ? <p className="text-foreground">{asks.covered}</p> : null}
       {asks?.deadline ? <p className="text-foreground">{asks.deadline}</p> : null}
       {asks !== undefined && awaitsLock ? <p className="text-foreground">{lockText}</p> : null}

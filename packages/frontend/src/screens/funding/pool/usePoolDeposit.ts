@@ -57,7 +57,7 @@ export function usePoolDeposit({ pool, project, shown, deployment, walletConfirm
     setKept(undefined);
   }
   const fresh = facts === undefined ? [] : suggestionsOf(facts, shown.rewardAsset?.decimals ?? 6, nowMs, months);
-  if (fresh.length > 0 && JSON.stringify(fresh) !== JSON.stringify(kept)) setKept(fresh);
+  if (facts !== undefined && JSON.stringify(fresh) !== JSON.stringify(kept ?? [])) setKept(fresh);
   const suggested = fresh.length > 0 ? fresh : facts === undefined ? kept : undefined;
   const depositSaved = deployment !== undefined && savedRequestHeld(project, deployment, period, account);
   const offered = facts === undefined ? undefined : offers(facts, depositSaved);
@@ -86,8 +86,8 @@ export function usePoolDeposit({ pool, project, shown, deployment, walletConfirm
           onChanged: moveOn,
           onOutdated: outdated,
           onDepositSent: () => depositSent(deployment, free),
-          onFinalized: (settled, live) => {
-            if (settled === "deposit") depositFinal(deployment, free, live);
+          onFinalized: (settled, live, hash) => {
+            if (settled === "deposit") depositFinal(deployment, free, live, hash);
             reload();
           },
         }
