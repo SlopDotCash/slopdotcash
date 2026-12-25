@@ -58,6 +58,41 @@ function nonPublicIpv4(hostname: string): boolean {
   );
 }
 
+const ipv6LiteralPattern = /^\[([0-9A-Fa-f:.]+)\]$/u;
+
+/** The eight groups of an IPv6 literal, or null when the text is not one. */
+function ipv6Groups(hostname: string): readonly number[] | null {
+  const match = ipv6LiteralPattern.exec(hostname);
+  if (match === null) return null;
+  const literal = match[1];
+  const halves = literal.split("::");
+  if (halves.length > 2) return null;
+  const head = halves[0] === "" ? [] : halves[0].split(":");
+  const tail = halves.length === 2 && halves[1] !== "" ? halves[1].split(":") : [];
+  if (halves.length === 1 && head.length !== 8) return null;
+  if (halves.length === 2 && head.length + tail.length > 7) return null;
+  const groups = [...head, ...Array<string>(8 - head.length - tail.length).fill("0"), ...tail].map((group) => (/^[0-9a-f]{1,4}$/iu.test(group) ? Number.parseInt(group, 16) : Number.NaN));
+  return groups.some((group) => !Number.isInteger(group)) ? null : groups;
+}
+
+/** True when a bracketed IPv6 hostname is not a public global-unicast address, or is an IPv4-mapped address whose embedded IPv4 is not public. */
+function nonPublicIpv6(hostname: string): boolean {
+  if (!hostname.startsWith("[")) return false;
+  const groups = ipv6Groups(hostname);
+  if (groups === null) return true;
+  const [first = 0, second = 0, third = 0, fourth = 0, fifth = 0, sixth = 0, seventh = 0, eighth = 0] = groups;
+  if (first === 0 && second === 0 && third === 0 && fourth === 0 && fifth === 0 && (sixth === 0 || sixth === 0xffff)) {
+    return nonPublicIpv4(`${seventh >> 8}.${seventh & 0xff}.${eighth >> 8}.${eighth & 0xff}`);
+  }
+  if (first < 0x2000 || first > 0x3fff) return true;
+  if (first === 0x2001 && second === 0) return true;
+  if (first === 0x2001 && second === 2 && third === 0) return true;
+  if (first === 0x2001 && second === 0x0db8) return true;
+  if (first === 0x2001 && (second === 0x10 || second === 0x20)) return true;
+  if (first === 0x3fff && second < 0x1000) return true;
+  return false;
+}
+
 const withScheme = (text: string) => (hostPortPattern.test(text) || !schemePattern.test(text) ? `https://${text}` : text);
 
 /** @throws {never} */
@@ -90,7 +125,8 @@ export function normalizeWebsiteInput(input: string): LinkInput {
   if (parsed === null) return { ok: false, error: "Enter a website address." };
   if (parsed.protocol !== "https:") return { ok: false, error: "Use an https:// address." };
   const hostname = parsed.hostname.replace(/\.$/u, "");
-  const refused = !httpsAddressPattern.test(value) || value.length > maxLinkLength || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "" || !hostname.includes(".") || hostname.split(".").some((label) => label === "") || nonPublicIpv4(hostname) || /\s/u.test(value);
+  const ipv6 = hostname.startsWith("[");
+  const refused = !httpsAddressPattern.test(value) || value.length > maxLinkLength || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "" || (ipv6 ? nonPublicIpv6(hostname) : !hostname.includes(".") || hostname.split(".").some((label) => label === "")) || nonPublicIpv4(hostname) || /\s/u.test(value);
   return refused ? { ok: false, error: `Enter an https:// address of at most ${maxLinkLength} characters, without a #section.` } : { ok: true, value };
 }
 
