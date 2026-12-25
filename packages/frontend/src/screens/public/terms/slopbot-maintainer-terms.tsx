@@ -195,8 +195,8 @@ export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
             </li>
             <li>
               A wrong wallet address cannot be undone. Nobody can get the money
-              back. The wallet must accept USDC on Base and USDG on Robinhood
-              Chain.
+              back. The same address receives on both chains, so it must accept
+              USDC on Base and USDG on Robinhood Chain.
             </li>
             <li>
               A new address applies to new requests only. A deposit already asked
@@ -206,6 +206,12 @@ export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
               A deposit is kept at least {depositTerms.noticeDays} days after the
               notice. Waive it before then. Once it is kept, neither you nor we
               can give it back.
+            </li>
+            <li>
+              If you don&apos;t decide within {depositTerms.undecidedDays} days
+              of Slopbot&apos;s request, the deposit goes back. You can still
+              reject the work after that, but it costs the contributor nothing
+              and your project gets nothing.
             </li>
             <li>
               If the repository moves to another owner, the wallet is cleared.

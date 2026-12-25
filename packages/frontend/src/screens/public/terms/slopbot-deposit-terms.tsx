@@ -64,10 +64,11 @@ export const slopbotDepositTerms = (deposits: boolean): TermsPage => ({
         exchange account.
       </p>
       <p>
-        Once a deposit came back, it no longer covers the pull request. If a
-        maintainer rejects that work later and you have a card saved with
-        Slopbot by then, the <a href="/slopbot/terms">card terms</a> decide
-        whether you pay.
+        If it came back because nobody decided within {undecidedDays} days, a
+        later rejection costs you nothing. If it came back sooner, for example
+        because a bot closed the pull request, it no longer covers that work. If
+        a maintainer then rejects it and you have a card saved with Slopbot, the{" "}
+        <a href="/slopbot/terms">card terms</a> decide whether you pay.
       </p>
 
       <h2>When it is kept</h2>

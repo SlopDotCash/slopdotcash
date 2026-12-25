@@ -325,6 +325,12 @@ describe("Read about deposits only once they are open", () => {
     expect(words()).not.toMatch(/SLOP\b/u);
   });
 
+  it("the maintainer terms say one address takes both coins, and that a late rejection pays nothing", async () => {
+    await render(<RecordTermsPage name="slopbot/maintainer-terms" deposits />);
+    await says("The same address receives on both chains");
+    await says("it costs the contributor nothing and your project gets nothing.");
+  });
+
   it("the card terms never name a deposit, open or not", async () => {
     await render(<RecordTermsPage name="slopbot/terms" deposits />);
     await says("Card terms for Slopbot");
@@ -343,6 +349,7 @@ describe("Read about deposits only once they are open", () => {
       "Nothing about that is guaranteed",
       "You pay the network fee to send it.",
       "45 days",
+      "If it came back because nobody decided within 30 days, a later rejection costs you nothing.",
       "AI-assisted review, not an independent audit",
     ]) await says(text);
     expect(words()).not.toContain("Deposits are not open yet.");

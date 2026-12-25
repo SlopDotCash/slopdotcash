@@ -214,7 +214,7 @@ function ProjectWallet({ actor, view, busy, save }: Shared) {
           <form className="flex flex-col items-start gap-3" onSubmit={submit}>
             <Field
               label={wallet === null ? "Wallet address" : "New wallet address"}
-              hint="Copy it from your wallet, with its capital letters. It must accept USDC on Base and USDG on Robinhood Chain."
+              hint="Copy it from your wallet, with its capital letters. This one address receives on both chains, so it must accept USDC on Base and USDG on Robinhood Chain."
               className="w-full max-w-lg"
             >
               <Input value={address} autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={64} required onChange={(event) => setAddress(event.currentTarget.value)} />
