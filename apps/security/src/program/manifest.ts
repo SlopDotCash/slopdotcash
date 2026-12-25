@@ -196,7 +196,7 @@ function assertRewardAsset(value: unknown, field: string): Fields {
   if (asset.kind === "native" ? !native : canonicalAddress(asset.network, asset.address) !== asset.address || native) fail(`${field}.address`, "is not a canonical address");
   integer(asset.decimals, `${field}.decimals`, 0, 36);
   if (typeof asset.symbol !== "string" || !symbolPattern.test(asset.symbol)) fail(`${field}.symbol`);
-  timestamp(asset.verifiedAt, `${field}.verifiedAt`);
+  timestamp(typeof asset.verifiedAt === "string" ? asset.verifiedAt.trim() : asset.verifiedAt, `${field}.verifiedAt`);
   const reference = asset.kind === "native" ? definition.native : asset.kind === "stablecoin" ? definition.stablecoin : undefined;
   if (asset.kind === "token") {
     if (asset.address === definition.stablecoin.address) fail(field, "names the network stablecoin as a token");
