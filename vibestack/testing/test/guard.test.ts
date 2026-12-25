@@ -51,3 +51,23 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("fix(guard): count the file a molecular-docking tool writes through one table", () => {
+  it("counts the family and ignores controls", () => {
+    expect(shellWrites("vina --receptor rec.pdbqt --ligand lig.pdbqt --out gen/docked.pdbqt", "/repo")).toEqual(["/repo/gen/docked.pdbqt"]);
+    expect(shellWrites("vina --receptor rec.pdbqt --ligand lig.pdbqt --out gen/docked.pdbqt --log gen/vina.log", "/repo")).toEqual(["/repo/gen/docked.pdbqt", "/repo/gen/vina.log"]);
+    expect(shellWrites("gnina -r rec.pdb -l lig.sdf -o gen/docked.sdf", "/repo")).toEqual(["/repo/gen/docked.sdf"]);
+    expect(shellWrites("gnina --receptor rec.pdb --ligand lig.sdf --out=gen/docked.sdf", "/repo")).toEqual(["/repo/gen/docked.sdf"]);
+    expect(shellWrites("smina -r rec.pdb -l lig.sdf -o gen/docked.sdf --log gen/smina.log", "/repo")).toEqual(["/repo/gen/docked.sdf", "/repo/gen/smina.log"]);
+    expect(shellWrites("qvina2 --receptor rec.pdbqt --ligand lig.pdbqt --out gen/docked.pdbqt", "/repo")).toEqual(["/repo/gen/docked.pdbqt"]);
+    expect(shellWrites("rbdock -i lig.sd -o gen/docked -p dock.prm", "/repo")).toEqual(["/repo/gen/docked"]);
+    expect(shellWrites("cd gen && vina --receptor ../rec.pdbqt --ligand ../lig.pdbqt --out docked.pdbqt", "/repo")).toEqual(["/repo/gen/docked.pdbqt"]);
+    expect(shellWrites("sudo gnina -r rec.pdb -l lig.sdf -o gen/docked.sdf", "/repo")).toEqual(["/repo/gen/docked.sdf"]);
+    expect(shellWrites("vina --help", "/repo")).toEqual([]);
+    expect(shellWrites("gnina -r rec.pdb -l lig.sdf -o -", "/repo")).toEqual([]);
+    expect(shellWrites("smina -r rec.pdb -l lig.sdf -o /dev/null", "/repo")).toEqual([]);
+    expect(shellWrites("vina --receptor rec.pdbqt --ligand lig.pdbqt --out https://example.com/docked.pdbqt", "/repo")).toEqual([]);
+    expect(shellWrites("qvina2 --receptor rec.pdbqt --ligand lig.pdbqt --out $OUT", "/repo")).toEqual([]);
+    expect(shellWrites("vina --receptor rec.pdbqt --ligand lig.pdbqt", "/repo")).toEqual([]);
+  });
+});
