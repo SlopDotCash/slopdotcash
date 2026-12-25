@@ -273,11 +273,188 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+type DocSpec = { mode: string; sub?: string[]; out?: string[]; dir?: string[]; side?: string[]; val?: string[]; flags?: string[]; query?: string[]; attached?: string[]; optional?: string[] };
+
+interface DocParsed { pos: string[]; out: string[]; dir: string[]; side: string[]; opts: Map<string, string[]>; flags: Set<string> }
+
+const DOC_SOFFICE: DocSpec = { mode: "soffice", dir: ["--outdir"], val: ["--convert-to", "--infilter", "--accept"], flags: ["--headless", "--norestore", "--nologo", "--invisible"], query: ["--help", "--version", "--cat"] };
+const DOC_LATEX: DocSpec = { mode: "latex", dir: ["-output-directory", "--output-directory"], val: ["-jobname", "--jobname", "-output-format", "--output-format", "-interaction", "--interaction", "-fmt", "-progname", "-engine", "-aux-directory", "--aux-directory", "-include-directory", "-max-print-line"], optional: ["-synctex", "--synctex"], flags: ["-draftmode", "--draftmode", "-halt-on-error", "--halt-on-error", "-file-line-error", "--file-line-error", "-shell-escape", "--shell-escape", "-recorder", "--recorder"], query: ["-version", "--version", "-help", "--help", "-h"] };
+const DOC_WKHTML: DocSpec = { mode: "last", val: ["--page-size", "-s", "--orientation", "-O", "--margin-top", "-T", "--margin-bottom", "-B", "--margin-left", "-L", "--margin-right", "-R", "--encoding", "--title", "--zoom", "--dpi", "--image-dpi", "--image-quality", "--footer-left", "--footer-center", "--footer-right", "--footer-font-name", "--footer-font-size", "--footer-spacing", "--header-left", "--header-center", "--header-right", "--header-font-name", "--header-font-size", "--header-spacing", "--cookie", "--custom-header", "--username", "--password", "--proxy", "--viewport-size", "--width", "--height", "--quality", "--crop-h", "--crop-w", "--crop-x", "--crop-y", "--javascript-delay", "--window-status", "--run-script", "--user-style-sheet", "--minimum-font-size", "--load-error-handling", "--load-media-error-handling"], flags: ["-g", "-l", "-q", "--header-line", "--footer-line", "--print-media-type", "--no-print-media-type", "--background", "--no-background", "--images", "--no-images", "--enable-javascript", "--disable-javascript", "--enable-local-file-access", "--disable-local-file-access"], query: ["--help", "--version", "-h", "-V"] };
+const DOC_ASCIIDOCTOR: DocSpec = { mode: "asciidoctor", out: ["-o", "--out-file"], dir: ["-D", "--destination-dir"], val: ["-b", "--backend", "-a", "--attribute", "-r", "--require", "-T", "--template-dir", "-E", "--template-engine", "-I", "--load-path", "-e", "--eruby", "-S", "--safe-mode", "--doctype", "-d", "--failure-level", "--log-level", "-B", "--base-dir"], flags: ["-n", "--section-numbers", "-v", "--verbose", "-q", "--quiet", "--trace", "-s"], query: ["--help", "--version", "-h", "-V"] };
+const DOC_MUTOOL: DocSpec = { mode: "out", sub: ["draw", "convert", "clean", "merge"], out: ["-o"], val: ["-F", "-r", "-w", "-h", "-c", "-A", "-O", "-p"], flags: ["-g", "-d", "-a", "-i", "-s", "-z"], query: ["--help", "--version"] };
+const DOC_GS: DocSpec = { mode: "gs", out: ["-o"], attached: ["-d", "-s"], val: ["--permit-file-read", "--permit-file-write", "--permit-file-all"], flags: ["-q"], query: ["--help", "--version", "-h"] };
+const DOC_RST: DocSpec = { mode: "last", val: ["--template", "--stylesheet", "--stylesheet-path", "--input-encoding", "-i", "--output-encoding", "-o", "--language", "-l", "--report", "-r", "--halt", "--warning", "-w", "--initial-header-level", "--field-name-limit", "--option-limit", "--footnote-references", "--attribution", "--title"], flags: ["-g", "-d", "-t", "-s", "--generator", "--date", "--time", "--source-link", "--strict", "--traceback", "--debug", "--link-stylesheet", "--embed-stylesheet", "--compact-lists", "--compact-field-lists"], query: ["--help", "--version", "-h"] };
+
+const DOC_TOOLS: Record<string, DocSpec> = {
+  pandoc: { mode: "pandoc", out: ["-o", "--output"], side: ["--extract-media", "--log"], val: ["--from", "-f", "--to", "-t", "--template", "--variable", "-V", "--metadata", "-M", "--metadata-file", "--css", "-c", "--highlight-style", "--syntax-definition", "--include-in-header", "-H", "--include-before-body", "-B", "--include-after-body", "-A", "--reference-doc", "--reference-location", "--pdf-engine", "--pdf-engine-opt", "--bibliography", "--csl", "--citation-abbreviations", "--data-dir", "--resource-path", "--request-header", "--toc-depth", "--number-offset", "--top-level-division", "--slide-level", "--dpi", "--eol", "--wrap", "--columns", "--tab-stop", "--lua-filter", "-L", "--filter", "-F", "--shift-heading-level-by", "--default-image-extension", "--abbreviations", "--markdown-headings"], flags: ["-s", "--standalone", "--self-contained", "--embed-resources", "--toc", "--table-of-contents", "--number-sections", "-N", "--listings", "--incremental", "--citeproc", "--natbib", "--biblatex", "--mathjax", "--katex", "--webtex", "--gladtex", "--strip-comments", "--file-scope", "--preserve-tabs", "--ascii", "--reference-links"], query: ["--help", "--version", "-h"] },
+  soffice: DOC_SOFFICE,
+  libreoffice: DOC_SOFFICE,
+  typst: { mode: "typst", sub: ["compile", "watch"], side: ["--deps"], val: ["--format", "-f", "--root", "--font-path", "--input", "--package-path", "--package-cache-path", "--cert", "--diagnostic-format", "--jobs", "-j", "--creation-timestamp", "--features", "--ppi"], query: ["--help", "--version", "-h"] },
+  tectonic: { mode: "tectonic", dir: ["-o", "--outdir"], val: ["--outfmt", "--format", "--bundle", "-b", "--web-bundle", "--reruns"], flags: ["-X", "-C", "--keep-intermediates", "--keep-logs", "--print", "--synctex", "--only-cached"], query: ["--help", "--version", "-h"] },
+  pdflatex: DOC_LATEX,
+  xelatex: DOC_LATEX,
+  lualatex: DOC_LATEX,
+  latex: DOC_LATEX,
+  wkhtmltopdf: DOC_WKHTML,
+  wkhtmltoimage: DOC_WKHTML,
+  weasyprint: { mode: "last", val: ["-s", "--stylesheet", "--base-url", "-m", "--media-type", "--encoding", "-e", "--pdf-variant", "--pdf-identifier", "--pdf-version", "--dpi", "-r", "--resolution", "--timeout", "--allowed-protocols", "-a", "--attachment"], flags: ["-v", "-q", "--verbose", "--quiet", "--presentational-hints", "--pdf-forms", "--uncompressed-pdf", "--full-fonts"], query: ["--help", "--version", "-h"] },
+  asciidoctor: DOC_ASCIIDOCTOR,
+  "asciidoctor-pdf": DOC_ASCIIDOCTOR,
+  "ebook-convert": { mode: "last", val: ["--title", "--authors", "--author-sort", "--language", "--publisher", "--isbn", "--tags", "--comments", "--cover", "--output-profile", "--input-profile", "--base-font-size", "--margin-top", "--margin-bottom", "--margin-left", "--margin-right", "--pdf-page-size", "--pdf-default-font-size", "--chapter", "--toc-filter", "--level1-toc", "--level2-toc", "--level3-toc", "--max-toc-links", "--toc-threshold", "--debug-pipeline", "--extract-to"], flags: ["-v", "--verbose", "--breadth-first"], query: ["--help", "--version", "-h", "--list-recipes"] },
+  qpdf: { mode: "qpdf", val: ["--password", "--password-file", "--encrypt", "--pages", "--object-streams", "--stream-data", "--compress-streams", "--decode-level", "--flatten-annotations", "--rotate", "--user-password", "--owner-password"], optional: ["--split-pages", "--collate"], flags: ["--replace-input", "--empty", "--linearize", "--qdf", "--decrypt", "--remove-annotations", "--generate-appearances", "--coalesce-contents", "--warning-exit-0"], query: ["--check", "--is-encrypted", "--show-encryption", "--show-npages", "--show-linearization", "--json", "--help", "--version", "--requires-password"] },
+  pdftk: { mode: "pdftk", query: ["--help", "--version", "-h"] },
+  pdfunite: { mode: "last", query: ["-h", "--help", "-v", "--version"] },
+  pdfseparate: { mode: "last", val: ["-f", "-l"], query: ["-h", "--help", "-v", "--version"] },
+  pdftotext: { mode: "pdftotext", val: ["-f", "-l", "-r", "-x", "-y", "-W", "-H", "-enc", "-eol", "-opw", "-upw", "-cfg", "-colspacing", "-fixed", "-linespacing"], flags: ["-layout", "-raw", "-htmlmeta", "-bbox", "-bbox-layout", "-tsv", "-cropbox"], query: ["-h", "--help", "-v", "--version"] },
+  pdftohtml: { mode: "last", val: ["-f", "-l", "-zoom", "-enc", "-opw", "-upw", "-cfg"], flags: ["-noframes", "-xml", "-s", "-c", "-i", "-hidden", "-nomerge", "-nodrm", "-fontfullname"], query: ["-h", "--help", "-v", "--version", "-stdout"] },
+  pdftocairo: { mode: "last", val: ["-f", "-l", "-r", "-rx", "-ry", "-x", "-y", "-W", "-H", "-sz", "-scale-to", "-scale-to-x", "-scale-to-y", "-opw", "-upw", "-icc", "-jpegopt", "-thinlinemode"], flags: ["-png", "-jpeg", "-tiff", "-ps", "-eps", "-pdf", "-svg", "-singlefile", "-transp", "-gray", "-mono", "-antialias", "-level2", "-level3", "-origpagesizes", "-cropbox", "-aa", "-aaVector"], query: ["-h", "--help", "-v", "--version"] },
+  pdfimages: { mode: "last", val: ["-f", "-l", "-opw", "-upw"], flags: ["-png", "-j", "-jp2", "-jbig2", "-ccitt", "-all", "-p"], query: ["-list", "-h", "--help", "-v", "--version"] },
+  mutool: DOC_MUTOOL,
+  gs: DOC_GS,
+  ghostscript: DOC_GS,
+  marp: { mode: "marp", out: ["-o", "--output"], val: ["--theme", "--theme-set", "--image-scale", "--image", "--jpeg-quality", "-c", "--config-file", "--engine"], flags: ["--pdf", "--html", "--pptx", "--pdf-notes", "--allow-local-files", "--watch", "-w"], query: ["--server", "--version", "-v", "--help", "-h"] },
+  quarto: { mode: "quarto", sub: ["render"], out: ["--output"], dir: ["--output-dir"], val: ["--to", "-t", "--format", "--profile", "--execute-params", "--metadata", "-M"], flags: ["--cache-refresh", "--execute", "--no-execute", "--debug"], query: ["--help", "--version", "-h"] },
+  "sphinx-build": { mode: "sphinx", val: ["-b", "-d", "-c", "-D", "-t", "-j", "-w", "-M", "--builder"], flags: ["-a", "-E", "-n", "-N", "-q", "-v", "-W", "-P", "-k", "--keep-going"], query: ["--help", "--version", "-h"] },
+  mkdocs: { mode: "mkdocs", sub: ["build"], dir: ["-d", "--site-dir"], val: ["-f", "--config-file"], flags: ["-q", "-v", "--strict", "--clean", "--dirty"], query: ["--help", "--version", "-h"] },
+  hugo: { mode: "hugo", dir: ["-d", "--destination"], val: ["-s", "--source", "-b", "--baseURL", "-e", "--environment", "--config", "--themesDir", "-t", "--theme", "--logLevel"], flags: ["-D", "-F", "-E", "-v", "-w", "--gc", "--minify", "--buildDrafts", "--buildFuture", "--buildExpired", "--cleanDestinationDir", "--renderToDisk", "--ignoreCache"], query: ["--help", "--version", "-h"] },
+};
+
+function parseDoc(spec: DocSpec, rest: string[]): DocParsed | undefined {
+  let args = rest;
+  if (spec.sub) {
+    if (!spec.sub.includes(args[0] ?? "")) return undefined;
+    args = args.slice(1);
+  }
+  const known = [...(spec.out ?? []), ...(spec.dir ?? []), ...(spec.side ?? []), ...(spec.val ?? []), ...(spec.optional ?? [])];
+  const parsed: DocParsed = { pos: [], out: [], dir: [], side: [], opts: new Map(), flags: new Set() };
+  const record = (name: string, value: string) => {
+    parsed.opts.set(name, [...(parsed.opts.get(name) ?? []), value]);
+    if (spec.out?.includes(name)) parsed.out.push(value);
+    if (spec.dir?.includes(name)) parsed.dir.push(value);
+    if (spec.side?.includes(name)) parsed.side.push(value);
+  };
+  let onlyPos = false;
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (onlyPos || word === "-" || !word.startsWith("-")) { parsed.pos.push(word); continue; }
+    if (word === "--") { onlyPos = true; continue; }
+    const exact = [...(spec.flags ?? []), ...(spec.query ?? [])].find((name) => word === name || word.startsWith(`${name}=`));
+    if (exact) { parsed.flags.add(exact); continue; }
+    const attached = (spec.attached ?? []).find((prefix) => word.startsWith(prefix) && word.length > prefix.length);
+    if (attached) { record(attached, word.slice(attached.length)); continue; }
+    const longName = known.find((name) => name.length > 2 && (word === name || word.startsWith(`${name}=`)));
+    if (word.startsWith("--") || longName) {
+      const eq = word.indexOf("=");
+      const name = longName ?? (eq === -1 ? word : word.slice(0, eq));
+      if (known.includes(name)) {
+        if (eq !== -1 && word.startsWith(`${name}=`)) record(name, word.slice(name.length + 1));
+        else if (spec.optional?.includes(name)) record(name, /^-?\d+$/.test(args[at + 1] ?? "") ? args[++at]! : "1");
+        else record(name, args[++at] ?? "");
+      } else if (eq !== -1) record(name, word.slice(eq + 1));
+      else parsed.flags.add(name);
+      continue;
+    }
+    const letters = word.slice(1);
+    for (let atLetter = 0; atLetter < letters.length; atLetter++) {
+      const name = `-${letters[atLetter]}`;
+      if (known.includes(name)) {
+        const restChars = letters.slice(atLetter + 1).replace(/^=/, "");
+        record(name, restChars !== "" ? restChars : args[++at] ?? "");
+        break;
+      }
+      parsed.flags.add(name);
+    }
+  }
+  if ((spec.query ?? []).some((name) => parsed.flags.has(name))) return undefined;
+  return parsed;
+}
+
+const docValid = (target: string) => target !== "" && target !== "-" && !/[$`]/.test(target) && !/^[A-Za-z][A-Za-z0-9+.-]*:/.test(target) && !/^~[^/]/.test(target) && !/^\/dev\/(?:null|stdout|stderr)$/.test(target) && !/^%[^%]+%$/.test(target);
+const docStem = (input: string) => path.basename(input).replace(/\.[^.]+$/, "");
+const docJoin = (dir: string, name: string) => dir === "" ? name : dir.endsWith("/") ? dir + name : `${dir}/${name}`;
+const docDerived = (input: string, ext: string, dir?: string) => {
+  const name = `${docStem(input)}.${/^[A-Za-z0-9]+$/.test(ext) ? ext : "html"}`;
+  if (dir !== undefined) return docJoin(dir, name);
+  const slash = input.lastIndexOf("/");
+  return slash === -1 ? name : `${input.slice(0, slash)}/${name}`;
+};
+
+function documentWrites(verb: string | undefined, rest: string[]): string[] {
+  const name = (verb ?? "").replace(/\.(?:py|exe)$/, "");
+  const spec = /^rst2/.test(name) ? DOC_RST : DOC_TOOLS[name];
+  if (!spec) return [];
+  const parsed = parseDoc(spec, rest);
+  if (!parsed) return [];
+  const opt = (...names: string[]) => names.map((option) => parsed.opts.get(option)?.at(-1)).find((value) => value !== undefined);
+  const dirOpt = parsed.dir.at(-1);
+  const last = () => parsed.pos.length >= 2 ? [parsed.pos.at(-1)!] : [];
+  let found: string[] = [];
+  if (spec.mode === "pandoc") found = [...parsed.out, ...parsed.side];
+  else if (spec.mode === "soffice") {
+    const convert = opt("--convert-to");
+    if (convert) found = parsed.pos.filter(docValid).map((input) => docJoin(dirOpt ?? ".", `${docStem(input)}.${convert.split(":")[0]}`));
+  } else if (spec.mode === "typst") {
+    const [input, output] = parsed.pos;
+    found = [...(output !== undefined ? [output] : input !== undefined && docValid(input) ? [docDerived(input, opt("--format", "-f") ?? "pdf")] : []), ...parsed.side];
+  } else if (spec.mode === "tectonic") {
+    const input = parsed.pos.find((word) => word !== "compile");
+    if (input !== undefined && docValid(input)) found = [docJoin(dirOpt ?? ".", `${docStem(input)}.${opt("--outfmt", "--format") ?? "pdf"}`)];
+  } else if (spec.mode === "latex") {
+    const input = parsed.pos[0];
+    if (input !== undefined) {
+      const base = opt("-jobname", "--jobname") ?? docStem(input);
+      const named = (ext: string) => base.startsWith("/") ? `${base}.${ext}` : dirOpt === undefined && base.includes("/") ? `${base}.${ext}` : docJoin(dirOpt ?? ".", `${base}.${ext}`);
+      const synctex = opt("-synctex", "--synctex");
+      const side = synctex !== undefined && synctex !== "0" ? [named("synctex.gz")] : [];
+      const format = opt("-output-format", "--output-format") ?? (name === "latex" ? "dvi" : "pdf");
+      found = parsed.flags.has("-draftmode") || parsed.flags.has("--draftmode") ? [named("aux"), ...side] : [named(format), ...side];
+    }
+  } else if (spec.mode === "last") found = last();
+  else if (spec.mode === "asciidoctor") {
+    if (parsed.out.length) found = parsed.out;
+    else {
+      const backend = opt("-b", "--backend");
+      const ext = name === "asciidoctor-pdf" || backend === "pdf" ? "pdf" : backend === "docbook" ? "xml" : backend === "manpage" ? "1" : "html";
+      found = parsed.pos.filter(docValid).map((input) => docDerived(input, ext, dirOpt));
+    }
+  } else if (spec.mode === "qpdf") {
+    if (parsed.flags.has("--replace-input")) found = parsed.pos[0] !== undefined ? [parsed.pos[0]] : [];
+    else if (parsed.flags.has("--empty")) found = parsed.pos.length ? [parsed.pos.at(-1)!] : [];
+    else found = last();
+  } else if (spec.mode === "pdftk") {
+    const at = parsed.pos.indexOf("output");
+    if (!parsed.pos.some((word) => /^dump_data/.test(word)) && at !== -1 && parsed.pos[at + 1] !== undefined) found = [parsed.pos[at + 1]!];
+  } else if (spec.mode === "pdftotext") {
+    if (parsed.pos.length >= 2) found = [parsed.pos.at(-1)!];
+    else if (parsed.pos[0] !== undefined && docValid(parsed.pos[0])) found = [docDerived(parsed.pos[0], "txt")];
+  } else if (spec.mode === "out") found = parsed.out;
+  else if (spec.mode === "gs") {
+    found = [...parsed.out, ...(parsed.opts.get("-s") ?? []).flatMap((value) => {
+      const match = /^OutputFile=(.*)$/.exec(value);
+      return match ? [match[1]!] : [];
+    })];
+  } else if (spec.mode === "marp") {
+    if (parsed.out.length) found = parsed.out;
+    else {
+      const ext = parsed.flags.has("--pdf") ? "pdf" : parsed.flags.has("--pptx") ? "pptx" : opt("--image") ?? "html";
+      found = parsed.pos.filter(docValid).map((input) => docDerived(input, ext));
+    }
+  } else if (spec.mode === "quarto") {
+    const input = parsed.pos[0];
+    if (parsed.out.length) found = [dirOpt !== undefined && !parsed.out[0]!.startsWith("/") ? docJoin(dirOpt, parsed.out[0]!) : parsed.out[0]!];
+    else if (input !== undefined && docValid(input)) found = [docDerived(input, opt("--to", "-t", "--format") ?? "html", dirOpt)];
+    else if (dirOpt !== undefined) found = [dirOpt];
+  } else if (spec.mode === "sphinx") found = last();
+  else if (spec.mode === "mkdocs") found = [dirOpt ?? "site"];
+  else if (spec.mode === "hugo") found = parsed.pos[0] === undefined || parsed.pos[0] === "build" ? [dirOpt ?? "public"] : [];
+  return found.filter(docValid).map((target) => target.startsWith("~/") ? path.join(os.homedir(), target.slice(2)) : target);
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...documentWrites(verb, rest)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
