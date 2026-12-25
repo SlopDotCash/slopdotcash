@@ -21,10 +21,14 @@ export type AuthorityDecision =
   | { state: "denied"; message: string }
   | { state: "retry"; message: string };
 
+function recordedPermission(permission: string): string {
+  return permission.trim().toLowerCase();
+}
+
 /** @throws {never} */
 export function knownPermission(permission: string): boolean {
-  //@ ensures \result === (permission === "admin" || permission === "write" || permission === "read" || permission === "none")
-  return permission === "admin" || permission === "write" || permission === "read" || permission === "none";
+  const recorded = recordedPermission(permission);
+  return recorded === "admin" || recorded === "write" || recorded === "read" || recorded === "none";
 }
 
 /** @throws {never} */
@@ -44,14 +48,13 @@ export function classifyAccessHeader(keys: string, installation: SetupText, id: 
     knownPermission(permission.value) &&
     role.kind !== "invalid"
   )
-    return { kind: "installed", id: id.value, permission: permission.value, role };
+    return { kind: "installed", id: id.value, permission: recordedPermission(permission.value), role };
   return { kind: "malformed" };
 }
 
 /** @throws {never} */
 export function grantsAuthority(access: AuthorityAccess): boolean {
-  //@ ensures \result === (access.kind === "read" && access.installation === "installed" && (access.permission === "admin" || access.permission === "write"))
-  return access.kind === "read" && access.installation === "installed" && (access.permission === "admin" || access.permission === "write");
+  return access.kind === "read" && access.installation === "installed" && (recordedPermission(access.permission) === "admin" || recordedPermission(access.permission) === "write");
 }
 
 /** @throws {never} */
@@ -63,7 +66,7 @@ export function decideSetupAuthority(access: AuthorityAccess, actorLogin: string
     if (flagger) return { state: "retry", message: "Slopbot must be available to check current repository permission." };
     return { state: "denied", message: installationMessage };
   }
-  if (access.permission === "admin" || access.permission === "write") {
+  if (recordedPermission(access.permission) === "admin" || recordedPermission(access.permission) === "write") {
     const role = access.role.kind === "role" ? access.role.value : access.permission;
     return { state: "verified", message: "@" + actorLogin + " has " + role + " access to " + repository + "." };
   }
