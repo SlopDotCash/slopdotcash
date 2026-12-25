@@ -285,7 +285,7 @@ export function workItemPriority(labels: string[]): Priority {
   let low = false;
   for (const label of labels) {
     const name = normalizeLabel(label);
-    if (name === "blocker" || name === "critical" || name === "p0" || name === "priority: critical" || name === "priority: urgent" || name === "urgent") {
+    if (name === "blocker" || name === "critical" || name === "critical priority" || name === "critical-priority" || name === "p0" || name === "priority: blocker" || name === "priority: critical" || name === "priority: urgent" || name === "urgent" || name === "urgent priority" || name === "urgent-priority") {
       return "urgent";
     }
     if (name === "high priority" || name === "p1" || name === "priority: high") high = true;
