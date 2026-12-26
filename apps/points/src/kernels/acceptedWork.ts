@@ -10,7 +10,7 @@ export function reviewIdentityOf(url: string, repositoryId: (ownerRepo: string) 
   if (parsed === null || parsed.protocol !== "https:" || parsed.hostname.toLowerCase() !== "github.com" || parsed.username !== "" ||
     parsed.password !== "" || parsed.port !== "" || parsed.search !== "") return undefined;
   const path = reviewPath.exec(parsed.pathname);
-  if (path === null || !reviewFragment.test(parsed.hash.toLowerCase())) return undefined;
+  if (path === null || !reviewFragment.test(parsed.hash)) return undefined;
   const segments: string[] = [];
   for (const segment of [path[1] ?? "", path[2] ?? ""]) {
     let decoded: string;
