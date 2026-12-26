@@ -127,16 +127,17 @@ function hasRunningGroupMembers(group) {
   return false;
 }
 
-function prefixLines(stream, label, output) {
+export function prefixLines(stream, label, output) {
   let pending = "";
   stream.setEncoding("utf8");
   stream.on("data", (chunk) => {
     const lines = (pending + chunk).split("\n");
     pending = lines.pop() ?? "";
-    for (const line of lines) output.write(`[${label}] ${line}\n`);
+    for (const line of lines) output.write(`[${label}] ${line.replace(/\r$/, "")}\n`);
   });
   stream.on("end", () => {
-    if (pending) output.write(`[${label}] ${pending}\n`);
+    const line = pending.replace(/\r$/, "");
+    if (line) output.write(`[${label}] ${line}\n`);
   });
 }
 
