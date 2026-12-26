@@ -80,6 +80,7 @@ import {
 } from "./evm";
 import {
   type AcceptanceNetwork,
+  assertAtMostTenAssets,
   type Evidence,
   evmKey,
   extendedAmounts,
@@ -125,6 +126,7 @@ export async function runEvmExtended(
   const bountyAssets = requireEnv("ESCROW_ACCEPTANCE_ASSETS")
     .split(",")
     .map(address);
+  assertAtMostTenAssets(bountyAssets.length);
   const scenarioAsset = address(requireEnv("ESCROW_ACCEPTANCE_SCENARIO_ASSET"));
   const blockable = address(requireEnv("ESCROW_ACCEPTANCE_BLOCKABLE_ASSET"));
   const reviewFactory = process.env.ESCROW_ACCEPTANCE_REVIEW_FACTORY
