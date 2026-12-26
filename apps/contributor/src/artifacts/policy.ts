@@ -327,7 +327,8 @@ function extractEvidenceRows(body: string): ReadonlyMap<string, string> {
   }));
   markers.forEach((current, index) => {
     const rowText = withReferencedDefinitions(body, boundRowBlock(body.slice(current.end, markers[index + 1]?.start ?? body.length)));
-    if (!rows.has(current.id) || rowText.length > 0) rows.set(current.id, rowText);
+    const existing = rows.get(current.id);
+    rows.set(current.id, existing === undefined || existing.length === 0 ? rowText : rowText.length === 0 ? existing : `${existing}\n${rowText}`);
   });
   return rows;
 }
