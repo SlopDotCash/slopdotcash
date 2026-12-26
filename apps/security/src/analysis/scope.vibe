@@ -36,7 +36,8 @@ export effect function scopeOfRows(found: Rows) {
 export effect function receiptScope(projectId: string, policyRevision: number | null) {
   if (policyRevision === null) return noScope
   const found = try first(Manifest, sql`SELECT manifest FROM project_revisions WHERE project_id = ${projectId} AND revision = ${policyRevision}`)
-  return try scopeOfManifest(found?.manifest)
+  if (found === undefined) return { kind: "unreadable" } satisfies ReceiptScope as ReceiptScope
+  return try scopeOfManifest(found.manifest)
 }
 
 export function withOwnerLines(terms: ReceiptTerms, scope: ReceiptScope): ReceiptTerms {

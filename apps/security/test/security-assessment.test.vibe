@@ -10,6 +10,7 @@ import { type ProviderCall, type ProviderFake, providerFake } from "@repo/platfo
 import { Authority, type ProjectView, Registry, Restrictions } from "@repo/ports/backend"
 import { analysisPrompt, analysisPromptRevision, jsonValue } from "../src/analysis/prompts.ts"
 import { privateRoute } from "../src/analysis/route.vibe"
+import { receiptScope } from "../src/analysis/scope.vibe"
 import { type AssessmentView, analyze, assessQualified, assessmentRead } from "../src/assessment/routes.vibe"
 import { assessmentAt, attempted, caseExclusions, started } from "../src/assessment/store.vibe"
 import { caseRecord } from "../src/cases/rows.vibe"
@@ -517,6 +518,18 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     const assessed = try Assessed
     provide shellOf(assessed) {
       try unpaidScopeKept(assessed.world)
+    }
+  })
+
+  it.effect('A named receipt policy revision with no stored manifest row is unreadable, while no named revision carries no scope (spec/security/reportNotices.md, "The receipt-time exclusion context reaches screening, assessment and appeal triage")', () => effect {
+    const assessed = try Assessed
+    provide shellOf(assessed) {
+      const missing = try receiptScope("missing-revision-project", 7)
+      const unnamed = try receiptScope(project, null)
+      try same({ missing, unnamed }, {
+        missing: { kind: "unreadable" },
+        unnamed: { kind: "scope", scope: null, ownerLines: [], scoped: false },
+      })
     }
   })
 })
