@@ -226,6 +226,9 @@ function wellFormedWoff(bytes: Uint8Array): boolean {
   const count = uint16(bytes, 12);
   const directoryEnd = 44 + 20 * count;
   if (count === 0 || directoryEnd > bytes.length) return false;
+  let totalSfntSize = 12 + 16 * count;
+  for (let i = 0; i < count; i += 1) totalSfntSize += align4(uint32(bytes, 44 + 20 * i + 12));
+  if (uint32(bytes, 16) !== totalSfntSize) return false;
   const tables = directory(bytes, 44, count, 20, (index) => (uint32(bytes, index + 8) > uint32(bytes, index + 12) ? null : { tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 4), length: uint32(bytes, index + 8) }));
   let end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
   for (const [offsetAt, lengthAt] of [[24, 28], [36, 40]] as const) {
