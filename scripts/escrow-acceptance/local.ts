@@ -30,6 +30,7 @@ import {
   type Evidence,
   jsonRpc,
   loadEvidence,
+  localPort,
   WAITING_EXIT_CODE,
 } from "./shared";
 
@@ -47,10 +48,8 @@ const FORKS: Record<string, string> = {
 };
 const BINDING_DELAY = 3600;
 /** Loopback ports; override them when another local chain already uses the defaults. */
-const EVM_PORT = Number(process.env.ESCROW_ACCEPTANCE_LOCAL_EVM_PORT ?? 18731);
-const SOLANA_PORT = Number(
-  process.env.ESCROW_ACCEPTANCE_LOCAL_SOLANA_PORT ?? 18999,
-);
+const EVM_PORT = localPort("ESCROW_ACCEPTANCE_LOCAL_EVM_PORT", 18731, 2);
+const SOLANA_PORT = localPort("ESCROW_ACCEPTANCE_LOCAL_SOLANA_PORT", 18999, 41);
 const args = process.argv.slice(2);
 const suiteFlag = args.indexOf("--suite");
 const suite = suiteFlag === -1 ? "section-21" : args[suiteFlag + 1];
