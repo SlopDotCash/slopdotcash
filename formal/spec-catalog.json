@@ -23471,7 +23471,7 @@
     },
     {
       "path": "spec/points/census.md",
-      "sha256": "fde09bca9af31d262de85c86c75a66ab5fb425217f5cb940c0013dca50e19b60",
+      "sha256": "1b9c64e2bd6cffa1b03f9fcb4ee1fd93c41df09dfd06cd1591c1a545d3d3c3fb",
       "module": "points__census",
       "stories": [
         {
@@ -23480,11 +23480,11 @@
         },
         {
           "heading": "Story: Reapply the current bands to eligible unpaid September and October work only",
-          "line": 654
+          "line": 661
         },
         {
           "heading": "Story: Delta collection",
-          "line": 690
+          "line": 697
         }
       ],
       "rules": [
@@ -23661,6 +23661,8 @@
             "lawUnsplittableRangeRefused",
             "lawPageCountChangeRefused",
             "lawReconciledRangeCollected",
+            "tolerantMinimumRangeOutcome",
+            "lawTolerantMinimumRangeTracksMismatch",
             "secondAtOrAfter",
             "splitMidpoint",
             "lawRangeBoundsWholeSeconds",
@@ -23676,7 +23678,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / An optional discussion probe starts only with two available points and never waits for quota to probe",
-          "line": 567,
+          "line": 574,
           "definitions": [
             "probeCost",
             "ProbeAnswer",
@@ -23695,7 +23697,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / Simulation samples include repeated cursors, count changes and blocked items",
-          "line": 607,
+          "line": 614,
           "definitions": [
             "human",
             "emptyPage",
@@ -23713,7 +23715,7 @@
         },
         {
           "heading": "Story: Reapply the current bands to eligible unpaid September and October work only / The band reapplication touches only eligible unpaid work from 1 September through 31 October 2026",
-          "line": 660,
+          "line": 667,
           "definitions": [
             "AwardStage",
             "BandedWork",
@@ -23730,7 +23732,7 @@
         },
         {
           "heading": "Story: Delta collection / A base is used only when its digests match and its last full read is under 8 days old",
-          "line": 692,
+          "line": 699,
           "definitions": [
             "baseMaxAgeMs",
             "RegistryRelation",
@@ -23747,7 +23749,7 @@
         },
         {
           "heading": "Story: Delta collection / A delta reads every item that search, the event log, the open list or the dirty list names as changed since the base, and every item a base record relates to one",
-          "line": 759,
+          "line": 766,
           "definitions": [
             "deltaLookbackMs",
             "changedSinceMs",
@@ -23767,7 +23769,7 @@
         },
         {
           "heading": "Story: Delta collection / A delta replaces every item it read again by node id, carries the rest of the base and drops what left the window",
-          "line": 837,
+          "line": 844,
           "definitions": [
             "inDeltaWindow",
             "baseKept",
@@ -23788,7 +23790,7 @@
         },
         {
           "heading": "Story: Delta collection / A delta reuses an unchanged item's saved answers and reads its journals, registry and feeds fresh",
-          "line": 910,
+          "line": 917,
           "definitions": [
             "reusesSaved",
             "lawStrictAndFullNeverReuse",
@@ -23808,7 +23810,7 @@
         },
         {
           "heading": "Story: Delta collection / A pull request read again whose record is the base's keeps its saved value decision",
-          "line": 990,
+          "line": 997,
           "definitions": [
             "recordUnchanged",
             "readDifferently",
@@ -23821,7 +23823,7 @@
         },
         {
           "heading": "Story: Delta collection / A collection reads a base only for a delta, reads everything when the base cannot serve it, and saves a base only after it succeeded",
-          "line": 1039,
+          "line": 1046,
           "definitions": [
             "RequestedMode",
             "BaseStatus",
@@ -23835,7 +23837,7 @@
         },
         {
           "heading": "Story: Delta collection / A full read is saved before its last steps, and a later run finishes from it",
-          "line": 1107,
+          "line": 1114,
           "definitions": [
             "savedReadMaxAgeMs",
             "ResumeVerdict",
@@ -23847,7 +23849,7 @@
         },
         {
           "heading": "Story: Delta collection / A verify run compares a delta with a full read at the same cutoff and publishes the full read",
-          "line": 1156,
+          "line": 1163,
           "definitions": [
             "DifferenceVerdict",
             "differenceVerdict",
@@ -23860,7 +23862,7 @@
         },
         {
           "heading": "Story: Delta collection / A delta reads one in fifty unchanged merged pull requests live, and the next delta reads again what scored differently",
-          "line": 1195,
+          "line": 1202,
           "definitions": [
             "deltaAuditOneIn",
             "auditSampled",
@@ -23907,15 +23909,15 @@
         },
         {
           "target": "./collectionMemo.md",
-          "line": 1044
+          "line": 1051
         },
         {
           "target": "./keptNodeAnswers.md",
-          "line": 1045
+          "line": 1052
         },
         {
           "target": "../slopbot/historyReadAhead.md",
-          "line": 1216
+          "line": 1223
         }
       ]
     },

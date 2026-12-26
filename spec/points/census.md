@@ -490,13 +490,16 @@ whatever millisecond the collection time carries (the old collector got the
 same ranges by truncating its collection time to a whole second,
 `parseIsoDate`). A range whose first page reports a
 `totalCount` of 950 or more, or whose cursor pages deduplicate by node ID to a
-count other than that `totalCount`, is split at its midpoint into two halves,
-each collected the same way; a range of one second (1,000 ms) or less is never
-split and refuses the snapshot. The deduplicated union of the two halves must
-equal the parent's `totalCount`. The first such mismatch, at any depth,
-discards every reference of that attempt and repeats the original range the
-collection asked for once, with the same client (its request accounting,
-cutoff and completeness checks carry over). A mismatch in the repeat refuses
+count other than that `totalCount`, is split at its midpoint into two halves
+when the range can be split. A minimum-size range (1,000 ms or less)
+cannot split. In a `strict` collection it refuses the snapshot if the first
+count meets the split threshold or the final unique count disagrees. In
+`full` and `delta` the minimum-size range reads the cursor chain even at
+the threshold. A complete count is kept without a marker.
+The deduplicated union of the two halves must equal the parent's
+`totalCount`. The first such mismatch, at any depth, discards the references
+and dirty markers of that attempt and repeats the original range once using
+the same client and request accounting. A mismatch in the repeat refuses
 the snapshot (`Split GitHub Search returned <n> unique references but parent
 reported <m> for <range>`). Any other failure is not repeated, and a count
 that changes between the cursor pages of one range refuses the snapshot in
@@ -534,7 +537,7 @@ pure def lawReconciledSplitCollected(attempt: int, parentCount: int): bool =
 pure def lawLargeRangeSplits(parentCount: int, cursorUnique: int): bool =
   parentCount >= searchSafeResultLimit implies splitNeeded(parentCount, cursorUnique)
 pure def lawMinimumRangeNeverSplits(rangeMs: int): bool = rangeMs <= minimumSearchSliceMs implies not(splitAllowed(rangeMs))
-type RangeOutcome = RangeCollected | RangeSplit | RangeRefused
+type RangeOutcome = RangeCollected | RangeSplit | RangeRefused | RangeKeptDirty
 pure def rangeOutcome(rangeMs: int, parentCount: int, cursorUnique: int, pageCountChanged: bool): RangeOutcome =
   if (parentCount < searchSafeResultLimit and pageCountChanged) RangeRefused
   else if (not(splitNeeded(parentCount, cursorUnique))) RangeCollected
@@ -547,6 +550,10 @@ pure def lawPageCountChangeRefused(rangeMs: int, parentCount: int, cursorUnique:
   parentCount < searchSafeResultLimit implies rangeOutcome(rangeMs, parentCount, cursorUnique, true) == RangeRefused
 pure def lawReconciledRangeCollected(rangeMs: int, parentCount: int): bool =
   parentCount < searchSafeResultLimit implies rangeOutcome(rangeMs, parentCount, parentCount, false) == RangeCollected
+pure def tolerantMinimumRangeOutcome(parentCount: int, cursorUnique: int): RangeOutcome =
+  if (cursorUnique == parentCount) RangeCollected else RangeKeptDirty
+pure def lawTolerantMinimumRangeTracksMismatch(parentCount: int, cursorUnique: int): bool =
+  (tolerantMinimumRangeOutcome(parentCount, cursorUnique) == RangeKeptDirty) == (cursorUnique != parentCount)
 pure def secondAtOrAfter(ms: int): int = if (ms % 1000 == 0) ms else (ms / 1000 + 1) * 1000
 pure def splitMidpoint(fromMs: int, toMs: int): int =
   fromMs + (if ((toMs - fromMs) / 2000 > 1) (toMs - fromMs) / 2000 else 1) * 1000
