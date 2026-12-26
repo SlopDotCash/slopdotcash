@@ -28,6 +28,7 @@ interface ParsedCommands {
   readonly commands: ReadonlyArray<Word[]>;
   readonly subshell: ReadonlySet<Word[]>;
   readonly conditional: ReadonlySet<Word[]>;
+  readonly heredocs: ReadonlyMap<Word[], ReadonlyArray<string>>;
   readonly unresolved: boolean;
 }
 
@@ -101,6 +102,7 @@ function commands(text: string): ParsedCommands {
   const result: Word[][] = [];
   const subshell = new Set<Word[]>();
   const conditional = new Set<Word[]>();
+  const heredocs = new Map<Word[], string[]>();
   let command: Word[] = [];
   let run = "";
   let previous: Word[] | undefined;
@@ -131,6 +133,7 @@ function commands(text: string): ParsedCommands {
       subshell.add(words);
       if (inner.conditional.has(words)) conditional.add(words);
     }
+    for (const [owner, bodies] of inner.heredocs) heredocs.set(owner, [...bodies]);
     unresolved ||= inner.unresolved;
   };
   for (let i = 0; i < text.length; i += 1) {
@@ -171,7 +174,9 @@ function commands(text: string): ParsedCommands {
         unresolved = true;
         break;
       }
-      endCommand();
+      const owner = command;
+      endWord();
+      const body: string[] = [];
       let cursor = newline + 1;
       let found = false;
       while (cursor < text.length) {
@@ -183,12 +188,15 @@ function commands(text: string): ParsedCommands {
           found = true;
           break;
         }
+        body.push(match[1] ? line.replace(/^\t*/u, "") : line);
         cursor = stop + 1;
       }
       if (!found) {
         unresolved = true;
         break;
       }
+      if (owner.length > 0) heredocs.set(owner, [...(heredocs.get(owner) ?? []), body.join("\n")]);
+      endCommand();
       continue;
     }
     if (!quote && /[\s;|&()]/u.test(c)) {
@@ -236,7 +244,7 @@ function commands(text: string): ParsedCommands {
   if (depth !== 0) unresolved = true;
   endCommand();
   if (previous && BACKGROUND_OR_PIPE.test(run)) conditional.add(previous);
-  return { commands: result, subshell, conditional, unresolved };
+  return { commands: result, subshell, conditional, heredocs, unresolved };
 }
 
 /** @throws {never} */
@@ -613,7 +621,13 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
               if (target && !target.dynamic && directory !== null) queue.push({ ...source, directory, text: target.value });
               else missing(source.path);
             } else if (target) include(target, true);
-            else if (stdinWords) missing(source.path);
+            else if ((parsed.heredocs.get(words) ?? []).length > 0) {
+              const cwd = inSubshell && subshellCd ? null : directory;
+              for (const body of parsed.heredocs.get(words) ?? []) {
+                if (cwd === null) missing(source.path);
+                else queue.push({ ...source, directory: cwd, text: body });
+              }
+            } else if (stdinWords) missing(source.path);
           }
           continue;
         }
