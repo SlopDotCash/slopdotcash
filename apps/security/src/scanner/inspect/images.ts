@@ -118,6 +118,7 @@ function wellFormedGif(bytes: Uint8Array): boolean {
   const globalColors = at(bytes, 10) & 0x80 ? 2 ** ((at(bytes, 10) & 0x07) + 1) : 0;
   let offset = 13 + 3 * globalColors;
   let transparent: number | null = null;
+  let pendingControl = false;
   const subBlocks = () => {
     for (;;) {
       if (offset >= bytes.length) return false;
@@ -129,16 +130,19 @@ function wellFormedGif(bytes: Uint8Array): boolean {
   let hasGraphic = false;
   while (offset < bytes.length) {
     const block = bytes[offset];
-    if (block === 0x3b) return hasGraphic && offset === bytes.length - 1;
+    if (block === 0x3b) return hasGraphic && !pendingControl && offset === bytes.length - 1;
     if (block === 0x21) {
       if (offset + 2 >= bytes.length) return false;
       if (at(bytes, offset + 1) === 0xf9 && at(bytes, offset + 2) === 0x04 && offset + 8 <= bytes.length) {
+        if (pendingControl) return false;
+        pendingControl = true;
         transparent = at(bytes, offset + 3) & 0x01 ? at(bytes, offset + 6) : null;
       }
       if (at(bytes, offset + 1) === 0x01) {
         if (at(bytes, offset + 2) !== 0x0c || offset + 15 > bytes.length) return false;
         if (transparent !== null && transparent >= globalColors) return false;
         transparent = null;
+        pendingControl = false;
         hasGraphic = true;
       }
       offset += 2;
@@ -151,6 +155,7 @@ function wellFormedGif(bytes: Uint8Array): boolean {
       const colors = packed & 0x80 ? 2 ** ((packed & 0x07) + 1) : globalColors;
       if (transparent !== null && transparent >= colors) return false;
       transparent = null;
+      pendingControl = false;
       offset += 10;
       if (packed & 0x80) offset += 3 * 2 ** ((packed & 0x07) + 1);
       if (offset >= bytes.length || at(bytes, offset) < 2 || at(bytes, offset) > 8) return false;

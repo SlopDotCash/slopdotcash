@@ -36,5 +36,7 @@ describe('scanner GIF transparent index (spec/security/admission.md, "Every revi
     expect(wellFormedImage("a.gif", gif(1, [...gce(true, 3), ...image(0)]))).toBeNull();
     expect(wellFormedImage("a.gif", gif(0, [...gce(true, 2), ...plain]))).toBeNull();
     expect(wellFormedImage("a.gif", gif(0, [...gce(true, 1), ...image(), ...gce(true, 2), ...image()]))).toBeNull();
+    expect(wellFormedImage("a.gif", gif(0, [...image(), ...gce(true, 255)]))).toBeNull();
+    expect(wellFormedImage("a.gif", gif(0, [...gce(true, 255), ...gce(true, 0), ...image()]))).toBeNull();
   });
 });
