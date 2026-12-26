@@ -30,7 +30,7 @@ export interface ReviewContext {
 }
 
 type Source = MergedPull | ClosedPull
-type Exclude = (review: Review, reason: ReviewExclusionReason) => void
+type Exclude = (review: { readonly id: string, readonly url: string, readonly author: Actor | null }, reason: ReviewExclusionReason) => void
 
 type AuthorReviews = Map<string, number>
 
@@ -174,9 +174,9 @@ effect function recorded(pullId: string, event: ReviewEvent) {
   return state
 }
 
-function authorReviewKey(pull: Source, candidate: Candidate) {
-  if (pull.author === null || !authorReviewLimited(candidate.at)) return null
-  return JSON.stringify([candidate.actor.id, pull.author.id, pull.project, new Date(candidate.at).toISOString().slice(0, 7)])
+function authorReviewKey(pull: Source, actorId: string, at: number) {
+  if (pull.author === null || !authorReviewLimited(at)) return null
+  return JSON.stringify([actorId, pull.author.id, pull.project, new Date(at).toISOString().slice(0, 7)])
 }
 
 effect function allocateValueReviews(pull: Source, acceptedAt: number, candidates: ReadonlyArray<Candidate>, awarded: ReadonlySet<string>, sizeFloor: number, authorReviews: AuthorReviews, context: ReviewContext, exclude: Exclude, omitted: OmittedReviewCredit[]) {
@@ -192,7 +192,7 @@ effect function allocateValueReviews(pull: Source, acceptedAt: number, candidate
     if (bannedAt(context, candidate.actor, candidate.at)) exclude(candidate.review, "review-credit-account-banned")
     else if (candidate.at < allocationFrom || candidate.at >= context.windowTo) exclude(candidate.review, "review-credit-outside-window")
     else {
-      const key = authorReviewKey(pull, candidate)
+      const key = authorReviewKey(pull, candidate.actor.id, candidate.at)
       if (key !== null && !authorReviewCounts(authorReviews.get(key) ?? 0)) exclude(candidate.review, "review-credit-author-limit")
       else inWindow.push(candidate)
     }
@@ -241,7 +241,7 @@ effect function allocateValueReviews(pull: Source, acceptedAt: number, candidate
       continue
     }
     creditedActors.push(source.actor.id)
-    const key = authorReviewKey(pull, source)
+    const key = authorReviewKey(pull, source.actor.id, source.at)
     if (key !== null) authorReviews.set(key, (authorReviews.get(key) ?? 0) + 1)
     for (const candidate of repeats) exclude(candidate.review, "already-awarded-reviewer")
     const reason = "landed" in pull && pull.landed !== undefined && !source.valued.provisional
@@ -326,11 +326,17 @@ function legacyAward(pull: MergedPull, review: Review, actor: Actor, outcomeBoun
   }
 }
 
-effect function automatedReviews(pull: MergedPull, mergedAt: number, credited: ReadonlySet<string>, awarded: Set<string>, context: ReviewContext, local: Credit) {
+effect function automatedReviews(pull: MergedPull, mergedAt: number, credited: ReadonlySet<string>, awarded: Set<string>, authorReviews: AuthorReviews, context: ReviewContext, local: Credit, exclude: Exclude) {
   for (const review of pull.automatedReviews) {
     if (sameActor(review.author, pull.author) || credited.has(review.author.id) || review.workUnitId.includes("_legacy_")) continue
     if (pull.ratification === null || !pull.ratification.proposals.includes(review.id)) continue
-    if ((try millisAt(review.createdAt, review.id)) >= mergedAt || context.ledger.scored(pull.repository, review.id)) continue
+    const createdAt = try millisAt(review.createdAt, review.id)
+    if (createdAt >= mergedAt || context.ledger.scored(pull.repository, review.id)) continue
+    const key = authorReviewKey(pull, review.author.id, createdAt)
+    if (key !== null && !authorReviewCounts(authorReviews.get(key) ?? 0)) {
+      exclude(review, "review-credit-author-limit")
+      continue
+    }
     const thirds = automatedThirds[review.reviewLoad]
     const scored = try local.credit({
       id: `${pull.id}:automated-review:${review.id}`,
@@ -345,7 +351,10 @@ effect function automatedReviews(pull: MergedPull, mergedAt: number, credited: R
       source: { id: review.id, kind: review.kind, number: pull.number, title: pull.title, url: review.url },
       reason: `Automated ${review.reviewLoad} review${review.traceUpload ? " with finalized private trace" : " without private trace"}; maintainer scoring remains authoritative.`,
     })
-    if (scored) awarded.add(review.author.id)
+    if (scored) {
+      awarded.add(review.author.id)
+      if (key !== null) authorReviews.set(key, (authorReviews.get(key) ?? 0) + 1)
+    }
   }
 }
 
@@ -386,7 +395,10 @@ effect function ratifierFallback(pull: MergedPull, credited: ReadonlySet<string>
 }
 
 function excluder(pull: Source, exclusions: ReviewExclusion[]): Exclude {
+  const recorded = new Set<string>()
   return (review, reason) => {
+    if (recorded.has(review.id)) return
+    recorded.add(review.id)
     exclusions.push({
       id: `${pull.id}:review-exclusion:${review.id}`,
       reviewId: review.id,
@@ -412,7 +424,7 @@ effect function mergedReviews(pull: MergedPull, authorReviews: AuthorReviews, co
     },
   }
   const awarded = new Set<string>()
-  try automatedReviews(pull, mergedAt, credited, awarded, context, local)
+  try automatedReviews(pull, mergedAt, credited, awarded, authorReviews, context, local, exclude)
   const reviews = orderedReviews(pull.reviews)
   const valuePolicy = mergedAt >= valuePolicyAt
   const candidates: Candidate[] = []

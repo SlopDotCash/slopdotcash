@@ -337,7 +337,7 @@ layer(webCrypto, { excludeTestServices: true, timeout: "900 seconds" })((it) => 
     }, { historical: [historicalRow], reviewed: [reviewedRow], ordinary: [[carrier.login, 30]] }))
   })
 
-  it.effect('A legacy assessed review can retire while its implementation stays held (spec/points/journal.md, "A complete newer snapshot zeroes superseded credit inside its window"; spec/points/reviews.md, "Qualification excludes bots, self-review, repeated comments, empty reviews, and post-merge reviews")', () => effect {
+  it.effect('A legacy assessed review can retire while its implementation stays held (spec/points/journal.md, "A complete newer snapshot zeroes superseded credit inside its window"; spec/points/reviews.md, "Qualification excludes bots, self-review, repeated comments, empty reviews, and post-merge reviews"; spec/points/reviews.md, "At most five reviews of one author earn credit per reviewer, project and month")', () => effect {
     const fixture = try promise(() => legacyHeldReview())
     const targets = fixture.before.repositories.map((repository) => ({
       ...repository, nodeId: fixture.before.source.repositories.find((row) => row.id === repository.id)?.repositoryId ?? "",
@@ -361,6 +361,15 @@ layer(webCrypto, { excludeTestServices: true, timeout: "900 seconds" })((it) => 
     })
     const forgedMissingDigest = Effect.as(validateSnapshot(unboundReview("value:undefined", "incomplete"), compatible), "") catch (error) => error.message
     const forgedNullDigest = Effect.as(validateSnapshot(unboundReview("value:null", "human-ratified"), compatible), "") catch (error) => error.message
+    const commentExclusion = (reason: string) => ({
+      ...fixture.before,
+      reviewExclusions: [...(fixture.before.reviewExclusions ?? []), {
+        id: "PR_1407:review-exclusion:IC_auto1407", reviewId: "IC_auto1407", pullRequestId: "PR_1407", pullRequestNumber: 1407,
+        repository: "elizaOS/eliza", url: "https://github.com/elizaOS/eliza/pull/1407#issuecomment-1407", reason,
+      }].sort((left, right) => left.pullRequestId.localeCompare(right.pullRequestId, "en") || left.reviewId.localeCompare(right.reviewId, "en")),
+    })
+    const commentLimited = Effect.as(validateSnapshot(commentExclusion("review-credit-author-limit"), compatible), "ok") catch (error) => error.message
+    const commentOtherReason = Effect.as(validateSnapshot(commentExclusion("self-review"), compatible), "ok") catch (error) => error.message
     const history = `${journalText(fixture.prior)}\n`
     const store = try openStore(history, null, [])
     const repositories = repositoriesOf(compatible, {})
@@ -368,12 +377,14 @@ layer(webCrypto, { excludeTestServices: true, timeout: "900 seconds" })((it) => 
     const retained = store.revisions.length
     const zeroed = { snapshot: revoked, digest: "a".repeat(64) }
     try applySnapshots(store, repositories, [zeroed, zeroed], fixture.prior.generatedAt)
-    try Effect.try(() => assert.deepStrictEqual({ retained, revisions: store.revisions, forgedMerge, forgedCoverage, forgedMissingDigest, forgedNullDigest }, {
+    try Effect.try(() => assert.deepStrictEqual({ retained, revisions: store.revisions, forgedMerge, forgedCoverage, forgedMissingDigest, forgedNullDigest, commentLimited, commentOtherReason: commentOtherReason.includes("review URL") ? "review URL required" : commentOtherReason }, {
       retained: fixture.prior.revisions.length, revisions: fixture.retired.revisions,
       forgedMerge: "Held implementation source cannot publish merge credit",
       forgedCoverage: "Review assessment coverage requires a held implementation source",
       forgedMissingDigest: "Value score event is not bound to its assessment coverage",
       forgedNullDigest: "Value score event is not bound to its assessment coverage",
+      commentLimited: "ok",
+      commentOtherReason: "review URL required",
     }))
   })
 
