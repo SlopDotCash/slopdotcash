@@ -56,7 +56,8 @@ function Gate({ actor, view, busy, save }: Shared) {
   const stored = view.depositsOff !== true;
   const offered = enabled ? stored : chosen ?? stored;
   const choose = (next: boolean) => {
-    if (!enabled) return setChosen(next);
+    setChosen(next);
+    if (!enabled) return;
     save(switchCards(actor, repository, true, !next), next ? "New contributors can pay a deposit instead." : "Cards only. New requests don't offer a deposit.");
   };
   return (
@@ -66,7 +67,7 @@ function Gate({ actor, view, busy, save }: Shared) {
           <p className="min-w-0 flex-1 basis-56">
             {enabled ? `On${enabledSince === null ? "" : ` since ${utc(enabledSince)}`}. Pull requests opened before that are never asked.` : "Off. Nobody is asked for a card on this repository."}
           </p>
-          <Button variant={enabled ? "outline" : "primary"} loading={busy} onClick={() => save(enabled ? switchCards(actor, repository, false) : switchCards(actor, repository, true, !offered), enabled ? "Turned off. Nothing more is asked or charged here." : "Turned on for new pull requests.")}>
+          <Button variant={enabled ? "outline" : "primary"} loading={busy} onClick={() => { if (enabled) setChosen(stored); save(enabled ? switchCards(actor, repository, false) : switchCards(actor, repository, true, !offered), enabled ? "Turned off. Nothing more is asked or charged here." : "Turned on for new pull requests."); }}>
             {enabled ? "Turn off" : "Turn on"}
           </Button>
         </div>
