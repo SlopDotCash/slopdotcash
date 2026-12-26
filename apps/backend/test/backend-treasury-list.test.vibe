@@ -4,9 +4,6 @@ import { internet } from "@repo/platform/testing/internet"
 import { Response } from "miniflare"
 import { csvRows, parseTreasuryList } from "../src/payoutHolds/treasury.ts"
 
-const replaces = 'spec/backend/payoutHolds.md, "A new copy replaces the old one only when it is whole and plausible"'
-const ages = 'spec/backend/payoutHolds.md, "The list is checked each day and a copy last checked more than seven days ago counts as unread"'
-const tells = 'spec/backend/payoutHolds.md, "An administrator is told by email of each new automatic hold and of an ageing list, and never which account"'
 const end = "\u001a"
 const evmMixed = "0xAbCdEf0123456789aBcDeF0123456789abCDef01"
 const solana = "FakeListedWa11et1111111111111111111111111111"
@@ -73,7 +70,7 @@ const Identity = areaLayer({
 })
 
 describe("the Treasury files", () => {
-  it(`Quoted names, countries, cut-off remarks and every wallet are read, and a stray or cut-off file says so (${replaces})`, () => {
+  it(`Quoted names, countries, cut-off remarks and every wallet are read, and a stray or cut-off file says so (spec/backend/payoutHolds.md, "A new copy replaces the old one only when it is whole and plausible")`, () => {
     const whole = served
     const parsed = parseTreasuryList({ names: whole["SDN.CSV"] ?? "", aliases: whole["ALT.CSV"] ?? "", places: whole["ADD.CSV"] ?? "", remarks: whole["SDN_COMMENTS.CSV"] ?? "" })
     const strayed = parseTreasuryList({ names: file([sdn(1, "Digital Currency Address - ETH ???")]), aliases: file([`9,1,"aka","OTHER",-0- `]), places: file([], false), remarks: file([]) })
@@ -101,7 +98,7 @@ describe("the Treasury files", () => {
 })
 
 layer(Identity, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
-  it.effect(`The hourly job copies the list whole, keeps the old copy when the new one is cut off, holds accounts with a listed wallet once, and mails counts only (${replaces}; ${ages}; ${tells})`, () => effect {
+  it.effect(`The hourly job copies the list whole, keeps the old copy when the new one is cut off, holds accounts with a listed wallet once, and mails counts only (spec/backend/payoutHolds.md, "A new copy replaces the old one only when it is whole and plausible"; spec/backend/payoutHolds.md, "The list is checked each day and a copy last checked more than seven days ago counts as unread"; spec/backend/payoutHolds.md, "An administrator is told by email of each new automatic hold and of an ageing list, and never which account")`, () => effect {
     const area = try Area
     const claim = (id: string, account: string, address: string, chain: string) => area.sql("INSERT INTO wallet_claims (id, github_user_id, github_login, wallet_address, source, source_body_sha256, observed_at, record_sha256, created_at, chain) VALUES (?, ?, 'someone', ?, 'd1_registry', ?, ?, ?, ?, ?)", id, account, address, "a".repeat(64), "2026-11-01T00:00:00.000Z", id.padEnd(64, "0"), "2026-11-01T00:00:00.000Z", chain)
     try claim("c1", "401", evmMixed.toLowerCase(), "base")

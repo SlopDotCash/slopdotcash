@@ -4,8 +4,6 @@ import { TEAM_GITHUB_IDS } from "@repo/platform/team"
 import { type Answer, Area, type Session, areaLayer } from "@repo/platform/testing/area"
 import { Response } from "miniflare"
 
-const story = 'spec/backend/payoutHolds.md, "Story: Hold one account\'s payouts"'
-const releasing = 'spec/backend/payoutHolds.md, "Only an owner who is a current administrator releases a hold, with a written reason, and never while its wallet is still listed"'
 const path = "/api/v1/admin/payout-holds"
 const owner = TEAM_GITHUB_IDS[0]
 const administrator = "7"
@@ -36,7 +34,7 @@ function outcome(answer: Answer) {
 }
 
 layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "300 seconds" })((it) => {
-  it.effect(`An administrator places a hold, only an owner releases it, a listed wallet keeps its hold, and no record is rewritten (${story}; ${releasing})`, () => effect {
+  it.effect(`An administrator places a hold, only an owner releases it, a listed wallet keeps its hold, and no record is rewritten (spec/backend/payoutHolds.md, "Story: Hold one account's payouts"; spec/backend/payoutHolds.md, "Only an owner who is a current administrator releases a hold, with a written reason, and never while its wallet is still listed")`, () => effect {
     const area = try Area
     const boss = try signIn(owner)
     const staff = try signIn(administrator)
