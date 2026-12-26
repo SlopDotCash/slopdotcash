@@ -172,6 +172,7 @@ function wellFormedWebp(bytes: Uint8Array): boolean {
       if (first !== "VP8X") return false;
       hasImage = true;
     }
+    if (size % 2 === 1 && at(bytes, offset + 8 + size) !== 0) return false;
     offset += 8 + size + (size % 2);
     chunks += 1;
   }
