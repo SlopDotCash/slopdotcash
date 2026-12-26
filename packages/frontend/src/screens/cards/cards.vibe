@@ -77,8 +77,8 @@ export effect function loadSetup(actor: string, repository: string) {
   return call(cardRepositoryRead, { query: { repository } }, setupOptions(actor)) catch effect (failure) => { throw failed(failure) }
 }
 
-export effect function switchCards(actor: string, repository: string, enabled: boolean) {
-  return call(cardRepositorySwitch, { body: { repository, enabled, source: arrivalSource() } }, setupOptions(actor)) catch effect (failure) => { throw failed(failure) }
+export effect function switchCards(actor: string, repository: string, enabled: boolean, depositsOff?: boolean) {
+  return call(cardRepositorySwitch, { body: { repository, enabled, source: arrivalSource(), ...(depositsOff === undefined ? {} : { depositsOff }) } }, setupOptions(actor)) catch effect (failure) => { throw failed(failure) }
 }
 
 export effect function acceptShare(actor: string, repository: string) {
