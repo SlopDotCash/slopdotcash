@@ -89,19 +89,48 @@ export function copiesInArchive(bytes: Uint8Array, wanted: ReadonlyArray<Wanted>
   let end = bytes.length - 22;
   while (end >= 0 && end >= bytes.length - 22 - 65_535 && view.getUint32(end, true) !== 0x06054b50) end -= 1;
   if (end < 0 || view.getUint32(end, true) !== 0x06054b50) return [];
-  const entries = Math.min(view.getUint16(end + 10, true), MAX_ENTRIES);
+  let entries = view.getUint16(end + 10, true);
   let at = view.getUint32(end + 16, true);
+  if (entries === 0xffff || at === 0xffffffff || view.getUint32(end + 12, true) === 0xffffffff) {
+    const locator = end - 20;
+    if (locator < 0 || view.getUint32(locator, true) !== 0x07064b50) return [];
+    const zip64End = Number(view.getBigUint64(locator + 8, true));
+    if (zip64End + 56 > bytes.length || view.getUint32(zip64End, true) !== 0x06064b50) return [];
+    entries = Number(view.getBigUint64(zip64End + 32, true));
+    at = Number(view.getBigUint64(zip64End + 48, true));
+  }
+  entries = Math.min(entries, MAX_ENTRIES);
   const found: Wanted[] = [];
   for (let index = 0; index < entries; index += 1) {
     if (at + 46 > bytes.length || view.getUint32(at, true) !== 0x02014b50) break;
     const method = view.getUint16(at + 10, true);
     const checksum = view.getUint32(at + 16, true);
-    const packed = view.getUint32(at + 20, true);
-    const size = view.getUint32(at + 24, true);
+    let packed = view.getUint32(at + 20, true);
+    let size = view.getUint32(at + 24, true);
     const nameLength = view.getUint16(at + 28, true);
-    const local = view.getUint32(at + 42, true);
+    const extraLength = view.getUint16(at + 30, true);
+    let local = view.getUint32(at + 42, true);
     const path = new TextDecoder().decode(bytes.subarray(at + 46, at + 46 + nameLength));
-    at += 46 + nameLength + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
+    if (packed === 0xffffffff || size === 0xffffffff || local === 0xffffffff) {
+      let extra = at + 46 + nameLength;
+      const extraEnd = Math.min(extra + extraLength, bytes.length);
+      while (extra + 4 <= extraEnd) {
+        const fieldLength = view.getUint16(extra + 2, true);
+        if (view.getUint16(extra, true) === 0x0001) {
+          let value = extra + 4;
+          const read = () => {
+            const next = value + 8 <= extraEnd ? Number(view.getBigUint64(value, true)) : -1;
+            value += 8;
+            return next;
+          };
+          if (size === 0xffffffff) size = read();
+          if (packed === 0xffffffff) packed = read();
+          if (local === 0xffffffff) local = read();
+        }
+        extra += 4 + fieldLength;
+      }
+    }
+    at += 46 + nameLength + extraLength + view.getUint16(at + 32, true);
     const name = path.slice(path.lastIndexOf("/") + 1);
     const candidates = wanted.filter((file) => file.name === name && file.bytes === size);
     if (candidates.length === 0 || (method !== 0 && method !== 8) || local + 30 > bytes.length || view.getUint32(local, true) !== 0x04034b50) continue;
