@@ -252,8 +252,20 @@ function elements(bytes: Uint8Array, from: number, to: number): Element[] | null
 export function wellFormedWebm(bytes: Uint8Array): boolean {
   const [head, segment, ...rest] = elements(bytes, 0, bytes.length) ?? [];
   if (head?.id !== EBML || segment?.id !== SEGMENT || rest.length > 0) return false;
-  const doctype = elements(bytes, head.start, head.end)?.find((element) => element.id === DOCTYPE);
+  const header = elements(bytes, head.start, head.end);
+  const doctype = header?.find((element) => element.id === DOCTYPE);
   if (doctype === undefined || String.fromCharCode(...bytes.subarray(doctype.start, doctype.end)).replace(/\0+$/u, "") !== "webm") return false;
+  const versionOf = (id: number): number | null => {
+    const found = header?.find((element) => element.id === id);
+    if (found === undefined) return null;
+    let value = 0;
+    for (let index = found.start; index < found.end; index += 1) value = value * 256 + at(bytes, index);
+    return value;
+  };
+  const docTypeVersion = versionOf(0x4287);
+  const docTypeReadVersion = versionOf(0x4285);
+  if (docTypeVersion === 0 || docTypeReadVersion === 0) return false;
+  if (docTypeVersion !== null && docTypeReadVersion !== null && docTypeReadVersion > docTypeVersion) return false;
   const parts = elements(bytes, segment.start, segment.end);
   if (parts === null || !parts.some((part) => part.id === TRACKS)) return false;
   return parts.every((part) => SEGMENT_PARTS.has(part.id) && (part.id !== 0xec || part.end - part.start <= MAX_PADDING_TEXT || bytes.subarray(part.start, part.end).every((byte) => byte === 0)));
