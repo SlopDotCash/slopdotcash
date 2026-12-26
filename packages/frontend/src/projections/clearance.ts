@@ -62,7 +62,11 @@ function unique(badges: ReadonlyArray<ClearanceBadge>): ReadonlyArray<ClearanceB
 function checksOf(facts: ScanClearanceFacts, assessment: ScannedAssessment): { readonly checks: ReadonlyArray<ClearanceBadge>; readonly slopSide: boolean } {
   const openByCategory = new Map<string, number>();
   for (const finding of facts.openFindings) {
-    if (Number.isSafeInteger(finding.count) && finding.count > 0) openByCategory.set(finding.category, (openByCategory.get(finding.category) ?? 0) + finding.count);
+    // A present category with an unusable count (fractional, negative, NaN)
+    // is still an open finding: count it as one rather than dropping it and
+    // failing open to a clear repository. Only a whole zero clears.
+    const count = Number.isSafeInteger(finding.count) && finding.count >= 0 ? finding.count : 1;
+    if (count > 0) openByCategory.set(finding.category, (openByCategory.get(finding.category) ?? 0) + count);
   }
   const openFindings = [...openByCategory].map(([category, count]) => ({ category, count }));
   const repositoryClear = facts.flaggedChecks.length === 0 && facts.checksNotRun.length === 0 && facts.incompleteSurfaces.length === 0 && openFindings.length === 0 && assessment.heldArtifacts === 0;
