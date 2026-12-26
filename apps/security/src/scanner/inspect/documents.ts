@@ -201,6 +201,7 @@ export function wellFormedMp4(bytes: Uint8Array): boolean {
     const size = wide ? uint32(bytes, offset + 8) * 0x100000000 + uint32(bytes, offset + 12) : short;
     if (size < header || offset + size > bytes.length) return false;
     const body = bytes.subarray(offset + header, offset + size);
+    if (type === "prft" && ((body[0] !== 0 && body[0] !== 1) || body.length !== (body[0] === 1 ? 24 : 20))) return false;
     if (PADDING_BOXES.has(type) && body.length > MAX_PADDING_TEXT && body.some((byte) => byte !== 0)) return false;
     seen.add(type);
     offset += size;
