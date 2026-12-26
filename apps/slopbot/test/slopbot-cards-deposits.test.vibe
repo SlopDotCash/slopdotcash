@@ -67,12 +67,12 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     const told = try newPull(earns, "otto", "Told")
     try check(earns, told)
     try same([try firstComment(earns, told), try deposit(earns, told)], [
-      `${lead} or pay a refundable deposit before a maintainer reviews their work.\n\n${choices(earns, told, " The project gets part of that.", "The project gets part of it and Slop Cash gets the rest.")}\n\nYou have 24 hours. You can come back later.`,
-      { kept_to: wallet.toLowerCase(), shared: 1, paid: 0, outcome: null },
+      `${lead} or pay a refundable deposit before a maintainer reviews their work.\n\n${choices(earns, told, " The project gets part of that.", "It goes to Slop Cash, which pays the project part of it.")}\n\nYou have 24 hours. You can come back later.`,
+      { kept_to: feeWalletKey, shared: 1, paid: 0, outcome: null },
     ])
     try write(`UPDATE card_wallets SET address = '0x00000000000000000000000000000000000000b2' WHERE repository_id = ${earns.repositoryId}`)
     try check(earns, told)
-    try same((try deposit(earns, told))?.kept_to, wallet.toLowerCase())
+    try same((try deposit(earns, told))?.kept_to, feeWalletKey)
   }))
 
   it.effect(`the project's part stops at $100 a month, and needs a wallet and a repository that earns now (spec/slopbot/cardDeposits.md, "A live ask fixes where a kept deposit goes, and says so")`, () => inWorld(effect {

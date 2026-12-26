@@ -32,7 +32,7 @@ function waivedSentence(amountMinor: number, deposit: DepositPaid) {
 }
 
 function keptBy(shared: boolean) {
-  return shared ? "The project gets part of it and Slop Cash gets the rest." : "All of it goes to Slop Cash."
+  return shared ? "It goes to Slop Cash, which pays the project part of it." : "All of it goes to Slop Cash."
 }
 
 function kept(shared: boolean) {

@@ -6,6 +6,8 @@ import { D1, first, sql } from "@repo/platform/d1"
 import { burnAddress, depositContract, feeNetworks, feeWallet } from "../../gen/backend__submissionFeeTerms.effect.vibe"
 import { type Earning, maintainerTermsVersion } from "../../gen/cards__shares.effect.vibe"
 import { offersDeposit, paidOnceOf, projectGetsPart, projectPartCents, standingContract, type WalletStep, walletStep } from "../../gen/slopbot__cardDeposits.effect.vibe"
+import type { ListRead } from "../../gen/fees__cardDeposits.effect.vibe"
+import { PayeeList } from "@repo/ports/slopbot"
 import type { AskState, CardMode } from "../../gen/slopbot__cardGate.effect.vibe"
 import type { PullRef } from "../fee/store.vibe"
 import { coinsOf, heldDeposit, offeredLedgers, publishedLedgers } from "./depositRead.vibe"
@@ -60,7 +62,7 @@ export effect function depositClaim(pull: PullKey, earning: Earning | undefined)
   if (item === undefined) return undefined
   const [address, month] = try.all [projectWallet(pull.repositoryId), monthCents(pull.repositoryId)]
   const shared = earning !== undefined && projectGetsPart(earning, address !== undefined, month)
-  return { item, keptTo: shared && address !== undefined ? address : feeWallet.toLowerCase(), shared } satisfies DepositClaim
+  return { item, keptTo: feeWallet.toLowerCase(), shared } satisfies DepositClaim
 }
 
 export function depositInsert(pull: PullKey, claim: DepositClaim) {
@@ -94,13 +96,16 @@ export interface WalletChange {
   readonly admin: boolean
   readonly by: number
   readonly address: string | null
+  readonly placeBlocked: boolean
 }
 
 export effect function changeWallet(change: WalletChange) {
   const { repositoryId, ownerId, admin } = change
   const typed = change.address?.trim() ?? ""
   const accepted = try walletAccepted(repositoryId, ownerId)
-  const step: WalletStep = walletStep({ admin, accepted, clearing: change.address === null, checksummed: typed !== "" && checksum(typed) === typed, reserved: try reserved(typed) })
+  const asked = { admin, accepted, clearing: change.address === null, checksummed: typed !== "" && checksum(typed) === typed, reserved: try reserved(typed), placeBlocked: change.placeBlocked, listing: "ListedNo" as ListRead }
+  const unlisted = walletStep(asked)
+  const step: WalletStep = unlisted === "RecordWallet" ? walletStep({ ...asked, listing: try (try PayeeList).listingOf(typed) }) : unlisted
   const at = try isoAt((try nowSeconds()) * 1000)
   if (step === "ClearWallet") try (try D1).batch([walletCleared(repositoryId, change.by, at), sql`DELETE FROM card_wallets WHERE repository_id = ${repositoryId}`])
   if (step === "RecordWallet") {
