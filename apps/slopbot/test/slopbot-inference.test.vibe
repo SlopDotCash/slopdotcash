@@ -684,6 +684,46 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
     })
   })
 
+  it.effect('A shorter secondary refusal never shortens an existing longer installation pause (spec/slopbot/valueRequests.md, "A run claims for an installation only within its remaining GitHub allowance")', () => effect {
+    try batch([sql`INSERT INTO slopbot_installation_allowance (installation_id, observed_at, core_remaining, graphql_remaining, paused_until) VALUES (501, '2026-11-12T01:00:00.000Z', NULL, NULL, '2999-01-01T00:00:00.000Z') ON CONFLICT(installation_id) DO UPDATE SET paused_until = excluded.paused_until`])
+    const nowSec = Math.floor((try Clock.currentTimeMillis) / 1000)
+    const paused = try pauseForRefusal(501, new RateLimited({
+      status: 403,
+      path: "/repos/ada/alpha",
+      message: "secondary rate limit",
+      remaining: 0,
+      observedResetAt: nowSec + 60,
+      observedRetryAfterSeconds: 60,
+      primaryDelay: 0,
+      retryAfter: 60,
+      retryAfterSeconds: 60,
+      resetAt: (nowSec + 60) * 1000,
+      secondary: true,
+    }))
+    const allowance = try (try D1).all(sql`SELECT paused_until FROM slopbot_installation_allowance WHERE installation_id = 501`)
+    try batch([sql`DELETE FROM slopbot_installation_allowance WHERE installation_id = 501`])
+    const extended = try pauseForRefusal(501, new RateLimited({
+      status: 403,
+      path: "/repos/ada/alpha",
+      message: "secondary rate limit",
+      remaining: 0,
+      observedResetAt: nowSec + 180,
+      observedRetryAfterSeconds: 180,
+      primaryDelay: 0,
+      retryAfter: 180,
+      retryAfterSeconds: 180,
+      resetAt: (nowSec + 180) * 1000,
+      secondary: true,
+    }))
+    const remaining = try pausedRemainingSeconds(501)
+    try same({ paused, kept: allowance[0]?.paused_until, extended, remainingInRange: remaining > 60 && remaining <= 180 }, {
+      paused: true,
+      kept: "2999-01-01T00:00:00.000Z",
+      extended: true,
+      remainingInRange: true,
+    })
+  })
+
   it.effect('runDirectPushAssessment skips already-claimed commits on overlapping re-pushes, loads Vibestack specs at baseSha, and throws DirectPushRetryable on incomplete evidence (spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"; spec/slopbot/jobQueue.md, "A failed or contended handler retries with a bounded delay")', () => effect {
     const { world } = try Journey
     const parentSha = world.merges.get(5) ?? world.base

@@ -40,7 +40,7 @@ export effect function pauseInstallation(installationId: number, resetAt: number
   const until = try isoAt(pauseUntil(now, resetAt) * 1000)
   try (try D1).run(sql`INSERT INTO slopbot_installation_allowance (installation_id, observed_at, core_remaining, graphql_remaining, paused_until)
     VALUES (${installationId}, ${observedAt}, NULL, NULL, ${until})
-    ON CONFLICT(installation_id) DO UPDATE SET observed_at = excluded.observed_at, paused_until = excluded.paused_until`)
+    ON CONFLICT(installation_id) DO UPDATE SET observed_at = excluded.observed_at, paused_until = CASE WHEN slopbot_installation_allowance.paused_until IS NOT NULL AND slopbot_installation_allowance.paused_until > excluded.paused_until THEN slopbot_installation_allowance.paused_until ELSE excluded.paused_until END`)
 }
 
 export effect function pauseForRefusal(installationId: number, error: unknown) {
