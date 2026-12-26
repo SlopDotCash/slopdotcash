@@ -373,7 +373,7 @@ export function fieldShown(field: FieldSpec, values: FieldValues): boolean {
 
 /** @throws {never} */
 export function orderedActions(record: SecurityCase, disclosureFirst: boolean): ReadonlyArray<string> {
-  const available = record.allowedActions.filter((action) => actionSpec(action, record) !== null);
+  const available = [...new Set(record.allowedActions.filter((action) => actionSpec(action, record) !== null))];
   const leading = (action: string) => primaryActions.includes(action) || (action === "disclosure" && disclosureFirst);
   return [...available.filter(leading), ...available.filter((action) => !leading(action))];
 }
