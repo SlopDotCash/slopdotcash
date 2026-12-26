@@ -30,6 +30,7 @@ import {
   type Evidence,
   jsonRpc,
   loadEvidence,
+  localAcceptanceNetworks,
   WAITING_EXIT_CODE,
 } from "./shared";
 
@@ -62,9 +63,7 @@ const requested = args.filter(
 );
 /** Chain time inside the 2026-11 commitment window (2026-12-04 to 2027-01-04 UTC). */
 const MONTHLY_WINDOW_TIME = Date.UTC(2026, 11, 5) / 1000;
-const networks = requested.length
-  ? requested
-  : [...Object.keys(FORKS), "solana-localnet"];
+const networks = localAcceptanceNetworks(requested, Object.keys(FORKS));
 const out = resolve(
   process.env.ESCROW_ACCEPTANCE_LOCAL_OUT ??
     join(root, "evidence", "escrow-acceptance-local"),
@@ -431,8 +430,6 @@ const summary: Record<string, unknown> = {};
 let port = EVM_PORT;
 let failed = false;
 for (const network of networks) {
-  if (network !== "solana-localnet" && !FORKS[network])
-    throw new Error(`No local proof for ${network}`);
   try {
     const evidence =
       network === "solana-localnet"
