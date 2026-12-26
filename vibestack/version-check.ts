@@ -8,7 +8,7 @@ export const GITHUB_RELEASES_BASE = "https://github.com/lalalune/vibestack/relea
 const LATEST_RELEASE_URL = `${GITHUB_RELEASES_BASE}/latest`;
 const RELEASE_TAG_PATH_RE = /\/releases\/tag\/([^/?#]+)$/;
 const SEMVER_RE = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*)?$/;
-const MOVING_LATEST_URL_RE = /\/lalalune\/vibestack\/releases\/latest\/download\/vibestack\.tgz(?:$|[?#])/i;
+const MOVING_LATEST_URL_RE = /^https?:\/\/(?:www\.)?github\.com\/lalalune\/vibestack\/releases\/latest\/download\/vibestack\.tgz(?:$|[?#])/i;
 
 const POSITIVE_TTL_MS = 60 * 60 * 1000;
 const NEGATIVE_TTL_MS = 10 * 60 * 1000;

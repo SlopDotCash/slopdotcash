@@ -15,6 +15,7 @@ import {
   classifyVersionDrift,
   compareSemver,
   detectProjectVibestack,
+  isMovingLatestTarballUrl,
   parseSemver,
   readVersionCache,
   resolveLatestVersionSync,
@@ -70,6 +71,9 @@ describe("version-check semver, cache, and project detection", () => {
     expect(classifyVersionDrift("0.4.0", "0.3.8")).toBe("ok");
     expect(classifyVersionDrift("0.3.0", "0.3.8", { movingLatestUrl: true })).toBe("moving-latest-url");
     expect(classifyVersionDrift("0.3.8", "0.3.8", { movingLatestUrl: true })).toBe("moving-latest-url");
+    expect(isMovingLatestTarballUrl("https://github.com/lalalune/vibestack/releases/latest/download/vibestack.tgz")).toBe(true);
+    expect(isMovingLatestTarballUrl("https://example.com/lalalune/vibestack/releases/latest/download/vibestack.tgz")).toBe(false);
+    expect(isMovingLatestTarballUrl("https://github.com/other/repo?next=/lalalune/vibestack/releases/latest/download/vibestack.tgz")).toBe(false);
   });
 
   it("detects installed, moving-URL, local-link, vendored, and authoring repos accurately", () => {
