@@ -44,9 +44,9 @@ export function canonicalAssetAddress(network: Network, value: string): string |
   const trimmed = value.trim();
   if (network.family === "evm") {
     const lowered = trimmed.toLowerCase();
-    return evmAccount.test(lowered) && lowered !== EVM_NATIVE_ASSET ? lowered : undefined;
+    return evmAccount.test(lowered) && lowered !== EVM_NATIVE_ASSET && lowered !== EVM_ROUTER_NATIVE_ASSET ? lowered : undefined;
   }
-  return base58Text.test(trimmed) && base58ByteLength(trimmed) === 32 ? trimmed : undefined;
+  return base58Text.test(trimmed) && base58ByteLength(trimmed) === 32 && trimmed !== SOLANA_NATIVE_ASSET ? trimmed : undefined;
 }
 
 /** @throws {never} */
