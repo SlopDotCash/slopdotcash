@@ -500,7 +500,7 @@ describe("Run the card gate on a repository", () => {
     await signIn(mona.login, setupPath);
     const choice = named("checkbox", "Also offer a stablecoin deposit");
     const stored = () => site.sql("SELECT enabled, deposits_off FROM card_repositories");
-    const bullet = { text: "They can pay a refundable $5 deposit in USDC or USDG instead." };
+    const bullet = { text: "deposit in USDC or USDG instead. It goes back if you merge or use the work" };
     await shown(choice).toMatchObject({ visible: true });
     await shown(bullet).toMatchObject({ visible: true });
     await site.click(choice);
