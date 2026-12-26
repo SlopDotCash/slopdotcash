@@ -51,3 +51,37 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites release, changelog or version tools", () => {
+  it("counts the file a release, changelog or version tool writes", () => {
+    expect(shellWrites("git-cliff --output gen/CHANGELOG.md", "/repo")).toEqual(["/repo/gen/CHANGELOG.md"]);
+    expect(shellWrites("git-chglog -o gen/CHANGELOG.md", "/repo")).toEqual(["/repo/gen/CHANGELOG.md"]);
+    expect(shellWrites("auto-changelog --output gen/CHANGELOG.md", "/repo")).toEqual(["/repo/gen/CHANGELOG.md"]);
+    expect(shellWrites("github-changelog-generator --output gen/CHANGELOG.md", "/repo")).toEqual(["/repo/gen/CHANGELOG.md"]);
+    expect(shellWrites("conventional-changelog -p angular -i gen/CHANGELOG.md -s -r 0", "/repo")).toEqual(["/repo/gen/CHANGELOG.md"]);
+    expect(shellWrites("conventional-changelog -p angular -o gen/CHANGELOG.md", "/repo")).toEqual(["/repo/gen/CHANGELOG.md"]);
+    expect(shellWrites("goreleaser build --single-target --output gen/app", "/repo")).toEqual(["/repo/gen/app"]);
+    expect(shellWrites("gh release download v1.2.3 --dir gen/assets", "/repo")).toEqual(["/repo/gen/assets"]);
+    expect(shellWrites("cosign sign-blob --output-signature gen/app.sig --output-certificate gen/app.pem app", "/repo")).toEqual(["/repo/gen/app.sig", "/repo/gen/app.pem"]);
+    expect(shellWrites("minisign -S -s minisign.key -m app.tar.gz -x gen/app.tar.gz.minisig", "/repo")).toEqual(["/repo/gen/app.tar.gz.minisig"]);
+    expect(shellWrites("minisign -G -p gen/minisign.pub -s gen/minisign.key", "/repo")).toEqual(["/repo/gen/minisign.pub", "/repo/gen/minisign.key"]);
+    expect(shellWrites("syft packages dir:. -o spdx-json=gen/sbom.json", "/repo")).toEqual(["/repo/gen/sbom.json"]);
+    expect(shellWrites("cyclonedx-npm --output-file gen/bom.json", "/repo")).toEqual(["/repo/gen/bom.json"]);
+    expect(shellWrites("cdxgen -o gen/bom.json .", "/repo")).toEqual(["/repo/gen/bom.json"]);
+    expect(shellWrites("oras pull ghcr.io/example/app:v1 --output gen/artifact", "/repo")).toEqual(["/repo/gen/artifact"]);
+    expect(shellWrites("gitversion /outputfile:gen/version.json", "/repo")).toEqual(["/repo/gen/version.json"]);
+    expect(shellWrites("sudo git-cliff --output gen/CHANGELOG.md", "/repo")).toEqual(["/repo/gen/CHANGELOG.md"]);
+    expect(shellWrites("cd gen && git-cliff --output CHANGELOG.md", "/repo")).toEqual(["/repo/gen/CHANGELOG.md"]);
+  });
+
+  it("does not count runs naming no new local file", () => {
+    expect(shellWrites("semantic-release", "/repo")).toEqual([]);
+    expect(shellWrites("changeset version", "/repo")).toEqual([]);
+    expect(shellWrites("changeset add", "/repo")).toEqual([]);
+    expect(shellWrites("npm version minor", "/repo")).toEqual([]);
+    expect(shellWrites("poetry version minor", "/repo")).toEqual([]);
+    expect(shellWrites("gh release create v1.2.3 gen/app.tar.gz", "/repo")).toEqual([]);
+    expect(shellWrites("goreleaser release", "/repo")).toEqual([]);
+    expect(shellWrites("git-cliff", "/repo")).toEqual([]);
+  });
+});
