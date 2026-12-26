@@ -20,7 +20,7 @@ import { checkoutRoot } from "./inputs.vibe"
 export error ScanControllerFailed { message: string }
 export error ScanPassIncomplete { message: string }
 
-export const policyVersion = "slop-three-outcomes-2026-12-22"
+export const policyVersion = "slop-malware-only-2026-12-26"
 
 schema Rate {
   uncachedInputNanoUsdPerToken: string

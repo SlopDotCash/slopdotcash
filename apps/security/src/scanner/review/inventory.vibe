@@ -3,7 +3,7 @@ import type { RepositoryInspection } from "../inspect/model.ts"
 import { reviewScan } from "../providers/route.vibe"
 import { type ScannerEvidence, type ScannerProfile, retryableFailure } from "../providers/review.ts"
 import { MAX_CALL_ATTEMPTS, type PlannedCall, batchScopes, callPaths, callTimeoutMs, combine, coveredPaths, failedReview, labelFailure, passOf, planReview, synthesisCall, withEarlierAttempts } from "./batches.ts"
-import { verifyCoverage } from "./coverage.ts"
+import { type CoverageScope, settleDoubts, verifyCoverage } from "./coverage.ts"
 
 export interface ReviewOptions {
   readonly batchTokens?: number
@@ -34,7 +34,8 @@ export effect function reviewInventory(inspection: RepositoryInspection, profile
   const retryDelayMs = options.retryDelayMs ?? 2_000
   if (plan.mode === "single") {
     const reviewed = try reviewScan({ evidence: plan.call.evidence, inputSha256: plan.call.inputSha256, profile, synthesis: false, timeoutMs: callTimeoutMs(plan.call.estimatedTokens) })
-    return { plan, evidence: verifyCoverage(reviewed, { kind: "single", supplied: callPaths(plan.call), elsewhere: new Set<string>(), covered: coveredPaths(inspection) }) }
+    const scope: CoverageScope = { kind: "single", supplied: callPaths(plan.call), elsewhere: new Set<string>(), covered: coveredPaths(inspection) }
+    return { plan, evidence: settleDoubts(verifyCoverage(reviewed, scope), scope) }
   }
   const failed = try Ref.make(false)
   const outcomes = try Effect.forEach(plan.batches, (batch) => effect {
@@ -58,5 +59,5 @@ export effect function reviewInventory(inspection: RepositoryInspection, profile
   const final = try called(synthesis, profile, true, retryDelayMs)
   const passes = [...batchPasses, passOf("synthesis", plan.batches.length + 1, synthesis, final.evidence, final.attempts)]
   if (final.evidence.review.status !== "completed") return { plan, evidence: failedReview(labelFailure(final.evidence, "synthesis"), inspection.inventorySha256, passes) }
-  return { plan, evidence: combine(inspection.inventorySha256, results, verifyCoverage(final.evidence, scopes.synthesis), passes) }
+  return { plan, evidence: combine(inspection.inventorySha256, results.map((result, index) => settleDoubts(result, scopes.batch(index))), verifyCoverage(final.evidence, scopes.synthesis), passes) }
 }
