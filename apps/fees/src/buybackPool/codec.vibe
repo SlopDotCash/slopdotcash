@@ -201,6 +201,18 @@ export effect function decodePool(instance: PoolInstance, [sent, reserved, repla
   const sendRows = try decoded(SendRow, sent ?? [], "pool sends")
   const gasRows = try decoded(GasRow, reserved ?? [], "pool native gas")
   const replacements = try decoded(ReplacementRow, replaced ?? [], "pool send replacements")
+  const replacementsOf = new Map<(typeof replacements)[number]["conversion_id"], Array<(typeof replacements)[number]>>()
+  for (const entry of replacements) {
+    const held = replacementsOf.get(entry.conversion_id)
+    if (held === undefined) replacementsOf.set(entry.conversion_id, [entry])
+    else held.push(entry)
+  }
+  const gasOf = new Map<(typeof gasRows)[number]["conversion_id"], Array<(typeof gasRows)[number]>>()
+  for (const gas of gasRows) {
+    const held = gasOf.get(gas.conversion_id)
+    if (held === undefined) gasOf.set(gas.conversion_id, [gas])
+    else held.push(gas)
+  }
   const clock = (try Clock.currentTimeMillis) - offset
   let state: Pool = try credited(instance, { ...initial, runtime: instance.held.runtime, clock })
   const sends: Array<SendRecord> = []
@@ -220,7 +232,7 @@ export effect function decodePool(instance: PoolInstance, [sent, reserved, repla
     if (row.state !== "submitted" && row.state !== "unknown" && row.state !== "finalized" && row.state !== "failed") throw new RowMismatch({ text: label, issue: `a signed send cannot be ${row.state}` })
     if (row.raw_tx === null) throw new RowMismatch({ text: label, issue: "a signed send lacks its journaled bytes" })
     if (row.kind === "buyback" && asset === undefined) throw new RowMismatch({ text: label, issue: "a purchase from a token outside the pool's assets; its acquired SLOP must be imported first" })
-    const later = replacements.filter((entry) => entry.conversion_id === row.id)
+    const later = replacementsOf.get(row.id) ?? []
     const kind: SendKind = row.kind === "buyback" ? "buyback" : row.kind === "burn" ? "burn" : "approval"
     sends.push({
       id: row.id,
@@ -233,7 +245,7 @@ export effect function decodePool(instance: PoolInstance, [sent, reserved, repla
       token: row.token,
       amountIn: row.amount_in,
       state: row.state,
-      gas: gasRows.filter((gas) => gas.conversion_id === row.id).map((gas) => ({ id: gas.id, state: gas.state, actualWei: gas.actual_wei })),
+      gas: (gasOf.get(row.id) ?? []).map((gas) => ({ id: gas.id, state: gas.state, actualWei: gas.actual_wei })),
     })
     if (kind === "approval") continue
     const tx = names.number("tx", row.tx_id)
