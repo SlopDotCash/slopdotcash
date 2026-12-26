@@ -283,7 +283,7 @@ function validateFundingAndCapacity(terms: Fields): Fields {
     exactKeys(funding, ["state"], "funding");
   } else if (funding.state === "verified-available") {
     exactKeys(funding, ["evidence", "state", "verifiedAt"], "funding");
-    text(funding.evidence, "funding.evidence", 500, 8);
+    text(typeof funding.evidence === "string" ? funding.evidence.trim() : funding.evidence, "funding.evidence", 500, 8);
     timestamp(funding.verifiedAt, "funding.verifiedAt");
   } else {
     fail("funding.state");
