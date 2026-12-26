@@ -25,4 +25,11 @@ describe('scanner WebP VP8X reserved fields (spec/security/admission.md, "Every 
     expect(wellFormedImage("a.webp", webp([vp8x(0, [1, 0, 0]), vp8l]))).toBeNull();
     expect(wellFormedImage("a.webp", webp([vp8x(0, [0, 0, 0xff]), vp8l]))).toBeNull();
   });
+
+  it("does not list a WebP whose only image chunk is an ANMF shorter than its 16-byte frame header", () => {
+    const anmf = (size: number): number[] => chunk("ANMF", Array.from({ length: size }, () => 0));
+    expect(wellFormedImage("a.webp", webp([vp8x(0x02, [0, 0, 0]), anmf(0)]))).toBeNull();
+    expect(wellFormedImage("a.webp", webp([vp8x(0x02, [0, 0, 0]), anmf(15)]))).toBeNull();
+    expect(wellFormedImage("a.webp", webp([vp8x(0x02, [0, 0, 0]), anmf(16)]))).toBe("webp");
+  });
 });
