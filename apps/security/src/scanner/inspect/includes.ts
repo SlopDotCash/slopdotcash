@@ -68,6 +68,7 @@ function collectGypValue(item: GypLiteral, paths: string[]): boolean {
 
 class GypReader {
   i = 0;
+  private depth = 0;
   readonly text: string;
   readonly n: number;
 
@@ -201,6 +202,16 @@ class GypReader {
   }
 
   private skipOneValue(): boolean {
+    if (this.depth >= 256) return false;
+    this.depth += 1;
+    try {
+      return this.skipOneValueInner();
+    } finally {
+      this.depth -= 1;
+    }
+  }
+
+  private skipOneValueInner(): boolean {
     this.skipSpaceAndComments();
     if (this.i >= this.n) return false;
     const start = this.text[this.i];
@@ -299,7 +310,14 @@ class GypReader {
     }
     if (isOperatorChar(this.text[this.i])) {
       this.consumeOperator();
-      this.readAtom();
+      if (this.depth < 256) {
+        this.depth += 1;
+        try {
+          this.readAtom();
+        } finally {
+          this.depth -= 1;
+        }
+      }
       return unresolvedLiteral;
     }
     this.i += 1;
@@ -354,6 +372,16 @@ class GypReader {
   }
 
   private readDelimited(closing: ")" | "]", kind: "tuple" | "list"): GypLiteral {
+    if (this.depth >= 256) return unresolvedLiteral;
+    this.depth += 1;
+    try {
+      return this.readDelimitedInner(closing, kind);
+    } finally {
+      this.depth -= 1;
+    }
+  }
+
+  private readDelimitedInner(closing: ")" | "]", kind: "tuple" | "list"): GypLiteral {
     this.i += 1;
     const items: GypLiteral[] = [];
     let comma = false;

@@ -18,6 +18,22 @@ describe('build include scanners (spec/security/admission.md, "Every reviewed ba
     expect(result.unacquired).toEqual([]);
   });
 
+  it("keeps deeply nested GYP includes unresolved instead of overflowing the stack", () => {
+    const nested = gypIncludedPaths([
+      {
+        path: "binding.gyp",
+        bytes: bytes(`{ 'includes': ${"[".repeat(5000)}'hidden.inc'${"]".repeat(5000)} }`),
+      },
+      { path: "hidden.inc", bytes: bytes("{}\n") },
+    ]);
+    expect([...nested.included]).toEqual([]);
+    expect(nested.unacquired).toEqual(["GYP include not acquired: unresolved"]);
+    const operated = gypIncludedPaths([
+      { path: "binding.gyp", bytes: bytes(`{ 'includes': ${"- ".repeat(20000)}'hidden.inc' }`) },
+    ]);
+    expect(operated.unacquired).toEqual(["GYP include not acquired: unresolved"]);
+  });
+
   it("resolves multi-line CMake include() calls with intervening comments", () => {
     const included = cmakeIncludedPaths([
       {
