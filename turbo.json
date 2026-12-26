@@ -396,6 +396,8 @@
         "tsconfig.json",
         "*.config.js",
         "*.config.ts",
+        "frozen.json",
+        "formal/catalog.ts",
         "formal/check.ts",
         "alchemy.run.ts",
         "deploy/**"
