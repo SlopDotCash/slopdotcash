@@ -273,11 +273,83 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+const ARCHIVECOMPRESSION_TOOLS: Record<string, { opts?: string[]; kv?: string[]; keys?: string[]; pos?: number | "last" | number[] | { at: number | "last"; needs: string[] }; skip?: string[] }> = {
+  "zip": {"pos": 0},
+  "7z": {"pos": {"at": 1, "needs": ["a"]}},
+  "7zz": {"pos": {"at": 1, "needs": ["a"]}},
+  "rar": {"pos": {"at": 1, "needs": ["a"]}},
+  "bsdtar": {"opts": ["-f", "--file"]},
+  "zstd": {"opts": ["-o", "--output"]},
+  "brotli": {"opts": ["-o", "--output"]},
+  "lz4": {"pos": 1},
+  "jar": {"pos": {"at": 1, "needs": ["cf"]}},
+  "ar": {"pos": 1},
+  "cpio": {"opts": ["-O", "--file"]},
+  "xar": {"opts": ["-f"]},
+  "cabextract": {"opts": ["-d", "--directory"]},
+  "unar": {"opts": ["-o", "-output-directory"]},
+  "ditto": {"pos": 1},
+  "gzip": {"opts": ["--output"]},
+  "pigz": {"opts": ["--output"]},
+  "xz": {"opts": ["--output"]},
+  "bzip2": {"opts": ["--output"]}
+};
+
+function archiveCompressionTarget(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  let target = value.replace(/^[A-Za-z][\w-]*=(?=[^=]*[./])/, "").replace(/,\w+$/, "").replace(/\/$/, "");
+  if (!target || target === "-" || target === "stdout" || target === "/dev/null" || target === "/dev/stdout") return undefined;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(target) || /[$`~]/.test(target) || target.startsWith("-")) return undefined;
+  return target;
+}
+
+function archiveCompressionWrites(verb: string | undefined, rest: string[]): string[] {
+  const spec = verb === undefined ? undefined : ARCHIVECOMPRESSION_TOOLS[verb];
+  if (!spec || rest.some((word) => word === "--help" || word === "--version")) return [];
+  const found: string[] = [];
+  const add = (value: string | undefined) => {
+    const target = archiveCompressionTarget(value);
+    if (target && !found.includes(target)) found.push(target);
+  };
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    for (const key of spec.kv ?? []) if (word.startsWith(key + "=")) add(word.slice(key.length + 1));
+    for (const key of spec.keys ?? []) {
+      if (word === "-" + key || word === "--" + key) add(rest[at + 1]);
+      else if (word.startsWith("-" + key + "=")) add(word.slice(key.length + 2));
+      else if (word.startsWith("--" + key + "=")) add(word.slice(key.length + 3));
+    }
+    for (const option of spec.opts ?? []) {
+      if (word === option) add(rest[at + 1]);
+      else if (word.startsWith(option + "=")) add(word.slice(option.length + 1));
+      else if (option.length === 2 && word.startsWith(option) && word.length > 2 && !word.startsWith("--")) add(word.slice(2).replace(/^=/, ""));
+      else if (option.length === 2 && /^-[a-zA-Z]+$/.test(word) && word.length > 2 && word.endsWith(option[1]!)) add(rest[at + 1]);
+    }
+  }
+  if (spec.pos !== undefined) {
+    const rule = typeof spec.pos === "object" && !Array.isArray(spec.pos) ? spec.pos : { at: spec.pos, needs: [] as string[] };
+    if (rule.needs.every((need) => rest.includes(need))) {
+      const operands: string[] = [];
+      for (let at = 0; at < rest.length; at++) {
+        const word = rest[at]!;
+        if (word === "--") { operands.push(...rest.slice(at + 1)); break; }
+        if ((spec.skip ?? []).includes(word) || (spec.opts ?? []).includes(word)) { at++; continue; }
+        if (word.startsWith("-") && word !== "-") continue;
+        if ((spec.kv ?? []).some((key) => word.startsWith(key + "="))) continue;
+        operands.push(word);
+      }
+      const places = Array.isArray(rule.at) ? rule.at : [rule.at === "last" ? operands.length - 1 : rule.at];
+      for (const place of places) if (place >= 0) add(operands[place]);
+    }
+  }
+  return found;
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...archiveCompressionWrites(verb, rest)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
