@@ -51,3 +51,26 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites gmt", () => {
+  it("counts the file this family writes, and only that file", () => {
+    expect(shellWrites("gmt grdcut dem.nc -R0/10/0/10 -Ggen/subset.nc", "/repo")).toEqual(["/repo/gen/subset.nc"]);
+    expect(shellWrites("gmt grdsample dem.nc -I1m -Ggen/resampled.nc", "/repo")).toEqual(["/repo/gen/resampled.nc"]);
+    expect(shellWrites("gmt surface points.xyz -R0/10/0/10 -I1m -Ggen/surface.nc", "/repo")).toEqual(["/repo/gen/surface.nc"]);
+    expect(shellWrites("gmt xyz2grd points.xyz -R0/10/0/10 -I1m -Ggen/grid.nc", "/repo")).toEqual(["/repo/gen/grid.nc"]);
+    expect(shellWrites("gmt grdgradient dem.nc -A45 -Ggen/gradient.nc", "/repo")).toEqual(["/repo/gen/gradient.nc"]);
+    expect(shellWrites("gmt grdfilter dem.nc -Fg3 -Ggen/filtered.nc", "/repo")).toEqual(["/repo/gen/filtered.nc"]);
+    expect(shellWrites("gmt grdblend a.nc b.nc -Ggen/blended.nc", "/repo")).toEqual(["/repo/gen/blended.nc"]);
+    expect(shellWrites("gmt grdclip dem.nc -Sb0/NaN -Ggen/clipped.nc", "/repo")).toEqual(["/repo/gen/clipped.nc"]);
+    expect(shellWrites("cd gen && gmt grdcut ../dem.nc -R0/10/0/10 -Gsubset.nc", "/repo")).toEqual(["/repo/gen/subset.nc"]);
+    expect(shellWrites("sudo gmt surface points.xyz -R0/10/0/10 -I1m -Ggen/surface.nc", "/repo")).toEqual(["/repo/gen/surface.nc"]);
+    expect(shellWrites("gmt --help", "/repo")).toEqual([]);
+    expect(shellWrites("gmt grdinfo dem.nc", "/repo")).toEqual([]);
+    expect(shellWrites("gmt grdcut dem.nc -R0/10/0/10 -G-", "/repo")).toEqual([]);
+    expect(shellWrites("gmt grdcut dem.nc -R0/10/0/10 -G/dev/null", "/repo")).toEqual([]);
+    expect(shellWrites("gmt surface points.xyz -Ghttps://example.com/surface.nc", "/repo")).toEqual([]);
+    expect(shellWrites("gmt xyz2grd points.xyz -G$OUT", "/repo")).toEqual([]);
+    expect(shellWrites("echo x > gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+    expect(shellWrites("echo x | tee gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+  });
+});
