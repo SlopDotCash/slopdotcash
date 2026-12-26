@@ -51,3 +51,22 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites gps-track", () => {
+  it("counts the file this family writes, and only that file", () => {
+    expect(shellWrites("gpsbabel -i gpx -f track.gpx -o kml -F gen/track.kml", "/repo")).toEqual(["/repo/gen/track.kml"]);
+    expect(shellWrites("gpsbabel -t -i gpx -f track.gpx -o geojson -F gen/track.geojson", "/repo")).toEqual(["/repo/gen/track.geojson"]);
+    expect(shellWrites("gpspipe -r -o gen/track.nmea", "/repo")).toEqual(["/repo/gen/track.nmea"]);
+    expect(shellWrites("gpspipe -w -o gen/track.json", "/repo")).toEqual(["/repo/gen/track.json"]);
+    expect(shellWrites("cd gen && gpsbabel -i gpx -f ../track.gpx -o kml -F track.kml", "/repo")).toEqual(["/repo/gen/track.kml"]);
+    expect(shellWrites("sudo gpspipe -r -o gen/track.nmea", "/repo")).toEqual(["/repo/gen/track.nmea"]);
+    expect(shellWrites("gpsbabel --help", "/repo")).toEqual([]);
+    expect(shellWrites("gpspipe -r", "/repo")).toEqual([]);
+    expect(shellWrites("gpsbabel -i gpx -f track.gpx -o kml -F -", "/repo")).toEqual([]);
+    expect(shellWrites("gpspipe -r -o /dev/null", "/repo")).toEqual([]);
+    expect(shellWrites("gpsbabel -i gpx -f track.gpx -o kml -F https://example.com/track.kml", "/repo")).toEqual([]);
+    expect(shellWrites("gpspipe -r -o $OUT", "/repo")).toEqual([]);
+    expect(shellWrites("echo x > gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+    expect(shellWrites("echo x | tee gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+  });
+});
