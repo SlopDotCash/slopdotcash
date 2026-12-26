@@ -51,3 +51,31 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites scanning-ocr", () => {
+  it("counts the file a scanning or OCR tool writes, and only that file", () => {
+    expect(shellWrites("scanimage --format=png --output-file gen/scan.png", "/repo")).toEqual(["/repo/gen/scan.png"]);
+    expect(shellWrites("tesseract scan.png gen/text", "/repo")).toEqual(["/repo/gen/text"]);
+    expect(shellWrites("ocrmypdf scan.pdf gen/searchable.pdf", "/repo")).toEqual(["/repo/gen/searchable.pdf"]);
+    expect(shellWrites("gocr -o gen/text.txt scan.pnm", "/repo")).toEqual(["/repo/gen/text.txt"]);
+    expect(shellWrites("cuneiform -o gen/text.txt scan.png", "/repo")).toEqual(["/repo/gen/text.txt"]);
+    expect(shellWrites("naps2 console -o gen/scan.pdf", "/repo")).toEqual(["/repo/gen/scan.pdf"]);
+    expect(shellWrites("scantailor-cli scan.png gen/pages", "/repo")).toEqual(["/repo/gen/pages"]);
+    expect(shellWrites("unpaper scan.ppm gen/clean.ppm", "/repo")).toEqual(["/repo/gen/clean.ppm"]);
+    expect(shellWrites("pdfsandwich -o gen/searchable.pdf scan.pdf", "/repo")).toEqual(["/repo/gen/searchable.pdf"]);
+    expect(shellWrites("qrencode -o gen/qr.png https://example.com", "/repo")).toEqual(["/repo/gen/qr.png"]);
+    expect(shellWrites("barcode -o gen/barcode.ps -b 123456789012", "/repo")).toEqual(["/repo/gen/barcode.ps"]);
+    expect(shellWrites("img2pdf scan.jpg -o gen/scan.pdf", "/repo")).toEqual(["/repo/gen/scan.pdf"]);
+    expect(shellWrites("cd gen && tesseract ../scan.png text", "/repo")).toEqual(["/repo/gen/text"]);
+    expect(shellWrites("sudo scanimage --output-file gen/scan.png", "/repo")).toEqual(["/repo/gen/scan.png"]);
+    expect(shellWrites("tesseract scan.png stdout", "/repo")).toEqual([]);
+    expect(shellWrites("scanimage --list-devices", "/repo")).toEqual([]);
+    expect(shellWrites("scanimage --output-file -", "/repo")).toEqual([]);
+    expect(shellWrites("scanimage --output-file /dev/null", "/repo")).toEqual([]);
+    expect(shellWrites("scanimage --output-file https://example.com/out", "/repo")).toEqual([]);
+    expect(shellWrites("scanimage --output-file $OUT", "/repo")).toEqual([]);
+    expect(shellWrites("scanimage --help", "/repo")).toEqual([]);
+    expect(shellWrites("echo x > gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+    expect(shellWrites("echo x | tee gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+  });
+});
