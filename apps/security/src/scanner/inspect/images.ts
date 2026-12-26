@@ -270,10 +270,13 @@ function wellFormedIcns(bytes: Uint8Array): boolean {
   if (bytes.length < 16 || ascii(bytes, 0, 4) !== "icns" || uint32(bytes, 4) !== bytes.length) return false;
   let offset = 8;
   let icons = 0;
+  const seen = new Set<string>();
   while (offset + 8 <= bytes.length) {
     const type = ascii(bytes, offset, 4);
     const size = uint32(bytes, offset + 4);
     if (size < 8 || offset + size > bytes.length) return false;
+    if (seen.has(type)) return false;
+    seen.add(type);
     const body = bytes.subarray(offset + 8, offset + size);
     if (/^ic(?:0[4-9]|1[0-4]|p[4-6])$/u.test(type)) {
       if (!wellFormedPng(body) && !(/^ic(?:0[45]|p[45])$/u.test(type) && ascii(body, 0, 4) === "ARGB" && body.length <= 4 + 4 * (32 * 32 + 8))) return false;
