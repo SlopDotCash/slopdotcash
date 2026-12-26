@@ -102,7 +102,7 @@ export async function reconcileUpgradePayments(
   page: bigint,
 ) {
   const expected = new Map(
-    records.map((record) => [record.vault, structuredClone(record)]),
+    records.map((record) => [record.vault.toLowerCase(), structuredClone(record)]),
   );
   const logs: Log[] = [];
   const targets = [run.factory, ...records.map((record) => record.vault)];
