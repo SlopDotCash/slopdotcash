@@ -9,6 +9,7 @@ import { Conflict } from "@repo/platform/stored"
 import { type OperatorClaim, type Registration, type WalletChain, Rejected, authorizationReadback, canReadProof, challengeLifetime, currentClaimRead, operatorOutcome, possessionLifetime, registrationReadback, walletOperator } from "../../gen/backend__wallets.effect.vibe"
 import { getWalletClaimsActorsByGithubIdCurrent, getWalletClaimsById, getWalletClaimsByIdPossession, getWalletClaimsCurrent, postOperatorWalletClaims, postPaymentsWalletsAuthorize, postPaymentsWalletsChallenge, postPaymentsWalletsRegister, postWalletClaims, postWalletClaimsByIdPossession, postWalletClaimsByIdPossessionChallenge } from "../client/refusals.vibe"
 import { AuthorizeFields, BearerClaimFields, ChallengeFields, OperatorClaimFields, PossessionFields, PublicWalletReuseFields, RegisterFields, actorWalletClaim, authorizeWallet, createWalletClaim, currentWalletClaim, operatorWalletClaim, possessionChallenge, possessionProof, publicWalletReuse, registerWallet, walletChallenge, walletClaim, walletPossession } from "../client/wallets.vibe"
+import { payoutLocationAdmitted } from "./location.vibe"
 import { setPublicReuse } from "./publicReuse.vibe"
 import { type StoredClaim, chainName, chainOf, operatorDigest, paymentWalletMessage, possessionView, registryDigests, validActorId, validIdentifier, validIsoTimestamp, validLogin, validSha256, walletClaimRepository, walletClaimView } from "./records.vibe"
 import { assertPossessionChallenge, paymentSigner, possessionAudience, possessionKind, possessionMessage, possessionSchemaVersion, signableSolanaAddress, solanaKey, verifyPossession, walletAddressValid } from "./signatures.vibe"
@@ -35,8 +36,9 @@ function traced(answer: unknown, status: number, cache: string) {
 
 const traceBodyBytes = 65536
 
-effect function paymentBody<S extends Schema.Constraint>(schema: S, invalid: Refused) {
+effect function paymentBody<S extends Schema.Constraint>(schema: S, invalid: Refused, located = true) {
   if (!(try sameOriginWrite())) throw refused(postPaymentsWalletsRegister.originForbiddenPrivateNoStore)
+  if (located) try payoutLocationAdmitted()
   return body(schema, 4) catch effect () => { throw invalid }
 }
 
@@ -194,7 +196,8 @@ effect function authorizeForPayments(actor: Actor) {
 
 effect function choosePublicReuse(actor: Actor) {
   const invalid = refused(postPaymentsWalletsChallenge.invalidRequestS400)
-  const { claimId, publicReuse } = try paymentBody(PublicWalletReuseFields, invalid)
+  const { claimId, publicReuse } = try paymentBody(PublicWalletReuseFields, invalid, false)
+  if (publicReuse === true) try payoutLocationAdmitted()
   if (!validIdentifier(claimId)) throw invalid
   const stale = refused(postPaymentsWalletsChallenge.claimNotCurrent)
   const accepted = setPublicReuse(actor.githubId, claimId, publicReuse) catch effect (error) => match (error) {
@@ -254,6 +257,7 @@ function isWriter(bearer: Bearer): boolean {
 
 effect function createBearerClaim(bearer: Bearer) {
   if (!isWriter(bearer)) throw refused(postWalletClaims.forbiddenWriteAccessIsNot)
+  try payoutLocationAdmitted()
   const fields = try strictBody(BearerClaimFields, traceBodyBytes)
   const stale = refused(postWalletClaims.staleWalletClaimWalletClaimChangedReload)
   const chain = fields.chain === undefined ? "Solana" : chainOf(fields.chain)

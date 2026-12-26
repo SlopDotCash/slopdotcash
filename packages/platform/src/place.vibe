@@ -1,0 +1,16 @@
+// spec/cards/places.md, "A payment is refused from a listed country or a listed region of Ukraine, and an unknown place is allowed"
+export interface RequestPlace {
+  readonly country: string
+  readonly region: string
+}
+
+function codeOf(found: object, name: string) {
+  const code: unknown = Reflect.get(found, name)
+  return typeof code === "string" ? code : ""
+}
+
+export effect function requestPlace() {
+  const { source } = try HttpServerRequest.HttpServerRequest
+  const found: unknown = Reflect.get(source, "cf")
+  return (typeof found === "object" && found !== null ? { country: codeOf(found, "country"), region: codeOf(found, "regionCode") } : { country: "", region: "" }) satisfies RequestPlace
+}
