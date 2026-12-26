@@ -238,7 +238,16 @@ function wellFormedWoff(bytes: Uint8Array): boolean {
 }
 
 function wellFormedWoff2(bytes: Uint8Array): boolean {
-  return bytes.length >= 48 && uint32(bytes, 0) === 0x774f4632 && uint32(bytes, 8) === bytes.length && uint16(bytes, 12) > 0 && uint16(bytes, 14) === 0;
+  if (bytes.length < 48 || uint32(bytes, 0) !== 0x774f4632 || uint32(bytes, 8) !== bytes.length || uint16(bytes, 12) === 0 || uint16(bytes, 14) !== 0) return false;
+  const metaOffset = uint32(bytes, 28);
+  const metaLength = uint32(bytes, 32);
+  const metaOrigLength = uint32(bytes, 36);
+  const privOffset = uint32(bytes, 40);
+  const privLength = uint32(bytes, 44);
+  const block = (offset: number, length: number) => (length === 0 ? offset === 0 : offset >= 48 && offset + length <= bytes.length);
+  if (!block(metaOffset, metaLength) || !block(privOffset, privLength)) return false;
+  if (metaLength === 0 ? metaOrigLength !== 0 : metaOrigLength === 0) return false;
+  return metaLength === 0 || privLength === 0 || metaOffset + metaLength <= privOffset || privOffset + privLength <= metaOffset;
 }
 
 function wellFormedBitmap(bytes: Uint8Array): boolean {
