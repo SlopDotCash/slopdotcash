@@ -1,6 +1,6 @@
 // spec/settlement/prizeSigner.md, "A prize vault is never a project's monthly vault"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision"
 import { describe, expect, it } from "vitest";
-import { isAssetFixed } from "../src/screens/setup/update/revision.ts";
+import { isAssetFixed, reviewOf } from "../src/screens/setup/update/revision.ts";
 
 const citation = `spec/settlement/prizeSigner.md, "A prize vault is never a project's monthly vault"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision"`;
 
@@ -27,5 +27,39 @@ describe("Owner revision asset lock", () => {
         ]),
       ),
     ).toBe(true);
+  });
+
+  it(`keeps a prize deployment when the owner moves the monthly pool to another network (${citation})`, () => {
+    const prize = { network: "ethereum-mainnet", vault: "0x00000000000000000000000000000000000000aa", kind: "prize", prizeId: `0x${"11".repeat(32)}` };
+    const raw = {
+      headline: "A project headline",
+      description: "A project goal that is long enough.",
+      links: {},
+      contribution: { approvedScope: "Fix bugs." },
+      repositories: [],
+      reward: {
+        kind: "monthly-pool",
+        currency: "USDC",
+        chain: "ethereum",
+        rewardStartAt: "2026-11-01T00:00:00.000Z",
+        monthlyCapMinor: "1000000000",
+        committedMinor: "0",
+        fundingState: "pledged",
+        paymentMode: "disabled",
+      },
+      rewardAsset: { network: "ethereum", kind: "stablecoin", symbol: "USDC", decimals: 6 },
+      escrow: {
+        schemaVersion: "1",
+        effectiveCycle: "2026-11",
+        chain: "ethereum",
+        feeBasisPoints: 200,
+        withdrawalFeeBasisPoints: 200,
+        feeMode: "deduct-from-gross",
+        deployments: [prize],
+      },
+    };
+    const managed = { revision: 1, raw, manifest: raw } as Parameters<typeof reviewOf>[0];
+    const review = reviewOf(managed, { fields: { fundingMode: "monthly", network: "base" }, baseRevision: 1 }, new Date("2026-12-15T00:00:00.000Z"));
+    expect(review.next.escrow).toMatchObject({ chain: "base", feeBasisPoints: 200, deployments: [prize] });
   });
 });
