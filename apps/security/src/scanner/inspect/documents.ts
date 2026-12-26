@@ -252,9 +252,10 @@ function elements(bytes: Uint8Array, from: number, to: number): Element[] | null
 export function wellFormedWebm(bytes: Uint8Array): boolean {
   const [head, segment, ...rest] = elements(bytes, 0, bytes.length) ?? [];
   if (head?.id !== EBML || segment?.id !== SEGMENT || rest.length > 0) return false;
-  const doctype = elements(bytes, head.start, head.end)?.find((element) => element.id === DOCTYPE);
-  if (doctype === undefined || String.fromCharCode(...bytes.subarray(doctype.start, doctype.end)).replace(/\0+$/u, "") !== "webm") return false;
+  const header = elements(bytes, head.start, head.end);
+  const doctype = header?.find((element) => element.id === DOCTYPE);
+  if (doctype === undefined || header?.filter((element) => element.id === DOCTYPE).length !== 1 || String.fromCharCode(...bytes.subarray(doctype.start, doctype.end)).replace(/\0+$/u, "") !== "webm") return false;
   const parts = elements(bytes, segment.start, segment.end);
-  if (parts === null || !parts.some((part) => part.id === TRACKS)) return false;
+  if (parts === null || parts.filter((part) => part.id === TRACKS).length !== 1) return false;
   return parts.every((part) => SEGMENT_PARTS.has(part.id) && (part.id !== 0xec || part.end - part.start <= MAX_PADDING_TEXT || bytes.subarray(part.start, part.end).every((byte) => byte === 0)));
 }
