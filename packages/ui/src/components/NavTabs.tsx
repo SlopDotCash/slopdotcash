@@ -22,8 +22,10 @@ export function NavTabs({ label, className, ...props }: NavTabsProps) {
 }
 
 /** One link of `NavTabs`. */
-export function NavTab({ current = false, asChild = false, className, ...props }: NavTabProps) {
+export function NavTab({ current = false, asChild = false, className, children, ...props }: NavTabProps) {
   const Comp = asChild ? Slot : "a";
+  const shownProps = typeof props.href === "string" && !props.href.trim() ? { ...props, href: undefined } : props;
+  const words = typeof children === "string" && !children.trim() ? "Page" : children;
   return (
     <Comp
       aria-current={current ? "page" : undefined}
@@ -33,7 +35,9 @@ export function NavTab({ current = false, asChild = false, className, ...props }
         "inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap text-muted-foreground hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground motion-safe:transition-colors motion-safe:duration-fast motion-safe:ease-standard [&_svg]:size-4 [&_svg]:shrink-0",
         className,
       )}
-      {...props}
-    />
+      {...shownProps}
+    >
+      {words}
+    </Comp>
   );
 }
