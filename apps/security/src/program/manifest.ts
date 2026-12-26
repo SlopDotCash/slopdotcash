@@ -239,7 +239,7 @@ function validateAmount(terms: Fields, kind: AwardSplit): void {
     if (!currency.networks.includes(amount.network as string | null)) fail("amount.network");
   }
   const gross = amount.grossMinor;
-  if (typeof gross !== "string" || !baseUnits.test(gross) || gross === "0") fail("amount.grossMinor", "is invalid: gross amount must be positive integer minor units");
+  if (typeof gross !== "string" || !baseUnits.test(gross.trim()) || gross.trim() === "0") fail("amount.grossMinor", "is invalid: gross amount must be positive integer minor units");
   if (kind === "StandardSplit" && BigInt(gross) % 4n !== 0n) fail("amount.grossMinor", "is invalid: gross amount must be divisible by four minor units so the 75/25 split is exact");
   const network = member(amount.asset, "network");
   if (amount.asset === undefined && BigInt(gross) > maxLegacyGrossMinor) fail("amount.grossMinor", "is invalid: gross amount exceeds the legacy maximum");
