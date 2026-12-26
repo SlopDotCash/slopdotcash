@@ -1,6 +1,6 @@
 // spec/points/seasons.md, "Story: Split a shared season pool with a per-project cap"; spec/points/seasons.md, "Each project's share is capped in basis points and excess redistributes to uncapped projects by Points"; spec/points/seasons.md, "A season is a span of whole UTC months with a theme and the projects that opted in"
 import { describe, expect, test } from "vitest";
-import { cappedSeasonShares, defaultSeasonCapBasisPoints, seasonOutcomes } from "../src/kernels/seasons.ts";
+import { cappedSeasonShares, defaultSeasonCapBasisPoints, parseSeasons, revisionsToRead, seasonNamed, seasonOutcomes } from "../src/kernels/seasons.ts";
 
 describe(`cappedSeasonShares (spec/points/seasons.md, "Each project's share is capped in basis points and excess redistributes to uncapped projects by Points")`, () => {
   test("redistributes excess across multiple passes without any project exceeding the cap", () => {
@@ -107,5 +107,23 @@ describe(`seasonOutcomes (spec/points/seasons.md, "A season is a span of whole U
     expect(seasonOutcomes(honest, keys).pulls).toHaveLength(1);
     expect(() => seasonOutcomes({ ...honest, pullRequestOutcomes: [...honest.pullRequestOutcomes, ...honest.pullRequestOutcomes] }, keys)).toThrow(/names pull request pull-1 twice/);
     expect(() => seasonOutcomes({ ...honest, repositories: [...honest.repositories, { id: "repo-1", projectId: "beta" }] }, keys)).toThrow(/names repository repo-1 twice/);
+  });
+});
+
+describe("revisionsToRead season month boundaries", () => {
+  test("a season month below year 100 ends in its own year, not in 1900-1999", () => {
+    const season = seasonNamed(parseSeasons({
+      schemaVersion: "1",
+      seasons: [{ id: "early", theme: "t", fromMonth: "0099-12", throughMonth: "0099-12", projects: [{ projectId: "alpha", revision: 1 }] }],
+    }), "early");
+    const published = {
+      schemaVersion: "1",
+      revisions: [
+        { projectId: "alpha", revision: 1, manifestSha256: "a".repeat(64), createdAt: "0099-12-15T00:00:00.000Z" },
+        { projectId: "alpha", revision: 2, manifestSha256: "b".repeat(64), createdAt: "0100-01-01T00:00:00.000Z" },
+        { projectId: "alpha", revision: 3, manifestSha256: "c".repeat(64), createdAt: "1500-06-01T00:00:00.000Z" },
+      ],
+    };
+    expect(revisionsToRead(season, published).map((row) => row.revision)).toEqual([1]);
   });
 });

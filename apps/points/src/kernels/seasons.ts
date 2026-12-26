@@ -160,13 +160,23 @@ function monthOfInstant(iso: string): number {
 }
 
 /** @throws {never} */
+function monthBoundaryMs(month: number, monthIndex: number): number {
+  // Date.UTC maps years 0-99 onto 1900-1999, but a season month is written
+  // YYYY-MM and 0099-12 is the December of year 99, not of 1999.
+  const at = new Date(0);
+  at.setUTCFullYear(Math.floor(month / 100), monthIndex, 1);
+  at.setUTCHours(0, 0, 0, 0);
+  return at.getTime();
+}
+
+/** @throws {never} */
 function monthStartMs(month: number): number {
-  return Date.UTC(Math.floor(month / 100), (month % 100) - 1, 1);
+  return monthBoundaryMs(month, (month % 100) - 1);
 }
 
 /** @throws {never} */
 function monthEndMs(month: number): number {
-  return Date.UTC(Math.floor(month / 100), month % 100, 1);
+  return monthBoundaryMs(month, month % 100);
 }
 
 /** @throws {never} */
