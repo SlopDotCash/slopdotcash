@@ -23,6 +23,7 @@ function wellFormedPng(bytes: Uint8Array): boolean {
   let offset = 8;
   let first = true;
   let data = false;
+  let colorType = -1;
   while (offset + 12 <= bytes.length) {
     const length = uint32(bytes, offset);
     const end = offset + 12 + length;
@@ -34,6 +35,7 @@ function wellFormedPng(bytes: Uint8Array): boolean {
     if (first) {
       const depths: Record<number, ReadonlyArray<number>> = { 0: [1, 2, 4, 8, 16], 2: [8, 16], 3: [1, 2, 4, 8], 4: [8, 16], 6: [8, 16] };
       const color = at(bytes, offset + 17);
+      colorType = color;
       if (
         uint32(bytes, offset + 8) === 0 ||
         uint32(bytes, offset + 12) === 0 ||
@@ -45,6 +47,14 @@ function wellFormedPng(bytes: Uint8Array): boolean {
         return false;
     }
     first = false;
+    if (type === "tRNS") {
+      // tRNS precedes IDAT; its size is fixed by colour type (greyscale 2,
+      // truecolour 6, palette 1-256 alpha values) and it is forbidden for
+      // the alpha colour types 4 and 6, which already carry transparency.
+      const sizes: Record<number, ReadonlyArray<number>> = { 0: [2, 2], 2: [6, 6], 3: [1, 256] };
+      const range = sizes[colorType];
+      if (data || !range || length < (range[0] ?? 0) || length > (range[1] ?? 0)) return false;
+    }
     if (crc32(bytes.subarray(offset + 4, offset + 8 + length)) !== uint32(bytes, offset + 8 + length)) return false;
     offset = end;
     if (type === "IDAT") data = true;
