@@ -588,7 +588,7 @@ describe("payouts by bank transfer", () => {
     assert.deepStrictEqual([sends(world).length, (try rowsOf(world))[0]?.state], [1, "on-its-way"])
   })
 
-  it.effect('The daily comparison tells a payment we ended and Stripe still counts, one sent by hand to a payee and one Stripe does not have (spec/cards/payouts.md, "Posted is not final, and shares come free only when Stripe can no longer send the payment")', () => effect {
+  it.effect('The daily comparison tells a payment we ended and Stripe still counts, one sent by hand to a payee, one Stripe does not have and a list it could not read (spec/cards/payouts.md, "Posted is not final, and shares come free only when Stripe can no longer send the payment")', () => effect {
     effect function told(change: (world: World) => void) {
       const world = try ready()
       try month(world)
@@ -604,7 +604,8 @@ describe("payouts by bank transfer", () => {
       try told((world) => { world.write("UPDATE card_payouts SET state = 'failed', ended_at = written_at, told_at = written_at, next_at = NULL") }),
       try told((world) => { const [made] = world.payouts.made; if (made !== undefined) world.payouts.made.push({ ...made, id: "poi_hand", metadata: null }) }),
       try told((world) => { world.payouts.made.length = 0 }),
-    ], [[], ["payout-records"], ["payout-records"], ["payout-records"]])
+      try told((world) => { world.payouts.state.listable = false }),
+    ], [[], ["payout-records"], ["payout-records"], ["payout-records"], ["payout-records"]])
   })
 
   it.effect('A current admin confirms the payee, and nothing starts to wait 7 days (spec/cards/payouts.md, "The admin who named the payee is still one, or a current admin confirms the payee")', () => effect {
@@ -675,6 +676,17 @@ describe("payouts by bank transfer", () => {
     assert.deepStrictEqual([world.payouts.accounts.length, (try rowsOf(world)).map((row) => row.state)], [1, ["written", "on-its-way"]])
     const id = world.payouts.made[0]?.id ?? ""
     assert.deepStrictEqual([try world.payoutNotice("v2.money_management.payout_intent.posted", id, "whsec_journeys"), try world.payoutNotice("v2.money_management.payout_intent.posted", id, "whsec_payouts", false)], [400, 200])
+  })
+
+  it.effect('A project whose payment cannot be written down is told, and the others are written (spec/cards/payouts.md, "A payment is written down with its exact shares before anything is sent, once a month and from US$25")', () => effect {
+    const world = try ready()
+    try project(world, 9002, "other")
+    try share(world, 1, 4000, "2027-01-25T00:00:00.000Z", 9002)
+    try world.cards.changePayee({ repositoryId: 9002, ownerId: owner, by: admin, payee: { githubId: payee, login: "jane" } })
+    try to(world, "2027-02-10T06:23:00.000Z")
+    try world.put("CREATE TRIGGER no_payout BEFORE INSERT ON card_payouts WHEN NEW.repository_id = 9002 BEGIN SELECT RAISE(ABORT, 'no payout'); END")
+    try world.run(compareRun)
+    assert.deepStrictEqual([(try rowsOf(world)).length, toldOf(world)], [1, ["payout-plan"]])
   })
 
   it.effect('While the cards are paused nothing new is sent, and what was sent is still followed (spec/cards/payouts.md, "Payouts have their own switch, and recording sends nothing")', () => effect {

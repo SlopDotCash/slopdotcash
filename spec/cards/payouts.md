@@ -407,8 +407,8 @@ way every hour, and a posted one every day for 90 days.
 
 Once a day every payment at Stripe is compared with our records. An administrator
 is told of a payment we have no record of, of another amount, of one that Stripe
-still counts and we ended, and of one we sent a day ago or more that Stripe does
-not have.
+still counts and we ended, of one we sent a day ago or more that Stripe does not
+have, and of a day on which Stripe's full list could not be read.
 
 ```quint
 type PayoutSeen = SeenWorking | SeenPosted | SeenFailure | SeenToConfirm | SeenCancelled

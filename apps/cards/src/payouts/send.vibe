@@ -237,7 +237,10 @@ export effect function comparePayouts() {
   if (!readsStripe(power)) return
   const sentBefore = try isoAt(((try nowSeconds()) - daySeconds) * 1000)
   const sent = try rows(KnownRow, sql`${known} WHERE mode = ${mode} AND state IN ('written', 'on-its-way', 'posted') AND payment_ref IS NOT NULL AND tried_at <= ${sentBefore} AND from_account = ${account}`)
-  const seen = try allIntents()
+  const seen = allIntents() catch effect (error) => {
+    try alertOnce("payout-records", mode, 1)
+    throw error
+  }
   const ids = new Set(seen.map((entry) => entry.id))
   const byNumber = new Map((try allChunked(KnownRow, seen.flatMap((entry) => entry.metadata?.["payout"] ?? []), (chunk) => sql`${known} WHERE payout_id IN ${list(chunk)}`)).map((row) => [row.payout_id, row]))
   const byPayment = new Map((try allChunked(KnownRow, [...ids], (chunk) => sql`${known} WHERE payment_ref IN ${list(chunk)}`)).map((row) => [row.payment_ref ?? "", row]))

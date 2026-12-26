@@ -5425,7 +5425,7 @@
     },
     {
       "path": "spec/cards/payouts.md",
-      "sha256": "2d9d43561ac94b6059b0a6b52a2695c8468c82ec23f1eed07c8e7ea85d1def48",
+      "sha256": "7d764318be0c9c73f13b530d3db3eef3c6a66934743a4149ec83970453b4c8fc",
       "module": "cards__payouts",
       "stories": [
         {

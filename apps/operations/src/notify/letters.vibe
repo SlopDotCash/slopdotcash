@@ -146,10 +146,10 @@ const cardLetters: Readonly<Record<CardNotice["kind"], CardLetter>> = {
     next: "It tries again the next day. Search the card service log for card_payout.",
   },
   "payout-records": {
-    subject: "a payment at Stripe is not in our records",
-    what: (when) => `The daily comparison found a payment to a project that does not match our records on ${when}.`,
-    counted: "Payments that differ",
-    next: "Nothing was changed. Compare the payments in the Stripe dashboard with the card_payouts table.",
+    subject: "payments at Stripe and our records could not be matched",
+    what: (when) => `The daily comparison found a payment to a project that does not match our records, or could not read Stripe's full list, on ${when}.`,
+    counted: "To look at",
+    next: "Nothing was changed. If the card service log says compare-payouts failed, the list was not read. Otherwise compare the payments in the Stripe dashboard with the card_payouts table.",
   },
   "payee-name": {
     subject: "a payee's name may be on the US sanctions list",
