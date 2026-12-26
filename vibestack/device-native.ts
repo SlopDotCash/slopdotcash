@@ -231,8 +231,16 @@ function normalizeHost(raw: string): string {
 }
 
 export function isLoopbackHost(host: string): boolean {
-  const normalized = normalizeHost(host);
-  return normalized === "localhost" || normalized === "::1" || /^127(?:\.\d{1,3}){3}$/.test(normalized);
+  const normalized = normalizeHost(host).replace(/\.$/, "");
+  return (
+    normalized === "localhost" ||
+    normalized === "::1" ||
+    /^127(?:\.\d{1,3}){3}$/.test(normalized) ||
+    // IPv4-mapped loopback, in the hex form a URL hostname carries
+    // ([::ffff:7f00:1]) and the dotted form a raw host may carry.
+    /^::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4}$/.test(normalized) ||
+    /^::ffff:127(?:\.\d{1,3}){3}$/.test(normalized)
+  );
 }
 
 export function detectNativeMode(appDir: string): NativeMode {
