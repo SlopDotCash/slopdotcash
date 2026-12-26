@@ -63,4 +63,23 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "30 seconds" })((it) =>
     try Effect.try(() => assert.isBelow(calls.indexOf(`${vaultA}:finalized`), calls.indexOf(`${vaultA}:latest`)))
     try Effect.try(() => assert.isBelow(calls.indexOf(`${vaultB}:finalized`), calls.indexOf(`${vaultB}:latest`)))
   })
+
+  it.effect(`One vault's latest totals cost four sequential RPCs, endpoint identity and chain probe before finalized and latest, which the client deadline must cover (spec/settlement/vaultSnapshots.md, "A page that asks for money can read a vault's latest totals, which are never stored or shown as funds")`, () => effect {
+    const calls: string[] = []
+    const chain = Layer.succeed(HttpClient.HttpClient, HttpClient.make((request) => effect {
+      const body = request.body
+      if (body._tag !== "Uint8Array") return try die(new Error("an RPC request has a body"))
+      const asked = try orDie(Effect.try(() => JSON.parse(new TextDecoder().decode(body.body)) as { readonly id: unknown; readonly method: string; readonly params?: ReadonlyArray<unknown> }))
+      calls.push(asked.method === "eth_chainId" ? asked.method : String(asked.params?.[1]))
+      const result = asked.method === "eth_chainId" ? "0x2105" : totals
+      return HttpClientResponse.fromWeb(request, try orDie(Effect.try(() => WebResponse.json({ jsonrpc: "2.0", id: asked.id, result }) as unknown as globalThis.Response)))
+    }))
+    const rpc = Layer.succeed(PaymentRpc, { urls: { "base-mainnet": Redacted.make(["https://base.rpc.test"]) }, genesis: {} })
+    let found: Effect.Success<ReturnType<typeof latestFunds>> = []
+    provide Layer.mergeAll(chain, rpc) {
+      found = try latestFunds([snapshot(vaultA)])
+    }
+    try Effect.try(() => assert.deepStrictEqual(found.map((entry) => entry.vault), [vaultA]))
+    try Effect.try(() => assert.deepStrictEqual(calls, ["eth_chainId", "eth_chainId", "finalized", "latest"]))
+  })
 })
