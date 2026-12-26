@@ -1,4 +1,4 @@
-// spec/settlement/privateAward.md, "Direct payment actions require a current financial approver"; spec/settlement/privateAward.md, "A vault-backed award reserves its bounty vault in the same step"; spec/settlement/privateAward.md, "Exact amounts are shown before authorization"; spec/settlement/directBounty.md, "A standard award freezes its network, asset and two split amounts"; spec/security/bounty.md, "A vault reservation needs a fresh finalized snapshot that still covers the award"
+// spec/settlement/payoutHoldGate.md, "A payout wallet is approved, or its approval sent again, only for a clear account and a clear wallet"; spec/settlement/privateAward.md, "Direct payment actions require a current financial approver"; spec/settlement/privateAward.md, "A vault-backed award reserves its bounty vault in the same step"; spec/settlement/privateAward.md, "Exact amounts are shown before authorization"; spec/settlement/directBounty.md, "A standard award freezes its network, asset and two split amounts"; spec/security/bounty.md, "A vault reservation needs a fresh finalized snapshot that still covers the award"
 import type { Statement } from "@repo/platform/d1"
 import type { Json } from "@repo/ports/backend"
 import { type AwardAssetTerms, ApprovedAwards } from "@repo/ports/security"
@@ -9,6 +9,7 @@ import { compatibleEscrowDeployment, consentEscrow, escrowProgram, prepareEscrow
 import { awardAsset } from "../securityScope/programFunds.vibe"
 import { EvmDirectRails } from "./evm.vibe"
 import type { Alongside } from "./journal.vibe"
+import { mayPayAccount, payoutHold } from "@repo/backend/payoutHolds"
 import { type RecoveryView, directActions, recoveryView } from "./recovery.vibe"
 import { settlementView } from "./routes.vibe"
 import { SolanaDirectRails, isSolanaNetwork } from "./solana.vibe"
@@ -142,7 +143,8 @@ function shownRecovery(recovery: RecoveryView | null, viewer: PaymentViewer) {
   }
 }
 
-function nextStepOf(direct: DirectSettlementView | undefined, payer: boolean): { readonly nextStep?: string } {
+function nextStepOf(direct: DirectSettlementView | undefined, payer: boolean, held: boolean): { readonly nextStep?: string } {
+  if (held) return payer ? { nextStep: "This payment is waiting on Slop Cash. Do not send it yet." } : {}
   if (direct?.walletReviewRequired === true)
     return { nextStep: payer ? "Payment is held because the reporter changed wallets. Verify any transfers already sent." : "Payment is held because your wallet changed." }
   if (direct?.state === "awaiting-external-payment")
@@ -183,16 +185,18 @@ export effect function paymentView(context: PaymentViewContext) {
             : "unavailable"
   const railAvailable = paymentRail !== "unavailable"
   const awaiting = direct?.state === "awaiting-external-payment"
+  const held = awaiting && viewer.payer && !mayPayAccount(try payoutHold(caseContext.reporterGithubId))
   const recovery = awaiting ? try recoveryView(caseContext) : null
   const open = direct === undefined && vault === undefined && railAvailable
   const actions = paymentActions.filter((action) => {
+    if (held) return action === "verify-payment"
     if (action === "recover-payment") return recovery !== null && recovery.mode !== "legacy-manual" && recovery.mode !== "wallet-required"
     if (action === "consent-payment") return recovery !== null ? !recovery.consented : open
     if (action === "verify-payment") return awaiting
     return awaiting ? direct?.walletReviewRequired === false : open
   })
   const settlement: Json | null = direct !== undefined
-    ? try answer({ ...direct, ownerRequest: viewer.payer ? direct.ownerRequest : null, recovery: shownRecovery(recovery, viewer) })
+    ? try answer({ ...direct, ownerRequest: viewer.payer && !held ? direct.ownerRequest : null, recovery: shownRecovery(recovery, viewer) })
     : vault === undefined ? null : try answer(vault)
   return {
     paymentRail,
@@ -201,6 +205,6 @@ export effect function paymentView(context: PaymentViewContext) {
     settlement,
     paymentNetworks: [...new Set(paymentNetworks)],
     actions,
-    ...nextStepOf(direct, viewer.payer),
+    ...nextStepOf(direct, viewer.payer, held),
   } satisfies DirectPaymentView
 }

@@ -1,4 +1,5 @@
 import { assert, layer } from "@effect/vitest"
+import { ageTreasuryList, freshTreasuryList, holdOn, releaseHolds, renewTreasuryList } from "./support/treasuryList.ts"
 import { hexToBytes } from "@noble/hashes/utils.js"
 import type { D1Database } from "@repo/platform/bindings"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
@@ -87,6 +88,7 @@ const Started = Layer.effect(Bench, effect {
   const mf = try acquireRelease(sync(() => startWorker({ d1: { PAYMENTS_DB: "attester-journey" } })), (started) => promise(() => started.dispose()))
   const failed = (try promise(() => migrate(mf, "PAYMENTS_DB", migrationsDir))).find((applied) => applied.error !== undefined)
   if (failed !== undefined) return try die(new Error(`migration ${failed.file} failed`))
+  for (const statement of freshTreasuryList) try promise(() => database(mf, "PAYMENTS_DB").then((db) => db.prepare(statement).run()))
   const db = try promise(() => database(mf, "PAYMENTS_DB"))
   const scratch = try acquireRelease(Effect.try(() => frozenCopy([])), (copy) => orDie(Effect.try(() => copy.dispose())))
   const journalPath = `${scratch.root}/attester-journal.sqlite`
@@ -134,6 +136,11 @@ effect function run(rpcUrl?: string) {
   const { escrow, pins } = try Bench
   const config = try configured("production", rpcUrl ?? escrow.chain.url, pins)
   return try attested(config, bindDestinations(ordinaryScope, ordinaryTables))
+}
+
+effect function written(statement: string, ...params: ReadonlyArray<string>) {
+  const { db } = try Bench
+  try promise(() => db.prepare(statement).bind(...params).run())
 }
 
 effect function seeded(statements: ReadonlyArray<ReturnType<typeof sql>>) {
@@ -261,7 +268,7 @@ effect function same(actual: unknown, expected: unknown) {
 }
 
 layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeout: "300 seconds" })((it) => {
-  it.effect('One account signature makes a funded award payable on a reviewed ordinary escrow (spec/settlement/signer.md, "Only an effective account authorization can be used by a reviewed ordinary vault")', () => effect {
+  it.effect('One account signature makes a funded award payable on a reviewed ordinary escrow (spec/settlement/payoutHoldGate.md, "A payout wallet is approved, or its approval sent again, only for a clear account and a clear wallet"; spec/settlement/signer.md, "Only an effective account authorization can be used by a reviewed ordinary vault")', () => effect {
     const { escrow, vault, pins } = try Bench
     const contributor = try claim(99, escrow.chain.accounts[8] ?? escrow.roles.donor)
     const id = try award(contributor, 0xb099n, 100n)
@@ -279,6 +286,14 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     const revoked = try attested(config, bindDestinations(ordinaryScope, ordinaryTables))
     try same([revoked.candidates, revoked.submitted.length], [0, 0])
     try choice(1)
+    try written(holdOn, contributor.actor)
+    const onHold = try attested(config, bindDestinations(ordinaryScope, ordinaryTables))
+    try same([onHold.waiting, onHold.failed, onHold.submitted], [1, 0, []])
+    try written(releaseHolds)
+    try written(ageTreasuryList)
+    const listOld = try attested(config, bindDestinations(ordinaryScope, ordinaryTables))
+    try same([listOld.waiting, listOld.failed, listOld.submitted], [1, 0, []])
+    try written(renewTreasuryList)
     try automine(false)
     const first = try attested(config, bindDestinations(ordinaryScope, ordinaryTables))
     try same([first.candidates, first.submitted.length, first.failed], [1, 1, 0])
@@ -290,6 +305,10 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     const blocked = try attested(retry, bindDestinations(ordinaryScope, ordinaryTables))
     try same([blocked.candidates, blocked.submitted, blocked.failed, tripwire.fired.length], [0, [], 1, 0])
     try choice(1)
+    try written(holdOn, contributor.actor)
+    const kept = try attested(retry, bindDestinations(ordinaryScope, ordinaryTables))
+    try same([kept.waiting, kept.failed, kept.submitted, tripwire.fired.length], [2, 0, [], 0])
+    try written(releaseHolds)
     const resumed = try attested(config, bindDestinations(ordinaryScope, ordinaryTables))
     try same(resumed.submitted, first.submitted)
     try mined()

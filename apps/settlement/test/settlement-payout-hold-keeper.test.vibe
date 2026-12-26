@@ -1,0 +1,342 @@
+import { assert, layer } from "@effect/vitest"
+import { secp256k1 } from "@noble/curves/secp256k1.js"
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js"
+import { EvmRpc, type Hex, keccak } from "@repo/platform/chain/evm"
+import { webCrypto } from "@repo/platform/crypto"
+import { outbound } from "@repo/platform/http"
+import { fileJournal } from "@repo/platform/journal"
+import { frozenCopy } from "@repo/platform/testing/frozen"
+import { type Bytes32, type EvmAddress, awardCall, awardId } from "../src/chain/evm/abi.ts"
+import { allocationRoot, commitMonthlyLeafCalldata, monthlyDigest, monthlyReserveCall, monthlyReserveDigest, monthlyRootCall, sumTree } from "../src/chain/evm/monthlyRoot.ts"
+import { ordinaryFeeBase } from "../src/kernels/fees.ts"
+import { type Period, parsePeriod } from "../src/kernels/calendar.ts"
+import { type SendContext, parsedAttempt, readAttempt, reasonOf, signNewAttempt } from "../src/keeper/attempts.vibe"
+import { journalRegistry, keeperConfig, modelConfiguration } from "../src/keeper/config.vibe"
+import type { KeeperResult } from "../src/keeper/diagnostics.vibe"
+import { type HeldAccounts, KeeperHolds, readHolds } from "../src/keeper/holds.vibe"
+import { configuredStart, keeperCore } from "../src/keeper/lifecycle.vibe"
+import { type MonthlySubmission, Authorization, submitEvmMonthly } from "../src/keeper/monthly.vibe"
+import { operatorKey } from "../src/keeper/signer.vibe"
+import { IDENTITY_KEY, inTransaction, indexReserved, keep, openKeeperStore, recordOf, unpaidAwards } from "../src/keeper/store.vibe"
+import { widen } from "../src/keeper/units.ts"
+import { paymentKey, submitSigned } from "../src/keeper/pay.vibe"
+import { openBooks, withdrawEach } from "../src/keeper/withdrawal.vibe"
+import { withClosedParts } from "../src/monthlyCommitment/closedParts.ts"
+import type { EvmDeployment } from "../src/vault/policy.vibe"
+import { abiWords as words, holdMonth as entries, holdMonthTotal as total, publishedParts, solanaRoots } from "./support/holdMonth.ts"
+
+const CHAIN = 4663n
+const project = "hold-journey"
+const vault = `0x${"a1".repeat(20)}` as EvmAddress
+const asset = `0x${"a2".repeat(20)}`
+const authorityKey = "59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d"
+const authority = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8"
+const operatorPrivate: Hex = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"
+const operator = "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266" as EvmAddress
+const snapshot = `0x${"5a".repeat(32)}` as Bytes32
+const period = parsePeriod("2026-11") as Period
+
+effect function same(actual: unknown, expected: unknown) {
+  try sync(() => assert.deepStrictEqual(actual, expected))
+}
+
+effect function signedBy(key: string, digest: Bytes32) {
+  const signature = try Effect.try(() => secp256k1.sign(hexToBytes(digest.slice(2)), hexToBytes(key), { prehash: false, lowS: true, format: "recovered" }))
+  return `${try Effect.try(() => bytesToHex(signature.slice(1, 65)))}${(27 + (signature[0] ?? 0)).toString(16)}`
+}
+
+const request = { projectId: project, period: "2026-11", network: "robinhood-mainnet", snapshotSha256: snapshot.slice(2) }
+const deployment = { vault, asset, identityAuthority: authority }
+const parts = entries.map((entry) => ({ githubUserId: entry.actor.toString(), grossMicro: entry.gross.toString(), sourceDigest: entry.sourceDigest }))
+
+effect function reserveMonth() {
+  const tree = try Effect.try(() => sumTree(entries))
+  const terms = { allocationDigest: snapshot, allocationRoot: tree.root.hash, wholeGross: total, remainingGross: total, count: entries.length, sourceSequence: 0n }
+  const digest = try Effect.try(() => monthlyReserveDigest({ chainId: CHAIN, vault }, period, terms))
+  const legacyRoot = try Effect.try(() => allocationRoot(entries))
+  const legacyDigest = try Effect.try(() => monthlyDigest({ chainId: CHAIN, vault }, period, legacyRoot))
+  const legacyAuthorization = {
+    plan: { request, deployment, family: "evm", allocationRoot: legacyRoot, messageHex: legacyDigest.slice(2), totalGrossBase: total.toString(), entries: parts },
+    signatureHex: try signedBy(authorityKey, legacyDigest),
+  }
+  const authorization = {
+    plan: {
+      request, deployment, family: "evm", allocationRoot: tree.root.hash, messageHex: digest.slice(2), totalGrossBase: total.toString(), entries: parts,
+      evmReservation: { version: 2, allocationDigest: snapshot, allocationRoot: tree.root.hash, wholeGross: total.toString(), remainingGross: total.toString(), count: entries.length, sourceSequence: "0" },
+    },
+    signatureHex: try signedBy(authorityKey, digest),
+    legacyAuthorization,
+  }
+  return { tree, authorization, legacyAuthorization }
+}
+
+interface Chain {
+  readonly sent: Hex[]
+  readonly committed: Set<number>
+  root: Bytes32 | undefined
+  nonces?: { readonly latest: bigint; readonly final: bigint }
+  refuses?: boolean
+  landed?: Set<string>
+}
+
+const block = { number: 9n, hash: snapshot, parentHash: snapshot, timestamp: 1_796_000_000, baseFeePerGas: 1_000_000n }
+
+effect function vaultAnswers(chain: Chain) {
+  const answers = new Map<string, () => Hex>()
+  const remaining = () => total - [...chain.committed].reduce((sum, index) => sum + (entries[index]?.gross ?? 0n), 0n)
+  answers.set(try Effect.try(() => monthlyRootCall(period)), () => words(chain.root ?? 0n))
+  answers.set(try Effect.try(() => monthlyReserveCall(period)), () => chain.root === undefined ? words(0n, 0n, 0n, 0n, 0n) : words(snapshot, total, remaining(), 4n, 1n))
+  for (const [index, entry] of entries.entries()) {
+    const id = try Effect.try(() => awardId(CHAIN, vault, entry.sourceDigest))
+    answers.set(awardCall(id), () => chain.committed.has(index) ? words(entry.actor, entry.gross, ordinaryFeeBase(entry.gross), entry.sourceDigest, 1n, 0n) : words(0n, 0n, 0n, 0n, 0n, 0n))
+  }
+  return answers
+}
+
+effect function fakeRpc(chain: Chain) {
+  const answers = try vaultAnswers(chain)
+  const missing = () => die(new Error("not part of this test"))
+  const mined = (_address: string, at: unknown) => Effect.sync(() => chain.nonces === undefined ? widen(chain.sent.length) : at === "finalized" ? chain.nonces.final : chain.nonces.latest)
+  const landed = (hash: Hex) => Effect.sync(() => chain.landed?.has(hash) === true ? { transactionHash: hash, blockHash: block.hash, blockNumber: block.number, status: "success", gasUsed: 21_000n, effectiveGasPrice: 1_000_000n } : undefined)
+  return {
+    chainId: () => Effect.succeed(CHAIN),
+    head: () => Effect.succeed(block),
+    blockByNumber: () => Effect.succeed(block), receipt: landed, finalizedReceipt: landed, transaction: () => Effect.succeed(undefined), logs: missing,
+    call: ({ data }: { readonly data?: Hex }) => {
+      const answer = data === undefined ? undefined : answers.get(data)
+      return answer === undefined ? die(new Error(`unexpected call ${data}`)) : Effect.sync(answer)
+    },
+    balance: missing, nonce: mined, code: missing, storageAt: missing, estimateGas: () => Effect.succeed(100_000n), gasPrice: missing, feeHistory: missing, maxPriorityFee: missing,
+    sendRaw: (bytes: Hex) => effect {
+      chain.sent.push(bytes)
+      if (chain.refuses === true) return try Effect.fail(new Error("the node refused the transaction"))
+      return keccak(bytes)
+    },
+  } as unknown as EvmRpc.Shape
+}
+
+const reviewed = { projectId: project, network: "robinhood-mainnet", chain: "robinhood", family: "evm", scope: "ordinary", chainId: CHAIN, vault, asset, identityAuthority: authority, gasCeiling: 1_000_000n, maxNativeCostWei: undefined } as unknown as EvmDeployment
+
+service Bench { readonly scratch: string }
+
+const Started = Layer.effect(Bench, effect {
+  const scratch = try acquireRelease(Effect.try(() => frozenCopy([])), (copy) => orDie(Effect.try(() => copy.dispose())))
+  return { scratch: scratch.root }
+})
+
+effect function keeperScope(text: string) {
+  try openKeeperStore()
+  const config = try keeperConfig(text, undefined)
+  if (config.family !== "evm") return try die(new Error("wrong family"))
+  const core = try keeperCore(try configuredStart(modelConfiguration("Execute", config, 0), journalRegistry(try recordOf(IDENTITY_KEY), config)))
+  try core.admit(1, "InternalTick")
+  const { runId } = try core.begin(1)
+  try core.checked(runId, true)
+  try core.send({ type: "indexReads", runId })
+  return { config, mode: "Execute", core, runId, deployment: reviewed } satisfies SendContext
+}
+
+const configured = JSON.stringify({
+  apiOrigin: "https://keeper.test", network: "robinhood-mainnet", projectIds: [project], signer: operator, rpcUrl: "https://rpc.keeper.test", perRun: 10,
+  gas: { perTransaction: "5000000000000000", perDay: "9000000000000000", additionalFeeReserve: "0" },
+})
+
+effect function keeperServices(journal: string, chain: Chain, holds: HeldAccounts) {
+  return Layer.mergeAll(fileJournal(`${(try Bench).scratch}/${journal}.sqlite`), outbound, operatorKey(() => operatorPrivate), Layer.succeed(EvmRpc, try fakeRpc(chain)), Layer.succeed(KeeperHolds, holds))
+}
+
+effect function served(journal: string, chain: Chain, holds: HeldAccounts, published: unknown) {
+  const authorization = try Schema.decodeUnknownEffect(Authorization)(published)
+  provide try keeperServices(journal, chain, holds) {
+    const scope = try keeperScope(configured)
+    try openBooks(scope, { gasReconciled: false })
+    const answer: MonthlySubmission = try submitEvmMonthly(scope, authorization, true, 10)
+    return { ...{ complete: undefined, notAdmitted: undefined, committedSources: undefined }, ...answer }
+  }
+}
+
+function leaves(answer: { readonly committedSources?: ReadonlyArray<string> | undefined; readonly complete?: boolean | undefined }) {
+  return [answer.committedSources?.map((digest) => entries.findIndex((entry) => entry.sourceDigest === digest)) ?? [], answer.complete]
+}
+
+effect function transactions(chain: Chain) {
+  const found: Array<readonly [nonce: number, to: string, empty: boolean]> = []
+  for (const raw of chain.sent) {
+    const { request: signed } = try parsedAttempt(raw, operator)
+    found.push([signed.nonce, signed.to === vault ? "vault" : signed.to === operator ? "self" : signed.to, signed.data === "0x" && signed.value === 0n])
+  }
+  return found
+}
+
+layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeout: "120 seconds" })((it) => {
+  it.effect(`A month with closed parts keeps its signed total on both chain families, and closing changes nothing else (spec/settlement/payoutHoldGate.md, "A signed month is published with a held account's part closed")`, () => effect {
+    const { tree, authorization } = try reserveMonth()
+    const closes = (account: string) => account === "12" || account === "14"
+    const published = try Effect.try(() => withClosedParts(authorization, closes))
+    const text = try Effect.try(() => JSON.stringify(published))
+    const read = try Schema.decodeUnknownEffect(Authorization)(published)
+    const solana = try Effect.try(() => solanaRoots(closes))
+    try same({
+      evm: try Effect.try(() => sumTree(publishedParts(read.plan.entries)).root),
+      solana: solana.closed,
+      closed: read.plan.entries.map((entry) => "closed" in entry),
+      legacy: read.legacyAuthorization?.plan.entries.map((entry) => "closed" in entry),
+      named: [text.includes(`"12"`), text.includes(entries[1]?.sourceDigest ?? "11"), text.includes(`"14"`), text.includes(`"11"`)],
+      open: try Effect.try(() => withClosedParts(authorization, () => false)),
+    }, {
+      evm: tree.root,
+      solana: solana.open,
+      closed: [false, true, false, true],
+      legacy: [false, true, false, true],
+      named: [false, false, false, true],
+      open: authorization,
+    })
+  })
+
+  it.effect(`The keeper pays the parts of an EVM month beside a closed and a held one, sends none without the holds, and finds a released part again (spec/settlement/payoutHoldGate.md, "The keeper steps over a held account, and a month with a closed part is not complete")`, () => effect {
+    const { tree, authorization } = try reserveMonth()
+    const chain: Chain = { sent: [], committed: new Set(), root: tree.root.hash }
+    const closed = try Effect.try(() => withClosedParts(authorization, (account) => account === "11"))
+    const unread = try served("reserve", chain, undefined, closed)
+    const sentUnread = chain.sent.length
+    const beside = try served("reserve", chain, new Set(["13"]), closed)
+    const expected = [try Effect.try(() => commitMonthlyLeafCalldata(period, entries[1] ?? { actor: 0n, gross: 0n, sourceDigest: snapshot }, 1, tree.proofs[1] ?? []).slice(2)), try Effect.try(() => commitMonthlyLeafCalldata(period, entries[3] ?? { actor: 0n, gross: 0n, sourceDigest: snapshot }, 3, tree.proofs[3] ?? []).slice(2))]
+    const proven = expected.map((data, index) => chain.sent[index]?.includes(data) === true)
+    chain.committed.add(1)
+    chain.committed.add(3)
+    const kept = try served("reserve", chain, new Set(["13"]), closed)
+    const sentKept = chain.sent.length
+    const released = try served("reserve", chain, new Set<string>(), authorization)
+    chain.committed.add(0)
+    chain.committed.add(2)
+    try served("reserve", chain, new Set<string>(), authorization)
+    const done = try served("reserve", chain, new Set<string>(), authorization)
+    try same({ unread: [leaves(unread), sentUnread], beside: leaves(beside), proven, kept: [leaves(kept), sentKept], released: leaves(released), done: done.complete }, {
+      unread: [[[], false], 0], beside: [[1, 3], false], proven: [true, true], kept: [[[], false], 2], released: [[0, 2], false], done: true,
+    })
+  })
+
+  it.effect(`A month signed only for one whole commit waits while a part is left out (spec/settlement/payoutHoldGate.md, "The keeper steps over a held account, and a month with a closed part is not complete")`, () => effect {
+    const { legacyAuthorization } = try reserveMonth()
+    const chain: Chain = { sent: [], committed: new Set(), root: undefined }
+    const closed = try Effect.try(() => withClosedParts(legacyAuthorization, (account) => account === "12"))
+    const waiting = [try served("whole", chain, new Set<string>(), closed), try served("whole", chain, new Set(["12"]), legacyAuthorization), try served("whole", chain, undefined, legacyAuthorization)]
+    const before = chain.sent.length
+    const sent = try served("whole", chain, new Set<string>(), legacyAuthorization)
+    try same({ waiting: waiting.map((answer) => [answer.notAdmitted, answer.complete, answer.transactionId]), before, sent: [sent.alreadyCommitted, typeof sent.transactionId, chain.sent.length] }, {
+      waiting: [[true, false, null], [true, false, null], [true, false, null]], before: 0, sent: [false, "string", 1],
+    })
+  })
+
+  const refusedSend = effect function (journal: string) {
+    const { tree, authorization } = try reserveMonth()
+    const chain: Chain = { sent: [], committed: new Set(), root: tree.root.hash, nonces: { latest: 0n, final: 0n }, refuses: true, landed: new Set() }
+    const attempt = (holds: HeldAccounts) => effect {
+      return served(journal, chain, holds, authorization) catch () => undefined
+    }
+    try attempt(new Set<string>())
+    chain.refuses = false
+    const first = chain.sent[0]
+    if (first === undefined) return try die(new Error("nothing was signed"))
+    return { chain, attempt, first }
+  }
+
+  it.effect(`A payment signed but never mined for an account then held is replaced by an empty transfer in the same run that goes on paying the others (spec/settlement/payoutHoldGate.md, "A payment already signed for a held account is withdrawn, and nobody else waits for it"; spec/settlement/keeperLifecycle.md, "An unmined send for a held account is withdrawn by an empty transfer at the same nonce")`, () => effect {
+    const { chain, attempt } = try refusedSend("withdrawn")
+    const held = new Set(["11"])
+    const first = try attempt(held)
+    const cancel = chain.sent[1]
+    const withdrawn = try transactions(chain)
+    try attempt(held)
+    const signed = new Set(chain.sent).size
+    chain.nonces = { latest: 1n, final: 0n }
+    const released = try attempt(new Set<string>())
+    const waiting = new Set(chain.sent).size
+    for (const index of [1, 2, 3]) chain.committed.add(index)
+    chain.nonces = { latest: 4n, final: 4n }
+    for (const raw of chain.sent.slice(1)) chain.landed?.add(keccak(raw))
+    const kept = chain.sent.length
+    try attempt(held)
+    const quiet = chain.sent.length === kept
+    try attempt(new Set<string>())
+    const again = (try transactions(chain)).slice(kept)
+    try same({ paid: first?.committedSources?.length, withdrawn, resent: chain.sent.filter((raw) => raw === cancel).length > 1, signed, released: released?.committedSources?.length, waiting, quiet, again }, {
+      paid: 3,
+      withdrawn: [[0, "vault", false], [0, "self", true], [1, "vault", false], [2, "vault", false], [3, "vault", false]],
+      resent: true, signed: 5, released: 3, waiting: 5, quiet: true,
+      again: [[4, "vault", false]],
+    })
+  })
+
+  it.effect(`A payment signed again after a release is withdrawn again on the next hold, though the month has passed its part before (spec/settlement/payoutHoldGate.md, "A payment already signed for a held account is withdrawn, and nobody else waits for it")`, () => effect {
+    const { tree, authorization } = try reserveMonth()
+    const chain: Chain = { sent: [], committed: new Set([1, 2, 3]), root: tree.root.hash, nonces: { latest: 0n, final: 0n }, landed: new Set() }
+    const attempt = (holds: HeldAccounts) => effect {
+      return served("heldagain", chain, holds, authorization) catch () => undefined
+    }
+    const held = new Set(["11"])
+    try attempt(held)
+    const none = chain.sent.length
+    chain.refuses = true
+    try attempt(new Set<string>())
+    chain.refuses = false
+    try attempt(held)
+    try same({ none, sent: try transactions(chain) }, { none: 0, sent: [[0, "vault", false], [0, "self", true]] })
+  })
+
+  it.effect(`A payment that lands before its empty transfer stands and is never signed again (spec/settlement/payoutHoldGate.md, "A payment already signed for a held account is withdrawn, and nobody else waits for it")`, () => effect {
+    const { chain, attempt, first } = try refusedSend("landed")
+    const held = new Set(["11"])
+    try attempt(held)
+    chain.nonces = { latest: 4n, final: 4n }
+    chain.landed?.add(keccak(first))
+    for (const raw of chain.sent.slice(2)) chain.landed?.add(keccak(raw))
+    for (const index of [0, 1, 2, 3]) chain.committed.add(index)
+    const kept = chain.sent.length
+    try attempt(held)
+    try attempt(new Set<string>())
+    const done = try attempt(new Set<string>())
+    try same({ added: chain.sent.length - kept, done: done?.complete }, { added: 0, done: true })
+  })
+
+  it.effect(`Every unpaid award of a held account is found at once and takes nobody's place in a run, and its unsent payment is withdrawn (spec/settlement/payoutHoldGate.md, "A payment already signed for a held account is withdrawn, and nobody else waits for it")`, () => effect {
+    const chain: Chain = { sent: [], committed: new Set(), root: undefined, nonces: { latest: 0n, final: 0n } }
+    const holds = new Set(["11"])
+    provide try keeperServices("awards", chain, holds) {
+      const scope = try keeperScope(configured)
+      for (const [id, actor] of [["a1", "11"], ["a2", "11"], ["a3", "12"], ["a4", "13"]] as const) try indexReserved("vault", id, actor, "{}")
+      const found = try unpaidAwards("vault", 1, holds)
+      const key = paymentKey(scope, "a2")
+      try signNewAttempt(scope, { key, fingerprint: "0x01", data: "0x02", obligationId: "a2" })
+      try withdrawEach(scope, found.held.map((award) => paymentKey(scope, award.id)))
+      try signNewAttempt(scope, { key: paymentKey(scope, "a3"), fingerprint: "0x03", data: "0x04", obligationId: "a3" })
+      const sent = try transactions(chain)
+      const attempt = try inTransaction((tx) => readAttempt(tx, key))
+      if (attempt === undefined || attempt === null) return try die(new Error("the payment is not in the journal"))
+      const kept = submitSigned(scope, key, attempt) catch effect (error) => reasonOf(error)
+      try same({ held: found.held.map((award) => award.id), open: found.open.map((award) => award.id), sent, kept, next: try recordOf(`nonce:${CHAIN}:${operator}`) }, {
+        held: ["a1", "a2"], open: ["a3"], sent: [[0, "self", true]], kept: "This payment is being withdrawn", next: 2,
+      })
+    }
+  })
+
+  it.effect(`The sender uses its last good answer for six hours and then nothing (spec/settlement/payoutHoldGate.md, "The keeper steps over a held account, and a month with a closed part is not complete")`, () => effect {
+    const text = JSON.stringify({
+      apiOrigin: "http://127.0.0.1:9", network: "robinhood-mainnet", projectIds: [project], signer: operator, rpcUrl: "http://127.0.0.1:8", perRun: 10,
+      gas: { perTransaction: "5000000000000000", perDay: "9000000000000000", additionalFeeReserve: "0" },
+    })
+    provide Layer.mergeAll(fileJournal(`${(try Bench).scratch}/copy.sqlite`), outbound) {
+      try openKeeperStore()
+      const config = try keeperConfig(text, undefined)
+      const now = try Clock.currentTimeMillis
+      const reads: unknown[] = []
+      for (const age of [undefined, 60, 21_600 - 60, 21_600 + 60, -60]) {
+        if (age !== undefined) try inTransaction((tx) => keep(tx, "held-accounts", { readAt: now - age * 1000, held: ["12"] }))
+        const results: KeeperResult[] = []
+        const holds = try readHolds(config, results)
+        reads.push([holds === undefined ? null : [...holds], results.map((result) => result.state)])
+      }
+      try same(reads, [[null, ["unavailable"]], [["12"], ["last-copy"]], [["12"], ["last-copy"]], [null, ["unavailable"]], [null, ["unavailable"]]])
+    }
+  })
+})

@@ -1,3 +1,4 @@
+import { freshTreasuryList } from "./support/treasuryList.ts"
 import { assert, layer } from "@effect/vitest"
 import { address, base64Encode, encodeMessage, encodeTransaction, isBlockhash } from "@repo/platform/chain/solana"
 import { ed25519Sign, sha256Hex, utf8, webCrypto } from "@repo/platform/crypto"
@@ -206,7 +207,7 @@ effect function run(statement: Statement) {
 }
 
 layer(Layer.mergeAll(Site, webCrypto, BindingAttemptsLive), { excludeTestServices: true, timeout: "300 seconds" })((it) => {
-  it.effect(`Prepare a Solana binding without a hosted dispatcher (spec/backend/bindingConsent.md, "A Solana prepare opens the obligation's first attempt for the current claim under a ready outbox"; spec/settlement/paymentDispatch.md, "A Solana binding prepare creates the first attempt for the current claim only while the outbox is ready"; spec/backend/bindingConsent.md, "A Solana binding is one half-signed transaction per generation that only the wallet slot completes")`, () => effect {
+  it.effect(`Prepare a Solana binding without a hosted dispatcher (spec/backend/payoutHolds.md, "A held person sees only that the payout is on hold and whom to write to"; spec/backend/bindingConsent.md, "A Solana prepare opens the obligation's first attempt for the current claim under a ready outbox"; spec/settlement/paymentDispatch.md, "A Solana binding prepare creates the first attempt for the current claim only while the outbox is ready"; spec/backend/bindingConsent.md, "A Solana binding is one half-signed transaction per generation that only the wallet slot completes")`, () => effect {
     const area = try Area
     try seedRegistry()
     const member = try signIn("401")
@@ -248,6 +249,7 @@ layer(Layer.mergeAll(Site, webCrypto, BindingAttemptsLive), { excludeTestService
     attesterPlan.reject = true
     const refusedOnce = try prepareOf(retried)
     const kept = try attemptsOf("Ordinary", retried)
+    for (const statement of freshTreasuryList) try area.sql(statement)
     const refusedAgain = try prepareOf(retried)
     attesterPlan.reject = false
     const keptId = String(kept[0]?.id ?? "")
@@ -258,7 +260,7 @@ layer(Layer.mergeAll(Site, webCrypto, BindingAttemptsLive), { excludeTestService
       keys: attested.slice(before).map((call) => [call.path, call.key]),
     }, {
       completeAlone: [[409, "binding_not_ready"], []],
-      refused: [[409, "binding_pending_or_rejected"], [409, "binding_pending_or_rejected"]],
+      refused: [[409, "payout_waiting"], [409, "binding_pending_or_rejected"]],
       attempts: [1, [{ id: keptId, claim_id: wallet.claimId, state: "prepared" }]],
       keys: [["/v1/pay", keptId], ["/v1/pay", keptId]],
     })

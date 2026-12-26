@@ -146,18 +146,19 @@ pure def lawPrivateDestinationWaitsForAccount(destination: Page): bool =
 `/admin` takes `?project=<id>` to select a project and `?section=` for
 `security`, `settings` or `skills` of that project; any other value, `overview`
 included, shows the overview, and the `#admin-vetting` fragment opens the
-security section. `?section=fees` without a selected project shows the fee
-conversions. Links in sent emails to `/admin/applications/<id>` open the
+security section. Without a selected project, `?section=fees` shows the fee
+conversions and `?section=holds` the payout holds. Links in sent emails to `/admin/applications/<id>` open the
 overview. None of these is a page of its own: each is the private
 Administration page, and the backend checks administrator authority for every
 read.
 
 ```quint
-type AdminSectionParam = SectionAbsent | SectionSecurity | SectionSettings | SectionSkills | SectionFees | SectionOther
-type AdminView = AdminOverview | AdminSecurity | AdminSettings | AdminSkills | AdminFees
+type AdminSectionParam = SectionAbsent | SectionSecurity | SectionSettings | SectionSkills | SectionFees | SectionHolds | SectionOther
+type AdminView = AdminOverview | AdminSecurity | AdminSettings | AdminSkills | AdminFees | AdminHolds
 type AdminRequest = { section: AdminSectionParam, projectSelected: bool, vettingFragment: bool }
 pure def adminView(adminRequest: AdminRequest): AdminView =
   if (adminRequest.section == SectionFees and not(adminRequest.projectSelected)) AdminFees
+  else if (adminRequest.section == SectionHolds and not(adminRequest.projectSelected)) AdminHolds
   else if (adminRequest.section == SectionSecurity) AdminSecurity
   else if (adminRequest.section == SectionSettings) AdminSettings
   else if (adminRequest.section == SectionSkills) AdminSkills
@@ -168,11 +169,15 @@ pure def lawAdminViewsArePrivateAdministration(adminRequest: AdminRequest): bool
   adminPage(adminRequest) == Administration and privatePage(adminPage(adminRequest))
 pure def lawFeesNeedNoSelectedProject(adminRequest: AdminRequest): bool =
   adminView(adminRequest) == AdminFees implies not(adminRequest.projectSelected)
+pure def lawHoldsNeedNoSelectedProject(adminRequest: AdminRequest): bool =
+  adminView(adminRequest) == AdminHolds implies not(adminRequest.projectSelected)
 pure def lawVettingFragmentOpensSecurity(adminRequest: AdminRequest): bool =
   (adminRequest.section == SectionAbsent and adminRequest.vettingFragment) implies adminView(adminRequest) == AdminSecurity
 pure val adminRequestValues = Set(
   { section: SectionFees, projectSelected: false, vettingFragment: false },
   { section: SectionFees, projectSelected: true, vettingFragment: false },
+  { section: SectionHolds, projectSelected: false, vettingFragment: false },
+  { section: SectionHolds, projectSelected: true, vettingFragment: false },
   { section: SectionAbsent, projectSelected: true, vettingFragment: true },
   { section: SectionSkills, projectSelected: true, vettingFragment: true },
   { section: SectionOther, projectSelected: false, vettingFragment: false }

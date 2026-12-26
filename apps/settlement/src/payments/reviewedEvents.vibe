@@ -10,7 +10,7 @@ import { parseBaseUnits } from "../kernels/amounts.ts"
 import { ordinaryFeeBase } from "../kernels/fees.ts"
 import { parsePeriod } from "../kernels/calendar.ts"
 import { NETWORKS, type NetworkKey, isNetworkKey } from "../kernels/networks.ts"
-import { awardSource } from "../monthly/store.vibe"
+import { storedSources } from "../monthly/store.vibe"
 import { registryProjectDigest } from "../owner/ownerInstructions.ts"
 import { paymentDeploymentOf } from "../scan/index.vibe"
 import { projectDeployments } from "../vault/deployments.vibe"
@@ -263,11 +263,11 @@ effect function frozenSnapshot(packet: ReconciliationPacket, deployment: EvmDepl
 effect function frozenAward(packet: ReconciliationPacket, snapshot: FrozenSnapshot, event: ReviewedEvent) {
   const period = parsePeriod(packet.period)
   const actor = Number(event.githubUserId)
-  const expectedSource = period === undefined || !Number.isSafeInteger(actor) ? undefined : try awardSource(packet.projectId, period, actor)
+  const sourced = period !== undefined && Number.isSafeInteger(actor) && (try (try storedSources(packet.projectId, period))(actor, event.sourceDigest))
   const award = snapshot.awards.find((item) => item.githubUserId === event.githubUserId)
   const monthly = try first(MonthlyRow, sql`SELECT gross_base, fee_base, source_digest FROM monthly_payment_obligations WHERE project_id = ${packet.projectId} AND period = ${packet.period} AND github_user_id = ${event.githubUserId}`)
   if (award === undefined || monthly === undefined || award.grossBase !== event.grossBase || award.feeBase !== event.feeBase || award.netBase !== event.netBase || award.sourceDigest !== event.sourceDigest
-    || monthly.gross_base !== event.grossBase || monthly.fee_base !== event.feeBase || monthly.source_digest !== event.sourceDigest || expectedSource !== event.sourceDigest)
+    || monthly.gross_base !== event.grossBase || monthly.fee_base !== event.feeBase || monthly.source_digest !== event.sourceDigest || !sourced)
     throw refused("Reviewed award differs from frozen allocation")
 }
 

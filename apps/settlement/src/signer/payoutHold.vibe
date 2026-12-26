@@ -1,0 +1,13 @@
+// spec/settlement/payoutHoldGate.md, "A payout wallet is approved, or its approval sent again, only for a clear account and a clear wallet"; spec/backend/payoutHolds.md, "A wallet is approved for new payments only when its account and the wallet itself are both clear"
+import { mayApprovePayoutWallet } from "@repo/backend/payoutHolds"
+import { AttemptHeld } from "./evm.vibe"
+
+export const payoutHeldReason = "Payouts to this account are on hold, or the hold could not be read"
+
+export effect function payoutWalletAdmitted(githubUserId: string, destination: string) {
+  if (!(try mayApprovePayoutWallet(githubUserId, destination))) throw new AttemptHeld({ reason: payoutHeldReason })
+}
+
+export function onPayoutHold(error: unknown) {
+  return error instanceof AttemptHeld && error.reason === payoutHeldReason
+}

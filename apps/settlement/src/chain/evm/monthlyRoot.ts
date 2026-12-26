@@ -11,6 +11,13 @@ export interface MonthlyEntry {
   readonly sourceDigest: Bytes32;
 }
 
+export interface ClosedEntry {
+  readonly closed: Bytes32;
+  readonly gross: bigint;
+}
+
+export type MonthlyPart = MonthlyEntry | ClosedEntry;
+
 export interface AllocationNode {
   readonly hash: Bytes32;
   readonly total: bigint;
@@ -66,12 +73,20 @@ export function monthlyLeaf(entry: MonthlyEntry): Bytes32 {
   return keccak256(`0x00${actor.toString(16).padStart(16, "0")}${gross.toString(16).padStart(32, "0")}${sourceDigest.slice(2)}`) as Bytes32;
 }
 
+/** @throws {RangeError} */
+export function partLeaf(part: MonthlyPart): AllocationNode {
+  if (!("closed" in part)) return { hash: monthlyLeaf(part), total: part.gross };
+  checked(part.gross, U128_MAX, "Monthly amount exceeds chain range");
+  if (part.gross === 0n || isZero(part.closed)) throw new RangeError("Invalid monthly award");
+  return { hash: part.closed, total: part.gross };
+}
+
 const pairHash = (left: Bytes32, right: Bytes32) => keccak256(`0x01${left.slice(2)}${right.slice(2)}`) as Bytes32;
 
 /** @throws {RangeError} */
-export function allocationRoot(entries: ReadonlyArray<MonthlyEntry>): Bytes32 {
+export function allocationRoot(entries: ReadonlyArray<MonthlyPart>): Bytes32 {
   if (entries.length === 0) throw new RangeError("Empty monthly allocation");
-  let level = entries.map(monthlyLeaf);
+  let level = entries.map((entry) => partLeaf(entry).hash);
   while (level.length > 1) level = Array.from({ length: Math.ceil(level.length / 2) }, (_, i) => (2 * i + 1 < level.length ? pairHash(level[2 * i], level[2 * i + 1]) : level[2 * i]));
   return level[0];
 }
@@ -112,12 +127,13 @@ export function sumNode(left: AllocationNode, right: AllocationNode): Allocation
 }
 
 /** @throws {RangeError} */
-export function sumTree(entries: ReadonlyArray<MonthlyEntry>): SumTree {
+export function sumTree(entries: ReadonlyArray<MonthlyPart>): SumTree {
   const sources = new Set<Bytes32>();
   const leaves = entries.map((entry): AllocationNode => {
-    if (sources.has(entry.sourceDigest)) throw new RangeError("Repeated monthly source");
-    sources.add(entry.sourceDigest);
-    return { hash: monthlyLeaf(entry), total: entry.gross };
+    const source = "closed" in entry ? entry.closed : entry.sourceDigest;
+    if (sources.has(source)) throw new RangeError("Repeated monthly source");
+    sources.add(source);
+    return partLeaf(entry);
   });
   const levels = [leaves];
   for (let level = leaves; level.length > 1; levels.push(level)) {

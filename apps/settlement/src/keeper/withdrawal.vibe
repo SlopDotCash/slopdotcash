@@ -1,0 +1,135 @@
+// spec/settlement/payoutHoldGate.md, "A payment already signed for a held account is withdrawn, and nobody else waits for it"; spec/settlement/keeperLifecycle.md, "An unmined send for a held account is withdrawn by an empty transfer at the same nonce"
+import { EvmRpc, type Hex } from "@repo/platform/chain/evm"
+import type { SqlTx } from "@repo/platform/journal"
+import { apply, replacementFees, replacementWaitSeconds } from "../../gen/settlement__keeperLifecycle.effect.vibe"
+import { withdrawalStep } from "../../gen/settlement__payoutHoldGate.effect.vibe"
+import { type Type2Request, unsignedType2 } from "../chain/evm/transactions.ts"
+import { type GasState, additionalFee, reconcileGas, reserveGas } from "./budget.vibe"
+import { AttemptRefused, type KeeperScope, type SignedAttempt, Withdrawal, beingWithdrawn, broadcastSigned, groupOfAttempt, openWithdrawals, parsedAttempt, readAttempt, reasonOf, signedAttempts, withdrawalsKey } from "./attempts.vibe"
+import type { KeeperResult } from "./diagnostics.vibe"
+import { type GroupWork, withGroup } from "./lifecycle.vibe"
+import { signWithOperatorKey } from "./signer.vibe"
+import { inTransaction, keep } from "./store.vibe"
+import { exact, widen } from "./units.ts"
+
+type Withdrawing = typeof Withdrawal.Type
+
+const PLAIN_TRANSFER_GAS = 21_000n
+
+effect function keepOpen(tx: SqlTx, scope: KeeperScope, change: (open: ReadonlyArray<Withdrawing>) => ReadonlyArray<Withdrawing>) {
+  try keep(tx, withdrawalsKey(scope.config), change(try openWithdrawals(tx, scope.config)))
+}
+
+effect function signEmptyTransfer(scope: KeeperScope, entry: Withdrawing, original: SignedAttempt, now: number) {
+  const { config } = scope
+  const rpc = try EvmRpc
+  const estimated = (try rpc.estimateGas({ from: config.signer, to: config.signer, data: "0x", value: 0n })) * 12n / 10n
+  const gas = estimated > PLAIN_TRANSFER_GAS ? estimated : PLAIN_TRANSFER_GAS
+  if (gas > original.request.gas) throw new AttemptRefused({ reason: "An empty transfer needs more gas than the payment it replaces" })
+  const empty = { ...original.request, gas, to: config.signer, value: 0n, data: "0x" } satisfies Type2Request
+  const unsigned = try Effect.try({ try: () => unsignedType2(empty), catch: () => new AttemptRefused({ reason: "Unsignable transaction" }) })
+  const extra = exact(try additionalFee(config, gas, (unsigned.length - 2) / 2))
+  if (extra === undefined) throw new AttemptRefused({ reason: "Gas exceeds the keeper's exact range" })
+  const group = groupOfAttempt(scope, original)
+  return try withGroup(scope.core, group, now, undefined, (state, journal, tx) => effect {
+    const fees = replacementFees(state)
+    if (journal === undefined || !fees.ok) throw new AttemptRefused({ reason: "Fee replacement cap reached; the withdrawal waits for a lower network fee" })
+    const bytes = journal.hashes.length + 1
+    const stepped = try apply(state, { type: "withdraw", runId: scope.runId, bytes, now, extraFee: extra })
+    const request = { ...empty, maxFeePerGas: widen(fees.maxFee), maxPriorityFeePerGas: widen(fees.priorityFee) } satisfies Type2Request
+    const signed = try signWithOperatorKey(config.signer, request)
+    try reserveGas(tx, config, `${group}:r${journal.hashes.length}`, gas * request.maxFeePerGas + config.gas.additionalFeeReserve, signed.id, now * 1000)
+    const sent = { rawTransaction: signed.raw, transactionId: signed.id, signedAt: now }
+    try keepOpen(tx, scope, (open) => open.map((item) => item.transactionId === entry.transactionId ? { ...item, sent: [...item.sent, sent] } : item))
+    return { state: stepped, hashes: [...journal.hashes, signed.id], value: { raw: signed.raw, id: signed.id, request } } satisfies GroupWork<SignedAttempt>
+  })
+}
+
+effect function landed(ids: ReadonlyArray<string>) {
+  const rpc = try EvmRpc
+  for (const id of ids) if ((try rpc.finalizedReceipt(id as Hex)) !== undefined) return true
+  return false
+}
+
+effect function advanceWithdrawal(scope: KeeperScope, entry: Withdrawing) {
+  const { config } = scope
+  const rpc = try EvmRpc
+  const close = (tx: SqlTx) => keepOpen(tx, scope, (open) => open.filter((item) => item.transactionId !== entry.transactionId))
+  const attempt = try inTransaction((tx) => readAttempt(tx, entry.key))
+  if (attempt === undefined || attempt === null || attempt.transactionId !== entry.transactionId) {
+    try inTransaction(close)
+    return { state: "withdrawn" }
+  }
+  const payments = try signedAttempts(attempt, config.signer)
+  const [original] = payments
+  if (original === undefined) throw new AttemptRefused({ reason: "Journaled transaction cannot be read back" })
+  const now = Math.floor((try Clock.currentTimeMillis) / 1000)
+  const used = (try rpc.nonce(config.signer, "latest")) > widen(entry.nonce)
+  const final = used && (try rpc.nonce(config.signer, "finalized")) > widen(entry.nonce)
+  const last = entry.sent.at(-1)
+  const latest = last === undefined ? undefined : try parsedAttempt(last.rawTransaction, config.signer)
+  const waited = !used && last !== undefined && now - last.signedAt >= replacementWaitSeconds
+  const head = waited ? rpc.head("latest") catch () => undefined : undefined
+  const step = withdrawalStep({
+    used,
+    final,
+    paymentWon: final && (try landed(payments.map((payment) => payment.id))),
+    emptyWon: final && (try landed(entry.sent.map((sent) => sent.transactionId))),
+    signed: latest !== undefined,
+    raise: latest !== undefined && head?.baseFeePerGas !== undefined && head.baseFeePerGas > latest.request.maxFeePerGas,
+  })
+  if (step === "WithdrawalStand") {
+    try inTransaction(close)
+    return { state: "already-sent" }
+  }
+  if (step === "WithdrawalForget") {
+    try inTransaction((tx) => effect {
+      try keep(tx, `${entry.key}:withdrawn:${entry.transactionId}`, { ...attempt, withdrawnBy: entry.sent.map((sent) => sent.transactionId) })
+      try keep(tx, entry.key, null)
+      try close(tx)
+    })
+    return { state: "withdrawn" }
+  }
+  if (step === "WithdrawalWait") return { state: "withdrawing" }
+  let sending = latest
+  if (step === "WithdrawalSign") sending = signEmptyTransfer(scope, entry, original, now) catch effect (error) => {
+    if (latest === undefined) throw error
+    return latest
+  }
+  if (sending === undefined) return { state: "withdrawing" }
+  try broadcastSigned(scope, sending, true)
+  return { state: "withdrawing", transactionId: sending.id }
+}
+
+export effect function withdrawHeld(scope: KeeperScope, key: string) {
+  const attempt = try inTransaction((tx) => readAttempt(tx, key))
+  if (attempt === undefined || attempt === null || (try beingWithdrawn(scope.config, attempt))) return
+  const { nonce } = (try parsedAttempt(attempt.rawTransaction, scope.config.signer)).request
+  if ((try (try EvmRpc).nonce(scope.config.signer, "latest")) > widen(nonce)) return
+  const entry = { key, transactionId: attempt.transactionId, nonce, sent: [] } satisfies Withdrawing
+  try inTransaction((tx) => keepOpen(tx, scope, (open) => [...open, entry]))
+  try advanceWithdrawal(scope, entry)
+}
+
+export effect function withdrawEach(scope: KeeperScope, keys: ReadonlyArray<string>) {
+  if (scope.mode !== "Execute") return
+  for (const key of keys)
+    withdrawHeld(scope, key) catch effect (error) => { try Effect.logWarning("operator_keeper_withdrawal_waits", { reason: reasonOf(error) }) }
+}
+
+export effect function settleWithdrawals(scope: KeeperScope) {
+  const results: KeeperResult[] = []
+  for (const entry of try inTransaction((tx) => openWithdrawals(tx, scope.config))) {
+    const item = { projectId: "", vault: "", operation: "withdrawal" }
+    const outcome = advanceWithdrawal(scope, entry) catch effect (error) => ({ state: "waiting", error: reasonOf(error) })
+    results.push({ ...item, ...outcome })
+  }
+  return results
+}
+
+export effect function openBooks(scope: KeeperScope, gas: GasState) {
+  if (gas.gasReconciled) return []
+  try reconcileGas(scope)
+  gas.gasReconciled = true
+  return scope.mode === "Execute" ? try settleWithdrawals(scope) : []
+}

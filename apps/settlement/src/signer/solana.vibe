@@ -31,6 +31,7 @@ import { type SolanaDeployment, awardFeeAccepted } from "../vault/policy.vibe"
 import { BindingCandidate, type BindingOutcome, type BindingRunReport, type PaymentTables, failureKind, markChecked, paymentWalletMessage, rankedCandidates } from "./binding.vibe"
 import { AttemptHeld, DeploymentRefused, NotActivated, SIGNER_STACKS, SignerUnavailable, activation, signerStack, signerStackName } from "./evm.vibe"
 import type { IntentKind } from "./intents.ts"
+import { onPayoutHold, payoutWalletAdmitted } from "./payoutHold.vibe"
 import { ORDINARY_SCOPE, type SignerScope } from "./privateScope.vibe"
 
 export { SolanaPin }
@@ -321,6 +322,7 @@ export effect function solanaAuthorization(tables: PaymentTables, request: Bindi
   const message = paymentWalletMessage({ actorId: request.githubUserId, chain: "solana", address: request.destination, claimId: request.claimId, claimDigest: request.claimDigest, nonce: row.challengeId, expiresAt: row.expiresAt })
   const signature = base64Decode(row.signature)
   if (destination === undefined || row.message !== message || signature === undefined || base64Encode(signature) !== row.signature || !signedBy(utf8(message), signature, destination)) throw held("Wallet authorization signature rejected")
+  try payoutWalletAdmitted(request.githubUserId, request.destination)
   const proof = { claimId: row.claimId, nonce: row.challengeId, challengeExpiresAt: row.expiresAt, message: utf8(message), signature } satisfies WalletAuthorization
   return { ...row, proof }
 }
@@ -952,10 +954,12 @@ export effect function bindSolanaDestinations(network: NetworkKey) {
   for (const candidate of try rankedCandidates(ORDINARY_SCOPE.journal, candidates)) {
     try markChecked(ORDINARY_SCOPE.journal, candidate)
     const outcome = bindAuthorized(candidate) catch effect (error) => {
+      if (onPayoutHold(error)) return "held" as const
       try Effect.logError("solana_binding_failed", { kind: failureKind(error), signer: solanaSignerMarker })
       return undefined
     }
     if (outcome === undefined) failed += 1
+    else if (outcome === "held") waiting += 1
     else if (outcome.state === "submitted") submitted.push(outcome.transactionId)
     else if (outcome.state === "current") current += 1
     else waiting += 1

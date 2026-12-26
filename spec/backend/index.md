@@ -6,6 +6,7 @@ verification remain external evidence boundaries for the future shell.
 
 - [Accounts](./accounts.md)
 - [Wallets](./wallets.md)
+- [Payout holds and the Treasury list](./payoutHolds.md)
 - [Email enrollment](./email.md)
 - [Public referred project list](./referralProjects.md)
 - [Custom referral name reservations](./referralCodes.md)

@@ -1,4 +1,4 @@
-// spec/settlement/keeperLifecycle.md, "Native fee liability and nonce become durable with the exact signed bytes"; spec/settlement/keeperLifecycle.md, "An unmined send is replaced only by fee, same nonce and content, after activation"
+// spec/settlement/payoutHoldGate.md, "A payment already signed for a held account is withdrawn, and nobody else waits for it"; spec/settlement/keeperLifecycle.md, "Native fee liability and nonce become durable with the exact signed bytes"; spec/settlement/keeperLifecycle.md, "An unmined send is replaced only by fee, same nonce and content, after activation"
 import { EvmRpc, type Hex, keccak } from "@repo/platform/chain/evm"
 import type { SqlTx } from "@repo/platform/journal"
 import type { KeeperMode } from "../../gen/settlement__keeperLifecycle.effect.vibe"
@@ -40,6 +40,15 @@ export schema FeeReplacements {
   readonly observedAt: string
   readonly replacements: ReadonlyArray<FeeReplacement>
 }
+
+export schema Withdrawal {
+  readonly key: string
+  readonly transactionId: string
+  readonly nonce: number
+  readonly sent: ReadonlyArray<{ readonly rawTransaction: string; readonly transactionId: string; readonly signedAt: number }>
+}
+
+const Withdrawals = Schema.Array(Withdrawal)
 
 export interface KeeperScope {
   readonly config: EvmKeeperConfig
@@ -107,8 +116,23 @@ export effect function signedAttempts(attempt: Attempt, signer: EvmAddress) {
   return all
 }
 
-export function groupOfAttempt(context: SendContext, signed: SignedAttempt) {
-  return groupOf(context.deployment.chainId, context.config.signer, signed.request.nonce)
+export function groupOfAttempt(scope: KeeperScope, signed: SignedAttempt) {
+  return groupOf(scope.config.chainId, scope.config.signer, signed.request.nonce)
+}
+
+export function withdrawalsKey(config: EvmKeeperConfig) {
+  return `withdrawals:${config.chainId}:${config.signer.toLowerCase()}`
+}
+
+export effect function openWithdrawals(tx: SqlTx, config: EvmKeeperConfig) {
+  const key = withdrawalsKey(config)
+  const found = try record(tx, key)
+  if (found === undefined) return []
+  return Schema.decodeUnknownEffect(Withdrawals)(found) catch effect () => { throw new RecordInvalid({ key }) }
+}
+
+export effect function beingWithdrawn(config: EvmKeeperConfig, attempt: Attempt) {
+  return (try inTransaction((tx) => openWithdrawals(tx, config))).some((entry) => entry.transactionId === attempt.transactionId)
 }
 
 export effect function withinNativeCost(deployment: EvmDeployment, attempt: Attempt | undefined, request: Pick<Type2Request, "gas" | "maxFeePerGas" | "value">) {
@@ -126,7 +150,7 @@ export effect function knownTransaction(id: string) {
   return (try (try EvmRpc).transaction(id as Hex)) !== undefined
 }
 
-export effect function broadcastSigned(context: SendContext, signed: SignedAttempt, ignoreFailure: boolean) {
+export effect function broadcastSigned(context: KeeperScope, signed: SignedAttempt, ignoreFailure: boolean) {
   const now = Math.floor((try Clock.currentTimeMillis) / 1000)
   try withGroup(context.core, groupOfAttempt(context, signed), now, undefined, (state, found) => effect {
     if (found === undefined) throw new AttemptRefused({ reason: "Journaled attempt has no send journal" })
