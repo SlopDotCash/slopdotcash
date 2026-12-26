@@ -206,6 +206,7 @@ export function surfacesOf(path: string): ScanSurface[] {
     inDirectory(lower, ".husky") ||
     inDirectory(lower, ".devcontainer") ||
     inDirectory(lower, ".vscode") ||
+    /^\.github\/workflows\/[^/]+\.ya?ml$/u.test(lower) ||
     /(?:^|\/)(?:install|setup|bootstrap)[^/]*\.(?:sh|ps1|bat|cmd|py|js|mjs)$/u.test(lower)
   )
     surfaces.add("installScripts");
