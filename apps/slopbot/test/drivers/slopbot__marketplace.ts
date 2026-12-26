@@ -15,7 +15,7 @@ if (failed !== undefined) throw new Error(`migration ${failed.file} failed: ${fa
 
 const runtime = ManagedRuntime.make(Layer.mergeAll(d1(await database(mf, "SLOPBOT_DB")), webCrypto));
 
-type Observed = Pick<Subscription, "known" | "activePlan" | "pendingPlan" | "accountType" | "cancelled" | "effectiveAt" | "processed">;
+type Observed = Pick<Subscription, "known" | "activePlan" | "pendingPlan" | "accountType" | "cancelled" | "effectiveAt" | "pendingEffectiveAt" | "processed">;
 const keys = ["a", "b"];
 let generation = 0;
 const sent = new Map<string, number[]>();
@@ -37,6 +37,7 @@ function view(state: Subscription): Observed {
     accountType: state.accountType,
     cancelled: state.cancelled,
     effectiveAt: state.effectiveAt,
+    pendingEffectiveAt: state.pendingEffectiveAt,
     processed: state.processed,
   };
 }
