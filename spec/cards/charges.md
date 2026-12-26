@@ -7,7 +7,8 @@ rejections from the shared database. It owns `card_holders`, `card_charges`,
 `card_consents`, `card_refunds`, `card_alerts`, `card_sends`, `card_locks`,
 `card_clears` and the [project shares](./shares.md) in `card_shares`. It keeps
 Stripe's references and an opaque card fingerprint, and never a card number, a
-name or an expiry. A log line carries counts, states and error codes only.
+name, an expiry or an email address. A log line carries counts, states and error
+codes only.
 
 ## Story: Charge a saved card once for a rejected pull request, and give the money back when it is due
 
@@ -92,17 +93,21 @@ the card is for, so that someone who was sent the page sees whose it is. When
 Stripe no longer knows the person's customer, the page makes a new one.
 
 The terms name the price. Operator decision, 24 December 2026: the terms of
-23 December 2026 say $2 and the current ones say $5. A card saved under the
-earlier terms is charged $2 until its owner accepts the current ones.
+23 December 2026 say $2 and the later ones say $5. A card saved under the
+first terms is charged $2 until its owner accepts the current ones. The terms of
+26 December 2026 keep the price. They add the receipt and the places the
+service cannot take a payment from, so a card saved under the terms of
+25 December is charged as before.
 
 ```quint
 type StartAnswer = MayStart | CardsOff | NotAsked | TermsChanged | PersonBlocked | TooManyStarts
 type StartFacts = { ready: bool, allowed: bool, enabled: bool, commented: bool, settled: bool, replacesCard: bool, authorIsPerson: bool,
   sameMode: bool, askedAt: int, blocked: bool, failed: bool, currentTerms: bool, startsToday: int, pagesToday: int, now: int }
-pure val termsVersion = "2026-12-25"
+pure val termsVersion = "2026-12-26"
+pure val priorTermsVersion = "2026-12-25"
 pure val oldTermsVersion = "2026-12-23"
 pure def termsCents(version: str): int =
-  if (version == termsVersion) G::rejectionCents
+  if (version == termsVersion or version == priorTermsVersion) G::rejectionCents
   else if (version == oldTermsVersion) G::oldRejectionCents
   else 0
 pure val startsPerDay = 10
@@ -131,7 +136,9 @@ one statement that counts the other accounts that ever saved the same
 fingerprint in the same mode. The fingerprint is kept on the consent, so an
 account that removed or replaced the card still counts. A fourth account is
 refused, and so is a card that a now blocked account ever saved. A failed or
-blocked account of the other mode counts for nothing. A consent is
+blocked account of the other mode counts for nothing. A card issued in one of
+the [blocked countries](./places.md) is refused like any other that cannot be
+used, and one whose country Stripe does not know is allowed. A consent is
 used once: a repeated notice changes nothing, and a page finished after its
 owner removed their card saves nothing. A live card is never replaced by a test
 one, and a blocked or failed account stays so.
@@ -145,12 +152,14 @@ as clean. One that cannot be cleaned waits for the next run and holds up no
 other.
 
 ```quint
+import places as P from "./places"
 type SaveFacts = { consentOpen: bool, sameMode: bool, attached: bool, personBlocked: bool, personFailed: bool, liveAlready: bool,
-  takingNew: bool, testCard: bool, otherAccounts: int, blockedAccount: bool }
+  takingNew: bool, testCard: bool, otherAccounts: int, blockedAccount: bool, issuer: str }
 pure val accountsPerCard = 3
 pure def savesCard(save: SaveFacts): bool =
   save.consentOpen and save.sameMode and save.attached and save.takingNew and not(save.personBlocked) and not(save.personFailed) and not(save.testCard and save.liveAlready)
-    and save.otherAccounts < accountsPerCard and not(save.blockedAccount)
+    and save.otherAccounts < accountsPerCard and not(save.blockedAccount) and not(P::countryBlocked(save.issuer))
+pure def lawACardFromABlockedCountryIsRefused(save: SaveFacts): bool = P::countryBlocked(save.issuer) implies not(savesCard(save))
 pure def lawAFourthAccountIsRefused(save: SaveFacts): bool = save.otherAccounts >= accountsPerCard implies not(savesCard(save))
 pure def lawAUsedConsentSavesNothing(save: SaveFacts): bool = not(save.consentOpen) implies not(savesCard(save))
 ```
@@ -312,6 +321,37 @@ pure def lawAMovedPaymentIsNeverReleased(seen: Seen, firstSentAt: int, stillDue:
   sendStep(seen, firstSentAt, stillDue, now) == ReleaseClaim implies seen == SeenNothing
 pure def lawAnUnreadableStripeWaits(firstSentAt: int, stillDue: bool, now: int): bool =
   sendStep(Unreadable, firstSentAt, stillDue, now) == Wait
+```
+
+### Every charge sends its receipt, and one that has no address for it waits
+
+Operator decision, 26 December 2026: Stripe emails a receipt for every charge to
+the person who saved the card. It names the pull request, says that Rowoon Inc.
+sold the service under license from Slop Cash, and gives the address for
+questions. A refund shows on the same receipt.
+
+Just before a charge is sent the service reads the saved card at Stripe: the
+email address typed on Stripe's page and the country that issued the card. The
+address comes from the card's billing details, and from the customer when the
+card has none. A key that may not read the customer finds none there. The
+address goes straight back to Stripe with the charge. It is never stored, and no
+log line holds it. A charge with no address is not sent, and neither is one to a
+card issued in a [blocked country](./places.md). Each is logged by its code. This
+happens before the time of a first send is written, so it uses up nothing, and
+the row ends like any other that is no longer due. After the read the service
+checks once more that the charge is still due.
+
+Every try for one pull request names the same receipt. If the address or the
+repository's name changed between two tries, Stripe refuses the second under the
+same key, so nothing is charged twice.
+
+```quint
+type ReceiptStep = SendWithReceipt | NoReceiptAddress | IssuerBlocked
+pure def receiptStep(address: bool, issuer: str): ReceiptStep =
+  if (P::countryBlocked(issuer)) IssuerBlocked else if (address) SendWithReceipt else NoReceiptAddress
+pure def lawNoChargeWithoutAReceipt(address: bool, issuer: str): bool = receiptStep(address, issuer) == SendWithReceipt implies address
+pure def lawABlockedIssuerIsNeverCharged(address: bool, issuer: str): bool =
+  P::countryBlocked(issuer) implies receiptStep(address, issuer) != SendWithReceipt
 ```
 
 ### A failed charge, or a card removed during a notice, locks the account until Slop Cash clears it
@@ -535,7 +575,7 @@ pure val listedValues = Set(0, 1, 2)
 pure val startBase: StartFacts = { ready: true, allowed: true, enabled: true, commented: true, settled: false, replacesCard: false, authorIsPerson: true,
   sameMode: true, askedAt: 1000000, blocked: false, failed: false, currentTerms: true, startsToday: 0, pagesToday: 0, now: 1000600 }
 pure val saveBase: SaveFacts = { consentOpen: true, sameMode: true, attached: true, personBlocked: false, personFailed: false, liveAlready: false,
-  takingNew: true, testCard: false, otherAccounts: 0, blockedAccount: false }
+  takingNew: true, testCard: false, otherAccounts: 0, blockedAccount: false, issuer: "US" }
 pure val claimBase: ClaimFacts = { confirmed: true, confirmedAt: 1000000, commented: true, askedInMode: true, activeCard: true, sameMode: true,
   enabled: true, allowed: true, trusted: false, deposit: NoDeposit, closedAt: 740000, charged: false, firstSentAt: 0, claimedToday: 0,
   askCents: 500, acceptedTerms: termsVersion, firstCents: 0, now: 1000600 }
@@ -563,12 +603,13 @@ pure val startValues = Set(startBase, { ...startBase, ready: false }, { ...start
   { ...startBase, startsToday: 10 }, { ...startBase, pagesToday: 499 }, { ...startBase, pagesToday: 500 }, { ...startBase, now: 3592000 })
 pure val saveValues = Set(saveBase, { ...saveBase, consentOpen: false }, { ...saveBase, sameMode: false }, { ...saveBase, attached: false },
   { ...saveBase, personBlocked: true }, { ...saveBase, personFailed: true }, { ...saveBase, takingNew: false }, { ...saveBase, testCard: true, liveAlready: true }, { ...saveBase, otherAccounts: 2 },
-  { ...saveBase, otherAccounts: 3 }, { ...saveBase, blockedAccount: true })
+  { ...saveBase, otherAccounts: 3 }, { ...saveBase, blockedAccount: true }, { ...saveBase, issuer: "IR" }, { ...saveBase, issuer: "" })
+pure val issuerValues = P::countryValues
 pure val claimValues = Set(claimBase, { ...claimBase, confirmed: false }, { ...claimBase, now: 1000900 }, { ...claimBase, now: 999999 },
   { ...claimBase, commented: false }, { ...claimBase, askedInMode: false }, { ...claimBase, activeCard: false }, { ...claimBase, sameMode: false }, { ...claimBase, enabled: false },
   { ...claimBase, allowed: false }, { ...claimBase, trusted: true }, { ...claimBase, deposit: DepositOpen }, { ...claimBase, deposit: DepositKept }, { ...claimBase, deposit: DepositReturned({ at: 739999 }) }, { ...claimBase, deposit: DepositReturned({ at: 740000 }) }, { ...claimBase, charged: true }, { ...claimBase, firstSentAt: 917800 }, { ...claimBase, firstSentAt: 917801 }, { ...claimBase, claimedToday: 9500 },
   { ...claimBase, claimedToday: 9501 }, { ...claimBase, askCents: 200, claimedToday: 9800 }, { ...claimBase, askCents: 200, claimedToday: 9801 },
-  { ...claimBase, acceptedTerms: oldTermsVersion }, { ...claimBase, acceptedTerms: oldTermsVersion, claimedToday: 9800 }, { ...claimBase, acceptedTerms: "" },
+  { ...claimBase, acceptedTerms: priorTermsVersion }, { ...claimBase, acceptedTerms: oldTermsVersion }, { ...claimBase, acceptedTerms: oldTermsVersion, claimedToday: 9800 }, { ...claimBase, acceptedTerms: "" },
   { ...claimBase, firstSentAt: 1000000, firstCents: 200 }, { ...claimBase, firstSentAt: 1000000, firstCents: 200, claimedToday: 9800 },
   { ...claimBase, firstSentAt: 1000000, firstCents: 500 }, { ...claimBase, firstSentAt: 1000000, firstCents: 500, acceptedTerms: oldTermsVersion })
 ```

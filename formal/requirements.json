@@ -1032,6 +1032,7 @@
             "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A claimed charge is looked up at Stripe before every send, and never sent blindly",
             "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Waived and landed work is refunded whatever the repository does now, and a first charge on request",
             "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Stripe's notices count only with a valid signature over the exact bytes received",
+            "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Every charge sends its receipt, and one that has no address for it waits",
             "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A person can remove their card at any time, and records are compared with Stripe every day"
           ]
         },
@@ -1047,6 +1048,7 @@
           "rules": [
             "Story: Record a project's share of a rejection its contributor paid for",
             "Story: Record a project's share of a rejection its contributor paid for / Only a repository's admin opts in, and an opt-in ends with the owner",
+            "Story: Record a project's share of a rejection its contributor paid for / Nobody turns the share on from a place US sanctions law bars us from paying",
             "Story: Record a project's share of a rejection its contributor paid for / A repository earns at 183 days with merged work from three outside people",
             "Story: Record a project's share of a rejection its contributor paid for / The contributor is told of the share on the ask, only when the repository earns",
             "Story: Record a project's share of a rejection its contributor paid for / A contributor sees how often the project merges, from five decided pull requests on",
@@ -2035,6 +2037,7 @@
             "Story: Take, return and split a card gate deposit exactly as it was asked / The split ledgers are published constants, and a ledger with no contract does nothing",
             "Story: Take, return and split a card gate deposit exactly as it was asked / A deposit pays its row only as exactly the asked stablecoin, to the row's address, first",
             "Story: Take, return and split a card gate deposit exactly as it was asked / A deposit is sent only as its row decided, and a kept one proves both parts",
+            "Story: Take, return and split a card gate deposit exactly as it was asked / A payer on the US sanctions list is never accepted, kept or refunded, and an unread list delays only that deposit",
             "Story: Take, return and split a card gate deposit exactly as it was asked / Only Slop's part of a kept deposit is fee income, once",
             "Story: Take, return and split a card gate deposit exactly as it was asked / Anyone may read a deposit's state, and a way to pay is offered only while it would count"
           ]

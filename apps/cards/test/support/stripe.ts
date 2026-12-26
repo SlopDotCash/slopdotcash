@@ -1,4 +1,4 @@
-// spec/cards/charges.md, "A claimed charge is looked up at Stripe before every send, and never sent blindly"
+// spec/cards/charges.md, "Every charge sends its receipt, and one that has no address for it waits"; spec/cards/charges.md, "A claimed charge is looked up at Stripe before every send, and never sent blindly"
 import { createHmac } from "node:crypto";
 
 export type Fate = "succeed" | "decline" | "approve" | "late" | "loseAnswer" | "loseRequest" | "unavailable" | "limited";
@@ -10,6 +10,8 @@ interface FakePayment {
   readonly amount: number;
   readonly currency: string;
   readonly customer: string;
+  readonly description?: string | null;
+  readonly receipt_email?: string | null;
   readonly metadata: Record<string, string>;
   readonly created: number;
   latest_charge: { id: string; refunded: boolean; disputed: boolean } | null;
@@ -29,6 +31,12 @@ interface FakeRefund {
 interface Answer {
   readonly status: number;
   readonly body: unknown;
+}
+
+export interface FakeHolder {
+  readonly email?: string | null;
+  readonly customerEmail?: string | null;
+  readonly country?: string | null;
 }
 
 interface FakePage {
@@ -55,7 +63,7 @@ export interface StripeCall {
 
 const allowed: Readonly<Record<string, RegExp>> = {
   "/v1/checkout/sessions": /^(?:mode|allowed_payment_method_types\[0\]|wallet_options\[link\]\[display\]|client_reference_id|metadata\[consent\]|setup_intent_data\[metadata\]\[consent\]|success_url|cancel_url|expires_at|customer|customer_creation|custom_text\[submit\]\[message\])$/u,
-  "/v1/payment_intents": /^(?:amount|currency|customer|payment_method|allowed_payment_method_types\[0\]|statement_descriptor_suffix|off_session|confirm|description|metadata\[(?:kind|repository|pull|person)\]|expand\[0\])$/u,
+  "/v1/payment_intents": /^(?:amount|currency|customer|payment_method|allowed_payment_method_types\[0\]|statement_descriptor_suffix|off_session|confirm|description|receipt_email|metadata\[(?:kind|repository|pull|person)\]|expand\[0\])$/u,
   "/v1/refunds": /^payment_intent$/u,
 };
 const required: Readonly<Record<string, readonly string[]>> = {
@@ -90,6 +98,7 @@ export function stripeFake(now: () => number, live: boolean) {
   const hidden: FakePayment[] = [];
   const pages: FakePage[] = [];
   const attached = new Map<string, string>();
+  const holders = new Map<string, FakeHolder>();
   const deleted = new Set<string>();
   const refunds: FakeRefund[] = [];
   const refundFates = new Map<string, RefundFate>();
@@ -101,6 +110,17 @@ export function stripeFake(now: () => number, live: boolean) {
   const fates: Fate[] = [];
   let readable = true;
   let detachable = true;
+  let customersReadable = true;
+
+  function emailOf(method: string) {
+    const holder = holders.get(method);
+    return holder?.email === undefined ? `${method}@payers.example` : holder.email;
+  }
+
+  function cardOf(method: string) {
+    const holder = holders.get(method);
+    return { brand: "visa", country: holder?.country === undefined ? "US" : holder.country, last4: "4242" };
+  }
 
   function pay(form: Record<string, string>, quietly = false) {
     const fate = fates[0] === "decline" || fates[0] === "approve" ? fates.shift() : "succeed";
@@ -114,6 +134,8 @@ export function stripeFake(now: () => number, live: boolean) {
       amount: Number(form.amount),
       currency: form.currency ?? "",
       customer: form.customer ?? "",
+      description: form.description ?? null,
+      receipt_email: form.receipt_email ?? null,
       metadata: Object.fromEntries(Object.entries(form).flatMap(([name, value]) => {
         const field = /^metadata\[(\w+)\]$/u.exec(name)?.[1];
         return field === undefined ? [] : [[field, value]];
@@ -180,7 +202,7 @@ export function stripeFake(now: () => number, live: boolean) {
       const page = pages.find((entry) => entry.setupIntent === intent);
       const method = page?.method;
       if (page === undefined || method === undefined) return { status: 404, body: failure("invalid_request_error", "resource_missing") };
-      return { status: 200, body: { id: intent, livemode: live, status: "succeeded", metadata: { consent: page.consent }, customer: page.customer, payment_method: { id: method.id, livemode: live, customer: attached.get(method.id) ?? null, card: { fingerprint: method.fingerprint, last4: "4242" } } } };
+      return { status: 200, body: { id: intent, livemode: live, status: "succeeded", metadata: { consent: page.consent }, customer: page.customer, payment_method: { id: method.id, livemode: live, customer: attached.get(method.id) ?? null, billing_details: { email: emailOf(method.id) }, card: { ...cardOf(method.id), fingerprint: method.fingerprint } } } };
     }
     if (url.pathname === "/v1/payment_intents") {
       const since = Number(url.searchParams.get("created[gte]"));
@@ -197,7 +219,11 @@ export function stripeFake(now: () => number, live: boolean) {
     if (payment !== undefined) return url.searchParams.getAll("expand[]").includes("latest_charge.balance_transaction") ? withFee(payment) : { status: 200, body: payment };
     const customer = /^\/v1\/customers\/(\w+)\/payment_methods$/u.exec(url.pathname)?.[1];
     if (customer !== undefined && deleted.has(customer)) return { status: 404, body: failure("invalid_request_error", "resource_missing") };
-    if (customer !== undefined) return { status: 200, body: { data: [...attached].filter(([, owner]) => owner === customer).map(([id]) => ({ id })), has_more: false } };
+    if (customer !== undefined) return { status: 200, body: { data: [...attached].filter(([, owner]) => owner === customer).map(([id]) => ({ id, billing_details: { address: null, email: emailOf(id), name: "Private Name", phone: null }, card: cardOf(id) })), has_more: false } };
+    const about = /^\/v1\/customers\/(\w+)$/u.exec(url.pathname)?.[1];
+    if (about !== undefined && !customersReadable) return { status: 403, body: failure("invalid_request_error", undefined) };
+    if (about !== undefined && deleted.has(about)) return { status: 200, body: { id: about, deleted: true } };
+    if (about !== undefined) return { status: 200, body: { id: about, livemode: live, email: [...attached].filter(([, owner]) => owner === about).map(([id]) => holders.get(id)?.customerEmail ?? null).find((email) => email !== null) ?? null } };
     return { status: 404, body: failure("invalid_request_error", "resource_missing") };
   }
 
@@ -206,6 +232,7 @@ export function stripeFake(now: () => number, live: boolean) {
     pages,
     calls,
     attached,
+    holders,
     fates,
     refunds,
     refundFates,
@@ -240,13 +267,18 @@ export function stripeFake(now: () => number, live: boolean) {
       readable = value;
     },
     /** @throws {never} */
+    setCustomersReadable(value: boolean): void {
+      customersReadable = value;
+    },
+    /** @throws {never} */
     setDetachable(value: boolean): void {
       detachable = value;
     },
     /** @throws {never} */
-    finish(page: FakePage, fingerprint: string) {
+    finish(page: FakePage, fingerprint: string, holder: FakeHolder = {}) {
       page.method = { id: next("pm"), fingerprint };
       attached.set(page.method.id, page.customer);
+      holders.set(page.method.id, holder);
       return { mode: "setup", metadata: { consent: page.consent }, setup_intent: page.setupIntent };
     },
     /** @throws {never} */

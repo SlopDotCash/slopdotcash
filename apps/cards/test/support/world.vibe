@@ -6,7 +6,7 @@ import { cardService, cardsOrigin } from "../../src/client/index.vibe"
 import type { CardVars } from "../../src/config.vibe"
 import { cardsWorker } from "../../src/service.vibe"
 import { bindingOf, context, keptLogs, mailbox, memoryDatabase, noticeRequest } from "./host.ts"
-import { signature, stripeFake } from "./stripe.ts"
+import { type FakeHolder, signature, stripeFake } from "./stripe.ts"
 
 export const t0 = Date.parse("2027-01-11T10:00:00.000Z")
 export const minute = 60_000
@@ -15,7 +15,8 @@ export const day = 24 * hour
 export const webhookSecret = "whsec_journeys"
 export const chargeRun = "*/5 * * * *"
 export const compareRun = "23 6 * * *"
-export const terms = "2026-12-25"
+export const terms = "2026-12-26"
+export const priorTerms = "2026-12-25"
 export const oldTerms = "2026-12-23"
 
 export interface AskShape {
@@ -103,8 +104,8 @@ export function cardWorld(vars: CardVars = {}) {
     try cards.start({ githubId, repositoryId: repository, pullNumber: pull, termsVersion: terms, returnPath: "/slopbot/card" })
     return try fromNullishOr(stripe.pages.at(-1))
   }
-  effect function saveCard(githubId: number, repository: number, pull: number, fingerprint = `card-${githubId}`) {
-    const finished = stripe.finish(try open(githubId, repository, pull), fingerprint)
+  effect function saveCard(githubId: number, repository: number, pull: number, fingerprint = `card-${githubId}`, held: FakeHolder = {}) {
+    const finished = stripe.finish(try open(githubId, repository, pull), fingerprint, held)
     try notice("checkout.session.completed", finished)
     return finished
   }
