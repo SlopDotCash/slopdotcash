@@ -264,6 +264,22 @@ describe('spec/cards/shares.md, "Shares are recorded in a step of their own, onc
     assert.deepStrictEqual([world.before.statement, try world.shares()], [undefined, []])
   })
 
+  it.effect("a second dispute that arrives between the look and the write pauses the share", () => effect {
+    const world = cardWorld()
+    try disputed(world, 101, day)
+    try paid(world, 1)
+    const at = new Date(world.clock.now()).toISOString()
+    world.before.statement = (text) => {
+      if (!text.includes("INSERT INTO card_shares")) return
+      world.before.statement = undefined
+      world.write("INSERT INTO card_charges (repository_id, pull_number, github_id, amount_minor, mode, payment_ref, state, created_at, updated_at, disputed_at) VALUES (?, 102, 11, 500, 'live', 'pi_late', 'disputed', ?, ?, ?)", repo, at, at, at)
+    }
+    try world.run(chargeRun)
+    assert.deepStrictEqual([world.before.statement, try world.shares()], [undefined, []])
+    try world.run(chargeRun)
+    assert.deepStrictEqual(try shareOf(world, 1), [0, "none", "paused"])
+  })
+
   it.effect("a missing fee waits for the next run", () => effect {
     for (const fee of ["missing", "bare", "euro", "unreadable", "refused", "down"] as const) {
       const world = cardWorld()

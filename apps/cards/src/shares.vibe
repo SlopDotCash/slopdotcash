@@ -2,7 +2,7 @@
 import { isoAt, isoNow, millisOf, nowSeconds } from "@repo/platform/clock"
 import { D1, type NonEmpty, first, list, rows, sql } from "@repo/platform/d1"
 import { refundPatience } from "../gen/cards__charges.effect.vibe"
-import { type ShareAnswer, countsForPause, pauseDisputes, shareAnswer, shareCents, shareStep, shareWaitSeconds } from "../gen/cards__shares.effect.vibe"
+import { type ShareAnswer, countsForPause, pauseDisputes, pauseSeconds, shareAnswer, shareCents, shareStep, shareWaitSeconds } from "../gen/cards__shares.effect.vibe"
 import { StoredCharge, StoredMark, chargeStates, marks, secondsOf, testMoney } from "./charges.vibe"
 import { CardSettings, type PaidMode } from "./config.vibe"
 import { feeOf } from "./stripe.vibe"
@@ -62,7 +62,7 @@ effect function pausing(repositoryId: number, mode: PaidMode) {
   const now = try nowSeconds()
   const latest = try rows(DisputeRow, sql`SELECT coalesce(disputed_at, updated_at) AS at FROM card_charges
     WHERE repository_id = ${repositoryId} AND mode = ${mode} AND (state = 'disputed' OR disputed_at IS NOT NULL) ORDER BY at DESC LIMIT ${pauseDisputes}`)
-  return latest.filter(({ at }) => countsForPause(secondsOf(at), now)).length
+  return { disputes: latest.filter(({ at }) => countsForPause(secondsOf(at), now)).length, since: now - pauseSeconds }
 }
 
 effect function recordShare(due: typeof DueRow.Type, mode: PaidMode, fee: number | undefined) {
@@ -72,7 +72,8 @@ effect function recordShare(due: typeof DueRow.Type, mode: PaidMode, fee: number
   const step = shareStep(chargeStates[facts.state], marks[facts.outcome], facts.refund_failed === 1, facts.inquired === 1, facts.refund_asked === 1, facts.recorded === 1, fee !== undefined)
   if (step === "WaitForFee") try (try D1).run(sql`UPDATE card_charges SET updated_at = ${at} WHERE repository_id = ${due.repository_id} AND pull_number = ${due.pull_number} AND state = 'paid'`)
   if (step !== "RecordShare" || fee === undefined) return
-  const answer = shareAnswer(facts.amount_minor, facts.told === 1, facts.linked === 1, try pausing(due.repository_id, mode), facts.month_minor, fee)
+  const pause = try pausing(due.repository_id, mode)
+  const answer = shareAnswer(facts.amount_minor, facts.told === 1, facts.linked === 1, pause.disputes, facts.month_minor, fee)
   const waits = answer === "ShareWaits"
   const share = waits ? shareCents(facts.amount_minor, fee, facts.month_minor) : 0
   const reason = waits ? null : reasons[answer]
@@ -81,6 +82,10 @@ effect function recordShare(due: typeof DueRow.Type, mode: PaidMode, fee: number
     SELECT c.repository_id, c.pull_number, c.mode, c.amount_minor, ${fee}, ${share}, ${waits ? "waiting" : "none"}, ${reason}, substr(c.created_at, 1, 7), ${at}, ${readyAt}
     FROM ${judged} WHERE ${stands} AND c.repository_id = ${due.repository_id} AND c.pull_number = ${due.pull_number} AND c.mode = ${mode}
       AND c.amount_minor = ${facts.amount_minor} AND ${monthSoFar} = ${facts.month_minor}
+      AND (SELECT count(*) FROM (SELECT coalesce(disputed_at, updated_at) AS at FROM card_charges
+        WHERE repository_id = c.repository_id AND mode = c.mode AND (state = 'disputed' OR disputed_at IS NOT NULL)
+          AND cast(strftime('%s', coalesce(disputed_at, updated_at)) AS integer) > ${pause.since}
+        ORDER BY at DESC LIMIT ${pauseDisputes})) = ${pause.disputes}
     ON CONFLICT(repository_id, pull_number) DO NOTHING`)
 }
 
