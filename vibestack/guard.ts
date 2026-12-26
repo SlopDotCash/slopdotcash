@@ -273,11 +273,54 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+
+const OUTPUT_FILE_OPTIONS: Record<string, { short: string[]; long: string[] }> = {
+  gcc: { short: ["-o"], long: [] }, "g++": { short: ["-o"], long: [] }, cc: { short: ["-o"], long: [] },
+  clang: { short: ["-o"], long: [] }, "clang++": { short: ["-o"], long: [] }, rustc: { short: ["-o"], long: ["--out-dir"] },
+  curl: { short: ["-o"], long: ["--output"] }, wget: { short: ["-O"], long: ["--output-document"] },
+  ffmpeg: { short: [], long: [] }, pandoc: { short: ["-o"], long: ["--output"] }, dot: { short: ["-o"], long: [] },
+  tsc: { short: [], long: ["--outFile", "--outDir"] }, esbuild: { short: [], long: ["--outfile", "--outdir"] },
+  tar: { short: [], long: ["--file"] }, openssl: { short: [], long: ["-out"] },
+  convert: { short: [], long: [] }, magick: { short: [], long: [] },
+  go: { short: ["-o"], long: [] }, javac: { short: [], long: ["-d"] }, kotlinc: { short: ["-d"], long: [] },
+  swiftc: { short: ["-o"], long: [] }, zig: { short: [], long: ["-femit-bin"] },
+};
+
+function outputFileWrites(verb: string, rest: string[]): string[] {
+  if (verb === "tar") {
+    const out: string[] = [];
+    for (let i = 0; i < rest.length; i += 1) {
+      const word = rest[i]!;
+      if (/^--file=(.+)$/.test(word)) out.push(word.slice(7));
+      else if (word === "--file" && rest[i + 1]) out.push(rest[i + 1]!);
+      else if (/^-[a-zA-Z]*f$/.test(word) && /[cx]/.test(word) && rest[i + 1]) out.push(rest[i + 1]!);
+    }
+    return out;
+  }
+  const spec = OUTPUT_FILE_OPTIONS[verb];
+  if (!spec) return [];
+  const out: string[] = [];
+  for (let i = 0; i < rest.length; i += 1) {
+    const word = rest[i]!;
+    const eq = /^--([A-Za-z-]+)=(.+)$/.exec(word);
+    if (eq && spec.long.includes(`--${eq[1]}`)) { out.push(eq[2]!); continue; }
+    if (spec.short.includes(word) || spec.long.includes(word)) {
+      if (rest[i + 1]) out.push(rest[i + 1]!);
+      i += 1;
+      continue;
+    }
+    for (const short of spec.short) {
+      if (word.startsWith(short) && word.length > short.length && !word.startsWith("--")) out.push(word.slice(short.length));
+    }
+  }
+  return out.filter((target) => target !== "-");
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...(verb ? outputFileWrites(verb, rest) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
