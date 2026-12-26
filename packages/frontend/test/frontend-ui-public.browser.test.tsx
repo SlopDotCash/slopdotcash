@@ -1589,7 +1589,7 @@ describe("Every part reads the same published fee terms", () => {
   it("How it works answers whether maintainers are paid", async () => {
     await opened("/how-it-works#faq", "How Slop works");
     const faq = named("region", "Questions");
-    for (const question of ["Can maintainers be paid?", "Is there a fee to open a pull request?", "Is there a deposit to file a security report?", "What is a Point worth?", "Who decides how big my work is?", "How do I receive an award?"])
+    for (const question of ["Can maintainers be paid?", "Is there a fee to open a pull request?", "Is there a deposit to file a security report?", "What is a Point worth?", "Who decides how big my work is?", "How do I receive an award?", "Is there anyone who can't be paid?"])
       await shown(named("heading", question, { level: 3, within: faq })).toMatchObject({ visible: true });
     const answers = [
       "when a project sets a maintainer share",
@@ -1606,6 +1606,7 @@ describe("Every part reads the same published fee terms", () => {
       "The report is stored at once and screened once the deposit is recorded",
       "A report is never closed or deleted for an unpaid deposit.",
       "divided by all Points on that project in that UTC month",
+      "including anyone living in Iran and anyone on a US sanctions list",
       "Slop's fee of 2% comes out of your share.",
       "Security awards and prizes have their own fee terms",
       "A maintainer decides whether to approve an award",
