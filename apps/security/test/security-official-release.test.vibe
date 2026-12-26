@@ -1,8 +1,9 @@
 import { assert, describe, it } from "@effect/vitest"
 import { sha256Of } from "@repo/platform/git/bytes"
 module archive {
-  import { crc32, deflateRawSync } from "node:zlib"
+  import { crc32, deflateRawSync, gzipSync as gzip } from "node:zlib"
   /** @throws {never} */
+  export const gzipSync = (bytes: Uint8Array): Uint8Array => new Uint8Array(gzip(bytes))
   export function zip(entries: ReadonlyArray<readonly [string, Uint8Array]>): Uint8Array {
     const parts: Buffer[] = []
     const directory: Buffer[] = []
@@ -35,7 +36,7 @@ module archive {
   }
 }
 import { Response } from "miniflare"
-import { zip } from archive
+import { gzipSync, zip } from archive
 import { inventoryBinds, jsonDocument } from "../src/admission/binding.ts"
 import { inspectRepository, withOfficialCopies } from "../src/scanner/inspect/inspection.ts"
 import { officialCopies } from "../src/scanner/official/match.vibe"
@@ -61,13 +62,13 @@ function answers(world: World) {
   }
 }
 
-effect function matched(world: World, bytes: Uint8Array = player, path = "app/libplayer.so", repository = "owner/app") {
-  const files = [{ path: "README.md", bytes: utf8("Uses https://github.com/upstream/player for libplayer.\n") }, { path, bytes }]
+effect function matched(world: World, bytes: Uint8Array = player, path = "app/libplayer.so", repository = "owner/app", gzipped = false) {
+  const files = [{ path: "README.md", bytes: utf8("Uses https://github.com/upstream/player for libplayer.\n") }, gzipped ? { path: `${path}.gz`, bytes: gzipSync(bytes) } : { path, bytes }]
   const inspection = inspectRepository({ files })
   const services = Layer.merge(Layer.succeed(ScanAcquisition, { githubToken: undefined, testRemote: undefined }), FetchHttpClient.layer)
   provide FetchHttpClient.Fetch = answers(world) as unknown as typeof globalThis.fetch {
     provide services {
-      const found = try officialCopies(repository, files, inspection.artifacts)
+      const found = try officialCopies(repository, [...files, ...inspection.derivedFiles], inspection.artifacts)
       return { inspection, final: withOfficialCopies(inspection, found), sources: [...found.values()] }
     }
   }
@@ -77,8 +78,11 @@ describe('Official copies (spec/security/admission.md, "A compiled file identica
   it.live("A library identical to one in an established project's release is released with a note, inside an archive or as an asset", () => effect {
     const inside = try matched({})
     const direct = try matched({ raw: true })
+    const archived = try matched({}, player, "app/libplayer.so", "owner/app", true)
     assert.deepStrictEqual(inside.sources, ["upstream/player release v1 (app.apk)"])
     assert.deepStrictEqual(direct.sources, ["upstream/player release v1 (libplayer.so)"])
+    assert.deepStrictEqual(archived.sources, ["upstream/player release v1 (app.apk)"])
+    assert.deepStrictEqual(archived.final.artifacts.filter((artifact) => artifact.origin === "archive").map((artifact) => [artifact.state, artifact.analysis]), [["released", "static-clean"]])
     assert.deepStrictEqual(inside.final.artifacts.map((artifact) => [artifact.path, artifact.state, artifact.analysis]), [["app/libplayer.so", "released", "static-clean"]])
     assert.include(inside.final.notes, "Identical to an official release: app/libplayer.so is in upstream/player release v1 (app.apk)")
     const inventory = jsonDocument(inside.final.inventory)
