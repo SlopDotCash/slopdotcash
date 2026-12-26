@@ -45,6 +45,21 @@ function wellFormedPng(bytes: Uint8Array): boolean {
         return false;
     }
     first = false;
+    if (type === "sCAL") {
+      const body = bytes.subarray(offset + 8, offset + 8 + length);
+      const separator = body.indexOf(0, 1);
+      const dimension = (text: string) => /^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/u.test(text) && Number.isFinite(Number(text)) && Number(text) > 0;
+      if (
+        length < 4 ||
+        (body[0] !== 1 && body[0] !== 2) ||
+        separator < 2 ||
+        separator === body.length - 1 ||
+        body.indexOf(0, separator + 1) !== -1 ||
+        !dimension(ascii(body, 1, separator - 1)) ||
+        !dimension(ascii(body, separator + 1, body.length - separator - 1))
+      )
+        return false;
+    }
     if (crc32(bytes.subarray(offset + 4, offset + 8 + length)) !== uint32(bytes, offset + 8 + length)) return false;
     offset = end;
     if (type === "IDAT") data = true;
