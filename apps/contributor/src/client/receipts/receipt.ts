@@ -3,7 +3,7 @@ import { Schema } from "effect";
 import { isExactClientIdentifier, isExactModelIdentifier, isExactProviderIdentifier } from "../identity/model.schema.ts";
 import { CanonicalUint, Count, ExactUtc, Sha256 } from "./formats.schema.ts";
 import { type Disclosure, type JoinVerdict, type UsageVerdict, policyJoin, usageVerdict } from "./policy.ts";
-import { DevicePublicKey, DeviceSignature, PolicyRevision, type ProjectRunReceipt, RunId, type RunMarker, ServerRunId, SkillRevision, TRACE_AUTHORITY } from "./receipt.schema.ts";
+import { DevicePublicKey, DeviceSignature, PolicyRevision, type ProjectRunReceipt, RunId, type RunMarker, ServerRunId, TRACE_AUTHORITY } from "./receipt.schema.ts";
 
 export interface ReceiptProject {
   readonly id: string;
@@ -127,7 +127,11 @@ function markerOrRefusal(value: unknown, registry: ReceiptRegistry): RunMarker {
   const client = declared(isExactClientIdentifier, value.client, "run marker.client");
   const provider = declared(isExactProviderIdentifier, value.provider, "run marker.provider");
   const model = declared(isExactModelIdentifier, value.model, "run marker.model");
-  const skillRevision = Schema.is(SkillRevision)(value.skill_revision) && value.skill_revision.endsWith(`:${project.skillSourcePath}`)
+  const skillRevisionSuffix = `:${project.skillSourcePath}`;
+  const skillRevision = typeof value.skill_revision === "string" &&
+      value.skill_revision.startsWith("SlopDotCash/slopdotcash@") &&
+      value.skill_revision.endsWith(skillRevisionSuffix) &&
+      /^[0-9a-f]{40}$/u.test(value.skill_revision.slice(24, value.skill_revision.length - skillRevisionSuffix.length))
     ? value.skill_revision
     : refuse("run marker skill_revision is not the project skill");
   const { source: declaredSource, confidence: declaredConfidence } = usage;
