@@ -21,6 +21,7 @@ the work unit, once per unit.
 - [Implementation allocation](./allocation.md)
 - [Review credit](./reviews.md)
 - [Aggregate monthly penalties](./penalties.md)
+- [Reverted and later-fixed merges](./reverts.md)
 - [Scoring policy versions](./scoringPolicy.md)
 - [Historical import and publication hold](./historicalImport.md)
 - [Historical correction import](./corrections.md)

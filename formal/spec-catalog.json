@@ -24773,7 +24773,7 @@
     },
     {
       "path": "spec/points/index.md",
-      "sha256": "f49051d50d4cb38667ee5038b2923025ec840ec9f7825fb85e4ccacf7206b595",
+      "sha256": "61aae6a935a30fb7ea590672a2c8f33eace0872ce519fadf1920aa164aebd4c0",
       "module": "points",
       "stories": [],
       "rules": [],
@@ -24828,100 +24828,104 @@
           "line": 23
         },
         {
-          "target": "./scoringPolicy.md",
+          "target": "./reverts.md",
           "line": 24
         },
         {
-          "target": "./historicalImport.md",
+          "target": "./scoringPolicy.md",
           "line": 25
         },
         {
-          "target": "./corrections.md",
+          "target": "./historicalImport.md",
           "line": 26
         },
         {
-          "target": "./reviewedHistory.md",
+          "target": "./corrections.md",
           "line": 27
         },
         {
-          "target": "./assessmentAudit.md",
+          "target": "./reviewedHistory.md",
           "line": 28
         },
         {
-          "target": "./quotaRecovery.md",
+          "target": "./assessmentAudit.md",
           "line": 29
         },
         {
-          "target": "./evaluations.md",
+          "target": "./quotaRecovery.md",
           "line": 30
         },
         {
-          "target": "./tangledAwards.md",
+          "target": "./evaluations.md",
           "line": 31
         },
         {
-          "target": "./disputes.md",
+          "target": "./tangledAwards.md",
           "line": 32
         },
         {
-          "target": "./census.md",
+          "target": "./disputes.md",
           "line": 33
         },
         {
-          "target": "./window.md",
+          "target": "./census.md",
           "line": 34
         },
         {
-          "target": "./seasons.md",
+          "target": "./window.md",
           "line": 35
         },
         {
-          "target": "./ingestion.md",
+          "target": "./seasons.md",
           "line": 36
         },
         {
-          "target": "./localGitObjects.md",
+          "target": "./ingestion.md",
           "line": 37
         },
         {
-          "target": "./keptNodeAnswers.md",
+          "target": "./localGitObjects.md",
           "line": 38
         },
         {
-          "target": "./collectionMemo.md",
+          "target": "./keptNodeAnswers.md",
           "line": 39
         },
         {
-          "target": "./collectorToken.md",
+          "target": "./collectionMemo.md",
           "line": 40
         },
         {
-          "target": "./recovery.md",
+          "target": "./collectorToken.md",
           "line": 41
         },
         {
-          "target": "./projectionTransport.md",
+          "target": "./recovery.md",
           "line": 42
         },
         {
-          "target": "./publication.md",
+          "target": "./projectionTransport.md",
           "line": 43
         },
         {
-          "target": "./protectedMonths.md",
+          "target": "./publication.md",
           "line": 44
         },
         {
-          "target": "./modelAttribution.md",
+          "target": "./protectedMonths.md",
           "line": 45
         },
         {
-          "target": "./profiles.md",
+          "target": "./modelAttribution.md",
           "line": 46
         },
         {
-          "target": "./retainedFreshness.md",
+          "target": "./profiles.md",
           "line": 47
+        },
+        {
+          "target": "./retainedFreshness.md",
+          "line": 48
         }
       ]
     },
