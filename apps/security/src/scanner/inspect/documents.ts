@@ -189,6 +189,22 @@ const PADDING_BOXES: ReadonlySet<string> = new Set(["free", "skip", "wide", "uui
 const MAX_PADDING_TEXT = 256;
 
 /** @throws {never} */
+function wellFormedEmsg(body: Uint8Array): boolean {
+  // EventMessageBox (ISO/IEC 23009-1): a FullBox whose version 0 holds
+  // scheme_id_uri and value as null-terminated strings before four 32-bit
+  // fields, while version 1 holds timescale, a 64-bit presentation time,
+  // event_duration and id before those strings; message_data is the rest.
+  if (body.length < 4 || (body[0] !== 0 && body[0] !== 1)) return false;
+  const stringsAt = body[0] === 1 ? 24 : 4;
+  if (body.length < stringsAt) return false;
+  const schemeEnd = body.indexOf(0, stringsAt);
+  if (schemeEnd <= stringsAt) return false;
+  const valueEnd = body.indexOf(0, schemeEnd + 1);
+  if (valueEnd < 0) return false;
+  return body[0] === 1 || body.length - (valueEnd + 1) >= 16;
+}
+
+/** @throws {never} */
 export function wellFormedMp4(bytes: Uint8Array): boolean {
   const seen = new Set<string>();
   let offset = 0;
@@ -201,6 +217,7 @@ export function wellFormedMp4(bytes: Uint8Array): boolean {
     const size = wide ? uint32(bytes, offset + 8) * 0x100000000 + uint32(bytes, offset + 12) : short;
     if (size < header || offset + size > bytes.length) return false;
     const body = bytes.subarray(offset + header, offset + size);
+    if (type === "emsg" && !wellFormedEmsg(body)) return false;
     if (PADDING_BOXES.has(type) && body.length > MAX_PADDING_TEXT && body.some((byte) => byte !== 0)) return false;
     seen.add(type);
     offset += size;
