@@ -103,7 +103,8 @@ layer(webCrypto)((it) => {
         tampered: try tagOf(aesGcmOpen(key, tampered, aad)),
         malformed: try tagOf(aesGcmOpen(key, "not-sealed", aad)),
         shortKeyDies: Exit.isFailure(shortKey),
-        strictBase64url: [fromBase64url("a+b/"), fromBase64url("YQ=="), fromBase64url("")],
+        strictBase64url: [fromBase64url("a+b/"), fromBase64url("YQ=="), fromBase64url(""), fromBase64url("YR"), fromBase64url("Zm9")],
+        canonicalBase64url: [text(fromBase64url("YQ") ?? new Uint8Array()), text(fromBase64url("Zm8") ?? new Uint8Array())],
       },
       {
         opened: "a-verifier-of-forty-three-characters-123456",
@@ -113,7 +114,8 @@ layer(webCrypto)((it) => {
         tampered: "SealBroken",
         malformed: "SealBroken",
         shortKeyDies: true,
-        strictBase64url: [undefined, undefined, undefined],
+        strictBase64url: [undefined, undefined, undefined, undefined, undefined],
+        canonicalBase64url: ["a", "fo"],
       },
     )
   })
