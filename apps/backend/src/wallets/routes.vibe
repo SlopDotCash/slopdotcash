@@ -300,6 +300,7 @@ interface OwnedRefusals {
 
 effect function ownedSolanaClaim(bearer: Bearer, claimId: string, rows: OwnedRefusals) {
   if (!isWriter(bearer)) throw refused(rows.forbidden)
+  try payoutLocationAdmitted()
   if (!validIdentifier(claimId)) throw refused(rows.invalidId)
   const claim = try claimById(claimId)
   if (claim === undefined || claim.github_user_id !== bearer.githubId) throw refused(rows.notFound)
