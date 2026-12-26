@@ -194,7 +194,8 @@ function automaticSection(section: string, resolution: Automatic, counted: Reado
     !newPath ||
     (oldPath !== "/dev/null" && newPath !== "/dev/null" && oldPath !== newPath) ||
     !resolution.paths.includes(path) ||
-    counted.some((file) => file.path === path)
+    counted.some((file) => file.path === path) ||
+    lines[0] !== `${gitQuotedPath(`a/${path}`)} ${gitQuotedPath(`b/${path}`)}`
   )
     return null;
   let additions = 0;
