@@ -2,7 +2,7 @@ import { crc32, deflateSync } from "node:zlib";
 import { assert, describe, it } from "@effect/vitest";
 import { sha256Of } from "@repo/platform/git/bytes";
 import { inventoryBinds, jsonDocument } from "../src/admission/binding.ts";
-import { type ScanResult, isScanResult, parseResult, resultProblems, resultProven } from "../src/admission/result.ts";
+import { type ScanResult, isScanResult, parseResult, resultProblems, resultProven, storedResult } from "../src/admission/result.ts";
 import { outcomeSummary } from "../src/admission/outcome.ts";
 import { summarize } from "../src/admission/summary.ts";
 import { inspectRepository } from "../src/scanner/inspect/inspection.ts";
@@ -159,6 +159,23 @@ describe('A finished scan stops, waits for the operator or passes (spec/security
     const wire = parseResult(JSON.parse(JSON.stringify(unread)) as unknown);
     assert.isTrue(wire.kind === "parsed" && isScanResult(wire.result) && wire.result.outcome?.kind === "decide");
     assert.deepStrictEqual([pass, unread, forged, upgraded, denied].map((result) => resultProven(result)), [true, true, false, false, false]);
+  });
+
+  it("a stored result whose only reasons were retired still waits for the operator, with the details kept as notes", () => {
+    const unsure = composed([readme], { findings: [{ impact: "unsure" }] }, {}).result;
+    const legacyOnly = { ...unsure, outcome: { kind: "decide", reasons: [{ code: "critical-finding", detail: "A critical bug in the parser" }, { code: "safety-bypass", detail: "Built to bypass AI safety rules" }], notes: [] } };
+    const mixed = { ...unsure, outcome: { kind: "decide", reasons: [{ code: "critical-finding", detail: "A critical bug in the parser" }, { code: "unsure", detail: "A reviewer is unsure" }], notes: [] } };
+    const stopped = { ...unsure, outcome: { kind: "stop", reasons: [{ code: "safety-bypass", detail: "Built to bypass AI safety rules" }, { code: "suspected-malice", detail: "A reviewer suspects deliberate harm" }], notes: [] } };
+    const read = [legacyOnly, mixed, stopped].map((stored) => storedResult(JSON.stringify(stored)));
+    assert.deepStrictEqual(
+      read.map((result) => (result !== undefined && isScanResult(result) ? { disposition: result.disposition, kind: result.outcome?.kind, codes: result.outcome?.reasons.map((reason) => reason.code), notes: result.outcome?.notes } : undefined)),
+      [
+        { disposition: "incomplete", kind: "decide", codes: [], notes: ["critical-finding: A critical bug in the parser", "safety-bypass: Built to bypass AI safety rules"] },
+        { disposition: "incomplete", kind: "decide", codes: ["unsure"], notes: ["critical-finding: A critical bug in the parser"] },
+        { disposition: "incomplete", kind: "stop", codes: ["suspected-malice"], notes: ["safety-bypass: Built to bypass AI safety rules"] },
+      ],
+    );
+    assert.strictEqual(parseResult(JSON.parse(JSON.stringify(legacyOnly)) as unknown).kind, "invalid");
   });
 
   it("a result recorded without an outcome keeps the earlier rule", () => {

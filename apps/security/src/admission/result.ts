@@ -1,4 +1,4 @@
-// spec/security/admission.md, "Synthesis decides the repository result and confirmed malice needs trusted evidence"; spec/security/admission.md, "The primary review decides and an ambiguous or high-risk finding needs the specialist"; spec/security/admission.md, "Evidence durability precedes a clean or malicious publication"
+// spec/security/admission.md, "Synthesis decides the repository result and confirmed malice needs trusted evidence"; spec/security/admission.md, "The primary review decides and an ambiguous or high-risk finding needs the specialist"; spec/security/admission.md, "Evidence durability precedes a clean or malicious publication"; spec/security/admission.md, "A finished scan stops, waits for the operator or passes"
 import { dispositionProven, reusableInventory, sameEvidence } from "./gates.ts";
 import { type ReasonCode, type ScanOutcome, outcomeKindOf, outcomeKinds, reasonCodes } from "./outcome.ts";
 import { scanNeedsSpecialist } from "./specialist.ts";
@@ -658,10 +658,35 @@ export function resultProven(result: RecordedResult): boolean {
   return dispositionProven(result.disposition, result.confirmation !== null, telemetryChannels.map((channel) => result.telemetry.coverage[channel]), []);
 }
 
+const retiredReasonCodes = new Set(["critical-finding", "safety-bypass"]);
+
+function storedValue(value: unknown): unknown {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return value;
+  const outcome = (value as Shape).outcome;
+  if (typeof outcome !== "object" || outcome === null || Array.isArray(outcome)) return value;
+  const { kind, reasons, notes } = outcome as Shape;
+  if (!outcomeKinds.some((option) => option === kind) || !Array.isArray(reasons) || !Array.isArray(notes)) return value;
+  const kept: unknown[] = [];
+  const retired: string[] = [];
+  for (const reason of reasons) {
+    if (typeof reason !== "object" || reason === null || Array.isArray(reason)) return value;
+    const { code, detail } = reason as Shape;
+    if (typeof code === "string" && retiredReasonCodes.has(code)) {
+      if (typeof detail !== "string") return value;
+      retired.push(`${code}: ${detail}`.slice(0, 300));
+    } else if (typeof code === "string" && reasonCodes.some((option) => option === code)) kept.push(reason);
+    else return value;
+  }
+  if (retired.length === 0) return value;
+  const codes = kept.map((reason) => (reason as Shape).code as ReasonCode);
+  const nextKind = codes.length > 0 ? outcomeKindOf(codes) : kind === "pass" ? "decide" : kind;
+  return { ...(value as Shape), outcome: { ...(outcome as Shape), kind: nextKind, reasons: kept, notes: [...retired, ...notes].slice(0, 50) } };
+}
+
 /** @throws {never} */
 export function storedResult(text: string): RecordedResult | undefined {
   try {
-    const parsed = parseResult(JSON.parse(text));
+    const parsed = parseResult(storedValue(JSON.parse(text)));
     return parsed.kind === "parsed" ? parsed.result : undefined;
   } catch {
     return undefined;
