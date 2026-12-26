@@ -51,3 +51,26 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites csv-tsv", () => {
+  it("counts the file this family writes, and only that file", () => {
+    expect(shellWrites("qsv select name,age -o gen/out.csv data.csv", "/repo")).toEqual(["/repo/gen/out.csv"]);
+    expect(shellWrites("qsv stats data.csv -o gen/stats.csv", "/repo")).toEqual(["/repo/gen/stats.csv"]);
+    expect(shellWrites("qsv frequency data.csv --output gen/frequency.csv", "/repo")).toEqual(["/repo/gen/frequency.csv"]);
+    expect(shellWrites("xsv select name,age -o gen/out.csv data.csv", "/repo")).toEqual(["/repo/gen/out.csv"]);
+    expect(shellWrites("xsv sort data.csv -o gen/sorted.csv", "/repo")).toEqual(["/repo/gen/sorted.csv"]);
+    expect(shellWrites("csvtk cut -f name,age -o gen/out.csv data.csv", "/repo")).toEqual(["/repo/gen/out.csv"]);
+    expect(shellWrites("csvtk stats data.csv --out-file gen/stats.txt", "/repo")).toEqual(["/repo/gen/stats.txt"]);
+    expect(shellWrites("csvtk freq -f city -o gen/frequency.csv data.csv", "/repo")).toEqual(["/repo/gen/frequency.csv"]);
+    expect(shellWrites("cd gen && qsv select name -o out.csv ../data.csv", "/repo")).toEqual(["/repo/gen/out.csv"]);
+    expect(shellWrites("sudo csvtk cut -f name -o gen/out.csv data.csv", "/repo")).toEqual(["/repo/gen/out.csv"]);
+    expect(shellWrites("qsv --help", "/repo")).toEqual([]);
+    expect(shellWrites("xsv headers data.csv", "/repo")).toEqual([]);
+    expect(shellWrites("qsv select name -o - data.csv", "/repo")).toEqual([]);
+    expect(shellWrites("csvtk cut -f name -o /dev/null data.csv", "/repo")).toEqual([]);
+    expect(shellWrites("xsv select name -o https://example.com/out.csv data.csv", "/repo")).toEqual([]);
+    expect(shellWrites("qsv stats data.csv -o $OUT", "/repo")).toEqual([]);
+    expect(shellWrites("echo x > gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+    expect(shellWrites("echo x | tee gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+  });
+});
