@@ -51,3 +51,23 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites duplicate-finder", () => {
+  it("counts the file this family writes, and only that file", () => {
+    expect(shellWrites("rdfind -outputname gen/results.txt photos", "/repo")).toEqual(["/repo/gen/results.txt"]);
+    expect(shellWrites("rdfind -makesymlinks true -outputname gen/results.txt photos", "/repo")).toEqual(["/repo/gen/results.txt"]);
+    expect(shellWrites("fclones group photos --output gen/groups.txt", "/repo")).toEqual(["/repo/gen/groups.txt"]);
+    expect(shellWrites("fclones group photos -o gen/groups.txt", "/repo")).toEqual(["/repo/gen/groups.txt"]);
+    expect(shellWrites("czkawka_cli dup --directories photos --file-to-save gen/results.txt", "/repo")).toEqual(["/repo/gen/results.txt"]);
+    expect(shellWrites("cd gen && rdfind -outputname results.txt ../photos", "/repo")).toEqual(["/repo/gen/results.txt"]);
+    expect(shellWrites("sudo fclones group photos --output gen/groups.txt", "/repo")).toEqual(["/repo/gen/groups.txt"]);
+    expect(shellWrites("rdfind --help", "/repo")).toEqual([]);
+    expect(shellWrites("fclones group photos", "/repo")).toEqual([]);
+    expect(shellWrites("rdfind -outputname - photos", "/repo")).toEqual([]);
+    expect(shellWrites("fclones group photos --output /dev/null", "/repo")).toEqual([]);
+    expect(shellWrites("czkawka_cli dup --directories photos --file-to-save https://example.com/results.txt", "/repo")).toEqual([]);
+    expect(shellWrites("rdfind -outputname $OUT photos", "/repo")).toEqual([]);
+    expect(shellWrites("echo x > gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+    expect(shellWrites("echo x | tee gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+  });
+});
