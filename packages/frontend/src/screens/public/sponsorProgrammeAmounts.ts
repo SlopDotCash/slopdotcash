@@ -23,8 +23,12 @@ export function parseStableDisplayToMinor(raw: string): string | undefined {
   const trimmed = raw.trim();
   const matched = decimalPattern.exec(trimmed);
   if (matched?.groups === undefined) return undefined;
-  const whole = (matched.groups.whole ?? "").replaceAll(",", "");
+  const whole = (matched.groups.whole ?? "").replaceAll(",", "").replace(/^0+(?=\d)/u, "");
   const fraction = (matched.groups.fraction ?? "").padEnd(stableDecimals, "0");
+  // MAX_BASE_UNITS is u128, so a whole part past 33 significant
+  // digits cannot fit; refuse before converting a huge digit
+  // string to BigInt.
+  if (whole.length > 33) return undefined;
   const minor = BigInt(whole) * 1_000_000n + BigInt(fraction);
   return minor > 0n && minor <= MAX_BASE_UNITS ? minor.toString() : undefined;
 }
