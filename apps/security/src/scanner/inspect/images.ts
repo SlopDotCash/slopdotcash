@@ -276,7 +276,9 @@ function wellFormedIcns(bytes: Uint8Array): boolean {
     if (size < 8 || offset + size > bytes.length) return false;
     const body = bytes.subarray(offset + 8, offset + size);
     if (/^ic(?:0[4-9]|1[0-4]|p[4-6])$/u.test(type)) {
-      if (!wellFormedPng(body) && !(/^ic(?:0[45]|p[45])$/u.test(type) && ascii(body, 0, 4) === "ARGB" && body.length <= 4 + 4 * (32 * 32 + 8))) return false;
+      const side: Record<string, number> = { ic04: 16, ic05: 32, ic07: 128, ic08: 256, ic09: 512, ic10: 1024, ic11: 32, ic12: 64, ic13: 256, ic14: 512, icp4: 16, icp5: 32, icp6: 64 };
+      const png = wellFormedPng(body) && (side[type] === undefined || (uint32(body, 16) === side[type] && uint32(body, 20) === side[type]));
+      if (!png && !(/^ic(?:0[45]|p[45])$/u.test(type) && ascii(body, 0, 4) === "ARGB" && body.length <= 4 + 4 * (32 * 32 + 8))) return false;
       icons += 1;
     } else if (type === "TOC ") {
       if (body.length > 512) return false;
