@@ -319,9 +319,11 @@ item text and, outside the universal categories, found every cited rule
 verbatim in a complete policy read. A missing or truncated policy grounds no
 quoted-rule category. A deterministic prefilter result is grounded by
 construction. A duplicate needs the service's lookup of an open item by the
-same author with the same content, other than the reviewed one. The grounded
-and related results are computed when the verdict is recorded and kept with
-it.
+same author with the same content, other than the reviewed one. That lookup
+examines at most the 50 earliest earlier items with the same content, so an
+open identical item after 50 earlier identical items is not found by it. The
+grounded and related results are computed when the verdict is recorded and
+kept with it.
 
 ```quint
 type PolicyRead = PolicyMissing | PolicyTruncated | PolicyComplete

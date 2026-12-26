@@ -43020,7 +43020,7 @@
     },
     {
       "path": "spec/slopbot/closure.md",
-      "sha256": "7ca0a9362e9a903bd300d1c7ab4c3655e9f4e86c6bafda9e10827c649296d09f",
+      "sha256": "0da3fb677ee90c02783c4841f8f838bf27a5c824de672b5062be1c57cf0bb5ec",
       "module": "slopbot__closure",
       "stories": [
         {
@@ -43029,11 +43029,11 @@
         },
         {
           "heading": "Story: Label certain findings and security results without closing",
-          "line": 681
+          "line": 683
         },
         {
           "heading": "Story: Reopen and appeal decisions stop further automatic action on the revision",
-          "line": 727
+          "line": 729
         }
       ],
       "rules": [
@@ -43157,7 +43157,7 @@
         },
         {
           "heading": "Story: Decide a current review under the registered repository's policy / Two independent grounded verdicts with the same category are required before any close",
-          "line": 354,
+          "line": 356,
           "definitions": [
             "initiallyUncertain",
             "confirms",
@@ -43169,7 +43169,7 @@
         },
         {
           "heading": "Story: Decide a current review under the registered repository's policy / Closing also needs current production activation, a qualified category and every independent gate",
-          "line": 387,
+          "line": 389,
           "definitions": [
             "ActivationView",
             "GateObservation",
@@ -43196,7 +43196,7 @@
         },
         {
           "heading": "Story: Decide a current review under the registered repository's policy / A decision is recorded once and keeps its scope, verdicts and outcome",
-          "line": 494,
+          "line": 496,
           "definitions": [
             "Phase",
             "ClosureOutcome",
@@ -43241,7 +43241,7 @@
         },
         {
           "heading": "Story: Decide a current review under the registered repository's policy / The evidence finding names a field that the declared change types of a signed Slop submission require",
-          "line": 586,
+          "line": 588,
           "definitions": [
             "ChangeType",
             "EvidenceField",
@@ -43263,7 +43263,7 @@
         },
         {
           "heading": "Story: Label certain findings and security results without closing / A certain finding that cannot close is labeled once; out-of-scope is label-only and a model's missing-evidence finding is a label",
-          "line": 683,
+          "line": 685,
           "definitions": [
             "canLabelFinding",
             "labelFinding",
@@ -43275,7 +43275,7 @@
         },
         {
           "heading": "Story: Label certain findings and security results without closing / A restricted project permits only an authorized security comment and the confirmed scam label",
-          "line": 711,
+          "line": 713,
           "definitions": [
             "canCommentSecurity",
             "commentSecurity",
@@ -43288,7 +43288,7 @@
         },
         {
           "heading": "Story: Reopen and appeal decisions stop further automatic action on the revision / A maintainer reopen or an author appeal blocks further review actions on that revision",
-          "line": 729,
+          "line": 731,
           "definitions": [
             "ReopenActorRole",
             "ReopenEvidence",
@@ -43305,7 +43305,7 @@
         },
         {
           "heading": "Story: Reopen and appeal decisions stop further automatic action on the revision / An upheld appeal or a maintainer reopen removes the decision's finding label",
-          "line": 763,
+          "line": 765,
           "definitions": [
             "AppealVerdict",
             "AppealOutcome",
@@ -43319,7 +43319,7 @@
         },
         {
           "heading": "Story: Reopen and appeal decisions stop further automatic action on the revision / Simulation samples include allowed and refused repository, participation and verdict observations",
-          "line": 784,
+          "line": 786,
           "definitions": [
             "verifiedSource",
             "ownRun",
@@ -43381,15 +43381,15 @@
         },
         {
           "target": "./closureActivation.md",
-          "line": 421
+          "line": 423
         },
         {
           "target": "./closeCapacity.md",
-          "line": 428
+          "line": 430
         },
         {
           "target": "../contributor/workflow.md",
-          "line": 630
+          "line": 632
         }
       ]
     },
