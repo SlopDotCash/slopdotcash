@@ -268,6 +268,32 @@ pure val artifactRunValues = Set({ artifacts: 1, sandbox: sandboxDone, analysis:
   { artifacts: 1, sandbox: { ...sandboxDone, result: SB::IsolationFailed }, analysis: BehaviorClean })
 ```
 
+### A compiled file identical to an official release is not an unread file
+
+Before the isolated run, the scanner compares every compiled file or archive
+it cannot read with the public GitHub releases of the projects the repository
+mentions (operator decision, 26 December 2026). A file counts as read only
+when its bytes and its file name both equal a file in such a release, either
+as a release asset itself or inside a ZIP-format one, and the release belongs
+to an established project of another owner: not a fork, at least 2,500 stars
+and at least two years old, with the release and the asset at least 14 days
+old. The artifact is then released with a `static-clean` analysis, and a note
+names the project, the release and the asset, so both reviewers judge whether
+that program belongs in the repository. The repository only suggests where to
+look; it proves nothing. A project, release or download that cannot be read
+within the search limits matches nothing, and the file stays unread.
+
+```quint
+type OfficialFacts = { sameBytes: bool, sameName: bool, otherOwner: bool, established: bool, settled: bool }
+pure def officialCopy(copy: OfficialFacts): bool =
+  copy.sameBytes and copy.sameName and copy.otherOwner and copy.established and copy.settled
+pure def lawOnlyIdenticalBytesMatch(copy: OfficialFacts): bool = not(copy.sameBytes) implies not(officialCopy(copy))
+pure def lawOwnReleaseNeverMatches(copy: OfficialFacts): bool = not(copy.otherOwner) implies not(officialCopy(copy))
+pure val officialFacts: OfficialFacts = { sameBytes: true, sameName: true, otherOwner: true, established: true, settled: true }
+pure val copyValues = Set(officialFacts, { ...officialFacts, sameBytes: false }, { ...officialFacts, sameName: false },
+  { ...officialFacts, otherOwner: false }, { ...officialFacts, established: false }, { ...officialFacts, settled: false })
+```
+
 ### The primary review decides and an ambiguous or high-risk finding needs the specialist
 
 The primary review (Surplus Claude Sonnet 5.5) reads the complete assessed
@@ -279,14 +305,17 @@ A model label never confirms malice. Any primary finding, any deterministic
 match and any risk above low escalates (`scanNeedsSpecialist` in
 `apps/security/src/admission/specialist.ts`). Every finding names its impact:
 deliberate harm, contributor harm, something unverified that runs by itself,
-a bypass of AI safety rules, unsure, or an ordinary product bug. `critical`
-means a stranger could steal users' money or take over a server. A review
-that suspects malice, reports a critical finding or reports any impact other
-than an ordinary product bug is blocking: it escalates, and the scan can no
-longer be clean, whatever the specialist finds (operator decision,
-22 December 2026; it replaces the 19 November 2026 rule under which every
-high finding blocked). Info, low, medium and high product findings are
-advisory: they escalate and a completed specialist review clears them. A
+unsure, or an ordinary product bug. A review that suspects malice or reports
+any impact other than an ordinary product bug is blocking: it escalates, and
+the scan can no longer be clean, whatever the specialist finds (operator
+decision, 22 December 2026). A product finding of any severity is advisory:
+it escalates and a completed specialist review clears it. The reviewers look
+only for malware and for harm to the people who install, build, test or run
+the project; what the project is for is not their question (operator
+decision, 26 December 2026). An unsure finding names the one thing its
+reviewer would have to read. When another call of the same review read it,
+the synthesis decides whether the doubt stands, and only a doubt it repeats
+counts. A
 verified reviewer gap for content outside the acquired revision is advisory
 too and keeps no scan from being clean.
 
@@ -357,13 +386,15 @@ Every finished scan has one of three outcomes (operator decision,
 concealed upload, a drainer, a backdoor, hidden instructions or code that
 lies about what it does), or when installing, building, testing or having a
 coding agent read the contributor instructions would hurt a contributor. It
-waits for the operator when a review did not complete, when a stranger could
-steal users' money or take over a server, when the repository holds content
-the scan could not read, when something unverified runs by itself on install
-or build, when the project is built to bypass AI safety rules, when either
-reviewer is unsure, and when a deterministic match was not called harmless,
-with a reason, by both reviewers. Otherwise it passes: an ordinary product
-bug is recorded and never blocks. A stop outranks everything, and only a pass
+waits for the operator when a review did not complete, when the repository
+holds content the scan could not read, when something unverified runs by
+itself on install or build, when either reviewer is unsure, and when a
+deterministic match was not called harmless, with a reason, by both
+reviewers. Otherwise it passes. The scan looks only for malware: a product
+bug of any severity, and a purpose somebody may object to, is recorded at
+most and never blocks (operator decision, 26 December 2026; before it, a
+critical bug and a project built to bypass AI safety rules waited for the
+operator). A stop outranks everything, and only a pass
 is a clean result. A stop and a wait are both recorded as incomplete with
 their reasons, because only confirmed malice is recorded as malicious; the
 operator's yes is the audited exemption of
@@ -381,12 +412,11 @@ that a package build or test command calls is unverified execution.
 
 ```quint
 type OutcomeKind = OutcomeStop | OutcomeDecide | OutcomePass
-type OutcomeFacts = { suspectedMalice: bool, contributorHarm: bool, incompleteReview: bool, criticalFinding: bool,
-  unreadContent: bool, unverifiedExecution: bool, safetyBypass: bool, unsure: bool, unclearedMatch: bool }
+type OutcomeFacts = { suspectedMalice: bool, contributorHarm: bool, incompleteReview: bool,
+  unreadContent: bool, unverifiedExecution: bool, unsure: bool, unclearedMatch: bool }
 pure def stops(facts: OutcomeFacts): bool = facts.suspectedMalice or facts.contributorHarm
 pure def needsOperator(facts: OutcomeFacts): bool =
-  facts.incompleteReview or facts.criticalFinding or facts.unreadContent or facts.unverifiedExecution or
-  facts.safetyBypass or facts.unsure or facts.unclearedMatch
+  facts.incompleteReview or facts.unreadContent or facts.unverifiedExecution or facts.unsure or facts.unclearedMatch
 pure def scanOutcome(facts: OutcomeFacts): OutcomeKind =
   if (stops(facts)) OutcomeStop else if (needsOperator(facts)) OutcomeDecide else OutcomePass
 pure def matchCleared(primaryHarmless: bool, specialistHarmless: bool, slopTemplate: bool): bool =
@@ -397,11 +427,11 @@ pure def lawPassHasNoOpenFact(facts: OutcomeFacts): bool =
 pure def lawOneReviewerNeverClears(primaryHarmless: bool, specialistHarmless: bool, slopTemplate: bool): bool =
   not(primaryHarmless and specialistHarmless) implies not(matchCleared(primaryHarmless, specialistHarmless, slopTemplate))
 pure val noOpenFact: OutcomeFacts = { suspectedMalice: false, contributorHarm: false, incompleteReview: false,
-  criticalFinding: false, unreadContent: false, unverifiedExecution: false, safetyBypass: false, unsure: false,
+  unreadContent: false, unverifiedExecution: false, unsure: false,
   unclearedMatch: false }
 pure val factsValues = Set(noOpenFact, { ...noOpenFact, suspectedMalice: true }, { ...noOpenFact, contributorHarm: true },
-  { ...noOpenFact, incompleteReview: true }, { ...noOpenFact, criticalFinding: true }, { ...noOpenFact, unreadContent: true },
-  { ...noOpenFact, unverifiedExecution: true }, { ...noOpenFact, safetyBypass: true }, { ...noOpenFact, unsure: true },
+  { ...noOpenFact, incompleteReview: true }, { ...noOpenFact, unreadContent: true },
+  { ...noOpenFact, unverifiedExecution: true }, { ...noOpenFact, unsure: true },
   { ...noOpenFact, unclearedMatch: true }, { ...noOpenFact, suspectedMalice: true, unsure: true })
 ```
 
