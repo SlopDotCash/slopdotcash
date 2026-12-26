@@ -64,7 +64,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
     }
     const before = try stored
     const own = shown(try area.request(path, { json: { repo: "https://github.com/carol/tool", source: "x-slopbot" }, headers }))
-    const again = shown(try area.request(path, { json: { repo: "carol/tool", source: "later" }, headers }))
+    const again = shown(try area.request(path, { json: { repo: "carol/tool.git", source: "later" }, headers }))
     const team = shown(try area.request(path, { json: { repo: "acme/shared", source: "Not A Tag" }, headers }))
     const after = try stored
     try area.sql("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 18) INSERT INTO slopbot_early_access SELECT '701', CAST(1000 + i AS TEXT), 'carol', 'carol/r' || i, 1, NULL, '2026-12-22T00:00:00.000Z' FROM n")
