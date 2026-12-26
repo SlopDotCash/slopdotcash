@@ -14,10 +14,12 @@ describe("depositRecordOf contract state", () => {
   it("classifies every HumanCheckDeposits.State value", () => {
     expect(depositRecordOf(answer(0))).toBe("NotHeld");
     expect(depositRecordOf(answer(1))).toBe("HeldOpen");
+    expect(depositRecordOf(answer(2))).toBe("HeldOpen");
     expect(depositRecordOf(answer(3))).toBe("HeldOpen");
     expect(depositRecordOf(answer(4))).toBe("HeldDisputed");
-    expect(depositRecordOf(answer(5))).toBe("HeldSettled");
-    expect(depositRecordOf(answer(10))).toBe("HeldSettled");
+    for (const state of [5, 6, 7, 8, 9, 10]) {
+      expect(depositRecordOf(answer(state))).toBe("HeldSettled");
+    }
   });
 
   it("refuses a state past the contract enum instead of calling it settled", () => {

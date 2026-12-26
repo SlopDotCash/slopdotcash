@@ -41,8 +41,14 @@ export const humanCheckResolverAbi = [
 ] as const;
 
 const word = /^0x[0-9a-f]{64}$/u;
-const disputedState = 4;
-const lastState = 10; // HumanCheckDeposits.State runs None..Split
+// Mirror of enum State in packages/contracts/evm/src/HumanCheckDeposits.sol;
+// the bound and the disputed index derive from the list, not hand-copied.
+const depositStates = [
+  "None", "Open", "Assigned", "Delivered", "Disputed", "Released",
+  "Collected", "Revoked", "Expired", "Refunded", "Split",
+] as const;
+const disputedState = depositStates.indexOf("Disputed");
+const lastState = depositStates.length - 1;
 
 /** @throws {never} */
 export function depositsCalldata(depositId: string): Hex | undefined {
