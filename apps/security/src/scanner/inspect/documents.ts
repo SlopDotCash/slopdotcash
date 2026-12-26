@@ -219,6 +219,12 @@ const SEGMENT = 0x18538067;
 const TRACKS = 0x1654ae6b;
 const DOCTYPE = 0x4282;
 const SEGMENT_PARTS: ReadonlySet<number> = new Set([0x114d9b74, 0x1549a966, TRACKS, 0x1f43b675, 0x1c53bb6b, 0x1254c367, 0x1043a770, 0xec, 0xbf]);
+// SeekHead/Info/Tracks/Cues/Tags/Chapters are singletons in a Segment;
+// only Cluster, Void and CRC-32 may repeat.
+const SEGMENT_SINGLETONS: ReadonlySet<number> = new Set([0x114d9b74, 0x1549a966, TRACKS, 0x1c53bb6b, 0x1254c367, 0x1043a770]);
+// EBML header children: version/length fields plus DocType triple, all
+// singletons; only Void and CRC-32 may repeat.
+const HEADER_PARTS: ReadonlySet<number> = new Set([0x4286, 0x42f7, 0x42f2, 0x42f3, DOCTYPE, 0x4287, 0x4285, 0xec, 0xbf]);
 
 /** @throws {never} */
 function elements(bytes: Uint8Array, from: number, to: number): Element[] | null {
@@ -253,9 +259,10 @@ export function wellFormedWebm(bytes: Uint8Array): boolean {
   const [head, segment, ...rest] = elements(bytes, 0, bytes.length) ?? [];
   if (head?.id !== EBML || segment?.id !== SEGMENT || rest.length > 0) return false;
   const header = elements(bytes, head.start, head.end);
-  const doctype = header?.find((element) => element.id === DOCTYPE);
-  if (doctype === undefined || header?.filter((element) => element.id === DOCTYPE).length !== 1 || String.fromCharCode(...bytes.subarray(doctype.start, doctype.end)).replace(/\0+$/u, "") !== "webm") return false;
+  if (header === null || header.some((element) => !HEADER_PARTS.has(element.id) || (element.id !== 0xec && element.id !== 0xbf && header.filter((other) => other.id === element.id).length !== 1))) return false;
+  const doctype = header.find((element) => element.id === DOCTYPE);
+  if (doctype === undefined || String.fromCharCode(...bytes.subarray(doctype.start, doctype.end)).replace(/\0+$/u, "") !== "webm") return false;
   const parts = elements(bytes, segment.start, segment.end);
-  if (parts === null || parts.filter((part) => part.id === TRACKS).length !== 1) return false;
+  if (parts === null || parts.filter((part) => part.id === TRACKS).length !== 1 || parts.some((part) => SEGMENT_SINGLETONS.has(part.id) && parts.filter((other) => other.id === part.id).length !== 1)) return false;
   return parts.every((part) => SEGMENT_PARTS.has(part.id) && (part.id !== 0xec || part.end - part.start <= MAX_PADDING_TEXT || bytes.subarray(part.start, part.end).every((byte) => byte === 0)));
 }
