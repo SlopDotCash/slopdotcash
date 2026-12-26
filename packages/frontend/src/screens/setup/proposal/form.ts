@@ -25,7 +25,7 @@ import {
 import { privateBountyCriteria, privateBountyTesting } from "../../../flows/security/program.vibe";
 import { type LinkInput, normalizeWebsiteInput, normalizeXInput } from "../../../kernels/projectLinks.ts";
 import { type SkillRuleField, skillRuleFields } from "../fields/contribution.ts";
-import { rewardNetwork, tokenProblem } from "../fields/rewardAsset.ts";
+import { poolNetworkProblem, rewardNetwork, tokenProblem } from "../fields/rewardAsset.ts";
 
 export const setupSteps = ["Project", "Rewards", "Review"] as const;
 
@@ -373,7 +373,9 @@ function rewardErrors(p: Proposal, nowMs: number | undefined): FieldErrors {
   if (p.fundingMode !== "monthly" && p.fundingMode !== "bounty") return {};
   const errors: FieldErrors = {};
   const chain = chainOf(p);
+  const unpaid = chain === undefined || p.fundingMode !== "monthly" ? undefined : poolNetworkProblem(chain);
   if (chain === undefined) errors.settlementChain = "Choose a supported network.";
+  else if (unpaid !== undefined) errors.settlementChain = unpaid;
   if (p.rewardKind === "token" && chain !== undefined) {
     const problem = tokenProblem({ network: chain, assetKind: "token", tokenAddress: p.rewardAssetAddress, tokenSymbol: p.rewardAssetSymbol });
     if (problem?.field === "tokenAddress") errors.rewardAssetAddress = problem.message;

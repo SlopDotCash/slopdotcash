@@ -1,17 +1,18 @@
-// spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"
+// spec/frontend/fundPool.md, "Saving the amount changes the reward alone"; spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"
 import type { Chain } from "@repo/settlement/kernels/networks";
 import { ExternalLink, NetworkMark } from "@repo/ui";
 import { ExternalLink as ExternalLinkIcon, Lock } from "lucide-react";
 import { CHAIN_NAMES } from "../../../kernels/assetText.ts";
 import { evmExplorerOrigin } from "../../../kernels/explorers.ts";
 import { ChoiceField, SelectField, TextField } from "./ProjectFields.tsx";
-import { type RewardAssetSelection, rewardChains, rewardNetwork, rewardSymbol } from "./rewardAsset.ts";
+import { poolChains, poolNetworkProblem, poolPaidOn, type RewardAssetSelection, rewardChains, rewardNetwork, rewardSymbol } from "./rewardAsset.ts";
 
 export type RewardAssetFieldsProps = {
   choice: RewardAssetSelection;
   onChange: (field: keyof RewardAssetSelection, value: string) => void;
   error: (field: "tokenAddress" | "tokenSymbol") => string | undefined;
   networkFixed: boolean;
+  pool?: boolean;
   compact?: boolean;
   networkError?: string;
   namePrefix?: string;
@@ -19,7 +20,7 @@ export type RewardAssetFieldsProps = {
 
 const networkMark = (chain: Chain) => <NetworkMark network={CHAIN_NAMES[chain]} size="sm" />;
 
-export function RewardAssetFields({ choice, onChange, error, networkFixed, compact = false, networkError, namePrefix = "" }: RewardAssetFieldsProps) {
+export function RewardAssetFields({ choice, onChange, error, networkFixed, pool = false, compact = false, networkError, namePrefix = "" }: RewardAssetFieldsProps) {
   const fieldName = (name: string) => (namePrefix ? `${namePrefix}-${name}` : name);
   const network = rewardNetwork(choice.network);
   const symbol = rewardSymbol(choice);
@@ -30,12 +31,25 @@ export function RewardAssetFields({ choice, onChange, error, networkFixed, compa
         <span role="img" aria-label="Fixed by the vault" title="Fixed by the vault">
           <Lock aria-hidden className="size-3.5" />
         </span>
+        {pool && !poolPaidOn(choice.network) ? <span>Pools are not paid on {CHAIN_NAMES[choice.network]}.</span> : null}
       </p>
     );
+  const problem = pool ? (poolNetworkProblem(choice.network) ?? networkError) : networkError;
+  const chains = pool ? poolChains : rewardChains;
+  const offered = chains.some(([chain]) => chain === choice.network);
   const networkField = compact ? (
-    <ChoiceField label="Network" name={fieldName("settlementChain")} error={networkError} options={rewardChains.map(([chain]) => [chain, networkMark(chain)] as const)} value={choice.network} onChange={(value) => onChange("network", value)} />
+    <ChoiceField label="Network" name={fieldName("settlementChain")} error={problem} options={chains.map(([chain]) => [chain, networkMark(chain)] as const)} value={offered ? choice.network : ""} onChange={(value) => onChange("network", value)} />
   ) : (
-    <SelectField label="Network" name={fieldName("settlementChain")} error={networkError} options={rewardChains} value={choice.network} onChange={(value) => onChange("network", value)} />
+    <SelectField
+      label="Network"
+      name={fieldName("settlementChain")}
+      error={problem}
+      options={offered ? chains : [["", "Choose a network"], ...chains]}
+      value={offered ? choice.network : ""}
+      onChange={(value) => {
+        if (value !== "") onChange("network", value);
+      }}
+    />
   );
   if (network === undefined) return networkField;
   const Selection = compact ? ChoiceField : SelectField;
@@ -62,8 +76,8 @@ export function RewardAssetFields({ choice, onChange, error, networkFixed, compa
           <TextField label="Token symbol" name={fieldName("rewardAssetSymbol")} error={error("tokenSymbol")} value={choice.tokenSymbol} onChange={(value) => onChange("tokenSymbol", value)} />
         </>
       ) : compact || choice.assetKind !== "stablecoin" ? null : (
-        <ExternalLink href={stablecoinUrl} label={`${symbol} on the ${network.name} explorer`} className="inline-flex items-center gap-1 self-start text-sm text-muted-foreground underline">
-          {symbol} <ExternalLinkIcon aria-hidden className="size-3.5" />
+        <ExternalLink href={stablecoinUrl} label={`See the token's address: ${symbol} on the ${network.name} explorer`} className="inline-flex items-center gap-1 self-start text-sm text-muted-foreground underline">
+          See the token&apos;s address <ExternalLinkIcon aria-hidden className="size-3.5" />
         </ExternalLink>
       )}
     </>

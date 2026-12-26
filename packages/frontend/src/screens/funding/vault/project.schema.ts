@@ -63,6 +63,11 @@ export function deploymentsOf(project: FundingProject): ReadonlyArray<FundingDep
   return (project.escrow?.deployments ?? []).filter((deployment) => deployment.kind !== "prize");
 }
 
+/** @throws {never} */
+export function sameVault(network: string, left: string, right: string): boolean {
+  return network.startsWith("solana") ? left === right : left.toLowerCase() === right.toLowerCase();
+}
+
 const minorPattern = /^(0|[1-9][0-9]*)$/u;
 
 /** @throws {never} */

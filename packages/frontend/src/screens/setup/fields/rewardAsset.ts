@@ -1,8 +1,9 @@
-// spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"; spec/frontend/presentation.md, "Project tokens have one dollar prefix while native and approved stablecoin tickers have none"
+// spec/frontend/fundPool.md, "Saving the amount changes the reward alone"; spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"; spec/frontend/presentation.md, "Project tokens have one dollar prefix while native and approved stablecoin tickers have none"
 import { type Chain, chainFamily } from "@repo/settlement/kernels/networks";
 import type { RewardAssetKind } from "../../../flows/projects/proposal.ts";
 import { rewardAssetChoice } from "../../../flows/security/bountyAsset.ts";
-import { CHAIN_NAMES } from "../../../kernels/assetText.ts";
+import { CHAIN_NAMES, MAINNETS } from "../../../kernels/assetText.ts";
+import { networkPays } from "../../../kernels/payingNetworks.ts";
 
 export interface RewardCoin {
   readonly address: string;
@@ -41,6 +42,18 @@ export function rewardNetwork(chain: Chain): RewardNetwork | undefined {
 }
 
 export const rewardChains: ReadonlyArray<readonly [Chain, string]> = chainOrder.filter((chain) => rewardNetwork(chain) !== undefined).map((chain) => [chain, CHAIN_NAMES[chain]] as const);
+
+/** @throws {never} */
+export function poolPaidOn(chain: Chain): boolean {
+  return networkPays(MAINNETS[chain]);
+}
+
+export const poolChains = rewardChains.filter(([chain]) => poolPaidOn(chain));
+
+/** @throws {never} */
+export function poolNetworkProblem(chain: Chain): string | undefined {
+  return poolPaidOn(chain) ? undefined : `Pools are not paid on ${CHAIN_NAMES[chain]}. Choose another network.`;
+}
 
 /** @throws {never} */
 export function rewardSymbol(selection: Pick<RewardAssetSelection, "network" | "assetKind" | "tokenSymbol">): string {

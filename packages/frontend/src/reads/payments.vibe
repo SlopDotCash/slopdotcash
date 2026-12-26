@@ -1,7 +1,7 @@
-// spec/frontend/paymentHistory.md, "Pages advance a strictly increasing cursor against the first page's boundary and total"; spec/frontend/paymentHistory.md, "Rows publish only after the final page, and every inconsistency is an error"; spec/frontend/projections.md, "Ordinary public payment rows require finalized evidence and a public account"; spec/frontend/projections.md, "The cycle page lists public cuts with distinct loading, error, empty and list states"; spec/settlement/vaultSnapshots.md, "A failed refresh keeps the last totals marked stale"
+// spec/frontend/paymentHistory.md, "Pages advance a strictly increasing cursor against the first page's boundary and total"; spec/frontend/paymentHistory.md, "Rows publish only after the final page, and every inconsistency is an error"; spec/frontend/projections.md, "Ordinary public payment rows require finalized evidence and a public account"; spec/frontend/projections.md, "The cycle page lists public cuts with distinct loading, error, empty and list states"; spec/settlement/vaultSnapshots.md, "A failed refresh keeps the last totals marked stale"; spec/settlement/vaultSnapshots.md, "A page that asks for money can read a vault's latest totals, which are never stored or shown as funds"
 import { millisOf } from "@repo/platform/clock"
 import { exchanged, outgoing } from "@repo/platform/browser"
-import { type DirectTransfer, type MonthlyCut, type ProjectVault, type PublicVaultPayment, type ReceivedTotals, type VaultSnapshot, DirectTransferList, DirectTransferPage, PublicVaultPaymentPage, directHistoryHeader, monthlyCuts, projectVault, receivedTotals } from "@repo/settlement/client"
+import { type DirectTransfer, type LatestVaultFunds, type MonthlyCut, type ProjectVault, type PublicVaultPayment, type ReceivedTotals, type VaultSnapshot, DirectTransferList, DirectTransferPage, PublicVaultPaymentPage, directHistoryHeader, monthlyCuts, projectVault, projectVaultLatest, receivedTotals } from "@repo/settlement/client"
 import { parseBaseUnits } from "@repo/settlement/kernels/amounts"
 import { type Event as HistoryEvent, type Failure, type History, type Mode, initial as historyStart, machineOver as historyOver } from "../../gen/frontend__paymentHistory.effect.vibe"
 import { transactionUrl } from "../kernels/explorers.ts"
@@ -75,6 +75,7 @@ export interface ShownVaultSnapshot extends VaultSnapshot {
 
 export interface VaultTotals {
   readonly projectId: string
+  readonly startedAtMs: number
   readonly servedAt: string
   readonly snapshots: ReadonlyArray<ShownVaultSnapshot>
 }
@@ -332,9 +333,9 @@ function snapshotValid(snapshot: VaultSnapshot, projectId: string): boolean {
     && reported.every((value) => value === null || parseBaseUnits(value) !== undefined) && Number.isFinite(millisOf(snapshot.observedAt))
 }
 
-function shownVault(vault: ProjectVault): VaultTotals {
+function shownVault(vault: ProjectVault, startedAtMs: number): VaultTotals {
   const served = millisOf(vault.servedAt)
-  return { projectId: vault.projectId, servedAt: vault.servedAt, snapshots: vault.snapshots.map((snapshot) => ({ ...snapshot, stale: served - millisOf(snapshot.observedAt) > vault.staleAfterMs })) }
+  return { projectId: vault.projectId, startedAtMs, servedAt: vault.servedAt, snapshots: vault.snapshots.map((snapshot) => ({ ...snapshot, stale: served - millisOf(snapshot.observedAt) > vault.staleAfterMs })) }
 }
 
 function vaultFailure(failure: CallFailure): CallFailure | Unreadable {
@@ -351,11 +352,45 @@ function vaultFailure(failure: CallFailure): CallFailure | Unreadable {
 }
 
 export effect function loadProjectVault(projectId: string) {
+  const startedAtMs = try Clock.currentTimeMillis
   const vault = call(projectVault, { params: { id: projectId } }, { limitBytes: vaultLimitBytes }) catch effect (failure) => { throw vaultFailure(failure) }
   if (vault.projectId !== projectId || !Number.isFinite(millisOf(vault.servedAt)) || !Number.isSafeInteger(vault.staleAfterMs) || vault.staleAfterMs <= 0 || !vault.snapshots.every((snapshot) => snapshotValid(snapshot, projectId))) {
     throw new Unreadable({ message: paymentMessages.vaultInvalid })
   }
-  return shownVault(vault)
+  return shownVault(vault, startedAtMs)
+}
+
+const latestDeadlineMs = 5_000
+
+export interface ReadFunds {
+  readonly deposited: bigint
+  readonly free: bigint
+}
+
+function readFunds(funds: LatestVaultFunds["latest"]): ReadFunds | undefined {
+  const deposited = parseBaseUnits(funds.deposited)
+  const free = parseBaseUnits(funds.free)
+  return deposited === undefined || free === undefined ? undefined : { deposited, free }
+}
+
+export interface LatestVault {
+  readonly network: string
+  readonly vault: string
+  readonly finalFunds: ReadFunds
+  readonly latestFunds: ReadFunds
+}
+
+export effect function loadVaultLatest(projectId: string) {
+  const read = try call(projectVaultLatest, { params: { id: projectId } }, { limitBytes: vaultLimitBytes, deadlineMs: latestDeadlineMs })
+  if (read.projectId !== projectId) throw new Unreadable({ message: paymentMessages.vaultInvalid })
+  const vaults: LatestVault[] = []
+  for (const { network, vault, finalized, latest } of read.vaults) {
+    const finalFunds = readFunds(finalized)
+    const latestFunds = readFunds(latest)
+    if (finalFunds === undefined || latestFunds === undefined) throw new Unreadable({ message: paymentMessages.vaultInvalid })
+    vaults.push({ network, vault, finalFunds, latestFunds })
+  }
+  return vaults
 }
 
 export effect function projectVaultReads() {

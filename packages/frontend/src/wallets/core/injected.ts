@@ -233,7 +233,11 @@ export function stillRegistered(wallet: Wallet, address: string, feature: string
 export async function connectStandard(wallet: Wallet): Promise<string | undefined> {
   const connect = (wallet.features as Partial<StandardConnectFeature>)["standard:connect"];
   if (connect === undefined) return undefined;
-  const { accounts } = await connect.connect();
+  return messageAddress((await connect.connect()).accounts);
+}
+
+/** @throws {never} */
+export function messageAddress(accounts: readonly WalletAccount[]): string | undefined {
   return accounts.find((account) => account.chains.some((chain) => chain.startsWith("solana:")) && account.features.includes("solana:signMessage"))?.address;
 }
 

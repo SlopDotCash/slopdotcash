@@ -8,6 +8,7 @@ import { writeClipboard } from "../../../platform/navigatorClipboard.ts";
 import { useView } from "../../account/useView.ts";
 import { bountyPrompt } from "../../funding/awards/BountyIntroduction.tsx";
 import { AgentPrompt } from "../../home/AgentPrompt.tsx";
+import { poolKindOf } from "../../funding/pool/poolKind.ts";
 import { ProjectNav } from "../../projects/ProjectNav.tsx";
 import { retryOnce, run, usePrivateOnce } from "../../../app/hooks.ts";
 import { securityBountyStatusAt } from "../../../kernels/rewardSummary.ts";
@@ -171,7 +172,7 @@ export function SecurityProgramPage({ runtime, route, settings }: PageProps & { 
       revision={current?.revision}
       intake={<Intake section={section} project={project} form={<ReportForm runtime={runtime} section={section} project={project} />} />}
       settings={settings?.(project, onPublished)}
-      nav={<ProjectNav runtime={runtime} project={{ id: project.id, slug: project.slug, bountyOnly: project.securityBounty?.rewardMode === "bounty-only" }} current="security" />}
+      nav={<ProjectNav runtime={runtime} project={{ id: project.id, slug: project.slug, kind: poolKindOf(project) }} current="security" />}
       onCopy={writeClipboard}
     />
   );

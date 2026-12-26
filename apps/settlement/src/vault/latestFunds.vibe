@@ -1,0 +1,45 @@
+// spec/settlement/vaultSnapshots.md, "A page that asks for money can read a vault's latest totals, which are never stored or shown as funds"
+import { type BlockTag, EvmRpc, evmRpc } from "@repo/platform/chain/evm"
+import { latestServed } from "../../gen/settlement__vaultSnapshots.effect.vibe"
+import { evmAddress } from "../chain/evm/abi.ts"
+import { TOTALS_CALL, decodeCounters } from "../chain/evm/totals.ts"
+import type { LatestVaultFunds, SeenVaultFunds, VaultSnapshot } from "../client/vault.vibe"
+import { NETWORKS, isNetworkKey } from "../kernels/networks.ts"
+import { PaymentRpc } from "./rpc.vibe"
+
+const readTimeoutMs = 4_000
+
+effect function fundsAt(vault: string, block: BlockTag) {
+  const to = evmAddress(vault)
+  if (to === undefined) return undefined
+  const counters = decodeCounters(try (try EvmRpc).call({ to, data: TOTALS_CALL, block }))
+  return counters === undefined ? undefined : { deposited: String(counters.deposited), free: String(counters.free) } satisfies SeenVaultFunds
+}
+
+effect function seen(vault: string) {
+  const finalized = try fundsAt(vault, "finalized")
+  const latest = finalized === undefined ? undefined : try fundsAt(vault, "latest")
+  return { finalized, latest }
+}
+
+export effect function latestFunds(snapshots: ReadonlyArray<VaultSnapshot>) {
+  const { urls } = try PaymentRpc
+  const found: LatestVaultFunds[] = []
+  for (const { network, vault } of snapshots) {
+    if (!isNetworkKey(network)) continue
+    const registry = NETWORKS[network]
+    const endpoint = urls[network]
+    if (registry.family !== "evm" || endpoint === undefined) continue
+    const chainId = try orDie(Effect.try(() => BigInt(registry.chainId)))
+    const read = effect {
+      provide evmRpc({ urls: endpoint, chainId, timeoutMs: readTimeoutMs }) {
+        return try seen(vault)
+      }
+    }
+    const { finalized, latest } = read catch () => ({ finalized: undefined, latest: undefined })
+    const serves = latestServed({ chain: "Evm", finalRead: finalized !== undefined, latestRead: latest !== undefined })
+    if (!serves || finalized === undefined || latest === undefined) continue
+    found.push({ network, vault, finalized, latest })
+  }
+  return found
+}

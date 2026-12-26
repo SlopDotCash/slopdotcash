@@ -1,0 +1,54 @@
+// spec/frontend/projections.md, "A public deposit asks the wallet only while the project stands as it was reviewed"
+import { publicProject } from "@repo/backend/client"
+import { type Period, parsePeriod } from "@repo/settlement/kernels/calendar"
+import { standingAsksWallet } from "../../../../gen/frontend__projections.ts"
+import { type CallFailure, call } from "../../../platform/api.vibe"
+import { type FundingDeployment, type FundingProject, fundingProjectOf } from "./project.schema.ts"
+import { movedText, standingOf } from "./standing.ts"
+
+const projectLimitBytes = 2_097_152
+
+export interface DepositSubject {
+  readonly project: FundingProject
+  readonly deployment: FundingDeployment
+  readonly period: string
+}
+
+export interface ProjectMoved {
+  readonly message: string
+  readonly active: boolean
+  readonly project?: FundingProject
+  readonly revision?: number
+  readonly manifest?: unknown
+}
+
+export error ProjectMovedOn { message: string; moved: ProjectMoved }
+export error ProjectUnreadable { message: string }
+
+function gone(failure: CallFailure): boolean {
+  return failure._tag === "Refused" && (failure.status === 404 || failure.status === 410)
+}
+
+effect function readProject(projectId: string) {
+  return call(publicProject, { params: { id: projectId } }, { limitBytes: projectLimitBytes }) catch effect (failure) => {
+    if (gone(failure)) return undefined
+    throw new ProjectUnreadable({ message: movedText("ProjectNotRead") })
+  }
+}
+
+export effect function movedSince({ project, deployment, period }: DepositSubject) {
+  const answer = try readProject(project.id)
+  if (answer === undefined) return { message: movedText("ProjectClosed"), active: false } satisfies ProjectMoved
+  const now = fundingProjectOf(answer.project)
+  const month: Period | undefined = parsePeriod(period)
+  if (now === undefined || month === undefined) throw new ProjectUnreadable({ message: movedText("ProjectNotRead") })
+  const active = answer.project.status === "active"
+  const standing = try orDie(Effect.try(() => standingOf(project, deployment, month, { active, project: now })))
+  if (standingAsksWallet(standing)) return undefined
+  return { message: movedText(standing), active, project: now, revision: answer.revision, manifest: answer.project } satisfies ProjectMoved
+}
+
+export effect function requireStanding(subject: DepositSubject) {
+  const moved: ProjectMoved | undefined = try movedSince(subject)
+  if (moved !== undefined) throw new ProjectMovedOn({ message: moved.message, moved })
+}

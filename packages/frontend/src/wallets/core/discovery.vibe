@@ -189,6 +189,7 @@ export function walletChoiceServicesOver(source: WalletSource) {
 }
 
 export const walletChoiceServices = walletChoiceServicesOver(browserSource)
+export const walletMemo = Layer.makeMemoMapUnsafe()
 
 export effect function sendConsent(event: ConsentEvent, by: number) {
   return try (try ConsentMachine).send(event, signedIn(by))

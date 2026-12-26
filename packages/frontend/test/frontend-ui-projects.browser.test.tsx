@@ -167,6 +167,7 @@ beforeEach(async () => {
   await site.deploy(roles);
   await site.allow(...missingSnapshots);
   for (const user of Object.values(users)) await site.user(user.id, user.login);
+  await site.backendRpc();
 });
 
 afterEach(async () => {
@@ -785,13 +786,13 @@ const awardPeriod = () => {
 
 type Manifest = Readonly<Record<string, unknown>>;
 
-async function monthlyPool(id: string, owner: User, more: { readonly active?: boolean; readonly escrow?: boolean; readonly org?: boolean; readonly reward?: Manifest } = {}) {
+async function monthlyPool(id: string, owner: User, more: { readonly active?: boolean; readonly paused?: boolean; readonly escrow?: boolean; readonly org?: boolean; readonly reward?: Manifest } = {}) {
   const [current] = await site.sql("SELECT revision, status, manifest FROM projects WHERE id = ?", id);
   const revision = Number(current?.revision) + 1;
   const recorded = parsed(current?.manifest) as Manifest;
   const escrow = recorded.escrow as { readonly deployments?: ReadonlyArray<{ readonly asset?: string }> } | undefined;
   const withEscrow = more.escrow === true || escrow !== undefined;
-  const status = more.active === true || more.escrow === true ? "active" : String(current?.status);
+  const status = more.paused === true ? "paused" : more.active === true || more.escrow === true ? "active" : String(current?.status);
   const recordedSteward = recorded.steward as { readonly github?: Manifest } & Manifest;
   const manifest = {
     ...recorded,
@@ -1137,10 +1138,13 @@ describe("Fund, reserve and pay one month through its own vault", () => {
     await shown(card).toMatchObject({ count: 0 });
     await site.click(named("button", "Fund this project", { exact: false, within: escrow }));
     await shown(card).toMatchObject({ visible: true });
+    await shown({ text: deployed.vault, within: card }).toMatchObject({ count: 0 });
+    await site.click(named("button", "Contract details", { within: card }));
     await shown({ text: deployed.vault, within: card }).toMatchObject({ count: 1 });
     await site.click(named("button", "Connect Anvil Wallet", { within: card }));
     await shown(field("Token amount")).toMatchObject({ visible: true, disabled: false });
-    await shown(field("Deposit tokens")).toMatchObject({ checked: true });
+    await shown(named("group", "Your wallet", { within: card })).toMatchObject({ visible: true });
+    await shown(field("Deposit tokens")).toMatchObject({ count: 0 });
     await shown(field("Withdraw free funds")).toMatchObject({ count: 0 });
     await shown({ text: "Withdraw free funds", exact: true }).toMatchObject({ count: 0 });
     expect(await site.walletAsked()).not.toContainEqual(expect.objectContaining({ method: "eth_sendTransaction" }));
@@ -1173,10 +1177,13 @@ describe("Fund, reserve and pay one month through its own vault", () => {
     await shown(card).toMatchObject({ count: 0 });
     await site.click(named("button", "Fund this project", { exact: false, within: escrow }));
     await shown(card).toMatchObject({ visible: true });
+    await shown({ text: deployed.vault, within: card }).toMatchObject({ count: 0 });
+    await site.click(named("button", "Contract details", { within: card }));
     await shown({ text: deployed.vault, within: card }).toMatchObject({ count: 1 });
     await shown(named("link", "Sign in with GitHub", { within: card })).toMatchObject({ count: 0 });
     await site.click(named("button", "Connect Anvil Wallet", { within: card }));
-    await shown(field("Deposit tokens")).toMatchObject({ checked: true });
+    await shown(named("group", "Your wallet", { within: card })).toMatchObject({ visible: true });
+    await shown(field("Deposit tokens")).toMatchObject({ count: 0 });
     await shown(field("Withdraw free funds")).toMatchObject({ count: 0 });
 
     await site.fill(field("Token amount"), "5");
@@ -1189,6 +1196,120 @@ describe("Fund, reserve and pay one month through its own vault", () => {
     await shown({ text: "Withdraw free funds", exact: true }).toMatchObject({ count: 0 });
     expect((await site.sent()).filter((sent) => sent.method !== "GET" && sent.path.startsWith(`/api/v1/projects/${id}`))).toEqual([]);
   });
+});
+
+// spec/frontend/projections.md, "A public deposit asks the wallet only while the project stands as it was reviewed"; spec/frontend/projections.md, "The public page offers only a deposit, after the no-refund disclosure"
+it("the public deposit form notices a changed amount and a pause, and keeps a sent request checkable", async () => {
+  const fullName = await repository(users.pia, "moving-vault");
+  const id = await createProject(users.pia, fullName, "Moving vault");
+  await site.vault({ projectId: id });
+  await monthlyPool(id, users.pia, { escrow: true });
+  await signOut(users.pia.login);
+  await site.wallets({ evm: { name: "Anvil Wallet" } });
+  const open = async () => {
+    expect((await site.open(`/projects/${encodeURIComponent(id)}/funding`)).status).toBe(200);
+  };
+  const escrow = named("region", "Project escrow");
+  const card: Target = { label: "Fund this project ·", exact: false };
+  const review = named("region", "Review vault action", { within: card });
+  const approve = named("button", "in wallet", { exact: false, within: review });
+  const prompts = async () => (await site.walletAsked()).filter((asked) => asked.method === "eth_sendTransaction" || asked.method === "wallet_sendCalls");
+  await open();
+  await site.click(named("button", "Fund this project", { exact: false, within: escrow }));
+  await site.click(named("button", "Connect Anvil Wallet", { within: card }));
+  await site.fill(field("Token amount"), "5");
+  await site.click(named("button", "Review deposit", { within: card }));
+  await shown(approve).toMatchObject({ visible: true, disabled: false });
+  await monthlyPool(id, users.pia, { escrow: true, reward: { monthlyCapMinor: "7000000", monthlyCapDisplay: "$7" } });
+  await site.click(approve);
+  const changedAmount = { text: "This project's monthly amount changed.", within: escrow };
+  await shown(changedAmount).toMatchObject({ visible: true });
+  await shown(review).toMatchObject({ count: 0 });
+  await shown({ text: "at $7 a month", within: escrow }).toMatchObject({ visible: true });
+  expect(await prompts()).toEqual([]);
+
+  await site.click(named("button", "Review deposit", { within: card }));
+  await shown(approve).toMatchObject({ visible: true, disabled: false });
+  await shown(changedAmount).toMatchObject({ count: 0 });
+  await site.click(approve);
+  await expect.poll(async () => (await prompts()).length, { timeout: 30_000 }).toBe(1);
+  const confirm = named("button", "Confirm deposit in wallet", { within: review });
+  await shown(confirm).toMatchObject({ visible: true, disabled: false });
+  await site.click(confirm);
+  await expect.poll(async () => (await prompts()).length, { timeout: 30_000 }).toBe(2);
+  await shown(named("button", "Check transaction", { within: card })).toMatchObject({ visible: true });
+  await shown(changedAmount).toMatchObject({ count: 0 });
+  await monthlyPool(id, users.pia, { escrow: true, paused: true });
+  await open();
+  await shown(card).toMatchObject({ visible: true });
+  await shown(named("button", "Check transaction", { within: card })).toMatchObject({ visible: true });
+  await shown(field("Token amount")).toMatchObject({ count: 0 });
+  await shown({ text: "Depositors have no refund right.", within: escrow }).toMatchObject({ count: 0 });
+  await site.finalize();
+  await site.click(named("button", "Connect Anvil Wallet", { within: card }));
+  await site.click(named("button", "Check transaction", { within: card }));
+  await shown({ text: "Deposit verified on the finalized chain.", within: card }).toMatchObject({ visible: true });
+  for (const absent of [field("Token amount"), named("button", "Review deposit", { within: card }), named("button", "Check transaction", { within: card })]) await shown(absent).toMatchObject({ count: 0 });
+});
+
+// spec/frontend/projections.md, "A public deposit asks the wallet only while the project stands as it was reviewed"
+it("the public deposit form closes when the project is paused", async () => {
+  const fullName = await repository(users.pia, "closing-vault");
+  const id = await createProject(users.pia, fullName, "Closing vault");
+  await site.vault({ projectId: id });
+  await monthlyPool(id, users.pia, { escrow: true });
+  await signOut(users.pia.login);
+  await site.wallets({ evm: { name: "Anvil Wallet" } });
+  expect((await site.open(`/projects/${encodeURIComponent(id)}/funding`)).status).toBe(200);
+  const escrow = named("region", "Project escrow");
+  const card: Target = { label: "Fund this project ·", exact: false };
+  await site.click(named("button", "Fund this project", { exact: false, within: escrow }));
+  await site.click(named("button", "Connect Anvil Wallet", { within: card }));
+  await site.fill(field("Token amount"), "5");
+  await monthlyPool(id, users.pia, { escrow: true, paused: true });
+  await site.refocus();
+  await shown({ text: "This project was paused or closed, so it takes no deposits now. No new deposit was sent.", within: escrow }).toMatchObject({ visible: true });
+  await shown(card).toMatchObject({ count: 0 });
+  expect((await site.walletAsked()).filter((asked) => asked.method === "eth_sendTransaction" || asked.method === "wallet_sendCalls")).toEqual([]);
+});
+
+// spec/frontend/projections.md, "The public page offers only a deposit, after the no-refund disclosure"; spec/frontend/fundPool.md, "A saved deposit request keeps its form open whatever the step"
+it("a panel kept for a sent request offers no new deposit while the vault's balance is not on record", async () => {
+  const fullName = await repository(users.pia, "unread-vault");
+  const id = await createProject(users.pia, fullName, "Unread vault");
+  await site.vault({ projectId: id });
+  await monthlyPool(id, users.pia, { escrow: true });
+  await signOut(users.pia.login);
+  await site.wallets({ evm: { name: "Anvil Wallet" } });
+  const totals = `/api/v1/payments/projects/${id}/vault`;
+  const recorded = (await site.fetch("GET", totals)).body as Manifest;
+  const open = async () => {
+    expect((await site.open(`/projects/${encodeURIComponent(id)}/funding`)).status).toBe(200);
+  };
+  const escrow = named("region", "Project escrow");
+  const card: Target = { label: "Fund this project ·", exact: false };
+  const approve = named("button", "in wallet", { exact: false, within: named("region", "Review vault action", { within: card }) });
+  await open();
+  await site.click(named("button", "Fund this project", { exact: false, within: escrow }));
+  await site.click(named("button", "Connect Anvil Wallet", { within: card }));
+  await site.fill(field("Token amount"), "5");
+  await site.click(named("button", "Review deposit", { within: card }));
+  await site.click(approve);
+  await site.click(named("button", "Confirm deposit in wallet", { within: card }));
+  await shown(named("button", "Check transaction", { within: card })).toMatchObject({ visible: true });
+
+  await site.serve(totals, 200, { ...recorded, snapshots: [] });
+  await open();
+  await shown(named("button", "Check transaction", { within: card })).toMatchObject({ visible: true });
+  await site.finalize();
+  await site.click(named("button", "Connect Anvil Wallet", { within: card }));
+  await site.click(named("button", "Check transaction", { within: card }));
+  await shown({ text: "Deposit verified on the finalized chain.", within: card }).toMatchObject({ visible: true });
+  for (const absent of [field("Token amount"), named("button", "Review deposit", { within: card }), { text: "Depositors have no refund right.", within: escrow }]) await shown(absent).toMatchObject({ count: 0 });
+
+  await site.unserve(totals);
+  await open();
+  await shown(named("button", "Fund this project", { exact: false, within: escrow })).toMatchObject({ visible: true });
 });
 
 // spec/settlement/escrow.md, "Story: Deposit and withdraw only free funds"
@@ -1217,7 +1338,8 @@ describe("Deposit and withdraw only free funds", () => {
     await site.click(named("button", "Choose another wallet", { within: card }));
     await site.walletAccount(0);
     await site.click(named("button", "Connect Anvil Wallet", { within: card }));
-    await shown(field("Deposit tokens")).toMatchObject({ checked: true });
+    await shown(named("group", "Your wallet", { within: card })).toMatchObject({ visible: true });
+    await shown(field("Deposit tokens")).toMatchObject({ count: 0 });
     await shown(field("Withdraw free funds")).toMatchObject({ count: 0 });
     await shown({ text: "Only the vault owner's wallet can withdraw free funds.", within: card }).toMatchObject({ visible: true });
   });

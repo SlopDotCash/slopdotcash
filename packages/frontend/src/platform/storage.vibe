@@ -33,6 +33,7 @@ export const storageKeys = {
   projectUpdate: { area: "local", key: "slop:project-update:v2:" },
   vaultSetup: { area: "session", key: "slop:vault-setup:v1:" },
   vaultAction: { area: "session", key: "slop:vault-action:v1:" },
+  poolDeposit: { area: "session", key: "slop:pool-deposit:v1:" },
   vaultMonthly: { area: "session", key: "slop:vault-monthly:v1:" },
   monthlyRelease: { area: "session", key: "slop:monthly-release:v1:" },
   awardCommitment: { area: "session", key: "slop:award-commitment:v2:" },

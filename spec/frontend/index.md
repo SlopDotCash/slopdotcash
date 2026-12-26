@@ -37,6 +37,7 @@ design tokens of the shared component library.
 - [Vault month locks](./vaultLocks.md)
 - [Owner month lock card](./monthLock.md)
 - [Monthly listing and the home grid](./poolListing.md)
+- [Fund a pool one step at a time](./fundPool.md)
 - [Project page links](./projectLinks.md)
 - [Project page feed](./projectFeed.md)
 - [Ready-label settings control](./readyLabelForm.md)
