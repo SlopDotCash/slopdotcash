@@ -1034,4 +1034,34 @@ describe("Mode-1 Python native emitter and TargetBackend", () => {
       process.env.PATH = origPath;
     }
   });
+
+  // SPEC.md, "One spec tree"
+  it("fingerprints the mypy and pytest versions, so upgrading either invalidates cached stages", async () => {
+    const ownerDir = makeTempDir("vs-py-fp-");
+    const venvBin = path.join(ownerDir, ".venv", "bin");
+    fs.mkdirSync(venvBin, { recursive: true });
+    const writeTool = (name: string, version: string) => {
+      fs.writeFileSync(
+        path.join(venvBin, name),
+        `#!/bin/sh\nif [ "$1" = "--version" ]; then echo "${name} ${version}"; exit 0; fi\nexit 0\n`,
+        { mode: 0o755 },
+      );
+    };
+    writeTool("mypy", "1.10.0");
+    writeTool("pytest", "8.0.0");
+    const fp1 = await pythonTarget.fingerprint(ownerDir);
+    expect(fp1.extra?.mypy).toContain("1.10.0");
+    expect(fp1.extra?.pytest).toContain("8.0.0");
+
+    writeTool("mypy", "1.11.0-longer");
+    const fp2 = await pythonTarget.fingerprint(ownerDir);
+    expect(fp2.extra?.mypy).toContain("1.11.0");
+    expect(fp2.extra?.pytest).toContain("8.0.0");
+    expect(JSON.stringify(fp2)).not.toBe(JSON.stringify(fp1));
+
+    writeTool("pytest", "8.1.0-longer");
+    const fp3 = await pythonTarget.fingerprint(ownerDir);
+    expect(fp3.extra?.pytest).toContain("8.1.0");
+    expect(JSON.stringify(fp3)).not.toBe(JSON.stringify(fp2));
+  });
 });

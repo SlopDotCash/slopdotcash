@@ -320,6 +320,8 @@ async function fingerprintPython(ownerDir: string, root?: string): Promise<Targe
   const ruffTool = resolvePythonTool("ruff", ownerDir, root);
   const semgrepBin = onPath("semgrep");
   const crosshairTool = resolvePythonTool("crosshair", ownerDir, root);
+  const mypyTool = resolvePythonTool("mypy", ownerDir, root);
+  const pytestTool = resolvePytestCommand(ownerDir, root);
   const pipAuditBin = resolvePipAuditBin(ownerDir, root);
   const cacheKey = [
     ownerDir,
@@ -332,12 +334,14 @@ async function fingerprintPython(ownerDir: string, root?: string): Promise<Targe
     toolSignature(ruffTool),
     binStamp(semgrepBin),
     toolSignature(crosshairTool),
+    toolSignature(mypyTool),
+    toolSignature(pytestTool),
     binStamp(pipAuditBin),
   ].join("\x01");
   const cached = fingerprintCache.get(cacheKey);
   if (cached) return cached;
   const pending = (async (): Promise<TargetFingerprint> => {
-    const [pyVer, uvVer, pyrightVer, basedpyrightVer, tyVer, ruffVer, semgrepVer, crosshairVer, pipAuditVer] = await Promise.all([
+    const [pyVer, uvVer, pyrightVer, basedpyrightVer, tyVer, ruffVer, semgrepVer, crosshairVer, mypyVer, pytestVer, pipAuditVer] = await Promise.all([
       probeToolVersion(pyBin, ["--version"], cwd),
       probeToolVersion(uvBin, ["--version"], cwd),
       probeResolvedVersion(pyrightTool, cwd, { ownerDir, root, name: "pyright" }),
@@ -346,6 +350,8 @@ async function fingerprintPython(ownerDir: string, root?: string): Promise<Targe
       probeResolvedVersion(ruffTool, cwd, { ownerDir, root, name: "ruff" }),
       probeToolVersion(semgrepBin, ["--version"], cwd),
       probeResolvedVersion(crosshairTool, cwd, { ownerDir, root, name: "crosshair-tool" }),
+      probeResolvedVersion(mypyTool, cwd, { ownerDir, root, name: "mypy" }),
+      probeResolvedVersion(pytestTool, cwd, { ownerDir, root, name: "pytest" }),
       probeToolVersion(pipAuditBin, ["--version"], cwd),
     ]);
     const extra: Record<string, string> = {};
@@ -356,6 +362,8 @@ async function fingerprintPython(ownerDir: string, root?: string): Promise<Targe
     if (ruffVer) extra.ruff = ruffVer;
     if (semgrepVer) extra.semgrep = semgrepVer;
     if (crosshairVer) extra.crosshair = crosshairVer;
+    if (mypyVer) extra.mypy = mypyVer;
+    if (pytestVer) extra.pytest = pytestVer;
     if (pipAuditVer) extra.pipAudit = pipAuditVer;
     return {
       id: "python",
