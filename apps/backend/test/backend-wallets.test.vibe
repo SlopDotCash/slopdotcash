@@ -136,6 +136,12 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     const reuseRefused = try from("IR", "public-reuse", { claimId, publicReuse: true })
     const reuseOn = try from("US", "public-reuse", { claimId, publicReuse: true })
     const reuseOff = try from("IR", "public-reuse", { claimId, publicReuse: false })
+    const contributor = try bearer("140", ["contributor"])
+    const possessionRefused = try area.request(`/api/v1/wallet-claims/${claimId}/possession-challenge`, { method: "POST", headers: contributor, cf: { country: "IR" } })
+    const possessionChallenge = try area.request(`/api/v1/wallet-claims/${claimId}/possession-challenge`, { method: "POST", headers: contributor, cf: { country: "US" } })
+    const possessionProof = { challenge: field(possessionChallenge, "challenge"), signature: try signed(alpha, text(possessionChallenge, "message")) }
+    const possessionAnswerRefused = try area.request(`/api/v1/wallet-claims/${claimId}/possession`, { json: possessionProof, headers: contributor, cf: { country: "IR" } })
+    const possessionAnswered = try area.request(`/api/v1/wallet-claims/${claimId}/possession`, { json: possessionProof, headers: contributor, cf: { country: "US" } })
     const bindings = []
     for (const action of ["bind-challenge", "bind-authorize", "solana-bind/prepare", "solana-bind/complete"]) bindings.push(outcome(try from("IR", action, {})))
     const admittedBinding = try from("US", "bind-challenge", {})
@@ -145,11 +151,13 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       registered: [elsewhere.status, kyiv.status], message: text(challengeRefused, "message").includes("hello@slop.cash"),
       refused: [challengeRefused, authorizeRefused, reuseRefused].map(outcome), beforeProof, accepted: accepted.body,
       reuse: [reuseOn.body, reuseOff.body], bindings, admittedBinding: outcome(admittedBinding),
+      possession: [outcome(possessionRefused), possessionChallenge.status, outcome(possessionAnswerRefused), possessionAnswered.status],
     }, {
       countries: Array.from({ length: 8 }, () => refusal), untouched: [{ claims: 0, challenges: 0, authorizations: 0 }], bearer: refusal, crossOrigin: [403, "origin_forbidden"],
       registered: [200, 200], message: true,
       refused: [refusal, refusal, refusal], beforeProof: [{ claims: 1, challenges: 1, authorizations: 0 }], accepted: { authorized: true },
       reuse: [{ publicReuse: true }, { publicReuse: false }], bindings: [refusal, refusal, refusal, refusal], admittedBinding: [400, "invalid_request"],
+      possession: [refusal, 201, refusal, 201],
     })
   })
 
