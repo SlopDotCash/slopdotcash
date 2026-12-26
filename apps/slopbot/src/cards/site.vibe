@@ -1,10 +1,12 @@
-// spec/cards/shares.md, "A contributor sees how often the project merges, from five decided pull requests on"; spec/slopbot/cardPages.md, "The site passes on only the signed-in member's own ID, and is plainly not on without the card service"; spec/slopbot/cardPages.md, "The card page sends only the author of a standing ask to Stripe, and says what the service knows now"; spec/slopbot/cardPages.md, "Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out"; spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on"; spec/slopbot/cardDeposits.md, "An admin sets the wallet a project's part goes to, and a new owner clears it"
+// spec/cards/shares.md, "A contributor sees how often the project merges, from five decided pull requests on"; spec/slopbot/cardPages.md, "The site passes on only the signed-in member's own ID, and is plainly not on without the card service"; spec/slopbot/cardPages.md, "The card page sends only the author of a standing ask to Stripe, and says what the service knows now"; spec/slopbot/cardPages.md, "Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out"; spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on"; spec/slopbot/cardDeposits.md, "An admin sets the wallet a project's part goes to, and a new owner clears it"; spec/cards/places.md, "A payment is refused from a listed country or a listed region of Ukraine, and an unknown place is allowed"
 import { isoNow, nowSeconds } from "@repo/platform/clock"
 import { GitHub } from "@repo/platform/github"
 import { type Actor, Refused, handle, handleRaw, requestBytes } from "@repo/platform/http"
+import { requestPlace } from "@repo/platform/place"
 import { termsVersion } from "../../gen/cards__charges.effect.vibe"
+import { placeBlocked } from "../../gen/cards__places.effect.vibe"
 import { earningAgeSeconds, earningPeople, maintainerTermsVersion, optInAnswer } from "../../gen/cards__shares.effect.vibe"
-import { type HolderState, type OptInStep, cardHeld, optInStep, setupAdmitted, setupWindowSeconds, siteCards } from "../../gen/slopbot__cardPages.effect.vibe"
+import { type HolderState, type OptInStep, cardHeld, optInStep, setupAdmitted, setupWindowSeconds, siteCards, stripeStep } from "../../gen/slopbot__cardPages.effect.vibe"
 import type { WalletStep } from "../../gen/slopbot__cardDeposits.effect.vibe"
 import { type CardMode, rejectionCents } from "../../gen/slopbot__cardGate.effect.vibe"
 import {
@@ -89,11 +91,13 @@ effect function pullView(actor: Actor, params: Readonly<Record<string, string>>)
     record,
     held: saved.card !== null && cardHeld(holders[saved.card.state]),
     lastTry: saved.lastTry,
+    placeBlocked: placeBlocked(try requestPlace()),
   } as const
 }
 
 effect function started(actor: Actor, body: typeof CardStartBody.Type) {
   const { client, githubId } = try acting(actor)
+  if (stripeStep(try requestPlace()) === "RefuseThePlace") throw refused(403, "place_blocked", "US sanctions law stops us from taking or making payments where you are. You can ask the maintainer to trust your account instead.")
   const [owner = "", repo = "", rest] = body.repository.split("/")
   const pull = rest === undefined ? try askedPull(owner, repo, String(body.number)) : undefined
   if (pull === undefined) throw refused(409, "card_not_asked", "This pull request does not need a card from you.")

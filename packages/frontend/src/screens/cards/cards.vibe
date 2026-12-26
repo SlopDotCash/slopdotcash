@@ -17,7 +17,7 @@ import {
   savedCardRemove,
 } from "@repo/slopbot/client"
 import { type CallFailure, call } from "../../platform/api.vibe"
-import { cardTerms, maintainerTerms } from "./terms.ts"
+import { blockedPlace, cardTerms, maintainerTerms } from "./terms.ts"
 import { arrivalSource } from "../../platform/arrivalSource.ts"
 
 export type { CardPullView, CardRepositoryView, SavedCardView }
@@ -32,6 +32,7 @@ const messages: Readonly<Record<string, string>> = {
   cards_off: "Saving a card is not on yet.",
   card_not_asked: "This pull request does not need a card from you. Reload the page.",
   card_terms_changed: "The terms changed. Reload the page to read them.",
+  place_blocked: blockedPlace,
   card_blocked: `This account can't save a card. Email ${cardTerms.help}.`,
   card_too_many_starts: "You opened Stripe's page too many times today. Try again tomorrow.",
   card_provider_unavailable: "Stripe did not answer. Try again in a few minutes.",

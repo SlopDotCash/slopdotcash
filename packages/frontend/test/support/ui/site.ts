@@ -67,6 +67,7 @@ interface Started {
   readonly replace: (bucket: Bucket, key: string, text: string) => Promise<void>;
   readonly answers: Map<string, Extract<Canned, { kind: "json" }>>;
   readonly finishCard: (fingerprint: string) => Promise<Answered>;
+  readonly visitFrom: (country: string, region: string) => void;
   readonly asked: (host: string) => ReadonlyArray<string>;
   readonly dispose: () => Promise<void>;
 }
@@ -335,12 +336,13 @@ async function open({ assets, script, identityScript, slopbotScript, cardsScript
     },
   });
   let deployed = defaultDeployment;
+  let place: Readonly<Record<string, string>> = { country: "", regionCode: "" };
   const mf = startWorker(options(deployed));
   await mf.ready;
   const failed = (await migrate(mf, "SLOP_DB", migrationsDir)).find((file) => file.error !== undefined);
   if (failed !== undefined) throw new Error(`migration ${failed.file} failed: ${failed.error}`);
   return {
-    site: (request) => mf.dispatchFetch(request),
+    site: (request) => mf.dispatchFetch(request, { cf: place }),
     identity: (request) => mf.dispatchFetch(request),
     github,
     rows: async (text, params) => {
@@ -374,6 +376,9 @@ async function open({ assets, script, identityScript, slopbotScript, cardsScript
       const text = JSON.stringify({ id: `evt_${opened.id}`, type: "checkout.session.completed", livemode: true, data: { object: stripe.finish(opened, fingerprint) } });
       const headers = { "content-type": "application/json", "stripe-signature": signature(stripeSecret, Math.floor(Date.now() / 1000), text) };
       return answered(await mf.dispatchFetch(`${site}${cardNoticePath}`, { method: "POST", headers, body: text }));
+    },
+    visitFrom: (country, region) => {
+      place = { country, regionCode: region };
     },
     asked: (host) => net.requests.filter((request) => request.host === host).map((request) => request.url),
     dispose: () => mf.dispose(),
@@ -885,6 +890,9 @@ async function run(context: BrowserCommandContext, op: Op): Promise<unknown> {
       return null;
     case "finishCard":
       return started.finishCard(op.fingerprint);
+    case "visitFrom":
+      started.visitFrom(op.country, op.region);
+      return null;
     case "picture":
       await pageOf(session).screenshot({ path: op.path, fullPage: true });
       return null;
