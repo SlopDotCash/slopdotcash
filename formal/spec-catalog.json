@@ -28563,7 +28563,7 @@
     },
     {
       "path": "spec/security/admission.md",
-      "sha256": "fa3c73fcb999ad0b02b3327727107e60481e47d90ada8843fe54a93e085eb9d7",
+      "sha256": "a0079597dba8b192dda7df7c93eced9178b3cf4b2ccc94f9a6ac3ea58eebf544",
       "module": "security__admission",
       "stories": [
         {
@@ -28662,8 +28662,20 @@
           ]
         },
         {
-          "heading": "Story: Review every acquired item before granting admission / The primary review decides and an ambiguous or high-risk finding needs the specialist",
+          "heading": "Story: Review every acquired item before granting admission / A compiled file identical to an official release is not an unread file",
           "line": 271,
+          "definitions": [
+            "OfficialFacts",
+            "officialCopy",
+            "lawOnlyIdenticalBytesMatch",
+            "lawOwnReleaseNeverMatches",
+            "officialFacts",
+            "copyValues"
+          ]
+        },
+        {
+          "heading": "Story: Review every acquired item before granting admission / The primary review decides and an ambiguous or high-risk finding needs the specialist",
+          "line": 297,
           "definitions": [
             "PrimaryOutcome",
             "SpecialistOutcome",
@@ -28682,7 +28694,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / Synthesis decides the repository result and confirmed malice needs trusted evidence",
-          "line": 323,
+          "line": 352,
           "definitions": [
             "reviewsComplete",
             "cleanEvidence",
@@ -28696,7 +28708,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / A finished scan stops, waits for the operator or passes",
-          "line": 353,
+          "line": 382,
           "definitions": [
             "OutcomeKind",
             "OutcomeFacts",
@@ -28713,7 +28725,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / A reused clean result cites one original clean scan of the same repository and commit",
-          "line": 408,
+          "line": 438,
           "definitions": [
             "ReuseOrigin",
             "canReuse",
@@ -28726,7 +28738,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / Evidence durability precedes a clean or malicious publication",
-          "line": 446,
+          "line": 476,
           "definitions": [
             "Retention",
             "canRetain",
@@ -28737,7 +28749,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / Publication records its intent, sends once, keeps uncertainty and records the result exactly once",
-          "line": 471,
+          "line": 501,
           "definitions": [
             "ReceiptKind",
             "Receipt",
@@ -28769,7 +28781,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / A signed service request binds method, path, timestamp and body digest and is refused outside a five-minute window",
-          "line": 542,
+          "line": 572,
           "definitions": [
             "signatureWindowMs",
             "SignedFields",
@@ -28787,7 +28799,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / An explicit later investigation controls admission while it is open",
-          "line": 593,
+          "line": 623,
           "definitions": [
             "canOpenInvestigation",
             "openInvestigation",
@@ -28802,7 +28814,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / The outcome and the per-assessment record are what enforcement reads",
-          "line": 620,
+          "line": 650,
           "definitions": [
             "Outcome",
             "AssessmentRecord",
@@ -28835,7 +28847,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / Simulation weights steer runs to each outcome",
-          "line": 681,
+          "line": 711,
           "definitions": [
             "weight_acquire",
             "weight_reviewBatch",
@@ -28874,15 +28886,15 @@
         },
         {
           "target": "./enforcement.md",
-          "line": 370
+          "line": 401
         },
         {
           "target": "./evidence.md",
-          "line": 455
+          "line": 485
         },
         {
           "target": "./enforcement.md",
-          "line": 559
+          "line": 589
         }
       ]
     },

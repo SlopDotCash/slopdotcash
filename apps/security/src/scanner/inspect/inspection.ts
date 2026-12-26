@@ -34,7 +34,14 @@ export const MAX_INVENTORY_ITEMS = 1024;
 export const MAX_TEXT_FILE_BYTES = 256 * 1024;
 export const DETERMINISTIC_COVERAGE_ID = "/slop-scan/deterministic-coverage";
 
+export const OFFICIAL_COPY_NOTE = "Identical to an official release";
+
 const encoder = new TextEncoder();
+
+/** @throws {never} */
+export function officialKey(file: { readonly path: string; readonly sha256: string }): string {
+  return `${file.sha256} ${file.path.slice(file.path.lastIndexOf("/") + 1)}`;
+}
 const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
 
 /** @throws {never} */
@@ -322,6 +329,19 @@ export function inspectRepository(input: { readonly files: ReadonlyArray<ScanInp
     media,
     riskSignals,
   };
+}
+
+/** @throws {never} */
+export function withOfficialCopies(inspection: RepositoryInspection, sources: ReadonlyMap<string, string>): RepositoryInspection {
+  if (sources.size === 0) return inspection;
+  const official = (artifact: VettingArtifact) => (artifact.state === "quarantined" && artifact.analysis === "pending" ? sources.get(officialKey(artifact)) : undefined);
+  const artifacts = inspection.artifacts.map((artifact) => (official(artifact) === undefined ? artifact : { ...artifact, state: "released" as const, analysis: "static-clean" as const }));
+  const notes = [...inspection.notes, ...inspection.artifacts.flatMap((artifact) => {
+    const source = official(artifact);
+    return source === undefined ? [] : [`${OFFICIAL_COPY_NOTE}: ${artifact.path} is in ${source}`];
+  })];
+  const inventory = inventoryBytes(inspection.classifications, inspection.items, artifacts, inspection.media, notes, inspection.visibilityGaps);
+  return { ...inspection, artifacts, notes, inventory, inventorySha256: sha256Of(inventory) };
 }
 
 /** @throws {never} */

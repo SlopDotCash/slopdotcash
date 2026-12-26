@@ -15,7 +15,7 @@ import { scanClearanceView } from "../src/client/enforcement.vibe"
 import { localInstallHelpers } from "../src/scanner/inspect/helpers.ts"
 import { inspectRepository } from "../src/scanner/inspect/inspection.ts"
 import { type RepositoryInspection, SCAN_THREATS, type ScanInputFile } from "../src/scanner/inspect/model.ts"
-import { type CoverageGap, SCAN_PROMPT_REVISION, type ScannerEvidence, type ScannerProfile, reviewedReply, startedEvidence } from "../src/scanner/providers/review.ts"
+import { type CoverageGap, type FindingImpact, SCAN_PROMPT_REVISION, type ScannerEvidence, type ScannerProfile, reviewedReply, startedEvidence } from "../src/scanner/providers/review.ts"
 import { verifyCoverage } from "../src/scanner/review/coverage.ts"
 import { composeScanResult, primaryOutcome, specialistOutcome } from "../src/scanner/run/compose.ts"
 import { ScanService } from "../src/scanner/run/service.vibe"
@@ -284,13 +284,14 @@ interface Answer {
   readonly verdict?: "no-findings" | "findings" | "malicious-suspected"
   readonly status?: "completed" | "failed"
   readonly evidenceIds?: ReadonlyArray<string>
+  readonly impact?: FindingImpact
 }
 
 function answer(input: Answer, inventorySha256: string, matches: RepositoryInspection["matches"] = []): ScannerEvidence {
   const reviewer = input.reviewer ?? "opus"
   const coverage = Object.fromEntries(SCAN_THREATS.map((threat) => [threat, input.partial?.includes(threat) === true ? "partial" : "complete"])) as NonNullable<ScannerEvidence["coverage"]>
   const failed = input.status === "failed"
-  const findings = failed ? [] : (input.findings ?? []).map((severity) => ({ severity, impact: "product" as const, summary: `${severity} finding`, evidenceIds: [...(input.evidenceIds ?? ["README.md"])] }))
+  const findings = failed ? [] : (input.findings ?? []).map((severity) => ({ severity, impact: input.impact ?? ("product" as const), summary: `${severity} finding`, evidenceIds: [...(input.evidenceIds ?? ["README.md"])] }))
   return {
     review: { reviewer, provider: "surplus", model: reviewer === "opus" ? "claude-sonnet-5.5" : "gpt-6.1-terra", promptPolicyRevision: SCAN_PROMPT_REVISION, inputManifestSha256: inventorySha256, runId: `run-${reviewer}`, status: failed ? "failed" : "completed", verdict: failed ? null : (input.verdict ?? (findings.length > 0 ? "findings" : "no-findings")), findingCount: findings.length },
     promptSha256: "a".repeat(64),
@@ -332,10 +333,11 @@ effect function composed(primary: Answer, specialist: Answer | null, files: Read
 const outsideGap = (threat: (typeof SCAN_THREATS)[number]): CoverageGap => ({ threat, supplied: false, reference: "https://pypi.org/project/external-package" })
 
 describe('Scan clearance (spec/security/admission.md, "The primary review decides and an ambiguous or high-risk finding needs the specialist"; spec/security/admission.md, "Synthesis decides the repository result and confirmed malice needs trusted evidence")', () => {
-  it.effect("Advisory findings and outside-revision coverage clear, while a blocking primary finding or an unexplained partial area keeps the scan incomplete", () => effect {
+  it.effect("Advisory findings and outside-revision coverage clear, a critical product bug clears, and a doubt or an unexplained partial area keeps the scan incomplete", () => effect {
     const escalating = try composed({ findings: ["low"] }, null)
     const cleared = try composed({ findings: ["low", "info"] }, { findings: ["medium", "low"], partial: ["unsafe-execution"], gaps: [outsideGap("unsafe-execution")] })
     const critical = try composed({ findings: ["critical"] }, {})
+    const doubted = try composed({ findings: ["low"], impact: "unsure" }, {})
     const partial = try composed({ findings: ["low"] }, { partial: ["wallet-drainer"] })
     const outcomes = (scan: typeof cleared) => ({
       disposition: scan.result.disposition,
@@ -344,11 +346,12 @@ describe('Scan clearance (spec/security/admission.md, "The primary review decide
       blocking: resultProblems({ ...scan.result, disposition: "clean" }).length > 0,
     })
     assert.deepStrictEqual(
-      { escalates: escalating.needsSpecialist, cleared: outcomes(cleared), critical: outcomes(critical), partial: outcomes(partial) },
+      { escalates: escalating.needsSpecialist, cleared: outcomes(cleared), critical: outcomes(critical), doubted: outcomes(doubted), partial: outcomes(partial) },
       {
         escalates: true,
         cleared: { disposition: "clean", primary: "PrimaryEscalate", specialist: "SpecialistClean", blocking: false },
-        critical: { disposition: "incomplete", primary: "PrimaryBlocking", specialist: "SpecialistClean", blocking: true },
+        critical: { disposition: "clean", primary: "PrimaryEscalate", specialist: "SpecialistClean", blocking: false },
+        doubted: { disposition: "incomplete", primary: "PrimaryBlocking", specialist: "SpecialistClean", blocking: true },
         partial: { disposition: "incomplete", primary: "PrimaryEscalate", specialist: "SpecialistClean", blocking: true },
       },
     )
@@ -483,7 +486,7 @@ describe('Scan clearance (spec/security/admission.md, "The primary review decide
     }
   })
 
-  it.effect('A failed specialist review, a serious finding citing the artifact path or the execution item, a medium deterministic finding citing the artifact path, and a high specialist finding keep it quarantined (spec/security/admission.md, "Risky artifacts run in an isolated sandbox without network or secrets")', () => effect {
+  it.effect('A failed specialist review, a doubt citing the artifact path or the execution item, a medium deterministic finding citing the artifact path, and a specialist doubt keep it quarantined, while a product bug does not (spec/security/admission.md, "Risky artifacts run in an isolated sandbox without network or secrets")', () => effect {
     const elf = Uint8Array.from([...[0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0], ...new Array(10).fill(0), 0x3e, 0x00, ...new Array(44).fill(0)])
     const files: ReadonlyArray<ScanInputFile> = [
       { path: "README.md", bytes: utf8("Hello.\n") },
@@ -510,10 +513,11 @@ describe('Scan clearance (spec/security/admission.md, "The primary review decide
     provide webCrypto, FetchHttpClient.layer, FetchHttpClient.Fetch = cleanFetch, ScanService = { origin: "https://slop.invalid", key: Redacted.make("{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"BT2itpo4mQSbSdLV73NW6RMfUeZZxUapXh7fyhBj9xM\",\"d\":\"MjppRLi_NSOPtNv_M68sm8JMJFNdJqcKT6L94MaqxuY\"}") } {
       const isolated = try inspectIsolatedArtifacts(files, inspectRepository({ files }))
       const failedSpecialist = try composed({}, { status: "failed" }, files, isolated.inspection, isolated.executionItemSha256s)
-      const pathCited = try composed({ findings: ["high"], evidenceIds: ["bin/tool"] }, {}, files, isolated.inspection, isolated.executionItemSha256s)
-      const executionCited = try composed({ findings: ["medium"], evidenceIds: ["execution:123e4567-e89b-12d3-a456-426614174000"] }, {}, files, isolated.inspection, isolated.executionItemSha256s)
+      const pathCited = try composed({ findings: ["high"], impact: "unsure", evidenceIds: ["bin/tool"] }, {}, files, isolated.inspection, isolated.executionItemSha256s)
+      const executionCited = try composed({ findings: ["medium"], impact: "unsure", evidenceIds: ["execution:123e4567-e89b-12d3-a456-426614174000"] }, {}, files, isolated.inspection, isolated.executionItemSha256s)
       const deterministicCited = try composed({}, {}, files, { ...isolated.inspection, findings: [{ severity: "medium", category: "unsafe-execution", summary: "medium deterministic finding", evidence: "bin/tool:1", path: "bin/tool" }] }, isolated.executionItemSha256s)
-      const specialistHigh = try composed({}, { findings: ["high"], evidenceIds: ["README.md"] }, files, isolated.inspection, isolated.executionItemSha256s)
+      const specialistHigh = try composed({}, { findings: ["high"], impact: "unsure", evidenceIds: ["README.md"] }, files, isolated.inspection, isolated.executionItemSha256s)
+      const productBug = try composed({ findings: ["critical"], evidenceIds: ["bin/tool"] }, {}, files, isolated.inspection, isolated.executionItemSha256s)
       const artifact = (result: typeof failedSpecialist.result) => result.artifacts.map(({ path, state, analysis, requestedExecution }) => ({ path, state, analysis, requestedExecution }))
       try Effect.try(() => assert.deepStrictEqual(
         {
@@ -523,6 +527,7 @@ describe('Scan clearance (spec/security/admission.md, "The primary review decide
           executionCited: { disposition: executionCited.result.disposition, artifact: artifact(executionCited.result) },
           deterministicCited: { disposition: deterministicCited.result.disposition, artifact: artifact(deterministicCited.result) },
           specialistHigh: { disposition: specialistHigh.result.disposition, artifact: artifact(specialistHigh.result) },
+          productBug: { disposition: productBug.result.disposition, artifact: artifact(productBug.result) },
         },
         {
           execution: true,
@@ -531,12 +536,13 @@ describe('Scan clearance (spec/security/admission.md, "The primary review decide
           executionCited: { disposition: "incomplete", artifact: [{ path: "bin/tool", state: "quarantined", analysis: "pending", requestedExecution: true }] },
           deterministicCited: { disposition: "incomplete", artifact: [{ path: "bin/tool", state: "quarantined", analysis: "pending", requestedExecution: true }] },
           specialistHigh: { disposition: "incomplete", artifact: [{ path: "bin/tool", state: "quarantined", analysis: "pending", requestedExecution: true }] },
+          productBug: { disposition: "clean", artifact: [{ path: "bin/tool", state: "released", analysis: "detonation-clean", requestedExecution: true }] },
         },
       ))
     }
   })
 
-  it.effect('Identical bytes at two paths stay quarantined when a serious finding cites the first execution or the other copy\'s path, and both release on a clean review (spec/security/admission.md, "Risky artifacts run in an isolated sandbox without network or secrets")', () => effect {
+  it.effect('Identical bytes at two paths stay quarantined when a doubt cites the first execution or the other copy\'s path, and both release on a clean review (spec/security/admission.md, "Risky artifacts run in an isolated sandbox without network or secrets")', () => effect {
     const elf = Uint8Array.from([...[0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0], ...new Array(10).fill(0), 0x3e, 0x00, ...new Array(44).fill(0)])
     const files: ReadonlyArray<ScanInputFile> = [
       { path: "README.md", bytes: utf8("Hello.\n") },
@@ -567,8 +573,8 @@ describe('Scan clearance (spec/security/admission.md, "The primary review decide
     }
     provide webCrypto, FetchHttpClient.layer, FetchHttpClient.Fetch = twinFetch, ScanService = { origin: "https://slop.invalid", key: Redacted.make("{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"BT2itpo4mQSbSdLV73NW6RMfUeZZxUapXh7fyhBj9xM\",\"d\":\"MjppRLi_NSOPtNv_M68sm8JMJFNdJqcKT6L94MaqxuY\"}") } {
       const isolated = try inspectIsolatedArtifacts(files, inspectRepository({ files }))
-      const firstExecutionCited = try composed({ findings: ["medium"], evidenceIds: ["execution:123e4567-e89b-12d3-a456-426614174000"] }, {}, files, isolated.inspection, isolated.executionItemSha256s)
-      const copyPathCited = try composed({ findings: ["medium"], evidenceIds: ["bin/tool-copy"] }, {}, files, isolated.inspection, isolated.executionItemSha256s)
+      const firstExecutionCited = try composed({ findings: ["medium"], impact: "unsure", evidenceIds: ["execution:123e4567-e89b-12d3-a456-426614174000"] }, {}, files, isolated.inspection, isolated.executionItemSha256s)
+      const copyPathCited = try composed({ findings: ["medium"], impact: "unsure", evidenceIds: ["bin/tool-copy"] }, {}, files, isolated.inspection, isolated.executionItemSha256s)
       const clean = try composed({}, {}, files, isolated.inspection, isolated.executionItemSha256s)
       const artifact = (result: typeof clean.result) => result.artifacts.map(({ path, state, analysis, requestedExecution }) => ({ path, state, analysis, requestedExecution }))
       try Effect.try(() => assert.deepStrictEqual(
