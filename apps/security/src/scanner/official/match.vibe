@@ -74,7 +74,7 @@ effect function searchProject(repository: string, name: string, now: number, sea
 }
 
 export effect function officialCopies(repository: string, files: ReadonlyArray<ScanInputFile>, artifacts: ReadonlyArray<VettingArtifact>) {
-  const unread = new Set(artifacts.filter((artifact) => artifact.origin === "repository" && artifact.state === "quarantined" && artifact.analysis === "pending").map((artifact) => artifact.path))
+  const unread = new Set(artifacts.filter((artifact) => artifact.state === "quarantined" && artifact.analysis === "pending").map((artifact) => artifact.path))
   const search: Search = { found: new Map(), missing: new Map(), budget: maxDownloadBytes }
   for (const file of files) {
     if (!unread.has(file.path)) continue
