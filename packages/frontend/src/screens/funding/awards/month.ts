@@ -84,7 +84,7 @@ export function monthsBetween(first: string, last: string): ReadonlyArray<string
 
 /** @throws {never} */
 export function commitmentKey(projectId: string, period: string): string {
-  return `${storageKeys.awardCommitment.key}${projectId}:${period}`;
+  return `${storageKeys.awardCommitment.key}${encodeURIComponent(projectId)}:${encodeURIComponent(period)}`;
 }
 
 /** @throws {never} */
