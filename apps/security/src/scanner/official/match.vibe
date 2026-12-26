@@ -1,0 +1,96 @@
+// spec/security/admission.md, "A compiled file identical to an official release is not an unread file"
+import { boundedBytes } from "@repo/platform/browser"
+import { sha256Of } from "@repo/platform/git/bytes"
+import { GitHub, github } from "@repo/platform/github"
+import { officialCopy } from "../../../gen/security__admission.ts"
+import { officialKey } from "../inspect/inspection.ts"
+import type { ScanInputFile, VettingArtifact } from "../inspect/model.ts"
+import { ScanAcquisition } from "../run/queue.vibe"
+import { MAX_ASSET_BYTES, type ReleaseAsset, type UpstreamRepository, type Wanted, anotherOwner, archiveAsset, copiesInArchive, establishedProject, mentionedRepositories, settledSince } from "./releases.ts"
+
+const maxMentions = 20
+const maxProjects = 5
+const maxReleases = 10
+const maxDownloadBytes = 1024 * 1024 * 1024
+const downloadTimeoutMs = 90_000
+const searchTimeoutMs = 8 * 60_000
+
+schema Account { login: string }
+schema Upstream { full_name: string; fork: boolean; private: boolean; stargazers_count: number; created_at: string; owner: Account }
+const Asset = Schema.Struct({ name: Schema.String, size: Schema.Number, state: Schema.String, digest: Schema.optionalKey(Schema.NullOr(Schema.String)), updated_at: Schema.String, browser_download_url: Schema.String })
+const Release = Schema.Struct({ tag_name: Schema.String, draft: Schema.Boolean, published_at: Schema.NullOr(Schema.String), assets: Schema.Array(Asset) })
+
+interface Search {
+  readonly found: Map<string, string>
+  readonly missing: Map<string, Wanted>
+  budget: number
+}
+
+function keyOf(wanted: Wanted) {
+  return officialKey({ path: wanted.name, sha256: wanted.sha256 })
+}
+
+effect function downloaded(url: string) {
+  const client = try HttpClient.HttpClient
+  const read = effect {
+    const response = try client.execute(HttpClientRequest.get(url, { headers: { "user-agent": "slop-vetting-controller" } }))
+    return response.status === 200 ? try boundedBytes(response, MAX_ASSET_BYTES, "release asset") : undefined
+  }
+  return timeoutOrElse(read, { duration: Duration.millis(downloadTimeoutMs), orElse: () => succeed(undefined) }) catch () => undefined
+}
+
+effect function searchProject(repository: string, name: string, now: number, search: Search) {
+  const api = try GitHub
+  const listed = api.json(`/repos/${name}`, Upstream) catch () => undefined
+  if (listed === undefined || listed.private) return false
+  const upstream: UpstreamRepository = { fullName: listed.full_name, owner: listed.owner.login, fork: listed.fork, stars: listed.stargazers_count, createdAt: listed.created_at }
+  const established = establishedProject(upstream, now)
+  const otherOwner = anotherOwner(upstream, repository)
+  if (!established || !otherOwner) return false
+  const releases = api.json(`/repos/${listed.full_name}/releases?per_page=${maxReleases}`, Schema.Array(Release), { limitBytes: 8 * 1024 * 1024 }) catch () => []
+  const record = (copies: ReadonlyArray<Wanted>, tag: string, asset: ReleaseAsset, publishedAt: string) => {
+    const settled = settledSince(publishedAt, now) && settledSince(asset.updatedAt, now)
+    for (const copy of copies) {
+      if (!officialCopy({ sameBytes: true, sameName: true, otherOwner, established, settled })) continue
+      search.found.set(keyOf(copy), `${upstream.fullName} release ${tag} (${asset.name})`)
+      search.missing.delete(keyOf(copy))
+    }
+  }
+  for (const release of releases) {
+    const publishedAt = release.published_at
+    if (release.draft || publishedAt === null || !settledSince(publishedAt, now)) continue
+    const assets = release.assets.filter((asset) => asset.state === "uploaded" && settledSince(asset.updated_at, now)).map((asset) => ({ url: asset.browser_download_url, asset: { name: asset.name, size: asset.size, digest: asset.digest ?? null, updatedAt: asset.updated_at } satisfies ReleaseAsset }))
+    for (const { asset } of assets) record([...search.missing.values()].filter((file) => file.name === asset.name && asset.digest === `sha256:${file.sha256}`), release.tag_name, asset, publishedAt)
+    for (const { url, asset } of assets.filter((entry) => archiveAsset(entry.asset)).sort((left, right) => left.asset.size - right.asset.size)) {
+      if (search.missing.size === 0) return true
+      if (asset.size > search.budget) break
+      search.budget -= asset.size
+      const bytes: Uint8Array | undefined = try downloaded(url)
+      if (bytes === undefined || (asset.digest !== null && asset.digest !== `sha256:${sha256Of(bytes)}`)) continue
+      record(copiesInArchive(bytes, [...search.missing.values()]), release.tag_name, asset, publishedAt)
+    }
+  }
+  return true
+}
+
+export effect function officialCopies(repository: string, files: ReadonlyArray<ScanInputFile>, artifacts: ReadonlyArray<VettingArtifact>) {
+  const unread = new Set(artifacts.filter((artifact) => artifact.origin === "repository" && artifact.state === "quarantined" && artifact.analysis === "pending").map((artifact) => artifact.path))
+  const search: Search = { found: new Map(), missing: new Map(), budget: maxDownloadBytes }
+  for (const file of files) {
+    if (!unread.has(file.path)) continue
+    const wanted: Wanted = { name: file.path.slice(file.path.lastIndexOf("/") + 1), sha256: sha256Of(file.bytes), bytes: file.bytes.byteLength }
+    search.missing.set(keyOf(wanted), wanted)
+  }
+  if (search.missing.size === 0) return search.found
+  const { githubToken } = try ScanAcquisition
+  const now = try Clock.currentTimeMillis
+  const reads = effect {
+    let projects = 0
+    for (const name of mentionedRepositories(files, [...search.missing.values()]).slice(0, maxMentions)) {
+      if (search.missing.size === 0 || projects >= maxProjects) return
+      if (try searchProject(repository, name, now, search)) projects += 1
+    }
+  }
+  try timeoutOrElse(Effect.provide(reads, github({ ...(githubToken === undefined ? {} : { token: githubToken }), userAgent: "slop-vetting-controller", timeoutMs: 30_000 })), { duration: Duration.millis(searchTimeoutMs), orElse: () => Effect.void })
+  return search.found
+}
