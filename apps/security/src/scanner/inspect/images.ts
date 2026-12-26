@@ -131,6 +131,7 @@ function wellFormedGif(bytes: Uint8Array): boolean {
     if (block === 0x3b) return hasGraphic && offset === bytes.length - 1;
     if (block === 0x21) {
       if (offset + 2 >= bytes.length) return false;
+      if (at(bytes, offset + 1) === 0xf9 && (at(bytes, offset + 2) !== 0x04 || offset + 8 > bytes.length || at(bytes, offset + 7) !== 0)) return false;
       if (at(bytes, offset + 1) === 0x01) {
         if (at(bytes, offset + 2) !== 0x0c || offset + 15 > bytes.length) return false;
         hasGraphic = true;
