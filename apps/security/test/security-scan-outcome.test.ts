@@ -248,7 +248,7 @@ describe('What a reviewer must answer (spec/security/admission.md, "The primary 
 
 const be32 = (value: number) => [(value >>> 24) & 0xff, (value >>> 16) & 0xff, (value >>> 8) & 0xff, value & 0xff];
 const box = (type: string, body: ReadonlyArray<number>) => [...be32(8 + body.length), ...utf8(type), ...body];
-const mp4 = [...box("ftyp", [...utf8("isom"), 0, 0, 2, 0, ...utf8("isom")]), ...box("moov", box("mvhd", new Array<number>(100).fill(0))), ...box("mdat", [1, 2, 3])];
+const mp4 = [...box("ftyp", [...utf8("isom"), 0, 0, 2, 0, ...utf8("isom")]), ...box("moov", [...box("mvhd", new Array<number>(100).fill(0)), ...box("trak", box("mdia", []))]), ...box("mdat", [1, 2, 3])];
 const ebml = (id: ReadonlyArray<number>, body: ReadonlyArray<number>) => [...id, 0x40 | (body.length >> 8), body.length & 0xff, ...body];
 const webm = [...ebml([0x1a, 0x45, 0xdf, 0xa3], ebml([0x42, 0x82], [...utf8("webm")])), ...ebml([0x18, 0x53, 0x80, 0x67], [...ebml([0x15, 0x49, 0xa9, 0x66], [0]), ...ebml([0x16, 0x54, 0xae, 0x6b], [0])])];
 
