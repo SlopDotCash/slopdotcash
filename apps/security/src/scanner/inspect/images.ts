@@ -45,6 +45,23 @@ function wellFormedPng(bytes: Uint8Array): boolean {
         return false;
     }
     first = false;
+    if (type === "iCCP") {
+      const start = offset + 8;
+      const limit = start + length;
+      let nul = start;
+      while (nul < limit && bytes[nul] !== 0) nul += 1;
+      const name = bytes.subarray(start, nul);
+      if (
+        name.length < 1 ||
+        name.length > 79 ||
+        nul + 2 >= limit ||
+        at(bytes, nul + 1) !== 0 ||
+        name[0] === 32 ||
+        name[name.length - 1] === 32 ||
+        ![...name].every((byte, index) => (byte >= 32 && byte <= 126) || byte >= 161 ? byte !== 32 || name[index + 1] !== 32 : false)
+      )
+        return false;
+    }
     if (crc32(bytes.subarray(offset + 4, offset + 8 + length)) !== uint32(bytes, offset + 8 + length)) return false;
     offset = end;
     if (type === "IDAT") data = true;
