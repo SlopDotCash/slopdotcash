@@ -226,6 +226,11 @@ function wellFormedWoff(bytes: Uint8Array): boolean {
   const count = uint16(bytes, 12);
   const directoryEnd = 44 + 20 * count;
   if (count === 0 || directoryEnd > bytes.length) return false;
+  // The metadata and private-data header fields are all zero when the block
+  // is absent and all nonzero when it is present (metaOrigLength included).
+  const metaPresent = uint32(bytes, 28) !== 0;
+  if ((uint32(bytes, 24) !== 0) !== metaPresent || (uint32(bytes, 32) !== 0) !== metaPresent) return false;
+  if ((uint32(bytes, 36) !== 0) !== (uint32(bytes, 40) !== 0)) return false;
   const tables = directory(bytes, 44, count, 20, (index) => (uint32(bytes, index + 8) > uint32(bytes, index + 12) ? null : { tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 4), length: uint32(bytes, index + 8) }));
   let end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
   for (const [offsetAt, lengthAt] of [[24, 28], [36, 40]] as const) {
