@@ -163,25 +163,47 @@ function wellFormedWebp(bytes: Uint8Array): boolean {
   let still = 0;
   let frames = 0;
   let animation = false;
+  let animationFlag = false;
   while (offset < bytes.length) {
     if (offset + 8 > bytes.length) return false;
     const tag = ascii(bytes, offset, 4);
     if (!/^[A-Z0-9 ]{4}$/u.test(tag)) return false;
     const size = le(offset + 4);
-    if (tag === "VP8X" && (chunks !== 0 || size !== 10)) return false;
+    if (offset + 8 + size > bytes.length) return false;
+    if (tag === "VP8X") {
+      if (chunks !== 0 || size !== 10) return false;
+      animationFlag = (at(bytes, offset + 8) & 0x02) !== 0;
+    }
     if (tag === "VP8 " || tag === "VP8L") still += 1;
     if (tag === "ANIM") {
-      if (first !== "VP8X" || animation || frames > 0) return false;
+      if (first !== "VP8X" || !animationFlag || animation || frames > 0 || size !== 6) return false;
       animation = true;
     }
     if (tag === "ANMF") {
-      if (!animation) return false;
+      if (!animation || size < 16) return false;
+      // 16-byte frame header, then ALPH? + one VP8 /VP8L image subchunk,
+      // each fitting exactly inside the ANMF payload (with RIFF padding).
+      let sub = offset + 8 + 16;
+      const end = offset + 8 + size;
+      let image = 0;
+      let alpha = 0;
+      while (sub < end) {
+        if (sub + 8 > end) return false;
+        const subTag = ascii(bytes, sub, 4);
+        const subSize = le(sub + 4);
+        if (subTag === "ALPH") alpha += 1;
+        else if (subTag === "VP8 " || subTag === "VP8L") image += 1;
+        else return false;
+        sub += 8 + subSize + (subSize % 2);
+      }
+      if (sub !== end || image !== 1 || alpha > 1) return false;
       frames += 1;
     }
     offset += 8 + size + (size % 2);
     chunks += 1;
   }
-  return chunks > 0 && offset === bytes.length && (still === 1 ? frames === 0 && !animation : still === 0 && frames > 0);
+  return chunks > 0 && offset === bytes.length && animation === animationFlag &&
+    (still === 1 ? frames === 0 && !animation : still === 0 && frames > 0);
 }
 
 const uint16 = (bytes: Uint8Array, index: number) => (at(bytes, index) << 8) | at(bytes, index + 1);
