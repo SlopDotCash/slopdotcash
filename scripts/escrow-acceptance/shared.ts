@@ -1126,10 +1126,11 @@ export class FaultRpc {
       fetch: async (request) => {
         const text = await request.text();
         const call = JSON.parse(text) as RpcCall;
-        if (this.lookupsToFail.includes(call.method)) {
-          this.lookupsToFail = this.lookupsToFail.filter(
-            (method) => method !== call.method,
-          );
+        const lookupIndex = this.lookupsToFail.indexOf(call.method);
+        if (lookupIndex !== -1) {
+          // One armed entry fails one lookup: a method listed twice must
+          // fail twice, not be cleared by the first failure.
+          this.lookupsToFail.splice(lookupIndex, 1);
           return new Response("simulated outage", { status: 503 });
         }
         const response = await fetch(upstream, {
