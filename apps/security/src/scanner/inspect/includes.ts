@@ -12,7 +12,7 @@ const unresolvedLiteral: GypLiteral = { kind: "unresolved" };
 
 /** @throws {never} */
 export function decodeText(bytes: Uint8Array): string | null {
-  if (bytes.subarray(0, 8192).includes(0)) return null;
+  if (bytes.includes(0)) return null;
   try {
     return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch {
