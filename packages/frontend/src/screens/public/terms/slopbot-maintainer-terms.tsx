@@ -6,6 +6,18 @@ import type { TermsPage } from "./terms.ts";
 const { exactAmount, help, oldAmount, page, payer } = cardTerms;
 const { monthlyCap, pauseDays, percent, version, waitDays } = maintainerTerms;
 
+const barred = (
+  <>
+    <h2>Who can&apos;t be paid</h2>
+    <p>
+      US sanctions law stops {payer} and Slop Cash from paying anyone in{" "}
+      {blockedPlaces}, and anyone the US government lists. A share or a wallet
+      is refused to anyone that law bars us from paying. By accepting these
+      terms, you confirm that this is not you.
+    </p>
+  </>
+);
+
 export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
   title: "Maintainer terms for Slopbot",
   stamp: `Terms version ${version}`,
@@ -143,13 +155,7 @@ export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
         project&apos;s shares are kept in the same way.
       </p>
 
-      <h2>Who can&apos;t be paid</h2>
-      <p>
-        US sanctions law stops {payer} and Slop Cash from paying anyone in{" "}
-        {blockedPlaces}, and anyone the US government lists. A share or a wallet
-        is refused to anyone that law bars us from paying. By accepting these
-        terms, you confirm that this is not you.
-      </p>
+      {barred}
 
       <h2>Tax details</h2>
       <p>

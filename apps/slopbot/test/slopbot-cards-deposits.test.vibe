@@ -5,7 +5,7 @@ import { CardDeposits, type FeeDeposit } from "@repo/ports/slopbot"
 import { CardDepositsLive } from "../src/cards/depositRows.vibe"
 import { shortNoticesEnded, waitingDeposits } from "../src/cards/depositSweep.vibe"
 import { D1, sql } from "@repo/platform/d1"
-import { askedPull, deposit, feeWalletKey, finalized, justBefore, outcomeOf, paidPull, pay, publish, rejectedDeposit, returned, sweep, wallet, week, withWallet } from "./support/cardDeposits.vibe"
+import { askedPull, deposit, feeWalletKey, finalized, justBefore, outcomeOf, paidPull, pay, publish, rejectedDeposit, returned, sweep, week, withWallet } from "./support/cardDeposits.vibe"
 import type { CardRepo } from "./support/cardWorld.ts"
 import { CardWorld, ask, cardWorld, carded, charge, check, command, day, earning, hour, inWorld, maintainerId, minute, newPull, newRepo, newUser, onGithub, outcome, read, same, saveCard, saved, setState, ticks, wait, write } from "./support/cards.vibe"
 

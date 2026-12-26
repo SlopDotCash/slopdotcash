@@ -1,7 +1,7 @@
 // spec/fees/cardDeposits.md, "A payer on the US sanctions list is never accepted, kept or refunded, and an unread list delays only that deposit"; spec/slopbot/cardDeposits.md, "An admin sets the wallet a project's part goes to, and a new owner clears it"
 import { EvmRpc, checksum, encodeCall, evmRpc } from "@repo/platform/chain/evm"
 import { PayeeList } from "@repo/ports/slopbot"
-import { type ListRead, type ScreenStep, listRead, sanctionsChainId, sanctionsOracle, screened, unreadLimit } from "../../gen/fees__cardDeposits.effect.vibe"
+import { type ListRead, type ScreenStep, listRead, sanctionsOracle, screened, unreadLimit } from "../../gen/fees__cardDeposits.effect.vibe"
 import { sanctionsListAbi } from "./abi.ts"
 import { failureReason } from "./steps.vibe"
 
