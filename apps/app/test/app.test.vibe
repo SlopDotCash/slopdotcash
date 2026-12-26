@@ -165,6 +165,13 @@ it.effect('Open a page by its address (spec/app/index.md, "Story: Open a page by
   }))
 })
 
+it.effect('Keep a page readable after many other addresses (spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier")', () => effect {
+  for (let index = 0; index < 70; index += 1) try servedShell(`/sponsor-programmes/other-${index}`, "local")
+  const secure = try servedShell("/secure-your-repo", "local")
+  const readable = secure.slice(secure.indexOf("<noscript>"), secure.indexOf("</noscript>"))
+  try Effect.try(() => assert.deepStrictEqual(readable.includes("Why not a public issue?"), true))
+})
+
 it.effect('Name each page in the served shell head (spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier")', () => effect {
   const points = try servedShell("/points", "local")
   const production = try servedShell("/points", "production")
