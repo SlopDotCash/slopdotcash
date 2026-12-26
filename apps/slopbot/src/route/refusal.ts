@@ -97,6 +97,12 @@ export function unreadableDetail(text: string | undefined): string {
   const trimmed = text.trim();
   if (trimmed === "") return "reply text was empty";
   if (trimmed.startsWith("```")) return "reply was wrapped in a Markdown fence";
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    if (parsed === null || typeof parsed !== "object") return "reply was JSON, but not an object or array";
+  } catch {
+    // Not JSON at all; the prose and cut-off readings below name it.
+  }
   if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) return "reply had prose before the JSON";
   if (!trimmed.endsWith("}") && !trimmed.endsWith("]")) return "reply JSON was cut off or followed by prose";
   return "reply text was not valid JSON";
