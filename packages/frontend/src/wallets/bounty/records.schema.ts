@@ -4,7 +4,7 @@ import { Schema } from "effect";
 
 const pattern = (expression: RegExp) => Schema.String.check(Schema.isPattern(expression));
 
-const quantity = /^(0[xX][0-9a-fA-F]+|0|[1-9][0-9]*)$/u;
+const quantity = /^(0x(?:0|[1-9a-fA-F][0-9a-fA-F]*)|0|[1-9][0-9]*)$/u;
 
 export const Quantity = pattern(quantity);
 
