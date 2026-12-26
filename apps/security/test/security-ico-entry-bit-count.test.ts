@@ -28,13 +28,13 @@ const chunk = (type: string, data: Uint8Array): Uint8Array => {
   view.setUint32(8 + data.length, (crc ^ 0xffffffff) >>> 0);
   return out;
 };
-const png32 = (): Uint8Array => {
+const png32 = (colorType = 6): Uint8Array => {
   const ihdr = new Uint8Array(13);
   const view = new DataView(ihdr.buffer);
   view.setUint32(0, 1);
   view.setUint32(4, 1);
   ihdr[8] = 8;
-  ihdr[9] = 6;
+  ihdr[9] = colorType;
   return new Uint8Array([
     0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
     ...chunk("IHDR", ihdr),
@@ -66,5 +66,9 @@ describe('scanner ICO entry structure (spec/security/admission.md, "Every review
     expect(wellFormedImage("a.ico", ico(1))).toBeNull();
     expect(wellFormedImage("a.ico", ico(32, png32()))).toBe("ico");
     expect(wellFormedImage("a.ico", ico(24, png32()))).toBeNull();
+    // Pillow writes directory bit count 32 for RGB PNG entries too (IHDR depth 24).
+    expect(wellFormedImage("a.ico", ico(32, png32(2)))).toBe("ico");
+    expect(wellFormedImage("a.ico", ico(24, png32(2)))).toBe("ico");
+    expect(wellFormedImage("a.ico", ico(8, png32(2)))).toBeNull();
   });
 });
