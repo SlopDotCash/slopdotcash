@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import type { ServerResponse } from "node:http";
 import path from "node:path";
-import { loadConfig } from "../config.ts";
+import { loadConfig, parsePnpmWorkspacePackages, patternSegmentDeclaresName } from "../config.ts";
 import { parseTomlStringArray } from "../util.ts";
 import {
   CORS_HEADERS,
@@ -854,40 +854,94 @@ function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; r
   const wsFile = path.join(root, "pnpm-workspace.yaml");
   if (!fs.existsSync(wsFile)) return undefined;
   const content = fs.readFileSync(wsFile, "utf8");
+  const patterns = parsePnpmWorkspacePackages(content);
+  if (patterns === undefined) return undefined;
   const includes: string[] = [];
   const excludes: string[] = [];
-  let inPackages = false;
-  for (const rawLine of content.split(/\r?\n/)) {
-    const noComment = rawLine.replace(/#.*$/, "");
-    if (!noComment.trim()) continue;
-    if (/^\s*packages\s*:\s*$/.test(noComment)) {
-      inPackages = true;
-      continue;
-    }
-    if (inPackages) {
-      if (!/^\s/.test(noComment)) {
-        inPackages = false;
-        continue;
-      }
-      const itemMatch = /^\s*-\s*(.+?)\s*$/.exec(noComment);
-      if (!itemMatch) continue;
-      let val = itemMatch[1]!.trim();
-      if ((val.startsWith("'") && val.endsWith("'")) || (val.startsWith('"') && val.endsWith('"'))) {
-        val = val.slice(1, -1);
-      }
-      val = val.trim();
-      if (!val) continue;
-      if (val.startsWith("!")) excludes.push(normalizeRelPosix(val.slice(1)));
-      else includes.push(normalizeRelPosix(val));
-    }
+  for (const pattern of patterns) {
+    const val = pattern.trim();
+    if (!val) continue;
+    if (val.startsWith("!") && val[1] !== "(") excludes.push(normalizeRelPosix(val.slice(1)));
+    else includes.push(normalizeRelPosix(val));
   }
   return includes.length > 0 ? { includes, excludes } : undefined;
+}
+
+function patternSegmentDeclaresLib(part: string): boolean {
+  return patternSegmentDeclaresName(part, "lib");
+}
+
+function workspaceSegmentsMatch(
+  patternParts: readonly string[],
+  segments: readonly string[],
+  patternIndex = 0,
+  segmentIndex = 0,
+  memo: Map<string, boolean> = new Map(),
+): boolean {
+  const key = `${patternIndex}:${segmentIndex}`;
+  const cached = memo.get(key);
+  if (cached !== undefined) return cached;
+  let result: boolean;
+  if (patternIndex >= patternParts.length) {
+    result = segmentIndex >= segments.length;
+  } else if (patternParts[patternIndex] === "**") {
+    result = false;
+    for (let i = segmentIndex; i <= segments.length; i += 1) {
+      if (workspaceSegmentsMatch(patternParts, segments, patternIndex + 1, i, memo)) {
+        result = true;
+        break;
+      }
+    }
+  } else if (segmentIndex >= segments.length) {
+    result = false;
+  } else {
+    let ok: boolean;
+    try {
+      ok = path.matchesGlob(segments[segmentIndex]!, patternParts[patternIndex]!);
+    } catch {
+      ok = patternParts[patternIndex] === segments[segmentIndex];
+    }
+    result =
+      ok && workspaceSegmentsMatch(patternParts, segments, patternIndex + 1, segmentIndex + 1, memo);
+  }
+  memo.set(key, result);
+  return result;
+}
+
+function libSegmentIsDeclared(patternParts: readonly string[], segments: readonly string[], index: number): boolean {
+  return patternParts.some(
+    (part, p) =>
+      patternSegmentDeclaresLib(part) &&
+      workspaceSegmentsMatch(patternParts.slice(0, p), segments.slice(0, index)) &&
+      workspaceSegmentsMatch(patternParts.slice(p + 1), segments.slice(index + 1)),
+  );
+}
+
+function testFixturesPairIsDeclared(
+  patternParts: readonly string[],
+  segments: readonly string[],
+  index: number,
+): boolean {
+  return patternParts.some(
+    (part, p) =>
+      patternSegmentDeclaresName(part, "test") &&
+      patternParts[p + 1] !== undefined &&
+      patternSegmentDeclaresName(patternParts[p + 1]!, "fixtures") &&
+      workspaceSegmentsMatch(patternParts.slice(0, p), segments.slice(0, index)) &&
+      workspaceSegmentsMatch(patternParts.slice(p + 2), segments.slice(index + 2)),
+  );
 }
 
 function expandWorkspacePattern(root: string, pattern: string): string[] {
   const clean = normalizeRelPosix(pattern);
   if (!clean) return [];
-  if (!clean.includes("*") && !clean.includes("?") && !clean.includes("[")) {
+  if (
+    !clean.includes("*") &&
+    !clean.includes("?") &&
+    !clean.includes("[") &&
+    !/\{[^}]*\}/.test(clean) &&
+    !/[@+!]\([^)]*\)/.test(clean)
+  ) {
     const full = path.join(root, clean);
     return fs.statSync(full, { throwIfNoEntry: false })?.isDirectory() ? [clean] : [];
   }
@@ -896,7 +950,32 @@ function expandWorkspacePattern(root: string, pattern: string): string[] {
     for (const match of fs.globSync(clean, { cwd: root })) {
       const norm = normalizeRelPosix(match);
       if (!norm) continue;
-      if (norm.split("/").some((seg) => SKIP_DIR_NAMES.has(seg))) continue;
+      const segments = norm.split("/");
+      const patternParts = clean.split("/");
+      const leafLibIsDeclaredMember =
+        segments[segments.length - 1] === "lib" &&
+        fs.existsSync(path.join(root, norm, "package.json"));
+      if (
+        segments.some(
+          (seg, i) =>
+            (SKIP_DIR_NAMES.has(seg) &&
+              !(seg === "lib" &&
+                ((i === segments.length - 1 && leafLibIsDeclaredMember) ||
+                  libSegmentIsDeclared(patternParts, segments, i)))) ||
+            seg === ".turbo" ||
+            seg === ".worktrees",
+        )
+      )
+        continue;
+      if (
+        segments.some(
+          (seg, i) =>
+            seg === "test" &&
+            segments[i + 1] === "fixtures" &&
+            !testFixturesPairIsDeclared(patternParts, segments, i),
+        )
+      )
+        continue;
       if (fs.statSync(path.join(root, norm), { throwIfNoEntry: false })?.isDirectory()) {
         results.push(norm);
       }

@@ -19,6 +19,7 @@ import { shelled } from "../../conform.ts";
 import { canonical } from "../../conformance.ts";
 import { appDirAt, APP_DIR_PATH } from "../../device.ts";
 import { installQuintEvaluator } from "../../doctor.ts";
+import { auditExternalServices, readPnpmWorkspaceDirs } from "../../emulate/registry.ts";
 import { machineRules, vibestackConfig, withWorkspaceBarrels } from "../../eslint.ts";
 import { explored, isFreshDist } from "../../explore.ts";
 import { prove } from "../../machine.ts";
@@ -280,9 +281,422 @@ describe("eslint.ts security, bypass, and false-positive fixes", () => {
     ]);
     expect(parsePnpmWorkspacePackages("packages:\n# apps\n- apps/*\n- 'it''s/*'\nonlyBuiltDependencies:\n- esbuild\n")).toEqual(["apps/*", "it's/*"]);
     expect(parsePnpmWorkspacePackages("\uFEFFpackages:\n  - apps/*\n")).toEqual(["apps/*"]);
+    expect(parsePnpmWorkspacePackages("  packages:\n    - modules/*\n")).toEqual(["modules/*"]);
+    expect(
+      parsePnpmWorkspacePackages("  packages:\n  - modules/*\n  onlyBuiltDependencies:\n  - esbuild\n"),
+    ).toEqual(["modules/*"]);
+    expect(
+      parsePnpmWorkspacePackages("  onlyBuiltDependencies:\n    - esbuild\n  packages:\n    - apps/*\n"),
+    ).toEqual(["apps/*"]);
+    expect(parsePnpmWorkspacePackages("foo:\n  packages:\n    - nested/*\n")).toBeUndefined();
+    expect(parsePnpmWorkspacePackages('"packages": [apps/*, libs/*]\n')).toEqual(["apps/*", "libs/*"]);
+    expect(parsePnpmWorkspacePackages("'packages':\n  - apps/*\n  - libs/*\n")).toEqual(["apps/*", "libs/*"]);
+    expect(parsePnpmWorkspacePackages("foo:\n  \"packages\":\n    - nested/*\n")).toBeUndefined();
     expect(parsePnpmWorkspacePackages("\uFEFFpackages: [\"apps/*\"]\n")).toEqual(["apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages:\n  - it's/* # comment\n  - apps/*\n")).toEqual(["it's/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [it's/*, \"a # b/*\", 'c,d/*']\n")).toEqual(["it's/*", "a # b/*", "c,d/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [&a 'a # b/*', apps/*]\n")).toEqual(["a # b/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [&b, apps/*]\n")).toEqual(["apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [apps/*, &b]\n")).toEqual(["apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [!!str, apps/*]\n")).toEqual(["apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [&b !!str, apps/*]\n")).toEqual(["apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [!foo, apps/*]\n")).toEqual(["!foo", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [&b !foo, apps/*]\n")).toEqual(["!foo", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [!foo &b, apps/*]\n")).toEqual(["apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [!e!foo, apps/*]\n")).toEqual(["apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [!<tag:yaml.org,2002:str>, apps/*]\n")).toEqual(["apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages:\n  - !foo\n  - apps/*\n")).toEqual(["!foo", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages:\n  - &b !foo\n  - apps/*\n")).toEqual(["!foo", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages:\n  - !<tag:yaml.org,2002:str>\n  - apps/*\n")).toEqual([
+      "apps/*",
+    ]);
+    expect(
+      parsePnpmWorkspacePackages("packages: [\n  &member\n  'modules/a # b/*', modules/common/*\n]\n"),
+    ).toEqual(["modules/a # b/*", "modules/common/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [\n  !!str\n  'a # b/*', apps/*\n]\n")).toEqual(["a # b/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [\n  &a !!str\n  'a # b/*', apps/*\n]\n")).toEqual([
+      "a # b/*",
+      "apps/*",
+    ]);
+    expect(parsePnpmWorkspacePackages("packages: [\n  &a\n  !!str\n  'a # b/*', apps/*\n]\n")).toEqual([
+      "a # b/*",
+      "apps/*",
+    ]);
+    expect(parsePnpmWorkspacePackages("packages:\n  - &a 'a # b/*'\n  - !!str 'c # d/*'\n  - apps/*\n")).toEqual(["a # b/*", "c # d/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages:\n  - &a\n    'x # y/*'\n  - apps/*\n")).toEqual(["x # y/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages:\n  - !!str\n    apps/*\n  - libs/*\n")).toEqual(["apps/*", "libs/*"]);
+    expect(parsePnpmWorkspacePackages("packages:\n  - 'a\n    b # c/*'\n  - apps/*\n")).toEqual(["a b # c/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages('packages:\n  - "modules/alpha-\\\n    beta/*"\n  - apps/*\n')).toEqual(["modules/alpha-beta/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages('packages:\n  - "modules/alpha\n    beta/*"\n  - apps/*\n')).toEqual(["modules/alpha beta/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [!foo.bar 'a # b/*', apps/*]\n")).toEqual(["a # b/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages:\n  - !foo.bar 'a # b/*'\n  - apps/*\n")).toEqual(["a # b/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [\n  apps/*, 'a # b/*'\n]\n")).toEqual(["apps/*", "a # b/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [\n  'a\n  b # c/*', apps/*\n]\n")).toEqual([
+      "a b # c/*",
+      "apps/*",
+    ]);
+    expect(parsePnpmWorkspacePackages("packages:\n  - packages/['a-z]/* # comment\n  - packages/{'a,b}/* # comment\n")).toEqual(["packages/['a-z]/*", "packages/{'a,b}/*"]);
+    expect(parsePnpmWorkspacePackages("packages:\n  - -'a/* # comment\n")).toEqual(["-'a/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [-'a/*, apps/*] # comment\n")).toEqual(["-'a/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [a{b}/*, 'x,y/*']\n")).toEqual(["a{b}/*", "x,y/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [a[b]/*, 'x,y/*']\n")).toEqual(["a[b]/*", "x,y/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [libs/[ab]c, apps/*]\n")).toEqual(["libs/[ab]c", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [a[b{c]d/*, apps/*]\n")).toEqual(["a[b{c]d/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [\n  a[b{c]d/*, apps/*\n]\n")).toEqual(["a[b{c]d/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [a{b[c}d/*, apps/*]\n")).toEqual(["a{b[c}d/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [a{b,'c}/*, apps/*]\n")).toEqual(["a{b,'c}/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [a[b,'c]/*, apps/*]\n")).toEqual(["a[b,'c]/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [a[b, 'c']/*, apps/*]\n")).toEqual(["a[b, 'c']/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [src/[[a]/*.ts, apps/*]\n")).toEqual(["src/[[a]/*.ts", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [src/[a[b]/*.ts, apps/*]\n")).toEqual(["src/[a[b]/*.ts", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [src/[]a]/*.ts, apps/*]\n")).toEqual(["src/[]a]/*.ts", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [src/[!]a]/*.ts, apps/*]\n")).toEqual(["src/[!]a]/*.ts", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [src/[[]/*.ts, apps/*]\n")).toEqual(["src/[[]/*.ts", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: &x [apps/*, 'a # b/*']\n")).toEqual(["apps/*", "a # b/*"]);
+    expect(parsePnpmWorkspacePackages('packages: &a ["x"]\n')).toEqual(["x"]);
+    expect(parsePnpmWorkspacePackages('packages: &a ["libs/*", apps/*]\n')).toEqual(["libs/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: !!seq [apps/*]\n")).toEqual(["apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: &members !!seq [modules/*]\n")).toEqual(["modules/*"]);
+    expect(parsePnpmWorkspacePackages("packages: !!seq &members [modules/*]\n")).toEqual(["modules/*"]);
+    expect(
+      parsePnpmWorkspacePackages("defs: &members\n  - apps/*\npackages: *members\n"),
+    ).toEqual(["apps/*"]);
+    expect(
+      parsePnpmWorkspacePackages(
+        'defs: &members\n  - "modules/alpha\n    beta/*"\npackages: *members\n',
+      ),
+    ).toEqual(["modules/alpha beta/*"]);
+    expect(
+      parsePnpmWorkspacePackages(
+        "defs: &members\n  - 'modules/alpha\n    beta/*'\npackages: *members\n",
+      ),
+    ).toEqual(["modules/alpha beta/*"]);
+    expect(
+      parsePnpmWorkspacePackages(
+        'defs: &members\n  - apps/*\n  - "modules/alpha\n    beta/*"\npackages: *members\n',
+      ),
+    ).toEqual(["apps/*", "modules/alpha beta/*"]);
+    expect(
+      parsePnpmWorkspacePackages("defs: &members [apps/*, libs/*]\npackages: *members\n"),
+    ).toEqual(["apps/*", "libs/*"]);
+    expect(
+      parsePnpmWorkspacePackages(
+        "defs: &members [\n  'modules/with\n  # label/*', apps/*\n]\npackages: *members\n",
+      ),
+    ).toEqual(["modules/with # label/*", "apps/*"]);
+    expect(
+      parsePnpmWorkspacePackages(
+        'defs: &members [\n  "modules/with\n  # label/*", apps/*\n]\npackages: *members\n',
+      ),
+    ).toEqual(["modules/with # label/*", "apps/*"]);
+    expect(
+      parsePnpmWorkspacePackages(
+        "defs: &members [\n  apps/*, # note\n  libs/*\n]\npackages: *members\n",
+      ),
+    ).toEqual(["apps/*", "libs/*"]);
+    expect(
+      parsePnpmWorkspacePackages("defs: &one apps/*\npackages:\n  - *one\n  - libs/*\n"),
+    ).toEqual(["apps/*", "libs/*"]);
+    expect(parsePnpmWorkspacePackages("defs: &one apps/*\npackages: [*one, libs/*]\n")).toEqual([
+      "apps/*",
+      "libs/*",
+    ]);
+    expect(parsePnpmWorkspacePackages("packages:\n  - '*one'\n")).toEqual(["*one"]);
+    // Anchors defined on sequence items before `packages:` resolve too.
+    expect(
+      parsePnpmWorkspacePackages("shared:\n  - &one libs/one\npackages: [*one]\n"),
+    ).toEqual(["libs/one"]);
+    expect(
+      parsePnpmWorkspacePackages("shared:\n  - &one libs/one\npackages:\n  - *one\n  - apps/*\n"),
+    ).toEqual(["libs/one", "apps/*"]);
+    expect(
+      parsePnpmWorkspacePackages("shared:\n  - &members [libs/one, libs/two]\npackages: *members\n"),
+    ).toEqual(["libs/one", "libs/two"]);
+    expect(
+      parsePnpmWorkspacePackages(
+        "shared:\n  - &members\n    - libs/one\n    - libs/two\npackages: *members\n",
+      ),
+    ).toEqual(["libs/one", "libs/two"]);
+    // Anchors inside a preceding key's unanchored flow value resolve too:
+    // the flow spelling of the block-sequence case above.
+    expect(
+      parsePnpmWorkspacePackages("defs: [&one apps/*, libs/*]\npackages: [*one]\n"),
+    ).toEqual(["apps/*"]);
+    expect(
+      parsePnpmWorkspacePackages("defs: {one: &one apps/*}\npackages: [*one]\n"),
+    ).toEqual(["apps/*"]);
+    // A quoted flow key ends unambiguously, so the anchored value may
+    // follow its colon with no intervening space.
+    expect(
+      parsePnpmWorkspacePackages('defs: {"one": &one apps/*}\npackages: [*one]\n'),
+    ).toEqual(["apps/*"]);
+    expect(
+      parsePnpmWorkspacePackages('defs: {"one":&one apps/*}\npackages: [*one]\n'),
+    ).toEqual(["apps/*"]);
+    expect(
+      parsePnpmWorkspacePackages("defs: {'one':&one apps/*}\npackages: [*one]\n"),
+    ).toEqual(["apps/*"]);
+    // A plain key still needs the separator space: `one:&one` is one
+    // plain scalar, not a mapping entry, so no anchor is defined.
+    expect(
+      parsePnpmWorkspacePackages("defs: {one:&one apps/*}\npackages: [*one]\n"),
+    ).toEqual(["*one"]);
+    expect(
+      parsePnpmWorkspacePackages("defs: [\n  &one apps/*,\n  libs/*,\n]\npackages: [*one]\n"),
+    ).toEqual(["apps/*"]);
+    expect(
+      parsePnpmWorkspacePackages("shared:\n  - [&one libs/one]\npackages: [*one]\n"),
+    ).toEqual(["libs/one"]);
+    // A quoted scalar starting with `&` defines no anchor.
+    expect(
+      parsePnpmWorkspacePackages('defs: ["&one apps/*"]\npackages: [*one]\n'),
+    ).toEqual(["*one"]);
+    expect(parsePnpmWorkspacePackages("!!str packages: [apps/*]\n")).toEqual(["apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [&a !!str 'a # b/*', apps/*]\n")).toEqual(["a # b/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages:\n  - !!str &a 'a # b/*'\n  - apps/*\n")).toEqual(["a # b/*", "apps/*"]);
+    expect(
+      parsePnpmWorkspacePackages("packages:\n  - &a apps/*\n  - !!str libs/*\n  - &b !!str modules/*\n  - !apps/old\n"),
+    ).toEqual(["apps/*", "libs/*", "modules/*", "!apps/old"]);
+    expect(parsePnpmWorkspacePackages("packages: [&a apps/*, !!str libs/*]\n")).toEqual(["apps/*", "libs/*"]);
+    expect(
+      parsePnpmWorkspacePackages(
+        "packages:\n  - ! 'a # b/*'\n  - !<tag:yaml.org,2002:str> 'c # d/*'\n  - &a ! 'e # f/*'\n  - apps/*\n",
+      ),
+    ).toEqual(["a # b/*", "c # d/*", "e # f/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [! 'a # b/*', apps/*]\n")).toEqual(["a # b/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [!<tag:yaml.org,2002:str> apps/*, libs/*]\n")).toEqual([
+      "apps/*",
+      "libs/*",
+    ]);
+    expect(parsePnpmWorkspacePackages("packages: [a{b: 'c}/*, apps/*]\n")).toEqual(["a{b: 'c}/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages:\n  - a:'b/* # comment\n  - apps/*\n")).toEqual(["a:'b/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages('packages:\n  - a:"b/* # comment\n  - apps/*\n')).toEqual(['a:"b/*', "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages:\n  - a:['x-z]/* # comment\n  - apps/*\n")).toEqual(["a:['x-z]/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [modules/o:'hara/*, apps/*]\n")).toEqual([
+      "modules/o:'hara/*",
+      "apps/*",
+    ]);
+    expect(
+      parsePnpmWorkspacePackages("packages: [\n  modules/with\n    'quote/*, # note\n  apps/*\n]\n"),
+    ).toEqual(["modules/with 'quote/*", "apps/*"]);
+    expect(
+      parsePnpmWorkspacePackages(
+        "packages: [\n  it's/*, # comment\n  '!apps/old', 'it''s # here/*', \"apps/*\"\n]\n",
+      ),
+    ).toEqual(["it's/*", "!apps/old", "it's # here/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [key:'a/*', apps/*]\n")).toEqual(["key:'a/*'", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages:\n  - key:'a/*'\n  - apps/*\n")).toEqual(["key:'a/*'", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [a:'b/*, apps/*]\n")).toEqual(["a:'b/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [!apps/old, apps/*]\n")).toEqual(["!apps/old", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [apps/*, !old]\n")).toEqual(["apps/*", "!old"]);
+    expect(parsePnpmWorkspacePackages("packages:\n  - apps/*\n  - !old\n")).toEqual(["apps/*", "!old"]);
+    expect(parsePnpmWorkspacePackages("packages:\n  - a&b/*\n  - apps/*\n")).toEqual(["a&b/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [a&b/*, apps/*]\n")).toEqual(["a&b/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages:\n  - a#b/*\n  - apps/*\n")).toEqual(["a#b/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [a#b/*, apps/*]\n")).toEqual(["a#b/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [[apps/*], libs/*]\n")).toEqual(["[apps/*]", "libs/*"]);
+    expect(parsePnpmWorkspacePackages("packages:\n  - ]a/*\n  - apps/*\n")).toEqual(["]a/*", "apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [apps/*, libs/*] # comment\n")).toEqual(["apps/*", "libs/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [\n  apps/*,\n] # comment\n")).toEqual(["apps/*"]);
+    expect(parsePnpmWorkspacePackages("packages: [a[b/*, apps/*]\n")).toEqual([]);
+    expect(parsePnpmWorkspacePackages("packages: []a/*, apps/*]\n")).toEqual([]);
     expect(workspaceGlobs(root).include).toEqual(["packages/[a-z]*"]);
     expect(workspaceMemberDirs(root)).toEqual(["packages/alpha"]);
+  });
+
+  it("reads a flow workspace list in both workspace discovery paths", () => {
+    const root = makeTempDir("vibestack-workspace-flow-");
+    writeTree(root, {
+      "pnpm-workspace.yaml": "packages: [it's/*, apps/*, '!apps/old']\n",
+      "it's/example/package.json": "{}",
+      "apps/example/package.json": "{}",
+      "apps/old/package.json": "{}",
+    });
+    expect(workspaceMemberDirs(root)).toEqual(["apps/example", "it's/example"]);
+    expect(readPnpmWorkspaceDirs(root)).toEqual(["apps/example", "it's/example"]);
+  });
+
+  it("discovers brace-only workspace globs in both readers", () => {
+    const root = makeTempDir("vibestack-workspace-brace-");
+    writeTree(root, {
+      "pnpm-workspace.yaml": "packages: ['modules/{alpha,beta}']\n",
+      "modules/alpha/package.json": "{}",
+      "modules/beta/package.json": "{}",
+    });
+    expect(workspaceMemberDirs(root)).toEqual(["modules/alpha", "modules/beta"]);
+    expect(readPnpmWorkspaceDirs(root)).toEqual(["modules/alpha", "modules/beta"]);
+  });
+
+  it("discovers extglob-only workspace globs in both readers", () => {
+    const root = makeTempDir("vibestack-workspace-extglob-");
+    writeTree(root, {
+      "apps/web/package.json": "{}",
+      "apps/lib/package.json": "{}",
+      "apps/other/package.json": "{}",
+    });
+    for (const packages of ["['apps/@(web|lib)']", "['apps/+(web|lib)']"]) {
+      writeTree(root, { "pnpm-workspace.yaml": `packages: ${packages}\n` });
+      expect(workspaceMemberDirs(root)).toEqual(["apps/lib", "apps/web"]);
+      expect(readPnpmWorkspaceDirs(root)).toEqual(["apps/lib", "apps/web"]);
+    }
+  });
+
+  it("treats a leading extglob negation as an include in both readers", () => {
+    const root = makeTempDir("vibestack-workspace-leading-extglob-");
+    writeTree(root, {
+      "api/package.json": "{}",
+      "web/package.json": "{}",
+      "legacy/package.json": "{}",
+      "pnpm-workspace.yaml": "packages: ['!(legacy)']\n",
+    });
+    expect(workspaceMemberDirs(root)).toEqual(["api", "web"]);
+    expect(readPnpmWorkspaceDirs(root)).toEqual(["api", "web"]);
+    writeTree(root, { "pnpm-workspace.yaml": "packages: ['*', '!legacy']\n" });
+    expect(workspaceMemberDirs(root)).toEqual(["api", "web"]);
+    expect(readPnpmWorkspaceDirs(root)).toEqual(["api", "web"]);
+  });
+
+  it("does not expand workspace globs into generated build output", () => {
+    const root = makeTempDir("vibestack-workspace-build-");
+    writeTree(root, {
+      "pnpm-workspace.yaml": "packages:\n  - packages/**\n",
+      "packages/core/package.json": "{\"name\":\"core\"}",
+      "packages/core/src/index.ts": "export const value = 1;",
+      "packages/core/build/src/stale.js": "export const stale = true;",
+      "packages/core/coverage/lcov.info": "",
+    });
+    const dirs = readPnpmWorkspaceDirs(root) ?? [];
+    expect(dirs).toContain("packages/core");
+    expect(dirs.some((dir) => dir.split("/").includes("build"))).toBe(false);
+    expect(dirs.some((dir) => dir.split("/").includes("coverage"))).toBe(false);
+  });
+
+  it("does not audit generated lib output as another workspace member", () => {
+    const root = makeTempDir("vibestack-workspace-generated-lib-");
+    writeTree(root, {
+      "pnpm-workspace.yaml": "packages:\n  - packages/**\n",
+      "packages/core/package.json": "{\"name\":\"core\"}",
+      "packages/core/src/index.ts": "export const value = 1;",
+      "packages/core/lib/src/stale.js": 'export const endpoint = "https://api.stripe.com/v1";',
+    });
+    expect(workspaceMemberDirs(root)).toEqual(["packages/core"]);
+    expect(readPnpmWorkspaceDirs(root)).not.toContain("packages/core/lib");
+    const { scannedFiles, uncovered } = auditExternalServices(root);
+    expect({ scannedFiles, uncovered: uncovered.map(({ service }) => service) }).toEqual({
+      scannedFiles: 1,
+      uncovered: [],
+    });
+  });
+
+  it("treats an unmatched brace in a workspace pattern as a literal path", () => {
+    const root = makeTempDir("vibestack-workspace-literal-brace-");
+    writeTree(root, {
+      "pnpm-workspace.yaml": "packages: ['apps/we{b']\n",
+      "apps/we{b/package.json": "{}",
+    });
+    expect(readPnpmWorkspaceDirs(root)).toEqual(["apps/we{b"]);
+  });
+
+  it("keeps a declared workspace member named lib in both readers", () => {
+    const root = makeTempDir("vibestack-workspace-lib-");
+    writeTree(root, {
+      "apps/lib/package.json": "{}",
+      "apps/lib/src/index.ts": "export {};",
+      "apps/web/package.json": "{}",
+      "apps/web/src/index.ts": "export {};",
+    });
+    for (const packages of ["['apps/lib', 'apps/web']", "['apps/{web,lib}']", "['apps/*']"]) {
+      writeTree(root, { "pnpm-workspace.yaml": `packages: ${packages}\n` });
+      expect(workspaceMemberDirs(root)).toEqual(["apps/lib", "apps/web"]);
+      expect(readPnpmWorkspaceDirs(root)).toEqual(["apps/lib", "apps/web"]);
+    }
+  });
+
+  it("keeps members under a literal lib directory in both readers", () => {
+    const root = makeTempDir("vibestack-workspace-literal-lib-");
+    writeTree(root, {
+      "lib/api/package.json": "{}",
+      "lib/web/package.json": "{}",
+      "apps/lib/api/package.json": "{}",
+      "apps/lib/web/package.json": "{}",
+      "apps/other/tool/package.json": "{}",
+    });
+    const cases: ReadonlyArray<readonly [string, string[]]> = [
+      ["['lib/*']", ["lib/api", "lib/web"]],
+      ["['apps/lib/*']", ["apps/lib/api", "apps/lib/web"]],
+      ["['apps/{lib,other}/*']", ["apps/lib/api", "apps/lib/web", "apps/other/tool"]],
+      ["['apps/@(lib|other)/*']", ["apps/lib/api", "apps/lib/web", "apps/other/tool"]],
+      ["['apps/+(lib|other)/*']", ["apps/lib/api", "apps/lib/web", "apps/other/tool"]],
+    ];
+    for (const [packages, expected] of cases) {
+      writeTree(root, { "pnpm-workspace.yaml": `packages: ${packages}\n` });
+      expect(workspaceMemberDirs(root)).toEqual(expected);
+      expect(readPnpmWorkspaceDirs(root)).toEqual(expected);
+    }
+  });
+
+  it("keeps members under nested-brace and character-class lib segments, drops undeclared lib", () => {
+    const root = makeTempDir("vibestack-workspace-lib-spellings-");
+    writeTree(root, {
+      "packages/lib/sub/package.json": "{}",
+      "packages/foo/lib/sub/package.json": "{}",
+    });
+    for (const packages of [
+      "['packages/{lib,{foo,bar}}/sub']",
+      "['packages/[l]ib/sub']",
+    ]) {
+      writeTree(root, { "pnpm-workspace.yaml": `packages: ${packages}\n` });
+      expect(workspaceMemberDirs(root)).toEqual(["packages/lib/sub"]);
+      expect(readPnpmWorkspaceDirs(root)).toEqual(["packages/lib/sub"]);
+    }
+    writeTree(root, { "pnpm-workspace.yaml": "packages: ['packages/*/*/sub']\n" });
+    expect(readPnpmWorkspaceDirs(root)).not.toContain("packages/foo/lib/sub");
+  });
+
+  it("keeps declared test/fixtures members in both readers, drops undeclared ones", () => {
+    const root = makeTempDir("vibestack-workspace-fixtures-");
+    writeTree(root, {
+      "test/fixtures/foo/package.json": "{}",
+      "apps/web/test/fixtures/bar/package.json": "{}",
+      "packages/core/test/fixtures/baz/package.json": "{}",
+    });
+    const cases: ReadonlyArray<readonly [string, string[]]> = [
+      ["['test/fixtures/foo']", ["test/fixtures/foo"]],
+      ["['test/fixtures/*']", ["test/fixtures/foo"]],
+      ["['apps/*/test/fixtures/*']", ["apps/web/test/fixtures/bar"]],
+      ["['{test,{apps,libs}}/fixtures/foo']", ["test/fixtures/foo"]],
+      ["['[t]est/fixtures/foo']", ["test/fixtures/foo"]],
+    ];
+    for (const [packages, expected] of cases) {
+      writeTree(root, { "pnpm-workspace.yaml": `packages: ${packages}\n` });
+      expect(workspaceMemberDirs(root)).toEqual(expected);
+      expect(readPnpmWorkspaceDirs(root)).toEqual(expected);
+    }
+    // A second, undeclared test/fixtures pair drops the member in both
+    // readers; declaring both pairs keeps it.
+    writeTree(root, {
+      "test/fixtures/x/test/fixtures/pkg/package.json": "{}",
+    });
+    writeTree(root, { "pnpm-workspace.yaml": "packages: ['test/fixtures/**/pkg']\n" });
+    expect(workspaceMemberDirs(root)).toEqual([]);
+    expect(readPnpmWorkspaceDirs(root)).toEqual([]);
+    writeTree(root, {
+      "pnpm-workspace.yaml": "packages: ['test/fixtures/*/test/fixtures/*']\n",
+    });
+    expect(workspaceMemberDirs(root)).toEqual(["test/fixtures/x/test/fixtures/pkg"]);
+    expect(readPnpmWorkspaceDirs(root)).toEqual(["test/fixtures/x/test/fixtures/pkg"]);
+    // Declarations may not be mixed across include patterns: each of
+    // these patterns declares only one of the two pairs, so the member
+    // is dropped by both readers even though together they cover both.
+    writeTree(root, {
+      "pnpm-workspace.yaml":
+        "packages: ['test/fixtures/**/pkg', '*/fixtures/x/test/fixtures/pkg']\n",
+    });
+    expect(workspaceMemberDirs(root)).toEqual([]);
+    expect(readPnpmWorkspaceDirs(root)).toEqual([]);
+    writeTree(root, { "pnpm-workspace.yaml": "packages: ['packages/**']\n" });
+    expect(workspaceMemberDirs(root)).toEqual([]);
+    expect(readPnpmWorkspaceDirs(root)).not.toContain("packages/core/test/fixtures/baz");
   });
 });
 
