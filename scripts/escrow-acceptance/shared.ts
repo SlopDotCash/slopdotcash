@@ -96,6 +96,19 @@ export function testActor(role: ActorRole, assetIndex: number): TestActor {
   };
 }
 
+/**
+ * Test actor ids cover asset indexes 0-9 only (testActor/scenarioActor), so a
+ * longer asset list can never finish: the eleventh asset's vault would be
+ * created and funded before its actor lookup throws. Refuse it up front,
+ * before any vault exists.
+ */
+export function assertAtMostTenAssets(count: number) {
+  if (!Number.isInteger(count) || count < 0 || count > 10)
+    throw new Error(
+      `ESCROW_ACCEPTANCE_ASSETS lists ${count} assets; at most ten assets per run`,
+    );
+}
+
 export function isAcceptanceNetwork(value: string): value is AcceptanceNetwork {
   return (ACCEPTANCE_NETWORKS as readonly string[]).includes(value);
 }
