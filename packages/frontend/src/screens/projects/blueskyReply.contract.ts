@@ -4,6 +4,7 @@ import { type ReplyLength, replyLength } from "./blueskyReply.ts";
 
 export const invisibleReplyDraftsCountAsEmpty = vectors<string, ReplyLength>([
   ["\u200d", { graphemes: 0, bytes: 0 }],
+  ["\u200b\u2060\u00ad", { graphemes: 0, bytes: 0 }],
   ["\u0301\ufe0f", { graphemes: 0, bytes: 0 }],
   [" \n ", { graphemes: 0, bytes: 0 }],
   ["\u2800\u3164\uffa0\u115f\u1160", { graphemes: 0, bytes: 0 }],
