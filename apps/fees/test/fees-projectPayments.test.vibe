@@ -6,9 +6,9 @@ import { serve } from "@repo/platform/testing/chains"
 import { type SettableClock, settableClock } from "@repo/platform/testing/clock"
 import { internet } from "@repo/platform/testing/internet"
 import { asFetch } from "@repo/platform/testing/quotes"
-import { AccountHolds, type HoldSubject } from "@repo/ports/slopbot"
+import { AccountHolds, type HoldSubject, type PayeeRead, PayeeStanding } from "@repo/ports/slopbot"
 import { privateKeyToAccount } from "viem/accounts"
-import type { Hex } from "viem"
+import { type Hex, encodeFunctionData, erc20Abi, keccak256, parseTransaction } from "viem"
 import { cardProjectPart } from "../gen/fees__cardDeposits.ts"
 import { initial as runtimeStart, noReadiness } from "../gen/fees__runtime.effect.vibe"
 import type { PaymentSwitch } from "../gen/fees__projectPayments.ts"
@@ -19,11 +19,14 @@ import { journal } from "../src/journal/store.vibe"
 import { released, step } from "../src/conversion/session.vibe"
 import type { NativeLimits } from "../src/runtime/config.vibe"
 import { circleUsdc, robinhoodUsdg } from "../src/runtime/pins.ts"
+import { type PaymentAlert, PaymentAdministrator } from "../src/projectPayments/alerts.vibe"
+import type { PaymentDecisionLine } from "../src/projectPayments/decisions.ts"
 import { accountHoldsUnbuilt } from "../src/projectPayments/holds.vibe"
 import { paidInYear, payeePayment } from "../src/projectPayments/payees.vibe"
 import { type PaymentRail, paymentRail } from "../src/projectPayments/rail.ts"
 import { recordPayments, settleAndPay } from "../src/projectPayments/run.vibe"
 import { setAside, spendable } from "../src/projectPayments/setAside.vibe"
+import { outcomeDue } from "../src/projectPayments/store.vibe"
 import { evmFeeWallet } from "../src/signer/feeWallet.vibe"
 import type { ProjectPayment } from "../src/wallet/intents.ts"
 import { FeeWallet } from "../src/wallet/service.vibe"
@@ -43,7 +46,7 @@ const day = 86_400_000
 const start = Date.parse("2027-02-01T00:15:00.000Z")
 const [walletA, walletB, walletC] = [`0x${"a1".repeat(20)}`, `0x${"b2".repeat(20)}`, `0x${"c3".repeat(20)}`]
 
-interface World { readonly db: D1Database; readonly clock: SettableClock; readonly fetch: typeof globalThis.fetch; readonly base: PaymentChain; readonly robinhood: PaymentChain; readonly urls: ReadonlyArray<string>; readonly wallet: string; held: HoldSubject | undefined; unread: boolean; ticks: number }
+interface World { readonly db: D1Database; readonly clock: SettableClock; readonly fetch: typeof globalThis.fetch; readonly base: PaymentChain; readonly robinhood: PaymentChain; readonly urls: ReadonlyArray<string>; readonly wallet: string; held: HoldSubject | undefined; unread: boolean; ticks: number; standing: PayeeRead; mailDown: boolean; readonly asked: Array<readonly [number, number]>; readonly told: Array<PaymentAlert>; readonly decisions: Array<PaymentDecisionLine> }
 
 effect function opened(name: string) {
   const { db } = try acquireRelease(promise(() => journalDatabase(name)), (found) => promise(() => found[Symbol.asyncDispose]()))
@@ -56,7 +59,7 @@ effect function opened(name: string) {
     urls.push(url)
     rpc[url] = paymentRpc(chain)
   }
-  const world: World = { db, clock: settableClock(start), fetch: asFetch(internet({ rpc }).handler), base, robinhood, urls, wallet, held: undefined, unread: false, ticks: 0 }
+  const world: World = { db, clock: settableClock(start), fetch: asFetch(internet({ rpc }).handler), base, robinhood, urls, wallet, held: undefined, unread: false, ticks: 0, standing: "PayeeStands", mailDown: false, asked: [], told: [], decisions: [] }
   return world
 }
 
@@ -81,6 +84,16 @@ function holdsOf(world: World) {
   } })
 }
 
+function peopleOf(world: World) {
+  return Layer.merge(Layer.succeed(PayeeStanding, { standingOf: (asked) => effect {
+    world.asked.push([asked.repositoryId, asked.accountId])
+    return world.standing
+  } }), Layer.succeed(PaymentAdministrator, { tell: (alert) => effect {
+    if (!world.mailDown) world.told.push(alert)
+    return !world.mailDown
+  } }))
+}
+
 function walletOf(world: World, network: "Base" | "Robinhood", payments: PaymentSwitch, runtime: Runtime = liveRuntime) {
   const chain = feeChain({ network, wallet: world.wallet, urls: Redacted.make([world.urls[network === "Base" ? 0 : 1] ?? ""]), timeoutMs: 10_000 })
   return Layer.provideMerge(evmFeeWallet({ network, wallet: world.wallet, key: Redacted.make(key), runtime, limits: budgets[network], gasMultiple: 10n, kyber: { clientId: "slop", buyback: undefined }, payments }), chain)
@@ -99,9 +112,9 @@ effect function tick(world: World, network: "Base" | "Robinhood", signs = true, 
     const session = { instance: base, state: loaded.state, names, runId, renewedAt: world.clock.now(), leased: false }
     if ((try step(session, { type: "acquireLease", runId, trigger: "Recovery" })) === undefined) return try Effect.die(new Error("no lease"))
     session.leased = true
-    const run = { rail, signs, listUrl: Redacted.make(world.urls[0] ?? ""), native: budgets[network], instance: session.instance, names, runId: runText(base.scope, names.text("run", runId) ?? "", "Recovery") }
+    const run = { rail, signs, listUrl: Redacted.make(world.urls[0] ?? ""), native: budgets[network], decisions: world.decisions, instance: session.instance, names, runId: runText(base.scope, names.text("run", runId) ?? "", "Recovery") }
     try Effect.ensuring(settleAndPay(run), released(session))
-  }, Layer.mergeAll(wallet, unbuilt ? accountHoldsUnbuilt : holdsOf(world))))
+  }, Layer.mergeAll(wallet, peopleOf(world), unbuilt ? accountHoldsUnbuilt : holdsOf(world))))
 }
 
 const item = (id: number) => `0x${id.toString(16).padStart(64, "0")}`
@@ -232,11 +245,22 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "240 seconds" })((it) =
     world.held = undefined
     try tick(world, "Base", true, true)
     waits.push(world.base.sent.length)
+    const standing: Array<string | null | undefined> = []
+    for (const answer of ["PayeeGone", "PayeeUnread"] as const) {
+      world.standing = answer
+      try tick(world, "Base")
+      waits.push(world.base.sent.length)
+      standing.push((try reasons(world))[1])
+    }
+    world.standing = "PayeeStands"
+    world.asked.length = 0
     try tick(world, "Base")
-    try same({ first, why, waits, last: transferOf(world.base.sent[1] ?? "0x")?.to }, {
+    try same({ first, why, waits, standing, asked: world.asked.filter(([repository]) => repository === 2), last: transferOf(world.base.sent[1] ?? "0x")?.to }, {
       first: [walletC],
       why: ["the wallet was set less than 7 days ago", "the wallet is on the sanctions list", null],
-      waits: [1, 1, 1, 1, 1],
+      waits: [1, 1, 1, 1, 1, 1, 1],
+      standing: ["the repository changed owner, or the person who set the wallet is no longer an admin", "the repository's owner and admin could not be read"],
+      asked: [[2, 11], [2, 11]],
       last: walletB,
     })
   }))
@@ -285,7 +309,7 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "240 seconds" })((it) =
     })
   }))
 
-  it.effect(`A lost broadcast is sent again unchanged, a reorganised one stays on its way, a used nonce fails only after a day of the same answer, and a revert frees the deposits for a later payment (spec/fees/projectPayments.md, "A payment is paid only when it is final on chain and matches its record")`, () => Effect.scoped(effect {
+  it.effect(`A lost broadcast is sent again unchanged, a reorganised one stays on its way, and a revert is told once and frees the deposits for a later payment (spec/fees/projectPayments.md, "A payment is paid only when it is final on chain and matches its record"; spec/fees/projectPayments.md, "An administrator is told when a payment needs a person")`, () => Effect.scoped(effect {
     const world = try opened("payments-lost")
     try project(world, 1, walletA)
     try keep(world, { id: 1, repository: 1 })
@@ -300,33 +324,56 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "240 seconds" })((it) =
     world.base.nonce = 4
     world.base.finalized = world.base.latest
     try tick(world, "Base")
-    const same3 = world.base.sent.map((each) => each === raw)
-    world.base.nonce = 5
-    try tick(world, "Base")
-    world.clock.advance(day - 1000)
-    try tick(world, "Base")
-    const beforeDay = (try payments(world))[0]?.[4]
-    world.clock.advance(1000)
-    try tick(world, "Base")
-    const failed = try payments(world)
-    try tick(world, "Base")
-    const waiting = world.base.sent.length
-    world.clock.advance(day + 1000)
-    try tick(world, "Base")
-    const fresh = world.base.sent[world.base.sent.length - 1] ?? "0x"
+    const unchanged = world.base.sent.map((each) => each === raw)
     world.base.reverts = true
+    land(world.base, raw)
+    world.mailDown = true
+    try tick(world, "Base")
+    const undelivered = world.told.length
+    world.mailDown = false
+    for (let run = 0; run < 3; run++) try tick(world, "Base")
+    const failed = [try payments(world), world.base.sent.length]
+    world.clock.advance(day + 1000)
+    world.base.reverts = false
+    try tick(world, "Base")
+    const fresh = world.base.sent[2] ?? "0x"
     land(world.base, fresh)
     try tick(world, "Base")
     const gas = try within(world, rows(GasSeen, sql`SELECT nonce, state, actual_wei, purpose FROM fee_native_gas ORDER BY nonce`))
-    try same({ same3, beforeDay, failed, waiting, nonce: transferOf(fresh)?.nonce, end: (try payments(world)).map((row) => row[4]), gas: gas.map((row) => [row.nonce, row.actual_wei === "0", row.actual_wei === null]), lines: (try within(world, rows(LineSeen, sql`SELECT rail, payment, person_id, repository_id, amount_micro FROM payee_payments`))).length }, {
-      same3: [true, true],
-      beforeDay: "sent",
-      failed: [[1, "2027-02", 1, threeSeventyFive, "failed"]],
-      waiting: 2,
+    try same({ unchanged, undelivered, failed, nonce: transferOf(fresh)?.nonce, end: (try payments(world)).map((row) => row[4]), gas: gas.map((row) => [row.nonce, row.actual_wei]), told: world.told, lines: (try within(world, rows(LineSeen, sql`SELECT rail, payment, person_id, repository_id, amount_micro FROM payee_payments`))).length }, {
+      unchanged: [true, true],
+      undelivered: 0,
+      failed: [[[1, "2027-02", 1, threeSeventyFive, "failed"], [1, "2027-02", 1, threeSeventyFive, "recorded"]], 2],
       nonce: 5,
-      end: ["failed", "failed"],
-      gas: [[4, true, false], [5, false, false]],
-      lines: 0,
+      end: ["failed", "paid"],
+      gas: [[4, "50000000002"], [5, "50000000002"]],
+      told: [{ kind: "payment-failed", mode: "live", day: "2027-02-01", count: 1, network: "base", paymentId: 1, repositoryId: 1 }],
+      lines: 1,
+    })
+  }))
+
+  it.effect(`A payment that landed is never failed or paid again because the node lost its receipt, however long that lasts, and is paid once the receipt is back (spec/fees/projectPayments.md, "A payment is paid only when it is final on chain and matches its record")`, () => Effect.scoped(effect {
+    const world = try opened("payments-forgotten")
+    try project(world, 1, walletA)
+    try keep(world, { id: 1, repository: 1 })
+    try tick(world, "Base")
+    const [raw] = world.base.sent
+    if (raw === undefined) return try same(try reasons(world), "a send")
+    land(world.base, raw)
+    const kept = [...world.base.mined]
+    world.base.mined.clear()
+    const seen: Array<unknown> = []
+    for (const wait of [0, day, day, 40 * day, day]) {
+      world.clock.advance(wait)
+      try tick(world, "Base")
+      seen.push([(try payments(world)).map((row) => row[4]), world.base.sent.length])
+    }
+    for (const [tx, found] of kept) world.base.mined.set(tx, found)
+    try tick(world, "Base")
+    try same({ seen, told: world.told.map((alert) => [alert.kind, alert.day, alert.paymentId]), end: [(try payments(world)).map((row) => row[4]), world.base.sent.length] }, {
+      seen: [[["sent"], 1], [["sent"], 1], [["sent"], 1], [["sent"], 1], [["sent"], 1]],
+      told: [["payment-held", "2027-02-02", 1], ["payment-held", "2027-02-03", 1], ["payment-held", "2027-03-15", 1], ["payment-held", "2027-03-16", 1]],
+      end: [["paid"], 1],
     })
   }))
 
@@ -340,9 +387,66 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "240 seconds" })((it) =
     world.base.movesOther = true
     land(world.base, world.base.sent[0] ?? "0x")
     try tick(world, "Base")
+    try tick(world, "Base")
     world.clock.advance(2 * day)
     try tick(world, "Base")
-    try same({ sends: world.base.sent.length, phases: (try payments(world)).map((row) => row[4]) }, { sends: 1, phases: ["sent", "recorded"] })
+    try same({ sends: world.base.sent.length, phases: (try payments(world)).map((row) => row[4]), told: world.told.map((alert) => [alert.kind, alert.day]) }, { sends: 1, phases: ["sent", "recorded"], told: [["payment-mismatch", "2027-02-01"], ["payment-mismatch", "2027-02-03"]] })
+  }))
+
+  it.effect(`A decision with a reason ends a payment that does not match or is missing, and a missing one is called failed only when the chain shows what used its nonce (spec/fees/projectPayments.md, "A payment is paid only when it is final on chain and matches its record")`, () => Effect.scoped(effect {
+    const reason = "The token moved one unit less, checked on the explorer."
+    const ended = effect (name: string, missing: boolean, line: (txId: Hex, other: Hex) => Partial<PaymentDecisionLine>, unrelated = false) => {
+      const world = try opened(name)
+      try project(world, 1, walletA)
+      try keep(world, { id: 1, repository: 1 })
+      try tick(world, "Base")
+      const raw = world.base.sent[0] ?? "0x"
+      const account = try orDie(Effect.try(() => privateKeyToAccount(key)))
+      const data = try orDie(Effect.try(() => encodeFunctionData({ abi: erc20Abi, functionName: "transfer", args: [walletC as Hex, 1n] })))
+      const other = try promise(() => account.signTransaction({ type: "eip1559", chainId: 8453, nonce: unrelated ? 3 : 4, gas: 60_000n, maxFeePerGas: 1n, maxPriorityFeePerGas: 0n, to: circleUsdc.base as Hex, data }))
+      const [own, taken] = try orDie(Effect.try(() => [keccak256(raw), keccak256(other)] as const))
+      if (missing) {
+        land(world.base, other)
+        world.base.nonce = 5
+      } else {
+        world.base.movesOther = true
+        land(world.base, raw)
+      }
+      world.decisions.push({ payment: 1, txId: own, outcome: "paid", reason, ...line(own, taken) })
+      try tick(world, "Base")
+      const row = (try within(world, rows(PaymentSeen, sql`SELECT repository_id, network, month, part, wallet, person_id, amount, phase, reason FROM project_payments WHERE id = 1`)))[0]
+      return [row?.phase, row?.reason, world.base.sent.length]
+    }
+    const decided = `decided by an administrator: ${reason}`
+    try same([
+      try ended("decided-paid", false, () => ({})),
+      try ended("decided-failed", false, () => ({ outcome: "failed" })),
+      try ended("decided-no-reason", false, () => ({ reason: "ok" })),
+      try ended("decided-other-payment", false, () => ({ payment: 2 })),
+      try ended("decided-other-hash", false, (_, other) => ({ txId: other })),
+      try ended("missing-paid", true, () => ({})),
+      try ended("missing-failed", true, () => ({ outcome: "failed" })),
+      try ended("missing-failed-itself", true, (own) => ({ outcome: "failed", usedBy: own })),
+      try ended("missing-failed-proven", true, (_, other) => ({ outcome: "failed", usedBy: other })),
+      try ended("missing-failed-other-nonce", true, (_, other) => ({ outcome: "failed", usedBy: other }), true),
+    ], [
+      ["paid", decided, 1], ["failed", decided, 1], ["sent", null, 1], ["sent", null, 1], ["sent", null, 1],
+      ["paid", decided, 1], ["sent", null, 1], ["sent", null, 1], ["failed", decided, 1], ["sent", null, 1],
+    ])
+  }))
+
+  it.effect(`A sent payment's outcome is due in every mode of the switch, and nothing is on the other network (spec/fees/projectPayments.md, "The switch is off, record or live, and only live signs")`, () => Effect.scoped(effect {
+    const world = try opened("payments-due")
+    try project(world, 1, walletA)
+    try keep(world, { id: 1, repository: 1, ledger: "robinhood-split" })
+    const [base, robinhood] = [try railOn(world, "Base"), try railOn(world, "Robinhood")]
+    const due = effect (mode: PaymentSwitch) => [try within(world, outcomeDue(robinhood, mode)), try within(world, outcomeDue(base, mode)), try within(world, outcomeDue(paymentRail("Ethereum", world.wallet), mode))]
+    const before = try due("PaymentsOff")
+    try tick(world, "Robinhood")
+    const sent = [try due("PaymentsOff"), try due("PaymentsRecord")]
+    land(world.robinhood, world.robinhood.sent[0] ?? "0x")
+    try tick(world, "Robinhood", false)
+    try same({ before, sent, end: (try payments(world)).map((row) => row[4]), after: try due("PaymentsOff") }, { before: [false, false, false], sent: [[true, false, false], [true, true, false]], end: ["paid"], after: [false, false, false] })
   }))
 
   it.effect(`The parts due to projects come off what the fee wallet may spend from the ruling until they are paid, an unreadable row counts, and a failed read spends nothing (spec/fees/projectPayments.md, "Money due to projects and not yet paid is never spent on anything else")`, () => Effect.scoped(effect {
@@ -383,7 +487,7 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "240 seconds" })((it) =
     })
   }))
 
-  it.effect(`The fee wallet's key signs a project payment only while the switch is live, on Base and Robinhood Chain, within a day's limit, and never to its own wallet or a token (spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds"; spec/fees/projectPayments.md, "The switch is off, record or live, and only live signs")`, () => Effect.scoped(effect {
+  it.effect(`The fee wallet's key signs a project payment only while the switch is live, on Base and Robinhood Chain, within a day's limit, and never to its own wallet or a token (spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds"; spec/fees/projectPayments.md, "The switch is off, record or live, and only live signs"; spec/fees/projectPayments.md, "A payment is signed with room for a much higher gas price")`, () => Effect.scoped(effect {
     const world = try opened("payments-signer")
     const signs = effect (network: "Base" | "Robinhood", mode: PaymentSwitch, change: Partial<ProjectPayment> = {}, runtime: Runtime = liveRuntime) => {
       const intent: ProjectPayment = { kind: "ProjectPayment", network, nonceFloor: 0n, valueMicro: 0n, payment: 1, to: walletA as Hex, amount: 3_750_000n, ...change }
@@ -396,11 +500,21 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "240 seconds" })((it) =
       places: [try signs("Base", "PaymentsLive", { to: world.wallet as Hex }), try signs("Base", "PaymentsLive", { to: circleUsdc.base as Hex }), try signs("Base", "PaymentsLive", { to: `0x${"0".repeat(40)}` })],
       amounts: [try signs("Base", "PaymentsLive", { amount: 500_000_001n }), try signs("Base", "PaymentsLive", { amount: 0n })],
     }
+    const offered = effect (baseFee: bigint) => {
+      world.base.baseFee = baseFee
+      const intent: ProjectPayment = { kind: "ProjectPayment", network: "Base", nonceFloor: 0n, valueMicro: 0n, payment: 1, to: walletA as Hex, amount: 3_750_000n }
+      const outcome = try Effect.exit(within(world, Effect.provide(effect { return try (try FeeWallet).sign(intent, () => Effect.void) }, walletOf(world, "Base", "PaymentsLive"))))
+      if (!Exit.isSuccess(outcome) || outcome.value.family !== "evm") return undefined
+      const { rawTx } = outcome.value
+      return Number((try orDie(Effect.try(() => parseTransaction(rawTx)))).maxFeePerGas)
+    }
+    const room = [try offered(1_000_000n), try offered(100_000_000n), try offered(1_000_000_000n)]
+    world.base.baseFee = 1_000_000n
     world.base.transferAnswer = `0x${"0".repeat(64)}`
     const refusedByToken = try signs("Base", "PaymentsLive")
     world.base.transferAnswer = `0x${"0".repeat(63)}1`
     world.base.balance = 3_749_999n
-    try same({ ...answers, refusedByToken, short: try signs("Base", "PaymentsLive") }, { live: [true, true], notLive: [false, false, false, false], places: [false, false, false], amounts: [false, false], refusedByToken: false, short: false })
+    try same({ ...answers, room, refusedByToken, short: try signs("Base", "PaymentsLive") }, { live: [true, true], notLive: [false, false, false, false], places: [false, false, false], amounts: [false, false], room: [10_000_000, 769_230_769, undefined], refusedByToken: false, short: false })
   }))
 
   it.effect(`The database itself refuses a deposit in two payments, a wrong part, a payment that is not its sum or passes the day, a changed record and a second line for one payment (spec/fees/projectPayments.md, "The payment is written before anything is sent, and a deposit is in at most one that has not failed"; spec/fees/projectPayments.md, "What each person was paid is written once, by one function")`, () => Effect.scoped(effect {
@@ -442,6 +556,24 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "240 seconds" })((it) =
     try same({ ...outcomes, total: try within(world, paidInYear(4, 2027)), changed: try refusal(world, sql`UPDATE payee_payments SET amount_micro = 1`) }, {
       twice: "unique", samePart: "unique", notShared: "refused", splitByContract: "refused", otherProject: "refused", thisMonth: "refused", wrongPart: "refused", notTheSum: "refused",
       wallet: "refused", skipped: "refused", freed: "refused", deleted: "refused", sent: "written", droppedAfter: "refused", otherBytes: "refused", failed: "written", free: "written", total: 10, changed: "refused",
+    })
+  }))
+
+  it.effect(`A payment that comes back is taken back by one more line and counts as nothing in the year it was paid, once, and never without a payment (spec/fees/projectPayments.md, "What each person was paid is written once, by one function")`, () => Effect.scoped(effect {
+    const world = try opened("payments-returned")
+    const line = { rail: "stripe", payment: "po_1", personId: 4, repositoryId: 1, amountMicro: 20_000_000, paidAt: "2027-12-30T00:00:00.000Z" } as const
+    const back = { rail: "stripe", payment: "po_1", returnedAt: "2028-01-04T00:00:00.000Z" } as const
+    const total = effect { return [try within(world, paidInYear(4, 2027)), try within(world, paidInYear(4, 2028))] }
+    try write(world, payeePayment(line), payeePayment({ ...line, payment: "po_2", amountMicro: 5 }))
+    const paid = try total
+    try write(world, payeePayment(back), payeePayment(back), payeePayment(line), payeePayment({ ...back, payment: "po_3" }))
+    const lines = try within(world, rows(LineSeen, sql`SELECT rail, payment, person_id, repository_id, amount_micro FROM payee_payments ORDER BY payment, returned`))
+    const taken = (payment: string, person: number, amount: number) => sql`INSERT INTO payee_payments (rail, payment, returned, person_id, repository_id, amount_micro, paid_at, returned_at) VALUES ('stripe', ${payment}, 1, ${person}, 1, ${amount}, ${line.paidAt}, ${back.returnedAt})`
+    try same({ paid, after: try total, lines: lines.map((each) => [each.payment, each.person_id, each.amount_micro]), refused: [try refusal(world, taken("po_2", 5, -5)), try refusal(world, taken("po_2", 4, -4)), try refusal(world, taken("po_4", 4, -5)), try refusal(world, sql`DELETE FROM payee_payments`)] }, {
+      paid: [20_000_005, 0],
+      after: [5, 0],
+      lines: [["po_1", 4, 20_000_000], ["po_1", 4, -20_000_000], ["po_2", 4, 5]],
+      refused: ["refused", "refused", "refused", "refused"],
     })
   }))
 })

@@ -1,0 +1,61 @@
+// spec/fees/projectPayments.md, "An administrator is told when a payment needs a person"
+import type { Fetcher } from "@repo/platform/bindings"
+import { isoAt } from "@repo/platform/clock"
+import { D1, first, sql } from "@repo/platform/d1"
+import { outboundVia } from "@repo/platform/http"
+import { type Telling, tellsNow } from "../../gen/fees__projectPayments.effect.vibe"
+import type { PaymentRail } from "./rail.ts"
+
+export interface PaymentAlert {
+  readonly kind: "payment-mismatch" | "payment-held" | "payment-failed"
+  readonly mode: "live"
+  readonly day: string
+  readonly count: number
+  readonly network: PaymentRail["rail"]
+  readonly paymentId: number
+  readonly repositoryId: number
+}
+
+export service PaymentAdministrator {
+  tell(alert: PaymentAlert): boolean!!
+}
+
+export function paymentAdministrator(fetcher: Fetcher | undefined) {
+  if (fetcher === undefined) return Layer.succeed(PaymentAdministrator, { tell: () => effect { return false } })
+  return Layer.provide(Layer.effect(PaymentAdministrator, effect {
+    const client = try HttpClient.HttpClient
+    return {
+      tell: (alert) => effect {
+        const response = client.execute(HttpClientRequest.bodyJsonUnsafe(HttpClientRequest.post("https://notify.internal/v1/card-alert"), alert)) catch () => undefined
+        return response?.status === 202
+      },
+    }
+  }), outboundVia(fetcher))
+}
+
+const kinds = { TellMismatch: "payment-mismatch", TellHeld: "payment-held", TellFailed: "payment-failed" } as const
+
+schema FailedRow { readonly n: number; readonly id: number | null; readonly repository_id: number | null }
+schema ToldRow { readonly told: number }
+
+export interface Named { readonly id: number; readonly repositoryId: number; readonly count: number }
+
+export effect function tellOnce(rail: PaymentRail, told: Telling, named: Named) {
+  if (told === "TellNothing") return
+  const database = try D1
+  const at = try isoAt(try Clock.currentTimeMillis)
+  const [day, kind] = [at.slice(0, 10), kinds[told]]
+  const today = try first(ToldRow, sql`SELECT COUNT(*) AS told FROM project_payment_alerts WHERE day = ${day} AND kind = ${kind} AND network = ${rail.chain}`)
+  if (!tellsNow(told, today?.told !== 0)) return
+  const claimed = try database.run(sql`INSERT INTO project_payment_alerts (day, kind, network, sent_at) VALUES (${day}, ${kind}, ${rail.chain}, ${at}) ON CONFLICT DO NOTHING`)
+  if (claimed !== 1 || (try (try PaymentAdministrator).tell({ kind, mode: "live", day, count: named.count, network: rail.rail, paymentId: named.id, repositoryId: named.repositoryId }))) return
+  try database.run(sql`DELETE FROM project_payment_alerts WHERE day = ${day} AND kind = ${kind} AND network = ${rail.chain}`)
+  try Effect.logError("project_payment_alert_not_delivered", { network: rail.rail, kind, payment: named.id })
+}
+
+export effect function tellFailed(rail: PaymentRail) {
+  const row = try first(FailedRow, sql`SELECT COUNT(*) AS n, MIN(id) AS id, repository_id FROM project_payments WHERE network = ${rail.chain} AND phase = 'failed'
+    AND settled_at > COALESCE((SELECT MAX(sent_at) FROM project_payment_alerts WHERE kind = 'payment-failed' AND network = ${rail.chain}), '')`)
+  if (row === undefined || row.id === null || row.repository_id === null) return
+  try tellOnce(rail, "TellFailed", { id: row.id, repositoryId: row.repository_id, count: row.n })
+}

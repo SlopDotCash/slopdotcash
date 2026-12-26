@@ -250,6 +250,31 @@ pure def lawAWalletCanAlwaysBeCleared(asked: WalletFacts): bool =
   (asked.admin and asked.clearing) implies walletStep(asked) == ClearWallet
 ```
 
+### Just before a payment, Slopbot says whether the wallet's owner and admin still stand
+
+The Worker that [pays projects](../fees/projectPayments.md) cannot read GitHub,
+so it asks Slopbot right before it signs. Slopbot reads the repository by its ID
+and the access of the person who set the wallet, live, and stores nothing. They
+stand when the repository still belongs to the owner account its opt-in names and
+that person is an admin there now. Any other owner or access does not stand. When
+GitHub does not answer in full, when Slopbot is no longer installed or when the
+project has no opt-in, the answer is unread, and the payment waits. Only a Worker
+bound to Slopbot can ask.
+
+```quint
+type StandingRead = { ownerRead: bool, sameOwner: bool, accessRead: bool, admin: bool }
+type Standing = Stands | Gone | StandingUnread
+pure def standingOf(standing: StandingRead): Standing =
+  if (not(standing.ownerRead)) StandingUnread
+  else if (not(standing.sameOwner)) Gone
+  else if (not(standing.accessRead)) StandingUnread
+  else if (standing.admin) Stands else Gone
+pure def lawOnlyAnAdminUnderTheSameOwnerStands(standing: StandingRead): bool =
+  standingOf(standing) == Stands iff (standing.ownerRead and standing.sameOwner and standing.accessRead and standing.admin)
+pure val standingValues = tuples(Set(true, false), Set(true, false), Set(true, false), Set(true, false))
+  .map(((ownerSeen, same, accessSeen, isAdmin)) => { ownerRead: ownerSeen, sameOwner: same, accessRead: accessSeen, admin: isAdmin })
+```
+
 ### Samples cover each deposit, ruling and wallet
 
 ```quint

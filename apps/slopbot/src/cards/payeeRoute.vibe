@@ -1,0 +1,41 @@
+// spec/slopbot/cardDeposits.md, "Just before a payment, Slopbot says whether the wallet's owner and admin still stand"
+import { first, sql } from "@repo/platform/d1"
+import { GitHub } from "@repo/platform/github"
+import { GitHubApp } from "@repo/platform/github/app"
+import { handle, refuse } from "@repo/platform/http"
+import { type StandingRead, standingOf } from "../../gen/slopbot__cardDeposits.effect.vibe"
+import { absentOn404 } from "../context/load.vibe"
+import { PayeeAsked, payeeOrigin, payeeRoute } from "../fee/payee.vibe"
+
+schema OptedIn { readonly installation_id: number; readonly owner_id: number }
+schema RepositoryRead { readonly id: number; readonly owner: { readonly id: number } }
+schema AccountRead { readonly id: number; readonly login: string }
+schema AccessRead { readonly permission: string; readonly user: { readonly id: number } | null }
+
+const answerSeconds = 20
+const unread: StandingRead = { ownerRead: false, sameOwner: false, accessRead: false, admin: false }
+const names = { Stands: "stands", Gone: "gone", StandingUnread: "unread" } as const
+
+effect function readLive({ repositoryId, accountId }: typeof PayeeAsked.Type, ownerId: number) {
+  const github = try GitHub
+  const repository = try github.json(`/repositories/${repositoryId}`, RepositoryRead)
+  if (repository.id !== repositoryId) return unread
+  if (repository.owner.id !== ownerId) return { ...unread, ownerRead: true }
+  const account = try github.json(`/user/${accountId}`, AccountRead)
+  if (account.id !== accountId) return { ...unread, ownerRead: true, sameOwner: true }
+  const access = try absentOn404(github.json(`/repositories/${repositoryId}/collaborators/${encodeURIComponent(account.login)}/permission`, AccessRead))
+  const same = access === undefined || access.user?.id === accountId
+  return { ownerRead: true, sameOwner: true, accessRead: same, admin: access?.permission === "admin" } satisfies StandingRead
+}
+
+effect function standing(asked: typeof PayeeAsked.Type) {
+  if (new URL((try HttpServerRequest.HttpServerRequest).originalUrl).origin !== payeeOrigin) throw refuse(404, "not_found", "Not found")
+  const row = try first(OptedIn, sql`SELECT r.installation_id, e.owner_id FROM card_repositories r JOIN card_earnings e ON e.repository_id = r.repository_id WHERE r.repository_id = ${asked.repositoryId}`)
+  if (row === undefined) return { standing: "unread" } as const
+  provide (try GitHubApp).asInstallation(String(row.installation_id)) {
+    const read = timeout(readLive(asked, row.owner_id), Duration.seconds(answerSeconds)) catch () => unread
+    return { standing: names[standingOf(read)] } as const
+  }
+}
+
+export const payeeRoutes = handle(payeeRoute, ({ body }) => standing(body))

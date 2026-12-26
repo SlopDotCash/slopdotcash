@@ -2,7 +2,7 @@
 import { randomId } from "@repo/platform/crypto"
 import { D1, type NonEmpty, type Statement, first, list, rows, sql } from "@repo/platform/d1"
 import { cardProjectPart } from "../../gen/fees__cardDeposits.effect.vibe"
-import { depositsPerPayment, retrySeconds } from "../../gen/fees__projectPayments.effect.vibe"
+import { type PaymentSwitch, depositsPerPayment, readsOutcome, retrySeconds } from "../../gen/fees__projectPayments.effect.vibe"
 import { type SignedFacts, reservation } from "../buyback/send.vibe"
 import * as W from "../journal/writes.vibe"
 import { payeePayment } from "./payees.vibe"
@@ -31,6 +31,8 @@ export schema SentRow {
   readonly raw_tx: string
   readonly native_gas_id: string
   readonly missing_since: string | null
+  readonly signed_at: string
+  readonly maximum_wei: string
 }
 
 export schema PayeeRow {
@@ -100,8 +102,12 @@ export effect function recordPayment(rail: PaymentRail, group: Group, month: str
 }
 
 export effect function sentPayment(rail: PaymentRail) {
-  return try first(SentRow, sql`SELECT id, repository_id, wallet, person_id, amount, evm_nonce, tx_id, raw_tx, native_gas_id, missing_since
-    FROM project_payments WHERE network = ${rail.chain} AND phase = 'sent' LIMIT 1`)
+  return try first(SentRow, sql`SELECT p.id, p.repository_id, p.wallet, p.person_id, p.amount, p.evm_nonce, p.tx_id, p.raw_tx, p.native_gas_id, p.missing_since, p.signed_at, g.maximum_wei
+    FROM project_payments p JOIN fee_native_gas g ON g.id = p.native_gas_id WHERE p.network = ${rail.chain} AND p.phase = 'sent' LIMIT 1`)
+}
+
+export effect function outcomeDue(rail: PaymentRail | undefined, paymentSwitch: PaymentSwitch) {
+  return rail !== undefined && readsOutcome(paymentSwitch, rail.network, (try sentPayment(rail)) !== undefined)
 }
 
 export effect function anyPayment(rail: PaymentRail, signs: boolean) {
@@ -159,8 +165,8 @@ effect function closed(sent: SentRow, phase: "paid" | "failed", reason: string |
   ])
 }
 
-export effect function markPaid(rail: PaymentRail, sent: SentRow, found: Settled, now: string) {
-  try closed(sent, "paid", null, found, now, [payeePayment({ rail: rail.rail, payment: String(sent.id), personId: sent.person_id, repositoryId: sent.repository_id, amountMicro: sent.amount, paidAt: now })])
+export effect function markPaid(rail: PaymentRail, sent: SentRow, reason: string | null, found: Settled, now: string) {
+  try closed(sent, "paid", reason, found, now, [payeePayment({ rail: rail.rail, payment: String(sent.id), personId: sent.person_id, repositoryId: sent.repository_id, amountMicro: sent.amount, paidAt: now })])
 }
 
 export effect function markFailed(sent: SentRow, reason: string, found: Settled, now: string) {

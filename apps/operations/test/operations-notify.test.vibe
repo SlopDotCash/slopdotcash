@@ -449,6 +449,27 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     ]))
   })
 
+  it.effect('A payment to a project that is held, differs or failed mails its own letter that names the payment and how to decide it (spec/fees/projectPayments.md, "An administrator is told when a payment needs a person")', () => effect {
+    const env = try blogEnv()
+    const before = blogMail.messages().length
+    effect function told(kind: string, more: object = {}) {
+      const alert = { kind, mode: "live", day: "2027-02-01", count: 1, network: "robinhood", paymentId: 12, repositoryId: 9001, ...more }
+      const request = try orDie(Effect.try(() => new WebRequest("https://notify.internal/v1/card-alert", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(alert) })))
+      return (try promise(() => blogApp.fetch(request as unknown as globalThis.Request, env, context))).status
+    }
+    const answers = [try told("payment-mismatch"), try told("payment-held"), try told("payment-failed"), try told("payment-held", { network: "ethereum" }), try told("payment-lost")]
+    const letters = blogMail.messages().slice(before).map((mail) => ({ subject: mail.headers.subject, lines: textOf(mail.raw).split("\r\n") })).filter((_, index) => index % 2 === 0)
+    const stop = "To stop new payments, set PROJECT_PAYMENT_MODE to record in the fee converter and release. A signed payment is still followed."
+    try Effect.try(() => assert.deepStrictEqual([answers, letters.map((letter) => [letter.subject, letter.lines[2], letter.lines[3]?.includes("Decide a payment"), letter.lines[4] === stop])], [
+      [202, 202, 202, 400, 400],
+      [
+        ["Slopbot payments: a payment to a project does not match its record", "First one: payment 12 on Robinhood Chain, repository 9001.", true, true],
+        ["Slopbot payments: a payment to a project is held", "First one: payment 12 on Robinhood Chain, repository 9001.", true, true],
+        ["Slopbot payments: a payment to a project failed", "First one: payment 12 on Robinhood Chain, repository 9001.", false, true],
+      ],
+    ]))
+  })
+
   it.effect('The hourly watches only read and alert after three hours (spec/operations/intakeHealth.md, "The hourly watch only reads and alerts after three hours"; spec/operations/publicationLock.md, "At most one run of an environment holds the lock, and health jobs never take it")', () => effect {
     const hourAgo = try hoursAgo(1)
     const pastAlert = try isoAt(now - 10_800_001)

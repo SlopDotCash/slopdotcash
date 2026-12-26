@@ -10,9 +10,18 @@ export interface PayeePayment {
   readonly paidAt: string
 }
 
+export interface PayeeReturn {
+  readonly rail: PayeePayment["rail"]
+  readonly payment: string
+  readonly returnedAt: string
+}
+
 schema Total { readonly micro: number }
 
-export function payeePayment(line: PayeePayment) {
+export function payeePayment(line: PayeePayment | PayeeReturn) {
+  if ("returnedAt" in line) return sql`INSERT INTO payee_payments (rail, payment, returned, person_id, repository_id, amount_micro, paid_at, returned_at)
+    SELECT rail, payment, 1, person_id, repository_id, -amount_micro, paid_at, ${line.returnedAt} FROM payee_payments
+    WHERE rail = ${line.rail} AND payment = ${line.payment} AND returned = 0 ON CONFLICT DO NOTHING`
   return sql`INSERT INTO payee_payments (rail, payment, person_id, repository_id, amount_micro, paid_at)
     VALUES (${line.rail}, ${line.payment}, ${line.personId}, ${line.repositoryId}, ${line.amountMicro}, ${line.paidAt}) ON CONFLICT DO NOTHING`
 }

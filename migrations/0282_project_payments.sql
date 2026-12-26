@@ -94,17 +94,33 @@ BEGIN UPDATE project_payment_deposits SET holds = 0 WHERE payment_id = NEW.id AN
 CREATE TRIGGER project_payments_no_delete BEFORE DELETE ON project_payments
 BEGIN SELECT RAISE(ABORT, 'project payments are permanent'); END;
 
+CREATE TABLE project_payment_alerts (
+  day TEXT NOT NULL CHECK (day GLOB '20[0-9][0-9]-[01][0-9]-[0-3][0-9]'),
+  kind TEXT NOT NULL CHECK (kind IN ('payment-mismatch', 'payment-held', 'payment-failed')),
+  network TEXT NOT NULL CHECK (network IN ('base-mainnet', 'robinhood-mainnet')),
+  sent_at TEXT NOT NULL,
+  PRIMARY KEY (day, kind, network)
+) STRICT;
+
 CREATE TABLE payee_payments (
   rail TEXT NOT NULL CHECK (rail IN ('base', 'robinhood', 'stripe')),
   payment TEXT NOT NULL CHECK (length(payment) BETWEEN 1 AND 100),
+  returned INTEGER NOT NULL DEFAULT 0 CHECK (returned IN (0, 1)),
   person_id INTEGER NOT NULL CHECK (person_id > 0),
   repository_id INTEGER NOT NULL CHECK (repository_id > 0),
-  amount_micro INTEGER NOT NULL CHECK (amount_micro > 0),
+  amount_micro INTEGER NOT NULL CHECK (amount_micro <> 0 AND (amount_micro < 0) = (returned = 1)),
   paid_at TEXT NOT NULL CHECK (paid_at GLOB '20[0-9][0-9]-[01][0-9]-[0-3][0-9]T*Z'),
-  PRIMARY KEY (rail, payment)
+  returned_at TEXT CHECK (returned_at IS NULL OR returned_at GLOB '20[0-9][0-9]-[01][0-9]-[0-3][0-9]T*Z'),
+  CHECK ((returned = 1) = (returned_at IS NOT NULL)),
+  PRIMARY KEY (rail, payment, returned)
 ) STRICT;
 
 CREATE INDEX payee_payments_person ON payee_payments (person_id, paid_at);
+
+CREATE TRIGGER payee_payments_taken_back BEFORE INSERT ON payee_payments
+WHEN NEW.returned = 1 AND NOT EXISTS (SELECT 1 FROM payee_payments p WHERE p.rail = NEW.rail AND p.payment = NEW.payment AND p.returned = 0
+  AND p.person_id = NEW.person_id AND p.repository_id = NEW.repository_id AND p.amount_micro = -NEW.amount_micro AND p.paid_at = NEW.paid_at)
+BEGIN SELECT RAISE(ABORT, 'only a payment that was made can be taken back, whole'); END;
 
 CREATE TRIGGER payee_payments_no_update BEFORE UPDATE ON payee_payments
 BEGIN SELECT RAISE(ABORT, 'payee payments are permanent'); END;

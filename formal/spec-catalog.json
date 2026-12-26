@@ -13601,24 +13601,26 @@
     },
     {
       "path": "spec/fees/projectPayments.md",
-      "sha256": "a0cb674c5c0eb45fc500284e505b4a9cb12945449feac54c54d50ac3a79cf994",
+      "sha256": "8dda655b5569d35526a12fbcce233338d29d7a5eca14c90f724896365e1f7ea2",
       "module": "fees__projectPayments",
       "stories": [
         {
           "heading": "Story: Pay each project its part once, and never use that money for anything else",
-          "line": 18
+          "line": 19
         }
       ],
       "rules": [
         {
           "heading": "Story: Pay each project its part once, and never use that money for anything else / The switch is off, record or live, and only live signs",
-          "line": 23,
+          "line": 24,
           "definitions": [
             "PaymentSwitch",
             "paymentSwitchOf",
             "recordsPayments",
             "paysOn",
             "paymentSigns",
+            "readsOutcome",
+            "lawASentPaymentIsReadInEveryMode",
             "lawOnlyLiveSigns",
             "lawAnUnknownSwitchIsOff",
             "writtenValues",
@@ -13630,7 +13632,7 @@
         },
         {
           "heading": "Story: Pay each project its part once, and never use that money for anything else / A deposit is due its part once, and never when the contract already paid the project",
-          "line": 62,
+          "line": 69,
           "definitions": [
             "dueIn",
             "lawAContractPaidDepositIsNeverDue",
@@ -13643,7 +13645,7 @@
         },
         {
           "heading": "Story: Pay each project its part once, and never use that money for anything else / The payment is written before anything is sent, and a deposit is in at most one that has not failed",
-          "line": 91,
+          "line": 98,
           "definitions": [
             "PaymentPhase",
             "depositsPerPayment",
@@ -13653,6 +13655,7 @@
             "lawADepositHasOnePayment",
             "mayFollow",
             "lawASignedPaymentIsNeverDropped",
+            "lawAPaymentIsSignedOnce",
             "lawPaidIsFinal",
             "lawAFullRecordFitsADay",
             "phaseValues",
@@ -13663,9 +13666,10 @@
         },
         {
           "heading": "Story: Pay each project its part once, and never use that money for anything else / A payment is signed only when the wallet, the list, the holds and the day all allow it",
-          "line": 134,
+          "line": 144,
           "definitions": [
             "HoldRead",
+            "PayeeRead",
             "WalletRead",
             "PayFacts",
             "PayStep",
@@ -13675,6 +13679,7 @@
             "holdsClear",
             "payStep",
             "lawAnUnreadHoldNeverPays",
+            "lawOnlyTheStandingAdminsWalletIsPaid",
             "lawOnlyACleanWalletIsPaid",
             "lawADayNeverPassesItsLimit",
             "lawOnePaymentOnItsWay",
@@ -13683,21 +13688,58 @@
           ]
         },
         {
+          "heading": "Story: Pay each project its part once, and never use that money for anything else / A payment is signed with room for a much higher gas price",
+          "line": 206,
+          "definitions": [
+            "roomTimes",
+            "usualFee",
+            "feeCap",
+            "roomyFee",
+            "lawTheOfferIsNeverBelowTheUsual",
+            "lawTheOfferFitsWhenTheUsualDoes",
+            "baseFeeValues",
+            "tipValues",
+            "gasValues",
+            "limitValues",
+            "extraValues"
+          ]
+        },
+        {
           "heading": "Story: Pay each project its part once, and never use that money for anything else / A payment is paid only when it is final on chain and matches its record",
-          "line": 190,
+          "line": 240,
           "definitions": [
             "LandingRead",
+            "PaymentDecision",
             "SettleFacts",
             "SettleStep",
             "settleStep",
             "lawPaidOnlyWhenFinalAndExact",
-            "lawAnOpenNonceNeverFails",
+            "lawAMissingPaymentNeverFails",
+            "lawOnlyTheChainOrAPersonFails",
             "settleFactsValues"
           ]
         },
         {
+          "heading": "Story: Pay each project its part once, and never use that money for anything else / An administrator is told when a payment needs a person",
+          "line": 295,
+          "definitions": [
+            "Telling",
+            "missingTellSeconds",
+            "onItsWayTellSeconds",
+            "telling",
+            "tellsNow",
+            "lawAMismatchIsAlwaysTold",
+            "lawNothingStaysOnItsWayUntold",
+            "lawAReasonIsToldOnceADay",
+            "takenValues",
+            "missingSecondsValues",
+            "sentSecondsValues",
+            "toldValues"
+          ]
+        },
+        {
           "heading": "Story: Pay each project its part once, and never use that money for anything else / Money due to projects and not yet paid is never spent on anything else",
-          "line": 227,
+          "line": 326,
           "definitions": [
             "AsideRow",
             "asideOf",
@@ -13713,15 +13755,19 @@
         },
         {
           "heading": "Story: Pay each project its part once, and never use that money for anything else / What each person was paid is written once, by one function",
-          "line": 257,
+          "line": 356,
           "definitions": [
             "PayeeLine",
             "lineValid",
-            "sameLine",
+            "samePayment",
+            "takesBack",
+            "mayRecord",
             "recordLine",
+            "counted",
             "personTotal",
             "lawAPaymentCountsOnce",
             "lawAWriteAddsOnlyItsAmount",
+            "lawAReturnedPaymentCountsNothing",
             "lineBase",
             "lineValues",
             "linesValues"
@@ -13729,7 +13775,7 @@
         },
         {
           "heading": "Story: Pay each project its part once, and never use that money for anything else / A project sees what it was paid and when, once a payment is paid",
-          "line": 288,
+          "line": 402,
           "definitions": [
             "paymentShown",
             "payoutsStarted",
@@ -13758,6 +13804,10 @@
         {
           "target": "./buyback.md",
           "line": 12
+        },
+        {
+          "target": "./buyback.md",
+          "line": 260
         }
       ]
     },
@@ -42195,7 +42245,7 @@
     },
     {
       "path": "spec/slopbot/cardDeposits.md",
-      "sha256": "67a45624268a0f29ccdcdfc4603df56a38b23de33e1381d1258bd402ed4aa0ae",
+      "sha256": "ce39f1d8a5cf97b8065b02157ae53ad620be1d4728e97526d8b8d992f814dec2",
       "module": "slopbot__cardDeposits",
       "stories": [
         {
@@ -42287,8 +42337,19 @@
           ]
         },
         {
-          "heading": "Story: Pay a refundable stablecoin deposit instead of saving a card / Samples cover each deposit, ruling and wallet",
+          "heading": "Story: Pay a refundable stablecoin deposit instead of saving a card / Just before a payment, Slopbot says whether the wallet's owner and admin still stand",
           "line": 253,
+          "definitions": [
+            "StandingRead",
+            "Standing",
+            "standingOf",
+            "lawOnlyAnAdminUnderTheSameOwnerStands",
+            "standingValues"
+          ]
+        },
+        {
+          "heading": "Story: Pay a refundable stablecoin deposit instead of saving a card / Samples cover each deposit, ruling and wallet",
+          "line": 278,
           "definitions": [
             "publishedValues",
             "monthCentsValues",
@@ -42352,6 +42413,10 @@
         {
           "target": "../fees/projectPayments.md",
           "line": 217
+        },
+        {
+          "target": "../fees/projectPayments.md",
+          "line": 255
         }
       ]
     },

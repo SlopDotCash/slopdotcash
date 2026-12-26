@@ -52,3 +52,8 @@ export function operatorRequest(path: string, body: unknown, token?: string, met
     ...(method === "GET" ? {} : { body: JSON.stringify(body) }),
   });
 }
+
+/** @throws {never} */
+export function payeeRequest(origin: string, body: unknown): Request {
+  return new Request(`${origin}/v1/card-payee`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+}

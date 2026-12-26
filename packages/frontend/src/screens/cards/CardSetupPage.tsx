@@ -231,7 +231,7 @@ function ProjectWallet({ actor, view, busy, save, answer }: Shared & { readonly 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const typed = address.trim();
-    if (typed !== "") save(setWallet(actor, view.repository, typed), "The wallet is saved. New requests use it. Any part not paid yet goes to it too, once it has been set for 7 days.", () => setAddress(""), "wallet");
+    if (typed !== "") save(setWallet(actor, view.repository, typed), "The wallet is saved. It applies to new requests only.", () => setAddress(""), "wallet");
   };
   return (
     <Section title="Project wallet for deposits">
@@ -241,18 +241,18 @@ function ProjectWallet({ actor, view, busy, save, answer }: Shared & { readonly 
             When a deposit is kept, Slop Cash keeps it and {payoutsStarted ? "pays" : "plans to pay"} your project {depositTerms.projectPart} of it, each month, from its own money to this wallet. {payoutsStarted ? "A part is paid in the month after its deposit was kept." : "Payouts have not started yet."} New requests stop offering your project a part at about {depositTerms.monthlyLimit} a month.
           </p>
         ) : (
-          <p>The share is not on, so new requests give your project nothing{wallet === null ? "" : " and don't use this wallet"}. Requests that already offered a part keep it, and it is paid to the wallet set here.</p>
+          <p>The share is not on, so new requests give your project nothing{wallet === null ? "" : " and don't use this wallet"}. Requests that already offered a part keep it.</p>
         )}
         <ul className="flex flex-wrap gap-x-6 gap-y-2 font-medium">
           <li>{dollars(monthMinor)} this month</li>
           <li>{dollars(totalMinor)} in total</li>
         </ul>
         {wallet === null ? (
-          <p>No wallet is set, so new requests give your project nothing. Any part your project already has waits until a wallet is set.</p>
+          <p>No wallet is set, so a kept deposit goes to Slop Cash and your project gets nothing.</p>
         ) : (
           <div className="flex flex-col items-start gap-3">
             <Address value={wallet} label="Project wallet" className="max-w-full" />
-            <Button variant="outline" size="sm" disabled={busy} onClick={() => save(setWallet(actor, view.repository, null), "The wallet is cleared. New requests give your project nothing, and any part not paid yet waits for a wallet.", undefined, "clearWallet")}>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => save(setWallet(actor, view.repository, null), "The wallet is cleared. New requests give your project nothing.", undefined, "clearWallet")}>
               Clear wallet
             </Button>
             {answer.notCleared ? <p role="alert" className="text-sm text-destructive">{answer.notCleared}</p> : null}
@@ -278,7 +278,7 @@ function ProjectWallet({ actor, view, busy, save, answer }: Shared & { readonly 
           {answer.notice ? <p role="status" className="font-medium">{answer.notice}</p> : null}
         </div>
         <p className="text-sm text-muted-foreground">
-          Check the address twice. Money sent to a wrong one can&apos;t be brought back. A change applies to every part not paid yet, once the wallet has been set for 7 days.{" "}
+          Check the address twice. Money sent to a wrong one can&apos;t be brought back. A change applies to new requests only.{" "}
           <a className={linkClass} href={maintainerTerms.page}>
             Read the maintainer terms
           </a>

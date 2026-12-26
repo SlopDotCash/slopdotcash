@@ -97,7 +97,43 @@ Never roll the fee converter (`slop-fee-converter`) back past the release of
 has asked for one. An older converter counts the whole deposit as Slop's income, so
 the buyback could spend the project's part. Pause instead.
 
+Never roll the fee converter back once it has signed a payment to a project
+(`project_payments` has a row with a `tx_id`). An older converter does not know that
+payment: it would not follow it, could take its place in line with another send, and
+does not keep the projects' part apart from the money the buyback spends. To stop
+payments, set `PROJECT_PAYMENT_MODE` to `record` or `off` and release. A signed payment
+is still followed. While the switch has only ever been `record`, nothing was signed
+and the paragraph above is the only limit.
+
 To stop, set `CARD_MODE` to `paused` and release. Paused offers nothing and keeps
 nothing, and deposits still go back. Do not use `off` once an address is published: it
 settles nothing, and payers would have to wait 45 days to take their deposits back
 themselves.
+
+## Decide a payment
+
+An email says when a payment to a project does not match its record, or is held. Its
+network pays nobody else until it settles. Nothing is ever sent twice, so there is
+time to look.
+
+1. Find the row in `project_payments` by the number in the email, and its `tx_id` on
+   the network's explorer (`https://basescan.org/tx/...`,
+   `https://robinhoodchain.blockscout.com/tx/...`).
+2. If the explorer shows the transfer and our node does not, fix the node's endpoint.
+   The payment then settles by itself. Decide nothing.
+3. Otherwise add one line to `paymentDecisions` in
+   `apps/fees/src/projectPayments/decisions.ts`, have it reviewed, and release it:
+
+```ts
+{ payment: 12, txId: "0x...", outcome: "paid", reason: "What was seen, where, and who looked." },
+```
+
+- `paid`: the project has its money. The deposits are closed and the person's yearly
+  total counts the recorded amount.
+- `failed`: the project does not have it. The deposits go into a new payment a day
+  later, so be sure. For a payment that is missing, `usedBy` must also name the
+  other transaction of the fee wallet that used the same nonce; the Worker checks it
+  on chain and does nothing if it is wrong.
+
+The reason needs at least 20 characters and is kept with the payment. A line stays in
+the file; it can act only once.

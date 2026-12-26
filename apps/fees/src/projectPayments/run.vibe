@@ -1,10 +1,10 @@
-// spec/fees/projectPayments.md, "The switch is off, record or live, and only live signs"; spec/fees/projectPayments.md, "The payment is written before anything is sent, and a deposit is in at most one that has not failed"; spec/fees/projectPayments.md, "A payment is signed only when the wallet, the list, the holds and the day all allow it"; spec/fees/projectPayments.md, "A payment is paid only when it is final on chain and matches its record"
+// spec/fees/projectPayments.md, "The switch is off, record or live, and only live signs"; spec/fees/projectPayments.md, "The payment is written before anything is sent, and a deposit is in at most one that has not failed"; spec/fees/projectPayments.md, "A payment is signed only when the wallet, the list, the holds and the day all allow it"; spec/fees/projectPayments.md, "A payment is paid only when it is final on chain and matches its record"; spec/fees/projectPayments.md, "An administrator is told when a payment needs a person"; spec/slopbot/cardDeposits.md, "Just before a payment, Slopbot says whether the wallet's owner and admin still stand"
 import type { Address, Hex, Receipt } from "@repo/platform/chain/evm"
 import { isoAt } from "@repo/platform/clock"
 import { D1 } from "@repo/platform/d1"
-import { AccountHolds } from "@repo/ports/slopbot"
+import { AccountHolds, PayeeStanding } from "@repo/ports/slopbot"
 import { nonceFloor, nonceFloorAbove } from "../../gen/fees__conversion.effect.vibe"
-import { type LandingRead, type PayFacts, type SettleFacts, payStep, settleStep } from "../../gen/fees__projectPayments.effect.vibe"
+import { type LandingRead, type PayFacts, type SettleFacts, payStep, settleStep, telling } from "../../gen/fees__projectPayments.effect.vibe"
 import { dailyBudgetExceeded } from "../buyback/store.vibe"
 import { big, signedFacts, tagOf } from "../buyback/send.vibe"
 import { exactNumber, tokenTransfers } from "../evm/abi.ts"
@@ -14,6 +14,8 @@ import { journal } from "../journal/store.vibe"
 import type { NativeLimits } from "../runtime/config.vibe"
 import { listingOf } from "../submissionFee/payerList.vibe"
 import { FeeWallet, type Prepared, SignRefused } from "../wallet/service.vibe"
+import { tellFailed, tellOnce } from "./alerts.vibe"
+import { type PaymentDecisionLine, decisionFor } from "./decisions.ts"
 import type { PaymentRail } from "./rail.ts"
 import { type PaymentRow, type SentRow, type Settled, dropChanged, dueGroups, journalPayment, looked, markFailed, markMissing, markPaid, nextPayments, payeeOf, recordPayment, retryMs, sentPayment } from "./store.vibe"
 
@@ -22,6 +24,7 @@ export interface PaymentRun {
   readonly signs: boolean
   readonly listUrl: Redacted.Redacted<string> | undefined
   readonly native: NativeLimits
+  readonly decisions: ReadonlyArray<PaymentDecisionLine>
   readonly instance: Instance
   readonly names: Names
   readonly runId: string
@@ -50,39 +53,66 @@ function landingOf(rail: PaymentRail, sent: SentRow, receipt: Receipt): LandingR
   return exact ? "LandedExact" : "LandedOther"
 }
 
-effect function settle(rail: PaymentRail, sent: SentRow) {
-  const clock = try Clock.currentTimeMillis
-  const now = try isoAt(clock)
+effect function nonceTaken(sent: SentRow, usedBy: string | undefined) {
+  if (usedBy === undefined || usedBy.toLowerCase() === sent.tx_id) return false
+  const other = attemptStatus([usedBy as Hex]) catch () => undefined
+  return other?.kind === "Landed" && other.transaction.nonce === (try big(String(sent.evm_nonce)))
+}
+
+const outcomes = { paid: "DecidedPaid", failed: "DecidedFailed" } as const
+
+effect function settle(run: PaymentRun, sent: SentRow) {
+  const { rail } = run
+  const now = try isoAt(try Clock.currentTimeMillis)
   const status = try attemptStatus([sent.tx_id as Hex])
   const nonce = try big(String(sent.evm_nonce))
-  const landing: LandingRead = status.kind === "Landed" ? landingOf(rail, sent, status.receipt) : status.kind === "Mined" || status.latestSeen ? "InBlock" : "NotSeen"
+  const line = decisionFor(run.decisions, sent.id, sent.tx_id)
+  const seen: LandingRead = status.kind === "Landed" ? landingOf(rail, sent, status.receipt) : status.kind === "Mined" || status.latestSeen ? "InBlock" : "NotSeen"
+  const landing: LandingRead = seen === "NotSeen" && line?.outcome === "failed" && (try nonceTaken(sent, line.usedBy)) ? "NonceTaken" : seen
   const facts: SettleFacts = {
     landing,
     noncePassed: status.kind === "Unlanded" && status.finalizedNonce > nonce,
-    missingSeconds: sent.missing_since === null ? 0 : Math.max(0, Math.floor((clock - Date.parse(sent.missing_since)) / 1000)),
+    decision: line === undefined ? "NoDecision" : outcomes[line.outcome],
   }
   const step = settleStep(facts)
   const about = { network: rail.rail, payment: sent.id, repository: sent.repository_id, txId: sent.tx_id }
+  const decided = line === undefined || landing === "LandedExact" || landing === "Reverted" ? undefined : `decided by an administrator: ${line.reason.trim()}`.slice(0, 500)
   const found = effect {
-    if (status.kind !== "Landed") return { landedTxId: "", actualWei: "0", blockHash: "" } satisfies Settled
+    if (status.kind !== "Landed") return { landedTxId: landing === "NonceTaken" ? "" : sent.tx_id, actualWei: sent.maximum_wei, blockHash: "" } satisfies Settled
     return { landedTxId: status.receipt.transactionHash, actualWei: (try nativeCost(status.receipt)).toString(), blockHash: status.receipt.blockHash } satisfies Settled
   }
   if (step === "SettlePaid") {
-    try markPaid(rail, sent, try found, now)
-    try Effect.logInfo("project_payment_paid", { ...about, amount: sent.amount })
+    try markPaid(rail, sent, decided ?? null, try found, now)
+    try Effect.logInfo("project_payment_paid", { ...about, amount: sent.amount, ...decided === undefined ? {} : { decided } })
   }
   if (step === "SettleFailed") {
-    const reason = landing === "Reverted" ? "the transfer reverted" : "another transaction used its nonce"
+    const reason = decided ?? "the transfer reverted"
     try markFailed(sent, reason, try found, now)
     try Effect.logError("project_payment_failed", { ...about, reason })
   }
   if (step === "SettleMismatch") try Effect.logError("project_payment_mismatch", about)
-  if (step === "SettleWait") try markMissing(sent, landing === "InBlock" ? null : sent.missing_since ?? now)
+  if (step === "SettleWait") try markMissing(sent, null)
+  if (step === "SettleHold") {
+    try markMissing(sent, sent.missing_since ?? now)
+    try Effect.logError("project_payment_held", { ...about, since: sent.missing_since ?? now })
+  }
   if (step === "SettleAgain") {
     try markMissing(sent, null)
     const again = try broadcast(sent.raw_tx as Hex)
     try Effect.logWarning("project_payment_sent_again", { ...about, accepted: again.kind === "Accepted" })
   }
+  return step
+}
+
+effect function settledAndTold(run: PaymentRun, sent: SentRow) {
+  const step = settle(run, sent) catch effect (error) => {
+    try Effect.logError("project_payment_unread", { network: run.rail.rail, payment: sent.id, error: tagOf(error) })
+    return "SettleWait" as const
+  }
+  const now = try Clock.currentTimeMillis
+  const since = (at: string | null) => at === null ? 0 : Math.max(0, Math.floor((now - Date.parse(at)) / 1000))
+  const told = telling(step, since(sent.missing_since), since(sent.signed_at))
+  if (told !== "TellFailed") try tellOnce(run.rail, told, { id: sent.id, repositoryId: sent.repository_id, count: 1 })
 }
 
 effect function factsOf(run: PaymentRun, payment: PaymentRow) {
@@ -92,6 +122,7 @@ effect function factsOf(run: PaymentRun, payment: PaymentRow) {
   if (payee === undefined) return undefined
   const { address, set_by: setBy, set_at: setAt, sharer } = payee
   const holds = try AccountHolds
+  const payeeRead = setBy === null ? "PayeeUnread" as const : try (try PayeeStanding).standingOf({ repositoryId: payment.repository_id, accountId: setBy })
   const listing = run.listUrl === undefined || address === null ? "ListUnread" as const : try listingOf(run.listUrl, address)
   const token = rail.token as Address
   const finalized = try tokenBalance(token, "finalized")
@@ -99,6 +130,7 @@ effect function factsOf(run: PaymentRun, payment: PaymentRow) {
   return {
     signs: run.signs,
     wallet: { present: address !== null, sameAsRecord: address === payment.wallet && setBy === payment.person_id, ageSeconds: setAt === null ? 0 : Math.floor((clock - Date.parse(setAt)) / 1000) },
+    payee: payeeRead,
     listing,
     payeeHold: address === null ? "HoldUnread" : try holds.holdOf({ kind: "wallet", address }),
     setterHold: setBy === null ? "HoldUnread" : try holds.holdOf({ kind: "account", accountId: setBy }),
@@ -114,6 +146,7 @@ effect function factsOf(run: PaymentRun, payment: PaymentRow) {
 function waitsFor(facts: PayFacts) {
   if (!facts.wallet.present) return "no wallet is set"
   if (facts.wallet.ageSeconds < 604_800) return "the wallet was set less than 7 days ago"
+  if (facts.payee !== "PayeeStands") return facts.payee === "PayeeGone" ? "the repository changed owner, or the person who set the wallet is no longer an admin" : "the repository's owner and admin could not be read"
   if (facts.listing !== "ListedNo") return facts.listing === "ListedYes" ? "the wallet is on the sanctions list" : "the sanctions list could not be read"
   if ([facts.payeeHold, facts.setterHold, facts.sharerHold].some((hold) => hold !== "HoldClear")) return "an account hold is set or could not be read"
   if (facts.failedToday) return "a payment failed in the last day"
@@ -168,6 +201,7 @@ effect function pay(run: PaymentRun) {
 
 export effect function settleAndPay(run: PaymentRun) {
   const sent = try sentPayment(run.rail)
-  if (sent !== undefined) return try settle(run.rail, sent)
-  if (run.signs) try pay(run)
+  if (sent !== undefined) try settledAndTold(run, sent)
+  else if (run.signs) try pay(run)
+  try tellFailed(run.rail)
 }

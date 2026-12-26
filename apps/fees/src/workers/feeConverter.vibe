@@ -1,5 +1,5 @@
 // spec/fees/conversion.md, "A run needs the published Worker, a fresh run identity and a free or expired lease"; spec/fees/conversion.md, "Each evaluation records one outcome from the pinned order of checks"; spec/fees/runtime.md, "Signing needs a live mode and owner-verified readiness for the exact wallet"; spec/fees/composition.md, "Buyback income is a finalized USDC claim, a finalized conversion output, a booked direct-award fee or a kept submission fee"; spec/fees/buybackBinding.md, "Every buyback send is a row of its network's fee journal and shares its lease, nonce floor and native reservation"; spec/fees/cardDeposits.md, "Only Slop's part of a kept deposit is fee income, once"; spec/fees/projectPayments.md, "The switch is off, record or live, and only live signs"
-import type { D1Database, ScheduledController } from "@repo/platform/bindings"
+import type { D1Database, Fetcher, ScheduledController } from "@repo/platform/bindings"
 import type { Address } from "@repo/platform/chain/evm"
 import { isoAt } from "@repo/platform/clock"
 import { JsonRpcSchedule } from "@repo/platform/chain/rpc"
@@ -12,7 +12,7 @@ import { buybackStart } from "../../gen/fees__buyback.effect.vibe"
 import { type FeeFlow, type KeptFee, type Machine, canAdvanceBuybackClock, initial as flowStart } from "../../gen/fees__composition.effect.vibe"
 import type { FeeJournal } from "../../gen/fees__directBountyIncome.effect.vibe"
 import { type RowState, type Trigger, isOpen } from "../../gen/fees__conversion.effect.vibe"
-import { type PaymentSwitch, paymentSigns, paymentSwitchOf, paysOn, recordsPayments } from "../../gen/fees__projectPayments.effect.vibe"
+import { type PaymentSwitch, paymentSigns, paymentSwitchOf, recordsPayments } from "../../gen/fees__projectPayments.effect.vibe"
 import type { Network } from "../../gen/fees__runtime.effect.vibe"
 import { type BookedDirectFee, compositionModel, incomeEvidence } from "../buyback/income.vibe"
 import type { Leg } from "../buyback/codec.vibe"
@@ -53,10 +53,13 @@ import { type Income, type Transfer, candidateTokens, reviewedVaults } from "../
 import { type BuybackLimits, type ConverterLimits, type Derived, type EnabledNetwork, type Endpoints, type FeeConfig, type NativeLimits, decodeEndpoints, isolateRuntime, presentSecrets } from "../runtime/config.vibe"
 import type { FeeSecrets, FeeVars } from "../runtime/networks.vibe"
 import { circleUsdc, robinhoodUsdg, slopToken, solanaGenesis } from "../runtime/pins.ts"
+import { payeeStanding } from "@repo/slopbot/fee/payee"
+import { paymentAdministrator, tellFailed } from "../projectPayments/alerts.vibe"
+import { paymentDecisions } from "../projectPayments/decisions.ts"
 import { accountHoldsUnbuilt } from "../projectPayments/holds.vibe"
 import { paymentRail } from "../projectPayments/rail.ts"
 import { recordPayments, settleAndPay } from "../projectPayments/run.vibe"
-import { anyPayment } from "../projectPayments/store.vibe"
+import { anyPayment, outcomeDue } from "../projectPayments/store.vibe"
 import { type ReviewedFacts, type TokenFact, decodeReviewed, reviewedFacts } from "../runtime/reviewed.vibe"
 import { evmFeeWallet } from "../signer/feeWallet.vibe"
 import type { EvmNetwork } from "../evm/abi.ts"
@@ -71,6 +74,8 @@ import { signedIn } from "../sender.auth.vibe"
 
 export interface Env extends FeeVars, FeeSecrets {
   readonly FEE_DB: D1Database
+  readonly SLOPBOT?: Fetcher
+  readonly SLOP_NOTIFY?: Fetcher
 }
 
 export service FeeConverterEnvironment { readonly env: Env }
@@ -298,16 +303,18 @@ effect function projectPayments(run: Run, network: EnabledNetwork, base: Instanc
   if (run.trigger !== "Recovery" || rail === undefined) return
   if (recordsPayments(run.payments)) try recordPayments(rail)
   const signs = paymentSigns(run.derived.held.runtime, run.payments, network.network)
+  try tellFailed(rail)
   if (!(try anyPayment(rail, signs))) return
   const names = ledger()
   const listUrl = run.endpoints.rpc.find((entry) => entry.network === "Base")?.url
-  try leased(base, names, (instance, runId) => settleAndPay({ rail, signs, listUrl, native: network.nativeLimits ?? noBudget, instance, names, runId }))
+  try leased(base, names, (instance, runId) => settleAndPay({ rail, signs, listUrl, native: network.nativeLimits ?? noBudget, decisions: paymentDecisions, instance, names, runId }))
 }
 
 effect function evmClaimed(run: Run, network: EnabledNetwork, facts: ReviewedFacts, input: NetworkRun, awards: ReadonlyArray<DirectAward>) {
   const claims = try claimsIn(evmVaultClaims({ vaults: facts.vaults, kyber: run.kyber }))
   const result = try runNetwork(input, claims)
-  Effect.provide(projectPayments(run, network, input.base), accountHoldsUnbuilt) catch effect (error) => {
+  const asked = Layer.mergeAll(accountHoldsUnbuilt, payeeStanding(run.env.SLOPBOT), paymentAdministrator(run.env.SLOP_NOTIFY))
+  Effect.provide(projectPayments(run, network, input.base), asked) catch effect (error) => {
     try Effect.logError("project_payment_error", { network: network.definition.name, error: reasonOf(error) })
   }
   buybackStep(run, network, facts, input.base, awards) catch effect (error) => {
@@ -378,7 +385,7 @@ const idleChain = Layer.mergeAll(
 
 effect function chainless(run: Run, network: EnabledNetwork, base: Instance) {
   const definition = network.definition
-  if (definition.target.kind === "usdc" || (definition.stable !== undefined && (run.derived.config.buybackMode !== "Off" || (paysOn(network.network) && recordsPayments(run.payments))))) return false
+  if (definition.target.kind === "usdc" || (definition.stable !== undefined && (run.derived.config.buybackMode !== "Off" || (try outcomeDue(paymentRail(network.network, network.feeWallet), run.payments))))) return false
   return !(try journal(base, ledger())).state.rows.some(isOpen)
 }
 

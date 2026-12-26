@@ -16,6 +16,10 @@
       "migrations_dir": "../../../migrations"
     }
   ],
+  "services": [
+    { "binding": "SLOPBOT", "service": "slop-slopbot" },
+    { "binding": "SLOP_NOTIFY", "service": "slop-notify" }
+  ],
   "vars": {
     "SLOP_ENVIRONMENT": "production",
     "FEE_CONVERTER_MODE": "live",

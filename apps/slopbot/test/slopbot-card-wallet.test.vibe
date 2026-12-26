@@ -161,6 +161,30 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try same([try stored(repo), (try deposit(repo, before))?.kept_to, try deposit(repo, after)], [undefined, feeWalletKey, { kept_to: feeWalletKey, shared: 0, paid: 0, outcome: null }])
   }))
 
+  it.effect(`a wallet's admin stands only while GitHub says the owner is the same and the person is still an admin, and any gap is unread (spec/slopbot/cardDeposits.md, "Just before a payment, Slopbot says whether the wallet's owner and admin still stand")`, () => inWorld(effect {
+    const world = try admin()
+    try publish()
+    const site = try siteWith("live")
+    const down = try siteWith("live", false)
+    const repo = try newRepo("stands")
+    try withWallet(repo)
+    const id = repo.repositoryId
+    world.hub.permission(repo, "mona", "admin")
+    const seen: Array<string | number> = [try site.standing(id, maintainerId), try site.standing(id, maintainerId, false), try down.standing(id, maintainerId), try site.standing(999_999, maintainerId), try site.standing(id, 424_242)]
+    world.hub.permission(repo, "mona", "write")
+    seen.push(try site.standing(id, maintainerId))
+    world.hub.permission(repo, "mona", "admin")
+    world.hub.fail(/\/permission/u, 500, 4)
+    seen.push(try site.standing(id, maintainerId))
+    world.hub.forgetFailures()
+    world.hub.renamedInPermission("mona", 31_337)
+    seen.push(try site.standing(id, maintainerId), try site.standing(id, maintainerId))
+    seen.push(try site.payeeFrom("https://slopbot.slop.cash", { repositoryId: id, accountId: maintainerId }))
+    try write(`UPDATE card_earnings SET owner_id = 31337 WHERE repository_id = ${id}`)
+    seen.push(try site.standing(id, maintainerId))
+    try same(seen, ["PayeeStands", "PayeeUnread", "PayeeUnread", "PayeeUnread", "PayeeUnread", "PayeeGone", "PayeeUnread", "PayeeUnread", "PayeeStands", 404, "PayeeGone"])
+  }))
+
   it.effect(`setup shows a deposit instead of a charge, and refuses to waive one already kept (spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub")`, () => inWorld(effect {
     try admin()
     const site = try siteWith("live")
