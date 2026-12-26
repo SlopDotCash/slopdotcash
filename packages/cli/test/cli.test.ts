@@ -70,6 +70,85 @@ describe("project CLI", () => {
         },
       },
     });
+
+    const named = createRecorder();
+    expect(await runCli({ argv: ["help", "status", "--help"], commands, rootDir: templateRoot, cwd: templateRoot, io: named.io })).toBe(0);
+    expect(named.out()).toContain("Usage: pnpm cli status [--package <name|path>] [--json]");
+
+    const extra = createRecorder();
+    expect(await runCli({ argv: ["help", "status", "extra"], commands, rootDir: templateRoot, cwd: templateRoot, io: extra.io })).toBe(2);
+    expect(extra.err()).toContain('Unexpected positional argument "extra"');
+
+    const passthrough = createRecorder();
+    expect(await runCli({ argv: ["help", "--", "status"], commands, rootDir: templateRoot, cwd: templateRoot, io: passthrough.io })).toBe(0);
+    expect(passthrough.out()).toContain("Usage: pnpm cli status [--package <name|path>] [--json]");
+
+    const passthroughExtra = createRecorder();
+    expect(await runCli({ argv: ["help", "status", "--", "extra"], commands, rootDir: templateRoot, cwd: templateRoot, io: passthroughExtra.io })).toBe(2);
+    expect(passthroughExtra.err()).toContain('Unexpected positional argument "extra"');
+
+    const secondMarker = createRecorder();
+    expect(await runCli({ argv: ["help", "status", "--", "--", "extra"], commands, rootDir: templateRoot, cwd: templateRoot, io: secondMarker.io })).toBe(2);
+    expect(secondMarker.err()).toContain('Unexpected "--" after the passthrough marker');
+
+    const markerOnly = createRecorder();
+    expect(await runCli({ argv: ["help", "--", "--"], commands, rootDir: templateRoot, cwd: templateRoot, io: markerOnly.io })).toBe(2);
+    expect(markerOnly.err()).toContain('Unexpected "--" after the passthrough marker');
+
+    const trailingMarker = createRecorder();
+    expect(await runCli({ argv: ["help", "status", "--"], commands, rootDir: templateRoot, cwd: templateRoot, io: trailingMarker.io })).toBe(0);
+    expect(trailingMarker.out()).toContain("Usage: pnpm cli status [--package <name|path>] [--json]");
+
+    const passthroughTrailingMarker = createRecorder();
+    expect(await runCli({ argv: ["help", "--", "status", "--"], commands, rootDir: templateRoot, cwd: templateRoot, io: passthroughTrailingMarker.io })).toBe(2);
+    expect(passthroughTrailingMarker.err()).toContain('Unexpected "--" after the passthrough marker');
+
+    const namedTrailingMarker = createRecorder();
+    expect(await runCli({ argv: ["help", "status", "--", "--"], commands, rootDir: templateRoot, cwd: templateRoot, io: namedTrailingMarker.io })).toBe(2);
+    expect(namedTrailingMarker.err()).toContain('Unexpected "--" after the passthrough marker');
+
+    const extraBeforeMarker = createRecorder();
+    expect(await runCli({ argv: ["help", "status", "extra", "--", "--"], commands, rootDir: templateRoot, cwd: templateRoot, io: extraBeforeMarker.io })).toBe(2);
+    expect(extraBeforeMarker.err()).toContain('Unexpected positional argument "extra"');
+
+    const markerBeforeTarget = createRecorder();
+    expect(await runCli({ argv: ["help", "--", "--", "status"], commands, rootDir: templateRoot, cwd: templateRoot, io: markerBeforeTarget.io })).toBe(2);
+    expect(markerBeforeTarget.err()).toContain('Unexpected "--" after the passthrough marker');
+    expect(markerBeforeTarget.err()).not.toContain('Unexpected positional argument "status"');
+
+    const extraJson = createRecorder();
+    expect(await runCli({ argv: ["help", "status", "extra", "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: extraJson.io })).toBe(2);
+    expect(parseJson(extraJson.out())).toEqual({
+      ok: false,
+      command: "help",
+      error: 'Unexpected positional argument "extra". Pass one command name to "help".',
+    });
+
+    const unknownBeforeMarker = createRecorder();
+    expect(await runCli({ argv: ["help", "extra", "--", "status"], commands, rootDir: templateRoot, cwd: templateRoot, io: unknownBeforeMarker.io })).toBe(2);
+    expect(unknownBeforeMarker.err()).toContain('Unknown command "extra"');
+    expect(unknownBeforeMarker.err()).not.toContain('Unexpected positional argument "status"');
+
+    const unknownBeforeSecondMarker = createRecorder();
+    expect(await runCli({ argv: ["help", "stauts", "--", "--"], commands, rootDir: templateRoot, cwd: templateRoot, io: unknownBeforeSecondMarker.io })).toBe(2);
+    expect(unknownBeforeSecondMarker.err()).toContain('Unknown command "stauts"');
+    expect(unknownBeforeSecondMarker.err()).not.toContain('Unexpected "--" after the passthrough marker');
+
+    const helpFlagBeforeTarget = createRecorder();
+    expect(await runCli({ argv: ["help", "--help", "status"], commands, rootDir: templateRoot, cwd: templateRoot, io: helpFlagBeforeTarget.io })).toBe(0);
+    expect(helpFlagBeforeTarget.out()).toContain("Usage: pnpm cli status [--package <name|path>] [--json]");
+
+    const jsonBeforeExtra = createRecorder();
+    expect(await runCli({ argv: ["help", "status", "--json", "extra"], commands, rootDir: templateRoot, cwd: templateRoot, io: jsonBeforeExtra.io })).toBe(2);
+    expect(parseJson(jsonBeforeExtra.out())).toEqual({
+      ok: false,
+      command: "help",
+      error: 'Unexpected positional argument "extra". Pass one command name to "help".',
+    });
+
+    const dashTarget = createRecorder();
+    expect(await runCli({ argv: ["help", "-x"], commands, rootDir: templateRoot, cwd: templateRoot, io: dashTarget.io })).toBe(2);
+    expect(dashTarget.err()).toContain('Unknown command "-x"');
   });
 
   test("status inspects workspace packages and specs and supports filtering", async () => {
