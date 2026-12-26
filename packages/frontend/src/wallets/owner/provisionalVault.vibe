@@ -1,4 +1,4 @@
-// spec/frontend/provisionalVault.md, "Reviewed identity and current chain evidence govern the form"; spec/frontend/provisionalVault.md, "Registration polling leaves an open wallet prompt and last verified form alone on unavailable reads"; spec/frontend/provisionalVault.md, "Only the owner opens the provisional token deposit prompt, after storage saves its attempt"; spec/frontend/provisionalVault.md, "Included deposits are received pending finality only when there is an exact deposit event"; spec/frontend/provisionalVault.md, "Only a finalized deposit in a registered vault is eligible for accounting"; spec/settlement/ownerTransactions.md, "The pending request is saved before the wallet call and recovered without resubmission"
+// spec/frontend/ownerVault.md, "A deposit asks the wallet only while the vault holds no more than its review showed"; spec/frontend/provisionalVault.md, "Reviewed identity and current chain evidence govern the form"; spec/frontend/provisionalVault.md, "Registration polling leaves an open wallet prompt and last verified form alone on unavailable reads"; spec/frontend/provisionalVault.md, "Only the owner opens the provisional token deposit prompt, after storage saves its attempt"; spec/frontend/provisionalVault.md, "Included deposits are received pending finality only when there is an exact deposit event"; spec/frontend/provisionalVault.md, "Only a finalized deposit in a registered vault is eligible for accounting"; spec/settlement/ownerTransactions.md, "The pending request is saved before the wallet call and recovered without resubmission"
 import { type Allowance, type Event, type IncludedDepositEvidence, type Setup, type VaultKind, allowanceShort, approvalAttempt, approvalIdle, canCheckCreation, canCountDeposit, canDecline, canDeclineApproval, canFinalizeCreation, canFinalizeDeposit, canIncludeCreation, canIncludeDeposit, canObserveFailure, canOpenApproval, canOpenPrompt, canReadAllowance, canReadApproval, canReload, canReplaceCreation, canReplaceDeposit, depositAttempt, initial, machineOver } from "../../../gen/frontend__provisionalVault.effect.vibe"
 import type { ApprovalEvidence } from "../../../gen/frontend__batchedDeposit.ts"
 import { U256_MAX, decodeUint } from "@repo/settlement/chain/evm/abi"
@@ -260,13 +260,13 @@ export effect function provisionalVault(storage: SlotStorage | undefined, key: s
     return { step: approval, hash, state: try machine.get() } satisfies SentRequest
   }
 
-  effect function sendSingle(connection: EvmConnection, amount: string, evidence: Evidence, by: string) {
+  effect function sendSingle(connection: EvmConnection, amount: string, evidence: Evidence, by: string, openedFree?: bigint) {
     let opened = false
     const beforePrompt = effect (call: EvmCallPlan) => {
       try openSlot(planText({ kind: "evmDeposit", call, hash: "" }), (stored) => ({ type: "openPrompt", stored }), by, (state) => state.phase === "Prompt")
       opened = true
     }
-    const hash: string = sendTransfer(connection, vault, "deposit", "send", amount, evidence, beforePrompt) catch effect (error) => {
+    const hash: string = sendTransfer(connection, vault, "deposit", "send", amount, evidence, beforePrompt, openedFree) catch effect (error) => {
       if (!opened) throw error
       if (error._tag === "WalletDeclined") {
         try sent({ type: "decline" }, by)
@@ -281,13 +281,13 @@ export effect function provisionalVault(storage: SlotStorage | undefined, key: s
     return { step: "send", hash, state: try machine.get() } satisfies SentRequest
   }
 
-  effect function sendBatched(connection: EvmConnection, amount: string, evidence: Evidence, by: string) {
+  effect function sendBatched(connection: EvmConnection, amount: string, evidence: Evidence, by: string, openedFree?: bigint) {
     let opened = false
     const beforePrompt = effect (plan: EvmBatchPlan) => {
       try openSlot(planText(plan), (stored) => ({ type: "openPrompt", stored }), by, (state) => state.phase === "Prompt")
       opened = true
     }
-    const reference: string = sendBatch(connection, vault, amount, evidence, beforePrompt) catch effect (error) => {
+    const reference: string = sendBatch(connection, vault, amount, evidence, beforePrompt, [], openedFree) catch effect (error) => {
       if (error._tag === "VaultBatchUnavailable") atomicRefused = true
       if (!opened) throw error
       if (error._tag === "VaultBatchUnavailable") {
@@ -359,7 +359,7 @@ export effect function provisionalVault(storage: SlotStorage | undefined, key: s
       return try step({ type: "checkCreation", readOk: true }, canCheckCreation(now))
     },
     review,
-    deposit: effect (connection: EvmConnection, amount: string) => {
+    deposit: effect (connection: EvmConnection, amount: string, openedFree?: bigint) => {
       const by = senderOf(owner, connection)
       const state = try machine.get()
       if (by !== "owner" && state.form === "Provisional") try stopped(provisionalMessages.ownerOnly)
@@ -371,8 +371,8 @@ export effect function provisionalVault(storage: SlotStorage | undefined, key: s
       const evidence = try evidenceOf()
       if (canOpenApproval(read, by, true)) return try sendApproval(connection, amount, read.allowance === "AllowanceNonzero" ? "reset" : "approve", evidence, by)
       if (!canOpenPrompt(read, by, true)) return try stopped(allowanceShort(read) ? evmVaultMessages.approveFirst : provisionalMessages.closed)
-      if (allowanceShort(read)) return try sendBatched(connection, amount, evidence, by)
-      return try sendSingle(connection, amount, evidence, by)
+      if (allowanceShort(read)) return try sendBatched(connection, amount, evidence, by, openedFree)
+      return try sendSingle(connection, amount, evidence, by, openedFree)
     },
     recoverHash: effect (connection: EvmConnection, transaction: string) => {
       const hash = transaction.trim().toLowerCase()

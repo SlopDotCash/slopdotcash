@@ -1,4 +1,4 @@
-// spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"; spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1"; spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"; spec/backend/referralCodes.md, "A current reservation resolves through current open membership"; spec/frontend/projectDrafts.md, "A project setup draft belongs to one live document slot that a duplicated tab cannot take"
+// spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"; spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1"; spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"; spec/backend/referralCodes.md, "A current reservation resolves through current open membership"; spec/frontend/projectDrafts.md, "A project setup draft belongs to one live document slot that a duplicated tab cannot take"; spec/frontend/fundPool.md, "Every way into a pool leads to this page"
 import type { SetupStatus } from "@repo/backend/client";
 import { Alert, Button, cn, PageHeader, shell, Skeleton } from "@repo/ui";
 import { Exit } from "effect";
@@ -11,6 +11,7 @@ import { useAddress } from "../../../app/useAddress.ts";
 import { loginHrefFor, useSession } from "../../../app/useSession.ts";
 import type { RepositoryLookup } from "@repo/backend/client";
 import { normalizeRepositoryInput, type ProposalField } from "../../../flows/projects/proposal.ts";
+import { type PoolStanding, poolStandingOf } from "../../funding/pool/poolKind.ts";
 import { focusField } from "../fields/ProjectFields.tsx";
 import { slopbotInstallUrl } from "../fields/slopbot.ts";
 import { creationUnconfirmed, createFromSetup, refreshSession } from "./create.vibe";
@@ -48,6 +49,7 @@ import { useWizard, useWizardStore, type WizardStore, type WizardView } from "./
 export interface CreatedProject {
   readonly projectId: string;
   readonly actorId: string;
+  readonly pool: PoolStanding;
   readonly setup: SetupStatus;
   readonly referrer: string | null;
 }
@@ -171,14 +173,15 @@ function ProposalForm({ runtime, store, view, shown, pendingApplications, setupS
     inFlightRef.current = false;
     if (Exit.isSuccess(exit)) {
       if (draftPayload(store.get().wizard) === submitted) update((current) => clearedWizard(current, null));
-      return setSubmission({ status: "created", projectId: exit.value.project.id, actorId: actor.githubId, setup: exit.value.setup, referrer: saved.referrer });
+      return setSubmission({ status: "created", projectId: exit.value.project.id, actorId: actor.githubId, pool: poolStandingOf(exit.value.project.manifest), setup: exit.value.setup, referrer: saved.referrer });
     }
     const failure = Exit.findErrorOption(exit);
     const refused = failure._tag === "Some" && failure.value._tag === "CreationFailed" ? failure.value : undefined;
     setSubmission({ status: "failed", message: refused?.message ?? creationUnconfirmed, installSlopbot: refused?.installSlopbot ?? false });
   };
 
-  if (submission.status === "created")
+  if (submission.status === "created") {
+    const { amountSaved } = submission.pool;
     return (
       <main className={page}>
         <h1 ref={focusOnMount} tabIndex={-1} className="text-2xl font-semibold text-foreground">
@@ -187,7 +190,12 @@ function ProposalForm({ runtime, store, view, shown, pendingApplications, setupS
         {setupStatus?.(submission)}
         {submission.referrer ? <p className="text-sm text-muted-foreground">Referred by @{submission.referrer}.</p> : null}
         <div className="flex flex-wrap gap-4">
-          <Button asChild>
+          {amountSaved ? (
+            <Button asChild>
+              <a href={`/projects/${submission.setup.slug}/fund`}>Fund pool</a>
+            </Button>
+          ) : null}
+          <Button asChild variant={amountSaved ? "outline" : "primary"}>
             <a href={`/projects/${submission.projectId}`}>View project</a>
           </Button>
           <Button asChild variant="outline">
@@ -205,6 +213,7 @@ function ProposalForm({ runtime, store, view, shown, pendingApplications, setupS
         </div>
       </main>
     );
+  }
 
   const picker = (
     <RepositoryPicker

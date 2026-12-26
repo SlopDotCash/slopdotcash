@@ -98,7 +98,7 @@ export function ReserveRelease({ network, released, pending, unreadable = false,
                 <span className="sr-only">to</span> free balance
               </p>
               {address === undefined ? (
-                <WalletChooser legend="Owner wallet" family="evm" wallets={wallets} disabled={busy} onConnect={onConnect} />
+                <WalletChooser legend="Your wallet" family="evm" wallets={wallets} disabled={busy} onConnect={onConnect} />
               ) : (
                 <Button className="self-start" loading={busy} onClick={onSign}>
                   Sign release

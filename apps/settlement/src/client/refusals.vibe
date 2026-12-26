@@ -25,11 +25,11 @@ const withUnauthorizedAndInvalidExpectedActor = {
 const withUnauthorized = {
   ...withUnauthorizedAndInvalidExpectedActor,
   projectRestrictedRequestReinstatementBeforeSetting: { status: 409, error: "project_restricted", message: "Request reinstatement before setting up a vault.", headers: jsonNoStoreSlopProjectApiContract },
-  vaultAuthorityRequired: { status: 403, error: "vault_authority_required", messageFrom: "`Only the project steward or an admin of ${current.manifest.repositories[0].id} can set up the project vault.`", headers: jsonNoStoreSlopProjectApiContract },
+  vaultAuthorityRequired: { status: 403, error: "vault_authority_required", messageFrom: "`Only an admin of ${current.manifest.repositories[0].id} on GitHub, or the account this project is listed under, can set up its vault.`", headers: jsonNoStoreSlopProjectApiContract },
   vaultSetupUnavailable: { status: 503, error: "vault_setup_unavailable", message: "Vault setup is unavailable on this deployment.", headers: jsonNoStoreSlopProjectApiContract },
   vaultSetupUnavailableVaultSetupIsNot: { status: 503, error: "vault_setup_unavailable", message: "Vault setup is not configured on this deployment.", headers: jsonNoStoreSlopProjectApiContract },
   vaultSetupUnavailableNoStore: { status: 422, error: "vault_setup_unavailable", messageFrom: "bounty ? \"Save the USDC bounty terms and network before creating a bounty vault.\" : \"Choose a monthly reward amount and network before creating a vault.\"", headers: jsonNoStoreSlopProjectApiContract },
-  walletSignatureRequired: { status: 403, error: "wallet_signature_required", message: "Confirm the current owner wallet before creating a vault.", headers: jsonNoStoreSlopProjectApiContract },
+  walletSignatureRequired: { status: 403, error: "wallet_signature_required", message: "Confirm your current wallet before creating a vault.", headers: jsonNoStoreSlopProjectApiContract },
   vaultSetupUnavailableThisNetworkHasNo: { status: 422, error: "vault_setup_unavailable", message: "This network has no reviewed reward asset.", headers: jsonNoStoreSlopProjectApiContract },
   vaultSetupUnavailableTheMonthlyAmountExceeds: { status: 422, error: "vault_setup_unavailable", message: "The monthly amount exceeds the Solana vault limit.", headers: jsonNoStoreSlopProjectApiContract },
   vaultNetworkUnavailable: { status: 503, error: "vault_network_unavailable", message: "The network could not be read. Nothing needs review. Try again in a minute.", headers: jsonNoStoreSlopProjectApiContract },

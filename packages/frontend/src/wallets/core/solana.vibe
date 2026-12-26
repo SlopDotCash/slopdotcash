@@ -2,7 +2,7 @@
 import type { Wallet, WalletAccount } from "@wallet-standard/base"
 import { walletRequestAllowed } from "../../../gen/frontend__wallets.effect.vibe"
 import { type Held, WalletChanged, WalletChoice, WalletDeclined, WalletFailed, WalletUntrusted, conflictMessage } from "./discovery.vibe"
-import { connectStandard, failureOf, legacyConnect, legacySignMessage, standardShape, standardSignAndSend, standardSignMessage, standardSignTransaction, stillRegistered } from "./injected.ts"
+import { connectStandard, failureOf, legacyConnect, legacySignMessage, messageAddress, standardShape, standardSignAndSend, standardSignMessage, standardSignTransaction, stillRegistered } from "./injected.ts"
 
 export interface SolanaConnection {
   readonly id: number
@@ -64,6 +64,12 @@ export effect function connectSolana(id: number) {
   if (held.kind !== "legacySolana") throw new WalletFailed({ message: "Choose a Solana wallet." })
   const provider = held.provider
   return { id, address: try tryPromise({ try: () => legacyConnect(provider), catch: walletFailure }) } satisfies SolanaConnection
+}
+
+export effect function sharedSolana(id: number) {
+  const held = try heldSolana(id)
+  const address = held.kind === "standard" ? messageAddress(held.wallet.accounts) : undefined
+  return address === undefined ? undefined : ({ id, address } satisfies SolanaConnection)
 }
 
 export effect function solanaSignMessage(connection: SolanaConnection, message: Uint8Array) {

@@ -745,7 +745,7 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "30
       try same(outcome, {
         status: 403,
         code: "vault_authority_required",
-        message: "Only the project steward or an admin of acme/renamed-repo can set up the project vault.",
+        message: "Only an admin of acme/renamed-repo on GitHub, or the account this project is listed under, can set up its vault.",
       })
     }
   })

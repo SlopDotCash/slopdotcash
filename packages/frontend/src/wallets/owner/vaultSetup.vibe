@@ -1,4 +1,4 @@
-// spec/frontend/ownerVault.md, "Only a finalized matching result registers or counts, and a refusal or failed read keeps the saved request"; spec/frontend/ownerVault.md, "A timer asks only for a wallet-returned hash the owner is not editing"; spec/frontend/provisionalVault.md, "Reviewed identity and current chain evidence govern the form"; spec/frontend/provisionalVault.md, "Registration polling leaves an open wallet prompt and last verified form alone on unavailable reads"; spec/frontend/provisionalVault.md, "Only the owner opens the provisional token deposit prompt, after storage saves its attempt"; spec/frontend/provisionalVault.md, "Included deposits are received pending finality only when there is an exact deposit event"; spec/frontend/ownerMonthly.md, "The funds view is loading, error or ready for the current owner only"; spec/security/program.md, "Funding state comes only from a fresh finalized bounty-vault snapshot"; spec/settlement/ownerTransactions.md, "The pending request is saved before the wallet call and recovered without resubmission"
+// spec/frontend/ownerVault.md, "A deposit asks the wallet only while the vault holds no more than its review showed"; spec/frontend/ownerVault.md, "The owner confirms the wallet for the chosen network in the setup form, and sees the address it replaces first"; spec/frontend/ownerVault.md, "Only a finalized matching result registers or counts, and a refusal or failed read keeps the saved request"; spec/frontend/ownerVault.md, "A timer asks only for a wallet-returned hash the owner is not editing"; spec/frontend/provisionalVault.md, "Reviewed identity and current chain evidence govern the form"; spec/frontend/provisionalVault.md, "Registration polling leaves an open wallet prompt and last verified form alone on unavailable reads"; spec/frontend/provisionalVault.md, "Only the owner opens the provisional token deposit prompt, after storage saves its attempt"; spec/frontend/provisionalVault.md, "Included deposits are received pending finality only when there is an exact deposit event"; spec/frontend/ownerMonthly.md, "The funds view is loading, error or ready for the current owner only"; spec/security/program.md, "Funding state comes only from a fresh finalized bounty-vault snapshot"; spec/settlement/ownerTransactions.md, "The pending request is saved before the wallet call and recovered without resubmission"; spec/frontend/fundPool.md, "A vault creation stops before the wallet opens when the wallet cannot pay the network fee"; spec/frontend/fundPool.md, "Saving the amount changes the reward alone"
 import { SYSTEM_PROGRAM, address, isSignature } from "@repo/platform/chain/solana"
 import { creationOf } from "@repo/settlement/chain/evm/creation"
 import { createVaultCalldata } from "@repo/settlement/chain/evm/factories"
@@ -10,21 +10,27 @@ import { type AccountWallet, paymentsMe, projectVaultRead, projectVaultSetup } f
 import { EVM_NATIVE_ASSET, NETWORKS, chainFamily, defaultAsset, isNetworkKey } from "@repo/settlement/kernels/networks"
 import { registryProjectDigest } from "@repo/settlement/owner/ownerInstructions"
 import type { ProgramFundsView } from "@repo/ports/security"
-import { type Answer, Machine as VaultMachine } from "../../../gen/frontend__ownerVault.effect.vibe"
+import { creationStop } from "../../../gen/frontend__fundPool.ts"
+import { type Answer, Machine as VaultMachine, setupConfirmed, setupMayRegister, setupReplaces } from "../../../gen/frontend__ownerVault.effect.vibe"
 import { Machine as MonthlyMachine } from "../../../gen/frontend__ownerMonthly.effect.vibe"
 import type { PoolFacts } from "../../../gen/frontend__projections.ts"
 import { zero } from "../../../gen/settlement__money.ts"
+import { networkLabel } from "../../kernels/assetText.ts"
+import { feeShort, networkFeeOn } from "./networkFee.ts"
 import { unreadLocks } from "../../kernels/poolFunding.ts"
 import { type CallFailure, InvalidResponse, call } from "../../platform/api.vibe"
 import { browserServices } from "../../platform/layer.vibe"
 import { storageKeys } from "../../platform/storage.vibe"
-import { WalletChoice, type WalletOffer, walletChoiceServices } from "../core/discovery.vibe"
-import { type EvmConnection, connectEvm, evmRequest, sendTransaction } from "../core/evm.vibe"
+import { sessionLayer } from "../../session/session.vibe"
+import { walletChains } from "../core/binding.vibe"
+import { WalletChanged, WalletChoice, type WalletOffer, changedMessage, walletChoiceServices, walletMemo } from "../core/discovery.vibe"
+import { type EvmConnection, connectEvm, evmAccount, evmRequest, offChainMessage, reachChain, sendTransaction } from "../core/evm.vibe"
+import { checkActor, evmSigner, registerChain, solanaSigner } from "../core/registration.vibe"
 import { type SolanaConnection, connectSolana } from "../core/solana.vibe"
 import { sessionSlots } from "../core/slots.ts"
 import { baseUnits, evmChainIdOf } from "./commitmentCalls.ts"
 import { evmVaultOf } from "./commitments.vibe"
-import type { EvmVault, TransferReview } from "./evmVault.vibe"
+import { type EvmVault, type TransferReview, guardedSend, liveFree } from "./evmVault.vibe"
 import { ownerMonthlyPage } from "./ownerMonthly.vibe"
 import type { VaultCreationPlan } from "./ownerPlans.schema.ts"
 import { readText, slotOfText } from "./flowSlots.ts"
@@ -107,7 +113,10 @@ export const setupMessages = {
   signIn: "Sign in with GitHub to set up the project vault.",
   unavailable: "Vault setup could not be loaded. Retry.",
   loadFailed: "Vault setup could not load.",
-  confirmWallet: "Confirm this wallet in your account, then reload the setup options.",
+  confirmWallet: "Connect and confirm your wallet for this network first.",
+  accountChanged: "Your account changed. Reload the setup options before continuing.",
+  savedElsewhere: "Your saved wallet changed. Reload the setup options before confirming.",
+  notConfirmed: "Not confirmed. Press Confirm this wallet to try again.",
   noExisting: "No existing vault was found for your confirmed wallet. Connect it to create one.",
   mismatch: "Vault request mismatch. Reload and review again.",
   exists: "This vault already exists. Recover its creation transaction instead of sending another.",
@@ -126,8 +135,18 @@ export const setupMessages = {
   bountyFunds: "Bounty funds could not load.",
 } as const
 
+const reloadMessages: ReadonlySet<string> = new Set([setupMessages.accountChanged, setupMessages.savedElsewhere, setupMessages.mismatch])
+
+export function asksForReload(message: string): boolean {
+  return reloadMessages.has(message)
+}
+
 export function reviewedWalletMessage(network: string): string {
   return `Connect the reviewed wallet on ${network}.`
+}
+
+export function needsCoinMessage(network: string): string {
+  return `This wallet needs ${networkFeeOn(network)} for the one-time network fee.`
 }
 
 export function creationNotKept(sent: SentCreation): string {
@@ -163,8 +182,7 @@ export service SetupDesk {
   readonly provisional: Ref.Ref<ProvisionalHeld | undefined>
 }
 
-const shared = Layer.provideMerge(walletChoiceServices, browserServices)
-const memo = Layer.makeMemoMapUnsafe()
+const shared = Layer.provideMerge(Layer.mergeAll(walletChoiceServices, sessionLayer), browserServices)
 
 export function setupKey(projectId: string, purpose: SetupPurpose): string {
   return `${storageKeys.vaultSetup.key}${projectId}${purpose === "security-bounty" ? ":security-bounty" : ""}`
@@ -191,7 +209,7 @@ export function setupRuntime(terms: SetupTerms): SetupRuntime {
   const key = [terms.projectId, terms.purpose, terms.rewardAsset ?? "", String(terms.rewardDecimals ?? ""), terms.monthlyCapMinor, terms.monthlyCapDisplay].join("\n")
   const known = setups.get(key)
   if (known !== undefined) return known
-  const made = ManagedRuntime.make(setupServices(terms), { memoMap: memo })
+  const made = ManagedRuntime.make(setupServices(terms), { memoMap: walletMemo })
   setups.set(key, made)
   return made
 }
@@ -226,6 +244,28 @@ export function claimFor(options: SetupOptions, network: string, wallet: string)
   return ownerClaims(options, network).find((claim) => sameWallet(network, claim.address, wallet))
 }
 
+function comparable(chain: AccountWallet["chain"], wallet: string): string {
+  return chainFamily(chain) === "evm" ? wallet.toLowerCase() : wallet
+}
+
+function savedWallets(claims: ReadonlyArray<AccountWallet>) {
+  return claims.map((claim) => ({ chain: walletChains[claim.chain], address: comparable(claim.chain, claim.address), confirmed: claim.authorized }))
+}
+
+export function savedAddressReplaced(options: SetupOptions, network: string, wallet: string): string | undefined {
+  if (!isNetworkKey(network)) return undefined
+  const { chain } = NETWORKS[network]
+  const replaced = setupReplaces(savedWallets(options.claims), walletChains[chain], comparable(chain, wallet))
+  return replaced === "" ? undefined : replaced
+}
+
+effect function accountWallets(githubId: string) {
+  const read = call(paymentsMe, {}, { limitBytes: readLimitBytes, deadlineMs: setupDeadlineMs, expectedActor: githubId }) catch effect (failure) => {
+    throw failureOf(failure, setupMessages.loadFailed)
+  }
+  return read.wallets
+}
+
 export effect function loadSetup(account: number, githubId: string) {
   const { terms, page, actor } = try SetupDesk
   try page.follow(account)
@@ -236,10 +276,7 @@ export effect function loadSetup(account: number, githubId: string) {
     throw failureOf(failure, setupMessages.unavailable)
   }
   if (read === undefined) return { kind: "signIn" } satisfies SetupRead
-  const wallets = call(paymentsMe, {}, { limitBytes: readLimitBytes, deadlineMs: setupDeadlineMs, expectedActor: githubId }) catch effect (failure) => {
-    throw failureOf(failure, setupMessages.loadFailed)
-  }
-  return { kind: "ready", options: { revision: read.revision, networks: read.networks, claims: wallets.wallets } } satisfies SetupRead
+  return { kind: "ready", options: { revision: read.revision, networks: read.networks, claims: try accountWallets(githubId) } } satisfies SetupRead
 }
 
 export effect function savedCreation() {
@@ -260,6 +297,32 @@ export effect function connectSetupWallet(id: number, network: string) {
   const saved = try savedCreation()
   if (saved !== undefined && !sameWallet(saved.network, saved.owner, connection.address)) throw stopped(setupMessages.reconnect)
   return connection
+}
+
+effect function confirmedClaims(connection: SetupConnection, chain: AccountWallet["chain"], githubId: string, shown: ReadonlyArray<AccountWallet>) {
+  try checkActor(githubId)
+  const claims: ReadonlyArray<AccountWallet> = try accountWallets(githubId)
+  const saved = savedWallets(claims)
+  const wallet = comparable(chain, connection.address)
+  if (!setupMayRegister(savedWallets(shown), saved, walletChains[chain], wallet)) throw stopped(setupMessages.savedElsewhere)
+  if (setupConfirmed(saved, walletChains[chain], wallet)) return claims
+  if (connection.family === "evm" && (try evmAccount(connection.evm)) !== connection.address) throw new WalletChanged({ message: changedMessage })
+  const claimId = registerChain(chain, connection.family === "evm" ? evmSigner(connection.evm) : solanaSigner(connection.solana), githubId, claims) catch effect (error) => {
+    if (error._tag === "SignedOut" || error._tag === "AccountChanged") throw error
+    const reason = (error._tag === "RegistrationFailed" ? error.reason : undefined) ?? error.message
+    throw stopped(`${reason === "" ? setupMessages.walletFailed : reason} ${setupMessages.notConfirmed}`)
+  }
+  const confirmed: AccountWallet = { chain, claimId, address: connection.address, authorized: true, firstAuthorizedAt: null }
+  return [...claims.filter((claim) => claim.chain !== chain), confirmed]
+}
+
+export effect function confirmSetupWallet(connection: SetupConnection, network: string, githubId: string, shown: SetupOptions) {
+  if (!isNetworkKey(network) || familyOfNetwork(network) !== connection.family) throw stopped(setupMessages.unavailable)
+  const claims = confirmedClaims(connection, NETWORKS[network].chain, githubId, shown.claims) catch effect (error) => {
+    if (error._tag === "SignedOut") throw stopped(setupMessages.signIn)
+    throw stopped(error._tag === "AccountChanged" ? setupMessages.accountChanged : error.message === "" ? setupMessages.walletFailed : error.message)
+  }
+  return { ...shown, claims } satisfies SetupOptions
 }
 
 function expectedAsset(terms: SetupTerms, network: string): string | undefined {
@@ -393,6 +456,28 @@ effect function sameOwnerAccount(connection: EvmConnection, review: CreationRevi
   if (!Array.isArray(accounts) || String(accounts[0]).toLowerCase() !== review.owner.toLowerCase()) throw stopped(reviewedWalletMessage(network))
 }
 
+export function creationHeld(projectId: string): boolean {
+  return slotOfText(readText(sessionSlots(), setupKey(projectId, "ordinary"))).kind === "owned"
+}
+
+effect function feeMissing(connection: EvmConnection, transaction: Readonly<Record<"from" | "to" | "data", string>>) {
+  const balance = evmRequest(connection, "eth_getBalance", [transaction.from, "latest"]) catch () => undefined
+  if (feeShort(balance, "0x1", "0x1")) return true
+  const gas = evmRequest(connection, "eth_estimateGas", [{ from: transaction.from, to: transaction.to, data: transaction.data }]) catch () => undefined
+  const price = evmRequest(connection, "eth_gasPrice", []) catch () => undefined
+  return feeShort(balance, gas, price)
+}
+
+effect function creationMayAsk(connection: EvmConnection, network: string, chainId: string, transaction: Readonly<Record<"from" | "to" | "data", string>>) {
+  const chain = baseUnits(chainId, true)
+  if (chain === undefined) throw stopped(setupMessages.changed)
+  const reach = try reachChain(connection, chain)
+  const short = reach === "reached" ? try feeMissing(connection, transaction) : false
+  const stop = creationStop(reach === "reached", short)
+  if (stop === "FeeMissing") throw stopped(needsCoinMessage(network))
+  if (stop === "WalletElsewhere" && reach !== "reached") throw stopped(offChainMessage(reach, networkLabel(network), chain))
+}
+
 export effect function createVault(connection: SetupConnection, shown: ReviewedCreation) {
   const { terms, page } = try SetupDesk
   if (!sameWallet(shown.input.network, connection.address, shown.review.owner)) throw stopped(reviewedWalletMessage(shown.input.network))
@@ -402,6 +487,7 @@ export effect function createVault(connection: SetupConnection, shown: ReviewedC
   const same = fresh.review.family === "evm" && shown.review.family === "evm" ? JSON.stringify(fresh.review.transaction) === JSON.stringify(shown.review.transaction)
     : fresh.review.family === "solana" && shown.review.family === "solana" && JSON.stringify(fresh.review.creation) === JSON.stringify(shown.review.creation)
   if (!same) throw stopped(setupMessages.changed)
+  if (connection.family === "evm" && fresh.review.family === "evm") try creationMayAsk(connection.evm, shown.input.network, fresh.review.chainId, fresh.review.transaction)
   const plan = planOfCreation(terms, fresh)
   const hash = try page.submit("Creation", (before) => effect {
     if (connection.family === "evm" && fresh.review.family === "evm") {
@@ -570,11 +656,15 @@ export effect function reviewProvisionalDeposit(connection: EvmConnection, amoun
   return try held.page.review(connection, amount)
 }
 
-export effect function depositProvisional(connection: EvmConnection, amount: string) {
+export effect function provisionalFree(connection: EvmConnection) {
+  return try liveFree(connection, (try heldProvisional()).vault, "finalized")
+}
+
+export effect function depositProvisional(connection: EvmConnection, amount: string, openedFree?: bigint) {
   const { provisional } = try SetupDesk
   const held = try heldProvisional()
   try followedCreation(held, connection)
-  const sent = held.page.deposit(connection, amount) catch effect (error) => {
+  const sent = guardedSend(held.page.deposit(connection, amount, openedFree)) catch effect (error) => {
     if (error._tag === "DepositStopped" && error.message === provisionalMessages.unclear) {
       try Ref.set(provisional, undefined)
       try openProvisional(held.deployment)
@@ -645,7 +735,7 @@ const fundsRuntimes = new Map<string, FundsRuntime>()
 export function bountyFundsRuntime(projectId: string): FundsRuntime {
   const known = fundsRuntimes.get(projectId)
   if (known !== undefined) return known
-  const made = ManagedRuntime.make(bountyFundsServices(projectId), { memoMap: memo })
+  const made = ManagedRuntime.make(bountyFundsServices(projectId), { memoMap: walletMemo })
   fundsRuntimes.set(projectId, made)
   return made
 }

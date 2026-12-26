@@ -10,6 +10,7 @@ import { SetupSummary } from "./SetupSummary.tsx";
 export type SetupStatusPanelProps = {
   runtime: PageRuntime;
   projectId: string;
+  linksToPool: boolean;
   actorId: string;
   generation?: string;
   initial?: SetupStatus;
@@ -22,7 +23,7 @@ interface Attempt {
   readonly requestScan: boolean;
 }
 
-function ActorSetup({ runtime, projectId, actorId, generation = "initial", initial, onSetup, showProjectLink }: SetupStatusPanelProps) {
+function ActorSetup({ runtime, projectId, linksToPool, actorId, generation = "initial", initial, onSetup, showProjectLink }: SetupStatusPanelProps) {
   const [view, setView] = useState<SetupView>({ setup: initial ?? null, busy: initial === undefined, error: null });
   const [attempt, setAttempt] = useState<Attempt>({ count: 0, requestScan: false });
   const latestRef = useRef(view);
@@ -45,7 +46,7 @@ function ActorSetup({ runtime, projectId, actorId, generation = "initial", initi
   const check = (requestScan: boolean) => {
     if (!shown.busy) setAttempt(({ count }) => ({ count: count + 1, requestScan }));
   };
-  return <SetupSummary projectId={projectId} view={shown} onCheck={check} showProjectLink={showProjectLink} />;
+  return <SetupSummary projectId={projectId} linksToPool={linksToPool} view={shown} onCheck={check} showProjectLink={showProjectLink} />;
 }
 
 export function SetupStatusPanel(props: SetupStatusPanelProps) {

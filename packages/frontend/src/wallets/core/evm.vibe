@@ -67,6 +67,11 @@ export effect function evmAccount(connection: EvmConnection) {
   return typeof first === "string" ? first.toLowerCase() : ""
 }
 
+export effect function sharedEvm(id: number) {
+  const address = try evmAccount({ id, address: "" })
+  return address === "" ? undefined : ({ id, address } satisfies EvmConnection)
+}
+
 export effect function evmChainId(connection: EvmConnection) {
   const answer = try evmRequest(connection, "eth_chainId", [])
   return try Effect.try({ try: () => BigInt(String(answer)), catch: () => new WalletFailed({ message: "Your wallet returned an invalid network." }) })

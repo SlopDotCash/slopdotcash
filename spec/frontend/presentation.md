@@ -515,7 +515,8 @@ pure val publishedValues = Set(10)
 ### Setup readiness shows authority, Slopbot, security and funding separately
 
 A single summary shows each result and its next action. Funding is optional
-for project activation. Unavailable or incomplete authority, installation or
+for project activation, and its link opens the
+[guided page](./fundPool.md) that sets the pool up. Unavailable or incomplete authority, installation or
 security evidence cannot be presented as ready. Required project fields and
 license evidence are checked by the backend's setup rules before publication.
 

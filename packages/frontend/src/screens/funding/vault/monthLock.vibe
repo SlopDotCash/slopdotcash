@@ -1,4 +1,4 @@
-// spec/frontend/monthLock.md, "Story: Lock months from the owner's wallet"; spec/frontend/monthLock.md, "The card appears only once the finalized read shows pledge support"; spec/frontend/monthLock.md, "A review runs the lock refusals against the card's own read, and only the owner's accepted review can be sent"; spec/frontend/monthLock.md, "A lapsed month stays locked until any connected wallet sends its release"; spec/frontend/monthLock.md, "A declined or unclear wallet request sends nothing new, and a sent one is checked every five seconds at most 720 times"; spec/frontend/monthLock.md, "A failed transaction locks or releases nothing, an included lock waits for the finalized read before the card shows it, and an included release lowers the shown total at once"
+// spec/frontend/ownerVault.md, "A deposit asks the wallet only while the vault holds no more than its review showed"; spec/frontend/monthLock.md, "Story: Lock months from the owner's wallet"; spec/frontend/monthLock.md, "The card appears only once the finalized read shows pledge support"; spec/frontend/monthLock.md, "A review runs the lock refusals against the card's own read, and only the owner's accepted review can be sent"; spec/frontend/monthLock.md, "A lapsed month stays locked until any connected wallet sends its release"; spec/frontend/monthLock.md, "A declined or unclear wallet request sends nothing new, and a sent one is checked every five seconds at most 720 times"; spec/frontend/monthLock.md, "A failed transaction locks or releases nothing, an included lock waits for the finalized read before the card shows it, and an included release lowers the shown total at once"
 import { toAmount } from "@repo/settlement/kernels/amounts"
 import { type LockReply, type LockResult, Machine, type MonthLock, adapter, canCheck, canConnect, canLapse, canReadVault, canRequestLock, canRequestRelease, canReview, canWalletAnswer, checkIntervalMs, checkLimit, machine, reader, timer } from "../../../../gen/frontend__monthLock.effect.vibe"
 import { lockedLine } from "../../../../gen/frontend__vaultLocks.ts"
@@ -9,7 +9,7 @@ import type { EvmConnection } from "../../../wallets/core/evm.vibe"
 import type { SolanaConnection } from "../../../wallets/core/solana.vibe"
 import { evmVaultOf } from "../../../wallets/owner/commitments.vibe"
 import { type LockFacts, type MonthPledgeRead, type SentLock, checkSentLock, lockFacts, sendLock, sendRelease } from "../../../wallets/owner/evmMonthLock.vibe"
-import type { EvmVault } from "../../../wallets/owner/evmVault.vibe"
+import { type EvmVault, guardedSend } from "../../../wallets/owner/evmVault.vibe"
 import { type SolanaLockPlan, checkSolanaLock, reviewSolanaLock, reviewSolanaRelease, sendSolanaLock } from "../../../wallets/owner/solanaMonthLock.vibe"
 import type { SolanaVault } from "../../../wallets/owner/solanaVault.vibe"
 import type { FundingDeployment, FundingProject } from "./project.schema.ts"
@@ -191,7 +191,7 @@ effect function prompted<A, E extends { readonly _tag: string }, R>(work: A!E!R)
   return result
 }
 
-export effect function sendCard(connection: LockConnection) {
+effect function sendReviewedLock(connection: LockConnection) {
   const lock = try Machine
   const { evm, solana, memory } = try LockDesk
   const id = try senderOf(connection.address)
@@ -213,6 +213,10 @@ export effect function sendCard(connection: LockConnection) {
   }
   try Ref.update(memory, (kept) => ({ ...kept, reviewed: next === undefined ? kept.reviewed : undefined, sent: next ?? kept.sent }))
   return try lock.get()
+}
+
+export effect function sendCard(connection: LockConnection) {
+  return try guardedSend(sendReviewedLock(connection))
 }
 
 export effect function releaseCard(connection: LockConnection, period: number, monthMinor: bigint) {

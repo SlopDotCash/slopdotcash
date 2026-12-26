@@ -1,4 +1,4 @@
-// spec/settlement/vaultSnapshots.md, "A failed refresh keeps the last totals marked stale"; spec/settlement/evmScan.md, "Completion advances the cursor monotonically, even when runs finish out of order"; spec/settlement/vaultDeposits.md, "The funders read lists the newest 50 deposits with the full count and names a depositor only by one public, open, wallet-signed registration"; spec/settlement/usdInvoices.md, "Public attribution lists only VaultFunded invoices and omits all secret payment references"
+// spec/settlement/vaultSnapshots.md, "A failed refresh keeps the last totals marked stale"; spec/settlement/vaultSnapshots.md, "A page that asks for money can read a vault's latest totals, which are never stored or shown as funds"; spec/settlement/evmScan.md, "Completion advances the cursor monotonically, even when runs finish out of order"; spec/settlement/vaultDeposits.md, "The funders read lists the newest 50 deposits with the full count and names a depositor only by one public, open, wallet-signed registration"; spec/settlement/usdInvoices.md, "Public attribution lists only VaultFunded invoices and omits all secret payment references"
 import { route } from "@repo/platform/route"
 
 export schema PaymentChain = "base" | "solana" | "robinhood" | "ethereum"
@@ -32,6 +32,24 @@ export schema ProjectVault {
   readonly servedAt: string
 }
 
+export schema SeenVaultFunds {
+  readonly deposited: string
+  readonly free: string
+}
+
+export schema LatestVaultFunds {
+  readonly network: string
+  readonly vault: string
+  readonly finalized: SeenVaultFunds
+  readonly latest: SeenVaultFunds
+}
+
+export schema ProjectVaultLatest {
+  readonly projectId: string
+  readonly vaults: ReadonlyArray<LatestVaultFunds>
+  readonly servedAt: string
+}
+
 export schema AssetTotals {
   readonly network: string
   readonly assetAddress: string
@@ -59,11 +77,15 @@ export const staleAfterMs = 1_800_000
 
 export const vaultEdgeSeconds = 60
 
+export const latestEdgeSeconds = 10
+
 const privateNoStore = { "cache-control": "private, no-store" } as const
 
 export const projectTotals = route({ method: "GET", path: "/api/v1/payments/projects/:id/totals", access: "public", limitKib: 1, request: undefined, answer: ProjectTotals, rejected: "rejected", cache: "private", refusalHeaders: privateNoStore })
 
 export const projectVault = route({ method: "GET", path: "/api/v1/payments/projects/:id/vault", access: "public", limitKib: 1, request: undefined, answer: ProjectVault, rejected: "rejected", cache: { browserSeconds: vaultEdgeSeconds, edgeSeconds: vaultEdgeSeconds }, refusalHeaders: privateNoStore })
+
+export const projectVaultLatest = route({ method: "GET", path: "/api/v1/payments/projects/:id/vault/latest", access: "public", limitKib: 1, request: undefined, answer: ProjectVaultLatest, rejected: "rejected", cache: { browserSeconds: 0, edgeSeconds: latestEdgeSeconds }, refusalHeaders: privateNoStore })
 
 const DepositInvoiceAttributionSchema = Schema.Struct({
   invoiceId: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER })),
@@ -104,4 +126,4 @@ export type ProjectDeposits = typeof ProjectDepositsSchema.Type
 
 export const projectDeposits = route({ method: "GET", path: "/api/v1/payments/projects/:id/deposits", access: "public", limitKib: 1, request: undefined, answer: ProjectDepositsSchema, rejected: "rejected", cache: { browserSeconds: vaultEdgeSeconds, edgeSeconds: vaultEdgeSeconds }, refusalHeaders: privateNoStore })
 
-export const vaultApi = [projectTotals, projectVault, projectDeposits]
+export const vaultApi = [projectTotals, projectVault, projectVaultLatest, projectDeposits]

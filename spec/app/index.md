@@ -25,7 +25,7 @@ that does not decode opens the unknown page.
 ```quint
 type RouteKind = Home | HowItWorks | Sponsors | CycleArchive | Cycle | Points | Account | Login | Earnings | Inbox |
   Admin | NewProject | VettingEvidence | SecurityCases | Project | ManageProject | SecurityProgram | Profile |
-  Fee | FeeReport | Requested | Prizes | Prize | PrizeNew | Unknown
+  Fee | FeeReport | Requested | Prizes | Prize | PrizeNew | FundProject | Unknown
 type Route = { kind: RouteKind, projectId: str, cycleId: str, login: str, owner: str, repo: str, number: str, caseId: str, prizeId: str }
 type Shell = { route: Route, opened: int }
 
@@ -86,6 +86,10 @@ query is the page's to read, not the shell's.
 `/prizes/<id>` opens one prize, carrying its record id as the page found it;
 whether that id names a pot is the page's to say.
 
+`/projects/<id>/fund` opens the page where a project's monthly pool is set up
+and funded ([fund your pool](../frontend/fundPool.md)); it needs no account to
+open.
+
 ```quint
 pure def namedKind(segment: str): RouteKind =
   if (segment == "how-it-works") HowItWorks else if (segment == "sponsors") Sponsors
@@ -109,6 +113,7 @@ pure def matchesKnown(kind: RouteKind, segments: List[str], withX: bool, securit
   else if (kind == Project) n == 2 and first == "projects" and second != "new"
   else if (kind == ManageProject) n == 3 and first == "projects" and third == "manage"
   else if (kind == SecurityProgram) n == 3 and first == "projects" and third == "security"
+  else if (kind == FundProject) n == 3 and first == "projects" and third == "fund"
   else if (kind == Profile) n == 2 and first == "contributors"
   else if (kind == Cycle) n == 3 and first == "cycles"
   else if (kind == FeeReport) n == 3 and first == "fee" and second == "report"
@@ -120,7 +125,7 @@ pure def matchesKnown(kind: RouteKind, segments: List[str], withX: bool, securit
 
 pure val knownKinds = List(Home, HowItWorks, Sponsors, CycleArchive, Cycle, Points, Account, Login, Earnings, Inbox, Admin,
   NewProject, VettingEvidence, SecurityCases, Project, ManageProject, SecurityProgram, Profile, Fee, FeeReport,
-  Requested, Prizes, Prize, PrizeNew)
+  Requested, Prizes, Prize, PrizeNew, FundProject)
 pure def kindMatches(kind: RouteKind, segments: List[str], withX: bool, securitySettings: bool): bool =
   if (kind == Unknown) not(knownKinds.some(known => matchesKnown(known, segments, withX, securitySettings)))
   else matchesKnown(kind, segments, withX, securitySettings)
@@ -138,6 +143,7 @@ pure def parse(segments: List[str], withX: bool, securitySettings: bool): Route 
   else if (n == 2 and first == "projects") (if (second == "new") page(NewProject) else { ...page(Project), projectId: second })
   else if (n == 3 and first == "projects" and third == "manage") { ...page(ManageProject), projectId: second }
   else if (n == 3 and first == "projects" and third == "security") { ...page(SecurityProgram), projectId: second }
+  else if (n == 3 and first == "projects" and third == "fund") { ...page(FundProject), projectId: second }
   else if (n == 2 and first == "contributors") { ...page(Profile), login: second }
   else if (n == 2 and first == "prizes") (if (second == "new") page(PrizeNew) else { ...page(Prize), prizeId: second })
   else if (n == 3 and first == "cycles") { ...page(Cycle), projectId: second, cycleId: third }
@@ -151,14 +157,15 @@ pure def lawEachAddressNamesOneKind(kind: RouteKind, segments: List[str], withX:
 
 ### A route carries exactly the identifiers its page needs
 
-A project page, its settings and its security program carry the project, a
+A project page, its settings, its security program and its funding page carry
+the project, a
 cycle carries its project and its id, a profile carries the login, a
 submission fee carries the owner, repository and number, a report's
 deposit carries the case, and a prize pot carries its record id. No other
 route carries any.
 
 ```quint
-pure def needsProject(kind: RouteKind): bool = kind == Project or kind == ManageProject or kind == SecurityProgram or kind == Cycle
+pure def needsProject(kind: RouteKind): bool = kind == Project or kind == ManageProject or kind == SecurityProgram or kind == Cycle or kind == FundProject
 pure def alwaysRouteCarriesItsIdentifiers(s: Shell): bool =
   (s.route.projectId != "" iff needsProject(s.route.kind)) and (s.route.cycleId != "" iff s.route.kind == Cycle) and
   (s.route.login != "" iff s.route.kind == Profile) and (s.route.owner != "" iff s.route.kind == Fee) and
@@ -198,6 +205,9 @@ decision, 11 December 2026). `/slop-tech` and `/vibestack` forward to
 `https://slop.tech/` and `https://vibestack.fun/`, so a counted link can lead
 from one Slop product to another (operator decision, 24 December 2026). The shell opens the unknown route for each, and
 the frontend shows the page the address names instead of the not-found page.
+Cloudflare counts every line of the redirect file from the first pattern on
+towards a limit of 100 and ignores the lines past it, so the exact addresses
+stand above every pattern, where they are not counted.
 
 ```quint
 pure val frontendAddresses = Set("record", "receipts", "earnings-board", "deposit", "seasons", "proving-ground",
@@ -282,10 +292,12 @@ pure def sometimesRequested(s: Shell): bool = s.route.kind == Requested
 pure def sometimesPrizes(s: Shell): bool = s.route.kind == Prizes
 pure def sometimesPrize(s: Shell): bool = s.route.kind == Prize
 pure def sometimesPrizeNew(s: Shell): bool = s.route.kind == PrizeNew
+pure def sometimesFundProject(s: Shell): bool = s.route.kind == FundProject
 pure val segmentsValues = Set(
   List("fee", "octocat", "slop", "7"), List("fee", "report", "sc_abcdefgh"), List("fee", "report"), List("fee", "octocat", "slop"),
   List(), List("points"), List("wallet"), List("security"), List("cycles"), List("how-it-works"), List("projects"),
   List("projects", "new"), List("projects", "slop"), List("projects", "slop", "manage"), List("projects", "slop", "security"),
+  List("projects", "slop", "fund"),
   List("projects", "slop", "awards"), List("projects", "new", "funding"), List("admin", "applications", "7"),
   List("contributors", "octocat"), List("cycles", "slop", "2026-11"), List("cycles", "slop"), List("projects", ""),
   List("requested"), List("requested", "x"), List("login"), List("earnings"), List("inbox"), List("vetting-evidence"),
