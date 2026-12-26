@@ -255,16 +255,20 @@ export function wellFormedWebm(bytes: Uint8Array): boolean {
   const header = elements(bytes, head.start, head.end);
   const doctype = header?.find((element) => element.id === DOCTYPE);
   if (doctype === undefined || String.fromCharCode(...bytes.subarray(doctype.start, doctype.end)).replace(/\0+$/u, "") !== "webm") return false;
-  const versionOf = (id: number): number | null => {
-    const found = header?.find((element) => element.id === id);
+  const versionOf = (id: number): bigint | null => {
+    const matches = header?.filter((element) => element.id === id) ?? [];
+    const [found] = matches;
     if (found === undefined) return null;
-    let value = 0;
-    for (let index = found.start; index < found.end; index += 1) value = value * 256 + at(bytes, index);
+    // Each version element occurs at most once, and an EBML unsigned integer
+    // is at most eight octets; -1n marks a duplicate or over-wide element.
+    if (matches.length > 1 || found.end - found.start > 8) return -1n;
+    let value = 0n;
+    for (let index = found.start; index < found.end; index += 1) value = value * 256n + BigInt(at(bytes, index));
     return value;
   };
   const docTypeVersion = versionOf(0x4287);
   const docTypeReadVersion = versionOf(0x4285);
-  if (docTypeVersion === 0 || docTypeReadVersion === 0) return false;
+  if ((docTypeVersion !== null && docTypeVersion <= 0n) || (docTypeReadVersion !== null && docTypeReadVersion <= 0n)) return false;
   if (docTypeVersion !== null && docTypeReadVersion !== null && docTypeReadVersion > docTypeVersion) return false;
   const parts = elements(bytes, segment.start, segment.end);
   if (parts === null || !parts.some((part) => part.id === TRACKS)) return false;
