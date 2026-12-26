@@ -31,6 +31,11 @@ function shareText(basisPoints: number): string {
 }
 
 /** @throws {never} */
+function validShareBasisPoints(basisPoints: number): boolean {
+  return Number.isInteger(basisPoints) && basisPoints >= 0 && basisPoints <= 3000;
+}
+
+/** @throws {never} */
 function periodName(period: number): string {
   return monthName.format(new Date(Date.UTC(Math.trunc(period / 100), (period % 100) - 1, 1)));
 }
@@ -43,9 +48,10 @@ export function publishedShare(project: RegistryProject, now: Date): ShareShown 
   if (period === undefined) return { tag: "NoShare" };
   const reward = Result.isSuccess(decoded) ? decoded.success.reward : undefined;
   const setting = reward?.maintainerShare ?? 0;
+  if (!validShareBasisPoints(setting)) return { tag: "NoShare" };
   const history = (reward?.maintainerShareHistory ?? []).flatMap((entry) => {
     const throughMonth = parsePeriod(entry.throughCycle);
-    return throughMonth === undefined ? [] : [{ throughMonth, basisPoints: entry.basisPoints }];
+    return throughMonth === undefined || !validShareBasisPoints(entry.basisPoints) ? [] : [{ throughMonth, basisPoints: entry.basisPoints }];
   });
   const thisMonth = monthShareOf(history, setting, period);
   const capText = reward?.cycleCaps?.find((cap) => cap.cycleId === month)?.monthlyCapMinor ?? reward?.monthlyCapMinor;
