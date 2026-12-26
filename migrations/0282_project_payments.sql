@@ -96,7 +96,7 @@ BEGIN SELECT RAISE(ABORT, 'project payments are permanent'); END;
 
 CREATE TABLE project_payment_alerts (
   day TEXT NOT NULL CHECK (day GLOB '20[0-9][0-9]-[01][0-9]-[0-3][0-9]'),
-  kind TEXT NOT NULL CHECK (kind IN ('payment-mismatch', 'payment-held', 'payment-failed')),
+  kind TEXT NOT NULL CHECK (kind IN ('payment-mismatch', 'payment-held', 'payment-failed', 'payment-waiting')),
   network TEXT NOT NULL CHECK (network IN ('base-mainnet', 'robinhood-mainnet')),
   sent_at TEXT NOT NULL,
   PRIMARY KEY (day, kind, network)

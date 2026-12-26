@@ -133,6 +133,12 @@ const cardLetters: Readonly<Record<CardNotice["kind"], CardLetter>> = {
     counted: "Payments failed since the last notice",
     next: "Its deposits go into a new payment, which waits a day. If that one fails too, look at the wallet and the token.",
   },
+  "payment-waiting": {
+    subject: "payments to projects have waited a month",
+    what: (when) => `Stablecoin payments to projects have waited for more than 31 days, seen on ${when}.`,
+    counted: "Payments waiting",
+    next: "Each one's row in project_payments says why, under reason. It goes out by itself once that is over. Some may wait for good, such as one to a wallet on the sanctions list.",
+  },
 }
 
 const networkNames = { base: "Base", robinhood: "Robinhood Chain" } as const

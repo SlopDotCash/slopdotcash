@@ -13601,7 +13601,7 @@
     },
     {
       "path": "spec/fees/projectPayments.md",
-      "sha256": "8dda655b5569d35526a12fbcce233338d29d7a5eca14c90f724896365e1f7ea2",
+      "sha256": "6fcd6e6a88465b672812017608252e6af44f7f978045540814ee86fa6efcf156",
       "module": "fees__projectPayments",
       "stories": [
         {
@@ -13726,20 +13726,25 @@
             "Telling",
             "missingTellSeconds",
             "onItsWayTellSeconds",
+            "waitingTellSeconds",
             "telling",
             "tellsNow",
             "lawAMismatchIsAlwaysTold",
             "lawNothingStaysOnItsWayUntold",
+            "tellsWaiting",
+            "lawAWaitIsToldAtMostOnceAMonth",
             "lawAReasonIsToldOnceADay",
             "takenValues",
             "missingSecondsValues",
             "sentSecondsValues",
-            "toldValues"
+            "toldValues",
+            "waitedSecondsValues",
+            "sinceToldSecondsValues"
           ]
         },
         {
           "heading": "Story: Pay each project its part once, and never use that money for anything else / Money due to projects and not yet paid is never spent on anything else",
-          "line": 326,
+          "line": 339,
           "definitions": [
             "AsideRow",
             "asideOf",
@@ -13755,7 +13760,7 @@
         },
         {
           "heading": "Story: Pay each project its part once, and never use that money for anything else / What each person was paid is written once, by one function",
-          "line": 356,
+          "line": 369,
           "definitions": [
             "PayeeLine",
             "lineValid",
@@ -13775,7 +13780,7 @@
         },
         {
           "heading": "Story: Pay each project its part once, and never use that money for anything else / A project sees what it was paid and when, once a payment is paid",
-          "line": 402,
+          "line": 415,
           "definitions": [
             "paymentShown",
             "payoutsStarted",

@@ -435,6 +435,35 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "240 seconds" })((it) =
     ])
   }))
 
+  it.effect(`Payments that have waited 31 days are told once every 31 days, with how many and never in record mode, and a notice that was not delivered is tried again (spec/fees/projectPayments.md, "An administrator is told when a payment needs a person")`, () => Effect.scoped(effect {
+    const world = try opened("payments-waiting")
+    for (const id of [1, 2]) {
+      try project(world, id, id === 1 ? walletA : walletB)
+      try keep(world, { id, repository: id })
+    }
+    try project(world, 3, undefined)
+    try keep(world, { id: 3, repository: 3 })
+    const told: Array<number> = []
+    const after = effect (wait: number, signs = true) => {
+      world.clock.advance(wait)
+      try tick(world, "Base", signs, true)
+      told.push(world.told.length)
+    }
+    try after(0)
+    try after(31 * day - 1000)
+    try after(1000, false)
+    world.mailDown = true
+    try after(0)
+    world.mailDown = false
+    for (const wait of [0, 0, day, 30 * day - 1000, 1000]) try after(wait)
+    try same({ told, first: world.told[0], days: world.told.map((alert) => alert.day), sends: world.base.sent.length }, {
+      told: [0, 0, 0, 0, 1, 1, 1, 1, 2],
+      first: { kind: "payment-waiting", mode: "live", day: "2027-03-04", count: 2, network: "base", paymentId: 1, repositoryId: 1 },
+      days: ["2027-03-04", "2027-04-04"],
+      sends: 0,
+    })
+  }))
+
   it.effect(`A sent payment's outcome is due in every mode of the switch, and nothing is on the other network (spec/fees/projectPayments.md, "The switch is off, record or live, and only live signs")`, () => Effect.scoped(effect {
     const world = try opened("payments-due")
     try project(world, 1, walletA)

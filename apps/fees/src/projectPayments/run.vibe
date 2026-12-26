@@ -14,7 +14,7 @@ import { journal } from "../journal/store.vibe"
 import type { NativeLimits } from "../runtime/config.vibe"
 import { listingOf } from "../submissionFee/payerList.vibe"
 import { FeeWallet, type Prepared, SignRefused } from "../wallet/service.vibe"
-import { tellFailed, tellOnce } from "./alerts.vibe"
+import { tellFailed, tellOnce, tellWaiting } from "./alerts.vibe"
 import { type PaymentDecisionLine, decisionFor } from "./decisions.ts"
 import type { PaymentRail } from "./rail.ts"
 import { type PaymentRow, type SentRow, type Settled, dropChanged, dueGroups, journalPayment, looked, markFailed, markMissing, markPaid, nextPayments, payeeOf, recordPayment, retryMs, sentPayment } from "./store.vibe"
@@ -204,4 +204,5 @@ export effect function settleAndPay(run: PaymentRun) {
   if (sent !== undefined) try settledAndTold(run, sent)
   else if (run.signs) try pay(run)
   try tellFailed(run.rail)
+  if (run.signs) try tellWaiting(run.rail)
 }

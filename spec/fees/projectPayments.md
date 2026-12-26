@@ -302,10 +302,17 @@ and network, for as long as the reason lasts; a failed payment is named once. On
 that could not be delivered is tried again on the next run. The email names the
 payment and the project, and says how a decision is made.
 
+They are also told when payments that `live` could have signed have waited for 31
+days, at most once every 31 days for each network. That email asks for nothing by
+itself: it is there so that a doubt which never ends, such as a hold or a list
+that cannot be read, does not go unseen. A project that set no wallet has no
+payment yet, and nobody is told about it.
+
 ```quint
-type Telling = TellNothing | TellMismatch | TellHeld | TellFailed
+type Telling = TellNothing | TellMismatch | TellHeld | TellFailed | TellWaiting
 pure val missingTellSeconds = 3600
 pure val onItsWayTellSeconds = 86400
+pure val waitingTellSeconds = 2678400
 pure def telling(taken: SettleStep, missingSeconds: int, sentSeconds: int): Telling =
   if (taken == SettleMismatch) TellMismatch
   else if (taken == SettleFailed) TellFailed
@@ -316,11 +323,17 @@ pure def tellsNow(told: Telling, toldToday: bool): bool = told != TellNothing an
 pure def lawAMismatchIsAlwaysTold(missingSeconds: int, sentSeconds: int): bool = telling(SettleMismatch, missingSeconds, sentSeconds) == TellMismatch
 pure def lawNothingStaysOnItsWayUntold(taken: SettleStep, missingSeconds: int, sentSeconds: int): bool =
   (taken != SettlePaid and sentSeconds >= onItsWayTellSeconds) implies telling(taken, missingSeconds, sentSeconds) != TellNothing
+pure def tellsWaiting(waitedSeconds: int, sinceToldSeconds: int): bool =
+  waitedSeconds >= waitingTellSeconds and sinceToldSeconds >= waitingTellSeconds
+pure def lawAWaitIsToldAtMostOnceAMonth(waitedSeconds: int, sinceToldSeconds: int): bool =
+  sinceToldSeconds < waitingTellSeconds implies not(tellsWaiting(waitedSeconds, sinceToldSeconds))
 pure def lawAReasonIsToldOnceADay(told: Telling): bool = not(tellsNow(told, true))
 pure val takenValues = Set(SettlePaid, SettleFailed, SettleAgain, SettleWait, SettleHold, SettleMismatch)
 pure val missingSecondsValues = Set(0, 3599, 3600)
 pure val sentSecondsValues = Set(0, 86399, 86400)
-pure val toldValues = Set(TellNothing, TellMismatch, TellHeld, TellFailed)
+pure val toldValues = Set(TellNothing, TellMismatch, TellHeld, TellFailed, TellWaiting)
+pure val waitedSecondsValues = Set(0, 2678399, 2678400)
+pure val sinceToldSecondsValues = Set(0, 2678399, 2678400)
 ```
 
 ### Money due to projects and not yet paid is never spent on anything else
