@@ -130,3 +130,38 @@ describe("zip entry data", () => {
     }
   });
 });
+
+describe("zip entry local header agreement", () => {
+  it("refuses an entry whose local header disagrees with the central directory", () => {
+    const cases: ReadonlyArray<(bytes: Uint8Array) => void> = [
+      (bytes) => put16(bytes, 8, 8),
+      (bytes) => put16(bytes, 6, 1),
+      (bytes) => put32(bytes, 14, 999),
+      (bytes) => put32(bytes, 18, 999),
+      (bytes) => put32(bytes, 22, 999),
+    ];
+    for (const mutate of cases) {
+      const bytes = storedArchive("a.json", "a.json");
+      mutate(bytes);
+      const directory = directoryRecords(bytes, endRecordAt(bytes));
+      expect(directory.error).toBe(0);
+      const record = directory.records[0];
+      if (record === undefined) throw new Error("missing central record");
+      expect(entryData(bytes, record).error).toBe(1);
+    }
+  });
+
+  it("accepts a data-descriptor entry whose local checksum and sizes are zero", () => {
+    const bytes = storedArchive("a.json", "a.json");
+    put16(bytes, 6, 8);
+    put32(bytes, 18, 0);
+    put32(bytes, 22, 0);
+    const central = 30 + "a.json".length + "hello".length;
+    put16(bytes, central + 8, 8);
+    const directory = directoryRecords(bytes, endRecordAt(bytes));
+    expect(directory.error).toBe(0);
+    const record = directory.records[0];
+    if (record === undefined) throw new Error("missing central record");
+    expect(entryData(bytes, record).error).toBe(0);
+  });
+});
