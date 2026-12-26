@@ -5395,7 +5395,7 @@
     },
     {
       "path": "spec/cards/index.md",
-      "sha256": "fb28eb8f4f3406b433c18e13cf30f7cf385dde33349c80de3e868bce405f9e17",
+      "sha256": "12fa7a6875d5c3778323f1ae5269721a5ce4b313cd51bbf3fd43298084885c5c",
       "module": "cards",
       "stories": [],
       "rules": [],
@@ -5414,8 +5414,182 @@
           "line": 7
         },
         {
+          "target": "./payouts.md",
+          "line": 8
+        },
+        {
           "target": "./places.md",
           "line": 8
+        }
+      ]
+    },
+    {
+      "path": "spec/cards/payouts.md",
+      "sha256": "f4a5f3772f693a16bbae92455941026cf860a66200d890ebd778b2abc7ead82b",
+      "module": "cards__payouts",
+      "stories": [
+        {
+          "heading": "Story: Pay a project its share once a month, and never twice",
+          "line": 13
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Pay a project its share once a month, and never twice / Payouts have their own switch, and recording sends nothing",
+          "line": 18,
+          "definitions": [
+            "PayoutMode",
+            "PayoutPower",
+            "keyFits",
+            "payoutPower",
+            "mayNote",
+            "readsStripe",
+            "lawOnlyLiveSends",
+            "lawAMissingKeyStopsNothingBeforeLive",
+            "lawATestKeyNeverPaysLiveShares"
+          ]
+        },
+        {
+          "heading": "Story: Pay a project its share once a month, and never twice / An admin picks who is paid, and only that person gives bank details",
+          "line": 54,
+          "definitions": [
+            "PayeeStep",
+            "OpenStep",
+            "payoutCountries",
+            "countryServed",
+            "payeeStep",
+            "openStep",
+            "lawOnlyAnAdminChangesThePayee",
+            "lawAPayeeCanAlwaysBeRemoved",
+            "lawOnlyThePayeeOpensStripe",
+            "lawNoBlockedCountryIsServed"
+          ]
+        },
+        {
+          "heading": "Story: Pay a project its share once a month, and never twice / What Stripe says about a payee is read again before every payment, and a change waits 7 days",
+          "line": 102,
+          "definitions": [
+            "PayeeState",
+            "payeeSettleSeconds",
+            "payeeWatchSeconds",
+            "payeeLookSeconds",
+            "payeeState",
+            "payeeSettled",
+            "payeeLooksAgain",
+            "lawABlockedPayeeIsNeverReady",
+            "lawReadyNeedsBoth",
+            "lawTheWaitIsSevenDays"
+          ]
+        },
+        {
+          "heading": "Story: Pay a project its share once a month, and never twice / Money leaves only when every check is clear, and a check that was not read is not clear",
+          "line": 137,
+          "definitions": [
+            "Check",
+            "PayoutFacts",
+            "PayoutGate",
+            "payoutGate",
+            "lawTheGateOpensOnlyWhenAllIsClear",
+            "lawAnUnreadCheckNeverPays"
+          ]
+        },
+        {
+          "heading": "Story: Pay a project its share once a month, and never twice / A payment is written down with its exact shares before anything is sent, once a month and from US$25",
+          "line": 171,
+          "definitions": [
+            "payoutMinimumCents",
+            "PlanStep",
+            "takenOff",
+            "payoutAmount",
+            "planStep",
+            "lawAProjectGetsWhatStandsAndNoMore",
+            "lawACancelledShareComesOffOnce",
+            "lawAPaymentIsNeverBelowTheMinimum",
+            "lawOnePaymentAMonth"
+          ]
+        },
+        {
+          "heading": "Story: Pay a project its share once a month, and never twice / A share is in at most one payment that still counts",
+          "line": 202,
+          "definitions": [
+            "PayoutState",
+            "countsNow",
+            "mayTakeShare",
+            "lawAShareIsNeverTakenFromACountingPayment"
+          ]
+        },
+        {
+          "heading": "Story: Pay a project its share once a month, and never twice / A payment is looked up at Stripe before it is tried again, and only while its key still works",
+          "line": 217,
+          "definitions": [
+            "Lookup",
+            "SendStep",
+            "payoutKeySeconds",
+            "sendStep",
+            "lawAPaymentStripeHasIsNeverSentAgain",
+            "lawNothingIsSentAfterItsKeyIsForgotten",
+            "lawNothingIsSentUnlessClear",
+            "lawATriedPaymentIsNeverDropped"
+          ]
+        },
+        {
+          "heading": "Story: Pay a project its share once a month, and never twice / Posted is not final, and shares come free only when Stripe can no longer send the payment",
+          "line": 251,
+          "definitions": [
+            "PayoutSeen",
+            "payoutWatchSeconds",
+            "cancelsAtStripe",
+            "afterSeen",
+            "payoutLookSeconds",
+            "lawSharesComeFreeOnlyWhenCancelled",
+            "lawAnEndedPaymentStaysEnded"
+          ]
+        },
+        {
+          "heading": "Story: Pay a project its share once a month, and never twice / The setup page names the payee, and says what waits, what is on its way and what was paid",
+          "line": 286,
+          "definitions": [
+            "PayoutPage",
+            "payoutPage",
+            "lawThePageStartsWithLive"
+          ]
+        },
+        {
+          "heading": "Story: Pay a project its share once a month, and never twice / Samples cover each month, amount and edge",
+          "line": 305,
+          "definitions": [
+            "everyCheck",
+            "everyPayee",
+            "factsValues",
+            "countryValues",
+            "changedAtValues",
+            "sinceOpenedValues",
+            "sinceLookedValues",
+            "sincePostedValues",
+            "freshValues",
+            "standingPaidValues",
+            "sentValues",
+            "amountValues",
+            "ageValues"
+          ]
+        }
+      ],
+      "imports": [
+        "cards__charges",
+        "cards__places"
+      ],
+      "references": [
+        {
+          "target": "./shares.md",
+          "line": 4
+        },
+        {
+          "target": "./charges.md",
+          "line": 9
+        },
+        {
+          "target": "./places.md",
+          "line": 59
         }
       ]
     },
@@ -5473,7 +5647,7 @@
     },
     {
       "path": "spec/cards/shares.md",
-      "sha256": "9178adf7ea0841a32cd92749f9a98d94d782bda88dad6176ba1d5f16dc2a5ee8",
+      "sha256": "b142e4b17ce251e4953fabe7bf05e705c8dd9bac752984fdd1e6342df429e3e5",
       "module": "cards__shares",
       "stories": [
         {
@@ -5616,6 +5790,10 @@
         {
           "target": "./charges.md",
           "line": 10
+        },
+        {
+          "target": "./payouts.md",
+          "line": 12
         },
         {
           "target": "./places.md",
