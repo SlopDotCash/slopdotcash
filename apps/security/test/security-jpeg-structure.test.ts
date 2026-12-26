@@ -17,4 +17,25 @@ describe('scanner JPEG structure (spec/security/admission.md, "Every reviewed ba
     expect(wellFormedImage("a.jpg", jpeg(frame, scan([1, 9, 0, 0, 0x3f, 0])))).toBeNull();
     expect(wellFormedImage("a.jpg", jpeg(frame, scan([2, 1, 0, 1, 0, 0, 0x3f, 0])))).toBeNull();
   });
+
+  it("rejects frame and scan headers whose precision, sampling, or table selectors are impossible", () => {
+    const variant = (index: number, value: number): Uint8Array =>
+      Uint8Array.from(frame.map((byte, at) => (at === index ? value : byte)));
+    const goodScan = scan([1, 1, 0, 0, 0x3f, 0]);
+    // Precision byte (frame offset 4) must be 8/9/12 for a DCT frame.
+    expect(wellFormedImage("a.jpg", jpeg(variant(4, 0), goodScan))).toBeNull();
+    expect(wellFormedImage("a.jpg", jpeg(variant(4, 12), goodScan))).toBe("jpeg");
+    // Sampling nibbles (offset 11) are each 1..4; quantisation selector (12) is 0..3.
+    expect(wellFormedImage("a.jpg", jpeg(variant(11, 0x00), goodScan))).toBeNull();
+    expect(wellFormedImage("a.jpg", jpeg(variant(11, 0x51), goodScan))).toBeNull();
+    expect(wellFormedImage("a.jpg", jpeg(variant(11, 0x22), goodScan))).toBe("jpeg");
+    expect(wellFormedImage("a.jpg", jpeg(variant(12, 4), goodScan))).toBeNull();
+    // Scan DC/AC table selectors are 0..3 and Ss <= Se <= 63, Ah/Al <= 13.
+    expect(wellFormedImage("a.jpg", jpeg(frame, scan([1, 1, 0x40, 0, 0x3f, 0])))).toBeNull();
+    expect(wellFormedImage("a.jpg", jpeg(frame, scan([1, 1, 0x04, 0, 0x3f, 0])))).toBeNull();
+    expect(wellFormedImage("a.jpg", jpeg(frame, scan([1, 1, 0x11, 0, 0x3f, 0])))).toBe("jpeg");
+    expect(wellFormedImage("a.jpg", jpeg(frame, scan([1, 1, 0, 0x3f, 0, 0])))).toBeNull();
+    expect(wellFormedImage("a.jpg", jpeg(frame, scan([1, 1, 0, 0, 64, 0])))).toBeNull();
+    expect(wellFormedImage("a.jpg", jpeg(frame, scan([1, 1, 0, 0, 0x3f, 0xe0])))).toBeNull();
+  });
 });

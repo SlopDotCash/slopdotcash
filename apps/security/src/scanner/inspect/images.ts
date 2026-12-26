@@ -101,9 +101,24 @@ function wellFormedJpeg(bytes: Uint8Array): boolean {
     if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
       if (frameComponents.length > 0 || length < 8) return false;
       const components = at(bytes, offset + 9);
-      if (components < 1 || length !== 8 + 3 * components || (at(bytes, offset + 7) << 8) + at(bytes, offset + 8) === 0) return false;
+      const precision = at(bytes, offset + 4);
+      // DCT frames carry 8/9/12-bit samples (lossless SOF3: 2..16); each
+      // component's sampling nibbles are 1..4 and its quantisation-table
+      // selector is 0..3, so a header naming none of those is not a frame.
+      if (
+        components < 1 ||
+        length !== 8 + 3 * components ||
+        (at(bytes, offset + 7) << 8) + at(bytes, offset + 8) === 0 ||
+        (marker === 0xc3 ? precision < 2 || precision > 16 : ![8, 9, 12].includes(precision))
+      )
+        return false;
       frameComponents = Array.from({ length: components }, (_, index) => at(bytes, offset + 10 + 3 * index));
       if (new Set(frameComponents).size !== components) return false;
+      for (let index = 0; index < components; index += 1) {
+        const sampling = at(bytes, offset + 11 + 3 * index);
+        if (sampling >> 4 < 1 || sampling >> 4 > 4 || (sampling & 0x0f) < 1 || (sampling & 0x0f) > 4) return false;
+        if (at(bytes, offset + 12 + 3 * index) > 3) return false;
+      }
     }
     if (marker === 0xda) {
       const scanComponents = length >= 6 ? at(bytes, offset + 4) : 0;
@@ -117,6 +132,17 @@ function wellFormedJpeg(bytes: Uint8Array): boolean {
         selectors.some((selector) => !frameComponents.includes(selector))
       )
         return false;
+      // Each scan component names DC/AC entropy tables 0..3, and the scan
+      // parameters are Ss <= Se <= 63 with successive-approximation bits
+      // Ah/Al <= 13; anything else is not a scan header.
+      for (let index = 0; index < scanComponents; index += 1) {
+        const tables = at(bytes, offset + 6 + 2 * index);
+        if (tables >> 4 > 3 || (tables & 0x0f) > 3) return false;
+      }
+      const ss = at(bytes, offset + 2 + length - 3);
+      const se = at(bytes, offset + 2 + length - 2);
+      const approx = at(bytes, offset + 2 + length - 1);
+      if (ss > se || se > 63 || approx >> 4 > 13 || (approx & 0x0f) > 13) return false;
     }
     offset += 2 + length;
     if (marker === 0xda) {
