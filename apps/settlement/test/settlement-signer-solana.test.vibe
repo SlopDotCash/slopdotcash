@@ -1,4 +1,6 @@
 import { assert, layer } from "@effect/vitest"
+import { payoutHeldReason } from "../src/signer/payoutHold.vibe"
+import { ageTreasuryList, freshTreasuryList, holdOn, releaseHolds, renewTreasuryList } from "./support/treasuryList.ts"
 import { ed25519 } from "@noble/curves/ed25519.js"
 import { sha256 } from "@noble/hashes/sha2.js"
 import { bytesToHex } from "@noble/hashes/utils.js"
@@ -172,6 +174,7 @@ const Started = Layer.effect(Bench, effect {
   const mf = try acquireRelease(sync(() => startWorker({ d1: { PAYMENTS_DB: "signer-solana-rotation" } })), (started) => promise(() => started.dispose()))
   const failed = (try promise(() => migrate(mf, "PAYMENTS_DB", migrationsDir))).find((applied) => applied.error !== undefined)
   if (failed !== undefined) return try die(new Error(`migration ${failed.file} failed`))
+  for (const statement of freshTreasuryList) try promise(() => database(mf, "PAYMENTS_DB").then((db) => db.prepare(statement).run()))
   const chain = try acquireRelease(promise(() => serve(solanaChain)), (served) => promise(() => served.close()))
   const scratch = try acquireRelease(Effect.try(() => frozenCopy([])), (copy) => orDie(Effect.try(() => copy.dispose())))
   return { db: try promise(() => database(mf, "PAYMENTS_DB")), rpc: chain.url, journalPath: `${scratch.root}/signer-solana.sqlite` }
@@ -241,7 +244,7 @@ function transactionOf(entry: unknown) {
 }
 
 layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "180 seconds" })((it) => {
-  it.effect(`A Solana rotation needs the registry authorization and the wallet signs before the attester (spec/backend/bindingConsent.md, "A Solana binding is one half-signed transaction per generation that only the wallet slot completes"; spec/settlement/signer.md, "A binding needs the account's current intent and the wallet's own signature")`, () => effect {
+  it.effect(`A Solana rotation needs the registry authorization and the wallet signs before the attester (spec/backend/bindingConsent.md, "A Solana binding is one half-signed transaction per generation that only the wallet slot completes"; spec/settlement/payoutHoldGate.md, "A payout wallet is approved, or its approval sent again, only for a clear account and a clear wallet"; spec/settlement/signer.md, "A binding needs the account's current intent and the wallet's own signature")`, () => effect {
     try claim("claim-former", formerWallet, formerDigest, null)
     try authorize("claim-former", formerWallet, formerDigest)
     try claim("claim-successor", successorWallet, successorDigest, "claim-former")
@@ -252,16 +255,28 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
     const unauthorized = try prepared()
     const heldEntry = try journalled(attemptKey)
     try authorize("claim-successor", successorWallet, successorDigest)
+    try seed(holdOn, githubUserId)
+    const onHold = [try refusal(), try journalled(attemptKey)]
+    try seed(releaseHolds)
+    try seed(ageTreasuryList)
+    const listOld = [try refusal(), try journalled(attemptKey)]
+    try seed(renewTreasuryList)
     const answer = try prepared()
     const entry = try journalled(attemptKey)
     const stored = typeof entry === "object" && entry !== null ? entry as Readonly<Record<string, unknown>> : {}
     const attested = base64Decode(String(stored.raw)) ?? new Uint8Array()
     const handed = typeof answer === "string" || answer.transaction === undefined ? undefined : base64Decode(answer.transaction)
     const signedByWallet = handed === undefined ? undefined : walletSigned(handed)
+    try seed(holdOn, githubUserId)
+    const heldBack = signedByWallet === undefined ? "unsigned" : try completed(base64Encode(signedByWallet))
+    try Effect.try(() => assert.deepStrictEqual([heldBack, sent.length], [payoutHeldReason, 0]))
+    try seed(releaseHolds)
     const finished = signedByWallet === undefined ? "unsigned" : try completed(base64Encode(signedByWallet))
     const full = signedByWallet === undefined ? undefined : withSignature(signedByWallet, identity.address, attested.slice(1, 65))
     try Effect.try(() => assert.deepStrictEqual({
       unauthorized: [unauthorized, heldEntry],
+      onHold,
+      listOld,
       prepared: typeof answer === "string" ? answer : { transactionId: answer.transactionId, attesterSignature: answer.attesterSignature },
       handedBlank: handed === undefined ? undefined : [handed.slice(1, 65).every((byte) => byte === 0), base64Encode(handed.slice(65))],
       finished: typeof finished === "string" ? finished : finished.transactionId,
@@ -269,6 +284,8 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
       journalled: { obligationId: stored.obligationId, transactionId: stored.transactionId },
     }, {
       unauthorized: ["AttemptHeld", undefined],
+      onHold: [payoutHeldReason, undefined],
+      listOld: [payoutHeldReason, undefined],
       prepared: { transactionId: stored.transactionId, attesterSignature: base64Encode(attested.slice(1, 65)) },
       handedBlank: [true, base64Encode(attested.slice(65))],
       finished: stored.transactionId,
@@ -511,6 +528,11 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
     accounts.set(otherAward, reserved)
     fakeChain.lastValidBlockHeight = 1000
     fakeChain.blockhash = walletOf(0x44).address
+    const sentBeforeHold = sent.length
+    try seed(holdOn, member)
+    const onHold = try run(pins)
+    try Effect.try(() => assert.deepStrictEqual([onHold.waiting, onHold.failed, onHold.submitted, sent.length], [2, 0, [], sentBeforeHold]))
+    try seed(releaseHolds)
     const bound = try run(pins)
     const sentBeforeWithdrawal = sent.length
     try reuse(0)
