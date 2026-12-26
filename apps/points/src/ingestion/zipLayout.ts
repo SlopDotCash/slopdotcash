@@ -123,9 +123,38 @@ export function entryData(bytes: Uint8Array, record: ZipRecord): ZipSpan {
   const nameLength = uint16At(bytes, local + 26);
   const extraLength = uint16At(bytes, local + 28);
   if (uint16At(bytes, local + 6) !== record.flags || uint16At(bytes, local + 8) !== record.method) return { error: 1, start: 0, end: 0 };
-  if (Math.floor(record.flags / 8) % 2 === 0 &&
-    (uint32At(bytes, local + 14) !== record.crc || uint32At(bytes, local + 18) !== record.compressedSize || uint32At(bytes, local + 22) !== record.size)) {
-    return { error: 1, start: 0, end: 0 };
+  if (Math.floor(record.flags / 8) % 2 === 0) {
+    let localCompressedSize = uint32At(bytes, local + 18);
+    let localSize = uint32At(bytes, local + 22);
+    if (localCompressedSize === maximumUint32 || localSize === maximumUint32) {
+      // A ZIP64 local header stores sentinel sizes in the ordinary fields and
+      // the real sizes, uncompressed first, in its bounded 0x0001 extra field.
+      const extraStart = local + 30 + nameLength;
+      const extraEnd = extraStart + extraLength;
+      if (extraEnd > bytes.length) return { error: 1, start: 0, end: 0 };
+      let at = extraStart;
+      let zip64 = -1;
+      let zip64End = -1;
+      while (at + 4 <= extraEnd) {
+        const fieldSize = uint16At(bytes, at + 2);
+        if (at + 4 + fieldSize > extraEnd) return { error: 1, start: 0, end: 0 };
+        if (uint16At(bytes, at) === 1) { zip64 = at + 4; zip64End = zip64 + fieldSize; }
+        at = at + 4 + fieldSize;
+      }
+      if (at !== extraEnd || zip64 < 0) return { error: 1, start: 0, end: 0 };
+      if (localSize === maximumUint32) {
+        if (zip64 + 8 > zip64End) return { error: 1, start: 0, end: 0 };
+        localSize = uint32At(bytes, zip64) + uint32At(bytes, zip64 + 4) * 4294967296;
+        zip64 = zip64 + 8;
+      }
+      if (localCompressedSize === maximumUint32) {
+        if (zip64 + 8 > zip64End) return { error: 1, start: 0, end: 0 };
+        localCompressedSize = uint32At(bytes, zip64) + uint32At(bytes, zip64 + 4) * 4294967296;
+      }
+    }
+    if (uint32At(bytes, local + 14) !== record.crc || localCompressedSize !== record.compressedSize || localSize !== record.size) {
+      return { error: 1, start: 0, end: 0 };
+    }
   }
   if (nameLength !== record.nameEnd - record.nameStart || local + 30 + nameLength > bytes.length) return { error: 1, start: 0, end: 0 };
   let nameAt = 0;

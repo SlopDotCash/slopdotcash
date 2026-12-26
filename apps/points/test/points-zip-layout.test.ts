@@ -164,4 +164,32 @@ describe("zip entry local header agreement", () => {
     if (record === undefined) throw new Error("missing central record");
     expect(entryData(bytes, record).error).toBe(0);
   });
+
+  it("accepts a small entry streamed with a local ZIP64 extra field, and refuses inconsistent ZIP64 sizes", () => {
+    const plain = storedArchive("a.json", "a.json");
+    const extra = new Uint8Array(20);
+    put16(extra, 0, 1);
+    put16(extra, 2, 16);
+    put32(extra, 4, 5);
+    put32(extra, 12, 5);
+    const insertAt = 30 + "a.json".length;
+    const bytes = new Uint8Array(plain.length + extra.length);
+    bytes.set(plain.subarray(0, insertAt), 0);
+    bytes.set(extra, insertAt);
+    bytes.set(plain.subarray(insertAt), insertAt + extra.length);
+    put32(bytes, 18, 4294967295);
+    put32(bytes, 22, 4294967295);
+    put16(bytes, 28, extra.length);
+    put32(bytes, bytes.length - 22 + 16, 30 + "a.json".length + "hello".length + extra.length);
+    const directory = directoryRecords(bytes, endRecordAt(bytes));
+    expect(directory.error).toBe(0);
+    const record = directory.records[0];
+    if (record === undefined) throw new Error("missing central record");
+    expect(entryData(bytes, record).error).toBe(0);
+    put32(bytes, insertAt + 4, 999);
+    expect(entryData(bytes, record).error).toBe(1);
+    put32(bytes, insertAt + 4, 5);
+    put16(bytes, 28, 0);
+    expect(entryData(bytes, record).error).toBe(1);
+  });
 });
