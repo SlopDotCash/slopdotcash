@@ -331,7 +331,7 @@ function validateContacts(terms: Fields, repositoryIds: ReadonlyArray<string>): 
   exactKeys(dispute, ["authority", "process"], "dispute");
   if (dispute.authority !== "advisory" && dispute.authority !== "binding") fail("dispute.authority");
   text(dispute.process, "dispute.process", 2000, 12);
-  text(terms.disclosure, "disclosure", 2000, 12);
+  text(typeof terms.disclosure === "string" ? terms.disclosure.trim() : terms.disclosure, "disclosure", 2000, 12);
   text(terms.safeHarbor, "safeHarbor", 4000, 12);
 }
 
