@@ -252,7 +252,10 @@ function elements(bytes: Uint8Array, from: number, to: number): Element[] | null
 export function wellFormedWebm(bytes: Uint8Array): boolean {
   const [head, segment, ...rest] = elements(bytes, 0, bytes.length) ?? [];
   if (head?.id !== EBML || segment?.id !== SEGMENT || rest.length > 0) return false;
-  const doctype = elements(bytes, head.start, head.end)?.find((element) => element.id === DOCTYPE);
+  const header = elements(bytes, head.start, head.end);
+  const doctype = header?.find((element) => element.id === DOCTYPE);
+  const versioned = (element: Element) => element.end > element.start && bytes.subarray(element.start, element.end).some((byte, index, body) => byte !== (index === body.length - 1 ? 1 : 0));
+  if (header?.some((element) => (element.id === 0x4286 || element.id === 0x42f7) && versioned(element))) return false;
   if (doctype === undefined || String.fromCharCode(...bytes.subarray(doctype.start, doctype.end)).replace(/\0+$/u, "") !== "webm") return false;
   const parts = elements(bytes, segment.start, segment.end);
   if (parts === null || !parts.some((part) => part.id === TRACKS)) return false;
