@@ -79,6 +79,7 @@ import {
   ZERO,
 } from "./evm";
 import {
+  acceptanceAssets,
   type AcceptanceNetwork,
   type Evidence,
   evmKey,
@@ -122,9 +123,9 @@ export async function runEvmExtended(
       throw new Error(`${value} is not an EVM address`);
     return lower;
   };
-  const bountyAssets = requireEnv("ESCROW_ACCEPTANCE_ASSETS")
-    .split(",")
-    .map(address);
+  const bountyAssets = acceptanceAssets(
+    requireEnv("ESCROW_ACCEPTANCE_ASSETS"),
+  );
   const scenarioAsset = address(requireEnv("ESCROW_ACCEPTANCE_SCENARIO_ASSET"));
   const blockable = address(requireEnv("ESCROW_ACCEPTANCE_BLOCKABLE_ASSET"));
   const reviewFactory = process.env.ESCROW_ACCEPTANCE_REVIEW_FACTORY
