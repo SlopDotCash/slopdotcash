@@ -51,3 +51,23 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("fix(guard): count the file a molecular-dynamics engine writes through one table", () => {
+  it("counts the family and ignores controls", () => {
+    expect(shellWrites("pmemd -O -i md.in -o gen/md.out -p top.prmtop -c in.rst", "/repo")).toEqual(["/repo/gen/md.out"]);
+    expect(shellWrites("pmemd -O -i md.in -o gen/md.out -r gen/md.rst -x gen/md.nc", "/repo")).toEqual(["/repo/gen/md.out", "/repo/gen/md.rst", "/repo/gen/md.nc"]);
+    expect(shellWrites("sander -O -i min.in -o gen/min.out -r gen/min.rst", "/repo")).toEqual(["/repo/gen/min.out", "/repo/gen/min.rst"]);
+    expect(shellWrites("sander -O -i md.in -o gen/md.out -inf gen/md.info", "/repo")).toEqual(["/repo/gen/md.out", "/repo/gen/md.info"]);
+    expect(shellWrites("charmm -i run.inp -o gen/run.out", "/repo")).toEqual(["/repo/gen/run.out"]);
+    expect(shellWrites("charmm -o gen/run.out -i run.inp", "/repo")).toEqual(["/repo/gen/run.out"]);
+    expect(shellWrites("cpptraj -i analysis.in -o gen/analysis.log", "/repo")).toEqual(["/repo/gen/analysis.log"]);
+    expect(shellWrites("cd gen && pmemd -O -i ../md.in -o md.out -r md.rst", "/repo")).toEqual(["/repo/gen/md.out", "/repo/gen/md.rst"]);
+    expect(shellWrites("sudo sander -O -i md.in -o gen/md.out", "/repo")).toEqual(["/repo/gen/md.out"]);
+    expect(shellWrites("pmemd --help", "/repo")).toEqual([]);
+    expect(shellWrites("charmm -i run.inp -o -", "/repo")).toEqual([]);
+    expect(shellWrites("sander -O -i md.in -o /dev/null", "/repo")).toEqual([]);
+    expect(shellWrites("pmemd -O -i md.in -o https://example.com/md.out", "/repo")).toEqual([]);
+    expect(shellWrites("charmm -i run.inp -o $OUT", "/repo")).toEqual([]);
+    expect(shellWrites("pmemd -O -i md.in", "/repo")).toEqual([]);
+  });
+});
