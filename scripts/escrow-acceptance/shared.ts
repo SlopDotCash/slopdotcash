@@ -405,14 +405,21 @@ export async function jsonRpc(
   });
   if (!response.ok) throw new Error(`${method}: RPC HTTP ${response.status}`);
   const body = (await response.json()) as {
+    id?: unknown;
     result?: unknown;
     error?: { message?: string; data?: unknown };
-  };
+  } | null;
+  if (!body || typeof body !== "object" || Array.isArray(body))
+    throw new Error(`${method}: RPC response is not an object`);
+  if (body.id !== 1)
+    throw new Error(`${method}: RPC response id does not match the request`);
   if (body.error)
     throw new RpcError(
-      `${method}: ${body.error.message ?? "RPC error"}`,
+      `${method}: ${typeof body.error.message === "string" ? body.error.message : "RPC error"}`,
       body.error.data,
     );
+  if (!("result" in body))
+    throw new Error(`${method}: RPC response has neither result nor error`);
   return body.result;
 }
 export class RpcError extends Error {
