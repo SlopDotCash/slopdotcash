@@ -291,6 +291,10 @@ layer(Layer.mergeAll(Layer.provide(Started, NodeServices.layer), webCrypto, outb
       const lookupBytes = encodeMessage(lookupMessage) ?? new Uint8Array()
       const outOfRange = Uint8Array.from(lookupBytes)
       outOfRange[139] = 6
+      const zeroSigners = Uint8Array.from(lookupBytes)
+      zeroSigners[1] = 0
+      const readonlyPayer = Uint8Array.from(lookupBytes)
+      readonlyPayer[2] = 1
       try same({
         lookups: decodeMessage(lookupBytes),
         outOfRange: decodeMessage(outOfRange),
@@ -303,6 +307,10 @@ layer(Layer.mergeAll(Layer.provide(Started, NodeServices.layer), webCrypto, outb
         unencodableAccount: encodeMessage({ ...lookupMessage, instructions: [{ programIndex: 2, accounts: [6], data: Uint8Array.of() }] }),
         unencodableProgram: encodeMessage({ ...lookupMessage, instructions: [{ programIndex: 3, accounts: [], data: Uint8Array.of() }] }),
         unencodableHeader: encodeMessage({ ...lookupMessage, header: { requiredSignatures: 1, readonlySigned: 2, readonlyUnsigned: 0 } }),
+        zeroSigners: decodeMessage(zeroSigners),
+        readonlyPayer: decodeMessage(readonlyPayer),
+        unencodableZeroSigners: encodeMessage({ ...lookupMessage, header: { requiredSignatures: 0, readonlySigned: 0, readonlyUnsigned: 1 } }),
+        unencodableReadonlyPayer: encodeMessage({ ...lookupMessage, header: { requiredSignatures: 1, readonlySigned: 1, readonlyUnsigned: 1 } }),
         unsignedTransaction: encodeTransaction({ signatures: [], message: lookupMessage }),
         oversizedTransaction: encodeTransaction({
           signatures: [new Uint8Array(64)],
@@ -320,6 +328,10 @@ layer(Layer.mergeAll(Layer.provide(Started, NodeServices.layer), webCrypto, outb
         unencodableAccount: undefined,
         unencodableProgram: undefined,
         unencodableHeader: undefined,
+        zeroSigners: { kind: "malformed", issue: "invalidSignerHeader" },
+        readonlyPayer: { kind: "malformed", issue: "invalidSignerHeader" },
+        unencodableZeroSigners: undefined,
+        unencodableReadonlyPayer: undefined,
         unsignedTransaction: undefined,
         oversizedTransaction: undefined,
       })
