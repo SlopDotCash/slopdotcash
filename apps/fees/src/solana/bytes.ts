@@ -67,7 +67,9 @@ export function withBytes(raw: Uint8Array, bytes: Uint8Array, at: number): Uint8
 
 /** @throws {never} */
 export function wholeText(text: string): bigint | undefined {
-  return wholeDecimal.test(text) ? BigInt(text) : undefined;
+  if (!wholeDecimal.test(text)) return undefined;
+  const value = BigInt(text);
+  return value <= maxU64 ? value : undefined;
 }
 
 /** @throws {never} */
