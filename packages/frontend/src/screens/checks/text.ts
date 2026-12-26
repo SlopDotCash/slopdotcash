@@ -62,7 +62,7 @@ export function verdictLabel(verdict: string): string {
 
 /** @throws {never} */
 export function phaseLabel(phase: string): string {
-  return Object.hasOwn(phaseLabels, phase) ? phaseLabels[phase]! : phase;
+  return Object.hasOwn(phaseLabels, phase) ? phaseLabels[phase] : phase;
 }
 
 /** @throws {never} */
