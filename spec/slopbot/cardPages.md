@@ -88,22 +88,31 @@ the share and the merges too, and one who replaces the card sees the later price
 as well. Settings shows each charge at the amount it was,
 never at the current price.
 
+Someone in one of the [blocked places](../cards/places.md) cannot open Stripe's
+page. The page says that US sanctions law stops the payment and that a
+maintainer can trust the account instead. The rest of the page and the review
+stay as they are, a card saved earlier still shows, and only its replacement is
+gone. The place is read again when the person asks to go to Stripe, from the
+request that asks, and a refused one records nothing.
+
 An account whose charge failed or that disputed one cannot save another card
 until Slop Cash clears it by hand. Someone whose sign-in ran out while they were
 at Stripe is told to sign in to see whether the card was saved, and comes back
 to the same address.
 
 ```quint
+import places as P from "../cards/places"
 type SavingTry = NeverTried | TryOpen | TrySaved | TryRefused | TryWithdrawn
 type CardPage = PageNotOn | PageNotAsked | PageHeld | PageSaved | PageStillChecking | PageTermsMoved | PageTooMany
-  | PageCardRefused | PageAgree
-type CardPageFacts = { start: C::StartAnswer, saved: bool, held: bool, lastTry: SavingTry, returned: bool, sameTerms: bool }
+  | PageCardRefused | PagePlaceBlocked | PageAgree
+type CardPageFacts = { start: C::StartAnswer, saved: bool, held: bool, lastTry: SavingTry, returned: bool, sameTerms: bool, placeBlocked: bool }
 pure def cardPage(facts: CardPageFacts): CardPage =
   if (facts.start == C::CardsOff) PageNotOn
   else if (facts.start == C::NotAsked) PageNotAsked
   else if (facts.held or facts.start == C::PersonBlocked) PageHeld
   else if (facts.returned and facts.lastTry == TryOpen) PageStillChecking
   else if (facts.saved) PageSaved
+  else if (facts.placeBlocked) PagePlaceBlocked
   else if (not(facts.sameTerms) or facts.start == C::TermsChanged) PageTermsMoved
   else if (facts.start == C::TooManyStarts) PageTooMany
   else if (facts.lastTry == TryRefused) PageCardRefused
@@ -111,6 +120,11 @@ pure def cardPage(facts: CardPageFacts): CardPage =
 pure def offersCard(page: CardPage): bool = page == PageAgree or page == PageCardRefused
 pure def lawOnlyAStandingAskOffersACard(facts: CardPageFacts): bool =
   offersCard(cardPage(facts)) implies (facts.start == C::MayStart and not(facts.held) and not(facts.saved) and facts.sameTerms)
+pure def lawABlockedPlaceIsNeverOfferedACard(facts: CardPageFacts): bool =
+  facts.placeBlocked implies not(offersCard(cardPage(facts)))
+type StripeStep = AskTheService | RefuseThePlace
+pure def stripeStep(place: P::Place): StripeStep = if (P::placeBlocked(place)) RefuseThePlace else AskTheService
+pure def lawAnUnknownPlaceStillAsks(region: str): bool = stripeStep({ country: "", region: region }) == AskTheService
 pure def lawTheReturnAddressNeverSavesACard(facts: CardPageFacts): bool =
   cardPage(facts) == PageSaved implies facts.saved
 ```
@@ -127,9 +141,11 @@ earlier card still stands. Settings links to that page for a pull request in its
 notice.
 
 ```quint
-pure def offersReplacement(facts: CardPageFacts): bool = cardPage(facts) == PageSaved and facts.start == C::MayStart and facts.sameTerms
+pure def offersReplacement(facts: CardPageFacts): bool = cardPage(facts) == PageSaved and facts.start == C::MayStart and facts.sameTerms and not(facts.placeBlocked)
 pure def lawOnlyASavedCardIsReplaced(facts: CardPageFacts): bool =
   offersReplacement(facts) implies (facts.saved and not(facts.held) and not(offersCard(cardPage(facts))))
+pure def lawABlockedPlaceReplacesNoCard(facts: CardPageFacts): bool =
+  facts.placeBlocked implies not(offersReplacement(facts))
 ```
 
 ### Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out
@@ -305,9 +321,11 @@ pure val nowValues = Set(1000000, 1086399, 1086400)
 pure val recentValues = Set(0, 59, 60, 61)
 pure val startSamples = Set(C::MayStart, C::CardsOff, C::NotAsked, C::TermsChanged, C::PersonBlocked, C::TooManyStarts)
 pure val trySamples = Set(NeverTried, TryOpen, TrySaved, TryRefused, TryWithdrawn)
-pure val factsValues = tuples(startSamples, Set(true, false), Set(true, false), trySamples, Set(true, false), Set(true, false))
-  .map(((start, saved, held, lastTry, returned, sameTerms)) =>
-    { start: start, saved: saved, held: held, lastTry: lastTry, returned: returned, sameTerms: sameTerms })
+pure val placeValues = P::placeValues
+pure val regionValues = P::regionValues
+pure val factsValues = tuples(startSamples, Set(true, false), Set(true, false), trySamples, Set(true, false), Set(true, false), Set(true, false))
+  .map(((start, saved, held, lastTry, returned, sameTerms, placeBlocked)) =>
+    { start: start, saved: saved, held: held, lastTry: lastTry, returned: returned, sameTerms: sameTerms, placeBlocked: placeBlocked })
 pure val rulingValues = Set(G::Pending, G::Confirmed, G::Waived, G::Reopened, G::Landed, G::Unclear, G::Expired)
   .map(mark => Marked({ mark: mark })).union(Set(NoOutcome))
 pure val moneyValues = Set(C::Recorded, C::Sending, C::Paid, C::Failed, C::Refunded, C::Disputed)

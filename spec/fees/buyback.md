@@ -40,7 +40,8 @@ time of its finalized `Resolved` event (`buyback-store.ts`
 `keptSubmissionFees`). Any bridge source network with a published submission
 deposit contract credits kept USDC submission fees on its own network. On
 Base, Slop's part of a kept [card gate deposit](./cardDeposits.md) is kept
-submission fee income too, and the project's part never is.
+submission fee income too, and the project's part never is,
+also when Slop holds it until it pays the project.
 A fee in another token counts once, as its conversion output. Each source key counts once.
 Recording income needs no mode: income from the activation instant counts
 even while the buyback is off, and earlier income never counts.

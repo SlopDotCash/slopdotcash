@@ -18,6 +18,8 @@ export interface Asked {
   readonly body?: unknown;
   readonly member?: string;
   readonly origin?: string | null;
+  readonly place?: { readonly country?: string; readonly regionCode?: string };
+  readonly headers?: Readonly<Record<string, string>>;
 }
 
 /** @throws {never} */
@@ -27,7 +29,9 @@ export function siteRequest(path: string, asked: Asked = {}): Request {
   const origin = asked.origin === undefined ? "https://slop.cash" : asked.origin;
   if (method !== "GET" && origin !== null) headers.set("origin", origin);
   if (asked.member !== undefined) headers.set("x-member", asked.member);
-  return new Request(`https://slop.cash${path}`, { method, headers, ...(asked.body === undefined ? {} : { body: JSON.stringify(asked.body) }) });
+  for (const [name, value] of Object.entries(asked.headers ?? {})) headers.set(name, value);
+  const request = new Request(`https://slop.cash${path}`, { method, headers, ...(asked.body === undefined ? {} : { body: JSON.stringify(asked.body) }) });
+  return asked.place === undefined ? request : Object.assign(request, { cf: asked.place });
 }
 
 /** @throws {never} */

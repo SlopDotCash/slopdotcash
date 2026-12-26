@@ -33,6 +33,7 @@ export const site = {
   bindPayout: (githubId: string, vault: string) => ask({ kind: "bindPayout", githubId, vault }),
   cards: (service: CardService) => ask({ kind: "cards", service }),
   finishCard: (fingerprint: string) => ask({ kind: "finishCard", fingerprint }),
+  visitFrom: (country: string, region = "") => ask({ kind: "visitFrom", country, region }),
   picture: (path: string) => ask({ kind: "picture", path }),
   finalize: (chainId = 8453) => ask({ kind: "finalize", chainId }),
   branch: (repository: string, name: string, files: Readonly<Record<string, string | null>> = {}) => ask({ kind: "branch", repository, name, files }),

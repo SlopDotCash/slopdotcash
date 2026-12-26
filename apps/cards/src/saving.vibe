@@ -1,10 +1,11 @@
-// spec/cards/charges.md, "Consent is written before Stripe is asked, and only the author of a standing ask may save a card"; spec/cards/charges.md, "A card is saved from Stripe's own record, and backs at most three GitHub accounts"; spec/cards/charges.md, "A failed charge, or a card removed during a notice, locks the account until Slop Cash clears it"; spec/cards/charges.md, "A person can remove their card at any time, and records are compared with Stripe every day"
+// spec/cards/places.md, "A payment is refused from a listed country or a listed region of Ukraine, and an unknown place is allowed"; spec/cards/charges.md, "Consent is written before Stripe is asked, and only the author of a standing ask may save a card"; spec/cards/charges.md, "A card is saved from Stripe's own record, and backs at most three GitHub accounts"; spec/cards/charges.md, "A failed charge, or a card removed during a notice, locks the account until Slop Cash clears it"; spec/cards/charges.md, "A person can remove their card at any time, and records are compared with Stripe every day"
 import { isoAt, isoNow, millisOf, nowSeconds } from "@repo/platform/clock"
 import { randomId } from "@repo/platform/crypto"
 import { D1, type Statement, first, list, rows, sql } from "@repo/platform/d1"
 import { refuse } from "@repo/platform/http"
 import { type StartAnswer, type StartFacts, accountsPerCard, keepsLock, locksPerRun, pagesPerDay, readableReason, refundPatience, returnsMoney, startAnswer, startsPerDay, takesNewWork, termsCents, termsVersion } from "../gen/cards__charges.effect.vibe"
 import { type RejectionMark, chargeCents, rejectionCents, strandedSeconds } from "../gen/slopbot__cardGate.effect.vibe"
+import { countryBlocked } from "../gen/cards__places.effect.vibe"
 import { alertOnce } from "./alerts.vibe"
 import { depositBarring, detachDue } from "./charges.vibe"
 import type { AskAnswer, AskQuery, StartInput } from "./client/contract.schema.vibe"
@@ -177,7 +178,7 @@ export effect function finishSaving(finished: FinishedPage) {
   const { customer, payment_method: method } = intent
   if (intent.livemode !== live || intent.metadata.consent !== finished.consentId || customer === null) return
   const fingerprint = method?.card?.fingerprint ?? null
-  const usable = intent.status === "succeeded" && method !== null && method.livemode === live && method.customer === customer && fingerprint !== null
+  const usable = intent.status === "succeeded" && method !== null && method.livemode === live && method.customer === customer && fingerprint !== null && !countryBlocked(method.card?.country ?? "")
   const database = try D1
   try database.run(sql`UPDATE card_consents SET customer_ref = ${customer}, fingerprint = coalesce(fingerprint, ${fingerprint}) WHERE consent_id = ${finished.consentId}`)
   if (usable && consent.result === "open" && takesNewWork(settings.readiness)) {

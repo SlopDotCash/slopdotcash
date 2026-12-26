@@ -1,5 +1,6 @@
 // spec/slopbot/cardPages.md, "Story: Save a card, see what it paid, and run the gate from the site"
 import { cardsWorker } from "@repo/cards/service"
+import { PayeeList, type PayeeListing } from "@repo/ports/slopbot"
 import { signature, stripeFake } from "@repo/cards/testing/stripe"
 import { FetchHttpClient } from "effect/http"
 import type { D1Database } from "@repo/platform/bindings"
@@ -43,8 +44,16 @@ function siteOf(world: Effect.Success<typeof CardWorld>, mode: Mode, slopbotAnsw
   } satisfies { readonly SLOP_DB: D1Database; readonly [name: string]: unknown }
   const cards = mode === "missing" ? undefined : bindingOf((request) => service.fetch(request, env, context))
   const slopbot = worker({ services: () => Layer.mergeAll(world.services, session), routes: cardErrandRoutes })
+  const listed = new Map<string, PayeeListing>()
+  const asked: string[] = []
+  const payees = Layer.succeed(PayeeList, {
+    listingOf: (address) => effect {
+      asked.push(address)
+      return listed.get(address) ?? "ListedNo"
+    },
+  })
   const errands = cardErrands(slopbotAnswers ? bindingOf((request) => slopbot.fetch(request, {}, context)) : statusOf(500))
-  const site = worker({ services: () => Layer.mergeAll(world.services, session, cardServiceVia(cards), errands, valueQueueAccess(operatorToken)), routes: Layer.mergeAll(cardRoutes, cardOperatorRoutes) })
+  const site = worker({ services: () => Layer.mergeAll(world.services, session, cardServiceVia(cards), errands, payees, valueQueueAccess(operatorToken)), routes: Layer.mergeAll(cardRoutes, cardOperatorRoutes) })
 
   effect function sent(request: Request) {
     return try orDie(tryPromise(async () => await answerOf(await site.fetch(request, {}, context))))
@@ -60,7 +69,7 @@ function siteOf(world: Effect.Success<typeof CardWorld>, mode: Mode, slopbotAnsw
   effect function charge() {
     try orDie(tryPromise(() => service.scheduled({ cron: "*/5 * * * *", scheduledTime: world.world.clock.now() }, env, context)))
   }
-  return { stripe, ask, notice, sent, charge }
+  return { stripe, listed, asked, ask, notice, sent, charge }
 }
 
 export effect function siteWith(mode: Mode, slopbotAnswers = true) {
