@@ -13,13 +13,19 @@ export interface Followed {
   readonly membership: Lookup
 }
 
-effect function registry([rows]: ReadonlyArray<Rows>) {
+export effect function registry([rows]: ReadonlyArray<Rows>) {
   const codes = try decoded(CodeRow, rows ?? [], "referral codes")
   const actors = [...new Set(codes.map((row) => row.github_id))]
+  const heldByActor = new Map<string, string[]>()
+  for (const row of codes) {
+    const grouped = heldByActor.get(row.github_id)
+    if (grouped === undefined) heldByActor.set(row.github_id, [row.code_key])
+    else grouped.push(row.code_key)
+  }
   return try decodeState({
     reservations: Object.fromEntries(codes.map((row) => [row.code_key, { actor: row.github_id, text: row.code } satisfies CodeRecord])),
     active: Object.fromEntries(codes.filter((row) => row.retired_at === null).map((row) => [row.github_id, row.code_key])),
-    held: Object.fromEntries(actors.map((actor) => [actor, codes.filter((row) => row.github_id === actor).map((row) => row.code_key)])),
+    held: Object.fromEntries(actors.map((actor) => [actor, heldByActor.get(actor) ?? []])),
     keys: codes.map((row) => row.code_key),
     actors,
   })

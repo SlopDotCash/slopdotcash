@@ -1,0 +1,20 @@
+// spec/backend/referralCodes.md, "The reservation and change of active name commit together"
+import { assert, describe, it } from "@effect/vitest"
+import { registry } from "../src/referrals/store.vibe"
+
+describe("referral registry grouping", () => {
+  it.effect("groups held keys per actor in row order, retired rows included", () => effect {
+    const rows = [
+      { code_key: "alpha", code: "alpha", github_id: "41", retired_at: "2026-12-01T00:00:00.000Z" },
+      { code_key: "beta", code: "beta", github_id: "42", retired_at: null },
+      { code_key: "gamma", code: "gamma", github_id: "41", retired_at: null },
+      { code_key: "delta", code: "delta", github_id: "42", retired_at: "2026-12-02T00:00:00.000Z" },
+      { code_key: "epsilon", code: "epsilon", github_id: "41", retired_at: "2026-12-03T00:00:00.000Z" },
+    ]
+    const state = try registry([rows])
+    assert.deepStrictEqual(state.actors, ["41", "42"])
+    assert.deepStrictEqual(state.keys, ["alpha", "beta", "gamma", "delta", "epsilon"])
+    assert.deepStrictEqual(Object.values(state.held), [["alpha", "gamma", "epsilon"], ["beta", "delta"]])
+    assert.deepStrictEqual(state.active, { "41": "gamma", "42": "beta" })
+  })
+})
