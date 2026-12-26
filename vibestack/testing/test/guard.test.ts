@@ -51,3 +51,23 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites minifier", () => {
+  it("counts the file this family writes, and only that file", () => {
+    expect(shellWrites("terser src/app.js -o gen/app.min.js", "/repo")).toEqual(["/repo/gen/app.min.js"]);
+    expect(shellWrites("terser src/app.js --compress --mangle --output gen/app.min.js", "/repo")).toEqual(["/repo/gen/app.min.js"]);
+    expect(shellWrites("uglifyjs src/app.js -o gen/app.min.js", "/repo")).toEqual(["/repo/gen/app.min.js"]);
+    expect(shellWrites("cleancss -o gen/site.min.css src/site.css", "/repo")).toEqual(["/repo/gen/site.min.css"]);
+    expect(shellWrites("html-minifier --collapse-whitespace -o gen/index.html src/index.html", "/repo")).toEqual(["/repo/gen/index.html"]);
+    expect(shellWrites("cd gen && terser ../src/app.js -o app.min.js", "/repo")).toEqual(["/repo/gen/app.min.js"]);
+    expect(shellWrites("sudo uglifyjs src/app.js -o gen/app.min.js", "/repo")).toEqual(["/repo/gen/app.min.js"]);
+    expect(shellWrites("terser --help", "/repo")).toEqual([]);
+    expect(shellWrites("terser src/app.js", "/repo")).toEqual([]);
+    expect(shellWrites("terser src/app.js -o -", "/repo")).toEqual([]);
+    expect(shellWrites("cleancss -o /dev/null src/site.css", "/repo")).toEqual([]);
+    expect(shellWrites("uglifyjs src/app.js -o https://example.com/app.min.js", "/repo")).toEqual([]);
+    expect(shellWrites("html-minifier -o $OUT src/index.html", "/repo")).toEqual([]);
+    expect(shellWrites("echo x > gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+    expect(shellWrites("echo x | tee gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+  });
+});
