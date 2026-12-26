@@ -92,4 +92,26 @@ describe("inboxMime", () => {
       expect(code === 10 || code === 13 || (code >= 32 && code <= 126)).toBe(true);
     }
   });
+
+  it("never leaves raw non-ASCII in headers other than the encoded subject", () => {
+    const raw = inboxMime({
+      from: "Slop \u2014 notices <notify@slop.cash>",
+      to: "us\u00e9r@example.com",
+      subject: "Hello",
+      date: "Sat, 05 Dec 2026 00:00:00 +0000",
+      deliveryId: "del-\u00e9-1",
+      attempt: 1,
+      text: "Hi",
+      unsubscribeUrl: "https://slop.cash/unsub?r=caf\u00e9",
+    });
+    const [headers] = raw.split("\r\n\r\n");
+    expect(headers).toContain("From: Slop  notices <notify@slop.cash>");
+    expect(headers).toContain("To: usr@example.com");
+    expect(headers).toContain("Message-ID: <slop-notice-del--1-1@slop.cash>");
+    expect(headers).toContain("List-Unsubscribe: <https://slop.cash/unsub?r=caf>");
+    for (let i = 0; i < (headers ?? "").length; i++) {
+      const code = (headers ?? "").charCodeAt(i);
+      expect(code === 10 || code === 13 || (code >= 32 && code <= 126)).toBe(true);
+    }
+  });
 });
