@@ -185,10 +185,41 @@ function wellFormedWebp(bytes: Uint8Array): boolean {
         width = (at(bytes, offset + 14) | (at(bytes, offset + 15) << 8)) & 0x3fff;
         height = (at(bytes, offset + 16) | (at(bytes, offset + 17) << 8)) & 0x3fff;
       }
-      if (canvasWidth !== 0 && width !== -1 && (width !== canvasWidth || height !== canvasHeight)) return false;
+      if (canvasWidth !== 0 && (width === -1 || width !== canvasWidth || height !== canvasHeight)) return false;
     }
     if (tag === "ANMF") {
-      if (first !== "VP8X") return false;
+      if (first !== "VP8X" || size < 16) return false;
+      const le24 = (index: number) => at(bytes, index) | (at(bytes, index + 1) << 8) | (at(bytes, index + 2) << 16);
+      const frameX = 2 * le24(offset + 8);
+      const frameY = 2 * le24(offset + 11);
+      const frameWidth = 1 + le24(offset + 14);
+      const frameHeight = 1 + le24(offset + 17);
+      if (frameX + frameWidth > canvasWidth || frameY + frameHeight > canvasHeight) return false;
+      let sub = offset + 24;
+      const end = offset + 8 + size;
+      let hasFrameImage = false;
+      while (sub < end) {
+        if (sub + 8 > end) return false;
+        const subTag = ascii(bytes, sub, 4);
+        const subSize = le(sub + 4);
+        if (sub + 8 + subSize > end) return false;
+        if (subTag === "VP8 " || subTag === "VP8L") {
+          let width = -1;
+          let height = -1;
+          if (subTag === "VP8L" && subSize >= 5 && at(bytes, sub + 8) === 0x2f) {
+            const bits = le(sub + 9);
+            width = (bits & 0x3fff) + 1;
+            height = ((bits >>> 14) & 0x3fff) + 1;
+          } else if (subTag === "VP8 " && subSize >= 10 && at(bytes, sub + 11) === 0x9d && at(bytes, sub + 12) === 0x01 && at(bytes, sub + 13) === 0x2a) {
+            width = (at(bytes, sub + 14) | (at(bytes, sub + 15) << 8)) & 0x3fff;
+            height = (at(bytes, sub + 16) | (at(bytes, sub + 17) << 8)) & 0x3fff;
+          }
+          if (width !== frameWidth || height !== frameHeight) return false;
+          hasFrameImage = true;
+        }
+        sub += 8 + subSize + (subSize % 2);
+      }
+      if (!hasFrameImage || sub !== end) return false;
       hasImage = true;
     }
     offset += 8 + size + (size % 2);

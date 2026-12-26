@@ -33,6 +33,17 @@ function vp8(width: number, height: number): Uint8Array {
   return chunk("VP8 ", data);
 }
 
+function anmf(x: number, y: number, width: number, height: number, sub: ReadonlyArray<Uint8Array>): Uint8Array {
+  const head = new Uint8Array(16);
+  const put = (at: number, value: number) => { head[at] = value & 0xff; head[at + 1] = (value >> 8) & 0xff; head[at + 2] = (value >> 16) & 0xff; };
+  put(0, x / 2); put(3, y / 2); put(6, width - 1); put(9, height - 1);
+  const data = new Uint8Array(16 + sub.reduce((sum, part) => sum + part.length, 0));
+  data.set(head, 0);
+  let offset = 16;
+  for (const part of sub) { data.set(part, offset); offset += part.length; }
+  return chunk("ANMF", data);
+}
+
 function webp(parts: ReadonlyArray<Uint8Array>): Uint8Array {
   const body = new Uint8Array(4 + parts.reduce((sum, part) => sum + part.length, 0));
   body.set(new TextEncoder().encode("WEBP"), 0);
@@ -53,5 +64,17 @@ describe('scanner WebP canvas dimensions (spec/security/admission.md, "Every rev
     expect(wellFormedImage("a.webp", webp([vp8x(640, 360), vp8l(320, 360)]))).toBeNull();
     expect(wellFormedImage("a.webp", webp([vp8x(640, 360), vp8l(640, 180)]))).toBeNull();
     expect(wellFormedImage("a.webp", webp([vp8x(640, 360), vp8(320, 180)]))).toBeNull();
+    // An unreadable still-image header under a canvas refuses, not passes.
+    expect(wellFormedImage("a.webp", webp([vp8x(640, 360), chunk("VP8L", new Uint8Array(4))]))).toBeNull();
+    const badSignature = vp8l(640, 360); badSignature[8] = 0x2e;
+    expect(wellFormedImage("a.webp", webp([vp8x(640, 360), badSignature]))).toBeNull();
+    expect(wellFormedImage("a.webp", webp([vp8x(640, 360), chunk("VP8 ", new Uint8Array(9))]))).toBeNull();
+    // Animated frames must fit the canvas and carry a matching image.
+    expect(wellFormedImage("a.webp", webp([vp8x(640, 360), anmf(0, 0, 640, 360, [vp8l(640, 360)])]))).toBe("webp");
+    expect(wellFormedImage("a.webp", webp([vp8x(640, 360), chunk("ANMF", new Uint8Array(16))]))).toBeNull();
+    expect(wellFormedImage("a.webp", webp([vp8x(640, 360), anmf(0, 0, 641, 360, [vp8l(641, 360)])]))).toBeNull();
+    expect(wellFormedImage("a.webp", webp([vp8x(640, 360), anmf(2, 0, 640, 360, [vp8l(640, 360)])]))).toBeNull();
+    expect(wellFormedImage("a.webp", webp([vp8x(640, 360), anmf(0, 0, 640, 360, [vp8l(320, 360)])]))).toBeNull();
+    expect(wellFormedImage("a.webp", webp([vp8x(640, 360), anmf(0, 0, 640, 360, [])]))).toBeNull();
   });
 });
