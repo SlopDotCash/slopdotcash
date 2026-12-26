@@ -33,6 +33,16 @@ function resolve(gap: CoverageGap, scope: CoverageScope): Resolution {
 }
 
 /** @throws {never} */
+export function settleDoubts(evidence: ScannerEvidence, scope: CoverageScope): ScannerEvidence {
+  const readElsewhere = (needs: string | undefined) => {
+    if (needs === undefined) return false;
+    const path = referencedPath(needs);
+    return !scope.supplied.has(path) && (scope.elsewhere.has(path) || scope.covered.has(path));
+  };
+  return { ...evidence, findings: evidence.findings.map((finding) => (finding.impact === "unsure" && readElsewhere(finding.needs) ? { ...finding, impact: "product" as const } : finding)) };
+}
+
+/** @throws {never} */
 export function worstCoverage(states: ReadonlyArray<VerifiedCoverage>): VerifiedCoverage {
   return states.reduce<VerifiedCoverage>((worst, state) => (RANK[state] > RANK[worst] ? state : worst), "complete");
 }

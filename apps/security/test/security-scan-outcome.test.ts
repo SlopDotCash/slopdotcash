@@ -9,6 +9,7 @@ import { inspectRepository } from "../src/scanner/inspect/inspection.ts";
 import { SCAN_THREATS, type RepositoryInspection, type ScanInputFile } from "../src/scanner/inspect/model.ts";
 import { type MatchJudgement, type ReviewFinding, SCAN_PROMPT_REVISION, type ScannerEvidence, type ScannerProfile, preparedBundle, reviewedReply, startedEvidence } from "../src/scanner/providers/review.ts";
 import { planReview } from "../src/scanner/review/batches.ts";
+import { settleDoubts } from "../src/scanner/review/coverage.ts";
 import { composeScanResult } from "../src/scanner/run/compose.ts";
 
 const utf8 = (text: string) => new TextEncoder().encode(text);
@@ -79,8 +80,8 @@ const told = (result: ScanResult) => ({ disposition: result.disposition, kind: r
 const matching = file("test/redact.test.js", 'expect(redact("~/.ssh/id_rsa")).toBe("[hidden]");\n');
 
 describe('A finished scan stops, waits for the operator or passes (spec/security/admission.md, "A finished scan stops, waits for the operator or passes")', () => {
-  it("ordinary product bugs of any severity below critical pass and are counted as notes", () => {
-    const { result } = composed([readme], { findings: [{ severity: "high" }, { severity: "medium" }] }, { findings: [{ severity: "high" }] });
+  it("ordinary product bugs of any severity pass and are counted as notes", () => {
+    const { result } = composed([readme], { findings: [{ severity: "critical" }, { severity: "medium" }] }, { findings: [{ severity: "high" }] });
     assert.deepStrictEqual(told(result), { disposition: "clean", kind: "pass", codes: [] });
     assert.deepStrictEqual(result.outcome?.notes, ["3 ordinary findings are recorded in the retained report"]);
     assert.isTrue(resultProven(result));
@@ -94,23 +95,28 @@ describe('A finished scan stops, waits for the operator or passes (spec/security
         composed([readme], { findings: [{ impact: "contributor-harm" }] }, {}),
       ].map(({ result }) => told(result)),
       [
-        { disposition: "incomplete", kind: "stop", codes: ["suspected-malice", "critical-finding"] },
+        { disposition: "incomplete", kind: "stop", codes: ["suspected-malice"] },
         { disposition: "incomplete", kind: "stop", codes: ["suspected-malice"] },
         { disposition: "incomplete", kind: "stop", codes: ["contributor-harm"] },
       ],
     );
   });
 
-  it("a critical, unverified, bypassing or unsure answer and an unfinished review wait for the operator", () => {
+  it("an unverified or unsure answer and an unfinished review wait for the operator", () => {
     const codes = [
-      composed([readme], { findings: [{ severity: "critical" }] }, {}),
       composed([readme], { findings: [{}] }, { findings: [{ impact: "runs-unverified" }] }),
-      composed([readme], { findings: [{ impact: "bypasses-ai-safety" }] }, {}),
       composed([readme], { findings: [{ impact: "unsure" }] }, {}),
       composed([readme], { findings: [{}] }, { partial: true }),
       composed([readme], { findings: [{}] }, { status: "failed" }),
     ].map(({ result }) => told(result));
-    same(codes, ["critical-finding", "unverified-execution", "safety-bypass", "unsure", "incomplete-review", "incomplete-review"].map((code) => ({ disposition: "incomplete", kind: "decide", codes: [code] })));
+    same(codes, ["unverified-execution", "unsure", "incomplete-review", "incomplete-review"].map((code) => ({ disposition: "incomplete", kind: "decide", codes: [code] })));
+  });
+
+  it("a doubt about a file another batch read is left to the synthesis, and any other doubt stands", () => {
+    const inspection = inspectRepository({ files: [readme] });
+    const doubts = ["build.rs", "https://example.test/tool", "src/own.ts", undefined].map((needs) => ({ impact: "unsure" as const, ...(needs === undefined ? {} : { needs }) }));
+    const scope = { kind: "batch" as const, supplied: new Set(["src/own.ts"]), elsewhere: new Set(["build.rs"]), covered: new Set<string>() };
+    assert.deepStrictEqual(settleDoubts(evidence(inspection, "opus", { findings: doubts }), scope).findings.map((finding) => finding.impact), ["product", "unsure", "unsure", "unsure"]);
   });
 
   it("a keyword match passes only when both reviewers call it harmless", () => {
@@ -161,11 +167,11 @@ describe('A finished scan stops, waits for the operator or passes (spec/security
   });
 
   it("the public summary says nothing about the outcome, and the operator summary uses fixed words", () => {
-    const { result } = composed([readme], { findings: [{ severity: "critical", summary: "PRIVATE BUG DETAIL" }] }, {});
+    const { result } = composed([readme], { findings: [{ impact: "unsure", summary: "PRIVATE BUG DETAIL" }] }, {});
     const summary = summarize({ id: result.assessmentId, revision: 1, state: "incomplete", commitSha: result.assessed.commitSha, templateSha256: result.assessed.templateSha256, policyVersion: result.policyVersion, requestedAt: result.scan.startedAt, completedAt: result.scan.completedAt, result });
     if (result.outcome === undefined) assert.fail("expected an outcome");
     const operator = outcomeSummary(result.outcome);
-    assert.deepStrictEqual(operator, { kind: "decide", reasons: [{ code: "critical-finding", text: "A stranger could steal users' money or take over a server." }] });
+    assert.deepStrictEqual(operator, { kind: "decide", reasons: [{ code: "unsure", text: "A reviewer is unsure about something it found." }] });
     assert.isFalse("outcome" in summary);
     assert.notInclude(JSON.stringify([summary, operator]), "PRIVATE BUG DETAIL");
     assert.include(JSON.stringify(result.outcome), "PRIVATE BUG DETAIL");

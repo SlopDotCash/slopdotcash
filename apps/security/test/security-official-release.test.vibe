@@ -1,0 +1,102 @@
+import { assert, describe, it } from "@effect/vitest"
+import { sha256Of } from "@repo/platform/git/bytes"
+module archive {
+  import { crc32, deflateRawSync } from "node:zlib"
+  /** @throws {never} */
+  export function zip(entries: ReadonlyArray<readonly [string, Uint8Array]>): Uint8Array {
+    const parts: Buffer[] = []
+    const directory: Buffer[] = []
+    let offset = 0
+    for (const [name, bytes] of entries) {
+      const packed = deflateRawSync(bytes)
+      const label = Buffer.from(name)
+      const local = Buffer.alloc(30)
+      local.writeUInt32LE(0x04034b50, 0)
+      local.writeUInt16LE(label.length, 26)
+      const central = Buffer.alloc(46)
+      central.writeUInt32LE(0x02014b50, 0)
+      central.writeUInt16LE(8, 10)
+      central.writeUInt32LE(crc32(bytes), 16)
+      central.writeUInt32LE(packed.length, 20)
+      central.writeUInt32LE(bytes.length, 24)
+      central.writeUInt16LE(label.length, 28)
+      central.writeUInt32LE(offset, 42)
+      parts.push(local, label, packed)
+      directory.push(central, label)
+      offset += 30 + label.length + packed.length
+    }
+    const size = directory.reduce((total, part) => total + part.length, 0)
+    const end = Buffer.alloc(22)
+    end.writeUInt32LE(0x06054b50, 0)
+    end.writeUInt16LE(entries.length, 10)
+    end.writeUInt32LE(size, 12)
+    end.writeUInt32LE(offset, 16)
+    return new Uint8Array(Buffer.concat([...parts, ...directory, end]))
+  }
+}
+import { Response } from "miniflare"
+import { zip } from archive
+import { inventoryBinds, jsonDocument } from "../src/admission/binding.ts"
+import { inspectRepository, withOfficialCopies } from "../src/scanner/inspect/inspection.ts"
+import { officialCopies } from "../src/scanner/official/match.vibe"
+import { ScanAcquisition } from "../src/scanner/run/queue.vibe"
+
+const utf8 = (text: string) => new TextEncoder().encode(text)
+const elf = (text: string) => Uint8Array.from([0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0, 0, 0, 0, 0, ...utf8(text)])
+const player = elf("player")
+const old = "2020-01-01T00:00:00Z"
+
+interface World { readonly stars?: number; readonly fork?: boolean; readonly created?: string; readonly published?: string; readonly status?: number; readonly raw?: boolean; readonly digest?: string }
+
+function answers(world: World) {
+  const apk = zip([["lib/arm64-v8a/libplayer.so", player]])
+  const asset = world.raw === true ? { name: "libplayer.so", size: player.byteLength, digest: `sha256:${sha256Of(player)}` } : { name: "app.apk", size: apk.byteLength, digest: world.digest ?? null }
+  return (input: unknown): Promise<unknown> => {
+    const url = String(input)
+    const json = (value: unknown) => Promise.resolve(new Response(JSON.stringify(value), { status: world.status ?? 200, headers: { "content-type": "application/json" } }))
+    if (url.endsWith("/repos/upstream/player")) return json({ full_name: "upstream/player", fork: world.fork ?? false, private: false, stargazers_count: world.stars ?? 5000, created_at: world.created ?? old, owner: { login: "upstream" } })
+    if (url.includes("/repos/upstream/player/releases")) return json([{ tag_name: "v1", draft: false, published_at: world.published ?? old, assets: [{ ...asset, state: "uploaded", updated_at: world.published ?? old, browser_download_url: "https://github.com/upstream/player/releases/download/v1/app.apk" }] }])
+    if (url.endsWith("/app.apk")) return Promise.resolve(new Response(Uint8Array.from(apk)))
+    return Promise.resolve(new Response("", { status: 404 }))
+  }
+}
+
+effect function matched(world: World, bytes: Uint8Array = player, path = "app/libplayer.so", repository = "owner/app") {
+  const files = [{ path: "README.md", bytes: utf8("Uses https://github.com/upstream/player for libplayer.\n") }, { path, bytes }]
+  const inspection = inspectRepository({ files })
+  const services = Layer.merge(Layer.succeed(ScanAcquisition, { githubToken: undefined, testRemote: undefined }), FetchHttpClient.layer)
+  provide FetchHttpClient.Fetch = answers(world) as unknown as typeof globalThis.fetch {
+    provide services {
+      const found = try officialCopies(repository, files, inspection.artifacts)
+      return { inspection, final: withOfficialCopies(inspection, found), sources: [...found.values()] }
+    }
+  }
+}
+
+describe('Official copies (spec/security/admission.md, "A compiled file identical to an official release is not an unread file")', () => {
+  it.live("A library identical to one in an established project's release is released with a note, inside an archive or as an asset", () => effect {
+    const inside = try matched({})
+    const direct = try matched({ raw: true })
+    assert.deepStrictEqual(inside.sources, ["upstream/player release v1 (app.apk)"])
+    assert.deepStrictEqual(direct.sources, ["upstream/player release v1 (libplayer.so)"])
+    assert.deepStrictEqual(inside.final.artifacts.map((artifact) => [artifact.path, artifact.state, artifact.analysis]), [["app/libplayer.so", "released", "static-clean"]])
+    assert.include(inside.final.notes, "Identical to an official release: app/libplayer.so is in upstream/player release v1 (app.apk)")
+    const inventory = jsonDocument(inside.final.inventory)
+    assert.isTrue(inventoryBinds(inventory, inventory, { artifacts: inside.final.artifacts }, []))
+  })
+
+  it.live("Changed bytes, another name, a small, young, forked or own project, a fresh release, a wrong digest and an outage all leave the file unread", () => effect {
+    const unmatched = [
+      try matched({}, elf("playeR")),
+      try matched({}, player, "app/libother.so"),
+      try matched({ stars: 2499 }),
+      try matched({ created: new Date().toISOString() }),
+      try matched({ fork: true }),
+      try matched({ published: new Date().toISOString() }),
+      try matched({ digest: `sha256:${"0".repeat(64)}` }),
+      try matched({ status: 500 }),
+      try matched({}, player, "app/libplayer.so", "Upstream/fork"),
+    ]
+    assert.deepStrictEqual(unmatched.map((entry) => `${entry.sources.length} ${String(entry.final === entry.inspection)} ${entry.final.artifacts[0]?.state ?? ""}`), unmatched.map(() => "0 true quarantined"))
+  })
+})
