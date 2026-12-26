@@ -34,9 +34,13 @@ function wellFormedPng(bytes: Uint8Array): boolean {
     if (first) {
       const depths: Record<number, ReadonlyArray<number>> = { 0: [1, 2, 4, 8, 16], 2: [8, 16], 3: [1, 2, 4, 8], 4: [8, 16], 6: [8, 16] };
       const color = at(bytes, offset + 17);
+      const width = uint32(bytes, offset + 8);
+      const height = uint32(bytes, offset + 12);
       if (
-        uint32(bytes, offset + 8) === 0 ||
-        uint32(bytes, offset + 12) === 0 ||
+        width === 0 ||
+        width > 0x7fffffff ||
+        height === 0 ||
+        height > 0x7fffffff ||
         !(depths[color]?.includes(at(bytes, offset + 16)) ?? false) ||
         at(bytes, offset + 18) !== 0 ||
         at(bytes, offset + 19) !== 0 ||
