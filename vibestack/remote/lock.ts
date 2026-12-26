@@ -16,6 +16,7 @@ const BREAKER_STALE_MS = 10_000;
 const BREAKER_GRACE_MS = 200;
 const CONTENTION_CODES = new Set(["EEXIST", "ENOTEMPTY", "EBUSY", "EISDIR"]);
 const VANISHED_MS = 5;
+const MALFORMED_GRACE_MS = 1_000;
 const unique = (lock: string) => `${lock}.${process.pid}.${randomBytes(4).toString("hex")}`;
 
 export function writeAtomically(file: string, content: string | Buffer, options: { mode?: number; dirMode?: number } = {}): void {
@@ -121,16 +122,24 @@ const refreshMsOf = (staleMs: number) => Math.min(60_000, Math.max(10, Math.floo
  */
 function staleness(lock: string, staleMs: number): () => boolean | null {
   let untouched: { readonly mtimeMs: number; readonly since: number } | null = null;
+  let malformedSince: number | null = null;
   return () => {
     try {
       const rawPid = fs.readFileSync(path.join(lock, "pid"), "utf8").trim();
+      malformedSince = null;
       const holder = /^\d+$/.test(rawPid) ? Number(rawPid) : NaN;
       if ((read(path.join(lock, "boot")) ?? BOOT) !== BOOT || !holderAlive(holder)) return true;
       const { mtimeMs } = fs.statSync(lock);
       if (Date.now() - mtimeMs <= staleMs) { untouched = null; return false; }
       if (untouched?.mtimeMs !== mtimeMs) untouched = { mtimeMs, since: performance.now() };
       return performance.now() - untouched.since > 2 * refreshMsOf(staleMs);
-    } catch { return null; }
+    } catch {
+      try {
+        if (!fs.statSync(lock).isDirectory()) { malformedSince = null; return null; }
+      } catch { malformedSince = null; return null; }
+      malformedSince ??= performance.now();
+      return performance.now() - malformedSince > MALFORMED_GRACE_MS;
+    }
   };
 }
 

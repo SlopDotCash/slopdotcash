@@ -248,6 +248,19 @@ describe("lock", () => {
     expect(fs.readFileSync(path.join(lock, "owner"), "utf8")).toBe("other-holder");
   });
 
+  it("acquires a malformed lock directory whose pid is missing instead of waiting forever", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vsr-lock-malformed-"));
+    dirs.push(dir);
+    const lock = path.join(dir, "lock");
+    fs.mkdirSync(lock);
+    fs.writeFileSync(path.join(lock, "owner"), "partial-holder");
+    fs.writeFileSync(path.join(lock, "boot"), "partial-boot");
+    const began = Date.now();
+    expect(await withLockBy(lock, began + 3_000, () => "ran", "missed")).toBe("ran");
+    expect(Date.now() - began).toBeLessThan(3_000);
+    expect(fs.readdirSync(dir)).toEqual([]);
+  }, 10_000);
+
   it("takes over a lock another boot of the machine left though a process has its holder's pid, gives a caller with a deadline its turn back when a live holder keeps the lock, and fails on a path that can never be a lock", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vsr-lock-"));
     dirs.push(dir);
