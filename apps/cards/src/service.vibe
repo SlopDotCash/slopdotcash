@@ -1,7 +1,7 @@
 // spec/cards/charges.md, "Off is inert, record writes only a note, and a key works only in its own mode"; spec/cards/charges.md, "A person can remove their card at any time, and records are compared with Stripe every day"; spec/cards/shares.md, "Shares are recorded in a step of their own, once, and never on a guessed fee"; spec/cards/payouts.md, "Payouts have their own switch, and recording sends nothing"
 import type { D1Database, Fetcher } from "@repo/platform/bindings"
 import { webCrypto } from "@repo/platform/crypto"
-import { d1 } from "@repo/platform/d1"
+import { type D1, d1 } from "@repo/platform/d1"
 import { Caller, Unauthenticated } from "@repo/platform/http"
 import { byCron, worker } from "@repo/platform/worker"
 import { administrator } from "./alerts.vibe"
@@ -13,7 +13,7 @@ import { lookAtPayees } from "./payouts/payees.vibe"
 import { planPayouts } from "./payouts/plan.vibe"
 import { comparePayouts, sendPayouts, tellPayouts } from "./payouts/send.vibe"
 import { payoutSettings } from "./payouts/settings.vibe"
-import { type PayoutSources, unreadSources } from "./payouts/sources.vibe"
+import { type PayoutSources, payoutSources } from "./payouts/sources.vibe"
 import { cardRoutes } from "./routes.vibe"
 import { detachWaiting, settleLocks } from "./saving.vibe"
 import { cancelShares, recordShares } from "./shares.vibe"
@@ -48,11 +48,14 @@ effect function sharesKept() {
   try recordShares()
 }
 
-function servicesOf(env: Env, internet: Layer.Layer<HttpClient.HttpClient>, sources: Layer.Layer<PayoutSources>) {
-  return Layer.mergeAll(d1(env.SLOP_DB), webCrypto, internet, noSessions, cardSettings(env), payoutSettings(env), sources, administrator(env.SLOP_NOTIFY))
+type PayoutSourcesLayer = Layer.Layer<PayoutSources, never, D1>
+
+function servicesOf(env: Env, internet: Layer.Layer<HttpClient.HttpClient>, sources: PayoutSourcesLayer) {
+  const database = d1(env.SLOP_DB)
+  return Layer.mergeAll(database, webCrypto, internet, noSessions, cardSettings(env), payoutSettings(env), Layer.provide(sources, database), administrator(env.SLOP_NOTIFY))
 }
 
-export function cardsWorker(internet: Layer.Layer<HttpClient.HttpClient>, sources: Layer.Layer<PayoutSources> = unreadSources) {
+export function cardsWorker(internet: Layer.Layer<HttpClient.HttpClient>, sources: PayoutSourcesLayer = payoutSources()) {
   return worker({
     services: (env: Env) => servicesOf(env, internet, sources),
     routes: cardRoutes,

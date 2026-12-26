@@ -92,6 +92,7 @@ export schema CardDepositsView {
   readonly totalMinor: number
   readonly waiting: boolean
   readonly payoutsStarted: boolean
+  readonly onHold: boolean
   readonly payments: ReadonlyArray<ProjectPaymentView>
 }
 
@@ -117,13 +118,14 @@ export schema CardPayoutsView {
   readonly onItsWayMinor: number
   readonly paidMinor: number
   readonly last: CardLastPayout | null
-  readonly waitsFor: "share" | "disputes" | "admin" | "payee" | "change" | "check" | "tax-form" | null
+  readonly waitsFor: "share" | "disputes" | "admin" | "payee" | "change" | "check" | "hold" | "tax-form" | null
 }
 
 export schema CardPayeeOnlyView {
   readonly on: true
   readonly payeeOnly: true
   readonly repository: string
+  readonly depositPayoutsStarted: boolean
   readonly payouts: CardPayoutsView
 }
 

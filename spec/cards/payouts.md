@@ -182,9 +182,10 @@ file? Has nothing about the payee changed for 7 days? The share must still be on
 for the current owner, the payee must be ready, and two disputes in 90 days pause
 payouts as they pause new shares.
 
-The hold and the sanctions list are read from elsewhere. Until the service is
-given a source for each, both answer that they were not read, and nothing can be
-paid. Nothing can be paid either until the service can add a payment to the
+The hold is the same [payout hold](../backend/payoutHolds.md) that every other
+payout asks, and the sanctions list is the copy of it kept there. A hold that
+could not be read, no whole copy of the list, or an old one, means that nothing
+is paid. Nothing can be paid either without a way to add a payment to the
 person's total. A project that waits stops no other project. The note written on `record`
 says what a payment would have waited for.
 
@@ -446,7 +447,7 @@ and takes it off again in the same write that marks it come back. So the two can
 never disagree, and a run that comes late changes neither. Test money is not
 added.
 
-Until the service is given that function no live payment can start. One that is
+Without that function no live payment can start. One that is
 already at Stripe stays as it was, and an administrator is told.
 
 ```quint
@@ -468,7 +469,17 @@ Someone who can write to the repository sees who the payee is, whether their
 details are complete, and when a change stops waiting. When the admin who named
 the payee is no longer one, it says that payments wait and offers a button to
 confirm the payee. A payment that is written and not tried yet still shows as
-ready. The bank details button is there only for the payee. A payee who cannot write to the repository opens the
+ready. The bank details button is there only for the payee.
+
+A person behind the payment who is on hold reads "Your payout is on hold. Email
+hello@slop.cash." That is the payee, the admin who named them and the admin who
+turned the share on, each only about themselves. Anyone else reads that the next
+payout is still being checked. So does a payee whose name may be on the sanctions
+list, because that is not a hold until an administrator decides. The part of the
+page about [deposits](../fees/projectPayments.md) says the same line to the admin
+who set the wallet and the admin who turned the share on.
+
+ A payee who cannot write to the repository opens the
 same page and sees only their own step and what the project was paid. While the
 switch is not `live`, the page says that payouts have not started. When the card
 service cannot say, the page shows what it showed before there were payouts.
@@ -479,6 +490,9 @@ pure def payoutPage(power: PayoutPower): PayoutPage =
   if (power == NoPayouts) PageUnchanged
   else if (Set(SendsPayouts, ReadsOnly).contains(power)) PageStarted
   else PageNotStarted
+pure def saysOnHold(behind: bool, own: Check): bool = behind and own == CheckHeld
+pure def lawOnlyAHeldPersonIsToldOfAHold(behind: bool, own: Check): bool = saysOnHold(behind, own) implies (behind and own == CheckHeld)
+pure def lawAnUnreadHoldIsNotCalledAHold(behind: bool): bool = not(saysOnHold(behind, CheckUnread))
 pure def lawThePageStartsWithLive(mode: PayoutMode, cards: C::Readiness, money: C::Money, key: C::KeyKind, account: bool, noticeSecret: bool): bool =
   payoutPage(payoutPower(mode, cards, money, key, account, noticeSecret)) == PageStarted implies mode == PayoutsLive
 ```

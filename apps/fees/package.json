@@ -11,10 +11,6 @@
     "./live": {
       "types": "./.vibe/declarations/src/live.d.vibe.ts",
       "default": "./src/live.vibe"
-    },
-    "./payees": {
-      "types": "./.vibe/declarations/src/projectPayments/payees.d.vibe.ts",
-      "default": "./src/projectPayments/payees.vibe"
     }
   },
   "scripts": {
@@ -41,6 +37,7 @@
   },
   "devDependencies": {
     "@effect/vitest": "4.1.1",
+    "@repo/cards": "workspace:*",
     "@types/node": "catalog:",
     "miniflare": "5.20261113.0-beta",
     "typescript": "catalog:",

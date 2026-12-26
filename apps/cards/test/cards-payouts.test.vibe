@@ -172,7 +172,7 @@ describe("payouts by bank transfer", () => {
   it.effect('Each check on its own keeps the money here, and a clear one lets it go the next day (spec/cards/payouts.md, "Money leaves only when every check is clear, and a check that was not read is not clear")', () => effect {
     const old = (world: World) => new Date(world.clock.now() - 2 * day - 1000).toISOString()
     const blocks: ReadonlyArray<readonly [string, (world: World) => void]> = [
-      ["check", () => { list.held = "CheckHeld" }],
+      ["hold", () => { list.held = "CheckHeld" }],
       ["check", () => { list.held = "CheckUnread" }],
       ["check", () => { list.names = undefined }],
       ["check", (world) => { list.names = { readAt: old(world), entries: [] } }],
@@ -197,6 +197,39 @@ describe("payouts by bank transfer", () => {
     try to(world, "2027-02-02T06:23:00.000Z")
     try month(world)
     assert.strictEqual(sends(world).length, 1)
+  })
+
+  it.effect('The stored holds and our copy of the Treasury\'s list stop a payment that would go, and so does either one that cannot be read or is old (spec/cards/payouts.md, "Money leaves only when every check is clear, and a check that was not read is not clear")', () => effect {
+    const checked = (world: World, age = 0) => world.put("INSERT INTO treasury_list (id, copy_id, sha256, published_at, names, aliases, wallets, copied_at, checked_at) VALUES (1, 1, ?, 'x', 2, 0, 0, 'x', ?) ON CONFLICT(id) DO UPDATE SET checked_at = excluded.checked_at", "a".repeat(64), new Date(world.clock.now() - age).toISOString())
+    const name = (world: World, position: number, entry: number, alias: number, text: string) => world.put("INSERT INTO treasury_list_names (copy_id, position, entry, alias, party, name, countries) VALUES (1, ?, ?, ?, 'person', ?, '')", position, entry, alias, text)
+    const hold = (world: World, account: number) => { world.write("INSERT INTO payout_holds (github_user_id, source, evidence, reason, placed_by, placed_at) VALUES (?, 'administrator', '', 'Held for this journey only', '7', 'x')", String(account)) }
+    const steps: ReadonlyArray<readonly [string, number, string | null, (world: World) => void]> = [
+      ["the payee", 0, "hold", (world) => { hold(world, payee) }],
+      ["the admin who named them", 0, "check", (world) => { hold(world, admin) }],
+      ["holds that cannot be read", 0, "check", (world) => { world.write("ALTER TABLE payout_holds RENAME TO payout_holds_away") }],
+      ["an old copy", 0, "check", (world) => { world.write("UPDATE treasury_list SET checked_at = ?", new Date(world.clock.now() - 2 * day - 1000).toISOString()) }],
+      ["part of a copy", 0, "check", (world) => { world.write("DELETE FROM treasury_list_names WHERE position = 1") }],
+      ["no copy", 0, "check", (world) => { world.write("DELETE FROM treasury_list") }],
+      ["a possible match", 0, "check", (world) => { world.write("UPDATE treasury_list_names SET name = 'DOE, Jane Mary' WHERE position = 1") }],
+      ["nothing in the way", 1, null, () => undefined],
+    ]
+    const seen: Array<readonly [string, number, string | null]> = []
+    for (const [why, , , block] of steps) {
+      const world = cardWorld(live)
+      try checked(world)
+      try name(world, 0, 5, 0, "PETROV, Ivan")
+      try name(world, 1, 6, 0, "SIDOROV, Pavel")
+      try freshList(world)
+      try project(world)
+      try share(world, 1, 3000, "2027-01-25T00:00:00.000Z")
+      try paidPerson(world)
+      try to(world, "2027-02-01T06:23:00.000Z")
+      try checked(world)
+      block(world)
+      try month(world)
+      seen.push([why, sends(world).length, (try world.cards.payouts({ repositoryId: repo, githubId: payee })).waitsFor])
+    }
+    assert.deepStrictEqual(seen, steps.map(([why, sent, waits]) => [why, sent, waits]))
   })
 
   it.effect('A lost answer is looked up and taken over, and a lost request is sent again with the same key (spec/cards/payouts.md, "A payment is looked up at Stripe before it is tried again, and is never given up because time passed")', () => effect {

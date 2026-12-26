@@ -10,7 +10,8 @@ not part of this: the seller of the deposit is Slop Cash.
 Operator decision, 26 December 2026: until then the ask named the project's
 wallet and the contract paid the project at once. Every new ask names Slop's fee
 wallet instead. A row asked before keeps its address and settles as it was
-asked. Paying the projects is not built yet, and no page names a day for it.
+asked. [Paying the projects](../fees/projectPayments.md)
+is switched to record only, and no page names a day for it.
 
 Slopbot owns `card_wallets`. In `card_deposits` it writes the row, the address
 the deposit is kept to, whether the project gets part of it, and the two due

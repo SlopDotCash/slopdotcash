@@ -1,5 +1,10 @@
 import { layer } from "@effect/vitest"
 import type { D1Database } from "@repo/platform/bindings"
+import { paidInYear, payeePayment } from "@repo/backend/payees"
+import { cardService, cardsOrigin } from "@repo/cards/client"
+import { cardsWorker } from "@repo/cards/service"
+import { payoutsFake } from "@repo/cards/testing/payouts"
+import { signature, stripeFake } from "@repo/cards/testing/stripe"
 import { webCrypto } from "@repo/platform/crypto"
 import { D1, type Statement, d1, rows, sql } from "@repo/platform/d1"
 import { serve } from "@repo/platform/testing/chains"
@@ -21,8 +26,7 @@ import type { NativeLimits } from "../src/runtime/config.vibe"
 import { circleUsdc, robinhoodUsdg } from "../src/runtime/pins.ts"
 import { type PaymentAlert, PaymentAdministrator } from "../src/projectPayments/alerts.vibe"
 import type { PaymentDecisionLine } from "../src/projectPayments/decisions.ts"
-import { accountHoldsUnbuilt } from "../src/projectPayments/holds.vibe"
-import { paidInYear, payeePayment } from "../src/projectPayments/payees.vibe"
+import { accountHolds } from "../src/projectPayments/holds.vibe"
 import { type PaymentRail, paymentRail } from "../src/projectPayments/rail.ts"
 import { recordPayments, settleAndPay } from "../src/projectPayments/run.vibe"
 import { setAside, spendable } from "../src/projectPayments/setAside.vibe"
@@ -30,6 +34,7 @@ import { outcomeDue } from "../src/projectPayments/store.vibe"
 import { evmFeeWallet } from "../src/signer/feeWallet.vibe"
 import type { ProjectPayment } from "../src/wallet/intents.ts"
 import { FeeWallet } from "../src/wallet/service.vibe"
+import { bindingOf, cardsEnv, context, noticeRequest } from "./support/cardsHost.ts"
 import { same } from "./support/checks.vibe"
 import { journalDatabase } from "./support/journal.ts"
 import { type PaymentChain, land, paymentChain, paymentRpc, transferOf } from "./support/paymentChain.ts"
@@ -99,7 +104,7 @@ function walletOf(world: World, network: "Base" | "Robinhood", payments: Payment
   return Layer.provideMerge(evmFeeWallet({ network, wallet: world.wallet, key: Redacted.make(key), runtime, limits: budgets[network], gasMultiple: 10n, kyber: { clientId: "slop", buyback: undefined }, payments }), chain)
 }
 
-effect function tick(world: World, network: "Base" | "Robinhood", signs = true, unbuilt = false) {
+effect function tick(world: World, network: "Base" | "Robinhood", signs = true, stored = false) {
   const rail = try railOn(world, network)
   const wallet = walletOf(world, network, signs ? "PaymentsLive" : "PaymentsRecord")
   const base: Instance = { network, scope: "", epoch: 0, held: { runtime: liveRuntime, wallets: [world.wallet] }, tokens: [], receipts: [], vaults: [] }
@@ -114,7 +119,41 @@ effect function tick(world: World, network: "Base" | "Robinhood", signs = true, 
     session.leased = true
     const run = { rail, signs, listUrl: Redacted.make(world.urls[0] ?? ""), native: budgets[network], decisions: world.decisions, instance: session.instance, names, runId: runText(base.scope, names.text("run", runId) ?? "", "Recovery") }
     try Effect.ensuring(settleAndPay(run), released(session))
-  }, Layer.mergeAll(wallet, peopleOf(world), unbuilt ? accountHoldsUnbuilt : holdsOf(world))))
+  }, Layer.mergeAll(wallet, peopleOf(world), stored ? accountHolds : holdsOf(world))))
+}
+
+const treasuryChecked = (at: number) => sql`INSERT INTO treasury_list (id, copy_id, sha256, published_at, names, aliases, wallets, copied_at, checked_at) VALUES (1, 1, ${"a".repeat(64)}, 'x', 1, 0, 0, 'x', ${new Date(at).toISOString()}) ON CONFLICT(id) DO UPDATE SET checked_at = excluded.checked_at`
+const treasuryName = sql`INSERT INTO treasury_list_names (copy_id, position, entry, alias, party, name, countries) VALUES (1, 0, 5, 0, 'person', 'PETROV, Ivan', '')`
+const holdOn = (account: number) => sql`INSERT INTO payout_holds (github_user_id, source, evidence, reason, placed_by, placed_at) VALUES (${String(account)}, 'administrator', '', 'Held for this journey only', '7', 'x')`
+const letGo = sql`INSERT INTO payout_hold_releases (hold_id, reason, released_by, released_at) SELECT id, 'Released for this journey', '7', 'x' FROM payout_holds WHERE id NOT IN (SELECT hold_id FROM payout_hold_releases)`
+
+function bankOf(world: World) {
+  const payouts = payoutsFake(() => world.clock.now(), true)
+  const stripe = stripeFake(() => world.clock.now(), true, payouts.answer)
+  const app = cardsWorker(Layer.mergeAll(Layer.provide(FetchHttpClient.layer, Layer.succeed(FetchHttpClient.Fetch, stripe.fetch)), world.clock.layer))
+  const env = cardsEnv(world.db)
+  const cards = cardService(bindingOf((request) => app.fetch(request, env, context)))
+  effect function run(cron: string) {
+    try orDie(tryPromise(() => app.scheduled({ cron, scheduledTime: world.clock.now() }, env, context)))
+  }
+  effect function notice(type: string, id: string) {
+    const body = JSON.stringify({ id: "evt_v2", object: "v2.core.event", type, livemode: true, created: new Date(world.clock.now()).toISOString(), related_object: { id, type: "v2", url: `/v2/${id}` } })
+    try orDie(tryPromise(() => app.fetch(noticeRequest(`${cardsOrigin}/v1/cards/payouts/stripe`, body, signature("whsec_payouts", Math.floor(world.clock.now() / 1000), body)), env, context)))
+  }
+  effect function ready(repository: number, person: number) {
+    const at = new Date(world.clock.now()).toISOString()
+    try write(world, sql`INSERT INTO card_repositories (repository_id, installation_id, owner, repo, enabled, enabled_since, enabled_by, updated_at) VALUES (${repository}, 900, 'ada', 'tool', 1, ${at}, 500, ${at})`)
+    try project(world, repository, undefined)
+    try write(world, ...[1, 2].map((pull) => sql`INSERT INTO card_shares (repository_id, pull_number, mode, gross_minor, fee_minor, share_minor, state, month, recorded_at, ready_at) VALUES (${repository}, ${pull}, 'live', 500, 45, 1500, 'waiting', '2027-01', '2027-01-25T00:00:00.000Z', '2027-01-25T00:00:00.000Z')`))
+    try orDie(cards.changePayee({ repositoryId: repository, ownerId: 5, by: 500, payee: { githubId: person, login: "jane" } }))
+    try write(world, sql`INSERT INTO card_payee_admins (repository_id, github_id, still_admin, read_at) VALUES (${repository}, 500, 1, ${at})`)
+    try orDie(cards.openPayee({ repositoryId: repository, githubId: person, country: "US", entity: "person", email: "jane@example.com", placeBlocked: false }))
+    payouts.finish(payouts.accounts[0]?.id ?? "", { name: "Jane Doe" })
+    world.clock.advance(660_000)
+    try run("*/5 * * * *")
+    try orDie(cards.recordPayee({ record: "tax-form", githubId: person, kind: "W-9", signedOn: "2027-01-10", expiresOn: null, recordedBy: "drew" }))
+  }
+  return { payouts, run, notice, ready }
 }
 
 const item = (id: number) => `0x${id.toString(16).padStart(64, "0")}`
@@ -216,7 +255,7 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "240 seconds" })((it) =
     })
   }))
 
-  it.effect(`A wallet set less than 7 days ago, a listed or unreadable one, any hold and the hold that is not built yet all wait, and none of them stops the next project (spec/fees/projectPayments.md, "A payment is signed only when the wallet, the list, the holds and the day all allow it")`, () => Effect.scoped(effect {
+  it.effect(`A wallet set less than 7 days ago, a listed or unreadable one, any hold all wait, and none of them stops the next project (spec/fees/projectPayments.md, "A payment is signed only when the wallet, the list, the holds and the day all allow it")`, () => Effect.scoped(effect {
     const world = try opened("payments-waits")
     try project(world, 1, walletA, 11, "2027-01-25T00:15:01.000Z")
     try project(world, 2, walletB)
@@ -243,8 +282,6 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "240 seconds" })((it) =
       waits.push(world.base.sent.length)
     }
     world.held = undefined
-    try tick(world, "Base", true, true)
-    waits.push(world.base.sent.length)
     const standing: Array<string | null | undefined> = []
     for (const answer of ["PayeeGone", "PayeeUnread"] as const) {
       world.standing = answer
@@ -258,7 +295,7 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "240 seconds" })((it) =
     try same({ first, why, waits, standing, asked: world.asked.filter(([repository]) => repository === 2), last: transferOf(world.base.sent[1] ?? "0x")?.to }, {
       first: [walletC],
       why: ["the wallet was set less than 7 days ago", "the wallet is on the sanctions list", null],
-      waits: [1, 1, 1, 1, 1, 1, 1],
+      waits: [1, 1, 1, 1, 1, 1],
       standing: ["the repository changed owner, or the person who set the wallet is no longer an admin", "the repository's owner and admin could not be read"],
       asked: [[2, 11], [2, 11]],
       last: walletB,
@@ -603,6 +640,78 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "240 seconds" })((it) =
       after: [5, 0],
       lines: [["po_1", 4, 20_000_000], ["po_1", 4, -20_000_000], ["po_2", 4, 5]],
       refused: ["refused", "refused", "refused", "refused"],
+    })
+  }))
+
+  it.effect(`The stored holds and our copy of the Treasury's list stop a payment that would go, and so does either one that cannot be read or is old (spec/fees/projectPayments.md, "A payment is signed only when the wallet, the list, the holds and the day all allow it")`, () => Effect.scoped(effect {
+    const world = try opened("payments-stored-holds")
+    try project(world, 1, walletA)
+    try keep(world, { id: 1, repository: 1 })
+    const proven = [
+      sql`INSERT INTO wallet_claims (id, github_user_id, github_login, wallet_address, source, source_body_sha256, observed_at, record_sha256, created_at, chain) VALUES ('c1', '31', 'someone', ${walletA}, 'd1_registry', ${"a".repeat(64)}, 'x', ${"b".repeat(64)}, 'x', 'base')`,
+      sql`INSERT INTO payment_wallet_challenges (id, claim_id, github_user_id, message, expires_at, consumed_at) VALUES ('n1', 'c1', '31', 'm', 'x', 'x')`,
+      sql`INSERT INTO payment_wallet_authorizations (claim_id, github_user_id, authorized_at, challenge_id, signature) VALUES ('c1', '31', 'x', 'n1', 's')`,
+    ]
+    const now = world.clock.now()
+    const listed = sql`INSERT INTO treasury_list_wallets (copy_id, address, ticker, entry) VALUES (1, ${walletA}, 'ETH', 5)`
+    const steps: ReadonlyArray<readonly [string, ReadonlyArray<Statement>, ReadonlyArray<Statement>]> = [
+      ["no copy of the list", [], []],
+      ["an old copy", [treasuryChecked(now - 7 * day - 1000)], [treasuryChecked(now)]],
+      ["the admin who set the wallet", [holdOn(11)], [letGo]],
+      ["the admin who turned the share on", [holdOn(12)], [letGo]],
+      ["the owner of the wallet", [...proven, holdOn(31)], [letGo]],
+      ["a listed wallet", [listed], [sql`DELETE FROM treasury_list_wallets`]],
+      ["holds that cannot be read", [sql`ALTER TABLE payout_holds RENAME TO payout_holds_away`], [sql`ALTER TABLE payout_holds_away RENAME TO payout_holds`]],
+    ]
+    const seen: Array<readonly [string, number, string | null | undefined]> = []
+    for (const [why, before, after] of steps) {
+      try write(world, ...before)
+      try tick(world, "Base", true, true)
+      seen.push([why, world.base.sent.length, (try reasons(world))[0]])
+      try write(world, ...after)
+    }
+    try tick(world, "Base", true, true)
+    try same({ seen, sent: world.base.sent.map((raw) => transferOf(raw)?.to) }, { seen: steps.map(([why]) => [why, 0, "an account hold is set or could not be read"]), sent: [walletA] })
+  }))
+
+  it.effect(`A person paid in stablecoins and by bank transfer has one total, and a bank payment that comes back leaves it once (spec/fees/projectPayments.md, "What each person was paid is written once, by one function"; spec/cards/payouts.md, "What a person was paid is added to their total in the same write")`, () => Effect.scoped(effect {
+    const world = try opened("payments-both-rails")
+    const bank = bankOf(world)
+    const person = 42
+    world.clock.set(Date.parse("2027-01-11T10:00:00.000Z"))
+    try write(world, treasuryChecked(world.clock.now()), treasuryName)
+    try project(world, 1, walletA, person)
+    try keep(world, { id: 1, repository: 1 })
+    try bank.ready(9001, person)
+    world.clock.set(start)
+    try write(world, treasuryChecked(world.clock.now()))
+    try tick(world, "Base", true, true)
+    const [raw] = world.base.sent
+    if (raw !== undefined) land(world.base, raw)
+    try tick(world, "Base", true, true)
+    const totals: number[] = []
+    const seen = effect { totals.push(try within(world, paidInYear(person, 2027))) }
+    try seen
+    world.clock.set(Date.parse("2027-02-01T06:23:00.000Z"))
+    try write(world, treasuryChecked(world.clock.now()), sql`UPDATE card_payee_admins SET read_at = ${new Date(world.clock.now()).toISOString()}`)
+    try bank.run("23 6 * * *")
+    try bank.run("*/5 * * * *")
+    const [made] = bank.payouts.made
+    if (made === undefined) return try same(try within(world, rows(LineSeen, sql`SELECT rail, payment, person_id, repository_id, amount_micro FROM payee_payments`)), "a bank payment")
+    bank.payouts.move(made, "posted")
+    try bank.notice("v2.money_management.payout_intent.posted", made.id)
+    try bank.run("*/5 * * * *")
+    try seen
+    bank.payouts.move(made, "failed")
+    for (let turn = 0; turn < 2; turn++) {
+      try bank.notice("v2.money_management.payout_intent.requires_action", made.id)
+      try bank.run("*/5 * * * *")
+    }
+    try seen
+    const lines = try within(world, rows(LineSeen, sql`SELECT rail, payment, person_id, repository_id, amount_micro FROM payee_payments ORDER BY rail, returned`))
+    try same({ totals, lines: lines.map((line) => [line.rail, line.person_id, line.repository_id, line.amount_micro]) }, {
+      totals: [threeSeventyFive, threeSeventyFive + 30_000_000, threeSeventyFive],
+      lines: [["base", person, 1, threeSeventyFive], ["stripe", person, 9001, 30_000_000], ["stripe", person, 9001, -30_000_000]],
     })
   }))
 })

@@ -635,6 +635,38 @@ describe("Run the card gate on a repository", () => {
     await picture("setup-payouts-recording");
   });
 
+  // spec/frontend/feePages.md, "The setup page says which payouts have not started"
+  it("names the payouts that have not started when only the other kind has, and tells a held person whom to write to", async () => {
+    const readPath = "/api/v1/slopbot-cards/repositories";
+    const payouts = { started: false, detailsOpen: false, payee: { login: mona.login, isYou: true, details: "ready", settlesAt: null, taxForm: "on-file" }, readyMinor: 0, onItsWayMinor: 0, paidMinor: 0, last: null, waitsFor: null as string | null };
+    const deposits = { offered: true, wallet: "0x067672F421262f086e25b1789eaE05D9886D132d", monthMinor: 0, totalMinor: 375, waiting: false, payoutsStarted: true, onHold: false, payments: [{ network: "base-mainnet", amountMinor: 375, sentAt: "2027-02-01T00:15:00.000Z", transaction: `0x${"cd".repeat(32)}` }] };
+    const view = (cards: Partial<typeof payouts>, coins: Partial<typeof deposits>) => ({ on: true, repository, repositoryId, enabled: true, enabledSince: from(-day), testMode: false, told: true, trusted: [], pulls: [], earning: { status: "earns", waitingMinor: 0, readyMinor: 0, monthMinor: 0, pausedUntil: null }, payouts: { ...payouts, ...cards }, deposits: { ...deposits, ...coins } });
+    const inCoins = (text: string) => ({ text, within: named("region", "Project wallet for deposits") });
+    const hold = "Your payout is on hold. Email hello@slop.cash.";
+    await signIn(mona.login, "/");
+    await site.serve(readPath, 200, view({}, {}));
+    await site.open(setupPath);
+    await statusOf("Payouts for cards have not started yet. Until they do, we record your project's shares.").toMatchObject({ visible: true });
+    await shown(inCoins("A part is paid in the month after its deposit was kept.")).toMatchObject({ visible: true });
+    expect(await site.read({ text: "Payouts have not started yet." })).toMatchObject({ visible: false });
+    expect(await site.read({ text: hold })).toMatchObject({ visible: false });
+    await accessible();
+    await picture("setup-only-deposits-started");
+    await site.serve(readPath, 200, view({ started: true, detailsOpen: true, waitsFor: "hold" }, { payoutsStarted: false, onHold: true, payments: [] }));
+    await site.open(setupPath);
+    await shown(inCoins("Payouts for deposits have not started yet.")).toMatchObject({ visible: true });
+    await shown(inCoins(hold)).toMatchObject({ visible: true });
+    await statusOf(hold).toMatchObject({ visible: true });
+    expect(await site.read({ text: "Payouts have not started yet." })).toMatchObject({ visible: false });
+    await accessible();
+    await picture("setup-on-hold");
+    await phone("setup-on-hold");
+    await site.serve(readPath, 200, view({ started: true, detailsOpen: true, waitsFor: "check" }, { onHold: false }));
+    await site.open(setupPath);
+    await statusOf("We are still checking the next payout. There is nothing you need to do.").toMatchObject({ visible: true });
+    expect(await site.read({ text: hold })).toMatchObject({ visible: false });
+  });
+
   // spec/slopbot/cardDeposits.md, "A project can ask for cards only"
   it("lets a project choose cards only before it turns the gate on, and offer the deposit again later", async () => {
     await site.cards("live");
@@ -669,14 +701,14 @@ describe("Run the card gate on a repository", () => {
     const walletPath = `${readPath}/wallet`;
     const wallet = "0x067672F421262f086e25b1789eaE05D9886D132d";
     const pull = (number: number, shown: string, deposit?: string) => ({ number, login: ada.login, askedAt: from(-day), amountMinor: 500, chargesAfter: shown === "InNotice" ? from(5 * day) : null, shown, mayWaive: deposit === "held", ...(deposit === undefined ? {} : { deposit }) });
-    const view = (deposits?: { offered: boolean; wallet: string | null; monthMinor: number; totalMinor: number; waiting: boolean; payoutsStarted: boolean; payments: ReadonlyArray<{ network: string; amountMinor: number; sentAt: string; transaction: string }> }, status = "earns", depositsOff = false) => ({
+    const view = (deposits?: { offered: boolean; wallet: string | null; monthMinor: number; totalMinor: number; waiting: boolean; payoutsStarted: boolean; onHold: boolean; payments: ReadonlyArray<{ network: string; amountMinor: number; sentAt: string; transaction: string }> }, status = "earns", depositsOff = false) => ({
       on: true, repository, repositoryId, enabled: true, enabledSince: from(-day), testMode: false, told: true, trusted: [],
       pulls: [pull(61, "WaitingForDecision", "held"), pull(62, "InNotice", "held"), pull(63, "OwesNothing", "sent-back"), pull(64, "ChargeNoted", "kept"), pull(65, "WaitingForCard")],
       ...(depositsOff ? { depositsOff: true } : {}),
       earning: { status, waitingMinor: 0, readyMinor: 0, monthMinor: 0, pausedUntil: null },
       ...(deposits === undefined ? {} : { deposits }),
     });
-    const none = { offered: true, wallet: null, monthMinor: 0, totalMinor: 0, waiting: false, payoutsStarted: false, payments: [] };
+    const none = { offered: true, wallet: null, monthMinor: 0, totalMinor: 0, waiting: false, payoutsStarted: false, onHold: false, payments: [] };
     const section = named("region", "Project wallet for deposits");
     const says = (text: string) => shown({ text, within: section }).toMatchObject({ visible: true });
     await signIn(mona.login, "/");

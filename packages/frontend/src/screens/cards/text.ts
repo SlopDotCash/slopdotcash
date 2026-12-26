@@ -1,4 +1,5 @@
-// spec/cards/payouts.md, "The setup page names the payee, and says what waits, what is on its way and what was paid"; spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/slopbot/cardPages.md, "Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out"
+// spec/frontend/feePages.md, "The setup page says which payouts have not started"; spec/cards/payouts.md, "The setup page names the payee, and says what waits, what is on its way and what was paid"; spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/slopbot/cardPages.md, "Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out"
+import { notStarted } from "../../../gen/frontend__feePages.ts";
 import type { CardPayoutsView, CardRepositoryView, SavedCardView } from "./cards.vibe";
 import { dollars, price } from "./money.ts";
 import { cardTerms } from "./terms.ts";
@@ -37,6 +38,23 @@ export const payeeWords: Readonly<Record<NonNullable<CardPayoutsView["payee"]>["
   ready: "Bank details added",
   barred: "We can't pay this account",
 };
+
+/** @throws {never} */
+export function notStartedWords(kind: "cards" | "deposits", thisKind: boolean, otherKind: boolean): string {
+  const note = notStarted(thisKind, otherKind);
+  switch (note) {
+    case "NoteNone":
+      return "";
+    case "NoteThisKind":
+      return `Payouts for ${kind} have not started yet.`;
+    case "NoteNoPayouts":
+      return "Payouts have not started yet.";
+    default: {
+      const _exhaustive: never = note;
+      return _exhaustive;
+    }
+  }
+}
 
 const monthFormat = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
 

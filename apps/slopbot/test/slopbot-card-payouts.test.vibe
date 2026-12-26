@@ -127,7 +127,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try same((try read("SELECT * FROM card_payee_accounts")).some((row) => JSON.stringify(row).includes("jane@example.com")), false)
     world.permission = undefined
     const own = try seen(site, repo, jane)
-    try same([own.status, Object.keys(own.body).toSorted((left, right) => left.localeCompare(right)), (own.body.payouts as typeof CardPayoutsView.Type).payee?.isYou, (own.body.payouts as typeof CardPayoutsView.Type).readyMinor], [200, ["on", "payeeOnly", "payouts", "repository"], true, 341])
+    try same([own.status, Object.keys(own.body).toSorted((left, right) => left.localeCompare(right)), (own.body.payouts as typeof CardPayoutsView.Type).payee?.isYou, (own.body.payouts as typeof CardPayoutsView.Type).readyMinor], [200, ["depositPayoutsStarted", "on", "payeeOnly", "payouts", "repository"], true, 341])
     try same((try seen(site, repo, `${try newUser("nosy")}:nosy`)).status === 200, false)
     world.permission = "write"
     const account = site.payouts.accounts[0]?.id ?? ""
@@ -138,6 +138,27 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     const { body } = try seen(site, repo)
     const { payee, waitsFor } = body.payouts as typeof CardPayoutsView.Type
     try same([payee?.details, payee?.taxForm, waitsFor, JSON.stringify(body).includes("Jane Doe")], ["ready", "needed", "change", false])
+  }))
+
+  it.effect(`A held payee reads it on their own page, and the project's admin reads only that the payout is being checked (spec/cards/payouts.md, "The setup page names the payee, and says what waits, what is on its way and what was paid")`, () => inWorld(effect {
+    const world = try admin()
+    const site = try siteWith("live", true, live)
+    const repo = try newRepo("holds-hana")
+    const hana = try newUser("hana")
+    try earning(repo)
+    try name(site, repo, "hana")
+    try write("DELETE FROM card_payee_accounts")
+    try open(site, repo, `${hana}:hana`)
+    site.payouts.finish(site.payouts.accounts.at(-1)?.id ?? "", { name: "Hana Held" })
+    try wait(11 * minute)
+    try site.charge()
+    try wait(8 * 24 * 60 * minute)
+    try write(`UPDATE card_payee_admins SET read_at = '${new Date(world.clock.now()).toISOString()}'`)
+    const waits = (member: string) => effect { return ((try seen(site, repo, member)).body.payouts as typeof CardPayoutsView.Type).waitsFor }
+    try write(`INSERT INTO payout_holds (github_user_id, source, evidence, reason, placed_by, placed_at) VALUES ('${hana}', 'administrator', '', 'Held for this journey only', '7', 'x')`)
+    try same([try waits(`${hana}:hana`), try waits(maintainer)], ["hold", "check"])
+    try write("INSERT INTO payout_hold_releases (hold_id, reason, released_by, released_at) SELECT id, 'Released for this journey', '7', 'x' FROM payout_holds")
+    try same(try waits(`${hana}:hana`), "check")
   }))
 
   it.effect(`An operator with the key lists payees and records a tax form, and nobody else can see the route (spec/cards/payouts.md, "A tax form counts once an administrator recorded it, under the same name and before it expires")`, () => inWorld(effect {

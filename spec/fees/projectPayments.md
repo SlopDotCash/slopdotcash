@@ -152,9 +152,11 @@ the person who set it is still an admin there. Slopbot answers that; when it
 cannot, the payment waits. A new owner, or another admin, sets a wallet again. It
 waits when the [sanctions
 list](./cardDeposits.md) names the wallet or cannot be read, and when an account
-on hold is involved: the wallet, the admin who set it or the admin who turned
-the share on. The hold itself is not built yet. Until it is, that check answers
-that it could not be read, and an unread hold never pays.
+on hold is involved: the owner of the wallet, the admin who set it or the admin
+who turned the share on. Those are the [payout holds](../backend/payoutHolds.md)
+that every other payout asks. They also say no to a wallet on our copy of the
+Treasury's list. A hold that could not be read, and a copy of the list last
+checked more than seven days ago, never pay.
 
 Slop pays at most US$500 a UTC day in all, over both networks, counted from
 every payment signed that day. The payment that would pass it ends the day, and

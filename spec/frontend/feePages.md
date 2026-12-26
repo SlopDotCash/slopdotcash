@@ -432,6 +432,23 @@ pure def canSetTabHidden(p: PayFlow, hidden: bool, by: int): bool = by == tab an
 pure def setTabHidden(p: PayFlow, hidden: bool, by: int): PayFlow = { ...p, hidden: hidden }
 ```
 
+### The setup page says which payouts have not started
+
+A project can get a part of card charges and a part of kept deposits, and one
+may be paid before the other is. While neither has started, the page says that
+payouts have not started. Once one has, the part of the page about the other
+names it: payouts for cards, or payouts for deposits, have not started. So
+nobody reads that nothing is paid while something is.
+
+```quint
+type NotStarted = NoteNone | NoteNoPayouts | NoteThisKind
+pure def notStarted(thisKind: bool, otherKind: bool): NotStarted =
+  if (thisKind) NoteNone else if (otherKind) NoteThisKind else NoteNoPayouts
+pure def lawNoPayoutsMeansNeither(thisKind: bool, otherKind: bool): bool =
+  notStarted(thisKind, otherKind) == NoteNoPayouts iff (not(thisKind) and not(otherKind))
+pure def lawAStartedKindIsNeverDenied(otherKind: bool): bool = notStarted(true, otherKind) == NoteNone
+```
+
 ### Rules
 
 The saved request outlives every check that has not settled it; Received

@@ -21,6 +21,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@repo/backend": "workspace:*",
     "@repo/platform": "workspace:*",
     "effect": "4.1.1",
     "vibelang-runtime": "0.0.13"

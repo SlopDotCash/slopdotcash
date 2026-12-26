@@ -1,4 +1,4 @@
-// spec/slopbot/cardPages.md, "A named payee opens setup without write access, and sees only their own step"; spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on"; spec/fees/projectPayments.md, "A project sees what it was paid and when, once a payment is paid"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"
+// spec/frontend/feePages.md, "The setup page says which payouts have not started"; spec/slopbot/cardPages.md, "A named payee opens setup without write access, and sees only their own step"; spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on"; spec/fees/projectPayments.md, "A project sees what it was paid and when, once a payment is paid"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"
 import { parseRepoInput, repoInputRule } from "@repo/backend/client";
 import { Address, Alert, Button, ExternalLink, Field, Input, ListItem, PageHeader, Skeleton } from "@repo/ui";
 import type { Effect } from "effect";
@@ -17,10 +17,10 @@ import { RepositoryPicker } from "../setup/proposal/RepositoryPicker.tsx";
 import { type CardPayeeOnlyView, type CardRepositoryView, acceptShare, loadSetup, namePayee, setWallet, setupKey, switchCards, trustPerson, untrustPerson, waivePull } from "./cards.vibe";
 import { DepositChoice } from "./DepositChoice.tsx";
 import { depositTerms } from "./deposits.ts";
-import { PayeeForm, PayeeStep, PayoutFacts, TermsBox } from "./PayeePanel.tsx";
+import { OnHold, PayeeForm, PayeeStep, PayoutFacts, TermsBox } from "./PayeePanel.tsx";
 import { dollars } from "./money.ts";
 import { cardTerms, maintainerTerms } from "./terms.ts";
-import { pullUrl, pullWord, utc } from "./text.ts";
+import { notStartedWords, pullUrl, pullWord, utc } from "./text.ts";
 
 export const CARD_SETUP_PAGE = "/slopbot/setup";
 
@@ -197,10 +197,10 @@ function Payouts({ runtime, actor, view, busy, save }: Shared) {
   );
 }
 
-function PaymentsNote({ started, only }: { started: boolean; only: boolean }) {
+function PaymentsNote({ started, deposits, only }: { started: boolean; deposits: boolean; only: boolean }) {
   return (
     <p className="text-sm text-muted-foreground">
-      {started ? null : "Payouts have not started yet. Until they do, we record your project's shares. "}
+      {started ? null : `${notStartedWords("cards", started, deposits)} Until they do, we record your project's shares. `}
       At first, we {started ? "pay" : "plan to pay"} people and companies in the United States, Canada, the United Kingdom, the European Economic Area and Switzerland.{" "}
       {only ? "If you did not expect this, ask a maintainer of the repository. " : null}
       <a className={linkClass} href={maintainerTerms.page}>
@@ -218,7 +218,7 @@ function OnlyPayee({ runtime, actor, view }: { runtime: PageRuntime; actor: stri
         <p className="font-medium">{dollars(payouts.readyMinor)} ready</p>
         <PayoutFacts payouts={payouts} />
         <PayeeStep runtime={runtime} actor={actor} repository={repository} payouts={payouts} />
-        <PaymentsNote started={payouts.started} only />
+        <PaymentsNote started={payouts.started} deposits={view.depositPayoutsStarted} only />
       </div>
     </Section>
   );
@@ -250,7 +250,7 @@ function Share(shared: Shared) {
         <ShareStatus {...shared} />
         <NewTerms {...shared} />
         <Payouts {...shared} />
-        <PaymentsNote started={shared.view.payouts?.started === true} only={false} />
+        <PaymentsNote started={shared.view.payouts?.started === true} deposits={shared.view.deposits?.payoutsStarted === true} only={false} />
       </div>
     </Section>
   );
@@ -296,11 +296,12 @@ function ProjectWallet({ actor, view, busy, save, answer }: Shared & { readonly 
       <div className={panel}>
         {shareOn ? (
           <p>
-            When a deposit is kept, Slop Cash keeps it and {payoutsStarted ? "pays" : "plans to pay"} your project {depositTerms.projectPart} of it, each month, from its own money to this wallet. {payoutsStarted ? "A part is paid in the month after its deposit was kept." : "Payouts have not started yet."} New requests stop offering your project a part at about {depositTerms.monthlyLimit} a month.
+            When a deposit is kept, Slop Cash keeps it and {payoutsStarted ? "pays" : "plans to pay"} your project {depositTerms.projectPart} of it, each month, from its own money to this wallet. {payoutsStarted ? "A part is paid in the month after its deposit was kept." : notStartedWords("deposits", payoutsStarted, view.payouts?.started === true)} New requests stop offering your project a part at about {depositTerms.monthlyLimit} a month.
           </p>
         ) : (
           <p>The share is not on, so new requests give your project nothing{wallet === null ? "" : " and don't use this wallet"}. Requests that already offered a part keep it.</p>
         )}
+        {deposits.onHold ? <OnHold /> : null}
         <ul className="flex flex-wrap gap-x-6 gap-y-2 font-medium">
           <li>{dollars(monthMinor)} this month</li>
           <li>{dollars(totalMinor)} in total</li>

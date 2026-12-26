@@ -1,11 +1,11 @@
 // spec/fees/projectPayments.md, "A deposit is due its part once, and never when the contract already paid the project"; spec/fees/projectPayments.md, "The payment is written before anything is sent, and a deposit is in at most one that has not failed"; spec/fees/projectPayments.md, "A payment is paid only when it is final on chain and matches its record"; spec/fees/projectPayments.md, "What each person was paid is written once, by one function"
+import { payeePayment } from "@repo/backend/payees"
 import { randomId } from "@repo/platform/crypto"
 import { D1, type NonEmpty, type Statement, first, list, rows, sql } from "@repo/platform/d1"
 import { cardProjectPart } from "../../gen/fees__cardDeposits.effect.vibe"
 import { type PaymentSwitch, depositsPerPayment, readsOutcome, retrySeconds } from "../../gen/fees__projectPayments.effect.vibe"
 import { type SignedFacts, reservation } from "../buyback/send.vibe"
 import * as W from "../journal/writes.vibe"
-import { payeePayment } from "./payees.vibe"
 import type { PaymentRail } from "./rail.ts"
 
 schema DueRow { readonly repository_id: number; readonly network: string; readonly deposit_id: number; readonly amount: string; readonly wallet: string; readonly set_by: number }

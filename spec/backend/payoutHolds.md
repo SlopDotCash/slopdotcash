@@ -188,6 +188,12 @@ approvals: a wallet approved earlier goes on being paid unless its account is
 held. An EVM address is compared without regard to letter case, and any other
 address exactly.
 
+A payment that goes to a wallet somebody else typed in, such as a [project's
+part of kept deposits](../fees/projectPayments.md), asks about the wallet each
+time. It is on hold when it is listed, or when a held account proved with a
+signature that the wallet is theirs. A list or a hold that could not be read is
+unread, and pays nobody.
+
 ```quint
 type WalletAnswer = WalletClear | WalletListed | WalletUnread
 pure def walletAnswer(readable: bool, listed: bool): WalletAnswer =
@@ -198,12 +204,20 @@ pure def lawAnUnreadListApprovesNoWallet(answer: HoldAnswer, listed: bool): bool
 pure def lawAListedWalletIsNeverApproved(answer: HoldAnswer, readable: bool): bool = not(mayApproveWallet(answer, readable, true))
 pure def lawAHeldAccountApprovesNoWallet(readable: bool, listed: bool): bool =
   not(mayApproveWallet(HoldHeld, readable, listed)) and not(mayApproveWallet(HoldUnread, readable, listed))
+pure def walletHold(listing: WalletAnswer, ownerRead: bool, ownerHeld: bool): HoldAnswer =
+  if (listing == WalletListed or (ownerRead and ownerHeld)) HoldHeld
+  else if (listing == WalletUnread or not(ownerRead)) HoldUnread
+  else HoldClear
+pure def lawAWalletIsPaidOnlyWhenAllWasRead(listing: WalletAnswer, ownerRead: bool, ownerHeld: bool): bool =
+  mayPayAccount(walletHold(listing, ownerRead, ownerHeld)) iff (listing == WalletClear and ownerRead and not(ownerHeld))
 ```
 
 ### A held person sees only that the payout is on hold and whom to write to
 
 On their own payouts page a held person reads "Your payout is on hold. Email
-hello@slop.cash." The page gives no reason, and nobody else is shown it. They
+hello@slop.cash." The page gives no reason, and nobody else is shown it. The
+[setup page](../cards/payouts.md) of a project whose payout they are behind says
+the same to them alone. They
 get no reminder that an award is waiting. A person whose wallet request is
 refused for their place reads the same line after the message about the
 place. While the hold or the list cannot be read, an approval says only that

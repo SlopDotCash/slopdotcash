@@ -26,9 +26,10 @@ Any change to what is charged or kept changes these two pages with it, and
 [project's share](../cards/shares.md), under the version recorded with the
 opt-in. It names Rowoon Inc. as the one that will pay, and says what the share
 is, its limits, the wait, what cancels or pauses it and where money can go at
-first. Until [card payouts](../cards/payouts.md) are switched on and a first
-[stablecoin payment](../fees/projectPayments.md) is paid, that page and the setup
-page both say that payouts have not started, and `/slopbot` and its link
+first. Payouts start on their own days: for cards when the
+[card payouts](../cards/payouts.md) are switched on, and for deposits when a first
+[stablecoin payment](../fees/projectPayments.md) is paid. That page and the setup
+page say which have not started, and until any has, `/slopbot` and its link
 preview do not offer pay.
 
 `/slopbot/deposit/<owner>/<repo>/<number>` is where the comment sends a

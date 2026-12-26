@@ -492,6 +492,9 @@ importers:
 
   apps/cards:
     dependencies:
+      '@repo/backend':
+        specifier: workspace:*
+        version: link:../backend
       '@repo/platform':
         specifier: workspace:*
         version: link:../../packages/platform
@@ -627,6 +630,9 @@ importers:
       '@effect/vitest':
         specifier: 4.1.1
         version: 4.1.1(effect@4.1.1)(vitest@5.1.0)
+      '@repo/cards':
+        specifier: workspace:*
+        version: link:../cards
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.6

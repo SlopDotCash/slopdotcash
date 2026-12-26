@@ -56,7 +56,7 @@ import { circleUsdc, robinhoodUsdg, slopToken, solanaGenesis } from "../runtime/
 import { payeeStanding } from "@repo/slopbot/fee/payee"
 import { paymentAdministrator, tellFailed } from "../projectPayments/alerts.vibe"
 import { paymentDecisions } from "../projectPayments/decisions.ts"
-import { accountHoldsUnbuilt } from "../projectPayments/holds.vibe"
+import { accountHolds } from "../projectPayments/holds.vibe"
 import { paymentRail } from "../projectPayments/rail.ts"
 import { recordPayments, settleAndPay } from "../projectPayments/run.vibe"
 import { anyPayment, outcomeDue } from "../projectPayments/store.vibe"
@@ -313,7 +313,7 @@ effect function projectPayments(run: Run, network: EnabledNetwork, base: Instanc
 effect function evmClaimed(run: Run, network: EnabledNetwork, facts: ReviewedFacts, input: NetworkRun, awards: ReadonlyArray<DirectAward>) {
   const claims = try claimsIn(evmVaultClaims({ vaults: facts.vaults, kyber: run.kyber }))
   const result = try runNetwork(input, claims)
-  const asked = Layer.mergeAll(accountHoldsUnbuilt, payeeStanding(run.env.SLOPBOT), paymentAdministrator(run.env.SLOP_NOTIFY))
+  const asked = Layer.mergeAll(accountHolds, payeeStanding(run.env.SLOPBOT), paymentAdministrator(run.env.SLOP_NOTIFY))
   Effect.provide(projectPayments(run, network, input.base), asked) catch effect (error) => {
     try Effect.logError("project_payment_error", { network: network.definition.name, error: reasonOf(error) })
   }

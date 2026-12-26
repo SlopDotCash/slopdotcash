@@ -1,7 +1,7 @@
 // spec/backend/payoutHolds.md, "An account is held while any of its holds is not released, and an unread hold never pays"; spec/backend/payoutHolds.md, "A hold is placed by an administrator, by a refused place or by a listed wallet, once for each cause"; spec/backend/payoutHolds.md, "A wallet is approved for new payments only when its account and the wallet itself are both clear"; spec/backend/payoutHolds.md, "A new copy replaces the old one only when it is whole and plausible"; spec/backend/payoutHolds.md, "A held person sees only that the payout is on hold and whom to write to"; spec/backend/payoutHolds.md, "An administrator is told by email of each new automatic hold, of an ageing list and of a payment sender that stopped reading the holds, and never which account"
 import { isoNow, millisOf } from "@repo/platform/clock"
 import { D1, type Statement, first, rows, sql } from "@repo/platform/d1"
-import { type HoldAnswer, type WalletAnswer, holdAnswer, listReadable, mayApproveWallet, mayPayAccount, namesComplete, payoutNotice, walletAnswer } from "../../gen/backend__payoutHolds.effect.vibe"
+import { type HoldAnswer, type WalletAnswer, holdAnswer, listReadable, mayApproveWallet, mayPayAccount, namesComplete, payoutNotice, walletAnswer, walletHold } from "../../gen/backend__payoutHolds.effect.vibe"
 import { comparableWallet } from "./treasury.ts"
 
 export { type HoldAnswer, type WalletAnswer, mayPayAccount }
@@ -82,9 +82,14 @@ effect function walletFacts(address: string) {
   return { readable: listReadable(true, try listAge(row.checked_at)), listed: row.listed === 1 }
 }
 
-export effect function walletListing(address: string) {
-  const facts = walletFacts(address) catch () => ({ readable: false, listed: false })
-  return walletAnswer(facts.readable, facts.listed)
+export effect function payoutHoldOfWallet(address: string) {
+  const read = effect {
+    const { readable, listed } = try walletFacts(address)
+    const row = try first(OpenRow, sql`SELECT EXISTS (SELECT 1 FROM wallet_claims w JOIN payment_wallet_authorizations a ON a.claim_id = w.id AND a.github_user_id = w.github_user_id
+      WHERE CASE WHEN w.wallet_address LIKE '0x%' THEN lower(w.wallet_address) ELSE w.wallet_address END = ${comparableWallet(address)} AND ${heldAccount(sql`w.github_user_id`)}) AS open`)
+    return walletHold(walletAnswer(readable, listed), row !== undefined, row?.open === 1)
+  }
+  return read catch () => "HoldUnread" as const satisfies HoldAnswer
 }
 
 export effect function mayApprovePayoutWallet(githubUserId: string | number, address: string) {

@@ -27,6 +27,10 @@
     },
     "./nodeId": "./src/projects/nodeId.ts",
     "./owner/classify": "./src/projects/owner/classify.ts",
+    "./payees": {
+      "types": "./.vibe/declarations/src/payees/payees.d.vibe.ts",
+      "default": "./src/payees/payees.vibe"
+    },
     "./payoutHolds": {
       "types": "./.vibe/declarations/src/payoutHolds/holds.d.vibe.ts",
       "default": "./src/payoutHolds/holds.vibe"

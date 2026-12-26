@@ -9,6 +9,10 @@ import { cardTerms, maintainerTerms, payoutPlaces } from "./terms.ts";
 import { lastPayoutWords, payeeWords, utc } from "./text.ts";
 
 const linkClass = "text-primary underline underline-offset-4";
+export function OnHold() {
+  return <p className="font-medium">Your payout is on hold. Email {mail}.</p>;
+}
+
 const mail = (
   <a className={linkClass} href={`mailto:${cardTerms.help}`}>
     {cardTerms.help}
@@ -98,6 +102,7 @@ export function PayoutFacts({ payouts }: { payouts: CardPayoutsView }) {
         </ul>
       ) : null}
       {last === null ? null : <p>{lastPayoutWords(last)}</p>}
+      {waitsFor === "hold" ? <OnHold /> : null}
       {waitsFor === "check" ? <p>We are still checking the next payout. There is nothing you need to do.</p> : null}
       {waitsFor === "admin" && payee !== null ? <p>Payouts wait. The person who named {payee.login} no longer has admin access here. Someone who has it can confirm {payee.login} on this page.</p> : null}
       {waitsFor === "disputes" ? <p>Payouts are paused after two disputed charges.</p> : null}

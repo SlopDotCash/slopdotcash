@@ -43,7 +43,7 @@ import { noteAdmin, payeeNamed } from "./payeeAdmins.vibe"
 import { CardService } from "./service.vibe"
 import { cardRepositoryNamed, mergeRecord, ownNotices, setupPull, setupPulls, trustedPeople } from "./siteStore.vibe"
 import { askRow, cardRepository, noteSource, noticesOf, standingAsksOf, waiveRejection } from "./store.vibe"
-import { changeWallet, depositsView } from "./wallet.vibe"
+import { changeWallet, depositPayoutsStarted, depositsView } from "./wallet.vibe"
 
 schema NamedRepository { readonly id: number; readonly full_name: string }
 schema NamedAccount { readonly id: number; readonly login: string; readonly type: string }
@@ -181,9 +181,9 @@ interface Shown {
   readonly depositsOff: boolean
 }
 
-effect function repositoryView(shown: Shown, ownerId: number, mode: CardMode) {
+effect function repositoryView(shown: Shown, ownerId: number, viewerId: number, mode: CardMode) {
   const { repositoryId } = shown
-  const [trusted, pulls, earning, deposits] = try.all [trustedPeople(repositoryId), setupPulls(repositoryId), earningView(repositoryId, ownerId, mode), depositsView(repositoryId, ownerId)]
+  const [trusted, pulls, earning, deposits] = try.all [trustedPeople(repositoryId), setupPulls(repositoryId), earningView(repositoryId, ownerId, mode), depositsView(repositoryId, ownerId, viewerId)]
   return { on: true, ...shown, trusted, pulls, earning, deposits } as const
 }
 
@@ -218,7 +218,7 @@ effect function settled(repository: Maintained, told: boolean) {
   const enabled = row?.enabled === 1
   const { client, githubId, mode, ownerId, request } = repository
   const payouts = try payoutsOf(client, request.repositoryId, githubId)
-  const view = try repositoryView({ ...request, testMode: mode !== "CardLive", told, enabled, enabledSince: enabled ? row.enabled_since : null, depositsOff: row?.deposits_off === 1 }, ownerId, mode)
+  const view = try repositoryView({ ...request, testMode: mode !== "CardLive", told, enabled, enabledSince: enabled ? row.enabled_since : null, depositsOff: row?.deposits_off === 1 }, ownerId, githubId, mode)
   return payouts === undefined ? view : { ...view, earning: { ...view.earning, readyMinor: payouts.readyMinor }, payouts }
 }
 
@@ -245,7 +245,7 @@ effect function payeeOnly(actor: Actor, repository: string) {
   const repositoryId = rest === undefined ? try cardRepositoryNamed(owner, repo) : undefined
   const seen = repositoryId === undefined ? undefined : client.payouts({ repositoryId, githubId }) catch () => undefined
   if (seen === undefined || setupView(false, seen.payee?.isYou === true, pages[seen.page]) !== "OnlyTheirStep") return undefined
-  return { on: true, payeeOnly: true, repository, payouts: payoutsShown(seen) } as const
+  return { on: true, payeeOnly: true, repository, depositPayoutsStarted: try depositPayoutsStarted(), payouts: payoutsShown(seen) } as const
 }
 
 effect function optedIn(actor: Actor, repository: string, accepted: string) {

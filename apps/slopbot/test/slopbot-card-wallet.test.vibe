@@ -40,7 +40,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     const repo = try newRepo("pays-out")
     try withWallet(repo, second)
     const set = try put(site, repo, wallet)
-    try same([set.status, set.body.deposits, try stored(repo)], [200, { offered: true, wallet, monthMinor: 0, totalMinor: 0, waiting: false, payoutsStarted: false, payments: [] }, wallet.toLowerCase()])
+    try same([set.status, set.body.deposits, try stored(repo)], [200, { offered: true, wallet, monthMinor: 0, totalMinor: 0, waiting: false, payoutsStarted: false, onHold: false, payments: [] }, wallet.toLowerCase()])
     const now = new Date(world.clock.now()).toISOString()
     const rows = [[1, 1, "kept", now], [2, 1, "kept", "2020-05-05T00:00:00.000Z"], [3, 1, "kept_due", now], [4, 0, "kept", now], [5, 1, "refunded", now]] as const
     for (const [pull, shared, ended, at] of rows) {
@@ -48,11 +48,30 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
         VALUES (${repo.repositoryId}, ${pull + 700}, 1, '0x${String(pull).padStart(64, "e")}', '${feeWalletKey}', ${shared}, 'a', 'a', 'robinhood-split', ${4000 + pull}, '${ended}', '${at}')`)
     }
     const cleared = try put(site, repo, null)
-    try same([cleared.status, cleared.body.deposits, try stored(repo)], [200, { offered: true, wallet: null, monthMinor: 375, totalMinor: 750, waiting: true, payoutsStarted: false, payments: [] }, undefined])
+    try same([cleared.status, cleared.body.deposits, try stored(repo)], [200, { offered: true, wallet: null, monthMinor: 375, totalMinor: 750, waiting: true, payoutsStarted: false, onHold: false, payments: [] }, undefined])
     try put(site, repo, null)
     try put(site, repo, second)
     try put(site, repo, second)
     try same(try history(repo), [[second.toLowerCase(), wallet.toLowerCase(), maintainerId, 1], [wallet.toLowerCase(), null, maintainerId, 1], [null, second.toLowerCase(), maintainerId, 1]])
+  }))
+
+  it.effect(`the admin who set the wallet reads that the payout is on hold, only while the hold stands and can be read, and another maintainer never does (spec/cards/payouts.md, "The setup page names the payee, and says what waits, what is on its way and what was paid")`, () => inWorld(effect {
+    try admin()
+    try publish()
+    const site = try siteWith("live")
+    const repo = try newRepo("on-hold")
+    try withWallet(repo, second)
+    try put(site, repo, wallet)
+    const other = `${try newUser("omar")}:omar`
+    const onHold = (member: string) => effect { return ((try site.ask(`/repositories?repository=${encodeURIComponent(repo.path)}`, { member })).body.deposits as { readonly onHold: boolean }).onHold }
+    const before = try onHold(maintainer)
+    try write(`INSERT INTO payout_holds (github_user_id, source, evidence, reason, placed_by, placed_at) VALUES ('${maintainerId}', 'administrator', '', 'Held for this journey only', '7', 'x')`)
+    const held = [try onHold(maintainer), try onHold(other)]
+    try write("ALTER TABLE payout_holds RENAME TO payout_holds_away")
+    const unread = try onHold(maintainer)
+    try write("ALTER TABLE payout_holds_away RENAME TO payout_holds")
+    try write("INSERT INTO payout_hold_releases (hold_id, reason, released_by, released_at) SELECT id, 'Released for this journey', '7', 'x' FROM payout_holds")
+    try same({ before, held, unread, after: try onHold(maintainer) }, { before: false, held: [true, false], unread: false, after: false })
   }))
 
   it.effect(`a payment shows its amount, day and transaction once it is paid, never while it is recorded or on its way, and any project's first payment says that payouts have started (spec/fees/projectPayments.md, "A project sees what it was paid and when, once a payment is paid")`, () => inWorld(effect {
