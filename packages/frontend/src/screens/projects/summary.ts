@@ -249,6 +249,18 @@ export function directMonths(transfers: ReadonlyArray<DirectTransfer>): Readonly
     .sort((left, right) => right.month.localeCompare(left.month));
 }
 
+
+function generatedDayExists(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T/u.exec(value);
+  if (match === null || !Number.isFinite(Date.parse(value))) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return daysInMonth !== undefined && day >= 1 && day <= daysInMonth;
+}
+
 /** @throws {never} */
 export function indexValid(index: CycleIndex): boolean {
   const seen = new Set<string>();
@@ -262,12 +274,12 @@ export function indexValid(index: CycleIndex): boolean {
       follows: previous === undefined || previous.cycleId > current.cycleId || (previous.cycleId === current.cycleId && previous.projectId.localeCompare(current.projectId) <= 0),
       firstSeen,
       amounts: [current.reward.approvedMinor, current.reward.feeMinor, current.reward.paidMinor].every((minor) => parseBaseUnits(minor) !== undefined),
-      dated: Number.isFinite(generatedMs),
+      dated: generatedDayExists(current.generatedAt),
       generatedMs: Number.isFinite(generatedMs) ? generatedMs : 0,
     };
   });
   const generatedMs = Date.parse(index.generatedAt);
-  return Number.isFinite(generatedMs) && rowsValid(rows, generatedMs);
+  return generatedDayExists(index.generatedAt) && rowsValid(rows, generatedMs);
 }
 
 /** @throws {never} */
