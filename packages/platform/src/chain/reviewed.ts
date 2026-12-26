@@ -96,10 +96,26 @@ const REVIEWED_DEPLOYMENT = {
   upgrade: MONTHLY_RESERVE_V2,
 } satisfies Omit<ReviewedFactory, "network">;
 
+const MONTH_LOCK_SOURCE_COMMIT = "cccf42a297ab3995d034ec3dbf20b2b84b8bce82";
+
+const MONTH_LOCK: ImplementationReview = {
+  authority: "0x2ad20afa352ec70e43a6d0e7794cf305c9cbe35d" as EvmAddress,
+  vaultImplementation: "0x69da8f8e0cf4508c67eebcaa0e32e18b2571c321" as EvmAddress,
+  vaultImplementationCodeSha256: "43bc01e99100cce33e9fae77da3ee5c7bb961af6e294ac03baa6d8e56c029956",
+  factoryImplementation: "0x9f27aec70559d8f4ca1a62398e673a25b1ce3e2f" as EvmAddress,
+  factoryImplementationCodeSha256: "976208154ce5e58f59d826e58273d917adc226109bf95ab4894b9cf144e4a1dd",
+};
+
+const MONTH_LOCK_DEPLOYMENT = {
+  ...REVIEWED_DEPLOYMENT,
+  sourceCommit: MONTH_LOCK_SOURCE_COMMIT,
+  upgrade: MONTH_LOCK,
+} satisfies Omit<ReviewedFactory, "network">;
+
 export const REVIEWED_FACTORIES: ReadonlyArray<ReviewedFactory> = [
-  { network: "base-mainnet", ...REVIEWED_DEPLOYMENT },
+  { network: "base-mainnet", ...MONTH_LOCK_DEPLOYMENT },
   { network: "ethereum", ...REVIEWED_DEPLOYMENT },
-  { network: "robinhood-mainnet", ...REVIEWED_DEPLOYMENT },
+  { network: "robinhood-mainnet", ...MONTH_LOCK_DEPLOYMENT },
 ];
 
 const PRIZE_SOURCE_COMMIT = "5fd4a522394c80826e8eb446f480ee3062c319ea";
