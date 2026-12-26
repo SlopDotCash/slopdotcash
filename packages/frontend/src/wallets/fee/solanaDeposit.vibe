@@ -2,7 +2,7 @@
 import { boundedJson } from "../../platform/bounded.vibe"
 import { type SolanaConnection, solanaSignAndSend } from "../core/solana.vibe"
 import type { SolanaFeeWay } from "./feeCalls.ts"
-import { decodeBase64Bytes, encodeBase58Bytes, randomUint64String } from "./solanaFeeHelpers.ts"
+import { decodeBase64Bytes, encodeBase58Bytes, encodeBase64Bytes, randomUint64String, toUnsignedSolanaTransaction } from "./solanaFeeHelpers.ts"
 
 export type { SolanaFeeWay }
 
@@ -69,12 +69,16 @@ schema StatusSchema {
 effect function decodePlan(value: unknown) {
   const wrapped = Schema.decodeUnknownEffect(ReviewPlanEnvelope)(value) catch () => undefined
   const fields = wrapped?.plan ?? (Schema.decodeUnknownEffect(ReviewPlanFields)(value) catch () => undefined)
-  const transaction = fields?.messageBase64 ?? fields?.transaction
+  const chosen = fields?.transaction ?? fields?.messageBase64
   const networkFeeLamports = fields?.feeLamports ?? fields?.networkFeeLamports
-  if (fields === undefined || transaction === undefined || networkFeeLamports === undefined) {
+  if (fields === undefined || chosen === undefined || networkFeeLamports === undefined) {
     throw new SolanaFeeError({ message: "The fee review response is invalid." })
   }
-  return { ...fields, transaction, networkFeeLamports }
+  const unsigned = toUnsignedSolanaTransaction(decodeBase64Bytes(chosen))
+  if (unsigned === undefined) {
+    throw new SolanaFeeError({ message: "The fee review response is invalid." })
+  }
+  return { ...fields, transaction: encodeBase64Bytes(unsigned), networkFeeLamports }
 }
 
 effect function postSolanaFee(body: Readonly<Record<string, unknown>>) {
@@ -133,7 +137,8 @@ export effect function reviewSolanaFee(subject: SolanaFeeSubject, way: SolanaFee
 }
 
 export effect function sendSolanaFee(connection: SolanaConnection, plan: SolanaFeePlan) {
-  const wire = decodeBase64Bytes(plan.transaction)
+  const wire = toUnsignedSolanaTransaction(decodeBase64Bytes(plan.transaction))
+  if (wire === undefined) throw new SolanaFeeError({ message: "The fee review response is invalid." })
   const signature = try solanaSignAndSend(connection, SOLANA_MAINNET_CHAIN, wire, Effect.void)
   return encodeBase58Bytes(signature)
 }
@@ -178,7 +183,8 @@ export effect function reviewSolanaReclaim(subject: SolanaFeeSubject, way: Solan
 }
 
 export effect function sendSolanaReclaim(connection: SolanaConnection, plan: SolanaReclaimPlan) {
-  const wire = decodeBase64Bytes(plan.transaction)
+  const wire = toUnsignedSolanaTransaction(decodeBase64Bytes(plan.transaction))
+  if (wire === undefined) throw new SolanaFeeError({ message: "The fee review response is invalid." })
   const signature = try solanaSignAndSend(connection, SOLANA_MAINNET_CHAIN, wire, Effect.void)
   return encodeBase58Bytes(signature)
 }

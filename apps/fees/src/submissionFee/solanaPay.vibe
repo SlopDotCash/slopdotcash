@@ -203,6 +203,7 @@ effect function prepareTx(deployment: SolanaFeeDeployment, reads: ReadCounter, w
   return {
     kind: "prepared" as const,
     messageBase64: base64Encode(msg),
+    transaction: base64Encode(unsigned),
     blockhash: bh.value.blockhash,
     lastValidBlockHeight: bh.value.lastValidBlockHeight,
     feeLamports: String(feeReply.value),
@@ -299,6 +300,7 @@ export effect function handleSolanaSubmissionFee(request: HttpServerRequest.Http
       return ok({
         plan: {
           messageBase64: prepared.messageBase64,
+          transaction: prepared.transaction,
           blockhash: prepared.blockhash,
           lastValidBlockHeight: prepared.lastValidBlockHeight,
           feeLamports: prepared.feeLamports,
@@ -369,6 +371,7 @@ export effect function handleSolanaSubmissionFee(request: HttpServerRequest.Http
       return ok({
         plan: {
           messageBase64: prepared.messageBase64,
+          transaction: prepared.transaction,
           blockhash: prepared.blockhash,
           lastValidBlockHeight: prepared.lastValidBlockHeight,
           feeLamports: prepared.feeLamports,
