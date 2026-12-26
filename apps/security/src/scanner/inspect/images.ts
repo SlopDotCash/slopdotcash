@@ -131,6 +131,11 @@ function wellFormedGif(bytes: Uint8Array): boolean {
     if (block === 0x3b) return hasGraphic && offset === bytes.length - 1;
     if (block === 0x21) {
       if (offset + 2 >= bytes.length) return false;
+      // The graphic control extension's packed byte reserves its top three
+      // bits; the GIF89a specification requires them to be zero, so a block
+      // setting any of them is not a graphic control extension a decoder
+      // could read.
+      if (at(bytes, offset + 1) === 0xf9 && at(bytes, offset + 2) === 0x04 && offset + 8 <= bytes.length && (at(bytes, offset + 3) & 0xe0) !== 0) return false;
       if (at(bytes, offset + 1) === 0x01) {
         if (at(bytes, offset + 2) !== 0x0c || offset + 15 > bytes.length) return false;
         hasGraphic = true;
