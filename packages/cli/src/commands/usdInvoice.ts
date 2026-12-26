@@ -76,10 +76,10 @@ function requireNonEmpty(raw: string | undefined, flagName: string, maxLength: n
   return { ok: true, value: trimmed };
 }
 
-function validateOptionalHttpsUrl(raw: string | undefined): { readonly ok: true; readonly value: string | null } | { readonly ok: false; readonly message: string } {
+export function validateOptionalHttpsUrl(raw: string | undefined): { readonly ok: true; readonly value: string | null } | { readonly ok: false; readonly message: string } {
   if (raw === undefined) return { ok: true, value: null };
   const trimmed = raw.trim();
-  if (trimmed.length === 0 || trimmed.length > 200 || !trimmed.startsWith("https://")) {
+  if (trimmed.length === 0 || trimmed.length > 200 || !/^https:\/\//iu.test(trimmed)) {
     return { ok: false, message: "--funder-url must be a valid https:// URL (at most 200 characters)." };
   }
   try {
