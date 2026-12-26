@@ -342,7 +342,7 @@ describe("payouts by bank transfer", () => {
     const { url } = try world.cards.openPayee(input)
     assert.isTrue(url.startsWith("https://accounts.stripe.com/"))
     try world.cards.openPayee(input)
-    assert.deepStrictEqual([world.payouts.accounts.length, world.payouts.links.map((link) => link.returnUrl)[0]], [1, "https://slop.cash/slopbot/setup?repository=ada%2Ftool"])
+    assert.deepStrictEqual([world.payouts.accounts.length, world.payouts.links.map((link) => link.returnUrl)[0]], [1, "https://slop.cash/slopbot/setup?repo=ada%2Ftool"])
     try world.cards.openPayee({ ...input, country: "FR" })
     assert.strictEqual(world.payouts.accounts.length, 2)
     const everything = JSON.stringify([try world.all("SELECT * FROM card_payee_accounts"), try world.all("SELECT * FROM card_payee_changes"), world.logs])

@@ -90,6 +90,10 @@ effect function liveRepository(repositoryId: number) {
   return live.id === repositoryId && secondsOf(live.created_at) > 0 ? live : undefined
 }
 
+export effect function sharesWith(repositoryId: number, ownerId: number) {
+  return typeof (try heldFor(repositoryId, ownerId))?.opted_in_by === "number"
+}
+
 export effect function earningFor(repositoryId: number, ownerId: number) {
   return answerOf(try heldFor(repositoryId, ownerId), try nowSeconds())
 }

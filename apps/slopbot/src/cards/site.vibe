@@ -1,19 +1,25 @@
-// spec/cards/shares.md, "Nobody turns the share on from a place US sanctions law bars us from paying"; spec/cards/shares.md, "A contributor sees how often the project merges, from five decided pull requests on"; spec/slopbot/cardPages.md, "The site passes on only the signed-in member's own ID, and is plainly not on without the card service"; spec/slopbot/cardPages.md, "The card page sends only the author of a standing ask to Stripe, and says what the service knows now"; spec/slopbot/cardPages.md, "Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out"; spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on"; spec/slopbot/cardDeposits.md, "An admin sets the wallet a project's part goes to, and a new owner clears it"; spec/cards/places.md, "A payment is refused from a listed country or a listed region of Ukraine, and an unknown place is allowed"
+// spec/cards/payouts.md, "An admin picks who is paid, and only that person gives bank details"; spec/cards/payouts.md, "The setup page names the payee, and says what waits, what is on its way and what was paid"; spec/cards/shares.md, "Nobody turns the share on from a place US sanctions law bars us from paying"; spec/cards/shares.md, "A contributor sees how often the project merges, from five decided pull requests on"; spec/slopbot/cardPages.md, "The site passes on only the signed-in member's own ID, and is plainly not on without the card service"; spec/slopbot/cardPages.md, "The card page sends only the author of a standing ask to Stripe, and says what the service knows now"; spec/slopbot/cardPages.md, "Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out"; spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/slopbot/cardPages.md, "A named payee opens setup without write access, and sees only their own step"; spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on"; spec/slopbot/cardDeposits.md, "An admin sets the wallet a project's part goes to, and a new owner clears it"; spec/cards/places.md, "A payment is refused from a listed country or a listed region of Ukraine, and an unknown place is allowed"
+import type { CardServiceClient, PayoutView } from "@repo/cards/client"
 import { isoNow, nowSeconds } from "@repo/platform/clock"
 import { GitHub } from "@repo/platform/github"
 import { type Actor, Refused, handle, handleRaw, requestBytes } from "@repo/platform/http"
 import { requestPlace } from "@repo/platform/place"
 import { termsVersion } from "../../gen/cards__charges.effect.vibe"
 import { placeBlocked } from "../../gen/cards__places.effect.vibe"
+import { type PayeeStep, payeeStep } from "../../gen/cards__payouts.effect.vibe"
 import { earningAgeSeconds, earningPeople, maintainerTermsVersion, mayTurnOnFrom, optInAnswer } from "../../gen/cards__shares.effect.vibe"
-import { type HolderState, type OptInStep, cardHeld, optInStep, setupAdmitted, setupWindowSeconds, siteCards, stripeStep } from "../../gen/slopbot__cardPages.effect.vibe"
+import { type HolderState, type OptInStep, cardHeld, optInStep, setupAdmitted, setupView, setupWindowSeconds, siteCards, stripeStep } from "../../gen/slopbot__cardPages.effect.vibe"
 import type { WalletStep } from "../../gen/slopbot__cardDeposits.effect.vibe"
 import { type CardMode, rejectionCents } from "../../gen/slopbot__cardGate.effect.vibe"
 import {
+  type CardPayeeOpenBody,
   type CardStartBody,
   type CardSwitchBody,
   cardEarnOptIn,
   cardNotice,
+  cardPayee,
+  cardPayeeOpen,
+  cardPayoutNotice,
   cardPullRead,
   cardRefund,
   cardRepositoryRead,
@@ -28,7 +34,7 @@ import {
 } from "../client/cards.vibe"
 import { absentOn404 } from "../context/load.vibe"
 import { parseRepoQuery, refused, verifiedAccess } from "../marketplace/routes.vibe"
-import { earningView, recordOptIn, refreshEarning } from "./earnings.vibe"
+import { earningView, recordOptIn, refreshEarning, sharesWith } from "./earnings.vibe"
 import { heldDeposit } from "./depositRead.vibe"
 import { CardErrands } from "./jobsRoute.vibe"
 import { setTrusted, turnOffCards, turnOnCards } from "./repositories.vibe"
@@ -180,7 +186,7 @@ effect function repositoryView(shown: Shown, ownerId: number, mode: CardMode) {
 }
 
 effect function maintained(actor: Actor, repository: string) {
-  const { saved } = try acting(actor)
+  const { client, githubId, saved } = try acting(actor)
   try admitSetup(actor)
   const named = try repositoryRequest(repository)
   const target = parseRepoQuery(named.repository, named.repositoryId)
@@ -189,16 +195,29 @@ effect function maintained(actor: Actor, repository: string) {
     if (error instanceof Refused && (error.code === "forbidden" || !named.shown && hidingCodes.has(error.code))) throw notYours()
     throw error
   }
-  return { mode: modes[saved.mode], admin: permission === "admin", ownerId: read.owner.id, canonical, installationId, request: { repository: canonical.path, repositoryId: canonical.repositoryId } }
+  return { client, githubId, mode: modes[saved.mode], admin: permission === "admin", ownerId: read.owner.id, canonical, installationId, request: { repository: canonical.path, repositoryId: canonical.repositoryId } }
 }
 
 type Maintained = Effect.Success<ReturnType<typeof maintained>>
 
+const pages = { unchanged: "PageUnchanged", "not-started": "PageNotStarted", started: "PageStarted" } as const
+
+function payoutsShown({ page, ...rest }: typeof PayoutView.Type) {
+  return { started: page === "started", ...rest }
+}
+
+effect function payoutsOf(client: CardServiceClient, repositoryId: number, githubId: number) {
+  const view = client.payouts({ repositoryId, githubId }) catch () => undefined
+  return view === undefined || view.page === "unchanged" ? undefined : payoutsShown(view)
+}
+
 effect function settled(repository: Maintained, told: boolean) {
   const row = try cardRepository(repository.canonical.repositoryId)
   const enabled = row?.enabled === 1
-  const { mode, ownerId, request } = repository
-  return try repositoryView({ ...request, testMode: mode !== "CardLive", told, enabled, enabledSince: enabled ? row.enabled_since : null, depositsOff: row?.deposits_off === 1 }, ownerId, mode)
+  const { client, githubId, mode, ownerId, request } = repository
+  const payouts = try payoutsOf(client, request.repositoryId, githubId)
+  const view = try repositoryView({ ...request, testMode: mode !== "CardLive", told, enabled, enabledSince: enabled ? row.enabled_since : null, depositsOff: row?.deposits_off === 1 }, ownerId, mode)
+  return payouts === undefined ? view : { ...view, earning: { ...view.earning, readyMinor: payouts.readyMinor }, payouts }
 }
 
 effect function earningNow({ canonical, installationId }: Maintained) {
@@ -208,9 +227,23 @@ effect function earningNow({ canonical, installationId }: Maintained) {
 
 effect function setupRead(actor: Actor, repository: string) {
   if ((try reading(actor)) === undefined) return notOn
-  const held = try maintained(actor, repository)
+  const held = maintained(actor, repository) catch effect (error) => {
+    const own = error instanceof Refused && error.status !== 429 ? try payeeOnly(actor, repository) : undefined
+    if (own === undefined) throw error
+    return own
+  }
+  if ("payeeOnly" in held) return held
   try earningNow(held)
   return try settled(held, true)
+}
+
+effect function payeeOnly(actor: Actor, repository: string) {
+  const { client, githubId } = try acting(actor)
+  const [owner = "", repo = "", rest] = repository.split("/")
+  const repositoryId = rest === undefined ? try cardRepositoryNamed(owner, repo) : undefined
+  const seen = repositoryId === undefined ? undefined : client.payouts({ repositoryId, githubId }) catch () => undefined
+  if (seen === undefined || setupView(false, seen.payee?.isYou === true, pages[seen.page]) !== "OnlyTheirStep") return undefined
+  return { on: true, payeeOnly: true, repository, payouts: payoutsShown(seen) } as const
 }
 
 effect function optedIn(actor: Actor, repository: string, accepted: string) {
@@ -241,6 +274,38 @@ effect function walletChanged(actor: Actor, repository: string, address: string 
   return try settled(held, true)
 }
 
+const payeeRefusals: Readonly<Record<Exclude<PayeeStep, "RecordPayee" | "ClearPayee">, readonly [number, string, string]>> = {
+  PayeeNotAdmin: [403, "admin_required", "Only someone with admin access to the repository can change who is paid."],
+  PayeePlaceBlocked: placeRefusal,
+  PayeeShareOff: [409, "share_off", "Turn the project's share on first."],
+  PayeeTermsMoved: optInRefusals.OptInTermsMoved,
+  PayeeUnknown: [404, "login_not_found", "GitHub has no person with that login."],
+}
+
+effect function payeeChanged(actor: Actor, repository: string, typed: string | null, accepted: string | undefined) {
+  const held = try maintained(actor, repository)
+  if (held.admin) try earningNow(held)
+  const { repositoryId } = held.canonical
+  const [blocked, sharing] = try.all [requestPlace().pipe(Effect.map(placeBlocked)), sharesWith(repositoryId, held.ownerId)]
+  const stepFor = (person: boolean) => payeeStep(held.admin, typed === null, blocked, sharing, accepted === maintainerTermsVersion, person)
+  const payee = typed !== null && stepFor(true) === "RecordPayee" ? try personNamed(typed) : undefined
+  const step = stepFor(payee !== undefined)
+  if (step !== "RecordPayee" && step !== "ClearPayee") throw refused(...payeeRefusals[step])
+  const change = { repositoryId, ownerId: held.ownerId, by: held.githubId }
+  if (payee !== undefined) try recordOptIn(repositoryId, held.ownerId, { id: held.githubId, login: actor.login })
+  try held.client.changePayee({ ...change, payee: payee === undefined ? null : { githubId: payee.id, login: payee.login } })
+  return try settled(held, true)
+}
+
+effect function payeeOpened(actor: Actor, { repository, country, entity, email }: typeof CardPayeeOpenBody.Type) {
+  const { client, githubId } = try acting(actor)
+  try admitSetup(actor)
+  const [owner = "", repo = "", rest] = repository.split("/")
+  const repositoryId = rest === undefined ? try cardRepositoryNamed(owner, repo) : undefined
+  if (repositoryId === undefined) throw refused(403, "payee_required", "Only the person named as payee can add bank details.")
+  return try client.openPayee({ repositoryId, githubId, country, entity, email: email.trim(), placeBlocked: placeBlocked(try requestPlace()) })
+}
+
 effect function switched(actor: Actor, { repository, enabled, source, depositsOff }: typeof CardSwitchBody.Type) {
   const held = try maintained(actor, repository)
   if (enabled) {
@@ -255,12 +320,17 @@ effect function errand(actor: Actor, held: Maintained, task: "check" | "waive", 
   return try (try CardErrands).run({ task, numbers, installationId: held.installationId, repositoryId, owner, repo, senderId: Number(actor.githubId), senderLogin: actor.login, at: try isoNow() })
 }
 
-effect function trustedBy(actor: Actor, repository: string, typed: string) {
-  const held = try maintained(actor, repository)
+effect function personNamed(typed: string) {
   const login = loginPattern.exec(typed.trim())?.[1]
   if (login === undefined) throw refused(400, "invalid_login", "Enter a GitHub login.")
   const account = absentOn404((try GitHub).json(`/users/${login}`, NamedAccount)) catch effect () => { throw refused(503, "github_unavailable", "GitHub did not answer. Try again.") }
-  if (account === undefined || account.type !== "User") throw refused(404, "login_not_found", "GitHub has no person with that login.")
+  return account?.type === "User" ? account : undefined
+}
+
+effect function trustedBy(actor: Actor, repository: string, typed: string) {
+  const held = try maintained(actor, repository)
+  const account = try personNamed(typed)
+  if (account === undefined) throw refused(404, "login_not_found", "GitHub has no person with that login.")
   const { repositoryId } = held.canonical
   const notices = (try noticesOf(repositoryId, account.id)).map((notice) => notice.pull_number)
   try setTrusted(actor, held.request, account, true)
@@ -287,10 +357,10 @@ effect function waivedBy(actor: Actor, repository: string, number: number) {
   return try settled(held, try errand(actor, held, "waive", [number]))
 }
 
-effect function noticed() {
+effect function noticed(about: "cards" | "payouts") {
   const request = try HttpServerRequest.HttpServerRequest
   const bytes = try requestBytes(cardNotice.limitKib * 1024)
-  const { status, body } = try (try CardService).forward(bytes, request.headers["stripe-signature"] ?? "")
+  const { status, body } = try (try CardService).forward(about, bytes, request.headers["stripe-signature"] ?? "")
   return HttpServerResponse.text(body, { status, contentType: "application/json" })
 }
 
@@ -307,5 +377,8 @@ export const cardRoutes = Layer.mergeAll(
   handle(cardWaive, ({ actor, body }) => waivedBy(actor, body.repository, body.number)),
   handle(cardEarnOptIn, ({ actor, body }) => optedIn(actor, body.repository, body.termsVersion)),
   handle(cardWallet, ({ actor, body }) => walletChanged(actor, body.repository, body.address)),
-  handleRaw(cardNotice, () => noticed()),
+  handle(cardPayee, ({ actor, body }) => payeeChanged(actor, body.repository, body.login, body.termsVersion)),
+  handle(cardPayeeOpen, ({ actor, body }) => payeeOpened(actor, body)),
+  handleRaw(cardNotice, () => noticed("cards")),
+  handleRaw(cardPayoutNotice, () => noticed("payouts")),
 )

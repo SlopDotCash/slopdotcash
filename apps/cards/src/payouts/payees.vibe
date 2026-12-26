@@ -97,7 +97,7 @@ export effect function openPayeePage(input: typeof OpenPayeeInput.Type) {
   const kept = held !== undefined && held.country === country && held.entity === entity
   const account = kept ? held.account_ref : try newAccount(input, named.login, mode, held)
   if (kept) try (try D1).run(sql`UPDATE card_payee_accounts SET opened_at = ${try isoNow()} WHERE github_id = ${githubId} AND mode = ${mode} AND account_ref = ${account}`)
-  const page = `${returnOrigin}/slopbot/setup?${new URLSearchParams({ repository: `${named.owner}/${named.repo}` }).toString()}`
+  const page = `${returnOrigin}/slopbot/setup?${new URLSearchParams({ repo: `${named.owner}/${named.repo}` }).toString()}`
   return { url: try payeeLink(account, page, kept && held.state === "ready", `card-payee-link:${try randomId()}`) }
 }
 

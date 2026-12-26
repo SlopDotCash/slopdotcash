@@ -1,6 +1,7 @@
 // spec/slopbot/cardPages.md, "Story: Save a card, see what it paid, and run the gate from the site"
 import { cardsWorker } from "@repo/cards/service"
 import { PayeeList, type PayeeListing } from "@repo/ports/slopbot"
+import { payoutsFake } from "@repo/cards/testing/payouts"
 import { signature, stripeFake } from "@repo/cards/testing/stripe"
 import { FetchHttpClient } from "effect/http"
 import type { D1Database } from "@repo/platform/bindings"
@@ -11,12 +12,13 @@ import { cardServiceVia } from "../../src/cards/service.vibe"
 import { cardOperatorRoutes } from "../../src/cards/operator.vibe"
 import { cardRoutes } from "../../src/cards/site.vibe"
 import { valueQueueAccess } from "../../src/value/requests/operator.vibe"
-import { cardNoticePath } from "../../src/client/cards.vibe"
+import { cardNoticePath, cardPayoutNoticePath } from "../../src/client/cards.vibe"
 import { type Asked, answerOf, bindingOf, context, siteRequest, statusOf, stripeNotice } from "./cardSite.ts"
 import { CardWorld, maintainerId } from "./cards.vibe"
 
 const root = "/api/v1/slopbot-cards"
 const webhookSecret = "whsec_pages"
+export const payoutSecret = "whsec_page_payouts"
 export const operatorToken = "card-operator-token-0123456789abcdef"
 export const maintainer = `${maintainerId}:mona`
 
@@ -30,8 +32,9 @@ const session = Layer.succeed(Caller, {
 
 type Mode = "off" | "record" | "test" | "live" | "missing"
 
-function siteOf(world: Effect.Success<typeof CardWorld>, mode: Mode, slopbotAnswers = true) {
-  const stripe = stripeFake(() => world.world.clock.now(), mode !== "test")
+function siteOf(world: Effect.Success<typeof CardWorld>, mode: Mode, slopbotAnswers = true, vars: Readonly<Record<string, string>> = {}) {
+  const payouts = payoutsFake(() => world.world.clock.now(), mode !== "test")
+  const stripe = stripeFake(() => world.world.clock.now(), mode !== "test", payouts.answer)
   const service = cardsWorker(Layer.mergeAll(Layer.provide(FetchHttpClient.layer, Layer.succeed(FetchHttpClient.Fetch, stripe.fetch)), world.world.clock.layer))
   const env = {
     SLOP_DB: world.database,
@@ -41,6 +44,7 @@ function siteOf(world: Effect.Success<typeof CardWorld>, mode: Mode, slopbotAnsw
     CARD_RETURN_ORIGIN: "https://slop.cash",
     STRIPE_API_KEY: "rk_live_abc",
     STRIPE_WEBHOOK_SECRET: webhookSecret,
+    ...vars,
   } satisfies { readonly SLOP_DB: D1Database; readonly [name: string]: unknown }
   const cards = mode === "missing" ? undefined : bindingOf((request) => service.fetch(request, env, context))
   const slopbot = worker({ services: () => Layer.mergeAll(world.services, session), routes: cardErrandRoutes })
@@ -66,14 +70,18 @@ function siteOf(world: Effect.Success<typeof CardWorld>, mode: Mode, slopbotAnsw
     const header = signature(webhookSecret, Math.floor(world.world.clock.now() / 1000), body)
     return try sent(stripeNotice(cardNoticePath, new TextEncoder().encode(body), header))
   }
+  effect function payoutNotice(type: string, id: string) {
+    const body = JSON.stringify({ id: "evt_v2", object: "v2.core.event", type, livemode: true, created: new Date(world.world.clock.now()).toISOString(), related_object: { id, type: "v2", url: `/v2/${id}` } })
+    return try sent(stripeNotice(cardPayoutNoticePath, new TextEncoder().encode(body), signature(payoutSecret, Math.floor(world.world.clock.now() / 1000), body)))
+  }
   effect function charge() {
     try orDie(tryPromise(() => service.scheduled({ cron: "*/5 * * * *", scheduledTime: world.world.clock.now() }, env, context)))
   }
-  return { stripe, listed, asked, ask, notice, sent, charge }
+  return { payouts, payoutNotice, stripe, listed, asked, ask, notice, sent, charge }
 }
 
-export effect function siteWith(mode: Mode, slopbotAnswers = true) {
-  return siteOf(try CardWorld, mode, slopbotAnswers)
+export effect function siteWith(mode: Mode, slopbotAnswers = true, vars: Readonly<Record<string, string>> = {}) {
+  return siteOf(try CardWorld, mode, slopbotAnswers, vars)
 }
 
 export type Site = ReturnType<typeof siteOf>

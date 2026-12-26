@@ -26,8 +26,9 @@ Any change to what is charged or kept changes these two pages with it, and
 [project's share](../cards/shares.md), under the version recorded with the
 opt-in. It names Rowoon Inc. as the one that will pay, and says what the share
 is, its limits, the wait, what cancels or pauses it and where money can go at
-first. Payouts have not started. That page and the setup page both say so, and
-until they start `/slopbot` and its link preview do not offer pay.
+first. Until [payouts](../cards/payouts.md) are switched on, that page and the
+setup page both say that they have not started, and `/slopbot` and its link
+preview do not offer pay.
 
 `/slopbot/deposit/<owner>/<repo>/<number>` is where the comment sends a
 contributor who would rather pay a [refundable deposit](./cardDeposits.md) than
@@ -55,7 +56,9 @@ Stripe's notices reach the service through one public address,
 `/api/v1/slopbot-cards/stripe`. It has no session and no origin to check, so
 the site only bounds it at 256 KiB and passes on the exact bytes and the
 signature header. The service alone decides whether they count, and its status
-is the answer, so Stripe tries again after a failure.
+is the answer, so Stripe tries again after a failure. Notices about
+[payouts](../cards/payouts.md) come to `/api/v1/slopbot-cards/payouts/stripe` in
+the same way, with a signing secret of their own.
 
 ```quint
 import cardGate as G from "./cardGate"
@@ -311,6 +314,26 @@ pure def lawOnlyAQualifyingRepositoryOptsIn(answer: S::OptInAnswer, earning: S::
   optInStep(answer, earning) == RecordOptIn iff (answer == S::OptedIn and Set(S::NotOptedIn, S::Earns).contains(earning))
 ```
 
+### A named payee opens setup without write access, and sees only their own step
+
+The person a project names to be paid may not be able to write to it. They open
+the same page and see the payee step and what the project was paid, and nothing
+about pull requests, trust or the switch. Anyone else without write access is
+told the repository was not found, whether or not someone is named. When the
+card service cannot say anything about payouts, someone with write access sees
+the page as it was before there were any.
+
+```quint
+import payouts as O from "../cards/payouts"
+type SetupView = WholeSetup | OnlyTheirStep | NoSetup
+pure def setupView(mayWrite: bool, isPayee: bool, payouts: O::PayoutPage): SetupView =
+  if (mayWrite) WholeSetup
+  else if (isPayee and payouts != O::PageUnchanged) OnlyTheirStep
+  else NoSetup
+pure def lawAStrangerSeesNothing(payouts: O::PayoutPage): bool = setupView(false, false, payouts) == NoSetup
+pure def lawBeingPaidGivesNoSetup(payouts: O::PayoutPage): bool = setupView(false, true, payouts) != WholeSetup
+```
+
 ### Samples cover each answer, card and charge
 
 ```quint
@@ -318,6 +341,7 @@ pure val peopleValues = Set(0, 2, 3, 4)
 pure val checkedAtValues = Set(1000000)
 pure val unreadAtValues = Set(0, 999941, 1000000)
 pure val nowValues = Set(1000000, 1086399, 1086400)
+pure val payoutsValues = Set(O::PageUnchanged, O::PageNotStarted, O::PageStarted)
 pure val recentValues = Set(0, 59, 60, 61)
 pure val startSamples = Set(C::MayStart, C::CardsOff, C::NotAsked, C::TermsChanged, C::PersonBlocked, C::TooManyStarts)
 pure val trySamples = Set(NeverTried, TryOpen, TrySaved, TryRefused, TryWithdrawn)

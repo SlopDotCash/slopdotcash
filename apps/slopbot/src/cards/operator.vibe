@@ -1,14 +1,24 @@
-// spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/cards/charges.md, "A failed charge, or a card removed during a notice, locks the account until Slop Cash clears it"
-import { ClearInput } from "@repo/cards/client"
+// spec/cards/payouts.md, "A tax form counts once an administrator recorded it, under the same name and before it expires"; spec/cards/payouts.md, "A payee's name is compared with the US Treasury's list, and a possible match waits for an administrator"; spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/cards/charges.md, "A failed charge, or a card removed during a notice, locks the account until Slop Cash clears it"
+import { ClearInput, PayeeRecordInput } from "@repo/cards/client"
 import { isoNow } from "@repo/platform/clock"
 import { rows, sql } from "@repo/platform/d1"
 import { answered, json, requestBytes } from "@repo/platform/http"
-import { CARD_ACCOUNTS_PATH, CARD_TOTALS_PATH } from "../client/cards.vibe"
+import { CARD_ACCOUNTS_PATH, CARD_PAYEES_PATH, CARD_TOTALS_PATH } from "../client/cards.vibe"
 import { ValueQueueAccess } from "../value/requests/operator.vibe"
 import { CardService } from "./service.vibe"
 
 const cacheHeaders = { "cache-control": "no-store" }
 const bodyBytes = 16 * 1024
+
+effect function jsonBody() {
+  const bytes = try requestBytes(bodyBytes)
+  return Effect.try(() => JSON.parse(new TextDecoder().decode(bytes)) as unknown) catch () => undefined
+}
+
+function serviceRefused(error: object) {
+  const refusal = "code" in error && typeof error.code === "string" ? error.code : "cards_unavailable"
+  return json({ error: refusal }, refusal === "invalid_request" ? 400 : 503, cacheHeaders)
+}
 
 effect function answer() {
   const request = try HttpServerRequest.HttpServerRequest
@@ -16,14 +26,21 @@ effect function answer() {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405, cacheHeaders)
   const { client } = try CardService
   if (client === undefined) return json({ error: "cards_not_on" }, 503, cacheHeaders)
-  const bytes = try requestBytes(bodyBytes)
-  const body = Effect.try(() => JSON.parse(new TextDecoder().decode(bytes)) as unknown) catch () => undefined
-  const input = Schema.decodeUnknownEffect(ClearInput)(body) catch () => undefined
+  const input = Schema.decodeUnknownEffect(ClearInput)(try jsonBody()) catch () => undefined
   if (input === undefined) return json({ error: "invalid_request" }, 400, cacheHeaders)
-  return client.clear(input).pipe(Effect.map((done) => json(done, 200, cacheHeaders))) catch (error) => {
-    const refusal = "code" in error && typeof error.code === "string" ? error.code : "cards_unavailable"
-    return json({ error: refusal }, refusal === "invalid_request" ? 400 : 503, cacheHeaders)
-  }
+  return client.clear(input).pipe(Effect.map((done) => json(done, 200, cacheHeaders))) catch (error) => serviceRefused(error)
+}
+
+effect function payees() {
+  const request = try HttpServerRequest.HttpServerRequest
+  if (!(try (try ValueQueueAccess).authorized(request.headers.authorization))) return json({ error: "not_found" }, 404)
+  if (request.method !== "GET" && request.method !== "POST") return json({ error: "method_not_allowed" }, 405, cacheHeaders)
+  const { client } = try CardService
+  if (client === undefined) return json({ error: "cards_not_on" }, 503, cacheHeaders)
+  if (request.method === "GET") return client.payees().pipe(Effect.map((list) => json(list, 200, cacheHeaders))) catch (error) => serviceRefused(error)
+  const input = Schema.decodeUnknownEffect(PayeeRecordInput)(try jsonBody()) catch () => undefined
+  if (input === undefined) return json({ error: "invalid_request" }, 400, cacheHeaders)
+  return client.recordPayee(input).pipe(Effect.map((done) => json(done, done.status === "recorded" ? 200 : 409, cacheHeaders))) catch (error) => serviceRefused(error)
 }
 
 schema RepositoryRow {
@@ -73,4 +90,5 @@ effect function totals() {
 export const cardOperatorRoutes = Layer.mergeAll(
   HttpRouter.add("*", CARD_ACCOUNTS_PATH, answered(answer())),
   HttpRouter.add("*", CARD_TOTALS_PATH, answered(totals())),
+  HttpRouter.add("*", CARD_PAYEES_PATH, answered(payees())),
 )

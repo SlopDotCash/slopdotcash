@@ -12,6 +12,7 @@
       "types": "./.vibe/declarations/src/service.d.vibe.ts",
       "default": "./src/service.vibe"
     },
+    "./testing/payouts": "./test/support/payouts.ts",
     "./testing/stripe": "./test/support/stripe.ts"
   },
   "scripts": {
