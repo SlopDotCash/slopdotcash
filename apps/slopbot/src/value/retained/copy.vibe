@@ -26,7 +26,39 @@ interface Integration {
 const editStatuses = ["added", "modified", "removed"]
 const mergeWords = /\b(?:merged?|integrat(?:ed|ion))\b/iu
 const editLine = /^[+-]/u
-const quotedLine = /^[ \t]*>.*$/gmu
+const quotedLine = /^[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*>[ \t]?(.*)$/u
+const interruptingLine = /^[ \t]{0,3}(?:#{1,6}[ \t]|(?:[-*+]|\d{1,9}[.)])[ \t]|```|~~~|(?:---+|___+|\*\*\*+)[ \t]*$)/u
+const htmlQuoted = /<blockquote\b[^>]*>(?:(?!<blockquote\b)[\s\S])*?<\/blockquote\s*>/giu
+const unclosedHtmlQuoted = /<blockquote\b[^>]*>[\s\S]*?(?=\n[ \t]*\n|$)/giu
+
+function ownWords(body: string) {
+  let text = body
+  let previous = ""
+  while (text !== previous) {
+    previous = text
+    text = text.replace(htmlQuoted, "")
+  }
+  text = text.replace(unclosedHtmlQuoted, "")
+  const kept: Array<string> = []
+  let quotedParagraph = false
+  for (const line of text.split("\n")) {
+    const quoted = quotedLine.exec(line)
+    if (quoted !== null) {
+      const content = (quoted[1] ?? "").replace(/^[> \t]+/u, "")
+      quotedParagraph = content.trim() !== "" && !/^#{1,6}[ \t]/u.test(content)
+      continue
+    }
+    if (line.trim() === "") {
+      quotedParagraph = false
+      kept.push(line)
+      continue
+    }
+    if (quotedParagraph && !interruptingLine.test(line)) continue
+    quotedParagraph = false
+    kept.push(line)
+  }
+  return kept.join("\n")
+}
 
 function serialized(value: unknown) {
   return JSON.stringify(value)
@@ -225,7 +257,7 @@ function namedWithStanding(accepted: Evidence, original: Evidence) {
   const standing = new Set([pull.user, pull.merged_by].flatMap((account) => account === null || account.type === "Bot" ? [] : [account.node_id]))
   const written = [{ user: pull.user, body: pull.body ?? "" }, ...comments, ...reviewComments, ...reviews]
     .filter((entry) => entry.user !== null && standing.has(entry.user.node_id))
-    .map((entry) => entry.body.replace(quotedLine, ""))
+    .map((entry) => ownWords(entry.body))
   return githubDiscussionReferences(repository, written).some((target) => target.number === original.pull.number && lower(target.repository) === lower(original.repository))
 }
 
