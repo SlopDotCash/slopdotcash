@@ -45,6 +45,18 @@ function wellFormedPng(bytes: Uint8Array): boolean {
         return false;
     }
     first = false;
+    if (
+      type === "tIME" &&
+      (length !== 7 ||
+        at(bytes, offset + 10) < 1 ||
+        at(bytes, offset + 10) > 12 ||
+        at(bytes, offset + 11) < 1 ||
+        at(bytes, offset + 11) > 31 ||
+        at(bytes, offset + 12) > 23 ||
+        at(bytes, offset + 13) > 59 ||
+        at(bytes, offset + 14) > 60)
+    )
+      return false;
     if (crc32(bytes.subarray(offset + 4, offset + 8 + length)) !== uint32(bytes, offset + 8 + length)) return false;
     offset = end;
     if (type === "IDAT") data = true;
