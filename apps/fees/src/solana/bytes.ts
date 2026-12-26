@@ -72,7 +72,7 @@ export function wholeText(text: string): bigint | undefined {
 
 /** @throws {never} */
 export function wideOf(value: number): bigint {
-  return Number.isSafeInteger(value) ? BigInt(value) : -1n;
+  return Number.isSafeInteger(value) && value >= 0 ? BigInt(value) : -1n;
 }
 
 /** @throws {never} */
