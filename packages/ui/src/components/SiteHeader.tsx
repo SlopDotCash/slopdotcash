@@ -17,12 +17,14 @@ export type SiteHeaderProps = Omit<ComponentProps<"header">, "children"> & {
  * The page's banner, held at the top of the viewport over the blurred page while it scrolls. It adds no skip link.
  * spec/frontend/presentation.md, "The campaign keeps one stable accessible heading and respects reduced motion".
  */
+const shown = (node: ReactNode) => node !== undefined && node !== null && node !== false && node !== "";
+
 export function SiteHeader({ brand, nav, account, className, ...props }: SiteHeaderProps) {
   return (
     <header className={cn("sticky top-0 z-header border-b border-foreground/10 bg-background/88 backdrop-blur-header", className)} {...props}>
       <div className={cn(shell, "flex min-h-22 flex-wrap items-center justify-between gap-3 py-3 max-md:min-h-18 max-md:gap-2")}>
         {brand}
-        {nav ? <div className="ml-auto flex min-w-0 items-center gap-3 max-md:gap-2">{nav}</div> : null}
+        {shown(nav) ? <div className="ml-auto flex min-w-0 items-center gap-3 max-md:gap-2">{nav}</div> : null}
         {account}
       </div>
     </header>
