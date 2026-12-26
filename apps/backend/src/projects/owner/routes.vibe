@@ -449,16 +449,26 @@ effect function ownedCurrent(projectId: string, actor: Actor, expectedRevision: 
   return { current, state, by, account, checked }
 }
 
-function startingEscrow(prepared: Json): unknown {
-  const escrow = objectOf(newProjectEscrow(prepared.escrow))
-  const policy = { schemaVersion: "1", effectiveCycle: escrow?.effectiveCycle, chain: objectOf(prepared.rewardAsset)?.network, feeBasisPoints: payoutFeeBasisPoints, withdrawalFeeBasisPoints, feeMode: "deduct-from-gross", deployments: [] }
+function startingEscrow(prepared: Json, recorded: Json | undefined): unknown {
+  const escrow = objectOf(prepared.escrow)
+  const deployments = Array.isArray(recorded?.deployments) ? recorded.deployments : []
+  const policy = {
+    schemaVersion: recorded?.schemaVersion ?? "1",
+    effectiveCycle: escrow?.effectiveCycle,
+    chain: objectOf(prepared.rewardAsset)?.network,
+    feeBasisPoints: recorded?.feeBasisPoints ?? payoutFeeBasisPoints,
+    withdrawalFeeBasisPoints: recorded?.withdrawalFeeBasisPoints ?? withdrawalFeeBasisPoints,
+    feeMode: recorded?.feeMode ?? "deduct-from-gross",
+    deployments,
+  }
   return typeof policy.effectiveCycle === "string" && cyclePattern.test(policy.effectiveCycle) && same(escrow, policy) ? escrow : undefined
 }
 
 function trustedEscrow(current: Json, prepared: Json): unknown {
   const recorded = objectOf(current.escrow)
-  const unrecorded = recorded === undefined || (Array.isArray(recorded.deployments) && recorded.deployments.length === 0)
-  return (unrecorded ? startingEscrow(prepared) : undefined) ?? current.escrow
+  const deployments = recorded?.deployments
+  const prizeOnly = recorded === undefined || (Array.isArray(deployments) && deployments.every((deployment) => objectOf(deployment)?.kind === "prize"))
+  return (prizeOnly ? startingEscrow(prepared, recorded) : undefined) ?? current.escrow
 }
 
 effect function revise(projectId: string, actor: Actor, request: Revision, stored: { readonly applicationId: string } | undefined) {
