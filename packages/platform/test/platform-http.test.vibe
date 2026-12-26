@@ -13,6 +13,7 @@ interface Ask {
   readonly method?: string
   readonly headers?: Readonly<Record<string, string>>
   readonly body?: string | Uint8Array | ReadableStream<Uint8Array>
+  readonly cf?: Readonly<Record<string, string>>
 }
 
 interface Answer {
@@ -61,7 +62,7 @@ const Started = Layer.effect(Http, effect {
   return {
     upstream,
     ask: (path, init = {}) => promise(async () => {
-      const response = await mf.dispatchFetch(`https://platform.test${path}`, { method: init.method ?? "GET", headers: init.headers ?? {}, body: init.body, duplex: "half" })
+      const response = await mf.dispatchFetch(`https://platform.test${path}`, { method: init.method ?? "GET", headers: init.headers ?? {}, body: init.body, duplex: "half", ...(init.cf === undefined ? {} : { cf: init.cf }) })
       const type = response.headers.get("content-type") ?? ""
       const headless = (init.method ?? "GET") === "HEAD"
       const headers = Object.fromEntries(shownHeaders.flatMap((name) => {
@@ -82,6 +83,23 @@ function refusal(status: number, error: string, message: string, headers: Readon
 }
 
 layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
+  it.effect('A request is placed by what Cloudflare attached to it and never by a header the browser wrote (spec/cards/places.md, "A payment is refused from a listed country or a listed region of Ukraine, and an unknown place is allowed")', () => effect {
+    const http = try Http
+    const placed = (cf: Readonly<Record<string, string>>, headers: Readonly<Record<string, string>> = {}) => http.ask("/api/v1/fixture/place", { cf, headers })
+    const forged = { "cf-ipcountry": "US", "cf-region-code": "CA", "x-country": "US" }
+    const answers = {
+      crimea: (try placed({ country: "UA", regionCode: "43" })).body,
+      forged: (try placed({ country: "CU", regionCode: "03" }, forged)).body,
+      headersAlone: (try placed({ country: "", regionCode: "" }, { "cf-ipcountry": "CU", "cf-region-code": "03" })).body,
+      noRegion: (try placed({ country: "T1", regionCode: "" })).body,
+    }
+    try Effect.try(() => assert.deepStrictEqual(answers, {
+      crimea: { country: "UA", region: "43" },
+      forged: { country: "CU", region: "03" },
+      headersAlone: { country: "", region: "" },
+      noRegion: { country: "T1", region: "" },
+    }))
+  }, 120_000)
   it.effect('Each access kind admits or refuses a request with its exact status and body (spec/backend/accounts.md, "Members are keyed by an immutable actor and numeric GitHub ID, and sessions by server-issued IDs"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed")', () => effect {
     const http = try Http
     const note = (text: string, headers: Readonly<Record<string, string>> = write, path = "/api/v1/fixture/notes") => http.ask(path, { method: "POST", headers, body: JSON.stringify({ text }) })

@@ -1036,6 +1036,13 @@
           ]
         },
         {
+          "spec": "spec/cards/places.md",
+          "rules": [
+            "Story: Refuse payments where US sanctions law bars them",
+            "Story: Refuse payments where US sanctions law bars them / A payment is refused from a listed country or a listed region of Ukraine, and an unknown place is allowed"
+          ]
+        },
+        {
           "spec": "spec/cards/shares.md",
           "rules": [
             "Story: Record a project's share of a rejection its contributor paid for",

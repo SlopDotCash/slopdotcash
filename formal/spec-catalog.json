@@ -4678,7 +4678,7 @@
     },
     {
       "path": "spec/backend/wallets.md",
-      "sha256": "ac022f0cacfa407061c8fe2af96a215db74646f12a9220bd2e537001fdaaf268",
+      "sha256": "5ea1121f0d075e5ba9ff0e329398a445fdf858512aa85142da52f7b74ce1cf4c",
       "module": "backend__wallets",
       "stories": [
         {
@@ -4687,7 +4687,7 @@
         },
         {
           "heading": "Story: Recover a wallet through the operator without giving the operator authority",
-          "line": 358
+          "line": 378
         }
       ],
       "rules": [
@@ -4799,8 +4799,16 @@
           ]
         },
         {
-          "heading": "Story: Replace a payout wallet without losing the current destination / Claim and proof history remains bound to one partition",
+          "heading": "Story: Replace a payout wallet without losing the current destination / A connection from a blocked place cannot add, confirm or authorize a payout wallet",
           "line": 288,
+          "definitions": [
+            "payoutSetupAdmitted",
+            "placeValues"
+          ]
+        },
+        {
+          "heading": "Story: Replace a payout wallet without losing the current destination / Claim and proof history remains bound to one partition",
+          "line": 308,
           "definitions": [
             "alwaysPartitionValid",
             "alwaysPredecessors",
@@ -4820,7 +4828,7 @@
         },
         {
           "heading": "Story: Replace a payout wallet without losing the current destination / Simulation covers matching messages, stale claims, exact expiry and replay",
-          "line": 327,
+          "line": 347,
           "definitions": [
             "byValues",
             "timestampValues",
@@ -4840,7 +4848,7 @@
         },
         {
           "heading": "Story: Recover a wallet through the operator without giving the operator authority / An operator claim is digest-idempotent, keeps the claim line and authorizes nothing",
-          "line": 364,
+          "line": 384,
           "definitions": [
             "OperatorClaim",
             "OperatorOutcome",
@@ -4859,7 +4867,7 @@
         },
         {
           "heading": "Story: Recover a wallet through the operator without giving the operator authority / The legacy possession verifier issues single-use challenges and keeps one attestation per claim",
-          "line": 430,
+          "line": 450,
           "definitions": [
             "possessionLifetime",
             "attestationFor",
@@ -4883,7 +4891,7 @@
         },
         {
           "heading": "Story: Recover a wallet through the operator without giving the operator authority / The effective claim and held deliveries follow the authorized claim",
-          "line": 506,
+          "line": 526,
           "definitions": [
             "AttemptEvidence",
             "effectiveClaim",
@@ -4901,7 +4909,9 @@
           ]
         }
       ],
-      "imports": [],
+      "imports": [
+        "cards__places"
+      ],
       "references": [
         {
           "target": "./bindingConsent.md",
@@ -4912,12 +4922,20 @@
           "line": 10
         },
         {
-          "target": "../settlement/recovery.md",
+          "target": "../cards/places.md",
+          "line": 290
+        },
+        {
+          "target": "./bindingConsent.md",
           "line": 294
         },
         {
+          "target": "../settlement/recovery.md",
+          "line": 314
+        },
+        {
           "target": "../settlement/payment.md",
-          "line": 514
+          "line": 534
         }
       ]
     },
@@ -5348,7 +5366,7 @@
     },
     {
       "path": "spec/cards/index.md",
-      "sha256": "1ad5957c1cb37dc88b93815e5483424e0f45c891742b7702b4e22890c29905d8",
+      "sha256": "fb28eb8f4f3406b433c18e13cf30f7cf385dde33349c80de3e868bce405f9e17",
       "module": "cards",
       "stories": [],
       "rules": [],
@@ -5365,6 +5383,62 @@
         {
           "target": "./shares.md",
           "line": 7
+        },
+        {
+          "target": "./places.md",
+          "line": 8
+        }
+      ]
+    },
+    {
+      "path": "spec/cards/places.md",
+      "sha256": "7a255565106e3a35bb6480de0710b155c12967a35bf39a5cc8dc7d2addcc8146",
+      "module": "cards__places",
+      "stories": [
+        {
+          "heading": "Story: Refuse payments where US sanctions law bars them",
+          "line": 10
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Refuse payments where US sanctions law bars them / A payment is refused from a listed country or a listed region of Ukraine, and an unknown place is allowed",
+          "line": 15,
+          "definitions": [
+            "Place",
+            "blockedCountries",
+            "blockedRegions",
+            "countryBlocked",
+            "placeBlocked",
+            "lawUnknownPlacesAreAllowed",
+            "lawABlockedCountryIsBlockedInEveryRegion",
+            "lawRegionCodesCountOnlyInUkraine",
+            "lawTheRestOfUkraineIsAllowed"
+          ]
+        },
+        {
+          "heading": "Story: Refuse payments where US sanctions law bars them / Samples cover each listed place and its neighbours",
+          "line": 43,
+          "definitions": [
+            "countryValues",
+            "regionValues",
+            "placeValues"
+          ]
+        }
+      ],
+      "imports": [],
+      "references": [
+        {
+          "target": "../slopbot/cardPages.md",
+          "line": 7
+        },
+        {
+          "target": "./charges.md",
+          "line": 7
+        },
+        {
+          "target": "../slopbot/cardDeposits.md",
+          "line": 8
         }
       ]
     },

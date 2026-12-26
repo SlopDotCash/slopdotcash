@@ -112,6 +112,47 @@ effect function walletSignIn(signer: Wallet, address: string = signer.address) {
 }
 
 layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "600 seconds" })((it) => {
+  it.effect(`A blocked place cannot set up a payout wallet, and stores nothing (spec/backend/wallets.md, "A connection from a blocked place cannot add, confirm or authorize a payout wallet")`, () => effect {
+    const area = try Area
+    const member = try signIn("140")
+    const from = (country: string, action: string, json: unknown, headers: Readonly<Record<string, string>> = {}, regionCode = "") => area.request(`/api/v1/payments/wallets/${action}`, { as: member, json, headers: { "cf-ipcountry": "US", ...headers }, cf: { country, regionCode } })
+    const stored = () => area.sql("SELECT (SELECT count(*) FROM wallet_claims WHERE github_user_id = '140') AS claims, (SELECT count(*) FROM payment_wallet_challenges c JOIN wallet_claims w ON w.id = c.claim_id WHERE w.github_user_id = '140') AS challenges, (SELECT count(*) FROM payment_wallet_authorizations WHERE github_user_id = '140') AS authorizations")
+    const wallet = { chain: "solana", address: alpha.address }
+    const countries = []
+    for (const country of ["CU", "IR", "KP", "SY"]) countries.push(outcome(try from(country, "register", wallet)))
+    for (const region of ["09", "14", "40", "43"]) countries.push(outcome(try from("UA", "register", wallet, {}, region)))
+    const untouched = try stored()
+    const bearerRefused = try area.request("/api/v1/wallet-claims", { json: wallet, headers: try bearer("140", ["contributor"]), cf: { country: "IR" } })
+    const crossOrigin = try from("IR", "register", wallet, { origin: "https://elsewhere.test" })
+    const elsewhere = try from("T1", "register", wallet)
+    const kyiv = try from("UA", "register", wallet, {}, "30")
+    const claimId = text(elsewhere, "claimId")
+    const challengeRefused = try from("IR", "challenge", { claimId })
+    const challenged = try from("US", "challenge", { claimId })
+    const proof = { claimId, challengeId: text(challenged, "challengeId"), signature: try signed(alpha, text(challenged, "message")) }
+    const authorizeRefused = try from("IR", "authorize", proof)
+    const beforeProof = try stored()
+    const accepted = try from("US", "authorize", proof)
+    const reuseRefused = try from("IR", "public-reuse", { claimId, publicReuse: true })
+    const reuseOn = try from("US", "public-reuse", { claimId, publicReuse: true })
+    const reuseOff = try from("IR", "public-reuse", { claimId, publicReuse: false })
+    const bindings = []
+    for (const action of ["bind-challenge", "bind-authorize", "solana-bind/prepare", "solana-bind/complete"]) bindings.push(outcome(try from("IR", action, {})))
+    const admittedBinding = try from("US", "bind-challenge", {})
+    const refusal = [451, "payout_location_refused"]
+    try same({
+      countries, untouched, bearer: outcome(bearerRefused), crossOrigin: outcome(crossOrigin),
+      registered: [elsewhere.status, kyiv.status], message: text(challengeRefused, "message").includes("hello@slop.cash"),
+      refused: [challengeRefused, authorizeRefused, reuseRefused].map(outcome), beforeProof, accepted: accepted.body,
+      reuse: [reuseOn.body, reuseOff.body], bindings, admittedBinding: outcome(admittedBinding),
+    }, {
+      countries: Array.from({ length: 8 }, () => refusal), untouched: [{ claims: 0, challenges: 0, authorizations: 0 }], bearer: refusal, crossOrigin: [403, "origin_forbidden"],
+      registered: [200, 200], message: true,
+      refused: [refusal, refusal, refusal], beforeProof: [{ claims: 1, challenges: 1, authorizations: 0 }], accepted: { authorized: true },
+      reuse: [{ publicReuse: true }, { publicReuse: false }], bindings: [refusal, refusal, refusal, refusal], admittedBinding: [400, "invalid_request"],
+    })
+  })
+
   it.effect(`Replace a payout wallet without losing the current destination over HTTP (spec/backend/wallets.md, "Story: Replace a payout wallet without losing the current destination"; spec/backend/wallets.md, "Registration appends an immutable successor or returns the current registry row"; spec/backend/wallets.md, "The server issues an expiring challenge for the exact current registry claim"; spec/backend/wallets.md, "A single consumption wins and authorization rechecks the current claim"; spec/backend/wallets.md, "The effective claim and held deliveries follow the authorized claim"; spec/backend/wallets.md, "Public reuse requires an explicit choice for the effective signed claim"; spec/backend/wallets.md, "A payout claim can only register an address already consistent with its family's confirmed wallets")`, () => effect {
     const area = try Area
     const member = try signIn("101")
