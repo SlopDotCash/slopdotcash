@@ -269,6 +269,10 @@ export effect function refundStands(paymentId: string) {
   return found.some((entry) => onItsWay(entry.status))
 }
 
+export function refusedRead(error: { readonly _tag: string; readonly status?: number }) {
+  return error._tag === "StripeRefused" || error._tag === "StripeUnavailable" && (error.status === 401 || error.status === 403)
+}
+
 function addressIn(email: string | null | undefined) {
   return typeof email === "string" && email.includes("@") ? email : undefined
 }

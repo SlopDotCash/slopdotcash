@@ -108,6 +108,7 @@ export function stripeFake(now: () => number, live: boolean) {
   const saved = new Map<string, Saved>();
   const calls: StripeCall[] = [];
   const fates: Fate[] = [];
+  const answers = new Map<string, number>();
   let readable = true;
   let detachable = true;
   let customersReadable = true;
@@ -197,6 +198,8 @@ export function stripeFake(now: () => number, live: boolean) {
   }
 
   function got(url: URL): Answer {
+    const told = answers.get(url.pathname) ?? 0;
+    if (told !== 0) return { status: told, body: told === 200 ? { surprise: true } : failure("api_error", undefined) };
     const intent = /^\/v1\/setup_intents\/(\w+)$/u.exec(url.pathname)?.[1];
     if (intent !== undefined) {
       const page = pages.find((entry) => entry.setupIntent === intent);
@@ -234,6 +237,7 @@ export function stripeFake(now: () => number, live: boolean) {
     attached,
     holders,
     fates,
+    answers,
     refunds,
     refundFates,
     fees,

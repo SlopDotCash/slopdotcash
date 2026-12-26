@@ -1,0 +1,189 @@
+// spec/cards/charges.md, "Every charge sends its receipt, and one that has no address for it waits"; spec/cards/charges.md, "One statement claims a charge, and it needs a fresh confirmation, a real ask and an active card of the same mode"
+import { assert, describe, it } from "@effect/vitest"
+import type { FakeHolder } from "./support/stripe.ts"
+import { type World, cardWorld, chargeRun, day, minute } from "./support/world.vibe"
+
+const repo = 9001
+
+effect function rejected(world: World, pull: number, held: FakeHolder = {}) {
+  try world.ask(repo, pull, 100 + pull)
+  try world.saveCard(100 + pull, repo, pull, `card-${pull}`, held)
+  try world.confirm(repo, pull, 100 + pull)
+}
+
+effect function confirmAgain(world: World) {
+  try world.put("UPDATE card_rejections SET confirmed_at = ? WHERE outcome = 'confirmed'", new Date(world.clock.now()).toISOString())
+}
+
+effect function states(world: World) {
+  return (try world.charges()).map(({ p, state }) => [p, state])
+}
+
+effect function spent(world: World, cents: number) {
+  const at = new Date(world.clock.now()).toISOString()
+  for (let pull = 1; pull <= cents / 500; pull++) {
+    try world.put("INSERT INTO card_charges (repository_id, pull_number, github_id, amount_minor, mode, payment_ref, state, created_at, updated_at) VALUES (8000, ?, 11, 500, 'live', ?, 'paid', ?, ?)", pull, `pi_x${pull}`, at, at)
+  }
+}
+
+effect function answerOf(world: World, pull: number, details: number, customer = details) {
+  const row = (try world.all(`SELECT customer_ref AS c, method_ref AS m FROM card_holders WHERE github_id = ${100 + pull}`))[0]
+  world.stripe.answers.set(`/v1/customers/${String(row?.c)}/payment_methods`, details)
+  world.stripe.answers.set(`/v1/customers/${String(row?.c)}`, customer)
+}
+
+function taken(world: World) {
+  return world.stripe.payments.filter((payment) => payment.status === "succeeded").reduce((sum, payment) => sum + payment.amount, 0)
+}
+
+describe('spec/cards/charges.md, "Every charge sends its receipt, and one that has no address for it waits"', () => {
+  it.effect("a charge with no address and one on a blocked card each tell an administrator once a day, by repository and pull request", () => effect {
+    const world = cardWorld()
+    try rejected(world, 1, { email: null })
+    try rejected(world, 2)
+    world.stripe.holders.set(String((try world.holder(102))?.method), { email: "vera@payers.example", country: "KP" })
+    try rejected(world, 3, { email: null })
+    try world.run(chargeRun)
+    world.clock.advance(5 * minute)
+    try confirmAgain(world)
+    try world.run(chargeRun)
+    const told = [
+      { kind: "no-receipt", mode: "live", day: "2027-01-11", count: 2, repositoryId: repo, pullNumber: 1 },
+      { kind: "blocked-issuer", mode: "live", day: "2027-01-11", count: 1, repositoryId: repo, pullNumber: 2 },
+    ]
+    assert.deepStrictEqual(world.alerts, told)
+    assert.notMatch(JSON.stringify([world.alerts, world.logs]), /payers\.example/u)
+    world.clock.advance(day)
+    try confirmAgain(world)
+    try world.run(chargeRun)
+    try world.run(chargeRun)
+    assert.strictEqual(world.alerts.length, 4)
+  })
+
+  it.effect("an alert that could not be delivered is sent by the next run, and holds back no other kind of alert", () => effect {
+    const world = cardWorld()
+    try rejected(world, 1, { email: null })
+    world.mail.works = false
+    assert.strictEqual(try world.run(chargeRun), "failed")
+    world.mail.works = true
+    world.clock.advance(5 * minute)
+    try confirmAgain(world)
+    assert.strictEqual(try world.run(chargeRun), "ran")
+    assert.strictEqual(world.alerts.length, 1)
+    try spent(world, 10_000)
+    try rejected(world, 2)
+    try world.run(chargeRun)
+    assert.deepStrictEqual((world.alerts as ReadonlyArray<{ readonly kind: string }>).map(({ kind }) => kind), ["no-receipt", "daily-limit"])
+  })
+
+  it.effect("an address read that fails or cannot be read ends only that try, and the next charge goes on", () => effect {
+    for (const status of [500, 503, 429, 403, 404, 200]) {
+      for (const where of ["card", "customer"] as const) {
+        const world = cardWorld()
+        try rejected(world, 1, { email: null })
+        try rejected(world, 2)
+        if (where === "card") try answerOf(world, 1, status)
+        else try answerOf(world, 1, 0, status)
+        const name = `${where} ${status}`
+        assert.strictEqual(try world.run(chargeRun), "ran", name)
+        assert.deepStrictEqual(try states(world), [[1, "sending"], [2, "paid"]], name)
+        assert.deepStrictEqual(try world.all("SELECT pull_number AS p FROM card_sends"), [{ p: 2 }], name)
+        world.stripe.answers.clear()
+        world.stripe.holders.set(String((try world.holder(101))?.method), { email: "vera@payers.example" })
+        world.clock.advance(5 * minute)
+        try confirmAgain(world)
+        try world.run(chargeRun)
+        assert.deepStrictEqual(try states(world), [[1, "paid"], [2, "paid"]], name)
+      }
+    }
+  })
+
+  it.effect("a read Stripe refuses tells an administrator, and an outage does not", () => effect {
+    for (const [status, told] of [[403, 1], [404, 1], [500, 0], [429, 0]] as const) {
+      const world = cardWorld()
+      try rejected(world, 1)
+      try answerOf(world, 1, status)
+      try world.run(chargeRun)
+      assert.strictEqual(world.alerts.length, told, String(status))
+    }
+  })
+})
+
+describe('spec/cards/charges.md, "One statement claims a charge, and it needs a fresh confirmation, a real ask and an active card of the same mode"', () => {
+  it.effect("twenty charges that cannot be sent hold back no good one", () => effect {
+    const world = cardWorld()
+    for (let pull = 1; pull <= 20; pull++) try rejected(world, pull, { email: null })
+    try rejected(world, 21)
+    try world.run(chargeRun)
+    assert.deepStrictEqual(world.sends().map((call) => call.form["metadata[pull]"]), ["21"])
+    assert.deepStrictEqual((world.alerts as ReadonlyArray<{ readonly kind: string; readonly count: number }>).map(({ kind, count }) => [kind, count]), [["no-receipt", 20]])
+  })
+
+  it.effect("twenty held charges whose addresses appear later still stop at $100 with the rest of the day", () => effect {
+    const world = cardWorld()
+    for (let pull = 1; pull <= 20; pull++) try rejected(world, pull, { email: null })
+    for (let pull = 21; pull <= 23; pull++) try rejected(world, pull)
+    try world.run(chargeRun)
+    assert.strictEqual(taken(world), 1500)
+    for (let pull = 1; pull <= 20; pull++) world.stripe.holders.set(String((try world.holder(100 + pull))?.method), {})
+    for (let look = 0; look < 6; look++) {
+      world.clock.advance(5 * minute)
+      try confirmAgain(world)
+      try world.run(chargeRun)
+    }
+    assert.strictEqual(taken(world), 10_000)
+    assert.deepStrictEqual((try world.all("SELECT count(*) AS n FROM card_charges WHERE state = 'sending'"))[0], { n: 0 })
+    assert.ok((world.alerts as ReadonlyArray<{ readonly kind: string }>).some(({ kind }) => kind === "daily-limit"))
+    world.clock.advance(day)
+    try confirmAgain(world)
+    try world.run(chargeRun)
+    assert.strictEqual(taken(world), 11_500)
+  })
+
+  it.effect("the room is checked again in the statement that writes the first send", () => effect {
+    const world = cardWorld()
+    try spent(world, 9500)
+    try rejected(world, 1)
+    let looks = 0
+    world.before.statement = (text) => {
+      if (!text.includes("SELECT h.customer_ref, h.method_ref, ")) return
+      looks += 1
+      if (looks === 2) world.write("INSERT INTO card_charges (repository_id, pull_number, github_id, amount_minor, mode, payment_ref, state, created_at, updated_at) VALUES (8001, 1, 11, 500, 'live', 'pi_other', 'paid', '2027-01-11T10:00:00.000Z', '2027-01-11T10:00:00.000Z')")
+    }
+    try world.run(chargeRun)
+    assert.deepStrictEqual([looks, world.sends(), try world.all("SELECT * FROM card_sends"), try world.all("SELECT * FROM card_charges WHERE repository_id = 9001")], [2, [], [], []])
+  })
+
+  it.effect("a send with no clear answer keeps its room after its row is gone, and its own retry still fits", () => effect {
+    const world = cardWorld()
+    try spent(world, 9500)
+    try rejected(world, 1)
+    world.stripe.fates.push("late")
+    try world.run(chargeRun)
+    world.clock.advance(16 * minute)
+    try world.run(chargeRun)
+    assert.deepStrictEqual(try world.all("SELECT * FROM card_charges WHERE repository_id = 9001"), [])
+    try rejected(world, 2)
+    try world.run(chargeRun)
+    assert.strictEqual(world.sends().length, 1)
+    try confirmAgain(world)
+    try world.run(chargeRun)
+    assert.deepStrictEqual(world.sends().map((call) => call.form["metadata[pull]"]), ["1", "1"])
+  })
+
+  it.effect("a charge claimed before midnight and first sent after it counts in the new day", () => effect {
+    const world = cardWorld()
+    world.clock.advance(14 * 60 * minute - 2 * minute)
+    try rejected(world, 1, { email: null })
+    try world.run(chargeRun)
+    world.clock.advance(5 * minute)
+    try spent(world, 9500)
+    world.stripe.holders.set(String((try world.holder(101))?.method), {})
+    try confirmAgain(world)
+    try world.run(chargeRun)
+    assert.strictEqual(taken(world), 500)
+    try rejected(world, 2)
+    try world.run(chargeRun)
+    assert.strictEqual(taken(world), 500)
+  })
+})

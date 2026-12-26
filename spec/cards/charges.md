@@ -186,9 +186,18 @@ The row holds the amount: the lower of
 the price on the ask and the price in the terms the card was saved under. Terms
 the service does not know charge nothing. The amount of the first send is kept
 with its time, and a later claim for that pull request never asks for more, even
-when its author accepted newer terms in between. All
-charges claimed in one UTC day and mode stay within $100, counted by their own
-amounts. One that would pass the limit is not claimed that day, an administrator
+when its author accepted newer terms in between.
+
+All charges of one UTC day and mode stay within $100, counted by their own
+amounts. A charge takes room from the moment its first send is written, on that
+day, and keeps it when its row is removed without a clear answer. One claimed
+again on a later day takes room on that day too. A charge that was claimed and
+never sent takes none, so any number of them hold back no good one. The claim
+checks the room, and the statement that writes a first send checks it again, so
+charges that waited can never pass the limit together. A charge that finds no
+room there loses its row, and only one whose send Stripe says did nothing gives
+its room back. A day has room for at most fifty first sends, so the thousand
+newest are read to find those of the day. One that would pass the limit is not claimed that day, an administrator
 is told once, and each waiting
 rejection is charged after its next fresh confirmation on a day with room. In
 record mode the row is only a note, and needs a recorded ask instead of a card.
@@ -206,6 +215,13 @@ pure val claimEverySeconds = 300
 pure def freshlyConfirmed(confirmed: bool, confirmedAt: int, now: int): bool =
   confirmed and confirmedAt <= now and now < confirmedAt + G::confirmationSeconds
 pure def withinLimit(claimedToday: int, amount: int): bool = claimedToday + amount <= dailyLimitCents
+pure def takesRoom(firstSentToday: bool, rowFromToday: bool, everSent: bool, known: bool): bool =
+  firstSentToday or (rowFromToday and (everSent or known))
+pure def opensSend(firstSentAt: int, takenToday: int, amount: int): bool = firstSentAt > 0 or withinLimit(takenToday, amount)
+pure def lawAnUnsentChargeHoldsNothingBack(rowFromToday: bool): bool = not(takesRoom(false, rowFromToday, false, false))
+pure def lawEveryFirstSendTakesRoom(rowFromToday: bool, known: bool): bool = takesRoom(true, rowFromToday, true, known)
+pure def lawAFirstSendNeverPassesTheLimit(takenToday: int, amount: int): bool =
+  opensSend(0, takenToday, amount) implies takenToday + amount <= dailyLimitCents
 pure def claimCents(claim: ClaimFacts): int =
   val shown = G::chargeCents(claim.askCents, termsCents(claim.acceptedTerms))
   if (claim.firstCents > 0 and claim.firstCents < shown) claim.firstCents else shown
@@ -273,8 +289,8 @@ long to read to its end, that row waits and the pass goes on.
 Slopbot confirms a rejection again only while no row stands for it,
 so the same rejection is claimed anew after its next fresh confirmation, with
 the same idempotency key, and only a card Stripe refused ends as failed. A
-rejection that the day's limit held back never had a row, and waits the same
-way.
+rejection that the day's limit held back never had a row, or lost it before
+anything was sent, and waits the same way.
 
 A refused card ends the charge, with no retry. A request that Stripe will not
 take, such as the same key with a replaced card, leaves its own row for the next
@@ -338,7 +354,11 @@ address goes straight back to Stripe with the charge. It is never stored, and no
 log line holds it. A charge with no address is not sent, and neither is one to a
 card issued in a [blocked country](./places.md). Each is logged by its code. This
 happens before the time of a first send is written, so it uses up nothing, and
-the row ends like any other that is no longer due. After the read the service
+the row ends like any other that is no longer due. An administrator is told once
+a day for each of the two reasons, with how many there were and the repository
+and pull request numbers of the first, and never the address. When Stripe fails
+or cannot be understood while the card is read, only that try ends and the pass
+goes on. A read that Stripe refuses counts as no address. After the read the service
 checks once more that the charge is still due.
 
 Every try for one pull request names the same receipt. If the address or the
@@ -596,6 +616,8 @@ pure val confirmedAtValues = Set(1000000)
 pure val dueSinceValues = Set(1000000)
 pure val signedAtValues = Set(1000000)
 pure val claimedTodayValues = Set(0, 9500, 9501, 9800, 9801, 10000)
+pure val takenTodayValues = claimedTodayValues
+pure val amountValues = Set(200, 500)
 pure val nowValues = Set(999699, 999700, 1000000, 1000300, 1000301, 1000899, 1000900, 1082799, 1082800, 1259199, 1259200, 6183999, 6184000)
 pure val startValues = Set(startBase, { ...startBase, ready: false }, { ...startBase, allowed: false }, { ...startBase, enabled: false },
   { ...startBase, commented: false }, { ...startBase, settled: true }, { ...startBase, settled: true, replacesCard: true }, { ...startBase, settled: true, replacesCard: true, blocked: true }, { ...startBase, authorIsPerson: false },
