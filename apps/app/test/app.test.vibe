@@ -328,13 +328,16 @@ it.effect('Share a post on X and embed it elsewhere (spec/backend/blog.md, "Stor
   const head = try blogFile("/blog/sitemap.xml", "production", { method: "HEAD" })
   const posted = try blogFile("/blog/feed.xml", "production", { method: "POST", body: "x" })
   const staging = try blogFile("/blog/sitemap.xml", "staging")
+  const slashedSitemap = try blogFile("/blog/sitemap.xml/", "production")
+  const slashedFeed = try blogFile("/blog/feed.xml/", "production")
   const robots = try Effect.try(() => publicFile("robots.txt"))
   try Effect.try(() => assert.deepStrictEqual(
     [[sitemap.response.status, sitemap.response.headers.get("content-type"), sitemap.response.headers.get("cache-control"), listed.wellFormed, broken.wellFormed],
       ...listed.texts("loc", "lastmod", "video:thumbnail_loc", "video:title", "video:description", "video:content_loc", "video:player_loc", "video:publication_date"),
       [feed.response.status, feed.response.headers.get("content-type"), feed.response.headers.get("cache-control"), channel.wellFormed],
       ...channel.texts("title", "guid", "pubDate", "description"), channel.enclosures,
-      [head.response.status, head.text, posted.response.status, posted.response.headers.get("allow"), staging.response.status],
+      [head.response.status, head.text, posted.response.status, posted.response.headers.get("allow"), staging.response.status,
+        slashedSitemap.response.status, slashedSitemap.text === sitemap.text, slashedFeed.response.status, slashedFeed.text === feed.text],
       robots.split("\n").filter((line) => line.startsWith("Sitemap:"))],
     [[200, "application/xml; charset=utf-8", "public, max-age=300", true, false],
       ["https://slop.cash/blog", "https://slop.cash/blog/how-slop-works", "https://slop.cash/blog/plain-post"], [later, later, later],
@@ -344,7 +347,7 @@ it.effect('Share a post on X and embed it elsewhere (spec/backend/blog.md, "Stor
       ["Slop blog", 'How "Slop" works', "A plain post"], ["https://slop.cash/blog/how-slop-works", "https://slop.cash/blog/plain-post"],
       ["Mon, 07 Dec 2026 10:30:00 GMT", "Sun, 06 Dec 2026 09:00:00 GMT"], ["Guides, explainers and news from Slop.", "Points for accepted work &amp; more.", "No video here."],
       [["https://slop.cash/api/v1/blog/media/dddddddddddddddddddddddddddddddd", "4096", "video/mp4"]],
-      [200, "", 405, "GET, HEAD", 404],
+      [200, "", 405, "GET, HEAD", 404, 200, true, 200, true],
       ["Sitemap: https://slop.cash/sitemap.xml", "Sitemap: https://slop.cash/pages-sitemap.xml", "Sitemap: https://slop.cash/blog/sitemap.xml"]],
   ))
 

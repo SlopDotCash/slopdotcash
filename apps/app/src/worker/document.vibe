@@ -206,7 +206,8 @@ effect function htmlOf(request: globalThis.Request, response: globalThis.Respons
 }
 
 function blogFileOf(pathname: string): BlogFile | undefined {
-  return pathname === "/blog/sitemap.xml" || pathname === "/blog/feed.xml" ? pathname : undefined
+  const path = pathname.replace(/\/+$/u, "")
+  return path === "/blog/sitemap.xml" || path === "/blog/feed.xml" ? path : undefined
 }
 
 effect function blogFileResponse(environment: string | undefined, blog: BlogReads, request: globalThis.Request) {
