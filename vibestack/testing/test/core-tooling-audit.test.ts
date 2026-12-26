@@ -685,6 +685,15 @@ describe("eslint.ts security, bypass, and false-positive fixes", () => {
     });
     expect(workspaceMemberDirs(root)).toEqual(["test/fixtures/x/test/fixtures/pkg"]);
     expect(readPnpmWorkspaceDirs(root)).toEqual(["test/fixtures/x/test/fixtures/pkg"]);
+    // Declarations may not be mixed across include patterns: each of
+    // these patterns declares only one of the two pairs, so the member
+    // is dropped by both readers even though together they cover both.
+    writeTree(root, {
+      "pnpm-workspace.yaml":
+        "packages: ['test/fixtures/**/pkg', '*/fixtures/x/test/fixtures/pkg']\n",
+    });
+    expect(workspaceMemberDirs(root)).toEqual([]);
+    expect(readPnpmWorkspaceDirs(root)).toEqual([]);
     writeTree(root, { "pnpm-workspace.yaml": "packages: ['packages/**']\n" });
     expect(workspaceMemberDirs(root)).toEqual([]);
     expect(readPnpmWorkspaceDirs(root)).not.toContain("packages/core/test/fixtures/baz");

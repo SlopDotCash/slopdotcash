@@ -1662,19 +1662,23 @@ export function workspaceMemberDirs(root: string): string[] {
     .filter((dirRel) => !globs.exclude.some((pat) => path.matchesGlob(dirRel, pat)))
     .filter((dirRel) => {
       const segments = dirRel.split("/");
-      // Every test/fixtures pair must be declared positionally by an
-      // include pattern, mirroring expandWorkspacePattern in
-      // emulate/registry.ts: a member under a second, undeclared pair
+      // Every test/fixtures pair must be declared positionally by the
+      // same include pattern, mirroring expandWorkspacePattern in
+      // emulate/registry.ts (which judges each pattern on its own): a
+      // member under a second, undeclared pair
       // (test/fixtures/x/test/fixtures/pkg via test/fixtures/**/pkg) is
-      // dropped by both readers.
-      return segments.every(
-        (seg, i) =>
-          seg !== "test" ||
-          segments[i + 1] !== "fixtures" ||
-          globs.include.some((pat) =>
-            testFixturesPairIsDeclared(pat.split("/"), segments, i),
-          ),
+      // dropped by both readers, and declarations may not be mixed
+      // across patterns (test/fixtures/**/pkg plus
+      // */fixtures/x/test/fixtures/pkg still drops it).
+      const pairIndexes = segments.flatMap((seg, i) =>
+        seg === "test" && segments[i + 1] === "fixtures" ? [i] : [],
       );
+      return globs.include.some((pat) => {
+        const patternParts = pat.split("/");
+        return pairIndexes.every((i) =>
+          testFixturesPairIsDeclared(patternParts, segments, i),
+        );
+      });
     });
   return [...new Set(found)].sort((a, b) => a.localeCompare(b));
 }
