@@ -658,3 +658,25 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
     expect(isFreshDist(root)).toBe(false);
   });
 });
+
+describe("redact financial and identity identifiers", () => {
+  it("redacts checksum-valid cards and IBANs and SSNs", () => {
+    expect(redactStringSecrets("card 4111 1111 1111 1111 end")).not.toContain("4111 1111 1111 1111");
+    expect(findSecrets("card 4111 1111 1111 1111 end").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("card 378282246310005 end")).not.toContain("378282246310005");
+    expect(findSecrets("card 378282246310005 end").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("card 6011-1111-1111-1117 end")).not.toContain("6011-1111-1111-1117");
+    expect(findSecrets("card 6011-1111-1111-1117 end").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("iban DE89370400440532013000 end")).not.toContain("DE89370400440532013000");
+    expect(findSecrets("iban DE89370400440532013000 end").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("iban GB29 NWBK 6016 1331 9268 19 end")).not.toContain("GB29 NWBK 6016 1331 9268 19");
+    expect(findSecrets("iban GB29 NWBK 6016 1331 9268 19 end").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("ssn 123-45-6789 end")).not.toContain("123-45-6789");
+    expect(findSecrets("ssn 123-45-6789 end").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("card 4111 1111 1111 1112 end")).toBe("card 4111 1111 1111 1112 end");
+    expect(redactStringSecrets("iban DE88370400440532013000 end")).toBe("iban DE88370400440532013000 end");
+    expect(redactStringSecrets("ssn 000-45-6789 end")).toBe("ssn 000-45-6789 end");
+    expect(redactStringSecrets("order 1234567890123 shipped")).toBe("order 1234567890123 shipped");
+    expect(redactStringSecrets("call 555-123-4567 today")).toBe("call 555-123-4567 today");
+  });
+});
