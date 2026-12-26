@@ -38,6 +38,11 @@ layer(NodeServices.layer)((it) => {
     const issue = (slopbot: Readonly<Record<string, string>>, cards: Readonly<Record<string, string>>, site = slopbot) => isolationIssue(withVars(reviewed, { "slop-slopbot": slopbot, "slop-cards": cards, "eliza-computer": site }))
     const listed = { CARD_MODE: "test", CARD_PILOT_REPOSITORIES: "11, 12" }
     const disagreement = "CARD_MODE and CARD_PILOT_REPOSITORIES must be the same in Slopbot, the card service and the site, and CARD_MODE one of off, record, test, live and paused"
+    const template = reviewed.find((entry) => entry.file.name === "slop-cards")
+    const templateMasked = template === undefined ? undefined : isolationIssue([
+      { ...template, path: "apps/cards/wrangler/cards.local.template.jsonc", template: true, environment: undefined, file: { ...template.file, vars: { ...template.file.vars, CARD_MODE: "live" } } },
+      ...withVars(reviewed, { "slop-slopbot": { CARD_MODE: "live" }, "slop-cards": { CARD_MODE: "off" }, "eliza-computer": { CARD_MODE: "live" } }),
+    ])
     assert.deepStrictEqual({
       shipped: isolationIssue(reviewed),
       same: issue(listed, { ...listed, CARD_PILOT_REPOSITORIES: "12,11" }),
@@ -47,7 +52,8 @@ layer(NodeServices.layer)((it) => {
       otherList: issue(listed, { ...listed, CARD_PILOT_REPOSITORIES: "11" }),
       siteBehind: issue(listed, listed, {}),
       unknown: issue({ CARD_MODE: "on" }, { CARD_MODE: "on" }),
-    }, { shipped: undefined, same: undefined, paused: undefined, slopbotAhead: disagreement, serviceAhead: disagreement, otherList: disagreement, siteBehind: disagreement, unknown: disagreement })
+      templateMasked,
+    }, { shipped: undefined, same: undefined, paused: undefined, slopbotAhead: disagreement, serviceAhead: disagreement, otherList: disagreement, siteBehind: disagreement, unknown: disagreement, templateMasked: disagreement })
   })
 
   it.effect("The site reaches the card service only after a production release published it", () => effect {

@@ -291,7 +291,7 @@ function cardVars(reviewed: Reviewed | undefined) {
 
 function cardIssue(reviewed: ReadonlyArray<Reviewed>) {
   const site = pagesOf(reviewed, "Production")
-  const named = (worker: string) => cardVars(reviewed.find((entry) => entry.file.name === worker))
+  const named = (worker: string) => cardVars(reviewed.find((entry) => !entry.template && entry.environment === "Production" && entry.file.name === worker))
   const cards = named("slop-cards")
   const others = [named("slop-slopbot"), cardVars(typeof site === "string" ? undefined : site)]
   return cardsPublishable({ knownMode: cardModes.has(cards.mode), sameMode: others.every((other) => other.mode === cards.mode), sameRepositories: others.every((other) => other.repositories === cards.repositories) })
