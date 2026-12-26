@@ -248,12 +248,23 @@ function elements(bytes: Uint8Array, from: number, to: number): Element[] | null
   return offset === to ? found : null;
 }
 
+const MASTER_ELEMENTS: ReadonlySet<number> = new Set([EBML, SEGMENT, 0x114d9b74, 0x1549a966, TRACKS, 0x1f43b675, 0x1c53bb6b, 0x1254c367, 0x1043a770, 0xae, 0x4dbb, 0xbb, 0xb6, 0x7373, 0x61a7, 0xe0, 0xe1]);
+
+/** @throws {never} */
+function crcLengthsOk(bytes: Uint8Array, from: number, to: number, depth: number): boolean {
+  if (depth > 16) return true;
+  const found = elements(bytes, from, to);
+  if (found === null) return true;
+  return found.every((element) => (element.id !== 0xbf || element.end - element.start === 4) && (!MASTER_ELEMENTS.has(element.id) || crcLengthsOk(bytes, element.start, element.end, depth + 1)));
+}
+
 /** @throws {never} */
 export function wellFormedWebm(bytes: Uint8Array): boolean {
   const [head, segment, ...rest] = elements(bytes, 0, bytes.length) ?? [];
   if (head?.id !== EBML || segment?.id !== SEGMENT || rest.length > 0) return false;
   const doctype = elements(bytes, head.start, head.end)?.find((element) => element.id === DOCTYPE);
   if (doctype === undefined || String.fromCharCode(...bytes.subarray(doctype.start, doctype.end)).replace(/\0+$/u, "") !== "webm") return false;
+  if (!crcLengthsOk(bytes, 0, bytes.length, 0)) return false;
   const parts = elements(bytes, segment.start, segment.end);
   if (parts === null || !parts.some((part) => part.id === TRACKS)) return false;
   return parts.every((part) => SEGMENT_PARTS.has(part.id) && (part.id !== 0xbf || part.end - part.start === 4) && (part.id !== 0xec || part.end - part.start <= MAX_PADDING_TEXT || bytes.subarray(part.start, part.end).every((byte) => byte === 0)));
