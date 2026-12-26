@@ -186,13 +186,31 @@ interface FontTable {
   readonly tag: string;
   readonly offset: number;
   readonly length: number;
+  readonly checksum?: number;
+}
+
+// OpenType table checksum: sum of the table as big-endian uint32 words, the
+// table zero-padded to a multiple of four bytes. The head/bhed
+// checkSumAdjustment field (bytes 8..11) counts as zero.
+function tableChecksum(bytes: Uint8Array, table: FontTable): number {
+  let sum = 0;
+  for (let i = 0; i < align4(table.length); i += 4) {
+    let word = 0;
+    for (let j = 0; j < 4; j += 1) {
+      const index = i + j;
+      const byte = index >= table.length || ((table.tag === "head" || table.tag === "bhed") && index >= 8 && index < 12) ? 0 : at(bytes, table.offset + index);
+      word = ((word << 8) | byte) >>> 0;
+    }
+    sum = (sum + word) >>> 0;
+  }
+  return sum;
 }
 
 function tablesEnd(bytes: Uint8Array, directoryEnd: number, tables: ReadonlyArray<FontTable>): number | null {
   const tags = new Set<string>();
   let end = directoryEnd;
   for (const table of tables) {
-    if (tags.has(table.tag) || table.offset < directoryEnd || table.offset % 4 !== 0 || table.offset + table.length > bytes.length) return null;
+    if (tags.has(table.tag) || table.offset < directoryEnd || table.offset % 4 !== 0 || table.offset + table.length > bytes.length || (table.checksum !== undefined && table.checksum !== tableChecksum(bytes, table))) return null;
     tags.add(table.tag);
     end = Math.max(end, table.offset + table.length);
   }
@@ -215,7 +233,7 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
   const count = uint16(bytes, 4);
   const directoryEnd = 12 + 16 * count;
   if (count === 0 || directoryEnd > bytes.length) return false;
-  const tables = directory(bytes, 12, count, 16, (index) => ({ tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 8), length: uint32(bytes, index + 12) }));
+  const tables = directory(bytes, 12, count, 16, (index) => ({ tag: ascii(bytes, index, 4), checksum: uint32(bytes, index + 4), offset: uint32(bytes, index + 8), length: uint32(bytes, index + 12) }));
   const end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
   const head = tables?.findLast((table) => table.tag === "head" || table.tag === "bhed");
   return end !== null && head !== undefined && head.length >= 12 && bytes.length <= align4(end);
@@ -226,7 +244,7 @@ function wellFormedWoff(bytes: Uint8Array): boolean {
   const count = uint16(bytes, 12);
   const directoryEnd = 44 + 20 * count;
   if (count === 0 || directoryEnd > bytes.length) return false;
-  const tables = directory(bytes, 44, count, 20, (index) => (uint32(bytes, index + 8) > uint32(bytes, index + 12) ? null : { tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 4), length: uint32(bytes, index + 8) }));
+  const tables = directory(bytes, 44, count, 20, (index) => (uint32(bytes, index + 8) > uint32(bytes, index + 12) ? null : { tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 4), length: uint32(bytes, index + 8), ...(uint32(bytes, index + 8) === uint32(bytes, index + 12) ? { checksum: uint32(bytes, index + 16) } : {}) }));
   let end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
   for (const [offsetAt, lengthAt] of [[24, 28], [36, 40]] as const) {
     const offset = uint32(bytes, offsetAt);
