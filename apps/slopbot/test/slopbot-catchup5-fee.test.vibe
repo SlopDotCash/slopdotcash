@@ -423,7 +423,7 @@ layer(World, { timeout: "240 seconds" })((it) => {
     })
   })
 
-  it.effect('An unpaid ask closes its pull request an hour later and not before, a paid or reopened one stays open, work that answers a wanted issue stays open, an unreadable link waits a day, and an ask without a timer never closes (spec/slopbot/submissionFeeGate.md, "An ask still unpaid an hour later closes the pull request")', () => effect {
+  it.effect('An unpaid ask closes its pull request an hour later and not before, a paid or reopened one stays open, work that answers a wanted issue stays open, an unreadable link waits a day, and an ask without a timer never closes (spec/slopbot/submissionFeeGate.md, "An ask still unpaid at its promised deadline closes the pull request")', () => effect {
     const { fees } = try FeeWorld
     const stateOf = effect (number: number) => try Effect.try(() => fees.fake.world.pull(repo, number).state)
     const unpaidOne = try opened("Left unpaid", t0 - 1000)
@@ -434,7 +434,7 @@ layer(World, { timeout: "240 seconds" })((it) => {
     const wanted = try opened("Wanted work", t0 - 1000, `Closes #${issue}`)
     for (const number of [unpaidOne, paidOne, older, unread, wanted]) try gated(number, t0)
     const promised = try Effect.try(() => fees.fake.world.pull(repo, unpaidOne).comments.some((comment) => comment.body.includes("still unpaid 1 hour after this comment, Slopbot closes this pull request")))
-    try Effect.promise(() => fees.db.prepare("UPDATE slopbot_fee_gates SET next_check_at = NULL WHERE repository_id = ? AND pull_number = ?").bind(repositoryId, older).run())
+    try Effect.promise(() => fees.db.prepare("UPDATE slopbot_fee_gates SET next_check_at = NULL, auto_close_at = NULL WHERE repository_id = ? AND pull_number = ?").bind(repositoryId, older).run())
     const early = [(try refreshed(unpaidOne, t0 + hour / 2)).outcome, try stateOf(unpaidOne)]
     try paidBy(paidOne, t0 + 2 * hour)
     try refreshed(paidOne, t0 + 3 * hour)
@@ -458,6 +458,48 @@ layer(World, { timeout: "240 seconds" })((it) => {
       unreadNow: ["submission fee not paid", "open", iso(t0 + 2 * day)],
       kept: ["open", "open", "open"],
       reopened: "open",
+    })
+  })
+
+  it.effect('An ask without a timer that is claimed while the setting is off and then cannot be read keeps its day-long backoff and never closes, and an ask repeated after a withdrawn payment never closes either (spec/slopbot/submissionFeeGate.md, "An ask still unpaid at its promised deadline closes the pull request"; spec/slopbot/submissionFeeGate.md, "Due checks are claimed before they are sent, 20 every five minutes"; spec/slopbot/submissionFeeGate.md, "A withdrawn payment asks again")', () => effect {
+    const { fees } = try FeeWorld
+    const stateOf = effect (number: number) => try Effect.try(() => fees.fake.world.pull(repo, number).state)
+    const older = try opened("Asked before the rule, then unreadable", t0 - 1000)
+    const withdrawn = try opened("Asked again after withdrawal", t0 - 1000)
+    for (const number of [older, withdrawn]) try gated(number, t0)
+    try Effect.promise(() => fees.db.prepare("UPDATE slopbot_fee_gates SET next_check_at = NULL, auto_close_at = NULL WHERE repository_id = ? AND pull_number = ?").bind(repositoryId, older).run())
+    try paidBy(withdrawn, t0 + 1000)
+    try refreshed(withdrawn, t0 + 2000)
+    try Effect.promise(() => fees.db.prepare("UPDATE submission_fee_items SET paid_at = NULL, paid_network = NULL, paid_deposit_id = NULL WHERE repository_id = ? AND pull_number = ?").bind(repositoryId, withdrawn).run())
+    const askedAgain = [(try refreshed(withdrawn, t0 + 3000)).outcome, (try gateOf(withdrawn))?.next_check_at]
+    fees.manifest = settingOn(false)
+    fees.sent.length = 0
+    try at(t0 + hour, dispatchFeeChecks())
+    const claimed = fees.sent.flatMap((job) => job.kind === "submission_fee" ? [job.number] : [])
+    try Effect.promise(() => fees.db.prepare("UPDATE slopbot_installations SET removed_at = ? WHERE installation_id = ?").bind(iso(t0 + hour), installationId).run())
+    const unreadable = [(try refreshed(older, t0 + hour + 1000)).outcome, (try gateOf(older))?.next_check_at]
+    fees.sent.length = 0
+    try at(t0 + hour + 10 * 60_000, dispatchFeeChecks())
+    const tooSoon = fees.sent.flatMap((job) => job.kind === "submission_fee" ? [job.number] : [])
+    fees.sent.length = 0
+    try at(t0 + hour + 1000 + day, dispatchFeeChecks())
+    const afterBackoff = fees.sent.flatMap((job) => job.kind === "submission_fee" ? [job.number] : [])
+    try Effect.promise(() => fees.db.prepare("UPDATE slopbot_installations SET removed_at = NULL WHERE installation_id = ?").bind(installationId).run())
+    fees.manifest = settingOn(true)
+    const autoCloseOf = effect (number: number) => {
+      const [row] = (try Effect.promise(() => fees.db.prepare("SELECT auto_close_at FROM slopbot_fee_gates WHERE repository_id = ? AND pull_number = ?").bind(repositoryId, number).all())).results
+      return row?.auto_close_at ?? null
+    }
+    const later = [(try refreshed(older, t0 + 2 * day)).outcome, try stateOf(older), try autoCloseOf(older)]
+    const withdrawnLater = [(try refreshed(withdrawn, t0 + 2 * day)).outcome, try stateOf(withdrawn), try autoCloseOf(withdrawn)]
+    try same({ askedAgain, claimedOlder: claimed.includes(older), unreadable, tooSoonOlder: tooSoon.includes(older), afterBackoffOlder: afterBackoff.includes(older), later, withdrawnLater }, {
+      askedAgain: ["submission fee payment withdrawn; asked again", null],
+      claimedOlder: true,
+      unreadable: ["installation removed or suspended", iso(t0 + hour + 1000 + day)],
+      tooSoonOlder: false,
+      afterBackoffOlder: true,
+      later: ["submission fee not paid", "open", null],
+      withdrawnLater: ["submission fee not paid", "open", null],
     })
   })
 

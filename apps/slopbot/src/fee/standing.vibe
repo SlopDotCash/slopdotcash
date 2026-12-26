@@ -174,7 +174,7 @@ export effect function coverByStandingDeposit(
 }
 
 export effect function recordStandingCoverGate(pull: PullRef, commentId: number, at: string) {
-  try keepGate(pull, { state: "released", reason: standingCoverReason, commentId, nextCheckAt: null }, at)
+  try keepGate(pull, { state: "released", reason: standingCoverReason, commentId, nextCheckAt: null, autoCloseAt: null }, at)
 }
 
 const maxKeepMarkPages = 20
