@@ -16919,7 +16919,7 @@
     },
     {
       "path": "spec/frontend/presentation.md",
-      "sha256": "21071c9d457f4c0e648deba8082a0cb3896eb9c616181c494e96b341ba5a88ec",
+      "sha256": "1bb5f3d0bae9d8ef7d550b7553596328fdf83543a8a7251b5896c5c4870174ea",
       "module": "frontend__presentation",
       "stories": [
         {
@@ -16928,43 +16928,43 @@
         },
         {
           "heading": "Story: Find account controls on their existing separate pages",
-          "line": 104
+          "line": 109
         },
         {
           "heading": "Story: Read the Inbox like an email inbox",
-          "line": 154
+          "line": 159
         },
         {
           "heading": "Story: Complete project setup with explicit independent readiness",
-          "line": 403
+          "line": 408
         },
         {
           "heading": "Story: Use the approved page-view beacon without exposing private navigation",
-          "line": 555
+          "line": 560
         },
         {
           "heading": "Story: Read token tickers without mistaking them for a dollar valuation",
-          "line": 601
+          "line": 606
         },
         {
           "heading": "Story: Read exact amounts in their own asset",
-          "line": 657
+          "line": 662
         },
         {
           "heading": "Story: See the site under the name it was reached by",
-          "line": 708
+          "line": 713
         },
         {
           "heading": "Story: Hand the contribution prompt to an agent",
-          "line": 732
+          "line": 737
         },
         {
           "heading": "Story: Choose the contributor or maintainer journey on Home",
-          "line": 789
+          "line": 794
         },
         {
           "heading": "Story: Open Home without a ranking of people",
-          "line": 833
+          "line": 840
         }
       ],
       "rules": [
@@ -16984,7 +16984,7 @@
         },
         {
           "heading": "Story: Start contribution or private reporting when discovery is unavailable / A dated sponsored-pools notice shows under the header until 12 December 2026 unless dismissed",
-          "line": 36,
+          "line": 40,
           "definitions": [
             "noticeEndsDay",
             "noticeShown",
@@ -16996,7 +16996,7 @@
         },
         {
           "heading": "Story: Start contribution or private reporting when discovery is unavailable / The campaign keeps one stable accessible heading and respects reduced motion",
-          "line": 57,
+          "line": 61,
           "definitions": [
             "Motion",
             "campaignAnimationEnabled",
@@ -17018,7 +17018,7 @@
         },
         {
           "heading": "Story: Find account controls on their existing separate pages / Settings keeps wallet and email controls expanded without account navigation tabs",
-          "line": 106,
+          "line": 111,
           "definitions": [
             "AccountLayout",
             "acceptedAccountLayout",
@@ -17037,7 +17037,7 @@
         },
         {
           "heading": "Story: Read the Inbox like an email inbox / Each notice kind belongs to one of three Inbox categories",
-          "line": 171,
+          "line": 176,
           "definitions": [
             "NoticeCategory",
             "InboxFilter",
@@ -17058,7 +17058,7 @@
         },
         {
           "heading": "Story: Read the Inbox like an email inbox / Marking read takes only the unread notices the filter shows",
-          "line": 226,
+          "line": 231,
           "definitions": [
             "marksWholePage",
             "shownUnreadKeys",
@@ -17069,7 +17069,7 @@
         },
         {
           "heading": "Story: Read the Inbox like an email inbox / Rows fall into Today, Yesterday, This week and Earlier sections by the reader's calendar day, keeping the store's order",
-          "line": 245,
+          "line": 250,
           "definitions": [
             "DaySection",
             "InboxSection",
@@ -17093,7 +17093,7 @@
         },
         {
           "heading": "Story: Read the Inbox like an email inbox / A run of rows from one sender with one subject inside a section reads as one bundle",
-          "line": 304,
+          "line": 309,
           "definitions": [
             "NoticeBundle",
             "BundleRun",
@@ -17115,7 +17115,7 @@
         },
         {
           "heading": "Story: Read the Inbox like an email inbox / A row's age reads as now, minutes or hours for a day and then as its date",
-          "line": 353,
+          "line": 358,
           "definitions": [
             "AgeUnit",
             "NoticeAge",
@@ -17126,7 +17126,7 @@
         },
         {
           "heading": "Story: Read the Inbox like an email inbox / Opening an unread row marks only that notice read and never acknowledges it",
-          "line": 376,
+          "line": 381,
           "definitions": [
             "readOnOpen",
             "lawOpeningMarksOnlyThatNotice",
@@ -17136,7 +17136,7 @@
         },
         {
           "heading": "Story: Complete project setup with explicit independent readiness / Setup presents Project, Rewards and Review with both skill previews",
-          "line": 405,
+          "line": 410,
           "definitions": [
             "SetupPresentation",
             "honorSystemKept",
@@ -17178,7 +17178,7 @@
         },
         {
           "heading": "Story: Complete project setup with explicit independent readiness / Setup readiness shows authority, Slopbot, security and funding separately",
-          "line": 515,
+          "line": 520,
           "definitions": [
             "SetupStatus",
             "SetupAction",
@@ -17194,7 +17194,7 @@
         },
         {
           "heading": "Story: Use the approved page-view beacon without exposing private navigation / Only production slop.cash loads the approved first-party Cloudflare beacon",
-          "line": 557,
+          "line": 562,
           "definitions": [
             "SiteEnvironment",
             "BeaconEvidence",
@@ -17205,7 +17205,7 @@
         },
         {
           "heading": "Story: Use the approved page-view beacon without exposing private navigation / A blocked or failed beacon cannot block the page or its actions",
-          "line": 583,
+          "line": 588,
           "definitions": [
             "BeaconStatus",
             "pageMayProceed",
@@ -17216,7 +17216,7 @@
         },
         {
           "heading": "Story: Read token tickers without mistaking them for a dollar valuation / Project tokens have one dollar prefix while native and approved stablecoin tickers have none",
-          "line": 603,
+          "line": 608,
           "definitions": [
             "TickerKind",
             "DecodedTicker",
@@ -17233,7 +17233,7 @@
         },
         {
           "heading": "Story: Read exact amounts in their own asset / Amounts display exactly in their asset's decimals with grouped whole digits and no trailing fraction zeros",
-          "line": 663,
+          "line": 668,
           "definitions": [
             "ShownAmount",
             "decimalPlaces",
@@ -17252,7 +17252,7 @@
         },
         {
           "heading": "Story: See the site under the name it was reached by / The wordmark and footer domain follow the serving host",
-          "line": 713,
+          "line": 718,
           "definitions": [
             "PublicDomain",
             "publicDomain",
@@ -17262,7 +17262,7 @@
         },
         {
           "heading": "Story: Hand the contribution prompt to an agent / Agent shortcuts sit beside the generic agent setup and opening one also copies the prompt",
-          "line": 737,
+          "line": 742,
           "definitions": [
             "AgentTarget",
             "AgentPayload",
@@ -17282,18 +17282,18 @@
         },
         {
           "heading": "Story: Choose the contributor or maintainer journey on Home / Home offers a Contributor / Maintainer switch whose journey sets the heading, the prompt and every agent's skill address together",
-          "line": 794,
+          "line": 799,
           "definitions": [
             "HomeAudience",
             "CopyFeedback",
-            "maintainerQuery",
+            "contributorQuery",
             "audienceOf",
             "audienceQuery",
             "skillPath",
             "audienceChanges",
             "feedbackAfterChoice",
             "lawPromptAndLauncherFollowTheAudience",
-            "lawUnknownAudienceIsContributor",
+            "lawUnknownAudienceIsMaintainer",
             "lawSwitchResetsFeedback",
             "lawChoosingTheShownJourneyDoesNothing",
             "queryValues"
@@ -17301,7 +17301,7 @@
         },
         {
           "heading": "Story: Open Home without a ranking of people / Home shows no ranking of contributors",
-          "line": 839,
+          "line": 846,
           "definitions": [
             "homeRanksContributors",
             "lawHomeNeverRanksContributors",
@@ -17318,35 +17318,35 @@
       "references": [
         {
           "target": "../operations/notifications.md",
-          "line": 160
+          "line": 165
         },
         {
           "target": "../operations/notifications.md",
-          "line": 379
+          "line": 384
         },
         {
           "target": "./projections.md",
-          "line": 413
+          "line": 418
         },
         {
           "target": "../backend/closureConsent.md",
-          "line": 422
-        },
-        {
-          "target": "../backend/intakeCap.md",
           "line": 427
         },
         {
+          "target": "../backend/intakeCap.md",
+          "line": 432
+        },
+        {
           "target": "../settlement/maintainerShare.md",
-          "line": 429
+          "line": 434
         },
         {
           "target": "./fundPool.md",
-          "line": 519
+          "line": 524
         },
         {
           "target": "./projections.md#a-projects-month-shows-shares-while-funded-and-merged-pull-requests-otherwise",
-          "line": 848
+          "line": 855
         }
       ]
     },
