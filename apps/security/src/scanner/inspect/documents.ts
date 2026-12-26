@@ -252,7 +252,7 @@ const MASTER_ELEMENTS: ReadonlySet<number> = new Set([EBML, SEGMENT, 0x114d9b74,
 
 /** @throws {never} */
 function crcLengthsOk(bytes: Uint8Array, from: number, to: number, depth: number): boolean {
-  if (depth > 16) return true;
+  if (depth > 16) return false;
   const found = elements(bytes, from, to);
   if (found === null) return true;
   return found.every((element) => (element.id !== 0xbf || element.end - element.start === 4) && (!MASTER_ELEMENTS.has(element.id) || crcLengthsOk(bytes, element.start, element.end, depth + 1)));
