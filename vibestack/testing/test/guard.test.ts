@@ -51,3 +51,25 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("count the whole file-placement verb family as writes through one table", () => {
+  it("counts the family and ignores controls", () => {
+    expect(shellWrites("cp src gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("mv src gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("cp a b gen/d", "/repo")).toEqual(["/repo/gen/d/a", "/repo/gen/d/b"]);
+    expect(shellWrites("cp -t gen a b", "/repo")).toEqual(["/repo/gen/a", "/repo/gen/b"]);
+    expect(shellWrites("install -m 644 src gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("ln -s src gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("touch gen/f gen/g", "/repo")).toEqual(["/repo/gen/f", "/repo/gen/g"]);
+    expect(shellWrites("mkdir -p gen/d", "/repo")).toEqual(["/repo/gen/d"]);
+    expect(shellWrites("dd if=/dev/zero of=gen/f bs=1 count=1", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("truncate -s 0 gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("rsync -a src/ gen/d/", "/repo")).toEqual(["/repo/gen/d"]);
+    expect(shellWrites("sudo cp src gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("cd gen && cp ../src f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("cp --help", "/repo")).toEqual([]);
+    expect(shellWrites("rsync -a src/ user@host:/srv/d/", "/repo")).toEqual([]);
+    expect(shellWrites("ls gen", "/repo")).toEqual([]);
+    expect(shellWrites("cat gen/f", "/repo")).toEqual([]);
+  });
+});
