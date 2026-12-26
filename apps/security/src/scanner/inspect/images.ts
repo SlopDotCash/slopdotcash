@@ -167,7 +167,16 @@ function wellFormedWebp(bytes: Uint8Array): boolean {
     if (!/^[A-Z0-9 ]{4}$/u.test(tag)) return false;
     const size = le(offset + 4);
     if (tag === "VP8X" && (chunks !== 0 || size !== 10)) return false;
-    if (tag === "VP8 " || tag === "VP8L") hasImage = true;
+    if (tag === "VP8 ") {
+      hasImage = true;
+      // A VP8 chunk must hold the full 10-byte keyframe header (frame tag,
+      // start code, scaling and dimensions). The frame tag's 19-bit
+      // first-partition size counts the bytes after that header; it cannot
+      // run past the chunk.
+      if (size < 10) return false;
+      if (((at(bytes, offset + 8) | (at(bytes, offset + 9) << 8) | (at(bytes, offset + 10) << 16)) >>> 5) > size - 10) return false;
+    }
+    if (tag === "VP8L") hasImage = true;
     if (tag === "ANMF") {
       if (first !== "VP8X") return false;
       hasImage = true;
