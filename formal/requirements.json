@@ -1052,6 +1052,7 @@
             "Story: Pay a project its share once a month, and never twice / A share is in at most one payment that still counts",
             "Story: Pay a project its share once a month, and never twice / A payment is looked up at Stripe before it is tried again, and is never given up because time passed",
             "Story: Pay a project its share once a month, and never twice / Posted is not final, and shares come free only when Stripe can no longer send the payment",
+            "Story: Pay a project its share once a month, and never twice / What a person was paid is added to their total in the same write",
             "Story: Pay a project its share once a month, and never twice / The setup page names the payee, and says what waits, what is on its way and what was paid"
           ]
         },
