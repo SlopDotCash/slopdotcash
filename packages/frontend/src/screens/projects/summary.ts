@@ -151,11 +151,26 @@ export function backlogExempt(project: Pick<ShownProject, "reward" | "securityBo
   return capOf(project, periodContaining(Math.floor(nowMs / 1000))) <= 0n;
 }
 
+function dayExists(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T/u.exec(value);
+  if (match === null || !Number.isFinite(Date.parse(value))) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return daysInMonth !== undefined && day >= 1 && day <= daysInMonth;
+}
+
+function catchUpUntilMs(catchUpUntil: string | undefined): number {
+  return catchUpUntil === undefined || !dayExists(catchUpUntil) ? Number.NaN : Date.parse(catchUpUntil);
+}
+
 /** @throws {RangeError} */
 export function projectOutOfRotation(project: Pick<ShownProject, "id" | "status" | "record" | "reward" | "securityBounty">, merge: Shown<MergeIndex>, nowMs: number): boolean {
   if (merge.status !== "Current" && merge.status !== "Stale") return false;
   const { active, catchUpUntil } = slopbotSettings(project);
-  const parsed = catchUpUntil === undefined ? Number.NaN : Date.parse(catchUpUntil);
+  const parsed = catchUpUntilMs(catchUpUntil);
   const until = Number.isFinite(parsed) ? Math.floor(parsed / hourMs) : 0;
   const now = Math.floor(nowMs / hourMs);
   return backlogHeld(active, backlogExempt(project, nowMs), until > now, until, (merge.value?.get(project.id) ?? []).map(storedBacklogRead), now);
@@ -165,7 +180,7 @@ export function projectOutOfRotation(project: Pick<ShownProject, "id" | "status"
 export function projectBacklogNotice(project: Pick<ShownProject, "id" | "status" | "record" | "reward" | "securityBounty">, merge: Shown<MergeIndex>, nowMs: number): string | undefined {
   if (merge.status !== "Current" && merge.status !== "Stale") return undefined;
   const { active, catchUpUntil } = slopbotSettings(project);
-  const parsed = catchUpUntil === undefined ? Number.NaN : Date.parse(catchUpUntil);
+  const parsed = catchUpUntilMs(catchUpUntil);
   const until = Number.isFinite(parsed) ? Math.floor(parsed / hourMs) : 0;
   const now = Math.floor(nowMs / hourMs);
   if (until > now && catchUpUntil !== undefined) return `${catchUpNoticePrefix}${formatDate(catchUpUntil)}${catchUpNoticeSuffix}`;
