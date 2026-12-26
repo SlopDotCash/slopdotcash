@@ -57,5 +57,10 @@ describe('scanner WebP VP8 partition size (spec/security/admission.md, "Every re
     expect(wellFormedImage("a.webp", webp(vp8x, vp8(4, 4)))).toBe("webp");
     expect(wellFormedImage("a.webp", webp(vp8x, vp8(9, 4)))).toBeNull();
     expect(wellFormedImage("a.webp", webp(chunk("VP8L", [0x2f, 0, 0, 0, 0, 0])))).toBe("webp");
+    // A VP8 chunk shorter than the 10-byte keyframe header holds no frame
+    // tag at all, so it cannot be a decodable image.
+    expect(wellFormedImage("a.webp", webp(chunk("VP8 ", [])))).toBeNull();
+    expect(wellFormedImage("a.webp", webp(chunk("VP8 ", [0x10, 0, 0, 0x9d, 0x01, 0x2a, 1, 0, 1])))).toBeNull();
+    expect(wellFormedImage("a.webp", webp(vp8x, chunk("VP8 ", [])))).toBeNull();
   });
 });
