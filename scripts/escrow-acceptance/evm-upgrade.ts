@@ -48,6 +48,7 @@ import {
   Waiting,
 } from "./shared";
 import {
+  hasStraggler,
   type PlannedTransaction,
   type Qualification,
   UPGRADE_SCHEMA as SCHEMA,
@@ -303,8 +304,8 @@ async function execute(run: Qualification) {
     const recorded = run.before.vaults.some((record) =>
       same(record.vault, vault),
     );
-    if (recorded && !run.stragglers.includes(vault)) continue;
-    if (!run.stragglers.includes(vault)) run.stragglers.push(vault);
+    if (recorded && !hasStraggler(run.stragglers, vault)) continue;
+    if (!hasStraggler(run.stragglers, vault)) run.stragglers.push(vault);
     if (!recorded) {
       const observed = String(await rpc("eth_blockNumber", []));
       run.before.vaults.push(
