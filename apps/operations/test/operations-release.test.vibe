@@ -941,6 +941,8 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
     const refused: Array<string | void> = []
     for (const header of [
       { schemaVersion: "7", generatedAt },
+      { schemaVersion: 7, generatedAt },
+      { schemaVersion: 0, generatedAt },
       { schemaVersion: true, generatedAt },
       { generatedAt },
       { schemaVersion: "6" },
@@ -955,7 +957,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       collected, refused,
     }, {
       collected: [{ kind: "retained", recordedAt: generatedAt }, { kind: "retained", recordedAt: generatedAt }],
-      refused: Array(6).fill("BundleRefused"),
+      refused: Array(8).fill("BundleRefused"),
     }))
   }))
 
