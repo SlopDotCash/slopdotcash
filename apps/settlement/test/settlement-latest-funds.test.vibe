@@ -1,0 +1,66 @@
+// spec/settlement/vaultSnapshots.md, "A page that asks for money can read a vault's latest totals, which are never stored or shown as funds"
+import { assert, layer } from "@effect/vitest"
+import { Response as WebResponse } from "miniflare"
+import type { VaultSnapshot } from "../src/client/vault.vibe"
+import { latestFunds } from "../src/vault/latestFunds.vibe"
+import { PaymentRpc } from "../src/vault/rpc.vibe"
+
+const vaultA = `0x${"a".repeat(40)}`
+const vaultB = `0x${"b".repeat(40)}`
+
+function snapshot(vault: string): VaultSnapshot {
+  return {
+    projectId: "eliza",
+    network: "base-mainnet",
+    chain: "base",
+    vault,
+    assetAddress: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+    assetDecimals: 6,
+    totalDeposited: "0",
+    totalPaid: "0",
+    totalPayoutFees: "0",
+    totalGrossWithdrawn: "0",
+    totalWithdrawalFees: "0",
+    freeBalance: null,
+    reservedPrincipal: null,
+    reservedFees: null,
+    accruedFees: null,
+    reserved: null,
+    blockNumber: "1",
+    blockTime: "2026-11-17T00:00:00.000Z",
+    observedAt: "2026-11-17T00:00:00.000Z",
+  }
+}
+
+const word = (value: bigint) => value.toString(16).padStart(64, "0")
+const totals = `0x${[7_000_000n, 0n, 0n, 0n, 0n, 7_000_000n, 0n, 0n, 0n, 0n].map(word).join("")}`
+
+layer(Layer.empty, { excludeTestServices: true, timeout: "30 seconds" })((it) => {
+  it.effect(`Two vaults' latest totals are read at once, each finalized before its latest, so one slow vault does not queue the next (spec/settlement/vaultSnapshots.md, "A page that asks for money can read a vault's latest totals, which are never stored or shown as funds")`, () => effect {
+    const calls: string[] = []
+    const chain = Layer.succeed(HttpClient.HttpClient, HttpClient.make((request) => effect {
+      const body = request.body
+      if (body._tag !== "Uint8Array") return try die(new Error("an RPC request has a body"))
+      const asked = try orDie(Effect.try(() => JSON.parse(new TextDecoder().decode(body.body)) as { readonly id: unknown; readonly method: string; readonly params?: ReadonlyArray<unknown> }))
+      if (asked.method === "eth_chainId") {
+        return HttpClientResponse.fromWeb(request, try orDie(Effect.try(() => WebResponse.json({ jsonrpc: "2.0", id: asked.id, result: "0x2105" }) as unknown as globalThis.Response)))
+      }
+      const call = asked.params?.[0] as { readonly to: string }
+      const block = String(asked.params?.[1])
+      calls.push(`${call.to}:${block}`)
+      if (call.to === vaultA && block === "finalized") {
+        for (let waited = 0; waited < 100 && !calls.includes(`${vaultB}:finalized`); waited++) try Effect.sleep("20 millis")
+      }
+      return HttpClientResponse.fromWeb(request, try orDie(Effect.try(() => WebResponse.json({ jsonrpc: "2.0", id: asked.id, result: totals }) as unknown as globalThis.Response)))
+    }))
+    const rpc = Layer.succeed(PaymentRpc, { urls: { "base-mainnet": Redacted.make(["https://base.rpc.test"]) }, genesis: {} })
+    let found: Effect.Success<ReturnType<typeof latestFunds>> = []
+    provide Layer.mergeAll(chain, rpc) {
+      found = try latestFunds([snapshot(vaultA), snapshot(vaultB)])
+    }
+    try Effect.try(() => assert.deepStrictEqual(found.map((entry) => entry.vault), [vaultA, vaultB]))
+    try Effect.try(() => assert.deepStrictEqual(calls.slice(0, 2), [`${vaultA}:finalized`, `${vaultB}:finalized`]))
+    try Effect.try(() => assert.isBelow(calls.indexOf(`${vaultA}:finalized`), calls.indexOf(`${vaultA}:latest`)))
+    try Effect.try(() => assert.isBelow(calls.indexOf(`${vaultB}:finalized`), calls.indexOf(`${vaultB}:latest`)))
+  })
+})

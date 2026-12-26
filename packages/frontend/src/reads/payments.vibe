@@ -360,7 +360,7 @@ export effect function loadProjectVault(projectId: string) {
   return shownVault(vault, startedAtMs)
 }
 
-const latestDeadlineMs = 5_000
+const latestDeadlineMs = 15_000
 
 export interface ReadFunds {
   readonly deposited: bigint

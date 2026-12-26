@@ -22,24 +22,25 @@ effect function seen(vault: string) {
   return { finalized, latest }
 }
 
+effect function latestOf(urls: PaymentRpc.Shape["urls"], { network, vault }: VaultSnapshot) {
+  if (!isNetworkKey(network)) return undefined
+  const registry = NETWORKS[network]
+  const endpoint = urls[network]
+  if (registry.family !== "evm" || endpoint === undefined) return undefined
+  const chainId = try orDie(Effect.try(() => BigInt(registry.chainId)))
+  const read = effect {
+    provide evmRpc({ urls: endpoint, chainId, timeoutMs: readTimeoutMs }) {
+      return try seen(vault)
+    }
+  }
+  const { finalized, latest } = read catch () => ({ finalized: undefined, latest: undefined })
+  const serves = latestServed({ chain: "Evm", finalRead: finalized !== undefined, latestRead: latest !== undefined })
+  if (!serves || finalized === undefined || latest === undefined) return undefined
+  return { network, vault, finalized, latest } satisfies LatestVaultFunds
+}
+
 export effect function latestFunds(snapshots: ReadonlyArray<VaultSnapshot>) {
   const { urls } = try PaymentRpc
-  const found: LatestVaultFunds[] = []
-  for (const { network, vault } of snapshots) {
-    if (!isNetworkKey(network)) continue
-    const registry = NETWORKS[network]
-    const endpoint = urls[network]
-    if (registry.family !== "evm" || endpoint === undefined) continue
-    const chainId = try orDie(Effect.try(() => BigInt(registry.chainId)))
-    const read = effect {
-      provide evmRpc({ urls: endpoint, chainId, timeoutMs: readTimeoutMs }) {
-        return try seen(vault)
-      }
-    }
-    const { finalized, latest } = read catch () => ({ finalized: undefined, latest: undefined })
-    const serves = latestServed({ chain: "Evm", finalRead: finalized !== undefined, latestRead: latest !== undefined })
-    if (!serves || finalized === undefined || latest === undefined) continue
-    found.push({ network, vault, finalized, latest })
-  }
-  return found
+  const read = try Effect.forEach(snapshots, (snapshot) => latestOf(urls, snapshot), { concurrency: "unbounded" })
+  return read.filter((entry) => entry !== undefined)
 }
