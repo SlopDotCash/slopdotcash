@@ -151,7 +151,7 @@ describe('spec/cards/charges.md, "Every charge sends its receipt, and one that h
   })
 })
 
-describe('spec/cards/charges.md, "A card is saved from Stripe\'s own record, and backs at most three GitHub accounts"', () => {
+describe(`spec/cards/charges.md, "A card is saved from Stripe's own record, and backs at most three GitHub accounts"`, () => {
   it.effect("a card issued in a blocked country is refused and detached, and one from elsewhere or nowhere known is saved", () => effect {
     for (const issuer of [...blocked, "US", "UA", "RU", null]) {
       const world = cardWorld()
