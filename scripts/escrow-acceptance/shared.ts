@@ -371,6 +371,20 @@ export function waitPolicy() {
     );
   return { maxWaitMs: maxWait * 1000, pollMs: poll * 1000 };
 }
+/**
+ * The ESCROW_ACCEPTANCE_ASSETS list, lower-cased. A repeated asset is
+ * refused: each entry gets its own evidence record and vault, but the
+ * on-chain project id derives from the asset alone, so a repeat would
+ * collide with the first entry's project instead of proving a second one.
+ */
+export function acceptanceAssets(value: string): string[] {
+  const assets = value.split(",").map((asset) => asset.trim().toLowerCase());
+  if (!assets.length || assets.some((asset) => !/^0x[0-9a-f]{40}$/.test(asset)))
+    throw new Error("Factory and asset addresses must be EVM addresses");
+  if (new Set(assets).size !== assets.length)
+    throw new Error("ESCROW_ACCEPTANCE_ASSETS lists an asset more than once");
+  return assets;
+}
 export function unitDivisor(): bigint {
   const value = process.env.ESCROW_ACCEPTANCE_UNIT_DIVISOR ?? "1";
   if (!/^[1-9][0-9]*$/.test(value) || !/^10*$/.test(value))
