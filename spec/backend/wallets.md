@@ -285,6 +285,26 @@ pure val claimIdValues = Set("claim-a", "claim-b", "")
 pure val allowValues = Set(true, false)
 ```
 
+### A connection from a blocked place cannot add, confirm or authorize a payout wallet
+
+US sanctions bar paying people in the [blocked places](../cards/places.md),
+the one list every payment page shares (operator decision, 26 December 2026).
+Registering a payout wallet by either session or bearer claim, asking for or
+answering its confirmation challenge, turning public reuse on, and every EVM
+or Solana request of [binding consent](./bindingConsent.md) answer 451
+`payout_location_refused` from one of them. The check follows the sign-in and
+same-origin checks and precedes every other step (for public reuse, once the
+choice is read), so a refused request stores nothing, including no private
+case access row, and reaches no attester. Turning public reuse off stays
+open. An unknown place is admitted: this check reads where a connection comes
+from, not where a person lives.
+
+```quint
+import places as P from "../cards/places"
+pure def payoutSetupAdmitted(place: P::Place): bool = not(P::placeBlocked(place))
+pure val placeValues = P::placeValues
+```
+
 ### Claim and proof history remains bound to one partition
 
 An unsigned successor leaves the previous verified wallet effective. The

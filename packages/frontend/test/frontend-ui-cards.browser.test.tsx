@@ -540,6 +540,34 @@ describe("Run the card gate on a repository", () => {
     await phone("setup-earns");
   });
 
+  // spec/slopbot/cardDeposits.md, "A project can ask for cards only"
+  it("lets a project choose cards only before it turns the gate on, and offer the deposit again later", async () => {
+    await site.cards("live");
+    await signIn(mona.login, setupPath);
+    const choice = named("checkbox", "Also offer a stablecoin deposit");
+    const stored = () => site.sql("SELECT enabled, deposits_off FROM card_repositories");
+    const bullet = { text: "deposit in USDC or USDG instead. It goes back if you merge or use the work" };
+    await shown(choice).toMatchObject({ visible: true });
+    await shown(bullet).toMatchObject({ visible: true });
+    await site.click(choice);
+    await shown(bullet).toMatchObject({ visible: false });
+    expect(await stored()).toEqual([]);
+    await accessible();
+    await picture("setup-cards-only-off");
+    await site.click(named("button", "Turn on"));
+    await shown({ text: "Turned on for new pull requests." }).toMatchObject({ visible: true });
+    expect(await stored()).toEqual([{ enabled: 1, deposits_off: 1 }]);
+    await shown(bullet).toMatchObject({ visible: false });
+    await picture("setup-cards-only-on");
+    await phone("setup-cards-only-on");
+    await site.click(choice);
+    await shown({ text: "New contributors can pay a deposit instead." }).toMatchObject({ visible: true });
+    expect(await stored()).toEqual([{ enabled: 1, deposits_off: 0 }]);
+    await site.click(choice);
+    await shown({ text: "Cards only. New requests don't offer a deposit." }).toMatchObject({ visible: true });
+    expect(await stored()).toEqual([{ enabled: 1, deposits_off: 1 }]);
+  });
+
   // spec/frontend/feePages.md, "The card gate's deposit is exactly US$5 in a chain's stablecoin, kept to the address its ask fixed"
   it("sets, changes and clears the project's wallet, says why an address is refused, and shows each deposit", async () => {
     const readPath = "/api/v1/slopbot-cards/repositories";

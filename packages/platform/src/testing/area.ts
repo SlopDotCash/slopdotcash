@@ -49,6 +49,7 @@ export interface Ask {
   readonly json?: unknown;
   readonly body?: string | Uint8Array;
   readonly headers?: Readonly<Record<string, string>>;
+  readonly cf?: Readonly<Record<string, string>>;
   readonly as?: Session;
   readonly origin?: string | null;
 }
@@ -158,7 +159,7 @@ export function areaLayer(options: AreaOptions): Layer.Layer<Area> {
         ...ask.headers,
       };
       const body = ask.json === undefined ? ask.body : JSON.stringify(ask.json);
-      return mf.dispatchFetch(`${origin}${path}`, { method, headers, redirect: "manual", ...body === undefined ? {} : { body } });
+      return mf.dispatchFetch(`${origin}${path}`, { method, headers, redirect: "manual", ...body === undefined ? {} : { body }, ...ask.cf === undefined ? {} : { cf: ask.cf } });
     };
 
     const signIn = async (githubId: string, login: string): Promise<Session> => {

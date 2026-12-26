@@ -19,6 +19,7 @@ export schema CardRepositoryRow {
   readonly enabled: number
   readonly enabled_since: string
   readonly enabled_by: number
+  readonly deposits_off: number
 }
 
 export schema AskRow {
@@ -115,7 +116,7 @@ export function askViewOf(row: typeof AskRow.Type | undefined): AskView {
 }
 
 export effect function cardRepository(repositoryId: number) {
-  const row: typeof CardRepositoryRow.Type | undefined = try first(CardRepositoryRow, sql`SELECT repository_id, installation_id, owner, repo, enabled, enabled_since, enabled_by FROM card_repositories WHERE repository_id = ${repositoryId}`)
+  const row: typeof CardRepositoryRow.Type | undefined = try first(CardRepositoryRow, sql`SELECT repository_id, installation_id, owner, repo, enabled, enabled_since, enabled_by, deposits_off FROM card_repositories WHERE repository_id = ${repositoryId}`)
   return row
 }
 
@@ -125,16 +126,18 @@ export interface CardEnrollment {
   readonly owner: string
   readonly repo: string
   readonly by: number
+  readonly depositsOff?: boolean | undefined
 }
 
 export effect function enableRepository(input: CardEnrollment, at: string) {
-  try (try D1).run(sql`INSERT INTO card_repositories (repository_id, installation_id, owner, repo, enabled, enabled_since, enabled_by, updated_at)
-    VALUES (${input.repositoryId}, ${input.installationId}, ${input.owner}, ${input.repo}, 1, ${at}, ${input.by}, ${at})
+  const depositsOff = input.depositsOff === undefined ? null : Number(input.depositsOff)
+  try (try D1).run(sql`INSERT INTO card_repositories (repository_id, installation_id, owner, repo, enabled, enabled_since, enabled_by, updated_at, deposits_off)
+    VALUES (${input.repositoryId}, ${input.installationId}, ${input.owner}, ${input.repo}, 1, ${at}, ${input.by}, ${at}, coalesce(${depositsOff}, 0))
     ON CONFLICT(repository_id) DO UPDATE SET
       installation_id = excluded.installation_id, owner = excluded.owner, repo = excluded.repo, enabled = 1,
       enabled_since = CASE WHEN card_repositories.enabled = 0 THEN excluded.enabled_since ELSE card_repositories.enabled_since END,
       enabled_by = CASE WHEN card_repositories.enabled = 0 THEN excluded.enabled_by ELSE card_repositories.enabled_by END,
-      updated_at = excluded.updated_at`)
+      updated_at = excluded.updated_at, deposits_off = coalesce(${depositsOff}, card_repositories.deposits_off)`)
 }
 
 export effect function noteSource(repositoryId: number, source: string) {

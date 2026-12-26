@@ -112,6 +112,7 @@ function claimOf(payment: ReservedPayment): string {
 }
 
 function failureText(failure: CallFailure): string {
+  if (failure._tag === "Refused" && failure.status === 451) return failure.message
   return failure._tag === "Refused" && failure.status === 409 ? walletChanged : unavailable
 }
 

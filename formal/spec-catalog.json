@@ -4678,7 +4678,7 @@
     },
     {
       "path": "spec/backend/wallets.md",
-      "sha256": "ac022f0cacfa407061c8fe2af96a215db74646f12a9220bd2e537001fdaaf268",
+      "sha256": "5ea1121f0d075e5ba9ff0e329398a445fdf858512aa85142da52f7b74ce1cf4c",
       "module": "backend__wallets",
       "stories": [
         {
@@ -4687,7 +4687,7 @@
         },
         {
           "heading": "Story: Recover a wallet through the operator without giving the operator authority",
-          "line": 358
+          "line": 378
         }
       ],
       "rules": [
@@ -4799,8 +4799,16 @@
           ]
         },
         {
-          "heading": "Story: Replace a payout wallet without losing the current destination / Claim and proof history remains bound to one partition",
+          "heading": "Story: Replace a payout wallet without losing the current destination / A connection from a blocked place cannot add, confirm or authorize a payout wallet",
           "line": 288,
+          "definitions": [
+            "payoutSetupAdmitted",
+            "placeValues"
+          ]
+        },
+        {
+          "heading": "Story: Replace a payout wallet without losing the current destination / Claim and proof history remains bound to one partition",
+          "line": 308,
           "definitions": [
             "alwaysPartitionValid",
             "alwaysPredecessors",
@@ -4820,7 +4828,7 @@
         },
         {
           "heading": "Story: Replace a payout wallet without losing the current destination / Simulation covers matching messages, stale claims, exact expiry and replay",
-          "line": 327,
+          "line": 347,
           "definitions": [
             "byValues",
             "timestampValues",
@@ -4840,7 +4848,7 @@
         },
         {
           "heading": "Story: Recover a wallet through the operator without giving the operator authority / An operator claim is digest-idempotent, keeps the claim line and authorizes nothing",
-          "line": 364,
+          "line": 384,
           "definitions": [
             "OperatorClaim",
             "OperatorOutcome",
@@ -4859,7 +4867,7 @@
         },
         {
           "heading": "Story: Recover a wallet through the operator without giving the operator authority / The legacy possession verifier issues single-use challenges and keeps one attestation per claim",
-          "line": 430,
+          "line": 450,
           "definitions": [
             "possessionLifetime",
             "attestationFor",
@@ -4883,7 +4891,7 @@
         },
         {
           "heading": "Story: Recover a wallet through the operator without giving the operator authority / The effective claim and held deliveries follow the authorized claim",
-          "line": 506,
+          "line": 526,
           "definitions": [
             "AttemptEvidence",
             "effectiveClaim",
@@ -4901,7 +4909,9 @@
           ]
         }
       ],
-      "imports": [],
+      "imports": [
+        "cards__places"
+      ],
       "references": [
         {
           "target": "./bindingConsent.md",
@@ -4912,12 +4922,20 @@
           "line": 10
         },
         {
-          "target": "../settlement/recovery.md",
+          "target": "../cards/places.md",
+          "line": 290
+        },
+        {
+          "target": "./bindingConsent.md",
           "line": 294
         },
         {
+          "target": "../settlement/recovery.md",
+          "line": 314
+        },
+        {
           "target": "../settlement/payment.md",
-          "line": 514
+          "line": 534
         }
       ]
     },
@@ -41998,7 +42016,7 @@
     },
     {
       "path": "spec/slopbot/cardDeposits.md",
-      "sha256": "599ba6ba2bd95b885a64d7bcc7fde4872113bbab1df5f8414f10dcda616e0718",
+      "sha256": "ee4391a90e39cf27bc9f31fcff8279d3231cd024d33ac30e4fd74ecef0e351a2",
       "module": "slopbot__cardDeposits",
       "stories": [
         {
@@ -42023,8 +42041,17 @@
           ]
         },
         {
-          "heading": "Story: Pay a refundable stablecoin deposit instead of saving a card / A paid deposit stands in for a card on its own pull request only",
+          "heading": "Story: Pay a refundable stablecoin deposit instead of saving a card / A project can ask for cards only",
           "line": 66,
+          "definitions": [
+            "offersNewDeposit",
+            "lawCardsOnlyOffersNoDeposit",
+            "lawTheChoiceOnlyTakesAway"
+          ]
+        },
+        {
+          "heading": "Story: Pay a refundable stablecoin deposit instead of saving a card / A paid deposit stands in for a card on its own pull request only",
+          "line": 86,
           "definitions": [
             "DepositPaid",
             "covers",
@@ -42036,7 +42063,7 @@
         },
         {
           "heading": "Story: Pay a refundable stablecoin deposit instead of saving a card / A deposit is kept only after a seven-day notice of its own",
-          "line": 90,
+          "line": 110,
           "definitions": [
             "noticeStands",
             "lawACardNoticeNeverKeepsADeposit",
@@ -42045,7 +42072,7 @@
         },
         {
           "heading": "Story: Pay a refundable stablecoin deposit instead of saving a card / Every paid deposit gets one outcome, kept only for a confirmed rejection, and every doubt refunds",
-          "line": 107,
+          "line": 127,
           "definitions": [
             "Ruling",
             "DepositOutcome",
@@ -42068,7 +42095,7 @@
         },
         {
           "heading": "Story: Pay a refundable stablecoin deposit instead of saving a card / An admin sets the wallet a project's part goes to, and a new owner clears it",
-          "line": 184,
+          "line": 204,
           "definitions": [
             "standingContract",
             "WalletFacts",
@@ -42082,7 +42109,7 @@
         },
         {
           "heading": "Story: Pay a refundable stablecoin deposit instead of saving a card / Samples cover each deposit, ruling and wallet",
-          "line": 228,
+          "line": 248,
           "definitions": [
             "publishedValues",
             "monthCentsValues",
@@ -42125,23 +42152,23 @@
         },
         {
           "target": "../cards/charges.md",
-          "line": 73
+          "line": 93
         },
         {
           "target": "../fees/cardDeposits.md",
-          "line": 130
+          "line": 150
         },
         {
           "target": "../cards/shares.md",
-          "line": 187
+          "line": 207
         },
         {
           "target": "../cards/places.md",
-          "line": 192
+          "line": 212
         },
         {
           "target": "../fees/cardDeposits.md",
-          "line": 193
+          "line": 213
         }
       ]
     },

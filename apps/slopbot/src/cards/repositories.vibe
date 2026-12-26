@@ -41,13 +41,13 @@ export effect function readCardRepository(actor: Actor, request: CardRepositoryR
   return try settingsOf(access.canonical.repositoryId)
 }
 
-export effect function turnOnCards(actor: Actor, request: CardRepositoryRequest) {
+export effect function turnOnCards(actor: Actor, request: CardRepositoryRequest, depositsOff?: boolean) {
   const { canonical, installationId, repository } = try maintained(actor, request)
   const { owner, repo, repositoryId } = canonical
   const facts = try cardRepositoryFacts({ installationId, repositoryId, owner, repo, number: 0 }, repository.owner.id, repository.private)
   const refusal = refusals[enableOutcome("FactYes", try servesRepository(repositoryId), facts)]
   if (refusal !== undefined) throw refused(...refusal)
-  try enableRepository({ repositoryId, installationId, owner, repo, by: Number(actor.githubId) }, try isoNow())
+  try enableRepository({ repositoryId, installationId, owner, repo, by: Number(actor.githubId), depositsOff }, try isoNow())
   return try settingsOf(repositoryId)
 }
 

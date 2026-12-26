@@ -63,6 +63,26 @@ pure def lawAFullMonthSharesNothing(earning: S::Earning, wallet: bool, monthCent
 pure def lawThePartsAreThreeQuarters(published: int): bool = depositCents == G::rejectionCents and projectPartCents == 375
 ```
 
+### A project can ask for cards only
+
+Operator decision, 26 December 2026: someone with write access can turn the
+deposit off for their repository, so that its contributors are only asked for a
+card and never read about a stablecoin. It is on unless they turn it off. They
+choose when they turn the gate on or at any time after, by the same request, and
+one that does not name the choice leaves it as it was. Turning the gate off and
+on again keeps it. The choice is read when Slopbot asks, so it applies to new
+asks only: a deposit already offered can still be paid, and one already paid is
+sent back or kept as before.
+
+```quint
+pure def offersNewDeposit(cardsOnly: bool, mode: G::CardMode, published: int, ask: G::AskState, paidOnce: bool): bool =
+  not(cardsOnly) and offersDeposit(mode, published, ask, paidOnce)
+pure def lawCardsOnlyOffersNoDeposit(mode: G::CardMode, published: int, ask: G::AskState, paidOnce: bool): bool =
+  not(offersNewDeposit(true, mode, published, ask, paidOnce))
+pure def lawTheChoiceOnlyTakesAway(mode: G::CardMode, published: int, ask: G::AskState, paidOnce: bool): bool =
+  offersNewDeposit(false, mode, published, ask, paidOnce) == offersDeposit(mode, published, ask, paidOnce)
+```
+
 ### A paid deposit stands in for a card on its own pull request only
 
 While a deposit is paid and undecided its pull request counts as carded. The

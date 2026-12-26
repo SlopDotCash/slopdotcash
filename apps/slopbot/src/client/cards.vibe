@@ -94,6 +94,7 @@ export schema CardRepositoryView {
   readonly pulls: ReadonlyArray<CardSetupPull>
   readonly earning: CardEarningView
   readonly deposits?: CardDepositsView
+  readonly depositsOff?: boolean
 }
 
 export schema CardStartBody {
@@ -104,7 +105,7 @@ export schema CardStartBody {
 export schema CardStartView { readonly url: string }
 export schema CardRemoveView { readonly status: "removed" | "none" }
 export schema CardRefundView { readonly status: "recorded" | "none" | "too-late" | "already-asked" }
-export schema CardSwitchBody { readonly repository: string; readonly enabled: boolean; readonly source?: string | null }
+export schema CardSwitchBody { readonly repository: string; readonly enabled: boolean; readonly source?: string | null; readonly depositsOff?: boolean }
 export schema CardTrustBody { readonly repository: string; readonly login: string }
 export schema CardUntrustBody { readonly repository: string; readonly githubId: number }
 export schema CardWaiveBody { readonly repository: string; readonly number: number }

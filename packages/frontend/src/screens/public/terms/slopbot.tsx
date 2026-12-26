@@ -83,6 +83,12 @@ export const slopbot = (deposits: boolean): TermsPage => ({
           <strong>Waive any charge.</strong> Comment{" "}
           <code>/slopbot waive</code> on the pull request.
         </li>
+        {deposits ? (
+          <li>
+            <strong>Cards only, if you prefer.</strong> You can turn the stablecoin
+            deposit off when you set it up, or later.
+          </li>
+        ) : null}
         <li>
           <strong>Every merge decision is yours.</strong>
         </li>
