@@ -51,3 +51,24 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites emulation-rom", () => {
+  it("counts the file this family writes, and only that file", () => {
+    expect(shellWrites("chdman createcd -i game.cue -o gen/game.chd", "/repo")).toEqual(["/repo/gen/game.chd"]);
+    expect(shellWrites("chdman extractcd -i game.chd -o gen/game.cue -ob gen/game.bin", "/repo")).toEqual(["/repo/gen/game.cue", "/repo/gen/game.bin"]);
+    expect(shellWrites("chdman createdvd -i game.iso -o gen/game.chd", "/repo")).toEqual(["/repo/gen/game.chd"]);
+    expect(shellWrites("maxcso -o gen/game.cso game.iso", "/repo")).toEqual(["/repo/gen/game.cso"]);
+    expect(shellWrites("maxcso --output=gen/game.cso game.iso", "/repo")).toEqual(["/repo/gen/game.cso"]);
+    expect(shellWrites("wit copy game.iso gen/game.wbfs", "/repo")).toEqual(["/repo/gen/game.wbfs"]);
+    expect(shellWrites("cd gen && chdman createcd -i ../game.cue -o game.chd", "/repo")).toEqual(["/repo/gen/game.chd"]);
+    expect(shellWrites("sudo maxcso -o gen/game.cso game.iso", "/repo")).toEqual(["/repo/gen/game.cso"]);
+    expect(shellWrites("chdman --help", "/repo")).toEqual([]);
+    expect(shellWrites("wit list game.iso", "/repo")).toEqual([]);
+    expect(shellWrites("chdman createcd -i game.cue -o -", "/repo")).toEqual([]);
+    expect(shellWrites("maxcso -o /dev/null game.iso", "/repo")).toEqual([]);
+    expect(shellWrites("chdman createcd -i game.cue -o https://example.com/game.chd", "/repo")).toEqual([]);
+    expect(shellWrites("maxcso -o $OUT game.iso", "/repo")).toEqual([]);
+    expect(shellWrites("echo x > gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+    expect(shellWrites("echo x | tee gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+  });
+});
