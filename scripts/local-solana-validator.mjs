@@ -115,9 +115,11 @@ export async function startLocalSolanaValidator({
     portIndex < 0 ||
     args[portIndex + 1] !== String(rpcPort) ||
     args.filter((arg) => arg === "--rpc-port").length !== 1 ||
+    args.some((arg) => arg.startsWith("--rpc-port=")) ||
     ledgerIndex < 0 ||
     !args[ledgerIndex + 1] ||
-    args.filter((arg) => arg === "--ledger").length !== 1
+    args.filter((arg) => arg === "--ledger").length !== 1 ||
+    args.some((arg) => arg.startsWith("--ledger="))
   )
     throw new Error(
       "Validator arguments must bind the requested RPC port and one ledger",
