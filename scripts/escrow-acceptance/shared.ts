@@ -371,6 +371,31 @@ export function waitPolicy() {
     );
   return { maxWaitMs: maxWait * 1000, pollMs: poll * 1000 };
 }
+/**
+ * A loopback port from the environment, with room for the ports derived
+ * from it (`headroom`): the EVM proof increments its port per network and
+ * the Solana proof derives a faucet port 41 above its RPC port, so a base
+ * port near 65535 would derive ports that do not exist. Anything that is
+ * not a plain decimal port in range is refused here instead of reaching
+ * Anvil or the validator as NaN, a fraction, or an out-of-range number.
+ */
+export function localPort(
+  name: string,
+  fallback: number,
+  headroom = 0,
+): number {
+  const value = process.env[name];
+  if (value === undefined) return fallback;
+  if (!/^[0-9]+$/.test(value))
+    throw new Error(`${name} must be a decimal port number`);
+  const port = Number(value);
+  if (port < 1024 || port + headroom > 65535)
+    throw new Error(
+      `${name} must be between 1024 and ${65535 - headroom}`,
+    );
+  return port;
+}
+
 export function unitDivisor(): bigint {
   const value = process.env.ESCROW_ACCEPTANCE_UNIT_DIVISOR ?? "1";
   if (!/^[1-9][0-9]*$/.test(value) || !/^10*$/.test(value))
