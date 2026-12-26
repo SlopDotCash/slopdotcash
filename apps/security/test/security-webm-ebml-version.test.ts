@@ -31,6 +31,8 @@ describe("WebM EBML version", () => {
     ["EBMLReadVersion 0", webm([1], [0]), null],
     ["EBMLReadVersion 2", webm([1], [2]), null],
     ["EBMLVersion 256", webm([1, 0], [1]), null],
+    ["EBMLVersion empty", webm([], [1]), null],
+    ["EBMLReadVersion empty", webm([1], []), null],
   ] as const)("%s", (_name, bytes, want) => {
     expect(wellFormedImage("a.webm", bytes)).toBe(want);
   });
