@@ -110,11 +110,22 @@ function complete<T>(items: ReadonlyArray<T | undefined>): ReadonlyArray<T> | un
   return present.length === items.length ? present : undefined;
 }
 
+function blockDayExists(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T/u.exec(value);
+  if (match === null || !Number.isFinite(Date.parse(value))) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return daysInMonth !== undefined && day >= 1 && day <= daysInMonth;
+}
+
 /** @throws {RangeError} */
 function viewedBalance(balance: FinalizedFeeWalletBalance | null): LedgerView["balance"] {
   if (balance === null) return undefined;
   const amount = parseBaseUnits(balance.amount);
-  if (amount === undefined || !/^\d+$/u.test(balance.block) || !/^0x[\da-f]{64}$/iu.test(balance.blockHash) || !Number.isFinite(Date.parse(balance.blockTime))) return undefined;
+  if (amount === undefined || !/^\d+$/u.test(balance.block) || !/^0x[\da-f]{64}$/iu.test(balance.blockHash) || !blockDayExists(balance.blockTime)) return undefined;
   return { amount: slopText(amount), block: balance.block, time: balance.blockTime };
 }
 
