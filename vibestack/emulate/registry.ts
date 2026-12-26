@@ -962,6 +962,404 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function insideRootReal(root: string, rel: string): boolean {
+  try {
+    const rootReal = fs.realpathSync(root);
+    const real = fs.realpathSync(path.join(root, rel));
+    return real === rootReal || real.startsWith(rootReal.endsWith(path.sep) ? rootReal : `${rootReal}${path.sep}`);
+  } catch {
+    return false;
+  }
+}
+
+function bazelMaskedLiveText(raw: string): { text: string; maskedText: string; deadRanges: Array<[number, number]> } {
+  let text = "";
+  let quote = "";
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i]!;
+    if (quote) {
+      text += ch;
+      if (ch === "\\" && i + 1 < raw.length) text += raw[++i];
+      else if (ch === quote) quote = "";
+    } else if ((ch === '"' || ch === "'") && raw.startsWith(ch.repeat(3), i)) {
+      const end = raw.indexOf(ch.repeat(3), i + 3);
+      const stop = end === -1 ? raw.length : end + 3;
+      text += raw.slice(i, stop);
+      i = stop - 1;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+      text += ch;
+    } else if (ch === "#") {
+      while (i < raw.length && raw[i] !== "\n") i++;
+      text += "\n";
+    } else text += ch;
+  }
+  let maskedText = "";
+  let maskQuote = "";
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (maskQuote) {
+      if (ch === "\\" && i + 1 < text.length) { maskedText += "  "; i++; }
+      else if (ch === maskQuote) { maskQuote = ""; maskedText += ch; }
+      else maskedText += ch === "\n" ? ch : " ";
+    } else if ((ch === '"' || ch === "'") && text.startsWith(ch.repeat(3), i)) {
+      const end = text.indexOf(ch.repeat(3), i + 3);
+      const stop = end === -1 ? text.length : end + 3;
+      maskedText += ch.repeat(3) + text.slice(i + 3, Math.max(i + 3, stop - 3)).replace(/[^\n]/g, " ") + (end === -1 ? "" : ch.repeat(3));
+      i = stop - 1;
+    } else {
+      if (ch === '"' || ch === "'") maskQuote = ch;
+      maskedText += ch;
+    }
+  }
+  const deadRanges: Array<[number, number]> = [];
+  {
+    const lines = maskedText.split("\n");
+    let offset = 0;
+    let deadIndent = -1;
+    const liveIfIndents: number[] = [];
+    for (const line of lines) {
+      const indent = /^[ \t]*/.exec(line)![0].length;
+      const trimmed = line.trim();
+      if (deadIndent >= 0 && trimmed && indent <= deadIndent) deadIndent = -1;
+      while (trimmed && liveIfIndents.length && indent < liveIfIndents[liveIfIndents.length - 1]!) liveIfIndents.pop();
+      if (deadIndent >= 0) deadRanges.push([offset, offset + line.length]);
+      else if (/^if\s+(?:False|0|None)\s*:/.test(trimmed)) {
+        deadRanges.push([offset, offset + line.length]);
+        deadIndent = indent;
+      } else if (/^if\s+(?:True|1)\s*:/.test(trimmed)) {
+        liveIfIndents.push(indent);
+      } else if (liveIfIndents[liveIfIndents.length - 1] === indent && /^(?:elif\b.*|else)\s*:/.test(trimmed)) {
+        deadRanges.push([offset, offset + line.length]);
+        deadIndent = indent;
+      } else if (/^elif\s+(?:True|1)\s*:/.test(trimmed)) {
+        liveIfIndents.push(indent);
+      } else if (/^elif\s+(?:False|0|None)\s*:/.test(trimmed)) {
+        deadRanges.push([offset, offset + line.length]);
+        deadIndent = indent;
+      }
+      offset += line.length + 1;
+    }
+  }
+  return { text, maskedText, deadRanges };
+}
+
+function bazelLocalRepositoryAliasDefs(text: string, maskedText: string, inDead: (index: number) => boolean): Array<{ name: string; index: number }> {
+  const aliasDefs = [...maskedText.matchAll(/\b([A-Za-z_]\w*)\s*=\s*use_repo_rule\s*\(/g)]
+    .filter((m) => !inDead(m.index))
+    .filter((m) => {
+      let depth = 0;
+      let end = m.index + m[0].length - 1;
+      for (; end < maskedText.length; end++) {
+        if (maskedText[end] === "(") depth++;
+        else if (maskedText[end] === ")" && --depth === 0) { end++; break; }
+      }
+      return /["'](?:new_)?local_repository["']/.test(text.slice(m.index, end));
+    })
+    .map((m) => ({ name: m[1]!, index: m.index }));
+  for (const loadCall of maskedText.matchAll(/\bload\s*\(/g)) {
+    if (inDead(loadCall.index)) continue;
+    let depth = 0;
+    let end = loadCall.index + loadCall[0].length - 1;
+    for (; end < maskedText.length; end++) {
+      if (maskedText[end] === "(") depth++;
+      else if (maskedText[end] === ")" && --depth === 0) { end++; break; }
+    }
+    const loadArgs = text.slice(loadCall.index, end);
+    for (const rename of loadArgs.matchAll(/\b([A-Za-z_]\w*)\s*=\s*["'](?:new_)?local_repository["']/g)) {
+      aliasDefs.push({ name: rename[1]!, index: loadCall.index + rename.index });
+    }
+  }
+  return aliasDefs;
+}
+
+function bazelCallArgs(text: string, maskedText: string, call: RegExpMatchArray, aliasDefs: Array<{ name: string; index: number }>, aliases: string[], inDead: (index: number) => boolean): string | undefined {
+  const calledName = call[0].replace(/\s*\($/, "");
+  const callIndex = call.index;
+  if (callIndex === undefined) return undefined;
+  {
+    const defs = aliasDefs.filter((a) => a.name === calledName && a.index < callIndex);
+    if (aliases.includes(calledName) && !defs.length) return undefined;
+    const lastDef = defs.length ? defs[defs.length - 1]!.index : -1;
+    const reassign = new RegExp(`\\b${calledName}\\s*=(?!=)`, "g");
+    let shadowed = false;
+    for (const r of maskedText.matchAll(reassign)) {
+      if (r.index > lastDef && r.index < callIndex && !inDead(r.index)) shadowed = true;
+    }
+    if (shadowed) return undefined;
+  }
+  const start = callIndex + call[0].length;
+  let depth = 1;
+  let innerQuote = "";
+  let end = start;
+  for (; end < text.length && depth > 0; end++) {
+    const ch = text[end]!;
+    if (innerQuote) {
+      if (ch === "\\") end++;
+      else if (ch === innerQuote) innerQuote = "";
+    } else if ((ch === '"' || ch === "'") && text.startsWith(ch.repeat(3), end)) {
+      const close = text.indexOf(ch.repeat(3), end + 3);
+      end = close === -1 ? text.length : close + 2;
+    } else if (ch === '"' || ch === "'") innerQuote = ch;
+    else if (ch === "(") depth++;
+    else if (ch === ")") depth--;
+  }
+  return text.slice(start, depth === 0 ? end - 1 : end);
+}
+
+function parseBazelLocalRepositoryDirs(root: string): string[] {
+  const entries: Array<{ name: string; dir: string; module: boolean }> = [];
+  const declaredModuleNames = new Set<string>();
+  const workspaceNames = fs.existsSync(path.join(root, "WORKSPACE.bazel"))
+    ? ["WORKSPACE.bazel", "MODULE.bazel"]
+    : ["WORKSPACE", "MODULE.bazel"];
+  for (const name of workspaceNames) {
+    const filePath = path.join(root, name);
+    if (!fs.existsSync(filePath) || !insideRootReal(root, name)) continue;
+    try {
+      if (fs.statSync(filePath).size > 1048576) continue;
+      const raw = fs.readFileSync(filePath, "utf8");
+      const { text, maskedText, deadRanges } = bazelMaskedLiveText(raw);
+      const inDead = (index: number): boolean =>
+        deadRanges.some(([from, to]) => index >= from && index <= to);
+      const depthPrefix = new Int32Array(maskedText.length + 1);
+      for (let i = 0; i < maskedText.length; i++) {
+        const ch = maskedText[i]!;
+        depthPrefix[i + 1] = depthPrefix[i]! + (ch === "(" || ch === "[" || ch === "{" ? 1 : ch === ")" || ch === "]" || ch === "}" ? -1 : 0);
+      }
+      const textLines = text.split("\n");
+      const maskedLines = maskedText.split("\n");
+      const lineStarts: number[] = [0];
+      for (let i = 0; i < maskedText.length; i++) if (maskedText[i] === "\n") lineStarts.push(i + 1);
+      const lineIndexAt = (index: number): number => {
+        let lo = 0; let hi = lineStarts.length - 1;
+        while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (lineStarts[mid]! <= index) lo = mid; else hi = mid - 1; }
+        return lo;
+      };
+      const decodeStarlark = (raw: string): string => raw.replace(/\\(U[0-9a-fA-F]{8}|u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|[0-7]{1,3}|.)/g, (_m, esc: string) =>
+        esc.startsWith("U") ? (parseInt(esc.slice(1), 16) <= 0x10ffff ? String.fromCodePoint(parseInt(esc.slice(1), 16)) : esc)
+        : esc.startsWith("u") || esc.startsWith("x") ? String.fromCharCode(parseInt(esc.slice(1), 16))
+        : /^[0-7]+$/.test(esc) ? String.fromCharCode(parseInt(esc, 8))
+        : esc === "n" ? "\n" : esc === "t" ? "\t" : esc === "r" ? "\r" : esc);
+      const aliasDefs = bazelLocalRepositoryAliasDefs(text, maskedText, inDead);
+      const aliases = [...new Set(aliasDefs.map((a) => a.name))];
+      const callNames = ["local_repository", "new_local_repository", "local_path_override", ...aliases].join("|");
+      for (const call of maskedText.matchAll(new RegExp(`\\b(?:${callNames})\\s*\\(`, "g"))) {
+        if (inDead(call.index)) continue;
+        const args = bazelCallArgs(text, maskedText, call, aliasDefs, aliases, inDead);
+        if (args === undefined) continue;
+        let maskedArgs = "";
+        let argQuote = "";
+        for (let i = 0; i < args.length; i++) {
+          const ch = args[i]!;
+          if (argQuote) {
+            if (ch === "\\" && i + 1 < args.length) { maskedArgs += "  "; i++; }
+            else if (ch === argQuote) { argQuote = ""; maskedArgs += ch; }
+            else maskedArgs += ch === "\n" ? ch : " ";
+          } else if ((ch === '"' || ch === "'") && args.startsWith(ch.repeat(3), i)) {
+            const end = args.indexOf(ch.repeat(3), i + 3);
+            const stop = end === -1 ? args.length : end + 3;
+            maskedArgs += ch.repeat(3) + args.slice(i + 3, Math.max(i + 3, stop - 3)).replace(/[^\n]/g, " ") + (end === -1 ? "" : ch.repeat(3));
+            i = stop - 1;
+          } else {
+            if (ch === '"' || ch === "'") argQuote = ch;
+            maskedArgs += ch;
+          }
+        }
+        const vars = new Map<string, string>();
+        for (const assign of maskedText.slice(0, call.index).matchAll(/^[ \t]*([A-Za-z_]\w*)\s*(\+)?=\s*(.+)$/gm)) {
+          if (inDead(assign.index)) continue;
+          if (depthPrefix[assign.index] !== 0) continue;
+          const firstLine = lineIndexAt(assign.index);
+          const callLine = lineIndexAt(call.index);
+          let joined = textLines[firstLine]!;
+          let joinDepth = 0;
+          for (const ch of maskedLines[firstLine]!) {
+            if (ch === "(" || ch === "[" || ch === "{") joinDepth++;
+            else if (ch === ")" || ch === "]" || ch === "}") joinDepth--;
+          }
+          for (let li = firstLine + 1; joinDepth > 0 && li <= callLine; li++) {
+            joined += "\n" + (li === callLine ? text.slice(lineStarts[li]!, call.index) : textLines[li]!);
+            for (const ch of maskedLines[li] ?? "") {
+              if (ch === "(" || ch === "[" || ch === "{") joinDepth++;
+              else if (ch === ")" || ch === "]" || ch === "}") joinDepth--;
+            }
+          }
+          let rhs = joined.replace(/^[ \t]*[A-Za-z_]\w*\s*\+?=\s*/, "").trim();
+          while (rhs.startsWith("(") && rhs.endsWith(")")) {
+            let rhsDepth = 0; let rhsWrap = true;
+            for (let ri = 0; ri < rhs.length; ri++) {
+              if (rhs[ri] === "(") rhsDepth++;
+              else if (rhs[ri] === ")" && --rhsDepth === 0 && ri < rhs.length - 1) { rhsWrap = false; break; }
+            }
+            if (!rhsWrap || rhsDepth !== 0) break;
+            rhs = rhs.slice(1, -1).trim();
+          }
+          let value = "";
+          let known = true;
+          let rest = rhs;
+          let parenDepth = 0;
+          let terms = 0;
+          let needOperator = false;
+          for (;;) {
+            rest = rest.replace(/^\s+/, "");
+            if (!rest) break;
+            if (rest.startsWith("(")) {
+              if (needOperator) { known = false; break; }
+              parenDepth++; rest = rest.slice(1); continue;
+            }
+            if (rest.startsWith(")")) {
+              if (parenDepth === 0 || !needOperator) { known = false; break; }
+              parenDepth--; rest = rest.slice(1); continue;
+            }
+            if (rest.startsWith("+")) {
+              if (!needOperator) { known = false; break; }
+              needOperator = false; rest = rest.slice(1); continue;
+            }
+            if (rest.startsWith(";")) {
+              if (!needOperator || parenDepth !== 0 || rest.slice(1).trim() !== "") { known = false; break; }
+              rest = ""; break;
+            }
+            if (needOperator) { known = false; break; }
+            const lit = /^(r?)(["'])/.exec(rest);
+            const name = lit ? null : /^([A-Za-z_]\w*)/.exec(rest);
+            if (lit) {
+              const triple = rest.startsWith(lit[2]!.repeat(3), lit[1] ? 1 : 0);
+              if (triple) {
+                const bodyStart = lit[0].length + 2;
+                const close = rest.indexOf(lit[2]!.repeat(3), bodyStart);
+                if (close === -1) { known = false; break; }
+                value += lit[1] ? rest.slice(bodyStart, close) : decodeStarlark(rest.slice(bodyStart, close));
+                rest = rest.slice(close + 3);
+              } else {
+                let segEnd = lit[0].length;
+                while (segEnd < rest.length && rest[segEnd] !== lit[2]) {
+                  if (!lit[1] && rest[segEnd] === "\\") segEnd++;
+                  segEnd++;
+                }
+                if (segEnd >= rest.length) { known = false; break; }
+                value += lit[1] ? rest.slice(lit[0].length, segEnd) : decodeStarlark(rest.slice(lit[0].length, segEnd));
+                rest = rest.slice(segEnd + 1);
+              }
+              terms++; needOperator = true;
+            } else if (name) {
+              const resolved = vars.get(name[1]!);
+              if (resolved === undefined) { known = false; break; }
+              value += resolved;
+              rest = rest.slice(name[0].length);
+              terms++; needOperator = true;
+            } else { known = false; break; }
+          }
+          if (parenDepth !== 0 || terms === 0 || !needOperator) known = false;
+          if (known && assign[2]) {
+            const prior = vars.get(assign[1]!);
+            if (prior === undefined) vars.delete(assign[1]!);
+            else vars.set(assign[1]!, prior + value);
+          } else if (known) vars.set(assign[1]!, value);
+          else vars.delete(assign[1]!);
+        }
+        const topLevelKwarg = (kw: string): RegExpExecArray | null => {
+          let kwDepth = 0;
+          for (let i = 0; i < maskedArgs.length; i++) {
+            const ch = maskedArgs[i]!;
+            if (ch === "(" || ch === "[" || ch === "{") kwDepth++;
+            else if (ch === ")" || ch === "]" || ch === "}") kwDepth--;
+            else if (kwDepth === 0) {
+              const m = new RegExp(`^${kw}\\s*=\\s*`).exec(maskedArgs.slice(i));
+              if (m && (i === 0 || !/[A-Za-z0-9_]/.test(maskedArgs[i - 1]!))) { m.index = i; return m; }
+            }
+          }
+          return null;
+        };
+        const pathMatch = topLevelKwarg("path");
+        let dir: string | undefined;
+        let positionalRest: string | undefined;
+        if (!pathMatch) {
+          const segments: string[] = [];
+          let segDepth = 0;
+          let segStart = 0;
+          for (let i = 0; i < maskedArgs.length; i++) {
+            const ch = maskedArgs[i]!;
+            if (ch === "(" || ch === "[" || ch === "{") segDepth++;
+            else if (ch === ")" || ch === "]" || ch === "}") segDepth--;
+            else if (ch === "," && segDepth === 0) { segments.push(args.slice(segStart, i)); segStart = i + 1; }
+          }
+          segments.push(args.slice(segStart));
+          const second = segments[1]?.trim() ?? "";
+          if (second && !/^[A-Za-z_]\w*\s*=(?!=)/.test(second)) positionalRest = second;
+        }
+        if (pathMatch || positionalRest !== undefined) {
+          let rest = pathMatch ? args.slice(pathMatch.index + pathMatch[0].length) : positionalRest!;
+          dir = "";
+          let parenDepth = 0;
+          for (;;) {
+            const openParen = /^\(\s*/.exec(rest);
+            if (openParen) { parenDepth++; rest = rest.slice(openParen[0].length); continue; }
+            const literal = /^(r?)(["'])/.exec(rest);
+            const name = literal ? null : /^([A-Za-z_]\w*)/.exec(rest);
+            if (literal) {
+              const triple = rest.startsWith(literal[2]!.repeat(3), literal[1] ? 1 : 0);
+              if (triple) {
+                const bodyStart = literal[0].length + 2;
+                const close = rest.indexOf(literal[2]!.repeat(3), bodyStart);
+                if (close === -1) { dir = undefined; break; }
+                dir += literal[1] ? rest.slice(bodyStart, close) : decodeStarlark(rest.slice(bodyStart, close));
+                rest = rest.slice(close + 3);
+              } else {
+                let segEnd = literal[0].length;
+                while (segEnd < rest.length && rest[segEnd] !== literal[2]) {
+                  if (!literal[1] && rest[segEnd] === "\\") segEnd++;
+                  segEnd++;
+                }
+                if (segEnd >= rest.length) { dir = undefined; break; }
+                dir += literal[1] ? rest.slice(literal[0].length, segEnd) : decodeStarlark(rest.slice(literal[0].length, segEnd));
+                rest = rest.slice(segEnd + 1);
+              }
+            } else if (name) {
+              const resolved = vars.get(name[1]!);
+              if (resolved === undefined) { dir = undefined; break; }
+              dir += resolved;
+              rest = rest.slice(name[0].length);
+            } else { dir = undefined; break; }
+            let closeParen = /^\s*\)\s*/.exec(rest);
+            while (closeParen && parenDepth > 0) { parenDepth--; rest = rest.slice(closeParen[0].length); closeParen = /^\s*\)\s*/.exec(rest); }
+            const plus = /^\s*\+\s*/.exec(rest);
+            if (!plus) break;
+            rest = rest.slice(plus[0].length);
+          }
+          dir = dir?.trim();
+          if (parenDepth !== 0) dir = undefined;
+          if (dir !== undefined && !/^\s*(?:,|\))/.test(rest) && rest.trim() !== "") dir = undefined;
+        }
+        const nameAt = topLevelKwarg("module_name") ?? topLevelKwarg("name");
+        const nameMatch = nameAt ? /^(r?)(["'])(?:\2\2([\s\S]*?)\2\2\2|((?:\\.|(?!\2)[^\\])*)\2)/.exec(args.slice(nameAt.index + nameAt[0].length)) : null;
+        let positionalName: string | undefined;
+        if (!nameMatch) {
+          const first = args.trimStart();
+          if (!/^[A-Za-z_]\w*\s*=(?!=)/.test(first)) {
+            const lit = /^(r?)(["'])(?:\2\2([\s\S]*?)\2\2\2|((?:\\.|(?!\2)[^\\])*)\2)/.exec(first);
+            if (lit) positionalName = lit[1] ? (lit[3] ?? lit[4])! : decodeStarlark((lit[3] ?? lit[4])!);
+            else {
+              const vn = /^([A-Za-z_]\w*)/.exec(first);
+              if (vn) positionalName = vars.get(vn[1]!);
+            }
+          }
+        }
+        const keywordNameVar = !nameMatch && nameAt ? /^([A-Za-z_]\w*)/.exec(args.slice(nameAt.index + nameAt[0].length)) : null;
+        const declaredName = nameMatch ? (nameMatch[1] ? (nameMatch[3] ?? nameMatch[4])! : decodeStarlark((nameMatch[3] ?? nameMatch[4])!)) : keywordNameVar ? vars.get(keywordNameVar[1]!) : positionalName;
+        if (name === "MODULE.bazel" && declaredName) declaredModuleNames.add(declaredName);
+        if (!dir || dir.startsWith("/") || /^[A-Za-z]:[\\/]/.test(dir)) continue;
+        const rel = normalizeRelPosix(dir) || ".";
+        if (!rel.split("/").includes("..") && insideRootReal(root, rel)) {
+          entries.push({ name: declaredName ?? `${name}:${rel}`, dir: rel, module: name === "MODULE.bazel" });
+        }
+      }
+    } catch { continue; }
+  }
+  const moduleNames = new Set([...declaredModuleNames, ...entries.filter((e) => e.module).map((e) => e.name)]);
+  return [...new Set(entries.filter((e) => e.module || !moduleNames.has(e.name)).map((e) => e.dir))];
+}
+
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -1049,6 +1447,10 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
 
   for (const gradleMod of parseGradleIncludedModules(root)) {
     candidate(`${gradleMod}/src/main`);
+  }
+
+  for (const bazelDir of parseBazelLocalRepositoryDirs(root)) {
+    candidate(bazelDir);
   }
 
   const wsDirs = readPnpmWorkspaceDirs(root);
