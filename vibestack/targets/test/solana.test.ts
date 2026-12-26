@@ -698,4 +698,88 @@ describe("Solana Codama IDL parity and TargetBackend", () => {
       process.env.PATH = prevPath;
     }
   }, 180_000);
+
+  // SPEC.md, "One spec tree"
+  it("keeps the Anchor fixed-array length in Codama parity, so [u8; 64] does not satisfy Bytes32", async () => {
+    const specMd = [
+      "# Hash",
+      "",
+      "## Types",
+      "",
+      "### Hash types",
+      "",
+      "```quint",
+      "type Bytes32 = str",
+      "type State = { n: int }",
+      "```",
+      "",
+      "## Initial state",
+      "",
+      "### Zero",
+      "",
+      "```quint",
+      "pure val initial: State = { n: 0 }",
+      "```",
+      "",
+      "## Transitions",
+      "",
+      "### Set hash",
+      "",
+      "```quint",
+      "pure def canSetHash(s: State, hash: Bytes32): bool = true",
+      "pure def setHash(s: State, hash: Bytes32): State = s",
+      "```",
+      "",
+    ].join("\n");
+    const { model } = await compileSpecMd("hash", specMd);
+    const anchorIdl = (len: number) => ({
+      address: "11111111111111111111111111111111",
+      metadata: { name: "hash", version: "0.1.0", spec: "0.1.0" },
+      instructions: [{ name: "set_hash", accounts: [], args: [{ name: "hash", type: { array: ["u8", len] } }] }],
+      accounts: [],
+      types: [],
+      errors: [{ code: 6000, name: "CanSetHash", msg: "Set hash refused" }],
+    });
+    expect(normalizeToCodama(anchorIdl(64)).program.instructions[0]?.arguments[0]?.type).toEqual({
+      kind: "bytesTypeNode",
+      count: 64,
+    });
+    expect(computeIdlHash(anchorIdl(32))).not.toBe(computeIdlHash(anchorIdl(64)));
+    expect(validateCodamaParity(model.ir, anchorIdl(32))).toEqual([]);
+    const mismatch = validateCodamaParity(model.ir, anchorIdl(64));
+    expect(mismatch.map((i) => i.code)).toEqual(["arg-type-mismatch"]);
+    expect(mismatch[0]?.message).toContain("Bytes32");
+
+    const root = makeTempDir("vs-solana-bytes-");
+    const ownerDir = path.join(root, "programs", "hash");
+    fs.mkdirSync(path.join(ownerDir, "gen"), { recursive: true });
+    fs.writeFileSync(path.join(ownerDir, "codama.json"), JSON.stringify({ idl: "idl.json" }), "utf8");
+    fs.writeFileSync(path.join(ownerDir, "idl.json"), JSON.stringify(anchorIdl(64)), "utf8");
+    fs.writeFileSync(
+      path.join(ownerDir, "gen", "hash_spec_meta.json"),
+      JSON.stringify({
+        module: "hash",
+        source: "spec/hash.md",
+        instructions: [{
+          name: "setHash",
+          normalizedName: "set_hash",
+          hasSigner: false,
+          params: [{ name: "hash", kind: "Bytes32" }],
+        }],
+        accounts: [],
+        errors: [],
+        invariants: [],
+      }),
+      "utf8",
+    );
+    const tc = await solanaTarget.typecheck({
+      root,
+      ownerDir,
+      dirPrefix: "programs/hash",
+      owner: makeSolanaOwnerConfig(),
+      memory: makeMemory(root),
+    });
+    expect(tc?.ok).toBe(false);
+    expect(tc?.detail).toContain("arg-type-mismatch");
+  });
 });

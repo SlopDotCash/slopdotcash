@@ -30,6 +30,7 @@ import {
 } from "./shared.ts";
 import {
   BYTES_ALIASES,
+  bytesAliasLength,
   checkCodamaArrayNode,
   checkScalarCodamaParity,
   computeIdlHash,
@@ -128,7 +129,13 @@ function checkMetaKindParity(
   const intFmt = SOLANA_INT_FORMATS[kind];
   if (intFmt) return checkScalarCodamaParity({ kind: "int", format: intFmt }, actual, subject, unboundedCode, mismatchCode, issues);
   if (PUBKEY_ALIASES.has(kind)) return checkScalarCodamaParity({ kind: "pubkey" }, actual, subject, unboundedCode, mismatchCode, issues);
-  if (BYTES_ALIASES.has(kind)) return checkScalarCodamaParity({ kind: "bytes" }, actual, subject, unboundedCode, mismatchCode, issues);
+  if (BYTES_ALIASES.has(kind)) {
+    const length = bytesAliasLength(kind);
+    return checkScalarCodamaParity(
+      { kind: "bytes", ...(length !== undefined ? { length } : {}) },
+      actual, subject, unboundedCode, mismatchCode, issues,
+    );
+  }
   if (kind === "int" || kind === "SafeInt" || kind === "BigInt") {
     return checkScalarCodamaParity({ kind: "unbounded-int", label: kind }, actual, subject, unboundedCode, mismatchCode, issues);
   }

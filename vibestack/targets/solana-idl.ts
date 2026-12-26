@@ -32,6 +32,7 @@ export interface CodamaParityIssue {
 export interface CodamaTypeNode {
   readonly kind: string;
   readonly format?: string;
+  readonly count?: number | { readonly kind?: string; readonly value?: number };
   readonly name?: string;
   readonly item?: CodamaTypeNode;
   readonly type?: CodamaTypeNode;
@@ -131,6 +132,18 @@ export const SOLANA_INT_FORMATS: Readonly<Record<string, string>> = {
 export const PUBKEY_ALIASES = new Set(["Pubkey", "PublicKey", "Address"]);
 export const BYTES_ALIASES = new Set(["Bytes", "Bytes32", "Bytes64"]);
 
+export function bytesAliasLength(kind: string): number | undefined {
+  if (kind === "Bytes32") return 32;
+  if (kind === "Bytes64") return 64;
+  return undefined;
+}
+
+export function codamaCount(node: CodamaTypeNode): number | undefined {
+  if (typeof node.count === "number") return node.count;
+  if (node.count && typeof node.count.value === "number") return node.count.value;
+  return undefined;
+}
+
 export function normalizeName(name: string): string {
   const stripped = name.startsWith("step_") ? name.slice(5) : name;
   return stripped
@@ -210,8 +223,11 @@ function normalizeAnchorType(raw: unknown): CodamaTypeNode {
     return { kind: "optionTypeNode", item: normalizeAnchorType(raw.option ?? raw.coption) };
   }
   if ("array" in raw && Array.isArray(raw.array)) {
-    const [elem] = raw.array;
-    return elem === "u8" ? { kind: "bytesTypeNode" } : { kind: "arrayTypeNode", item: normalizeAnchorType(elem) };
+    const [elem, len] = raw.array;
+    const count = typeof len === "number" ? { count: len } : {};
+    return elem === "u8"
+      ? { kind: "bytesTypeNode", ...count }
+      : { kind: "arrayTypeNode", item: normalizeAnchorType(elem), ...count };
   }
   if ("defined" in raw) {
     const def = raw.defined;
@@ -425,12 +441,15 @@ function isPubkeyType(ir: ModuleIR, t: Json): boolean {
   return def ? isPubkeyType(ir, def.type) : false;
 }
 
-function isBytesType(ir: ModuleIR, t: Json): boolean {
-  if (!t || typeof t !== "object" || t.kind !== "const") return false;
+function bytesExpectation(ir: ModuleIR, t: Json, depth = 0): { readonly kind: "bytes"; readonly length?: number } | undefined {
+  if (!t || typeof t !== "object" || t.kind !== "const" || depth > 12) return undefined;
   const base = aliasBaseName(ir, t);
-  if (base && BYTES_ALIASES.has(base)) return true;
+  if (base && BYTES_ALIASES.has(base)) {
+    const length = bytesAliasLength(base);
+    return { kind: "bytes", ...(length !== undefined ? { length } : {}) };
+  }
   const def = ir.typedefs.find((d) => d.name === t.name || d.base === t.name);
-  return def ? isBytesType(ir, def.type) : false;
+  return def ? bytesExpectation(ir, def.type, depth + 1) : undefined;
 }
 
 export function unwrapCodamaType(
@@ -454,8 +473,11 @@ export function describeCodamaType(node: CodamaTypeNode): string {
   if (node.kind === "publicKeyTypeNode") return "publicKey";
   if (node.kind === "booleanTypeNode") return "bool";
   if (node.kind === "stringTypeNode") return "string";
-  if (node.kind === "bytesTypeNode") return "bytes";
-  if (node.kind === "arrayTypeNode") return `array<${node.item ? describeCodamaType(node.item) : "unknown"}>`;
+  if (node.kind === "bytesTypeNode") return codamaCount(node) !== undefined ? `bytes[${codamaCount(node)}]` : "bytes";
+  if (node.kind === "arrayTypeNode") {
+    const inner = `array<${node.item ? describeCodamaType(node.item) : "unknown"}>`;
+    return codamaCount(node) !== undefined ? `${inner}[${codamaCount(node)}]` : inner;
+  }
   if (node.kind === "definedTypeLinkNode") return node.name ?? "defined";
   return node.kind;
 }
@@ -472,7 +494,7 @@ export function indexDefinedTypes(program: CodamaRootNode["program"]): Map<strin
 export type ScalarSolanaExpectation =
   | { readonly kind: "int"; readonly format: string }
   | { readonly kind: "pubkey" }
-  | { readonly kind: "bytes" }
+  | { readonly kind: "bytes"; readonly length?: number }
   | { readonly kind: "unbounded-int"; readonly label: string }
   | { readonly kind: "bool" }
   | { readonly kind: "str" };
@@ -500,11 +522,16 @@ export function checkScalarCodamaParity(
     case "pubkey":
       if (actual.kind !== "publicKeyTypeNode") mismatch("Pubkey (publicKeyTypeNode)");
       return;
-    case "bytes":
-      if (actual.kind !== "bytesTypeNode" && !(actual.kind === "arrayTypeNode" && actual.item?.format === "u8")) {
+    case "bytes": {
+      const isBytesNode = actual.kind === "bytesTypeNode"
+        || (actual.kind === "arrayTypeNode" && actual.item?.format === "u8");
+      if (!isBytesNode) {
         mismatch("Bytes (bytesTypeNode)");
+      } else if (expected.length !== undefined && codamaCount(actual) !== expected.length) {
+        mismatch(`Bytes${expected.length} (bytesTypeNode with count ${expected.length})`);
       }
       return;
+    }
     case "unbounded-int":
       issues.push({
         code: unboundedCode,
@@ -572,7 +599,8 @@ function checkTypeParity(
   const intFmt = resolveSolanaIntFormat(ir, quintType);
   if (intFmt) return checkScalarCodamaParity({ kind: "int", format: intFmt }, actual, subject, unboundedCode, mismatchCode, issues);
   if (isPubkeyType(ir, quintType)) return checkScalarCodamaParity({ kind: "pubkey" }, actual, subject, unboundedCode, mismatchCode, issues);
-  if (isBytesType(ir, quintType)) return checkScalarCodamaParity({ kind: "bytes" }, actual, subject, unboundedCode, mismatchCode, issues);
+  const bytes = bytesExpectation(ir, quintType);
+  if (bytes) return checkScalarCodamaParity(bytes, actual, subject, unboundedCode, mismatchCode, issues);
 
   const resolved = ir.types.resolve(quintType);
   if (resolved.kind === "int") {
