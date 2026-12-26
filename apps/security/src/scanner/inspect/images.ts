@@ -170,6 +170,22 @@ function wellFormedWebp(bytes: Uint8Array): boolean {
     if (tag === "VP8 " || tag === "VP8L") hasImage = true;
     if (tag === "ANMF") {
       if (first !== "VP8X") return false;
+      // After the sixteen-byte frame header, the frame data is a sequence
+      // of sub-chunks holding exactly one VP8/VP8L bitstream (an ALPH
+      // sub-chunk may precede it); a header alone carries no frame image.
+      let sub = offset + 8 + 16;
+      const end = offset + 8 + size;
+      let frameImage = false;
+      while (sub < end) {
+        if (sub + 8 > end) return false;
+        const subTag = ascii(bytes, sub, 4);
+        if (subTag === "VP8 " || subTag === "VP8L") {
+          if (frameImage) return false;
+          frameImage = true;
+        }
+        sub += 8 + le(sub + 4) + (le(sub + 4) % 2);
+      }
+      if (!frameImage || sub > end + 1) return false;
       hasImage = true;
     }
     offset += 8 + size + (size % 2);
