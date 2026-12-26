@@ -1,7 +1,8 @@
-// spec/cards/payouts.md, "The admin who named the payee is still one, or a current admin confirms the payee"; spec/cards/payouts.md, "Money leaves only when every check is clear, and a check that was not read is not clear"; spec/cards/payouts.md, "A tax form counts once an administrator recorded it, under the same name and before it expires"; spec/cards/payouts.md, "A payee's name is compared with the US Treasury's list, and a possible match waits for an administrator"
+// spec/cards/payouts.md, "The admin who named the payee is still one, or a current admin confirms the payee"; spec/cards/payouts.md, "Money leaves only when every check is clear, and a check that was not read is not clear"; spec/backend/taxForms.md, "A payment that would bring a person's year to US$2,000 waits until their tax form is recorded"; spec/cards/payouts.md, "A payee's name is compared with the US Treasury's list, and a possible match waits for an administrator"
+import { type TaxRead, taxGuard, taxOf } from "@repo/backend/payees/tax"
 import { isoAt, nowSeconds } from "@repo/platform/clock"
 import { D1, first, rows, sql } from "@repo/platform/d1"
-import { type Check, type PayeeState, type PayoutFacts, type PayoutGate, adminCheck, nameCheck, nameListSeconds, payeeSettled, payoutGate, taxFormCheck } from "../../gen/cards__payouts.effect.vibe"
+import { type Check, type PayeeState, type PayoutFacts, type PayoutGate, adminCheck, nameCheck, nameListSeconds, payeeSettled, payoutGate } from "../../gen/cards__payouts.effect.vibe"
 import { pauseDisputes } from "../../gen/cards__shares.effect.vibe"
 import { secondsOf } from "../charges.vibe"
 import type { PaidMode } from "../config.vibe"
@@ -29,12 +30,13 @@ schema ProjectRow {
   readonly still_admin: number | null
   readonly admin_read_at: string | null
 }
-schema FormRow { readonly for_name: string; readonly signed_on: string; readonly expires_on: string | null }
 schema DecisionRow { readonly entry_id: string; readonly decision: "another-person" | "listed" }
 
 const payeeStates: Readonly<Record<StoredPayeeState, PayeeState>> = { missing: "DetailsMissing", checking: "DetailsChecking", ready: "PayeeReady", barred: "PayeeBarred" }
 const checks: Readonly<Record<typeof StoredCheck.Type, Check>> = { clear: "CheckClear", held: "CheckHeld", unread: "CheckUnread" }
 const storedChecks: Readonly<Record<Check, typeof StoredCheck.Type>> = { CheckClear: "clear", CheckHeld: "held", CheckUnread: "unread" }
+const taxChecks: Readonly<Record<TaxRead, Check>> = { TaxNotNeeded: "CheckClear", TaxFormOnFile: "CheckClear", TaxFormMissing: "CheckHeld", TaxTotalUnread: "CheckUnread" }
+const microPerCent = 10_000
 export const waitsFor: Readonly<Record<PayoutGate, string | null>> = {
   GateOpen: null,
   WaitsForShare: "share",
@@ -82,22 +84,22 @@ function keptCheck(project: typeof ProjectRow.Type | undefined, now: number): Ch
   return project?.name_check === null || project === undefined || age < 0 || age > nameListSeconds ? "CheckUnread" : checks[project.name_check]
 }
 
-export effect function taxFormOf(githubId: number, name: string | null) {
-  const form = try first(FormRow, sql`SELECT for_name, signed_on, expires_on FROM card_tax_forms WHERE github_id = ${githubId} ORDER BY form_id DESC LIMIT 1`)
-  const today = (try isoAt((try nowSeconds()) * 1000)).slice(0, 10)
-  const daysLeft = form === undefined || form.expires_on === null ? 0 : Math.round((Date.parse(`${form.expires_on}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000)
-  return taxFormCheck(form !== undefined, form?.for_name === name, (form?.signed_on ?? "9999") <= today, form !== undefined && form.expires_on !== null, daysLeft)
-}
-
 export function changedAt(row: { readonly set_at: string | null; readonly changed_at: string | null }) {
   return Math.max(secondsOf(row.set_at ?? ""), secondsOf(row.changed_at ?? ""))
 }
 
-export effect function gateOf(repositoryId: number, mode: PaidMode) {
+export interface NextPayment {
+  readonly amountMinor: number
+  readonly payoutId?: string
+}
+
+export effect function gateOf(repositoryId: number, mode: PaidMode, next: NextPayment) {
   const project = try projectRow(repositoryId, mode)
   const { addToTotal, hold } = try PayoutSources
   const people = [project?.github_id, project?.set_by, project?.opted_in_by].filter((id) => typeof id === "number")
   const now = try nowSeconds()
+  const question = { personId: project?.github_id ?? 0, amountMicro: next.amountMinor * microPerCent, ...(next.payoutId === undefined ? {} : { besidesPayout: next.payoutId }) }
+  const tax = typeof project?.github_id === "number" ? try taxOf(question) : "TaxTotalUnread" as const
   const facts: PayoutFacts = {
     sharing: typeof project?.opted_in_by === "number",
     disputed: (try pausing(repositoryId, mode)) >= pauseDisputes,
@@ -106,8 +108,8 @@ export effect function gateOf(repositoryId: number, mode: PaidMode) {
     settled: typeof project?.set_at === "string" && typeof project.changed_at === "string" && payeeSettled(changedAt(project), now),
     hold: people.length === 3 ? try hold([...new Set(people)]) : "CheckUnread",
     name: keptCheck(project, now),
-    taxForm: typeof project?.github_id === "number" ? try taxFormOf(project.github_id, project.name) : "CheckUnread",
+    taxForm: taxChecks[tax],
     counted: mode !== "live" || addToTotal !== undefined,
   }
-  return { project, gate: payoutGate(facts), facts }
+  return { project, gate: payoutGate(facts), facts, tax, taxAllows: try taxGuard(question, tax) }
 }

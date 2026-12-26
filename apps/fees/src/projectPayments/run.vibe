@@ -1,4 +1,5 @@
-// spec/fees/projectPayments.md, "The switch is off, record or live, and only live signs"; spec/fees/projectPayments.md, "The payment is written before anything is sent, and a deposit is in at most one that has not failed"; spec/fees/projectPayments.md, "A payment is signed only when the wallet, the list, the holds and the day all allow it"; spec/fees/projectPayments.md, "A payment is paid only when it is final on chain and matches its record"; spec/fees/projectPayments.md, "An administrator is told when a payment needs a person"; spec/slopbot/cardDeposits.md, "Just before a payment, Slopbot says whether the wallet's owner and admin still stand"
+// spec/backend/taxForms.md, "A payment that would bring a person's year to US$2,000 waits until their tax form is recorded"; spec/fees/projectPayments.md, "The switch is off, record or live, and only live signs"; spec/fees/projectPayments.md, "The payment is written before anything is sent, and a deposit is in at most one that has not failed"; spec/fees/projectPayments.md, "A payment is signed only when the wallet, the list, the holds and the day all allow it"; spec/fees/projectPayments.md, "A payment is paid only when it is final on chain and matches its record"; spec/fees/projectPayments.md, "An administrator is told when a payment needs a person"; spec/slopbot/cardDeposits.md, "Just before a payment, Slopbot says whether the wallet's owner and admin still stand"
+import { taxGuard, taxOf, tellTaxFormOnce } from "@repo/backend/payees/tax"
 import type { Address, Hex, Receipt } from "@repo/platform/chain/evm"
 import { isoAt } from "@repo/platform/clock"
 import { D1 } from "@repo/platform/d1"
@@ -14,7 +15,7 @@ import { journal } from "../journal/store.vibe"
 import type { NativeLimits } from "../runtime/config.vibe"
 import { listingOf } from "../submissionFee/payerList.vibe"
 import { FeeWallet, type Prepared, SignRefused } from "../wallet/service.vibe"
-import { tellFailed, tellOnce, tellWaiting } from "./alerts.vibe"
+import { PaymentAdministrator, tellFailed, tellOnce, tellWaiting } from "./alerts.vibe"
 import { type PaymentDecisionLine, decisionFor } from "./decisions.ts"
 import type { PaymentRail } from "./rail.ts"
 import { type PaymentRow, type SentRow, type Settled, dropChanged, dueGroups, journalPayment, looked, markFailed, markMissing, markPaid, nextPayments, payeeOf, recordPayment, retryMs, sentPayment } from "./store.vibe"
@@ -115,6 +116,10 @@ effect function settledAndTold(run: PaymentRun, sent: SentRow) {
   if (told !== "TellFailed") try tellOnce(run.rail, told, { id: sent.id, repositoryId: sent.repository_id, count: 1 })
 }
 
+function questionOf(payment: PaymentRow) {
+  return { personId: payment.person_id, amountMicro: payment.amount }
+}
+
 effect function factsOf(run: PaymentRun, payment: PaymentRow) {
   const { rail } = run
   const clock = try Clock.currentTimeMillis
@@ -135,6 +140,7 @@ effect function factsOf(run: PaymentRun, payment: PaymentRow) {
     payeeHold: address === null ? "HoldUnread" : try holds.holdOf({ kind: "wallet", address }),
     setterHold: setBy === null ? "HoldUnread" : try holds.holdOf({ kind: "account", accountId: setBy }),
     sharerHold: sharer === null ? "HoldUnread" : try holds.holdOf({ kind: "account", accountId: sharer }),
+    tax: try taxOf(questionOf(payment)),
     otherOnItsWay: payee.on_its_way === 1,
     failedToday: payee.failed_lately === 1,
     signedToday: payee.signed_today,
@@ -149,6 +155,8 @@ function waitsFor(facts: PayFacts) {
   if (facts.payee !== "PayeeStands") return facts.payee === "PayeeGone" ? "the repository changed owner, or the person who set the wallet is no longer an admin" : "the repository's owner and admin could not be read"
   if (facts.listing !== "ListedNo") return facts.listing === "ListedYes" ? "the wallet is on the sanctions list" : "the sanctions list could not be read"
   if ([facts.payeeHold, facts.setterHold, facts.sharerHold].some((hold) => hold !== "HoldClear")) return "an account hold is set or could not be read"
+  if (facts.tax === "TaxFormMissing") return "the person's payments for the year would reach the line where a tax form is needed, and none is on file"
+  if (facts.tax === "TaxTotalUnread") return "the person's total for the year could not be read"
   if (facts.failedToday) return "a payment failed in the last day"
   if (facts.balance < facts.amount) return "the fee wallet does not hold the amount"
   return "the payment cannot be signed now"
@@ -170,7 +178,7 @@ effect function floorOf(run: PaymentRun) {
   return try big(String(nonceFloorAbove(nonceFloor(held.state), used.map((entry) => entry.nonce))))
 }
 
-effect function send(run: PaymentRun, payment: PaymentRow) {
+effect function send(run: PaymentRun, payment: PaymentRow, facts: PayFacts) {
   const { rail } = run
   const nonceFloorNow = try floorOf(run)
   const amount = try big(String(payment.amount))
@@ -180,7 +188,7 @@ effect function send(run: PaymentRun, payment: PaymentRow) {
   }
   if (signing instanceof SignRefused) return { sent: false, reason: signing.issue }
   if (signing.family !== "evm") return { sent: false, reason: "a project payment is an EVM send" }
-  try journalPayment(rail, payment, signedFacts(run.native, signing), run.runId, try isoAt(try Clock.currentTimeMillis))
+  try journalPayment(rail, payment, signedFacts(run.native, signing), run.runId, try isoAt(try Clock.currentTimeMillis), try taxGuard(questionOf(payment), facts.tax))
   const answer = try broadcast(signing.rawTx)
   try Effect.logInfo("project_payment_sent", { network: rail.rail, payment: payment.id, repository: payment.repository_id, amount: payment.amount, txId: signing.txId, accepted: answer.kind === "Accepted" })
   return { sent: true, reason: "" }
@@ -192,8 +200,9 @@ effect function pay(run: PaymentRun) {
     if (facts === undefined) continue
     const step = payStep(facts)
     if (step === "PayDayDone") return try Effect.logInfo("project_payment_day_done", { network: run.rail.rail, payment: payment.id })
-    const outcome = step === "PaySend" ? try send(run, payment) : { sent: false, reason: waitsFor(facts) }
+    const outcome = step === "PaySend" ? try send(run, payment, facts) : { sent: false, reason: waitsFor(facts) }
     if (outcome.sent) return
+    if (facts.tax === "TaxFormMissing") try tellTaxFormOnce((day) => effect { return try (try PaymentAdministrator).tell({ kind: "tax-form", mode: "live", day, count: 1, network: run.rail.rail, paymentId: payment.id, repositoryId: payment.repository_id }) })
     try (try D1).run(looked(payment.id, try isoAt(try Clock.currentTimeMillis), outcome.reason))
     try Effect.logInfo("project_payment_waits", { network: run.rail.rail, payment: payment.id, repository: payment.repository_id, reason: outcome.reason })
   }

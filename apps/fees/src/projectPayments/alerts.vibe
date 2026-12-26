@@ -7,7 +7,7 @@ import { type Telling, tellsNow, tellsWaiting, waitingTellSeconds } from "../../
 import type { PaymentRail } from "./rail.ts"
 
 export interface PaymentAlert {
-  readonly kind: "payment-mismatch" | "payment-held" | "payment-failed" | "payment-waiting"
+  readonly kind: "payment-mismatch" | "payment-held" | "payment-failed" | "payment-waiting" | "tax-form"
   readonly mode: "live"
   readonly day: string
   readonly count: number

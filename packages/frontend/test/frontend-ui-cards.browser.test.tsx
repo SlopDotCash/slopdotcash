@@ -541,7 +541,9 @@ describe("Run the card gate on a repository", () => {
   });
 
   const optedIn = (version: string = maintainerTerms.version) => site.sql("UPDATE card_earnings SET opted_in_by = ?, opted_in_at = ?, terms_version = ?", mona.id, from(-20 * day), version);
-  const taxForm = "We need a tax form before your first bank payout. Email hello@slop.cash and we'll send you the right one.";
+  const taxForm = "We need a tax form before the next payout. Email hello@slop.cash and we'll send you the right one.";
+
+  const paidThisYear = (person: number, micro: number) => site.sql("INSERT INTO payee_payments (rail, payment, person_id, repository_id, amount_micro, paid_at) VALUES ('base', 'before', ?, 7, ?, ?)", person, micro, from(0));
 
   // spec/cards/payouts.md, "The setup page names the payee, and says what waits, what is on its way and what was paid"
   it("accepts new terms without naming anyone, names who is paid, says a tax form is needed and must not be emailed, and stops paying them", async () => {
@@ -570,6 +572,9 @@ describe("Run the card gate on a repository", () => {
     await site.press("Enter");
     await shown({ text: `${ada.login} is named.` }).toMatchObject({ visible: true });
     await statusOf("Bank details needed").toMatchObject({ visible: true });
+    expect(await site.read({ text: "tax form" })).toMatchObject({ visible: false });
+    await paidThisYear(ada.id, 1_970_000_000);
+    await site.open(setupPath);
     await statusOf(taxForm).toMatchObject({ visible: true });
     await statusOf("Don't email the filled-in form or any tax number there.").toMatchObject({ visible: true });
     await statusOf("$30.00 ready").toMatchObject({ visible: true });
@@ -603,6 +608,7 @@ describe("Run the card gate on a repository", () => {
     await ask(1, eve);
     await site.sql("INSERT INTO card_payees (repository_id, mode, owner_id, github_id, login, set_by, set_at) VALUES (?, 'live', ?, ?, ?, ?, ?)", repositoryId, mona.id, ada.id, ada.login, mona.id, from(-day));
     await site.sql("INSERT INTO card_payouts (payout_id, repository_id, mode, month, state, fresh_minor, taken_off_minor, amount_minor, payee_id, account_ref, method_ref, payment_ref, from_account, written_at, tried_at, posted_at) VALUES ('cpo_1', ?, 'live', '2026-11', 'posted', 4200, 0, 4200, ?, 'acct_0', 'pm_0', 'poi_0', 'fa_1', ?, ?, ?)", repositoryId, ada.id, from(-20 * day), from(-20 * day), from(-19 * day));
+    await paidThisYear(ada.id, 2_000_000_000);
     await site.permission(repository, ada.login, "read");
     await signIn(ada.login, setupPath);
     await shown(named("heading", `You are named to be paid for ${repository}`)).toMatchObject({ visible: true });
@@ -638,7 +644,7 @@ describe("Run the card gate on a repository", () => {
   // spec/frontend/feePages.md, "The setup page says which payouts have not started"
   it("names the payouts that have not started when only the other kind has, and tells a held person whom to write to", async () => {
     const readPath = "/api/v1/slopbot-cards/repositories";
-    const payouts = { started: false, detailsOpen: false, payee: { login: mona.login, isYou: true, details: "ready", settlesAt: null, taxForm: "on-file" }, readyMinor: 0, onItsWayMinor: 0, paidMinor: 0, last: null, waitsFor: null as string | null };
+    const payouts = { started: false, detailsOpen: false, payee: { login: mona.login, isYou: true, details: "ready", settlesAt: null, taxForm: "not-needed" }, readyMinor: 0, onItsWayMinor: 0, paidMinor: 0, last: null, waitsFor: null as string | null };
     const deposits = { offered: true, wallet: "0x067672F421262f086e25b1789eaE05D9886D132d", monthMinor: 0, totalMinor: 375, waiting: false, payoutsStarted: true, onHold: false, payments: [{ network: "base-mainnet", amountMinor: 375, sentAt: "2027-02-01T00:15:00.000Z", transaction: `0x${"cd".repeat(32)}` }] };
     const view = (cards: Partial<typeof payouts>, coins: Partial<typeof deposits>) => ({ on: true, repository, repositoryId, enabled: true, enabledSince: from(-day), testMode: false, told: true, trusted: [], pulls: [], earning: { status: "earns", waitingMinor: 0, readyMinor: 0, monthMinor: 0, pausedUntil: null }, payouts: { ...payouts, ...cards }, deposits: { ...deposits, ...coins } });
     const inCoins = (text: string) => ({ text, within: named("region", "Project wallet for deposits") });

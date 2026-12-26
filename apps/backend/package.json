@@ -31,6 +31,10 @@
       "types": "./.vibe/declarations/src/payees/payees.d.vibe.ts",
       "default": "./src/payees/payees.vibe"
     },
+    "./payees/tax": {
+      "types": "./.vibe/declarations/src/payees/taxForm.d.vibe.ts",
+      "default": "./src/payees/taxForm.vibe"
+    },
     "./payoutHolds": {
       "types": "./.vibe/declarations/src/payoutHolds/holds.d.vibe.ts",
       "default": "./src/payoutHolds/holds.vibe"

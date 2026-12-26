@@ -4731,6 +4731,54 @@
       ]
     },
     {
+      "path": "spec/backend/taxForms.md",
+      "sha256": "c1596149f4d0891ba20d7f12303a64d1630817e025e29b863ce6c94b749ead93",
+      "module": "backend__taxForms",
+      "stories": [
+        {
+          "heading": "Story: Ask for a tax form only from a person whose payments reach the line",
+          "line": 9
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Ask for a tax form only from a person whose payments reach the line / A payment that would bring a person's year to US$2,000 waits until their tax form is recorded",
+          "line": 14,
+          "definitions": [
+            "TaxRead",
+            "taxFormFromMicro",
+            "underTaxLine",
+            "taxRead",
+            "taxLetsPay",
+            "lawAnUnreadTotalNeverPays",
+            "lawTheLineIsNotReachedWithoutAForm",
+            "lawNoFormIsNeededBelowTheLine",
+            "countedMicroValues",
+            "amountMicroValues",
+            "formValues"
+          ]
+        },
+        {
+          "heading": "Story: Ask for a tax form only from a person whose payments reach the line / An administrator is told once a day that a payment waits for a tax form",
+          "line": 52,
+          "definitions": []
+        }
+      ],
+      "imports": [
+        "cards__payouts"
+      ],
+      "references": [
+        {
+          "target": "../cards/payouts.md",
+          "line": 6
+        },
+        {
+          "target": "../fees/projectPayments.md",
+          "line": 17
+        }
+      ]
+    },
+    {
       "path": "spec/backend/walletSignIn.md",
       "sha256": "98c98386a6a5db26f244b2c41a4883ffd138adec7ec34a7d84b1daa404d818d4",
       "module": "backend__walletSignIn",
@@ -5601,7 +5649,7 @@
     },
     {
       "path": "spec/cards/payouts.md",
-      "sha256": "c0af59511ddb39c99b3db3d64fc8574633b0cf9332470f5244fe9933b70b3b1f",
+      "sha256": "e551efaa5c7edf56eaf0d39ecde919e4c52d7b471e8e577b6505c85afad04002",
       "module": "cards__payouts",
       "stories": [
         {
@@ -5684,7 +5732,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / A tax form counts once an administrator recorded it, under the same name and before it expires",
-          "line": 214,
+          "line": 215,
           "definitions": [
             "taxFormKinds",
             "taxFormKnown",
@@ -5698,7 +5746,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / A payee's name is compared with the US Treasury's list, and a possible match waits for an administrator",
-          "line": 248,
+          "line": 253,
           "definitions": [
             "nameListSeconds",
             "nameCheck",
@@ -5708,7 +5756,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / A payment is written down with its exact shares before anything is sent, once a month and from US$25",
-          "line": 281,
+          "line": 286,
           "definitions": [
             "payoutMinimumCents",
             "PlanStep",
@@ -5723,7 +5771,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / Nothing is sent when the account holds too little, and the month stays open",
-          "line": 312,
+          "line": 317,
           "definitions": [
             "missingFunds",
             "lawTooLittleIsNoticed",
@@ -5732,7 +5780,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / A share is in at most one payment that still counts",
-          "line": 326,
+          "line": 331,
           "definitions": [
             "PayoutState",
             "countsNow",
@@ -5742,7 +5790,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / A payment is looked up at Stripe before it is tried again, and is never given up because time passed",
-          "line": 341,
+          "line": 346,
           "definitions": [
             "Lookup",
             "SendStep",
@@ -5759,7 +5807,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / Posted is not final, and shares come free only when Stripe can no longer send the payment",
-          "line": 391,
+          "line": 396,
           "definitions": [
             "PayoutSeen",
             "payoutWatchSeconds",
@@ -5776,7 +5824,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / What a person was paid is added to their total in the same write",
-          "line": 440,
+          "line": 445,
           "definitions": [
             "TotalLine",
             "totalLine",
@@ -5787,7 +5835,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / The setup page names the payee, and says what waits, what is on its way and what was paid",
-          "line": 466,
+          "line": 471,
           "definitions": [
             "PayoutPage",
             "payoutPage",
@@ -5799,7 +5847,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / Samples cover each month, amount and edge",
-          "line": 500,
+          "line": 505,
           "definitions": [
             "everyCheck",
             "everyPayee",
@@ -5844,12 +5892,16 @@
           "line": 72
         },
         {
+          "target": "../backend/taxForms.md",
+          "line": 181
+        },
+        {
           "target": "../backend/payoutHolds.md",
-          "line": 185
+          "line": 186
         },
         {
           "target": "../fees/projectPayments.md",
-          "line": 479
+          "line": 484
         }
       ]
     },
@@ -14039,7 +14091,7 @@
     },
     {
       "path": "spec/fees/projectPayments.md",
-      "sha256": "10a024a73c673fd8c83d70f1b3bb95f9cae5fb612614e4fbd860e5d09e13d40d",
+      "sha256": "0ff6c5f0e004b9d48faf9c61cd0ce44776d4e0daffaf3dba7f3aeca331c627a9",
       "module": "fees__projectPayments",
       "stories": [
         {
@@ -14070,7 +14122,7 @@
         },
         {
           "heading": "Story: Pay each project its part once, and never use that money for anything else / A deposit is due its part once, and never when the contract already paid the project",
-          "line": 69,
+          "line": 70,
           "definitions": [
             "dueIn",
             "lawAContractPaidDepositIsNeverDue",
@@ -14083,7 +14135,7 @@
         },
         {
           "heading": "Story: Pay each project its part once, and never use that money for anything else / The payment is written before anything is sent, and a deposit is in at most one that has not failed",
-          "line": 98,
+          "line": 99,
           "definitions": [
             "PaymentPhase",
             "depositsPerPayment",
@@ -14104,7 +14156,7 @@
         },
         {
           "heading": "Story: Pay each project its part once, and never use that money for anything else / A payment is signed only when the wallet, the list, the holds and the day all allow it",
-          "line": 144,
+          "line": 145,
           "definitions": [
             "HoldRead",
             "PayeeRead",
@@ -14117,6 +14169,7 @@
             "holdsClear",
             "payStep",
             "lawAnUnreadHoldNeverPays",
+            "lawNoPaymentWithoutItsTaxForm",
             "lawOnlyTheStandingAdminsWalletIsPaid",
             "lawOnlyACleanWalletIsPaid",
             "lawADayNeverPassesItsLimit",
@@ -14127,7 +14180,7 @@
         },
         {
           "heading": "Story: Pay each project its part once, and never use that money for anything else / A payment is signed with room for a much higher gas price",
-          "line": 208,
+          "line": 214,
           "definitions": [
             "roomTimes",
             "usualFee",
@@ -14144,7 +14197,7 @@
         },
         {
           "heading": "Story: Pay each project its part once, and never use that money for anything else / A payment is paid only when it is final on chain and matches its record",
-          "line": 242,
+          "line": 248,
           "definitions": [
             "LandingRead",
             "PaymentDecision",
@@ -14159,7 +14212,7 @@
         },
         {
           "heading": "Story: Pay each project its part once, and never use that money for anything else / An administrator is told when a payment needs a person",
-          "line": 297,
+          "line": 303,
           "definitions": [
             "Telling",
             "missingTellSeconds",
@@ -14182,7 +14235,7 @@
         },
         {
           "heading": "Story: Pay each project its part once, and never use that money for anything else / Money due to projects and not yet paid is never spent on anything else",
-          "line": 341,
+          "line": 347,
           "definitions": [
             "AsideRow",
             "asideOf",
@@ -14198,7 +14251,7 @@
         },
         {
           "heading": "Story: Pay each project its part once, and never use that money for anything else / What each person was paid is written once, by one function",
-          "line": 371,
+          "line": 377,
           "definitions": [
             "PayeeLine",
             "lineValid",
@@ -14218,7 +14271,7 @@
         },
         {
           "heading": "Story: Pay each project its part once, and never use that money for anything else / A project sees what it was paid and when, once a payment is paid",
-          "line": 417,
+          "line": 423,
           "definitions": [
             "paymentShown",
             "payoutsStarted",
@@ -14229,6 +14282,7 @@
       ],
       "imports": [
         "fees__cardDeposits",
+        "backend__taxForms",
         "fees__runtime"
       ],
       "references": [
@@ -14250,11 +14304,11 @@
         },
         {
           "target": "../backend/payoutHolds.md",
-          "line": 156
+          "line": 157
         },
         {
           "target": "./buyback.md",
-          "line": 262
+          "line": 268
         }
       ]
     },

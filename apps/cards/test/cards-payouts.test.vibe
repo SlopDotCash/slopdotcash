@@ -55,6 +55,17 @@ effect function paidPerson(world: World, repository = repo, name = "Jane Doe") {
   return account
 }
 
+const nearLine = 1_970_000_000
+
+function paidBefore(world: World, micro: number, rail = "base", at = "2027-01-05T00:00:00.000Z") {
+  world.write("INSERT INTO payee_payments (rail, payment, person_id, repository_id, amount_micro, paid_at) VALUES (?, 'before', ?, 7, ?, ?)", rail, payee, micro, at)
+}
+
+function noForm(world: World) {
+  world.write("DROP TRIGGER card_tax_forms_no_delete")
+  world.write("DELETE FROM card_tax_forms")
+}
+
 effect function to(world: World, iso: string) {
   world.clock.advance(Date.parse(iso) - world.clock.now())
   try freshList(world)
@@ -181,7 +192,7 @@ describe("payouts by bank transfer", () => {
       ["admin", (world) => { world.write("UPDATE card_payee_admins SET still_admin = 0") }],
       ["check", (world) => { world.write("UPDATE card_payee_admins SET read_at = ?", old(world)) }],
       ["check", (world) => { world.write("DELETE FROM card_payee_admins") }],
-      ["tax-form", (world) => { world.write("DROP TRIGGER card_tax_forms_no_delete"); world.write("DELETE FROM card_tax_forms") }],
+      ["tax-form", (world) => { noForm(world); paidBefore(world, nearLine) }],
       ["disputes", (world) => { for (const pull of [90, 91]) world.write("INSERT INTO card_charges (repository_id, pull_number, github_id, amount_minor, mode, state, created_at, updated_at, disputed_at) VALUES (?, ?, 5, 500, 'live', 'disputed', '2027-01-30T00:00:00.000Z', '2027-01-30T00:00:00.000Z', '2027-01-30T00:00:00.000Z')", repo, pull) }],
       ["share", (world) => { world.write("UPDATE card_earnings SET opted_in_by = NULL, opted_in_at = NULL, terms_version = NULL") }],
     ]
@@ -525,19 +536,21 @@ describe("payouts by bank transfer", () => {
 
   it.effect('A tax form counts for one name until it expires, and only known kinds are taken (spec/cards/payouts.md, "A tax form counts once an administrator recorded it, under the same name and before it expires")', () => effect {
     const world = try ready()
+    paidBefore(world, nearLine)
     effect function form() {
       return (try world.cards.payouts({ repositoryId: repo, githubId: payee })).payee?.taxForm
     }
     const base = { record: "tax-form" as const, githubId: payee, kind: "W-8BEN", signedOn: "2027-01-20", expiresOn: "2027-02-02", recordedBy: "drew" }
-    assert.strictEqual(try form(), "on-file")
+    assert.strictEqual(try form(), "not-needed")
     assert.deepStrictEqual([(try world.cards.recordPayee({ ...base, kind: "1099" })).status, (try world.cards.recordPayee({ ...base, githubId: 99 })).status, (try world.cards.recordPayee(base)).status], ["unknown-kind", "no-name", "recorded"])
-    assert.strictEqual(try form(), "on-file")
+    assert.strictEqual((try world.cards.recordPayee({ ...base, githubId: 99, forName: "Sam Roe" })).status, "recorded")
+    assert.strictEqual(try form(), "not-needed")
     world.clock.advance(day)
     assert.strictEqual(try form(), "needed")
     try world.cards.recordPayee({ ...base, signedOn: "2027-03-01", expiresOn: null })
     assert.strictEqual(try form(), "needed")
     try world.cards.recordPayee({ ...base, expiresOn: null })
-    assert.strictEqual(try form(), "on-file")
+    assert.strictEqual(try form(), "not-needed")
     try world.cards.recordPayee({ ...base, expiresOn: "2044-01-01" })
     assert.deepStrictEqual((try world.all("SELECT expires_on FROM card_tax_forms ORDER BY rowid DESC LIMIT 1")).map((row) => row.expires_on), ["2030-12-31"])
     for (const kind of ["W-8BEN-E", "W-9", "other"]) try world.cards.recordPayee({ ...base, kind, expiresOn: null })
@@ -547,6 +560,39 @@ describe("payouts by bank transfer", () => {
     world.clock.advance(day)
     try world.run(chargeRun)
     assert.strictEqual(try form(), "needed")
+  })
+
+  it.effect(`A bank payment below the year's line needs no form, and the one that reaches it waits until a form is recorded, whichever way the rest was paid (spec/backend/taxForms.md, "A payment that would bring a person's year to US$2,000 waits until their tax form is recorded"; spec/backend/taxForms.md, "An administrator is told once a day that a payment waits for a tax form")`, () => effect {
+    const open = (world: World, state: string, cents: number, id = "other") => { world.write("INSERT INTO card_payouts (payout_id, repository_id, mode, month, state, fresh_minor, taken_off_minor, amount_minor, payee_id, account_ref, method_ref, payment_ref, from_account, written_at, tried_at, next_at) VALUES (?, 9, 'live', '2027-02', ?, ?, 0, ?, ?, 'acct', 'pm', 'poi', 'fa', '2027-02-01T00:00:00.000Z', '2027-02-01T00:00:00.000Z', '2028-01-01T00:00:00.000Z')", id, state, cents, cents, payee) }
+    const tell = { kind: "tax-form", mode: "live", day: "2027-02-01", count: 1 }
+    const cases: ReadonlyArray<readonly [string, number, string | null, string, ReadonlyArray<object>, (world: World) => void]> = [
+      ["nothing paid yet", 1, null, "not-needed", [], () => undefined],
+      ["one below the line", 1, null, "not-needed", [], (world) => { paidBefore(world, nearLine - 1) }],
+      ["reaches the line", 0, "tax-form", "needed", [tell], (world) => { paidBefore(world, nearLine) }],
+      ["both ways together reach it", 0, "tax-form", "needed", [tell], (world) => { paidBefore(world, 1_000_000_000); paidBefore(world, nearLine - 1_000_000_000, "stripe") }],
+      ["another open bank payment counts", 0, "tax-form", "needed", [tell], (world) => { open(world, "on-its-way", nearLine / 10_000) }],
+      ["one that came back does not", 1, null, "not-needed", [], (world) => { paidBefore(world, nearLine, "stripe"); world.write("INSERT INTO payee_payments SELECT rail, payment, 1, person_id, repository_id, -amount_micro, paid_at, '2027-01-20T00:00:00.000Z' FROM payee_payments") }],
+      ["another year does not", 1, null, "not-needed", [], (world) => { paidBefore(world, nearLine, "base", "2026-12-31T23:59:59.000Z") }],
+      ["the total cannot be read", 0, "check", "not-needed", [], (world) => { world.write("ALTER TABLE payee_payments RENAME TO payee_payments_away") }],
+    ]
+    const seen: Array<readonly [string, number, string | null | undefined, string | undefined, ReadonlyArray<unknown>]> = []
+    for (const [why, , , , , before] of cases) {
+      const world = try ready()
+      noForm(world)
+      before(world)
+      try month(world)
+      const view = try world.cards.payouts({ repositoryId: repo, githubId: payee })
+      seen.push([why, sends(world).length, view.waitsFor, view.payee?.taxForm, [...world.alerts]])
+    }
+    assert.deepStrictEqual(seen, cases.map(([why, sent, waits, taxForm, told]) => [why, sent, waits, taxForm, told]))
+    const world = try ready()
+    noForm(world)
+    paidBefore(world, nearLine)
+    try month(world)
+    try world.cards.recordPayee({ record: "tax-form", githubId: payee, kind: "W-9", signedOn: "2027-01-10", expiresOn: null, recordedBy: "drew" })
+    try to(world, "2027-02-02T06:23:00.000Z")
+    try month(world)
+    assert.strictEqual(sends(world).length, 1)
   })
 
   it.effect(`A possible match waits, is told once a day, and goes on once an administrator says it is another person (spec/cards/payouts.md, "A payee's name is compared with the US Treasury's list, and a possible match waits for an administrator")`, () => effect {

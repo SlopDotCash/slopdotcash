@@ -1785,6 +1785,12 @@
           ]
         },
         {
+          "spec": "spec/backend/taxForms.md",
+          "rules": [
+            "Story: Ask for a tax form only from a person whose payments reach the line"
+          ]
+        },
+        {
           "spec": "spec/settlement/payoutHoldGate.md",
           "rules": [
             "Story: Pay everyone but a held account"

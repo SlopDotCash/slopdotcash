@@ -1,18 +1,25 @@
-// spec/cards/payouts.md, "A payment is written down with its exact shares before anything is sent, once a month and from US$25"; spec/cards/payouts.md, "A share is in at most one payment that still counts"
+// spec/backend/taxForms.md, "An administrator is told once a day that a payment waits for a tax form"; spec/cards/payouts.md, "A payment is written down with its exact shares before anything is sent, once a month and from US$25"; spec/cards/payouts.md, "A share is in at most one payment that still counts"
+import { tellTaxFormOnce } from "@repo/backend/payees/tax"
 import { isoNow } from "@repo/platform/clock"
 import { D1, first, rows, sql } from "@repo/platform/d1"
 import { mayNote, payoutAmount, planStep, takenOff } from "../../gen/cards__payouts.effect.vibe"
-import { alertOnce } from "../alerts.vibe"
+import { Administrator, alertOnce } from "../alerts.vibe"
 import type { PaidMode } from "../config.vibe"
 import { checkName, gateOf, projectRow, waitsFor } from "./facts.vibe"
 import { PayoutSettings } from "./settings.vibe"
 
 const projectsPerPage = 200
 
+interface Waiting {
+  readonly names: number
+  readonly forms: number
+}
+
 schema ProjectId { readonly repository_id: number }
 schema SumRow { readonly fresh: number; readonly standing: number; readonly sent: number; readonly this_month: number; readonly tries: number }
 
 export const counting = sql`('written', 'on-its-way', 'posted')`
+const nobody: Waiting = { names: 0, forms: 0 }
 const free = sql`NOT EXISTS (SELECT 1 FROM card_payout_shares q WHERE q.repository_id = s.repository_id AND q.pull_number = s.pull_number AND q.counts = 1)`
 
 export function monthStart(at: string) {
@@ -42,11 +49,11 @@ effect function planProject(repositoryId: number, mode: PaidMode, note: boolean)
   const month = start.slice(0, 7)
   const sums = try payoutSums(repositoryId, mode, start)
   const amount = payoutAmount(sums.fresh, sums.standing, sums.sent)
-  if (planStep(amount, sums.this_month === 1) !== "WritePayment") return 0
+  if (planStep(amount, sums.this_month === 1) !== "WritePayment") return nobody
   const named = try projectRow(repositoryId, mode)
   if (typeof named?.github_id === "number" && named.name !== null) try checkName(named.github_id, named.name, mode)
-  const { gate, project } = try gateOf(repositoryId, mode)
-  const waiting = (project?.name_undecided ?? 0) > 0 ? 1 : 0
+  const { gate, project, tax, taxAllows } = try gateOf(repositoryId, mode, { amountMinor: amount })
+  const waiting: Waiting = { names: (project?.name_undecided ?? 0) > 0 ? 1 : 0, forms: !note && mode === "live" && gate === "WaitsForTaxForm" && tax === "TaxFormMissing" ? 1 : 0 }
   const off = takenOff(sums.standing, sums.sent)
   const now = sumsOf(repositoryId, mode, start)
   const unchanged = sql`${now.fresh} = ${sums.fresh} AND ${now.standing} = ${sums.standing} AND ${now.sent} = ${sums.sent}`
@@ -56,7 +63,7 @@ effect function planProject(repositoryId: number, mode: PaidMode, note: boolean)
   try (try D1).batch([
     sql`INSERT INTO card_payouts (payout_id, repository_id, mode, month, state, fresh_minor, taken_off_minor, amount_minor, payee_id, account_ref, method_ref, waits_for, written_at, next_at)
       SELECT ${payoutId}, ${repositoryId}, ${mode}, ${month}, ${note ? "noted" : "written"}, ${sums.fresh}, ${off}, ${amount}, ${payee}, ${account}, ${method}, ${waitsFor[gate]}, ${at}, ${note ? null : at}
-      WHERE ${unchanged} AND NOT EXISTS (SELECT 1 FROM card_payouts p WHERE p.payout_id = ${payoutId})
+      WHERE ${unchanged} AND ${note ? sql`1 = 1` : taxAllows} AND NOT EXISTS (SELECT 1 FROM card_payouts p WHERE p.payout_id = ${payoutId})
         AND NOT EXISTS (SELECT 1 FROM card_payouts p WHERE p.repository_id = ${repositoryId} AND p.mode = ${mode} AND p.month = ${month} AND p.state NOT IN ('noted', 'dropped'))`,
     sql`INSERT INTO card_payout_shares (payout_id, repository_id, pull_number, share_minor, counts)
       SELECT ${payoutId}, s.repository_id, s.pull_number, s.share_minor, ${note ? 0 : 1} FROM card_shares s
@@ -79,17 +86,21 @@ export effect function planPayouts() {
   const start = monthStart(try isoNow())
   let after = 0
   let toDecide = 0
+  let forms = 0
   let failed = 0
   for (let page = try projectsAfter(after, mode, start); page.length > 0; page = try projectsAfter(after, mode, start)) {
     for (const { repository_id: repositoryId } of page) {
       after = repositoryId
-      toDecide += planProject(repositoryId, mode, mayNote(power)) catch effect (error) => {
+      const waiting = planProject(repositoryId, mode, mayNote(power)) catch effect (error) => {
         failed += 1
         try Effect.logError("card_payout_not_planned", { repository: repositoryId, failure: error._tag })
-        return 0
+        return nobody
       }
+      toDecide += waiting.names
+      forms += waiting.forms
     }
   }
   if (toDecide > 0) try alertOnce("payee-name", mode, toDecide)
+  if (forms > 0) try tellTaxFormOnce((day) => effect { return try (try Administrator).tell({ kind: "tax-form", mode, day, count: forms }) })
   if (failed > 0) try alertOnce("payout-plan", mode, failed)
 }

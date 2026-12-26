@@ -22,7 +22,7 @@ interface Details extends Partial<NamedPull> {
 }
 
 export interface CardAlert extends Details {
-  readonly kind: StoredKind | UnsentKind
+  readonly kind: StoredKind | UnsentKind | "tax-form"
   readonly mode: PaidMode
   readonly day: string
   readonly count: number
@@ -48,12 +48,12 @@ export function administrator(fetcher: Fetcher) {
 
 const unsentMarks: Readonly<Record<UnsentKind, string>> = { "no-receipt": "rcpt", "blocked-issuer": "bank", "payout-waits": "pout", "payout-records": "prec", "payee-name": "pnam", "payout-failed": "pfal", "payout-short": "pshr", "payout-settings": "pset", "payout-plan": "ppln" }
 
-function storedAs(kind: CardAlert["kind"], day: string): { readonly kind: StoredKind; readonly day: string } {
+function storedAs(kind: StoredKind | UnsentKind, day: string): { readonly kind: StoredKind; readonly day: string } {
   if (kind === "daily-limit" || kind === "records-differ" || kind === "refunds-waiting" || kind === "refund-failed" || kind === "page-limit") return { kind, day }
   return { kind: "records-differ", day: `${unsentMarks[kind]}${day.slice(2).replaceAll("-", "")}` }
 }
 
-export effect function alertOnce(kind: CardAlert["kind"], mode: PaidMode, count: number, details?: Details) {
+export effect function alertOnce(kind: StoredKind | UnsentKind, mode: PaidMode, count: number, details?: Details) {
   const database = try D1
   const at = try isoNow()
   const day = at.slice(0, 10)

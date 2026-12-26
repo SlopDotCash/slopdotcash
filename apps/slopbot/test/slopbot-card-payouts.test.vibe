@@ -55,7 +55,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try same([refusals, try named(repo)], [["share_place_blocked", "terms_changed", "login_not_found", "invalid_login"], []])
     const set = try name(site, repo, "@Jane")
     const { payee, started, waitsFor } = set.body.payouts as typeof CardPayoutsView.Type
-    try same([set.status, started, waitsFor, payee], [200, true, "payee", { login: "jane", isYou: false, details: "missing", settlesAt: null, taxForm: "needed" }])
+    try same([set.status, started, waitsFor, payee], [200, true, "payee", { login: "jane", isYou: false, details: "missing", settlesAt: null, taxForm: "not-needed" }])
     try same([try named(repo), try read(`SELECT terms_version FROM card_earnings WHERE repository_id = ${repo.repositoryId}`), (try read(`SELECT terms_version, admin_id, owner_id FROM card_earning_acceptances WHERE repository_id = ${repo.repositoryId}`)).map((row) => Object.values(row))],
       [[{ github_id: jane, login: "jane", set_by: maintainerId }], [{ terms_version: maintainerTermsVersion }], [[maintainerTermsVersion, maintainerId, ownerId]]])
     world.permission = "write"
@@ -137,7 +137,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try site.charge()
     const { body } = try seen(site, repo)
     const { payee, waitsFor } = body.payouts as typeof CardPayoutsView.Type
-    try same([payee?.details, payee?.taxForm, waitsFor, JSON.stringify(body).includes("Jane Doe")], ["ready", "needed", "change", false])
+    try same([payee?.details, payee?.taxForm, waitsFor, JSON.stringify(body).includes("Jane Doe")], ["ready", "not-needed", "change", false])
   }))
 
   it.effect(`A held payee reads it on their own page, and the project's admin reads only that the payout is being checked (spec/cards/payouts.md, "The setup page names the payee, and says what waits, what is on its way and what was paid")`, () => inWorld(effect {

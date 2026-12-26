@@ -20,7 +20,7 @@ export const PayoutView = Schema.Struct({
     isYou: Schema.Boolean,
     details: Schema.Literals(["missing", "checking", "ready", "barred"]),
     settlesAt: Schema.NullOr(Schema.String),
-    taxForm: Schema.Literals(["on-file", "needed"]),
+    taxForm: Schema.Literals(["not-needed", "needed"]),
   })),
   readyMinor: Schema.Int,
   onItsWayMinor: Schema.Int,
@@ -29,7 +29,7 @@ export const PayoutView = Schema.Struct({
   waitsFor: Schema.NullOr(Schema.Literals(["share", "disputes", "admin", "payee", "change", "check", "hold", "tax-form"])),
 })
 
-export const RecordTaxForm = Schema.Struct({ record: Schema.Literal("tax-form"), githubId: Id, kind: Short, signedOn: Day, expiresOn: Schema.NullOr(Day), recordedBy: Short })
+export const RecordTaxForm = Schema.Struct({ record: Schema.Literal("tax-form"), githubId: Id, kind: Short, signedOn: Day, expiresOn: Schema.NullOr(Day), forName: Schema.optionalKey(Short), recordedBy: Short })
 export const RecordNameDecision = Schema.Struct({ record: Schema.Literal("name"), githubId: Id, entryId: Short, decision: Schema.Literals(["another-person", "listed"]), recordedBy: Short })
 export const PayeeRecordInput = Schema.Union([RecordTaxForm, RecordNameDecision])
 export const PayeeRecordAnswer = Schema.Struct({ status: Schema.Literals(["recorded", "no-name", "unknown-kind", "not-a-match"]) })
@@ -41,6 +41,6 @@ export const PayeeListAnswer = Schema.Struct({ payees: Schema.Array(Schema.Struc
   name: Schema.NullOr(Schema.String),
   country: Schema.NullOr(Schema.String),
   entity: Schema.NullOr(PayeeEntity),
-  taxForm: Schema.Literals(["on-file", "needed"]),
+  taxForm: Schema.Literals(["on-file", "none"]),
   possibleMatches: Schema.Array(Schema.Struct({ entryId: Schema.String, names: Schema.Array(Schema.String) })),
 })) })

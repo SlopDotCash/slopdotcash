@@ -125,7 +125,7 @@ export function PayeeStep({ runtime, actor, repository, payouts, actions, childr
           {payee.settlesAt === null ? null : <p>The last change waits {maintainerTerms.settleDays} days. It is clear on {utc(payee.settlesAt)}.</p>}
           {payee.taxForm === "needed" ? (
             <p>
-              We need a tax form before your first bank payout. Email {mail} and we&apos;ll send you the right one. Don&apos;t email the filled-in form or any tax number there.
+              We need a tax form before the next payout. Email {mail} and we&apos;ll send you the right one. Don&apos;t email the filled-in form or any tax number there.
             </p>
           ) : null}
         </>

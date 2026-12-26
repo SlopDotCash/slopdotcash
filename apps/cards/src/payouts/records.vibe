@@ -1,9 +1,10 @@
 // spec/cards/payouts.md, "A tax form counts once an administrator recorded it, under the same name and before it expires"; spec/cards/payouts.md, "A payee's name is compared with the US Treasury's list, and a possible match waits for an administrator"
+import { taxFormOf } from "@repo/backend/payees/tax"
 import { isoNow } from "@repo/platform/clock"
 import { D1, rows, sql } from "@repo/platform/d1"
 import { taxFormExpires, taxFormKnown, taxFormLastYear } from "../../gen/cards__payouts.effect.vibe"
 import type { PayeeListAnswer, PayeeRecordInput } from "../client/payouts.schema.vibe"
-import { StoredPayeeState, checkName, nameOn, taxFormOf } from "./facts.vibe"
+import { StoredPayeeState, checkName, nameOn } from "./facts.vibe"
 import { accountOf } from "./payees.vibe"
 import { PayoutSettings } from "./settings.vibe"
 
@@ -22,7 +23,7 @@ schema NamedPayee {
 
 export effect function recordAboutPayee(input: typeof PayeeRecordInput.Type) {
   const { mode } = try PayoutSettings
-  const name = (try accountOf(input.githubId, mode))?.name ?? null
+  const name = (try accountOf(input.githubId, mode))?.name ?? (input.record === "tax-form" ? input.forName : undefined) ?? null
   if (name === null) return { status: "no-name" as const }
   const at = try isoNow()
   if (input.record === "tax-form") {
@@ -56,7 +57,7 @@ export effect function payeeList() {
       name: row.name,
       country: row.country,
       entity: row.entity,
-      taxForm: (try taxFormOf(githubId, row.name)) === "CheckClear" ? "on-file" : "needed",
+      taxForm: (try taxFormOf(githubId)) === "CheckClear" ? "on-file" : "none",
       possibleMatches: (row.name_undecided ?? 0) === 0 ? [] : (try nameOn(row.name)).undecided.map((entry) => ({ entryId: entry.id, names: entry.names })),
     })
   }

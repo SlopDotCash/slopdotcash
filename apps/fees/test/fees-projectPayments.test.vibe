@@ -1,6 +1,7 @@
 import { layer } from "@effect/vitest"
 import type { D1Database } from "@repo/platform/bindings"
 import { paidInYear, payeePayment } from "@repo/backend/payees"
+import { taxGuard } from "@repo/backend/payees/tax"
 import { cardService, cardsOrigin } from "@repo/cards/client"
 import { cardsWorker } from "@repo/cards/service"
 import { payoutsFake } from "@repo/cards/testing/payouts"
@@ -179,6 +180,7 @@ effect function project(world: World, repository: number, wallet: string | undef
 schema PaymentSeen { readonly repository_id: number; readonly network: string; readonly month: string; readonly part: number; readonly wallet: string; readonly person_id: number; readonly amount: number; readonly phase: string; readonly reason: string | null }
 schema NamedSeen { readonly payment_id: number; readonly deposit_id: number; readonly part: number; readonly holds: number }
 schema LineSeen { readonly rail: string; readonly payment: string; readonly person_id: number; readonly repository_id: number; readonly amount_micro: number }
+schema AllowedSeen { readonly allowed: number }
 schema GasSeen { readonly nonce: number; readonly state: string; readonly actual_wei: string | null; readonly purpose: string }
 
 effect function payments(world: World) {
@@ -713,5 +715,69 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "240 seconds" })((it) =
       totals: [threeSeventyFive, threeSeventyFive + 30_000_000, threeSeventyFive],
       lines: [["base", person, 1, threeSeventyFive], ["stripe", person, 9001, 30_000_000], ["stripe", person, 9001, -30_000_000]],
     })
+  }))
+
+  it.effect(`A stablecoin payment below the year's line needs no form, and the one that reaches it waits until a form is recorded, whichever way the rest was paid (spec/backend/taxForms.md, "A payment that would bring a person's year to US$2,000 waits until their tax form is recorded"; spec/backend/taxForms.md, "An administrator is told once a day that a payment waits for a tax form")`, () => Effect.scoped(effect {
+    const person = 42
+    const reaches = 1_996_250_000
+    const paid = (rail: "stripe" | "robinhood", amountMicro: number, paidAt = "2027-01-05T00:00:00.000Z") => payeePayment({ rail, payment: `p-${rail}`, personId: person, repositoryId: 7, amountMicro, paidAt })
+    const form = (name: string) => sql`INSERT INTO card_tax_forms (github_id, kind, for_name, signed_on, expires_on, recorded_by, recorded_at) VALUES (${person}, 'W-9', ${name}, '2027-01-10', NULL, 'drew', 'x')`
+    const bankPayout = (state: string, cents: number) => sql`INSERT INTO card_payouts (payout_id, repository_id, mode, month, state, fresh_minor, taken_off_minor, amount_minor, payee_id, account_ref, method_ref, payment_ref, from_account, written_at, tried_at) VALUES ('b1', 9, 'live', '2027-02', ${state}, ${cents}, 0, ${cents}, ${person}, 'acct', 'pm', 'poi', 'fa', 'x', 'x')`
+    const cases: ReadonlyArray<readonly [string, number, ReadonlyArray<Statement>]> = [
+      ["nothing paid yet", 1, []],
+      ["one below the line", 1, [paid("stripe", reaches - 1)]],
+      ["reaches the line", 0, [paid("robinhood", reaches)]],
+      ["both ways together reach it", 0, [paid("robinhood", 1_000_000_000), paid("stripe", reaches - 1_000_000_000)]],
+      ["an open bank payment counts", 0, [bankPayout("on-its-way", reaches / 10_000)]],
+      ["one that came back does not", 1, [paid("stripe", reaches), payeePayment({ rail: "stripe", payment: "p-stripe", returnedAt: "2027-01-20T00:00:00.000Z" })]],
+      ["another year does not", 1, [paid("stripe", reaches, "2026-12-31T23:59:59.000Z")]],
+      ["a form is on file", 1, [paid("stripe", reaches), form("Jane Doe")]],
+      ["the total cannot be read", 0, [sql`ALTER TABLE payee_payments RENAME TO payee_payments_away`]],
+    ]
+    const seen: Array<readonly [string, number]> = []
+    for (const [index, [why, , before]] of cases.entries()) {
+      const world = try opened(`payments-tax-${index}`)
+      try project(world, 1, walletA, person)
+      try keep(world, { id: 1, repository: 1 })
+      try write(world, ...before)
+      try tick(world, "Base")
+      seen.push([why, world.base.sent.length])
+    }
+    const world = try opened("payments-tax-told")
+    try project(world, 1, walletA, person)
+    try keep(world, { id: 1, repository: 1 })
+    try write(world, paid("stripe", reaches))
+    world.mailDown = true
+    try tick(world, "Base")
+    world.mailDown = false
+    for (let turn = 0; turn < 2; turn++) {
+      world.clock.advance(3_600_000)
+      try tick(world, "Base")
+    }
+    const waited = { sent: world.base.sent.length, reasons: try reasons(world), told: world.told.map(({ kind, day, paymentId }) => [kind, day, paymentId]) }
+    try write(world, form("Jane Doe"))
+    world.clock.advance(3_600_000)
+    try tick(world, "Base")
+    try same({ seen, waited, after: world.base.sent.length }, {
+      seen: cases.map(([why, sent]) => [why, sent]),
+      waited: { sent: 0, reasons: ["the person's payments for the year would reach the line where a tax form is needed, and none is on file"], told: [["tax-form", "2027-02-01", 1]] },
+      after: 1,
+    })
+  }))
+
+  it.effect(`The write that makes a payment open looks at the line again, so a payment made meanwhile stops it, and a signed payment on another network counts before it is final (spec/backend/taxForms.md, "A payment that would bring a person's year to US$2,000 waits until their tax form is recorded")`, () => Effect.scoped(effect {
+    const world = try opened("payments-tax-guard")
+    const guard = try within(world, taxGuard({ personId: 42, amountMicro: threeSeventyFive }, "TaxNotNeeded"))
+    const allows = effect { return (try within(world, rows(AllowedSeen, sql`SELECT ${guard} AS allowed`)))[0]?.allowed }
+    const before = try allows
+    try write(world, payeePayment({ rail: "stripe", payment: "meanwhile", personId: 42, repositoryId: 7, amountMicro: 1_996_250_000, paidAt: "2027-02-01T00:00:00.000Z" }))
+    const after = try allows
+    const other = try opened("payments-tax-open")
+    try project(other, 1, walletA, 42)
+    try keep(other, { id: 1, repository: 1 })
+    try keep(other, { id: 2, repository: 1, ledger: "robinhood-split" })
+    try write(other, payeePayment({ rail: "stripe", payment: "before", personId: 42, repositoryId: 7, amountMicro: 1_992_500_000, paidAt: "2027-01-05T00:00:00.000Z" }))
+    for (const network of ["Robinhood", "Base", "Base"] as const) try tick(other, network)
+    try same([before, after, other.robinhood.sent.length, other.base.sent.length], [1, 0, 1, 0])
   }))
 })

@@ -101,7 +101,7 @@ export schema CardPayeeSeen {
   readonly isYou: boolean
   readonly details: "missing" | "checking" | "ready" | "barred"
   readonly settlesAt: string | null
-  readonly taxForm: "on-file" | "needed"
+  readonly taxForm: "not-needed" | "needed"
 }
 
 export schema CardLastPayout {

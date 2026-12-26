@@ -90,7 +90,7 @@ effect function settle(payout: Payout, answer: PayoutIntent) {
 effect function clearNow(payout: Payout) {
   const account = try accountOf(payout.payee_id, payout.mode)
   if (account !== undefined) try lookAt(account)
-  const { gate, project } = try gateOf(payout.repository_id, payout.mode)
+  const { gate, project } = try gateOf(payout.repository_id, payout.mode, { amountMinor: payout.amount_minor, payoutId: payout.payout_id })
   return gate === "GateOpen" && project?.github_id === payout.payee_id && project.account_ref === payout.account_ref && project.method_ref === payout.method_ref
 }
 

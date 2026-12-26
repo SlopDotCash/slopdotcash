@@ -177,8 +177,9 @@ pure def lawTheWaitIsSevenDays(changedAt: int): bool =
 Before each try the service asks five things. Is the admin who named the payee
 still an admin of the repository? Is any of the accounts behind the
 payment on hold: the payee, the admin who named them and the admin who turned
-the share on? Is the payee's name off the US sanctions list? Is their tax form on
-file? Has nothing about the payee changed for 7 days? The share must still be on
+the share on? Is the payee's name off the US sanctions list? Is a tax form on
+file, if [their payments for the year](../backend/taxForms.md) make one needed?
+Has nothing about the payee changed for 7 days? The share must still be on
 for the current owner, the payee must be ready, and two disputes in 90 days pause
 payouts as they pause new shares.
 
@@ -217,17 +218,21 @@ We never receive or keep the form or a tax number in our systems. An
 administrator records only that a payee's form is on file: which kind, the date
 it was signed, the date it expires if it does, and who recorded it. The service
 adds the name the payee has at Stripe at that moment. The newest record counts.
-If the name changes, the form is not for that name any more, and the payment
-waits for a new one. No record, a date in the future or an expired form means
-the payment waits.
+If the name changes, the form is not for that name any more. No record, a date in
+the future or an expired form is no form. A person who is paid only in
+stablecoins has no name at Stripe; then the administrator gives the name on the
+form.
 
 A W-8 always expires, at the latest on the last day of the third calendar year
 after the year it was signed in. That day is also used when the administrator
 gives no date, or a later one.
 
-The setup page says that a tax form is needed before the first bank payout, and
-to email hello@slop.cash for the right one. It also says not to email the filled
-in form or a tax number.
+No form is needed until a person's payments for the year [would reach
+US$2,000](../backend/taxForms.md). Until then the setup page does not mention
+one. When the next payment would reach that line and there is no form, the page
+says that a tax form is needed before the next payout, and to email
+hello@slop.cash for the right one. It also says not to email the filled in form
+or a tax number.
 
 ```quint
 pure val taxFormKinds = Set("W-9", "W-8BEN", "W-8BEN-E", "other")

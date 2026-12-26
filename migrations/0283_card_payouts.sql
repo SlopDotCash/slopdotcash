@@ -133,6 +133,7 @@ CREATE UNIQUE INDEX card_payouts_payment ON card_payouts (payment_ref) WHERE pay
 CREATE INDEX card_payouts_due ON card_payouts (mode, next_at) WHERE state IN ('written', 'on-its-way', 'posted');
 CREATE INDEX card_payouts_unsent ON card_payouts (mode, tried_at) WHERE state = 'written';
 CREATE INDEX card_payouts_untold ON card_payouts (mode, ended_at) WHERE told_at IS NULL AND state IN ('failed', 'came-back', 'dropped');
+CREATE INDEX card_payouts_open_person ON card_payouts (payee_id) WHERE mode = 'live' AND state IN ('written', 'on-its-way');
 CREATE INDEX card_payouts_account ON card_payouts (account_ref);
 CREATE INDEX card_payouts_repository ON card_payouts (repository_id, mode, written_at);
 

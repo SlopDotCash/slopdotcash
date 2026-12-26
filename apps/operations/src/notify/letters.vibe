@@ -140,6 +140,12 @@ const cardLetters: Readonly<Record<CardNotice["kind"], CardLetter>> = {
     counted: "Payments waiting",
     next: "Each one's row in project_payments says why, under reason. It goes out by itself once that is over. Some may wait for good, such as one to a wallet on the sanctions list.",
   },
+  "tax-form": {
+    subject: "a payment to a project waits for a tax form",
+    what: (when) => `A payment to a project waited on ${when}, because it would bring the person who is paid to US$2,000 or more this year and no tax form is on file for them.`,
+    counted: "At least",
+    next: "Read /api/v1/operator/card-payees with the operator key, and the reason column of project_payments for stablecoin payments. Send the person the right form, keep the signed one outside our systems, and record it on the same operator address. The payment then goes out by itself. Nobody below that amount needs a form.",
+  },
   "payout-waits": {
     subject: "a project's payment needs a look",
     what: (when) => `A payment to a project did not go through by itself on ${when}.`,

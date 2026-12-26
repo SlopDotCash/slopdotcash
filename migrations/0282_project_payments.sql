@@ -126,3 +126,9 @@ CREATE TRIGGER payee_payments_no_update BEFORE UPDATE ON payee_payments
 BEGIN SELECT RAISE(ABORT, 'payee payments are permanent'); END;
 CREATE TRIGGER payee_payments_no_delete BEFORE DELETE ON payee_payments
 BEGIN SELECT RAISE(ABORT, 'payee payments are permanent'); END;
+
+-- spec/backend/taxForms.md, "An administrator is told once a day that a payment waits for a tax form"
+CREATE TABLE payee_tax_alerts (
+  day TEXT PRIMARY KEY CHECK (day GLOB '20[0-9][0-9]-[01][0-9]-[0-3][0-9]'),
+  sent_at TEXT NOT NULL
+) STRICT;

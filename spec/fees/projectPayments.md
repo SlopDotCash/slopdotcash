@@ -38,6 +38,7 @@ this too, and no money moves meanwhile.
 
 ```quint
 import cardDeposits as CD from "./cardDeposits"
+import taxForms as T from "../backend/taxForms"
 import runtime as R from "./runtime"
 type PaymentSwitch = PaymentsOff | PaymentsRecord | PaymentsLive
 pure def paymentSwitchOf(written: str): PaymentSwitch =
@@ -156,7 +157,10 @@ on hold is involved: the owner of the wallet, the admin who set it or the admin
 who turned the share on. Those are the [payout holds](../backend/payoutHolds.md)
 that every other payout asks. They also say no to a wallet on our copy of the
 Treasury's list. A hold that could not be read, and a copy of the list last
-checked more than seven days ago, never pay.
+checked more than seven days ago, never pay. It waits when the payment would
+bring the person it is counted for to the line where a [tax
+form](../backend/taxForms.md) is needed and none is on file, or when their total
+for the year cannot be read.
 
 Slop pays at most US$500 a UTC day in all, over both networks, counted from
 every payment signed that day. The payment that would pass it ends the day, and
@@ -170,7 +174,7 @@ type HoldRead = HoldClear | HoldHeld | HoldUnread
 type PayeeRead = PayeeStands | PayeeGone | PayeeUnread
 type WalletRead = { present: bool, sameAsRecord: bool, ageSeconds: int }
 type PayFacts = { signs: bool, wallet: WalletRead, payee: PayeeRead, listing: CD::ListRead, payeeHold: HoldRead, setterHold: HoldRead, sharerHold: HoldRead,
-  otherOnItsWay: bool, failedToday: bool, signedToday: int, amount: int, balance: int }
+  tax: T::TaxRead, otherOnItsWay: bool, failedToday: bool, signedToday: int, amount: int, balance: int }
 type PayStep = PaySend | PayWait | PayDrop | PayDayDone
 pure val dayLimitMinor = 500000000
 pure val walletWaitSeconds = 604800
@@ -180,11 +184,13 @@ pure def holdsClear(payFacts: PayFacts): bool =
 pure def payStep(payFacts: PayFacts): PayStep =
   if (payFacts.wallet.present and not(payFacts.wallet.sameAsRecord)) PayDrop
   else if (not(payFacts.signs) or not(payFacts.wallet.present) or payFacts.wallet.ageSeconds < walletWaitSeconds or payFacts.otherOnItsWay or payFacts.payee != PayeeStands
-    or payFacts.failedToday or payFacts.amount <= 0 or not(holdsClear(payFacts)) or CD::screened(payFacts.listing) != CD::ScreenPass) PayWait
+    or payFacts.failedToday or payFacts.amount <= 0 or not(holdsClear(payFacts)) or not(T::taxLetsPay(payFacts.tax)) or CD::screened(payFacts.listing) != CD::ScreenPass) PayWait
   else if (payFacts.signedToday + payFacts.amount > dayLimitMinor) PayDayDone
   else if (payFacts.balance < payFacts.amount) PayWait
   else PaySend
 pure def lawAnUnreadHoldNeverPays(payFacts: PayFacts): bool = payStep(payFacts) == PaySend implies holdsClear(payFacts)
+pure def lawNoPaymentWithoutItsTaxForm(payFacts: PayFacts): bool = payStep(payFacts) == PaySend implies
+  (payFacts.tax != T::TaxFormMissing and payFacts.tax != T::TaxTotalUnread)
 pure def lawOnlyTheStandingAdminsWalletIsPaid(payFacts: PayFacts): bool = payStep(payFacts) == PaySend implies payFacts.payee == PayeeStands
 pure def lawOnlyACleanWalletIsPaid(payFacts: PayFacts): bool = payStep(payFacts) == PaySend implies
   (payFacts.listing == CD::ListedNo and payFacts.wallet.present and payFacts.wallet.sameAsRecord
@@ -193,14 +199,14 @@ pure def lawADayNeverPassesItsLimit(payFacts: PayFacts): bool = payStep(payFacts
   payFacts.signedToday + payFacts.amount <= dayLimitMinor
 pure def lawOnePaymentOnItsWay(payFacts: PayFacts): bool = payStep(payFacts) == PaySend implies not(payFacts.otherOnItsWay)
 pure val payFactsBase: PayFacts = { signs: true, wallet: { present: true, sameAsRecord: true, ageSeconds: 604800 }, payee: PayeeStands, listing: CD::ListedNo,
-  payeeHold: HoldClear, setterHold: HoldClear, sharerHold: HoldClear, otherOnItsWay: false, failedToday: false, signedToday: 0,
+  payeeHold: HoldClear, setterHold: HoldClear, sharerHold: HoldClear, tax: T::TaxNotNeeded, otherOnItsWay: false, failedToday: false, signedToday: 0,
   amount: 3750000, balance: 3750000 }
 pure val payFactsValues = Set(payFactsBase, { ...payFactsBase, signs: false },
   { ...payFactsBase, wallet: { present: false, sameAsRecord: false, ageSeconds: 0 } },
   { ...payFactsBase, wallet: { present: true, sameAsRecord: false, ageSeconds: 604800 } },
   { ...payFactsBase, wallet: { present: true, sameAsRecord: true, ageSeconds: 604799 } },
   { ...payFactsBase, payee: PayeeGone }, { ...payFactsBase, payee: PayeeUnread }, { ...payFactsBase, listing: CD::ListedYes }, { ...payFactsBase, listing: CD::ListUnread }, { ...payFactsBase, payeeHold: HoldUnread },
-  { ...payFactsBase, setterHold: HoldHeld }, { ...payFactsBase, sharerHold: HoldUnread }, { ...payFactsBase, otherOnItsWay: true },
+  { ...payFactsBase, setterHold: HoldHeld }, { ...payFactsBase, sharerHold: HoldUnread }, { ...payFactsBase, tax: T::TaxFormOnFile }, { ...payFactsBase, tax: T::TaxFormMissing }, { ...payFactsBase, tax: T::TaxTotalUnread }, { ...payFactsBase, otherOnItsWay: true },
   { ...payFactsBase, failedToday: true }, { ...payFactsBase, signedToday: 496250000 }, { ...payFactsBase, signedToday: 496250001 },
   { ...payFactsBase, balance: 3749999 }, { ...payFactsBase, amount: 0 })
 ```
