@@ -51,3 +51,25 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites binary-conversion", () => {
+  it("counts the file this family writes, and only that file", () => {
+    expect(shellWrites("xxd firmware.bin gen/firmware.hex", "/repo")).toEqual(["/repo/gen/firmware.hex"]);
+    expect(shellWrites("xxd -r firmware.hex gen/firmware.bin", "/repo")).toEqual(["/repo/gen/firmware.bin"]);
+    expect(shellWrites("srec_cat firmware.hex -Intel -o gen/firmware.bin -Binary", "/repo")).toEqual(["/repo/gen/firmware.bin"]);
+    expect(shellWrites("objcopy -O binary firmware.elf gen/firmware.bin", "/repo")).toEqual(["/repo/gen/firmware.bin"]);
+    expect(shellWrites("objcopy firmware.elf gen/stripped.elf", "/repo")).toEqual(["/repo/gen/stripped.elf"]);
+    expect(shellWrites("objcopy -R .comment firmware.elf gen/stripped.elf", "/repo")).toEqual(["/repo/gen/stripped.elf"]);
+    expect(shellWrites("kdiff3 base.txt left.txt right.txt -o gen/merged.txt", "/repo")).toEqual(["/repo/gen/merged.txt"]);
+    expect(shellWrites("cd gen && xxd ../firmware.bin firmware.hex", "/repo")).toEqual(["/repo/gen/firmware.hex"]);
+    expect(shellWrites("sudo objcopy -O binary firmware.elf gen/firmware.bin", "/repo")).toEqual(["/repo/gen/firmware.bin"]);
+    expect(shellWrites("xxd --help", "/repo")).toEqual([]);
+    expect(shellWrites("xxd firmware.bin", "/repo")).toEqual([]);
+    expect(shellWrites("xxd firmware.bin -", "/repo")).toEqual([]);
+    expect(shellWrites("srec_cat firmware.hex -Intel -o /dev/null -Binary", "/repo")).toEqual([]);
+    expect(shellWrites("kdiff3 base.txt left.txt -o https://example.com/merged.txt", "/repo")).toEqual([]);
+    expect(shellWrites("objcopy firmware.elf $OUT", "/repo")).toEqual([]);
+    expect(shellWrites("echo x > gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+    expect(shellWrites("echo x | tee gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+  });
+});
