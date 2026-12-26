@@ -64,6 +64,20 @@ function descendantGroups(root) {
   );
 }
 
+/**
+ * A later capture can see fewer owned members of a detached group (the leader
+ * or a member was reparented out of the owned tree while still running in the
+ * group). Union the captures by pid+start time instead of replacing, so the
+ * surviving captured member that authorizes cleanup is never dropped.
+ */
+export function mergeCapturedGroup(groups, group, members) {
+  const captured = groups.get(group) ?? [];
+  const known = new Set(captured.map((row) => `${row.pid}:${row.started}`));
+  for (const row of members)
+    if (!known.has(`${row.pid}:${row.started}`)) captured.push(row);
+  groups.set(group, captured);
+}
+
 function stopDescendantGroups(groups) {
   if (!groups.size) return [];
   const rows = processTable();
@@ -233,7 +247,8 @@ export function runE2ePhase({
             row.group === row.pid &&
             owned.has(row.pid)
           )
-            detachedGroups.set(
+            mergeCapturedGroup(
+              detachedGroups,
               row.group,
               [...rows.values()].filter(
                 (member) => member.group === row.group && owned.has(member.pid),
@@ -266,7 +281,7 @@ export function runE2ePhase({
         if (child.pid && !launcherExited) {
           try {
             for (const [group, members] of descendantGroups(child.pid))
-              detachedGroups.set(group, members);
+              mergeCapturedGroup(detachedGroups, group, members);
           } catch (captureError) {
             cleanupError(captureError.message);
           }
@@ -357,7 +372,7 @@ export function runE2ePhase({
         // interrupt handler close them before falling back to group cleanup.
         try {
           for (const [group, members] of descendantGroups(child.pid))
-            detachedGroups.set(group, members);
+            mergeCapturedGroup(detachedGroups, group, members);
         } catch (error) {
           stderr.write(
             `[${label}] process ownership capture failed: ${error.message}\n`,
