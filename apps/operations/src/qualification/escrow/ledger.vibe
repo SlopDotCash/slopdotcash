@@ -125,15 +125,21 @@ export effect function recordEntry(loaded: Loaded, event: Event, by: Approver, e
   const next = try apply(loaded.state, event, signedIn(by))
   if (!(try approvalHolds(loaded.registry, event, by, extra.approval))) throw new LedgerInvalid({ message: "an approval needs a reviewed owner key's signature over its review" })
   const entry: Entry = { at: try isoNow(), by, event, ...(extra.raw === undefined ? {} : { raw: extra.raw }), ...(extra.approval === undefined ? {} : { approval: extra.approval }) }
-  if ((try readText(loaded.path)) !== loaded.text) throw new LedgerInvalid({ message: `the ledger ${loaded.path} changed while this run read the chain; run again` })
-  const staged = `${loaded.path}.next`
-  fs.writeFileString(staged, serialized([...loaded.entries, entry]), { flag: "w", mode: 0o600 }) catch effect () => {
-    throw new LedgerInvalid({ message: `the ledger ${staged} could not be written` })
+  const lock = `${loaded.path}.lock`
+  fs.writeFileString(lock, "", { flag: "wx", mode: 0o600 }) catch effect () => {
+    throw new LedgerInvalid({ message: `the ledger ${loaded.path} is being recorded by another run; run again` })
   }
-  fs.rename(staged, loaded.path) catch effect () => {
-    throw new LedgerInvalid({ message: `the ledger ${loaded.path} could not be replaced` })
-  }
-  return next
+  return try Effect.ensuring(effect {
+    if ((try readText(loaded.path)) !== loaded.text) throw new LedgerInvalid({ message: `the ledger ${loaded.path} changed while this run read the chain; run again` })
+    const staged = `${loaded.path}.next`
+    fs.writeFileString(staged, serialized([...loaded.entries, entry]), { flag: "wx", mode: 0o600 }) catch effect () => {
+      throw new LedgerInvalid({ message: `the ledger ${staged} could not be written` })
+    }
+    fs.rename(staged, loaded.path) catch effect () => {
+      throw new LedgerInvalid({ message: `the ledger ${loaded.path} could not be replaced` })
+    }
+    return next
+  }, Effect.ignore(fs.remove(lock, { force: true })))
 }
 
 export function retainedRaw(loaded: Loaded, transaction: string) {

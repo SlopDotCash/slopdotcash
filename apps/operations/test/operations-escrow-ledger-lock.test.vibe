@@ -1,0 +1,70 @@
+// spec/operations/escrowQualification.md, "Missing or mismatched evidence holds the attempt, and finalized failure stops further actions"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { createLedger, loadLedger, recordEntry } from "../src/qualification/escrow/ledger.vibe"
+import type { Registry } from "../src/qualification/escrow/registry.ts"
+
+const Services = Layer.mergeAll(NodeServices.layer, webCrypto)
+const zeroAddress = `0x${"0".repeat(40)}`
+const zeroHash = "0".repeat(64)
+const emptyRegistry: Registry = {
+  evm: [{
+    network: "Base",
+    sourceCommit: "0".repeat(40),
+    factory: zeroAddress,
+    proxyCodeSha256: zeroHash,
+    vaultImplementation: zeroAddress,
+    vaultImplementationCodeSha256: zeroHash,
+    factoryImplementation: zeroAddress,
+    factoryImplementationCodeSha256: zeroHash,
+    authority: zeroAddress,
+  }],
+  solana: [],
+}
+const goodUpgrade = { deterministicPinnedBuild: true, exactOnChainBytes: true, publicTestnet: true, ownerAuthorized: true }
+
+layer(Services, { excludeTestServices: true })((it) => {
+  it.effect('An escrow ledger entry is recorded under a lock and never through a staged symlink (spec/operations/escrowQualification.md, "Missing or mismatched evidence holds the attempt, and finalized failure stops further actions")', () => effect {
+    const fs = try FileSystem.FileSystem
+    const files = try Path.Path
+    const dir = try fs.makeTempDirectoryScoped({ prefix: "slop-escrow-ledger-lock-" })
+    const ledgerPath = files.join(dir, "ledger.json")
+    try createLedger(ledgerPath)
+    const loaded = try loadLedger(ledgerPath, emptyRegistry)
+    const before = try fs.readFileString(ledgerPath)
+    const event = { type: "recordHistoricalSolana", prior: "ControlsRelease", upgrade: goodUpgrade } as const
+
+    try fs.writeFileString(`${ledgerPath}.lock`, "", { flag: "wx", mode: 0o600 })
+    const locked = try exit(recordEntry(loaded, event, "RepositoryOwner", {}))
+    const unchangedWhileLocked = (try fs.readFileString(ledgerPath)) === before
+    try fs.remove(`${ledgerPath}.lock`)
+
+    const victim = files.join(dir, "victim.txt")
+    try fs.writeFileString(victim, "keep me\n")
+    try fs.symlink(victim, `${ledgerPath}.next`)
+    const staged = try exit(recordEntry(loaded, event, "RepositoryOwner", {}))
+    const victimKept = (try fs.readFileString(victim)) === "keep me\n"
+    const unchangedWhileStaged = (try fs.readFileString(ledgerPath)) === before
+    try fs.remove(`${ledgerPath}.next`)
+
+    try recordEntry(loaded, event, "RepositoryOwner", {})
+    const reloaded = try loadLedger(ledgerPath, emptyRegistry)
+
+    assert.deepStrictEqual({
+      lockedRejected: Exit.isFailure(locked),
+      unchangedWhileLocked,
+      stagedRejected: Exit.isFailure(staged),
+      victimKept,
+      unchangedWhileStaged,
+      entriesAfter: reloaded.entries.length,
+    }, {
+      lockedRejected: true,
+      unchangedWhileLocked: true,
+      stagedRejected: true,
+      victimKept: true,
+      unchangedWhileStaged: true,
+      entriesAfter: 1,
+    })
+  })
+})
