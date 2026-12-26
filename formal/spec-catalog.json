@@ -41850,7 +41850,7 @@
     },
     {
       "path": "spec/slopbot/cardDeposits.md",
-      "sha256": "44e6983bb6ad32b1e8bd9e1a177dbbffdf4b59b2b8961e775f831403d6843aa3",
+      "sha256": "41e8e4e0fed88f3a3bf87a2f7045ae1c4c6684f55b57e134485c523e49616ed2",
       "module": "slopbot__cardDeposits",
       "stories": [
         {
@@ -41875,8 +41875,17 @@
           ]
         },
         {
-          "heading": "Story: Pay a refundable stablecoin deposit instead of saving a card / A paid deposit stands in for a card on its own pull request only",
+          "heading": "Story: Pay a refundable stablecoin deposit instead of saving a card / A project can ask for cards only",
           "line": 58,
+          "definitions": [
+            "offersNewDeposit",
+            "lawCardsOnlyOffersNoDeposit",
+            "lawTheChoiceOnlyTakesAway"
+          ]
+        },
+        {
+          "heading": "Story: Pay a refundable stablecoin deposit instead of saving a card / A paid deposit stands in for a card on its own pull request only",
+          "line": 78,
           "definitions": [
             "DepositPaid",
             "covers",
@@ -41888,7 +41897,7 @@
         },
         {
           "heading": "Story: Pay a refundable stablecoin deposit instead of saving a card / A deposit is kept only after a seven-day notice of its own",
-          "line": 82,
+          "line": 102,
           "definitions": [
             "noticeStands",
             "lawACardNoticeNeverKeepsADeposit",
@@ -41897,7 +41906,7 @@
         },
         {
           "heading": "Story: Pay a refundable stablecoin deposit instead of saving a card / Every paid deposit gets one outcome, kept only for a confirmed rejection, and every doubt refunds",
-          "line": 99,
+          "line": 119,
           "definitions": [
             "Ruling",
             "DepositOutcome",
@@ -41920,7 +41929,7 @@
         },
         {
           "heading": "Story: Pay a refundable stablecoin deposit instead of saving a card / An admin sets the wallet a project's part goes to, and a new owner clears it",
-          "line": 176,
+          "line": 196,
           "definitions": [
             "standingContract",
             "WalletFacts",
@@ -41932,7 +41941,7 @@
         },
         {
           "heading": "Story: Pay a refundable stablecoin deposit instead of saving a card / Samples cover each deposit, ruling and wallet",
-          "line": 208,
+          "line": 228,
           "definitions": [
             "publishedValues",
             "monthCentsValues",
@@ -41971,15 +41980,15 @@
         },
         {
           "target": "../cards/charges.md",
-          "line": 65
+          "line": 85
         },
         {
           "target": "../fees/cardDeposits.md",
-          "line": 122
+          "line": 142
         },
         {
           "target": "../cards/shares.md",
-          "line": 179
+          "line": 199
         }
       ]
     },
