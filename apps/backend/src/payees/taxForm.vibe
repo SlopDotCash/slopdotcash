@@ -1,7 +1,7 @@
 // spec/backend/taxForms.md, "A payment that would bring a person's year to US$2,000 waits until their tax form is recorded"; spec/backend/taxForms.md, "An administrator is told once a day that a payment waits for a tax form"; spec/cards/payouts.md, "A tax form counts once an administrator recorded it, under the same name and before it expires"
 import { isoNow } from "@repo/platform/clock"
 import { D1, type Statement, first, sql } from "@repo/platform/d1"
-import { type TaxRead, taxFormFromMicro, taxLetsPay, taxRead } from "../../gen/backend__taxForms.effect.vibe"
+import { type TaxRead, taxFormFromMicro, taxLetsPay, taxRead, tellsTaxForm } from "../../gen/backend__taxForms.effect.vibe"
 import { type Check, taxFormCheck } from "../../gen/cards__payouts.effect.vibe"
 
 export { type TaxRead, taxLetsPay }
@@ -13,6 +13,7 @@ export interface TaxQuestion {
 }
 
 schema Counted { readonly micro: number }
+schema ToldRow { readonly told: number }
 schema FormRow { readonly for_name: string; readonly signed_on: string; readonly expires_on: string | null; readonly name: string | null }
 
 const dayMs = 86_400_000
@@ -52,10 +53,12 @@ export effect function taxGuard(question: TaxQuestion, tax: TaxRead) {
   return sql`${taxLetsPay(tax) ? 1 : 0} = 1`
 }
 
-export effect function tellTaxFormOnce<E, R>(tell: (day: string) => boolean!E!R) {
+export effect function tellTaxFormOnce<E, R>(tax: TaxRead, tell: (day: string) => boolean!E!R) {
   const database = try D1
   const at = try isoNow()
   const day = at.slice(0, 10)
+  const told = try first(ToldRow, sql`SELECT count(*) AS told FROM payee_tax_alerts WHERE day = ${day}`)
+  if (!tellsTaxForm(tax, (told?.told ?? 0) > 0)) return
   if ((try database.run(sql`INSERT INTO payee_tax_alerts (day, sent_at) VALUES (${day}, ${at}) ON CONFLICT DO NOTHING`)) !== 1 || (try tell(day))) return
   try database.run(sql`DELETE FROM payee_tax_alerts WHERE day = ${day}`)
   try Effect.logError("payee_tax_alert_not_delivered", { day })

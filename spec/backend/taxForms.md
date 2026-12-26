@@ -54,3 +54,9 @@ pure val formValues = Set(P::CheckClear, P::CheckHeld, P::CheckUnread)
 One email a day at most covers both rails. It names no person. The operator's
 list of payees and the reason stored with a stablecoin payment say whose form is
 missing. An email that could not be delivered is tried again on the next run.
+
+```quint
+pure def tellsTaxForm(tax: TaxRead, toldToday: bool): bool = tax == TaxFormMissing and not(toldToday)
+pure def lawNobodyIsToldOfAFormThatIsNotNeeded(totalRead: bool, countedMicro: int, amountMicro: int, form: P::Check, toldToday: bool): bool =
+  tellsTaxForm(taxRead(totalRead, countedMicro, amountMicro, form), toldToday) implies countedMicro + amountMicro >= taxFormFromMicro
+```

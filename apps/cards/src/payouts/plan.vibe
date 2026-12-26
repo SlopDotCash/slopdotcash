@@ -101,6 +101,6 @@ export effect function planPayouts() {
     }
   }
   if (toDecide > 0) try alertOnce("payee-name", mode, toDecide)
-  if (forms > 0) try tellTaxFormOnce((day) => effect { return try (try Administrator).tell({ kind: "tax-form", mode, day, count: forms }) })
+  if (forms > 0) try tellTaxFormOnce("TaxFormMissing", (day) => effect { return try (try Administrator).tell({ kind: "tax-form", mode, day, count: forms }) })
   if (failed > 0) try alertOnce("payout-plan", mode, failed)
 }

@@ -202,7 +202,7 @@ effect function pay(run: PaymentRun) {
     if (step === "PayDayDone") return try Effect.logInfo("project_payment_day_done", { network: run.rail.rail, payment: payment.id })
     const outcome = step === "PaySend" ? try send(run, payment, facts) : { sent: false, reason: waitsFor(facts) }
     if (outcome.sent) return
-    if (facts.tax === "TaxFormMissing") try tellTaxFormOnce((day) => effect { return try (try PaymentAdministrator).tell({ kind: "tax-form", mode: "live", day, count: 1, network: run.rail.rail, paymentId: payment.id, repositoryId: payment.repository_id }) })
+    try tellTaxFormOnce(facts.tax, (day) => effect { return try (try PaymentAdministrator).tell({ kind: "tax-form", mode: "live", day, count: 1, network: run.rail.rail, paymentId: payment.id, repositoryId: payment.repository_id }) })
     try (try D1).run(looked(payment.id, try isoAt(try Clock.currentTimeMillis), outcome.reason))
     try Effect.logInfo("project_payment_waits", { network: run.rail.rail, payment: payment.id, repository: payment.repository_id, reason: outcome.reason })
   }

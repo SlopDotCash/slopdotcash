@@ -4732,7 +4732,7 @@
     },
     {
       "path": "spec/backend/taxForms.md",
-      "sha256": "c1596149f4d0891ba20d7f12303a64d1630817e025e29b863ce6c94b749ead93",
+      "sha256": "c7c967f5db795553bacf7d1809019e3b3ed9191901d6bd7e484292a792209e37",
       "module": "backend__taxForms",
       "stories": [
         {
@@ -4761,7 +4761,10 @@
         {
           "heading": "Story: Ask for a tax form only from a person whose payments reach the line / An administrator is told once a day that a payment waits for a tax form",
           "line": 52,
-          "definitions": []
+          "definitions": [
+            "tellsTaxForm",
+            "lawNobodyIsToldOfAFormThatIsNotNeeded"
+          ]
         }
       ],
       "imports": [
