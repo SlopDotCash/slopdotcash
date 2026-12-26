@@ -344,7 +344,7 @@ export function HowItWorksPage() {
             </Answer>
             <Answer id="sanctions" question="Is there anyone who can't be paid?">
               <p>
-                Yes. US sanctions law bars payments to some people, including anyone living in Iran and anyone on a US sanctions list. This covers every pool, prize and security award on Slop Cash, whichever network or currency it pays in. If you think it may apply to you, email{" "}
+                Yes. US sanctions law stops us from paying people in Cuba, Iran, North Korea, Syria, or the Crimea, Sevastopol, Donetsk or Luhansk regions of Ukraine, and anyone on a US sanctions list. This covers every pool, prize and security award on Slop Cash, whichever network or currency it pays in, and payout wallets cannot be set up from those places. If you think it may apply to you, email{" "}
                 <a className={link} href="mailto:hello@slop.cash">
                   hello@slop.cash
                 </a>{" "}
