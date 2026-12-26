@@ -9,6 +9,7 @@ export const intakeCountMaxAgeMs = readMaxAgeHours * 60 * 60 * 1000;
 const dayMs = 24 * 60 * 60 * 1000;
 const ruleFromMs = startsAtHours * 3_600_000;
 const isoInstant = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u;
+const isoSecond = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/u;
 
 export interface BacklogCountRow {
   readonly observedAt: string;
@@ -61,6 +62,19 @@ function isInstant(value: unknown): value is string {
   );
 }
 
+// Stored merge-activity instants come in two shapes: observed_at is written
+// with toISOString() (millis), last_merged_at may keep GitHub's mergedAt
+// verbatim (whole seconds). Date.parse alone rolls a nonexistent calendar
+// date such as 2026-02-30 over to 2 March, so a corrupt row could read as
+// fresh or hide dormancy; the round-trip rejects it in either shape.
+function isStoredInstant(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const millis = Date.parse(value);
+  if (Number.isNaN(millis)) return false;
+  if (isoInstant.test(value)) return new Date(millis).toISOString() === value;
+  return isoSecond.test(value) && new Date(millis).toISOString() === `${value.slice(0, -1)}.000Z`;
+}
+
 function configuredMonthlyCapMinor(project: BacklogProjectManifest | null | undefined, nowMs: number): string | undefined {
   const reward = project?.reward;
   if (reward === undefined || reward === null) return undefined;
@@ -98,10 +112,10 @@ export function backlogFigures(rows: ReadonlyArray<BacklogCountRow> | undefined,
   let lastMergedAt: string | null = null;
   let fresh = false;
   for (const row of rows) {
+    if (!isStoredInstant(row.observedAt)) continue;
     const observed = Date.parse(row.observedAt);
     if (
-      !Number.isFinite(observed)
-      || nowMs - observed > intakeCountMaxAgeMs
+      nowMs - observed > intakeCountMaxAgeMs
       || row.waitingOutside === null
       || !Number.isSafeInteger(row.waitingOutside)
       || row.waitingOutside < 0
@@ -111,7 +125,7 @@ export function backlogFigures(rows: ReadonlyArray<BacklogCountRow> | undefined,
     const merged = row.lastMergedAt;
     if (
       merged !== null
-      && !Number.isNaN(Date.parse(merged))
+      && isStoredInstant(merged)
       && (lastMergedAt === null || Date.parse(merged) > Date.parse(lastMergedAt))
     ) {
       lastMergedAt = merged;
