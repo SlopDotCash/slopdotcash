@@ -35,8 +35,23 @@ function totalHolds(total: FeeConversionTotal): boolean {
 }
 
 /** @throws {never} */
+function sameTarget(left: string, right: string): boolean {
+  const hex = /^0x[0-9a-f]+$/iu;
+  return left === right || (hex.test(left) && hex.test(right) && left.toLowerCase() === right.toLowerCase());
+}
+
+/** @throws {never} */
 export function wellFormedReport(report: FeeReport): boolean {
-  return report.routes.every(routeHolds) && report.totals.every(totalHolds);
+  return (
+    report.routes.every(routeHolds) &&
+    report.totals.every(
+      (total) =>
+        totalHolds(total) &&
+        report.routes.some(
+          (route) => route.network === total.network && route.status === "usdc" && route.targetToken !== null && sameTarget(route.targetToken, total.targetToken),
+        ),
+    )
+  );
 }
 
 /** @throws {never} */
