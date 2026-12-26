@@ -353,7 +353,7 @@ interface ClientBucket {
   readonly outputTokens: number[];
 }
 
-const monthPattern = /^\d{4}-\d{2}$/u;
+const monthPattern = /^\d{4}-(?:0[1-9]|1[0-2])$/u;
 
 /** @throws {never} */
 function newModelBucket(): ModelBucket {
