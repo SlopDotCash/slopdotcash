@@ -16164,7 +16164,7 @@
     },
     {
       "path": "spec/frontend/navigation.md",
-      "sha256": "7c13a78727edf48b72341f2e93dc7b03b2d66164ade4da242e826b0705add07b",
+      "sha256": "2c3bee9977df51f09b2c52988c109e73c2b87ff61a1b2b4654a33d79016ad0e3",
       "module": "frontend__navigation",
       "stories": [
         {
@@ -16254,13 +16254,14 @@
             "adminPage",
             "lawAdminViewsArePrivateAdministration",
             "lawFeesNeedNoSelectedProject",
+            "lawHoldsNeedNoSelectedProject",
             "lawVettingFragmentOpensSecurity",
             "adminRequestValues"
           ]
         },
         {
           "heading": "Story: Open every product route at its existing address / A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled",
-          "line": 182,
+          "line": 187,
           "definitions": [
             "signInShownInPlace",
             "alwaysSignInInPlaceHoldsNoPrivateData",
@@ -16298,7 +16299,7 @@
         },
         {
           "target": "./emailAction.md",
-          "line": 192
+          "line": 197
         }
       ]
     },
