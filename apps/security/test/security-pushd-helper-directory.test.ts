@@ -28,4 +28,10 @@ describe('localInstallHelpers pushd/popd directory tracking (spec/security/admis
   it("fails closed on pushd options it does not model", () => {
     assert.isTrue(run("pushd -n sub\n./helper").unacquired.length > 0);
   });
+
+  it("fails closed on builtin eval/exec/command like the bare forms", () => {
+    for (const command of ['builtin eval "./helper"', "builtin exec ./helper", "builtin command ./helper"]) {
+      assert.isTrue(run(command).unacquired.length > 0, command);
+    }
+  });
 });

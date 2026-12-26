@@ -555,7 +555,7 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
       }
       if (handled || !command) continue;
       let name = posix.basename(command.value);
-      if (name === "builtin" && /^(?:cd|pushd|popd)$/u.test(words[offset]?.value ?? "")) {
+      if (name === "builtin" && /^(?:cd|pushd|popd|eval|exec|command)$/u.test(words[offset]?.value ?? "")) {
         name = words[offset]?.value ?? name;
         offset += 1;
       }
