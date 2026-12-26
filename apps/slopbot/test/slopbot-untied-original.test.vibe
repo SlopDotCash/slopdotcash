@@ -60,6 +60,9 @@ const untied: Readonly<Record<string, Plan>> = {
   "an outsider's comment on the merged pull request": { original: "copy", onMerged: { by: "mallory", body: (original) => `See #${original}.` } },
   "a merger's note that closes it for the merged one": { original: "copy", onOriginal: { by: "ada", body: (merged) => `Closing in favour of #${merged}.` } },
   "a reply by the author that only quotes the outsider": { original: "copy", onMerged: { by: "victim", body: (original) => `> See #${original}.\n\nThanks, not related.` } },
+  "a reply by the author that only quotes the outsider in a list": { original: "copy", onMerged: { by: "victim", body: (original) => `- > See #${original}.\n\nThanks, not related.` } },
+  "a reply by the author that only quotes the outsider over a lazy line": { original: "copy", onMerged: { by: "victim", body: (original) => `> quoted\nSee #${original} continued\n\nThanks, not related.` } },
+  "a reply by the author that only quotes the outsider in HTML": { original: "copy", onMerged: { by: "victim", body: (original) => `<blockquote>See #${original}.</blockquote>\n\nThanks, not related.` } },
   "a merge bot's comment that repeats it": { original: "copy", mergedBy: "merge-queue[bot]", onMerged: { by: "merge-queue[bot]", body: (original) => `Mentioned: #${original}.` } },
   "the merged author's own work in it": { original: "copy", originalAuthor: "victim", onMerged: { by: "mallory", body: (original) => `See #${original}.` } },
 }
