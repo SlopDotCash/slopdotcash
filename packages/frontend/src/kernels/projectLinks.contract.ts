@@ -79,6 +79,8 @@ export const otherSchemesCredentialsSectionsAndLongAddressesAreRefused = vectors
   ["https://224.0.0.1", false],
   [".example.org", false],
   ["example..org", false],
+  [`https://${"a".repeat(63)}.${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(61)}.org/docs`, false],
+  [`https://${"a".repeat(63)}.${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(57)}.org/docs`, true],
   ["https://.example.org/docs", false],
   [`https://example.org/${"a".repeat(500)}`, false],
   ["not a site", false],
