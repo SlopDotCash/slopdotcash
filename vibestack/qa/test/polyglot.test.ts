@@ -94,6 +94,11 @@ describe("qa/runners parsers and selection", () => {
     expect(cases[3]!.status).toBe("skipped");
   });
 
+  it("drops numeric character references that name no XML character instead of throwing", () => {
+    const xml = `<testsuite><testcase classname="c" name="a&#x110000;b&#1114112;c&#xD800;d&#0;e&#65;" /></testsuite>`;
+    expect(parseJunitXml(xml)[0]!.name).toBe("abcdeA");
+  });
+
   it("parses cargo-nextest libtest-json-plus and standard cargo test output", () => {
     const nextest = [
       JSON.stringify({ type: "suite", event: "started", test_count: 3 }),
