@@ -599,10 +599,11 @@ export function isoVideoMedia(bytes: Uint8Array, complete: boolean): Media {
   if (!first.ok || first.tag !== ftyp || first.truncated || first.end - first.payloadStart < 8 || (first.end - first.payloadStart) % 4 !== 0 || !videoBrand(bytes, first)) return none();
   let offset = first.end;
   let movie = missingBox(0);
-  let hasMedia = false;
+  let mediaPayloadBytes = 0;
   while (offset + 8 <= bytes.length) {
     //@ invariant 0 <= offset
     //@ invariant movie.payloadStart >= 0
+    //@ invariant mediaPayloadBytes >= 0
     //@ decreases bytes.length - offset
     const box = isoBox(bytes, offset, bytes.length, complete);
     if (!box.ok) return none();
@@ -610,7 +611,8 @@ export function isoVideoMedia(bytes: Uint8Array, complete: boolean): Media {
       if (box.truncated || movie.ok) return none();
       movie = box;
     }
-    if (box.tag === mdat && box.end - box.payloadStart >= 1024 && box.availableEnd - box.payloadStart >= 1024) hasMedia = true;
+    if (box.tag === mdat && box.availableEnd > box.payloadStart) mediaPayloadBytes = mediaPayloadBytes + (box.availableEnd - box.payloadStart);
+    const hasMedia = mediaPayloadBytes >= 1024;
     if (box.truncated) {
       if (box.tag !== mdat || complete) return none();
       if (movie.ok && hasMedia && hasVideoTrack(bytes, movie)) return video(0, 0);
@@ -619,7 +621,7 @@ export function isoVideoMedia(bytes: Uint8Array, complete: boolean): Media {
     offset = box.end;
   }
   if (complete && offset !== bytes.length) return none();
-  if (movie.ok && hasMedia && hasVideoTrack(bytes, movie)) return video(0, 0);
+  if (movie.ok && mediaPayloadBytes >= 1024 && hasVideoTrack(bytes, movie)) return video(0, 0);
   return none();
 }
 
