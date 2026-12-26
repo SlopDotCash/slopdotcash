@@ -202,6 +202,11 @@ have the gate, and how many pull requests were asked, cards saved and charges
 made, counted by day, repository, mode and state. It names no contributor, no
 card and no pull request, and it changes nothing.
 
+It also reads `GET /api/v1/operator/card-payees`, which lists the people named
+to be paid with the name Stripe gives, and `POST` there records a tax form that
+is on file or a decision about a name ([payouts](../cards/payouts.md)). The
+secret does not say who holds it, so each record carries the name they type.
+
 A stale-pull-request job that runs on a person's own token looks like that
 person to GitHub, so the page tells maintainers to run it as a bot.
 

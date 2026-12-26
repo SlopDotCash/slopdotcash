@@ -11,15 +11,16 @@ function withVars(reviewed: ReadonlyArray<Reviewed>, vars: Readonly<Record<strin
 }
 
 layer(NodeServices.layer)((it) => {
-  it.effect("The card service ships private and in live mode for every repository, with a release that needs neither Stripe secret and refuses any other", () => effect {
+  it.effect("The card service ships private and in live mode for every repository, records payouts without sending any, and needs no Stripe secret to release and refuses any other", () => effect {
     const reviewed = try readReviewed(repoRoot)
     const found = configsFor(reviewed, "CardService", "Production")
     const cards = try fromNullishOr(typeof found === "string" ? undefined : found[0])
     const { name, vars, triggers, workers_dev: workersDev, preview_urls: previews } = cards.file
     const drift = (names: ReadonlyArray<string>) => driftMessage(name, secretDrift(cards, names))
-    assert.deepStrictEqual({ name, mode: vars?.CARD_MODE, pilot: vars?.CARD_PILOT_REPOSITORIES, crons: triggers?.crons, workersDev, previews, routes: "routes" in cards.raw, last: publicationOrder.at(-1), staging: configsFor(reviewed, "CardService", "Staging") }, {
+    assert.deepStrictEqual({ name, mode: vars?.CARD_MODE, payouts: vars?.CARD_PAYOUT_MODE, pilot: vars?.CARD_PILOT_REPOSITORIES, crons: triggers?.crons, workersDev, previews, routes: "routes" in cards.raw, last: publicationOrder.at(-1), staging: configsFor(reviewed, "CardService", "Staging") }, {
       name: "slop-cards",
       mode: "live",
+      payouts: "record",
       pilot: undefined,
       crons: ["*/5 * * * *", "23 6 * * *"],
       workersDev: false,
@@ -28,7 +29,7 @@ layer(NodeServices.layer)((it) => {
       last: "CardService",
       staging: "CardService is not published in staging",
     })
-    assert.deepStrictEqual([drift([]), drift(["STRIPE_API_KEY", "STRIPE_WEBHOOK_SECRET"]), drift(["GITHUB_TOKEN"])], [undefined, undefined, "slop-cards holds secrets its reviewed configuration does not list: GITHUB_TOKEN"])
+    assert.deepStrictEqual([drift([]), drift(["STRIPE_API_KEY", "STRIPE_WEBHOOK_SECRET"]), drift(["STRIPE_API_KEY", "STRIPE_WEBHOOK_SECRET", "STRIPE_PAYOUTS_KEY", "STRIPE_PAYOUTS_ACCOUNT", "STRIPE_PAYOUTS_WEBHOOK_SECRET"]), drift(["GITHUB_TOKEN"])], [undefined, undefined, undefined, "slop-cards holds secrets its reviewed configuration does not list: GITHUB_TOKEN"])
     const holders = reviewed.filter((entry) => JSON.stringify(entry.raw).includes("STRIPE_")).map((entry) => entry.file.name)
     assert.deepStrictEqual(holders, ["slop-cards"])
   })

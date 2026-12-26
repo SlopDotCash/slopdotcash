@@ -438,13 +438,16 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       const request = try orDie(Effect.try(() => new WebRequest("https://notify.internal/v1/card-alert", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ mode: "live", day: "2027-01-11", count: 2, repositoryId: 9001, pullNumber: 7, ...notice }) })))
       return (try promise(() => blogApp.fetch(request as unknown as globalThis.Request, env, context))).status
     }
-    const answers = [try told({ kind: "no-receipt" }), try told({ kind: "blocked-issuer" }), try told({ kind: "no-receipt", email: "vera@payers.example" })]
+    const answers = [try told({ kind: "no-receipt" }), try told({ kind: "blocked-issuer" }), try told({ kind: "no-receipt", email: "vera@payers.example" }), try told({ kind: "payout-waits", pullNumber: undefined }), try told({ kind: "payout-records" }), try told({ kind: "payee-name" })]
     const letters = blogMail.messages().slice(before).map((mail) => ({ subject: mail.headers.subject, lines: textOf(mail.raw).split("\r\n") })).filter((_, index) => index % 2 === 0)
     try Effect.try(() => assert.deepStrictEqual([answers, letters.map((letter) => [letter.subject, letter.lines[0], letter.lines[1], letter.lines[2]])], [
-      [202, 202, 400],
+      [202, 202, 400, 202, 202, 202],
       [
         ["Slopbot cards: a charge has no address for its receipt", "A card charge was not sent because Stripe gave no email address for its receipt on 2027-01-11 (UTC), in live mode.", "Charges not sent: 2.", "First one: repository 9001, pull request 7."],
         ["Slopbot cards: a card from a blocked country was not charged", "A saved card turned out to be issued in a blocked country on 2027-01-11 (UTC), in live mode.", "Charges not sent: 2.", "First one: repository 9001, pull request 7."],
+        ["Slopbot cards: a project's payment needs a look", "A payment to a project did not go through by itself on 2027-01-11 (UTC), in live mode.", "Payments waiting: 2.", "Nothing is sent twice. Search the card service log for card_payout, and find the payment in the Stripe dashboard by the number the log gives. If Stripe asks someone to confirm it, a person has to do that there. To stop new payments, set CARD_PAYOUT_MODE to record in the card service and release."],
+        ["Slopbot cards: a payment at Stripe is not in our records", "The daily comparison found a payment to a project that does not match our records on 2027-01-11 (UTC), in live mode.", "Payments that differ: 2.", "First one: repository 9001, pull request 7."],
+        ["Slopbot cards: a payee's name may be on the US sanctions list", "A payee's name is close to one on the US Treasury's list on 2027-01-11 (UTC), in live mode.", "Projects waiting: 2.", "First one: repository 9001, pull request 7."],
       ],
     ]))
   })
