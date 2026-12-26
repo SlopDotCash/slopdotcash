@@ -191,8 +191,9 @@ interface FontTable {
 function tablesEnd(bytes: Uint8Array, directoryEnd: number, tables: ReadonlyArray<FontTable>): number | null {
   const tags = new Set<string>();
   let end = directoryEnd;
-  for (const table of tables) {
+  for (const table of [...tables].sort((a, b) => a.offset - b.offset)) {
     if (tags.has(table.tag) || table.offset < directoryEnd || table.offset % 4 !== 0 || table.offset + table.length > bytes.length) return null;
+    if (table.length > 0 && table.offset < end) return null;
     tags.add(table.tag);
     end = Math.max(end, table.offset + table.length);
   }
