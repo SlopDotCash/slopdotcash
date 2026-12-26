@@ -48,5 +48,7 @@ describe("icns png dimensions", () => {
     expect(wellFormedImage("a.icns", icns(entry("ic11", png(16))))).toBeNull();
     expect(wellFormedImage("a.icns", icns(entry("ic14", png(256))))).toBeNull();
     expect(wellFormedImage("a.icns", icns(entry("icp4", png(16)), entry("ic08", png(128))))).toBeNull();
+    expect(wellFormedImage("a.icns", icns(entry("ic06", png(16))))).toBeNull();
+    expect(wellFormedImage("a.icns", icns(entry("ic06", png(128))))).toBeNull();
   });
 });
