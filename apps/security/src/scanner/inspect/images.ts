@@ -161,13 +161,32 @@ function wellFormedWebp(bytes: Uint8Array): boolean {
   let offset = 12;
   let chunks = 0;
   let hasImage = false;
+  let canvasWidth = 0;
+  let canvasHeight = 0;
   while (offset < bytes.length) {
     if (offset + 8 > bytes.length) return false;
     const tag = ascii(bytes, offset, 4);
     if (!/^[A-Z0-9 ]{4}$/u.test(tag)) return false;
     const size = le(offset + 4);
     if (tag === "VP8X" && (chunks !== 0 || size !== 10)) return false;
-    if (tag === "VP8 " || tag === "VP8L") hasImage = true;
+    if (tag === "VP8X") {
+      canvasWidth = 1 + at(bytes, offset + 12) + (at(bytes, offset + 13) << 8) + (at(bytes, offset + 14) << 16);
+      canvasHeight = 1 + at(bytes, offset + 15) + (at(bytes, offset + 16) << 8) + (at(bytes, offset + 17) << 16);
+    }
+    if (tag === "VP8 " || tag === "VP8L") {
+      hasImage = true;
+      let width = -1;
+      let height = -1;
+      if (tag === "VP8L" && size >= 5 && at(bytes, offset + 8) === 0x2f) {
+        const bits = le(offset + 9);
+        width = (bits & 0x3fff) + 1;
+        height = ((bits >>> 14) & 0x3fff) + 1;
+      } else if (tag === "VP8 " && size >= 10 && at(bytes, offset + 11) === 0x9d && at(bytes, offset + 12) === 0x01 && at(bytes, offset + 13) === 0x2a) {
+        width = (at(bytes, offset + 14) | (at(bytes, offset + 15) << 8)) & 0x3fff;
+        height = (at(bytes, offset + 16) | (at(bytes, offset + 17) << 8)) & 0x3fff;
+      }
+      if (canvasWidth !== 0 && width !== -1 && (width !== canvasWidth || height !== canvasHeight)) return false;
+    }
     if (tag === "ANMF") {
       if (first !== "VP8X") return false;
       hasImage = true;
