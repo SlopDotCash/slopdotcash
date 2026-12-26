@@ -14,5 +14,10 @@ describe('scanner GIF empty image data (spec/security/admission.md, "Every revie
     expect(wellFormedImage("a.gif", gif(frame([0]), frame([2, 0x44, 0x01, 0])))).toBeNull();
     expect(wellFormedImage("a.gif", gif(frame([2, 0x44, 0x01, 0]), frame([0])))).toBeNull();
     expect(wellFormedImage("a.gif", gif())).toBeNull();
+    // Plain-text extension alone (empty or with text) is not image data.
+    const plainText = (text: ReadonlyArray<number>): ReadonlyArray<number> => [0x21, 0x01, 0x0c, 0, 0, 0, 0, 1, 0, 1, 0, 1, 1, 0, 0, ...text];
+    expect(wellFormedImage("a.gif", gif(plainText([0])))).toBeNull();
+    expect(wellFormedImage("a.gif", gif(plainText([2, 0x68, 0x69, 0])))).toBeNull();
+    expect(wellFormedImage("a.gif", gif(plainText([2, 0x68, 0x69, 0]), frame([2, 0x44, 0x01, 0])))).toBe("gif");
   });
 });

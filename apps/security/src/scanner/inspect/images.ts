@@ -135,7 +135,9 @@ function wellFormedGif(bytes: Uint8Array): boolean {
       if (offset + 2 >= bytes.length) return false;
       if (at(bytes, offset + 1) === 0x01) {
         if (at(bytes, offset + 2) !== 0x0c || offset + 15 > bytes.length) return false;
-        hasGraphic = true;
+        // A plain-text extension is not image data: it never sets
+        // hasGraphic (matching the points sibling), so a GIF whose
+        // only block is plain text is not media.
       }
       offset += 2;
       if (subBlocks() < 0) return false;
