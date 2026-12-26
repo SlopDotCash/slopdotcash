@@ -118,8 +118,7 @@ export function tookNothing(error: { readonly _tag: string; readonly status?: nu
   return error._tag === "StripeUnavailable" && (error.status === 401 || error.status === 403 || error.status === 429)
 }
 
-effect function exchange<S extends Schema.Constraint>(schema: S, request: HttpClientRequest.HttpClientRequest) {
-  const { apiKey } = try CardSettings
+export effect function exchangeWith<S extends Schema.Constraint>(apiKey: Redacted.Redacted<string>, schema: S, request: HttpClientRequest.HttpClientRequest) {
   const signed = HttpClientRequest.setHeader(HttpClientRequest.bearerToken(request, apiKey), "stripe-version", stripeVersion)
   const asked = effect {
     const response = try HttpClient.execute(signed)
@@ -132,6 +131,10 @@ effect function exchange<S extends Schema.Constraint>(schema: S, request: HttpCl
   const value: unknown = Effect.try(() => JSON.parse(new TextDecoder().decode(answered.bytes)) as unknown) catch () => undefined
   if (answered.status < 200 || answered.status > 299) return try failed(answered.status, value)
   return Schema.decodeUnknownEffect(schema)(value) catch effect () => { throw new StripeUnavailable({ status: answered.status, code: "unreadable" }) }
+}
+
+effect function exchange<S extends Schema.Constraint>(schema: S, request: HttpClientRequest.HttpClientRequest) {
+  return try exchangeWith((try CardSettings).apiKey, schema, request)
 }
 
 effect function read<S extends Schema.Constraint>(schema: S, path: string, query: ReadonlyArray<readonly [string, string]>) {

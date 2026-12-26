@@ -8,8 +8,8 @@ for a project that gets no share.
 Slopbot decides which repositories earn and keeps that in `card_earnings`. It
 writes on each [ask](../slopbot/cardGate.md) whether the contributor was told of
 the share. The [card service](./charges.md) writes one row in `card_shares` for
-each paid charge. No money goes out yet: a share is a record of what waits for
-the project.
+each paid charge. A share is a record of what waits for the project, and
+[payouts](./payouts.md) say when it is paid.
 
 ## Story: Record a project's share of a rejection its contributor paid for
 

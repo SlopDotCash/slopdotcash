@@ -1,0 +1,31 @@
+// spec/cards/payouts.md, "Payouts have their own switch, and recording sends nothing"
+import { type Money, moneyOf } from "../../gen/cards__charges.effect.vibe"
+import { type PayoutMode, type PayoutPower, payoutPower } from "../../gen/cards__payouts.effect.vibe"
+import { type CardVars, type PaidMode, cardSettingsOf, keyKindOf } from "../config.vibe"
+
+export service PayoutSettings {
+  readonly power: PayoutPower
+  readonly mode: PaidMode
+  readonly account: string
+  readonly returnOrigin: string
+  readonly apiKey: Redacted.Redacted<string>
+  readonly webhookSecret: Redacted.Redacted<string>
+}
+
+const switches: ReadonlyMap<string | undefined, PayoutMode> = new Map([["live", "PayoutsLive"], ["record", "PayoutsRecord"], ["off", "PayoutsOff"], ["", "PayoutsOff"], [undefined, "PayoutsOff"]])
+
+export function payoutSettings(vars: CardVars) {
+  const cards = cardSettingsOf(vars)
+  const money: Money = moneyOf(cards.mode, keyKindOf(vars.STRIPE_API_KEY ?? ""))
+  const key = vars.STRIPE_PAYOUTS_KEY ?? ""
+  const account = vars.STRIPE_PAYOUTS_ACCOUNT ?? ""
+  const secret = vars.STRIPE_PAYOUTS_WEBHOOK_SECRET ?? ""
+  return Layer.succeed(PayoutSettings, {
+    power: payoutPower(switches.get(vars.CARD_PAYOUT_MODE) ?? "PayoutsUnknown", cards.readiness, money, keyKindOf(key), /^fa_[A-Za-z0-9_]+$/u.test(account), secret !== ""),
+    mode: cards.paid ?? "live",
+    account,
+    returnOrigin: cards.returnOrigin,
+    apiKey: Redacted.make(key),
+    webhookSecret: Redacted.make(secret),
+  })
+}

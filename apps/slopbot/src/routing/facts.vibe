@@ -1,4 +1,4 @@
-// spec/slopbot/routing.md, "The first failing condition decides, and advisory review stays broad"; spec/slopbot/routing.md, "Live claims, recent completions and unresolved closes occupy the author's three slots"
+// spec/cards/payouts.md, "The admin who named the payee is still one, or a current admin confirms the payee"; spec/slopbot/routing.md, "The first failing condition decides, and advisory review stays broad"; spec/slopbot/routing.md, "Live claims, recent completions and unresolved closes occupy the author's three slots"
 import { first, sql } from "@repo/platform/d1"
 import { GitHub } from "@repo/platform/github"
 import { Members, type ReadFailure } from "@repo/ports/backend"
@@ -56,6 +56,11 @@ effect function membershipStatus(path: string) {
 
 effect function permissionRead(repositoryId: number, actor: Author) {
   return try absentOn404((try GitHub).json(`/repositories/${repositoryId}/collaborators/${encodeURIComponent(actor.login)}/permission`, PermissionRead))
+}
+
+export effect function adminNow(repositoryId: number, actor: Author) {
+  const permission = try permissionRead(repositoryId, actor)
+  return permission?.user?.id === actor.id ? permission.permission === "admin" : undefined
 }
 
 function maintains(permission: typeof PermissionRead.Type | undefined, actor: Author) {

@@ -2,11 +2,14 @@
 import type { Fetcher } from "@repo/platform/bindings"
 import { type ServiceClient, serviceClient } from "@repo/platform/binding"
 import type { Route } from "@repo/platform/route"
-import { type AskQuery, type ClearInput, type PersonQuery, type StartInput, askRoute, cardsOrigin, clearRoute, readRoute, refundRoute, removeRoute, startRoute } from "./contract.schema.vibe"
+import { type AskQuery, type ClearInput, type PersonQuery, type StartInput, askRoute, cardsOrigin, changePayeeRoute, clearRoute, openPayeeRoute, payeeListRoute, payeeRecordRoute, payoutViewRoute, readRoute, refundRoute, removeRoute, startRoute } from "./contract.schema.vibe"
+import type { ChangePayeeInput, OpenPayeeInput, PayeeRecordInput, PayoutQuery } from "./payouts.schema.vibe"
 
 export * from "./contract.schema.vibe"
+export * from "./payouts.schema.vibe"
 
 const answerBytes = 256 * 1024
+const listBytes = 4 * 1024 * 1024
 
 function calling<B, A>(client: ServiceClient, route: Route<B, A, "public">) {
   return (input: B) => client.call(route.method, route.path, input, route.answer, answerBytes)
@@ -21,6 +24,11 @@ export function cardService(fetcher: Fetcher) {
     remove: calling<typeof PersonQuery.Type, typeof removeRoute.answer.Type>(client, removeRoute),
     refund: calling<typeof PersonQuery.Type, typeof refundRoute.answer.Type>(client, refundRoute),
     clear: calling<typeof ClearInput.Type, typeof clearRoute.answer.Type>(client, clearRoute),
+    payouts: calling<typeof PayoutQuery.Type, typeof payoutViewRoute.answer.Type>(client, payoutViewRoute),
+    changePayee: calling<typeof ChangePayeeInput.Type, typeof changePayeeRoute.answer.Type>(client, changePayeeRoute),
+    openPayee: calling<typeof OpenPayeeInput.Type, typeof openPayeeRoute.answer.Type>(client, openPayeeRoute),
+    payees: () => client.call(payeeListRoute.method, payeeListRoute.path, undefined, payeeListRoute.answer, listBytes),
+    recordPayee: calling<typeof PayeeRecordInput.Type, typeof payeeRecordRoute.answer.Type>(client, payeeRecordRoute),
   }
 }
 

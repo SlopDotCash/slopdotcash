@@ -1,6 +1,6 @@
-// spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/slopbot/cardPages.md, "Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out"
-import type { CardRepositoryView, SavedCardView } from "./cards.vibe";
-import { price } from "./money.ts";
+// spec/cards/payouts.md, "The setup page names the payee, and says what waits, what is on its way and what was paid"; spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/slopbot/cardPages.md, "Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out"
+import type { CardPayoutsView, CardRepositoryView, SavedCardView } from "./cards.vibe";
+import { dollars, price } from "./money.ts";
 import { cardTerms } from "./terms.ts";
 
 const format = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "UTC" });
@@ -30,6 +30,34 @@ export const refundWords: Readonly<Record<SavedCardView["refund"], string>> = {
   "too-late": `A refund is open for ${String(cardTerms.refundDays)} days after your first charge, and that time has passed.`,
   "already-asked": "You asked for your first charge back. It returns to the same card.",
 };
+
+export const payeeWords: Readonly<Record<NonNullable<CardPayoutsView["payee"]>["details"], string>> = {
+  missing: "Bank details needed",
+  checking: "Stripe is checking the details",
+  ready: "Bank details added",
+  barred: "We can't pay this account",
+};
+
+const monthFormat = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+
+/** @throws {never} */
+export function lastPayoutWords({ month, amountMinor, state }: NonNullable<CardPayoutsView["last"]>): string {
+  const what = `The ${monthFormat.format(new Date(`${month}-01T00:00:00Z`))} payout of ${dollars(amountMinor)}`;
+  switch (state) {
+    case "on-its-way":
+      return `${what} is on its way.`;
+    case "paid":
+      return `${what} was sent to the bank.`;
+    case "failed":
+      return `${what} did not go through. The money is still here for the next one.`;
+    case "came-back":
+      return `${what} came back from the bank. The money is still here for the next one.`;
+    default: {
+      const _exhaustive: never = state;
+      return _exhaustive;
+    }
+  }
+}
 
 type SetupPull = CardRepositoryView["pulls"][number];
 

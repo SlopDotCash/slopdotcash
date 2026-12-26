@@ -25,7 +25,8 @@
   "vars": {
     "SLOP_ENVIRONMENT": "production",
     "CARD_MODE": "live",
-    "CARD_RETURN_ORIGIN": "https://slop.cash"
+    "CARD_RETURN_ORIGIN": "https://slop.cash",
+    "CARD_PAYOUT_MODE": "record"
   },
   "observability": {
     "enabled": true,
@@ -34,5 +35,5 @@
     }
   },
   "expectedSecrets": [],
-  "optionalSecrets": ["STRIPE_API_KEY", "STRIPE_WEBHOOK_SECRET"]
+  "optionalSecrets": ["STRIPE_API_KEY", "STRIPE_WEBHOOK_SECRET", "STRIPE_PAYOUTS_KEY", "STRIPE_PAYOUTS_ACCOUNT", "STRIPE_PAYOUTS_WEBHOOK_SECRET"]
 }

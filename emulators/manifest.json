@@ -361,8 +361,21 @@
         "apps/cards/test/support/stripe.ts"
       ],
       "status": "unverified",
-      "contractHash": "4286b11b5ee95835e0fc2123e038376033bc5388f3232e8e47c2078826af07a6",
+      "contractHash": "374abc5cbec18e63889c2711250273dd837450c858c77a7e6aa9915278cff465",
       "notes": "Stateful in-process Stripe stand-in for the card service: setup-mode Checkout, off-session payments, refunds, disputes, idempotency keys and signed webhooks. The service's request shapes were replayed against Stripe's sandbox on 23 December 2026."
+    },
+    {
+      "service": "stripe-payouts",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "STRIPE_PAYOUTS_BASE_URL",
+      "docsUrl": "https://docs.stripe.com/global-payouts",
+      "files": [
+        "apps/cards/test/support/payouts.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "cbd00ad8c2b3907c6bde0f07cad9379356d3f18575e71aff873b3512d3b8067b",
+      "notes": "Stateful in-process stand-in for Stripe Global Payouts, which has its own key: recipient accounts, hosted links, payout methods, the payout account's balance, payout intents and idempotency keys. It refuses unknown fields. Written from Stripe's documentation and never compared with Stripe's sandbox."
     },
     {
       "service": "surplusintelligence",

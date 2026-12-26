@@ -1,0 +1,255 @@
+// spec/cards/payouts.md, "A payment is looked up at Stripe before it is tried again, and is never given up because time passed"; spec/cards/payouts.md, "Nothing is sent when the account holds too little, and the month stays open"; spec/cards/payouts.md, "Posted is not final, and shares come free only when Stripe can no longer send the payment"; spec/cards/payouts.md, "What a person was paid is added to their total in the same write"
+import { isoAt, isoNow, nowSeconds } from "@repo/platform/clock"
+import { randomId } from "@repo/platform/crypto"
+import { D1, allChunked, first, list, rows, sql } from "@repo/platform/d1"
+import { type Lookup, type PayoutState, afterSeen, cancelsAtStripe, countsNow, missingFunds, payoutKeySeconds, payoutLookSeconds, readsStripe, recordsAgree, sendStep, totalLine } from "../../gen/cards__payouts.effect.vibe"
+import { refundPatience } from "../../gen/cards__charges.effect.vibe"
+import { alertOnce } from "../alerts.vibe"
+import { secondsOf } from "../charges.vibe"
+import type { PaidMode } from "../config.vibe"
+import { gateOf } from "./facts.vibe"
+import { accountOf, lookAt } from "./payees.vibe"
+import { PayoutSettings } from "./settings.vibe"
+import { PayoutSources } from "./sources.vibe"
+import { type PayoutIntent, allIntents, availableCents, cancelIntent, failureOf, intent, intentSeen, payoutKind, plainlyRefused, sendIntent } from "./stripe.vibe"
+
+const payoutsPerRun = 25
+const claimSeconds = 600
+const retrySeconds = 3600
+const daySeconds = 86_400
+const microPerCent = 10_000
+const shortOfFunds = "insufficient_funds"
+
+export schema StoredPayoutState = "noted" | "dropped" | "written" | "on-its-way" | "posted" | "failed" | "came-back"
+schema PayoutRow {
+  readonly payout_id: string
+  readonly repository_id: number
+  readonly mode: "test" | "live"
+  readonly month: string
+  readonly state: StoredPayoutState
+  readonly amount_minor: number
+  readonly payee_id: number
+  readonly account_ref: string
+  readonly method_ref: string
+  readonly payment_ref: string | null
+  readonly tried_at: string | null
+  readonly next_at: string
+  readonly posted_at: string | null
+  readonly from_account: string | null
+  readonly refused_at: string | null
+  readonly failure_reason: string | null
+}
+schema KnownRow { readonly payout_id: string; readonly payment_ref: string | null; readonly amount_minor: number; readonly state: StoredPayoutState }
+schema PaymentRef { readonly payment_ref: string }
+schema AccountRef { readonly account_ref: string }
+schema PayoutId { readonly payout_id: string }
+schema Waiting { readonly payments: number; readonly cents: number; readonly oldest: string | null }
+type Payout = typeof PayoutRow.Type
+
+const states: Readonly<Record<StoredPayoutState, PayoutState>> = { noted: "Noted", dropped: "Dropped", written: "Written", "on-its-way": "OnItsWay", posted: "PostedOut", failed: "FailedPayout", "came-back": "CameBack" }
+const stored: Readonly<Record<PayoutState, StoredPayoutState>> = { Noted: "noted", Dropped: "dropped", Written: "written", OnItsWay: "on-its-way", PostedOut: "posted", FailedPayout: "failed", CameBack: "came-back" }
+const standing = sql`NOT EXISTS (SELECT 1 FROM card_payout_shares q JOIN card_shares s ON s.repository_id = q.repository_id AND s.pull_number = q.pull_number WHERE q.payout_id = card_payouts.payout_id AND s.state <> 'waiting')`
+
+export function sameAs(payout: Payout, seen: PayoutIntent) {
+  return seen.metadata?.kind === payoutKind && seen.metadata.payout === payout.payout_id && seen.livemode === (payout.mode === "live")
+    && seen.amount.value === payout.amount_minor && seen.amount.currency === "usd" && seen.to.recipient === payout.account_ref
+}
+
+effect function totalOf(payout: Payout, before: PayoutState, next: PayoutState, at: string) {
+  const line = payout.mode === "live" ? totalLine(before, next) : "NoLine"
+  if (line === "NoLine") return []
+  const { addToTotal } = try PayoutSources
+  if (addToTotal === undefined) return undefined
+  const paid = { rail: "stripe", payment: payout.payout_id } as const
+  return [addToTotal(line === "TakeBack" ? { ...paid, returnedAt: at } : { ...paid, personId: payout.payee_id, repositoryId: payout.repository_id, amountMicro: payout.amount_minor * microPerCent, paidAt: at })]
+}
+
+effect function settle(payout: Payout, answer: PayoutIntent) {
+  if (!sameAs(payout, answer) || payout.payment_ref !== null && payout.payment_ref !== answer.id) return true
+  const database = try D1
+  if (payout.state === "written") try database.run(sql`UPDATE card_payouts SET payment_ref = ${answer.id}, state = 'on-its-way' WHERE payout_id = ${payout.payout_id} AND state = 'written'`)
+  const before = payout.state === "written" ? "OnItsWay" as const : states[payout.state]
+  const read = intentSeen(answer)
+  const reason = read === "SeenFailure" ? failureOf(answer) : payout.failure_reason
+  if (reason !== payout.failure_reason) try database.run(sql`UPDATE card_payouts SET failure_reason = ${reason} WHERE payout_id = ${payout.payout_id}`)
+  const seen = cancelsAtStripe(before, read) ? intentSeen(try cancelIntent(answer.id, `card-payout-cancel:${try randomId()}`)) : read
+  const next = afterSeen(before, seen, payout.posted_at !== null, reason === shortOfFunds)
+  const now = try nowSeconds()
+  const at = try isoAt(now * 1000)
+  const postedAt = payout.posted_at ?? (next === "PostedOut" ? at : null)
+  const looks = payoutLookSeconds(next, postedAt === null ? 0 : now - secondsOf(postedAt))
+  const total = try totalOf(payout, before, next, at)
+  if (total === undefined) return true
+  const update = sql`UPDATE card_payouts SET state = ${stored[next]}, posted_at = COALESCE(posted_at, ${postedAt}), next_at = ${looks === 0 ? null : try isoAt((now + looks) * 1000)}, ended_at = ${countsNow(next) ? null : at}
+    WHERE payout_id = ${payout.payout_id}`
+  if (total.length === 0) try database.run(sql`${update} AND state = ${stored[before]}`)
+  else try database.batch([update, ...total])
+  return seen === "SeenToConfirm" || seen === "SeenFailure"
+}
+
+effect function clearNow(payout: Payout) {
+  const account = try accountOf(payout.payee_id, payout.mode)
+  if (account !== undefined) try lookAt(account)
+  const { gate, project } = try gateOf(payout.repository_id, payout.mode)
+  return gate === "GateOpen" && project?.github_id === payout.payee_id && project.account_ref === payout.account_ref && project.method_ref === payout.method_ref
+}
+
+interface Listed {
+  readonly numbered: ReadonlyArray<PayoutIntent>
+  readonly unnumbered: ReadonlyArray<PayoutIntent>
+}
+
+effect function listed() {
+  const all = try allIntents()
+  const other = all.filter((entry) => entry.metadata?.kind !== payoutKind)
+  const ours = new Set((try allChunked(PaymentRef, other.map((entry) => entry.id), (chunk) => sql`SELECT payment_ref FROM card_payouts WHERE payment_ref IN ${list(chunk)}`)).map((row) => row.payment_ref))
+  return { numbered: all.filter((entry) => entry.metadata?.kind === payoutKind), unnumbered: other.filter((entry) => !ours.has(entry.id)) } satisfies Listed
+}
+
+function lookupOf(payout: Payout, seen: Listed | undefined): Lookup {
+  if (seen === undefined) return "LookupUnread"
+  if (seen.unnumbered.some((entry) => entry.to.recipient === payout.account_ref)) return "FoundOdd"
+  const all = seen.numbered
+  const found = all.filter((entry) => entry.metadata?.payout === payout.payout_id)
+  const [only] = found
+  if (only === undefined) return "FoundNone"
+  return found.length === 1 && sameAs(payout, only) ? "FoundOne" : "FoundOdd"
+}
+
+effect function sendOne(payout: Payout, all: Listed | undefined, sends: boolean) {
+  const database = try D1
+  const { account } = try PayoutSettings
+  const now = try nowSeconds()
+  const tried = payout.tried_at !== null
+  if (!tried && !sends) return false
+  const seen = tried ? lookupOf(payout, all) : "FoundNone"
+  const clear = sends && (seen === "FoundNone") && (try clearNow(payout))
+  const age = tried ? now - secondsOf(payout.tried_at ?? "") : 0
+  const step = sendStep(tried, seen, clear, age, payout.refused_at !== null, now - secondsOf(payout.refused_at ?? ""))
+  const at = try isoAt(now * 1000)
+  if (step === "TakeFound") {
+    const found = all?.numbered.find((entry) => entry.metadata?.payout === payout.payout_id)
+    return found === undefined ? true : try settle(payout, found)
+  }
+  if (step === "DropPayment" || step === "EndRefused") {
+    try database.run(sql`UPDATE card_payouts SET state = ${step === "EndRefused" ? "failed" : "dropped"}, next_at = NULL, ended_at = ${at} WHERE payout_id = ${payout.payout_id} AND state = 'written' AND payment_ref IS NULL AND tried_at IS ${payout.tried_at}`)
+    return false
+  }
+  if (step === "WaitToSend") return seen === "FoundOdd" || payout.refused_at === null && age >= daySeconds
+  const started = tried ? 1 : try database.run(sql`UPDATE card_payouts SET tried_at = ${at}, from_account = ${account} WHERE payout_id = ${payout.payout_id} AND state = 'written' AND tried_at IS NULL AND ${standing}`)
+  if (started !== 1) {
+    try database.run(sql`UPDATE card_payouts SET state = 'dropped', next_at = NULL, ended_at = ${at} WHERE payout_id = ${payout.payout_id} AND state = 'written' AND tried_at IS NULL`)
+    return false
+  }
+  const sending = { payoutId: payout.payout_id, repositoryId: payout.repository_id, month: payout.month, amountMinor: payout.amount_minor, account: payout.account_ref, method: payout.method_ref }
+  const answer = sendIntent(sending) catch effect (error) => {
+    if (!plainlyRefused(error)) throw error
+    try database.run(sql`UPDATE card_payouts SET refused_at = ${at}, failure_reason = ${"code" in error ? error.code : null}, next_at = ${try isoAt((now + daySeconds) * 1000)} WHERE payout_id = ${payout.payout_id} AND state = 'written'`)
+    try Effect.logWarning("card_payout_refused", { payout: payout.payout_id, ..."code" in error ? { code: error.code } : {} })
+    return undefined
+  }
+  if (answer === undefined) return false
+  try Effect.logInfo("card_payout_sent", { payout: payout.payout_id })
+  return try settle({ ...payout, tried_at: payout.tried_at ?? at }, answer)
+}
+
+effect function due(mode: PaidMode, at: string) {
+  return try rows(PayoutRow, sql`SELECT payout_id, repository_id, mode, month, state, amount_minor, payee_id, account_ref, method_ref, payment_ref, tried_at, next_at, posted_at, from_account, refused_at, failure_reason
+    FROM card_payouts WHERE mode = ${mode} AND next_at <= ${at} AND state IN ('written', 'on-its-way', 'posted') ORDER BY next_at LIMIT ${payoutsPerRun}`)
+}
+
+effect function funded(mode: PaidMode, account: string) {
+  const now = try nowSeconds()
+  const waiting = try first(Waiting, sql`SELECT count(*) AS payments, coalesce(sum(amount_minor), 0) AS cents, min(CASE WHEN tried_at IS NULL THEN written_at END) AS oldest FROM card_payouts
+    WHERE mode = ${mode} AND state = 'written' AND refused_at IS NULL AND (tried_at IS NULL OR (tried_at > ${try isoAt((now - payoutKeySeconds) * 1000)} AND from_account = ${account}))`)
+  if (waiting === undefined || waiting.payments === 0) return "enough" as const
+  const available = availableCents() catch effect (error) => {
+    try Effect.logWarning("card_payout_funds_unread", { failure: error._tag, ..."code" in error ? { code: error.code } : {} })
+    return undefined
+  }
+  if (available === undefined) {
+    if (waiting.oldest !== null && now - secondsOf(waiting.oldest) >= daySeconds) try alertOnce("payout-waits", mode, waiting.payments)
+    return "unread" as const
+  }
+  const missing = missingFunds(waiting.cents, available)
+  if (missing === 0) return "enough" as const
+  try alertOnce("payout-short", mode, waiting.payments, { amountMinor: missing })
+  return "short" as const
+}
+
+export effect function sendPayouts() {
+  const { power, mode, account } = try PayoutSettings
+  if (!readsStripe(power)) return
+  const found = try due(mode, try isoNow())
+  if (found.length === 0) return
+  const lost = found.some((row) => row.payment_ref === null && row.from_account === account)
+  const all = lost ? listed() catch effect (error) => {
+    try Effect.logWarning("card_payouts_unread", { failure: error._tag, ..."code" in error ? { code: error.code } : {} })
+    return undefined
+  } : undefined
+  const funds = power === "SendsPayouts" && found.some((row) => row.payment_ref === null && (row.from_account ?? account) === account) ? try funded(mode, account) : "unread"
+  const untriedAgain = funds === "short" ? daySeconds : claimSeconds
+  let odd = 0
+  let inARow = 0
+  for (const payout of found) {
+    if (inARow >= refundPatience) break
+    const now = try nowSeconds()
+    const claimed = try (try D1).run(sql`UPDATE card_payouts SET next_at = ${try isoAt((now + (payout.tried_at === null ? untriedAgain : retrySeconds)) * 1000)} WHERE payout_id = ${payout.payout_id} AND next_at = ${payout.next_at} AND state = ${payout.state}`)
+    if (claimed !== 1) continue
+    if (payout.from_account !== null && payout.from_account !== account) {
+      odd += 1
+      continue
+    }
+    let answered = true
+    const doing = payout.payment_ref === null ? sendOne(payout, all, funds === "enough") : effect { return try settle(payout, try intent(payout.payment_ref ?? "")) }
+    const strange = doing catch effect (error) => {
+      try Effect.logWarning("card_payout_waits", { payout: payout.payout_id, failure: error._tag, ..."code" in error ? { code: error.code } : {} })
+      answered = false
+      return payout.tried_at !== null && payout.payment_ref === null && now - secondsOf(payout.tried_at) >= daySeconds
+    }
+    if (strange) odd += 1
+    inARow = answered ? 0 : inARow + 1
+  }
+  if (odd > 0) try alertOnce("payout-waits", mode, odd)
+}
+
+export effect function tellPayouts() {
+  const { power, mode } = try PayoutSettings
+  if (power === "NoPayouts") return
+  if (power === "PayoutsMisconfigured") {
+    try Effect.logError("card_payouts_misconfigured")
+    try alertOnce("payout-settings", mode, 1)
+  }
+  const ended = try rows(PayoutId, sql`SELECT payout_id FROM card_payouts WHERE mode = ${mode} AND told_at IS NULL AND state IN ('failed', 'came-back', 'dropped') AND (state <> 'dropped' OR payment_ref IS NOT NULL) ORDER BY ended_at LIMIT 100`)
+  const [first, ...rest] = ended.map((row) => row.payout_id)
+  if (first === undefined || !(try alertOnce("payout-failed", mode, ended.length))) return
+  try (try D1).run(sql`UPDATE card_payouts SET told_at = ${try isoNow()} WHERE payout_id IN ${list([first, ...rest])}`)
+}
+
+export effect function paymentMoved(paymentRef: string) {
+  try (try D1).run(sql`UPDATE card_payouts SET next_at = ${try isoNow()} WHERE payment_ref = ${paymentRef} AND state IN ('written', 'on-its-way', 'posted')`)
+}
+
+const known = sql`SELECT payout_id, payment_ref, amount_minor, state FROM card_payouts`
+
+export effect function comparePayouts() {
+  const { power, mode, account } = try PayoutSettings
+  if (!readsStripe(power)) return
+  const sentBefore = try isoAt(((try nowSeconds()) - daySeconds) * 1000)
+  const sent = try rows(KnownRow, sql`${known} WHERE mode = ${mode} AND state IN ('written', 'on-its-way', 'posted') AND payment_ref IS NOT NULL AND tried_at <= ${sentBefore} AND from_account = ${account}`)
+  const seen = allIntents() catch effect (error) => {
+    try alertOnce("payout-records", mode, 1)
+    throw error
+  }
+  const ids = new Set(seen.map((entry) => entry.id))
+  const byNumber = new Map((try allChunked(KnownRow, seen.flatMap((entry) => entry.metadata?.["payout"] ?? []), (chunk) => sql`${known} WHERE payout_id IN ${list(chunk)}`)).map((row) => [row.payout_id, row]))
+  const byPayment = new Map((try allChunked(KnownRow, [...ids], (chunk) => sql`${known} WHERE payment_ref IN ${list(chunk)}`)).map((row) => [row.payment_ref ?? "", row]))
+  const payees = new Set((try allChunked(AccountRef, seen.flatMap((entry) => entry.to.recipient ?? []), (chunk) => sql`SELECT DISTINCT account_ref FROM card_payouts WHERE account_ref IN ${list(chunk)}`)).map((row) => row.account_ref))
+  const strange = seen.filter((entry) => {
+    const row = byPayment.get(entry.id) ?? byNumber.get(entry.metadata?.["payout"] ?? "")
+    if (row === undefined) return entry.metadata?.kind === payoutKind || payees.has(entry.to.recipient ?? "")
+    return row.amount_minor !== entry.amount.value || row.payment_ref !== null && row.payment_ref !== entry.id || !recordsAgree(states[row.state], entry.status === "canceled" ? "StripeCancelled" : "StripeCounts")
+  })
+  const gone = sent.filter((row) => !ids.has(row.payment_ref ?? "") && !recordsAgree(states[row.state], "StripeHasNone"))
+  if (strange.length + gone.length > 0) try alertOnce("payout-records", mode, strange.length + gone.length)
+}

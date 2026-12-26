@@ -1,10 +1,14 @@
 // spec/cards/charges.md, "Off is inert, record writes only a note, and a key works only in its own mode"
 import { first, rows, sql } from "@repo/platform/d1"
 import { Refused, handle, handleRaw, json, refuse, requestBytes } from "@repo/platform/http"
-import { type CardAnswer, askRoute, cardsOrigin, clearRoute, noticeRoute, readRoute, refundRoute, removeRoute, startRoute } from "./client/contract.schema.vibe"
+import { type CardAnswer, askRoute, cardsOrigin, changePayeeRoute, clearRoute, noticeRoute, openPayeeRoute, payeeListRoute, payeeRecordRoute, payoutNoticeRoute, payoutViewRoute, readRoute, refundRoute, removeRoute, startRoute } from "./client/contract.schema.vibe"
 import { firstRefund, requestRefund } from "./charges.vibe"
 import { CardServiceMisconfigured, CardSettings } from "./config.vibe"
 import { receiveNotice } from "./notices.vibe"
+import { receivePayoutNotice } from "./payouts/notices.vibe"
+import { changePayee, openPayeePage } from "./payouts/payees.vibe"
+import { payeeList, recordAboutPayee } from "./payouts/records.vibe"
+import { payoutView } from "./payouts/view.vibe"
 import { clearAccount, readAsk, removeCard, startSaving } from "./saving.vibe"
 import { CardDeclined, StripeRefused, StripeUnavailable } from "./stripe.vibe"
 
@@ -61,6 +65,15 @@ export const cardRoutes = Layer.mergeAll(
   handle(removeRoute, ({ body }) => internal(removeCard(body.githubId))),
   handle(refundRoute, ({ body }) => internal(askedRefund(body.githubId))),
   handle(clearRoute, ({ body }) => internal(clearAccount(body.githubId, body.reason))),
+  handle(payoutViewRoute, ({ body }) => internal(payoutView(body))),
+  handle(changePayeeRoute, ({ body }) => internal(changePayee(body))),
+  handle(openPayeeRoute, ({ body }) => internal(openPayeePage(body))),
+  handle(payeeListRoute, () => internal(payeeList())),
+  handle(payeeRecordRoute, ({ body }) => internal(recordAboutPayee(body))),
+  handleRaw(payoutNoticeRoute, () => internal(effect {
+    const signature = (try HttpServerRequest.HttpServerRequest).headers["stripe-signature"]
+    return json(try receivePayoutNotice(try requestBytes(payoutNoticeRoute.limitKib * 1024), signature))
+  })),
   handleRaw(noticeRoute, () => internal(effect {
     const signature = (try HttpServerRequest.HttpServerRequest).headers["stripe-signature"]
     return json(try receiveNotice(try requestBytes(noticeRoute.limitKib * 1024), signature))

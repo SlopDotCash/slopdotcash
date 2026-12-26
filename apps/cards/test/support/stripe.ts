@@ -33,6 +33,11 @@ interface Answer {
   readonly body: unknown;
 }
 
+interface Newer {
+  /** @throws {unknown} */
+  (request: Request): Promise<Response>;
+}
+
 export interface FakeHolder {
   readonly email?: string | null;
   readonly customerEmail?: string | null;
@@ -88,7 +93,7 @@ function invalid(path: string, form: Readonly<Record<string, string>>): Answer |
 }
 
 /** @throws {never} */
-export function stripeFake(now: () => number, live: boolean) {
+export function stripeFake(now: () => number, live: boolean, v2?: Newer) {
   let serial = 0;
   const next = (prefix: string) => {
     serial += 1;
@@ -290,6 +295,7 @@ export function stripeFake(now: () => number, live: boolean) {
       const request = new Request(input, init);
       const url = new URL(request.url);
       if (url.origin !== "https://api.stripe.com") throw new TypeError(`unexpected host ${url.origin}`);
+      if (v2 !== undefined && url.pathname.startsWith("/v2/")) return await v2(request);
       const text = await request.text();
       const form = Object.fromEntries(new URLSearchParams(text));
       const key = request.headers.get("idempotency-key");

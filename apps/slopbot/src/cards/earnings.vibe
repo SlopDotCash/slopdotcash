@@ -15,6 +15,7 @@ import { walletCleared } from "./wallet.vibe"
 schema EarningRow {
   readonly owner_id: number
   readonly opted_in_by: number | null
+  readonly terms_version: string | null
   readonly repository_created_at: string | null
   readonly outside_people: number | null
   readonly checked_at: string | null
@@ -38,7 +39,7 @@ const insideAssociations: ReadonlySet<string> = new Set(["OWNER", "MEMBER", "COL
 const statuses = { Earns: "earns", TooNew: "too-new", TooFewPeople: "too-few-people", NotOptedIn: "not-opted-in", EarningUnknown: "unknown" } as const satisfies Readonly<Record<Earning, string>>
 
 effect function heldFor(repositoryId: number, ownerId: number) {
-  const row = try first(EarningRow, sql`SELECT owner_id, opted_in_by, repository_created_at, outside_people, checked_at, unread_at, people_seen FROM card_earnings WHERE repository_id = ${repositoryId}`)
+  const row = try first(EarningRow, sql`SELECT owner_id, opted_in_by, terms_version, repository_created_at, outside_people, checked_at, unread_at, people_seen FROM card_earnings WHERE repository_id = ${repositoryId}`)
   return row?.owner_id === ownerId ? row : undefined
 }
 
@@ -88,6 +89,14 @@ effect function outsidePeople(repositoryId: number, owner: Account, look: Look) 
 effect function liveRepository(repositoryId: number) {
   const live = try (try GitHub).json(`/repositories/${repositoryId}`, LiveRead)
   return live.id === repositoryId && secondsOf(live.created_at) > 0 ? live : undefined
+}
+
+export effect function sharesWith(repositoryId: number, ownerId: number) {
+  return typeof (try heldFor(repositoryId, ownerId))?.opted_in_by === "number"
+}
+
+export effect function acceptedNow(repositoryId: number, ownerId: number) {
+  return (try heldFor(repositoryId, ownerId))?.terms_version === maintainerTermsVersion
 }
 
 export effect function earningFor(repositoryId: number, ownerId: number) {
@@ -147,8 +156,8 @@ export effect function earningView(repositoryId: number, ownerId: number, mode: 
   const now = try nowSeconds()
   const at = try isoAt(now * 1000)
   const kept = askMode(mode)
-  const [earning, sums, dispute] = try.all [
-    earningFor(repositoryId, ownerId),
+  const [held, sums, dispute] = try.all [
+    heldFor(repositoryId, ownerId),
     first(SumsRow, sql`SELECT COALESCE(SUM(CASE WHEN state = 'waiting' AND ready_at > ${at} THEN share_minor END), 0) AS waiting,
         COALESCE(SUM(CASE WHEN state = 'waiting' AND ready_at <= ${at} THEN share_minor END), 0) AS ready,
         COALESCE(SUM(CASE WHEN state <> 'cancelled' AND month = ${at.slice(0, 7)} THEN share_minor END), 0) AS month
@@ -158,7 +167,8 @@ export effect function earningView(repositoryId: number, ownerId: number, mode: 
   ]
   const disputedAt = secondsOf(dispute?.disputed_at)
   return {
-    status: statuses[earning],
+    status: statuses[answerOf(held, now)],
+    ...typeof held?.opted_in_by === "number" && held.terms_version !== maintainerTermsVersion ? { oldTerms: true } : {},
     waitingMinor: sums?.waiting ?? 0,
     readyMinor: sums?.ready ?? 0,
     monthMinor: sums?.month ?? 0,
