@@ -161,12 +161,16 @@ function wellFormedWebp(bytes: Uint8Array): boolean {
   let offset = 12;
   let chunks = 0;
   let hasImage = false;
+  let vp8xFlags = 0;
+  let hasAnimation = false;
   while (offset < bytes.length) {
     if (offset + 8 > bytes.length) return false;
     const tag = ascii(bytes, offset, 4);
     if (!/^[A-Z0-9 ]{4}$/u.test(tag)) return false;
     const size = le(offset + 4);
     if (tag === "VP8X" && (chunks !== 0 || size !== 10)) return false;
+    if (tag === "VP8X") vp8xFlags = at(bytes, offset + 8);
+    if (tag === "ANIM" || tag === "ANMF") hasAnimation = true;
     if (tag === "VP8 " || tag === "VP8L") hasImage = true;
     if (tag === "ANMF") {
       if (first !== "VP8X") return false;
@@ -175,7 +179,7 @@ function wellFormedWebp(bytes: Uint8Array): boolean {
     offset += 8 + size + (size % 2);
     chunks += 1;
   }
-  return chunks > 0 && hasImage && offset === bytes.length;
+  return chunks > 0 && hasImage && offset === bytes.length && (first !== "VP8X" || hasAnimation === ((vp8xFlags & 0x02) !== 0));
 }
 
 const uint16 = (bytes: Uint8Array, index: number) => (at(bytes, index) << 8) | at(bytes, index + 1);
