@@ -431,6 +431,24 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     ]))
   })
 
+  it.effect('A card charge that was not sent names its repository and pull request and nothing about the person (spec/cards/charges.md, "Every charge sends its receipt, and one that has no address for it waits")', () => effect {
+    const env = try blogEnv()
+    const before = blogMail.messages().length
+    effect function told(notice: object) {
+      const request = try orDie(Effect.try(() => new WebRequest("https://notify.internal/v1/card-alert", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ mode: "live", day: "2027-01-11", count: 2, repositoryId: 9001, pullNumber: 7, ...notice }) })))
+      return (try promise(() => blogApp.fetch(request as unknown as globalThis.Request, env, context))).status
+    }
+    const answers = [try told({ kind: "no-receipt" }), try told({ kind: "blocked-issuer" }), try told({ kind: "no-receipt", email: "vera@payers.example" })]
+    const letters = blogMail.messages().slice(before).map((mail) => ({ subject: mail.headers.subject, lines: textOf(mail.raw).split("\r\n") })).filter((_, index) => index % 2 === 0)
+    try Effect.try(() => assert.deepStrictEqual([answers, letters.map((letter) => [letter.subject, letter.lines[0], letter.lines[1], letter.lines[2]])], [
+      [202, 202, 400],
+      [
+        ["Slopbot cards: a charge has no address for its receipt", "A card charge was not sent because Stripe gave no email address for its receipt on 2027-01-11 (UTC), in live mode.", "Charges not sent: 2.", "First one: repository 9001, pull request 7."],
+        ["Slopbot cards: a card from a blocked country was not charged", "A saved card turned out to be issued in a blocked country on 2027-01-11 (UTC), in live mode.", "Charges not sent: 2.", "First one: repository 9001, pull request 7."],
+      ],
+    ]))
+  })
+
   it.effect('The hourly watches only read and alert after three hours (spec/operations/intakeHealth.md, "The hourly watch only reads and alerts after three hours"; spec/operations/publicationLock.md, "At most one run of an environment holds the lock, and health jobs never take it")', () => effect {
     const hourAgo = try hoursAgo(1)
     const pastAlert = try isoAt(now - 10_800_001)

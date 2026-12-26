@@ -1,0 +1,190 @@
+// spec/cards/charges.md, "Every charge sends its receipt, and one that has no address for it waits"; spec/cards/places.md, "A payment is refused from a listed country or a listed region of Ukraine, and an unknown place is allowed"
+import { assert, describe, it } from "@effect/vitest"
+import { receiptStep, saveBase, savesCard } from "../gen/cards__charges.effect.vibe"
+import type { FakeHolder } from "./support/stripe.ts"
+import { type World, cardWorld, chargeRun, day, minute, priorTerms } from "./support/world.vibe"
+
+const repo = 9001
+const blocked = ["CU", "IR", "KP", "SY"]
+
+effect function rejected(world: World, pull: number, author: number, held: FakeHolder = {}) {
+  try world.ask(repo, pull, author)
+  const finished = try world.saveCard(author, repo, pull, `card-${author}`, held)
+  try world.confirm(repo, pull, author)
+  return finished
+}
+
+effect function confirmAgain(world: World) {
+  try world.put("UPDATE card_rejections SET confirmed_at = ? WHERE outcome = 'confirmed'", new Date(world.clock.now()).toISOString())
+}
+
+effect function states(world: World) {
+  return (try world.charges()).map(({ p, state }) => [p, state])
+}
+
+effect function results(world: World) {
+  return (try world.all("SELECT result FROM card_consents ORDER BY rowid")).map((consent) => consent.result)
+}
+
+effect function methodOf(world: World, person: number) {
+  return String((try world.holder(person))?.method)
+}
+
+describe('spec/cards/charges.md, "Every charge sends its receipt, and one that has no address for it waits"', () => {
+  it.effect("the receipt goes to the address on the card and names the pull request, the seller and where to ask", () => effect {
+    const world = cardWorld()
+    try rejected(world, 1, 11, { email: "vera@payers.example", customerEmail: "other@payers.example" })
+    try world.run(chargeRun)
+    assert.deepStrictEqual(world.stripe.payments.map((payment) => [payment.receipt_email, payment.description]), [[
+      "vera@payers.example",
+      "Slopbot: pull request ada/tool#1, rejected by its maintainer. Sold by Rowoon Inc. under license from Slop Cash. Questions: hello@slop.cash",
+    ]])
+    assert.deepStrictEqual(world.stripe.calls.filter((call) => /^\/v1\/customers\/\w+$/u.test(call.path)), [])
+    assert.deepStrictEqual(try states(world), [[1, "paid"]])
+  })
+
+  it.effect("a card without an address uses the customer's", () => effect {
+    const world = cardWorld()
+    try rejected(world, 1, 11, { email: null, customerEmail: "customer@payers.example" })
+    try world.run(chargeRun)
+    assert.deepStrictEqual(world.stripe.payments.map((payment) => payment.receipt_email), ["customer@payers.example"])
+  })
+
+  it.effect("a charge with no address is not sent, holds up no other, uses up no first send and is made once the address can be read", () => effect {
+    const world = cardWorld()
+    const { setup_intent: intent } = try rejected(world, 1, 11, { email: null })
+    try rejected(world, 2, 12)
+    assert.strictEqual(try world.run(chargeRun), "ran")
+    assert.deepStrictEqual(try states(world), [[1, "sending"], [2, "paid"]])
+    assert.deepStrictEqual(try world.all("SELECT pull_number AS p FROM card_sends"), [{ p: 2 }])
+    assert.match(world.logs.join("\n"), /card_charge_no_receipt_address/u)
+    world.clock.advance(16 * minute)
+    try world.run(chargeRun)
+    assert.deepStrictEqual(try states(world), [[2, "paid"]])
+    assert.match(intent, /^seti_/u)
+    world.stripe.holders.set(try methodOf(world, 11), { email: "late@payers.example" })
+    try confirmAgain(world)
+    try world.run(chargeRun)
+    assert.deepStrictEqual(try states(world), [[1, "paid"], [2, "paid"]])
+    assert.deepStrictEqual((try world.holder(11))?.state, "active")
+  })
+
+  it.effect("a key that may not read customers finds no address there, says so, and still charges a card that has one", () => effect {
+    const world = cardWorld()
+    world.stripe.setCustomersReadable(false)
+    try rejected(world, 1, 11, { email: null, customerEmail: "customer@payers.example" })
+    try rejected(world, 2, 12)
+    assert.strictEqual(try world.run(chargeRun), "ran")
+    assert.deepStrictEqual(try states(world), [[1, "sending"], [2, "paid"]])
+    assert.match(world.logs.join("\n"), /card_customer_unreadable[\s\S]*403/u)
+  })
+
+  it.effect("a rejection waived while the address is read is not charged", () => effect {
+    const world = cardWorld()
+    try rejected(world, 1, 11)
+    let looks = 0
+    world.before.statement = (text) => {
+      if (!text.includes("SELECT h.customer_ref, h.method_ref, ")) return
+      looks += 1
+      if (looks === 2) world.write("UPDATE card_rejections SET outcome = 'waived'")
+    }
+    try world.run(chargeRun)
+    assert.deepStrictEqual([looks, world.sends(), try world.all("SELECT * FROM card_sends")], [2, [], []])
+  })
+
+  it.effect("every try for one pull request sends the same bytes, and a lost answer is charged and receipted once", () => effect {
+    for (const fate of ["loseRequest", "loseAnswer", "late", "unavailable"] as const) {
+      const world = cardWorld()
+      try rejected(world, 1, 11)
+      world.stripe.fates.push(fate)
+      try world.run(chargeRun)
+      world.clock.advance(5 * minute)
+      try confirmAgain(world)
+      try world.run(chargeRun)
+      const forms = world.sends().map((call) => JSON.stringify(call.form))
+      assert.strictEqual(new Set(forms).size, 1, fate)
+      world.stripe.reveal()
+      assert.ok(world.stripe.payments.filter((payment) => payment.status === "succeeded").length <= 1, fate)
+    }
+  })
+
+  it.effect("an address or a repository name that changed between two tries is refused by Stripe under the same key and never charges twice", () => effect {
+    for (const change of ["address", "name"] as const) {
+      const world = cardWorld()
+      try rejected(world, 1, 11)
+      world.stripe.fates.push("late")
+      try world.run(chargeRun)
+      if (change === "address") world.stripe.holders.set(try methodOf(world, 11), { email: "moved@payers.example" })
+      else try world.put("UPDATE card_repositories SET repo = 'renamed'")
+      world.clock.advance(5 * minute)
+      try confirmAgain(world)
+      assert.strictEqual(try world.run(chargeRun), "ran")
+      assert.deepStrictEqual([world.sends().length, world.stripe.payments.length], [2, 0])
+      assert.strictEqual(world.stripe.reveal().length, 1)
+      world.clock.advance(5 * minute)
+      try world.run(chargeRun)
+      assert.deepStrictEqual([try states(world), world.stripe.payments.length], [[[1, "paid"]], 1])
+    }
+  })
+
+  it.effect("the address is in no log line, no table and no answer", () => effect {
+    const world = cardWorld()
+    try rejected(world, 1, 11, { email: "vera@payers.example" })
+    try rejected(world, 2, 12, { email: null })
+    world.stripe.fates.push("unavailable")
+    try world.run(chargeRun)
+    world.clock.advance(5 * minute)
+    try confirmAgain(world)
+    try world.run(chargeRun)
+    const kept: unknown[] = [world.logs, world.alerts, try world.cards.read({ githubId: 11 })]
+    for (const { name } of try world.all("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'card_%'")) kept.push(try world.all(`SELECT * FROM ${String(name)}`))
+    assert.ok(kept.length > 10)
+    assert.notMatch(JSON.stringify(kept), /payers\.example|Private Name/u)
+  })
+
+  it.effect("a card saved under the terms before the receipt was added is still charged $5", () => effect {
+    const world = cardWorld()
+    try rejected(world, 1, 11)
+    try world.put("UPDATE card_holders SET terms_version = ?", priorTerms)
+    try world.run(chargeRun)
+    assert.deepStrictEqual(world.sends().map((call) => call.form.amount), ["500"])
+  })
+})
+
+describe(`spec/cards/charges.md, "A card is saved from Stripe's own record, and backs at most three GitHub accounts"`, () => {
+  it.effect("a card issued in a blocked country is refused and detached, and one from elsewhere or nowhere known is saved", () => effect {
+    for (const issuer of [...blocked, "US", "UA", "RU", null]) {
+      const world = cardWorld()
+      try world.ask(repo, 1, 11)
+      try world.saveCard(11, repo, 1, "card", { country: issuer })
+      const saved = savesCard({ ...saveBase, issuer: issuer ?? "" })
+      assert.strictEqual(saved, issuer === null || !blocked.includes(issuer))
+      assert.deepStrictEqual([try results(world), (try world.holder(11))?.state, world.stripe.attached.size], saved ? [["saved"], "active", 1] : [["refused"], undefined, 0], String(issuer))
+    }
+  })
+
+  it.effect("a refused replacement leaves the earlier card", () => effect {
+    const world = cardWorld()
+    try world.ask(repo, 1, 11)
+    try world.saveCard(11, repo, 1, "first")
+    const before = try world.holder(11)
+    try world.saveCard(11, repo, 1, "second", { country: "KP" })
+    assert.deepStrictEqual([try world.holder(11), world.stripe.attached.size, try results(world)], [before, 1, ["saved", "refused"]])
+  })
+
+  it.effect("a card saved before the list is never charged, however often the rejection is confirmed", () => effect {
+    for (const country of blocked) {
+      const world = cardWorld()
+      try rejected(world, 1, 11)
+      world.stripe.holders.set(try methodOf(world, 11), { country })
+      for (let look = 0; look < 4; look++) {
+        try confirmAgain(world)
+        assert.strictEqual(try world.run(chargeRun), "ran")
+        world.clock.advance(day)
+      }
+      assert.strictEqual(receiptStep(true, country), "IssuerBlocked")
+      assert.deepStrictEqual([world.sends(), try world.all("SELECT * FROM card_sends"), world.stripe.payments], [[], [], []])
+      assert.match(world.logs.join("\n"), /card_charge_issuer_blocked/u)
+    }
+  })
+})

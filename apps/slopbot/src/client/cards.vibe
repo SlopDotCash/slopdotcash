@@ -24,6 +24,7 @@ export schema CardPullView {
   readonly shared: boolean
   readonly record: MergeRecord | null
   readonly testMode: boolean
+  readonly placeBlocked: boolean
 }
 
 export schema CardChargeView {

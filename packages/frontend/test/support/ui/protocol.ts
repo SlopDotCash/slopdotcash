@@ -187,6 +187,7 @@ export type Op =
   | { readonly kind: "bindPayout"; readonly githubId: string; readonly vault: string }
   | { readonly kind: "cards"; readonly service: CardService }
   | { readonly kind: "finishCard"; readonly fingerprint: string }
+  | { readonly kind: "visitFrom"; readonly country: string; readonly region: string }
   | { readonly kind: "picture"; readonly path: string }
   | { readonly kind: "finalize"; readonly chainId: number }
   | { readonly kind: "branch"; readonly repository: string; readonly name: string; readonly files: Readonly<Record<string, string | null>> }
@@ -260,6 +261,7 @@ export interface Results {
   readonly bindPayout: null;
   readonly cards: null;
   readonly finishCard: Answered;
+  readonly visitFrom: null;
   readonly picture: null;
   readonly finalize: number;
   readonly branch: string;

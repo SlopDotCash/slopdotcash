@@ -1,4 +1,4 @@
-// spec/fees/cardDeposits.md, "A deposit pays its row only as exactly the asked stablecoin, to the row's address, first"; spec/fees/cardDeposits.md, "A deposit is sent only as its row decided, and a kept one proves both parts"
+// spec/fees/cardDeposits.md, "A deposit pays its row only as exactly the asked stablecoin, to the row's address, first"; spec/fees/cardDeposits.md, "A deposit is sent only as its row decided, and a kept one proves both parts"; spec/fees/cardDeposits.md, "A payer on the US sanctions list is never accepted, kept or refunded, and an unread list delays only that deposit"
 import { isoNow } from "@repo/platform/clock"
 import { D1, sql } from "@repo/platform/d1"
 import { type CardDeposit, CardDeposits, type FinalOutcome, type GoneDeposits, type ObservedDeposit } from "@repo/ports/slopbot"
@@ -7,8 +7,9 @@ import { judgedPerRun } from "../../gen/fees__submissionFeeDeposits.effect.vibe"
 import { type CardLedger, cardContractMatches, cardDepositRefusal, cardDepositSend } from "./cardTerms.ts"
 import { type SendEntry, type SubmissionFeeChain, SubmissionFeeRefused } from "./chain.vibe"
 import type { DepositRow } from "./codec.vibe"
+import { type PayerScreen, payerScreen, screenPayer } from "./payerList.vibe"
 import { failureReason } from "./steps.vibe"
-import { parked, resolvable, sentElsewhere, setDue, setJudgement, unjudgedCards } from "./store.vibe"
+import { holdListed, parked, payerListed, resolvable, sentElsewhere, setDue, setJudgement, unjudgedCards } from "./store.vibe"
 
 function setJudgementIfCardPaid(deposit: DepositRow, row: CardDeposit) {
   return sql`UPDATE submission_fee_deposits
@@ -25,7 +26,22 @@ effect function leftFor(network: string, depositId: number, error: unknown) {
   try Effect.logWarning("submission_fee_card_skipped", { network, depositId, reason: failureReason(error) })
 }
 
-effect function judgeCard(card: CardLedger, deposit: DepositRow) {
+function leftUnread(network: string, depositId: number) {
+  return Effect.logWarning("submission_fee_card_list_unread", { network, depositId })
+}
+
+export effect function clearsList(screen: PayerScreen, deposit: DepositRow) {
+  const { network, depositId } = deposit
+  const step = try screenPayer(screen, deposit.payer)
+  if (step === "ScreenWait") try leftUnread(network, depositId)
+  if (step === "ScreenHold") {
+    try (try D1).run(holdListed(deposit))
+    try Effect.logError("submission_fee_payer_listed", { network, depositId })
+  }
+  return step === "ScreenPass"
+}
+
+effect function judgeCard(card: CardLedger, deposit: DepositRow, screen: PayerScreen) {
   const cards = try CardDeposits
   const network = card.ledger
   const row = try cards.byItem(deposit.item)
@@ -37,6 +53,16 @@ effect function judgeCard(card: CardLedger, deposit: DepositRow) {
     return "refused" as const
   }
   if (row === null) return "waiting" as const
+  const step = try screenPayer(screen, deposit.payer)
+  if (step === "ScreenWait") {
+    try leftUnread(network, deposit.depositId)
+    return "waiting" as const
+  }
+  if (step === "ScreenHold") {
+    try (try D1).run(setJudgement(deposit, { accepted: 0, reason: payerListed, repositoryId: row.repositoryId, pullNumber: row.pullNumber }))
+    try Effect.logError("submission_fee_payer_listed", { network, depositId: deposit.depositId })
+    return "refused" as const
+  }
   const [marked] = try (try D1).batch([
     try cards.markPaid(deposit, row, try isoNow()),
     setJudgementIfCardPaid(deposit, row),
@@ -49,11 +75,12 @@ effect function judgeCard(card: CardLedger, deposit: DepositRow) {
   return "paid" as const
 }
 
-export effect function judgeCardDeposits(card: CardLedger) {
+export effect function judgeCardDeposits(card: CardLedger, payerList: Redacted.Redacted<string> | undefined) {
+  const screen = payerScreen(payerList)
   let judged = 0
   let paid = 0
   for (const deposit of try unjudgedCards(card.ledger, judgedPerRun)) {
-    const result = judgeCard(card, deposit) catch effect (error) => {
+    const result = judgeCard(card, deposit, screen) catch effect (error) => {
       if (error._tag !== "ConstraintViolation" && error._tag !== "RowMismatch") throw error
       try leftFor(card.ledger, deposit.depositId, error)
       return "waiting" as const

@@ -3,12 +3,14 @@ import { tokenKind } from "../../gen/backend__submissionFeeTerms.ts";
 import {
   type CardLedger,
   type CardRefusal,
+  type CardShare,
   cardDepositBps,
   cardDepositMinor,
   cardDepositVerdict,
   cardLedgerPublished,
   cardLedgers,
   cardResolveAction,
+  cardWhollySlops,
 } from "../../gen/fees__cardDeposits.ts";
 import type { DepositState, ItemOutcome, PaidBy } from "../../gen/fees__submissionFeeDeposits.ts";
 import type { SplitTerms } from "./abi.ts";
@@ -113,9 +115,15 @@ export function keptPayouts(card: CardLedger | undefined, keptTo: string, amount
 }
 
 /** @throws {never} */
-export function keptByWallet(card: CardLedger | undefined, keptTo: string, amount: string): Paid {
-  const payouts = keptPayouts(card, keptTo, amount);
-  return payouts[payouts.length - 1] ?? { recipient: keptTo, amount };
+export function shareOf(told: number | null): CardShare {
+  return told === 0 ? "ShareNotTold" : told === 1 ? "ShareTold" : "ShareUnread";
+}
+
+/** @throws {never} */
+export function keptByWallet(card: CardLedger | undefined, keptTo: string, amount: string, share: CardShare): Paid {
+  if (card === undefined || !wholeAmount.test(amount) || cardWhollySlops(sameAddress(keptTo, card.feeWallet), share)) return { recipient: keptTo, amount };
+  const whole = BigInt(amount);
+  return { recipient: card.feeWallet.toLowerCase(), amount: String(whole - (whole * BigInt(cardDepositBps)) / basis) };
 }
 
 /** @throws {never} */
