@@ -245,4 +245,75 @@ describe("Publish and edit posts", () => {
     await shown(named("link", "A third post", { exact: false })).toMatchObject({ visible: true });
     await shown(named("link", "Manage blog")).toMatchObject({ href: "/blog/manage" });
   });
+
+  // spec/frontend/blog.md, "One save is in flight at a time, a success reloads the post and a refusal keeps the form"
+  it("a late save answer for a new post does not pull the admin out of the next new post", async () => {
+    await signIn(users.root.login, "/blog/manage");
+    await shown({ text: "No posts yet." }).toMatchObject({ visible: true });
+    await site.click(named("link", "New post"));
+    await at("/blog/manage/new");
+    await site.fill(named("textbox", "Title"), "Post A");
+    await site.fill(named("textbox", "Slug"), "post-a");
+    await site.fill(named("textbox", "Summary"), "First.");
+    await site.fill(named("textbox", "Block 1 text"), "Alpha.");
+    await site.hold("POST", "/api/v1/blog/manage/posts");
+    await site.click(named("button", "Save draft"));
+    await site.click(named("link", "All posts"));
+    await at("/blog/manage");
+    await site.click(named("link", "New post"));
+    await at("/blog/manage/new");
+    await shown(named("textbox", "Title")).toMatchObject({ value: "" });
+    await site.fill(named("textbox", "Title"), "Post B unsaved");
+    await site.fill(named("textbox", "Slug"), "post-b");
+    await site.fill(named("textbox", "Summary"), "Second.");
+    await site.fill(named("textbox", "Block 1 text"), "Beta unsaved.");
+    await site.release("POST", "/api/v1/blog/manage/posts");
+    await shown({ text: "Saved.", exact: true }).toMatchObject({ count: 0 });
+    await at("/blog/manage/new");
+    await shown(heading("New post")).toMatchObject({ visible: true });
+    await shown(named("textbox", "Title")).toMatchObject({ value: "Post B unsaved" });
+    await shown(named("textbox", "Block 1 text")).toMatchObject({ value: "Beta unsaved." });
+    expect(await postsOf()).toMatchObject([{ slug: "post-a", title: "Post A", status: "draft" }]);
+  });
+
+  // spec/frontend/blog.md, "One save is in flight at a time, a success reloads the post and a refusal keeps the form"
+  it("leaving while a new post is created does not publish it when the answer arrives", async () => {
+    await signIn(users.root.login, "/blog/manage");
+    await shown({ text: "No posts yet." }).toMatchObject({ visible: true });
+    await site.click(named("link", "New post"));
+    await at("/blog/manage/new");
+    await site.fill(named("textbox", "Title"), "Post P");
+    await site.fill(named("textbox", "Slug"), "post-p");
+    await site.fill(named("textbox", "Summary"), "Publish later.");
+    await site.fill(named("textbox", "Block 1 text"), "Pi.");
+    await site.hold("POST", "/api/v1/blog/manage/posts");
+    await site.click(named("button", "Publish"));
+    await site.click(named("link", "All posts"));
+    await at("/blog/manage");
+    await site.click(named("link", "New post"));
+    await at("/blog/manage/new");
+    await site.fill(named("textbox", "Title"), "Post Q unsaved");
+    await site.release("POST", "/api/v1/blog/manage/posts");
+    await shown({ text: "Published.", exact: true }).toMatchObject({ count: 0 });
+    await at("/blog/manage/new");
+    await shown(named("textbox", "Title")).toMatchObject({ value: "Post Q unsaved" });
+    expect(await postsOf()).toMatchObject([{ slug: "post-p", title: "Post P", status: "draft" }]);
+  });
+
+  // spec/frontend/blog.md, "One save is in flight at a time, a success reloads the post and a refusal keeps the form"
+  it("a normal first save of a new post still moves to its editor", async () => {
+    await signIn(users.root.login, "/blog/manage");
+    await site.click(named("link", "New post"));
+    await at("/blog/manage/new");
+    await site.fill(named("textbox", "Title"), "Post C");
+    await site.fill(named("textbox", "Slug"), "post-c");
+    await site.fill(named("textbox", "Summary"), "Third.");
+    await site.fill(named("textbox", "Block 1 text"), "Gamma.");
+    await site.click(named("button", "Save draft"));
+    await shown(heading("Edit post")).toMatchObject({ visible: true });
+    await shown({ text: "Saved." }).toMatchObject({ visible: true });
+    const [draft] = await postsOf();
+    await at(`/blog/manage/${String(draft?.id)}`);
+    await shown(named("textbox", "Title")).toMatchObject({ value: "Post C" });
+  });
 });
