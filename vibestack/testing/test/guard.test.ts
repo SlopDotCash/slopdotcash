@@ -51,3 +51,22 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites code-metrics", () => {
+  it("counts the file this family writes, and only that file", () => {
+    expect(shellWrites("cloc src --out gen/report.txt", "/repo")).toEqual(["/repo/gen/report.txt"]);
+    expect(shellWrites("cloc --json src --out gen/report.json", "/repo")).toEqual(["/repo/gen/report.json"]);
+    expect(shellWrites("scc src --output gen/report.json", "/repo")).toEqual(["/repo/gen/report.json"]);
+    expect(shellWrites("scc --format json src -o gen/report.json", "/repo")).toEqual(["/repo/gen/report.json"]);
+    expect(shellWrites("cd gen && cloc ../src --out report.txt", "/repo")).toEqual(["/repo/gen/report.txt"]);
+    expect(shellWrites("sudo scc src --output gen/report.json", "/repo")).toEqual(["/repo/gen/report.json"]);
+    expect(shellWrites("cloc --help", "/repo")).toEqual([]);
+    expect(shellWrites("scc src", "/repo")).toEqual([]);
+    expect(shellWrites("cloc src --out -", "/repo")).toEqual([]);
+    expect(shellWrites("scc src --output /dev/null", "/repo")).toEqual([]);
+    expect(shellWrites("cloc src --out https://example.com/report.txt", "/repo")).toEqual([]);
+    expect(shellWrites("scc src --output $OUT", "/repo")).toEqual([]);
+    expect(shellWrites("echo x > gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+    expect(shellWrites("echo x | tee gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+  });
+});
