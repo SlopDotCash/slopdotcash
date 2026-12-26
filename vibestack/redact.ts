@@ -225,6 +225,34 @@ function splitIdentifierWords(key: string): string[] {
     .filter(Boolean);
 }
 
+const COMPOUND_SECRET_KEYS = new Set([
+  "secretkey",
+  "accesstoken",
+  "refreshtoken",
+  "idtoken",
+  "authtoken",
+  "sessiontoken",
+  "bearertoken",
+  "clientsecret",
+  "appsecret",
+  "sharedsecret",
+  "webhooksecret",
+  "consumersecret",
+  "consumerkey",
+  "signingkey",
+  "encryptionkey",
+  "masterkey",
+  "authkey",
+  "dbpassword",
+  "userpassword",
+  "passwordhash",
+  "secretanswer",
+  "tokenvalue",
+  "credentialfile",
+  "privatekeyfile",
+  "apikeyvalue",
+]);
+
 /** Determine whether a JSON/object key name denotes a sensitive credential field (singular or plural). */
 export function isSecretKeyName(key: string): boolean {
   const lower = key.toLowerCase();
@@ -233,6 +261,7 @@ export function isSecretKeyName(key: string): boolean {
   if (words.length === 0) return false;
   const normalized = words.join("_");
   if (SAFE_TELEMETRY_KEYS.has(normalized)) return false;
+  if (COMPOUND_SECRET_KEYS.has(words.join(""))) return true;
   if (normalized === "session" || normalized === "session_id" || normalized === "sid") return true;
   for (const word of words) {
     if (
