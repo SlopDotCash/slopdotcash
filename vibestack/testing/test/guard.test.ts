@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decide, shellWrites } from "../../guard.ts";
+import { decide, shellDeletes, shellWrites } from "../../guard.ts";
 
 describe("shellWrites", () => {
   it("counts >&file as a write, like &>file and >file", () => {
@@ -49,5 +49,22 @@ describe("shell comments", () => {
     expect(shellWrites("echo a#b > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("echo '# > gen/f'", "/repo")).toEqual([]);
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+  });
+});
+
+describe("read through the whole delegating and nested command family", () => {
+  it("counts the family and ignores controls", () => {
+    expect(shellWrites("bash -c 'echo x > gen/f'", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("sh -c 'tee gen/f'", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("eval 'echo x > gen/f'", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("find gen -exec tee gen/f {} ;", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("bash script.sh", "/repo")).toEqual([]);
+    expect(shellWrites("xargs echo gen/f", "/repo")).toEqual([]);
+    expect(shellDeletes("bash -c 'rm gen/f'", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellDeletes("xargs rm gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellDeletes("xargs -0 rm gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellDeletes("find gen -exec rm {} ;", "/repo")).toEqual([]);
+    expect(shellDeletes("find gen -exec rm gen/f {} +", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellDeletes("eval 'rm gen/f'", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
