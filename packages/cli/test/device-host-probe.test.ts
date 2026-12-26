@@ -144,6 +144,34 @@ describe("device host binding, loopback classification, and IPv6 probeAppDir", (
     }
   });
 
+  test("does not treat a short-group IPv4-mapped IPv6 host as loopback", async () => {
+    const ws = makeWorkspace();
+    try {
+      const ctx = makeCtx(ws.rootDir);
+      const result = await runDeviceWith(
+        {
+          flags: {
+            app: undefined,
+            host: "::ffff:7f0:1",
+            port: "5173",
+            https: false,
+            ios: false,
+            android: false,
+            target: undefined,
+            "dry-run": true,
+          },
+        },
+        ctx,
+        makeOps(),
+      );
+      expect(result.ok).toBe(true);
+      expect(result.data).toMatchObject({ networkUrls: ["http://[::ffff:7f0:1]:5173/"] });
+      expect(result.data).toHaveProperty("exposureWarning");
+    } finally {
+      ws.cleanup();
+    }
+  });
+
   test("probes and reports only the bound address when an explicit non-wildcard host is requested, and rejects malformed IPv6 literals", async () => {
     const ws = makeWorkspace();
     try {
