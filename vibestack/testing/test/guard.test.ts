@@ -51,3 +51,26 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites disc-image", () => {
+  it("counts the file this family writes, and only that file", () => {
+    expect(shellWrites("xorriso -outdev gen/install.iso -map release /", "/repo")).toEqual(["/repo/gen/install.iso"]);
+    expect(shellWrites("xorriso -as mkisofs -o gen/install.iso release", "/repo")).toEqual(["/repo/gen/install.iso"]);
+    expect(shellWrites("mkisofs -o gen/install.iso release", "/repo")).toEqual(["/repo/gen/install.iso"]);
+    expect(shellWrites("mkisofs -r -J -o gen/install.iso release", "/repo")).toEqual(["/repo/gen/install.iso"]);
+    expect(shellWrites("genisoimage -o gen/install.iso release", "/repo")).toEqual(["/repo/gen/install.iso"]);
+    expect(shellWrites("oscdimg release gen/install.iso", "/repo")).toEqual(["/repo/gen/install.iso"]);
+    expect(shellWrites("hdiutil convert install.dmg -format UDZO -o gen/install.dmg", "/repo")).toEqual(["/repo/gen/install.dmg"]);
+    expect(shellWrites("cdrskin dev=gen/install.iso -data release", "/repo")).toEqual(["/repo/gen/install.iso"]);
+    expect(shellWrites("cd gen && mkisofs -o install.iso ../release", "/repo")).toEqual(["/repo/gen/install.iso"]);
+    expect(shellWrites("sudo genisoimage -o gen/install.iso release", "/repo")).toEqual(["/repo/gen/install.iso"]);
+    expect(shellWrites("mkisofs --help", "/repo")).toEqual([]);
+    expect(shellWrites("xorriso -devices", "/repo")).toEqual([]);
+    expect(shellWrites("mkisofs -o - release", "/repo")).toEqual([]);
+    expect(shellWrites("genisoimage -o /dev/null release", "/repo")).toEqual([]);
+    expect(shellWrites("xorriso -outdev https://example.com/install.iso -map release /", "/repo")).toEqual([]);
+    expect(shellWrites("mkisofs -o $OUT release", "/repo")).toEqual([]);
+    expect(shellWrites("echo x > gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+    expect(shellWrites("echo x | tee gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+  });
+});
