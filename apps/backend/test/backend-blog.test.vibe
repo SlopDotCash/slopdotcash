@@ -206,6 +206,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     const reserve = (extra: Record<string, unknown>) => area.request("/api/v1/blog/manage/media", { json: { postId: id, kind: "video", contentType: "video/mp4", sizeBytes: size, width: 1920, height: 1080, ...extra }, as: admin })
     try same([code(try reserve({ contentType: "image/png" })), code(try reserve({ sizeBytes: 600 * mebibyte }))], [[400, "invalid_media"], [413, "media_too_large"]])
     const abandoned = try reserve({})
+    try same([code(try reserve({ sizeBytes: 600 * mebibyte })), field(try area.request(`${String(field(abandoned, "uploadPath"))}/2`, { method: "PUT", body: video.slice(8 * mebibyte), headers: { "content-type": "video/mp4" } }), "storedParts")], [[413, "media_too_large"], 1])
     const reserved = try reserve({})
     try same([reserved.status, field(reserved, "parts"), field(reserved, "partBytes")], [201, 2, 8 * mebibyte])
     const oldPath = String(field(abandoned, "uploadPath"))
