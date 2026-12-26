@@ -101,6 +101,43 @@ function extractFlags<F extends FlagSpecs>(
   return parsed as FlagValues<F>;
 }
 
+// Node's parseArgs keeps the "=" in a short string flag's attached value
+// ("-p=apps/app" parses as "=apps/app"), while the long form strips it
+// ("--package=apps/app" parses as "apps/app"). Rewrite the short attached
+// form to the long form so both spellings name the same value; a value that
+// itself starts with "=" keeps it ("-p==x" -> "--package==x").
+function normalizeShortEquals(argv: readonly string[], flags: FlagSpecs): string[] {
+  const byShort = new Map<string, string>();
+  const stringTokens = new Set<string>();
+  for (const [name, spec] of Object.entries(flags)) {
+    if (spec.kind !== "string") continue;
+    stringTokens.add(`--${name}`);
+    if (spec.short) {
+      byShort.set(spec.short, name);
+      stringTokens.add(`-${spec.short}`);
+    }
+  }
+  const out: string[] = [];
+  let passthrough = false;
+  let expectValue = false;
+  for (const token of argv) {
+    if (passthrough || expectValue) {
+      expectValue = false;
+      out.push(token);
+      continue;
+    }
+    if (token === "--") {
+      passthrough = true;
+      out.push(token);
+      continue;
+    }
+    if (stringTokens.has(token)) expectValue = true;
+    const name = token.length > 2 && token[0] === "-" && token[2] === "=" ? byShort.get(token[1] ?? "") : undefined;
+    out.push(name === undefined ? token : `--${name}=${token.slice(3)}`);
+  }
+  return out;
+}
+
 export function defineCommand<const F extends FlagSpecs = Record<never, never>>(
   spec: CommandSpec<F>,
 ): RegisteredCommand {
@@ -115,7 +152,7 @@ export function defineCommand<const F extends FlagSpecs = Record<never, never>>(
       let parsed: ReturnType<typeof parseArgs>;
       try {
         parsed = parseArgs({
-          args: [...argv],
+          args: normalizeShortEquals(argv, flags),
           options: parseConfig,
           allowPositionals: true,
           strict: true,
