@@ -45,9 +45,11 @@ import {
   groupOf,
   listedNames,
   managedOf,
+  maxRepositories,
   pendingRepositories,
   pendingText,
   repositoryIds,
+  repositoryLimitMessage,
   reviewOf,
   untouched,
   type UpdateField,
@@ -182,11 +184,14 @@ function Editor({ runtime, base, actorId, onAccessLost, onReload, loadError, sto
     const name = normalizeRepositoryInput(repository);
     const lookup = ++lookupsRef.current;
     if (listedNames(manifest, review.added).includes(name.toLowerCase())) return setAddition({ state: "error", message: `${name} is already listed.` });
+    if (manifest.repositories.length + review.added.length >= maxRepositories) return setAddition({ state: "error", message: repositoryLimitMessage });
     setAddition({ state: "loading" });
     const exit = await runtime.runPromiseExit(lookupRepository(name));
     if (lookup !== lookupsRef.current) return;
     if (Exit.isFailure(exit)) return setAddition({ state: "error", message: failureMessage(exit.cause, "Repository could not load.") });
-    const refusal = additionRefusal(exit.value, listedNames(manifest, pendingRepositories(store.get().edit.fields?.repositories ?? "")));
+    const latest = pendingRepositories(store.get().edit.fields?.repositories ?? "");
+    if (manifest.repositories.length + latest.length >= maxRepositories) return setAddition({ state: "error", message: repositoryLimitMessage });
+    const refusal = additionRefusal(exit.value, listedNames(manifest, latest));
     if (refusal !== undefined) return setAddition({ state: "error", message: refusal });
     changePending((list) => [...list, addedRepository(exit.value)]);
     setRepository("");

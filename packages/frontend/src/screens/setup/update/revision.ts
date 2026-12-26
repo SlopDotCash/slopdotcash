@@ -95,7 +95,8 @@ export const untouched: Edit = { fields: null, baseRevision: null };
 
 const maxLongField = 16_384;
 const maxField = 4_000;
-const maxPendingRepositories = 19;
+export const maxRepositories = 20;
+export const repositoryLimitMessage = "A project lists at most 20 repositories. Remove one before adding another.";
 const addedKeys = "description,displayName,githubId,githubUrl,id,integrationBranch,nodeId";
 const githubIdText = /^[1-9][0-9]*$/u;
 const nodeIdText = /^[A-Za-z0-9_=-]{1,100}$/u;
@@ -190,7 +191,7 @@ function exactEntry(item: unknown): boolean {
 export function pendingRepositories(text: string): ReadonlyArray<PendingRepository> {
   if (text === "") return [];
   const value = parsed(text);
-  if (!Array.isArray(value) || value.length > maxPendingRepositories || !value.every(exactEntry)) return [];
+  if (!Array.isArray(value) || !value.every(exactEntry)) return [];
   const decoded = decodePending(value);
   return Result.isSuccess(decoded) && decoded.success.every(({ entry }) => validAdded(entry)) ? decoded.success : [];
 }
@@ -513,7 +514,7 @@ function externalPrizeOf(manifest: ManagedManifest, value: UpdateDraft, now: Dat
   return { info, nextBasisPoints: parsedBps, error: undefined };
 }
 
-function errorsOf(value: UpdateDraft, added: ReadonlyArray<PendingRepository>, funding: Funding, bountyOnly: boolean, monthly: boolean, entries: Entries, prize: PrizePledgeEvaluation): Readonly<Record<string, string>> {
+function errorsOf(value: UpdateDraft, listed: number, added: ReadonlyArray<PendingRepository>, funding: Funding, bountyOnly: boolean, monthly: boolean, entries: Entries, prize: PrizePledgeEvaluation): Readonly<Record<string, string>> {
   const { choice, amount, fixed } = funding;
   const token = !bountyOnly && choice.mode === "monthly" && !fixed && choice.assetKind === "token" ? tokenProblem({ network: choice.network, assetKind: "token", tokenAddress: choice.tokenAddress, tokenSymbol: choice.tokenSymbol }) : undefined;
   const found: ReadonlyArray<readonly [string, string | undefined]> = [
@@ -530,6 +531,7 @@ function errorsOf(value: UpdateDraft, added: ReadonlyArray<PendingRepository>, f
     ...(token ? [[token.field, token.message] as const] : []),
     ["maintainerShare", !bountyOnly && monthly && choice.mode === "monthly" ? entries.shareError : undefined],
     ["founderPledge", prize.error],
+    ["addRepository", listed + added.length > maxRepositories ? repositoryLimitMessage : undefined],
     ...added.map((entry, index) => [`addedRepository${index}`, lengthError(entry.entry.description, 12, 500)] as const),
   ];
   return Object.fromEntries(found.filter((entry): entry is readonly [string, string] => entry[1] !== undefined));
@@ -538,7 +540,7 @@ function errorsOf(value: UpdateDraft, added: ReadonlyArray<PendingRepository>, f
 /** @throws {never} */
 export function groupOf(field: string): FormGroup {
   if (field === "headline" || field === "goal" || field === "website" || field === "x") return "listing";
-  if (field.startsWith("addedRepository") || field === "integrationBranch") return "repositories";
+  if (field.startsWith("addedRepository") || field === "addRepository" || field === "integrationBranch") return "repositories";
   if (field === "monthlyAmount" || field === "tokenAddress" || field === "tokenSymbol" || field === "maintainerShare" || field === "founderPledge") return "rewards";
   return skillRuleFields.some((rule) => rule === field) ? "moreRules" : "rules";
 }
@@ -799,7 +801,7 @@ export function reviewOf(managed: Managed, edit: Edit, now: Date, branch?: Integ
     value,
     added,
     choice: funding.choice,
-    errors: { ...errorsOf(value, added, funding, bountyOnly, monthly, entries, prize), ...(branchError === undefined ? {} : { integrationBranch: branchError }) },
+    errors: { ...errorsOf(value, manifest.repositories.length, added, funding, bountyOnly, monthly, entries, prize), ...(branchError === undefined ? {} : { integrationBranch: branchError }) },
     next,
     changes,
     changed: branch !== undefined || changes.presentation.length + changes.executable.length + changes.financial.length > 0,

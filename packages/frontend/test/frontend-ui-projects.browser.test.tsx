@@ -439,6 +439,34 @@ describe("Maintain a live project with current GitHub authority", () => {
     expect(await lastRevision(id)).toMatchObject({ status: "paused" });
   });
 
+  // spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"
+  it("adding past twenty repositories keeps the pending draft", async () => {
+    await site.allow(refusedLoads);
+    const fullName = await repository(users.sam, "capped");
+    const id = await createProject(users.sam, fullName, "Capped");
+    await openGroup("Repositories");
+    const add = async (name: string) => {
+      await site.fill(named("textbox", "GitHub repository"), name);
+      await site.click(named("button", "Add"));
+    };
+    const extras: string[] = [];
+    for (let index = 0; index < 19; index += 1) {
+      const extra = await repository(users.sam, `capped-extra-${index}`);
+      extras.push(extra);
+      await add(extra);
+      await shown(named("button", `Remove ${extra}`)).toMatchObject({ visible: true });
+    }
+    const refused = await repository(users.sam, "capped-extra-19");
+    await add(refused);
+    await shown(text("A project lists at most 20 repositories. Remove one before adding another.", true)).toMatchObject({ visible: true });
+    await shown(named("button", `Remove ${extras[0]}`)).toMatchObject({ visible: true });
+    await shown(named("button", `Remove ${extras[18]}`)).toMatchObject({ visible: true });
+    await site.click(named("button", `Remove ${extras[18]}`));
+    await add(refused);
+    await shown(named("button", `Remove ${refused}`)).toMatchObject({ visible: true });
+    expect(id).toBeTruthy();
+  });
+
   // spec/backend/projects.md, "A current repository administrator moves the integration branch with a committed declaration"
   it("the owner moves the integration branch to a branch", async () => {
     await site.allow(refusedLoads, "^409 PUT /api/v1/projects/");
