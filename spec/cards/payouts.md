@@ -232,7 +232,7 @@ US$2,000](../backend/taxForms.md). Until then the setup page does not mention
 one. When the next payment would reach that line and there is no form, the page
 says that a tax form is needed before the next payout, and to email
 hello@slop.cash for the right one. It also says not to email the filled in form
-or a tax number.
+or a tax number. [One function](../backend/taxForms.md) says whether a form counts.
 
 ```quint
 pure val taxFormKinds = Set("W-9", "W-8BEN", "W-8BEN-E", "other")
@@ -240,14 +240,6 @@ pure def taxFormKnown(kind: str): bool = taxFormKinds.contains(kind)
 pure def taxFormExpires(kind: str): bool = Set("W-8BEN", "W-8BEN-E").contains(kind)
 pure def taxFormLastYear(signedYear: int): int = signedYear + 3
 pure def lawEveryW8Expires(kind: str): bool = (taxFormKnown(kind) and kind != "W-9" and kind != "other") implies taxFormExpires(kind)
-pure def taxFormCheck(recorded: bool, sameName: bool, signedInPast: bool, expires: bool, daysLeft: int): Check =
-  if (not(recorded)) CheckUnread
-  else if (not(sameName) or not(signedInPast) or (expires and daysLeft <= 0)) CheckHeld
-  else CheckClear
-pure def lawNoRecordMeansNoPayment(sameName: bool, signedInPast: bool, expires: bool, daysLeft: int): bool =
-  taxFormCheck(false, sameName, signedInPast, expires, daysLeft) != CheckClear
-pure def lawAnExpiredFormNeverCounts(recorded: bool, sameName: bool, signedInPast: bool, daysLeft: int): bool =
-  daysLeft <= 0 implies taxFormCheck(recorded, sameName, signedInPast, true, daysLeft) != CheckClear
 ```
 
 ### A payee's name is compared with the US Treasury's list, and a possible match waits for an administrator

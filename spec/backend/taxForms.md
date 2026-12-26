@@ -20,7 +20,8 @@ written down or sent by bank, or signed on a chain; and the payment itself. Belo
 the line it goes out with no form, and neither the person nor the project is told
 of one. The payment that would reach the line waits, on either rail, and so does
 every later one that year. It goes out once a [form is
-recorded](../cards/payouts.md) for that person. A smaller payment that stays
+recorded](../cards/payouts.md) for that person: the newest record, for the name
+they have now, signed in the past and not expired. A smaller payment that stays
 below the line still goes out.
 
 A payment waits as well when the total cannot be read. The database looks at the
@@ -28,25 +29,29 @@ line again in the same write that makes a payment open, so two payments made at
 the same moment cannot pass it together.
 
 ```quint
-import payouts as P from "../cards/payouts"
+pure def taxFormCounts(recorded: bool, sameName: bool, signedInPast: bool, expires: bool, daysLeft: int): bool =
+  recorded and sameName and signedInPast and (not(expires) or daysLeft > 0)
+pure def lawNoRecordMeansNoForm(sameName: bool, signedInPast: bool, expires: bool, daysLeft: int): bool =
+  not(taxFormCounts(false, sameName, signedInPast, expires, daysLeft))
+pure def lawAnExpiredFormNeverCounts(recorded: bool, sameName: bool, signedInPast: bool, daysLeft: int): bool =
+  daysLeft <= 0 implies not(taxFormCounts(recorded, sameName, signedInPast, true, daysLeft))
 type TaxRead = TaxNotNeeded | TaxFormOnFile | TaxFormMissing | TaxTotalUnread
 pure val taxFormFromMicro = 2000000000
 pure def underTaxLine(countedMicro: int, amountMicro: int): bool = countedMicro + amountMicro < taxFormFromMicro
-pure def taxRead(totalRead: bool, countedMicro: int, amountMicro: int, form: P::Check): TaxRead =
+pure def taxRead(totalRead: bool, countedMicro: int, amountMicro: int, formOnFile: bool): TaxRead =
   if (not(totalRead)) TaxTotalUnread
   else if (underTaxLine(countedMicro, amountMicro)) TaxNotNeeded
-  else if (form == P::CheckClear) TaxFormOnFile
+  else if (formOnFile) TaxFormOnFile
   else TaxFormMissing
 pure def taxLetsPay(tax: TaxRead): bool = tax == TaxNotNeeded or tax == TaxFormOnFile
-pure def lawAnUnreadTotalNeverPays(countedMicro: int, amountMicro: int, form: P::Check): bool =
-  not(taxLetsPay(taxRead(false, countedMicro, amountMicro, form)))
-pure def lawTheLineIsNotReachedWithoutAForm(countedMicro: int, amountMicro: int, form: P::Check): bool =
-  (countedMicro + amountMicro >= taxFormFromMicro and form != P::CheckClear) implies not(taxLetsPay(taxRead(true, countedMicro, amountMicro, form)))
-pure def lawNoFormIsNeededBelowTheLine(countedMicro: int, amountMicro: int, form: P::Check): bool =
-  countedMicro + amountMicro < taxFormFromMicro implies taxLetsPay(taxRead(true, countedMicro, amountMicro, form))
+pure def lawAnUnreadTotalNeverPays(countedMicro: int, amountMicro: int, formOnFile: bool): bool =
+  not(taxLetsPay(taxRead(false, countedMicro, amountMicro, formOnFile)))
+pure def lawTheLineIsNotReachedWithoutAForm(countedMicro: int, amountMicro: int, formOnFile: bool): bool =
+  (countedMicro + amountMicro >= taxFormFromMicro and not(formOnFile)) implies not(taxLetsPay(taxRead(true, countedMicro, amountMicro, formOnFile)))
+pure def lawNoFormIsNeededBelowTheLine(countedMicro: int, amountMicro: int, formOnFile: bool): bool =
+  countedMicro + amountMicro < taxFormFromMicro implies taxLetsPay(taxRead(true, countedMicro, amountMicro, formOnFile))
 pure val countedMicroValues = Set(0, 1996249999, 1996250000, 2000000000)
 pure val amountMicroValues = Set(0, 3750000, 30000000)
-pure val formValues = Set(P::CheckClear, P::CheckHeld, P::CheckUnread)
 ```
 
 ### An administrator is told once a day that a payment waits for a tax form
@@ -57,6 +62,6 @@ missing. An email that could not be delivered is tried again on the next run.
 
 ```quint
 pure def tellsTaxForm(tax: TaxRead, toldToday: bool): bool = tax == TaxFormMissing and not(toldToday)
-pure def lawNobodyIsToldOfAFormThatIsNotNeeded(totalRead: bool, countedMicro: int, amountMicro: int, form: P::Check, toldToday: bool): bool =
-  tellsTaxForm(taxRead(totalRead, countedMicro, amountMicro, form), toldToday) implies countedMicro + amountMicro >= taxFormFromMicro
+pure def lawNobodyIsToldOfAFormThatIsNotNeeded(totalRead: bool, countedMicro: int, amountMicro: int, formOnFile: bool, toldToday: bool): bool =
+  tellsTaxForm(taxRead(totalRead, countedMicro, amountMicro, formOnFile), toldToday) implies countedMicro + amountMicro >= taxFormFromMicro
 ```

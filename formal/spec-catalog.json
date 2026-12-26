@@ -4732,7 +4732,7 @@
     },
     {
       "path": "spec/backend/taxForms.md",
-      "sha256": "c7c967f5db795553bacf7d1809019e3b3ed9191901d6bd7e484292a792209e37",
+      "sha256": "860b9e73f8d3e3c524fd35fedd5dfa4d3d87cb02ff8faa112541627b405672a8",
       "module": "backend__taxForms",
       "stories": [
         {
@@ -4745,6 +4745,9 @@
           "heading": "Story: Ask for a tax form only from a person whose payments reach the line / A payment that would bring a person's year to US$2,000 waits until their tax form is recorded",
           "line": 14,
           "definitions": [
+            "taxFormCounts",
+            "lawNoRecordMeansNoForm",
+            "lawAnExpiredFormNeverCounts",
             "TaxRead",
             "taxFormFromMicro",
             "underTaxLine",
@@ -4754,22 +4757,19 @@
             "lawTheLineIsNotReachedWithoutAForm",
             "lawNoFormIsNeededBelowTheLine",
             "countedMicroValues",
-            "amountMicroValues",
-            "formValues"
+            "amountMicroValues"
           ]
         },
         {
           "heading": "Story: Ask for a tax form only from a person whose payments reach the line / An administrator is told once a day that a payment waits for a tax form",
-          "line": 52,
+          "line": 57,
           "definitions": [
             "tellsTaxForm",
             "lawNobodyIsToldOfAFormThatIsNotNeeded"
           ]
         }
       ],
-      "imports": [
-        "cards__payouts"
-      ],
+      "imports": [],
       "references": [
         {
           "target": "../cards/payouts.md",
@@ -5652,7 +5652,7 @@
     },
     {
       "path": "spec/cards/payouts.md",
-      "sha256": "e551efaa5c7edf56eaf0d39ecde919e4c52d7b471e8e577b6505c85afad04002",
+      "sha256": "7bbd5d1e2c54f5765f2f8f1654e333ca92e4ac54c729a22566b9d81ea438164d",
       "module": "cards__payouts",
       "stories": [
         {
@@ -5741,15 +5741,12 @@
             "taxFormKnown",
             "taxFormExpires",
             "taxFormLastYear",
-            "lawEveryW8Expires",
-            "taxFormCheck",
-            "lawNoRecordMeansNoPayment",
-            "lawAnExpiredFormNeverCounts"
+            "lawEveryW8Expires"
           ]
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / A payee's name is compared with the US Treasury's list, and a possible match waits for an administrator",
-          "line": 253,
+          "line": 245,
           "definitions": [
             "nameListSeconds",
             "nameCheck",
@@ -5759,7 +5756,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / A payment is written down with its exact shares before anything is sent, once a month and from US$25",
-          "line": 286,
+          "line": 278,
           "definitions": [
             "payoutMinimumCents",
             "PlanStep",
@@ -5774,7 +5771,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / Nothing is sent when the account holds too little, and the month stays open",
-          "line": 317,
+          "line": 309,
           "definitions": [
             "missingFunds",
             "lawTooLittleIsNoticed",
@@ -5783,7 +5780,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / A share is in at most one payment that still counts",
-          "line": 331,
+          "line": 323,
           "definitions": [
             "PayoutState",
             "countsNow",
@@ -5793,7 +5790,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / A payment is looked up at Stripe before it is tried again, and is never given up because time passed",
-          "line": 346,
+          "line": 338,
           "definitions": [
             "Lookup",
             "SendStep",
@@ -5810,7 +5807,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / Posted is not final, and shares come free only when Stripe can no longer send the payment",
-          "line": 396,
+          "line": 388,
           "definitions": [
             "PayoutSeen",
             "payoutWatchSeconds",
@@ -5827,7 +5824,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / What a person was paid is added to their total in the same write",
-          "line": 445,
+          "line": 437,
           "definitions": [
             "TotalLine",
             "totalLine",
@@ -5838,7 +5835,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / The setup page names the payee, and says what waits, what is on its way and what was paid",
-          "line": 471,
+          "line": 463,
           "definitions": [
             "PayoutPage",
             "payoutPage",
@@ -5850,7 +5847,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / Samples cover each month, amount and edge",
-          "line": 505,
+          "line": 497,
           "definitions": [
             "everyCheck",
             "everyPayee",
@@ -5903,8 +5900,12 @@
           "line": 186
         },
         {
+          "target": "../backend/taxForms.md",
+          "line": 235
+        },
+        {
           "target": "../fees/projectPayments.md",
-          "line": 484
+          "line": 476
         }
       ]
     },

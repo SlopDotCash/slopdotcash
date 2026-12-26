@@ -1,8 +1,7 @@
 // spec/backend/taxForms.md, "A payment that would bring a person's year to US$2,000 waits until their tax form is recorded"; spec/backend/taxForms.md, "An administrator is told once a day that a payment waits for a tax form"; spec/cards/payouts.md, "A tax form counts once an administrator recorded it, under the same name and before it expires"
 import { isoNow } from "@repo/platform/clock"
 import { D1, type Statement, first, sql } from "@repo/platform/d1"
-import { type TaxRead, taxFormFromMicro, taxLetsPay, taxRead, tellsTaxForm } from "../../gen/backend__taxForms.effect.vibe"
-import { type Check, taxFormCheck } from "../../gen/cards__payouts.effect.vibe"
+import { type TaxRead, taxFormCounts, taxFormFromMicro, taxLetsPay, taxRead, tellsTaxForm } from "../../gen/backend__taxForms.effect.vibe"
 
 export { type TaxRead, taxLetsPay }
 
@@ -28,19 +27,19 @@ effect function thisYear() {
   return Number((try isoNow()).slice(0, 4))
 }
 
-export effect function taxFormOf(personId: number) {
+export effect function hasTaxForm(personId: number) {
   const form = try first(FormRow, sql`SELECT f.for_name, f.signed_on, f.expires_on, (SELECT a.name FROM card_payee_accounts a WHERE a.github_id = f.github_id AND a.mode = 'live') AS name
     FROM card_tax_forms f WHERE f.github_id = ${personId} ORDER BY f.form_id DESC LIMIT 1`)
-  if (form === undefined) return "CheckUnread" as const satisfies Check
+  if (form === undefined) return false
   const today = (try isoNow()).slice(0, 10)
   const daysLeft = form.expires_on === null ? 0 : Math.round((Date.parse(`${form.expires_on}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / dayMs)
-  return taxFormCheck(true, form.name === null || form.name === form.for_name, form.signed_on <= today, form.expires_on !== null, daysLeft)
+  return taxFormCounts(true, form.name === null || form.name === form.for_name, form.signed_on <= today, form.expires_on !== null, daysLeft)
 }
 
 export effect function taxOf(question: TaxQuestion) {
   const read = effect {
     const row = try first(Counted, sql`SELECT ${counted(question, try thisYear())} AS micro`)
-    return taxRead(row !== undefined, row?.micro ?? 0, question.amountMicro, try taxFormOf(question.personId))
+    return taxRead(row !== undefined, row?.micro ?? 0, question.amountMicro, try hasTaxForm(question.personId))
   }
   return read catch effect (error) => {
     try Effect.logError("payee_total_unread", { kind: error._tag })
