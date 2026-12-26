@@ -81,7 +81,7 @@ export function rewardRpc(vars: RewardRpcVars) {
 
 export type TokenRead = { readonly kind: "read"; readonly decimals: number; readonly symbol: string | null } | { readonly kind: "refused"; readonly reason: string } | { readonly kind: "unreachable" }
 
-const symbolPattern = /^[A-Za-z0-9$._-]{1,16}$/u
+const symbolPattern = /^(?=.*[A-Za-z0-9])[A-Za-z0-9$._-]{1,16}$/u
 const timeoutMs = 10_000
 const maxBytes = 64 * 1024
 

@@ -25,6 +25,8 @@ export const rewardAssetsAreTheReviewedCoinOrAValidToken = vectors<Choice, Asset
   [token("solana", "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "USDC"), { kind: "invalid", message: "That address is the network stablecoin; choose USDC" }],
   [token("base", "0xabcdefabcdef0123456789012345678901234567", "  "), { kind: "invalid", message: "Enter a symbol of 1-16 letters or digits" }],
   [token("base", "0xabcdefabcdef0123456789012345678901234567", "SEVENTEEN-LETTERS"), { kind: "invalid", message: "Enter a symbol of 1-16 letters or digits" }],
+  [token("base", "0xabcdefabcdef0123456789012345678901234567", "$$$$"), { kind: "invalid", message: "Enter a symbol of 1-16 letters or digits" }],
+  [token("base", "0xabcdefabcdef0123456789012345678901234567", "...."), { kind: "invalid", message: "Enter a symbol of 1-16 letters or digits" }],
 ], rewardAssetChoice);
 
 export const amountsBecomeExactBaseUnits = vectors<readonly [string, number], BaseUnits>([
