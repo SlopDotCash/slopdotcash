@@ -54,6 +54,9 @@ test("apply accepts a valid change and rejects an unknown path, an invalid color
   // A field's outline is seen, not read: 3:1 against the page (WCAG 1.4.11).
   expect(() => applyChanges(tokens, [{ path: "color.dark.input", value: tokens.color.dark.background, reason: "invisible field" }])).toThrow(/color\.dark\.input on background: contrast 1\.00 is below 3/)
   expect(() => applyChanges(tokens, [{ path: "color.light.ring", value: tokens.color.light.card, reason: "invisible focus" }])).toThrow(/color\.light\.ring on card: contrast 1\.00 is below 3/)
+  expect(() => applyChanges(tokens, [{ path: "color.light.primary-hover", value: tokens.color.light["primary-foreground"], reason: "invisible hover" }])).toThrow(/color\.light\.primary-foreground on primary-hover: contrast 1\.00 is below 4\.5/)
+  expect(() => applyChanges(tokens, [{ path: "color.dark.primary-pressed", value: tokens.color.dark["primary-foreground"], reason: "invisible pressed" }])).toThrow(/color\.dark\.primary-foreground on primary-pressed: contrast 1\.00 is below 4\.5/)
+  expect(() => applyChanges(tokens, [{ path: "color.light.gold", value: tokens.color.light.background, reason: "invisible gold" }])).toThrow(/color\.light\.gold on background: contrast 1\.00 is below 4\.5/)
   expect(() => applyChanges(tokens, [{ path: primary.path, value: primary.value }])).toThrow(/reason/)
   const { radius: _, ...rest } = tokens
   expect(() => parseTokens({ ...rest, spacing: "1rem" })).toThrow("unknown token path: spacing\nradius: missing")
