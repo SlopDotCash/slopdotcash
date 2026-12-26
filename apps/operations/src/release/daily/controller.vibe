@@ -305,10 +305,15 @@ effect function batchCoversMonthStart(monthStart: number) {
   const batch = try liveJson(`${liveBatch}?after=${Number.MAX_SAFE_INTEGER}`)
   const projects = try liveJson(liveProjects)
   if (batch === undefined || projects === undefined) return undefined
+  return batchCovers(batch, projects, monthStart)
+}
+
+export function batchCovers(batch: unknown, projects: unknown, monthStart: number): boolean | undefined {
   const reached = new Set<string>()
   for (const entry of recordsOf(batch, "coverage")) {
+    const from = typeof entry.from === "string" ? Date.parse(entry.from) : Number.NaN
     const to = typeof entry.to === "string" ? Date.parse(entry.to) : Number.NaN
-    if (typeof entry.repository === "string" && Number.isFinite(to) && to >= monthStart) reached.add(entry.repository.toLowerCase())
+    if (typeof entry.repository === "string" && Number.isFinite(from) && Number.isFinite(to) && from <= monthStart && to >= monthStart) reached.add(entry.repository.toLowerCase())
   }
   const active = recordsOf(projects, "projects").filter((project) => project.status === "active")
   if (active.length === 0) return undefined
