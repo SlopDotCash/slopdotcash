@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import { Effect, Layer, Redacted } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import { SYSTEM_PROGRAM, SolanaRpc, address, base64Encode, solanaRpc } from "../src/chain/solana.vibe";
-import { blockFromRpc, simulationFromRpc, statusesFromRpc } from "../src/chain/solanaWire.ts";
+import { blockFromRpc, decodeMint, decodeTokenAccount, simulationFromRpc, statusesFromRpc } from "../src/chain/solanaWire.ts";
 import { outbound } from "../src/http.vibe";
 
 const mainnetGenesis = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
@@ -278,5 +278,27 @@ describe("optional Solana RPC counts", () => {
         0,
       ).kind,
     ).toBe("decoded");
+  });
+});
+
+describe("Token-2022 extension decoding", () => {
+  const extendedAccount = (accountType: number, types: ReadonlyArray<number>): Uint8Array => {
+    const data = new Uint8Array(166 + types.length * 8);
+    data[45] = 1;
+    if (accountType === 2) data[108] = 1;
+    data[165] = accountType;
+    types.forEach((type, index) => {
+      const at = 166 + index * 8;
+      data[at] = type;
+      data[at + 2] = 4;
+      data[at + 4] = index + 1;
+    });
+    return data;
+  };
+
+  it('rejects a mint or token account carrying the same extension type twice instead of shadowing the later record (spec/settlement/money.md, "Token-2022 admission permits only immutable metadata and immutable token ownership")', () => {
+    expect(decodeMint(extendedAccount(1, [18, 19])).kind).toBe("decoded");
+    expect(decodeMint(extendedAccount(1, [18, 18]))).toEqual({ kind: "malformed", issue: "duplicateExtension" });
+    expect(decodeTokenAccount(extendedAccount(2, [7, 7]))).toEqual({ kind: "malformed", issue: "duplicateExtension" });
   });
 });

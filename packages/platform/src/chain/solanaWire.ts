@@ -376,7 +376,7 @@ export function encodeTransaction(transaction: Transaction): Uint8Array | undefi
   return encoded !== undefined && encoded.length <= MAX_TRANSACTION_BYTES ? encoded : undefined;
 }
 
-export type TokenIssue = "truncated" | "invalidOption" | "basePadding" | "accountTypeMismatch" | "uninitializedExtension" | "truncatedExtension";
+export type TokenIssue = "truncated" | "invalidOption" | "basePadding" | "accountTypeMismatch" | "uninitializedExtension" | "truncatedExtension" | "duplicateExtension";
 
 export interface TokenExtension {
   readonly type: number;
@@ -442,6 +442,7 @@ function extended(data: Uint8Array, baseSize: number, expectedType: number): { a
     const type = view(data).getUint16(at, true);
     const length = view(data).getUint16(at + 2, true);
     if (type === 0) throw new Malformed<TokenIssue>("uninitializedExtension");
+    if (extensions.some((extension) => extension.type === type)) throw new Malformed<TokenIssue>("duplicateExtension");
     if (length > data.length - at - 4) throw new Malformed<TokenIssue>("truncatedExtension");
     extensions.push({ type, length, bytes: data.slice(at + 4, at + 4 + length) });
     at += 4 + length;
