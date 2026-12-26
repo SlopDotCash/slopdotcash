@@ -99,6 +99,47 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try same((try site.sent(stripeNotice(cardNoticePath, new Uint8Array(256 * 1024 + 1), "t=1"))).status, 413)
   }))
 
+  it.effect(`Nobody in a listed place reaches Stripe's page, and a forged header moves nobody (spec/slopbot/cardPages.md, "The card page sends only the author of a standing ask to Stripe, and says what the service knows now"; spec/cards/places.md, "A payment is refused from a listed country or a listed region of Ukraine, and an unknown place is allowed")`, () => inWorld(effect {
+    const site = try siteWith("live")
+    const repo = try newRepo("places")
+    const id = try newUser("vera")
+    const number = try newPull(repo, "vera", "First change")
+    try check(repo, number)
+    const member = `${id}:vera`
+    const body = { repository: repo.path, number, termsVersion: terms }
+    const forged = { "cf-ipcountry": "US", "cf-region-code": "30", "x-country": "US" }
+    const consents = () => read(`SELECT count(*) AS n FROM card_consents WHERE github_id = ${id}`)
+    for (const place of [{ country: "CU" }, { country: "IR" }, { country: "KP" }, { country: "SY" }, { country: "UA", regionCode: "43" }, { country: "UA", regionCode: "40" }, { country: "UA", regionCode: "14" }, { country: "UA", regionCode: "09" }]) {
+      const shown = try site.ask(`/pulls/ada/places/${number}`, { member, place, headers: forged })
+      try same([place, shown.body.status, shown.body.placeBlocked], [place, "ready", true])
+      const refusedStart = try site.ask("/start", { method: "POST", member, place, headers: forged, body })
+      try same([place, refusedStart.status, refusedStart.body.error], [place, 403, "place_blocked"])
+    }
+    try same([site.stripe.pages.length, try consents()], [0, [{ n: 0 }]])
+    for (const place of [undefined, { country: "T1" }, { country: "UA" }, { country: "UA", regionCode: "30" }]) {
+      const asked = place === undefined ? {} : { place }
+      try same((try site.ask(`/pulls/ada/places/${number}`, { member, ...asked, headers: { "cf-ipcountry": "CU" } })).body.placeBlocked, false)
+      try same((try site.ask("/start", { method: "POST", member, ...asked, body })).status, 200)
+    }
+    try same(site.stripe.pages.length, 4)
+  }))
+
+  it.effect(`Someone with a saved card in a listed place still sees it and can remove it, and cannot replace it (spec/slopbot/cardPages.md, "A person with a saved card can replace it without removing it first")`, () => inWorld(effect {
+    const site = try siteWith("live")
+    const repo = try newRepo("moved")
+    const id = try newUser("omid")
+    const number = try newPull(repo, "omid", "First change")
+    try check(repo, number)
+    const member = `${id}:omid`
+    const place = { country: "IR" }
+    try site.notice("checkout.session.completed", try saveOnStripe(site, member, repo, number, "fp-omid"))
+    const shown = try site.ask(`/pulls/ada/moved/${number}`, { member, place })
+    try same([shown.body.cardSaved, shown.body.placeBlocked], [true, true])
+    try same((try site.ask("/start", { method: "POST", member, place, body: { repository: repo.path, number, termsVersion: terms } })).body.error, "place_blocked")
+    try same(((try site.ask("/card", { member, place })).body.card as { state: string }).state, "active")
+    try same((try site.ask("/card/remove", { method: "POST", member, place })).status, 200)
+  }))
+
   it.effect(`the merge record counts the last 20 decided pull requests that needed a card (spec/cards/shares.md, "A contributor sees how often the project merges, from five decided pull requests on"; spec/cards/shares.md, "The contributor is told of the share on the ask, only when the repository earns")`, () => inWorld(effect {
     const { world } = try CardWorld
     const site = try siteWith("live")

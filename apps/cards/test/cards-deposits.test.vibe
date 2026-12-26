@@ -44,7 +44,7 @@ describe('spec/cards/charges.md, "One statement claims a charge, and it needs a 
     const world = cardWorld()
     try rejected(world, 1, 11)
     world.before.statement = (text) => {
-      if (!text.includes("SELECT h.customer_ref, h.method_ref FROM card_rejections")) return
+      if (!text.includes("SELECT h.customer_ref, h.method_ref, ")) return
       world.before.statement = undefined
       world.write(depositSql(1, 11, true, null))
     }
@@ -60,7 +60,7 @@ describe('spec/cards/charges.md, "One statement claims a charge, and it needs a 
     try rejected(world, 1, 11)
     try world.put(depositSql(1, 11, true, "refunded", new Date(world.clock.now() - 1000).toISOString()))
     world.before.statement = (text) => {
-      if (!text.includes("SELECT h.customer_ref, h.method_ref FROM card_rejections")) return
+      if (!text.includes("SELECT h.customer_ref, h.method_ref, ")) return
       world.before.statement = undefined
       world.write("UPDATE card_deposits SET outcome = 'refund_due'")
     }

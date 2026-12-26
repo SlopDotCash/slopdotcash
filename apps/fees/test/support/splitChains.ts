@@ -3,8 +3,8 @@ import { type Hex, concat, decodeFunctionData, encodeAbiParameters, encodeErrorR
 import { privateKeyToAccount } from "viem/accounts";
 import type { Handler } from "@repo/platform/testing";
 import { feeWallet } from "../../gen/backend__submissionFeeTerms.ts";
-import type { CardLedger } from "../../gen/fees__cardDeposits.ts";
-import { splitDepositsAbi, submissionDepositsAbi } from "../../src/submissionFee/abi.ts";
+import { type CardLedger, sanctionsOracle } from "../../gen/fees__cardDeposits.ts";
+import { sanctionsListAbi, splitDepositsAbi, submissionDepositsAbi } from "../../src/submissionFee/abi.ts";
 import { STANDING_DEPOSIT_CONTRACT, STANDING_DEPOSIT_LEDGER } from "../../src/submissionFee/standingTerms.ts";
 import { contract as sharedContract, payer, usdg } from "./submissionFee.vibe";
 
@@ -45,6 +45,9 @@ export interface Chain {
   readonly refuses: Set<string>
   terms: { readonly feeWallet: Hex; readonly PROJECT_BPS: bigint; readonly resolver: Hex }
   gasPerDeposit: boolean
+  readonly listed: Set<string>
+  readonly unlisted: Map<string, Hex>
+  readonly asked: string[]
   readonly sent: Hex[]
 }
 
@@ -93,6 +96,14 @@ export function chainRpc(chain: Chain): Handler {
       case "eth_call": {
         const sent = call.params[0] as { readonly to: Hex; readonly data: Hex }
         const to = sent.to.toLowerCase() as Hex
+        if (to === sanctionsOracle.toLowerCase()) {
+          const { args: [account] } = decodeFunctionData({ abi: sanctionsListAbi, data: sent.data })
+          const person = account.toLowerCase()
+          chain.asked.push(person)
+          const odd = chain.unlisted.get(person)
+          if (odd === "0xdead") return refused(-32000, "list is down")
+          return answered(odd ?? encodeFunctionResult({ abi: sanctionsListAbi, functionName: "isSanctioned", result: chain.listed.has(person) }))
+        }
         const decoded = decodeFunctionData({ abi: [...submissionDepositsAbi, ...splitDepositsAbi], data: sent.data })
         if (decoded.functionName === "PROJECT_BPS") return answered(encodeFunctionResult({ abi: splitDepositsAbi, functionName: "PROJECT_BPS", result: chain.terms.PROJECT_BPS }))
         if (decoded.functionName === "feeWallet" || decoded.functionName === "resolver") return answered(encodeFunctionResult({ abi: splitDepositsAbi, functionName: decoded.functionName, result: chain.terms[decoded.functionName] }))
@@ -126,12 +137,12 @@ function mined(chain: Chain, tx: Hex, logs: ReadonlyArray<Log>) {
 }
 
 /** @throws {never} */
-export function pay(chain: Chain, contract: Hex, id: number, item: Hex, options: { readonly token?: Hex; readonly amount?: bigint; readonly keptTo?: Hex } = {}) {
-  const { token = chain.chainId === 8453 ? usdc : usdg, amount = five, keptTo = project } = options
-  chain.held.set(keyOf(contract, id), { payer, token, amount, keptTo, item, depositedAt: 1n, state: 1 })
+export function pay(chain: Chain, contract: Hex, id: number, item: Hex, options: { readonly token?: Hex; readonly amount?: bigint; readonly keptTo?: Hex; readonly by?: Hex } = {}) {
+  const { token = chain.chainId === 8453 ? usdc : usdg, amount = five, keptTo = project, by = payer } = options
+  chain.held.set(keyOf(contract, id), { payer: by, token, amount, keptTo, item, depositedAt: 1n, state: 1 })
   mined(chain, keccak256(stringToHex(`${contract}:${id}`)), [{
     address: contract,
-    topics: encodeEventTopics({ abi: submissionDepositsAbi, eventName: "Deposited", args: { id: BigInt(id), item, payer } }) as ReadonlyArray<Hex>,
+    topics: encodeEventTopics({ abi: submissionDepositsAbi, eventName: "Deposited", args: { id: BigInt(id), item, payer: by } }) as ReadonlyArray<Hex>,
     data: encodeAbiParameters([{ type: "address" }, { type: "uint128" }, { type: "address" }], [token, amount, keptTo]),
   }])
 }
@@ -162,7 +173,7 @@ export function mine(chain: Chain, split: Split = asContract) {
 
 /** @throws {never} */
 export function chainAt(chainId: number, latest: number): Chain {
-  return { chainId, latest, behind: 0, nonce: 7, wires: [], held: new Map(), refuses: new Set(), terms: { feeWallet: slopWallet, PROJECT_BPS: 7500n, resolver }, gasPerDeposit: false, sent: [] };
+  return { chainId, latest, behind: 0, nonce: 7, wires: [], held: new Map(), refuses: new Set(), terms: { feeWallet: slopWallet, PROJECT_BPS: 7500n, resolver }, gasPerDeposit: false, listed: new Set(), unlisted: new Map(), asked: [], sent: [] };
 }
 
 /** @throws {never} */

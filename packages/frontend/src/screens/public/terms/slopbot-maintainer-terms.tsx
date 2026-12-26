@@ -1,10 +1,32 @@
 // spec/cards/shares.md, "Story: Record a project's share of a rejection its contributor paid for"; spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on"
 import { depositTerms } from "../../cards/deposits.ts";
-import { cardTerms, maintainerTerms } from "../../cards/terms.ts";
+import { blockedPlaces, cardTerms, maintainerTerms } from "../../cards/terms.ts";
 import type { TermsPage } from "./terms.ts";
 
 const { exactAmount, help, oldAmount, page, payer } = cardTerms;
 const { monthlyCap, pauseDays, percent, version, waitDays } = maintainerTerms;
+
+const barred = (
+  <>
+    <h2>Who can&apos;t be paid</h2>
+    <p>
+      US sanctions law stops {payer} and Slop Cash from paying anyone in{" "}
+      {blockedPlaces}, and anyone the US government lists. A share or a wallet
+      is refused to anyone that law bars us from paying. By accepting these
+      terms, you confirm that this is not you.
+    </p>
+  </>
+);
+
+const tax = (
+  <>
+    <h2>Tax details</h2>
+    <p>
+      Before your first payout, we may ask for tax details. We can&apos;t pay
+      you until we have the ones we need. We don&apos;t give tax advice.
+    </p>
+  </>
+);
 
 export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
   title: "Maintainer terms for Slopbot",
@@ -13,11 +35,11 @@ export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
     <p className="text-base">
       <strong>
         When a contributor pays for a rejected pull request, your project can
-        get part of it. Payouts have not started yet. Until they do, we record
-        what each project gets.
+        get part of it. Payouts have not started yet.
         {deposits
-          ? " That is about cards. A stablecoin deposit pays your project's part straight to its wallet."
-          : null}
+          ? " That is so for cards and for stablecoin deposits."
+          : null}{" "}
+        Until they do, we record what each project gets.
       </strong>
     </p>
   ),
@@ -143,11 +165,9 @@ export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
         project&apos;s shares are kept in the same way.
       </p>
 
-      <h2>Tax details</h2>
-      <p>
-        Before your first payout, we may ask for tax details. We can&apos;t pay
-        you until we have the ones we need. We don&apos;t give tax advice.
-      </p>
+      {barred}
+
+      {tax}
 
       <h2>What contributors see</h2>
       <p>
@@ -175,13 +195,18 @@ export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
             <li>
               When a deposit is kept, your project gets{" "}
               {depositTerms.projectPart}, which is {depositTerms.percent}% of it.
-              The contract pays it straight to your project&apos;s wallet in the
-              same transaction. Slop Cash gets the rest and never holds your
-              project&apos;s part.
+              It is a fee Slop Cash pays for your project&apos;s review work, from
+              its own money. It is not the contributor&apos;s money held for you.
             </li>
             <li>
-              There is no {waitDays}-day wait, no payout signup and no smallest
-              payout.
+              Slop Cash plans to pay it each month to the wallet you set. Those
+              payouts have not started yet, and there is no start date. Until
+              then it is recorded, with no {waitDays}-day wait.
+            </li>
+            <li>
+              A few requests from 25 and 26 December 2026 name your
+              project&apos;s wallet instead. For those the contract pays your
+              part to that wallet by itself when the deposit is kept.
             </li>
             <li>
               Your share has to be on, and someone with admin access has to set
@@ -200,8 +225,8 @@ export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
               USDC on Base and USDG on Robinhood Chain.
             </li>
             <li>
-              A new address applies to new requests only. A deposit already asked
-              for keeps the address it was asked with.
+              A new address applies to new requests. A request that already names
+              your old address keeps it.
             </li>
             <li>
               A deposit is kept at least {depositTerms.noticeDays} days after the

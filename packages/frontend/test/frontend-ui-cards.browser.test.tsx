@@ -213,6 +213,47 @@ describe("Save a card for a pull request", () => {
   });
 });
 
+describe("Open the card page from a listed place", () => {
+  // spec/slopbot/cardPages.md, "The card page sends only the author of a standing ask to Stripe, and says what the service knows now"; spec/cards/places.md, "A payment is refused from a listed country or a listed region of Ukraine, and an unknown place is allowed"
+  it("says that sanctions law stops the payment and offers no way to Stripe, then offers it from elsewhere", async () => {
+    await site.cards("live");
+    await gate();
+    await ask(1, ada);
+    await site.visitFrom("UA", "43");
+    await signIn(ada.login, cardPath(1));
+    await shown({ text: "US sanctions law stops us from taking or making payments where you are. You can ask the maintainer to trust your account instead." }).toMatchObject({ visible: true });
+    expect(await site.read(continueButton)).toMatchObject({ visible: false });
+    await accessible();
+    await picture("card-place");
+    await phone("card-place");
+    await site.visitFrom("UA", "30");
+    await site.open(cardPath(1));
+    await shown(continueButton).toMatchObject({ visible: true });
+    await site.visitFrom("CU");
+    await site.allow("403");
+    await site.click(agreeBox);
+    await site.click(continueButton);
+    await shown(named("alert")).toMatchObject({ visible: true });
+    await shown({ text: "US sanctions law stops us from taking or making payments where you are." }).toMatchObject({ visible: true });
+    expect(await site.where()).toContain(cardPath(1));
+    expect(await site.sql("SELECT count(*) AS n FROM card_consents")).toEqual([{ n: 0 }]);
+    await site.visitFrom("US");
+  });
+
+  // spec/slopbot/cardPages.md, "A person with a saved card can replace it without removing it first"
+  it("still shows a saved card, and offers no replacement", async () => {
+    await site.cards("live");
+    await gate();
+    await ask(6, ada, "carded");
+    await holder(ada, "active");
+    await site.visitFrom("IR");
+    await signIn(ada.login, cardPath(6));
+    await shown({ text: "Your card is saved." }).toMatchObject({ visible: true });
+    expect(await site.read(named("button", "Replace card"))).toMatchObject({ visible: false });
+    await site.visitFrom("US");
+  });
+});
+
 describe("Replace a saved card", () => {
   // spec/slopbot/cardPages.md, "A person with a saved card can replace it without removing it first"
   it("goes from Settings to Stripe for a pull request in its notice, and keeps the old card until the new one is saved", async () => {
@@ -294,6 +335,10 @@ describe("Read what a saved card can be charged", () => {
       "until every such rejection is withdrawn",
       "If your bank only wants you to approve the payment",
       "If your bank only asks us about a charge, we refund it right away",
+      "US sanctions law stops us from taking a payment from Cuba, Iran, North Korea, Syria, or the Crimea, Sevastopol, Donetsk or Luhansk regions of Ukraine.",
+      "We also refuse a card that a bank in Cuba, Iran, North Korea or Syria issued",
+      "Stripe emails you a receipt for each charge",
+      "If we refund the charge, the same receipt shows it.",
     ]) await shown({ text }).toMatchObject({ visible: true });
     expect(await site.read({ text: "none of the money" })).toMatchObject({ visible: false });
     await accessible();
@@ -303,6 +348,7 @@ describe("Read what a saved card can be charged", () => {
     await at("/privacy");
     await shown(named("heading", "Card service: what we store, and why")).toMatchObject({ visible: true });
     await shown({ text: "who accepted the maintainer terms" }).toMatchObject({ visible: true });
+    await shown({ text: "hand it back to Stripe, which emails you the receipt. We don't store it." }).toMatchObject({ visible: true });
     await shown({ text: "We never see or store your card number" }).toMatchObject({ visible: true });
     await accessible();
     await picture("privacy");
@@ -548,6 +594,7 @@ describe("Run the card gate on a repository", () => {
     await site.serve(readPath, 200, view(none));
     await site.open(setupPath);
     await says("No wallet is set, so a kept deposit goes to Slop Cash and your project gets nothing.");
+    await says("Slop Cash keeps it and plans to pay your project US$3.75 of it, each month, from its own money to this wallet. Payouts have not started yet.");
     await says("Copy it from your wallet, with its capital letters. This one address receives on both chains, so it must accept USDC on Base and USDG on Robinhood Chain.");
     for (const text of ["Deposit held, waiting for you", "Closed, deposit held, to be kept after", "Deposit sent back", "Deposit kept", "Waiting for a card"]) await shown({ text }).toMatchObject({ visible: true });
     await accessible();
@@ -570,6 +617,10 @@ describe("Run the card gate on a repository", () => {
     await shown({ role: "alert", within: section }).toMatchObject({ visible: true });
     await shown(field).toMatchObject({ value: wallet.toLowerCase() });
     await accessible();
+    const barred = "US sanctions law stops us from paying that address. Use another wallet.";
+    await site.serve(walletPath, 400, { error: "address_barred", message: barred });
+    await site.click(named("button", "Save wallet"));
+    await says(barred);
 
     await site.serve(walletPath, 200, view({ ...none, wallet, monthMinor: 375, totalMinor: 1125 }));
     await site.fill(field, ` ${wallet} `);
@@ -586,7 +637,7 @@ describe("Run the card gate on a repository", () => {
     await site.serve(walletPath, 200, view({ ...none, monthMinor: 375, totalMinor: 1125 }));
     await site.click(named("button", "Clear wallet"));
     await says("The wallet is cleared. New requests give your project nothing.");
-    expect((await site.sent()).filter((entry) => entry.path === walletPath).map((entry) => entry.method)).toEqual(["PUT", "PUT", "PUT"]);
+    expect((await site.sent()).filter((entry) => entry.path === walletPath).map((entry) => entry.method)).toEqual(["PUT", "PUT", "PUT", "PUT"]);
   });
 
   // spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on"

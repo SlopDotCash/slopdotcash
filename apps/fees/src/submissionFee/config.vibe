@@ -32,6 +32,7 @@ export interface NetworkConfig {
   readonly scanPageBlocks: number
   readonly gas: GasLimits
   readonly card?: CardLedger
+  readonly payerList?: Redacted.Redacted<string>
 }
 
 export interface PriceSource {
@@ -53,7 +54,7 @@ type RpcVariable = "RPC_URL_SUBMISSION_FEE_BASE" | "RPC_URL_SUBMISSION_FEE_ROBIN
 
 const robinhoodRpc = "https://rpc.mainnet.chain.robinhood.com"
 
-const endpoints: Readonly<Record<string, { readonly fallback: string; readonly variable: RpcVariable }>> = {
+const endpoints: Readonly<Record<string, { readonly fallback: string; readonly variable: RpcVariable }>> & { readonly "base-mainnet": { readonly fallback: string; readonly variable: RpcVariable } } = {
   "base-mainnet": { fallback: "https://base-rpc.publicnode.com", variable: "RPC_URL_SUBMISSION_FEE_BASE" },
   "robinhood-mainnet": { fallback: robinhoodRpc, variable: "RPC_URL_SUBMISSION_FEE_ROBINHOOD" },
 }
@@ -115,6 +116,8 @@ export effect function parseConfig(env: SubmissionFeeEnv, terms: ReadonlyArray<F
     perDayWei: try wei(env.SUBMISSION_FEE_MAX_NATIVE_PER_DAY_WEI, "SUBMISSION_FEE_MAX_NATIVE_PER_DAY_WEI"),
   } satisfies GasLimits
   if (gas.perDayWei < gas.perTransactionWei) throw new SubmissionFeeConfigInvalid({ issue: "The daily native limit must cover one transaction limit" })
+  const base = endpoints["base-mainnet"]
+  const payerList = try rpc(env[base.variable], base.fallback, base.variable)
   const networks: NetworkConfig[] = []
   const unset: string[] = []
   for (const network of [...terms].sort((left, right) => (left.network < right.network ? -1 : left.network > right.network ? 1 : 0))) {
@@ -132,7 +135,7 @@ export effect function parseConfig(env: SubmissionFeeEnv, terms: ReadonlyArray<F
       }
       for (const card of cards) {
         if (card.chain !== network.network) continue
-        if (cardLedgerServed(card)) networks.push({ ...configured, network: card.ledger, contract: card.contract.toLowerCase(), startBlock: card.startBlock, card })
+        if (cardLedgerServed(card)) networks.push({ ...configured, network: card.ledger, contract: card.contract.toLowerCase(), startBlock: card.startBlock, card, payerList })
         else if (card.contract !== "" || card.startBlock !== 0) unset.push(card.ledger)
       }
     }

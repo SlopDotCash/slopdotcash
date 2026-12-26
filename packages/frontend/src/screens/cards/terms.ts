@@ -37,6 +37,10 @@ export const cardTerms = {
   billing: `This service is provided by ${payer} under license from ${licensor}. Your card statement should say ${statement}.`,
 } as const;
 
+export const blockedPlaces = "Cuba, Iran, North Korea, Syria, or the Crimea, Sevastopol, Donetsk or Luhansk regions of Ukraine";
+
+export const blockedPlace = "US sanctions law stops us from taking or making payments where you are. You can ask the maintainer to trust your account instead.";
+
 /** @throws {never} */
 export function consentTo(askedMinor: number): string {
   const most = askedMinor < cardRejectionCents ? `up to ${amount}` : amount;

@@ -60,6 +60,9 @@ export interface ShownRecord {
   readonly solana: SolanaFeeWay | null;
   readonly slopWithheld: boolean;
   readonly shared: boolean;
+  readonly namesProject: boolean;
+  readonly blocked: boolean;
+  readonly onHold: boolean;
   readonly paid: FeePayment | null;
   readonly outcome: RecordOutcome | null;
   readonly resolveTransaction: string | null;
@@ -301,7 +304,7 @@ function ownRecord(body: Record<string, unknown> | undefined, subject: FeeSubjec
   }
   if (!instant(body.askedAt)) return false;
   if (subject.kind === "CardDeposit") {
-    return body.schema === "slop-card-deposit-v1" && String(body.repositoryId) === subject.repositoryId && body.pullNumber === subject.pullNumber && typeof body.shared === "boolean";
+    return body.schema === "slop-card-deposit-v1" && String(body.repositoryId) === subject.repositoryId && body.pullNumber === subject.pullNumber && typeof body.shared === "boolean" && typeof body.blocked === "boolean";
   }
   return subject.kind === "PullRequestFee"
     ? body.schema === "slop-submission-fee-item-v1" && String(body.repositoryId) === subject.repositoryId && body.pullNumber === subject.pullNumber
@@ -385,6 +388,9 @@ export function checkedRecord(value: unknown, subject: FeeSubject, terms: FeeTer
       solana,
       slopWithheld: subject.kind === "PullRequestFee" && listed.some((entry) => entry.shown?.kind === "slop") && !ratesRead,
       shared,
+      namesProject: shared && (body?.paysProject === true || listed.some((entry) => entry.shown !== undefined && isProjectWallet(terms, entry.shown.keptTo.toLowerCase()))),
+      onHold: subject.kind === "CardDeposit" && body?.onHold === true,
+      blocked: subject.kind === "CardDeposit" && body?.blocked === true,
       paid: payment ?? null,
       outcome,
       resolveTransaction: typeof body?.resolveTransaction === "string" ? body.resolveTransaction : null,

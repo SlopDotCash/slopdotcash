@@ -1,5 +1,6 @@
 // spec/slopbot/cardDeposits.md, "An admin sets the wallet a project's part goes to, and a new owner clears it"
 import { layer } from "@effect/vitest"
+import { maintainerTermsVersion } from "../gen/cards__shares.effect.vibe"
 import { refreshEarning } from "../src/cards/earnings.vibe"
 import { type Site, maintainer, siteWith } from "./support/cardPageSite.vibe"
 import { askedPull, deposit, feeWalletKey, outcomeOf, paidPull, pay, publish, published, rejectedDeposit, returned, sweep, wallet, week, withWallet } from "./support/cardDeposits.vibe"
@@ -78,6 +79,42 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try same((try site.ask("/repositories/wallet", { method: "PUT", body: { repository: repo.path, address: wallet } })).status, 401)
   }))
 
+  it.effect(`a listed address is refused, an unread list saves nothing until it answers, and a wallet can be cleared from anywhere (spec/slopbot/cardDeposits.md, "An admin sets the wallet a project's part goes to, and a new owner clears it"; spec/cards/places.md, "A payment is refused from a listed country or a listed region of Ukraine, and an unknown place is allowed")`, () => inWorld(effect {
+    try admin()
+    try publish()
+    const site = try siteWith("live")
+    const repo = try newRepo("screened")
+    try withWallet(repo, second)
+    const refused = (address: string | null, place?: { readonly country?: string; readonly regionCode?: string }) => effect {
+      const { status, body } = try site.ask("/repositories/wallet", { method: "PUT", member: maintainer, body: { repository: repo.path, address }, ...(place === undefined ? {} : { place }) })
+      return [status, body.error, try stored(repo)]
+    }
+    site.listed.set(wallet, "ListedYes")
+    try same(try refused(wallet), [400, "address_barred", second.toLowerCase()])
+    site.listed.set(wallet, "ListUnread")
+    try same(try refused(wallet), [503, "address_unread", second.toLowerCase()])
+    try same(try refused(wallet, { country: "UA", regionCode: "14" }), [403, "share_place_blocked", second.toLowerCase()])
+    try same(site.asked, [wallet, wallet])
+    site.listed.delete(wallet)
+    try same(try refused(wallet, { country: "UA", regionCode: "30" }), [200, undefined, wallet.toLowerCase()])
+    site.listed.set(wallet, "ListUnread")
+    try same([try refused(null, { country: "CU" }), site.asked.length], [[200, undefined, undefined], 3])
+  }))
+
+  it.effect(`the share cannot be turned on from a blocked place, and nothing is recorded (spec/cards/shares.md, "Nobody turns the share on from a place US sanctions law bars us from paying")`, () => inWorld(effect {
+    try admin()
+    const site = try siteWith("live")
+    const repo = try newRepo("barred-place")
+    try earning(repo)
+    try write(`UPDATE card_earnings SET opted_in_by = NULL, opted_in_at = NULL, terms_version = NULL WHERE repository_id = ${repo.repositoryId}`)
+    const accepted = () => read(`SELECT COUNT(*) AS n FROM card_earning_acceptances WHERE repository_id = ${repo.repositoryId}`)
+    const turn = (place: { readonly country?: string }) => site.ask("/repositories/earn", { method: "POST", member: maintainer, body: { repository: repo.path, termsVersion: maintainerTermsVersion }, place })
+    const barred = try turn({ country: "KP" })
+    try same([barred.status, barred.body.error, try accepted()], [403, "share_place_blocked", [{ n: 0 }]])
+    const allowed = try turn({ country: "T1" })
+    try same([allowed.status, try accepted()], [200, [{ n: 1 }]])
+  }))
+
   it.effect(`a new owner clears the wallet with the terms, and an ask already made keeps its address (spec/slopbot/cardDeposits.md, "An admin sets the wallet a project's part goes to, and a new owner clears it")`, () => inWorld(effect {
     const world = try admin()
     try publish()
@@ -93,7 +130,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     world.hub.transfer(moved, "ada")
     const after = try newPull(repo, "wes", "After")
     try same(try check(repo, after), "card:asked")
-    try same([try stored(repo), (try deposit(repo, before))?.kept_to, try deposit(repo, after)], [undefined, wallet.toLowerCase(), { kept_to: feeWalletKey, shared: 0, paid: 0, outcome: null }])
+    try same([try stored(repo), (try deposit(repo, before))?.kept_to, try deposit(repo, after)], [undefined, feeWalletKey, { kept_to: feeWalletKey, shared: 0, paid: 0, outcome: null }])
   }))
 
   it.effect(`setup shows a deposit instead of a charge, and refuses to waive one already kept (spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub")`, () => inWorld(effect {
