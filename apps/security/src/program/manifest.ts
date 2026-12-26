@@ -189,11 +189,12 @@ export function networkOf(chain: Chain): Network {
 function assertRewardAsset(value: unknown, field: string): Fields {
   const asset = record(value, field);
   exactKeys(asset, ["address", "chainId", "cluster", "decimals", "kind", "network", "symbol", "verifiedAt"], field);
-  if (!isChain(asset.network)) fail(`${field}.network`, "is unsupported");
-  const definition = chains[asset.network];
+  const network = typeof asset.network === "string" ? asset.network.trim() : asset.network;
+  if (!isChain(network)) fail(`${field}.network`, "is unsupported");
+  const definition = chains[network];
   if (asset.chainId !== definition.chainId || asset.cluster !== definition.cluster) fail(field, "chain identity does not match its network");
   const native = asset.address === definition.native.address;
-  if (asset.kind === "native" ? !native : canonicalAddress(asset.network, asset.address) !== asset.address || native) fail(`${field}.address`, "is not a canonical address");
+  if (asset.kind === "native" ? !native : canonicalAddress(network, asset.address) !== asset.address || native) fail(`${field}.address`, "is not a canonical address");
   integer(asset.decimals, `${field}.decimals`, 0, 36);
   if (typeof asset.symbol !== "string" || !symbolPattern.test(asset.symbol)) fail(`${field}.symbol`);
   timestamp(asset.verifiedAt, `${field}.verifiedAt`);
@@ -231,7 +232,7 @@ function validateAmount(terms: Fields, kind: AwardSplit): void {
     const asset = assertRewardAsset(amount.asset, "amount.asset");
     if (amount.currency !== asset.symbol) fail("amount.currency");
     if (amount.decimals !== asset.decimals) fail("amount.decimals");
-    if (amount.network !== asset.network) fail("amount.network");
+    if (amount.network !== (typeof asset.network === "string" ? asset.network.trim() : asset.network)) fail("amount.network");
   } else {
     const currency = typeof amount.currency === "string" && Object.hasOwn(legacyCurrencies, amount.currency) ? legacyCurrencies[amount.currency] : undefined;
     if (currency === undefined) fail("amount.currency");
