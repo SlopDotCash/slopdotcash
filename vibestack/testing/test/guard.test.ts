@@ -51,3 +51,22 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites forensic-recovery", () => {
+  it("counts the file this family writes, and only that file", () => {
+    expect(shellWrites("photorec /d gen/recovered /cmd /dev/sda", "/repo")).toEqual(["/repo/gen/recovered"]);
+    expect(shellWrites("volatility3 -f memory.raw -o gen/dump windows.dumpfiles", "/repo")).toEqual(["/repo/gen/dump"]);
+    expect(shellWrites("volatility3 -f memory.raw --output-dir gen/dump windows.filescan", "/repo")).toEqual(["/repo/gen/dump"]);
+    expect(shellWrites("volatility3 -f memory.raw -o gen/dump linux.pslist", "/repo")).toEqual(["/repo/gen/dump"]);
+    expect(shellWrites("cd gen && photorec /d recovered /cmd /dev/sda", "/repo")).toEqual(["/repo/gen/recovered"]);
+    expect(shellWrites("sudo volatility3 -f memory.raw -o gen/dump windows.dumpfiles", "/repo")).toEqual(["/repo/gen/dump"]);
+    expect(shellWrites("photorec --help", "/repo")).toEqual([]);
+    expect(shellWrites("volatility3 -f memory.raw windows.pslist", "/repo")).toEqual([]);
+    expect(shellWrites("photorec /d - /cmd /dev/sda", "/repo")).toEqual([]);
+    expect(shellWrites("volatility3 -f memory.raw -o /dev/null windows.dumpfiles", "/repo")).toEqual([]);
+    expect(shellWrites("photorec /d https://example.com/recovered /cmd /dev/sda", "/repo")).toEqual([]);
+    expect(shellWrites("volatility3 -f memory.raw -o $OUT windows.dumpfiles", "/repo")).toEqual([]);
+    expect(shellWrites("echo x > gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+    expect(shellWrites("echo x | tee gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+  });
+});
