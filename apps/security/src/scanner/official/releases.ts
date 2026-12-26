@@ -91,6 +91,10 @@ export function copiesInArchive(bytes: Uint8Array, wanted: ReadonlyArray<Wanted>
   if (end < 0 || view.getUint32(end, true) !== 0x06054b50) return [];
   const entries = Math.min(view.getUint16(end + 10, true), MAX_ENTRIES);
   let at = view.getUint32(end + 16, true);
+  const shift = end - view.getUint32(end + 12, true) - at;
+  const centralAt = (offset: number): boolean => offset + 46 <= bytes.length && view.getUint32(offset, true) === 0x02014b50;
+  const prepended = shift > 0 && !centralAt(at) && centralAt(at + shift) ? shift : 0;
+  at += prepended;
   const found: Wanted[] = [];
   for (let index = 0; index < entries; index += 1) {
     if (at + 46 > bytes.length || view.getUint32(at, true) !== 0x02014b50) break;
@@ -99,7 +103,7 @@ export function copiesInArchive(bytes: Uint8Array, wanted: ReadonlyArray<Wanted>
     const packed = view.getUint32(at + 20, true);
     const size = view.getUint32(at + 24, true);
     const nameLength = view.getUint16(at + 28, true);
-    const local = view.getUint32(at + 42, true);
+    const local = view.getUint32(at + 42, true) + prepended;
     const path = new TextDecoder().decode(bytes.subarray(at + 46, at + 46 + nameLength));
     at += 46 + nameLength + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
     const name = path.slice(path.lastIndexOf("/") + 1);
