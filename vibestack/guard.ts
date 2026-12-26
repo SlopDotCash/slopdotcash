@@ -274,10 +274,45 @@ const command = (words: string[]) => {
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+
+const FAMILY_WRITES: Record<string, { opts?: string[]; skip?: string[]; pos?: number; suffix?: string }> = {
+  "tificc": { skip: ["-i", "-o", "-p", "-t"], pos: 1 },
+  "jpgicc": { skip: ["-i", "-o", "-p", "-t"], pos: 1 },
+  "linkicc": { opts: ["-o"] },
+  "transicc": { skip: ["-i", "-o"], pos: 1 },
+  "applycal": { pos: 1 },
+  "colprof": { skip: ["-S", "-q", "-a"], pos: 0, suffix: ".icc" },
+};
+const familyTarget = (target: string | undefined): target is string =>
+  target !== undefined && target !== "" && target !== "-" && target !== "/dev/null" && !/^[a-z][a-z0-9+.-]*:\/\//i.test(target) && !target.includes("$");
+function familyWrites(verb: string, rest: string[], dir: string): string[] {
+  const spec = FAMILY_WRITES[verb];
+  if (!spec || rest.some((word) => word === "--help" || word === "-h")) return [];
+  const found: string[] = [];
+  const positional: string[] = [];
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") { positional.push(...rest.slice(at + 1)); break; }
+    const opt = spec.opts?.find((name) => word === name || word.startsWith(name + "=") || (name.length === 2 && word.startsWith(name) && word.length > 2));
+    if (opt) {
+      const value = word === opt ? rest[++at] : word.startsWith(opt + "=") ? word.slice(opt.length + 1) : word.slice(opt.length);
+      if (familyTarget(value)) found.push(path.resolve(dir, value));
+      continue;
+    }
+    if (spec.skip?.includes(word)) { at++; continue; }
+    if (!word.startsWith("-")) positional.push(word);
+  }
+  if (spec.pos !== undefined) {
+    const value = positional[spec.pos];
+    if (familyTarget(value)) found.push(path.resolve(dir, value + (spec.suffix ?? "")));
+  }
+  return found;
+}
+
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target)).concat(familyWrites(verb ?? "", rest, dir));
   });
 }
 
