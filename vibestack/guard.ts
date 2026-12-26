@@ -273,11 +273,70 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+
+const IN_PLACE_FORMATTERS: Record<string, { flags: string[]; values: Set<string> }> = {
+  prettier: { flags: ["--write"], values: new Set(["--config", "--parser", "--plugin"]) },
+  eslint: { flags: ["--fix"], values: new Set(["--config", "-c", "--ext", "--rule"]) },
+  black: { flags: [], values: new Set(["--config", "--line-length", "-l"]) },
+  isort: { flags: [], values: new Set(["--profile", "--settings-path"]) },
+  rustfmt: { flags: [], values: new Set(["--edition", "--config-path"]) },
+  stylua: { flags: [], values: new Set(["--config-path", "--indent-type"]) },
+  taplo: { flags: [], values: new Set(["--config"]) },
+  gofmt: { flags: ["-w"], values: new Set<string>() },
+  shfmt: { flags: ["-w"], values: new Set(["-i", "-ln"]) },
+  "clang-format": { flags: ["-i"], values: new Set(["--style"]) },
+  ruff: { flags: ["--fix"], values: new Set(["--config", "--select", "--ignore"]) },
+  biome: { flags: ["--write"], values: new Set(["--config-path"]) },
+  dprint: { flags: [], values: new Set(["--config", "-c"]) },
+};
+
+function inPlaceWrites(verb: string, rest: string[]): string[] {
+  const operands = (values: Set<string>, skipFirst = false) => {
+    const out: string[] = [];
+    let skipped = !skipFirst;
+    for (let i = 0; i < rest.length; i += 1) {
+      const word = rest[i]!;
+      if (word === "--") { out.push(...rest.slice(i + 1)); break; }
+      if (word.startsWith("-") && word !== "-") { if (values.has(word)) i += 1; continue; }
+      if (!skipped) { skipped = true; continue; }
+      out.push(word);
+    }
+    return out;
+  };
+  if (verb === "awk" || verb === "gawk" || verb === "mawk") {
+    const inplace = rest.some((word, i) => (word === "-i" && rest[i + 1] === "inplace") || word === "--in-place" || /^--include=inplace$/.test(word));
+    return inplace ? operands(new Set(["-F", "-v", "-f", "-i", "--field-separator", "--assign"]), true).filter((word) => word !== "inplace") : [];
+  }
+  if (verb === "ruby") {
+    if (!rest.some((word) => /^-[a-zA-Z]*i/.test(word))) return [];
+    const out: string[] = [];
+    for (let i = 0; i < rest.length; i += 1) {
+      const word = rest[i]!;
+      if (word.startsWith("-") && word !== "-") { if (/^-[a-zA-Z]*[erI]$/.test(word)) i += 1; continue; }
+      out.push(word);
+    }
+    return out;
+  }
+  if (verb === "sponge" || verb === "ed" || verb === "ex") return operands(new Set<string>());
+  const spec = IN_PLACE_FORMATTERS[verb];
+  if (!spec) return [];
+  if (verb === "ruff" && rest[0] === "format") return operands(spec.values).slice(1);
+  if (verb === "biome" && (rest[0] === "format" || rest[0] === "lint" || rest[0] === "check")) {
+    return rest.includes("--write") ? operands(spec.values).slice(1) : [];
+  }
+  if (verb === "dprint" && rest[0] !== "fmt") return [];
+  if (verb === "taplo" && rest[0] !== "format" && rest[0] !== "fmt") return [];
+  if (spec.flags.length && !spec.flags.some((flag) => rest.includes(flag))) return [];
+  const out = operands(spec.values);
+  if (verb === "ruff" && rest[0] === "check") return out.slice(1);
+  return verb === "dprint" || verb === "taplo" ? out.slice(1) : out;
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...(verb ? inPlaceWrites(verb, rest) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
