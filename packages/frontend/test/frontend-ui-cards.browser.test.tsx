@@ -520,6 +520,16 @@ describe("Run the card gate on a repository", () => {
     await site.click(choice);
     await shown({ text: "Cards only. New requests don't offer a deposit." }).toMatchObject({ visible: true });
     expect(await stored()).toEqual([{ enabled: 1, deposits_off: 1 }]);
+    await site.click(choice);
+    await shown({ text: "New contributors can pay a deposit instead." }).toMatchObject({ visible: true });
+    expect(await stored()).toEqual([{ enabled: 1, deposits_off: 0 }]);
+    await site.click(named("button", "Turn off"));
+    await shown({ text: "Turned off. Nothing more is asked or charged here." }).toMatchObject({ visible: true });
+    expect(await stored()).toEqual([{ enabled: 0, deposits_off: 0 }]);
+    await shown(bullet).toMatchObject({ visible: true });
+    await site.click(named("button", "Turn on"));
+    await shown({ text: "Turned on for new pull requests." }).toMatchObject({ visible: true });
+    expect(await stored()).toEqual([{ enabled: 1, deposits_off: 0 }]);
   });
 
   // spec/frontend/feePages.md, "The card gate's deposit is exactly US$5 in a chain's stablecoin, kept to the address its ask fixed"
