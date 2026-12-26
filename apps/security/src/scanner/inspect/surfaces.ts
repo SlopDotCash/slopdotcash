@@ -206,6 +206,7 @@ export function surfacesOf(path: string): ScanSurface[] {
     inDirectory(lower, ".husky") ||
     inDirectory(lower, ".devcontainer") ||
     inDirectory(lower, ".vscode") ||
+    lower === ".gitlab-ci.yml" ||
     /(?:^|\/)(?:install|setup|bootstrap)[^/]*\.(?:sh|ps1|bat|cmd|py|js|mjs)$/u.test(lower)
   )
     surfaces.add("installScripts");
