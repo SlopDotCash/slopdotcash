@@ -107,9 +107,21 @@ function minors(values: ReadonlyArray<Minor>): ReadonlyArray<bigint> | undefined
   return parsed.every((value): value is bigint => value !== undefined) ? parsed : undefined;
 }
 
+
+function dayExists(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T/u.exec(value);
+  if (match === null || !Number.isFinite(Date.parse(value))) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return daysInMonth !== undefined && day >= 1 && day <= daysInMonth;
+}
+
 function eventOf(reward: ProjectRecord["reward"]): ProjectEvent | undefined {
   const { deadlineAt, founderPledge } = reward.externalOpportunity ?? {};
-  if (reward.kind !== "external-prize-share" || reward.rewardStartAt === undefined || deadlineAt === undefined || founderPledge === undefined) return undefined;
+  if (reward.kind !== "external-prize-share" || reward.rewardStartAt === undefined || deadlineAt === undefined || founderPledge === undefined || !dayExists(deadlineAt)) return undefined;
   return { start: Math.floor(Date.parse(reward.rewardStartAt) / 1000), deadline: Math.floor(Date.parse(deadlineAt) / 1000) };
 }
 
