@@ -37,6 +37,13 @@ export function normalizeOrigin(raw: string): string | undefined {
   }
 }
 
+export function defaultIdentityUrl(
+  siteUrl: string,
+  defaults: { readonly siteUrl?: string; readonly identityUrl?: string },
+): string | undefined {
+  return defaults.siteUrl !== undefined && siteUrl === defaults.siteUrl ? defaults.identityUrl : undefined;
+}
+
 const IDENTITY_REFUSALS: readonly string[] = ["invalid_request", "https_required"];
 
 function projectSessionCheck(): EndpointCheck {
@@ -130,7 +137,7 @@ export const verifyLiveCommand = defineCommand({
       return { ok: false, message: `Invalid site URL "${rawSiteUrl}".`, exitCode: 2 };
     }
 
-    const rawIdentityUrl = flags["identity-url"] ?? (flags.url ? undefined : defaults.identityUrl);
+    const rawIdentityUrl = flags["identity-url"] ?? defaultIdentityUrl(siteUrl, defaults);
     const identityUrl = rawIdentityUrl ? normalizeOrigin(rawIdentityUrl) : undefined;
     if (rawIdentityUrl && !identityUrl) {
       return { ok: false, message: `Invalid identity URL "${rawIdentityUrl}".`, exitCode: 2 };
