@@ -101,6 +101,7 @@ export function backlogFigures(rows: ReadonlyArray<BacklogCountRow> | undefined,
     const observed = Date.parse(row.observedAt);
     if (
       !Number.isFinite(observed)
+      || observed > nowMs
       || nowMs - observed > intakeCountMaxAgeMs
       || row.waitingOutside === null
       || !Number.isSafeInteger(row.waitingOutside)
@@ -112,6 +113,7 @@ export function backlogFigures(rows: ReadonlyArray<BacklogCountRow> | undefined,
     if (
       merged !== null
       && !Number.isNaN(Date.parse(merged))
+      && Date.parse(merged) <= nowMs
       && (lastMergedAt === null || Date.parse(merged) > Date.parse(lastMergedAt))
     ) {
       lastMergedAt = merged;
