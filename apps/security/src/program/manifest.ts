@@ -300,7 +300,8 @@ function validateFundingAndCapacity(terms: Fields): Fields {
 function validateSettlement(terms: Fields): void {
   if (terms.settlement === undefined) return;
   const amount = record(terms.amount, "amount");
-  if (amount.currency !== "USDC" || member(terms.settlement, "chain") !== amount.network) fail("settlement", "requires matching USDC program terms");
+  const chain = member(terms.settlement, "chain");
+  if (amount.currency !== "USDC" || (typeof chain === "string" ? chain.trim() : chain) !== amount.network) fail("settlement", "requires matching USDC program terms");
   const deployments = member(terms.settlement, "deployments");
   for (const deployment of Array.isArray(deployments) ? deployments : []) {
     const network = member(deployment, "network");
