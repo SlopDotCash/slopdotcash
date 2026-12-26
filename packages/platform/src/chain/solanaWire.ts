@@ -243,6 +243,8 @@ function readMessage(cursor: Cursor): Message {
   if (versioned && cursor.byte() !== 0x80) throw new Malformed<WireIssue>("unsupportedVersion");
   const header = { requiredSignatures: cursor.byte(), readonlySigned: cursor.byte(), readonlyUnsigned: cursor.byte() };
   const accountKeys = cursor.list(() => cursor.key());
+  // The header counts static signer keys only: lookup writable
+  // indexes can never be signers, so they do not enter this rule.
   if (header.requiredSignatures < 1 || accountKeys.length < header.requiredSignatures || header.readonlySigned >= header.requiredSignatures || header.readonlyUnsigned > accountKeys.length - header.requiredSignatures)
     throw new Malformed<WireIssue>("invalidSignerHeader");
   const recentBlockhash = base58.encode(cursor.take(32)) as Blockhash;
@@ -326,6 +328,7 @@ class Writer {
 function writeMessage(writer: Writer, message: Message): void {
   const { header, accountKeys, instructions } = message;
   const lookups = message.version === 0 ? message.lookups : [];
+  // Signer-header counts cover static keys only (see readMessage).
   const total = lookups.reduce((sum, lookup) => sum + lookup.writableIndexes.length + lookup.readonlyIndexes.length, accountKeys.length);
   if (
     header.requiredSignatures < 1 ||

@@ -295,6 +295,13 @@ layer(Layer.mergeAll(Layer.provide(Started, NodeServices.layer), webCrypto, outb
       zeroSigners[1] = 0
       const readonlyPayer = Uint8Array.from(lookupBytes)
       readonlyPayer[2] = 1
+      // Boundary: readonlySigned == requiredSignatures - 1 leaves
+      // exactly one writable signer (valid, lookups included);
+      // == requiredSignatures leaves none (invalid both ways).
+      const twoSignerMessage: Message = { ...lookupMessage, header: { requiredSignatures: 2, readonlySigned: 1, readonlyUnsigned: 1 } }
+      const twoSignerBytes = encodeMessage(twoSignerMessage) ?? new Uint8Array()
+      const twoSignersReadonly = Uint8Array.from(twoSignerBytes)
+      twoSignersReadonly[2] = 2
       try same({
         lookups: decodeMessage(lookupBytes),
         outOfRange: decodeMessage(outOfRange),
@@ -311,6 +318,9 @@ layer(Layer.mergeAll(Layer.provide(Started, NodeServices.layer), webCrypto, outb
         readonlyPayer: decodeMessage(readonlyPayer),
         unencodableZeroSigners: encodeMessage({ ...lookupMessage, header: { requiredSignatures: 0, readonlySigned: 0, readonlyUnsigned: 1 } }),
         unencodableReadonlyPayer: encodeMessage({ ...lookupMessage, header: { requiredSignatures: 1, readonlySigned: 1, readonlyUnsigned: 1 } }),
+        twoSigners: decodeMessage(twoSignerBytes),
+        twoSignersReadonly: decodeMessage(twoSignersReadonly),
+        unencodableTwoSigners: encodeMessage({ ...twoSignerMessage, header: { requiredSignatures: 2, readonlySigned: 2, readonlyUnsigned: 1 } }),
         unsignedTransaction: encodeTransaction({ signatures: [], message: lookupMessage }),
         oversizedTransaction: encodeTransaction({
           signatures: [new Uint8Array(64)],
@@ -332,6 +342,9 @@ layer(Layer.mergeAll(Layer.provide(Started, NodeServices.layer), webCrypto, outb
         readonlyPayer: { kind: "malformed", issue: "invalidSignerHeader" },
         unencodableZeroSigners: undefined,
         unencodableReadonlyPayer: undefined,
+        twoSigners: { kind: "decoded", value: twoSignerMessage },
+        twoSignersReadonly: { kind: "malformed", issue: "invalidSignerHeader" },
+        unencodableTwoSigners: undefined,
         unsignedTransaction: undefined,
         oversizedTransaction: undefined,
       })
