@@ -303,7 +303,8 @@ function validateSettlement(terms: Fields): void {
   if (amount.currency !== "USDC" || member(terms.settlement, "chain") !== amount.network) fail("settlement", "requires matching USDC program terms");
   const deployments = member(terms.settlement, "deployments");
   for (const deployment of Array.isArray(deployments) ? deployments : []) {
-    const network = member(deployment, "network");
+    const rawNetwork = member(deployment, "network");
+    const network = typeof rawNetwork === "string" ? rawNetwork.trim() : rawNetwork;
     const reviewed = typeof network === "string" && Object.hasOwn(escrowNetworks, network) ? escrowNetworks[network] : undefined;
     const asset = member(deployment, "asset");
     if (reviewed === undefined || reviewed.usdc === null || amount.decimals !== 6 || typeof asset !== "string" || !sameAddress(reviewed.chain, reviewed.usdc, asset)) fail("settlement", "requires the reviewed USDC asset on this network");
