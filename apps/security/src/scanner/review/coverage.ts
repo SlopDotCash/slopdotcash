@@ -37,7 +37,7 @@ export function settleDoubts(evidence: ScannerEvidence, scope: CoverageScope): S
   const readElsewhere = (needs: string | undefined) => {
     if (needs === undefined) return false;
     const path = referencedPath(needs);
-    return !scope.supplied.has(path) && (scope.elsewhere.has(path) || scope.covered.has(path));
+    return !scope.supplied.has(path) && scope.elsewhere.has(path);
   };
   return { ...evidence, findings: evidence.findings.map((finding) => (finding.impact === "unsure" && readElsewhere(finding.needs) ? { ...finding, impact: "product" as const } : finding)) };
 }
