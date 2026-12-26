@@ -88,17 +88,19 @@ class PdfReader {
   /** @throws {never} */
   object(): PdfObject | null {
     const names: string[] = [];
-    let depth = 0;
+    const open: string[] = [];
     let key: string | null = null;
     let length: string | null = null;
     let filter: string | null = null;
     for (;;) {
       const token = this.token();
       if (token === null) return null;
-      if (token.kind === "word" && (token.value === "endobj" || token.value === "stream")) return depth === 0 ? { names, length, filter, end: token.value } : null;
+      if (token.kind === "word" && (token.value === "endobj" || token.value === "stream")) return open.length === 0 ? { names, length, filter, end: token.value } : null;
       if (token.kind === "word" && !OBJECT_KEYWORDS.has(token.value) && !/^[-+]?(?:\d+\.?\d*|\.\d+)$/u.test(token.value)) return null;
-      if (token.kind === "mark") depth += token.value === "<<" || token.value === "[" ? 1 : -1;
-      if (depth < 0) return null;
+      if (token.kind === "mark") {
+        if (token.value === "<<" || token.value === "[") open.push(token.value);
+        else if (open.pop() !== (token.value === ">>" ? "<<" : "[")) return null;
+      }
       if (token.kind === "name") names.push(token.value);
       if (key === "Length" && token.kind === "word") {
         length = token.value;
@@ -107,7 +109,7 @@ class PdfReader {
       }
       if (key === "Filter") filter = token.kind === "name" ? token.value : token.kind === "mark" && token.value === "[" ? "" : null;
       else if (filter === "" && token.kind === "name") filter = token.value;
-      key = depth === 1 && token.kind === "name" ? token.value : null;
+      key = open.length === 1 && token.kind === "name" ? token.value : null;
     }
   }
 }
@@ -170,13 +172,17 @@ export function wellFormedPdf(bytes: Uint8Array): boolean {
       if (data === null) return false;
       if ((object.names.includes("ObjStm") || object.names.includes("First")) && !passiveObjectStream(data, object.filter, object.names)) return false;
     } else if (reader.take(/xref[\0\t\n\f\r ]+(?:\d+[\0\t\n\f\r ]+\d+(?:[\0\t\n\f\r ]+[fn])?[\0\t\n\f\r ]+)*trailer/uy) !== null) {
-      let depth = 0;
+      const open: string[] = [];
       do {
         const token = reader.token();
         if (token === null || (token.kind === "name" && ACTIVE_NAMES.has(token.value))) return false;
+        if (open.length === 0 && !(token.kind === "mark" && token.value === "<<")) return false;
         if (token.kind === "name" && token.value === "Root") rooted = true;
-        if (token.kind === "mark") depth += token.value === "<<" || token.value === "[" ? 1 : -1;
-      } while (depth > 0);
+        if (token.kind === "mark") {
+          if (token.value === "<<" || token.value === "[") open.push(token.value);
+          else if (open.pop() !== (token.value === ">>" ? "<<" : "[")) return false;
+        }
+      } while (open.length > 0);
     } else if (reader.take(/startxref[\0\t\n\f\r ]+\d+[\0\t\n\f\r ]+%%EOF/uy) !== null) ended = true;
     else return false;
   }
