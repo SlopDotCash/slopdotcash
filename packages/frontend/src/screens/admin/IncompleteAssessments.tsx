@@ -7,6 +7,7 @@ import { formatDateTime } from "../../app/format.ts";
 import type { PageRuntime } from "../../app/runtime.vibe";
 import { loadAssessmentQueue } from "../../flows/account/assessments.vibe";
 import { useMounted } from "../security/program/hooks.ts";
+import { untilRetry } from "./retryTime.ts";
 
 export type IncompleteAssessmentsProps = {
   queue?: Queue;
@@ -17,14 +18,6 @@ export type IncompleteAssessmentsProps = {
   onMore: (next: string) => void;
   onRetry: () => void;
 };
-
-function untilRetry(retryAt: string, now: number): string {
-  const minutes = Math.round((Date.parse(retryAt) - now) / 60_000);
-  if (minutes <= 0) return "due";
-  if (minutes < 60) return `in ${minutes}m`;
-  if (minutes < 1440) return `in ${Math.round(minutes / 60)}h`;
-  return `in ${Math.round(minutes / 1440)}d`;
-}
 
 function Progress({ item, now }: { item: Queue["items"][number]; now: number }) {
   if (item.running) {
