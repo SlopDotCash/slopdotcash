@@ -26,6 +26,8 @@ function wellFormedPng(bytes: Uint8Array): boolean {
   let colorType = -1;
   let bitDepth = 0;
   let palette = false;
+  let paletteEntries = 0;
+  let transparency = false;
   while (offset + 12 <= bytes.length) {
     const length = uint32(bytes, offset);
     const end = offset + 12 + length;
@@ -55,6 +57,16 @@ function wellFormedPng(bytes: Uint8Array): boolean {
       if (data || palette || colorType === 0 || colorType === 4 || length === 0 || length % 3 !== 0 || length > 768) return false;
       if (colorType === 3 && length / 3 > 2 ** bitDepth) return false;
       palette = true;
+      paletteEntries = length / 3;
+    }
+    if (type === "tRNS") {
+      // tRNS follows PLTE (type 3) and precedes IDAT; alpha types
+      // 4/6 must not carry it, and its length is fixed per type.
+      if (data || transparency || colorType === 4 || colorType === 6) return false;
+      if (colorType === 3 && (!palette || length === 0 || length > paletteEntries)) return false;
+      if (colorType === 0 && length !== 2) return false;
+      if (colorType === 2 && length !== 6) return false;
+      transparency = true;
     }
     if (type === "IDAT" && colorType === 3 && !palette) return false;
     offset = end;

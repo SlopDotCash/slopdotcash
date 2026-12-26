@@ -32,6 +32,7 @@ const ihdr = (width: number, height: number, depth = 8, color = 2, interlace = 0
 };
 const signature = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const plte = chunk("PLTE", new Uint8Array([0, 0, 0]));
+const trns = chunk("tRNS", new Uint8Array([0]));
 const idat = chunk("IDAT", new Uint8Array([0x78, 0x9c, 0x63, 0, 0, 0, 1, 0, 1]));
 const iend = chunk("IEND", new Uint8Array(0));
 const png = (...parts: Uint8Array[]): Uint8Array => new Uint8Array(parts.flatMap((part) => [...part]));
@@ -50,5 +51,14 @@ describe('scanner PNG header structure (spec/security/admission.md, "Every revie
     expect(wellFormedImage("a.png", png(signature, ihdr(1, 1, 8, 3), idat, iend))).toBeNull();
     expect(wellFormedImage("a.png", png(signature, ihdr(1, 1, 8, 3), idat, plte, iend))).toBeNull();
     expect(wellFormedImage("a.png", png(signature, ihdr(1, 1, 8, 0), plte, idat, iend))).toBeNull();
+    // tRNS for indexed colour follows PLTE and precedes IDAT.
+    expect(wellFormedImage("a.png", png(signature, ihdr(1, 1, 8, 3), plte, trns, idat, iend))).toBe("png");
+    expect(wellFormedImage("a.png", png(signature, ihdr(1, 1, 8, 3), trns, plte, idat, iend))).toBeNull();
+    expect(wellFormedImage("a.png", png(signature, ihdr(1, 1, 8, 3), plte, idat, trns, iend))).toBeNull();
+    // A suggested palette (sPLT) is not PLTE and cannot satisfy it.
+    expect(wellFormedImage("a.png", png(signature, ihdr(1, 1, 8, 3), chunk("sPLT", new Uint8Array([65, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0])), idat, iend))).toBeNull();
+    // PLTE length must be a multiple of 3 within the bit-depth bound.
+    expect(wellFormedImage("a.png", png(signature, ihdr(1, 1, 8, 3), chunk("PLTE", new Uint8Array([0, 0, 0, 0])), idat, iend))).toBeNull();
+    expect(wellFormedImage("a.png", png(signature, ihdr(1, 1, 1, 3), chunk("PLTE", new Uint8Array(9)), idat, iend))).toBeNull();
   });
 });
