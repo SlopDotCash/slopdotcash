@@ -279,7 +279,7 @@ function wellFormedIcns(bytes: Uint8Array): boolean {
       if (!wellFormedPng(body) && !(/^ic(?:0[45]|p[45])$/u.test(type) && ascii(body, 0, 4) === "ARGB" && body.length <= 4 + 4 * (32 * 32 + 8))) return false;
       icons += 1;
     } else if (type === "TOC ") {
-      if (body.length > 512) return false;
+      if (body.length > 512 || body.length % 8 !== 0) return false;
     } else if (type === "icnV") {
       if (body.length !== 4) return false;
     } else return false;
