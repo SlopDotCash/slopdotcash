@@ -1,0 +1,32 @@
+// spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error"
+import { assert, it } from "@effect/vitest"
+import { classify } from "../src/github/errors.vibe"
+
+it('A 403 is a rate limit only with a usable primary reset or Retry-After, not merely a present header (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', () => {
+  assert.deepStrictEqual(
+    {
+      invalidRetryAfter: classify(403, { "retry-after": "soon", "x-ratelimit-remaining": "57" }),
+      emptyRetryAfter: classify(403, { "retry-after": "" }),
+      httpDateRetryAfter: classify(403, { "retry-after": "Wed, 21 Oct 2026 07:28:00 GMT" }),
+      remainingZeroWithoutReset: classify(403, { "x-ratelimit-remaining": "0" }),
+      remainingZeroWithInvalidReset: classify(403, { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "soon" }),
+      zeroRetryAfter: classify(403, { "retry-after": "0" }),
+      retryAfter: classify(403, { "retry-after": "60" }),
+      primaryReset: classify(403, { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1790000000" }),
+      plainForbidden: classify(403, {}),
+      tooManyRequests: classify(429, {}),
+    },
+    {
+      invalidRetryAfter: "refused",
+      emptyRetryAfter: "refused",
+      httpDateRetryAfter: "refused",
+      remainingZeroWithoutReset: "refused",
+      remainingZeroWithInvalidReset: "refused",
+      zeroRetryAfter: "rateLimited",
+      retryAfter: "rateLimited",
+      primaryReset: "rateLimited",
+      plainForbidden: "refused",
+      tooManyRequests: "rateLimited",
+    },
+  )
+})

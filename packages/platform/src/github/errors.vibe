@@ -84,14 +84,6 @@ export function isRefusal(status: number): status is RefusalStatus {
   return status === 401 || status === 403 || status === 410 || status === 422
 }
 
-export function classify(status: number, headers: ResponseHeaders): Classification {
-  if (status >= 200 && status < 300) return "ok"
-  if (status === 429 || (status === 403 && (headers["x-ratelimit-remaining"] === "0" || headers["retry-after"] !== undefined))) return "rateLimited"
-  if (status === 404) return "notFound"
-  if (isRefusal(status)) return "refused"
-  return "unavailable"
-}
-
 function usableReset(headers: ResponseHeaders) {
   const reset = headers["x-ratelimit-reset"]?.trim() ?? ""
   return headers["x-ratelimit-remaining"] === "0" && digits.test(reset) ? Number(reset) * 1_000 : undefined
@@ -100,6 +92,14 @@ function usableReset(headers: ResponseHeaders) {
 function usableRetryAfter(headers: ResponseHeaders) {
   const after = headers["retry-after"]?.trim() ?? ""
   return digits.test(after) ? Number(after) * 1_000 : undefined
+}
+
+export function classify(status: number, headers: ResponseHeaders): Classification {
+  if (status >= 200 && status < 300) return "ok"
+  if (status === 429 || (status === 403 && (usableReset(headers) !== undefined || usableRetryAfter(headers) !== undefined))) return "rateLimited"
+  if (status === 404) return "notFound"
+  if (isRefusal(status)) return "refused"
+  return "unavailable"
 }
 
 export function rateLimitHints(headers: ResponseHeaders, nowMillis: number): RateLimitHints {
