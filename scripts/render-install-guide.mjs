@@ -46,18 +46,20 @@ export function renderInstallGuide({
   if (!CLIENTS.has(client)) {
     fail("client must be codex, claude-code, cursor, hermes, or manual");
   }
-  if (!SKILL_PATTERN.test(skillName)) fail("skill name is invalid");
+  if (typeof skillName !== "string" || !SKILL_PATTERN.test(skillName))
+    fail("skill name is invalid");
   // A generated project skill names its canonical template; the installer
   // command below validates that pairing.
   if (
-    skillRepositoryPath !== `skills/${skillName}` &&
-    !/^skills\/project-(contributor|reviewer)-template$/u.test(
-      skillRepositoryPath,
-    )
+    typeof skillRepositoryPath !== "string" ||
+    (skillRepositoryPath !== `skills/${skillName}` &&
+      !/^skills\/project-(contributor|reviewer)-template$/u.test(
+        skillRepositoryPath,
+      ))
   ) {
     fail("skill source path must match its name");
   }
-  if (!ORIGIN_PATTERN.test(artifactOrigin)) {
+  if (typeof artifactOrigin !== "string" || !ORIGIN_PATTERN.test(artifactOrigin)) {
     fail("artifact origin must be a canonical slop.cash project URL");
   }
   const { skillsRoot, clientName } = CLIENT_CONFIG[client];
