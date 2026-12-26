@@ -36,13 +36,43 @@ for (const spec of specFiles("spec").sort()) {
   if (!owned.has(spec) && !navigation(spec)) gap("formal/requirements.json", `${spec} owns no PRD subsection`)
 }
 
+const anchorCache = new Map<string, Set<string>>()
+const anchorsOf = (file: string) => {
+  const known = anchorCache.get(file)
+  if (known) return known
+  const anchors = new Set<string>()
+  const seen = new Map<string, number>()
+  let fenced = false
+  for (const line of read(file).toString("utf8").split("\n")) {
+    if (/^\s*(```|~~~)/.test(line)) { fenced = !fenced; continue }
+    if (fenced) continue
+    const heading = /^#{1,6}\s+(.*?)\s*#*\s*$/.exec(line)
+    if (!heading) continue
+    const text = heading[1].replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[`*_~]/g, "")
+    const base = text.toLowerCase().replace(/[^\p{L}\p{N}_\- ]/gu, "").replace(/ /g, "-")
+    let slug = base
+    while (anchors.has(slug)) { const next = (seen.get(base) ?? 0) + 1; seen.set(base, next); slug = `${base}-${next}` }
+    anchors.add(slug)
+  }
+  anchorCache.set(file, anchors)
+  return anchors
+}
+
 for (const spec of catalog) {
   if (!exists(spec.path)) { gap("formal/spec-catalog.json", `${spec.path} does not exist`); continue }
   if (sha256(spec.path) !== spec.sha256) gap("formal/spec-catalog.json", `${spec.path} sha256 ${spec.sha256} does not match the file`)
   for (const imported of spec.imports) if (!modules.has(imported)) gap("formal/spec-catalog.json", `${spec.path} imports ${imported}, which no entry defines`)
   for (const { target } of spec.references) {
-    const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(spec.path), target.split("#")[0]))
-    if (!exists(resolved)) gap("formal/spec-catalog.json", `${spec.path} references ${target}, which does not exist`)
+    const hashAt = target.indexOf("#")
+    const file = hashAt === -1 ? target : target.slice(0, hashAt)
+    const fragment = hashAt === -1 ? "" : target.slice(hashAt + 1)
+    const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(spec.path), file))
+    if (!exists(resolved)) { gap("formal/spec-catalog.json", `${spec.path} references ${target}, which does not exist`); continue }
+    if (fragment && resolved.endsWith(".md")) {
+      let anchor = fragment
+      try { anchor = decodeURIComponent(fragment) } catch { }
+      if (!anchorsOf(resolved).has(anchor)) gap("formal/spec-catalog.json", `${spec.path} references ${target}, whose anchor is no heading of ${resolved}`)
+    }
   }
 }
 
