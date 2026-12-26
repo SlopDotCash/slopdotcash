@@ -262,7 +262,7 @@ function validateScope(terms: Fields, repositoryIds: ReadonlyArray<string>): voi
     exactKeys(deployment, ["address", "codeIdentity", "network"], field);
     text(deployment.network, `${field}.network`, 40, 2, /^[a-z0-9-]+$/u);
     text(deployment.address, `${field}.address`, 128, 8, /^[A-Za-z0-9]+$/u);
-    if (deployment.codeIdentity !== null) text(deployment.codeIdentity, `${field}.codeIdentity`, 200, 8);
+    if (deployment.codeIdentity !== null) text(typeof deployment.codeIdentity === "string" ? deployment.codeIdentity.trim() : deployment.codeIdentity, `${field}.codeIdentity`, 200, 8);
   });
   list(scope.includedAssets, "scope.includedAssets", 1, 50, (entry, field) => text(entry, field, 200, 2));
   list(scope.excludedDependencies, "scope.excludedDependencies", 0, 50, (entry, field) => text(entry, field, 200, 2));
