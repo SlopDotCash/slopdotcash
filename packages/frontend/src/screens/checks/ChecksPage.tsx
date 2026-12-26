@@ -32,7 +32,7 @@ import {
   sendAction,
   sendDeposit,
 } from "./checks.vibe";
-import { checkKinds, deadlineLabel, kindLabel, noticeText, phaseLabel, sharePercent, usdc, utcTime, verdictLabel, verdicts } from "./text.ts";
+import { checkKinds, deadlineLabel, deadlinePassed, kindLabel, noticeText, phaseLabel, sharePercent, usdc, utcTime, verdictLabel, verdicts } from "./text.ts";
 
 export const CHECKS_PAGE = "/checks";
 
@@ -58,7 +58,7 @@ function sentNotice(hash: string): string {
 }
 
 function past(iso: string | null): boolean {
-  return iso !== null && Date.parse(iso) <= Date.now();
+  return deadlinePassed(iso, Date.now());
 }
 
 function Facts({ check }: { check: CheckView }) {
