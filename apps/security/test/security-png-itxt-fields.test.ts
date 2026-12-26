@@ -58,7 +58,7 @@ const cases: Record<string, Uint8Array> = {
 };
 
 const valid = ["valid", "valid_empty_lang_translated", "valid_compressed", "valid_utf8_translated_text", "valid_keyword79", "valid_lang_tag", "no_itxt"].map((name) => name as string);
-describe("scanner PNG iTXt fields (spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries")", () => {
+describe('scanner PNG iTXt fields (spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries")', () => {
   it("lists a PNG as media only when its iTXt keyword, compression flag/method, language tag and UTF-8 fields are well-formed", () => {
     for (const [name, bytes] of Object.entries(cases)) {
       if (valid.includes(name)) expect(wellFormedImage("a.png", bytes), name).toBe("png");
