@@ -131,6 +131,11 @@ function wellFormedGif(bytes: Uint8Array): boolean {
     if (block === 0x3b) return hasGraphic && offset === bytes.length - 1;
     if (block === 0x21) {
       if (offset + 2 >= bytes.length) return false;
+      // GIF89a defines exactly four extension labels: graphic control
+      // (0xf9), comment (0xfe), plain text (0x01) and application (0xff);
+      // every other label is reserved and names no extension a decoder
+      // could read, so the block is not a GIF extension at all.
+      if (![0xf9, 0xfe, 0x01, 0xff].includes(at(bytes, offset + 1))) return false;
       if (at(bytes, offset + 1) === 0x01) {
         if (at(bytes, offset + 2) !== 0x0c || offset + 15 > bytes.length) return false;
         hasGraphic = true;
