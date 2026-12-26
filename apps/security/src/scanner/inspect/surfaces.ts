@@ -58,6 +58,7 @@ const AGENT_INSTRUCTIONS = new Set([
   ".goosehints",
   ".continuerules",
   ".rules",
+  ".mcp.json",
   "copilot-instructions.md",
   "warp.md",
   "claude.local.md",
