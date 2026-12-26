@@ -155,6 +155,21 @@ describe("usd-invoice operator redirect, transport, and cookie secret hardening"
     expect(rec.out()).not.toContain(secretWire);
     expect(rec.err()).not.toContain(secretCookie);
     expect(rec.err()).not.toContain(secretWire);
+
+    // ::ffff:0.127.0.0 canonicalizes to [::ffff:7f:0]: the mapped IPv4
+    // address is 0.127.0.0, not 127.x, so http must still be refused.
+    const mappedRec = createRecorder();
+    expect(
+      await runCli({
+        argv: ["usd-invoice", "list", "--url", "http://[::ffff:0.127.0.0]", "--cookie", secretCookie, "--json"],
+        commands,
+        rootDir: scratch,
+        cwd: scratch,
+        io: mappedRec.io,
+      }),
+    ).toBe(2);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(mappedRec.out()).not.toContain(secretCookie);
   });
 
   test("rejects malformed operator cookies containing control or non-ByteString characters without echoing cookie secrets", async () => {

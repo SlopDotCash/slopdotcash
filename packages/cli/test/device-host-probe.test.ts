@@ -116,6 +116,30 @@ describe("device host binding, loopback classification, and IPv6 probeAppDir", (
         expect(result.data).not.toHaveProperty("exposureWarning");
       }
 
+      // ::ffff:0.127.0.0 canonicalizes to [::ffff:7f:0]: the mapped IPv4
+      // address is 0.127.0.0, not 127.x, so it is not loopback.
+      const mappedNonLoopback = await runDeviceWith(
+        {
+          flags: {
+            app: undefined,
+            host: "::ffff:0.127.0.0",
+            port: "5173",
+            https: false,
+            ios: false,
+            android: false,
+            target: undefined,
+            "dry-run": true,
+          },
+        },
+        ctx,
+        makeOps(),
+      );
+      expect(mappedNonLoopback.ok).toBe(true);
+      expect(mappedNonLoopback.data).toMatchObject({
+        networkUrls: ["http://[::ffff:0.127.0.0]:5173/"],
+      });
+      expect(mappedNonLoopback.data).toHaveProperty("exposureWarning");
+
       for (const loopbackHost of ["LOCALHOST", "127.0.0.2"]) {
         const result = await runDeviceWith(
           {
