@@ -12,7 +12,7 @@ import { emitDafnyBundle, escapeDafny } from "./gen/dafny.ts";
 import { generated } from "./units.ts";
 import type { Json } from "./gen/types.ts";
 import { codeOf, isStd, modules, type Spec } from "./parse.ts";
-import { LIB_FILE, prove, type Unit } from "./prove.ts";
+import { LIB_FILE, prove, type Proof, type Unit } from "./prove.ts";
 import { harnessFiles, simulate } from "./simulate.ts";
 import { allDone } from "./util.ts";
 
@@ -33,7 +33,7 @@ export interface MutantOutcome {
   readonly kind: "guard" | "invariant";
   readonly conjunctIndex: number;
   readonly expr: string;
-  readonly status: "killed" | "survived";
+  readonly status: "killed" | "survived" | "error";
   readonly hint?: string;
 }
 
@@ -42,7 +42,23 @@ export interface MutateResult {
   readonly total: number;
   readonly killed: number;
   readonly survived: number;
+  readonly errors: number;
   readonly mutants: readonly MutantOutcome[];
+}
+
+type InvariantCheck =
+  | { readonly kind: "typecheck-failed" }
+  | { readonly kind: "bundle-missing" }
+  | { readonly kind: "proved"; readonly proved: Proof | symbol };
+
+export function invariantMutantStatus(check: InvariantCheck): MutantOutcome["status"] {
+  if (check.kind !== "proved") return "error";
+  if (typeof check.proved !== "object" || check.proved.errors.length > 0) return "error";
+  return check.proved.unproved.length > 0 ? "killed" : "survived";
+}
+
+export function mutateFailed(result: Pick<MutateResult, "survived" | "errors">): boolean {
+  return result.survived > 0 || result.errors > 0;
 }
 
 interface ConjunctSpan {
@@ -358,7 +374,11 @@ export async function mutateSpec(specPath: string, opts: MutateOptions = {}): Pr
         mutInputs,
       );
       if (!tc.ok || !tc.files["ir.json"]) {
-        return { def: job.def, kind: job.kind, conjunctIndex: job.conjunctIndex, expr: job.span.text, status: "killed" };
+        return {
+          def: job.def, kind: job.kind, conjunctIndex: job.conjunctIndex, expr: job.span.text,
+          status: invariantMutantStatus({ kind: "typecheck-failed" }),
+          hint: "mutated spec did not typecheck, so the redundancy check never ran",
+        };
       }
       const mutIr = JSON.parse(tc.files["ir.json"]);
       const mutModels = new Map(models);
@@ -368,7 +388,11 @@ export async function mutateSpec(specPath: string, opts: MutateOptions = {}): Pr
       const mutBundle = emitDafnyBundle(depModels, mutModel);
       const mutFnMatch = mutBundle.dfy.match(new RegExp(`^function ${escapeDafny(job.def)}\\(([^)]*)\\): bool\\n\\{[\\s\\S]*?\\n\\}`, "m"));
       if (!mutFnMatch) {
-        return { def: job.def, kind: job.kind, conjunctIndex: job.conjunctIndex, expr: job.span.text, status: "killed" };
+        return {
+          def: job.def, kind: job.kind, conjunctIndex: job.conjunctIndex, expr: job.span.text,
+          status: invariantMutantStatus({ kind: "bundle-missing" }),
+          hint: "mutated invariant was not found in the Dafny bundle, so the redundancy check never ran",
+        };
       }
       const mutFn = mutFnMatch[0].replace(`function ${escapeDafny(job.def)}(`, `function mutate_check_${escapeDafny(job.def)}(`);
       const paramDecl = mutFnMatch[1];
@@ -402,22 +426,25 @@ export async function mutateSpec(specPath: string, opts: MutateOptions = {}): Pr
         assumed: model.opaques.flatMap((o) => o.laws.map((l) => l.name)),
       };
       const proved = await prove(jobMemory, unit, { lib, axioms: [] });
-      const redundant = typeof proved === "object" && "errors" in proved && proved.errors.length === 0 && proved.unproved.length === 0;
-      return redundant
-        ? {
-            def: job.def,
-            kind: job.kind,
-            conjunctIndex: job.conjunctIndex,
-            expr: job.span.text,
-            status: "survived",
-            hint: "invariant conjunct is implied by the remaining conjuncts and may be redundant",
-          }
-        : { def: job.def, kind: job.kind, conjunctIndex: job.conjunctIndex, expr: job.span.text, status: "killed" };
+      const status = invariantMutantStatus({ kind: "proved", proved });
+      return {
+        def: job.def,
+        kind: job.kind,
+        conjunctIndex: job.conjunctIndex,
+        expr: job.span.text,
+        status,
+        ...(status === "survived"
+          ? { hint: "invariant conjunct is implied by the remaining conjuncts and may be redundant" }
+          : status === "error"
+            ? { hint: typeof proved === "object" && proved.errors.length > 0 ? proved.errors[0] : "the redundancy proof produced no verdict" }
+            : {}),
+      };
     });
 
     const killed = outcomes.filter((m) => m.status === "killed").length;
-    const survived = outcomes.length - killed;
-    return { spec: specPath, total: outcomes.length, killed, survived, mutants: outcomes };
+    const survived = outcomes.filter((m) => m.status === "survived").length;
+    const errors = outcomes.filter((m) => m.status === "error").length;
+    return { spec: specPath, total: outcomes.length, killed, survived, errors, mutants: outcomes };
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true });
   }
@@ -443,12 +470,12 @@ export async function runMutateCommand(args: string[], cwd = process.cwd()): Pro
   if (json) {
     console.log(JSON.stringify(res, null, 2));
   } else {
-    console.log(`${res.survived === 0 ? "✓" : "!"} mutate ${res.spec}: ${res.killed}/${res.total} killed, ${res.survived} survived`);
+    console.log(`${mutateFailed(res) ? "!" : "✓"} mutate ${res.spec}: ${res.killed}/${res.total} killed, ${res.survived} survived${res.errors > 0 ? `, ${res.errors} error` : ""}`);
     for (const m of res.mutants) {
-      if (m.status === "survived") {
-        console.log(`  survived: ${m.def}[${m.conjunctIndex}] \`${m.expr}\` — ${m.hint ?? ""}`);
+      if (m.status !== "killed") {
+        console.log(`  ${m.status}: ${m.def}[${m.conjunctIndex}] \`${m.expr}\` — ${m.hint ?? ""}`);
       }
     }
   }
-  return res.survived === 0 ? 0 : 1;
+  return mutateFailed(res) ? 1 : 0;
 }

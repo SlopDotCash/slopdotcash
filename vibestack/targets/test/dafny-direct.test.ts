@@ -6,7 +6,7 @@ import type { Memory } from "../../cache.ts";
 import { compareSpecs } from "../../compare.ts";
 import type { Model } from "../../gen.ts";
 import { escapeDafny } from "../../gen/dafny.ts";
-import { mutateSpec } from "../../mutate.ts";
+import { invariantMutantStatus, mutateFailed, mutateSpec } from "../../mutate.ts";
 import { located, readSpecs } from "../../parse.ts";
 import { LIB_FILE, prove, referencedImports } from "../../prove.ts";
 import { generated, proofUnits, typecheckAll } from "../../units.ts";
@@ -414,8 +414,23 @@ describe("direct Quint IR -> Dafny 4.11 proof spine", () => {
       expect(invMutants.length).toBe(2);
       expect(invMutants.find((m) => m.expr.includes("w.balance >= 0"))?.status).toBe("killed");
       expect(invMutants.find((m) => m.expr.includes("w.balance >= -10"))?.status).toBe("survived");
+      expect(res.errors).toBe(0);
     } finally {
       fs.rmSync(scratch, { recursive: true, force: true });
     }
   }, 180_000);
+
+  it("reports an invariant mutant as an error, never killed, when its check never ran or errored", () => {
+    const proof = (errors: string[], unproved: string[]) => ({
+      total: 1, unproved, exhausted: [], resting: {}, errors, log: "", dfy: "", scaffold: "",
+    });
+    expect(invariantMutantStatus({ kind: "typecheck-failed" })).toBe("error");
+    expect(invariantMutantStatus({ kind: "bundle-missing" })).toBe("error");
+    expect(invariantMutantStatus({ kind: "proved", proved: proof(["Dafny produced no verdict"], []) })).toBe("error");
+    expect(invariantMutantStatus({ kind: "proved", proved: proof([], ["mutate_redundant_ensures: ensures"]) })).toBe("killed");
+    expect(invariantMutantStatus({ kind: "proved", proved: proof([], []) })).toBe("survived");
+    expect(mutateFailed({ survived: 0, errors: 1 })).toBe(true);
+    expect(mutateFailed({ survived: 0, errors: 0 })).toBe(false);
+    expect(mutateFailed({ survived: 1, errors: 0 })).toBe(true);
+  });
 });
