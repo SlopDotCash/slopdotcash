@@ -244,7 +244,34 @@ function wellFormedWoff2(bytes: Uint8Array): boolean {
   const metaOrigLength = uint32(bytes, 36);
   const privOffset = uint32(bytes, 40);
   const privLength = uint32(bytes, 44);
-  const block = (offset: number, length: number) => (length === 0 ? offset === 0 : offset >= 48 && offset + length <= bytes.length);
+  // The metadata/private blocks follow the font data, so neither may
+  // alias the table directory or the compressed stream: walk the
+  // directory (flags, optional custom tag, UIntBase128 lengths) to
+  // where the compressed data ends.
+  let fontEnd = 48;
+  const base128 = (): boolean => {
+    for (let count = 0; count < 5; count += 1) {
+      if (fontEnd >= bytes.length) return false;
+      const byte = at(bytes, fontEnd);
+      fontEnd += 1;
+      if (count === 0 && byte === 0x80) return false;
+      if (!(byte & 0x80)) return true;
+    }
+    return false;
+  };
+  for (let table = 0; table < uint16(bytes, 12); table += 1) {
+    if (fontEnd >= bytes.length) return false;
+    const flags = at(bytes, fontEnd);
+    fontEnd += 1;
+    const tag = flags & 0x3f;
+    if (tag === 63) fontEnd += 4;
+    if (!base128()) return false;
+    const transformed = tag === 10 || tag === 11 ? flags >> 6 !== 3 : flags >> 6 !== 0;
+    if (transformed && !base128()) return false;
+  }
+  fontEnd += uint32(bytes, 20);
+  if (fontEnd > bytes.length) return false;
+  const block = (offset: number, length: number) => (length === 0 ? offset === 0 : offset >= fontEnd && offset + length <= bytes.length);
   if (!block(metaOffset, metaLength) || !block(privOffset, privLength)) return false;
   if (metaLength === 0 ? metaOrigLength !== 0 : metaOrigLength === 0) return false;
   return metaLength === 0 || privLength === 0 || metaOffset + metaLength <= privOffset || privOffset + privLength <= metaOffset;
