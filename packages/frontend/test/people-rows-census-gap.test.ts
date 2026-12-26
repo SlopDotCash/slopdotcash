@@ -38,7 +38,7 @@ describe("listedPeople census coverage", () => {
           login: "carol",
           repositories: [
             { repository: "acme/widget", merged: 3, open: 0, closed: 0 },
-            { repository: "acme/widget", merged: 3, open: 0, closed: 0 },
+            { repository: "Acme/Widget", merged: 3, open: 0, closed: 0 },
           ],
         },
         { id: "u-whole", login: "dave", repositories: [{ repository: "acme/widget", merged: 3, open: 0, closed: 0 }] },

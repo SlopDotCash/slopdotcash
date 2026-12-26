@@ -33,8 +33,9 @@ export function stewardsOf(projects: ReadonlyArray<RegistryProject>): ReadonlyMa
 function mergedOf(person: ProfileIndex["people"][number]): number | null {
   const repositories = new Set<string>();
   for (const row of person.repositories) {
-    if (repositories.has(row.repository) || !Number.isSafeInteger(row.merged) || row.merged < 0) return null;
-    repositories.add(row.repository);
+    const repository = row.repository.toLowerCase();
+    if (repositories.has(repository) || !Number.isSafeInteger(row.merged) || row.merged < 0) return null;
+    repositories.add(repository);
   }
   const merged = profileCounts(person).merged;
   return Number.isSafeInteger(merged) ? merged : null;
