@@ -139,7 +139,12 @@ function wellFormedGif(bytes: Uint8Array): boolean {
       } else if (at(bytes, offset + 1) === 0xf9) {
         if (pendingGraphicControl) return false;
         pendingGraphicControl = true;
-      } else if (pendingGraphicControl) return false;
+      } else if (pendingGraphicControl && at(bytes, offset + 1) !== 0xfe && at(bytes, offset + 1) !== 0xff) return false;
+      // A comment (0xfe) or application (0xff) extension may sit between a
+      // graphic control extension and its graphic (GIF89a sections 12 and
+      // 23(d)); the pending control is preserved across both, so a second
+      // control or the trailer while it is still pending is rejected above
+      // and at the trailer check.
       offset += 2;
       if (!subBlocks()) return false;
     } else if (block === 0x2c) {

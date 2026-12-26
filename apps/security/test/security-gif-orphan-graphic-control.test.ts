@@ -3,10 +3,10 @@ import { describe, expect, it } from "vitest";
 import { wellFormedImage } from "../src/scanner/inspect/images.ts";
 
 // 1x1 GIF89a assembled from the given blocks. The GIF89a grammar allows at
-// most one graphic control extension, immediately before the graphic
-// rendering block (image or plain text) it controls, so a second graphic
-// control extension, or one followed by a comment, application extension or
-// the trailer, controls nothing and is not decodable as specified.
+// most one graphic control extension before the graphic rendering block
+// (image or plain text) it controls; a comment or application extension may
+// sit between them (sections 12 and 23(d)), but a second graphic control
+// extension, or one still pending at the trailer, controls nothing.
 const head = [...[..."GIF89a"].map((char) => char.charCodeAt(0)), 1, 0, 1, 0, 0, 0, 0];
 const image = [0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0x02, 0x02, 0x44, 0x01, 0x00];
 const graphicControl = [0x21, 0xf9, 0x04, 0x00, 0, 0, 0, 0x00];
@@ -23,8 +23,14 @@ describe('scanner GIF orphan graphic control extension (spec/security/admission.
     expect(wellFormedImage("a.gif", gif(graphicControl, image, graphicControl, image))).toBe("gif");
     expect(wellFormedImage("a.gif", gif(comment, graphicControl, image))).toBe("gif");
     expect(wellFormedImage("a.gif", gif(graphicControl, graphicControl, image))).toBeNull();
-    expect(wellFormedImage("a.gif", gif(graphicControl, comment, image))).toBeNull();
-    expect(wellFormedImage("a.gif", gif(graphicControl, application, image))).toBeNull();
+    expect(wellFormedImage("a.gif", gif(graphicControl, comment, image))).toBe("gif");
+    expect(wellFormedImage("a.gif", gif(graphicControl, application, image))).toBe("gif");
+    expect(wellFormedImage("a.gif", gif(graphicControl, comment, plainText))).toBe("gif");
+    expect(wellFormedImage("a.gif", gif(graphicControl, application, comment, image))).toBe("gif");
+    expect(wellFormedImage("a.gif", gif(graphicControl, comment, graphicControl, image))).toBeNull();
+    expect(wellFormedImage("a.gif", gif(graphicControl, application, graphicControl, image))).toBeNull();
+    expect(wellFormedImage("a.gif", gif(graphicControl, comment))).toBeNull();
+    expect(wellFormedImage("a.gif", gif(graphicControl, application))).toBeNull();
     expect(wellFormedImage("a.gif", gif(image, graphicControl))).toBeNull();
     expect(wellFormedImage("a.gif", gif(graphicControl))).toBeNull();
   });
