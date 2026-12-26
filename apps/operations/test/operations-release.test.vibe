@@ -184,6 +184,7 @@ module actionsSimulation {
     readonly unavailableOnce?: string
     readonly startsAfterInProgressRead?: number
     readonly unlistedReads?: number
+    readonly dispatchCreatesThenUnavailable?: boolean
   }
 
   export interface World {
@@ -251,6 +252,7 @@ module actionsSimulation {
     let liveReads = 0
     let unlisted = options.unlistedReads ?? 0
     let unavailable = options.unavailableOnce
+    let dispatchUnavailable = options.dispatchCreatesThenUnavailable === true
     const runs = new Map((options.runs ?? []).map((run) => [run.id, run]))
     const monthlyRuns = new Map((options.monthly ?? []).map((run) => [run.id, run]))
     const pending = new Map<number, Outcome>()
@@ -301,6 +303,10 @@ module actionsSimulation {
           jobs.set(id, actionJobs({ collect: "skipped", published: outcome.published }))
           pending.set(id, outcome)
           if (outcome.afterRerun !== undefined) afterRerun.set(id, outcome.afterRerun)
+          if (dispatchUnavailable) {
+            dispatchUnavailable = false
+            return json({ message: "Bad Gateway" }, 502)
+          }
           return options.returnRunId === false ? new Response(null, { status: 204 }) : json({ workflow_run_id: id })
         }
         const rerun = /^\/actions\/runs\/(\d+)\/rerun-failed-jobs$/u.exec(path)
@@ -1490,6 +1496,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
     const staleStart = try daily({ live: stale }, ["start"])
     const unreadable = try daily({}, ["start"])
     const retriedStart = try daily({ live: fresh, unavailableOnce: "/actions/workflows/monthly-rewards.yml/runs" }, ["start"])
+    const ambiguousDispatch = try daily({ live: fresh, dispatchCreatesThenUnavailable: true }, ["start"])
     const publishedAgain = try daily({ runs: [actionRun(1, { event: "push" })], jobs: { 1: actionJobs({}) }, live: stale, outcomes: [superseded, { conclusion: "success", published: true }] }, ["follow-up", "1"])
     const withoutRunId = try daily({ runs: [actionRun(1)], jobs: { 1: actionJobs({}) }, live: stale, returnRunId: false }, ["follow-up", "1"])
     const listedLate = try daily({ runs: [actionRun(1)], jobs: { 1: actionJobs({}) }, live: stale, unlistedReads: 2 }, ["follow-up", "1"])
@@ -1518,6 +1525,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       staleStart: count(staleStart),
       unreadable: count(unreadable),
       retriedStart: { ...count(retriedStart), retried: retriedStart.world.retried },
+      ambiguousDispatch: count(ambiguousDispatch),
       publishedAgain: { code: publishedAgain.code, dispatched: publishedAgain.world.dispatched },
       withoutRunId: count(withoutRunId),
       listedLate: count(listedLate),
@@ -1575,6 +1583,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       staleStart: { code: 1, dispatched: 1, reruns: [] },
       unreadable: { code: 1, dispatched: 1, reruns: [] },
       retriedStart: { code: 0, dispatched: 1, reruns: [], retried: ["/actions/workflows/monthly-rewards.yml/runs"] },
+      ambiguousDispatch: { code: 0, dispatched: 1, reruns: [] },
       publishedAgain: { code: 0, dispatched: [publishing, publishing] },
       withoutRunId: { code: 0, dispatched: 1, reruns: [] },
       listedLate: { code: 0, dispatched: 1, reruns: [] },

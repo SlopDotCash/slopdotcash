@@ -170,13 +170,13 @@ effect function pause(millis: number) {
   try sleep(Duration.millis(millis))
 }
 
-effect function retried<A>(path: string, call: () => A!GitHubFailure, attempt = 1): A!GitHubFailure {
+effect function retried<A>(path: string, call: () => A!GitHubFailure, write = false, attempt = 1): A!GitHubFailure {
   return call() catch effect (error) => {
-    const wait = retryWait(error, attempt, try Clock.currentTimeMillis)
+    const wait = write && error._tag === "GitHubUnavailable" ? undefined : retryWait(error, attempt, try Clock.currentTimeMillis)
     if (wait === undefined || attempt >= maxAttempts || !("status" in error) || error.status === undefined) throw error
     try Console.log(`GitHub answered ${error.status} on ${path}; retrying in ${Math.round(wait / 1000)}s.`)
     try pause(wait)
-    return try retried(path, call, attempt + 1)
+    return try retried(path, call, write, attempt + 1)
   }
 }
 
@@ -187,7 +187,7 @@ effect function read<S extends Schema.ConstraintDecoder<unknown>>(path: string, 
 
 effect function post(path: string, body: unknown) {
   const github = try GitHub
-  return try retried(path, () => github.send("POST", path, body, DispatchAnswer))
+  return try retried(path, () => github.send("POST", path, body, DispatchAnswer), true)
 }
 
 effect function runsOf(repository: string, workflow: string, query: string) {
@@ -241,8 +241,12 @@ effect function dispatchedIds(repository: string) {
 export effect function dispatch(repository: string, inputs: Inputs) {
   const before = new Set((try dispatchedIds(repository)).map((run) => run.id))
   const startedAt = try Clock.currentTimeMillis
-  const answer = try post(`/repos/${repository}/actions/workflows/${deployWorkflow}/dispatches`, { ref: "main", inputs, return_run_details: true })
-  const returned = answer.value?.workflow_run_id
+  const answer = post(`/repos/${repository}/actions/workflows/${deployWorkflow}/dispatches`, { ref: "main", inputs, return_run_details: true }) catch effect (error) => {
+    if (error._tag !== "GitHubUnavailable") throw error
+    try Console.log("GitHub answered unavailable on the dispatch; looking for the run it may have created instead of dispatching again.")
+    return undefined
+  }
+  const returned = answer?.value?.workflow_run_id
   if (returned !== undefined && returned !== null && returned > 0) return returned
   for (let poll = 0; poll < dispatchPolls; poll++) {
     try pause(dispatchPollMillis)
