@@ -680,7 +680,7 @@ function storedValue(value: unknown): unknown {
   if (retired.length === 0) return value;
   const codes = kept.map((reason) => (reason as Shape).code as ReasonCode);
   const nextKind = codes.length > 0 ? outcomeKindOf(codes) : kind === "pass" ? "decide" : kind;
-  return { ...(value as Shape), outcome: { ...(outcome as Shape), kind: nextKind, reasons: kept, notes: [...retired, ...notes].slice(0, 50) } };
+  return { ...(value as Shape), outcome: { ...(outcome as Shape), kind: nextKind, reasons: kept, notes: [...retired, ...(notes as unknown[])].slice(0, 50) } };
 }
 
 /** @throws {never} */
