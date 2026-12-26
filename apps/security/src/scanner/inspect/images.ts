@@ -118,11 +118,13 @@ function wellFormedGif(bytes: Uint8Array): boolean {
   let offset = 13;
   if (at(bytes, 10) & 0x80) offset += 3 * 2 ** ((at(bytes, 10) & 0x07) + 1);
   const subBlocks = () => {
+    let payload = 0;
     for (;;) {
-      if (offset >= bytes.length) return false;
+      if (offset >= bytes.length) return -1;
       const size = at(bytes, offset);
       offset += 1 + size;
-      if (size === 0) return offset <= bytes.length;
+      if (size === 0) return offset <= bytes.length ? payload : -1;
+      payload += size;
     }
   };
   let hasGraphic = false;
@@ -136,17 +138,17 @@ function wellFormedGif(bytes: Uint8Array): boolean {
         hasGraphic = true;
       }
       offset += 2;
-      if (!subBlocks()) return false;
+      if (subBlocks() < 0) return false;
     } else if (block === 0x2c) {
       if (offset + 10 > bytes.length) return false;
       if (at(bytes, offset + 5) + (at(bytes, offset + 6) << 8) === 0 || at(bytes, offset + 7) + (at(bytes, offset + 8) << 8) === 0) return false;
-      hasGraphic = true;
       const packed = at(bytes, offset + 9);
       offset += 10;
       if (packed & 0x80) offset += 3 * 2 ** ((packed & 0x07) + 1);
       if (offset >= bytes.length || at(bytes, offset) < 2 || at(bytes, offset) > 8) return false;
       offset += 1;
-      if (!subBlocks()) return false;
+      if (subBlocks() <= 0) return false;
+      hasGraphic = true;
     } else return false;
   }
   return false;
