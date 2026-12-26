@@ -617,7 +617,7 @@ describe("payouts by bank transfer", () => {
     assert.deepStrictEqual([sends(world).length, (try world.all("SELECT set_by FROM card_payees")).map((row) => row.set_by), (try world.all("SELECT what, changed_by FROM card_payee_changes WHERE what IN ('named', 'confirmed') ORDER BY change_id")).map((row) => [row.what, row.changed_by])], [1, [501], [["named", admin], ["confirmed", 501]]])
   })
 
-  it.effect('Pages compare no names, and a payee is compared when the details come in and before a payment (spec/cards/payouts.md, "A payee\'s name is compared with the US Treasury\'s list, and a possible match waits for an administrator")', () => effect {
+  it.effect(`Pages compare no names, and a payee is compared when the details come in and before a payment (spec/cards/payouts.md, "A payee's name is compared with the US Treasury's list, and a possible match waits for an administrator")`, () => effect {
     const world = try ready()
     let reads = 0
     const kept = list.names
