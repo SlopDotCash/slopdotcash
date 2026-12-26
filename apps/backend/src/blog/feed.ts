@@ -28,12 +28,12 @@ function isLive<P extends ListedPost>(post: P): post is P & LivePost {
 
 /** @throws {never} */
 export function lastChanged(post: Pick<BlogPostSummary, "publishedAt" | "updatedAt">): string {
-  return post.publishedAt !== null && post.publishedAt > post.updatedAt ? post.publishedAt : post.updatedAt;
+  return post.publishedAt !== null && Date.parse(post.publishedAt) > Date.parse(post.updatedAt) ? post.publishedAt : post.updatedAt;
 }
 
 /** @throws {never} */
 function newest(posts: ReadonlyArray<ListedPost>): string | undefined {
-  return posts.map(lastChanged).sort().at(-1);
+  return posts.map(lastChanged).sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1);
 }
 
 /** @throws {never} */
