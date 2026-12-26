@@ -29,13 +29,21 @@ BEGIN SELECT RAISE(ABORT, 'payout hold releases are permanent'); END;
 CREATE TRIGGER payout_hold_releases_no_delete BEFORE DELETE ON payout_hold_releases
 BEGIN SELECT RAISE(ABORT, 'payout hold releases are permanent'); END;
 
--- spec/backend/payoutHolds.md, "An administrator is told by email of each new automatic hold and of an ageing list, and never which account"
+-- spec/backend/payoutHolds.md, "An administrator is told by email of each new automatic hold, of an ageing list and of a payment sender that stopped reading the holds, and never which account"
 CREATE TABLE payout_hold_alerts (
-  kind TEXT NOT NULL CHECK (kind IN ('holds-placed', 'list-old')),
+  kind TEXT NOT NULL CHECK (kind IN ('holds-placed', 'list-old', 'holds-unread')),
   sent_at TEXT NOT NULL,
   through_hold INTEGER NOT NULL CHECK (through_hold >= 0),
   PRIMARY KEY (kind, sent_at)
 ) STRICT;
+
+CREATE TABLE payout_hold_reads (
+  network TEXT PRIMARY KEY CHECK (length(network) BETWEEN 1 AND 40),
+  read_at TEXT NOT NULL
+) STRICT, WITHOUT ROWID;
+
+-- spec/settlement/payoutHoldGate.md, "A signed month is published with a held account's part closed"
+ALTER TABLE monthly_reward_base_rows ADD COLUMN source_secret TEXT CHECK (source_secret IS NULL OR (length(source_secret) = 64 AND source_secret NOT GLOB '*[^0-9a-f]*'));
 
 -- spec/backend/payoutHolds.md, "Story: Keep one copy of the Treasury list"
 CREATE TABLE treasury_list (
@@ -48,6 +56,20 @@ CREATE TABLE treasury_list (
   wallets INTEGER NOT NULL,
   copied_at TEXT NOT NULL,
   checked_at TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE treasury_list_refused (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  sha256 TEXT NOT NULL CHECK (length(sha256) = 64),
+  names INTEGER NOT NULL CHECK (names > 0),
+  aliases INTEGER NOT NULL,
+  wallets INTEGER NOT NULL,
+  strays INTEGER NOT NULL,
+  unread_wallets INTEGER NOT NULL,
+  refused_at TEXT NOT NULL,
+  accepted_by TEXT CHECK (accepted_by IS NULL OR (accepted_by GLOB '[1-9]*' AND accepted_by NOT GLOB '*[^0-9]*')),
+  accepted_at TEXT,
+  CHECK ((accepted_by IS NULL) = (accepted_at IS NULL))
 ) STRICT;
 
 CREATE TABLE treasury_list_wallets (

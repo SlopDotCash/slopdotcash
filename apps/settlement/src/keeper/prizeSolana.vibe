@@ -24,7 +24,7 @@ import { reconcileSolanaGas } from "./budget.vibe"
 import type { SolanaPrizeVaultEntry } from "./config.vibe"
 import type { KeeperResult } from "./diagnostics.vibe"
 import { KeeperHolds, leftOutState, sendsTo } from "./holds.vibe"
-import type { GasState } from "./prize.vibe"
+import type { GasState } from "./budget.vibe"
 import { KeeperRefused, publicJson, siteOrigin } from "./registry.vibe"
 import { PRIZE_SEND_FAILED, type SolanaScope, sendSolana } from "./solana.vibe"
 

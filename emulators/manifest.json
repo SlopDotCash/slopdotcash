@@ -404,6 +404,19 @@
       "notes": "Stateful Tangled XRPC ticket, pull, patch, and HTML repository emulator."
     },
     {
+      "service": "treas",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "TREASURY_LIST_BASE_URL",
+      "docsUrl": "https://ofac.treasury.gov/specially-designated-nationals-list-data-formats-data-schemas",
+      "files": [
+        "packages/platform/src/testing/treasuryList.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "891e78fbc75d5ecf36d67071ba67ba18beae2a152f8e44ac19f09a0e6c5274ee",
+      "notes": "Fake of the US Treasury Sanctions List Service export: a redirect to a signed file, then the SDN, alias, address and remark files with their end marks."
+    },
+    {
       "service": "x",
       "kind": "http",
       "provider": "vibestack-custom",

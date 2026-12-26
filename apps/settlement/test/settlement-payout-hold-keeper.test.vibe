@@ -10,14 +10,16 @@ import { type Bytes32, type EvmAddress, awardCall, awardId } from "../src/chain/
 import { allocationRoot, commitMonthlyLeafCalldata, monthlyDigest, monthlyReserveCall, monthlyReserveDigest, monthlyRootCall, sumTree } from "../src/chain/evm/monthlyRoot.ts"
 import { ordinaryFeeBase } from "../src/kernels/fees.ts"
 import { type Period, parsePeriod } from "../src/kernels/calendar.ts"
-import type { SendContext } from "../src/keeper/attempts.vibe"
+import { type SendContext, parsedAttempt } from "../src/keeper/attempts.vibe"
 import { journalRegistry, keeperConfig, modelConfiguration } from "../src/keeper/config.vibe"
-import { type HeldAccounts, KeeperHolds } from "../src/keeper/holds.vibe"
+import type { KeeperResult } from "../src/keeper/diagnostics.vibe"
+import { type HeldAccounts, KeeperHolds, readHolds } from "../src/keeper/holds.vibe"
 import { configuredStart, keeperCore } from "../src/keeper/lifecycle.vibe"
 import { type MonthlySubmission, Authorization, submitEvmMonthly } from "../src/keeper/monthly.vibe"
 import { operatorKey } from "../src/keeper/signer.vibe"
-import { IDENTITY_KEY, openKeeperStore, recordOf } from "../src/keeper/store.vibe"
+import { IDENTITY_KEY, inTransaction, keep, openKeeperStore, recordOf } from "../src/keeper/store.vibe"
 import { widen } from "../src/keeper/units.ts"
+import { openBooks } from "../src/keeper/withdrawal.vibe"
 import { withClosedParts } from "../src/monthlyCommitment/closedParts.ts"
 import type { EvmDeployment } from "../src/vault/policy.vibe"
 import { abiWords as words, holdMonth as entries, holdMonthTotal as total, publishedParts, solanaRoots } from "./support/holdMonth.ts"
@@ -71,7 +73,12 @@ interface Chain {
   readonly sent: Hex[]
   readonly committed: Set<number>
   root: Bytes32 | undefined
+  nonces?: { readonly latest: bigint; readonly final: bigint }
+  refuses?: boolean
+  landed?: Set<string>
 }
+
+const block = { number: 9n, hash: snapshot, parentHash: snapshot, timestamp: 1_796_000_000n, baseFeePerGas: 1_000_000n }
 
 effect function vaultAnswers(chain: Chain) {
   const answers = new Map<string, () => Hex>()
@@ -88,20 +95,22 @@ effect function vaultAnswers(chain: Chain) {
 effect function fakeRpc(chain: Chain) {
   const answers = try vaultAnswers(chain)
   const missing = () => die(new Error("not part of this test"))
-  const mined = () => Effect.sync(() => widen(chain.sent.length))
+  const mined = (_address: string, at: unknown) => Effect.sync(() => chain.nonces === undefined ? widen(chain.sent.length) : at === "finalized" ? chain.nonces.final : chain.nonces.latest)
+  const landed = (hash: Hex) => Effect.sync(() => chain.landed?.has(hash) === true ? { transactionHash: hash, blockHash: block.hash, blockNumber: block.number, status: "success", gasUsed: 21_000n, effectiveGasPrice: 1_000_000n } : undefined)
   return {
     chainId: () => Effect.succeed(CHAIN),
-    head: () => Effect.succeed({ number: 9n, hash: snapshot, parentHash: snapshot, timestamp: 1_796_000_000n, baseFeePerGas: 1_000_000n }),
-    blockByNumber: missing, receipt: () => Effect.succeed(undefined), finalizedReceipt: () => Effect.succeed(undefined), transaction: () => Effect.succeed(undefined), logs: missing,
+    head: () => Effect.succeed(block),
+    blockByNumber: () => Effect.succeed(block), receipt: landed, finalizedReceipt: landed, transaction: () => Effect.succeed(undefined), logs: missing,
     call: ({ data }: { readonly data?: Hex }) => {
       const answer = data === undefined ? undefined : answers.get(data)
       return answer === undefined ? die(new Error(`unexpected call ${data}`)) : Effect.sync(answer)
     },
     balance: missing, nonce: mined, code: missing, storageAt: missing, estimateGas: () => Effect.succeed(100_000n), gasPrice: missing, feeHistory: missing, maxPriorityFee: missing,
-    sendRaw: (bytes: Hex) => Effect.sync(() => {
+    sendRaw: (bytes: Hex) => effect {
       chain.sent.push(bytes)
+      if (chain.refuses === true) return try Effect.fail(new Error("the node refused the transaction"))
       return keccak(bytes)
-    }),
+    },
   } as unknown as EvmRpc.Shape
 }
 
@@ -129,13 +138,24 @@ effect function served(journal: string, chain: Chain, holds: HeldAccounts, publi
     const { runId } = try core.begin(1)
     try core.checked(runId, true)
     try core.send({ type: "indexReads", runId })
-    const answer: MonthlySubmission = try submitEvmMonthly({ config, mode: "Execute", core, runId, deployment: reviewed } satisfies SendContext, authorization, true, 10)
+    const scope = { config, mode: "Execute", core, runId, deployment: reviewed } satisfies SendContext
+    try openBooks(scope, { gasReconciled: false })
+    const answer: MonthlySubmission = try submitEvmMonthly(scope, authorization, true, 10)
     return { ...{ complete: undefined, notAdmitted: undefined, committedSources: undefined }, ...answer }
   }
 }
 
 function leaves(answer: { readonly committedSources?: ReadonlyArray<string> | undefined; readonly complete?: boolean | undefined }) {
   return [answer.committedSources?.map((digest) => entries.findIndex((entry) => entry.sourceDigest === digest)) ?? [], answer.complete]
+}
+
+effect function transactions(chain: Chain) {
+  const found: Array<readonly [nonce: number, to: string, empty: boolean]> = []
+  for (const raw of chain.sent) {
+    const { request: signed } = try parsedAttempt(raw, operator)
+    found.push([signed.nonce, signed.to === vault ? "vault" : signed.to === operator ? "self" : signed.to, signed.data === "0x" && signed.value === 0n])
+  }
+  return found
 }
 
 layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeout: "120 seconds" })((it) => {
@@ -196,5 +216,91 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     try same({ waiting: waiting.map((answer) => [answer.notAdmitted, answer.complete, answer.transactionId]), before, sent: [sent.alreadyCommitted, typeof sent.transactionId, chain.sent.length] }, {
       waiting: [[true, false, null], [true, false, null], [true, false, null]], before: 0, sent: [false, "string", 1],
     })
+  })
+
+  const refusedSend = effect function (journal: string) {
+    const { tree, authorization } = try reserveMonth()
+    const chain: Chain = { sent: [], committed: new Set(), root: tree.root.hash, nonces: { latest: 0n, final: 0n }, refuses: true, landed: new Set() }
+    const attempt = (holds: HeldAccounts) => effect {
+      return served(journal, chain, holds, authorization) catch () => undefined
+    }
+    try attempt(new Set<string>())
+    chain.refuses = false
+    const first = chain.sent[0]
+    if (first === undefined) return try die(new Error("nothing was signed"))
+    return { chain, attempt, first }
+  }
+
+  it.effect(`A payment signed but never mined for an account then held is replaced by an empty transfer, and later numbers wait for it (spec/settlement/payoutHoldGate.md, "A payment already signed for a held account is withdrawn, and nothing new is signed until that is final"; spec/settlement/keeperLifecycle.md, "An unmined send for a held account is withdrawn by an empty transfer at the same nonce")`, () => effect {
+    const { chain, attempt } = try refusedSend("withdrawn")
+    const held = new Set(["11"])
+    try attempt(held)
+    const cancel = chain.sent.at(-1)
+    const withdrawn = try transactions(chain)
+    try attempt(held)
+    const resent = [chain.sent.length, chain.sent.at(-1) === cancel]
+    chain.nonces = { latest: 1n, final: 0n }
+    try attempt(held)
+    const waiting = chain.sent.length
+    chain.nonces = { latest: 1n, final: 1n }
+    chain.landed?.add(keccak(cancel ?? "0x"))
+    try attempt(held)
+    const after = (try transactions(chain)).slice(3)
+    for (const index of [1, 2, 3]) chain.committed.add(index)
+    chain.nonces = { latest: 4n, final: 4n }
+    for (const raw of chain.sent.slice(3)) chain.landed?.add(keccak(raw))
+    const kept = chain.sent.length
+    try attempt(held)
+    const quiet = chain.sent.length === kept
+    try attempt(new Set<string>())
+    const released = (try transactions(chain)).slice(kept)
+    try same({ withdrawn, resent, waiting, after, quiet, released }, {
+      withdrawn: [[0, "vault", false], [0, "self", true]],
+      resent: [3, true],
+      waiting: 3,
+      after: [[1, "vault", false], [2, "vault", false], [3, "vault", false]],
+      quiet: true,
+      released: [[4, "vault", false]],
+    })
+  })
+
+  it.effect(`A payment that lands before its empty transfer stands and is never signed again (spec/settlement/payoutHoldGate.md, "A payment already signed for a held account is withdrawn, and nothing new is signed until that is final")`, () => effect {
+    const { chain, attempt, first } = try refusedSend("landed")
+    const held = new Set(["11"])
+    try attempt(held)
+    chain.nonces = { latest: 1n, final: 1n }
+    chain.landed?.add(keccak(first))
+    chain.committed.add(0)
+    try attempt(held)
+    const after = (try transactions(chain)).slice(1)
+    for (const index of [1, 2, 3]) chain.committed.add(index)
+    chain.nonces = { latest: 4n, final: 4n }
+    for (const raw of chain.sent.slice(2)) chain.landed?.add(keccak(raw))
+    const kept = chain.sent.length
+    try attempt(new Set<string>())
+    const done = try attempt(new Set<string>())
+    try same({ after, added: chain.sent.length - kept, done: done?.complete }, {
+      after: [[0, "self", true], [1, "vault", false], [2, "vault", false], [3, "vault", false]], added: 0, done: true,
+    })
+  })
+
+  it.effect(`The sender uses its last good answer for six hours and then nothing (spec/settlement/payoutHoldGate.md, "The keeper steps over a held account, and a month with a closed part is not complete")`, () => effect {
+    const text = JSON.stringify({
+      apiOrigin: "http://127.0.0.1:9", network: "robinhood-mainnet", projectIds: [project], signer: operator, rpcUrl: "https://rpc.keeper.test", perRun: 10,
+      gas: { perTransaction: "5000000000000000", perDay: "9000000000000000", additionalFeeReserve: "0" },
+    })
+    provide Layer.mergeAll(fileJournal(`${(try Bench).scratch}/copy.sqlite`), outbound) {
+      try openKeeperStore()
+      const config = try keeperConfig(text, undefined)
+      const now = try Clock.currentTimeMillis
+      const reads: unknown[] = []
+      for (const age of [undefined, 60, 21_600 - 60, 21_600 + 60, -60]) {
+        if (age !== undefined) try inTransaction((tx) => keep(tx, "held-accounts", { readAt: now - age * 1000, held: ["12"] }))
+        const results: KeeperResult[] = []
+        const holds = try readHolds(config, results)
+        reads.push([holds === undefined ? null : [...holds], results.map((result) => result.state)])
+      }
+      try same(reads, [[null, ["unavailable"]], [["12"], ["last-copy"]], [["12"], ["last-copy"]], [null, ["unavailable"]], [null, ["unavailable"]]])
+    }
   })
 })

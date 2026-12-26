@@ -1,4 +1,4 @@
-// spec/backend/walletSignIn.md, "A wallet session ends at its expiry, at sign-out or when the account closes"; spec/backend/identity.md, "Time advances and the hourly job removes only expired rows"; spec/backend/accounts.md, "Sign-out ends only the caller's session and revocation never reaches another account"; spec/operations/intakeHealth.md, "Story: Renew the observation only from a usable GitHub answer"; spec/backend/payoutHolds.md, "The list is checked each day and a copy last checked more than seven days ago counts as unread"; spec/backend/payoutHolds.md, "An administrator is told by email of each new automatic hold and of an ageing list, and never which account"
+// spec/backend/walletSignIn.md, "A wallet session ends at its expiry, at sign-out or when the account closes"; spec/backend/identity.md, "Time advances and the hourly job removes only expired rows"; spec/backend/accounts.md, "Sign-out ends only the caller's session and revocation never reaches another account"; spec/operations/intakeHealth.md, "Story: Renew the observation only from a usable GitHub answer"; spec/backend/payoutHolds.md, "The list is checked each day and a copy last checked more than seven days ago counts as unread"; spec/backend/payoutHolds.md, "An administrator is told by email of each new automatic hold, of an ageing list and of a payment sender that stopped reading the holds, and never which account"
 import type { Fetcher } from "@repo/platform/bindings"
 import { type ServiceClient, type ServiceUnavailable, serviceClient } from "@repo/platform/binding"
 import { isoAt, nowSeconds } from "@repo/platform/clock"
@@ -7,7 +7,7 @@ import { D1, sql } from "@repo/platform/d1"
 import { type Refused, outboundVia } from "@repo/platform/http"
 import type { CronJobs } from "@repo/platform/worker"
 import { Rejected, identityCron } from "../../gen/backend__identity.effect.vibe"
-import { holdListedWallets, PayoutHoldMail, refreshTreasuryList, tellOfHolds, tellOfOldList } from "../payoutHolds/jobs.vibe"
+import { holdListedWallets, PayoutHoldMail, refreshTreasuryList, tellOfHolds, tellOfOldList, tellOfUnreadHolds } from "../payoutHolds/jobs.vibe"
 import { IdentitySettings } from "./config.vibe"
 import { purge } from "./store.vibe"
 
@@ -107,11 +107,12 @@ export const identityJobs: CronJobs<D1 | Experimental.Crypto.Crypto | HttpClient
   [identityCleanupCron]: [
     { name: "identity cleanup", run: () => purgeExpired() },
     { name: "intake renewal", run: () => renewIntake() },
+    { name: "reporting readiness", run: () => refreshReporting() },
+    { name: "merge activity", run: () => refreshMergeActivity() },
     { name: "Treasury list", run: () => refreshTreasuryList() },
     { name: "listed wallets", run: () => holdListedWallets() },
     { name: "payout hold notice", run: () => tellOfHolds() },
     { name: "Treasury list notice", run: () => tellOfOldList() },
-    { name: "reporting readiness", run: () => refreshReporting() },
-    { name: "merge activity", run: () => refreshMergeActivity() },
+    { name: "payment sender notice", run: () => tellOfUnreadHolds() },
   ],
 }

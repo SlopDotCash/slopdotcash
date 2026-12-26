@@ -1,11 +1,11 @@
-// spec/backend/payoutHolds.md, "A hold is placed by an administrator, by a refused place or by a listed wallet, once for each cause"; spec/backend/payoutHolds.md, "Only an owner who is a current administrator releases a hold, with a written reason, and never while its wallet is still listed"; spec/frontend/navigation.md, "Administration sections and project selection are parameters of the one Administration page"
+// spec/backend/payoutHolds.md, "A new copy replaces the old one only when it is whole and plausible"; spec/backend/payoutHolds.md, "A hold is placed by an administrator, by a refused place or by a listed wallet, once for each cause"; spec/backend/payoutHolds.md, "Only an owner who is a current administrator releases a hold, with a written reason, and never while its listed wallet is still the account's"; spec/frontend/navigation.md, "Administration sections and project selection are parameters of the one Administration page"
 import type { PayoutHoldsAnswer, PayoutHoldView } from "@repo/backend/client";
 import { Alert, Button, Field, Input, Skeleton, Textarea } from "@repo/ui";
 import { useRef, useState } from "react";
 import type { PageRuntime } from "../../app/runtime.vibe";
 import { isAdminActionAccessLoss } from "../../session/adminAccess.vibe";
 import { useRun } from "../setup/proposal/run.ts";
-import { adminReadMessages, payoutHoldsRead, placeHold, releaseHold } from "./actions.vibe";
+import { acceptList, adminReadMessages, payoutHoldsRead, placeHold, releaseHold } from "./actions.vibe";
 import { act, Fact, Facts, LoadFailure } from "./parts.tsx";
 
 export type PayoutHoldsProps = {
@@ -46,20 +46,25 @@ function useChange({ runtime, onAccessLost, onChanged }: Change) {
 function PlaceHold(context: Change) {
   const { busy, error, run } = useChange(context);
   const [githubId, setGithubId] = useState("");
+  const [login, setLogin] = useState("");
   const [reason, setReason] = useState("");
   return (
     <form
       className="flex flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault();
-        void run(placeHold(context.actorId, githubId.trim(), reason.trim()), () => {
+        void run(placeHold(context.actorId, githubId.trim(), login.trim(), reason.trim()), () => {
           setGithubId("");
+          setLogin("");
           setReason("");
         });
       }}
     >
       <Field label="GitHub account number">
         <Input inputMode="numeric" pattern="[1-9][0-9]*" maxLength={20} required value={githubId} onChange={(event) => setGithubId(event.target.value)} />
+      </Field>
+      <Field label="GitHub login" hint="Compared with the number when we know the account.">
+        <Input maxLength={39} required value={login} onChange={(event) => setLogin(event.target.value)} />
       </Field>
       <Field label="Reason for the hold">
         <Textarea {...reasonLength} required value={reason} onChange={(event) => setReason(event.target.value)} />
@@ -114,6 +119,33 @@ function HoldEntry({ hold, mayRelease, ...context }: Change & { hold: PayoutHold
   );
 }
 
+function RefusedList({ list, mayRelease, ...context }: Change & { list: NonNullable<PayoutHoldsAnswer["refusedList"]>; mayRelease: boolean }) {
+  const { busy, error, run } = useChange(context);
+  return (
+    <section aria-labelledby="admin-refused-list" className="flex flex-col gap-4 rounded-lg border border-border p-4">
+      <h3 id="admin-refused-list" className="font-semibold text-foreground">
+        A Treasury list was not taken
+      </h3>
+      <Facts>
+        <Fact term="Names">{list.names}</Fact>
+        <Fact term="Other names">{list.aliases}</Fact>
+        <Fact term="Wallets">{list.wallets}</Fact>
+        <Fact term="Odd rows">{list.strays}</Fact>
+        <Fact term="Wallets that could not be read">{list.unreadWallets}</Fact>
+        <Fact term="Seen">{list.refusedAt}</Fact>
+      </Facts>
+      {error ? <Alert variant="destructive">{error}</Alert> : null}
+      {list.accepted ? (
+        <p className="text-sm text-muted-foreground">Accepted. It is stored at the next hourly check.</p>
+      ) : mayRelease ? (
+        <Button type="button" variant="outline" size="sm" className="self-start" loading={busy} disabled={busy} onClick={() => void run(acceptList(context.actorId, list.sha256), () => undefined)}>
+          Accept this list
+        </Button>
+      ) : null}
+    </section>
+  );
+}
+
 export function PayoutHolds(props: PayoutHoldsProps) {
   const { runtime, actorId } = props;
   const [attempt, setAttempt] = useState(0);
@@ -131,6 +163,10 @@ export function PayoutHolds(props: PayoutHoldsProps) {
           <p className="text-sm text-muted-foreground">
             A held account is not paid. Its money stays set aside. {shown.listCheckedAt === null ? "The Treasury list has not been copied yet." : `Treasury list last checked ${shown.listCheckedAt}.`}
           </p>
+          <p className="text-sm text-muted-foreground">
+            {shown.senders.length === 0 ? "No payment sender has read the holds yet." : `Holds last read by the payment sender: ${shown.senders.map((sender) => `${sender.network} ${sender.readAt}`).join(", ")}.`}
+          </p>
+          {shown.refusedList === null ? null : <RefusedList list={shown.refusedList} mayRelease={shown.mayRelease} {...context} />}
           <PlaceHold {...context} />
           {shown.holds.length === 0 ? (
             <p className="text-sm text-muted-foreground">No holds</p>

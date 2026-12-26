@@ -1,4 +1,4 @@
-// spec/settlement/payoutHoldGate.md, "The keeper steps over a held account, and a month with a closed part is not complete"; spec/settlement/keeperScan.md, "A deployment progresses through preflight, authority, gas, scanning and local state checks"; spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper"; spec/settlement/keeperScan.md, "Returning to scanning requires successful receipt verification and indexing"; spec/settlement/keeperRpc.md, "Exact chain preflight on the selected endpoint precedes any keeper work"; spec/settlement/keeperLifecycle.md, "Off and failed preflight settle without invoking a signer"; spec/settlement/keeperLifecycle.md, "Core completion and per-request result delivery have independent lifetimes"; spec/settlement/monthlyCommitment.md, "An admitted month stays resumable after opt-out or the window closes"
+// spec/settlement/payoutHoldGate.md, "The keeper steps over a held account, and a month with a closed part is not complete"; spec/settlement/payoutHoldGate.md, "A payment already signed for a held account is withdrawn, and nothing new is signed until that is final"; spec/settlement/keeperScan.md, "A deployment progresses through preflight, authority, gas, scanning and local state checks"; spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper"; spec/settlement/keeperScan.md, "Returning to scanning requires successful receipt verification and indexing"; spec/settlement/keeperRpc.md, "Exact chain preflight on the selected endpoint precedes any keeper work"; spec/settlement/keeperLifecycle.md, "Off and failed preflight settle without invoking a signer"; spec/settlement/keeperLifecycle.md, "Core completion and per-request result delivery have independent lifetimes"; spec/settlement/monthlyCommitment.md, "An admitted month stays resumable after opt-out or the window closes"
 import { EvmRpc, type SelectedEvmRpc, selectedEvmRpc } from "@repo/platform/chain/evm"
 import { WrongChain } from "@repo/platform/chain/rpc"
 import { type D1 } from "@repo/platform/d1"
@@ -19,12 +19,12 @@ import type { RegisteredDeployment } from "../vault/deployments.vibe"
 import { PaymentRpc } from "../vault/rpc.vibe"
 import { type KeeperScope, type SendContext, reasonOf } from "./attempts.vibe"
 import { KeeperHolds, leftOutState, readHolds, sendsTo } from "./holds.vibe"
-import { reconcileGas, reconcileSolanaGas } from "./budget.vibe"
+import { reconcileSolanaGas } from "./budget.vibe"
 import { type EvmPrizeVaultEntry, type EvmKeeperConfig, type KeeperConfig, KeeperConfigInvalid, type PrizeVaultEntry, PrizeVaultText, type SolanaPrizeVaultEntry, chainOfId, isSolanaPrizeVault, modeLabel, prizeVaultsOf } from "./config.vibe"
 import { DEPLOYMENT_MISSING, type KeeperResult, PROJECT_MISSING, causeLabel, classifyFailure, hasFailures, stageLabel, logReceiptTransportFailure } from "./diagnostics.vibe"
 import type { KeeperCore } from "./lifecycle.vibe"
 import { type Authorization, evmMonths, serveMonths } from "./monthly.vibe"
-import { type PayOutcome, readPermissionlessPayment, submitPermissionlessPayment } from "./pay.vibe"
+import { type PayOutcome, paymentKey, readPermissionlessPayment, submitPermissionlessPayment } from "./pay.vibe"
 import { servePrizeVault } from "./prize.vibe"
 import { serveSolanaPrize } from "./prizeSolana.vibe"
 import { KeeperRefused, publicJson, siteOrigin } from "./registry.vibe"
@@ -32,6 +32,7 @@ import { rpcSession, scanSession } from "./sessions.vibe"
 import { type SolanaContext, type SolanaPayOutcome, type SolanaScope, observedSolanaChain, observedSolanaPrizeChain, onKeeperSolana, readSolanaPayment, solanaCause, solanaRoles, solanaUrls, submitSolanaPayment, verifiedSolana } from "./solana.vibe"
 import { submitSolanaMonthly } from "./solanaMonthly.vibe"
 import { bindIdentity, indexPaid, indexReserved, indexedAward, keeperD1, markChecked, reservedSource, unpaidAwards } from "./store.vibe"
+import { openBooks, withdrawHeld } from "./withdrawal.vibe"
 
 export interface KeeperRun {
   readonly mode: "off" | "dry_run" | "execute"
@@ -196,7 +197,7 @@ interface Item {
   readonly vault: string
 }
 
-effect function awards<E, R>(scope: string, perRun: number, item: Item, awardId: string | undefined, attempt: (obligationId: string, actor: string) => (PayOutcome | SolanaPayOutcome)!E!R) {
+effect function awards<E, R>(scope: string, perRun: number, item: Item, awardId: string | undefined, attempt: (obligationId: string, actor: string) => (PayOutcome | SolanaPayOutcome)!E!R, withdraw: (obligationId: string) => boolean!E!R) {
   const selected = awardId === undefined ? undefined : try indexedAward(scope, awardId)
   if (awardId !== undefined && selected === undefined) {
     return [{ ...item, operation: `award:${awardId}`, state: "unavailable", error: "Award has no indexed finalized reservation in this vault" }] satisfies KeeperResult[]
@@ -209,6 +210,10 @@ effect function awards<E, R>(scope: string, perRun: number, item: Item, awardId:
   for (const award of selected === undefined ? try unpaidAwards(scope, perRun) : [selected]) {
     if (holds !== undefined) try markChecked(scope, award.id, try Clock.currentTimeMillis)
     if (!sendsTo(holds, award.actor)) {
+      if (holds !== undefined) withdraw(award.id) catch effect (error) => {
+        results.push({ ...item, operation: `award:${award.id}`, state: "waiting", error: reasonOf(error) })
+        return false
+      }
       results.push({ ...item, operation: `award:${award.id}`, state: leftOutState(holds) })
       continue
     }
@@ -265,10 +270,7 @@ effect function serveDeployment(scope: KeeperScope & Pick<RunScope, "award">, de
       try scan.send({ type: "advance", checkPassed: true })
       if (roles.some((role) => role.toLowerCase() === config.signer)) throw new KeeperRefused({ message: "Keeper signer must have no vault role" })
       try scan.send({ type: "advance", checkPassed: true })
-      if (!run.gasReconciled) {
-        try reconcileGas(scope)
-        run.gasReconciled = true
-      }
+      const opened = try openBooks(scope, run)
       try scan.send({ type: "advance", checkPassed: true })
       const target = { projectId: deployment.projectId, network: deployment.network, vault: deployment.vault, owner: deployment.owner, feeRecipient: deployment.feeRecipient, scope: deployment.scope === "security-bounty" ? "PrivateBounty" as const : "Ordinary" as const, ...(deployment.feeMode === "charged-on-top" ? { feeMode: "charged-on-top" as const } : {}), rpc: rpcUrls, family: "evm" as const, chain: deployment.chain, chainId: deployment.chainId, review: deployment } satisfies EvmPaymentDeployment
       provide PaymentIndexer = keeperIndexer(target, finalizedEvmVerifier(target, evm), awardScope, scan, services, classifyFailure) {
@@ -284,9 +286,9 @@ effect function serveDeployment(scope: KeeperScope & Pick<RunScope, "award">, de
       const found = try awards(awardScope, config.perRun, item, scope.award?.id, (id) => effect {
         if (execute) return try submitPermissionlessPayment(context, id)
         return try readPermissionlessPayment(context, id)
-      })
+      }, (id) => execute ? withdrawHeld(context, paymentKey(context, id)) : Effect.succeed(true))
       try scan.send({ type: "advance", checkPassed: true })
-      return [...months, ...found]
+      return [...opened, ...months, ...found]
     }
   }
   return work catch effect (error) => try failedDeployment(scan, item, error, classifyFailure)
@@ -336,7 +338,7 @@ effect function serveSolanaDeployment(scope: SolanaScope & Pick<RunScope, "award
       const found = try awards(awardScope, config.perRun, item, scope.award?.id, (id, actor) => effect {
         if (execute) return try submitSolanaPayment(context, id, actor)
         return try readSolanaPayment(context, id, actor)
-      })
+      }, () => Effect.succeed(true))
       try scan.send({ type: "advance", checkPassed: true })
       return [...deferred, ...months, ...found]
     })

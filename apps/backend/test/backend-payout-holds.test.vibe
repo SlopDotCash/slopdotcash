@@ -34,13 +34,13 @@ function outcome(answer: Answer) {
 }
 
 layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "300 seconds" })((it) => {
-  it.effect(`An administrator places a hold, only an owner releases it, a listed wallet keeps its hold, and no record is rewritten (spec/backend/payoutHolds.md, "Story: Hold one account's payouts"; spec/backend/payoutHolds.md, "Only an owner who is a current administrator releases a hold, with a written reason, and never while its wallet is still listed")`, () => effect {
+  it.effect(`An administrator places a hold, only an owner releases it, a listed wallet keeps its hold, and no record is rewritten (spec/backend/payoutHolds.md, "Story: Hold one account's payouts"; spec/backend/payoutHolds.md, "Only an owner who is a current administrator releases a hold, with a written reason, and never while its listed wallet is still the account's")`, () => effect {
     const area = try Area
     const boss = try signIn(owner)
     const staff = try signIn(administrator)
     const stranger = try signIn("300")
     const reason = "Told us they live in a blocked place"
-    const place = (as: Session, json: unknown) => area.request(path, { json, as })
+    const place = (as: Session, json: object) => area.request(path, { json: { login: "someone", ...json }, as })
     const release = (as: Session, json: unknown) => area.request(`${path}/release`, { json, as })
 
     const refused = {
@@ -48,22 +48,32 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "30
       strangerReads: outcome(try area.request(path, { as: stranger })),
       strangerPlaces: outcome(try place(stranger, { githubId: "310", reason })),
       strangerReleases: outcome(try release(stranger, { holdId: 1, reason })),
-      crossOrigin: outcome(try area.request(path, { json: { githubId: "310", reason }, as: staff, origin: "https://elsewhere.test" })),
+      crossOrigin: outcome(try area.request(path, { json: { githubId: "310", login: "someone", reason }, as: staff, origin: "https://elsewhere.test" })),
       shortReason: outcome(try place(staff, { githubId: "310", reason: "  too short  " })),
       login: outcome(try place(staff, { githubId: "someone", reason })),
     }
     const untouched = try area.sql("SELECT count(*) AS count FROM payout_holds")
+    const mismatched = outcome(try place(staff, { githubId: "300", login: "somebody-else", reason }))
     const placed = try place(staff, { githubId: "310", reason })
     const twice = outcome(try place(boss, { githubId: "310", reason }))
     try area.sql("INSERT INTO treasury_list (id, copy_id, sha256, published_at, names, aliases, wallets, copied_at, checked_at) VALUES (1, 1, ?, 'x', 1, 1, 1, ?, ?)", "a".repeat(64), "2026-12-01T00:00:00.000Z", "2026-12-01T00:00:00.000Z")
     try area.sql("INSERT INTO treasury_list_wallets (copy_id, address, ticker, entry) VALUES (1, '0xlisted', 'ETH', 5)")
     try area.sql("INSERT INTO payout_holds (github_user_id, source, evidence, reason, placed_by, placed_at) VALUES ('311', 'listed_wallet', '0xlisted', 'A registered payout wallet is on the Treasury list.', NULL, '2026-12-01T00:00:00.000Z')")
     const listed = [...(try area.sql("SELECT id FROM payout_holds WHERE github_user_id = '311'"))][0]?.id
+    try area.sql("INSERT INTO wallet_claims (id, github_user_id, github_login, wallet_address, source, source_body_sha256, observed_at, record_sha256, created_at, chain) VALUES ('c1', '311', 'someone', '0xListed', 'd1_registry', ?, 'x', ?, 'x', 'base')", "a".repeat(64), "b".repeat(64))
+    try area.sql("INSERT INTO payment_wallet_challenges (id, claim_id, github_user_id, message, expires_at, consumed_at) VALUES ('n1', 'c1', '311', 'm', 'x', 'x')")
+    try area.sql("INSERT INTO payment_wallet_authorizations (claim_id, github_user_id, authorized_at, challenge_id, signature) VALUES ('c1', '311', 'x', 'n1', 's')")
+    try area.sql("INSERT INTO payout_holds (github_user_id, source, evidence, reason, placed_by, placed_at) VALUES ('312', 'listed_wallet', '0xlisted', 'A registered payout wallet is on the Treasury list.', NULL, '2026-12-01T00:00:00.000Z')")
+    const replacedWallet = [...(try area.sql("SELECT id FROM payout_holds WHERE github_user_id = '312'"))][0]?.id
+    try area.sql("INSERT INTO treasury_list_refused (id, sha256, names, aliases, wallets, strays, unread_wallets, refused_at) VALUES (1, ?, 9000, 9000, 400, 2, 0, 'x')", "c".repeat(64))
+    const accept = (as: Session, sha256: string) => area.request(`${path}/list`, { json: { sha256 }, as })
+    const accepts = [outcome(try accept(staff, "c".repeat(64))), outcome(try accept(boss, "d".repeat(64))), outcome(try accept(boss, "c".repeat(64))), outcome(try accept(boss, "c".repeat(64)))]
     const releases = {
       byAdministrator: outcome(try release(staff, { holdId: 1, reason })),
       withoutReason: outcome(try release(boss, { holdId: 1, reason: "ok" })),
       missing: outcome(try release(boss, { holdId: 999, reason })),
       stillListed: outcome(try release(boss, { holdId: listed, reason })),
+      replacedWallet: outcome(try release(boss, { holdId: replacedWallet, reason: "Registered another wallet since" })),
       byOwner: outcome(try release(boss, { holdId: 1, reason: "Moved, and showed us where they live now" })),
       again: outcome(try release(boss, { holdId: 1, reason })),
     }
@@ -74,7 +84,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "30
     for (const text of ["UPDATE payout_holds SET reason = 'something else entirely'", "DELETE FROM payout_holds", "UPDATE payout_hold_releases SET reason = 'something else entirely'", "DELETE FROM payout_hold_releases"])
       rewrites.push(try Effect.exit(area.sql(text)).pipe(Effect.map(Exit.isFailure)))
 
-    try Effect.try(() => assert.deepStrictEqual({ refused, untouched, placed: placed.status, twice, releases, placedAgain, mayRelease: seen.mayRelease, holds: holds.map((hold) => [hold.githubId, hold.source, hold.placedBy, (hold.release as { releasedBy?: string } | null)?.releasedBy ?? null]), rewrites }, {
+    try Effect.try(() => assert.deepStrictEqual({ refused, mismatched, accepts, untouched, placed: placed.status, twice, releases, placedAgain, mayRelease: seen.mayRelease, holds: holds.map((hold) => [hold.githubId, hold.source, hold.placedBy, (hold.release as { releasedBy?: string } | null)?.releasedBy ?? null]), rewrites }, {
       refused: {
         signedOut: [401, "unauthorized"],
         strangerReads: [403, "forbidden"],
@@ -84,6 +94,8 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "30
         shortReason: [422, "reason_required"],
         login: [422, "invalid_account"],
       },
+      mismatched: [422, "login_mismatch"],
+      accepts: [[403, "owner_required"], [409, "list_changed"], [200, null], [409, "list_changed"]],
       untouched: [{ count: 0 }],
       placed: 200,
       twice: [409, "already_held"],
@@ -92,12 +104,13 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "30
         withoutReason: [422, "reason_required"],
         missing: [404, "not_found"],
         stillListed: [409, "wallet_listed"],
+        replacedWallet: [200, null],
         byOwner: [200, null],
         again: [409, "already_released"],
       },
       placedAgain: 200,
       mayRelease: false,
-      holds: [["310", "administrator", administrator, null], ["311", "listed_wallet", null, null], ["310", "administrator", administrator, owner]],
+      holds: [["310", "administrator", administrator, null], ["311", "listed_wallet", null, null], ["312", "listed_wallet", null, owner], ["310", "administrator", administrator, owner]],
       rewrites: [true, true, true, true],
     }))
   })

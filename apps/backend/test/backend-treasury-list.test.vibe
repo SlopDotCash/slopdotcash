@@ -1,51 +1,36 @@
 import { assert, describe, it, layer } from "@effect/vitest"
 import { Area, areaLayer } from "@repo/platform/testing/area"
+import { d1 } from "@repo/platform/d1"
+import { database, migrate, startWorker } from "@repo/platform/testing"
 import { internet } from "@repo/platform/testing/internet"
+import { treasuryFile, treasuryHosts, treasuryNameRow } from "@repo/platform/testing/treasuryList"
 import { Response } from "miniflare"
+import { payoutHoldOfAll, treasuryEntryReader } from "../src/payoutHolds/holds.vibe"
 import { csvRows, parseTreasuryList } from "../src/payoutHolds/treasury.ts"
 
-const end = "\u001a"
 const evmMixed = "0xAbCdEf0123456789aBcDeF0123456789abCDef01"
 const solana = "FakeListedWa11et1111111111111111111111111111"
-
-function sdn(entry: number, remark: string, name = `EXAMPLE, Person ${entry}`, party = "individual") {
-  return `${entry},"${name}","${party}","SAMPLE",-0- ,-0- ,-0- ,-0- ,-0- ,-0- ,-0- ,"${remark}"`
-}
-
-function file(rows: ReadonlyArray<string>, ended = true) {
-  return rows.map((row) => `${row}\r\n`).join("") + (ended ? `${end}\r\n` : "")
-}
 
 function files(count: number, ended = true) {
   const names: string[] = []
   const aliases: string[] = []
   for (let entry = 1; entry <= count; entry += 1) {
-    names.push(sdn(entry, entry <= 600 ? `DOB 1970; Digital Currency Address - ETH 0x${entry.toString(16).padStart(40, "0")};` : "-0- "))
+    names.push(treasuryNameRow(entry, entry <= 600 ? `DOB 1970; Digital Currency Address - ETH 0x${entry.toString(16).padStart(40, "0")};` : "-0- "))
     aliases.push(`${entry},${entry},"aka","OTHER, Name ${entry}",-0- `)
   }
-  names.push(sdn(count + 1, `Digital Currency Address - ETH ${evmMixed}; alt. Digital Currency Address - SOL ${solana.slice(0, 20)}`, 'QUOTED ""CO""', "-0- "))
+  names.push(treasuryNameRow(count + 1, `Digital Currency Address - ETH ${evmMixed}; alt. Digital Currency Address - SOL ${solana.slice(0, 20)}`, 'QUOTED ""CO""', "-0- "))
   return {
-    "SDN.CSV": file(names, ended),
-    "ALT.CSV": file(aliases),
-    "ADD.CSV": file([`1,1,"1 Street","Town","Exampleland",-0- `, `1,2,-0- ,-0- ,"Otherland",-0- `, `2,3,-0- ,-0- ,-0- ,-0- `]),
-    "SDN_COMMENTS.CSV": file([`${count + 1},"${solana.slice(20)}; Linked To: SOMEONE."`]),
+    "SDN.CSV": treasuryFile(names, ended),
+    "ALT.CSV": treasuryFile(aliases),
+    "ADD.CSV": treasuryFile([`1,1,"1 Street","Town","Exampleland",-0- `, `1,2,-0- ,-0- ,"Otherland",-0- `, `2,3,-0- ,-0- ,-0- ,-0- `]),
+    "SDN_COMMENTS.CSV": treasuryFile([`${count + 1},"${solana.slice(20)}; Linked To: SOMEONE."`]),
   } as Readonly<Record<string, string>>
 }
 
-let served = files(10_050)
-let up = true
+const treasury = { up: true, files: files(10_050) }
 let mailUp = true
 const alerts: unknown[] = []
-const net = internet({
-  hosts: {
-    "sanctionslistservice.ofac.treas.gov": (request) => {
-      if (!up || (request.headers.get("user-agent") ?? "") === "") return new Response("no", { status: 503 })
-      const name = new URL(request.url).pathname.split("/").at(-1) ?? ""
-      return new Response(null, { status: 302, headers: { location: `https://files.example.test/${name}?signed=1` } })
-    },
-    "files.example.test": (request) => new Response(served[new URL(request.url).pathname.slice(1)] ?? "", { headers: { "last-modified": "Fri, 18 Dec 2026 15:00:00 GMT" } }),
-  },
-})
+const net = internet({ hosts: treasuryHosts(treasury) })
 
 const Identity = areaLayer({
   root: new URL("..", import.meta.url).pathname,
@@ -71,10 +56,10 @@ const Identity = areaLayer({
 
 describe("the Treasury files", () => {
   it(`Quoted names, countries, cut-off remarks and every wallet are read, and a stray or cut-off file says so (spec/backend/payoutHolds.md, "A new copy replaces the old one only when it is whole and plausible")`, () => {
-    const whole = served
+    const whole = treasury.files
     const parsed = parseTreasuryList({ names: whole["SDN.CSV"] ?? "", aliases: whole["ALT.CSV"] ?? "", places: whole["ADD.CSV"] ?? "", remarks: whole["SDN_COMMENTS.CSV"] ?? "" })
-    const strayed = parseTreasuryList({ names: file([sdn(1, "Digital Currency Address - ETH ???")]), aliases: file([`9,1,"aka","OTHER",-0- `]), places: file([], false), remarks: file([]) })
-    const squeezed = parseTreasuryList({ names: file([sdn(1, `Digital Currency Address - XBT1FakeSqueezedAddress111111111; alt. Digital Currency Address -SOL ${solana}`)]), aliases: file([]), places: file([]), remarks: file([]) })
+    const strayed = parseTreasuryList({ names: treasuryFile([treasuryNameRow(1, "Digital Currency Address - ETH ???")]), aliases: treasuryFile([`9,1,"aka","OTHER",-0- `]), places: treasuryFile([], false), remarks: treasuryFile([]) })
+    const squeezed = parseTreasuryList({ names: treasuryFile([treasuryNameRow(1, `Digital Currency Address - XBT1FakeSqueezedAddress111111111; alt. Digital Currency Address -SOL ${solana}`)]), aliases: treasuryFile([]), places: treasuryFile([]), remarks: treasuryFile([]) })
     assert.deepStrictEqual({
       size: [parsed.ended, parsed.strays, parsed.unreadWallets, parsed.size],
       first: parsed.names[0],
@@ -98,11 +83,18 @@ describe("the Treasury files", () => {
 })
 
 layer(Identity, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
-  it.effect(`The hourly job copies the list whole, keeps the old copy when the new one is cut off, holds accounts with a listed wallet once, and mails counts only (spec/backend/payoutHolds.md, "A new copy replaces the old one only when it is whole and plausible"; spec/backend/payoutHolds.md, "The list is checked each day and a copy last checked more than seven days ago counts as unread"; spec/backend/payoutHolds.md, "An administrator is told by email of each new automatic hold and of an ageing list, and never which account")`, () => effect {
+  it.effect(`The hourly job copies the list whole, keeps the old copy when the new one is cut off, holds accounts with a listed wallet once, and mails counts only (spec/backend/payoutHolds.md, "A new copy replaces the old one only when it is whole and plausible"; spec/backend/payoutHolds.md, "The list is checked each day and a copy last checked more than seven days ago counts as unread"; spec/backend/payoutHolds.md, "An administrator is told by email of each new automatic hold, of an ageing list and of a payment sender that stopped reading the holds, and never which account")`, () => effect {
     const area = try Area
     const claim = (id: string, account: string, address: string, chain: string) => area.sql("INSERT INTO wallet_claims (id, github_user_id, github_login, wallet_address, source, source_body_sha256, observed_at, record_sha256, created_at, chain) VALUES (?, ?, 'someone', ?, 'd1_registry', ?, ?, ?, ?, ?)", id, account, address, "a".repeat(64), "2026-11-01T00:00:00.000Z", id.padEnd(64, "0"), "2026-11-01T00:00:00.000Z", chain)
     try claim("c1", "401", evmMixed.toLowerCase(), "base")
     try claim("c2", "402", `0x${"f".repeat(40)}`, "base")
+    try claim("c3", "403", evmMixed.toLowerCase(), "base")
+    const prove = (id: string, account: string) => effect {
+      try area.sql("INSERT INTO payment_wallet_challenges (id, claim_id, github_user_id, message, expires_at, consumed_at) VALUES (?, ?, ?, 'm', 'x', 'x')", `n-${id}`, id, account)
+      try area.sql("INSERT INTO payment_wallet_authorizations (claim_id, github_user_id, authorized_at, challenge_id, signature) VALUES (?, ?, '2026-11-01T00:00:00.000Z', ?, 's')", id, account, `n-${id}`)
+    }
+    try prove("c1", "401")
+    try prove("c2", "402")
     const list = () => area.sql("SELECT copy_id, names, aliases, wallets FROM treasury_list")
     const stored = () => area.sql("SELECT (SELECT count(*) FROM treasury_list_names) AS names, (SELECT count(*) FROM treasury_list_wallets) AS wallets, (SELECT count(DISTINCT copy_id) FROM treasury_list_names) AS copies")
     const holds = () => area.sql("SELECT github_user_id, source, evidence FROM payout_holds ORDER BY id")
@@ -118,17 +110,17 @@ layer(Identity, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     const toldOnce = [...alerts]
 
     try area.sql("UPDATE treasury_list SET checked_at = '2020-01-01T00:00:00.000Z'")
-    served = files(10_050, false)
+    treasury.files = files(10_050, false)
     try hour()
     const cutOff = [try list(), try stored()]
-    served = files(10_050)
+    treasury.files = files(10_050)
     try hour()
     const unchanged = [try list(), (try area.sql("SELECT checked_at > '2026-01-01' AS fresh FROM treasury_list"))]
     try area.sql("UPDATE treasury_list SET checked_at = '2020-01-01T00:00:00.000Z'")
-    served = files(10_060)
+    treasury.files = files(10_060)
     try hour()
     const replaced = [try list(), try stored()]
-    up = false
+    treasury.up = false
     try area.sql("UPDATE treasury_list SET checked_at = ?", new Date(Date.now() - 3 * 86_400_000).toISOString())
     alerts.length = 0
     try area.sql("DELETE FROM payout_hold_alerts WHERE kind = 'list-old'")
@@ -153,4 +145,72 @@ layer(Identity, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       unexpected: [],
     }))
   })
+
+  it.effect(`A released hold for a replaced wallet stands, a list the checks refuse waits for an owner, and a silent sender is reported once a day (spec/backend/payoutHolds.md, "A hold is placed by an administrator, by a refused place or by a listed wallet, once for each cause"; spec/backend/payoutHolds.md, "A new copy replaces the old one only when it is whole and plausible"; spec/backend/payoutHolds.md, "An administrator is told by email of each new automatic hold, of an ageing list and of a payment sender that stopped reading the holds, and never which account")`, () => effect {
+    const area = try Area
+    const hour = () => area.scheduled("17 * * * *")
+    const holds = () => area.sql("SELECT count(*) AS holds FROM payout_holds WHERE github_user_id = '401'")
+    const release = () => area.sql("INSERT INTO payout_hold_releases (hold_id, reason, released_by, released_at) SELECT max(id), 'Uses another wallet now', '1', '2026-12-01T00:00:00.000Z' FROM payout_holds WHERE github_user_id = '401'")
+    treasury.up = true
+    try area.sql("UPDATE treasury_list SET checked_at = ?", new Date().toISOString())
+    try release()
+    try hour()
+    const stillRegistered = try holds()
+    try area.sql("INSERT INTO wallet_claims (id, github_user_id, github_login, wallet_address, source, source_body_sha256, observed_at, record_sha256, created_at, chain, supersedes_claim_id) VALUES ('c4', '401', 'someone', ?, 'd1_registry', ?, 'x', ?, 'x', 'base', 'c1')", `0x${"e".repeat(40)}`, "a".repeat(64), "c4".padEnd(64, "0"))
+    try area.sql("INSERT INTO payment_wallet_challenges (id, claim_id, github_user_id, message, expires_at, consumed_at) VALUES ('n-c4', 'c4', '401', 'm', 'x', 'x')")
+    try area.sql("INSERT INTO payment_wallet_authorizations (claim_id, github_user_id, authorized_at, challenge_id, signature) VALUES ('c4', '401', 'x', 'n-c4', 's')")
+    try release()
+    try hour()
+    const replaced = try holds()
+
+    treasury.files = files(700)
+    try area.sql("UPDATE treasury_list SET checked_at = '2020-01-01T00:00:00.000Z'")
+    try hour()
+    const refused = [try area.sql("SELECT names, aliases, wallets, strays, unread_wallets, accepted_at FROM treasury_list_refused"), try area.sql("SELECT names FROM treasury_list")]
+    try area.sql("UPDATE treasury_list_refused SET accepted_by = '1', accepted_at = 'x'")
+    try hour()
+    const accepted = [try area.sql("SELECT count(*) AS waiting FROM treasury_list_refused"), try area.sql("SELECT names FROM treasury_list")]
+
+    alerts.length = 0
+    try area.sql("INSERT INTO payout_hold_reads (network, read_at) VALUES ('base-mainnet', ?), ('robinhood-mainnet', ?)", new Date().toISOString(), new Date(Date.now() - 4 * 3_600_000).toISOString())
+    try hour()
+    try hour()
+    const silent = [...alerts]
+    try Effect.try(() => assert.deepStrictEqual({ stillRegistered, replaced, refused, accepted, silent }, {
+      stillRegistered: [{ holds: 2 }],
+      replaced: [{ holds: 2 }],
+      refused: [[{ names: 701, aliases: 700, wallets: 602, strays: 0, unread_wallets: 0, accepted_at: null }], [{ names: 10_061 }]],
+      accepted: [[{ waiting: 0 }], [{ names: 701 }]],
+      silent: [["/v1/payout-hold-alert", { kind: "holds-unread", count: 4 }]],
+    }))
+  })
+})
+
+describe("reading the names", () => {
+  it.effect(`The names are read as one whole copy, kept in memory until a newer check, and an incomplete copy is no list (spec/backend/payoutHolds.md, "A new copy replaces the old one only when it is whole and plausible"; spec/backend/payoutHolds.md, "An account is held while any of its holds is not released, and an unread hold never pays")`, () => effect {
+    const mf = try acquireRelease(sync(() => startWorker({ d1: { SLOP_DB: "treasury-names" } })), (running) => promise(() => running.dispose()))
+    try promise(() => migrate(mf, "SLOP_DB", new URL("../../../migrations", import.meta.url).pathname))
+    const db = try promise(() => database(mf, "SLOP_DB"))
+    const write = (text: string, ...values: ReadonlyArray<string>) => promise(() => db.prepare(text).bind(...values).run())
+    const checked = (seconds: number) => write("UPDATE treasury_list SET checked_at = ?", new Date(Date.now() - seconds * 1000).toISOString())
+    try write("INSERT INTO treasury_list (id, copy_id, sha256, published_at, names, aliases, wallets, copied_at, checked_at) VALUES (1, 1, ?, 'x', 3, 1, 0, 'x', 'x')", "a".repeat(64))
+    try checked(60)
+    for (const [position, entry, alias, party, name] of [[0, 5, 0, "person", "FIRST, Person"], [1, 5, 1, "person", "FIRST, Other"], [2, 6, 0, "vessel", "SHIP"], [3, 7, 0, "entity", "A COMPANY"]])
+      try write("INSERT INTO treasury_list_names (copy_id, position, entry, alias, party, name, countries) VALUES (1, CAST(? AS INTEGER), CAST(? AS INTEGER), CAST(? AS INTEGER), ?, ?, '')", String(position), String(entry), String(alias), String(party), String(name))
+    try write("INSERT INTO payout_holds (github_user_id, source, evidence, reason, placed_by, placed_at) VALUES ('401', 'administrator', '', 'Held for this journey only', '7', 'x')")
+    provide d1(db) {
+      const reader = treasuryEntryReader()
+      const first = try reader()
+      const again = try reader()
+      try checked(30)
+      const newer = try reader()
+      try write("DELETE FROM treasury_list_names WHERE position = 3")
+      try checked(10)
+      const incomplete = try reader()
+      const all = [try payoutHoldOfAll([402, 401]), try payoutHoldOfAll([402]), try payoutHoldOfAll([]), try payoutHoldOfAll([402, 0])]
+      try Effect.try(() => assert.deepStrictEqual({ entries: first?.entries, same: first === again, renewed: newer !== undefined && newer !== first, incomplete, all }, {
+        entries: [{ id: "sdn-5", names: ["FIRST, Person", "FIRST, Other"] }, { id: "sdn-7", names: ["A COMPANY"] }], same: true, renewed: true, incomplete: undefined, all: ["HoldHeld", "HoldClear", "HoldUnread", "HoldUnread"],
+      }))
+    }
+  }, 120_000)
 })

@@ -1,4 +1,5 @@
-// spec/settlement/reservedAwardsFeed.md, "The feed opens only for the exact configured bearer secret and is otherwise not found"; spec/settlement/reservedAwardsFeed.md, "Each row names one account, project and network and what it still needs, and never an amount, address, award or month"; spec/settlement/reservedAwardsFeed.md, "An award still waiting seven days after it was reserved gets one Inbox reminder, emailed only where activity consent holds"; spec/settlement/reservedAwardsFeed.md, "The feed counts the listed awards whose contributor has not been reached and shows when each row was last reminded"; spec/settlement/publicRecords.md, "Testnet rows appear only on staging"
+// spec/backend/payoutHolds.md, "A held person sees only that the payout is on hold and whom to write to"; spec/settlement/reservedAwardsFeed.md, "The feed opens only for the exact configured bearer secret and is otherwise not found"; spec/settlement/reservedAwardsFeed.md, "Each row names one account, project and network and what it still needs, and never an amount, address, award or month"; spec/settlement/reservedAwardsFeed.md, "An award still waiting seven days after it was reserved gets one Inbox reminder, emailed only where activity consent holds"; spec/settlement/reservedAwardsFeed.md, "The feed counts the listed awards whose contributor has not been reached and shows when each row was last reminded"; spec/settlement/publicRecords.md, "Testnet rows appear only on staging"
+import { heldAccount } from "@repo/backend/payoutHolds"
 import { isoAt, millisOf } from "@repo/platform/clock"
 import { operatorBearerAuthorized } from "@repo/platform/crypto"
 import { D1, type Statement, rows, sql } from "@repo/platform/d1"
@@ -96,7 +97,7 @@ effect function listedAwards(nowMs: number) {
       ON authorized.claim_id = claim.id
      AND authorized.github_user_id = claim.github_user_id
   ) w ON w.github_user_id = o.github_user_id AND w.chain = o.chain
-  WHERE o.state = 'reserved'
+  WHERE o.state = 'reserved' AND NOT ${heldAccount(sql`o.github_user_id`)}
   ORDER BY o.project_id, length(o.github_user_id), o.github_user_id, o.created_at, o.id`)
   const automatic = try automaticAwards(found.filter((row) => row.confirmed === 1 && row.public_reuse === 1 && row.bound === 0)
     .map((row) => ({ id: row.id, projectId: row.project_id, network: row.network, chain: row.chain, vault: row.vault })))

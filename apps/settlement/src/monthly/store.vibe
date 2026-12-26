@@ -317,6 +317,36 @@ export effect function awardSource(projectId: string, period: Period, actor: num
   return try sha256Hex(JSON.stringify(["slop-escrow-origin-v2", projectId, formatPeriod(period), String(actor)]))
 }
 
+export interface AwardSource {
+  readonly secret: string | null
+  readonly digest: string
+}
+
+schema SourceRow { readonly github_user_id: string; readonly source_secret: string | null }
+
+effect function secretSource(projectId: string, period: Period, actor: number, secret: string) {
+  return try sha256Hex(JSON.stringify(["slop-escrow-origin-v3", projectId, formatPeriod(period), String(actor), secret]))
+}
+
+export effect function accountSource(key: MonthKey, actor: number) {
+  return { secret: null, digest: try awardSource(key.projectId, key.period, actor) } satisfies AwardSource
+}
+
+export effect function newSource(key: MonthKey, actor: number) {
+  const secret = [...try randomBytes(32)].map((byte) => byte.toString(16).padStart(2, "0")).join("")
+  return { secret, digest: try secretSource(key.projectId, key.period, actor, secret) } satisfies AwardSource
+}
+
+export effect function storedSources(projectId: string, period: Period) {
+  const kept = try rows(SourceRow, sql`SELECT github_user_id, source_secret FROM monthly_reward_base_rows WHERE project_id = ${projectId} AND period = ${formatPeriod(period)}`)
+  const secrets = new Map(kept.map((row) => [Number(row.github_user_id), row.source_secret]))
+  return (actor: number, source: string) => effect {
+    const secret = secrets.get(actor)
+    if (typeof secret !== "string") return sourceMatches(false, false, source === (try awardSource(projectId, period, actor)))
+    return sourceMatches(true, source === (try secretSource(projectId, period, actor, secret)), false)
+  }
+}
+
 export schema BaseRow { readonly manifest: string; readonly manifest_sha256: string; readonly source_snapshot_sha256: string; readonly cap_base: string; readonly recipient_count: number; readonly created_at: string; readonly early_close_at: string | null; readonly reviewed_october: 0 | 1; readonly revision: number | null }
 export schema ProposedRow { readonly github_user_id: string; readonly github_login: string; readonly gross_base: string; readonly source_digest: string }
 export schema ChangeRow { readonly sequence: number; readonly github_user_id: string; readonly gross_base: string; readonly actor_id: string; readonly created_at: string }
@@ -606,19 +636,19 @@ function shareWrites(key: MonthKey, proposal: Statement, share: StoredShare, cre
   ]
 }
 
-export effect function proposalWrites(key: MonthKey, next: Monthly, current: CurrentRevision, sourceSnapshot: string, logins: ReadonlyMap<number, string>, share: StoredShare | undefined) {
+export effect function proposalWrites(key: MonthKey, next: Monthly, current: CurrentRevision, sourceSnapshot: string, logins: ReadonlyMap<number, string>, share: StoredShare | undefined, sourceOf = newSource) {
   const created = try isoAt(next.now * 1000)
   let early = { column: sql``, value: sql`` }
   if (next.earlyCloseAt > 0) early = { column: sql`, early_close_at`, value: sql`, ${try isoAt(next.earlyCloseAt * 1000)}` }
   const period = formatPeriod(key.period)
-  const digests: string[] = []
-  for (const share of next.proposedShares) digests.push(try awardSource(key.projectId, key.period, share.actor))
+  const sources: AwardSource[] = []
+  for (const share of next.proposedShares) sources.push(try sourceOf(key, share.actor))
   const proposal = sql`project_id = ${key.projectId} AND period = ${period} AND source_snapshot_sha256 = ${sourceSnapshot} AND manifest_sha256 = ${current.manifestSha256}`
   const rows: Statement[] = []
   for (const [index, share] of next.proposedShares.entries()) {
     const login = logins.get(share.actor)
     if (login === undefined) throw new LoginMissing({ projectId: key.projectId, actor: share.actor })
-    rows.push(sql`INSERT INTO monthly_reward_base_rows (project_id, period, github_user_id, github_login, gross_base, source_digest) SELECT ${key.projectId}, ${period}, ${String(share.actor)}, ${login}, ${fromAmount(share.amount).toString()}, ${digests[index] ?? ""} WHERE EXISTS (SELECT 1 FROM monthly_reward_bases WHERE ${proposal}) ON CONFLICT (project_id, period, github_user_id) DO NOTHING`)
+    rows.push(sql`INSERT INTO monthly_reward_base_rows (project_id, period, github_user_id, github_login, gross_base, source_digest, source_secret) SELECT ${key.projectId}, ${period}, ${String(share.actor)}, ${login}, ${fromAmount(share.amount).toString()}, ${sources[index]?.digest ?? ""}, ${sources[index]?.secret ?? null} WHERE EXISTS (SELECT 1 FROM monthly_reward_bases WHERE ${proposal}) ON CONFLICT (project_id, period, github_user_id) DO NOTHING`)
   }
   return [
     sql`INSERT INTO monthly_reward_bases (project_id, period, manifest, manifest_sha256, source_snapshot_sha256, cap_base, recipient_count, created_at${early.column}) VALUES (${key.projectId}, ${period}, ${current.manifest}, ${current.manifestSha256}, ${sourceSnapshot}, ${fromAmount(next.cap).toString()}, ${next.proposedShares.length}, ${created}${early.value}) ON CONFLICT (project_id, period) DO NOTHING`,

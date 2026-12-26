@@ -168,7 +168,7 @@ function services(env: Env, views: ReadonlyArray<ProjectView>, ledgers: Readonly
   return Layer.provideMerge(Layer.merge(monthlyFacts(served), closed), base)
 }
 
-schema BaseRow { readonly github_user_id: string; readonly github_login: string; readonly gross_base: string; readonly source_digest: string }
+schema BaseRow { readonly github_user_id: string; readonly github_login: string; readonly gross_base: string; readonly source_digest: string; readonly source_secret: string }
 schema ProposalRow { readonly project_id: string; readonly cap_base: string; readonly recipient_count: number; readonly created_at: string }
 
 effect function proposals(env: Env) {
@@ -177,8 +177,15 @@ effect function proposals(env: Env) {
 }
 
 effect function proposedRows(env: Env, projectId: string) {
-  const found = try promise(() => env.SLOP_DB.prepare("SELECT github_user_id, github_login, gross_base, source_digest FROM monthly_reward_base_rows WHERE project_id = ? AND period = '2026-11' ORDER BY github_user_id").bind(projectId).all())
-  return try Schema.decodeUnknownEffect(Schema.Array(BaseRow))(found.results)
+  const found = try promise(() => env.SLOP_DB.prepare("SELECT github_user_id, github_login, gross_base, source_digest, source_secret FROM monthly_reward_base_rows WHERE project_id = ? AND period = '2026-11' ORDER BY github_user_id").bind(projectId).all())
+  const sourced: Array<{ readonly github_user_id: string; readonly github_login: string; readonly gross_base: string; readonly source: string }> = []
+  const secrets = new Set<string>()
+  for (const { source_digest, source_secret, ...row } of try Schema.decodeUnknownEffect(Schema.Array(BaseRow))(found.results)) {
+    secrets.add(source_secret)
+    const matches = /^[0-9a-f]{64}$/u.test(source_secret) && source_digest === (try sha256Hex(JSON.stringify(["slop-escrow-origin-v3", projectId, "2026-11", row.github_user_id, source_secret])))
+    sourced.push({ ...row, source: matches ? "secret" : source_digest })
+  }
+  return secrets.size === sourced.length ? sourced : []
 }
 
 schema ShareRow { readonly basis_points: number; readonly pool_base: string; readonly decisions: string; readonly decisions_sha256: string }
@@ -246,10 +253,6 @@ function pull(number: number, at: string, shape: PullShape) {
 
 function page(id: string, next: string | null, nodes: ReadonlyArray<unknown>) {
   return { data: { repository: { id, pullRequests: { pageInfo: { hasNextPage: next !== null, endCursor: next }, nodes } } } }
-}
-
-effect function origin(projectId: string, actor: string) {
-  return try sha256Hex(JSON.stringify(["slop-escrow-origin-v2", projectId, "2026-11", actor]))
 }
 
 effect function same(actual: unknown, expected: unknown) {
@@ -332,8 +335,8 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
       }, {
         first: [["alpha", "1000", 2], ["self-service-pool", "1000", 2]],
         rows: [
-          { github_user_id: "1001", github_login: "first", gross_base: "750", source_digest: try origin("alpha", "1001") },
-          { github_user_id: "1002", github_login: "second", gross_base: "250", source_digest: try origin("alpha", "1002") },
+          { github_user_id: "1001", github_login: "first", gross_base: "750", source: "secret" },
+          { github_user_id: "1002", github_login: "second", gross_base: "250", source: "secret" },
         ],
         selfServedRows: [["1001", "500"], ["1002", "500"]],
         repeated: [first, rows],
@@ -497,9 +500,9 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
         refused: "ProposalsFailed",
         first: [["plain", "1000", 1], ["shared", "1005", 3]],
         sharedRows: [
-          { github_user_id: "1001", github_login: "first", gross_base: "603", source_digest: try origin("shared", "1001") },
-          { github_user_id: "11", github_login: "anna", gross_base: "101", source_digest: try origin("shared", "11") },
-          { github_user_id: "12", github_login: "ben", gross_base: "301", source_digest: try origin("shared", "12") },
+          { github_user_id: "1001", github_login: "first", gross_base: "603", source: "secret" },
+          { github_user_id: "11", github_login: "anna", gross_base: "101", source: "secret" },
+          { github_user_id: "12", github_login: "ben", gross_base: "301", source: "secret" },
         ],
         plainRows: [["1001", "1000"]],
         share: [[2000, "201", try sha256Hex(share[0]?.decisions ?? "")]],

@@ -1,4 +1,4 @@
-// spec/backend/payoutHolds.md, "A hold is placed by an administrator, by a refused place or by a listed wallet, once for each cause"; spec/backend/payoutHolds.md, "Only an owner who is a current administrator releases a hold, with a written reason, and never while its wallet is still listed"
+// spec/backend/payoutHolds.md, "A hold is placed by an administrator, by a refused place or by a listed wallet, once for each cause"; spec/backend/payoutHolds.md, "Only an owner who is a current administrator releases a hold, with a written reason, and never while its listed wallet is still the account's"
 import { type AnyRoute, route } from "@repo/platform/route"
 
 export schema PayoutHoldView {
@@ -15,12 +15,24 @@ export schema PayoutHoldView {
 
 export schema PayoutHoldsAnswer {
   readonly listCheckedAt: string | null
+  readonly senders: ReadonlyArray<{ readonly network: string; readonly readAt: string }>
+  readonly refusedList: {
+    readonly sha256: string
+    readonly names: number
+    readonly aliases: number
+    readonly wallets: number
+    readonly strays: number
+    readonly unreadWallets: number
+    readonly refusedAt: string
+    readonly accepted: boolean
+  } | null
   readonly mayRelease: boolean
   readonly holds: ReadonlyArray<PayoutHoldView>
 }
 
 export schema PlaceHoldBody {
   readonly githubId: string
+  readonly login: string
   readonly reason: string
 }
 
@@ -29,8 +41,13 @@ export schema ReleaseHoldBody {
   readonly reason: string
 }
 
+export schema AcceptListBody {
+  readonly sha256: string
+}
+
 export const payoutHolds = route({ method: "GET", path: "/api/v1/admin/payout-holds", access: "session", limitKib: 1, request: undefined, answer: PayoutHoldsAnswer, rejected: "forbidden", cache: "no-store" })
 export const placePayoutHold = route({ method: "POST", path: "/api/v1/admin/payout-holds", access: "sessionWrite", limitKib: 4, request: PlaceHoldBody, answer: PayoutHoldsAnswer, rejected: "invalid_request", cache: "no-store" })
 export const releasePayoutHold = route({ method: "POST", path: "/api/v1/admin/payout-holds/release", access: "sessionWrite", limitKib: 4, request: ReleaseHoldBody, answer: PayoutHoldsAnswer, rejected: "invalid_request", cache: "no-store" })
+export const acceptTreasuryList = route({ method: "POST", path: "/api/v1/admin/payout-holds/list", access: "sessionWrite", limitKib: 1, request: AcceptListBody, answer: PayoutHoldsAnswer, rejected: "invalid_request", cache: "no-store" })
 
-export const api: ReadonlyArray<AnyRoute> = [payoutHolds, placePayoutHold, releasePayoutHold]
+export const api: ReadonlyArray<AnyRoute> = [payoutHolds, placePayoutHold, releasePayoutHold, acceptTreasuryList]

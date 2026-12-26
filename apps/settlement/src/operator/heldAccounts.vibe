@@ -1,15 +1,19 @@
-// spec/settlement/payoutHoldGate.md, "The keeper steps over a held account, and a month with a closed part is not complete"
-import { heldAccounts } from "@repo/backend/payoutHolds"
+// spec/settlement/payoutHoldGate.md, "The keeper steps over a held account, and a month with a closed part is not complete"; spec/backend/payoutHolds.md, "An administrator is told by email of each new automatic hold, of an ageing list and of a payment sender that stopped reading the holds, and never which account"
+import { heldAccounts, holdsWereRead } from "@repo/backend/payoutHolds"
 import { answered, json } from "@repo/platform/http"
 import { cacheControl } from "@repo/platform/route"
 import { payoutHoldsRoute } from "../client/operator.vibe"
+import { isNetworkKey } from "../kernels/networks.ts"
 import { ReservedAwardFeedAccess, notFound } from "./reservedAwards.vibe"
 
 effect function answer() {
   const request = try HttpServerRequest.HttpServerRequest
   if (!(try (try ReservedAwardFeedAccess).authorized(request.headers.authorization))) return notFound()
   if (request.method !== "GET") return json({ error: "method_not_allowed" }, 405, { allow: "GET" })
-  return json({ held: [...try heldAccounts()].sort() }, 200, { "cache-control": cacheControl(payoutHoldsRoute.cache) })
+  const held = [...try heldAccounts()].sort()
+  const network = new URL(request.url, "https://site.internal").searchParams.get("network")
+  if (network !== null && isNetworkKey(network)) try holdsWereRead(network)
+  return json({ held }, 200, { "cache-control": cacheControl(payoutHoldsRoute.cache) })
 }
 
 export const HeldAccountRoutes = HttpRouter.add("*", payoutHoldsRoute.path, answered(answer()))

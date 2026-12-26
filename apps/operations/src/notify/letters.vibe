@@ -126,13 +126,48 @@ export type AdminNotice =
   | { readonly kind: "payoutHold"; readonly notice: PayoutHoldNotice }
   | { readonly kind: "blogPost"; readonly notice: BlogNoticePost; readonly site: string }
 
+const payoutHoldLetters: { readonly [K in PayoutHoldNotice["kind"]]: { readonly subject: string; readonly lines: (count: number) => ReadonlyArray<string> } } = {
+  "holds-placed": {
+    subject: "Slop payouts: new account holds",
+    lines: (count) => [
+      `New payout holds placed automatically since the last email: ${count}.`,
+      "A held account is not paid. Its money stays reserved and everyone else is paid as usual.",
+      "Look at each one. An owner can release a hold with a written reason.",
+    ],
+  },
+  "list-old": {
+    subject: "Slop payouts: the Treasury list is out of date",
+    lines: (count) => [
+      `Our copy of the Treasury list was last checked ${count} ${count === 1 ? "day" : "days"} ago. It is checked every hour until a check works.`,
+      "After seven days no new payout wallet is approved. Wallets approved earlier are still paid.",
+      "If the page below shows a list that was not taken, an owner can compare its counts and accept it.",
+    ],
+  },
+  "list-missing": {
+    subject: "Slop payouts: there is no copy of the Treasury list",
+    lines: () => [
+      "No copy of the Treasury list has been stored yet, so no new payout wallet is approved now. Wallets approved earlier are still paid.",
+      "The list is tried again every hour. Check that it downloads from Treasury.",
+      "If the page below shows a list that was not taken, an owner can compare its counts and accept it.",
+    ],
+  },
+  "holds-unread": {
+    subject: "Slop payouts: the payment sender is not reading the holds",
+    lines: (count) => [
+      `One of the payment senders has not read the payout holds for ${count} ${count === 1 ? "hour" : "hours"} or more.`,
+      "It pays from its last copy for up to six hours. After that it pays nobody until it can read the holds again. Nothing is lost, the money stays reserved.",
+      "Check that the sender runs, that its key for the holds is right and that it is the current version. The page below shows the last read for each network.",
+    ],
+  },
+}
+
 function adminSubject(admin: AdminNotice): string {
   switch (admin.kind) {
     case "failure": return "Slopbot: Surplus request failed"
     case "spend": return `Slopbot API cost: ${admin.notice.month} crossed ${spendDollars(admin.notice.thresholdMicroUsd)}`
     case "application": return `New Slop project application: ${stripHeaderControls(admin.notice.projectName)}`
     case "card": return `Slopbot cards: ${cardLetters[admin.notice.kind].subject}`
-    case "payoutHold": return admin.notice.kind === "holds-placed" ? "Slop payouts: new account holds" : "Slop payouts: the Treasury list is out of date"
+    case "payoutHold": return payoutHoldLetters[admin.notice.kind].subject
     case "blogPost": return `New Slop blog post: ${stripHeaderControls(admin.notice.title)}`
     default: {
       const _exhaustive: never = admin
@@ -188,17 +223,7 @@ function adminText(admin: AdminNotice): string {
   if (admin.kind === "payoutHold") {
     const { kind, count } = admin.notice
     return [
-      ...kind === "holds-placed"
-        ? [
-          `New payout holds placed automatically since the last email: ${count}.`,
-          "A held account is not paid. Its money stays reserved and everyone else is paid as usual.",
-          "Look at each one. An owner can release a hold with a written reason.",
-        ]
-        : [
-          `Our copy of the Treasury list was last checked ${count} ${count === 1 ? "day" : "days"} ago. It is checked every hour until a check works.`,
-          "After seven days no new payout wallet is approved. Wallets approved earlier are still paid.",
-          "Check that the list still downloads from Treasury.",
-        ],
+      ...payoutHoldLetters[kind].lines(count),
       "Payout holds: https://slop.cash/admin",
       "",
     ].join("\n")

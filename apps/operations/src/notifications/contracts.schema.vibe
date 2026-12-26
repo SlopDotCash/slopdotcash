@@ -71,7 +71,7 @@ export const CardAlertNotice = Schema.Struct({
 })
 
 export const PayoutHoldAlertNotice = Schema.Struct({
-  kind: Schema.Literals(["holds-placed", "list-old"]),
+  kind: Schema.Literals(["holds-placed", "list-old", "list-missing", "holds-unread"]),
   count: PositiveSafeInt,
 })
 
