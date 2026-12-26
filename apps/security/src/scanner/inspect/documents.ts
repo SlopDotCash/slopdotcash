@@ -156,20 +156,24 @@ export function wellFormedPdf(bytes: Uint8Array): boolean {
   let objects = 0;
   let rooted = false;
   let ended = false;
+  const xrefOffsets = new Set<number>();
   for (;;) {
     if (!reader.skip()) return false;
     if (reader.position >= reader.text.length) return objects > 0 && rooted && ended;
     ended = false;
+    const sectionAt = reader.position;
     if (reader.take(/\d+[\0\t\n\f\r ]+\d+[\0\t\n\f\r ]+obj(?![^\0\t\n\f\r ()<>[\]{}/%])/uy) !== null) {
       const object = reader.object();
       if (object === null || !passive(object.names)) return false;
       if (object.names.includes("Root")) rooted = true;
+      if (object.names.includes("XRef")) xrefOffsets.add(sectionAt);
       objects += 1;
       if (object.end === "endobj") continue;
       const data = streamData(reader, object);
       if (data === null) return false;
       if ((object.names.includes("ObjStm") || object.names.includes("First")) && !passiveObjectStream(data, object.filter, object.names)) return false;
     } else if (reader.take(/xref[\0\t\n\f\r ]+(?:\d+[\0\t\n\f\r ]+\d+(?:[\0\t\n\f\r ]+[fn])?[\0\t\n\f\r ]+)*trailer/uy) !== null) {
+      xrefOffsets.add(sectionAt);
       let depth = 0;
       do {
         const token = reader.token();
@@ -177,8 +181,11 @@ export function wellFormedPdf(bytes: Uint8Array): boolean {
         if (token.kind === "name" && token.value === "Root") rooted = true;
         if (token.kind === "mark") depth += token.value === "<<" || token.value === "[" ? 1 : -1;
       } while (depth > 0);
-    } else if (reader.take(/startxref[\0\t\n\f\r ]+\d+[\0\t\n\f\r ]+%%EOF/uy) !== null) ended = true;
-    else return false;
+    } else {
+      const startxref = reader.take(/startxref[\0\t\n\f\r ]+(\d+)[\0\t\n\f\r ]+%%EOF/uy);
+      if (startxref === null || !xrefOffsets.has(Number(startxref[1]))) return false;
+      ended = true;
+    }
   }
 }
 

@@ -263,15 +263,15 @@ const icns = [...utf8("icns"), ...be32(8 + 8 + image.length), ...utf8("ic07"), .
 
 function pdf(input: { readonly catalog?: string; readonly tail?: string; readonly packed?: string } = {}): Uint8Array {
   const packed = Buffer.from(deflateSync(Buffer.from(`5 0 ${input.packed ?? "<< /Type /Font >>"}`))).toString("latin1");
-  const body = [
+  const head = [
     "%PDF-1.7\n%\u00e2\u00e3\u00cf\u00d3\n",
     `1 0 obj\n<< /Type /Catalog /Pages 2 0 R ${input.catalog ?? ""} >>\nendobj\n`,
     "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
     "3 0 obj\n<< /Type /Page /Parent 2 0 R /Title (a \\) b (c)) /Contents 4 0 R >>\nendobj\n",
     "4 0 obj\n<< /Length 7 0 R >>\nstream\nBT ET endobj\nendstream\nendobj\n7 0 obj\n12\nendobj\n",
     `6 0 obj\n<< /Type /ObjStm /N 1 /First 4 /Filter /FlateDecode /Length ${packed.length} >>\nstream\n${packed}\nendstream\nendobj\n`,
-    `xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Root 1 0 R /Size 7 >>\nstartxref\n9\n%%EOF\n${input.tail ?? ""}`,
   ].join("");
+  const body = `${head}xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Root 1 0 R /Size 7 >>\nstartxref\n${head.length}\n%%EOF\n${input.tail ?? ""}`;
   return Uint8Array.from(Buffer.from(body, "latin1"));
 }
 
