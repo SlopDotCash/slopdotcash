@@ -1,5 +1,5 @@
 // spec/backend/sponsorProgrammes.md, "A programme binds its sponsor, project, months, fee rate, rules digest, and signed terms"
-import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
+import { formatBaseUnits, MAX_BASE_UNITS } from "@repo/settlement/kernels/amounts";
 
 const stableDecimals = 6;
 const decimalPattern = /^(?<whole>\d{1,3}(?:,\d{3})+|\d+)(?:\.(?<fraction>\d{1,6}))?$/u;
@@ -26,7 +26,7 @@ export function parseStableDisplayToMinor(raw: string): string | undefined {
   const whole = (matched.groups.whole ?? "").replaceAll(",", "");
   const fraction = (matched.groups.fraction ?? "").padEnd(stableDecimals, "0");
   const minor = BigInt(whole) * 1_000_000n + BigInt(fraction);
-  return minor > 0n ? minor.toString() : undefined;
+  return minor > 0n && minor <= MAX_BASE_UNITS ? minor.toString() : undefined;
 }
 
 export function defaultStartMonth(nowMs: number): string {
