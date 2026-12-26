@@ -38,10 +38,13 @@ pure def lawOneWaitingApprovalStopsNoOther(approval: ApprovalFacts, approvals: L
 Anyone may carry out a signed month once it is published, and pay any part of
 it that has been carried out. So a held account's part is published closed: its
 amount and the fingerprint the signed total is built from, without the account
-or the source. Every other part can still be proven and paid. Nobody can carry
-out the closed part, so its money stays in the month's reserve. The part opens
-again when the hold is released. When the holds cannot be read, the month is
-not published at that moment.
+or the source. Every other part can still be proven and paid. A sender who
+works from the published month cannot carry out the closed part, so its money
+stays in the month's reserve. The source is built from the project, the month
+and the account, so someone who guesses the account could rebuild the part and
+set it aside on the chain. It would then pay only a wallet approved for that
+vault before the hold. The part opens again when the hold is released. When the
+holds cannot be read, the month is not published at that moment.
 
 ```quint
 type MonthPart = { actor: int, amount: int, print: int }
@@ -65,9 +68,10 @@ pure def lawAHeldPartIsNeverCarriedOut(part: MonthPart, answer: PH::HoldAnswer):
 
 ### The keeper steps over a held account, and a month with a closed part is not complete
 
-The keeper reads the list of held accounts at the start of each run. Without it
-the keeper sends nobody's part and no payment in that run, and tries again on
-the next. A month still opens and its reserve is still set aside. With the
+The keeper reads the list of held accounts at the start of each run, from a
+route that answers only the operator's key. Without it the keeper sends
+nobody's part and no payment in that run, and tries again on the next. A month
+still opens and its reserve is still set aside. With the
 list, the keeper leaves out each closed part and each held account and goes on
 with the next. This covers pools, prizes and security awards, and awards set
 aside before the hold. Someone else could still send a payment that was set

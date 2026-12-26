@@ -37992,7 +37992,7 @@
     },
     {
       "path": "spec/settlement/payoutHoldGate.md",
-      "sha256": "81e676b4e749abfe4968e20a5d9f97a8361389957a0c168fde276a4a8bb2fc42",
+      "sha256": "9065eedc721e762b7b33cff11cf4fabc502bb6518bf7bf6feb9a37f4688ba18e",
       "module": "settlement__payoutHoldGate",
       "stories": [
         {
@@ -38029,7 +38029,7 @@
         },
         {
           "heading": "Story: Pay everyone but a held account / The keeper steps over a held account, and a month with a closed part is not complete",
-          "line": 66,
+          "line": 69,
           "definitions": [
             "PartStep",
             "partStep",
@@ -38041,7 +38041,7 @@
         },
         {
           "heading": "Story: Pay everyone but a held account / Samples cover each answer and each part",
-          "line": 91,
+          "line": 95,
           "definitions": [
             "answerValues",
             "approvalValues",
