@@ -60,6 +60,7 @@ lemma KnownKindsHoldEveryKind(kind: RouteKind)
     case Prizes => assert knownKinds[21] == kind;
     case Prize => assert knownKinds[22] == kind;
     case PrizeNew => assert knownKinds[23] == kind;
+    case FundProject => assert knownKinds[24] == kind;
     case Unknown =>
   }
 }

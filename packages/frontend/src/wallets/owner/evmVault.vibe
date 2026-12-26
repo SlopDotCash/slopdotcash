@@ -1,12 +1,14 @@
-// spec/settlement/ownerTransactions.md, "A request is reviewed against current authority and becomes a fixed plan"; spec/settlement/ownerTransactions.md, "Only the exact finalized submitted transaction completes the request"; spec/frontend/batchedDeposit.md, "Capabilities that require a wallet upgrade use the separate-signature path"; spec/frontend/batchedDeposit.md, "A separate approval proceeds at canonical inclusion and never counts as funding"; spec/frontend/batchedDeposit.md, "Included or missing-event evidence leaves verification pending"; spec/frontend/provisionalVault.md, "Included deposits are received pending finality only when there is an exact deposit event"; spec/frontend/vaultLocks.md, "A vault with month locks refuses a withdrawal into its locked funds before the wallet is asked, and Slop's own guard applies only to a vault without them"; spec/frontend/vaultLocks.md, "A lock review refuses a count other than 1, 3, 6 or 12, another wallet, an amount below the monthly amount, a lowered month, short free funds and an unbatchable deposit, in that order"; spec/settlement/money.md, "Each fee rate is named once"
+// spec/frontend/ownerVault.md, "A deposit asks the wallet only while the vault holds no more than its review showed"; spec/settlement/ownerTransactions.md, "A request is reviewed against current authority and becomes a fixed plan"; spec/settlement/ownerTransactions.md, "Only the exact finalized submitted transaction completes the request"; spec/frontend/batchedDeposit.md, "Capabilities that require a wallet upgrade use the separate-signature path"; spec/frontend/batchedDeposit.md, "A separate approval proceeds at canonical inclusion and never counts as funding"; spec/frontend/batchedDeposit.md, "Included or missing-event evidence leaves verification pending"; spec/frontend/provisionalVault.md, "Included deposits are received pending finality only when there is an exact deposit event"; spec/frontend/vaultLocks.md, "A vault with month locks refuses a withdrawal into its locked funds before the wallet is asked, and Slop's own guard applies only to a vault without them"; spec/frontend/vaultLocks.md, "A lock review refuses a count other than 1, 3, 6 or 12, another wallet, an amount below the monthly amount, a lowered month, short free funds and an unbatchable deposit, in that order"; spec/settlement/money.md, "Each fee rate is named once"
 import { IMPLEMENTATION_SLOT, U256_MAX, addressWord, bytes32, decodeUint, escrowGetter, evmAddress, factoryGetter } from "@repo/settlement/chain/evm/abi"
 import { vaultKey, vaultsCall } from "@repo/settlement/chain/evm/factories"
 import { sha256Hex } from "@repo/platform/crypto"
-import { DECIMALS_CALL, PENDING_MONTHLY_CALL, TOKEN_CALL, TOTALS_CALL, conservedTotals, needsPendingMonthly, readTotals, totalsRefusalMessage } from "@repo/settlement/chain/evm/totals"
+import { DECIMALS_CALL, PENDING_MONTHLY_CALL, TOKEN_CALL, TOTALS_CALL, type EvmVaultTotals, conservedTotals, decodeCounters, needsPendingMonthly, readTotals, totalsRefusalMessage } from "@repo/settlement/chain/evm/totals"
 import { parseDecimalAmount } from "@repo/settlement/kernels/amounts"
+import { fromAmount, toAmount as amountOf } from "@repo/settlement/kernels/amounts"
 import { ordinaryFeeBase, payoutFeeAccepted } from "@repo/settlement/kernels/fees"
 import { EVM_NATIVE_ASSET } from "@repo/settlement/kernels/networks"
 import { type ApprovalEvidence, approvalSettled } from "../../../gen/frontend__batchedDeposit.ts"
+import { type SeenFunds, arriving, sendAnswer } from "../../../gen/frontend__ownerVault.ts"
 import { networkLabel } from "../../kernels/assetText.ts"
 import { WalletFailed } from "../core/discovery.vibe"
 import { type EvmConnection, evmChainId, evmRequest, offChainMessage, reachChain, requireSelected, sendTransaction } from "../core/evm.vibe"
@@ -15,6 +17,7 @@ import { type Call, type Operation, type Step, type VaultCallTerms, type VaultRe
 import { type BatchReport, type ExpectedCall, type WalletReceipt, atomicSupported, batchReferenceOf, batchRefusedCode, batchReport, blockHashOf, blockNumberOf, canonicalReceipt, canonicalReceiptAtIndex, expectedOf, isTransactionHash, matchesCall, receiptOf, receiptStatus, transactionOf, vaultEvents } from "./evmEvidence.ts"
 import { type DeploymentCheck, deploymentCheck, settled } from "./ownerDecisions.ts"
 import { pledgedFundsRefusal } from "./pledgeRefusals.ts"
+import { balanceUnchecked, depositArrived, receivedSince } from "./sendGuard.ts"
 import type { EvmBatchPlan, EvmCallPlan, OwnerPlan } from "./ownerPlans.schema.ts"
 
 module texts {
@@ -53,7 +56,7 @@ export type TransferCheck = "pending" | "received" | "failed" | "noVault" | "fin
 
 export error VaultActionRefused { message: string }
 export error VaultBatchUnavailable { message: string }
-
+export error VaultBalanceRose { message: string; arriving: boolean }
 export const evmVaultMessages = {
   waitRegistered: "Wait until the vault is registered.",
   assetChanged: "The vault asset changed. Reload the project.",
@@ -225,11 +228,13 @@ effect function walletBalance(connection: EvmConnection, vault: EvmVault, native
   return held
 }
 
-export effect function reviewTransfer(connection: EvmConnection, vault: EvmVault, operation: Operation, amount: string, evidence: Evidence, extraCall: boolean = false) {
+effect function transferFacts(connection: EvmConnection, vault: EvmVault, operation: Operation, amount: string, evidence: Evidence, extraCall: boolean = false, openedFree?: bigint) {
   try enterVaultWallet(connection, vault)
   const terms = termsOf(vault)
   if (evidence === "latest" && (operation !== "deposit" || terms.native || !same(connection.address, vault.owner))) throw refused(evmVaultMessages.waitRegistered)
-  const totals = try readVault(connection, vault, evidence)
+  const totals: EvmVaultTotals = readVault(connection, vault, evidence) catch effect (error) => {
+    throw openedFree !== undefined && error._tag === "WalletFailed" ? refused(balanceUnchecked) : error
+  }
   const parsed = parseDecimalAmount({ text: amount, decimals: totals.decimals })
   if (parsed.kind === "Refused") throw refused(decimalRefusal(parsed.reason, totals.decimals))
   const gross = parsed.amount
@@ -254,6 +259,51 @@ export effect function reviewTransfer(connection: EvmConnection, vault: EvmVault
   return { operation, gross, fee, net: gross - fee, decimals: totals.decimals, freeBalance: free, approvalNeeded, resetAllowance: approvalNeeded && allowance > 0n, batch } satisfies TransferReview
 }
 
+export effect function liveFree(connection: EvmConnection, vault: EvmVault, evidence: Evidence) {
+  return (try readVault(connection, vault, evidence)).counters.free
+}
+
+function fundsOf(counters: { readonly deposited: bigint; readonly free: bigint }) {
+  return Effect.try({ try: (): SeenFunds => ({ deposited: amountOf(counters.deposited), free: amountOf(counters.free) }), catch: () => refused(balanceUnchecked) })
+}
+
+effect function heldFunds(connection: EvmConnection, vault: EvmVault, evidence: Evidence) {
+  const held = try fundsOf((try readVault(connection, vault, evidence)).counters)
+  if (evidence === "latest") return { held, latest: held }
+  const counters = decodeCounters(try vaultRead(connection, vault, TOTALS_CALL, "latest"))
+  if (counters === undefined) throw refused(balanceUnchecked)
+  return { held, latest: try fundsOf(counters) }
+}
+
+effect function guardDeposit(connection: EvmConnection, vault: EvmVault, evidence: Evidence, openedFree: bigint | undefined, decimals: number) {
+  if (openedFree === undefined) return
+  const seen: { readonly held: SeenFunds; readonly latest: SeenFunds } | undefined = heldFunds(connection, vault, evidence) catch () => undefined
+  if (seen === undefined) throw refused(balanceUnchecked)
+  const rose = try Effect.try({ try: () => {
+    const answer = sendAnswer(amountOf(openedFree), true, seen.held, seen.latest)
+    if (answer === "DepositAsked") return
+    const waits = answer === "DepositArriving"
+    return new VaultBalanceRose({ message: waits ? depositArrived(fromAmount(arriving(seen.held, seen.latest)), vault, decimals) : receivedSince(openedFree, fromAmount(seen.held.free), vault, decimals), arriving: waits })
+  }, catch: () => refused(balanceUnchecked) })
+  if (rose !== undefined) throw rose
+}
+
+export effect function reviewTransfer(connection: EvmConnection, vault: EvmVault, operation: Operation, amount: string, evidence: Evidence, extraCall: boolean = false) {
+  const review = try transferFacts(connection, vault, operation, amount, evidence, extraCall)
+  if (operation === "deposit") try guardDeposit(connection, vault, evidence, review.freeBalance, review.decimals)
+  return review
+}
+
+export type GuardedSend<A> = { readonly rose: false; readonly value: A } | { readonly rose: true; readonly message: string; readonly arriving: boolean }
+
+export effect function guardedSend<A, E, R>(work: A!(E | VaultBalanceRose)!R) {
+  const sent: GuardedSend<A> = Effect.map(work, (value): GuardedSend<A> => ({ rose: false, value })) catch effect (error) => {
+    if (error instanceof VaultBalanceRose) return { rose: true, message: error.message, arriving: error.arriving } satisfies GuardedSend<A>
+    throw error
+  }
+  return sent
+}
+
 effect function callOf(vault: EvmVault, operation: Operation, step: Step, gross: bigint) {
   return try Effect.try({ try: () => transferCall(termsOf(vault), operation, step, gross), catch: () => refused(decimalRefusal("OutOfRange", 0)) })
 }
@@ -263,8 +313,9 @@ function withdrawalRefusal(caught: unknown) {
   return locked === undefined ? undefined : refused(locked)
 }
 
-export effect function sendTransfer<E>(connection: EvmConnection, vault: EvmVault, operation: Operation, step: Step, amount: string, evidence: Evidence, beforePrompt: (plan: EvmCallPlan) => void!E) {
-  const review = try reviewTransfer(connection, vault, operation, amount, evidence)
+export effect function sendTransfer<E, S = never>(connection: EvmConnection, vault: EvmVault, operation: Operation, step: Step, amount: string, evidence: Evidence, beforePrompt: (plan: EvmCallPlan) => void!E, openedFree?: bigint, stands?: void!S) {
+  const guarded = operation === "deposit" && step === "send" ? openedFree : undefined
+  const review = try transferFacts(connection, vault, operation, amount, evidence, false, guarded)
   const native = termsOf(vault).native
   if (step === "send" && review.approvalNeeded) throw refused(evmVaultMessages.approveFirst)
   if (step !== "send" && operation !== "deposit") throw refused(evmVaultMessages.noApprovalWithdraw)
@@ -272,16 +323,20 @@ export effect function sendTransfer<E>(connection: EvmConnection, vault: EvmVaul
   const call: Call = try callOf(vault, operation, step, review.gross)
   const transaction = { from: connection.address, ...call }
   try evmRequest(connection, "eth_estimateGas", [transaction], operation === "withdraw" ? withdrawalRefusal : undefined)
+  if (stands !== undefined) try stands
+  try guardDeposit(connection, vault, evidence, guarded, review.decimals)
   try requireVaultWallet(connection, vault)
   return try sendTransaction(connection, vault.chainId, transaction, beforePrompt(callPlan(connection.address, vault.chainId, call)))
 }
 
-export effect function sendBatch<E, R>(connection: EvmConnection, vault: EvmVault, amount: string, evidence: Evidence, beforePrompt: (plan: EvmBatchPlan) => void!E!R, extraCalls: ReadonlyArray<Call> = []) {
-  const review = try reviewTransfer(connection, vault, "deposit", amount, evidence, extraCalls.length > 0)
+export effect function sendBatch<E, R, S = never>(connection: EvmConnection, vault: EvmVault, amount: string, evidence: Evidence, beforePrompt: (plan: EvmBatchPlan) => void!E!R, extraCalls: ReadonlyArray<Call> = [], openedFree?: bigint, stands?: void!S) {
+  const review = try transferFacts(connection, vault, "deposit", amount, evidence, extraCalls.length > 0, openedFree)
   if (!review.batch) throw new VaultBatchUnavailable({ message: evmVaultMessages.batchUnavailable })
   const calls = try Effect.try({ try: () => batchCalls(termsOf(vault), review.gross, review, extraCalls), catch: () => refused(decimalRefusal("OutOfRange", 0)) })
   const [first] = calls
   if (first !== undefined) try evmRequest(connection, "eth_estimateGas", [{ from: connection.address, ...first }])
+  if (stands !== undefined) try stands
+  try guardDeposit(connection, vault, evidence, openedFree, review.decimals)
   try requireVaultWallet(connection, vault)
   try beforePrompt(batchPlan(connection.address, vault.chainId, calls))
   return try requestAtomicVaultCalls(connection, vault, calls, evmVaultMessages.batchRefused)

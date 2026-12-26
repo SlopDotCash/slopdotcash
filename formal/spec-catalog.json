@@ -3,7 +3,7 @@
   "specs": [
     {
       "path": "spec/app/index.md",
-      "sha256": "71df2f2daade1374031b79ffd7b51f0c77a20e52d9b9204329c44e9dfecc8b45",
+      "sha256": "b8d61b6afacde64b6443d8b1a1ded94d41005154d904c8227994952642bd1e33",
       "module": "app",
       "stories": [
         {
@@ -48,7 +48,7 @@
         },
         {
           "heading": "Story: Open a page by its address / A route carries exactly the identifiers its page needs",
-          "line": 152,
+          "line": 158,
           "definitions": [
             "needsProject",
             "alwaysRouteCarriesItsIdentifiers"
@@ -56,7 +56,7 @@
         },
         {
           "heading": "Story: Open a page by its address / Every opening shows a page",
-          "line": 169,
+          "line": 176,
           "definitions": [
             "stepOpensOnePage",
             "alwaysOpenedIsNonnegative"
@@ -64,7 +64,7 @@
         },
         {
           "heading": "Story: Open a page by its address / The record, receipts, earnings board, deposit, seasons, proving ground, sponsor programmes, recruiting and terms addresses are unknown to the shell",
-          "line": 180,
+          "line": 187,
           "definitions": [
             "frontendAddresses",
             "lawFrontendAddressesAreUnknownToTheShell",
@@ -73,7 +73,7 @@
         },
         {
           "heading": "Story: Open a page by its address / A counted link forwards to its page and passes its source on",
-          "line": 211,
+          "line": 221,
           "definitions": [
             "CountedLink",
             "Forward",
@@ -84,14 +84,14 @@
         },
         {
           "heading": "Story: Open a page by its address / The blog addresses are unknown to the shell",
-          "line": 241,
+          "line": 251,
           "definitions": [
             "lawBlogAddressesAreUnknownToTheShell"
           ]
         },
         {
           "heading": "Story: Open a page by its address / Every kind of page can be reached",
-          "line": 254,
+          "line": 264,
           "definitions": [
             "sometimesHome",
             "sometimesHowItWorks",
@@ -118,6 +118,7 @@
             "sometimesPrizes",
             "sometimesPrize",
             "sometimesPrizeNew",
+            "sometimesFundProject",
             "segmentsValues"
           ]
         }
@@ -129,8 +130,12 @@
           "line": 6
         },
         {
+          "target": "../frontend/fundPool.md",
+          "line": 90
+        },
+        {
           "target": "../frontend/blog.md",
-          "line": 246
+          "line": 256
         }
       ]
     },
@@ -15237,8 +15242,342 @@
       ]
     },
     {
+      "path": "spec/frontend/fundPool.md",
+      "sha256": "519c480881d87c14d0d07aa0645882989b7d4924b3a2ff5cec0f1a717f23f69e",
+      "module": "frontend__fundPool",
+      "stories": [
+        {
+          "heading": "Story: Fund a pool one step at a time",
+          "line": 31
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Fund a pool one step at a time / The owner sees every step, a sponsor only a deposit into an active project's vault",
+          "line": 36,
+          "definitions": [
+            "FundViewer",
+            "viewerOf",
+            "lawOwnerSeesThePage",
+            "lawSponsorNeedsAnActiveProjectAndAVault"
+          ]
+        },
+        {
+          "heading": "Story: Fund a pool one step at a time / Only a project with a monthly pool of its own and at most one paying vault is guided",
+          "line": 53,
+          "definitions": [
+            "PoolKind",
+            "Guidance",
+            "guidanceOf",
+            "lawOnlyAnOwnPoolIsGuided",
+            "lawAnUnpaidVaultIsNeverFilled",
+            "kindValues",
+            "payingVaultsValues",
+            "unpaidVaultsValues"
+          ]
+        },
+        {
+          "heading": "Story: Fund a pool one step at a time / Saving the amount changes the reward alone",
+          "line": 80,
+          "definitions": [
+            "AmountSetting",
+            "amountStepSets",
+            "lawNothingBesidesTheRewardChanges",
+            "lawAFundedTokenStays",
+            "countedCap",
+            "lawAnUnpaidNetworkHasNoAmount",
+            "lawAPaidNetworkKeepsItsAmount",
+            "lawAPendingVaultKeepsItsAmount",
+            "settingValues",
+            "assetFixedValues",
+            "creationSavedValues",
+            "savedCapValues",
+            "networkPaidValues"
+          ]
+        },
+        {
+          "heading": "Story: Fund a pool one step at a time / Every way into a pool leads to this page",
+          "line": 124,
+          "definitions": [
+            "startsPool",
+            "navigatesToPool",
+            "setupLinksToPool",
+            "showsNavigation",
+            "lawARecordedVaultIsNotStartedAgain",
+            "lawOnlyAnOwnPoolHasAWayIn",
+            "lawSetupNeverOffersARefusedStart",
+            "lawAVaultWithoutAnAmountIsNotOfferedAgain",
+            "lawTheProjectPageShowsVisitorsNoNavigation",
+            "lawVisitorsGetNoFundPoolLink",
+            "vaultRecordedValues",
+            "maintainsValues",
+            "amountSavedValues",
+            "mayCreateValues",
+            "listedAccountValues"
+          ]
+        },
+        {
+          "heading": "Story: Fund a pool one step at a time / Funding aims at this month only while it can still count, and otherwise at the next one",
+          "line": 165,
+          "definitions": [
+            "FundMonth",
+            "VaultFacts",
+            "FundFacts",
+            "noMonth",
+            "monthAt",
+            "targetsNow",
+            "targetPeriodOf",
+            "targetIndex",
+            "targetCap",
+            "lawAFundedMonthIsNeverTheTarget",
+            "lawAMissedFirstReadAimsAtNextMonth",
+            "lawALockCanStillSaveThisMonth"
+          ]
+        },
+        {
+          "heading": "Story: Fund a pool one step at a time / A balance known to be old asks for nothing",
+          "line": 196,
+          "definitions": [
+            "PoolReading",
+            "readingUsable",
+            "lawAnOldBalanceAsksForNothing",
+            "lawAFinalDepositIsNotSuggestedAfterAReload",
+            "lawAnArrivedDepositIsNotAskedForAgain",
+            "keepsForm",
+            "lawAnArrivedDepositClosesAFormNobodySentFrom",
+            "awaitsCount",
+            "lawAMovedBalanceEndsTheWait",
+            "lawAReadSinceTheDepositEndsTheWait",
+            "awaitsLive",
+            "lawABalanceThatHoldsTheDepositEndsTheWait",
+            "lawAShortBalanceIsWaitedFor",
+            "cameInSince",
+            "lawAnUnmovedPageBalanceClosesNothing",
+            "lawABalanceTheReviewShowedClosesNothing",
+            "observedAfter",
+            "lawAReadBegunBeforeTheDepositEndsNoWait",
+            "lawAnOldObservationEndsNoWait",
+            "openedCountedValues",
+            "openedFreeValues",
+            "countedNowValues",
+            "startedAtValues",
+            "ageMsValues",
+            "keptMsValues",
+            "finalAtValues",
+            "depositFinalValues",
+            "readSinceValues",
+            "sentFreeValues",
+            "rowFreeValues",
+            "freshReading",
+            "rValues",
+            "depositArrivingValues",
+            "inUseValues"
+          ]
+        },
+        {
+          "heading": "Story: Fund a pool one step at a time / A deposit review opens only for the month and the balance the amount was made for",
+          "line": 288,
+          "definitions": [
+            "ReviewAnswer",
+            "reviewAnswer",
+            "lawAnotherMonthOpensNoReview",
+            "lawMoneyAlreadyInIsNotSentAgain",
+            "lawAVaultWithNothingNewOpensTheReview",
+            "countedPeriodValues",
+            "periodNowValues",
+            "countedFreeValues",
+            "liveFreeValues"
+          ]
+        },
+        {
+          "heading": "Story: Fund a pool one step at a time / The amount to deposit covers what the vault must hold for the month to count",
+          "line": 318,
+          "definitions": [
+            "lessOrZero",
+            "unlockedPart",
+            "askedFor",
+            "monthsAsked",
+            "keptForThisMonth",
+            "keptBesides",
+            "required",
+            "missing",
+            "validMonth",
+            "validFacts",
+            "lawACoveredVaultMissesNothing",
+            "lawTheDepositReachesTheRequiredAmount",
+            "lawLastMonthsUnpaidAmountIsKept",
+            "lawLockedFundsAreKept",
+            "lawALockedMonthAsksNothing",
+            "lawThisMonthAsksForNoOther",
+            "lawTheFirstReadAlsoHoldsThisMonth",
+            "countValues",
+            "mValues"
+          ]
+        },
+        {
+          "heading": "Story: Fund a pool one step at a time / The deposit form arrives with the amount to deposit, and never changes one a person typed or reviewed",
+          "line": 368,
+          "definitions": [
+            "DepositChoice",
+            "AmountSource",
+            "amountSource",
+            "lawATypedAmountIsNeverReplaced",
+            "lawAReviewedAmountStays",
+            "lawOnlyAnOpenReviewStopsASuggestion",
+            "lawAFinishedDepositIsNotSuggestedAgain",
+            "choiceValues",
+            "reviewHeldValues"
+          ]
+        },
+        {
+          "heading": "Story: Fund a pool one step at a time / The page shows the first unfinished step",
+          "line": 409,
+          "definitions": [
+            "NewVaults",
+            "totalSteps",
+            "lawAnUnknownTotalIsNotShown",
+            "lawTheVaultDecidesItsSteps",
+            "vaultMadeValues",
+            "withLocksValues",
+            "newVaultsValues",
+            "FundStep",
+            "nextStep",
+            "lawNoMoneyBeforeAVault",
+            "lawADepositIsAskedOnlyWhenMoneyIsMissing",
+            "lawALockIsAskedOnlyOfAVaultWithLocks",
+            "lawCompleteMeansCoveredAndLocked",
+            "emptyVault",
+            "fullMonth",
+            "lockedMonth",
+            "nextMonthPool",
+            "runningPool",
+            "startingPool",
+            "fValues"
+          ]
+        },
+        {
+          "heading": "Story: Fund a pool one step at a time / A sponsor's link carries a number of months, and the page works the amount out",
+          "line": 474,
+          "definitions": [
+            "linkMonths",
+            "SponsorAsk",
+            "sponsorAsk",
+            "takesSponsorMoney",
+            "monthNamed",
+            "monthShort",
+            "monthCovered",
+            "showsDeadline",
+            "asksBesides",
+            "keepsThisMonth",
+            "keepsLastMonth",
+            "lawAMonthWithoutAnAmountIsNotNamed",
+            "lawANamedMonthIsShortOrCovered",
+            "lawACoveredFirstMonthHasNoDeadline",
+            "offsetValues",
+            "monthUnlocked",
+            "awaitsLock",
+            "lawALinkIsForOneOrThreeMonths",
+            "lawAnyOtherNumberReadsAsOne",
+            "lawACoveredLinkSuggestsNothing",
+            "lawAMonthWithoutAnAmountTakesNoMoney",
+            "lawOnlyAVaultWithLocksAwaitsOne",
+            "linkedValues"
+          ]
+        },
+        {
+          "heading": "Story: Fund a pool one step at a time / A vault creation stops before the wallet opens when the wallet cannot pay the network fee",
+          "line": 542,
+          "definitions": [
+            "CreationStop",
+            "creationStop",
+            "lawAnotherNetworksBalanceIsNotJudged",
+            "onNetworkValues",
+            "shortValues",
+            "feeStops",
+            "lawAnUnreadBalanceStopsNothing",
+            "lawAWalletThatCanPayIsAsked",
+            "readValues",
+            "balanceValues",
+            "feeValues"
+          ]
+        },
+        {
+          "heading": "Story: Fund a pool one step at a time / A saved deposit request keeps its form open whatever the step",
+          "line": 567,
+          "definitions": [
+            "requestIsMine",
+            "lawAnotherAccountsRequestOpensNothing",
+            "savedByValues",
+            "accountValues",
+            "opensForm",
+            "lawTheFirstUnfinishedStepIsOpen",
+            "lawOnlyASavedDepositOpensAnother",
+            "askedValues",
+            "depositSavedValues"
+          ]
+        },
+        {
+          "heading": "Story: Fund a pool one step at a time / A month is called ready when nothing is missing, and funded only when pool funding says so",
+          "line": 595,
+          "definitions": [
+            "heldForThisMonth",
+            "saysChecking",
+            "saysReady",
+            "mayStopHere",
+            "lawARunningMonthIsNeverReady",
+            "lawACheckedMonthIsNotCalledFunded",
+            "lawACompletePageSaysSomething",
+            "lawStoppingHereLeavesThisMonthDone",
+            "saysFunded",
+            "lawFundedIsThePoolReadsWord",
+            "lawAReadyMonthIsNotTheFundedOne"
+          ]
+        },
+        {
+          "heading": "Story: Fund a pool one step at a time / A deadline is midnight UTC on the 1st, told in the viewer's own time",
+          "line": 626,
+          "definitions": [
+            "lawTheTargetIsThisMonthOrTheNext",
+            "lawAMonthWithADeadlineIsTheNext",
+            "periodValues"
+          ]
+        }
+      ],
+      "imports": [
+        "frontend__projections",
+        "settlement__calendar",
+        "settlement__money"
+      ],
+      "references": [
+        {
+          "target": "./projections.md",
+          "line": 9
+        },
+        {
+          "target": "./ownerVault.md",
+          "line": 11
+        },
+        {
+          "target": "./vaultLocks.md",
+          "line": 11
+        },
+        {
+          "target": "./walletConsent.md",
+          "line": 12
+        },
+        {
+          "target": "../settlement/vaultSnapshots.md",
+          "line": 226
+        },
+        {
+          "target": "./ownerVault.md",
+          "line": 228
+        }
+      ]
+    },
+    {
       "path": "spec/frontend/index.md",
-      "sha256": "4ce9ac4931bfd21d99805e01a39f1bd69cf3af08caac17ed1c69abbafc700ec5",
+      "sha256": "0e19d0c9b4ca424ca0a3f6131c20fc58734c51b0274841121680efa3d355a3ba",
       "module": "frontend",
       "stories": [],
       "rules": [],
@@ -15357,32 +15696,36 @@
           "line": 39
         },
         {
-          "target": "./projectLinks.md",
+          "target": "./fundPool.md",
           "line": 40
         },
         {
-          "target": "./projectFeed.md",
+          "target": "./projectLinks.md",
           "line": 41
         },
         {
-          "target": "./readyLabelForm.md",
+          "target": "./projectFeed.md",
           "line": 42
         },
         {
-          "target": "./feePages.md",
+          "target": "./readyLabelForm.md",
           "line": 43
         },
         {
-          "target": "./requestedRepos.md",
+          "target": "./feePages.md",
           "line": 44
         },
         {
-          "target": "./recordPages.md",
+          "target": "./requestedRepos.md",
           "line": 45
         },
         {
-          "target": "./blog.md",
+          "target": "./recordPages.md",
           "line": 46
+        },
+        {
+          "target": "./blog.md",
+          "line": 47
         }
       ]
     },
@@ -15514,7 +15857,7 @@
     },
     {
       "path": "spec/frontend/navigation.md",
-      "sha256": "0f450f0d8b88de8f2bcb044d26b4cb2b3bc3c4d50c12562e182ae123d1668a2a",
+      "sha256": "7c13a78727edf48b72341f2e93dc7b03b2d66164ade4da242e826b0705add07b",
       "module": "frontend__navigation",
       "stories": [
         {
@@ -15595,7 +15938,7 @@
         },
         {
           "heading": "Story: Open every product route at its existing address / Administration sections and project selection are parameters of the one Administration page",
-          "line": 142,
+          "line": 144,
           "definitions": [
             "AdminSectionParam",
             "AdminView",
@@ -15610,7 +15953,7 @@
         },
         {
           "heading": "Story: Open every product route at its existing address / A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled",
-          "line": 180,
+          "line": 182,
           "definitions": [
             "signInShownInPlace",
             "alwaysSignInInPlaceHoldsNoPrivateData",
@@ -15643,8 +15986,12 @@
           "line": 126
         },
         {
+          "target": "./fundPool.md",
+          "line": 130
+        },
+        {
           "target": "./emailAction.md",
-          "line": 190
+          "line": 192
         }
       ]
     },
@@ -15876,7 +16223,7 @@
     },
     {
       "path": "spec/frontend/ownerVault.md",
-      "sha256": "f47ca611d2b9c589571d5902f96834b8c463bd33f049e547d807ad46ac4b28a3",
+      "sha256": "956aa3fb190efe055632e6314e5d2421a5e4c980679462504502284724e0ace0",
       "module": "frontend__ownerVault",
       "stories": [
         {
@@ -15885,7 +16232,7 @@
         },
         {
           "heading": "Story: Check registration and transfers automatically without retiring the owner",
-          "line": 196
+          "line": 360
         }
       ],
       "rules": [
@@ -15910,6 +16257,7 @@
             "refusalLimit",
             "idleFlow",
             "initial",
+            "registeredPage",
             "flowOf",
             "withFlow",
             "visibleTo",
@@ -15928,8 +16276,54 @@
           ]
         },
         {
+          "heading": "Story: Create and register the vault without asking the wallet twice / The owner confirms the wallet for the chosen network in the setup form, and sees the address it replaces first",
+          "line": 118,
+          "definitions": [
+            "setupReplaces",
+            "setupConfirmed",
+            "SetupControl",
+            "setupShows",
+            "lawNothingIsCreatedBeforeTheWalletIsConfirmed",
+            "controlValues",
+            "setupConnectedValues",
+            "setupMayRegister",
+            "afterSetupConfirmation",
+            "lawAnUnseenAddressIsNeverReplaced",
+            "lawConfirmingAllowsTheReview",
+            "lawOtherNetworksKeepTheirWallet",
+            "setupChainValues",
+            "setupWalletValues",
+            "heldWalletValues",
+            "savedWalletsValues",
+            "shownWalletsValues"
+          ]
+        },
+        {
+          "heading": "Story: Create and register the vault without asking the wallet twice / A deposit asks the wallet only while the vault holds no more than its review showed",
+          "line": 191,
+          "definitions": [
+            "SendAnswer",
+            "SeenFunds",
+            "depositArrived",
+            "arriving",
+            "sendAnswer",
+            "lawAnUnreadBalanceSendsNothing",
+            "lawMoneyReceivedMeanwhileStopsTheSend",
+            "lawADepositThatIsNotFinalStopsTheSend",
+            "lawMoreInTheLatestBlockThanTheReviewStopsTheSend",
+            "lawAnUnchangedBalanceIsAsked",
+            "lawAHigherLatestBalanceHasArrived",
+            "lawAPayoutDoesNotHideADeposit",
+            "lawALowerLatestBalanceStopsNothing",
+            "finalFundsValues",
+            "latestFundsValues",
+            "openedFreeValues",
+            "heldReadValues"
+          ]
+        },
+        {
           "heading": "Story: Create and register the vault without asking the wallet twice / A withdrawal that would break the month's promise is refused on Slop's pages",
-          "line": 117,
+          "line": 265,
           "definitions": [
             "review",
             "canSend",
@@ -15938,10 +16332,13 @@
         },
         {
           "heading": "Story: Create and register the vault without asking the wallet twice / A wallet reply settles only its own attempt; an unclear one waits for the owner",
-          "line": 150,
+          "line": 298,
           "definitions": [
             "canWalletReply",
             "walletReply",
+            "depositAsked",
+            "lawASignedOutDepositIsRecordedAsSent",
+            "lawASignedOutDeclineReturnsToTheReview",
             "canConfirmUnsent",
             "confirmUnsent",
             "canEnterCandidate",
@@ -15950,7 +16347,7 @@
         },
         {
           "heading": "Story: Check registration and transfers automatically without retiring the owner / A timer asks only for a wallet-returned hash the owner is not editing",
-          "line": 198,
+          "line": 362,
           "definitions": [
             "canEdit",
             "edit",
@@ -15962,7 +16359,7 @@
         },
         {
           "heading": "Story: Check registration and transfers automatically without retiring the owner / Only a finalized matching result registers or counts, and a refusal or failed read keeps the saved request",
-          "line": 240,
+          "line": 404,
           "definitions": [
             "canAnswer",
             "answer"
@@ -15970,7 +16367,7 @@
         },
         {
           "heading": "Story: Check registration and transfers automatically without retiring the owner / Live attempts stay saved, owned and fresh, and only an answer completes a flow",
-          "line": 271,
+          "line": 435,
           "definitions": [
             "flowSaved",
             "alwaysLiveRequestsAreSaved",
@@ -16019,7 +16416,9 @@
         "frontend__walletAttempt",
         "frontend__projections",
         "frontend__vaultLocks",
-        "settlement__money"
+        "settlement__money",
+        "backend__wallets",
+        "frontend__walletConsent"
       ],
       "references": [
         {
@@ -16047,12 +16446,16 @@
           "line": 41
         },
         {
+          "target": "../backend/wallets.md",
+          "line": 123
+        },
+        {
           "target": "./projections.md",
-          "line": 125
+          "line": 273
         },
         {
           "target": "./vaultLocks.md",
-          "line": 130
+          "line": 278
         }
       ]
     },
@@ -16350,7 +16753,7 @@
     },
     {
       "path": "spec/frontend/presentation.md",
-      "sha256": "9d3d64421ee96a8fd8d8978d636f99c9693cf8ffc4851daf17d6021bb198261a",
+      "sha256": "21071c9d457f4c0e648deba8082a0cb3896eb9c616181c494e96b341ba5a88ec",
       "module": "frontend__presentation",
       "stories": [
         {
@@ -16371,31 +16774,31 @@
         },
         {
           "heading": "Story: Use the approved page-view beacon without exposing private navigation",
-          "line": 554
+          "line": 555
         },
         {
           "heading": "Story: Read token tickers without mistaking them for a dollar valuation",
-          "line": 600
+          "line": 601
         },
         {
           "heading": "Story: Read exact amounts in their own asset",
-          "line": 656
+          "line": 657
         },
         {
           "heading": "Story: See the site under the name it was reached by",
-          "line": 707
+          "line": 708
         },
         {
           "heading": "Story: Hand the contribution prompt to an agent",
-          "line": 731
+          "line": 732
         },
         {
           "heading": "Story: Choose the contributor or maintainer journey on Home",
-          "line": 788
+          "line": 789
         },
         {
           "heading": "Story: Open Home without a ranking of people",
-          "line": 832
+          "line": 833
         }
       ],
       "rules": [
@@ -16625,7 +17028,7 @@
         },
         {
           "heading": "Story: Use the approved page-view beacon without exposing private navigation / Only production slop.cash loads the approved first-party Cloudflare beacon",
-          "line": 556,
+          "line": 557,
           "definitions": [
             "SiteEnvironment",
             "BeaconEvidence",
@@ -16636,7 +17039,7 @@
         },
         {
           "heading": "Story: Use the approved page-view beacon without exposing private navigation / A blocked or failed beacon cannot block the page or its actions",
-          "line": 582,
+          "line": 583,
           "definitions": [
             "BeaconStatus",
             "pageMayProceed",
@@ -16647,7 +17050,7 @@
         },
         {
           "heading": "Story: Read token tickers without mistaking them for a dollar valuation / Project tokens have one dollar prefix while native and approved stablecoin tickers have none",
-          "line": 602,
+          "line": 603,
           "definitions": [
             "TickerKind",
             "DecodedTicker",
@@ -16664,7 +17067,7 @@
         },
         {
           "heading": "Story: Read exact amounts in their own asset / Amounts display exactly in their asset's decimals with grouped whole digits and no trailing fraction zeros",
-          "line": 662,
+          "line": 663,
           "definitions": [
             "ShownAmount",
             "decimalPlaces",
@@ -16683,7 +17086,7 @@
         },
         {
           "heading": "Story: See the site under the name it was reached by / The wordmark and footer domain follow the serving host",
-          "line": 712,
+          "line": 713,
           "definitions": [
             "PublicDomain",
             "publicDomain",
@@ -16693,7 +17096,7 @@
         },
         {
           "heading": "Story: Hand the contribution prompt to an agent / Agent shortcuts sit beside the generic agent setup and opening one also copies the prompt",
-          "line": 736,
+          "line": 737,
           "definitions": [
             "AgentTarget",
             "AgentPayload",
@@ -16713,7 +17116,7 @@
         },
         {
           "heading": "Story: Choose the contributor or maintainer journey on Home / Home offers a Contributor / Maintainer switch whose journey sets the heading, the prompt and every agent's skill address together",
-          "line": 793,
+          "line": 794,
           "definitions": [
             "HomeAudience",
             "CopyFeedback",
@@ -16732,7 +17135,7 @@
         },
         {
           "heading": "Story: Open Home without a ranking of people / Home shows no ranking of contributors",
-          "line": 838,
+          "line": 839,
           "definitions": [
             "homeRanksContributors",
             "lawHomeNeverRanksContributors",
@@ -16772,8 +17175,12 @@
           "line": 429
         },
         {
+          "target": "./fundPool.md",
+          "line": 519
+        },
+        {
           "target": "./projections.md#a-projects-month-shows-shares-while-funded-and-merged-pull-requests-otherwise",
-          "line": 847
+          "line": 848
         }
       ]
     },
@@ -16994,7 +17401,7 @@
     },
     {
       "path": "spec/frontend/projections.md",
-      "sha256": "54c15c9e922031a1ad08f9cd8527ffa89594abed77731ad16609ed27aeef7123",
+      "sha256": "f8a92609ff9942d9a29d575e748da4d4106b2ca3d07e0b6ca571bdc4a3449c18",
       "module": "frontend__projections",
       "stories": [
         {
@@ -17027,7 +17434,7 @@
         },
         {
           "heading": "Story: See my contributor allocation on Payouts",
-          "line": 842
+          "line": 883
         }
       ],
       "rules": [
@@ -17328,14 +17735,30 @@
             "lawPublicPageNeverSendsAWithdrawal",
             "lawSavedRequestIsCheckedNotRepeated",
             "lawInactiveProjectOffersNothing",
+            "lawInactiveProjectTakesNoMoney",
             "savedValues",
             "countersOnRecordValues",
             "activeValues"
           ]
         },
         {
+          "heading": "Story: Let anyone fund a project from its public page and see who funded / A public deposit asks the wallet only while the project stands as it was reviewed",
+          "line": 773,
+          "definitions": [
+            "ProjectRead",
+            "DepositStanding",
+            "depositStanding",
+            "standingAsksWallet",
+            "lawOnlyTheReviewedProjectAsksTheWallet",
+            "lawAnUnreadProjectIsNotCalledClosed",
+            "projectReadValues",
+            "vaultKeptValues",
+            "amountKeptValues"
+          ]
+        },
+        {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / Free funds show how many whole months of the current amount they cover",
-          "line": 769,
+          "line": 810,
           "definitions": [
             "FreeRead",
             "Coverage",
@@ -17352,7 +17775,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / \"Funded by\" lists finalized deposits, naming a depositor only by a single public account",
-          "line": 806,
+          "line": 847,
           "definitions": [
             "FundersView",
             "noFundersText",
@@ -17364,7 +17787,7 @@
         },
         {
           "heading": "Story: See my contributor allocation on Payouts / Payouts shows only the signed-in account's allocation row, and a failed read is unavailable, never absent",
-          "line": 848,
+          "line": 889,
           "definitions": [
             "AllocationRecipient",
             "AllocationFile",
@@ -17387,7 +17810,7 @@
         },
         {
           "heading": "Story: See my contributor allocation on Payouts / The row is Sent with a transfer, Unclaimed after the final batch, Scheduled with a timely wallet, and otherwise Awaiting wallet until the deadline and Unclaimed from it",
-          "line": 907,
+          "line": 948,
           "definitions": [
             "timelyAllocationWallet",
             "allocationDisplay",
@@ -17495,20 +17918,24 @@
           "line": 698
         },
         {
-          "target": "../settlement/vaultDeposits.md",
-          "line": 808
+          "target": "./ownerVault.md#a-deposit-asks-the-wallet-only-while-the-vault-holds-no-more-than-its-review-showed",
+          "line": 782
         },
         {
           "target": "../settlement/vaultDeposits.md",
-          "line": 816
+          "line": 849
+        },
+        {
+          "target": "../settlement/vaultDeposits.md",
+          "line": 857
         },
         {
           "target": "../settlement/contributorAllocation.md",
-          "line": 860
+          "line": 901
         },
         {
           "target": "../ui/status.md",
-          "line": 917
+          "line": 958
         }
       ]
     },
@@ -18100,7 +18527,7 @@
     },
     {
       "path": "spec/frontend/registry.md",
-      "sha256": "e880710ee0aecaef68f271abe7ea73790c204e701aa048c077d09e887a70a55d",
+      "sha256": "cb3df6107c5adc55b86705e36bc02d699d6226b8c34af10996d04b937842d134",
       "module": "frontend__registry",
       "stories": [
         {
@@ -18316,7 +18743,7 @@
     },
     {
       "path": "spec/frontend/routes.md",
-      "sha256": "48283f3ec5038281272ad1fc4b437bda1e22554785eaea68b67200cfc2a46241",
+      "sha256": "aae2dff96d91795c7384e886db6902197eea9708808a76e39680b8bbee47b069",
       "module": "frontend__routes",
       "stories": [
         {
@@ -18390,16 +18817,20 @@
           "line": 96
         },
         {
+          "target": "./fundPool.md",
+          "line": 99
+        },
+        {
           "target": "../backend/blog.md",
-          "line": 116
+          "line": 119
         },
         {
           "target": "../app/index.md",
-          "line": 120
+          "line": 123
         },
         {
           "target": "./navigation.md",
-          "line": 121
+          "line": 124
         }
       ]
     },
@@ -19086,7 +19517,7 @@
     },
     {
       "path": "spec/frontend/walletConsent.md",
-      "sha256": "c1008dc16bfdb06d162a7a82e8ccd8f3ea6cfba08b8cbd5f7b0c584dfef98a7d",
+      "sha256": "dad43e687c72c5bea138551b29626a0018f4ca0816268c2cc665f7a6effdce65",
       "module": "frontend__walletConsent",
       "stories": [
         {
@@ -19095,11 +19526,11 @@
         },
         {
           "heading": "Story: Sign exactly the binding the server prepared",
-          "line": 126
+          "line": 127
         },
         {
           "heading": "Story: Claim a reserved award from one link",
-          "line": 310
+          "line": 311
         }
       ],
       "rules": [
@@ -19144,7 +19575,7 @@
         },
         {
           "heading": "Story: Sign exactly the binding the server prepared / The prepared and signed bytes must equal the server's message before posting",
-          "line": 128,
+          "line": 129,
           "definitions": [
             "canPrepare",
             "prepare",
@@ -19160,7 +19591,7 @@
         },
         {
           "heading": "Story: Sign exactly the binding the server prepared / Posting names the expected account; a 401 asks to sign in again, and closing discards late replies",
-          "line": 190,
+          "line": 191,
           "definitions": [
             "PostResult",
             "canPost",
@@ -19173,7 +19604,7 @@
         },
         {
           "heading": "Story: Sign exactly the binding the server prepared / Rules",
-          "line": 215,
+          "line": 216,
           "definitions": [
             "signedPhase",
             "alwaysSignatureMatchesPrepared",
@@ -19222,7 +19653,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link / Payouts offers Claim on a reserved vault award while its network has no confirmed wallet",
-          "line": 335,
+          "line": 336,
           "definitions": [
             "ClaimableWallet",
             "sameFamily",
@@ -19236,7 +19667,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link / A claim connects one wallet of the award's family and never replaces a confirmed address",
-          "line": 360,
+          "line": 361,
           "definitions": [
             "claimAccepts",
             "lawClaimKeepsConfirmedAddress",
@@ -19245,7 +19676,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link / A claim signs the binding only for the address confirmed on the award's network",
-          "line": 381,
+          "line": 382,
           "definitions": [
             "claimReview",
             "lawClaimReviewsOnlyTheConfirmedAddress",
@@ -19257,7 +19688,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link / A member chooses public reuse once for the confirmed wallet on each signed network",
-          "line": 416,
+          "line": 417,
           "definitions": [
             "publicReuseChecked",
             "reuseSaveEnabled",
@@ -19267,7 +19698,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link / Each claim attempt starts from the registry, so a retry never registers a network that confirmed the address",
-          "line": 447,
+          "line": 448,
           "definitions": [
             "claimRegisters",
             "lawRetryRegistersNoConfirmedNetwork"
@@ -19292,12 +19723,16 @@
           "line": 17
         },
         {
+          "target": "./ownerVault.md",
+          "line": 109
+        },
+        {
           "target": "../backend/bindingConsent.md",
-          "line": 152
+          "line": 153
         },
         {
           "target": "../backend/wallets.md",
-          "line": 320
+          "line": 321
         }
       ]
     },
@@ -40610,7 +41045,7 @@
     },
     {
       "path": "spec/settlement/vaultSnapshots.md",
-      "sha256": "a1b07994416b5100f2e86d9d215aa8dbdd3cfd31592740bd68133edbec8f626f",
+      "sha256": "5ced99b1aab66a78af7d576c4dd182689557d3eb14bf597e1f51b38d135ef84a",
       "module": "settlement__vaultSnapshots",
       "stories": [
         {
@@ -40866,6 +41301,17 @@
             "nowValues",
             "refreshFailedValues"
           ]
+        },
+        {
+          "heading": "Story: Public vault totals show the last finalized value, never a fabricated zero / A page that asks for money can read a vault's latest totals, which are never stored or shown as funds",
+          "line": 649,
+          "definitions": [
+            "LatestRead",
+            "latestServed",
+            "lawAHalfReadVaultIsLeftOut",
+            "lawASolanaVaultIsLeftOut",
+            "latestAskedValues"
+          ]
         }
       ],
       "imports": [
@@ -40893,6 +41339,10 @@
         {
           "target": "./monthPledges.md",
           "line": 583
+        },
+        {
+          "target": "../frontend/ownerVault.md",
+          "line": 661
         }
       ]
     },

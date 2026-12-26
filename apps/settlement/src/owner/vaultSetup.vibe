@@ -169,7 +169,7 @@ function adminMessage(project: VaultProject): string {
   const repositories = project.terms.manifest.repositories
   const repository = Array.isArray(repositories) ? fieldsOf(repositories[0]) : undefined
   const path = currentRepositoryPath(textOf(repository?.githubUrl)) ?? textOf(repository?.id) ?? project.view.repositories[0]?.fullName ?? ""
-  return `Only the project steward or an admin of ${path} can set up the project vault.`
+  return `Only an admin of ${path} on GitHub, or the account this project is listed under, can set up its vault.`
 }
 
 effect function currentAuthority(project: VaultProject, actor: VaultActor) {
@@ -885,7 +885,7 @@ export effect function registerBegun(context: RegisterContext) {
   const manifest = fieldsOf(appended.manifest) ?? {}
   const now = termsOf(manifest).reward
   const notice = input.scope === "ordinary" && textOf(now.monthlyCapMinor) !== textOf(terms.reward.monthlyCapMinor)
-    ? `Creation used a monthly cap of ${textOf(terms.reward.monthlyCapDisplay) ?? ""}. The project now uses ${textOf(now.monthlyCapDisplay) ?? ""}. Use the automatic payment controls below to apply the new cap.`
+    ? `Creation used a monthly amount of ${textOf(terms.reward.monthlyCapDisplay) ?? ""}. The project now uses ${textOf(now.monthlyCapDisplay) ?? ""}. Apply the new amount to the vault in Settings.`
     : undefined
   return { status: "registered", deployment: evidence.record, project: manifest, revision: appended.project.revision, ...(notice === undefined ? {} : { notice }) } satisfies VaultAnswer
 }

@@ -45,7 +45,7 @@ export const meta: ComponentMeta<WalletChooserProps> = {
     "No Solana wallet": async ({ canvasElement }: Context) => {
       const canvas = within(canvasElement);
       await expect(canvas.queryByRole("button")).toBeNull();
-      await expect(canvas.getByText("No Solana wallet found. Install one, then reload.")).toBeVisible();
+      await expect(canvas.getByText("No Solana wallet found in this browser. Install one and reload, or on a phone open this page inside your wallet app.")).toBeVisible();
     },
   },
 };

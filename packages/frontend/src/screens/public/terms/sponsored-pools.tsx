@@ -86,7 +86,7 @@ export const sponsoredPools: TermsPage = {
         <li>
           A maintainer share, if you set one. A project can direct up to 30% of
           its monthly pool to the people who merge or close outside pull
-          requests. You set it on your project's manage page, under Monthly
+          requests. You set it in your project's Settings, under Monthly
           rewards, and it starts with the next month.
         </li>
         <li>
@@ -125,8 +125,8 @@ export const sponsoredPools: TermsPage = {
       <h2>If your repo is funded</h2>
       <ul>
         <li>
-          You create the project's vault on your manage page, which takes a
-          couple of minutes. You own the vault.
+          You create the project's vault from your project's Settings, under Set
+          up a paid pool, which takes a couple of minutes. You own the vault.
         </li>
         <li>
           Slop Cash deposits into it one month at a time. The treasury holds

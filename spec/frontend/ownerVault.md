@@ -80,8 +80,9 @@ pure val hiddenAskLimit = 120
 pure val refusalLimit = 3
 pure val idleFlow: Flow = { phase: Idle, slot: WA::noAttempt, slotOwner: 0, awaiting: "", sentLifetime: 0, inflight: NoCheck,
   autoAsks: 0, refusals: 0, stopped: false, hiddenAsks: 0, depositOnly: false }
-pure val initial: OwnerVault = { owner: 0, lifetime: 0, editing: false, creation: idleFlow, transfer: idleFlow, notice: Quiet, lateReplies: 0,
+pure val initial: OwnerVault = { owner: 0, lifetime: 1, editing: false, creation: idleFlow, transfer: idleFlow, notice: Quiet, lateReplies: 0,
   used: List(), hidden: false }
+pure val registeredPage: OwnerVault = { ...initial, creation: { ...idleFlow, phase: Done } }
 pure def flowOf(v: OwnerVault, target: Target): Flow = if (target == Creation) v.creation else v.transfer
 pure def withFlow(target: Target, flow: Flow, v: OwnerVault): OwnerVault =
   if (target == Creation) { ...v, creation: flow } else { ...v, transfer: flow }
@@ -112,6 +113,153 @@ pure def reviewed(flow: Flow, depositOnly: bool): Flow = { ...flow, phase: Revie
 pure def canReviewDeposit(v: OwnerVault, by: int): bool = by == actor(v) and v.creation.phase == Done
   and (v.transfer.phase == Idle or v.transfer.phase == Failed or v.transfer.phase == Done or v.transfer.phase == Reviewed)
 pure def reviewDeposit(v: OwnerVault, by: int): OwnerVault = withFlow(Transfer, reviewed(v.transfer, true), { ...v, notice: Quiet })
+```
+
+### The owner confirms the wallet for the chosen network in the setup form, and sees the address it replaces first
+
+A vault is created only by a wallet the owner has confirmed on the vault's
+network. The owner confirms it in the setup form itself, which stays open
+with the wallet connected (operator decision, 24 December 2026). The
+[wallet registry](../backend/wallets.md) registers the address for that
+network's chain alone and asks the wallet for one signature. The owner's
+other networks keep the wallets saved for them. The form says beforehand
+that the GitHub identity and the address become public for good. When the
+chain already has a different saved address, confirmed or not, the form
+shows it beside the connected one, and nothing is registered until the owner
+presses the button.
+
+The confirmation reads the saved wallets again first. If it would replace an
+address the form did not show, it registers nothing and asks the owner to
+reload. If the connected address turns out to be confirmed already, it asks
+for no signature. It also registers nothing when the signed-in account, or
+the connected EVM wallet's account, is no longer the one the form shows. A
+second press while the wallet is open asks for nothing more. A declined
+signature leaves the address saved but unconfirmed and the form usable, and
+the form says to press the same button again. Once the wallet is confirmed the server
+reviews the creation as before.
+
+The form shows a control only while it applies. Before the wallet is
+confirmed these are the network, the connection and the confirmation. After
+it, the automatic-payment choice and the button that creates the vault take
+their place. Recovering an existing vault and reading the options again sit
+in one closed section at the bottom. When the options could not be read, or a
+message asks to read them again, that button stands beside the message.
+
+```quint
+import wallets as W from "../backend/wallets"
+import walletConsent as WC from "./walletConsent"
+pure def setupReplaces(savedWallets: List[WC::ClaimableWallet], setupChain: W::WalletChain, setupWallet: str): str =
+  savedWallets.select(w => w.chain == setupChain and w.address != setupWallet).listMap(w => w.address).nthOr(0, "")
+pure def setupConfirmed(savedWallets: List[WC::ClaimableWallet], setupChain: W::WalletChain, setupWallet: str): bool =
+  savedWallets.some(w => w.chain == setupChain and w.confirmed and w.address == setupWallet)
+type SetupControl = ConfirmControl | AutomaticControl | CreateControl | RecoverControl
+pure def setupShows(control: SetupControl, setupConnected: bool, setupWalletConfirmed: bool): bool = match control {
+  | ConfirmControl => setupConnected and not(setupWalletConfirmed)
+  | AutomaticControl => setupConnected and setupWalletConfirmed
+  | CreateControl => setupConnected and setupWalletConfirmed
+  | RecoverControl => not(setupConnected)
+}
+pure def lawNothingIsCreatedBeforeTheWalletIsConfirmed(control: SetupControl, setupConnected: bool): bool =
+  (control == AutomaticControl or control == CreateControl) implies not(setupShows(control, setupConnected, false))
+pure val controlValues = Set(ConfirmControl, AutomaticControl, CreateControl, RecoverControl)
+pure val setupConnectedValues = Set(true, false)
+pure def setupMayRegister(shownWallets: List[WC::ClaimableWallet], savedWallets: List[WC::ClaimableWallet],
+  setupChain: W::WalletChain, setupWallet: str): bool =
+  setupReplaces(savedWallets, setupChain, setupWallet) == ""
+    or setupReplaces(savedWallets, setupChain, setupWallet) == setupReplaces(shownWallets, setupChain, setupWallet)
+pure def afterSetupConfirmation(savedWallets: List[WC::ClaimableWallet], setupChain: W::WalletChain, setupWallet: str): List[WC::ClaimableWallet] =
+  savedWallets.select(w => w.chain != setupChain).append({ chain: setupChain, address: setupWallet, confirmed: true })
+pure def lawAnUnseenAddressIsNeverReplaced(shownWallets: List[WC::ClaimableWallet], savedWallets: List[WC::ClaimableWallet],
+  setupChain: W::WalletChain, setupWallet: str): bool =
+  (setupMayRegister(shownWallets, savedWallets, setupChain, setupWallet) and setupReplaces(savedWallets, setupChain, setupWallet) != "")
+    implies setupReplaces(shownWallets, setupChain, setupWallet) == setupReplaces(savedWallets, setupChain, setupWallet)
+pure def lawConfirmingAllowsTheReview(savedWallets: List[WC::ClaimableWallet], setupChain: W::WalletChain, setupWallet: str): bool =
+  setupConfirmed(afterSetupConfirmation(savedWallets, setupChain, setupWallet), setupChain, setupWallet)
+pure def lawOtherNetworksKeepTheirWallet(savedWallets: List[WC::ClaimableWallet], setupChain: W::WalletChain, setupWallet: str,
+  heldWallet: WC::ClaimableWallet): bool =
+  heldWallet.chain != setupChain implies
+    (savedWallets.includes(heldWallet) iff afterSetupConfirmation(savedWallets, setupChain, setupWallet).includes(heldWallet))
+pure val setupChainValues = Set(W::Base, W::Robinhood, W::Solana)
+pure val setupWalletValues = Set("w1", "w2")
+pure val heldWalletValues = Set({ chain: W::Base, address: "w1", confirmed: true }, { chain: W::Robinhood, address: "w2", confirmed: false })
+pure val savedWalletsValues = Set(List(), List({ chain: W::Base, address: "w1", confirmed: true }),
+  List({ chain: W::Base, address: "w2", confirmed: false }, { chain: W::Robinhood, address: "w2", confirmed: false }))
+pure val shownWalletsValues = Set(List(), List({ chain: W::Base, address: "w1", confirmed: true }),
+  List({ chain: W::Base, address: "w2", confirmed: false }))
+```
+
+### A deposit asks the wallet only while the vault holds no more than its review showed
+
+A review shows the vault's free funds, and someone else, or the same person in
+another tab, may deposit while it is open. Every deposit this site sends,
+alone or in one request with an approval or a lock, on every page and network,
+reads the vault's live free funds once more after everything else is prepared
+and immediately before the wallet is asked. When they are higher than the
+review showed, nothing is sent, the review closes and the page says how much
+the vault received. When they cannot be read, nothing is sent and the page
+says so; any other failed read says its own reason. The tab remembers a
+deposit as sent only after this check, as the wallet is asked, so a stopped
+one leaves nothing behind. A token approval moves no money into the vault
+and is not held back; the review that follows it is compared with the one the
+approval was given for.
+
+A registered vault's free funds are read as of the finalized block, so a deposit
+that is in a block but not final yet is not among them, and a second person
+could be asked for the same money. On EVM networks a deposit review therefore
+opens, and a deposit is sent, only after the vault's deposited total and free
+funds are also read in the latest block, after the finalized ones. The same
+finalized totals are compared with the review and with the latest block, and
+the finalized block is not read again in between, so a deposit that becomes
+final while the page checks is still seen. When either is higher in the latest
+block, a deposit has arrived: no review opens, nothing is sent, an
+open review closes, and the page says how much arrived, that it is waiting to be
+final and that nothing needs to be sent now, and offers to check again. The
+deposited total only grows with deposits, so a payout or a withdrawal in the
+same blocks does not hide one; free funds that are only lower stop nothing.
+Money released back into the free funds can stop a deposit until it is final: a
+deposit held back for some minutes is accepted, one sent twice is not. When the
+latest block cannot be read, nothing is sent. Somebody who means to add more
+waits until the first deposit is final. A new vault that is not registered yet
+is read in the latest block alone, so an arrived deposit is already among its
+free funds. A Solana vault is read finalized only, so there a deposit that is
+not final yet does not count.
+
+```quint
+type SendAnswer = DepositAsked | ReceivedSince | DepositArriving | BalanceUnread
+type SeenFunds = { deposited: M::Amount, free: M::Amount }
+pure def depositArrived(finalFunds: SeenFunds, latestFunds: SeenFunds): bool =
+  M::compareAmounts(latestFunds.deposited, finalFunds.deposited) > 0 or M::compareAmounts(latestFunds.free, finalFunds.free) > 0
+pure def arriving(finalFunds: SeenFunds, latestFunds: SeenFunds): M::Amount =
+  if (M::compareAmounts(latestFunds.deposited, finalFunds.deposited) > 0) M::subtractAmounts(latestFunds.deposited, finalFunds.deposited)
+  else if (M::compareAmounts(latestFunds.free, finalFunds.free) > 0) M::subtractAmounts(latestFunds.free, finalFunds.free) else M::zero
+pure def sendAnswer(openedFree: M::Amount, heldRead: bool, finalFunds: SeenFunds, latestFunds: SeenFunds): SendAnswer =
+  if (not(heldRead)) BalanceUnread
+  else if (M::compareAmounts(finalFunds.free, openedFree) > 0) ReceivedSince
+  else if (depositArrived(finalFunds, latestFunds)) DepositArriving else DepositAsked
+pure def lawAnUnreadBalanceSendsNothing(openedFree: M::Amount, finalFunds: SeenFunds, latestFunds: SeenFunds): bool =
+  sendAnswer(openedFree, false, finalFunds, latestFunds) == BalanceUnread
+pure def lawMoneyReceivedMeanwhileStopsTheSend(openedFree: M::Amount, heldRead: bool, finalFunds: SeenFunds, latestFunds: SeenFunds): bool =
+  M::compareAmounts(finalFunds.free, openedFree) > 0 implies sendAnswer(openedFree, heldRead, finalFunds, latestFunds) != DepositAsked
+pure def lawADepositThatIsNotFinalStopsTheSend(openedFree: M::Amount, heldRead: bool, finalFunds: SeenFunds, latestFunds: SeenFunds): bool =
+  depositArrived(finalFunds, latestFunds) implies sendAnswer(openedFree, heldRead, finalFunds, latestFunds) != DepositAsked
+pure def lawMoreInTheLatestBlockThanTheReviewStopsTheSend(openedFree: M::Amount, heldRead: bool, finalFunds: SeenFunds, latestFunds: SeenFunds): bool =
+  (M::validAmount(openedFree) and M::validAmount(finalFunds.free) and M::validAmount(latestFunds.free) and M::compareAmounts(latestFunds.free, openedFree) > 0)
+    implies sendAnswer(openedFree, heldRead, finalFunds, latestFunds) != DepositAsked
+pure def lawAnUnchangedBalanceIsAsked(openedFree: M::Amount, finalFunds: SeenFunds, latestFunds: SeenFunds): bool =
+  (M::compareAmounts(finalFunds.free, openedFree) <= 0 and not(depositArrived(finalFunds, latestFunds)))
+    implies sendAnswer(openedFree, true, finalFunds, latestFunds) == DepositAsked
+pure def lawAHigherLatestBalanceHasArrived(finalFunds: SeenFunds, latestFunds: SeenFunds): bool =
+  M::compareAmounts(latestFunds.free, finalFunds.free) > 0 implies depositArrived(finalFunds, latestFunds)
+pure def lawAPayoutDoesNotHideADeposit(finalFunds: SeenFunds, latestFunds: SeenFunds): bool =
+  M::compareAmounts(latestFunds.deposited, finalFunds.deposited) > 0 implies depositArrived(finalFunds, latestFunds)
+pure def lawALowerLatestBalanceStopsNothing(finalFunds: SeenFunds, latestFunds: SeenFunds): bool =
+  (M::compareAmounts(latestFunds.free, finalFunds.free) <= 0 and M::compareAmounts(latestFunds.deposited, finalFunds.deposited) <= 0)
+    implies not(depositArrived(finalFunds, latestFunds))
+pure val finalFundsValues = Set({ deposited: M::zero, free: M::zero }, { deposited: List(500), free: List(500) })
+pure val latestFundsValues = Set({ deposited: M::zero, free: M::zero }, { deposited: List(500), free: M::zero },
+  { deposited: List(500), free: List(500) }, { deposited: List(0, 1), free: List(500) }, { deposited: List(500), free: List(0, 1) })
+pure val openedFreeValues = Set(M::zero, List(500))
+pure val heldReadValues = Set(true, false)
 ```
 
 ### A withdrawal that would break the month's promise is refused on Slop's pages
@@ -151,7 +299,11 @@ pure def send(v: OwnerVault, target: Target, identity: str, stored: bool, by: in
 
 A returned hash is saved with compare-and-set; a decline clears the exact
 unsigned record. Each reply carries the page lifetime its request was sent
-in, and is applied once. A reply after an account change or sign-out still
+in, and is applied once. A page opens in lifetime 1 and every sign-in or
+sign-out starts the next one, so a visitor who never signs in has a lifetime
+too: the hash of their deposit is recorded, and their decline returns to the
+review, exactly as the owner's. A recorded send lifetime of 0 means no
+request waits for a reply. A reply after an account change or sign-out still
 lands in its own account's slot and leaves the notice alone. It changes
 nothing on screen while another account or no one is signed in. If the same
 account has signed in again and is shown its resumed attempt, that attempt
@@ -180,6 +332,18 @@ pure def walletReply(v: OwnerVault, target: Target, lifetime: int, identity: str
     { ...v, lateReplies: v.lateReplies + 1 })
   else withFlow(target, { ...flow, slot: slot, awaiting: "", sentLifetime: 0,
     phase: if (reply == WA::Signed) Sent else if (reply == WA::Declined) Reviewed else Unclear }, v)
+pure def depositAsked(identity: str): OwnerVault =
+  send(reviewDeposit(registeredPage, visitor), Transfer, identity, true, visitor)
+pure def lawASignedOutDepositIsRecordedAsSent(identity: str, hash: str): bool =
+  (identity != "" and hash != "") implies (
+    canWalletReply(depositAsked(identity), Transfer, depositAsked(identity).lifetime, identity, WA::Signed, hash, adapter)
+    and walletReply(depositAsked(identity), Transfer, depositAsked(identity).lifetime, identity, WA::Signed, hash, adapter).transfer.phase == Sent
+    and walletReply(depositAsked(identity), Transfer, depositAsked(identity).lifetime, identity, WA::Signed, hash, adapter).transfer.slot.hash == hash)
+pure def lawASignedOutDeclineReturnsToTheReview(identity: str): bool =
+  identity != "" implies (
+    canWalletReply(depositAsked(identity), Transfer, depositAsked(identity).lifetime, identity, WA::Declined, "", adapter)
+    and walletReply(depositAsked(identity), Transfer, depositAsked(identity).lifetime, identity, WA::Declined, "", adapter).transfer.phase == Reviewed
+    and walletReply(depositAsked(identity), Transfer, depositAsked(identity).lifetime, identity, WA::Declined, "", adapter).transfer.slot == WA::noAttempt)
 pure def canConfirmUnsent(v: OwnerVault, target: Target, by: int): bool = mayAct(v, flowOf(v, target), by)
   and flowOf(v, target).phase == Unclear
 pure def confirmUnsent(v: OwnerVault, target: Target, by: int): OwnerVault =
@@ -334,7 +498,7 @@ pure def stepOnlyFinalResultsComplete(before: OwnerVault, via: str, after: Owner
   (before.creation.phase != Done and after.creation.phase == Done) or (before.transfer.phase != Done and after.transfer.phase == Done)
     implies via == "answer"
 pure def sometimesRegisteredWithoutClick(v: OwnerVault): bool = v.creation.phase == Done and v.creation.autoAsks > 0
-pure def sometimesUnclearResumed(v: OwnerVault): bool = v.creation.phase == Unclear and v.lifetime > 1
+pure def sometimesUnclearResumed(v: OwnerVault): bool = v.creation.phase == Unclear and v.lifetime > 2
 pure def sometimesOtherAccountSeesNothing(v: OwnerVault): bool = v.owner > 0 and v.creation.phase == Idle
   and v.creation.slot != WA::noAttempt and v.creation.slotOwner != v.owner
 pure def sometimesWithdrawalRefused(v: OwnerVault): bool = v.notice == WithdrawalRefused
@@ -349,7 +513,7 @@ pure def sometimesLateReply(v: OwnerVault): bool = v.lateReplies > 0
 pure def sometimesDepositedWithoutSession(v: OwnerVault): bool = v.owner == 0 and v.transfer.depositOnly and v.transfer.phase == Sent
 pure val accountValues = Set(1, 2)
 pure val byValues = Set(1, 2, server, adapter, timer, tab, visitor)
-pure val lifetimeValues = Set(1, 2)
+pure val lifetimeValues = Set(1, 2, 3)
 pure val identityValues = Set("c1", "c2", "t1")
 pure val hashValues = Set("", "h1")
 pure val candidateValues = Set("h2")
@@ -361,21 +525,21 @@ pure val weight_ask = 4
 pure val weight_answer = 6
 pure val eval_witness_sometimesDepositedWithoutSession = (("signIn", 1, 1),
   ("review", Creation, M::zero, P::fundedPool, VL::noLocks, 1), ("send", Creation, "c1", true, 1),
-  ("walletReply", Creation, 1, "c1", WA::Signed, "h1", adapter), ("ask", Creation, OwnerCheck, 1),
-  ("answer", Creation, 1, OwnerCheck, FinalRead, server), ("signOut", 1), ("reviewDeposit", visitor),
-  ("send", Transfer, "t1", true, visitor), ("walletReply", Transfer, 2, "t1", WA::Signed, "h1", adapter))
+  ("walletReply", Creation, 2, "c1", WA::Signed, "h1", adapter), ("ask", Creation, OwnerCheck, 1),
+  ("answer", Creation, 2, OwnerCheck, FinalRead, server), ("signOut", 1), ("reviewDeposit", visitor),
+  ("send", Transfer, "t1", true, visitor), ("walletReply", Transfer, 3, "t1", WA::Signed, "h1", adapter))
 pure val eval_witness_sometimesReceived = (("signIn", 1, 1),
   ("review", Creation, M::zero, P::fundedPool, VL::noLocks, 1), ("send", Creation, "c1", true, 1),
-  ("walletReply", Creation, 1, "c1", WA::Signed, "h1", adapter), ("ask", Creation, OwnerCheck, 1),
-  ("answer", Creation, 1, OwnerCheck, FinalRead, server),
+  ("walletReply", Creation, 2, "c1", WA::Signed, "h1", adapter), ("ask", Creation, OwnerCheck, 1),
+  ("answer", Creation, 2, OwnerCheck, FinalRead, server),
   ("review", Transfer, M::zero, P::fundedPool, VL::noLocks, 1), ("send", Transfer, "t1", true, 1),
-  ("walletReply", Transfer, 1, "t1", WA::Signed, "h1", adapter), ("ask", Transfer, OwnerCheck, 1),
-  ("answer", Transfer, 1, OwnerCheck, IncludedRead, adapter))
+  ("walletReply", Transfer, 2, "t1", WA::Signed, "h1", adapter), ("ask", Transfer, OwnerCheck, 1),
+  ("answer", Transfer, 2, OwnerCheck, IncludedRead, adapter))
 pure val eval_witness_sometimesCounted = (("signIn", 1, 1),
   ("review", Creation, M::zero, P::fundedPool, VL::noLocks, 1), ("send", Creation, "c1", true, 1),
-  ("walletReply", Creation, 1, "c1", WA::Signed, "h1", adapter), ("ask", Creation, OwnerCheck, 1),
-  ("answer", Creation, 1, OwnerCheck, FinalRead, server),
+  ("walletReply", Creation, 2, "c1", WA::Signed, "h1", adapter), ("ask", Creation, OwnerCheck, 1),
+  ("answer", Creation, 2, OwnerCheck, FinalRead, server),
   ("review", Transfer, M::zero, P::fundedPool, VL::noLocks, 1), ("send", Transfer, "t1", true, 1),
-  ("walletReply", Transfer, 1, "t1", WA::Signed, "h1", adapter), ("ask", Transfer, OwnerCheck, 1),
-  ("answer", Transfer, 1, OwnerCheck, FinalRead, adapter))
+  ("walletReply", Transfer, 2, "t1", WA::Signed, "h1", adapter), ("ask", Transfer, OwnerCheck, 1),
+  ("answer", Transfer, 2, OwnerCheck, FinalRead, adapter))
 ```

@@ -1,4 +1,4 @@
-// spec/frontend/vaultLocks.md, "A lock review refuses a count other than 1, 3, 6 or 12, another wallet, an amount below the monthly amount, a lowered month, short free funds and an unbatchable deposit, in that order"; spec/frontend/vaultLocks.md, "A lock covers its count of months from the vault's current month, and an unreserved month is releasable from 00:00 UTC on the 4th of the second month after it"; spec/frontend/vaultLocks.md, "A vault with month locks refuses a withdrawal into its locked funds before the wallet is asked, and Slop's own guard applies only to a vault without them"; spec/frontend/monthLock.md, "A declined or unclear wallet request sends nothing new, and a sent one is checked every five seconds at most 720 times"; spec/frontend/monthLock.md, "A failed transaction locks or releases nothing, an included lock waits for the finalized read before the card shows it, and an included release lowers the shown total at once"; spec/settlement/monthPledges.md, "A lock covers 1, 3, 6 or 12 months from the current UTC month at one positive amount"
+// spec/frontend/ownerVault.md, "A deposit asks the wallet only while the vault holds no more than its review showed"; spec/frontend/vaultLocks.md, "A lock review refuses a count other than 1, 3, 6 or 12, another wallet, an amount below the monthly amount, a lowered month, short free funds and an unbatchable deposit, in that order"; spec/frontend/vaultLocks.md, "A lock covers its count of months from the vault's current month, and an unreserved month is releasable from 00:00 UTC on the 4th of the second month after it"; spec/frontend/vaultLocks.md, "A vault with month locks refuses a withdrawal into its locked funds before the wallet is asked, and Slop's own guard applies only to a vault without them"; spec/frontend/monthLock.md, "A declined or unclear wallet request sends nothing new, and a sent one is checked every five seconds at most 720 times"; spec/frontend/monthLock.md, "A failed transaction locks or releases nothing, an included lock waits for the finalized read before the card shows it, and an included release lowers the shown total at once"; spec/settlement/monthPledges.md, "A lock covers 1, 3, 6 or 12 months from the current UTC month at one positive amount"
 import { CURRENT_PERIOD_CALL, OPEN_PLEDGED_GROSS_CALL, decodeCurrentPeriod, decodeMonthPledge, decodeOpenPledgedGross, monthPledgeCall } from "@repo/settlement/chain/evm/actions"
 import { parseDecimalAmount } from "@repo/settlement/kernels/amounts"
 import { lockPeriod, validLockCount } from "../../../gen/frontend__vaultLocks.ts"
@@ -35,6 +35,7 @@ export interface LockFacts {
   readonly decimals: number
   readonly depositText: string
   readonly depositGross: bigint
+  readonly depositFree?: bigint
   readonly batches: boolean
   readonly existing: ReadonlyArray<MonthPledgeRead>
 }
@@ -143,6 +144,7 @@ export effect function lockFacts(connection: EvmConnection, vault: EvmVault, cou
     decimals,
     depositText,
     depositGross: depositReview?.gross ?? 0n,
+    ...(depositReview === undefined ? {} : { depositFree: depositReview.freeBalance }),
     batches: depositReview?.batch ?? true,
     existing: read.pledges,
   } satisfies LockFacts
@@ -188,7 +190,7 @@ export effect function sendLock<E>(connection: EvmConnection, vault: EvmVault, f
     try Ref.set(planned, plan)
     try beforePrompt
   }
-  const reference: string = sendBatch(connection, vault, facts.depositText, "finalized", remember, [call]) catch effect (error) => {
+  const reference: string = sendBatch(connection, vault, facts.depositText, "finalized", remember, [call], facts.depositFree) catch effect (error) => {
     const text = lockRefusal(error)
     if (text !== undefined) throw refused(text)
     throw error

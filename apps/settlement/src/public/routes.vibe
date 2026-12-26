@@ -1,12 +1,13 @@
-// spec/settlement/publicRecords.md, "Public vault payments are paged at most 100 per page under a frozen upper bound"; spec/settlement/publicRecords.md, "Disclosed direct transfers are paged and never counted as vault payments"; spec/settlement/publicRecords.md, "Testnet rows appear only on staging"; spec/settlement/vaultSnapshots.md, "A failed refresh keeps the last totals marked stale"; spec/frontend/projections.md, "Ordinary public payment rows require finalized evidence and a public account"; spec/settlement/vaultDeposits.md, "The funders read lists the newest 50 deposits with the full count and names a depositor only by one public, open, wallet-signed registration"; spec/settlement/publicRecords.md, "A member is named on the earnings board only while their own saved choice is yes and their account is open and public"; spec/settlement/vaultDeposits.md, "A funders read that names a listed deposit continues the list after it"
+// spec/settlement/publicRecords.md, "Public vault payments are paged at most 100 per page under a frozen upper bound"; spec/settlement/publicRecords.md, "Disclosed direct transfers are paged and never counted as vault payments"; spec/settlement/publicRecords.md, "Testnet rows appear only on staging"; spec/settlement/vaultSnapshots.md, "A failed refresh keeps the last totals marked stale"; spec/frontend/projections.md, "Ordinary public payment rows require finalized evidence and a public account"; spec/settlement/vaultDeposits.md, "The funders read lists the newest 50 deposits with the full count and names a depositor only by one public, open, wallet-signed registration"; spec/settlement/publicRecords.md, "A member is named on the earnings board only while their own saved choice is yes and their account is open and public"; spec/settlement/vaultDeposits.md, "A funders read that names a listed deposit continues the list after it"; spec/settlement/vaultSnapshots.md, "A page that asks for money can read a vault's latest totals, which are never stored or shown as funds"
 import { EdgeCache, cacheKey } from "@repo/platform/cache"
 import { isoNow } from "@repo/platform/clock"
 import { Caller, Refused, handle, handleRaw, json, methodNotAllowed, sameOriginWrite } from "@repo/platform/http"
 import { type AnyRoute, type Refusal, type Route, cacheControl } from "@repo/platform/route"
 import { actorDirectTransfers, actorVaultPayments, directHistoryHeader, earningsBoardName, earningsBoardNameChange, earningsBoardNames, paymentsMe, poolFunding as poolFundingRoute, projectDirectTransfers, projectVaultPayments, receivedTotals as receivedRoute, vaultPayments } from "../client/public.vibe"
 import { getPaymentsActorsByGithubIdVaultPayments as actorParity, getPaymentsMe as accountParity, getPaymentsProjectsByIdVault as vaultParity } from "../client/refusals.vibe"
-import { projectDeposits, projectTotals as totalsRoute, projectVault, staleAfterMs, vaultEdgeSeconds } from "../client/vault.vibe"
+import { latestEdgeSeconds, projectDeposits, projectTotals as totalsRoute, projectVault, projectVaultLatest, staleAfterMs, vaultEdgeSeconds } from "../client/vault.vibe"
 import { NETWORKS, isNetworkKey } from "../kernels/networks.ts"
+import { latestFunds } from "../vault/latestFunds.vibe"
 import { projectVaultSnapshots } from "../vault/totals.vibe"
 import { paymentsAccount } from "./account.vibe"
 import { depositCursorOf, projectVaultDeposits } from "./deposits.vibe"
@@ -86,8 +87,9 @@ export function gatedMethods(read: AnyRoute, ...samePath: ReadonlyArray<AnyRoute
   })
 }
 
-effect function edgeCached<E, R>(build: HttpServerResponse.HttpServerResponse!E!R, seconds: number) {
-  const key = cacheKey((try HttpServerRequest.HttpServerRequest).originalUrl, 0)
+effect function edgeCached<E, R>(build: HttpServerResponse.HttpServerResponse!E!R, seconds: number, anyQuery: boolean = false) {
+  const { originalUrl } = try HttpServerRequest.HttpServerRequest
+  const key = cacheKey(anyQuery ? originalUrl.split("?")[0] ?? originalUrl : originalUrl, 0)
   const cache = try EdgeCache
   const found = try cache.match(key)
   if (found !== undefined) return HttpServerResponse.setHeader(found, "x-slop-cache", "hit")
@@ -105,9 +107,13 @@ effect function directHistory(scope: Scope, query: URLSearchParams) {
   return try served(directTransferList(scope, false))
 }
 
-effect function projectVaultAnswer(id: string) {
+effect function shownSnapshots(id: string) {
   const shown = try includeTestnets()
-  const snapshots = (try served(projectVaultSnapshots(id))).filter((snapshot) => shown || !(isNetworkKey(snapshot.network) && NETWORKS[snapshot.network].testnet))
+  return (try served(projectVaultSnapshots(id))).filter((snapshot) => shown || !(isNetworkKey(snapshot.network) && NETWORKS[snapshot.network].testnet))
+}
+
+effect function projectVaultAnswer(id: string) {
+  const snapshots = try shownSnapshots(id)
   return try encoded(projectVault, { projectId: id, snapshots, staleAfterMs, servedAt: try isoNow() })
 }
 
@@ -158,6 +164,14 @@ export const publicRoutes = Layer.mergeAll(
     return try edgeCached(projectVaultAnswer(id), vaultEdgeSeconds)
   }),
   otherMethods(projectVault),
+  handleRaw(projectVaultLatest, (input) => effect {
+    const id = try projectOf(input.params)
+    return try edgeCached(effect {
+      const vaults = try latestFunds(try shownSnapshots(id))
+      return try encoded(projectVaultLatest, { projectId: id, vaults, servedAt: try isoNow() })
+    }, latestEdgeSeconds, true)
+  }),
+  otherMethods(projectVaultLatest),
   handleRaw(projectDeposits, (input) => effect {
     const id = try projectOf(input.params)
     const before = depositCursorOf(input.query)

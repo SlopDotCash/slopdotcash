@@ -17,16 +17,17 @@ export const meta: ComponentMeta<FundingFieldsProps> = {
     VaultNetwork: { networkFixed: true },
   },
   play: {
-    // spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"
+    // spec/frontend/fundPool.md, "Saving the amount changes the reward alone"; spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"
     Compact: async () => {
       onBounty.mockClear();
-      await expect(screen.getAllByRole("radio").map((radio) => radio.parentElement?.textContent)).toEqual(["Points only", "Monthly rewards", "Private bounty", "External prize", "Base", "Ethereum", "Robinhood Chain", "Solana", "USDC", "ETH", "Another token"]);
+      await expect(screen.getAllByRole("radio").map((radio) => radio.parentElement?.textContent)).toEqual(["Points only", "Monthly rewards", "Private bounty", "External prize", "Base", "Robinhood Chain", "Solana", "USDC", "ETH", "Another token"]);
       await userEvent.click(screen.getByRole("radio", { name: "Private bounty" }));
       await expect(onBounty).toHaveBeenCalledOnce();
     },
     // spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"
     PrivateBounty: async () => {
       await expect(screen.getByLabelText("Award (USDC)")).toBeTruthy();
+      await expect(screen.getAllByRole("radio").map((radio) => radio.parentElement?.textContent)).toContain("Ethereum");
     },
   },
 };

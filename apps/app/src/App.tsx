@@ -43,6 +43,7 @@ const headings: Record<Exclude<RouteKind, "Unknown" | "Home">, (route: Route) =>
   Prizes: () => "Prizes",
   Prize: () => "Prize",
   PrizeNew: () => "Start a prize",
+  FundProject: () => "Fund this pool",
 };
 
 const page = cn(shell, "flex-1 py-8");

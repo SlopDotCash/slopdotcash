@@ -8,7 +8,10 @@ import { EmptyState } from "./EmptyState.tsx";
 /** A wallet the browser offers, as its discovery names it, with the image URL it announced once the owner has accepted it. */
 export type WalletOption = { id: string; name: string; icon?: string };
 
-const missing = { evm: "No wallet found. Install one, then reload.", solana: "No Solana wallet found. Install one, then reload." };
+const missing = {
+  evm: "No wallet found in this browser. Install one and reload, or on a phone open this page inside your wallet app.",
+  solana: "No Solana wallet found in this browser. Install one and reload, or on a phone open this page inside your wallet app.",
+};
 
 export type WalletChooserProps = Omit<ComponentProps<"fieldset">, "children" | "onCopy"> & {
   /** What connecting is for; the group's name. */

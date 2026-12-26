@@ -140,7 +140,7 @@ export function OwnerCommitment({ runtime, account, network, vault, family, gith
         </>
       ) : null}
       <WalletChooser
-        legend="Owner wallet"
+        legend="Your wallet"
         family={family}
         address={wallet?.address}
         disabled={busy || slotUnreadable}
