@@ -1757,6 +1757,19 @@
           ]
         },
         {
+          "spec": "spec/backend/payoutHolds.md",
+          "rules": [
+            "Story: Hold one account's payouts",
+            "Story: Keep one copy of the Treasury list"
+          ]
+        },
+        {
+          "spec": "spec/settlement/payoutHoldGate.md",
+          "rules": [
+            "Story: Pay everyone but a held account"
+          ]
+        },
+        {
           "spec": "spec/settlement/payoutIdentityHold.md",
           "rules": [
             "Story: Configure thresholds, payer entities and private verification status",

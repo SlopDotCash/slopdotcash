@@ -13,7 +13,7 @@ import type { Closeout, Packet } from "../../gen/settlement__asiNovemberCloseout
 import { closeoutGross, initial as closeoutInitial, machineOver as closeoutMachineOver } from "../../gen/settlement__asiNovemberCloseout.effect.vibe"
 import { fromAmount } from "../kernels/amounts.ts"
 import { formatPeriod, periodStartSeconds } from "../kernels/calendar.ts"
-import { type CurrentRevision, type MonthKey, MonthlyFacts, actorClear, amountOf, awardSource, proposalWrites, readRows, stateOf, unproposed } from "../monthly/store.vibe"
+import { accountSource, type CurrentRevision, type MonthKey, MonthlyFacts, actorClear, amountOf, awardSource, proposalWrites, readRows, stateOf, unproposed } from "../monthly/store.vibe"
 import { cutoffIso } from "./packet.vibe"
 import { digestPattern, refusal } from "./heldSources.vibe"
 
@@ -168,7 +168,7 @@ export effect function closeoutPlan(proposal: Proposal, binding: Binding) {
     ...shares.map((share) => sql`${hasBase} OR ${actorClear(share.actor)}`),
   ]
   const readback = [exactHeader, exactCount, ...exactRows]
-  const writes = [...preflight.map(requireSql), ...(try proposalWrites(key, next, current, proposal.snapshotSha256, proposal.logins, undefined)), ...readback.map(requireSql)]
+  const writes = [...preflight.map(requireSql), ...(try proposalWrites(key, next, current, proposal.snapshotSha256, proposal.logins, undefined, accountSource)), ...readback.map(requireSql)]
   return { review, previewSha256: try sha256Hex(JSON.stringify(review)), preflight, readback, writes } satisfies Plan
 }
 

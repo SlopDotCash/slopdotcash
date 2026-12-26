@@ -1,4 +1,4 @@
-// spec/backend/bindingConsent.md, "EVM consent names one registered deployment, the authorized claim and an expected version"; spec/backend/bindingConsent.md, "Authorization stores a consent the attester can still submit and never edits an earlier one"; spec/backend/bindingConsent.md, "A Solana binding is one half-signed transaction per generation that only the wallet slot completes"; spec/backend/bindingConsent.md, "A Solana prepare opens the obligation's first attempt for the current claim under a ready outbox"
+// spec/backend/payoutHolds.md, "A held person sees only that the payout is on hold and whom to write to"; spec/backend/bindingConsent.md, "EVM consent names one registered deployment, the authorized claim and an expected version"; spec/backend/bindingConsent.md, "Authorization stores a consent the attester can still submit and never edits an earlier one"; spec/backend/bindingConsent.md, "A Solana binding is one half-signed transaction per generation that only the wallet slot completes"; spec/backend/bindingConsent.md, "A Solana prepare opens the obligation's first attempt for the current claim under a ready outbox"
 import { isoNow } from "@repo/platform/clock"
 import { randomId } from "@repo/platform/crypto"
 import { D1, type D1Error, type RowMismatch, sql } from "@repo/platform/d1"
@@ -7,7 +7,8 @@ import { cacheControl } from "@repo/platform/route"
 import { type Binding, type ChallengeOutcome, type Deployment, type Event, type EvmConsentSignature, Rejected, canSolanaAdmitAttempt, challengeOutcome, consentLifetime, deploymentFor, enabled, expirySlack, nowSeconds, offeredExpiry, settlementService, solanaAdmitAttempt, solanaDeploymentReady, solanaReady, submissionWindow } from "../../gen/backend__bindingConsent.effect.vibe"
 import type { WalletChain } from "../../gen/backend__wallets.effect.vibe"
 import { ConsentFields, SolanaBindFields, bindAuthorize, bindChallenge, solanaBindComplete, solanaBindPrepare } from "../client/bindingConsent.vibe"
-import { postPaymentsWalletsBindAuthorize, postPaymentsWalletsBindChallenge, postPaymentsWalletsSolanaBindComplete, postPaymentsWalletsSolanaBindPrepare } from "../client/refusals.vibe"
+import { postPaymentsWalletsBindAuthorize, payoutOnHold, payoutWaiting, postPaymentsWalletsBindChallenge, postPaymentsWalletsSolanaBindComplete, postPaymentsWalletsSolanaBindPrepare } from "../client/refusals.vibe"
+import { noticeOfPayout, payoutHold } from "../payoutHolds/holds.vibe"
 import { payoutLocationAdmitted } from "../wallets/location.vibe"
 import { type Loaded as Partition, claimAt, freshContext, positionOf } from "../wallets/store.vibe"
 import { AttesterRefused, AttesterUnavailable, attest } from "./attester.vibe"
@@ -67,9 +68,10 @@ function paid(answer: unknown) {
   return json(answer, 200, { "cache-control": cacheControl("private") })
 }
 
-effect function fieldsOf<S extends Schema.Constraint>(schema: S, rows: BodyRows) {
+effect function fieldsOf<S extends Schema.Constraint>(actor: Actor, schema: S, rows: BodyRows) {
   if (!(try sameOriginWrite())) throw refused(rows.originForbiddenPrivateNoStore)
-  try payoutLocationAdmitted()
+  try payoutLocationAdmitted(actor.githubId)
+  if ((try payoutHold(actor.githubId)) === "HoldHeld") throw refused(payoutOnHold)
   return body(schema, 4) catch effect () => { throw refused(rows.invalidRequestS400) }
 }
 
@@ -135,7 +137,7 @@ effect function walletOf(evm: Partition, claim: number) {
 
 effect function challenge(actor: Actor) {
   const rows = postPaymentsWalletsBindChallenge
-  const request = consentRequest(try fieldsOf(ConsentFields, rows), false)
+  const request = consentRequest(try fieldsOf(actor, ConsentFields, rows), false)
   if (request === undefined) throw refused(rows.invalidRequestS400)
   const { loaded, claim, kind } = try consentProjection(actor, request, rows)
   const state = loaded.state
@@ -159,7 +161,7 @@ function authorizeRefusal(state: Binding, signature: EvmConsentSignature) {
 
 effect function authorize(actor: Actor) {
   const rows = postPaymentsWalletsBindAuthorize
-  const request = consentRequest(try fieldsOf(ConsentFields, rows), true)
+  const request = consentRequest(try fieldsOf(actor, ConsentFields, rows), true)
   if (request === undefined || request.version === undefined || request.versionText === undefined) throw refused(rows.invalidRequestS400)
   const { scope, loaded, claim, kind } = try consentProjection(actor, request, rows)
   const state = loaded.state
@@ -257,9 +259,15 @@ effect function noteSent(obligationId: string, transactionId: string | undefined
   db.run(statement) catch () => undefined
 }
 
+effect function refusedByAttester(githubId: string, destination: string, rows: SolanaRows) {
+  const notice = try noticeOfPayout(githubId, destination)
+  if (notice === "NoticeOnHold") return payoutOnHold
+  return notice === "NoticeWaiting" ? payoutWaiting : rows.bindingPendingOrRejected
+}
+
 effect function solanaBind(actor: Actor, step: SolanaStep) {
   const rows = solanaRowsOf(step)
-  const { obligationId, transaction } = try fieldsOf(SolanaBindFields, rows)
+  const { obligationId, transaction } = try fieldsOf(actor, SolanaBindFields, rows)
   if (typeof obligationId !== "string" || !obligationPattern.test(obligationId)) throw refused(rows.invalidRequestS400)
   const signed = typeof transaction === "string" && transaction.length <= transactionLimit && transactionPattern.test(transaction) ? transaction : undefined
   if (step === "complete" && signed === undefined) throw refused(rows.invalidRequestS400)
@@ -300,7 +308,7 @@ effect function solanaBind(actor: Actor, step: SolanaStep) {
   const bindingContext = step === "prepare" ? contextOf(served ?? [], ready.network, ready.vault) : undefined
   const attesterStep = prize ? (step === "prepare" ? "prize/bind" : "prize/complete-bind") : step === "prepare" ? "pay" : "complete-bind"
   const answer = attest(fetcher, { step: attesterStep, privateScope: caseId !== undefined, payment: ready, transaction: step === "complete" ? signed : undefined }) catch effect (error) => match (error) {
-    when AttesterRefused: throw refused(rows.bindingPendingOrRejected);
+    when AttesterRefused: throw refused(try refusedByAttester(by, ready.destination, rows));
     when AttesterUnavailable: throw refused(rows.paymentsUnavailable);
     default: throw error;
   }

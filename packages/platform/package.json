@@ -129,6 +129,7 @@
     "./testing/area": "./src/testing/area.ts",
     "./testing/internet": "./src/testing/internet.ts",
     "./testing/mail": "./src/testing/mail.ts",
+    "./testing/treasuryList": "./src/testing/treasuryList.ts",
     "./testing/cloudflare": "./src/testing/cloudflare.ts",
     "./testing/clock": "./src/testing/clock.ts",
     "./testing/git": {

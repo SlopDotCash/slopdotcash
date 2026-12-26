@@ -294,9 +294,10 @@ answering its confirmation challenge, turning public reuse on, and every EVM
 or Solana request of [binding consent](./bindingConsent.md) answer 451
 `payout_location_refused` from one of them. The check follows the sign-in and
 same-origin checks and precedes every other step (for public reuse, once the
-choice is read), so a refused request stores nothing, including no private
-case access row, and reaches no attester. Turning public reuse off stays
-open. An unknown place is admitted: this check reads where a connection comes
+choice is read), so a refused request reaches no attester and stores no wallet
+and no private case access row. It stores one thing: a [payout hold](./payoutHolds.md)
+on the signed-in account. The request is refused even when that hold cannot be
+stored. Turning public reuse off stays open. An unknown place is admitted: this check reads where a connection comes
 from, not where a person lives.
 
 ```quint

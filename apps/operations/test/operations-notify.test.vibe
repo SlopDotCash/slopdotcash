@@ -431,6 +431,26 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     ]))
   })
 
+  it.effect('A payout hold notice gives a count and never an account (spec/backend/payoutHolds.md, "An administrator is told by email of each new automatic hold, of an ageing list and of a payment sender that stopped reading the holds, and never which account")', () => effect {
+    const env = try blogEnv()
+    const before = blogMail.messages().length
+    effect function told(notice: object) {
+      const request = try orDie(Effect.try(() => new WebRequest("https://notify.internal/v1/payout-hold-alert", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(notice) })))
+      return (try promise(() => blogApp.fetch(request as unknown as globalThis.Request, env, context))).status
+    }
+    const answers = [try told({ kind: "holds-placed", count: 2 }), try told({ kind: "list-old", count: 3 }), try told({ kind: "list-missing", count: 1 }), try told({ kind: "holds-unread", count: 4 }), try told({ kind: "holds-placed", count: 1, githubId: "5" }), try told({ kind: "holds-placed", count: 0 })]
+    const letters = blogMail.messages().slice(before).filter((_, index) => index % 2 === 0).map((mail) => [mail.headers.subject, textOf(mail.raw).split("\r\n")[0]])
+    try Effect.try(() => assert.deepStrictEqual([answers, letters], [
+      [202, 202, 202, 202, 400, 400],
+      [
+        ["Slop payouts: new account holds", "New payout holds placed automatically since the last email: 2."],
+        ["Slop payouts: the Treasury list is out of date", "Our copy of the Treasury list was last checked 3 days ago. It is checked every hour until a check works."],
+        ["Slop payouts: there is no copy of the Treasury list", "No copy of the Treasury list has been stored yet, so no new payout wallet is approved now. Wallets approved earlier are still paid."],
+        ["Slop payouts: the payment sender is not reading the holds", "One of the payment senders has not read the payout holds for 4 hours or more."],
+      ],
+    ]))
+  })
+
   it.effect('A card charge that was not sent names its repository and pull request and nothing about the person (spec/cards/charges.md, "Every charge sends its receipt, and one that has no address for it waits")', () => effect {
     const env = try blogEnv()
     const before = blogMail.messages().length

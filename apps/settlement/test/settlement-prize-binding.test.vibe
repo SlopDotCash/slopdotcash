@@ -1,4 +1,5 @@
 import { assert, layer } from "@effect/vitest"
+import { freshTreasuryList, holdOn, releaseHolds } from "./support/treasuryList.ts"
 import type { D1Database } from "@repo/platform/bindings"
 import type { ReviewedPrizeFactory } from "@repo/platform/chain/reviewed"
 import { isoAt, isoNow } from "@repo/platform/clock"
@@ -97,6 +98,7 @@ const Started = Layer.effect(Bench, effect {
   const mf = try acquireRelease(sync(() => startWorker({ d1: { PAYMENTS_DB: "prize-binding" } })), (started) => promise(() => started.dispose()))
   const failed = (try promise(() => migrate(mf, "PAYMENTS_DB", migrationsDir))).find((applied) => applied.error !== undefined)
   if (failed !== undefined) return try die(new Error(`migration ${failed.file} failed`))
+  for (const statement of freshTreasuryList) try promise(() => database(mf, "PAYMENTS_DB").then((db) => db.prepare(statement).run()))
   const db = try promise(() => database(mf, "PAYMENTS_DB"))
   const scratch = try acquireRelease(Effect.try(() => frozenCopy([])), (copy) => orDie(Effect.try(() => copy.dispose())))
   const review = try reviewOf(prizes, vault)
@@ -262,8 +264,13 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     try Effect.try(() => assert.deepStrictEqual({ failures: run.failures, sent: after !== nonce, version: binding.version }, { failures: [], sent: false, version: 0n }))
   })
 
-  it.effect(`The prize attester binds a wallet under the live identity authority, an unrelated wallet pays it, and the paid award is not offered again (spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper"; spec/contracts/evmPrize.md, "The identity authority binds a wallet that co-signed the exact binding, a replacement waits three days, and the sponsor cannot cancel an active binding before the payout deadline"; spec/contracts/evmPrize.md, "Anyone pays a matured award to its actor's payable binding"; spec/settlement/signer.md, "Only the identity authority in force signs; a rotated-out authority cannot sign or cancel")`, () => effect {
+  it.effect(`The prize attester binds a wallet under the live identity authority, an unrelated wallet pays it, and the paid award is not offered again (spec/settlement/payoutHoldGate.md, "A payout wallet is approved, or its approval sent again, only for a clear account and a clear wallet"; spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper"; spec/contracts/evmPrize.md, "The identity authority binds a wallet that co-signed the exact binding, a replacement waits three days, and the sponsor cannot cancel an active binding before the payout deadline"; spec/contracts/evmPrize.md, "Anyone pays a matured award to its actor's payable binding"; spec/settlement/signer.md, "Only the identity authority in force signs; a rotated-out authority cannot sign or cancel")`, () => effect {
     const { prizes, prizePin, vault, source, gross } = try Bench
+    const { db } = try Bench
+    try promise(() => db.prepare(holdOn).bind(String(actor)).run())
+    const onHold = [(try prizeRun([prizePin])).failures, (try onChainBinding()).version]
+    try Effect.try(() => assert.deepStrictEqual(onHold, [[], 0n]))
+    try promise(() => db.prepare(releaseHolds).run())
     const run = try prizeRun([prizePin])
     const binding = try onChainBinding()
     const recipient = try lower(prizes.roles.recipient)

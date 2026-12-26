@@ -8,6 +8,13 @@ export interface MonthlyEntry {
   readonly source: Digest;
 }
 
+export interface ClosedEntry {
+  readonly closed: Digest;
+  readonly gross: U64;
+}
+
+export type MonthlyPart = MonthlyEntry | ClosedEntry;
+
 export interface AllocationNode {
   readonly hash: Digest;
   readonly total: U64;
@@ -32,6 +39,11 @@ export function leafNode(entry: MonthlyEntry): AllocationNode {
 }
 
 /** @throws {never} */
+export function partNode(part: MonthlyPart): AllocationNode {
+  return "closed" in part ? { hash: part.closed, total: part.gross } : leafNode(part);
+}
+
+/** @throws {never} */
 export function sumNode(left: AllocationNode, right: AllocationNode): AllocationNode | undefined {
   const total = u64(left.total + right.total);
   if (total === undefined) return undefined;
@@ -40,12 +52,12 @@ export function sumNode(left: AllocationNode, right: AllocationNode): Allocation
 }
 
 /** @throws {never} */
-export function solanaAllocationRoot(entries: ReadonlyArray<MonthlyEntry>): Allocation {
+export function solanaAllocationRoot(entries: ReadonlyArray<MonthlyPart>): Allocation {
   if (entries.length === 0) return { kind: "refused", issue: "empty" };
   if (entries.length > MAX_LEAVES) return { kind: "refused", issue: "tooManyLeaves" };
-  if (entries.some((entry) => entry.actor === 0n || entry.gross === 0n)) return { kind: "refused", issue: "invalidAward" };
-  if (new Set(entries.map((entry) => entry.source)).size !== entries.length) return { kind: "refused", issue: "repeatedSource" };
-  const levels: AllocationNode[][] = [entries.map(leafNode)];
+  if (entries.some((entry) => entry.gross === 0n || (!("closed" in entry) && entry.actor === 0n))) return { kind: "refused", issue: "invalidAward" };
+  if (new Set(entries.map((entry) => ("closed" in entry ? entry.closed : entry.source))).size !== entries.length) return { kind: "refused", issue: "repeatedSource" };
+  const levels: AllocationNode[][] = [entries.map(partNode)];
   for (let level = levels[0]; level.length > 1; level = levels[levels.length - 1]) {
     const next: AllocationNode[] = [];
     for (let index = 0; index < level.length; index += 2) {

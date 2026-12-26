@@ -1,0 +1,141 @@
+// spec/backend/payoutHolds.md, "An account is held while any of its holds is not released, and an unread hold never pays"; spec/backend/payoutHolds.md, "A hold is placed by an administrator, by a refused place or by a listed wallet, once for each cause"; spec/backend/payoutHolds.md, "A wallet is approved for new payments only when its account and the wallet itself are both clear"; spec/backend/payoutHolds.md, "A new copy replaces the old one only when it is whole and plausible"; spec/backend/payoutHolds.md, "A held person sees only that the payout is on hold and whom to write to"; spec/backend/payoutHolds.md, "An administrator is told by email of each new automatic hold, of an ageing list and of a payment sender that stopped reading the holds, and never which account"
+import { isoNow, millisOf } from "@repo/platform/clock"
+import { D1, type Statement, first, rows, sql } from "@repo/platform/d1"
+import { type HoldAnswer, type WalletAnswer, holdAnswer, listReadable, mayApproveWallet, mayPayAccount, namesComplete, payoutNotice, walletAnswer } from "../../gen/backend__payoutHolds.effect.vibe"
+import { comparableWallet } from "./treasury.ts"
+
+export { type HoldAnswer, type WalletAnswer, mayPayAccount }
+
+export type HoldSource = "administrator" | "blocked_place" | "listed_wallet"
+
+schema HeldRow { readonly github_user_id: string }
+schema OpenRow { readonly open: number }
+schema ListedRow { readonly checked_at: string; readonly listed: number }
+schema ListAgeRow { readonly copy_id: number; readonly checked_at: string; readonly names: number; readonly aliases: number; readonly wallets: number }
+schema NameRow {
+  readonly position: number
+  readonly entry: number
+  readonly party: "person" | "entity" | "vessel" | "aircraft"
+  readonly name: string
+}
+
+export interface TreasuryEntry {
+  readonly id: string
+  readonly names: ReadonlyArray<string>
+}
+
+export interface TreasuryEntries {
+  readonly readAt: string
+  readonly entries: ReadonlyArray<TreasuryEntry>
+}
+
+const accountPattern = /^[1-9]\d{0,19}$/u
+const namesPerPage = 10_000
+
+export const openHold = sql`NOT EXISTS (SELECT 1 FROM payout_hold_releases r WHERE r.hold_id = h.id)`
+
+export function placed(account: string, source: HoldSource, evidence: string, reason: string, by: string | null, at: string): Statement {
+  return sql`INSERT INTO payout_holds (github_user_id, source, evidence, reason, placed_by, placed_at)
+    SELECT ${account}, ${source}, ${evidence}, ${reason}, ${by}, ${at}
+    WHERE NOT EXISTS (SELECT 1 FROM payout_holds h WHERE h.github_user_id = ${account} AND h.source = ${source} AND h.evidence = ${evidence} AND ${openHold})`
+}
+
+export effect function payoutHold(githubUserId: string | number) {
+  const account = String(githubUserId)
+  if (!accountPattern.test(account)) return "HoldUnread" satisfies HoldAnswer
+  const row = first(OpenRow, sql`SELECT EXISTS (SELECT 1 FROM payout_holds h WHERE h.github_user_id = ${account} AND ${openHold}) AS open`) catch () => undefined
+  return holdAnswer(row !== undefined, row?.open === 1 ? [{ source: "ByAdministrator", evidence: "", released: false }] : [])
+}
+
+export effect function payoutHoldOfAll(githubUserIds: ReadonlyArray<string | number>) {
+  let answer: HoldAnswer = githubUserIds.length === 0 ? "HoldUnread" : "HoldClear"
+  for (const githubUserId of githubUserIds) {
+    const one = try payoutHold(githubUserId)
+    if (one === "HoldHeld") return one
+    if (one === "HoldUnread") answer = one
+  }
+  return answer
+}
+
+export effect function holdsWereRead(network: string) {
+  const write = effect {
+    return try (try D1).run(sql`INSERT INTO payout_hold_reads (network, read_at) VALUES (${network}, ${try isoNow()}) ON CONFLICT(network) DO UPDATE SET read_at = excluded.read_at`)
+  }
+  write catch effect (error) => { try Effect.logError("the read of the holds could not be recorded", { kind: error._tag }) }
+}
+
+export function heldAccount(account: Statement): Statement {
+  return sql`EXISTS (SELECT 1 FROM payout_holds h WHERE h.github_user_id = ${account} AND ${openHold})`
+}
+
+export effect function heldAccounts() {
+  return new Set((try rows(HeldRow, sql`SELECT DISTINCT h.github_user_id FROM payout_holds h WHERE ${openHold}`)).map((row) => row.github_user_id)) as ReadonlySet<string>
+}
+
+export effect function listAge(checkedAt: string) {
+  return Math.floor(((try Clock.currentTimeMillis) - millisOf(checkedAt)) / 1000)
+}
+
+effect function walletFacts(address: string) {
+  const row = try first(ListedRow, sql`SELECT t.checked_at, EXISTS (SELECT 1 FROM treasury_list_wallets w WHERE w.copy_id = t.copy_id AND w.address = ${comparableWallet(address)}) AS listed FROM treasury_list t WHERE t.id = 1`)
+  if (row === undefined) return { readable: false, listed: false }
+  return { readable: listReadable(true, try listAge(row.checked_at)), listed: row.listed === 1 }
+}
+
+export effect function walletListing(address: string) {
+  const facts = walletFacts(address) catch () => ({ readable: false, listed: false })
+  return walletAnswer(facts.readable, facts.listed)
+}
+
+export effect function mayApprovePayoutWallet(githubUserId: string | number, address: string) {
+  const facts = walletFacts(address) catch () => ({ readable: false, listed: false })
+  return mayApproveWallet(try payoutHold(githubUserId), facts.readable, facts.listed)
+}
+
+export effect function noticeOfPayout(githubUserId: string | number, address: string) {
+  const facts = walletFacts(address) catch () => ({ readable: false, listed: false })
+  return payoutNotice(try payoutHold(githubUserId), facts.readable, facts.listed)
+}
+
+effect function currentCopy() {
+  return try first(ListAgeRow, sql`SELECT copy_id, checked_at, names, aliases, wallets FROM treasury_list WHERE id = 1`)
+}
+
+effect function wholeCopy(list: typeof ListAgeRow.Type) {
+  const entries = new Map<number, string[]>()
+  let read = 0
+  for (let after = -1; ;) {
+    const page = try rows(NameRow, sql`SELECT position, entry, party, name FROM treasury_list_names WHERE copy_id = ${list.copy_id} AND position > ${after} ORDER BY position LIMIT ${namesPerPage}`)
+    read += page.length
+    for (const row of page) {
+      if (row.party === "vessel" || row.party === "aircraft") continue
+      const names = entries.get(row.entry)
+      if (names === undefined) entries.set(row.entry, [row.name])
+      else names.push(row.name)
+    }
+    const last = page.at(-1)
+    if (last === undefined || page.length < namesPerPage) break
+    after = last.position
+  }
+  if (!namesComplete(read, { names: list.names, aliases: list.aliases, wallets: list.wallets })) return undefined
+  return { readAt: list.checked_at, entries: [...entries].map(([entry, names]) => ({ id: `sdn-${entry}`, names })) } satisfies TreasuryEntries
+}
+
+export function treasuryEntryReader() {
+  let kept: { readonly copy: number; readonly list: TreasuryEntries } | undefined
+  return () => effect {
+    const list = currentCopy() catch () => undefined
+    if (list === undefined || !listReadable(true, try listAge(list.checked_at))) return undefined
+    if (kept !== undefined && kept.copy === list.copy_id && kept.list.readAt === list.checked_at) return kept.list
+    const whole = wholeCopy(list) catch () => undefined
+    kept = whole === undefined ? undefined : { copy: list.copy_id, list: whole }
+    return whole
+  }
+}
+
+export effect function holdForPlace(githubUserId: string, place: string) {
+  const write = effect {
+    return try (try D1).run(placed(githubUserId, "blocked_place", place, `A payout wallet request was refused from ${place}.`, null, try isoNow()))
+  }
+  write catch effect (error) => { try Effect.logError("payout hold could not be stored", { kind: error._tag }) }
+}

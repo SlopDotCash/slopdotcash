@@ -1,4 +1,5 @@
 import { assert, layer } from "@effect/vitest"
+import { freshTreasuryList, holdOn, releaseHolds } from "./support/treasuryList.ts"
 import type { D1Database } from "@repo/platform/bindings"
 import { SYSTEM_PROGRAM, base64Decode, base64Encode, decodeMessage } from "@repo/platform/chain/solana"
 import { webCrypto } from "@repo/platform/crypto"
@@ -101,7 +102,9 @@ effect function ledger() {
   const applied = try promise(() => migrate(mf, "SLOP_DB", migrationsDir))
   const failed = applied.find((file) => file.error !== undefined)
   if (failed !== undefined) return try die(new MigrationFailed({ file: failed.file }))
-  return { db: try promise(() => database(mf, "SLOP_DB")) }
+  const db = try promise(() => database(mf, "SLOP_DB"))
+  for (const statement of freshTreasuryList) try promise(() => db.prepare(statement).run())
+  return { db }
 }
 
 const LedgerStarted = Layer.effect(Ledger, ledger())
@@ -469,7 +472,7 @@ effect function securityFailures(bindings: ExecutorBindings) {
 }
 
 layer(LedgerStarted, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
-  it.effect('The security-scope vault engine readies only its own private ledger, dispatches a ready private obligation and holds it for a new wallet (spec/settlement/payment.md, "A reserved vault accepts an exact canonical scanner event"; spec/settlement/paymentDispatch.md, "New wallet authority keeps an uncertain former wallet attempt held"; spec/settlement/privateAward.md, "Award and payment progress notify the reporter, current maintainers and financial approvers")', () => effect {
+  it.effect('The security-scope vault engine readies only its own private ledger, dispatches a ready private obligation unless its account is held, and holds it for a new wallet (spec/settlement/payoutHoldGate.md, "The keeper steps over a held account, and a month with a closed part is not complete"; spec/settlement/payment.md, "A reserved vault accepts an exact canonical scanner event"; spec/settlement/paymentDispatch.md, "New wallet authority keeps an uncertain former wallet attempt held"; spec/settlement/privateAward.md, "Award and payment progress notify the reporter, current maintainers and financial approvers")', () => effect {
     const { db } = try Ledger
     const now = "2026-11-17T00:00:00.000Z"
     const usdc = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
@@ -544,6 +547,12 @@ layer(LedgerStarted, { excludeTestServices: true, timeout: "180 seconds" })((it)
       })
 
       manifests.push({ projectId: "private-project", active: true, revision: 1, manifest, manifestSha256: "a".repeat(64), updatedAt: now })
+      try promise(() => db.prepare(holdOn).bind("303").run())
+      const onHold = try securityFailures(bindings)
+      try same({ privateOutbox: try privateOutbox(), executed: [...executed], failures: onHold.filter((failure) => failure.includes("private-ready")) }, {
+        privateOutbox: [{ obligation_id: "private-ready", state: "ready" }, { obligation_id: "private-walletless", state: "held" }], executed: [], failures: [],
+      })
+      try promise(() => db.prepare(releaseHolds).run())
       const dispatched = try securityFailures(bindings)
       const sent = [...executed]
       const attempts = try attemptsOf()

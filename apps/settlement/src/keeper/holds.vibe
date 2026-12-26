@@ -1,0 +1,65 @@
+// spec/settlement/payoutHoldGate.md, "The keeper steps over a held account, and a month with a closed part is not complete"
+import { holdsUsable, partStep } from "../../gen/settlement__payoutHoldGate.effect.vibe"
+import { payoutHoldsRoute } from "../client/operator.vibe"
+import type { KeeperConfig } from "./config.vibe"
+import type { KeeperResult } from "./diagnostics.vibe"
+import { KeeperRefused, publicJson, siteOrigin } from "./registry.vibe"
+import { inTransaction, keep, record } from "./store.vibe"
+
+export type HeldAccounts = ReadonlySet<string> | undefined
+
+export const KeeperHolds = Context.Reference<HeldAccounts>("settlement/keeper/KeeperHolds", { defaultValue: () => undefined })
+
+const ACCOUNT = /^[1-9]\d{0,19}$/u
+const COPY_KEY = "held-accounts"
+
+schema HoldsCopy {
+  readonly readAt: number
+  readonly held: ReadonlyArray<string>
+}
+
+effect function askedHolds(config: KeeperConfig) {
+  const unavailable = () => new KeeperRefused({ message: "The list of held accounts is unavailable; no payment is sent" })
+  if (config.holdsKey === undefined) throw unavailable()
+  const origin = siteOrigin(config.apiOrigin)
+  const answer = try publicJson(`${origin}${payoutHoldsRoute.path}?network=${config.network}`, origin, unavailable, { authorization: `Bearer ${Redacted.value(config.holdsKey)}` })
+  if (answer === null) throw unavailable()
+  const body = Schema.decodeUnknownEffect(payoutHoldsRoute.answer)(answer) catch effect () => { throw unavailable() }
+  if (!body.held.every((account) => ACCOUNT.test(account))) throw unavailable()
+  return body.held
+}
+
+effect function copiedHolds(now: number) {
+  const found = try inTransaction((tx) => record(tx, COPY_KEY))
+  const copy = Schema.decodeUnknownEffect(HoldsCopy)(found) catch () => undefined
+  return copy !== undefined && holdsUsable(false, true, Math.floor((now - copy.readAt) / 1000)) ? copy.held : undefined
+}
+
+export effect function readHolds(config: KeeperConfig, results: KeeperResult[]) {
+  const now = try Clock.currentTimeMillis
+  const item = { projectId: "", vault: "", operation: "payout-holds" }
+  let refusal = ""
+  const read = askedHolds(config) catch effect (error) => {
+    refusal = error.message
+    return undefined
+  }
+  if (read !== undefined) {
+    try inTransaction((tx) => keep(tx, COPY_KEY, { readAt: now, held: read } satisfies typeof HoldsCopy.Type))
+    return new Set(read) as ReadonlySet<string>
+  }
+  const copy = try copiedHolds(now)
+  if (copy === undefined) {
+    results.push({ ...item, state: "unavailable", error: refusal })
+    return undefined
+  }
+  results.push({ ...item, state: "last-copy" })
+  return new Set(copy) as ReadonlySet<string>
+}
+
+export function sendsTo(holds: HeldAccounts, account: string | undefined) {
+  return partStep(holds !== undefined, account === undefined, account !== undefined && holds?.has(account) === true) === "PartSend"
+}
+
+export function leftOutState(holds: HeldAccounts) {
+  return holds === undefined ? "holds-unread" : "held"
+}

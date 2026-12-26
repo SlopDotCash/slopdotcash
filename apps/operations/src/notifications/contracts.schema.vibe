@@ -8,6 +8,7 @@ export const projectApplicationNoticePath = "/v1/project-applications"
 export const slopbotSpendNoticePath = "/v1/slopbot-spend"
 export const slopbotFailureNoticePath = "/v1/slopbot-failure"
 export const cardAlertNoticePath = "/v1/card-alert"
+export const payoutHoldAlertNoticePath = "/v1/payout-hold-alert"
 export const slopbotSpendIntervalMicroUsd = 500_000_000
 
 export const SenderAddress = Schema.String.check(Schema.isPattern(/^[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?@slop\.cash$/u))
@@ -67,6 +68,11 @@ export const CardAlertNotice = Schema.Struct({
   count: PositiveSafeInt,
   repositoryId: Schema.optionalKey(PositiveSafeInt),
   pullNumber: Schema.optionalKey(PositiveSafeInt),
+})
+
+export const PayoutHoldAlertNotice = Schema.Struct({
+  kind: Schema.Literals(["holds-placed", "list-old", "list-missing", "holds-unread"]),
+  count: PositiveSafeInt,
 })
 
 export function stripHeaderControls(value: string): string {

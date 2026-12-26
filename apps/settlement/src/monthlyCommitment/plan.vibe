@@ -12,7 +12,7 @@ import { solanaMonthlyMessage } from "../chain/solana/messages.ts"
 import { MAX_BASE_UNITS, MAX_SOLANA_BASE_UNITS, parseBaseUnits } from "../kernels/amounts.ts"
 import { type Period, automaticCutoffAt, parsePeriod, shiftPeriod } from "../kernels/calendar.ts"
 import { NETWORKS, isNetworkKey } from "../kernels/networks.ts"
-import { type Loaded, type MonthKey, type MonthlyManifest, ManifestInvalid, amountOf, awardSource, executionSnapshot, exclusionsOf, feePolicyOf, loadMonth, manifestOf } from "../monthly/store.vibe"
+import { type Loaded, type MonthKey, type MonthlyManifest, ManifestInvalid, amountOf, executionSnapshot, exclusionsOf, feePolicyOf, loadMonth, manifestOf, storedSources } from "../monthly/store.vibe"
 import { type ChainAward, chainAwards, holdsAward } from "../payments/chainAwards.vibe"
 import { modelNetwork, storedPledges } from "../vault/store.vibe"
 
@@ -216,11 +216,12 @@ export effect function preparePlan(request: AttestationRequest, options: PlanOpt
   const excludedNow = new Set(exclusionsOf(manifest).filter((entry) => entry.fromPeriod <= period && (entry.untilPeriod === 0 || period < entry.untilPeriod)).map((entry) => String(entry.actor)))
   const chainMaximum = NETWORKS[request.network as keyof typeof NETWORKS]?.family === "solana" ? MAX_SOLANA_BASE_UNITS : MAX_BASE_UNITS
   const ids = new Set<string>()
+  const fromStored = try storedSources(request.projectId, period)
   for (const award of snapshot.awards) {
     const gross = parseBaseUnits(award.grossBase)
     const actor = Number(award.githubUserId)
-    const source = Number.isSafeInteger(actor) ? try awardSource(request.projectId, period, actor) : ""
-    if (gross === undefined || gross === 0n || gross > chainMaximum || ids.has(award.githubUserId) || award.sourceDigest !== source) throw refuse("invalid_allocation", "The frozen allocation contains an invalid or repeated award.")
+    const sourced = Number.isSafeInteger(actor) && (try fromStored(actor, award.sourceDigest))
+    if (gross === undefined || gross === 0n || gross > chainMaximum || ids.has(award.githubUserId) || !sourced) throw refuse("invalid_allocation", "The frozen allocation contains an invalid or repeated award.")
     ids.add(award.githubUserId)
     if (excludedNow.has(award.githubUserId)) throw refuse("recipient_restricted", "An allocation recipient is excluded.")
   }

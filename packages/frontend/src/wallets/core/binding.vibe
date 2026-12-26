@@ -87,6 +87,7 @@ export service PayoutBinding {
 export const walletChains: Readonly<Record<Chain, Consent["chain"]>> = { base: "Base", ethereum: "Ethereum", robinhood: "Robinhood", solana: "Solana" }
 
 const unavailable = "Payout consent is unavailable. Your award stays reserved. Retry later."
+const heldBySlop: ReadonlyArray<string> = ["payout_on_hold", "payout_waiting"]
 const walletChanged = "Wallet changed. Reload."
 const unverifiedEvm = "The payout consent could not be verified."
 const mismatchedEvm = "Consent mismatch. Refresh."
@@ -112,7 +113,7 @@ function claimOf(payment: ReservedPayment): string {
 }
 
 function failureText(failure: CallFailure): string {
-  if (failure._tag === "Refused" && failure.status === 451) return failure.message
+  if (failure._tag === "Refused" && (failure.status === 451 || heldBySlop.includes(failure.error))) return failure.message
   return failure._tag === "Refused" && failure.status === 409 ? walletChanged : unavailable
 }
 

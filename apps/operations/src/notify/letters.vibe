@@ -1,12 +1,13 @@
 // spec/operations/notifications.md, "A failed or overdue case notice escalates once to a backup with current access"; spec/slopbot/spendAlerts.md, "One claim per run, in order, and an ambiguous send is never resent"; spec/backend/blog.md, "The administrators are emailed once, when a post is first live, and never again"
 import type { BlogNoticePost } from "@repo/ports/backend"
-import { type CardAlertNotice, type ProjectApplicationNotice, type SlopbotFailureNotice, type SlopbotSpendNotice, safeProviderFailure, stripHeaderControls } from "../notifications/contracts.schema.vibe"
+import { type CardAlertNotice, type PayoutHoldAlertNotice, type ProjectApplicationNotice, type SlopbotFailureNotice, type SlopbotSpendNotice, safeProviderFailure, stripHeaderControls } from "../notifications/contracts.schema.vibe"
 import { adminMime, inboxMime } from "./mime.ts"
 import { utcText } from "./utc.ts"
 
 type ApplicationNotice = typeof ProjectApplicationNotice.Type
 type SpendNotice = typeof SlopbotSpendNotice.Type
 type CardNotice = typeof CardAlertNotice.Type
+type PayoutHoldNotice = typeof PayoutHoldAlertNotice.Type
 type FailureNotice = typeof SlopbotFailureNotice.Type
 
 effect function utcAt(millis: number) {
@@ -122,7 +123,43 @@ export type AdminNotice =
   | { readonly kind: "failure"; readonly notice: FailureNotice }
   | { readonly kind: "application"; readonly notice: ApplicationNotice }
   | { readonly kind: "card"; readonly notice: CardNotice }
+  | { readonly kind: "payoutHold"; readonly notice: PayoutHoldNotice }
   | { readonly kind: "blogPost"; readonly notice: BlogNoticePost; readonly site: string }
+
+const payoutHoldLetters: { readonly [K in PayoutHoldNotice["kind"]]: { readonly subject: string; readonly lines: (count: number) => ReadonlyArray<string> } } = {
+  "holds-placed": {
+    subject: "Slop payouts: new account holds",
+    lines: (count) => [
+      `New payout holds placed automatically since the last email: ${count}.`,
+      "A held account is not paid. Its money stays reserved and everyone else is paid as usual.",
+      "Look at each one. An owner can release a hold with a written reason.",
+    ],
+  },
+  "list-old": {
+    subject: "Slop payouts: the Treasury list is out of date",
+    lines: (count) => [
+      `Our copy of the Treasury list was last checked ${count} ${count === 1 ? "day" : "days"} ago. It is checked every hour until a check works.`,
+      "After seven days no new payout wallet is approved. Wallets approved earlier are still paid.",
+      "If the page below shows a list that was not taken, an owner can compare its counts and accept it.",
+    ],
+  },
+  "list-missing": {
+    subject: "Slop payouts: there is no copy of the Treasury list",
+    lines: () => [
+      "No copy of the Treasury list has been stored yet, so no new payout wallet is approved now. Wallets approved earlier are still paid.",
+      "The list is tried again every hour. Check that it downloads from Treasury.",
+      "If the page below shows a list that was not taken, an owner can compare its counts and accept it.",
+    ],
+  },
+  "holds-unread": {
+    subject: "Slop payouts: the payment sender is not reading the holds",
+    lines: (count) => [
+      `One of the payment senders has not read the payout holds for ${count} ${count === 1 ? "hour" : "hours"} or more.`,
+      "It pays from its last copy for up to six hours. After that it pays nobody until it can read the holds again. Nothing is lost, the money stays reserved.",
+      "Check that the sender runs, that its key for the holds is right and that it is the current version. The page below shows the last read for each network.",
+    ],
+  },
+}
 
 function adminSubject(admin: AdminNotice): string {
   switch (admin.kind) {
@@ -130,6 +167,7 @@ function adminSubject(admin: AdminNotice): string {
     case "spend": return `Slopbot API cost: ${admin.notice.month} crossed ${spendDollars(admin.notice.thresholdMicroUsd)}`
     case "application": return `New Slop project application: ${stripHeaderControls(admin.notice.projectName)}`
     case "card": return `Slopbot cards: ${cardLetters[admin.notice.kind].subject}`
+    case "payoutHold": return payoutHoldLetters[admin.notice.kind].subject
     case "blogPost": return `New Slop blog post: ${stripHeaderControls(admin.notice.title)}`
     default: {
       const _exhaustive: never = admin
@@ -179,6 +217,14 @@ function adminText(admin: AdminNotice): string {
       ...repositoryId === undefined || pullNumber === undefined ? [] : [`First one: repository ${repositoryId}, pull request ${pullNumber}.`],
       letter.next,
       "To stop new cards and charges, set CARD_MODE to paused in Slopbot, the card service and the site and release. Refunds go on.",
+      "",
+    ].join("\n")
+  }
+  if (admin.kind === "payoutHold") {
+    const { kind, count } = admin.notice
+    return [
+      ...payoutHoldLetters[kind].lines(count),
+      "Payout holds: https://slop.cash/admin",
       "",
     ].join("\n")
   }

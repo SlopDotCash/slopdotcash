@@ -1,4 +1,4 @@
-// spec/settlement/keeperScan.md, "Story: Carry a prize vault from its signed split to payment"; spec/settlement/keeperScan.md, "A prize vault is served only while its reviewed factory maps it and is not frozen"; spec/settlement/keeperScan.md, "A prize split is proposed only from the next signed round and committed only after its review"; spec/settlement/keeperScan.md, "Only an expected wait in the split step is waiting; any other fault fails the run"; spec/contracts/solanaPrize.md, "Anyone proposes its own staged list, with the split signer's attestation, as the split once the window has ended and at least 72 hours before the backstop"; spec/contracts/solanaPrize.md, "Anyone commits each entry of a committed list once, with its proof, and the award's clock is its list's commit time"; spec/contracts/solanaPrize.md, "Anyone pays a committed award to the wallet of its actor's payable binding, at the version the caller names"
+// spec/settlement/payoutHoldGate.md, "The keeper steps over a held account, and a month with a closed part is not complete"; spec/settlement/keeperScan.md, "Story: Carry a prize vault from its signed split to payment"; spec/settlement/keeperScan.md, "A prize vault is served only while its reviewed factory maps it and is not frozen"; spec/settlement/keeperScan.md, "A prize split is proposed only from the next signed round and committed only after its review"; spec/settlement/keeperScan.md, "Only an expected wait in the split step is waiting; any other fault fails the run"; spec/contracts/solanaPrize.md, "Anyone proposes its own staged list, with the split signer's attestation, as the split once the window has ended and at least 72 hours before the backstop"; spec/contracts/solanaPrize.md, "Anyone commits each entry of a committed list once, with its proof, and the award's clock is its list's commit time"; spec/contracts/solanaPrize.md, "Anyone pays a committed award to the wallet of its actor's payable binding, at the version the caller names"
 import { ed25519 } from "@noble/curves/ed25519.js"
 import { hexToBytes } from "@noble/hashes/utils.js"
 import type { ReviewedSolanaPrizeProgram } from "@repo/platform/chain/reviewed"
@@ -23,7 +23,8 @@ import { widen } from "./units.ts"
 import { reconcileSolanaGas } from "./budget.vibe"
 import type { SolanaPrizeVaultEntry } from "./config.vibe"
 import type { KeeperResult } from "./diagnostics.vibe"
-import type { GasState } from "./prize.vibe"
+import { KeeperHolds, leftOutState, sendsTo } from "./holds.vibe"
+import type { GasState } from "./budget.vibe"
 import { KeeperRefused, publicJson, siteOrigin } from "./registry.vibe"
 import { PRIZE_SEND_FAILED, type SolanaScope, sendSolana } from "./solana.vibe"
 
@@ -247,6 +248,7 @@ effect function committedLists(served: Served, split: SplitAccount | undefined) 
 effect function commitAwards(served: Served, split: SplitAccount | undefined) {
   const { at, scope, entry, item } = served
   const lists = try committedLists(served, split)
+  const holds = try KeeperHolds
   const results: KeeperResult[] = []
   const committed: CommittedAward[] = []
   const transactionIds: string[] = []
@@ -267,6 +269,10 @@ effect function commitAwards(served: Served, split: SplitAccount | undefined) {
         continue
       }
       if (account !== undefined && account.owner === served.program) throw refused("Malformed prize award")
+      if (!sendsTo(holds, award.actorId.toString())) {
+        results.push({ ...item, operation: `award:${award.sourceDigest}`, state: leftOutState(holds) })
+        continue
+      }
       const proof = try Effect.try({ try: () => prizeProof(signed.entries, index), catch: () => refused("Published prize attestation is invalid") })
       const leaf = { payer: scope.config.signer, prize: entry.prize, entry: award, index, proof }
       const made = list.kind === "split" ? commitSplitAward(at, leaf) : commitPickAward(at, { ...leaf, batch: list.sequence })
@@ -293,9 +299,14 @@ effect function payAwards(served: Served, committed: ReadonlyArray<CommittedAwar
   const { at, scope, entry, facts, item, review } = served
   const due = committed.filter(({ award }) => !award.paid && !award.reclaimed)
   const bindings = try finalizedRead(try Effect.try({ try: () => due.map(({ award }) => at.binding(entry.prize, award.actorId)), catch: () => refused("Invalid prize actor") }))
+  const holds = try KeeperHolds
   const results: KeeperResult[] = []
   for (const [index, { award }] of due.entries()) {
     const operation = `award:${award.sourceDigest}`
+    if (!sendsTo(holds, award.actorId.toString())) {
+      results.push({ ...item, operation, state: leftOutState(holds) })
+      continue
+    }
     if (now < award.committedAt + review.bindingDelaySeconds) {
       results.push({ ...item, operation, state: "maturing" })
       continue

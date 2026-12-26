@@ -66,6 +66,21 @@ export const reservedAwardsRoute = route({
   cache: "no-store",
 })
 
+export schema HeldAccounts {
+  readonly held: ReadonlyArray<string>
+}
+
+export const payoutHoldsRoute = route({
+  method: "GET",
+  path: "/api/v1/operator/payout-holds",
+  access: "public",
+  limitKib: 1,
+  request: undefined,
+  answer: HeldAccounts,
+  rejected: "payout_holds_unavailable",
+  cache: "no-store",
+})
+
 export schema PrizeSplitRun {
   readonly id: string
   readonly vault: string
@@ -112,4 +127,4 @@ export const projectArrivalsRoute = route({
   cache: "no-store",
 })
 
-export const operatorApi: ReadonlyArray<AnyRoute> = [reconcileBindingRoute, reservedAwardsRoute, prizeSplitsRoute, projectArrivalsRoute]
+export const operatorApi: ReadonlyArray<AnyRoute> = [reconcileBindingRoute, reservedAwardsRoute, payoutHoldsRoute, prizeSplitsRoute, projectArrivalsRoute]

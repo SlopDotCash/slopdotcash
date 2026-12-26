@@ -434,6 +434,7 @@ export schema PaymentsAccount {
   readonly balances: ReadonlyArray<AccountBalance>
   readonly directTransfers: ReadonlyArray<DirectTransfer>
   readonly directTransfersPaged?: true
+  readonly onHold?: true
   readonly walletObservations: ReadonlyArray<WalletObservation>
 }
 
