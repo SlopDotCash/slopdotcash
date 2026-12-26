@@ -22,6 +22,11 @@ const anmf = (...subs: ReadonlyArray<ReadonlyArray<number>>): number[] => chunk(
 const vp8l = chunk("VP8L", [0x2f, 0, 0, 0, 0]);
 const vp8 = chunk("VP8 ", [0, 0, 0, 0x9d, 0x01, 0x2a, 1, 0, 1, 0]);
 const alph = chunk("ALPH", [0, 0]);
+const emptyVp8l = chunk("VP8L", []);
+const shortVp8l = chunk("VP8L", [0x2f, 0, 0, 0]);
+const unsignedVp8l = chunk("VP8L", [0, 0, 0, 0, 0]);
+const emptyVp8 = chunk("VP8 ", []);
+const shortVp8 = chunk("VP8 ", [0, 0]);
 const overrun = [...[..."VP8L"].map((char) => char.charCodeAt(0)), 200, 0, 0, 0, 0x2f, 0, 0, 0, 0, 0];
 
 describe('scanner WebP ANMF frame bitstream (spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries")', () => {
@@ -33,6 +38,12 @@ describe('scanner WebP ANMF frame bitstream (spec/security/admission.md, "Every 
     expect(wellFormedImage("a.webp", webp(vp8x, anim, anmf(alph)))).toBeNull();
     expect(wellFormedImage("a.webp", webp(vp8x, anim, anmf(vp8l, vp8)))).toBeNull();
     expect(wellFormedImage("a.webp", webp(vp8x, anim, chunk("ANMF", [...header, ...overrun])))).toBeNull();
+    expect(wellFormedImage("a.webp", webp(vp8x, anim, anmf(emptyVp8l)))).toBeNull();
+    expect(wellFormedImage("a.webp", webp(vp8x, anim, anmf(shortVp8l)))).toBeNull();
+    expect(wellFormedImage("a.webp", webp(vp8x, anim, anmf(unsignedVp8l)))).toBeNull();
+    expect(wellFormedImage("a.webp", webp(vp8x, anim, anmf(emptyVp8)))).toBeNull();
+    expect(wellFormedImage("a.webp", webp(vp8x, anim, anmf(shortVp8)))).toBeNull();
+    expect(wellFormedImage("a.webp", webp(vp8x, anim, anmf(alph, emptyVp8l)))).toBeNull();
     expect(wellFormedImage("a.webp", webp(vp8l))).toBe("webp");
   });
 });

@@ -181,6 +181,12 @@ function wellFormedWebp(bytes: Uint8Array): boolean {
         const subTag = ascii(bytes, sub, 4);
         if (subTag === "VP8 " || subTag === "VP8L") {
           if (frameImage) return false;
+          // A tag alone is not a bitstream: a VP8L sub-chunk must hold at
+          // least its five-byte signature header (signature byte 0x2f plus
+          // the packed dimensions), and a VP8 sub-chunk at least its
+          // three-byte frame tag, before either counts as the frame image.
+          const subSize = le(sub + 4);
+          if (subTag === "VP8L" ? subSize < 5 || at(bytes, sub + 8) !== 0x2f : subSize < 3) return false;
           frameImage = true;
         }
         sub += 8 + le(sub + 4) + (le(sub + 4) % 2);
