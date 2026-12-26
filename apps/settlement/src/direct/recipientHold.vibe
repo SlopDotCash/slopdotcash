@@ -1,0 +1,7 @@
+// spec/settlement/payoutHoldGate.md, "A payout wallet is approved, or its approval sent again, only for a clear account and a clear wallet"
+import { mayApprovePayoutWallet } from "@repo/backend/payoutHolds"
+import { DirectRefused } from "@repo/ports/settlement"
+
+export effect function recipientAdmitted(githubUserId: string, address: string) {
+  if (!(try mayApprovePayoutWallet(githubUserId, address))) throw new DirectRefused({ reason: "railUnavailableDirectPaymentIsUnavailable" })
+}

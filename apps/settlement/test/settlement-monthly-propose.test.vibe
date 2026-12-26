@@ -1,4 +1,7 @@
 import { assert, layer } from "@effect/vitest"
+import { withClosedParts } from "../src/monthlyCommitment/closedParts.ts"
+import { holdMonth } from "./support/holdMonth.ts"
+import { holdOn, releaseHolds } from "./support/treasuryList.ts"
 import { Request as WebRequest } from "miniflare"
 import type { D1Database, ExecutionContext, SqlValue } from "@repo/platform/bindings"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
@@ -370,9 +373,10 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
     }
   })
 
-  it.effect(`The public authorization read answers the latest stored attempt from D1 alone and never calls a signer or RPC (spec/settlement/monthlyCommitment.md, "The first authorization, signed attempts and freeze time are immutable"; spec/settlement/monthlyCommitment.md, "EVM signs the remaining sources at one finalized block; a source change makes a new attempt")`, () => effect {
+  it.effect(`The public authorization read answers the latest stored attempt from D1 alone, closes a held account's part and never calls a signer or RPC (spec/settlement/payoutHoldGate.md, "A signed month is published with a held account's part closed"; spec/settlement/monthlyCommitment.md, "The first authorization, signed attempts and freeze time are immutable"; spec/settlement/monthlyCommitment.md, "EVM signs the remaining sources at one finalized block; a source change makes a new attempt")`, () => effect {
     const { env } = try Journey
-    const latestAuthorization = { plan: { family: "evm", allocationRoot: `0x${"b".repeat(64)}`, evmReservation: { version: 2, sourceSequence: "12" } }, signatureHex: "22" }
+    const parts = holdMonth.map((entry) => ({ githubUserId: entry.actor.toString(), grossMicro: entry.gross.toString(), sourceDigest: entry.sourceDigest }))
+    const latestAuthorization = { plan: { family: "evm", allocationRoot: `0x${"b".repeat(64)}`, entries: parts, evmReservation: { version: 2, sourceSequence: "12" } }, signatureHex: "22" }
     const first = JSON.stringify({ plan: { family: "evm", allocationRoot: `0x${"a".repeat(64)}`, evmReservation: { version: 2, sourceSequence: "7" } }, signatureHex: "11" })
     const latest = JSON.stringify(latestAuthorization)
     const digest = try sha256Hex("snapshot")
@@ -385,6 +389,15 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
     const found = try ask(env, "/api/v1/payments/projects/published/monthly/2026-11/authorization/base-sepolia")
     const missing = try ask(env, "/api/v1/payments/projects/published/monthly/2026-11/authorization/solana-devnet")
     const malformed = try ask(env, "/api/v1/payments/projects/published/monthly/2026-13/authorization/base-sepolia")
+    try seed(env, holdOn, "12")
+    const held = try ask(env, "/api/v1/payments/projects/published/monthly/2026-11/authorization/base-sepolia")
+    const heldText = JSON.stringify(held.body)
+    try seed(env, releaseHolds)
+    const released = try ask(env, "/api/v1/payments/projects/published/monthly/2026-11/authorization/base-sepolia")
+    const closed = try Effect.try(() => withClosedParts(latestAuthorization, (account) => account === "12"))
+    try same([held.body, heldText.includes(`"githubUserId":"12"`), heldText.includes(holdMonth[1]?.sourceDigest ?? "12"), released.body], [
+      { authorization: closed, publishedAt: "2026-12-04T01:10:00.000Z" }, false, false, { authorization: latestAuthorization, publishedAt: "2026-12-04T01:10:00.000Z" },
+    ])
     try same({ answers: [found, missing, malformed], outbound }, {
       answers: [
         { status: 200, cache: "private, no-store", body: { authorization: latestAuthorization, publishedAt: "2026-12-04T01:10:00.000Z" } },

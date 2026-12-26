@@ -1,4 +1,5 @@
 import { assert, layer } from "@effect/vitest"
+import { holdOn, releaseHolds } from "./support/treasuryList.ts"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { RegistryManifestsLive } from "@repo/backend/ports"
 import type { D1Database, ExecutionContext, Fetcher } from "@repo/platform/bindings"
@@ -15,9 +16,10 @@ import { migrationsDir } from "@repo/platform/testing/paths"
 import { area, pages, unmatchedApi, worker } from "@repo/platform/worker"
 import { Request as WebRequest, Response as WebResponse } from "miniflare"
 import { contributorAllocation, recipientAllocation } from "../src/client/contributorAllocation.vibe"
-import { projectArrivalsRoute, reservedAwardsRoute } from "../src/client/operator.vibe"
+import { projectArrivalsRoute, payoutHoldsRoute, reservedAwardsRoute } from "../src/client/operator.vibe"
 import { ProjectArrivalRoutes } from "../src/operator/projectArrivals.vibe"
 import { DisclosuresRefused } from "../src/directTransfers/disclosures.vibe"
+import { HeldAccountRoutes } from "../src/operator/heldAccounts.vibe"
 import { ReservedAwardFeedRoutes, type ReservedAwardFeedVars, remindReservedAwards, reservedAwardFeedAccess } from "../src/operator/reservedAwards.vibe"
 import { disclosures } from "../src/programs/disclosures.vibe"
 import { ContributorEarningsLive } from "../src/public/account.vibe"
@@ -66,7 +68,7 @@ interface OperatorAnswer {
 
 const operatorAssets: Fetcher = { fetch: () => Promise.resolve(new WebResponse("missing", { status: 404 }) as unknown as globalThis.Response) }
 
-const operatorArea = area({ name: "reservedAwards", api: [reservedAwardsRoute, projectArrivalsRoute], routes: Layer.mergeAll(ReservedAwardFeedRoutes, ProjectArrivalRoutes), provides: Layer.empty })
+const operatorArea = area({ name: "reservedAwards", api: [reservedAwardsRoute, projectArrivalsRoute, payoutHoldsRoute], routes: Layer.mergeAll(ReservedAwardFeedRoutes, ProjectArrivalRoutes, HeldAccountRoutes), provides: Layer.empty })
 const operatorSite = pages({
   areas: [operatorArea, unmatchedApi],
   services: (env: OperatorEnv) => Layer.mergeAll(
@@ -801,6 +803,20 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
       { projectId: "second-tool", source: "x-sec-security", recordedAt: "2026-12-12T11:00:00.000Z" },
       { projectId: "first-tool", source: "x-sec", recordedAt: "2026-12-12T10:00:00.000Z" },
     ] }])
+  })
+
+  it.effect('Only the operator key reads which accounts are held (spec/settlement/payoutHoldGate.md, "The keeper steps over a held account, and a month with a closed part is not complete")', () => effect {
+    const site = try Public
+    const path = "/api/v1/operator/payout-holds"
+    const asked = { token: feedToken, authorization: `Bearer ${feedToken}` }
+    const unknown = try operatorAsk(site.imports, "/api/v1/operator/no-such-route")
+    const refused = [try operatorAsk(site.imports, path), try operatorAsk(site.imports, path, { token: feedToken }), try operatorAsk(site.imports, path, { token: feedToken, authorization: "Bearer wrong" })]
+    const none = try operatorAsk(site.imports, path, asked)
+    try promise(() => site.imports.prepare(holdOn).bind("9120").run())
+    const held = try operatorAsk(site.imports, path, asked)
+    try promise(() => site.imports.prepare(releaseHolds).run())
+    const released = try operatorAsk(site.imports, path, asked)
+    try same({ refused, answers: [none, held, released].map((answer) => [answer.status, answer.body]) }, { refused: refused.map(() => unknown), answers: [[200, { held: [] }], [200, { held: ["9120"] }], [200, { held: [] }]] })
   })
 
   it.effect('Remind contributors whose funded award is still reserved: an authenticated operator reads only actionable reserved awards and every other caller sees the ordinary unknown API path; each award waiting a week is reminded once, by email only with consent, and the feed counts every award whose contributor has not been reached, the reserved notice alone and a reminder to an account that never signed in included, until that account signs in (spec/settlement/reservedAwardsFeed.md, "Story: Remind contributors whose funded award is still reserved"; spec/settlement/reservedAwardsFeed.md, "Story: Tell each contributor once that an award waits on them"; spec/settlement/reservedAwardsFeed.md, "An award still waiting seven days after it was reserved gets one Inbox reminder, emailed only where activity consent holds"; spec/settlement/reservedAwardsFeed.md, "The feed counts the listed awards whose contributor has not been reached and shows when each row was last reminded"; spec/settlement/reservedAwardsFeed.md, "The feed opens only for the exact configured bearer secret and is otherwise not found"; spec/settlement/reservedAwardsFeed.md, "Each row names one account, project and network and what it still needs, and never an amount, address, award or month"; spec/settlement/publicRecords.md, "Testnet rows appear only on staging")', () => effect {

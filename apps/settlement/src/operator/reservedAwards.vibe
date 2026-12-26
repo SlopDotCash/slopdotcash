@@ -200,7 +200,7 @@ export effect function remindReservedAwards() {
   return { due: due.length }
 }
 
-function notFound() {
+export function notFound() {
   return json({ error: "not_found" }, 404, { "x-slop-trace-api-contract": "private-trace-v1-opaque-hmac-v1" })
 }
 
