@@ -283,7 +283,8 @@ async function open({ assets, script, identityScript, slopbotScript, cardsScript
   const github = githubFake();
   github.world.addUser(reader);
   const answers: Started["answers"] = new Map();
-  const stripe = stripeFake(() => Date.now(), true, payoutsFake(() => Date.now(), true).answer);
+  const payouts = payoutsFake(() => Date.now(), true);
+  const stripe = stripeFake(() => Date.now(), true, (request) => payouts.answer(request));
   const net = internet({ github: github.handler, hosts: { [backendRpcHost]: chainRpc(chains), [blueskyHost]: answeredFrom(answers), "api.stripe.com": stripeAnswers(stripe) } });
   const verifications: Verification[] = [];
   const signer = scannerKey();

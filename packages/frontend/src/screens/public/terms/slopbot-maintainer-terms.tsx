@@ -36,6 +36,56 @@ const tax = (
   </>
 );
 
+const howPaid = (
+  <ul>
+    <li>
+      Someone with admin access names one GitHub account to be paid. Only
+      that person can add bank details, on a page run by Stripe, our payment
+      provider. Stripe or we may ask for more. They can be paid as a person
+      or as a company. Stripe keeps the details under{" "}
+      <a href="https://stripe.com/privacy">its own privacy policy</a>. We
+      never see the bank account.
+    </li>
+    <li>
+      We pay on the 1st of each month, UTC, once your project&apos;s ready
+      shares come to US{leastPayout} or more. Smaller amounts roll over. We
+      pay our own fees for the transfer, so they don&apos;t come out of your
+      part.
+    </li>
+    <li>
+      We send US dollars, and Stripe changes them into the currency of your
+      bank account. In Switzerland, the Czech Republic, Iceland and
+      Liechtenstein it arrives in euros.
+    </li>
+    <li>
+      Before each payout we check the payee&apos;s name against the US
+      Treasury&apos;s sanctions list. If a name looks alike, the payout waits
+      until a person has looked.
+    </li>
+    <li>
+      A payout can fail or come back from the bank. Then the money is there
+      for the next one.
+    </li>
+    <li>
+      If a share is cancelled after it was paid, it comes out of your
+      project&apos;s later shares. We never ask you to send money back.
+    </li>
+    <li>
+      Changing who is paid, or their bank details, makes payouts wait{" "}
+      {settleDays} days. The setup page shows who is named and when the wait
+      ends to everyone who can write to the repository.
+    </li>
+    <li>
+      Two disputed charges in {pauseDays} days pause payouts as well as new
+      shares.
+    </li>
+    <li>
+      If nobody has signed up to be paid, your project&apos;s shares are
+      kept while Slopbot is on, and for 12 months after it is turned off.
+    </li>
+  </ul>
+);
+
 export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
   title: "Maintainer terms for Slopbot",
   stamp: `Terms version ${version}`,
@@ -144,53 +194,7 @@ export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
           ? "This is how payouts work:"
           : "Payouts have not started yet, and we have no start date to give you. This is how they will work:"}
       </p>
-      <ul>
-        <li>
-          Someone with admin access names one GitHub account to be paid. Only
-          that person can add bank details, on a page run by Stripe, our payment
-          provider. Stripe or we may ask for more. They can be paid as a person
-          or as a company. Stripe keeps the details under{" "}
-          <a href="https://stripe.com/privacy">its own privacy policy</a>. We
-          never see the bank account.
-        </li>
-        <li>
-          We pay on the 1st of each month, UTC, once your project&apos;s ready
-          shares come to US{leastPayout} or more. Smaller amounts roll over. We
-          pay our own fees for the transfer, so they don&apos;t come out of your
-          part.
-        </li>
-        <li>
-          We send US dollars, and Stripe changes them into the currency of your
-          bank account. In Switzerland, the Czech Republic, Iceland and
-          Liechtenstein it arrives in euros.
-        </li>
-        <li>
-          Before each payout we check the payee&apos;s name against the US
-          Treasury&apos;s sanctions list. If a name looks alike, the payout waits
-          until a person has looked.
-        </li>
-        <li>
-          A payout can fail or come back from the bank. Then the money is there
-          for the next one.
-        </li>
-        <li>
-          If a share is cancelled after it was paid, it comes out of your
-          project&apos;s later shares. We never ask you to send money back.
-        </li>
-        <li>
-          Changing who is paid, or their bank details, makes payouts wait{" "}
-          {settleDays} days. The setup page shows who is named and when the wait
-          ends to everyone who can write to the repository.
-        </li>
-        <li>
-          Two disputed charges in {pauseDays} days pause payouts as well as new
-          shares.
-        </li>
-        <li>
-          If nobody has signed up to be paid, your project&apos;s shares are
-          kept while Slopbot is on, and for 12 months after it is turned off.
-        </li>
-      </ul>
+      {howPaid}
 
       <h2>{cardPayoutsStarted ? "Where we pay" : "Where we plan to pay"}</h2>
       <p>
