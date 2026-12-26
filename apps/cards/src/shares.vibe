@@ -58,7 +58,7 @@ effect function factsOf(due: typeof DueRow.Type, mode: PaidMode) {
     WHERE c.repository_id = ${due.repository_id} AND c.pull_number = ${due.pull_number} AND c.mode = ${mode}`)
 }
 
-effect function pausing(repositoryId: number, mode: PaidMode) {
+export effect function pausing(repositoryId: number, mode: PaidMode) {
   const now = try nowSeconds()
   const latest = try rows(DisputeRow, sql`SELECT coalesce(disputed_at, updated_at) AS at FROM card_charges
     WHERE repository_id = ${repositoryId} AND mode = ${mode} AND (state = 'disputed' OR disputed_at IS NOT NULL) ORDER BY at DESC LIMIT ${pauseDisputes}`)

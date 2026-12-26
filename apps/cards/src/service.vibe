@@ -1,4 +1,4 @@
-// spec/cards/charges.md, "Off is inert, record writes only a note, and a key works only in its own mode"; spec/cards/charges.md, "A person can remove their card at any time, and records are compared with Stripe every day"; spec/cards/shares.md, "Shares are recorded in a step of their own, once, and never on a guessed fee"
+// spec/cards/charges.md, "Off is inert, record writes only a note, and a key works only in its own mode"; spec/cards/charges.md, "A person can remove their card at any time, and records are compared with Stripe every day"; spec/cards/shares.md, "Shares are recorded in a step of their own, once, and never on a guessed fee"; spec/cards/payouts.md, "Payouts have their own switch, and recording sends nothing"
 import type { D1Database, Fetcher } from "@repo/platform/bindings"
 import { webCrypto } from "@repo/platform/crypto"
 import { d1 } from "@repo/platform/d1"
@@ -9,6 +9,11 @@ import { chargeRejections, recordCharges, refundCharges } from "./charges.vibe"
 import { compareRecords } from "./compare.vibe"
 import { returnsMoney } from "../gen/cards__charges.effect.vibe"
 import { CardSettings, type CardVars, cardSettings, misconfigured } from "./config.vibe"
+import { lookAtPayees } from "./payouts/payees.vibe"
+import { planPayouts } from "./payouts/plan.vibe"
+import { comparePayouts, sendPayouts } from "./payouts/send.vibe"
+import { payoutSettings } from "./payouts/settings.vibe"
+import { type PayoutSources, unreadSources } from "./payouts/sources.vibe"
 import { cardRoutes } from "./routes.vibe"
 import { detachWaiting, settleLocks } from "./saving.vibe"
 import { cancelShares, recordShares } from "./shares.vibe"
@@ -43,11 +48,15 @@ effect function sharesKept() {
   try recordShares()
 }
 
-export function cardsWorker(internet: Layer.Layer<HttpClient.HttpClient>) {
+function servicesOf(env: Env, internet: Layer.Layer<HttpClient.HttpClient>, sources: Layer.Layer<PayoutSources>) {
+  return Layer.mergeAll(d1(env.SLOP_DB), webCrypto, internet, noSessions, cardSettings(env), payoutSettings(env), sources, administrator(env.SLOP_NOTIFY))
+}
+
+export function cardsWorker(internet: Layer.Layer<HttpClient.HttpClient>, sources: Layer.Layer<PayoutSources> = unreadSources) {
   return worker({
-    services: (env: Env) => Layer.mergeAll(d1(env.SLOP_DB), webCrypto, internet, noSessions, cardSettings(env), administrator(env.SLOP_NOTIFY)),
+    services: (env: Env) => servicesOf(env, internet, sources),
     routes: cardRoutes,
-    scheduled: byCron({
+    scheduled: byCron<Layer.Success<ReturnType<typeof servicesOf>>>({
       [chargeCron]: [
         { name: "refund", run: () => whenPaid(refundCharges()) },
         { name: "record", run: () => noted() },
@@ -55,8 +64,14 @@ export function cardsWorker(internet: Layer.Layer<HttpClient.HttpClient>) {
         { name: "share", run: () => whenPaid(sharesKept()) },
         { name: "unlock", run: () => whenPaid(settleLocks()) },
         { name: "detach", run: () => whenPaid(detachWaiting(detachesPerRun)) },
+        { name: "payees", run: () => lookAtPayees() },
+        { name: "payouts", run: () => sendPayouts() },
       ],
-      [compareCron]: [{ name: "compare", run: () => whenPaid(Effect.asVoid(compareRecords())) }],
+      [compareCron]: [
+        { name: "compare", run: () => whenPaid(Effect.asVoid(compareRecords())) },
+        { name: "plan-payouts", run: () => planPayouts() },
+        { name: "compare-payouts", run: () => comparePayouts() },
+      ],
     }),
   })
 }

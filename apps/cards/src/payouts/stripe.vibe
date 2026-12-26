@@ -1,0 +1,181 @@
+// spec/cards/payouts.md, "A payment is looked up at Stripe before it is tried again, and only while its key still works"; spec/cards/payouts.md, "An admin picks who is paid, and only that person gives bank details"
+import type { PayoutSeen } from "../../gen/cards__payouts.effect.vibe"
+import { StripeUnavailable, exchangeWith, stripeOrigin } from "../stripe.vibe"
+import { PayoutSettings } from "./settings.vibe"
+
+const pageSize = 100
+const maxPages = 40
+export const payoutKind = "slopbot-share"
+
+const Reference = Schema.String.check(Schema.isBetweenLength(1, 255))
+const Text = Schema.optional(Schema.NullOr(Schema.String))
+const NextPage = Schema.optional(Schema.NullOr(Schema.String))
+
+export const PayoutIntent = Schema.Struct({
+  id: Reference,
+  livemode: Schema.Boolean,
+  status: Schema.String,
+  amount: Schema.Struct({ value: Schema.Int, currency: Schema.String }),
+  to: Schema.Struct({ recipient: Schema.String }),
+  metadata: Schema.optional(Schema.NullOr(Schema.Record(Schema.String, Schema.String))),
+  next_action: Schema.optional(Schema.NullOr(Schema.Struct({ type: Schema.String }))),
+})
+export type PayoutIntent = typeof PayoutIntent.Type
+const IntentPage = Schema.Struct({ data: Schema.Array(PayoutIntent), next_page_url: NextPage })
+
+const Capability = Schema.NullOr(Schema.Struct({ status: Schema.optional(Schema.String) }))
+const Account = Schema.Struct({
+  id: Reference,
+  livemode: Schema.Boolean,
+  closed: Schema.optional(Schema.NullOr(Schema.Boolean)),
+  identity: Schema.NullOr(Schema.Struct({
+    country: Text,
+    entity_type: Text,
+    individual: Schema.optional(Schema.NullOr(Schema.Struct({ given_name: Text, surname: Text, address: Schema.optional(Schema.NullOr(Schema.Struct({ country: Text }))) }))),
+    business_details: Schema.optional(Schema.NullOr(Schema.Struct({ registered_name: Text, address: Schema.optional(Schema.NullOr(Schema.Struct({ country: Text }))) }))),
+  })),
+  configuration: Schema.NullOr(Schema.Struct({ recipient: Schema.optional(Schema.NullOr(Schema.Struct({
+    capabilities: Schema.optional(Schema.NullOr(Schema.Struct({ bank_accounts: Schema.optional(Schema.NullOr(Schema.Record(Schema.String, Capability))) }))),
+  }))) })),
+})
+const NewAccount = Schema.Struct({ id: Reference, livemode: Schema.Boolean })
+const Link = Schema.Struct({ url: Schema.String.check(Schema.isStartingWith("https://")) })
+const Method = Schema.Struct({
+  id: Reference,
+  type: Schema.String,
+  created: Schema.String,
+  archived: Schema.optional(Schema.NullOr(Schema.Boolean)),
+  restricted: Schema.optional(Schema.NullOr(Schema.Boolean)),
+  usage_status: Schema.optional(Schema.NullOr(Schema.Struct({ payments: Text }))),
+  bank_account: Schema.optional(Schema.NullOr(Schema.Struct({ country: Text }))),
+})
+type Method = typeof Method.Type
+const MethodPage = Schema.Struct({ data: Schema.Array(Method), next_page_url: NextPage })
+
+effect function got<S extends Schema.Constraint>(schema: S, path: string, account?: string) {
+  const { apiKey } = try PayoutSettings
+  const request = HttpClientRequest.get(`${stripeOrigin}${path}`)
+  return try exchangeWith(apiKey, schema, account === undefined ? request : HttpClientRequest.setHeader(request, "stripe-context", account))
+}
+
+effect function posted<S extends Schema.Constraint>(schema: S, path: string, body: object, key: string) {
+  const { apiKey } = try PayoutSettings
+  return try exchangeWith(apiKey, schema, HttpClientRequest.bodyJsonUnsafe(HttpClientRequest.post(`${stripeOrigin}${path}`, { headers: { "idempotency-key": key } }), body))
+}
+
+function nextPath(next: string | null | undefined, path: string) {
+  if (next === null || next === undefined) return undefined
+  const url = URL.canParse(next, stripeOrigin) ? new URL(next, stripeOrigin) : undefined
+  return url?.origin === stripeOrigin && url.pathname === path ? `${url.pathname}${url.search}` : "unreadable"
+}
+
+effect function everyPage<A, S extends Schema.Constraint & { readonly Type: { readonly data: ReadonlyArray<A>; readonly next_page_url?: string | null | undefined } }>(schema: S, path: string, account?: string) {
+  const found: A[] = []
+  let next: string | undefined = `${path}?limit=${pageSize}`
+  for (let page = 0; page < maxPages && next !== undefined; page++) {
+    if (next === "unreadable") throw new StripeUnavailable({ status: 200, code: "unreadable" })
+    const answer = try got(schema, next, account)
+    found.push(...answer.data)
+    next = nextPath(answer.next_page_url, path)
+  }
+  if (next !== undefined) throw new StripeUnavailable({ status: 200, code: "too_many_pages" })
+  return found
+}
+
+const intentsPath = "/v2/money_management/payout_intents"
+const methodsPath = "/v2/money_management/payout_methods"
+
+export interface NewPayout {
+  readonly payoutId: string
+  readonly repositoryId: number
+  readonly month: string
+  readonly amountMinor: number
+  readonly account: string
+  readonly method: string
+}
+
+export effect function sendIntent(payout: NewPayout) {
+  const { account } = try PayoutSettings
+  return try posted(PayoutIntent, intentsPath, {
+    from: { financial_account: account, currency: "usd" },
+    to: { recipient: payout.account, payout_method: payout.method },
+    amount: { value: payout.amountMinor, currency: "usd" },
+    description: `Slopbot: a project's part for ${payout.month}. Questions: hello@slop.cash`,
+    metadata: { kind: payoutKind, payout: payout.payoutId, repository: String(payout.repositoryId), month: payout.month },
+  }, payout.payoutId)
+}
+
+export effect function intent(id: string) {
+  return try got(PayoutIntent, `${intentsPath}/${encodeURIComponent(id)}`)
+}
+
+export effect function cancelIntent(id: string, key: string) {
+  return try posted(PayoutIntent, `${intentsPath}/${encodeURIComponent(id)}/cancel`, {}, key)
+}
+
+export effect function ourIntents() {
+  const found: ReadonlyArray<PayoutIntent> = try everyPage<PayoutIntent, typeof IntentPage>(IntentPage, intentsPath)
+  return found.filter((entry) => entry.metadata?.kind === payoutKind)
+}
+
+export function intentSeen(seen: PayoutIntent): PayoutSeen {
+  if (seen.status === "posted") return "SeenPosted"
+  if (seen.status === "canceled") return "SeenCancelled"
+  if (seen.status !== "requires_action") return "SeenWorking"
+  return seen.next_action?.type === "handle_failure" ? "SeenFailure" : "SeenToConfirm"
+}
+
+const railOf: Readonly<Record<string, string>> = { US: "ach", GB: "fps", CA: "local", DK: "local", HU: "local", NO: "local", PL: "local", RO: "local", SE: "local" }
+
+export interface NewPayee {
+  readonly login: string
+  readonly country: string
+  readonly entity: "person" | "company"
+  readonly email: string
+}
+
+export effect function createPayee(payee: NewPayee, key: string) {
+  return try posted(NewAccount, "/v2/core/accounts", {
+    contact_email: payee.email,
+    display_name: payee.login,
+    identity: { country: payee.country.toLowerCase(), entity_type: payee.entity === "person" ? "individual" : "company" },
+    configuration: { recipient: { capabilities: { bank_accounts: { [railOf[payee.country] ?? "sepa"]: { requested: true } } } } },
+  }, key)
+}
+
+export effect function payeeLink(account: string, returnUrl: string, updating: boolean, key: string) {
+  const type = updating ? "account_update" : "account_onboarding"
+  const { url } = try posted(Link, "/v2/core/account_links", {
+    account,
+    use_case: { type, [type]: { configurations: ["recipient"], return_url: returnUrl, refresh_url: returnUrl } },
+  }, key)
+  return url
+}
+
+function codeOf(country: string | null | undefined) {
+  return typeof country === "string" && /^[A-Za-z]{2}$/u.test(country) ? country.toUpperCase() : undefined
+}
+
+function usable(method: Method) {
+  return method.type === "bank_account" && method.archived !== true && method.restricted !== true && method.usage_status?.payments === "eligible"
+}
+
+export effect function payeeDetails(account: string) {
+  const include = ["identity", "configuration.recipient"].map((name, index) => `include[${index}]=${name}`).join("&")
+  const seen = try got(Account, `/v2/core/accounts/${encodeURIComponent(account)}?${include}`)
+  const methods: ReadonlyArray<Method> = try everyPage<Method, typeof MethodPage>(MethodPage, methodsPath, account)
+  const [newest] = methods.filter(usable).toSorted((first, second) => second.created.localeCompare(first.created) || second.id.localeCompare(first.id))
+  const { identity } = seen
+  const person = identity?.entity_type === "individual"
+  const name = person ? [identity.individual?.given_name, identity.individual?.surname].filter((part) => typeof part === "string" && part.trim() !== "").join(" ") : identity?.business_details?.registered_name ?? ""
+  const capabilities = Object.values(seen.configuration?.recipient?.capabilities?.bank_accounts ?? {})
+  return {
+    livemode: seen.livemode,
+    active: seen.closed !== true && capabilities.some((capability) => capability?.status === "active"),
+    entity: person ? "person" as const : "company" as const,
+    name: name.trim() === "" ? undefined : name.trim().slice(0, 500),
+    country: codeOf(identity?.country),
+    countries: [identity?.country, identity?.individual?.address?.country, identity?.business_details?.address?.country, newest?.bank_account?.country].flatMap((country) => codeOf(country) ?? []),
+    method: newest?.id,
+  }
+}

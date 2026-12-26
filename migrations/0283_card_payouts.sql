@@ -22,7 +22,7 @@ CREATE TABLE card_payee_accounts (
   state TEXT NOT NULL CHECK (state IN ('missing', 'checking', 'ready', 'barred')),
   changed_at TEXT NOT NULL,
   opened_at TEXT NOT NULL,
-  looked_at TEXT,
+  looked_at TEXT NOT NULL,
   PRIMARY KEY (github_id, mode),
   CHECK (state <> 'ready' OR (method_ref IS NOT NULL AND name IS NOT NULL))
 ) STRICT;
@@ -40,7 +40,7 @@ CREATE TABLE card_payee_changes (
   changed_by INTEGER CHECK (changed_by IS NULL OR changed_by > 0),
   changed_at TEXT NOT NULL
 ) STRICT;
-CREATE INDEX card_payee_changes_repository ON card_payee_changes (repository_id, change_id);
+CREATE INDEX card_payee_changes_person ON card_payee_changes (github_id, changed_at);
 CREATE TRIGGER card_payee_changes_no_update BEFORE UPDATE ON card_payee_changes
 BEGIN SELECT RAISE(ABORT, 'payee changes are permanent'); END;
 CREATE TRIGGER card_payee_changes_no_delete BEFORE DELETE ON card_payee_changes

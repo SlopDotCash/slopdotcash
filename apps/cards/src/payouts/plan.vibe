@@ -1,0 +1,93 @@
+// spec/cards/payouts.md, "A payment is written down with its exact shares before anything is sent, once a month and from US$25"; spec/cards/payouts.md, "A share is in at most one payment that still counts"
+import { isoNow } from "@repo/platform/clock"
+import { D1, first, rows, sql } from "@repo/platform/d1"
+import { mayNote, payoutAmount, planStep, takenOff } from "../../gen/cards__payouts.effect.vibe"
+import { alertOnce } from "../alerts.vibe"
+import type { PaidMode } from "../config.vibe"
+import { gateOf, waitsFor } from "./facts.vibe"
+import { PayoutSettings } from "./settings.vibe"
+
+const projectsPerPage = 200
+
+schema ProjectId { readonly repository_id: number }
+schema SumRow { readonly fresh: number; readonly standing: number; readonly sent: number; readonly this_month: number; readonly tries: number }
+
+export const counting = sql`('written', 'on-its-way', 'posted')`
+const free = sql`NOT EXISTS (SELECT 1 FROM card_payout_shares q WHERE q.repository_id = s.repository_id AND q.pull_number = s.pull_number AND q.counts = 1)`
+
+export function monthStart(at: string) {
+  return `${at.slice(0, 7)}-01T00:00:00.000Z`
+}
+
+function sumsOf(repositoryId: number, mode: PaidMode, start: string) {
+  return {
+    fresh: sql`(SELECT coalesce(sum(s.share_minor), 0) FROM card_shares s WHERE s.repository_id = ${repositoryId} AND s.mode = ${mode} AND s.state = 'waiting' AND s.ready_at <= ${start} AND ${free})`,
+    standing: sql`(SELECT coalesce(sum(q.share_minor), 0) FROM card_payout_shares q JOIN card_shares s ON s.repository_id = q.repository_id AND s.pull_number = q.pull_number WHERE q.repository_id = ${repositoryId} AND q.counts = 1 AND s.mode = ${mode} AND s.state = 'waiting')`,
+    sent: sql`(SELECT coalesce(sum(p.amount_minor), 0) FROM card_payouts p WHERE p.repository_id = ${repositoryId} AND p.mode = ${mode} AND p.state IN ${counting})`,
+  }
+}
+
+export effect function payoutSums(repositoryId: number, mode: PaidMode, start: string) {
+  const { fresh, standing, sent } = sumsOf(repositoryId, mode, start)
+  const month = start.slice(0, 7)
+  const found = try first(SumRow, sql`SELECT ${fresh} AS fresh, ${standing} AS standing, ${sent} AS sent,
+    EXISTS (SELECT 1 FROM card_payouts p WHERE p.repository_id = ${repositoryId} AND p.mode = ${mode} AND p.month = ${month} AND p.state NOT IN ('noted', 'dropped')) AS this_month,
+    (SELECT count(*) FROM card_payouts p WHERE p.repository_id = ${repositoryId} AND p.mode = ${mode} AND p.month = ${month} AND p.state <> 'noted') AS tries`)
+  return found ?? { fresh: 0, standing: 0, sent: 0, this_month: 0, tries: 0 }
+}
+
+effect function planProject(repositoryId: number, mode: PaidMode, note: boolean) {
+  const at = try isoNow()
+  const start = monthStart(at)
+  const month = start.slice(0, 7)
+  const sums = try payoutSums(repositoryId, mode, start)
+  const amount = payoutAmount(sums.fresh, sums.standing, sums.sent)
+  if (planStep(amount, sums.this_month === 1) !== "WritePayment") return 0
+  const { gate, project, undecided } = try gateOf(repositoryId, mode)
+  const waiting = undecided.length > 0 ? 1 : 0
+  const off = takenOff(sums.standing, sums.sent)
+  const now = sumsOf(repositoryId, mode, start)
+  const unchanged = sql`${now.fresh} = ${sums.fresh} AND ${now.standing} = ${sums.standing} AND ${now.sent} = ${sums.sent}`
+  if (!note && gate !== "GateOpen") return waiting
+  const payoutId = note ? `card-payout-note:${mode}:${repositoryId}:${month}` : `card-payout:${mode}:${repositoryId}:${month}:${sums.tries + 1}`
+  const [payee, account, method] = [project?.github_id ?? null, project?.account_ref ?? null, project?.method_ref ?? null]
+  try (try D1).batch([
+    sql`INSERT INTO card_payouts (payout_id, repository_id, mode, month, state, fresh_minor, taken_off_minor, amount_minor, payee_id, account_ref, method_ref, waits_for, written_at, next_at)
+      SELECT ${payoutId}, ${repositoryId}, ${mode}, ${month}, ${note ? "noted" : "written"}, ${sums.fresh}, ${off}, ${amount}, ${payee}, ${account}, ${method}, ${waitsFor[gate]}, ${at}, ${note ? null : at}
+      WHERE ${unchanged} AND NOT EXISTS (SELECT 1 FROM card_payouts p WHERE p.payout_id = ${payoutId})
+        AND NOT EXISTS (SELECT 1 FROM card_payouts p WHERE p.repository_id = ${repositoryId} AND p.mode = ${mode} AND p.month = ${month} AND p.state NOT IN ('noted', 'dropped'))`,
+    sql`INSERT INTO card_payout_shares (payout_id, repository_id, pull_number, share_minor, counts)
+      SELECT ${payoutId}, s.repository_id, s.pull_number, s.share_minor, ${note ? 0 : 1} FROM card_shares s
+      WHERE s.repository_id = ${repositoryId} AND s.mode = ${mode} AND s.state = 'waiting' AND s.ready_at <= ${start} AND ${free}
+        AND EXISTS (SELECT 1 FROM card_payouts p WHERE p.payout_id = ${payoutId}) AND NOT EXISTS (SELECT 1 FROM card_payout_shares d WHERE d.payout_id = ${payoutId})`,
+  ])
+  return waiting
+}
+
+effect function projectsAfter(after: number, mode: PaidMode, start: string) {
+  return try rows(ProjectId, sql`SELECT repository_id FROM (
+      SELECT DISTINCT s.repository_id FROM card_shares s WHERE s.mode = ${mode} AND s.state = 'waiting' AND s.ready_at <= ${start} AND ${free}
+      UNION SELECT p.repository_id FROM card_payees p WHERE p.mode = ${mode})
+    WHERE repository_id > ${after} ORDER BY repository_id LIMIT ${projectsPerPage}`)
+}
+
+export effect function planPayouts() {
+  const { power, mode } = try PayoutSettings
+  if (!mayNote(power) && power !== "SendsPayouts") return
+  const start = monthStart(try isoNow())
+  let after = 0
+  let toDecide = 0
+  let failed = 0
+  for (let page = try projectsAfter(after, mode, start); page.length > 0; page = try projectsAfter(after, mode, start)) {
+    for (const { repository_id: repositoryId } of page) {
+      after = repositoryId
+      toDecide += planProject(repositoryId, mode, mayNote(power)) catch effect (error) => {
+        failed += 1
+        try Effect.logError("card_payout_not_planned", { repository: repositoryId, failure: error._tag })
+        return 0
+      }
+    }
+  }
+  if (toDecide > 0) try alertOnce("payee-name", mode, toDecide)
+  if (failed > 0) try alertOnce("payout-waits", mode, failed)
+}

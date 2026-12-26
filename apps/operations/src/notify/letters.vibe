@@ -115,6 +115,24 @@ const cardLetters: Readonly<Record<CardNotice["kind"], CardLetter>> = {
     counted: "Charges not sent",
     next: "Nothing was charged, and nothing will be on that card. There is nothing to do.",
   },
+  "payout-waits": {
+    subject: "a project's payment needs a look",
+    what: (when) => `A payment to a project did not go through by itself on ${when}.`,
+    counted: "Payments waiting",
+    next: "Nothing is sent twice. Search the card service log for card_payout, and find the payment in the Stripe dashboard by the number the log gives. If Stripe asks someone to confirm it, a person has to do that there. To stop new payments, set CARD_PAYOUT_MODE to record in the card service and release.",
+  },
+  "payout-records": {
+    subject: "a payment at Stripe is not in our records",
+    what: (when) => `The daily comparison found a payment to a project that does not match our records on ${when}.`,
+    counted: "Payments that differ",
+    next: "Nothing was changed. Compare the payments in the Stripe dashboard with the card_payouts table.",
+  },
+  "payee-name": {
+    subject: "a payee's name may be on the US sanctions list",
+    what: (when) => `A payee's name is close to one on the US Treasury's list on ${when}.`,
+    counted: "Projects waiting",
+    next: "Their payment waits. Read /api/v1/operator/card-payees with the operator key, compare the person with the entry on the Treasury's site, and record whether it is another person.",
+  },
 }
 
 export type AdminNotice =

@@ -1,0 +1,88 @@
+// spec/cards/payouts.md, "Money leaves only when every check is clear, and a check that was not read is not clear"; spec/cards/payouts.md, "A tax form counts once an administrator recorded it, under the same name and before it expires"; spec/cards/payouts.md, "A payee's name is compared with the US Treasury's list, and a possible match waits for an administrator"
+import { isoAt, nowSeconds } from "@repo/platform/clock"
+import { first, rows, sql } from "@repo/platform/d1"
+import { type PayeeState, type PayoutFacts, type PayoutGate, nameCheck, payeeSettled, payoutGate, taxFormCheck } from "../../gen/cards__payouts.effect.vibe"
+import { pauseDisputes } from "../../gen/cards__shares.effect.vibe"
+import { secondsOf } from "../charges.vibe"
+import type { PaidMode } from "../config.vibe"
+import { pausing } from "../shares.vibe"
+import { comparableName, possibleMatches } from "./names.ts"
+import { PayoutSources } from "./sources.vibe"
+
+export schema StoredPayeeState = "missing" | "checking" | "ready" | "barred"
+
+schema ProjectRow {
+  readonly opted_in_by: number | null
+  readonly github_id: number | null
+  readonly login: string | null
+  readonly set_by: number | null
+  readonly set_at: string | null
+  readonly account_ref: string | null
+  readonly method_ref: string | null
+  readonly name: string | null
+  readonly state: StoredPayeeState | null
+  readonly changed_at: string | null
+}
+schema FormRow { readonly for_name: string; readonly signed_on: string; readonly expires_on: string | null }
+schema DecisionRow { readonly entry_id: string; readonly decision: "another-person" | "listed" }
+
+const payeeStates: Readonly<Record<StoredPayeeState, PayeeState>> = { missing: "DetailsMissing", checking: "DetailsChecking", ready: "PayeeReady", barred: "PayeeBarred" }
+export const waitsFor: Readonly<Record<PayoutGate, string | null>> = {
+  GateOpen: null,
+  WaitsForShare: "share",
+  WaitsForDisputes: "disputes",
+  WaitsForPayee: "payee",
+  WaitsForChange: "change",
+  WaitsForHold: "hold",
+  WaitsForName: "name",
+  WaitsForTaxForm: "tax-form",
+}
+
+export effect function projectRow(repositoryId: number, mode: PaidMode) {
+  return try first(ProjectRow, sql`SELECT e.opted_in_by, p.github_id, p.login, p.set_by, p.set_at, a.account_ref, a.method_ref, a.name, a.state, a.changed_at
+    FROM card_earnings e
+    LEFT JOIN card_payees p ON p.repository_id = e.repository_id AND p.mode = ${mode} AND p.owner_id = e.owner_id
+    LEFT JOIN card_payee_accounts a ON a.github_id = p.github_id AND a.mode = p.mode
+    WHERE e.repository_id = ${repositoryId}`)
+}
+
+export effect function nameOn(name: string | null) {
+  const list = try (try PayoutSources).names()
+  const now = try nowSeconds()
+  const age = list === undefined ? 0 : now - secondsOf(list.readAt)
+  const comparable = name !== null && comparableName(name)
+  const matches = list === undefined || name === null ? [] : possibleMatches(name, list.entries)
+  const latest = new Map<string, "another-person" | "listed">()
+  if (name !== null) for (const row of try rows(DecisionRow, sql`SELECT entry_id, decision FROM card_name_decisions WHERE name = ${name} ORDER BY decision_id`)) latest.set(row.entry_id, row.decision)
+  const undecided = matches.filter((entry) => !latest.has(entry.id))
+  const listed = [...latest.values()].includes("listed")
+  return { check: nameCheck(name !== null && list !== undefined && Number.isFinite(age), age, comparable, undecided.length, listed), undecided, matches }
+}
+
+export effect function taxFormOf(githubId: number, name: string | null) {
+  const form = try first(FormRow, sql`SELECT for_name, signed_on, expires_on FROM card_tax_forms WHERE github_id = ${githubId} ORDER BY form_id DESC LIMIT 1`)
+  const today = (try isoAt((try nowSeconds()) * 1000)).slice(0, 10)
+  const daysLeft = form === undefined || form.expires_on === null ? 0 : Math.round((Date.parse(`${form.expires_on}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000)
+  return taxFormCheck(form !== undefined, form?.for_name === name, (form?.signed_on ?? "9999") <= today, form !== undefined && form.expires_on !== null, daysLeft)
+}
+
+export function changedAt(row: { readonly set_at: string | null; readonly changed_at: string | null }) {
+  return Math.max(secondsOf(row.set_at ?? ""), secondsOf(row.changed_at ?? ""))
+}
+
+export effect function gateOf(repositoryId: number, mode: PaidMode) {
+  const project = try projectRow(repositoryId, mode)
+  const { hold } = try PayoutSources
+  const people = [project?.github_id, project?.set_by, project?.opted_in_by].filter((id) => typeof id === "number")
+  const name = try nameOn(project?.name ?? null)
+  const facts: PayoutFacts = {
+    sharing: typeof project?.opted_in_by === "number",
+    disputed: (try pausing(repositoryId, mode)) >= pauseDisputes,
+    payee: payeeStates[project?.state ?? "missing"],
+    settled: typeof project?.set_at === "string" && typeof project.changed_at === "string" && payeeSettled(changedAt(project), try nowSeconds()),
+    hold: people.length === 3 ? try hold([...new Set(people)]) : "CheckUnread",
+    name: name.check,
+    taxForm: typeof project?.github_id === "number" ? try taxFormOf(project.github_id, project.name) : "CheckUnread",
+  }
+  return { project, gate: payoutGate(facts), facts, undecided: name.undecided }
+}

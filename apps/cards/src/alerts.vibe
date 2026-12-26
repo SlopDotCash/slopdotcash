@@ -6,7 +6,7 @@ import { outboundVia } from "@repo/platform/http"
 import type { PaidMode } from "./config.vibe"
 
 type StoredKind = "daily-limit" | "records-differ" | "refunds-waiting" | "refund-failed" | "page-limit"
-type UnsentKind = "no-receipt" | "blocked-issuer"
+type UnsentKind = "no-receipt" | "blocked-issuer" | "payout-waits" | "payout-records" | "payee-name"
 
 interface NamedPull {
   readonly repositoryId: number
@@ -42,10 +42,10 @@ export function administrator(fetcher: Fetcher) {
   }), outboundVia(fetcher))
 }
 
-const unsentMarks: Readonly<Record<UnsentKind, string>> = { "no-receipt": "rcpt", "blocked-issuer": "bank" }
+const unsentMarks: Readonly<Record<UnsentKind, string>> = { "no-receipt": "rcpt", "blocked-issuer": "bank", "payout-waits": "pout", "payout-records": "prec", "payee-name": "pnam" }
 
 function storedAs(kind: CardAlert["kind"], day: string): { readonly kind: StoredKind; readonly day: string } {
-  if (kind !== "no-receipt" && kind !== "blocked-issuer") return { kind, day }
+  if (kind === "daily-limit" || kind === "records-differ" || kind === "refunds-waiting" || kind === "refund-failed" || kind === "page-limit") return { kind, day }
   return { kind: "records-differ", day: `${unsentMarks[kind]}${day.slice(2).replaceAll("-", "")}` }
 }
 

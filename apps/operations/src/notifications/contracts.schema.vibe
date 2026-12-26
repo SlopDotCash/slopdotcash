@@ -61,7 +61,7 @@ export const SlopbotFailureNotice = Schema.Struct({
 })
 
 export const CardAlertNotice = Schema.Struct({
-  kind: Schema.Literals(["daily-limit", "records-differ", "refunds-waiting", "refund-failed", "page-limit", "no-receipt", "blocked-issuer"]),
+  kind: Schema.Literals(["daily-limit", "records-differ", "refunds-waiting", "refund-failed", "page-limit", "no-receipt", "blocked-issuer", "payout-waits", "payout-records", "payee-name"]),
   mode: Schema.Literals(["test", "live"]),
   day: Schema.String.check(Schema.isPattern(/^20\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/u)),
   count: PositiveSafeInt,

@@ -1,0 +1,46 @@
+// spec/cards/payouts.md, "The setup page names the payee, and says what waits, what is on its way and what was paid"; spec/cards/payouts.md, "A tax form counts once an administrator recorded it, under the same name and before it expires"
+const Id = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER }))
+const Day = Schema.String.check(Schema.isPattern(/^20\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/u))
+const Short = Schema.String.check(Schema.isBetweenLength(1, 100))
+
+export const PayoutQuery = Schema.Struct({ repositoryId: Id, githubId: Id })
+export const ChangePayeeInput = Schema.Struct({ repositoryId: Id, ownerId: Id, by: Id, payee: Schema.NullOr(Schema.Struct({ githubId: Id, login: Short })) })
+export const ChangePayeeAnswer = Schema.Struct({ changed: Schema.Literal(true) })
+export const PayeeCountry = Schema.String.check(Schema.isPattern(/^[A-Z]{2}$/u))
+export const PayeeEntity = Schema.Literals(["person", "company"])
+export const PayeeEmail = Schema.String.check(Schema.isMaxLength(254), Schema.isPattern(/^[^\s@]+@[^\s@]+\.[^\s@]+$/u))
+export const OpenPayeeInput = Schema.Struct({ repositoryId: Id, githubId: Id, country: PayeeCountry, entity: PayeeEntity, email: PayeeEmail, placeBlocked: Schema.Boolean })
+export const OpenPayeeAnswer = Schema.Struct({ url: Schema.String })
+
+export const PayoutView = Schema.Struct({
+  page: Schema.Literals(["unchanged", "not-started", "started"]),
+  detailsOpen: Schema.Boolean,
+  payee: Schema.NullOr(Schema.Struct({
+    login: Schema.String,
+    isYou: Schema.Boolean,
+    details: Schema.Literals(["missing", "checking", "ready", "barred"]),
+    settlesAt: Schema.NullOr(Schema.String),
+    taxForm: Schema.Literals(["on-file", "needed"]),
+  })),
+  readyMinor: Schema.Int,
+  onItsWayMinor: Schema.Int,
+  paidMinor: Schema.Int,
+  last: Schema.NullOr(Schema.Struct({ month: Schema.String, amountMinor: Schema.Int, state: Schema.Literals(["on-its-way", "paid", "failed", "came-back"]) })),
+  waitsFor: Schema.NullOr(Schema.Literals(["share", "disputes", "payee", "change", "check", "tax-form"])),
+})
+
+export const RecordTaxForm = Schema.Struct({ record: Schema.Literal("tax-form"), githubId: Id, kind: Short, signedOn: Day, expiresOn: Schema.NullOr(Day), recordedBy: Short })
+export const RecordNameDecision = Schema.Struct({ record: Schema.Literal("name"), githubId: Id, entryId: Short, decision: Schema.Literals(["another-person", "listed"]), recordedBy: Short })
+export const PayeeRecordInput = Schema.Union([RecordTaxForm, RecordNameDecision])
+export const PayeeRecordAnswer = Schema.Struct({ status: Schema.Literals(["recorded", "no-name", "unknown-kind", "not-a-match"]) })
+export const PayeeListAnswer = Schema.Struct({ payees: Schema.Array(Schema.Struct({
+  githubId: Id,
+  login: Schema.String,
+  repositories: Schema.Array(Schema.String),
+  details: Schema.Literals(["missing", "checking", "ready", "barred"]),
+  name: Schema.NullOr(Schema.String),
+  country: Schema.NullOr(Schema.String),
+  entity: Schema.NullOr(PayeeEntity),
+  taxForm: Schema.Literals(["on-file", "needed"]),
+  possibleMatches: Schema.Array(Schema.Struct({ entryId: Schema.String, names: Schema.Array(Schema.String) })),
+})) })

@@ -1,0 +1,60 @@
+// spec/cards/payouts.md, "A tax form counts once an administrator recorded it, under the same name and before it expires"; spec/cards/payouts.md, "A payee's name is compared with the US Treasury's list, and a possible match waits for an administrator"
+import { isoNow } from "@repo/platform/clock"
+import { D1, rows, sql } from "@repo/platform/d1"
+import { taxFormKnown } from "../../gen/cards__payouts.effect.vibe"
+import type { PayeeListAnswer, PayeeRecordInput } from "../client/payouts.schema.vibe"
+import { StoredPayeeState, nameOn, taxFormOf } from "./facts.vibe"
+import { accountOf } from "./payees.vibe"
+import { PayoutSettings } from "./settings.vibe"
+
+const listed = 500
+
+schema NamedPayee {
+  readonly github_id: number
+  readonly login: string
+  readonly repository: string
+  readonly state: StoredPayeeState | null
+  readonly name: string | null
+  readonly country: string | null
+  readonly entity: "person" | "company" | null
+}
+
+export effect function recordAboutPayee(input: typeof PayeeRecordInput.Type) {
+  const { mode } = try PayoutSettings
+  const name = (try accountOf(input.githubId, mode))?.name ?? null
+  if (name === null) return { status: "no-name" as const }
+  const at = try isoNow()
+  if (input.record === "tax-form") {
+    if (!taxFormKnown(input.kind)) return { status: "unknown-kind" as const }
+    try (try D1).run(sql`INSERT INTO card_tax_forms (github_id, kind, for_name, signed_on, expires_on, recorded_by, recorded_at) VALUES (${input.githubId}, ${input.kind}, ${name}, ${input.signedOn}, ${input.expiresOn}, ${input.recordedBy}, ${at})`)
+    return { status: "recorded" as const }
+  }
+  if (!(try nameOn(name)).matches.some((entry) => entry.id === input.entryId)) return { status: "not-a-match" as const }
+  try (try D1).run(sql`INSERT INTO card_name_decisions (name, entry_id, decision, decided_by, decided_at) VALUES (${name}, ${input.entryId}, ${input.decision}, ${input.recordedBy}, ${at})`)
+  return { status: "recorded" as const }
+}
+
+export effect function payeeList() {
+  const { mode } = try PayoutSettings
+  const found = try rows(NamedPayee, sql`SELECT p.github_id, p.login, coalesce(g.owner || '/' || g.repo, '') AS repository, a.state, a.name, a.country, a.entity
+    FROM card_payees p LEFT JOIN card_repositories g ON g.repository_id = p.repository_id LEFT JOIN card_payee_accounts a ON a.github_id = p.github_id AND a.mode = p.mode
+    WHERE p.mode = ${mode} ORDER BY p.github_id, repository LIMIT ${listed}`)
+  const people = Map.groupBy(found, (row) => row.github_id)
+  const payees: Array<typeof PayeeListAnswer.Type["payees"][number]> = []
+  for (const [githubId, all] of people) {
+    const [row] = all
+    if (row === undefined) continue
+    payees.push({
+      githubId,
+      login: row.login,
+      repositories: all.map(({ repository }) => repository),
+      details: row.state ?? "missing",
+      name: row.name,
+      country: row.country,
+      entity: row.entity,
+      taxForm: (try taxFormOf(githubId, row.name)) === "CheckClear" ? "on-file" : "needed",
+      possibleMatches: (try nameOn(row.name)).undecided.map((entry) => ({ entryId: entry.id, names: entry.names })),
+    })
+  }
+  return { payees }
+}

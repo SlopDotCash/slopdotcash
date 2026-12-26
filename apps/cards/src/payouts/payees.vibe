@@ -1,0 +1,148 @@
+// spec/cards/payouts.md, "An admin picks who is paid, and only that person gives bank details"; spec/cards/payouts.md, "What Stripe says about a payee is read again before every payment, and a change waits 7 days"
+import { isoAt, isoNow, nowSeconds } from "@repo/platform/clock"
+import { randomId } from "@repo/platform/crypto"
+import { D1, first, rows, sql } from "@repo/platform/d1"
+import { refuse } from "@repo/platform/http"
+import { countryBlocked } from "../../gen/cards__places.effect.vibe"
+import { type OpenStep, type PayeeState, countryServed, openStep, payeeLookSeconds, payeeLooksAgain, payeeState, payeeWatchSeconds, readsStripe } from "../../gen/cards__payouts.effect.vibe"
+import { refundPatience } from "../../gen/cards__charges.effect.vibe"
+import { secondsOf } from "../charges.vibe"
+import type { PaidMode } from "../config.vibe"
+import type { ChangePayeeInput, OpenPayeeInput } from "../client/payouts.schema.vibe"
+import { StoredPayeeState } from "./facts.vibe"
+import { PayoutSettings } from "./settings.vibe"
+import { createPayee, payeeDetails, payeeLink } from "./stripe.vibe"
+
+const looksPerRun = 25
+const accountsPerDay = 5
+const neverLooked = "1970-01-01T00:00:00.000Z"
+
+schema AccountRow {
+  readonly github_id: number
+  readonly mode: "test" | "live"
+  readonly account_ref: string
+  readonly method_ref: string | null
+  readonly country: string
+  readonly entity: "person" | "company"
+  readonly name: string | null
+  readonly state: StoredPayeeState
+  readonly opened_at: string
+  readonly looked_at: string
+}
+schema NamedRow { readonly login: string; readonly owner: string; readonly repo: string }
+schema CountRow { readonly n: number }
+
+const columns = sql`github_id, mode, account_ref, method_ref, country, entity, name, state, opened_at, looked_at`
+const storedStates: Readonly<Record<PayeeState, StoredPayeeState>> = { DetailsMissing: "missing", DetailsChecking: "checking", PayeeReady: "ready", PayeeBarred: "barred" }
+const openRefusals: Readonly<Record<Exclude<OpenStep, "OpenStripe">, readonly [number, string, string]>> = {
+  OpenNotOn: [503, "payouts_not_on", "Bank details can't be added yet."],
+  OpenNotPayee: [403, "payee_required", "Only the person named as payee can add bank details."],
+  OpenPlaceBlocked: [403, "place_blocked", "US sanctions law stops us from paying you where you are."],
+  OpenCountryUnserved: [400, "country_unserved", "We can't pay by bank transfer in that country yet."],
+}
+
+export effect function changePayee({ repositoryId, ownerId, by, payee }: typeof ChangePayeeInput.Type) {
+  const database = try D1
+  const { mode } = try PayoutSettings
+  const at = try isoNow()
+  if (payee === null) {
+    try database.batch([
+      sql`INSERT INTO card_payee_changes (repository_id, mode, what, github_id, changed_by, changed_at) SELECT repository_id, mode, 'removed', github_id, ${by}, ${at} FROM card_payees WHERE repository_id = ${repositoryId} AND mode = ${mode}`,
+      sql`DELETE FROM card_payees WHERE repository_id = ${repositoryId} AND mode = ${mode}`,
+    ])
+    return { changed: true as const }
+  }
+  const sharing = sql`EXISTS (SELECT 1 FROM card_earnings e WHERE e.repository_id = ${repositoryId} AND e.owner_id = ${ownerId} AND e.opted_in_by IS NOT NULL)`
+  const same = sql`EXISTS (SELECT 1 FROM card_payees p WHERE p.repository_id = ${repositoryId} AND p.mode = ${mode} AND p.owner_id = ${ownerId} AND p.github_id = ${payee.githubId})`
+  try database.batch([
+    sql`INSERT INTO card_payee_changes (repository_id, mode, what, github_id, changed_by, changed_at) SELECT ${repositoryId}, ${mode}, 'named', ${payee.githubId}, ${by}, ${at} WHERE ${sharing} AND NOT ${same}`,
+    sql`INSERT INTO card_payees (repository_id, mode, owner_id, github_id, login, set_by, set_at) SELECT ${repositoryId}, ${mode}, ${ownerId}, ${payee.githubId}, ${payee.login}, ${by}, ${at} WHERE ${sharing} AND NOT ${same}
+      ON CONFLICT(repository_id, mode) DO UPDATE SET owner_id = excluded.owner_id, github_id = excluded.github_id, login = excluded.login, set_by = excluded.set_by, set_at = excluded.set_at`,
+  ])
+  const held = try first(CountRow, sql`SELECT count(*) AS n FROM card_payees WHERE repository_id = ${repositoryId} AND mode = ${mode} AND github_id = ${payee.githubId} AND owner_id = ${ownerId}`)
+  if (held?.n !== 1) throw refuse(409, "share_off", "Turn the project's share on first.")
+  return { changed: true as const }
+}
+
+export effect function accountOf(githubId: number, mode: PaidMode) {
+  return try first(AccountRow, sql`SELECT ${columns} FROM card_payee_accounts WHERE github_id = ${githubId} AND mode = ${mode}`)
+}
+
+effect function newAccount({ githubId, country, entity, email }: typeof OpenPayeeInput.Type, login: string, mode: PaidMode, before: typeof AccountRow.Type | undefined) {
+  const now = try nowSeconds()
+  const opened = try first(CountRow, sql`SELECT count(*) AS n FROM card_payee_changes WHERE github_id = ${githubId} AND changed_at > ${try isoAt((now - 86_400) * 1000)} AND what = 'opened'`)
+  if ((opened?.n ?? 0) >= accountsPerDay) throw refuse(429, "too_many_requests", "Too many tries today. Try again tomorrow.")
+  const made = try createPayee({ login, country, entity, email }, `card-payee:${try randomId()}`)
+  if (made.livemode !== (mode === "live")) throw refuse(502, "card_provider_unavailable", "The payment provider did not answer. Try again in a few minutes")
+  const at = try isoAt(now * 1000)
+  const row = sql`INSERT INTO card_payee_accounts (github_id, mode, account_ref, country, entity, state, changed_at, opened_at, looked_at) VALUES (${githubId}, ${mode}, ${made.id}, ${country}, ${entity}, 'missing', ${at}, ${at}, ${neverLooked})`
+  try (try D1).batch([
+    sql`INSERT INTO card_payee_changes (repository_id, mode, what, github_id, account_ref, changed_by, changed_at) VALUES (NULL, ${mode}, 'opened', ${githubId}, ${made.id}, ${githubId}, ${at})`,
+    before === undefined
+      ? sql`${row} ON CONFLICT(github_id, mode) DO NOTHING`
+      : sql`${row} ON CONFLICT(github_id, mode) DO UPDATE SET account_ref = excluded.account_ref, method_ref = NULL, country = excluded.country, entity = excluded.entity, name = NULL, state = 'missing',
+          changed_at = excluded.changed_at, opened_at = excluded.opened_at, looked_at = excluded.looked_at WHERE card_payee_accounts.account_ref = ${before.account_ref}`,
+  ])
+  return (try accountOf(githubId, mode))?.account_ref ?? made.id
+}
+
+export effect function openPayeePage(input: typeof OpenPayeeInput.Type) {
+  const { power, mode, returnOrigin } = try PayoutSettings
+  const { repositoryId, githubId, country, entity, placeBlocked } = input
+  const named = try first(NamedRow, sql`SELECT p.login, g.owner, g.repo FROM card_payees p JOIN card_repositories g ON g.repository_id = p.repository_id
+    JOIN card_earnings e ON e.repository_id = p.repository_id AND e.owner_id = p.owner_id WHERE p.repository_id = ${repositoryId} AND p.mode = ${mode} AND p.github_id = ${githubId}`)
+  const step = openStep(power, named !== undefined, placeBlocked, countryServed(country))
+  if (step !== "OpenStripe" || named === undefined) throw refuse(...openRefusals[step === "OpenStripe" ? "OpenNotPayee" : step])
+  const held = try accountOf(githubId, mode)
+  const kept = held !== undefined && held.country === country && held.entity === entity
+  const account = kept ? held.account_ref : try newAccount(input, named.login, mode, held)
+  if (kept) try (try D1).run(sql`UPDATE card_payee_accounts SET opened_at = ${try isoNow()} WHERE github_id = ${githubId} AND mode = ${mode} AND account_ref = ${account}`)
+  const page = `${returnOrigin}/slopbot/setup?${new URLSearchParams({ repository: `${named.owner}/${named.repo}` }).toString()}`
+  return { url: try payeeLink(account, page, kept && held.state === "ready", `card-payee-link:${try randomId()}`) }
+}
+
+export effect function lookAt(row: typeof AccountRow.Type) {
+  const seen = try payeeDetails(row.account_ref)
+  const at = try isoNow()
+  const blocked = seen.countries.some((country) => countryBlocked(country))
+  const live = seen.livemode === (row.mode === "live")
+  const state = storedStates[payeeState(live && (seen.name !== undefined || seen.method !== undefined), seen.active, seen.method !== undefined && seen.name !== undefined, blocked)]
+  const name = seen.name ?? null
+  const method = seen.method ?? null
+  const country = seen.country ?? row.country
+  const changed = name !== row.name || method !== row.method_ref || country !== row.country || seen.entity !== row.entity
+  const still = sql`github_id = ${row.github_id} AND mode = ${row.mode} AND account_ref = ${row.account_ref}`
+  if (!changed) {
+    try (try D1).run(sql`UPDATE card_payee_accounts SET state = ${state}, looked_at = ${at} WHERE ${still}`)
+    return
+  }
+  try (try D1).batch([
+    sql`INSERT INTO card_payee_changes (repository_id, mode, what, github_id, account_ref, method_ref, changed_by, changed_at) VALUES (NULL, ${row.mode}, 'details', ${row.github_id}, ${row.account_ref}, ${method}, NULL, ${at})`,
+    sql`UPDATE card_payee_accounts SET state = ${state}, name = ${name}, method_ref = ${method}, country = ${country}, entity = ${seen.entity}, changed_at = ${at}, looked_at = ${at} WHERE ${still}`,
+  ])
+}
+
+export effect function lookAtPayees() {
+  const { power, mode } = try PayoutSettings
+  if (!readsStripe(power)) return
+  const now = try nowSeconds()
+  const recently = try rows(AccountRow, sql`SELECT ${columns} FROM card_payee_accounts WHERE mode = ${mode} AND opened_at > ${try isoAt((now - payeeWatchSeconds) * 1000)} AND looked_at <= ${try isoAt((now - payeeLookSeconds) * 1000)} ORDER BY looked_at LIMIT ${looksPerRun}`)
+  const daily = try rows(AccountRow, sql`SELECT ${columns} FROM card_payee_accounts WHERE mode = ${mode} AND looked_at <= ${try isoAt((now - payeeWatchSeconds) * 1000)} ORDER BY looked_at LIMIT ${looksPerRun}`)
+  const due = new Map([...recently, ...daily].map((row) => [row.account_ref, row]))
+  let inARow = 0
+  for (const row of due.values()) {
+    if (inARow >= refundPatience) return
+    if (!payeeLooksAgain(now - secondsOf(row.opened_at), now - secondsOf(row.looked_at))) continue
+    let answered = true
+    lookAt(row) catch effect (error) => {
+      try Effect.logWarning("card_payee_unread", { failure: error._tag, ..."code" in error ? { code: error.code } : {} })
+      answered = false
+      return undefined
+    }
+    inARow = answered ? 0 : inARow + 1
+  }
+}
+
+export effect function payeeMoved(accountRef: string) {
+  try (try D1).run(sql`UPDATE card_payee_accounts SET looked_at = ${neverLooked} WHERE account_ref = ${accountRef}`)
+}
