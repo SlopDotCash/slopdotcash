@@ -1,3 +1,4 @@
+// spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset"
 import { describe, expect, it } from "vitest";
 import { securityBountyProblem } from "../src/program/manifest.ts";
 
@@ -37,7 +38,7 @@ function terms(overrides: Record<string, unknown> = {}) {
 const context = { repositories: [{ id: "123" }], reward: undefined, trustedSettlement: undefined };
 
 describe("security intake kind spelling reading", () => {
-  it("reads the recorded spelling as the same value", () => {
+  it('reads the recorded spelling as the same value (spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset")', () => {
     const intake = (kind: string) => ({ ...terms().intake, kind });
     expect(securityBountyProblem(terms(), context)).toBeUndefined();
     expect(securityBountyProblem(terms({ intake: intake(" github-private-vulnerability-reporting ") }), context)).toBeUndefined();
