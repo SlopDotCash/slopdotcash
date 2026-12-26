@@ -304,13 +304,396 @@ function isRedactedToken(value: string): boolean {
   }
 }
 
+
+const ENCODED_DESCRIPTOR_VALUES = new Set([
+  "required",
+  "optional",
+  "string",
+  "number",
+  "boolean",
+  "true",
+  "false",
+  "null",
+  "none",
+  "undefined",
+  "missing",
+  "present",
+  "enabled",
+  "disabled",
+  "policy",
+  "count",
+]);
+
+const ENCODED_LABEL_ALIASES = new Set(["pwd", "pin", "passcode", "otp", "totp"]);
+
+const SHORT_CODE_LABELS = new Set(["pin", "passcode", "otp", "totp"]);
+
+function isSecretAssignment(label: string, rawValue: string): boolean {
+  const value = rawValue.replace(/[.)]+$/, "");
+  const shortCode =
+    SHORT_CODE_LABELS.has(label.toLowerCase()) && /^\d{3}$/.test(value);
+  if (value.length < 4 && !shortCode) return false;
+  if (ENCODED_DESCRIPTOR_VALUES.has(value.toLowerCase())) return false;
+  if (
+    value.startsWith("<") ||
+    value.startsWith("${") ||
+    value.startsWith("{{") ||
+    value === REDACTED ||
+    value.startsWith("[REDACTED") ||
+    /^\*+$/.test(value) ||
+    /^x{4,}$/i.test(value)
+  ) {
+    return false;
+  }
+  return (
+    isSecretKeyName(label) ||
+    ENCODED_LABEL_ALIASES.has(label.toLowerCase()) ||
+    SECRET_QUERY_EXACT.has(label.toLowerCase())
+  );
+}
+
+function decodedAssignmentEvidence(decoded: string): boolean {
+  const assignmentRe =
+    /(?<![A-Za-z0-9_-])["']?([A-Za-z][A-Za-z0-9_-]{1,48})["']?\s*(?:[:=]|\bis\b)\s*["']?([^\s"'&,;}\]<#?|]+)/g;
+  for (const match of decoded.matchAll(assignmentRe)) {
+    if (isSecretAssignment(match[1]!, match[2]!)) return true;
+  }
+  return false;
+}
+
+function redactDecodedAssignments(value: string): string {
+  return value.replace(
+    /(?<![A-Za-z0-9_-])(["']?([A-Za-z][A-Za-z0-9_-]{1,48})["']?\s*(?:[:=]|\bis\b)\s*["']?)([^\s"'&,;}\]<#?|]+)/g,
+    (full, prefix: string, label: string, assigned: string) =>
+      isSecretAssignment(label, assigned) ? `${prefix}${REDACTED}` : full,
+  );
+}
+
+function percentDecode(span: string): string {
+  let out = span;
+  for (let round = 0; round < 3; round += 1) {
+    if (!/%[0-9A-Fa-f]{2}/.test(out)) break;
+    out = out.replace(/%([0-9A-Fa-f]{2})/g, (_full, hex: string) =>
+      String.fromCharCode(Number.parseInt(hex, 16)),
+    );
+  }
+  return out;
+}
+
+const HTML_NAMED_ENTITIES: Readonly<Record<string, string>> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  equals: "=",
+  colon: ":",
+  sol: "/",
+  commat: "@",
+  num: "#",
+  percnt: "%",
+  semi: ";",
+  quest: "?",
+  lowbar: "_",
+  hyphen: "-",
+  period: ".",
+  plus: "+",
+  ast: "*",
+  dollar: "$",
+  excl: "!",
+  lpar: "(",
+  rpar: ")",
+  comma: ",",
+  lsqb: "[",
+  rsqb: "]",
+  lcub: "{",
+  rcub: "}",
+  verbar: "|",
+  bsol: "\\",
+  grave: "`",
+  tilde: "~",
+  circ: "^",
+};
+
+function htmlEntityDecode(span: string): string {
+  let out = span;
+  for (let round = 0; round < 3; round += 1) {
+    if (!/&(?:#\d+|#(?:x|X)[0-9A-Fa-f]+|[A-Za-z]+);/.test(out)) break;
+    out = out.replace(/&(#\d+|#(?:x|X)[0-9A-Fa-f]+|[A-Za-z]+);/g, (full, body: string) => {
+      if (body.startsWith("#x") || body.startsWith("#X")) {
+        const code = Number.parseInt(body.slice(2), 16);
+        return code <= 0x10ffff ? String.fromCodePoint(code) : full;
+      }
+      if (body.startsWith("#")) {
+        const code = Number.parseInt(body.slice(1), 10);
+        return code <= 0x10ffff ? String.fromCodePoint(code) : full;
+      }
+      return HTML_NAMED_ENTITIES[body.toLowerCase()] ?? full;
+    });
+  }
+  return out;
+}
+
+function unicodeEscapeDecode(span: string): string {
+  let out = span;
+  for (let round = 0; round < 3; round += 1) {
+    if (!/\\(?:u\{[0-9A-Fa-f]{1,6}\}|u[0-9A-Fa-f]{4}|x[0-9A-Fa-f]{2})/.test(out)) break;
+    out = out.replace(
+      /\\(?:u\{([0-9A-Fa-f]{1,6})\}|u([0-9A-Fa-f]{4})|x([0-9A-Fa-f]{2}))/g,
+      (full, braced?: string, plain?: string, hex?: string) => {
+        const code = Number.parseInt(braced ?? plain ?? hex!, 16);
+        return code <= 0x10ffff ? String.fromCodePoint(code) : full;
+      },
+    );
+  }
+  return out;
+}
+
+function unicodeNormalizeDecode(span: string): string {
+  return span.replace(/[\u200B-\u200D\uFEFF\u00AD]/g, "").normalize("NFKC");
+}
+
+function printableBytesToString(bytes: readonly number[]): string | undefined {
+  let out = "";
+  for (const byte of bytes) {
+    if (byte === 0x09 || byte === 0x0a || byte === 0x0d) {
+      out += String.fromCharCode(byte);
+    } else if (byte >= 0x20 && byte <= 0x7e) {
+      out += String.fromCharCode(byte);
+    } else {
+      return undefined;
+    }
+  }
+  return out;
+}
+
+const BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+function base64Decode(span: string): string | undefined {
+  const compact = span.replace(/\s+/g, "");
+  const unpadded = compact.replace(/=+$/, "");
+  if (unpadded.length < 16 || unpadded.length % 4 === 1) return undefined;
+  const bytes: number[] = [];
+  let accumulator = 0;
+  let bits = 0;
+  for (const char of unpadded) {
+    const normalized = char === "-" ? "+" : char === "_" ? "/" : char;
+    const value = BASE64_ALPHABET.indexOf(normalized);
+    if (value < 0) return undefined;
+    accumulator = (accumulator << 6) | value;
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      bytes.push((accumulator >> bits) & 0xff);
+    }
+  }
+  let reencoded = "";
+  for (let i = 0; i < bytes.length; i += 3) {
+    const chunk = bytes.slice(i, i + 3);
+    const triple = (chunk[0]! << 16) | ((chunk[1] ?? 0) << 8) | (chunk[2] ?? 0);
+    reencoded += BASE64_ALPHABET[(triple >> 18) & 0x3f];
+    reencoded += BASE64_ALPHABET[(triple >> 12) & 0x3f];
+    if (chunk.length > 1) reencoded += BASE64_ALPHABET[(triple >> 6) & 0x3f];
+    if (chunk.length > 2) reencoded += BASE64_ALPHABET[triple & 0x3f];
+  }
+  const urlSafe = unpadded.includes("-") || unpadded.includes("_");
+  const canonical = urlSafe ? reencoded.replaceAll("+", "-").replaceAll("/", "_") : reencoded;
+  if (canonical !== unpadded) return undefined;
+  return printableBytesToString(bytes);
+}
+
+function hexDecode(span: string): string | undefined {
+  const hex = span.startsWith("0x") || span.startsWith("0X") ? span.slice(2) : span;
+  if (hex.length < 32 || hex.length % 2 !== 0) return undefined;
+  const bytes: number[] = [];
+  for (let i = 0; i < hex.length; i += 2) {
+    bytes.push(Number.parseInt(hex.slice(i, i + 2), 16));
+  }
+  return printableBytesToString(bytes);
+}
+
+function decodedSecretEvidence(decoded: string, depth = 0): boolean {
+  if (!decoded || decoded.length > 8192) return false;
+  for (const pattern of SECRET_VALUE_PATTERNS) {
+    pattern.regex.lastIndex = 0;
+    if (pattern.regex.test(decoded)) return true;
+  }
+  if (/[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^\s/@:]+:[^\s/@]+@/.test(decoded)) return true;
+  if (decodedAssignmentEvidence(decoded)) return true;
+  if (depth >= 2) return false;
+  const transforms = [
+    percentDecode(decoded),
+    htmlEntityDecode(decoded),
+    unicodeEscapeDecode(decoded),
+    unicodeNormalizeDecode(decoded),
+  ];
+  for (const transformed of transforms) {
+    if (transformed !== decoded && decodedSecretEvidence(transformed, depth + 1)) return true;
+  }
+  const trimmed = decoded.trim();
+  if (/^[A-Za-z0-9+/=_\s-]{16,}$/.test(trimmed)) {
+    const innerBase64 = base64Decode(trimmed);
+    if (innerBase64 !== undefined && decodedSecretEvidence(innerBase64, depth + 1)) return true;
+    const innerHex = hexDecode(trimmed);
+    if (innerHex !== undefined && decodedSecretEvidence(innerHex, depth + 1)) return true;
+  }
+  return false;
+}
+
+interface EncodedCredentialDecoder {
+  readonly name: string;
+  readonly candidate: RegExp;
+  readonly decode: (span: string) => string | undefined;
+  readonly textual: boolean;
+}
+
+const ENCODED_CREDENTIAL_DECODERS: readonly EncodedCredentialDecoder[] = [
+  {
+    name: "percent",
+    candidate:
+      /[A-Za-z0-9._~!$&'()*+,;=:@/?#[\]-]*(?:%[0-9A-Fa-f]{2}[A-Za-z0-9._~!$&'()*+,;=:@/?#[\]-]*)+/g,
+    decode: percentDecode,
+    textual: true,
+  },
+  {
+    name: "html-entity",
+    candidate:
+      /[A-Za-z0-9._~!$'()*+,;=:@/?#[\]-]*(?:&(?:#\d+|#(?:x|X)[0-9A-Fa-f]+|[A-Za-z]+);[A-Za-z0-9._~!$'()*+,;=:@/?#[\]-]*)+/g,
+    decode: htmlEntityDecode,
+    textual: true,
+  },
+  {
+    name: "unicode-escape",
+    candidate:
+      /[A-Za-z0-9._~!$&'()*+,;=:@/?#[\]-]*(?:\\(?:u\{[0-9A-Fa-f]{1,6}\}|u[0-9A-Fa-f]{4}|x[0-9A-Fa-f]{2})[A-Za-z0-9._~!$&'()*+,;=:@/?#[\]-]*)+/g,
+    decode: unicodeEscapeDecode,
+    textual: true,
+  },
+  {
+    name: "unicode-normalization",
+    candidate: /[A-Za-z0-9._~!$&'()*+,;=:@/?#[\]\uFF01-\uFF5E\u200B-\u200D\uFEFF\u00AD-]+/g,
+    decode: (span) =>
+      /[\uFF01-\uFF5E\u200B-\u200D\uFEFF\u00AD]/.test(span) ? unicodeNormalizeDecode(span) : undefined,
+    textual: true,
+  },
+  {
+    name: "hex",
+    candidate: /\b0[xX][0-9A-Fa-f]{32,}\b|\b[0-9A-Fa-f]{32,}\b/g,
+    decode: hexDecode,
+    textual: false,
+  },
+  {
+    name: "base64",
+    candidate:
+      /\b(?:[A-Za-z0-9+/_-]{8,}(?:[ \t\r\n]+[A-Za-z0-9+/_-]{8,})+={0,2}|[A-Za-z0-9+/_-]{16,}={0,2})(?![A-Za-z0-9+/_=-])/g,
+    decode: base64Decode,
+    textual: false,
+  },
+];
+
+interface EncodedCredentialMatch {
+  readonly start: number;
+  readonly end: number;
+  readonly name: string;
+}
+
+function shrinkEncodedSpan(
+  decoder: EncodedCredentialDecoder,
+  span: string,
+): readonly [number, number] {
+  let start = 0;
+  let end = span.length;
+  const MAX_SHRINK_ATTEMPTS = 32;
+  let attempts = 0;
+  const evidence = (text: string): boolean => {
+    const decoded = decoder.decode(text);
+    return decoded !== undefined && decoded !== text && decodedSecretEvidence(decoded);
+  };
+  for (let cut = 1; cut < end; cut += 1) {
+    const boundary =
+      /[?&#=;,]/.test(span[cut - 1]!) || /^%(?:3F|26|23|3B|2C)/i.test(span.slice(cut, cut + 3));
+    if (!boundary) continue;
+    if (attempts >= MAX_SHRINK_ATTEMPTS) break;
+    attempts += 1;
+    const from = /^%2C/i.test(span.slice(cut, cut + 3)) ? cut + 3 : cut;
+    if (evidence(span.slice(from, end)) && !evidence(span.slice(start, from))) {
+      start = from;
+    }
+  }
+  attempts = 0;
+  for (let cut = end - 1; cut > start; cut -= 1) {
+    const boundary =
+      /[?&#;,]/.test(span[cut]!) || /^%(?:3F|26|23|3B|2C)/i.test(span.slice(cut, cut + 3));
+    if (!boundary) continue;
+    if (attempts >= MAX_SHRINK_ATTEMPTS) break;
+    attempts += 1;
+    if (evidence(span.slice(start, cut)) && !evidence(span.slice(cut, end))) {
+      end = cut;
+    }
+  }
+  return [start, end];
+}
+
+function findEncodedCredentialMatches(text: string): EncodedCredentialMatch[] {
+  const found: EncodedCredentialMatch[] = [];
+  for (const decoder of ENCODED_CREDENTIAL_DECODERS) {
+    decoder.candidate.lastIndex = 0;
+    for (const match of text.matchAll(decoder.candidate)) {
+      const span = match[0];
+      if (span.length > 8192) continue;
+      const tries: readonly (readonly [string, number])[] =
+        decoder.name === "base64" && /\s/.test(span)
+          ? [
+              [span, 0],
+              ...[...span.matchAll(/\S+/g)].map(
+                (chunk) => [chunk[0], chunk.index] as const,
+              ),
+            ]
+          : [[span, 0]];
+      for (const [candidate, offset] of tries) {
+        const decoded = decoder.decode(candidate);
+        if (decoded === undefined || decoded === candidate) continue;
+        if (!decodedSecretEvidence(decoded)) continue;
+        let start = match.index + offset;
+        let end = start + candidate.length;
+        if (decoder.textual) {
+          const [innerStart, innerEnd] = shrinkEncodedSpan(decoder, candidate);
+          start += innerStart;
+          end = match.index + offset + innerEnd;
+        }
+        found.push({ start, end, name: decoder.name });
+        break;
+      }
+    }
+  }
+  found.sort((a, b) => a.start - b.start || b.end - b.start - (a.end - a.start));
+  const kept: EncodedCredentialMatch[] = [];
+  for (const match of found) {
+    if (kept.some((other) => match.start < other.end && other.start < match.end)) continue;
+    kept.push(match);
+  }
+  return kept;
+}
+
+function redactEncodedCredentials(text: string): string {
+  const matches = findEncodedCredentialMatches(text);
+  if (matches.length === 0) return text;
+  let out = "";
+  let cursor = 0;
+  for (const match of matches) {
+    out += text.slice(cursor, match.start) + REDACTED;
+    cursor = match.end;
+  }
+  return out + text.slice(cursor);
+}
+
 function redactPatternMatches(text: string): string {
   let out = text;
   for (const pattern of SECRET_VALUE_PATTERNS) {
     pattern.regex.lastIndex = 0;
     out = out.replace(pattern.regex, REDACTED);
   }
-  return out;
+  return redactEncodedCredentials(out);
 }
 
 function redactParamString(raw: string): string {
@@ -321,7 +704,7 @@ function redactParamString(raw: string): string {
     if (isSecretParamName(k)) {
       next.append(k, v === "" ? "" : REDACTED);
     } else {
-      next.append(k, redactPatternMatches(v));
+      next.append(k, redactDecodedAssignments(redactPatternMatches(v)));
     }
   }
   return next.toString().replaceAll("%5BREDACTED%5D", REDACTED);
@@ -389,7 +772,7 @@ function redactParsedUrl(rawUrl: string): string | undefined {
         if (isSecretParamName(key)) {
           nextParams.append(key, value === "" ? "" : REDACTED);
         } else {
-          nextParams.append(key, redactPatternMatches(value));
+          nextParams.append(key, redactDecodedAssignments(redactPatternMatches(value)));
         }
       }
       const serialized = nextParams.toString().replaceAll("%5BREDACTED%5D", REDACTED);
@@ -562,6 +945,10 @@ function matchStringSecretPatterns(text: string): string[] {
     pattern.regex.lastIndex = 0;
     if (pattern.regex.test(text)) reasons.push(pattern.name);
   }
+  for (const match of findEncodedCredentialMatches(text)) {
+    const reason = `encoded-credential:${match.name}`;
+    if (!reasons.includes(reason)) reasons.push(reason);
+  }
   return reasons;
 }
 
@@ -585,6 +972,9 @@ function scanUrlSecrets(rawUrl: string, currentPath: string, out: SecretMatch[])
         for (const reason of matchStringSecretPatterns(paramVal)) {
           out.push({ path: `${currentPath}?${paramKey}`, reason });
         }
+        if (decodedAssignmentEvidence(paramVal)) {
+          out.push({ path: `${currentPath}?${paramKey}`, reason: "encoded-credential:percent" });
+        }
       }
     }
     if (parsed.hash && parsed.hash.length > 1) {
@@ -597,6 +987,9 @@ function scanUrlSecrets(rawUrl: string, currentPath: string, out: SecretMatch[])
           } else {
             for (const reason of matchStringSecretPatterns(fragVal)) {
               out.push({ path: `${currentPath}#${fragKey}`, reason });
+            }
+            if (decodedAssignmentEvidence(fragVal)) {
+              out.push({ path: `${currentPath}#${fragKey}`, reason: "encoded-credential:percent" });
             }
           }
         }
