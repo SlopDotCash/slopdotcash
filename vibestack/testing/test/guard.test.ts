@@ -51,3 +51,24 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites speech-synthesis", () => {
+  it("counts the file this family writes, and only that file", () => {
+    expect(shellWrites("espeak -w gen/voice.wav hello", "/repo")).toEqual(["/repo/gen/voice.wav"]);
+    expect(shellWrites("piper --model voice.onnx --output_file gen/voice.wav", "/repo")).toEqual(["/repo/gen/voice.wav"]);
+    expect(shellWrites("piper -m voice.onnx -f gen/voice.wav", "/repo")).toEqual(["/repo/gen/voice.wav"]);
+    expect(shellWrites("text2wave -o gen/voice.wav script.txt", "/repo")).toEqual(["/repo/gen/voice.wav"]);
+    expect(shellWrites("flite -t hello -o gen/voice.wav", "/repo")).toEqual(["/repo/gen/voice.wav"]);
+    expect(shellWrites("say -o gen/voice.aiff hello", "/repo")).toEqual(["/repo/gen/voice.aiff"]);
+    expect(shellWrites("cd gen && espeak -w voice.wav hello", "/repo")).toEqual(["/repo/gen/voice.wav"]);
+    expect(shellWrites("sudo piper --model voice.onnx --output_file gen/voice.wav", "/repo")).toEqual(["/repo/gen/voice.wav"]);
+    expect(shellWrites("espeak --help", "/repo")).toEqual([]);
+    expect(shellWrites("espeak hello", "/repo")).toEqual([]);
+    expect(shellWrites("espeak -w - hello", "/repo")).toEqual([]);
+    expect(shellWrites("flite -t hello -o /dev/null", "/repo")).toEqual([]);
+    expect(shellWrites("piper --model voice.onnx --output_file https://example.com/voice.wav", "/repo")).toEqual([]);
+    expect(shellWrites("text2wave -o $OUT script.txt", "/repo")).toEqual([]);
+    expect(shellWrites("echo x > gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+    expect(shellWrites("echo x | tee gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+  });
+});
