@@ -34,6 +34,14 @@ layer(NodeServices.layer)((it) => {
     assert.deepStrictEqual(holders, ["slop-cards"])
   })
 
+  it.effect(`The maintainer terms say card payouts have started only when the reviewed switch is live (spec/cards/payouts.md, "Payouts have their own switch, and recording sends nothing")`, () => effect {
+    const found = configsFor(try readReviewed(repoRoot), "CardService", "Production")
+    const cards = try fromNullishOr(typeof found === "string" ? undefined : found[0])
+    const text = try (try FileSystem.FileSystem).readFileString((try Path.Path).join(repoRoot, "packages/frontend/src/screens/cards/terms.ts"))
+    const said = /export const cardPayoutsStarted: boolean = (true|false);/u.exec(text)?.[1]
+    assert.strictEqual(said, String(cards.file.vars?.CARD_PAYOUT_MODE === "live"))
+  })
+
   it.effect("A release whose Slopbot, card service and site differ on the card mode or the repositories stops before it publishes anything", () => effect {
     const reviewed = try readReviewed(repoRoot)
     const issue = (slopbot: Readonly<Record<string, string>>, cards: Readonly<Record<string, string>>, site = slopbot) => isolationIssue(withVars(reviewed, { "slop-slopbot": slopbot, "slop-cards": cards, "eliza-computer": site }))

@@ -1,9 +1,13 @@
 // spec/slopbot/cardPages.md, "Story: Save a card, see what it paid, and run the gate from the site"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"
 import {
+  type CardPayeeOnlyView,
+  type CardPayoutsView,
   type CardPullView,
   type CardRepositoryView,
   type SavedCardView,
   cardEarnOptIn,
+  cardPayee,
+  cardPayeeOpen,
   cardPullRead,
   cardRefund,
   cardRepositoryRead,
@@ -20,7 +24,7 @@ import { type CallFailure, call } from "../../platform/api.vibe"
 import { blockedPlace, cardTerms, maintainerTerms } from "./terms.ts"
 import { arrivalSource } from "../../platform/arrivalSource.ts"
 
-export type { CardPullView, CardRepositoryView, SavedCardView }
+export type { CardPayeeOnlyView, CardPayoutsView, CardPullView, CardRepositoryView, SavedCardView }
 
 const limitBytes = 256 * 1024
 const setupDeadlineMs = 45_000
@@ -55,7 +59,11 @@ export effect function loadPull(actor: string, owner: string, repo: string, numb
 
 export effect function openStripe(actor: string, repository: string, number: number) {
   const started = call(cardStart, { body: { repository, number, termsVersion: cardTerms.version } }, { limitBytes, expectedActor: actor }) catch effect (failure) => { throw failed(failure) }
-  const url = URL.parse(started.url)
+  return try stripeUrl(started.url)
+}
+
+effect function stripeUrl(text: string) {
+  const url = URL.parse(text)
   if (url?.protocol !== "https:") throw new CardsFailed({ message: "Stripe did not answer. Try again in a few minutes." })
   return url.href
 }
@@ -96,6 +104,17 @@ export effect function untrustPerson(actor: string, repository: string, githubId
 
 export effect function setWallet(actor: string, repository: string, address: string | null) {
   return call(cardWallet, { body: { repository, address } }, setupOptions(actor)) catch effect (failure) => { throw failed(failure) }
+}
+
+export effect function namePayee(actor: string, repository: string, login: string | null) {
+  return call(cardPayee, { body: { repository, login, ...(login === null ? {} : { termsVersion: maintainerTerms.version }) } }, setupOptions(actor)) catch effect (failure) => { throw failed(failure) }
+}
+
+export effect function openBankDetails(actor: string, repository: string, details: { readonly country: string; readonly entity: "person" | "company"; readonly email: string }) {
+  const opened = call(cardPayeeOpen, { body: { repository, ...details } }, { limitBytes, expectedActor: actor }) catch effect (failure) => {
+    throw failure._tag === "Refused" && failure.error === "place_blocked" ? new CardsFailed({ message: "US sanctions law stops us from paying you where you are." }) : failed(failure)
+  }
+  return try stripeUrl(opened.url)
 }
 
 export effect function waivePull(actor: string, repository: string, number: number) {

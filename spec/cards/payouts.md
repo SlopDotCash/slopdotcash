@@ -19,7 +19,9 @@ project from being paid twice is our own record, written before Stripe is asked.
 
 The switch is `off`, `record` or `live`. Production is on `record`: on the 1st
 the service writes what it would pay each project and what still stands in the
-way, and sends nothing. Moving to `live` is one line.
+way, and sends nothing. Moving to `live` is one line of settings, and the
+sentence in the maintainer terms that says whether payouts have started changes
+with it. A test refuses one without the other.
 
 A key works only for its own money, so a test key never pays live shares. In
 `live` the key, the account the money leaves from and the secret for Stripe's

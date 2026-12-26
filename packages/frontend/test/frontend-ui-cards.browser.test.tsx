@@ -369,6 +369,10 @@ describe("Read what a project gets", () => {
       "Each share waits 60 days",
       "US$25",
       "Two disputed charges in 90 days",
+      "a tax form",
+      "Don't email the filled-in form or any tax number.",
+      "In Switzerland, the Czech Republic, Iceland and Liechtenstein it arrives in euros.",
+      "its own privacy policy",
       "the United States, Canada, the United Kingdom, the European Economic Area and Switzerland",
       "Rowoon Inc. will make the payouts",
       "We have no plan yet for other places.",
@@ -538,6 +542,85 @@ describe("Run the card gate on a repository", () => {
     await accessible();
     await picture("setup-earns");
     await phone("setup-earns");
+  });
+
+  const optedIn = () => site.sql("UPDATE card_earnings SET opted_in_by = ?, opted_in_at = ?, terms_version = ?", mona.id, from(-20 * day), "2026-12-27");
+  const taxForm = "We need a tax form before your first bank payout. Email hello@slop.cash and we'll send you the right one.";
+
+  // spec/cards/payouts.md, "The setup page names the payee, and says what waits, what is on its way and what was paid"
+  it("names who is paid under the current terms, says a tax form is needed and must not be emailed, and stops paying them", async () => {
+    await site.cards("paying");
+    await gate();
+    await facts(400, 3);
+    await optedIn();
+    await share(61, 1500, -day);
+    await share(62, 1500, -day);
+    await signIn(mona.login, setupPath);
+    await statusOf("Nobody is named yet.").toMatchObject({ visible: true });
+    expect(await site.read({ text: "Payouts have not started yet. Until they do" })).toMatchObject({ visible: false });
+    await accessible();
+    await picture("setup-payee-none");
+    await site.fill(named("textbox", "GitHub login of who is paid"), ada.login);
+    await site.click(named("button", "Save who is paid"));
+    await statusOf("Tick the box to continue.").toMatchObject({ visible: true });
+    await site.click(named("checkbox", "I accept the maintainer terms", { exact: false }));
+    await tabTo("Save who is paid");
+    await site.press("Enter");
+    await shown({ text: `${ada.login} is named.` }).toMatchObject({ visible: true });
+    await statusOf("Bank details needed").toMatchObject({ visible: true });
+    await statusOf(taxForm).toMatchObject({ visible: true });
+    await statusOf("Don't email the filled-in form or any tax number there.").toMatchObject({ visible: true });
+    await statusOf("$30.00 ready").toMatchObject({ visible: true });
+    expect(await site.read(named("button", "Continue to Stripe"))).toMatchObject({ visible: false });
+    expect(await site.sql("SELECT github_id, set_by FROM card_payees")).toEqual([{ github_id: ada.id, set_by: mona.id }]);
+    expect(await site.sql("SELECT terms_version FROM card_earnings")).toEqual([{ terms_version: maintainerTerms.version }]);
+    await accessible();
+    await picture("setup-payee");
+    await phone("setup-payee");
+    await site.click(named("button", `Stop paying ${ada.login}`));
+    await statusOf("Nobody is named yet.").toMatchObject({ visible: true });
+    expect(await site.sql("SELECT github_id FROM card_payees")).toEqual([]);
+  });
+
+  // spec/slopbot/cardPages.md, "A named payee opens setup without write access, and sees only their own step"
+  it("lets a payee without write access add bank details, and shows nothing else", async () => {
+    await site.cards("paying");
+    await gate();
+    await facts(400, 3);
+    await optedIn();
+    await ask(1, eve);
+    await site.sql("INSERT INTO card_payees (repository_id, mode, owner_id, github_id, login, set_by, set_at) VALUES (?, 'live', ?, ?, ?, ?, ?)", repositoryId, mona.id, ada.id, ada.login, mona.id, from(-day));
+    await site.sql("INSERT INTO card_payouts (payout_id, repository_id, mode, month, state, fresh_minor, taken_off_minor, amount_minor, payee_id, account_ref, method_ref, payment_ref, written_at, tried_at, posted_at) VALUES ('cpo_1', ?, 'live', '2026-11', 'posted', 4200, 0, 4200, ?, 'acct_0', 'pm_0', 'poi_0', ?, ?, ?)", repositoryId, ada.id, from(-20 * day), from(-20 * day), from(-19 * day));
+    await site.permission(repository, ada.login, "read");
+    await signIn(ada.login, setupPath);
+    await shown(named("heading", `You are named to be paid for ${repository}`)).toMatchObject({ visible: true });
+    await shown({ text: "$42.00 paid out" }).toMatchObject({ visible: true });
+    await shown({ text: "The November 2026 payout of $42.00 was sent to the bank." }).toMatchObject({ visible: true });
+    await shown({ text: taxForm }).toMatchObject({ visible: true });
+    for (const hidden of [named("button", "Turn off"), named("button", "Remove", { exact: false }), named("textbox", "GitHub login", { exact: false }), { text: eve.login }]) expect(await site.read(hidden)).toMatchObject({ visible: false });
+    await accessible();
+    await picture("setup-payee-only");
+    await phone("setup-payee-only");
+    await site.select(named("combobox", "Country you are paid in"), "United Kingdom");
+    await site.click(named("radio", "A company"));
+    await site.fill(named("textbox", "Email for Stripe"), "ada@payees.example");
+    await tabTo("Continue to Stripe");
+    await site.press("Enter");
+    await expect.poll(() => site.where(), { timeout: 30_000 }).toMatch(/^https:\/\/accounts\.stripe\.com\//u);
+    expect(await site.sql("SELECT github_id, country, entity, state FROM card_payee_accounts")).toEqual([{ github_id: ada.id, country: "GB", entity: "company", state: "missing" }]);
+  });
+
+  // spec/cards/payouts.md, "Payouts have their own switch, and recording sends nothing"
+  it("says payouts have not started while the switch only records", async () => {
+    await site.cards("recording");
+    await gate();
+    await facts(400, 3);
+    await optedIn();
+    await signIn(mona.login, setupPath);
+    await statusOf("Payouts have not started yet. Until they do, we record your project's shares.").toMatchObject({ visible: true });
+    await statusOf("Nobody is named yet.").toMatchObject({ visible: true });
+    await accessible();
+    await picture("setup-payouts-recording");
   });
 
   // spec/slopbot/cardDeposits.md, "A project can ask for cards only"

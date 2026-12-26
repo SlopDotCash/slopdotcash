@@ -5425,7 +5425,7 @@
     },
     {
       "path": "spec/cards/payouts.md",
-      "sha256": "614ce1adea0818eb2c770666bee36a5bf97080313f266579d477b869b46fd244",
+      "sha256": "6ec13836fcb150103f60453a4532b5f12e389e8e3b34c083c60582d6939dde83",
       "module": "cards__payouts",
       "stories": [
         {
@@ -5451,7 +5451,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / An admin picks who is paid, and only that person gives bank details",
-          "line": 54,
+          "line": 56,
           "definitions": [
             "PayeeStep",
             "OpenStep",
@@ -5467,7 +5467,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / What Stripe says about a payee is read again before every payment, and a change waits 7 days",
-          "line": 102,
+          "line": 104,
           "definitions": [
             "PayeeState",
             "payeeSettleSeconds",
@@ -5483,7 +5483,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / Money leaves only when every check is clear, and a check that was not read is not clear",
-          "line": 137,
+          "line": 139,
           "definitions": [
             "Check",
             "PayoutFacts",
@@ -5495,7 +5495,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / A tax form counts once an administrator recorded it, under the same name and before it expires",
-          "line": 171,
+          "line": 173,
           "definitions": [
             "taxFormKinds",
             "taxFormKnown",
@@ -5506,7 +5506,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / A payee's name is compared with the US Treasury's list, and a possible match waits for an administrator",
-          "line": 198,
+          "line": 200,
           "definitions": [
             "nameListSeconds",
             "nameCheck",
@@ -5516,7 +5516,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / A payment is written down with its exact shares before anything is sent, once a month and from US$25",
-          "line": 225,
+          "line": 227,
           "definitions": [
             "payoutMinimumCents",
             "PlanStep",
@@ -5531,7 +5531,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / A share is in at most one payment that still counts",
-          "line": 256,
+          "line": 258,
           "definitions": [
             "PayoutState",
             "countsNow",
@@ -5541,7 +5541,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / A payment is looked up at Stripe before it is tried again, and only while its key still works",
-          "line": 271,
+          "line": 273,
           "definitions": [
             "Lookup",
             "SendStep",
@@ -5555,7 +5555,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / Posted is not final, and shares come free only when Stripe can no longer send the payment",
-          "line": 305,
+          "line": 307,
           "definitions": [
             "PayoutSeen",
             "payoutWatchSeconds",
@@ -5568,7 +5568,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / The setup page names the payee, and says what waits, what is on its way and what was paid",
-          "line": 340,
+          "line": 342,
           "definitions": [
             "PayoutPage",
             "payoutPage",
@@ -5577,7 +5577,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / Samples cover each month, amount and edge",
-          "line": 359,
+          "line": 361,
           "definitions": [
             "everyCheck",
             "everyPayee",
@@ -5614,7 +5614,7 @@
         },
         {
           "target": "./places.md",
-          "line": 59
+          "line": 61
         }
       ]
     },
@@ -5672,7 +5672,7 @@
     },
     {
       "path": "spec/cards/shares.md",
-      "sha256": "b142e4b17ce251e4953fabe7bf05e705c8dd9bac752984fdd1e6342df429e3e5",
+      "sha256": "cb5c757fa1312241f61f104fb97e81a0b0618784656b1f585fc20ff0f011ab1e",
       "module": "cards__shares",
       "stories": [
         {
@@ -42603,18 +42603,18 @@
     },
     {
       "path": "spec/slopbot/cardPages.md",
-      "sha256": "dc61a746043faf28d913cae7224c076f9ea4f57f28d61252ace60ee64694490e",
+      "sha256": "cb8326b7a6c921cf108ecef28e394d73f1cf0cbcd3c55d7f3bfbd49604a954db",
       "module": "slopbot__cardPages",
       "stories": [
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site",
-          "line": 39
+          "line": 40
         }
       ],
       "rules": [
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / The site passes on only the signed-in member's own ID, and is plainly not on without the card service",
-          "line": 45,
+          "line": 46,
           "definitions": [
             "SiteCards",
             "siteCards",
@@ -42624,7 +42624,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / The card page sends only the author of a standing ask to Stripe, and says what the service knows now",
-          "line": 70,
+          "line": 73,
           "definitions": [
             "SavingTry",
             "CardPage",
@@ -42641,7 +42641,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / A person with a saved card can replace it without removing it first",
-          "line": 132,
+          "line": 135,
           "definitions": [
             "offersReplacement",
             "lawOnlyASavedCardIsReplaced",
@@ -42650,7 +42650,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out",
-          "line": 151,
+          "line": 154,
           "definitions": [
             "HolderState",
             "cardHeld",
@@ -42660,7 +42660,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub",
-          "line": 170,
+          "line": 173,
           "definitions": [
             "setupPerWindow",
             "setupWindowSeconds",
@@ -42679,7 +42679,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Setup shows whether a repository earns, and its admin turns the share on",
-          "line": 241,
+          "line": 249,
           "definitions": [
             "earningReadSeconds",
             "earningRetrySeconds",
@@ -42699,13 +42699,24 @@
           ]
         },
         {
+          "heading": "Story: Save a card, see what it paid, and run the gate from the site / A named payee opens setup without write access, and sees only their own step",
+          "line": 322,
+          "definitions": [
+            "SetupView",
+            "setupView",
+            "lawAStrangerSeesNothing",
+            "lawBeingPaidGivesNoSetup"
+          ]
+        },
+        {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Samples cover each answer, card and charge",
-          "line": 314,
+          "line": 342,
           "definitions": [
             "peopleValues",
             "checkedAtValues",
             "unreadAtValues",
             "nowValues",
+            "payoutsValues",
             "recentValues",
             "startSamples",
             "trySamples",
@@ -42721,7 +42732,8 @@
         "slopbot__cardGate",
         "cards__charges",
         "cards__places",
-        "cards__shares"
+        "cards__shares",
+        "cards__payouts"
       ],
       "references": [
         {
@@ -42737,32 +42749,44 @@
           "line": 26
         },
         {
+          "target": "../cards/payouts.md",
+          "line": 29
+        },
+        {
           "target": "./cardDeposits.md",
-          "line": 33
+          "line": 34
         },
         {
           "target": "../frontend/feePages.md",
-          "line": 36
+          "line": 37
+        },
+        {
+          "target": "../cards/payouts.md",
+          "line": 60
         },
         {
           "target": "../cards/places.md",
-          "line": 91
+          "line": 94
         },
         {
           "target": "./cardDeposits.md",
-          "line": 156
+          "line": 159
         },
         {
           "target": "../backend/projects.md",
-          "line": 188
+          "line": 191
         },
         {
           "target": "../cards/charges.md",
-          "line": 194
+          "line": 197
+        },
+        {
+          "target": "../cards/payouts.md",
+          "line": 207
         },
         {
           "target": "../cards/shares.md",
-          "line": 244
+          "line": 252
         }
       ]
     },
