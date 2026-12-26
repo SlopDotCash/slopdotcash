@@ -235,6 +235,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     try same([ranged.status, ranged.headers["content-range"], ranged.headers["accept-ranges"], ranged.headers["content-type"]], [206, `bytes 8388600-8388615/${size}`, "bytes", "video/mp4"])
     try same(Array.from(new TextEncoder().encode(String(ranged.body))).length > 0, true)
     try same((try area.request(media.url, { headers: { range: `bytes=${size}-` } })).status, 416)
+    try same((try area.request(media.url, { headers: { range: "bytes=-" } })).status, 416)
 
     const player = try area.request("/api/v1/blog/posts/video-post/player", {})
     try same([player.status, String(player.body).includes(`src="https://slop.cash${media.url}"`), player.headers["content-security-policy"]?.includes("frame-ancestors *")], [200, true, true])
