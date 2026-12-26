@@ -10,7 +10,11 @@ const timestamp = Schema.String.check(
   Schema.makeFilter((text: string) => instantOf(text) !== null),
 );
 const text = (maximum: number) => Schema.String.check(Schema.isMaxLength(maximum));
-const amount = Schema.Int;
+// The canonical journal writer (canonical.ts digits()) only names integers
+// up to the safe-integer bound exactly; beyond it the written digits differ
+// from the amount read (1234567890123456800 is written ...6808), breaking the
+// legacy-bytes contract. Admit only amounts the ledger can represent.
+const amount = Schema.Int.check(Schema.makeFilter((value: number) => Math.abs(value) <= 9007199254740991));
 
 export const Category = Schema.Literals([
   "merged-pull-request",
@@ -47,7 +51,7 @@ export const Award = Schema.Struct({
 
 export const Penalty = Schema.Struct({
   category: Schema.String.check(Schema.isPattern(/^[a-z_]{1,40}$/u)),
-  debit: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+  debit: amount.check(Schema.isGreaterThanOrEqualTo(1)),
   reversedAt: Schema.NullOr(timestamp),
   reversal: Schema.NullOr(Schema.Literals(["appeal_upheld", "maintainer_reopen"])),
 });
