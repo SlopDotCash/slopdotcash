@@ -42412,18 +42412,18 @@
     },
     {
       "path": "spec/slopbot/cardPages.md",
-      "sha256": "dc61a746043faf28d913cae7224c076f9ea4f57f28d61252ace60ee64694490e",
+      "sha256": "30ee9084309732c70d17d116908ab8064ba50c51539c37ecdc41b755f330a13f",
       "module": "slopbot__cardPages",
       "stories": [
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site",
-          "line": 39
+          "line": 44
         }
       ],
       "rules": [
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / The site passes on only the signed-in member's own ID, and is plainly not on without the card service",
-          "line": 45,
+          "line": 50,
           "definitions": [
             "SiteCards",
             "siteCards",
@@ -42433,7 +42433,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / The card page sends only the author of a standing ask to Stripe, and says what the service knows now",
-          "line": 70,
+          "line": 75,
           "definitions": [
             "SavingTry",
             "CardPage",
@@ -42450,7 +42450,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / A person with a saved card can replace it without removing it first",
-          "line": 132,
+          "line": 137,
           "definitions": [
             "offersReplacement",
             "lawOnlyASavedCardIsReplaced",
@@ -42459,7 +42459,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out",
-          "line": 151,
+          "line": 156,
           "definitions": [
             "HolderState",
             "cardHeld",
@@ -42469,7 +42469,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub",
-          "line": 170,
+          "line": 175,
           "definitions": [
             "setupPerWindow",
             "setupWindowSeconds",
@@ -42488,7 +42488,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Setup shows whether a repository earns, and its admin turns the share on",
-          "line": 241,
+          "line": 246,
           "definitions": [
             "earningReadSeconds",
             "earningRetrySeconds",
@@ -42509,7 +42509,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Samples cover each answer, card and charge",
-          "line": 314,
+          "line": 319,
           "definitions": [
             "peopleValues",
             "checkedAtValues",
@@ -42547,31 +42547,31 @@
         },
         {
           "target": "./cardDeposits.md",
-          "line": 33
+          "line": 38
         },
         {
           "target": "../frontend/feePages.md",
-          "line": 36
+          "line": 41
         },
         {
           "target": "../cards/places.md",
-          "line": 91
+          "line": 96
         },
         {
           "target": "./cardDeposits.md",
-          "line": 156
+          "line": 161
         },
         {
           "target": "../backend/projects.md",
-          "line": 188
+          "line": 193
         },
         {
           "target": "../cards/charges.md",
-          "line": 194
+          "line": 199
         },
         {
           "target": "../cards/shares.md",
-          "line": 244
+          "line": 249
         }
       ]
     },

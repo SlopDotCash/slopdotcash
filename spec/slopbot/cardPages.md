@@ -26,8 +26,13 @@ Any change to what is charged or kept changes these two pages with it, and
 [project's share](../cards/shares.md), under the version recorded with the
 opt-in. It names Rowoon Inc. as the one that will pay, and says what the share
 is, its limits, the wait, what cancels or pauses it and where money can go at
-first. Payouts have not started. That page and the setup page both say so, and
-until they start `/slopbot` and its link preview do not offer pay.
+first. Payouts have not started, and that page and the setup page both say so.
+Operator decision, 26 December 2026: `/slopbot` and its link preview lead with
+the share, as what a project earns when it rejects a pull request. That page
+names the percentage, the monthly limit on cards and which repositories
+qualify, and sends the reader to the maintainer terms for the wait and when
+payouts start. It never says that a project has been paid, and gives no date,
+until that is so.
 
 `/slopbot/deposit/<owner>/<repo>/<number>` is where the comment sends a
 contributor who would rather pay a [refundable deposit](./cardDeposits.md) than
