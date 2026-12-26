@@ -188,6 +188,42 @@ const VIDEO_BOXES: ReadonlySet<string> = new Set(["ftyp", "moov", "mdat", "free"
 const PADDING_BOXES: ReadonlySet<string> = new Set(["free", "skip", "wide", "uuid"]);
 const MAX_PADDING_TEXT = 256;
 
+/**
+ * An `mfra` (MovieFragmentRandomAccessBox) holds only `tfra` boxes and a
+ * final `mfro` whose `mfra_size` is the size of the enclosing `mfra` box.
+ * Each `tfra` is a version 0/1 FullBox: track_ID, the reserved/length-size
+ * word, number_of_entry, then exactly that many entries (time and
+ * moof_offset, 32-bit in version 0 and 64-bit in version 1, plus the
+ * traf/trun/sample numbers at their declared widths).
+ *
+ * @throws {never}
+ */
+function wellFormedMfra(body: Uint8Array, boxSize: number): boolean {
+  let offset = 0;
+  let mfroSeen = false;
+  while (offset + 8 <= body.length) {
+    const type = String.fromCharCode(...body.subarray(offset + 4, offset + 8));
+    const short = uint32(body, offset);
+    const wide = short === 1;
+    const header = wide ? 16 : 8;
+    const size = wide ? uint32(body, offset + 8) * 0x100000000 + uint32(body, offset + 12) : short;
+    if (size < header || offset + size > body.length || mfroSeen) return false;
+    const child = body.subarray(offset + header, offset + size);
+    if (type === "mfro") {
+      if (child.length !== 8 || uint32(child, 0) !== 0 || uint32(child, 4) !== boxSize) return false;
+      mfroSeen = true;
+    } else if (type === "tfra") {
+      if (child.length < 16 || (child[0] !== 0 && child[0] !== 1) || uint32(child, 0) % 0x1000000 !== 0) return false;
+      const lengths = uint32(child, 8);
+      if (lengths >= 0x40) return false;
+      const entry = (child[0] === 1 ? 16 : 8) + ((lengths >> 4) & 3) + ((lengths >> 2) & 3) + (lengths & 3) + 3;
+      if (child.length - 16 !== uint32(child, 12) * entry) return false;
+    } else return false;
+    offset += size;
+  }
+  return offset === body.length && mfroSeen;
+}
+
 /** @throws {never} */
 export function wellFormedMp4(bytes: Uint8Array): boolean {
   const seen = new Set<string>();
@@ -202,6 +238,7 @@ export function wellFormedMp4(bytes: Uint8Array): boolean {
     if (size < header || offset + size > bytes.length) return false;
     const body = bytes.subarray(offset + header, offset + size);
     if (PADDING_BOXES.has(type) && body.length > MAX_PADDING_TEXT && body.some((byte) => byte !== 0)) return false;
+    if (type === "mfra" && !wellFormedMfra(body, size)) return false;
     seen.add(type);
     offset += size;
   }
