@@ -32,6 +32,17 @@ describe("RPC emulator Solana getSignaturesForAddress", () => {
     expect(await read({ before: signatures[0], until: signatures[3], limit: 10 })).toMatchObject({ _tag: "Success", success: signatures.slice(1, 3) });
     expect(await read({ before: signatures[4], limit: 2 })).toMatchObject({ _tag: "Success", success: [] });
 
+    emulator.getState().solana["mainnet-beta"].signatures[project] = [
+      { signature: signatures[0], slot: 498, err: null, blockTime: 1_764_000_000 },
+      { signature: signatures[1], slot: 500, err: null, blockTime: 1_764_000_002 },
+    ];
+    expect((await read({ limit: 2 }))._tag).toBe("Failure");
+    emulator.getState().solana["mainnet-beta"].signatures[project] = [
+      { signature: signatures[0], slot: 500, err: null, blockTime: 1_764_000_002 },
+      { signature: signatures[0], slot: 499, err: null, blockTime: 1_764_000_001 },
+    ];
+    expect((await read({ limit: 2 }))._tag).toBe("Failure");
+
     const res = await fetch(`${emulator.origin}/solana/mainnet-beta`, {
       method: "POST",
       headers: { "content-type": "application/json" },

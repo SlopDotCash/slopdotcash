@@ -775,7 +775,7 @@ export function blockFromRpc(reply: typeof RpcBlock.Type): Decoded<BlockSummary 
 export function signaturesFromRpc(reply: typeof RpcSignatureEntries.Type, limit: number): Decoded<ReadonlyArray<SignatureEntry>, string> {
   return readable(() => {
     if (reply.length > limit) throw new Unreadable("page is longer than its limit");
-    return reply.map((entry) => {
+    const entries = reply.map((entry) => {
       const blockTime = optionalCount(entry.blockTime, "block time is not an exact integer");
       return {
         signature: must(isSignature(entry.signature) ? entry.signature : undefined, "signature is not 64 bytes"),
@@ -784,6 +784,15 @@ export function signaturesFromRpc(reply: typeof RpcSignatureEntries.Type, limit:
         ...(blockTime === undefined ? {} : { blockTime }),
       };
     });
+    const seen = new Set<string>();
+    let previousSlot = Number.POSITIVE_INFINITY;
+    for (const entry of entries) {
+      if (seen.has(entry.signature)) throw new Unreadable("page repeats a signature");
+      if (entry.slot > previousSlot) throw new Unreadable("page is not in descending chain order");
+      seen.add(entry.signature);
+      previousSlot = entry.slot;
+    }
+    return entries;
   });
 }
 
