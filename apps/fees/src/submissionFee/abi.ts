@@ -29,6 +29,8 @@ export const splitDepositsAbi = parseAbi([
   "function resolver() view returns (address)",
 ]);
 
+export const sanctionsListAbi = parseAbi(["function isSanctioned(address account) view returns (bool)"]);
+
 export type SplitTermName = "feeWallet" | "PROJECT_BPS" | "resolver";
 
 export interface SplitTerms {

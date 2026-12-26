@@ -9,4 +9,6 @@ import { SubmissionFeeRoutes } from "./submissionFee/routes.vibe"
 
 export { type SolanaFeeDeployment, type SolanaPayEnv, type SolanaPayOverrides, SolanaSubmissionFeeDeployment, resolveSolanaPayDeployment, solanaSubmissionFeeDeployment } from "./submissionFee/solanaPay.vibe"
 
+export { payeeList } from "./submissionFee/payerList.vibe"
+
 export const fees = area({ name: "fees", api, routes: Layer.mergeAll(feeReportRoutes, SubmissionFeeRoutes, CardDepositRoutes, StandingDepositRoutes, DistributionRoutes), provides: Layer.empty })

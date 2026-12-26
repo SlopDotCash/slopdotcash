@@ -5,8 +5,16 @@ Slopbot asks for a card may instead pay a refundable US$5.00 deposit in the
 stablecoin of Base or Robinhood Chain, into the `SplitDeposits` contract. The
 contract has the ABI and events of the [submission deposit
 contract](./submissionFeeDeposits.md); it differs in one act: a kept deposit
-goes in one transaction 75% to the address the deposit names and the rest to
-Slop's fee wallet, or whole to the fee wallet when that is the address named.
+goes whole to Slop's fee wallet when that is the address the deposit names, or
+in one transaction 75% to another address it names and the rest to the fee
+wallet.
+
+Operator decision, 26 December 2026: every new ask names the fee wallet, so a
+kept deposit goes whole to Slop, and Slop pays the project its 75% afterwards
+from its own money, as a fee for the project's review work. A row asked before
+that names the project's wallet, and the contract still pays it as above. The
+contracts do not change.
+
 The submission-fee Worker reads it as two more ledgers, following the
 `robinhood-standing` [precedent](./submissionFeeStandingDeposits.md):
 `base-split` and `robinhood-split`.
@@ -91,6 +99,7 @@ not listed is never touched and its payer reclaims it from the contract.
 ```quint
 import submissionFeeDeposits as D from "./submissionFeeDeposits"
 import submissionFeeTerms as T from "../backend/submissionFeeTerms"
+import places as P from "../cards/places"
 type CardRefusal = CardNoRefusal | CardTokenNotAccepted | CardTokenNotStable | CardUnknownItem | CardWrongKeptTo
   | CardAmountDiffers | CardAlreadyPaid | CardAlreadyDecided
 type CardDepositFacts = { kind: T::TokenKind, rowKnown: bool, keptToMatches: bool, amountExact: bool,
@@ -153,29 +162,89 @@ pure val cardResolveFactsValues = D::resolveFactsValues.map(f => { resolveFacts:
 pure val amountValues = Set(0, 1, 3, 4999999, 5000000)
 ```
 
+### A payer on the US sanctions list is never accepted, kept or refunded, and an unread list delays only that deposit
+
+Operator decision, 26 December 2026. The list is the public oracle contract on
+Base that answers `isSanctioned` for one address, read at the latest block
+through the Worker's own Base endpoint. It answers for both chains, because one
+key has one address on each.
+
+The payer is looked up before a deposit is accepted, and again just before it
+is sent, back or kept. One on the list is held where it is for good: the deposit
+is refused as `payer_sanctioned` or keeps that reason beside its judgement, an
+error is logged, no send names it, and its row is never marked paid by it. Only
+one 32-byte word that is exactly zero is a clean answer, and exactly one a
+listed one. A failed read, a late one, another chain and any other answer are no
+answer: that deposit waits for the next run and is logged, and every other one
+goes on. One pass over the deposits stops asking after ten reads without an
+answer, and those it did not ask about wait too. A deposit that would be refused is
+looked up only before it goes back. A send already signed is not taken back.
+The contract lets any payer take an unsettled deposit back after 45 days, and
+Slop cannot stop that.
+
+A project's wallet is looked up in the same way before it is
+[recorded](../slopbot/cardDeposits.md).
+
+```quint
+type ListRead = ListedNo | ListedYes | ListUnread
+type ScreenStep = ScreenPass | ScreenHold | ScreenWait
+pure val sanctionsOracle = "0x3A91A31cB3dC49b4db9Ce721F50a9D076c8D739B"
+pure val sanctionsChainId = 8453
+pure val unreadLimit = 10
+pure def listRead(answer: str): ListRead =
+  if (answer == "0x0000000000000000000000000000000000000000000000000000000000000000") ListedNo
+  else if (answer == "0x0000000000000000000000000000000000000000000000000000000000000001") ListedYes
+  else ListUnread
+pure def screened(listing: ListRead): ScreenStep =
+  if (listing == ListedNo) ScreenPass else if (listing == ListedYes) ScreenHold else ScreenWait
+pure def lawOnlyACleanAnswerMovesMoney(listing: ListRead): bool = screened(listing) == ScreenPass iff listing == ListedNo
+pure def lawNoAnswerHoldsNobody(listing: ListRead): bool = listing == ListUnread implies screened(listing) == ScreenWait
+pure def lawAnEmptyAnswerIsNoAnswer(answer: str): bool =
+  not(Set("0x0000000000000000000000000000000000000000000000000000000000000000", "0x0000000000000000000000000000000000000000000000000000000000000001").contains(answer))
+    implies listRead(answer) == ListUnread
+pure val listingValues = Set(ListedNo, ListedYes, ListUnread)
+pure val answerValues = Set("0x0000000000000000000000000000000000000000000000000000000000000000", "0x0000000000000000000000000000000000000000000000000000000000000001",
+  "0x", "0x0", "0x01", "0x0000000000000000000000000000000000000000000000000000000000000002")
+```
+
 ### Only Slop's part of a kept deposit is fee income, once
 
 A kept deposit counts from its finalized, accepted row alone, at its
-resolution time: the amount less the project's part when it named a project,
-the whole amount when it named the fee wallet. Both are read by the terms of
-the deposit's own ledger, its fee wallet included. The project's part never
-reached a wallet of Slop's and is never income. The receipt key is the
+resolution time. The whole amount counts only when it was kept to the fee
+wallet and the `card_deposits` row it paid says the project gets no part. In
+every other case the amount less 75% counts: when it named a project, whose
+part the contract paid; when it was kept to the fee wallet and the row says the
+project gets part, which Slop then has to pay out of what it holds; and when no
+row it paid can be read, because the smaller figure can never spend a project's
+money. All are read by the terms of the deposit's own ledger, its fee wallet
+included. The project's part is never income, wherever it is held. The receipt key is the
 deposit on its own ledger, so a deposit of the same number on the other
 contract of the chain is another receipt, and a transfer seen in the wallet
 is no second source: [buyback income](./composition.md) reads no plain
 transfers.
 
 ```quint
-type CardKeptRow = { kept: bool, accepted: bool, finalized: bool, resolved: bool, keptToFeeWallet: bool, amount: int }
+type CardShare = ShareTold | ShareNotTold | ShareUnread
+type CardKeptRow = { kept: bool, accepted: bool, finalized: bool, resolved: bool, keptToFeeWallet: bool, share: CardShare, amount: int }
+pure def cardWhollySlops(keptToFeeWallet: bool, share: CardShare): bool = keptToFeeWallet and share == ShareNotTold
+pure def cardSettled(cardKept: CardKeptRow): bool = cardKept.kept and cardKept.accepted and cardKept.finalized and cardKept.resolved
 pure def cardIncome(cardKept: CardKeptRow): int =
-  if (cardKept.kept and cardKept.accepted and cardKept.finalized and cardKept.resolved) cardSlopPart(cardKept.amount, cardKept.keptToFeeWallet)
+  if (cardSettled(cardKept)) cardSlopPart(cardKept.amount, cardWhollySlops(cardKept.keptToFeeWallet, cardKept.share))
+  else 0
+pure def cardProjectDue(cardKept: CardKeptRow): int =
+  if (cardSettled(cardKept) and cardKept.keptToFeeWallet and cardKept.share == ShareTold) cardProjectPart(cardKept.amount, false)
   else 0
 pure def lawCardProjectPartIsNeverIncome(cardKept: CardKeptRow): bool =
-  (cardKept.amount >= 0 and not(cardKept.keptToFeeWallet)) implies
+  (cardKept.amount >= 0 and not(cardWhollySlops(cardKept.keptToFeeWallet, cardKept.share))) implies
     cardIncome(cardKept) <= cardKept.amount - cardProjectPart(cardKept.amount, false)
+pure def lawCardIncomeAndDueAreWhatSlopHolds(cardKept: CardKeptRow): bool =
+  (cardKept.amount >= 0 and cardSettled(cardKept) and cardKept.keptToFeeWallet and cardKept.share != ShareUnread) implies
+    cardIncome(cardKept) + cardProjectDue(cardKept) == cardKept.amount
+pure def lawCardNothingIsDueTwice(cardKept: CardKeptRow): bool = not(cardKept.keptToFeeWallet) implies cardProjectDue(cardKept) == 0
 pure def lawCardUnkeptIsNoIncome(cardKept: CardKeptRow): bool = not(cardKept.kept) implies cardIncome(cardKept) == 0
-pure val cardKeptBase: CardKeptRow = { kept: true, accepted: true, finalized: true, resolved: true, keptToFeeWallet: false, amount: 5000000 }
-pure val cardKeptValues = Set(cardKeptBase, { ...cardKeptBase, keptToFeeWallet: true }, { ...cardKeptBase, kept: false },
+pure val cardKeptBase: CardKeptRow = { kept: true, accepted: true, finalized: true, resolved: true, keptToFeeWallet: false, share: ShareTold, amount: 5000000 }
+pure val cardKeptValues = Set(cardKeptBase, { ...cardKeptBase, keptToFeeWallet: true }, { ...cardKeptBase, keptToFeeWallet: true, share: ShareNotTold },
+  { ...cardKeptBase, keptToFeeWallet: true, share: ShareUnread }, { ...cardKeptBase, share: ShareUnread }, { ...cardKeptBase, keptToFeeWallet: true, amount: 3 }, { ...cardKeptBase, kept: false },
   { ...cardKeptBase, accepted: false }, { ...cardKeptBase, finalized: false }, { ...cardKeptBase, resolved: false })
 ```
 
@@ -192,14 +261,24 @@ days a deposit could only be sent back, so none is offered. A gate that is
 not live and a ledger with no contract offer none: the chains hold real
 money. The answer names no person.
 
+It offers no way to pay either to a request from a
+[blocked place](../cards/places.md), and says so (`blocked`). No cache keeps the
+answer, so one place's answer never reaches another. The place is no part of what decides a deposit
+already paid.
+
 ```quint
-type CardWayFacts = { published: bool, paid: bool, decided: bool, askStands: bool, askRecent: bool, asking: bool }
+type CardWayFacts = { published: bool, paid: bool, decided: bool, askStands: bool, askRecent: bool, asking: bool, blocked: bool }
 pure def cardWayOffered(wayFacts: CardWayFacts): bool =
   wayFacts.published and not(wayFacts.paid) and not(wayFacts.decided) and wayFacts.askStands and wayFacts.askRecent and wayFacts.asking
+    and not(wayFacts.blocked)
 pure def lawNoWayAfterPaidOrSettled(wayFacts: CardWayFacts): bool =
   (wayFacts.paid or wayFacts.decided or not(wayFacts.askStands) or not(wayFacts.askRecent) or not(wayFacts.asking) or not(wayFacts.published))
     implies not(cardWayOffered(wayFacts))
-pure val wayBase: CardWayFacts = { published: true, paid: false, decided: false, askStands: true, askRecent: true, asking: true }
+pure def lawABlockedPlaceIsOfferedNoWay(wayFacts: CardWayFacts): bool = wayFacts.blocked implies not(cardWayOffered(wayFacts))
+pure def depositPlaceBlocked(place: P::Place): bool = P::placeBlocked(place)
+pure def lawAnUnknownPlaceMayPay(region: str): bool = not(depositPlaceBlocked({ country: "", region: region }))
+pure val regionValues = P::regionValues
+pure val wayBase: CardWayFacts = { published: true, paid: false, decided: false, askStands: true, askRecent: true, asking: true, blocked: false }
 pure val wayFactsValues = Set(wayBase, { ...wayBase, published: false }, { ...wayBase, paid: true }, { ...wayBase, decided: true },
-  { ...wayBase, askStands: false }, { ...wayBase, askRecent: false }, { ...wayBase, asking: false })
+  { ...wayBase, askStands: false }, { ...wayBase, askRecent: false }, { ...wayBase, asking: false }, { ...wayBase, blocked: true })
 ```

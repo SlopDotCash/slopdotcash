@@ -22,6 +22,8 @@ export interface Judgement {
   readonly pullNumber: number | null
 }
 
+export const payerListed = "payer_sanctioned"
+
 schema CursorRecord { readonly next_block: number }
 
 schema ParkedRecord { readonly deposit_id: number }
@@ -129,6 +131,11 @@ export function setJudgementIfReportPaid(deposit: DepositKey & { readonly txHash
       AND EXISTS (SELECT 1 FROM security_report_deposits WHERE case_id = ${caseId} AND paid_network = ${deposit.network} AND paid_deposit_id = ${deposit.depositId})`
 }
 
+export function holdListed(deposit: DepositKey) {
+  return sql`UPDATE submission_fee_deposits SET reject_reason = ${payerListed}
+    WHERE network = ${deposit.network} AND deposit_id = ${deposit.depositId} AND accepted IS NOT NULL AND state IN ('open', 'refund_due', 'kept_due')`
+}
+
 schema SentElsewhere { readonly found: number }
 
 export effect function sentElsewhere(network: string, contract: string) {
@@ -139,7 +146,7 @@ export effect function resolvable(network: string) {
   const found = try rows(DepositRecord, sql`SELECT ${columns} FROM submission_fee_deposits
     WHERE network = ${network} AND finalized_at IS NOT NULL AND accepted IS NOT NULL
       AND state IN ('open', 'refund_due', 'kept_due')
-      AND (reject_reason IS NULL OR reject_reason <> 'token_not_accepted')
+      AND (reject_reason IS NULL OR reject_reason NOT IN ('token_not_accepted', ${payerListed}))
     ORDER BY deposit_id`)
   return found.map(depositOf)
 }

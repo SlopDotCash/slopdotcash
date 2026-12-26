@@ -60,9 +60,9 @@ function itemOf(pull: number) {
   return (cardDepositItem(900, pull) ?? "0x") as Hex
 }
 
-effect function askCard(world: World, pull: number, keptTo: Hex) {
+effect function askCard(world: World, pull: number, keptTo: Hex, shared = keptTo !== slopWallet) {
   try write(world, sql`INSERT INTO card_deposits (repository_id, pull_number, author_id, item, kept_to, shared, asked_at)
-    VALUES (900, ${pull}, 77, ${itemOf(pull)}, ${keptTo}, ${keptTo === slopWallet ? 0 : 1}, ${asked})`)
+    VALUES (900, ${pull}, 77, ${itemOf(pull)}, ${keptTo}, ${shared ? 1 : 0}, ${asked})`)
 }
 
 effect function decide(world: World, pull: number, outcome: "refund_due" | "kept_due") {
@@ -253,6 +253,101 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "240 seconds" })((it) =
     })
   }))
 
+  it.effect(`A shared deposit kept whole by the fee wallet counts only Slop's quarter, on both reads and both chains, and one whose row cannot be read counts no more; a row that shares nothing counts whole (spec/fees/cardDeposits.md, "Only Slop's part of a kept deposit is fee income, once")`, () => Effect.scoped(effect {
+    const world = try opened("fees-card-held")
+    const { base, robinhood } = world
+    try askCard(world, 1, slopWallet, true)
+    try askCard(world, 2, slopWallet)
+    try askCard(world, 3, slopWallet)
+    try askCard(world, 4, slopWallet, true)
+    try askCard(world, 5, project)
+    for (const [id, pull] of [[1, 1], [2, 2], [3, 3], [4, 5]] as const) pay(base, baseSplit, id, itemOf(pull), { keptTo: pull === 5 ? project : slopWallet })
+    pay(robinhood, robinhoodSplit, 1, itemOf(4), { keptTo: slopWallet })
+    try pass(world)
+    for (const pull of [1, 2, 3, 4, 5]) try decide(world, pull, "kept_due")
+    try pass(world)
+    mine(base)
+    mine(robinhood)
+    try pass(world)
+    try write(world, sql`DELETE FROM card_deposits WHERE pull_number = 3`)
+    const since = "2026-11-12T00:00:00.000Z"
+    const each = (network: string) => Effect.map(provided(world, keptFees({ network, since }, cards)), (fees) => fees.map((fee) => [fee.deposit, fee.keptTo.toLowerCase(), fee.amount]))
+    const total = (network: "base-split" | "robinhood-split", token: string) => provided(world, keptSubmissionFees({ networks: [network], token, feeWallet, since }, cards))
+    try same({ base: try each("base-split"), robinhood: try each("robinhood-split"), totals: [try total("base-split", usdc), try total("robinhood-split", usdg)], asks: (try seen(world)).asks[1] }, {
+      base: [["base-split:1", slopWallet, 1_250_000n], ["base-split:2", slopWallet, 5_000_000n], ["base-split:3", slopWallet, 1_250_000n], ["base-split:4", slopWallet, 1_250_000n]],
+      robinhood: [["robinhood-split:1", slopWallet, 1_250_000n]],
+      totals: [8_750_000n, 1_250_000n],
+      asks: ["base-split", 1, "kept"],
+    })
+  }))
+
+  it.effect(`A listed payer's deposit is held with its own reason and never sent, one the list does not answer for waits, and every other deposit goes on, on both chains (spec/fees/cardDeposits.md, "A payer on the US sanctions list is never accepted, kept or refunded, and an unread list delays only that deposit")`, () => Effect.scoped(effect {
+    const world = try opened("fees-card-listed")
+    const { base, robinhood } = world
+    const [listed, unread, empty] = [word(0xe1), word(0xe2), word(0xe3)].map((person) => `0x${person.slice(26)}` as Hex)
+    base.listed.add(listed)
+    base.unlisted.set(unread, "0xdead")
+    base.unlisted.set(empty, "0x")
+    for (const pull of [1, 2, 3, 4, 5, 6]) try askCard(world, pull, slopWallet, true)
+    for (const [id, by] of [[1, listed], [2, unread], [3, empty], [4, payer]] as const) pay(base, baseSplit, id, itemOf(id), { keptTo: slopWallet, by })
+    pay(base, baseSplit, 5, itemOf(4), { keptTo: slopWallet, by: listed })
+    pay(robinhood, robinhoodSplit, 1, itemOf(5), { keptTo: slopWallet, by: listed })
+    pay(robinhood, robinhoodSplit, 2, itemOf(6), { keptTo: slopWallet })
+    const first = sendsOf(try pass(world), ["base-split", "robinhood-split"])
+    const judged = try seen(world)
+    base.unlisted.clear()
+    try pass(world)
+    const answered = try seen(world)
+    try decide(world, 4, "refund_due")
+    try decide(world, 2, "refund_due")
+    try decide(world, 3, "kept_due")
+    try decide(world, 6, "refund_due")
+    base.listed.add(empty)
+    base.unlisted.set(unread, word(2))
+    const second = sendsOf(try pass(world), ["base-split", "robinhood-split"])
+    const paidOut = [base, robinhood].map((chain) => chain.sent.map((raw) => sentTo(raw).entries))
+    try same({ second, paidOut }, { second: ["sent", "sent"], paidOut: [[[{ id: 4, refund: true }]], [[{ id: 2, refund: true }]]] })
+    mine(base)
+    mine(robinhood)
+    base.unlisted.clear()
+    base.listed.delete(empty)
+    const third = sendsOf(try pass(world), ["base-split"])
+    const last = sentTo(base.sent[1] ?? "0x").entries
+    const held = (try seen(world)).deposits
+    try same({ first, judged, answered: [answered.asks[2], answered.asks[3]], third, last, held: [held["base-split:1"], held["base-split:3"], held["base-split:5"], held["robinhood-split:1"]] }, {
+      first: ["none", "none"],
+      judged: {
+        deposits: {
+          "base-split:1": [0, "payer_sanctioned", "open"], "base-split:2": [null, null, "open"], "base-split:3": [null, null, "open"], "base-split:4": [1, null, "open"],
+          "base-split:5": [0, "payer_sanctioned", "refund_due"], "robinhood-split:1": [0, "payer_sanctioned", "open"], "robinhood-split:2": [1, null, "open"],
+        },
+        asks: { 1: [null, null, null], 2: [null, null, null], 3: [null, null, null], 4: ["base-split", 4, null], 5: [null, null, null], 6: ["robinhood-split", 2, null] },
+      },
+      answered: [["base-split", 2, null], ["base-split", 3, null]],
+      third: ["sent"],
+      last: [{ id: 2, refund: true }],
+      held: [[0, "payer_sanctioned", "open"], [1, "payer_sanctioned", "kept_due"], [0, "payer_sanctioned", "refund_due"], [0, "payer_sanctioned", "open"]],
+    })
+  }))
+
+  it.effect(`While the list answers nobody no split deposit moves, a run stops asking after ten, and the other ledgers go on (spec/fees/cardDeposits.md, "A payer on the US sanctions list is never accepted, kept or refunded, and an unread list delays only that deposit")`, () => Effect.scoped(effect {
+    const world = try opened("fees-card-list-down")
+    const { base } = world
+    base.unlisted.set(payer, "0xdead")
+    for (let id = 1; id <= 12; id += 1) try refundable(world, base, "base-split", baseSplit, id)
+    try refundable(world, base, "base-mainnet", sharedContract, 1)
+    const down = sendsOf(try pass(world), ["base-mainnet", "base-split"])
+    const asked = base.asked.length
+    mine(base)
+    const alone = sendsOf(try pass(world), ["base-split"])
+    const askedAlone = base.asked.length
+    base.unlisted.clear()
+    const back = sendsOf(try pass(world), ["base-split"])
+    try same({ down, asked, alone, askedAlone, back, sent: base.sent.map((raw) => [sentTo(raw).to, sentTo(raw).entries.length]) }, {
+      down: ["sent", "sibling_in_flight"], asked: 0, alone: ["none"], askedAlone: 10, back: ["sent"], sent: [[sharedContract, 1], [baseSplit, 12]],
+    })
+  }))
+
   it.effect(`Two ledgers on Base and three on Robinhood Chain take turns on one key: one send in flight a chain, consecutive nonces, one native ceiling of the day (spec/fees/submissionFeeSends.md, "A signed send is recorded before broadcast and one send per network is in flight"; spec/fees/cardDeposits.md, "The split ledgers are published constants, and a ledger with no contract does nothing")`, () => Effect.scoped(effect {
     const world = try opened("fees-card-siblings")
     const { base, robinhood } = world
@@ -339,8 +434,8 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "240 seconds" })((it) =
       half,
       real: cardLedgers.map((card) => [card.contract === "" && card.startBlock === 0 || cardLedgerServed(card), card.feeWallet]),
       item: cardDepositItem(900, 12),
-      parts: [0, 1, 3, 5_000_000].map((amount) => keptByWallet(cards[0], project, String(amount)).amount === String(cardSlopPart(amount, false)) && amount - cardProjectPart(amount, false) === cardSlopPart(amount, false)),
-      whole: [keptByWallet(cards[0], feeWallet, "5000000").amount, keptByWallet(undefined, project, "5000000")],
+      parts: [0, 1, 3, 5_000_000].map((amount) => keptByWallet(cards[0], project, String(amount), "ShareTold").amount === String(cardSlopPart(amount, false)) && amount - cardProjectPart(amount, false) === cardSlopPart(amount, false)),
+      whole: [...(["ShareNotTold", "ShareTold", "ShareUnread"] as const).map((share) => keptByWallet(cards[0], feeWallet, "5000000", share).amount), keptByWallet(undefined, project, "5000000", "ShareUnread")],
       kept: [keptLedgersOf("base-mainnet"), keptLedgersOf("robinhood-mainnet"), keptLedgersOf("ethereum")],
     }, {
       networks: [["base-mainnet", "none"], ["robinhood-mainnet", "none"], [STANDING_DEPOSIT_LEDGER, "none"]],
@@ -348,7 +443,7 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "240 seconds" })((it) =
       real: cardLedgers.map(() => [true, feeWallet]),
       item: packedItem(900, 12),
       parts: [true, true, true, true],
-      whole: ["5000000", { recipient: project, amount: "5000000" }],
+      whole: ["5000000", "1250000", "1250000", { recipient: project, amount: "5000000" }],
       kept: [["base-mainnet", "base-split"], ["robinhood-mainnet", "robinhood-split"], ["ethereum"]],
     })
   }))

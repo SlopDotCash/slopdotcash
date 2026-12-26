@@ -1,13 +1,15 @@
-// spec/fees/submissionFeeSends.md, "The resolver signs only resolveMany for due deposits on the published contract, inside its native ceilings"; spec/fees/submissionFeeSends.md, "Off is inert, dry_run signs nothing, live needs the key"; spec/fees/submissionFeeSends.md, "A signed send is recorded before broadcast and one send per network is in flight"; spec/fees/submissionFeeSends.md, "A deposit whose payout the token refuses is parked and never holds up the rest"
+// spec/fees/submissionFeeSends.md, "The resolver signs only resolveMany for due deposits on the published contract, inside its native ceilings"; spec/fees/submissionFeeSends.md, "Off is inert, dry_run signs nothing, live needs the key"; spec/fees/submissionFeeSends.md, "A signed send is recorded before broadcast and one send per network is in flight"; spec/fees/submissionFeeSends.md, "A deposit whose payout the token refuses is parked and never holds up the rest"; spec/fees/cardDeposits.md, "A payer on the US sanctions list is never accepted, kept or refunded, and an unread list delays only that deposit"
 import type { Hex } from "@repo/platform/chain/evm"
 import { isoNow } from "@repo/platform/clock"
 import { randomId } from "@repo/platform/crypto"
 import { D1, first, sql } from "@repo/platform/d1"
 import { type Actor, type SendConfig, type Sends, canRebroadcast, canRecordFailed, canRecordFinalized, canRecordList, canRefuseOverBudget, canSign, initial, machineOver, maxBatch, recordList } from "../../gen/fees__submissionFeeSends.effect.vibe"
 import { decimal, exactNumber } from "../evm/abi.ts"
+import { clearsList } from "./cardDeposits.vibe"
 import { GasBudget, type PreparedSend, type SendEntry, type SubmissionFeeChain, SubmissionFeeRefused } from "./chain.vibe"
 import type { GasLimits, NetworkConfig } from "./config.vibe"
 import { park, probeAlone } from "./parked.vibe"
+import { payerScreen } from "./payerList.vibe"
 import { message } from "./steps.vibe"
 import { storedDeposit } from "./store.vibe"
 
@@ -262,6 +264,7 @@ effect function broadcastSigned(network: NetworkConfig, chain: SubmissionFeeChai
 
 export effect function send(network: NetworkConfig, config: SendConfig, chain: SubmissionFeeChain, planned: ReadonlyArray<SendEntry>, siblings: ReadonlyArray<string> = []) {
   const entries: SendEntry[] = []
+  const screen = payerScreen(network.payerList)
   for (const entry of planned) {
     const stored = try storedDeposit(network.network, entry.id)
     const onChain = try chain.deposit(entry.id)
@@ -269,7 +272,7 @@ export effect function send(network: NetworkConfig, config: SendConfig, chain: S
       || lower(onChain.keptTo) !== lower(stored.keptTo) || lower(onChain.item) !== lower(stored.item))
       throw refused("A stored deposit differs from the contract's record")
     if (onChain.state !== 1) continue
-    if (entries.length < maxBatch) entries.push(entry)
+    if (entries.length < maxBatch && (network.card === undefined || try clearsList(screen, stored))) entries.push(entry)
   }
   if (entries.length === 0) return { send: "none", parked: 0 } satisfies Sent
   const at = try isoNow()
