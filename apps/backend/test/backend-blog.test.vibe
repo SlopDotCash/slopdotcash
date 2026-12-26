@@ -244,6 +244,8 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     try same([full.status, field(full, "type"), field(full, "width"), field(full, "height"), field(full, "provider_name")], [200, "video", 1280, 720, "Slop"])
     const narrow = try oembed("&maxwidth=640")
     try same([field(narrow, "width"), field(narrow, "height")], [640, 360])
+    const roomy = try oembed("&maxwidth=1000000&maxheight=000720")
+    try same([roomy.status, field(roomy, "width"), field(roomy, "height")], [200, 1280, 720])
     try same([(try oembed("&maxwidth=100")).status, (try oembed("&format=xml")).status], [404, 501])
     try same((try area.request(`/api/v1/oembed?url=${encodeURIComponent("https://evil.test/blog/video-post")}`, {})).status, 404)
 

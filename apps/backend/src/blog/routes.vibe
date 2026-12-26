@@ -293,7 +293,7 @@ effect function player(slug: string) {
 function numberParam(query: URLSearchParams, name: string): number | undefined {
   const raw = query.get(name)
   if (raw === null || raw === "") return 0
-  return /^[1-9]\d{0,5}$/u.test(raw) ? Number(raw) : undefined
+  return /^0*[1-9]\d*$/u.test(raw) ? Math.min(Number(raw), 999999) : undefined
 }
 
 export function postSlugOf(address: string): string | undefined {
