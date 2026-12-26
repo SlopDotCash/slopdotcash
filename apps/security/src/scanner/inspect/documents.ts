@@ -285,6 +285,7 @@ function declaredTracks(bytes: Uint8Array, tracks: Element): ReadonlySet<number>
     if (number === undefined || type === undefined || codec === undefined) return null;
     const trackNumber = uintElement(bytes, number);
     const trackType = uintElement(bytes, type);
+    if (codec.end - codec.start > 8) return null;
     const codecId = String.fromCharCode(...bytes.subarray(codec.start, codec.end));
     if (trackNumber === null || trackNumber === 0 || numbers.has(trackNumber)) return null;
     if (trackType === null || WEBM_CODECS.get(codecId) !== trackType) return null;
@@ -312,7 +313,8 @@ export function wellFormedWebm(bytes: Uint8Array): boolean {
   if (head?.id !== EBML || segment?.id !== SEGMENT || rest.length > 0) return false;
   const header = elements(bytes, head.start, head.end);
   const doctypes = header?.filter((element) => element.id === DOCTYPE) ?? [];
-  if (doctypes.length !== 1 || String.fromCharCode(...bytes.subarray(doctypes[0]?.start, doctypes[0]?.end)).replace(/\0+$/u, "") !== "webm") return false;
+  const doctype = doctypes[0];
+  if (doctypes.length !== 1 || doctype === undefined || doctype.end - doctype.start < 4 || String.fromCharCode(...bytes.subarray(doctype.start, doctype.start + 4)) !== "webm" || !bytes.subarray(doctype.start + 4, doctype.end).every((byte) => byte === 0)) return false;
   const parts = elements(bytes, segment.start, segment.end);
   if (parts === null || !parts.every((part) => SEGMENT_PARTS.has(part.id) && (part.id !== 0xec || part.end - part.start <= MAX_PADDING_TEXT || bytes.subarray(part.start, part.end).every((byte) => byte === 0)))) return false;
   const trackParts = parts.filter((part) => part.id === TRACKS);
