@@ -7,25 +7,31 @@ CREATE TABLE card_payees (
   login TEXT NOT NULL CHECK (length(login) BETWEEN 1 AND 100),
   set_by INTEGER NOT NULL CHECK (set_by > 0),
   set_at TEXT NOT NULL,
-  changed_at TEXT NOT NULL,
-  account_ref TEXT CHECK (account_ref IS NULL OR length(account_ref) BETWEEN 1 AND 255),
+  PRIMARY KEY (repository_id, mode)
+) STRICT;
+CREATE INDEX card_payees_person ON card_payees (mode, github_id);
+
+CREATE TABLE card_payee_accounts (
+  github_id INTEGER NOT NULL CHECK (github_id > 0),
+  mode TEXT NOT NULL CHECK (mode IN ('test', 'live')),
+  account_ref TEXT NOT NULL UNIQUE CHECK (length(account_ref) BETWEEN 1 AND 255),
   method_ref TEXT CHECK (method_ref IS NULL OR length(method_ref) BETWEEN 1 AND 255),
-  country TEXT CHECK (country IS NULL OR length(country) = 2),
-  entity TEXT CHECK (entity IS NULL OR entity IN ('person', 'company')),
+  country TEXT NOT NULL CHECK (length(country) = 2),
+  entity TEXT NOT NULL CHECK (entity IN ('person', 'company')),
   name TEXT CHECK (name IS NULL OR length(name) BETWEEN 1 AND 500),
   state TEXT NOT NULL CHECK (state IN ('missing', 'checking', 'ready', 'barred')),
-  opened_at TEXT,
+  changed_at TEXT NOT NULL,
+  opened_at TEXT NOT NULL,
   looked_at TEXT,
-  PRIMARY KEY (repository_id, mode),
-  CHECK (state = 'missing' OR account_ref IS NOT NULL),
-  CHECK (state <> 'ready' OR (method_ref IS NOT NULL AND name IS NOT NULL AND country IS NOT NULL))
+  PRIMARY KEY (github_id, mode),
+  CHECK (state <> 'ready' OR (method_ref IS NOT NULL AND name IS NOT NULL))
 ) STRICT;
-CREATE UNIQUE INDEX card_payees_account ON card_payees (account_ref) WHERE account_ref IS NOT NULL;
-CREATE INDEX card_payees_look ON card_payees (mode, looked_at) WHERE account_ref IS NOT NULL;
+CREATE INDEX card_payee_accounts_looked ON card_payee_accounts (mode, looked_at);
+CREATE INDEX card_payee_accounts_opened ON card_payee_accounts (mode, opened_at);
 
 CREATE TABLE card_payee_changes (
   change_id INTEGER PRIMARY KEY,
-  repository_id INTEGER NOT NULL CHECK (repository_id > 0),
+  repository_id INTEGER CHECK (repository_id IS NULL OR repository_id > 0),
   mode TEXT NOT NULL CHECK (mode IN ('test', 'live')),
   what TEXT NOT NULL CHECK (what IN ('named', 'removed', 'new-owner', 'opened', 'details')),
   github_id INTEGER NOT NULL CHECK (github_id > 0),
@@ -42,11 +48,43 @@ BEGIN SELECT RAISE(ABORT, 'payee changes are permanent'); END;
 
 CREATE TRIGGER card_payees_new_owner AFTER DELETE ON card_earnings
 BEGIN
-  INSERT INTO card_payee_changes (repository_id, mode, what, github_id, account_ref, method_ref, changed_by, changed_at)
-    SELECT repository_id, mode, 'new-owner', github_id, account_ref, method_ref, NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+  INSERT INTO card_payee_changes (repository_id, mode, what, github_id, changed_by, changed_at)
+    SELECT repository_id, mode, 'new-owner', github_id, NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
     FROM card_payees WHERE repository_id = OLD.repository_id;
   DELETE FROM card_payees WHERE repository_id = OLD.repository_id;
 END;
+
+-- spec/cards/payouts.md, "A tax form counts once an administrator recorded it, under the same name and before it expires"
+CREATE TABLE card_tax_forms (
+  form_id INTEGER PRIMARY KEY,
+  github_id INTEGER NOT NULL CHECK (github_id > 0),
+  kind TEXT NOT NULL CHECK (length(kind) BETWEEN 1 AND 40),
+  for_name TEXT NOT NULL CHECK (length(for_name) BETWEEN 1 AND 500),
+  signed_on TEXT NOT NULL CHECK (length(signed_on) = 10),
+  expires_on TEXT CHECK (expires_on IS NULL OR length(expires_on) = 10),
+  recorded_by TEXT NOT NULL CHECK (length(recorded_by) BETWEEN 1 AND 100),
+  recorded_at TEXT NOT NULL
+) STRICT;
+CREATE INDEX card_tax_forms_person ON card_tax_forms (github_id, form_id);
+CREATE TRIGGER card_tax_forms_no_update BEFORE UPDATE ON card_tax_forms
+BEGIN SELECT RAISE(ABORT, 'tax form records are permanent'); END;
+CREATE TRIGGER card_tax_forms_no_delete BEFORE DELETE ON card_tax_forms
+BEGIN SELECT RAISE(ABORT, 'tax form records are permanent'); END;
+
+-- spec/cards/payouts.md, "A payee's name is compared with the US Treasury's list, and a possible match waits for an administrator"
+CREATE TABLE card_name_decisions (
+  decision_id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 500),
+  entry_id TEXT NOT NULL CHECK (length(entry_id) BETWEEN 1 AND 100),
+  decision TEXT NOT NULL CHECK (decision IN ('another-person', 'listed')),
+  decided_by TEXT NOT NULL CHECK (length(decided_by) BETWEEN 1 AND 100),
+  decided_at TEXT NOT NULL
+) STRICT;
+CREATE INDEX card_name_decisions_name ON card_name_decisions (name, decision_id);
+CREATE TRIGGER card_name_decisions_no_update BEFORE UPDATE ON card_name_decisions
+BEGIN SELECT RAISE(ABORT, 'name decisions are permanent'); END;
+CREATE TRIGGER card_name_decisions_no_delete BEFORE DELETE ON card_name_decisions
+BEGIN SELECT RAISE(ABORT, 'name decisions are permanent'); END;
 
 -- spec/cards/payouts.md, "A payment is written down with its exact shares before anything is sent, once a month and from US$25"
 CREATE TABLE card_payouts (

@@ -67,7 +67,7 @@ to Stripe and is not kept. A link works once and for a few minutes, so a new one
 is made each time they press the button, and it is never sent by email. We keep
 Stripe's own references, the country, whether it is a person or a company, and
 the name, which is checked against the US sanctions list. We never see the bank
-account.
+account. One person has one record at Stripe, whichever projects name them.
 
 ```quint
 import places as P from "./places"
@@ -143,10 +143,10 @@ file? Has nothing about the payee changed for 7 days? The share must still be on
 for the current owner, the payee must be ready, and two disputes in 90 days pause
 payouts as they pause new shares.
 
-The first three have no source yet, so each answers that it was not read, and
-nothing can be paid until each has one. A project that waits stops no other
-project, and nobody is asked to work through a list. The note written on
-`record` says what a payment would have waited for.
+The hold and the sanctions list are read from elsewhere. Until the service is
+given a source for each, both answer that they were not read, and nothing can be
+paid. A project that waits stops no other project. The note written on `record`
+says what a payment would have waited for.
 
 ```quint
 type Check = CheckClear | CheckHeld | CheckUnread
@@ -166,6 +166,60 @@ pure def lawTheGateOpensOnlyWhenAllIsClear(facts: PayoutFacts): bool =
     and facts.hold == CheckClear and facts.name == CheckClear and facts.taxForm == CheckClear)
 pure def lawAnUnreadCheckNeverPays(facts: PayoutFacts): bool =
   (facts.hold == CheckUnread or facts.name == CheckUnread or facts.taxForm == CheckUnread) implies payoutGate(facts) != GateOpen
+```
+
+### A tax form counts once an administrator recorded it, under the same name and before it expires
+
+We never receive or keep the form or a tax number in our systems. An
+administrator records only that a payee's form is on file: which kind, the date
+it was signed, the date it expires if it does, and who recorded it. The service
+adds the name the payee has at Stripe at that moment. The newest record counts.
+If the name changes, the form is not for that name any more, and the payment
+waits for a new one. No record, a date in the future or an expired form means
+the payment waits.
+
+The setup page says that a tax form is needed before the first bank payout, and
+to email hello@slop.cash for the right one. It also says not to email the filled
+in form or a tax number.
+
+```quint
+pure val taxFormKinds = Set("W-9", "W-8BEN", "W-8BEN-E", "other")
+pure def taxFormKnown(kind: str): bool = taxFormKinds.contains(kind)
+pure def taxFormCheck(recorded: bool, sameName: bool, signedInPast: bool, expires: bool, daysLeft: int): Check =
+  if (not(recorded)) CheckUnread
+  else if (not(sameName) or not(signedInPast) or (expires and daysLeft <= 0)) CheckHeld
+  else CheckClear
+pure def lawNoRecordMeansNoPayment(sameName: bool, signedInPast: bool, expires: bool, daysLeft: int): bool =
+  taxFormCheck(false, sameName, signedInPast, expires, daysLeft) != CheckClear
+pure def lawAnExpiredFormNeverCounts(recorded: bool, sameName: bool, signedInPast: bool, daysLeft: int): bool =
+  daysLeft <= 0 implies taxFormCheck(recorded, sameName, signedInPast, true, daysLeft) != CheckClear
+```
+
+### A payee's name is compared with the US Treasury's list, and a possible match waits for an administrator
+
+The name from Stripe is compared with every name on the list the service was
+given, other names of the same entry included. Both are first made alike: capital
+letters, no accents or punctuation, no word order, and no company endings such as
+LLC. It is a possible match when all the words of the shorter name are in the
+longer one, where one letter may differ in a longer word, and the shorter name
+has at least two words. A name of one word is a possible match only for the same
+one word. A name with no Latin letters cannot be compared, so it waits as well.
+
+This finds too many rather than too few. An administrator is told once a day,
+and records for that exact name and that entry whether it is another person or
+the one on the list. A new entry or a changed name starts again. A list that was
+not read, or that is more than 2 days old, is never clear.
+
+```quint
+pure val nameListSeconds = 172800
+pure def nameCheck(listRead: bool, listAge: int, comparable: bool, undecided: int, listed: bool): Check =
+  if (not(listRead) or listAge < 0 or listAge > nameListSeconds) CheckUnread
+  else if (not(comparable) or listed or undecided > 0) CheckHeld
+  else CheckClear
+pure def lawAnOldListIsNeverClear(listRead: bool, listAge: int, comparable: bool, undecided: int, listed: bool): bool =
+  (not(listRead) or listAge > 172800) implies nameCheck(listRead, listAge, comparable, undecided, listed) == CheckUnread
+pure def lawAPossibleMatchWaits(listRead: bool, listAge: int, comparable: bool, undecided: int, listed: bool): bool =
+  (undecided > 0 or listed) implies nameCheck(listRead, listAge, comparable, undecided, listed) != CheckClear
 ```
 
 ### A payment is written down with its exact shares before anything is sent, once a month and from US$25
@@ -309,6 +363,10 @@ pure val everyCheck = Set(CheckClear, CheckHeld, CheckUnread)
 pure val everyPayee = Set(DetailsMissing, DetailsChecking, PayeeReady, PayeeBarred)
 pure val factsValues = tuples(Set(true, false), Set(true, false), everyPayee, Set(true, false), everyCheck, everyCheck, everyCheck).map(t =>
   { sharing: t._1, disputed: t._2, payee: t._3, settled: t._4, hold: t._5, name: t._6, taxForm: t._7 })
+pure val kindValues = Set("W-9", "W-8BEN", "W-8BEN-E", "other", "w-9", "")
+pure val daysLeftValues = Set(-1, 0, 1)
+pure val listAgeValues = Set(-1, 0, 172800, 172801)
+pure val undecidedValues = Set(0, 1)
 pure val countryValues = Set("", "US", "GB", "CH", "IS", "DE", "CU", "IR", "KP", "SY", "BR")
 pure val changedAtValues = Set(1000000)
 pure val sinceOpenedValues = Set(0, 86399, 86400)

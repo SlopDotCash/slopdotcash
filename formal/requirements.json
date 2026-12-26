@@ -1044,6 +1044,8 @@
             "Story: Pay a project its share once a month, and never twice / An admin picks who is paid, and only that person gives bank details",
             "Story: Pay a project its share once a month, and never twice / What Stripe says about a payee is read again before every payment, and a change waits 7 days",
             "Story: Pay a project its share once a month, and never twice / Money leaves only when every check is clear, and a check that was not read is not clear",
+            "Story: Pay a project its share once a month, and never twice / A tax form counts once an administrator recorded it, under the same name and before it expires",
+            "Story: Pay a project its share once a month, and never twice / A payee's name is compared with the US Treasury's list, and a possible match waits for an administrator",
             "Story: Pay a project its share once a month, and never twice / A payment is written down with its exact shares before anything is sent, once a month and from US$25",
             "Story: Pay a project its share once a month, and never twice / A share is in at most one payment that still counts",
             "Story: Pay a project its share once a month, and never twice / A payment is looked up at Stripe before it is tried again, and only while its key still works",

@@ -5425,7 +5425,7 @@
     },
     {
       "path": "spec/cards/payouts.md",
-      "sha256": "f4a5f3772f693a16bbae92455941026cf860a66200d890ebd778b2abc7ead82b",
+      "sha256": "614ce1adea0818eb2c770666bee36a5bf97080313f266579d477b869b46fd244",
       "module": "cards__payouts",
       "stories": [
         {
@@ -5494,8 +5494,29 @@
           ]
         },
         {
-          "heading": "Story: Pay a project its share once a month, and never twice / A payment is written down with its exact shares before anything is sent, once a month and from US$25",
+          "heading": "Story: Pay a project its share once a month, and never twice / A tax form counts once an administrator recorded it, under the same name and before it expires",
           "line": 171,
+          "definitions": [
+            "taxFormKinds",
+            "taxFormKnown",
+            "taxFormCheck",
+            "lawNoRecordMeansNoPayment",
+            "lawAnExpiredFormNeverCounts"
+          ]
+        },
+        {
+          "heading": "Story: Pay a project its share once a month, and never twice / A payee's name is compared with the US Treasury's list, and a possible match waits for an administrator",
+          "line": 198,
+          "definitions": [
+            "nameListSeconds",
+            "nameCheck",
+            "lawAnOldListIsNeverClear",
+            "lawAPossibleMatchWaits"
+          ]
+        },
+        {
+          "heading": "Story: Pay a project its share once a month, and never twice / A payment is written down with its exact shares before anything is sent, once a month and from US$25",
+          "line": 225,
           "definitions": [
             "payoutMinimumCents",
             "PlanStep",
@@ -5510,7 +5531,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / A share is in at most one payment that still counts",
-          "line": 202,
+          "line": 256,
           "definitions": [
             "PayoutState",
             "countsNow",
@@ -5520,7 +5541,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / A payment is looked up at Stripe before it is tried again, and only while its key still works",
-          "line": 217,
+          "line": 271,
           "definitions": [
             "Lookup",
             "SendStep",
@@ -5534,7 +5555,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / Posted is not final, and shares come free only when Stripe can no longer send the payment",
-          "line": 251,
+          "line": 305,
           "definitions": [
             "PayoutSeen",
             "payoutWatchSeconds",
@@ -5547,7 +5568,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / The setup page names the payee, and says what waits, what is on its way and what was paid",
-          "line": 286,
+          "line": 340,
           "definitions": [
             "PayoutPage",
             "payoutPage",
@@ -5556,11 +5577,15 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / Samples cover each month, amount and edge",
-          "line": 305,
+          "line": 359,
           "definitions": [
             "everyCheck",
             "everyPayee",
             "factsValues",
+            "kindValues",
+            "daysLeftValues",
+            "listAgeValues",
+            "undecidedValues",
             "countryValues",
             "changedAtValues",
             "sinceOpenedValues",
