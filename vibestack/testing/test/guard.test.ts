@@ -51,3 +51,22 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites steganography", () => {
+  it("counts the file this family writes, and only that file", () => {
+    expect(shellWrites("steghide embed -cf cover.jpg -ef secret.txt -sf gen/stego.jpg", "/repo")).toEqual(["/repo/gen/stego.jpg"]);
+    expect(shellWrites("openstego embed -mf secret.txt -cf cover.png -sf gen/stego.png", "/repo")).toEqual(["/repo/gen/stego.png"]);
+    expect(shellWrites("outguess -k password -d secret.txt cover.jpg gen/stego.jpg", "/repo")).toEqual(["/repo/gen/stego.jpg"]);
+    expect(shellWrites("stegsnow -C -m secret -p password cover.txt gen/stego.txt", "/repo")).toEqual(["/repo/gen/stego.txt"]);
+    expect(shellWrites("cd gen && steghide embed -cf ../cover.jpg -ef ../secret.txt -sf stego.jpg", "/repo")).toEqual(["/repo/gen/stego.jpg"]);
+    expect(shellWrites("sudo openstego embed -mf secret.txt -cf cover.png -sf gen/stego.png", "/repo")).toEqual(["/repo/gen/stego.png"]);
+    expect(shellWrites("steghide --help", "/repo")).toEqual([]);
+    expect(shellWrites("zsteg stego.png", "/repo")).toEqual([]);
+    expect(shellWrites("steghide embed -cf cover.jpg -ef secret.txt -sf -", "/repo")).toEqual([]);
+    expect(shellWrites("openstego embed -mf secret.txt -cf cover.png -sf /dev/null", "/repo")).toEqual([]);
+    expect(shellWrites("outguess -k password -d secret.txt cover.jpg https://example.com/stego.jpg", "/repo")).toEqual([]);
+    expect(shellWrites("stegsnow -C -m secret -p password cover.txt $OUT", "/repo")).toEqual([]);
+    expect(shellWrites("echo x > gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+    expect(shellWrites("echo x | tee gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+  });
+});
