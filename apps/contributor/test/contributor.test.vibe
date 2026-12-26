@@ -2639,22 +2639,29 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
     const runId = text(created, "serverRunId")
     const othersRun = try call("/api/v1/runs", { json: runBody, headers: signed(otherToken, runKey) })
     const events = `/api/v1/runs/${runId}/events`
-    const opened = { kind: "pull_request_opened", occurredAt: try eventAt(0), source: "agent", githubObjectId: node, githubUrl: "https://github.com/slop-test/widget/pull/7" }
+    const opened = { kind: "pull_request_opened", occurredAt: try eventAt(0), source: "agent", githubObjectId: node, githubUrl: "https://github.com/slop-test/widget/pull/7", headSha: "a".repeat(40) }
     const eventKey = "opened-event-key-0000001"
     const recorded = try call(events, { json: opened, headers: signed(token, eventKey) })
     const retried = try call(events, { json: opened, headers: signed(token, eventKey) })
     const changed = try call(events, { json: { ...opened, githubObjectId: "PR_kwDOtraceOther8" }, headers: signed(token, eventKey) })
+    const changedUrl = try call(events, { json: { ...opened, githubUrl: "https://github.com/slop-test/widget/pull/8" }, headers: signed(token, eventKey) })
+    const changedHead = try call(events, { json: { ...opened, headSha: "b".repeat(40) }, headers: signed(token, eventKey) })
+    const { headSha: _droppedHead, ...withoutHead } = opened
+    const droppedHead = try call(events, { json: withoutHead, headers: signed(token, eventKey) })
     const foreign = try call(events, { json: opened, headers: signed(otherToken, "opened-event-key-0000002") })
     const webhookSourced = try call(events, { json: { ...opened, source: "github" }, headers: signed(token, "opened-event-key-0000003") })
     const future = try call(events, { json: { ...opened, occurredAt: try eventAt(10) }, headers: signed(token, "opened-event-key-0000004") })
     const unknownKind = try call(events, { json: { ...opened, kind: "pull_request_merged" }, headers: signed(token, "opened-event-key-0000005") })
-    const stored = try dbRows("SELECT e.kind, e.source, e.github_object_id, r.client_run_id, r.github_user_id FROM run_progress_events e JOIN trace_runs r ON r.id = e.run_id WHERE e.run_id = ?", runId)
+    const stored = try dbRows("SELECT e.kind, e.source, e.github_object_id, e.github_url, e.head_sha, r.client_run_id, r.github_user_id FROM run_progress_events e JOIN trace_runs r ON r.id = e.run_id WHERE e.run_id = ?", runId)
     try Effect.try(() => assert.deepStrictEqual({
       created: [created.status, text(created, "clientRunId"), text(created, "state")],
       othersRun: [othersRun.status, text(othersRun, "serverRunId") !== runId],
       recorded: [recorded.status, text(recorded, "kind"), text(recorded, "runId") === runId, text(recorded, "eventId") !== ""],
       retried: [retried.status, text(retried, "eventId") === text(recorded, "eventId")],
       changed: refusalOf(changed),
+      changedUrl: refusalOf(changedUrl),
+      changedHead: refusalOf(changedHead),
+      droppedHead: refusalOf(droppedHead),
       foreign: refusalOf(foreign),
       webhookSourced: refusalOf(webhookSourced),
       future: refusalOf(future),
@@ -2667,12 +2674,15 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
       recorded: [201, "pull_request_opened", true, true],
       retried: [200, true],
       changed: [409, "idempotency_conflict", "Idempotency key was reused"],
+      changedUrl: [409, "idempotency_conflict", "Idempotency key was reused"],
+      changedHead: [409, "idempotency_conflict", "Idempotency key was reused"],
+      droppedHead: [409, "idempotency_conflict", "Idempotency key was reused"],
       foreign: [404, "not_found", "Run not found"],
       webhookSourced: [400, "invalid_request", "Invalid event source"],
       future: [400, "invalid_request", "Event time is too far in the future"],
       unknownKind: [400, "invalid_request", "Invalid event kind"],
       contract: "private-trace-v1-opaque-hmac-v1",
-      stored: [{ kind: "pull_request_opened", source: "agent", github_object_id: node, client_run_id: `pr_opened_${node}`, github_user_id: author.githubId }],
+      stored: [{ kind: "pull_request_opened", source: "agent", github_object_id: node, github_url: "https://github.com/slop-test/widget/pull/7", head_sha: "a".repeat(40), client_run_id: `pr_opened_${node}`, github_user_id: author.githubId }],
     }))
   })
 
