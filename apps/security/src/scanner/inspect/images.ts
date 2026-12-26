@@ -256,6 +256,7 @@ function wellFormedIco(bytes: Uint8Array): boolean {
   const le = (index: number) => (at(bytes, index) | (at(bytes, index + 1) << 8) | (at(bytes, index + 2) << 16) | (at(bytes, index + 3) << 24)) >>> 0;
   const count = at(bytes, 4) | (at(bytes, 5) << 8);
   if (bytes.length < 22 || le(0) !== 0x00010000 || count === 0 || count > 64) return false;
+  for (let index = 0; index < count; index += 1) if (at(bytes, 6 + 16 * index + 3) !== 0) return false;
   const images = Array.from({ length: count }, (_, index) => ({ size: le(6 + 16 * index + 8), offset: le(6 + 16 * index + 12) })).sort((a, b) => a.offset - b.offset);
   let end = 6 + 16 * count;
   for (const { size, offset } of images) {
