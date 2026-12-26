@@ -89,6 +89,11 @@ export function isNetworkKey(value: string): value is NetworkKey {
 }
 
 /** @throws {never} */
+export function chainOfNetwork(network: NetworkKey): Chain {
+  return NETWORKS[network].chain;
+}
+
+/** @throws {never} */
 export function networkKeyOf(service: ServiceNetwork): NetworkKey | undefined {
   return keys.find((key) => NETWORKS[key].service === service);
 }
