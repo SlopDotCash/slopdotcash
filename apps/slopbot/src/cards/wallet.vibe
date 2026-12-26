@@ -1,11 +1,11 @@
-// spec/slopbot/cardDeposits.md, "A live ask fixes where a kept deposit goes, and says so"; spec/slopbot/cardDeposits.md, "An admin sets the wallet a project's part goes to, and a new owner clears it"
+// spec/slopbot/cardDeposits.md, "A live ask fixes where a kept deposit goes, and says so"; spec/slopbot/cardDeposits.md, "A project can ask for cards only"; spec/slopbot/cardDeposits.md, "An admin sets the wallet a project's part goes to, and a new owner clears it"
 import { cardDepositItem } from "@repo/backend/client"
 import { checksum } from "@repo/platform/chain/evm"
 import { isoAt, isoNow, nowSeconds } from "@repo/platform/clock"
 import { D1, first, sql } from "@repo/platform/d1"
 import { burnAddress, depositContract, feeNetworks, feeWallet } from "../../gen/backend__submissionFeeTerms.effect.vibe"
 import { type Earning, maintainerTermsVersion } from "../../gen/cards__shares.effect.vibe"
-import { offersDeposit, paidOnceOf, projectGetsPart, projectPartCents, standingContract, type WalletStep, walletStep } from "../../gen/slopbot__cardDeposits.effect.vibe"
+import { offersDeposit, offersNewDeposit, paidOnceOf, projectGetsPart, projectPartCents, standingContract, type WalletStep, walletStep } from "../../gen/slopbot__cardDeposits.effect.vibe"
 import type { AskState, CardMode } from "../../gen/slopbot__cardGate.effect.vibe"
 import type { PullRef } from "../fee/store.vibe"
 import { coinsOf, heldDeposit, offeredLedgers, publishedLedgers } from "./depositRead.vibe"
@@ -49,9 +49,13 @@ effect function monthCents(repositoryId: number) {
   return (counted?.n ?? 0) * projectPartCents
 }
 
+effect function cardsOnly(repositoryId: number) {
+  return ((try first(Counted, sql`SELECT deposits_off AS n FROM card_repositories WHERE repository_id = ${repositoryId}`))?.n ?? 0) === 1
+}
+
 export effect function offersOn(pull: PullKey, mode: CardMode, ask: AskState) {
-  const ledgers = try offeredLedgers()
-  if (!offersDeposit(mode, ledgers.length, ask, false)) return false
+  const [ledgers, off] = try.all [offeredLedgers(), cardsOnly(pull.repositoryId)]
+  if (!offersNewDeposit(off, mode, ledgers.length, ask, false)) return false
   return !paidOnceOf((try heldDeposit(pull)).paid)
 }
 

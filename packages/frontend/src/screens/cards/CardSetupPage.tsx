@@ -14,6 +14,7 @@ import { useQuery, writeQuery } from "../points/query.ts";
 import { slopbotInstallUrl } from "../setup/fields/slopbot.ts";
 import { RepositoryPicker } from "../setup/proposal/RepositoryPicker.tsx";
 import { type CardRepositoryView, acceptShare, loadSetup, setWallet, setupKey, switchCards, trustPerson, untrustPerson, waivePull } from "./cards.vibe";
+import { DepositChoice } from "./DepositChoice.tsx";
 import { depositTerms } from "./deposits.ts";
 import { dollars } from "./money.ts";
 import { cardTerms, maintainerTerms } from "./terms.ts";
@@ -51,6 +52,13 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 function Gate({ actor, view, busy, save }: Shared) {
   const { enabled, repository, enabledSince } = view;
+  const [chosen, setChosen] = useState<boolean>();
+  const stored = view.depositsOff !== true;
+  const offered = enabled ? stored : chosen ?? stored;
+  const choose = (next: boolean) => {
+    if (!enabled) return setChosen(next);
+    save(switchCards(actor, repository, true, !next), next ? "New contributors can pay a deposit instead." : "Cards only. New requests don't offer a deposit.");
+  };
   return (
     <Section title="Ask new contributors for a card">
       <div className={panel}>
@@ -58,14 +66,14 @@ function Gate({ actor, view, busy, save }: Shared) {
           <p className="min-w-0 flex-1 basis-56">
             {enabled ? `On${enabledSince === null ? "" : ` since ${utc(enabledSince)}`}. Pull requests opened before that are never asked.` : "Off. Nobody is asked for a card on this repository."}
           </p>
-          <Button variant={enabled ? "outline" : "primary"} loading={busy} onClick={() => save(switchCards(actor, repository, !enabled), enabled ? "Turned off. Nothing more is asked or charged here." : "Turned on for new pull requests.")}>
+          <Button variant={enabled ? "outline" : "primary"} loading={busy} onClick={() => save(enabled ? switchCards(actor, repository, false) : switchCards(actor, repository, true, !offered), enabled ? "Turned off. Nothing more is asked or charged here." : "Turned on for new pull requests.")}>
             {enabled ? "Turn off" : "Turn on"}
           </Button>
         </div>
         <ul className="flex list-disc flex-col gap-2 pl-5 text-sm">
           <li>Slopbot asks a new contributor to save a card and closes the pull request after 24 hours without one. Saving a card reopens it.</li>
           <li>They pay nothing if you merge or use the work, and {cardTerms.amount} if you close it without using it. {cardTerms.payer}, which provides this service, makes the charge.</li>
-          {view.deposits?.offered ? (
+          {view.deposits?.offered && offered ? (
             <li>
               They can pay a refundable {depositTerms.price} deposit in USDC or USDG instead. It goes back if you merge or use the work, and is kept {depositTerms.noticeDays} days after the notice if you reject it. Slop Cash provides it.
             </li>
@@ -73,6 +81,7 @@ function Gate({ actor, view, busy, save }: Shared) {
           <li>People with write access, bots, anyone with a merged pull request here and people you trust are never asked.</li>
           <li>Slopbot gives {cardTerms.noticeDays} days&apos; notice before a charge. You can waive it at any time.</li>
         </ul>
+        {view.deposits?.offered ? <DepositChoice offered={offered} busy={busy} onChange={choose} /> : null}
         <Alert variant="warn" announcement="Silent">
           If a job closes old pull requests, run it as a bot. A job that uses a person&apos;s own token looks like that person rejecting the work.
         </Alert>
@@ -191,7 +200,7 @@ function Share(shared: Shared) {
 function ProjectWallet({ actor, view, busy, save, answer }: Shared & { readonly answer: WalletAnswer }) {
   const [address, setAddress] = useState("");
   const deposits = view.deposits;
-  if (!deposits?.offered || (view.earning.status !== "earns" && deposits.wallet === null && deposits.totalMinor === 0)) return null;
+  if (!deposits?.offered || ((view.earning.status !== "earns" || view.depositsOff === true) && deposits.wallet === null && deposits.totalMinor === 0)) return null;
   const { wallet, monthMinor, totalMinor } = deposits;
   const shareOn = view.earning.status === "earns";
   const submit = (event: FormEvent) => {

@@ -9,6 +9,7 @@ import type { WalletStep } from "../../gen/slopbot__cardDeposits.effect.vibe"
 import { type CardMode, rejectionCents } from "../../gen/slopbot__cardGate.effect.vibe"
 import {
   type CardStartBody,
+  type CardSwitchBody,
   cardEarnOptIn,
   cardNotice,
   cardPullRead,
@@ -163,6 +164,7 @@ interface Shown {
   readonly told: boolean
   readonly enabled: boolean
   readonly enabledSince: string | null
+  readonly depositsOff: boolean
 }
 
 effect function repositoryView(shown: Shown, ownerId: number, mode: CardMode) {
@@ -190,7 +192,7 @@ effect function settled(repository: Maintained, told: boolean) {
   const row = try cardRepository(repository.canonical.repositoryId)
   const enabled = row?.enabled === 1
   const { mode, ownerId, request } = repository
-  return try repositoryView({ ...request, testMode: mode !== "CardLive", told, enabled, enabledSince: enabled ? row.enabled_since : null }, ownerId, mode)
+  return try repositoryView({ ...request, testMode: mode !== "CardLive", told, enabled, enabledSince: enabled ? row.enabled_since : null, depositsOff: row?.deposits_off === 1 }, ownerId, mode)
 }
 
 effect function earningNow({ canonical, installationId }: Maintained) {
@@ -229,10 +231,10 @@ effect function walletChanged(actor: Actor, repository: string, address: string 
   return try settled(held, true)
 }
 
-effect function switched(actor: Actor, repository: string, enabled: boolean, source: string | null | undefined) {
+effect function switched(actor: Actor, { repository, enabled, source, depositsOff }: typeof CardSwitchBody.Type) {
   const held = try maintained(actor, repository)
   if (enabled) {
-    try turnOnCards(actor, held.request)
+    try turnOnCards(actor, held.request, depositsOff)
     if (typeof source === "string" && arrivalPattern.test(source)) noteSource(held.canonical.repositoryId, source) catch () => undefined
   } else try turnOffCards(actor, held.request)
   return try settled(held, true)
@@ -289,7 +291,7 @@ export const cardRoutes = Layer.mergeAll(
   handle(savedCardRemove, ({ actor }) => removed(actor)),
   handle(cardRefund, ({ actor }) => refunded(actor)),
   handle(cardRepositoryRead, ({ actor, query }) => setupRead(actor, query.get("repository") ?? "")),
-  handle(cardRepositorySwitch, ({ actor, body }) => switched(actor, body.repository, body.enabled, body.source)),
+  handle(cardRepositorySwitch, ({ actor, body }) => switched(actor, body)),
   handle(cardTrust, ({ actor, body }) => trustedBy(actor, body.repository, body.login)),
   handle(cardUntrust, ({ actor, body }) => untrustedBy(actor, body.repository, body.githubId)),
   handle(cardWaive, ({ actor, body }) => waivedBy(actor, body.repository, body.number)),

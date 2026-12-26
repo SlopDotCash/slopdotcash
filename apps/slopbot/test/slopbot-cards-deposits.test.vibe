@@ -6,6 +6,7 @@ import { CardDepositsLive } from "../src/cards/depositRows.vibe"
 import { shortNoticesEnded, waitingDeposits } from "../src/cards/depositSweep.vibe"
 import { D1, sql } from "@repo/platform/d1"
 import { askedPull, deposit, feeWalletKey, finalized, justBefore, outcomeOf, paidPull, pay, publish, rejectedDeposit, returned, sweep, wallet, week, withWallet } from "./support/cardDeposits.vibe"
+import { maintainer, siteWith } from "./support/cardPageSite.vibe"
 import type { CardRepo } from "./support/cardWorld.ts"
 import { CardWorld, ask, cardWorld, carded, charge, check, command, day, earning, hour, inWorld, maintainerId, minute, newPull, newRepo, newUser, onGithub, outcome, read, same, saveCard, saved, setState, ticks, wait, write } from "./support/cards.vibe"
 
@@ -55,6 +56,34 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try same(try ticks(), ["card:closed"])
     try same((try onGithub(repo, number)).comments, [`<!-- slopbot:card -->\nThis pull request was closed because no card was saved within 24 hours. ${save} Slopbot reopens it once you do. ${terms}`])
     try same(try rowsIn(repo), 0)
+  }))
+
+  it.effect(`a project that turned the deposit off asks for a card only, and what was offered before still stands (spec/slopbot/cardDeposits.md, "A project can ask for cards only")`, () => inWorld(effect {
+    const { repo, number } = try askedPull("cardsonly", "nora")
+    const site = try siteWith("live")
+    effect function turnOn(depositsOff?: boolean) {
+      const answer = try site.ask("/repositories", { method: "PUT", member: maintainer, body: { repository: repo.path, enabled: true, ...(depositsOff === undefined ? {} : { depositsOff }) } })
+      return [answer.status, answer.body.enabled, answer.body.depositsOff]
+    }
+    const since = try read(`SELECT enabled_since FROM card_repositories WHERE repository_id = ${repo.repositoryId}`)
+    try same(try turnOn(true), [200, true, true])
+    try same(try read(`SELECT enabled_since FROM card_repositories WHERE repository_id = ${repo.repositoryId}`), since)
+    try newUser("nils")
+    const bare = try newPull(repo, "nils", "Cards only")
+    try same(try check(repo, bare), "card:asked")
+    const save = `[Save a card](${link("card", repo, bare)}).`
+    try same([(try onGithub(repo, bare)).comments, try deposit(repo, bare)], [[`${lead} before a maintainer reviews their work. ${plain} ${save} You have 24 hours. You can come back later.`], undefined])
+    try pay(repo, number)
+    try same([try check(repo, number), try ask(repo, number)], ["card:carded", "carded"])
+    try same(try turnOn(), [200, true, true])
+    const off = try site.ask("/repositories", { method: "PUT", member: maintainer, body: { repository: repo.path, enabled: false } })
+    try same([off.status, off.body.enabled, off.body.depositsOff], [200, false, true])
+    try same(try turnOn(), [200, true, true])
+    try same(try turnOn(false), [200, true, false])
+    try newUser("nell")
+    try wait(minute)
+    const both = try newPull(repo, "nell", "Both again")
+    try same([try check(repo, both), (try firstComment(repo, both)).includes(link("deposit", repo, both))], ["card:asked", true])
   }))
 
   it.effect(`a live ask offers both, and fixes the address and the project's part (spec/slopbot/cardDeposits.md, "A live ask fixes where a kept deposit goes, and says so")`, () => inWorld(effect {
