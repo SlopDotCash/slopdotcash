@@ -342,6 +342,15 @@ export function HowItWorksPage() {
                 . Until both are done a funded award stays reserved; it never lapses for a missing wallet.
               </p>
             </Answer>
+            <Answer id="sanctions" question="Is there anyone who can't be paid?">
+              <p>
+                Yes. US sanctions law bars payments to some people, including anyone living in Iran and anyone on a US sanctions list. This covers every pool, prize and security award on Slop Cash, whichever network or currency it pays in. If you think it may apply to you, email{" "}
+                <a className={link} href="mailto:hello@slop.cash">
+                  hello@slop.cash
+                </a>{" "}
+                before you start work.
+              </p>
+            </Answer>
             <Answer id="fund-your-project" question="How do I fund my project?">
               <p>Open your project&apos;s Settings and press Set up a paid pool. Once the vault exists, press Fund pool in Settings. Only an admin of the repository on GitHub, or the account the project is listed under, can set up the vault. One page takes you through it and shows the next step each time you come back:</p>
               <ol className="mt-3 list-decimal space-y-2 pl-5">
