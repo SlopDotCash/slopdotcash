@@ -203,6 +203,7 @@ export function surfacesOf(path: string): ScanSurface[] {
     PACKAGE_MANAGER_CONFIGS.has(name) ||
     CARGO_CONFIG.test(lower) ||
     BUILD_RECIPE.test(lower) ||
+    lower === "azure-pipelines.yml" ||
     inDirectory(lower, ".husky") ||
     inDirectory(lower, ".devcontainer") ||
     inDirectory(lower, ".vscode") ||
