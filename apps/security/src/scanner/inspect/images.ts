@@ -45,6 +45,24 @@ function wellFormedPng(bytes: Uint8Array): boolean {
         return false;
     }
     first = false;
+    if (type === "sPLT") {
+      const data = bytes.subarray(offset + 8, offset + 8 + length);
+      const nul = data.indexOf(0);
+      const depth = nul < 0 ? 0 : at(data, nul + 1);
+      const entry = depth === 8 ? 6 : depth === 16 ? 10 : 0;
+      const name = data.subarray(0, Math.max(nul, 0));
+      if (
+        nul < 1 ||
+        nul > 79 ||
+        entry === 0 ||
+        length - nul - 2 <= 0 ||
+        (length - nul - 2) % entry !== 0 ||
+        name[0] === 0x20 ||
+        name[nul - 1] === 0x20 ||
+        !name.every((byte, index) => ((byte >= 0x20 && byte <= 0x7e) || byte >= 0xa1) && !(byte === 0x20 && name[index + 1] === 0x20))
+      )
+        return false;
+    }
     if (crc32(bytes.subarray(offset + 4, offset + 8 + length)) !== uint32(bytes, offset + 8 + length)) return false;
     offset = end;
     if (type === "IDAT") data = true;
