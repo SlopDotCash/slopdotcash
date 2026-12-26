@@ -42,6 +42,7 @@ export const humanCheckResolverAbi = [
 
 const word = /^0x[0-9a-f]{64}$/u;
 const disputedState = 4;
+const lastState = 10; // HumanCheckDeposits.State runs None..Split
 
 /** @throws {never} */
 export function depositsCalldata(depositId: string): Hex | undefined {
@@ -53,6 +54,7 @@ export function depositsCalldata(depositId: string): Hex | undefined {
 export function depositRecordOf(data: Hex): DepositRecord | undefined {
   try {
     const record = decodeFunctionResult({ abi: humanCheckResolverAbi, functionName: "deposits", data });
+    if (record.state > lastState) return undefined;
     if (record.state === 0) return "NotHeld";
     if (record.state === disputedState) return "HeldDisputed";
     return record.state < disputedState ? "HeldOpen" : "HeldSettled";
