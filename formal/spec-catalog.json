@@ -2164,7 +2164,7 @@
     },
     {
       "path": "spec/backend/index.md",
-      "sha256": "42c0a2aa8845ba9734a61a9ad499cf3b3bdde488579f6fd57cb8a61d397fa6b3",
+      "sha256": "7e5d78084f8bee92d7656ee498769254f85bab045f06d8904705039c3088bcb3",
       "module": "backend",
       "stories": [],
       "rules": [],
@@ -2179,140 +2179,144 @@
           "line": 8
         },
         {
-          "target": "./email.md",
+          "target": "./payoutHolds.md",
           "line": 9
         },
         {
-          "target": "./referralProjects.md",
+          "target": "./email.md",
           "line": 10
         },
         {
-          "target": "./referralCodes.md",
+          "target": "./referralProjects.md",
           "line": 11
         },
         {
-          "target": "./repoRequests.md",
+          "target": "./referralCodes.md",
           "line": 12
         },
         {
-          "target": "./wantedItems.md",
+          "target": "./repoRequests.md",
           "line": 13
         },
         {
-          "target": "./closureConsent.md",
+          "target": "./wantedItems.md",
           "line": 14
         },
         {
-          "target": "./evaluationOptIn.md",
+          "target": "./closureConsent.md",
           "line": 15
         },
         {
-          "target": "./projects.md",
+          "target": "./evaluationOptIn.md",
           "line": 16
         },
         {
-          "target": "./rewardAsset.md",
+          "target": "./projects.md",
           "line": 17
         },
         {
-          "target": "./revisionReceipts.md",
+          "target": "./rewardAsset.md",
           "line": 18
         },
         {
-          "target": "./listing.md",
+          "target": "./revisionReceipts.md",
           "line": 19
         },
         {
-          "target": "./access.md",
+          "target": "./listing.md",
           "line": 20
         },
         {
-          "target": "./accessComposition.md",
+          "target": "./access.md",
           "line": 21
         },
         {
-          "target": "./projectComposition.md",
+          "target": "./accessComposition.md",
           "line": 22
         },
         {
-          "target": "./local.md",
+          "target": "./projectComposition.md",
           "line": 23
         },
         {
-          "target": "./bindingConsent.md",
+          "target": "./local.md",
           "line": 24
         },
         {
-          "target": "./identity.md",
+          "target": "./bindingConsent.md",
           "line": 25
         },
         {
-          "target": "./projectRegistry.md",
+          "target": "./identity.md",
           "line": 26
         },
         {
-          "target": "./xConnection.md",
+          "target": "./projectRegistry.md",
           "line": 27
         },
         {
-          "target": "./mergeActivity.md",
+          "target": "./xConnection.md",
           "line": 28
         },
         {
-          "target": "./projectFeed.md",
+          "target": "./mergeActivity.md",
           "line": 29
         },
         {
-          "target": "./blueskyReply.md",
+          "target": "./projectFeed.md",
           "line": 30
         },
         {
-          "target": "./tangledLink.md",
+          "target": "./blueskyReply.md",
           "line": 31
         },
         {
-          "target": "./intakeCap.md",
+          "target": "./tangledLink.md",
           "line": 32
         },
         {
-          "target": "./backlogRule.md",
+          "target": "./intakeCap.md",
           "line": 33
         },
         {
-          "target": "./readyLabelSettings.md",
+          "target": "./backlogRule.md",
           "line": 34
         },
         {
-          "target": "./submissionFeeTerms.md",
+          "target": "./readyLabelSettings.md",
           "line": 35
         },
         {
-          "target": "./submissionFeeSettings.md",
+          "target": "./submissionFeeTerms.md",
           "line": 36
         },
         {
-          "target": "./walletSignIn.md",
+          "target": "./submissionFeeSettings.md",
           "line": 37
         },
         {
-          "target": "./sponsorProgrammes.md",
+          "target": "./walletSignIn.md",
           "line": 38
         },
         {
-          "target": "./recruitingOptIn.md",
+          "target": "./sponsorProgrammes.md",
           "line": 39
         },
         {
-          "target": "./checkerOptIn.md",
+          "target": "./recruitingOptIn.md",
           "line": 40
         },
         {
-          "target": "./slopbotEarlyAccess.md",
+          "target": "./checkerOptIn.md",
           "line": 41
         },
         {
-          "target": "./blog.md",
+          "target": "./slopbotEarlyAccess.md",
           "line": 42
+        },
+        {
+          "target": "./blog.md",
+          "line": 43
         }
       ]
     },
@@ -2767,6 +2771,139 @@
         {
           "target": "./intakeCap.md",
           "line": 27
+        }
+      ]
+    },
+    {
+      "path": "spec/backend/payoutHolds.md",
+      "sha256": "0f86d826ffdd719af7ce50868a889fb09accafb5c2c36c94c60121a687113c04",
+      "module": "backend__payoutHolds",
+      "stories": [
+        {
+          "heading": "Story: Hold one account's payouts",
+          "line": 11
+        },
+        {
+          "heading": "Story: Keep one copy of the Treasury list",
+          "line": 89
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Hold one account's payouts / An account is held while any of its holds is not released, and an unread hold never pays",
+          "line": 16,
+          "definitions": [
+            "HoldSource",
+            "Hold",
+            "HoldAnswer",
+            "accountHeld",
+            "holdAnswer",
+            "mayPayAccount",
+            "lawAnUnreadHoldNeverPays",
+            "lawAnOpenHoldNeverPays",
+            "lawEveryHoldMustBeReleasedToPay"
+          ]
+        },
+        {
+          "heading": "Story: Hold one account's payouts / A hold is placed by an administrator, by a refused place or by a listed wallet, once for each cause",
+          "line": 38,
+          "definitions": [
+            "holdReasonMin",
+            "holdReasonMax",
+            "reasonAccepted",
+            "opensHold",
+            "administratorPlaces",
+            "lawAnyCauseLeavesTheAccountHeld",
+            "lawOnlyAnAdministratorPlacesByHand"
+          ]
+        },
+        {
+          "heading": "Story: Hold one account's payouts / Only an owner who is a current administrator releases a hold, with a written reason, and never while its wallet is still listed",
+          "line": 61,
+          "definitions": [
+            "ReleaseRequest",
+            "releasesHold",
+            "lawOnlyAnOwnerReleases",
+            "lawAReleaseNeedsAReason",
+            "lawAListedWalletStaysHeld"
+          ]
+        },
+        {
+          "heading": "Story: Hold one account's payouts / An administrator is told by email of each new automatic hold and of an ageing list, and never which account",
+          "line": 78,
+          "definitions": [
+            "tellsOfHolds",
+            "lawNoHoldGoesUntold"
+          ]
+        },
+        {
+          "heading": "Story: Keep one copy of the Treasury list / A new copy replaces the old one only when it is whole and plausible",
+          "line": 94,
+          "definitions": [
+            "ListSize",
+            "ListFile",
+            "leastNames",
+            "leastAliases",
+            "leastWallets",
+            "keepsFourFifths",
+            "copyAccepted",
+            "lawACutOffFileIsRefused",
+            "lawAnEmptyFileIsRefused",
+            "lawAWalletThatWasNotReadRefusesTheFile"
+          ]
+        },
+        {
+          "heading": "Story: Keep one copy of the Treasury list / The list is checked each day and a copy last checked more than seven days ago counts as unread",
+          "line": 124,
+          "definitions": [
+            "listCheckSeconds",
+            "listWarnSeconds",
+            "listFreshSeconds",
+            "checksList",
+            "warnsOfList",
+            "listReadable",
+            "lawAnOldListIsUnread",
+            "lawAWarningComesBeforeTheListIsUnread"
+          ]
+        },
+        {
+          "heading": "Story: Keep one copy of the Treasury list / A wallet is approved for new payments only when its account and the wallet itself are both clear",
+          "line": 143,
+          "definitions": [
+            "WalletAnswer",
+            "walletAnswer",
+            "mayApproveWallet",
+            "lawAnUnreadListApprovesNoWallet",
+            "lawAListedWalletIsNeverApproved",
+            "lawAHeldAccountApprovesNoWallet"
+          ]
+        },
+        {
+          "heading": "Story: Keep one copy of the Treasury list / Samples cover each cause, each answer and each edge of the list",
+          "line": 163,
+          "definitions": [
+            "sourceValues",
+            "evidenceValues",
+            "holdsValues",
+            "answerValues",
+            "reasonLengthValues",
+            "releaseValues",
+            "untoldValues",
+            "lastSizeValues",
+            "listFileValues",
+            "listAgeValues"
+          ]
+        }
+      ],
+      "imports": [],
+      "references": [
+        {
+          "target": "../cards/places.md",
+          "line": 4
+        },
+        {
+          "target": "../settlement/payoutHoldGate.md",
+          "line": 8
         }
       ]
     },
@@ -4678,7 +4815,7 @@
     },
     {
       "path": "spec/backend/wallets.md",
-      "sha256": "5ea1121f0d075e5ba9ff0e329398a445fdf858512aa85142da52f7b74ce1cf4c",
+      "sha256": "5db4cf0875fd0e2720618ab41c80feb0ea1340ce4fbede9d270fbf47a3a2c4dd",
       "module": "backend__wallets",
       "stories": [
         {
@@ -4687,7 +4824,7 @@
         },
         {
           "heading": "Story: Recover a wallet through the operator without giving the operator authority",
-          "line": 378
+          "line": 379
         }
       ],
       "rules": [
@@ -4808,7 +4945,7 @@
         },
         {
           "heading": "Story: Replace a payout wallet without losing the current destination / Claim and proof history remains bound to one partition",
-          "line": 308,
+          "line": 309,
           "definitions": [
             "alwaysPartitionValid",
             "alwaysPredecessors",
@@ -4828,7 +4965,7 @@
         },
         {
           "heading": "Story: Replace a payout wallet without losing the current destination / Simulation covers matching messages, stale claims, exact expiry and replay",
-          "line": 347,
+          "line": 348,
           "definitions": [
             "byValues",
             "timestampValues",
@@ -4848,7 +4985,7 @@
         },
         {
           "heading": "Story: Recover a wallet through the operator without giving the operator authority / An operator claim is digest-idempotent, keeps the claim line and authorizes nothing",
-          "line": 384,
+          "line": 385,
           "definitions": [
             "OperatorClaim",
             "OperatorOutcome",
@@ -4867,7 +5004,7 @@
         },
         {
           "heading": "Story: Recover a wallet through the operator without giving the operator authority / The legacy possession verifier issues single-use challenges and keeps one attestation per claim",
-          "line": 450,
+          "line": 451,
           "definitions": [
             "possessionLifetime",
             "attestationFor",
@@ -4891,7 +5028,7 @@
         },
         {
           "heading": "Story: Recover a wallet through the operator without giving the operator authority / The effective claim and held deliveries follow the authorized claim",
-          "line": 526,
+          "line": 527,
           "definitions": [
             "AttemptEvidence",
             "effectiveClaim",
@@ -4930,12 +5067,16 @@
           "line": 294
         },
         {
+          "target": "./payoutHolds.md",
+          "line": 298
+        },
+        {
           "target": "../settlement/recovery.md",
-          "line": 314
+          "line": 315
         },
         {
           "target": "../settlement/payment.md",
-          "line": 534
+          "line": 535
         }
       ]
     },
@@ -34344,7 +34485,7 @@
     },
     {
       "path": "spec/settlement/index.md",
-      "sha256": "649b1fa2088de1294ed7cd713dca89ec7d3849a0706b15465c689a916eb10f50",
+      "sha256": "79a49f5f9f8c75af104bb2e709bc3e7d9744556a35b32ef28f413b1cd61bd6f0",
       "module": "settlement",
       "stories": [],
       "rules": [],
@@ -34483,108 +34624,112 @@
           "line": 37
         },
         {
-          "target": "./publicRecords.md",
+          "target": "./payoutHoldGate.md",
           "line": 38
         },
         {
-          "target": "./treasuryPools.md",
+          "target": "./publicRecords.md",
           "line": 39
         },
         {
-          "target": "./composition.md",
+          "target": "./treasuryPools.md",
           "line": 40
         },
         {
-          "target": "./directBounty.md",
+          "target": "./composition.md",
           "line": 41
         },
         {
-          "target": "./privateAward.md",
+          "target": "./directBounty.md",
           "line": 42
         },
         {
-          "target": "./recovery.md",
+          "target": "./privateAward.md",
           "line": 43
         },
         {
-          "target": "./reserveRelease.md",
+          "target": "./recovery.md",
           "line": 44
         },
         {
-          "target": "./signer.md",
+          "target": "./reserveRelease.md",
           "line": 45
         },
         {
-          "target": "./prizeSigner.md",
+          "target": "./signer.md",
           "line": 46
         },
         {
-          "target": "./prizePots.md",
+          "target": "./prizeSigner.md",
           "line": 47
         },
         {
-          "target": "./attesterActivation.md",
+          "target": "./prizePots.md",
           "line": 48
         },
         {
-          "target": "./feeReplacement.md",
+          "target": "./attesterActivation.md",
           "line": 49
         },
         {
-          "target": "./keeperRpc.md",
+          "target": "./feeReplacement.md",
           "line": 50
         },
         {
-          "target": "./keeperScan.md",
+          "target": "./keeperRpc.md",
           "line": 51
         },
         {
-          "target": "./keeperLifecycle.md",
+          "target": "./keeperScan.md",
           "line": 52
         },
         {
-          "target": "./keeperDiagnostics.md",
+          "target": "./keeperLifecycle.md",
           "line": 53
         },
         {
-          "target": "./contributorAllocation.md",
+          "target": "./keeperDiagnostics.md",
           "line": 54
         },
         {
-          "target": "./referrals.md",
+          "target": "./contributorAllocation.md",
           "line": 55
         },
         {
-          "target": "./referralAccrual.md",
+          "target": "./referrals.md",
           "line": 56
         },
         {
-          "target": "./referralHolds.md",
+          "target": "./referralAccrual.md",
           "line": 57
         },
         {
-          "target": "./referralFiles.md",
+          "target": "./referralHolds.md",
           "line": 58
         },
         {
-          "target": "./referralPublication.md",
+          "target": "./referralFiles.md",
           "line": 59
         },
         {
-          "target": "./referralDistributor.md",
+          "target": "./referralPublication.md",
           "line": 60
         },
         {
-          "target": "./referralWatch.md",
+          "target": "./referralDistributor.md",
           "line": 61
         },
         {
-          "target": "./slopDistribution.md",
+          "target": "./referralWatch.md",
           "line": 62
         },
         {
-          "target": "../fees/",
+          "target": "./slopDistribution.md",
           "line": 63
+        },
+        {
+          "target": "../fees/",
+          "line": 64
         }
       ]
     },
@@ -37844,6 +37989,77 @@
         "settlement__money"
       ],
       "references": []
+    },
+    {
+      "path": "spec/settlement/payoutHoldGate.md",
+      "sha256": "81e676b4e749abfe4968e20a5d9f97a8361389957a0c168fde276a4a8bb2fc42",
+      "module": "settlement__payoutHoldGate",
+      "stories": [
+        {
+          "heading": "Story: Pay everyone but a held account",
+          "line": 8
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Pay everyone but a held account / A payout wallet is approved, or its approval sent again, only for a clear account and a clear wallet",
+          "line": 13,
+          "definitions": [
+            "ApprovalStep",
+            "ApprovalFacts",
+            "approvalStep",
+            "approvalsSigned",
+            "lawOnlyAClearAccountIsApproved",
+            "lawOneWaitingApprovalStopsNoOther"
+          ]
+        },
+        {
+          "heading": "Story: Pay everyone but a held account / A signed month is published with a held account's part closed",
+          "line": 36,
+          "definitions": [
+            "MonthPart",
+            "PartNode",
+            "PublishedPart",
+            "publishedPart",
+            "partNode",
+            "carriesOut",
+            "lawAClosedPartLeavesTheSignedTotalAlone",
+            "lawAHeldPartIsNeverCarriedOut"
+          ]
+        },
+        {
+          "heading": "Story: Pay everyone but a held account / The keeper steps over a held account, and a month with a closed part is not complete",
+          "line": 66,
+          "definitions": [
+            "PartStep",
+            "partStep",
+            "monthComplete",
+            "lawNothingIsSentWithoutTheHolds",
+            "lawAHeldAccountIsLeftOut",
+            "lawAMonthWithAPartLeftOutIsOpen"
+          ]
+        },
+        {
+          "heading": "Story: Pay everyone but a held account / Samples cover each answer and each part",
+          "line": 91,
+          "definitions": [
+            "answerValues",
+            "approvalValues",
+            "approvalsValues",
+            "partValues",
+            "leftOutValues"
+          ]
+        }
+      ],
+      "imports": [
+        "backend__payoutHolds"
+      ],
+      "references": [
+        {
+          "target": "../backend/payoutHolds.md",
+          "line": 3
+        }
+      ]
     },
     {
       "path": "spec/settlement/payoutIdentityHold.md",

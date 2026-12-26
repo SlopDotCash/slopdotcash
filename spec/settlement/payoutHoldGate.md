@@ -1,0 +1,101 @@
+# The payout hold gate
+
+A [payout hold](../backend/payoutHolds.md) stops every payment to one account.
+This page says what each payment path does with it: approving a wallet, a
+pool's month, a prize, a security award and the keeper that sends the
+transactions (operator decision, 26 December 2026).
+
+## Story: Pay everyone but a held account
+
+> As Slop Cash, I want a held account's money to stay reserved while everyone
+> else is paid as usual, so that a hold never costs another person their money.
+
+### A payout wallet is approved, or its approval sent again, only for a clear account and a clear wallet
+
+The signing service approves a wallet for one vault. It does that for pools,
+prizes and security awards alike. It reads the hold and the list again right
+before it signs and before every send. An account that is held, a wallet that
+is listed and an answer that could not be read all leave the request waiting.
+A waiting request is not a failure and does not stop the next one. A payment
+Slop Cash prepares for a security award outside a vault is refused in the same
+way.
+
+```quint
+import payoutHolds as PH from "../backend/payoutHolds"
+type ApprovalStep = ApprovalSign | ApprovalWait
+type ApprovalFacts = { answer: PH::HoldAnswer, readable: bool, listed: bool }
+pure def approvalStep(approval: ApprovalFacts): ApprovalStep =
+  if (PH::mayApproveWallet(approval.answer, approval.readable, approval.listed)) ApprovalSign else ApprovalWait
+pure def approvalsSigned(approvals: List[ApprovalFacts]): List[ApprovalStep] = approvals.listMap(approval => approvalStep(approval))
+pure def lawOnlyAClearAccountIsApproved(approval: ApprovalFacts): bool =
+  approvalStep(approval) == ApprovalSign implies (approval.answer == PH::HoldClear and approval.readable and not(approval.listed))
+pure def lawOneWaitingApprovalStopsNoOther(approval: ApprovalFacts, approvals: List[ApprovalFacts]): bool =
+  approvalsSigned(approvals.append(approval)) == approvalsSigned(approvals).append(approvalStep(approval))
+```
+
+### A signed month is published with a held account's part closed
+
+Anyone may carry out a signed month once it is published, and pay any part of
+it that has been carried out. So a held account's part is published closed: its
+amount and the fingerprint the signed total is built from, without the account
+or the source. Every other part can still be proven and paid. Nobody can carry
+out the closed part, so its money stays in the month's reserve. The part opens
+again when the hold is released. When the holds cannot be read, the month is
+not published at that moment.
+
+```quint
+type MonthPart = { actor: int, amount: int, print: int }
+type PartNode = { amount: int, print: int }
+type PublishedPart = OpenPart({ actor: int, amount: int, print: int }) | ClosedPart({ amount: int, print: int })
+pure def publishedPart(part: MonthPart, answer: PH::HoldAnswer): PublishedPart =
+  if (PH::mayPayAccount(answer)) OpenPart({ actor: part.actor, amount: part.amount, print: part.print }) else ClosedPart({ amount: part.amount, print: part.print })
+pure def partNode(published: PublishedPart): PartNode = match published {
+  | OpenPart(part) => { amount: part.amount, print: part.print }
+  | ClosedPart(part) => { amount: part.amount, print: part.print }
+}
+pure def carriesOut(published: PublishedPart): bool = match published {
+  | OpenPart(part) => true
+  | ClosedPart(part) => false
+}
+pure def lawAClosedPartLeavesTheSignedTotalAlone(part: MonthPart, answer: PH::HoldAnswer): bool =
+  partNode(publishedPart(part, answer)) == { amount: part.amount, print: part.print }
+pure def lawAHeldPartIsNeverCarriedOut(part: MonthPart, answer: PH::HoldAnswer): bool =
+  carriesOut(publishedPart(part, answer)) == (answer == PH::HoldClear)
+```
+
+### The keeper steps over a held account, and a month with a closed part is not complete
+
+The keeper reads the list of held accounts at the start of each run. Without it
+the keeper sends nobody's part and no payment in that run, and tries again on
+the next. A month still opens and its reserve is still set aside. With the
+list, the keeper leaves out each closed part and each held account and goes on
+with the next. This covers pools, prizes and security awards, and awards set
+aside before the hold. Someone else could still send a payment that was set
+aside on the chain for a wallet approved earlier; the keeper cannot stop that.
+
+A month's place in the list of parts belongs to the set of parts left out. So
+parts left out do not block the ones behind them, and a released part is found
+again from the start.
+
+```quint
+type PartStep = PartSend | PartLeave
+pure def partStep(holdsRead: bool, closed: bool, held: bool): PartStep =
+  if (holdsRead and not(closed) and not(held)) PartSend else PartLeave
+pure def monthComplete(partsDone: bool, leftOut: int): bool = partsDone and leftOut == 0
+pure def lawNothingIsSentWithoutTheHolds(closed: bool, held: bool): bool = partStep(false, closed, held) == PartLeave
+pure def lawAHeldAccountIsLeftOut(holdsRead: bool, closed: bool): bool = partStep(holdsRead, closed, true) == PartLeave
+pure def lawAMonthWithAPartLeftOutIsOpen(partsDone: bool, leftOut: int): bool =
+  leftOut > 0 implies not(monthComplete(partsDone, leftOut))
+```
+
+### Samples cover each answer and each part
+
+```quint
+pure val answerValues = PH::answerValues
+pure val approvalValues = tuples(PH::answerValues, Set(true, false), Set(true, false)).map(((answer, readable, listed)) =>
+  { answer: answer, readable: readable, listed: listed })
+pure val approvalsValues: Set[List[ApprovalFacts]] = Set(List(),
+  List({ answer: PH::HoldHeld, readable: true, listed: false }, { answer: PH::HoldClear, readable: true, listed: false }))
+pure val partValues = Set({ actor: 7, amount: 100, print: 1 }, { actor: 8, amount: 5, print: 2 })
+pure val leftOutValues = Set(0, 1, 3)
+```
