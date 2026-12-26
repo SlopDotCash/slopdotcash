@@ -23362,7 +23362,7 @@
     },
     {
       "path": "spec/points/authorship.md",
-      "sha256": "b18fff2f7131401a87402e3e0839d8607cf4a216a7a94403dfe387b30f02a5b4",
+      "sha256": "0ad0ac4347694b1c73ce32a4a8dca2c516d783acd14a4d8e5547909ec75f309e",
       "module": "points__authorship",
       "stories": [
         {
@@ -23371,7 +23371,7 @@
         },
         {
           "heading": "Story: Hold fresh implementation credit the census cannot prove",
-          "line": 399
+          "line": 445
         }
       ],
       "rules": [
@@ -23433,8 +23433,24 @@
           ]
         },
         {
-          "heading": "Story: Credit the implementation author without rewarding a carrier PR / A branch its merger rewrote keeps the pull request author's credit",
+          "heading": "Story: Credit the implementation author without rewarding a carrier PR / An unmerged pull request bears on merged credit only through someone with standing",
           "line": 151,
+          "definitions": [
+            "OriginalTie",
+            "OriginalRead",
+            "OriginalEffect",
+            "bearsOnCredit",
+            "originalEffect",
+            "lawUntiedOriginalNeverHolds",
+            "lawOnlyTheMergerMovesCredit",
+            "lawNeverCreditsAndHolds",
+            "tieValues",
+            "possibleValues"
+          ]
+        },
+        {
+          "heading": "Story: Credit the implementation author without rewarding a carrier PR / A branch its merger rewrote keeps the pull request author's credit",
+          "line": 197,
           "definitions": [
             "rewrittenBy",
             "creditedCommitAuthor",
@@ -23446,7 +23462,7 @@
         },
         {
           "heading": "Story: Credit the implementation author without rewarding a carrier PR / Only accepted unique commits contribute line weight, a merge only through its one merge resolution",
-          "line": 179,
+          "line": 225,
           "definitions": [
             "creditedElsewhere",
             "canObserveAcceptance",
@@ -23462,7 +23478,7 @@
         },
         {
           "heading": "Story: Credit the implementation author without rewarding a carrier PR / A late author link repairs a credited fallback by an appended correction",
-          "line": 211,
+          "line": 257,
           "definitions": [
             "canRepair",
             "repair",
@@ -23486,7 +23502,7 @@
         },
         {
           "heading": "Story: Credit the implementation author without rewarding a carrier PR / A fresh complete re-read resolves a held conflict",
-          "line": 247,
+          "line": 293,
           "definitions": [
             "canReread",
             "reread"
@@ -23494,7 +23510,7 @@
         },
         {
           "heading": "Story: Credit the implementation author without rewarding a carrier PR / Recipient line weights sum additions plus deletions over claimed commit paths",
-          "line": 261,
+          "line": 307,
           "definitions": [
             "PathClaim",
             "LineTally",
@@ -23519,7 +23535,7 @@
         },
         {
           "heading": "Story: Credit the implementation author without rewarding a carrier PR / A joint assessment credits a retained copy to its original author, a verified repair to its accepted author, and holds an unverified repair",
-          "line": 319,
+          "line": 365,
           "definitions": [
             "RetainedCopy",
             "CopyCredit",
@@ -23540,7 +23556,7 @@
         },
         {
           "heading": "Story: Credit the implementation author without rewarding a carrier PR / Simulation samples exercise linked, unlinked, conflicting and ineligible evidence",
-          "line": 373,
+          "line": 419,
           "definitions": [
             "actorValues",
             "kindValues",
@@ -23557,7 +23573,7 @@
         },
         {
           "heading": "Story: Hold fresh implementation credit the census cannot prove / A fresh unassessed implementation is held when its acceptance repeats rewarded work or has no commit census",
-          "line": 406,
+          "line": 452,
           "definitions": [
             "CreditSelection",
             "requiresNativeTextProof",
@@ -23574,7 +23590,7 @@
         },
         {
           "heading": "Story: Hold fresh implementation credit the census cannot prove / Earlier accepted work owns its commits across windows, and a standalone assessment that overlaps it waits for joint review",
-          "line": 484,
+          "line": 530,
           "definitions": [
             "ownsAcceptedOrdinaryCommit",
             "usesEarlierOwners",
@@ -23631,7 +23647,7 @@
         },
         {
           "target": "./allocation.md",
-          "line": 336
+          "line": 382
         }
       ]
     },
