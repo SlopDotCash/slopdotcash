@@ -7,6 +7,7 @@ import anchor from "@coral-xyz/anchor";
 import {
   createAssociatedTokenAccountIdempotentInstruction,
   getAssociatedTokenAddressSync,
+  TOKEN_2022_PROGRAM_ID,
   TOKEN_PROGRAM_ID,
 } from "@solana/spl-token";
 import {
@@ -144,6 +145,17 @@ export async function ownerPlan(input, runtime) {
       "Reviewed authorities differ from the pinned escrow Config",
     );
   const native = mint.equals(SystemProgram.programId);
+  let tokenProgram = null;
+  if (!native) {
+    const mintAccount = await connection.getAccountInfo(mint, "finalized");
+    if (!mintAccount) throw new Error("Mint account missing");
+    if (
+      !mintAccount.owner.equals(TOKEN_PROGRAM_ID) &&
+      !mintAccount.owner.equals(TOKEN_2022_PROGRAM_ID)
+    )
+      throw new Error("Mint is not owned by a supported token program");
+    tokenProgram = mintAccount.owner;
+  }
   if (input.operation === "initialize") {
     if (
       !pda(
@@ -195,7 +207,7 @@ export async function ownerPlan(input, runtime) {
                 project,
                 mint,
                 vault,
-                tokenProgram: TOKEN_PROGRAM_ID,
+                tokenProgram,
                 systemProgram: SystemProgram.programId,
                 config: configAddress,
               },
@@ -311,8 +323,8 @@ export async function ownerPlan(input, runtime) {
                   project,
                   mint,
                   vault,
-                  source: getAssociatedTokenAddressSync(mint, signer, true),
-                  tokenProgram: TOKEN_PROGRAM_ID,
+                  source: getAssociatedTokenAddressSync(mint, signer, true, tokenProgram),
+                  tokenProgram,
                 },
           )
           .instruction(),
@@ -325,9 +337,10 @@ export async function ownerPlan(input, runtime) {
           : [
               createAssociatedTokenAccountIdempotentInstruction(
                 owner,
-                getAssociatedTokenAddressSync(mint, owner),
+                getAssociatedTokenAddressSync(mint, owner, false, tokenProgram),
                 owner,
                 mint,
+                tokenProgram,
               ),
             ]),
         await program.methods[native ? "withdrawNative" : "withdraw"](
@@ -341,8 +354,8 @@ export async function ownerPlan(input, runtime) {
                   project,
                   mint,
                   vault,
-                  destination: getAssociatedTokenAddressSync(mint, owner),
-                  tokenProgram: TOKEN_PROGRAM_ID,
+                  destination: getAssociatedTokenAddressSync(mint, owner, false, tokenProgram),
+                  tokenProgram,
                 },
           )
           .instruction(),
@@ -353,7 +366,7 @@ export async function ownerPlan(input, runtime) {
       const feeRecipient = new PublicKey(d.feeRecipient);
       const feeAccount = native
         ? feeRecipient
-        : getAssociatedTokenAddressSync(mint, feeRecipient, true);
+        : getAssociatedTokenAddressSync(mint, feeRecipient, true, tokenProgram);
       instructions.push(
         ...(native
           ? []
@@ -363,6 +376,7 @@ export async function ownerPlan(input, runtime) {
                 feeAccount,
                 feeRecipient,
                 mint,
+                tokenProgram,
               ),
             ]),
         await program.methods[native ? "claimFeesNative" : "claimFees"]()
@@ -374,7 +388,7 @@ export async function ownerPlan(input, runtime) {
                   mint,
                   vault,
                   feeAccount,
-                  tokenProgram: TOKEN_PROGRAM_ID,
+                  tokenProgram,
                 },
           )
           .instruction(),
@@ -511,6 +525,7 @@ export async function ownerPlan(input, runtime) {
     programId: d.programId,
     projectPda: d.projectPda,
     operation: input.operation,
+    tokenProgram: tokenProgram?.toBase58() ?? null,
     requiredSigner: signer.toBase58(),
     recentBlockhash: blockhash,
     transactionBase64: serialized.toString("base64"),
