@@ -4732,7 +4732,7 @@
     },
     {
       "path": "spec/backend/taxForms.md",
-      "sha256": "860b9e73f8d3e3c524fd35fedd5dfa4d3d87cb02ff8faa112541627b405672a8",
+      "sha256": "60cc58a222a1c9cebd26fada217c4227d2a16d125ae3256996c2c495a9e43850",
       "module": "backend__taxForms",
       "stories": [
         {
@@ -4756,13 +4756,14 @@
             "lawAnUnreadTotalNeverPays",
             "lawTheLineIsNotReachedWithoutAForm",
             "lawNoFormIsNeededBelowTheLine",
+            "daysLeftValues",
             "countedMicroValues",
             "amountMicroValues"
           ]
         },
         {
           "heading": "Story: Ask for a tax form only from a person whose payments reach the line / An administrator is told once a day that a payment waits for a tax form",
-          "line": 57,
+          "line": 58,
           "definitions": [
             "tellsTaxForm",
             "lawNobodyIsToldOfAFormThatIsNotNeeded"
@@ -5652,7 +5653,7 @@
     },
     {
       "path": "spec/cards/payouts.md",
-      "sha256": "7bbd5d1e2c54f5765f2f8f1654e333ca92e4ac54c729a22566b9d81ea438164d",
+      "sha256": "edc6dae73e48786bd3da1667b4d4d720c504e008424fe356e434aab5a38b8a05",
       "module": "cards__payouts",
       "stories": [
         {
@@ -5853,7 +5854,6 @@
             "everyPayee",
             "factsValues",
             "kindValues",
-            "daysLeftValues",
             "listAgeValues",
             "undecidedValues",
             "countryValues",

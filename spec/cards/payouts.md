@@ -476,7 +476,7 @@ list, because that is not a hold until an administrator decides. The part of the
 page about [deposits](../fees/projectPayments.md) says the same line to the admin
 who set the wallet and the admin who turned the share on.
 
- A payee who cannot write to the repository opens the
+A payee who cannot write to the repository opens the
 same page and sees only their own step and what the project was paid. While the
 switch is not `live`, the page says that payouts have not started. When the card
 service cannot say, the page shows what it showed before there were payouts.
@@ -502,7 +502,6 @@ pure val everyPayee = Set(DetailsMissing, DetailsChecking, PayeeReady, PayeeBarr
 pure val factsValues = tuples(Set(true, false), Set(true, false), everyPayee, everyCheck, Set(true, false), tuples(everyCheck, everyCheck, everyCheck, Set(true, false))).map(t =>
   { sharing: t._1, disputed: t._2, payee: t._3, admin: t._4, settled: t._5, hold: t._6._1, name: t._6._2, taxForm: t._6._3, counted: t._6._4 })
 pure val kindValues = Set("W-9", "W-8BEN", "W-8BEN-E", "other", "w-9", "")
-pure val daysLeftValues = Set(-1, 0, 1)
 pure val listAgeValues = Set(-1, 0, 172800, 172801)
 pure val undecidedValues = Set(0, 1)
 pure val countryValues = Set("", "US", "GB", "CH", "IS", "DE", "CU", "IR", "KP", "SY", "BR")

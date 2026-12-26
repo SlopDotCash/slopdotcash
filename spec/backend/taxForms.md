@@ -50,6 +50,7 @@ pure def lawTheLineIsNotReachedWithoutAForm(countedMicro: int, amountMicro: int,
   (countedMicro + amountMicro >= taxFormFromMicro and not(formOnFile)) implies not(taxLetsPay(taxRead(true, countedMicro, amountMicro, formOnFile)))
 pure def lawNoFormIsNeededBelowTheLine(countedMicro: int, amountMicro: int, formOnFile: bool): bool =
   countedMicro + amountMicro < taxFormFromMicro implies taxLetsPay(taxRead(true, countedMicro, amountMicro, formOnFile))
+pure val daysLeftValues = Set(-1, 0, 1)
 pure val countedMicroValues = Set(0, 1996249999, 1996250000, 2000000000)
 pure val amountMicroValues = Set(0, 3750000, 30000000)
 ```
