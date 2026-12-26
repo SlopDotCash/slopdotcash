@@ -35,7 +35,9 @@ export function isControl(code: number): boolean {
     || (8288 <= code && code <= 8292) || (8294 <= code && code <= 8303)
     || code === 65279 || (65529 <= code && code <= 65531)
     || code === 10240 || code === 12644 || code === 65440 || code === 4447 || code === 4448
-    || (65024 <= code && code <= 65039) || (57344 <= code && code <= 63743);
+    || (65024 <= code && code <= 65039) || (57344 <= code && code <= 63743)
+    || (917504 <= code && code <= 917999) || (983040 <= code && code <= 1048573)
+    || (1048576 <= code && code <= 1114109);
 }
 
 //@ pure
@@ -200,8 +202,12 @@ export function stripControls(value: string): string {
     //@ invariant 0 <= i && i <= value.length
     //@ invariant forall(k, 0 <= k && k < clean.length ==> !isControl(clean.charCodeAt(k)))
     //@ decreases value.length - i
-    if (!isControl(value.charCodeAt(i))) clean = clean + value.slice(i, i + 1);
-    i = i + 1;
+    const unit = value.charCodeAt(i);
+    const next = i + 1 < value.length ? value.charCodeAt(i + 1) : 0;
+    const pair = 55296 <= unit && unit <= 56319 && 56320 <= next && next <= 57343;
+    const code = pair ? 65536 + (unit - 55296) * 1024 + (next - 56320) : unit;
+    if (!isControl(code) && (pair || unit < 55296 || unit > 57343)) clean = clean + value.slice(i, i + (pair ? 2 : 1));
+    i = i + (pair ? 2 : 1);
   }
   return clean;
 }

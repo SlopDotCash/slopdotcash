@@ -92,4 +92,28 @@ describe("inboxMime", () => {
       expect(code === 10 || code === 13 || (code >= 32 && code <= 126)).toBe(true);
     }
   });
+
+  it("strips astral private-use and tag characters from headers like their BMP equivalents", () => {
+    const raw = inboxMime({
+      from: "Slop\u{F0000}\u{E0041} <notify@slop.cash>",
+      to: "user\u{100000}@example.com",
+      subject: "Hello\u{E0041} \u{1F600}",
+      date: "Sat, 05 Dec 2026 00:00:00 +0000",
+      deliveryId: "del\u{F0000}-1",
+      attempt: 1,
+      text: "Hi",
+      unsubscribeUrl: "https://slop.cash/unsub\u{E0001}",
+    });
+    const [headers] = raw.split("\r\n\r\n");
+    expect(headers).toContain("From: Slop <notify@slop.cash>");
+    expect(headers).toContain("To: user@example.com");
+    expect(headers).toContain("Message-ID: <slop-notice-del-1-1@slop.cash>");
+    expect(headers).toContain("List-Unsubscribe: <https://slop.cash/unsub>");
+    const words = [...(headers ?? "").matchAll(/=\?UTF-8\?B\?([A-Za-z0-9+/=]+)\?=/gu)].map((match) => match[1] ?? "");
+    expect(words.map((word) => Buffer.from(word, "base64").toString("utf8")).join("")).toBe("Hello \u{1F600}");
+    for (let i = 0; i < (headers ?? "").length; i++) {
+      const code = (headers ?? "").charCodeAt(i);
+      expect(code === 10 || code === 13 || (code >= 32 && code <= 126)).toBe(true);
+    }
+  });
 });
