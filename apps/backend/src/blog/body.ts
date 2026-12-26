@@ -65,11 +65,11 @@ export function titled(fields: Pick<BlogPostFields, "title" | "summary">): boole
 
 /** @throws {never} */
 export function referencedMedia(fields: BlogPostFields): { readonly images: ReadonlyArray<string>; readonly videos: ReadonlyArray<string> } {
-  const images = new Set<string>(fields.coverMediaId === null ? [] : [fields.coverMediaId]);
+  const images = new Set<string>(fields.coverMediaId === null || !mediaIdPattern.test(fields.coverMediaId) ? [] : [fields.coverMediaId]);
   const videos = new Set<string>();
   for (const block of fields.body) {
-    if (block.kind === "image") images.add(block.mediaId);
-    if (block.kind === "video") videos.add(block.mediaId);
+    if (block.kind === "image" && mediaIdPattern.test(block.mediaId)) images.add(block.mediaId);
+    if (block.kind === "video" && mediaIdPattern.test(block.mediaId)) videos.add(block.mediaId);
   }
   return { images: [...images], videos: [...videos] };
 }
