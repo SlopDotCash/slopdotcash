@@ -962,6 +962,125 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function parseMavenModuleDirs(root: string): string[] {
+  let canonicalRoot: string;
+  try { canonicalRoot = fs.realpathSync(root); } catch { canonicalRoot = root; }
+  const modules: string[] = [];
+  const seenDirs = new Map<string, Set<string>>();
+  const visitedPoms = new Set<string>();
+  const inheritedKey = (map: Map<string, string>): string =>
+    [...map.entries()].sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)).map(([k, v]) => `${k}=${v}`).join("\u0000");
+  const queue: { dir: string; inherited: Map<string, string> }[] = [{ dir: "", inherited: new Map() }];
+  while (queue.length > 0) {
+    const { dir: pomDir, inherited } = queue.shift()!;
+    const pomPath = path.join(root, pomDir, "pom.xml");
+    if (!fs.existsSync(pomPath)) continue;
+    let realPomDir: string;
+    try { realPomDir = fs.realpathSync(path.join(root, pomDir)); } catch { continue; }
+    if (realPomDir !== canonicalRoot && !realPomDir.startsWith(canonicalRoot.endsWith(path.sep) ? canonicalRoot : `${canonicalRoot}${path.sep}`)) continue;
+    try {
+      const realPom = fs.realpathSync(pomPath);
+      if (!realPom.startsWith(canonicalRoot.endsWith(path.sep) ? canonicalRoot : `${canonicalRoot}${path.sep}`)) continue;
+    } catch { continue; }
+    const visitedKey = `${realPomDir}\u0000${inheritedKey(inherited)}`;
+    if (visitedPoms.has(visitedKey)) continue;
+    visitedPoms.add(visitedKey);
+    let text: string;
+    try {
+      if (fs.statSync(pomPath).size > 1048576) continue;
+      text = fs.readFileSync(pomPath, "utf8");
+    } catch {
+      continue;
+    }
+    const cdataSections: string[] = [];
+    const cdataMasked = text.replace(/<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!\[CDATA\[([\s\S]*?)\]\]>/g, (_all, inner: string | undefined) =>
+      inner === undefined ? "" : `\uE000${cdataSections.push(inner) - 1}\uE001`);
+    const decodeXmlText = (part: string): string => part.replace(/&(#(?:x[0-9a-fA-F]+|\d+)|lt|gt|quot|apos|amp);/g, (whole, ref: string) => {
+      if (ref.startsWith("#")) {
+        const cp = ref[1] === "x" ? parseInt(ref.slice(2), 16) : parseInt(ref.slice(1), 10);
+        return cp >= 0x20 && cp <= 0x10ffff && !(cp >= 0xd800 && cp <= 0xdfff) ? String.fromCodePoint(cp) : whole;
+      }
+      return { lt: "<", gt: ">", quot: '"', apos: "'", amp: "&" }[ref] ?? whole;
+    });
+    const restoreCdata = (value: string): string => value.split(/(\uE000\d+\uE001)/g).map((part) => {
+      const ph = /^\uE000(\d+)\uE001$/.exec(part);
+      return ph ? (cdataSections[Number(ph[1])] ?? "") : decodeXmlText(part);
+    }).join("");
+    const withoutProfiles = cdataMasked.replace(/<(?:[\w.-]+:)?profiles(?:\s+(?:[^\s=/>]+(?:\s*=\s*(?:"[^"]*"|'[^']*'))?))*\s*>([\s\S]*?)<\/(?:[\w.-]+:)?profiles\s*>/g, (_all, inner: string) =>
+      [...inner.matchAll(/<(?:[\w.-]+:)?profile(?:\s+(?:[^\s=/>]+(?:\s*=\s*(?:"[^"]*"|'[^']*'))?))*\s*>[\s\S]*?<\/(?:[\w.-]+:)?profile\s*>/g)]
+        .map((m) => m[0])
+        .filter((block) => [...restoreCdata(block).matchAll(/<(?:[\w.-]+:)?activation(?:\s+(?:[^\s=/>]+(?:\s*=\s*(?:"[^"]*"|'[^']*'))?))*\s*>([\s\S]*?)<\/(?:[\w.-]+:)?activation\s*>/g)]
+          .some((act) => /<(?:[\w.-]+:)?activeByDefault(?:\s+(?:[^\s=/>]+(?:\s*=\s*(?:"[^"]*"|'[^']*'))?))*\s*>\s*true\s*<\/(?:[\w.-]+:)?activeByDefault\s*>/.test(act[1]!)))
+        .join("\n"));
+    const stripXmlElement = (xml: string, name: string): string => {
+      const tagRe = new RegExp(`<(/?)(?:[\\w.-]+:)?${name}(?:\\s+(?:[^\\s=/>]+(?:\\s*=\\s*(?:"[^"]*"|'[^']*'))?))*\\s*(/?)>`, "g");
+      let out = "";
+      let depth = 0;
+      let last = 0;
+      for (const m of xml.matchAll(tagRe)) {
+        if (depth === 0) out += xml.slice(last, m.index);
+        if (m[1] === "/") depth = Math.max(0, depth - 1);
+        else if (m[2] !== "/") depth++;
+        last = m.index + m[0].length;
+      }
+      if (depth === 0) out += xml.slice(last);
+      return out;
+    };
+    const withoutBuild = stripXmlElement(stripXmlElement(stripXmlElement(withoutProfiles, "build"), "pluginManagement"), "reporting");
+    const properties = new Map<string, string>(inherited);
+    for (const props of withoutBuild.matchAll(/<(?:[\w.-]+:)?properties(?:\s+(?:[^\s=/>]+(?:\s*=\s*(?:"[^"]*"|'[^']*'))?))*\s*>([\s\S]*?)<\/(?:[\w.-]+:)?properties\s*>/g)) {
+      for (const prop of props[1]!.matchAll(/<(?:[\w.-]+:)?([\w.-]+)(?:\s+(?:[^\s=/>]+(?:\s*=\s*(?:"[^"]*"|'[^']*'))?))*\s*>([^<]*)<\/(?:[\w.-]+:)?\1\s*>/g)) properties.set(prop[1]!, restoreCdata(prop[2]!).trim());
+    }
+    properties.set("project.basedir", ".");
+    properties.set("pom.basedir", ".");
+    properties.set("basedir", ".");
+    const maskedBuild = withoutBuild;
+    const moduleBlockAllowed = (blockIndex: number): boolean => {
+      const stack: string[] = [];
+      for (const tag of maskedBuild.slice(0, blockIndex).matchAll(/<(\/?)(?:[\w.-]+:)?([A-Za-z][\w.-]*)((?:\s+(?:[^\s=/>]+(?:\s*=\s*(?:"[^"]*"|'[^']*'))?))*)\s*(\/?)>/g)) {
+        if (tag[1] === "/") {
+          const at = stack.lastIndexOf(tag[2]!);
+          if (at >= 0) stack.length = at;
+        } else if (tag[4] !== "/") stack.push(tag[2]!);
+      }
+      const parent = stack[stack.length - 1];
+      return parent === undefined || parent === "project" || parent === "profile";
+    };
+    for (const block of maskedBuild.matchAll(/<(?:[\w.-]+:)?modules(?:\s+(?:[^\s=/>]+(?:\s*=\s*(?:"[^"]*"|'[^']*'))?))*\s*>([\s\S]*?)<\/(?:[\w.-]+:)?modules\s*>/g)) {
+      if (!moduleBlockAllowed(block.index ?? 0)) continue;
+      for (const match of block[1]!.matchAll(/<(?:[\w.-]+:)?module(?:\s+(?:[^\s=/>]+(?:\s*=\s*(?:"[^"]*"|'[^']*'))?))*\s*>([\s\S]*?)<\/(?:[\w.-]+:)?module\s*>/g)) {
+        if (/<\/?[A-Za-z]/.test(match[1]!)) continue;
+        const raw = restoreCdata(match[1]!).trim();
+        let resolvedRaw = raw;
+        for (let pass = 0; pass < 8 && resolvedRaw.includes("${"); pass++) {
+          const next = resolvedRaw.replace(/\$\{([\w.-]+)\}/g, (whole, name: string) => properties.get(name) ?? whole);
+          if (next === resolvedRaw) break;
+          resolvedRaw = next;
+        }
+        if (!resolvedRaw || resolvedRaw.includes("${") || resolvedRaw.startsWith("/") || /^[A-Za-z]:[\\/]/.test(resolvedRaw)) continue;
+        const child = normalizeRelPosix(resolvedRaw).replace(/(^|\/)pom\.xml$/, "");
+        if (!child || child === ".") continue;
+        const rel = path.posix.normalize(pomDir ? `${pomDir}/${child}` : child);
+        if (!rel || rel === "." || rel.split("/").includes("..")) continue;
+        let dedupeKey: string;
+        try {
+          const realChild = fs.realpathSync(path.join(root, rel));
+          if (realChild !== canonicalRoot && !realChild.startsWith(canonicalRoot.endsWith(path.sep) ? canonicalRoot : `${canonicalRoot}${path.sep}`)) continue;
+          dedupeKey = realChild;
+        } catch { dedupeKey = rel; }
+        const seenWith = seenDirs.get(dedupeKey) ?? new Set<string>();
+        const propertiesKey = inheritedKey(properties);
+        if (seenWith.has(propertiesKey)) continue;
+        if (seenWith.size === 0) modules.push(rel);
+        seenWith.add(propertiesKey);
+        seenDirs.set(dedupeKey, seenWith);
+        queue.push({ dir: rel, inherited: properties });
+      }
+    }
+  }
+  return modules;
+}
+
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -971,13 +1090,23 @@ function hasDirectPythonFiles(dirPath: string): boolean {
   return false;
 }
 
+function insideRootReal(root: string, rel: string): boolean {
+  try {
+    const rootReal = fs.realpathSync(root);
+    const real = fs.realpathSync(path.join(root, rel));
+    return real === rootReal || real.startsWith(rootReal.endsWith(path.sep) ? rootReal : `${rootReal}${path.sep}`);
+  } catch {
+    return false;
+  }
+}
+
 function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] {
   const dirs = new Set<string>();
-  const candidate = (rel: string): void => {
+  const candidate = (rel: string, guardReal = false): void => {
     const norm = normalizeRelPosix(rel);
     if (!norm || isIgnoredDir(norm, ignoreDirs)) return;
     const full = path.join(root, norm);
-    if (fs.statSync(full, { throwIfNoEntry: false })?.isDirectory()) dirs.add(norm);
+    if (fs.statSync(full, { throwIfNoEntry: false })?.isDirectory() && (!guardReal || insideRootReal(root, norm))) dirs.add(norm);
   };
   const addPolyglotDirCandidates = (baseRel: string): void => {
     const prefix = baseRel ? `${normalizeRelPosix(baseRel)}/` : "";
@@ -1049,6 +1178,10 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
 
   for (const gradleMod of parseGradleIncludedModules(root)) {
     candidate(`${gradleMod}/src/main`);
+  }
+
+  for (const mavenMod of parseMavenModuleDirs(root)) {
+    candidate(`${mavenMod}/src/main`, true);
   }
 
   const wsDirs = readPnpmWorkspaceDirs(root);
