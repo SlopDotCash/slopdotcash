@@ -1,9 +1,9 @@
-// spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"
+// spec/slopbot/cardPages.md, "A named payee opens setup without write access, and sees only their own step"; spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"
 import { parseRepoInput, repoInputRule } from "@repo/backend/client";
-import { Address, Alert, Button, Checkbox, ExternalLink, Field, Input, Label, ListItem, PageHeader, Skeleton } from "@repo/ui";
+import { Address, Alert, Button, ExternalLink, Field, Input, ListItem, PageHeader, Skeleton } from "@repo/ui";
 import type { Effect } from "effect";
 import { ShieldCheck } from "lucide-react";
-import { type FormEvent, type ReactNode, useId, useState } from "react";
+import { type FormEvent, type ReactNode, useState } from "react";
 import { retryOnce, useAction, usePrivateOnce } from "../../app/hooks.ts";
 import { PageShell } from "../../app/PageShell.tsx";
 import type { PageRuntime, PageServices } from "../../app/runtime.vibe";
@@ -13,9 +13,10 @@ import type { SessionView } from "../../session/session.vibe";
 import { useQuery, writeQuery } from "../points/query.ts";
 import { slopbotInstallUrl } from "../setup/fields/slopbot.ts";
 import { RepositoryPicker } from "../setup/proposal/RepositoryPicker.tsx";
-import { type CardRepositoryView, acceptShare, loadSetup, setWallet, setupKey, switchCards, trustPerson, untrustPerson, waivePull } from "./cards.vibe";
+import { type CardPayeeOnlyView, type CardRepositoryView, acceptShare, loadSetup, namePayee, setWallet, setupKey, switchCards, trustPerson, untrustPerson, waivePull } from "./cards.vibe";
 import { DepositChoice } from "./DepositChoice.tsx";
 import { depositTerms } from "./deposits.ts";
+import { PayeeForm, PayeeStep, PayoutFacts, TermsBox } from "./PayeePanel.tsx";
 import { dollars } from "./money.ts";
 import { cardTerms, maintainerTerms } from "./terms.ts";
 import { pullUrl, pullWord, utc } from "./text.ts";
@@ -27,6 +28,7 @@ const panel = "flex flex-col gap-4 rounded-lg border border-border bg-card p-4";
 const linkClass = "text-primary underline underline-offset-4";
 
 interface Shared {
+  readonly runtime: PageRuntime;
   readonly actor: string;
   readonly view: CardRepositoryView;
   readonly busy: boolean;
@@ -91,7 +93,6 @@ function Gate({ actor, view, busy, save }: Shared) {
 }
 
 function OfferShare({ actor, view, busy, save }: Shared) {
-  const id = useId();
   const [agreed, setAgreed] = useState(false);
   const [missing, setMissing] = useState(false);
   const submit = (event: FormEvent) => {
@@ -109,33 +110,14 @@ function OfferShare({ actor, view, busy, save }: Shared) {
         <li>Slopbot tells the contributor that the project gets part.</li>
         <li>Someone with admin access has to turn this on.</li>
       </ul>
-      <div className="flex items-start gap-3">
-        <Checkbox
-          id={id}
-          className="mt-0.5"
-          checked={agreed}
-          invalid={missing}
-          aria-describedby={missing ? `${id}-missing` : undefined}
-          onCheckedChange={(next) => {
-            setAgreed(next === true);
-            setMissing(false);
-          }}
-        />
-        <Label htmlFor={id} className="leading-prose">
-          <span>
-            I accept the{" "}
-            <a className={linkClass} href={maintainerTerms.page}>
-              maintainer terms
-            </a>{" "}
-            for this repository.
-          </span>
-        </Label>
-      </div>
-      {missing ? (
-        <p id={`${id}-missing`} role="alert" className="text-sm text-destructive">
-          Tick the box to continue.
-        </p>
-      ) : null}
+      <TermsBox
+        agreed={agreed}
+        missing={missing}
+        onChange={(next) => {
+          setAgreed(next);
+          setMissing(false);
+        }}
+      />
       <Button type="submit" loading={busy}>
         Start earning
       </Button>
@@ -162,6 +144,85 @@ function ShareStatus(shared: Shared) {
   }
 }
 
+function NewTerms({ actor, view, busy, save }: Shared) {
+  if (view.earning.oldTerms !== true) return null;
+  return (
+    <div role="group" aria-label="New maintainer terms" className="flex flex-col items-start gap-3 border-t border-border pt-4">
+      <h3 className="font-semibold">The maintainer terms changed</h3>
+      <p>
+        Read the{" "}
+        <a className={linkClass} href={maintainerTerms.page}>
+          new terms
+        </a>
+        , then accept them for this repository. Someone with admin access has to do this. Until then, new deposits bring the project no part.
+      </p>
+      <Button size="sm" loading={busy} onClick={() => save(acceptShare(actor, view.repository), "The new terms are accepted.")}>
+        Accept the new terms
+      </Button>
+    </div>
+  );
+}
+
+function Payouts({ runtime, actor, view, busy, save }: Shared) {
+  const { earning, payouts, repository } = view;
+  if (payouts === undefined || (earning.status === "not-opted-in" && payouts.payee === null && payouts.last === null)) return null;
+  const { payee } = payouts;
+  return (
+    <>
+      <PayoutFacts payouts={payouts} />
+      <PayeeStep
+        runtime={runtime}
+        actor={actor}
+        repository={repository}
+        payouts={payouts}
+        actions={
+          payee === null ? null : (
+            <>
+              {payouts.waitsFor === "admin" ? (
+                <Button size="sm" disabled={busy} onClick={() => save(namePayee(actor, repository, payee.login, { confirm: true }), `${payee.login} is confirmed.`)}>
+                  Confirm {payee.login}
+                </Button>
+              ) : null}
+              <Button variant="outline" size="sm" aria-label={`Stop paying ${payee.login}`} disabled={busy} onClick={() => save(namePayee(actor, repository, null), "Nobody is named now. The project's part is kept until someone is.")}>
+                Remove
+              </Button>
+            </>
+          )
+        }
+      >
+        {earning.status === "not-opted-in" ? null : <PayeeForm named={payee !== null} busy={busy} oldTerms={earning.oldTerms === true} onName={(login, done) => save(namePayee(actor, repository, login, { accepts: earning.oldTerms === true }), `${login.replace(/^@/u, "")} is named. They add their bank details from this page.`, done)} />}
+      </PayeeStep>
+    </>
+  );
+}
+
+function PaymentsNote({ started, only }: { started: boolean; only: boolean }) {
+  return (
+    <p className="text-sm text-muted-foreground">
+      {started ? null : "Payouts have not started yet. Until they do, we record your project's shares. "}
+      At first, we {started ? "pay" : "plan to pay"} people and companies in the United States, Canada, the United Kingdom, the European Economic Area and Switzerland.{" "}
+      {only ? "If you did not expect this, ask a maintainer of the repository. " : null}
+      <a className={linkClass} href={maintainerTerms.page}>
+        Read the maintainer terms
+      </a>
+    </p>
+  );
+}
+
+function OnlyPayee({ runtime, actor, view }: { runtime: PageRuntime; actor: string; view: CardPayeeOnlyView }) {
+  const { payouts, repository } = view;
+  return (
+    <Section title={`You are named to be paid for ${repository}`}>
+      <div className={panel}>
+        <p className="font-medium">{dollars(payouts.readyMinor)} ready</p>
+        <PayoutFacts payouts={payouts} />
+        <PayeeStep runtime={runtime} actor={actor} repository={repository} payouts={payouts} />
+        <PaymentsNote started={payouts.started} only />
+      </div>
+    </Section>
+  );
+}
+
 function Share(shared: Shared) {
   const { status, waitingMinor, readyMinor, monthMinor, pausedUntil } = shared.view.earning;
   return (
@@ -186,12 +247,9 @@ function Share(shared: Shared) {
           </Alert>
         )}
         <ShareStatus {...shared} />
-        <p className="text-sm text-muted-foreground">
-          Payouts have not started yet. Until they do, we record your project&apos;s shares. At first, we plan to pay people and companies in the United States, Canada, the United Kingdom, the European Economic Area and Switzerland.{" "}
-          <a className={linkClass} href={maintainerTerms.page}>
-            Read the maintainer terms
-          </a>
-        </p>
+        <NewTerms {...shared} />
+        <Payouts {...shared} />
+        <PaymentsNote started={shared.view.payouts?.started === true} only={false} />
       </div>
     </Section>
   );
@@ -359,7 +417,8 @@ function Repository({ runtime, actor, repository }: { runtime: PageRuntime; acto
     );
   }
   if (!read.value.on) return <p>The card gate is not on yet. Nothing changes on your repository.</p>;
-  const shared: Shared = { actor, view: changed ?? read.value, busy, save };
+  if ("payeeOnly" in read.value) return <OnlyPayee runtime={runtime} actor={actor} view={read.value} />;
+  const shared: Shared = { runtime, actor, view: changed ?? read.value, busy, save };
   return (
     <div className="flex flex-col gap-8">
       <div aria-live="polite" className="contents">

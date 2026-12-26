@@ -8,6 +8,10 @@ export interface CardVars {
   readonly CARD_RETURN_ORIGIN?: string
   readonly STRIPE_API_KEY?: string
   readonly STRIPE_WEBHOOK_SECRET?: string
+  readonly CARD_PAYOUT_MODE?: string
+  readonly STRIPE_PAYOUTS_KEY?: string
+  readonly STRIPE_PAYOUTS_ACCOUNT?: string
+  readonly STRIPE_PAYOUTS_WEBHOOK_SECRET?: string
 }
 
 export type PaidMode = "test" | "live"
@@ -42,14 +46,14 @@ function repositoriesOf(text: string) {
   return parts.every((part) => /^[1-9][0-9]{0,15}$/u.test(part) && Number.isSafeInteger(Number(part))) ? [...new Set(parts.map(Number))] : undefined
 }
 
-export function cardSettings(vars: CardVars) {
+export function cardSettingsOf(vars: CardVars): typeof CardSettings.Service {
   const mode = cardModeOf(vars.CARD_MODE)
   const key = vars.STRIPE_API_KEY ?? ""
   const secret = vars.STRIPE_WEBHOOK_SECRET ?? ""
   const repositories = repositoriesOf(vars.CARD_PILOT_REPOSITORIES ?? "")
   const returnOrigin = vars.CARD_RETURN_ORIGIN ?? ""
   const originReadable = /^https:\/\/[a-z0-9.-]+$/u.test(returnOrigin)
-  return Layer.succeed(CardSettings, {
+  return {
     mode,
     paid: paidModes[moneyOf(mode, keyKindOf(key))],
     readiness: readiness(mode, keyKindOf(key), secret !== "", repositories !== undefined && originReadable, repositories?.length ?? 0),
@@ -57,7 +61,11 @@ export function cardSettings(vars: CardVars) {
     returnOrigin,
     apiKey: Redacted.make(key),
     webhookSecret: Redacted.make(secret),
-  })
+  }
+}
+
+export function cardSettings(vars: CardVars) {
+  return Layer.succeed(CardSettings, cardSettingsOf(vars))
 }
 
 export function allows(settings: typeof CardSettings.Service, repositoryId: number) {

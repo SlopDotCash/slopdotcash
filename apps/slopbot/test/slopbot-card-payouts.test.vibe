@@ -1,0 +1,177 @@
+// spec/cards/payouts.md, "An admin picks who is paid, and only that person gives bank details"; spec/cards/payouts.md, "The setup page names the payee, and says what waits, what is on its way and what was paid"
+import { layer } from "@effect/vitest"
+import { maintainerTermsVersion } from "../gen/cards__shares.effect.vibe"
+import { CARD_PAYEES_PATH, type CardPayoutsView } from "../src/client/cards.vibe"
+import { type Site, maintainer, operatorToken, payoutSecret, siteWith } from "./support/cardPageSite.vibe"
+import { lookAtPayeeAdmins } from "../src/cards/payeeAdmins.vibe"
+import { operatorRequest } from "./support/cardSite.ts"
+import type { CardRepo } from "./support/cardWorld.ts"
+import { CardWorld, cardWorld, earning, inWorld, maintainerId, minute, newRepo, newUser, ownerId, read, same, wait, write } from "./support/cards.vibe"
+
+const live = { CARD_PAYOUT_MODE: "live", STRIPE_PAYOUTS_KEY: "rk_live_pay", STRIPE_PAYOUTS_ACCOUNT: "fa_1", STRIPE_PAYOUTS_WEBHOOK_SECRET: payoutSecret }
+const details = { country: "US", entity: "person", email: "jane@example.com" }
+
+type Place = { readonly country?: string; readonly regionCode?: string }
+
+effect function admin() {
+  const { world } = try CardWorld
+  world.permission = "admin"
+  return world
+}
+
+function name(site: Site, repo: CardRepo, login: string | null, place?: Place, termsVersion: string | undefined = maintainerTermsVersion) {
+  return site.ask("/repositories/payee", { method: "PUT", member: maintainer, body: { repository: repo.path, login, ...(login === null ? {} : { termsVersion }) }, ...(place === undefined ? {} : { place }) })
+}
+
+function open(site: Site, repo: CardRepo, member: string, body: Readonly<Record<string, unknown>> = details, place?: Place) {
+  return site.ask("/repositories/payee/open", { method: "POST", member, body: { repository: repo.path, ...body }, ...(place === undefined ? {} : { place }) })
+}
+
+effect function seen(site: Site, repo: CardRepo, member = maintainer) {
+  return try site.ask(`/repositories?repository=${repo.path}`, { member })
+}
+
+effect function named(repo: CardRepo) {
+  return try read(`SELECT github_id, login, set_by FROM card_payees WHERE repository_id = ${repo.repositoryId}`)
+}
+
+layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
+  it.effect(`An admin names a payee and accepts the current terms with it, and a writer, a blocked place, old terms, an unknown login and a project without the share are refused (spec/cards/payouts.md, "An admin picks who is paid, and only that person gives bank details")`, () => inWorld(effect {
+    const world = try admin()
+    const site = try siteWith("live", true, live)
+    const repo = try newRepo("names-a-payee")
+    const jane = try newUser("jane")
+    const plain = try newRepo("without-share")
+    try earning(plain)
+    try write(`UPDATE card_earnings SET opted_in_by = NULL, opted_in_at = NULL, terms_version = NULL WHERE repository_id = ${plain.repositoryId}`)
+    try same([(try name(site, plain, "jane")).body.error, try named(plain)], ["share_off", []])
+    try earning(repo)
+    const refusals = [
+      (try name(site, repo, "jane", { country: "CU" })).body.error,
+      (try name(site, repo, "jane", undefined, "2026-12-24")).body.error,
+      (try name(site, repo, "nobody-has-this-login")).body.error,
+      (try name(site, repo, "not a login")).body.error,
+    ]
+    try same([refusals, try named(repo)], [["share_place_blocked", "terms_changed", "login_not_found", "invalid_login"], []])
+    const set = try name(site, repo, "@Jane")
+    const { payee, started, waitsFor } = set.body.payouts as typeof CardPayoutsView.Type
+    try same([set.status, started, waitsFor, payee], [200, true, "payee", { login: "jane", isYou: false, details: "missing", settlesAt: null, taxForm: "needed" }])
+    try same([try named(repo), try read(`SELECT terms_version FROM card_earnings WHERE repository_id = ${repo.repositoryId}`), (try read(`SELECT terms_version, admin_id, owner_id FROM card_earning_acceptances WHERE repository_id = ${repo.repositoryId}`)).map((row) => Object.values(row))],
+      [[{ github_id: jane, login: "jane", set_by: maintainerId }], [{ terms_version: maintainerTermsVersion }], [[maintainerTermsVersion, maintainerId, ownerId]]])
+    world.permission = "write"
+    try same([(try name(site, repo, "jane")).body.error, (try name(site, repo, null)).body.error, (try named(repo)).length], ["admin_required", "admin_required", 1])
+    world.permission = "admin"
+    const cleared = try name(site, repo, null, { country: "CU" })
+    try same([cleared.status, (cleared.body.payouts as typeof CardPayoutsView.Type).payee, try named(repo)], [200, null, []])
+  }))
+
+  it.effect(`An admin accepts new terms without naming anyone, and naming someone accepts nothing by itself (spec/cards/payouts.md, "An admin picks who is paid, and only that person gives bank details")`, () => inWorld(effect {
+    const world = try admin()
+    const site = try siteWith("live", true, live)
+    const repo = try newRepo("accepts-terms")
+    try newUser("carl")
+    try earning(repo)
+    const put = (login: string) => site.ask("/repositories/payee", { method: "PUT", member: maintainer, body: { repository: repo.path, login } })
+    const accept = () => site.ask("/repositories/earn", { method: "POST", member: maintainer, body: { repository: repo.path, termsVersion: maintainerTermsVersion } })
+    const terms = effect { return (try read(`SELECT terms_version FROM card_earnings WHERE repository_id = ${repo.repositoryId}`))[0]?.terms_version }
+    try same([((try seen(site, repo)).body.earning as { oldTerms?: boolean }).oldTerms, (try put("carl")).body.error, try terms], [true, "terms_changed", "v1"])
+    world.permission = "write"
+    try same((try accept()).body.error, "admin_required")
+    world.permission = "admin"
+    const accepted = try accept()
+    try same([accepted.status, (accepted.body.earning as { oldTerms?: boolean }).oldTerms, try named(repo), try terms], [200, undefined, [], maintainerTermsVersion])
+    try same([(try put("carl")).status, (try read(`SELECT count(*) AS n FROM card_earning_acceptances WHERE repository_id = ${repo.repositoryId}`))[0]?.n], [200, 1])
+  }))
+
+  it.effect(`When the admin who named the payee loses access, payments wait and a current admin confirms the same person (spec/cards/payouts.md, "The admin who named the payee is still one, or a current admin confirms the payee")`, () => inWorld(effect {
+    const world = try admin()
+    const site = try siteWith("live", true, live)
+    const repo = try newRepo("confirms-payee")
+    const dora = try newUser("dora")
+    try earning(repo)
+    try write("DELETE FROM card_payees")
+    world.hub.permission(repo, "mona", "admin")
+    try same((try name(site, repo, "dora")).status, 200)
+    const kept = effect { return (try read(`SELECT still_admin, read_at FROM card_payee_admins WHERE repository_id = ${repo.repositoryId}`)).map((row) => [row.still_admin, Date.parse(String(row.read_at)) === world.clock.now()]) }
+    const waits = effect { return ((try seen(site, repo)).body.payouts as typeof CardPayoutsView.Type).waitsFor }
+    try same([try kept, try lookAtPayeeAdmins()], [[[1, true]], 0])
+    try wait(6 * 60 * minute)
+    try same([try lookAtPayeeAdmins(), try kept], [1, [[1, true]]])
+    world.hub.permission(repo, "mona", "write")
+    try wait(6 * 60 * minute)
+    world.hub.fail(/\/permission$/u, 500, 20)
+    try same([try lookAtPayeeAdmins(), try kept, try waits], [1, [[1, false]], "payee"])
+    world.hub.forgetFailures()
+    try same([try lookAtPayeeAdmins(), try kept, try waits], [1, [[0, true]], "admin"])
+    const confirm = (login: string) => site.ask("/repositories/payee", { method: "PUT", member: maintainer, body: { repository: repo.path, login, confirm: true } })
+    try write(`UPDATE card_earnings SET terms_version = '${maintainerTermsVersion}' WHERE repository_id = ${repo.repositoryId}`)
+    try same((try confirm("someone-else")).body.error, "login_not_found")
+    const done = try confirm("dora")
+    try same([done.status, (done.body.payouts as typeof CardPayoutsView.Type).waitsFor, try kept, (try named(repo))[0]?.github_id], [200, "payee", [[1, true]], dora])
+  }))
+
+  it.effect(`Only the named person opens Stripe's page, from their own sign-in, and one without write access sees only their own step (spec/cards/payouts.md, "The setup page names the payee, and says what waits, what is on its way and what was paid")`, () => inWorld(effect {
+    const world = try admin()
+    const site = try siteWith("live", true, live)
+    const repo = try newRepo("pays-jane")
+    const jane = `${try newUser("janet")}:janet`
+    try earning(repo)
+    try write(`INSERT INTO card_shares (repository_id, pull_number, mode, gross_minor, fee_minor, share_minor, state, month, recorded_at, ready_at) VALUES (${repo.repositoryId}, 1, 'live', 500, 45, 341, 'waiting', '2026-10', '2026-10-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')`)
+    try same((try name(site, repo, "janet")).status, 200)
+    const [other, blocked, unserved] = [try open(site, repo, maintainer), try open(site, repo, jane, details, { country: "IR" }), try open(site, repo, jane, { ...details, country: "BR" })]
+    try same([other, blocked, unserved].map(({ status, body }) => [status, body.error]), [[403, "payee_required"], [403, "place_blocked"], [400, "country_unserved"]])
+    try same((try site.ask("/repositories/payee/open", { method: "POST", body: { repository: repo.path, ...details } })).status, 401)
+    try same(site.payouts.calls.length, 0)
+    const opened = try open(site, repo, jane)
+    try same([opened.status, String(opened.body.url).startsWith("https://accounts.stripe.com/")], [200, true])
+    try same((try read("SELECT * FROM card_payee_accounts")).some((row) => JSON.stringify(row).includes("jane@example.com")), false)
+    world.permission = undefined
+    const own = try seen(site, repo, jane)
+    try same([own.status, Object.keys(own.body).toSorted((left, right) => left.localeCompare(right)), (own.body.payouts as typeof CardPayoutsView.Type).payee?.isYou, (own.body.payouts as typeof CardPayoutsView.Type).readyMinor], [200, ["on", "payeeOnly", "payouts", "repository"], true, 341])
+    try same((try seen(site, repo, `${try newUser("nosy")}:nosy`)).status === 200, false)
+    world.permission = "write"
+    const account = site.payouts.accounts[0]?.id ?? ""
+    site.payouts.finish(account, { name: "Jane Doe" })
+    try same((try site.payoutNotice("v2.core.account.updated", account)).status, 200)
+    try wait(11 * minute)
+    try site.charge()
+    const { body } = try seen(site, repo)
+    const { payee, waitsFor } = body.payouts as typeof CardPayoutsView.Type
+    try same([payee?.details, payee?.taxForm, waitsFor, JSON.stringify(body).includes("Jane Doe")], ["ready", "needed", "change", false])
+  }))
+
+  it.effect(`An operator with the key lists payees and records a tax form, and nobody else can see the route (spec/cards/payouts.md, "A tax form counts once an administrator recorded it, under the same name and before it expires")`, () => inWorld(effect {
+    try admin()
+    const site = try siteWith("live", true, live)
+    const repo = try newRepo("lists-payees")
+    const id = try newUser("payton")
+    try earning(repo)
+    try name(site, repo, "payton")
+    try write("DELETE FROM card_payee_accounts")
+    try same((try open(site, repo, `${id}:payton`)).status, 200)
+    const send = (body: unknown, token?: string, method = "POST") => site.sent(operatorRequest(CARD_PAYEES_PATH, body, token, method))
+    const form = { record: "tax-form", githubId: id, kind: "W-9", signedOn: "2027-01-10", expiresOn: null, recordedBy: "drew" }
+    try same([(try send(form)).status, (try send(form, "wrong")).status, (try send(undefined, operatorToken, "PUT")).status, (try send({ record: "tax-form" }, operatorToken)).status], [404, 404, 405, 400])
+    try same(try send(form, operatorToken), { status: 409, body: { status: "no-name" } })
+    site.payouts.finish(site.payouts.accounts.at(-1)?.id ?? "", { name: "Payton Payee" })
+    try wait(11 * minute)
+    try site.charge()
+    try same(try send(form, operatorToken), { status: 200, body: { status: "recorded" } })
+    const listed = try send(undefined, operatorToken, "GET")
+    const mine = (listed.body.payees as ReadonlyArray<{ readonly githubId: number }>).find((payee) => payee.githubId === id)
+    try same([listed.status, mine], [200, { githubId: id, login: "payton", repositories: [repo.path], details: "ready", name: "Payton Payee", country: "US", entity: "person", taxForm: "on-file", possibleMatches: [] }])
+  }))
+
+  it.effect(`The page is unchanged without payouts, says they have not started while the switch records, and a dead card service changes nothing (spec/cards/payouts.md, "The setup page names the payee, and says what waits, what is on its way and what was paid")`, () => inWorld(effect {
+    try admin()
+    const repo = try newRepo("shows-payouts")
+    try earning(repo)
+    const shown = (vars: Readonly<Record<string, string>>) => effect {
+      const { body } = try seen(try siteWith("live", true, vars), repo)
+      return (body.payouts as typeof CardPayoutsView.Type | undefined)?.started
+    }
+    try same([try shown({}), try shown({ CARD_PAYOUT_MODE: "off" }), try shown({ CARD_PAYOUT_MODE: "record" }), try shown(live)], [undefined, undefined, false, true])
+    const quiet = try siteWith("live", true, {})
+    try same([(try quiet.payoutNotice("v2.money_management.payout_intent.posted", "poi_1")).status], [503])
+  }))
+})

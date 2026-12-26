@@ -1,0 +1,36 @@
+// spec/cards/payouts.md, "Money leaves only when every check is clear, and a check that was not read is not clear"; spec/cards/payouts.md, "A payee's name is compared with the US Treasury's list, and a possible match waits for an administrator"; spec/cards/payouts.md, "What a person was paid is added to their total in the same write"
+import type { Statement } from "@repo/platform/d1"
+import type { Check } from "../../gen/cards__payouts.effect.vibe"
+import type { ListedEntry } from "./names.ts"
+
+export interface NameList {
+  readonly readAt: string
+  readonly entries: ReadonlyArray<ListedEntry>
+}
+
+export interface PaidLine {
+  readonly rail: "stripe"
+  readonly payment: string
+  readonly personId: number
+  readonly repositoryId: number
+  readonly amountMicro: number
+  readonly paidAt: string
+}
+
+export interface ReturnedLine {
+  readonly rail: "stripe"
+  readonly payment: string
+  readonly returnedAt: string
+}
+
+export service PayoutSources {
+  hold(githubIds: ReadonlyArray<number>): Check!!
+  names(): (NameList | undefined)!!
+  readonly addToTotal: ((line: PaidLine | ReturnedLine) => Statement) | undefined
+}
+
+export const unreadSources = Layer.succeed(PayoutSources, {
+  hold: () => Effect.succeed("CheckUnread" as const),
+  names: () => Effect.succeed(undefined),
+  addToTotal: undefined,
+})

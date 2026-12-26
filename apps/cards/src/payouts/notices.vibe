@@ -1,0 +1,23 @@
+// spec/cards/payouts.md, "Posted is not final, and shares come free only when Stripe can no longer send the payment"; spec/cards/payouts.md, "What Stripe says about a payee is read again before every payment, and a change waits 7 days"
+import { refuse } from "@repo/platform/http"
+import { readsStripe } from "../../gen/cards__payouts.effect.vibe"
+import { signedBytes } from "../notices.vibe"
+import { payeeMoved } from "./payees.vibe"
+import { paymentMoved } from "./send.vibe"
+import { PayoutSettings } from "./settings.vibe"
+
+const Thin = Schema.Struct({ id: Schema.String, type: Schema.String, livemode: Schema.Boolean, related_object: Schema.optional(Schema.NullOr(Schema.Struct({ id: Schema.String }))) })
+
+export effect function receivePayoutNotice(bytes: Uint8Array, header: string | undefined) {
+  const { power, mode, webhookSecret } = try PayoutSettings
+  if (!readsStripe(power) || Redacted.value(webhookSecret) === "") throw refuse(503, "payouts_off", "Payouts are off")
+  if (!(try signedBytes(webhookSecret, bytes, header))) throw refuse(400, "invalid_signature", "The signature does not match")
+  const text = try Effect.try({ try: () => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as unknown, catch: () => refuse(400, "invalid_request", "The notice is not JSON") })
+  const event = Schema.decodeUnknownEffect(Thin)(text) catch effect () => { throw refuse(400, "invalid_request", "The notice is not a Stripe event") }
+  const about = event.related_object?.id
+  if (about === undefined || event.livemode !== (mode === "live")) return { received: true as const }
+  if (event.type.startsWith("v2.money_management.payout_intent.")) try paymentMoved(about)
+  if (event.type.startsWith("v2.core.account")) try payeeMoved(about)
+  try Effect.logInfo("card_payout_notice", { type: event.type, id: event.id })
+  return { received: true as const }
+}
