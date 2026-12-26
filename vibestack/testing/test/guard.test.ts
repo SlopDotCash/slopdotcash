@@ -51,3 +51,23 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites build-system", () => {
+  it("counts the file this family writes, and only that file", () => {
+    expect(shellWrites("bazel --output_base=gen/bazel-out build //app", "/repo")).toEqual(["/repo/gen/bazel-out"]);
+    expect(shellWrites("bazel --output_base gen/bazel-out test //app", "/repo")).toEqual(["/repo/gen/bazel-out"]);
+    expect(shellWrites("ninja -C gen/build", "/repo")).toEqual(["/repo/gen/build"]);
+    expect(shellWrites("ninja -C gen/build app", "/repo")).toEqual(["/repo/gen/build"]);
+    expect(shellWrites("buck2 --isolation-dir gen/buck-out build //app", "/repo")).toEqual(["/repo/gen/buck-out"]);
+    expect(shellWrites("cd gen && ninja -C build", "/repo")).toEqual(["/repo/gen/build"]);
+    expect(shellWrites("sudo bazel --output_base=gen/bazel-out build //app", "/repo")).toEqual(["/repo/gen/bazel-out"]);
+    expect(shellWrites("bazel --help", "/repo")).toEqual([]);
+    expect(shellWrites("ninja -t targets", "/repo")).toEqual([]);
+    expect(shellWrites("ninja -C -", "/repo")).toEqual([]);
+    expect(shellWrites("bazel --output_base=/dev/null build //app", "/repo")).toEqual([]);
+    expect(shellWrites("buck2 --isolation-dir https://example.com/buck-out build //app", "/repo")).toEqual([]);
+    expect(shellWrites("ninja -C $OUT", "/repo")).toEqual([]);
+    expect(shellWrites("echo x > gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+    expect(shellWrites("echo x | tee gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+  });
+});
