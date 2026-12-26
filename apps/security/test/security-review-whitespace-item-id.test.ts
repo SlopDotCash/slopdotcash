@@ -98,6 +98,19 @@ describe('Review evidence bundle item IDs (spec/security/admission.md, "Every re
     assert.strictEqual(reviewed.coverageGaps?.[0]?.reference, "   ");
   });
 
+  it("keeps inventory item IDs unique when a real path matches a generated part ID", () => {
+    const files: ScanInputFile[] = [
+      { path: "a", bytes: utf8("x".repeat(300 * 1024)) },
+      { path: "a#part-1-of-2", bytes: utf8("export const part = 1;\n") },
+    ];
+    const inspection = inspectRepository({ files });
+    const ids = inspection.items.map((item) => item.id);
+    assert.strictEqual(new Set(ids).size, ids.length);
+    const plan = planReview(inspection);
+    if (plan.mode !== "single") assert.fail("expected single review plan");
+    assert.isDefined(preparedBundle(plan.call.evidence, plan.call.inputSha256));
+  });
+
   it("still rejects empty, control-character, and over-length item IDs and blank unsupplied gap references", () => {
     const makeEvidence = (id: string) => {
       const text = "x";

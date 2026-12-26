@@ -84,9 +84,14 @@ function inventoryOf(inspection: RepositoryInspection): Inventory {
   return JSON.parse(new TextDecoder().decode(inspection.inventory)) as Inventory;
 }
 
-function batchParts(item: InventoryItem, limit: number): InventoryItem[] {
+function batchParts(item: InventoryItem, limit: number, reserved: ReadonlySet<string>, used: Set<string>): InventoryItem[] {
   const framing = BATCH_OVERHEAD_BYTES + itemBytes({ id: `${item.id}#part-999999-of-999999`, text: "", sha256: item.sha256 });
-  return textParts(item.text, Math.floor((limit - framing) / 6)).map((text, index, parts) => ({ id: `${item.id}#part-${index + 1}-of-${parts.length}`, text, sha256: sha256Of(text) }));
+  return textParts(item.text, Math.floor((limit - framing) / 6)).map((text, index, parts) => {
+    let id = `${item.id}#part-${index + 1}-of-${parts.length}`;
+    while (reserved.has(id) || used.has(id)) id = `${id}#part-1-of-1`;
+    used.add(id);
+    return { id, text, sha256: sha256Of(text) };
+  });
 }
 
 function tier(id: string, risky: ReadonlySet<string>): number {
@@ -118,7 +123,15 @@ export function planReview(inspection: RepositoryInspection, batchTokens = DEFAU
   const risky = new Set(inspection.riskSignals);
   const limit = Math.min(batchTokens * BYTES_PER_TOKEN, MAX_INVENTORY_BYTES);
   const widest = Number.MAX_SAFE_INTEGER;
-  const items = inventory.items.flatMap((item) => (byteLength(batchEvidence(widest, widest, [item], {})) > limit ? batchParts(item, limit) : [item]));
+  const reservedIds = new Set(inventory.items.map((item) => item.id));
+  const usedIds = new Set<string>();
+  const items = inventory.items.flatMap((item) => {
+    if (byteLength(batchEvidence(widest, widest, [item], {})) <= limit) {
+      usedIds.add(item.id);
+      return [item];
+    }
+    return batchParts(item, limit, reservedIds, usedIds);
+  });
   const first = new Map<string, InventoryItem>();
   const sameBytes = new Map<string, string[]>();
   for (const item of items) {

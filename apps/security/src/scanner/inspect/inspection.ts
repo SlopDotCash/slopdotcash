@@ -102,20 +102,27 @@ interface Candidate {
 }
 
 /** @throws {never} */
-function itemsOf(candidate: Candidate): InventoryItem[] {
+function uniqueId(base: string, reserved: ReadonlySet<string>, used: Set<string>): string {
+  let id = base;
+  while (reserved.has(id) || used.has(id)) id = `${id}#part-1-of-1`;
+  used.add(id);
+  return id;
+}
+
+function itemsOf(candidate: Candidate, reserved: ReadonlySet<string>, special: ReadonlySet<string>, used: Set<string>): InventoryItem[] {
   return textParts(candidate.text).map((text, index, parts) => ({
-    id: parts.length === 1 ? candidate.path : `${candidate.path}#part-${index + 1}-of-${parts.length}`,
+    id: uniqueId(parts.length === 1 ? candidate.path : `${candidate.path}#part-${index + 1}-of-${parts.length}`, parts.length === 1 ? special : new Set([...reserved, ...special]), used),
     text,
     sha256: sha256Of(text),
   }));
 }
 
 /** @throws {never} */
-function linkItems(files: ReadonlyArray<ScanInputFile>): InventoryItem[] {
+function linkItems(files: ReadonlyArray<ScanInputFile>, reserved: ReadonlySet<string>, used: Set<string>): InventoryItem[] {
   return files.flatMap((file) => {
     if (!file.symlink) return [];
     return textParts(JSON.stringify({ path: file.path, ...file.symlink })).map((text, index, parts) => ({
-      id: `/slop-scan/symlink/${file.path}${parts.length === 1 ? "" : `#part-${index + 1}-of-${parts.length}`}`,
+      id: uniqueId(`/slop-scan/symlink/${file.path}${parts.length === 1 ? "" : `#part-${index + 1}-of-${parts.length}`}`, reserved, used),
       text,
       sha256: sha256Of(text),
     }));
@@ -258,26 +265,31 @@ export function inspectRepository(input: { readonly files: ReadonlyArray<ScanInp
       ...(ruleText === text ? { nonMatches: provenNonMatches } : {}),
     });
   }
-  const links = linkItems(input.files);
   const deterministic: DeterministicRecord[] = candidates
     .filter((candidate) => templatePaths.has(candidate.path))
     .map((candidate) => ({ path: candidate.path, sha256: candidate.sha256, bytes: candidate.bytes, class: "template" as const }));
   const reviewable = candidates.filter((candidate) => !templatePaths.has(candidate.path));
-  let items: InventoryItem[] = [...reviewable.flatMap(itemsOf), ...links];
+  const reserved = new Set(reviewable.map((candidate) => candidate.path));
+  const special = new Set([DETERMINISTIC_COVERAGE_ID, ...matchItems.map((item) => item.id)]);
+  const used = new Set<string>();
+  const links = linkItems(input.files, new Set([...reserved, ...special]), used);
+  let items: InventoryItem[] = [...reviewable.flatMap((candidate) => itemsOf(candidate, reserved, special, used)), ...links];
   const excerpted = new Set<string>();
   if (beyondOneReview(items)) {
+    used.clear();
+    for (const link of links) used.add(link.id);
     items = [...links];
     for (const candidate of reviewable) {
       const kind = candidate.fullTextRequired ? null : bulkClass(candidate.path, candidate.surfaces);
       const excerpt = kind === null ? null : signalExcerpt(candidate.path, candidate.text, candidate.nonMatches);
       if (kind === null || (excerpt !== null && byteLength(excerpt) > MAX_TEXT_FILE_BYTES)) {
-        items.push(...itemsOf(candidate));
+        items.push(...itemsOf(candidate, reserved, special, used));
         continue;
       }
       deterministic.push({ path: candidate.path, sha256: candidate.sha256, bytes: candidate.bytes, class: kind, ...(excerpt === null ? {} : { signals: true as const }) });
       if (excerpt !== null) {
         excerpted.add(candidate.path);
-        items.push({ id: `${candidate.path}#signals`, text: excerpt, sha256: sha256Of(excerpt) });
+        items.push({ id: uniqueId(`${candidate.path}#signals`, new Set([...reserved, ...special]), used), text: excerpt, sha256: sha256Of(excerpt) });
       }
     }
   }
