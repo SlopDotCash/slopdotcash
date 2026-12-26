@@ -108,15 +108,20 @@ export effect function registryAnswer(value: unknown) {
   const answer = decodeAnswer(value) catch effect () => {
     throw new RegistryMalformed({ message: "Project registry response has an unexpected shape" })
   }
-  for (const project of answer.projects) {
+  try minorChecked(answer.projects)
+  return answer
+}
+
+effect function minorChecked(projects: ReadonlyArray<RegistryProject>) {
+  for (const project of projects) {
     if (!minorUnits.test(project.reward.committedMinor) || !minorUnits.test(project.reward.monthlyCapMinor)) {
       throw new RegistryMalformed({ message: `Project ${project.id} reward amounts are not minor units` })
     }
   }
-  return answer
 }
 
 export effect function registeredProjects(answer: RegistryAnswer) {
+  try minorChecked(answer.projects)
   const restricted = new Set<string>()
   for (const restriction of answer.restrictions ?? []) {
     if (!restrictionStates.includes(restriction.state) || !answer.projects.some((project) => project.id === restriction.projectId)) {

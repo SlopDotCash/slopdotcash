@@ -154,6 +154,8 @@ it.live(`Paused, retired, quarantined and unregistered legacy projects are never
     : entry.projectId === "widgets" ? [entry] : [])
   const unknownRestriction = registeredProjects(try registryAnswer({ ...registrySnapshot, restrictions: [{ projectId: "missing", state: "quarantined" }] })) catch (error) => error._tag
   const extraKey = registryAnswer({ ...registrySnapshot, revisions: [] }) catch (error) => error._tag
+  const canonical = try registryAnswer(registrySnapshot)
+  const paddedReward = registeredProjects({ ...canonical, projects: canonical.projects.map((project) => project.id === "delisted" ? { ...project, reward: { ...project.reward, committedMinor: "0700000000" } } : project) }) catch (error) => error._tag
   const target = (projectId: string, id: string, description: string, role: "primary" | "member") => {
     const [owner, name] = id.split("/")
     return { projectId, id, owner, name, displayName: id, githubUrl: `https://github.com/${id}`, description, integrationBranch: "main", aliases: [], expectedNodeId: null, countsFrom: null, role }
@@ -177,6 +179,7 @@ it.live(`Paused, retired, quarantined and unregistered legacy projects are never
     githubRequests: world.fake.requests.length,
     unknownRestriction,
     extraKey,
+    paddedReward,
   }, {
     paths: ["GET https://slop.test/api/v1/projects"],
     views: [
@@ -212,6 +215,7 @@ it.live(`Paused, retired, quarantined and unregistered legacy projects are never
     githubRequests: 0,
     unknownRestriction: "RegistryMalformed",
     extraKey: "RegistryMalformed",
+    paddedReward: "RegistryMalformed",
   })
 })
 
