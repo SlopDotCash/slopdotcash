@@ -227,8 +227,8 @@ const unrecordedLicense: Creation["license"] = { terms: "UnknownTerms", url: 0, 
 
 function licenseFacts(manifest: Json, observed: RepositoryLicense): Creation["license"] | Refused {
   const submitted = objectOf(objectOf(manifest.terms)?.repositoryLicense) ?? {}
-  if (observed.state !== "verified" || submitted.state !== "verified") return unrecordedLicense
-  if (submitted.spdx !== observed.spdx || submitted.commitSha !== observed.commitSha || submitted.fileSha256 !== observed.fileSha256) return refusal(putProjectsById.invalidManifest, "The recorded license does not match the root LICENSE on the repository's default branch. Look the repository up again.")
+  if (submitted.state !== "verified") return unrecordedLicense
+  if (observed.state !== "verified" || submitted.spdx !== observed.spdx || submitted.commitSha !== observed.commitSha || submitted.fileSha256 !== observed.fileSha256) return refusal(putProjectsById.invalidManifest, "The recorded license does not match the root LICENSE on the repository's default branch. Look the repository up again.")
   return { terms: "SpdxLicense", url: 1, commit: 1, digest: 1 }
 }
 

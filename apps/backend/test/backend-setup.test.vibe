@@ -16,6 +16,8 @@ const fundedId = 9004
 const renamedId = 9005
 const mintedId = 9006
 const websiteId = 9007
+const unlicensedId = 9008
+const knownId = 9009
 const rpcUrl = "https://rpc.base.test"
 const solanaUrl = "https://rpc.solana.test"
 const token = "0x1111111111111111111111111111111111111111"
@@ -111,6 +113,8 @@ const Built = Layer.effect(World, effect {
     github.world.addRepo({ id: fundedId, nodeId: `R_${fundedId}`, owner: `member-${stewardId}`, name: "funded", defaultBranch: "main", license: { spdx: "MIT" } })
     github.world.addRepo({ id: mintedId, nodeId: `R_${mintedId}`, owner: `member-${stewardId}`, name: "minted", defaultBranch: "main", license: { spdx: "MIT" } })
     github.world.addRepo({ id: websiteId, nodeId: `R_${websiteId}`, owner: `member-${stewardId}`, name: "site", defaultBranch: "main", license: { spdx: "MIT" } })
+    github.world.addRepo({ id: unlicensedId, nodeId: `R_${unlicensedId}`, owner: `member-${stewardId}`, name: "unlicensed", defaultBranch: "main" })
+    github.world.addRepo({ id: knownId, nodeId: `R_${knownId}`, owner: `member-${stewardId}`, name: "known", defaultBranch: "main", license: { spdx: "MIT" } })
   }))
   const access: AccessScript = { permission: "admin", missing: [] }
   const slopbot = (request: Request) => new Response(JSON.stringify(repositoryAnswer(new URL(request.url), access)), { headers: { "content-type": "application/json" } })
@@ -484,6 +488,20 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       kept: { ...base.links, website: "HTTPS://example.org" },
       malformedRevisionStatus: 422,
       keptAfterMalformedRevision: { ...base.links, website: "HTTPS://example.org" },
+    })
+  })
+
+  it.effect('A verified license that cannot be read again at submission is refused, and an unknown license still creates (spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1")', () => effect {
+    const area = try Area
+    const steward = try member(stewardId)
+    const unread = try area.request("/api/v1/projects", { json: { manifest: manifest(try listed("setup-unlicensed", "unlicensed", unlicensedId)) }, as: steward })
+    const storedAfterRefusal = try area.sql("SELECT id FROM projects WHERE id = ?", "setup-unlicensed")
+    const known = manifest(try listed("setup-known-license", "known", knownId))
+    const unknown = try area.request("/api/v1/projects", { json: { manifest: { ...known, terms: { ...known.terms, repositoryLicense: { state: "unknown", spdx: null, url: null, commitSha: null, fileSha256: null } } } }, as: steward })
+    try same({ unread: refused(unread), storedAfterRefusal, unknown: unknown.status }, {
+      unread: [422, "invalid_manifest", "The recorded license does not match the root LICENSE on the repository's default branch. Look the repository up again."],
+      storedAfterRefusal: [],
+      unknown: 201,
     })
   })
 
