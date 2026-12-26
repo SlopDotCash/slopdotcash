@@ -80,7 +80,7 @@ function wellFormedJpeg(bytes: Uint8Array): boolean {
   if (n < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return false;
   if (bytes[n - 2] !== 0xff || bytes[n - 1] !== 0xd9) return false;
   let offset = 2;
-  let hasSof = false;
+  let frameComponents: number[] = [];
   let hasSos = false;
   while (offset + 2 <= n) {
     if (bytes[offset] !== 0xff) return false;
@@ -90,7 +90,7 @@ function wellFormedJpeg(bytes: Uint8Array): boolean {
       continue;
     }
     if (marker === 0x00 || marker === 0xd8) return false;
-    if (marker === 0xd9) return hasSof && hasSos && offset + 2 === n;
+    if (marker === 0xd9) return frameComponents.length > 0 && hasSos && offset + 2 === n;
     if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
       offset += 2;
       continue;
@@ -98,10 +98,28 @@ function wellFormedJpeg(bytes: Uint8Array): boolean {
     if (offset + 4 > n) return false;
     const length = (at(bytes, offset + 2) << 8) | at(bytes, offset + 3);
     if (length < 2 || offset + 2 + length > n) return false;
-    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) hasSof = true;
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      if (frameComponents.length > 0 || length < 8) return false;
+      const components = at(bytes, offset + 9);
+      if (components < 1 || length !== 8 + 3 * components || (at(bytes, offset + 7) << 8) + at(bytes, offset + 8) === 0) return false;
+      frameComponents = Array.from({ length: components }, (_, index) => at(bytes, offset + 10 + 3 * index));
+      if (new Set(frameComponents).size !== components) return false;
+    }
+    if (marker === 0xda) {
+      const scanComponents = length >= 6 ? at(bytes, offset + 4) : 0;
+      const selectors = Array.from({ length: scanComponents }, (_, index) => at(bytes, offset + 5 + 2 * index));
+      if (
+        frameComponents.length === 0 ||
+        scanComponents < 1 ||
+        scanComponents > frameComponents.length ||
+        length !== 6 + 2 * scanComponents ||
+        new Set(selectors).size !== scanComponents ||
+        selectors.some((selector) => !frameComponents.includes(selector))
+      )
+        return false;
+    }
     offset += 2 + length;
     if (marker === 0xda) {
-      if (!hasSof) return false;
       hasSos = true;
       offset = skipJpegScan(bytes, offset);
       if (offset < 0) return false;
