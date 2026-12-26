@@ -204,7 +204,7 @@ function ProjectWallet({ actor, view, busy, save, answer }: Shared & { readonly 
       <div className={panel}>
         {shareOn ? (
           <p>
-            When a deposit is kept, your project gets {depositTerms.projectPart} of it, paid straight to this wallet. There is nothing to sign up for. New requests stop offering your project a part at about {depositTerms.monthlyLimit} a month.
+            When a deposit is kept, Slop Cash keeps it and pays your project {depositTerms.projectPart} of it, each month, from its own money to this wallet. Payouts have not started yet. New requests stop offering your project a part at about {depositTerms.monthlyLimit} a month.
           </p>
         ) : (
           <p>The share is not on, so new requests give your project nothing{wallet === null ? "" : " and don't use this wallet"}. Requests that already offered a part keep it.</p>

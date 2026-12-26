@@ -148,8 +148,16 @@ export const privacy = (deposits: boolean): TermsPage => ({
             <li>
               <strong>A project&apos;s wallet.</strong> We keep the address, who
               set it and when. People with write access to the repository can see
-              it. It is also public on the deposit page of each request that
-              offers the project a part, before anyone pays.
+              it. A few requests from 25 and 26 December 2026 also show it on
+              their public deposit page.
+            </li>
+            <li>
+              <strong>US sanctions checks.</strong> We look up the wallet that
+              pays, and a project&apos;s wallet, in a public list on Base. We keep
+              the result only when a wallet that paid is on the list. When you
+              open the deposit page, or turn on a project&apos;s share or set its
+              wallet, we read the country and region your connection comes from.
+              We don&apos;t store that.
             </li>
             <li>
               <strong>Opening the deposit page.</strong> Your browser asks GitHub

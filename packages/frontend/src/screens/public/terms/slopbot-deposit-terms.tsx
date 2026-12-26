@@ -1,5 +1,6 @@
 // spec/slopbot/cardDeposits.md, "Every paid deposit gets one outcome, kept only for a confirmed rejection, and every doubt refunds"; spec/frontend/feePages.md, "The card gate's deposit is exactly US$5 in a chain's stablecoin, kept to the address its ask fixed"
 import { depositTerms } from "../../cards/deposits.ts";
+import { blockedPlaces } from "../../cards/terms.ts";
 import type { TermsPage } from "./terms.ts";
 
 const { help, noticeDays, percent, price, projectPart, reclaimDays, slopPart, undecidedDays, version } = depositTerms;
@@ -100,16 +101,24 @@ export const slopbotDepositTerms = (deposits: boolean): TermsPage => ({
 
       <h2>Where a kept deposit goes</h2>
       <p>
-        If the project turned its share on and set a wallet, {percent}% goes
-        straight to the project&apos;s own wallet and the rest to Slop Cash. That
-        is {projectPart} and {slopPart}. Otherwise all of it goes to Slop Cash.
-        The deposit page and Slopbot&apos;s comment tell you which one applies
-        before you pay. The project chose the address its part goes to. We
-        can&apos;t check whose it is.
+        A kept deposit goes to Slop Cash and is ours from then on. If the project
+        turned its share on and set a wallet, we pay it a fee for its review work
+        from our own money. The fee is {percent}% of the deposit, which is{" "}
+        {projectPart}, and we keep {slopPart}. We don&apos;t hold any of your
+        deposit for the project. We plan to pay projects each month, and those
+        payouts have not started yet. If the project&apos;s share is off or it set
+        no wallet, it gets nothing. The deposit page and Slopbot&apos;s comment
+        tell you which one applies before you pay.
       </p>
       <p>
-        Half of what Slop Cash gets from kept deposits goes to buying SLOP, and
-        half of the SLOP bought is burned. Nothing about that is guaranteed: not
+        A few requests from 25 and 26 December 2026 name the project&apos;s own
+        wallet. For those the contract itself pays {projectPart} to that wallet
+        and {slopPart} to us, as the deposit page shows. The project chose the
+        address. We can&apos;t check whose it is.
+      </p>
+      <p>
+        Half of what Slop Cash keeps from deposits, after any project&apos;s
+        part, goes to buying SLOP, and half of the SLOP bought is burned. Nothing about that is guaranteed: not
         when it happens, how much is bought, or any price. Paying a deposit gives
         you no SLOP and no right to any.
       </p>
@@ -138,6 +147,16 @@ export const slopbotDepositTerms = (deposits: boolean): TermsPage => ({
         </li>
       </ul>
 
+      <h2>Who can&apos;t use it</h2>
+      <p>
+        US sanctions law stops us from taking a payment from, or making one to,
+        anyone in {blockedPlaces}, and anyone the US government lists. You
+        can&apos;t pay a deposit from those places or if you are on that list. We
+        check the wallet that pays against the list. If it is on it, the deposit
+        does not count, and we may not send it back or keep it. By paying, you
+        confirm that none of this is you.
+      </p>
+
       <h2>The contract</h2>
       <ul>
         <li>
@@ -146,9 +165,9 @@ export const slopbotDepositTerms = (deposits: boolean): TermsPage => ({
         </li>
         <li>
           The contract cannot be changed. Slop Cash&apos;s keys can send a
-          deposit back to the wallet that paid it, keep it and split it as shown
-          before you paid, stop new deposits, or name new keys. They can&apos;t
-          send it anywhere else.
+          deposit back to the wallet that paid it, keep it as shown before you
+          paid, stop new deposits, or name new keys. They can&apos;t send it
+          anywhere else.
         </li>
         <li>
           It has had an AI-assisted review, not an independent audit. It could

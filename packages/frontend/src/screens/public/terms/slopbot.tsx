@@ -116,9 +116,9 @@ export const slopbot = (deposits: boolean): TermsPage => ({
           <h2>Your project can get part of it</h2>
           <p>
             If your repo qualifies, your project can get part of what a rejected
-            contributor pays. Its part of a kept deposit, {depositTerms.projectPart},
-            goes straight to your project&apos;s own wallet. Card payouts have not
-            started yet. Read the{" "}
+            contributor pays. Slop Cash keeps the deposit and pays your project{" "}
+            {depositTerms.projectPart} of it, each month, to the wallet you set.
+            Payouts have not started yet, for cards or for deposits. Read the{" "}
             <a href={maintainerTerms.page}>maintainer terms</a>.
           </p>
         </>

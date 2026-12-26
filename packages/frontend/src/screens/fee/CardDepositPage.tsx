@@ -7,6 +7,7 @@ import { PageShell } from "../../app/PageShell.tsx";
 import { networkLabel } from "../../kernels/assetText.ts";
 import { amountText, wayKey } from "../../wallets/fee/feeCalls.ts";
 import { depositTerms } from "../cards/deposits.ts";
+import { blockedPlace } from "../cards/terms.ts";
 import { type FeeSetupLayer, type PullAddress, openCardDeposit, publishedCardSetup } from "./cardDeposit.vibe";
 import { PaidRecord, PayForm, RecordState } from "./PayForm.tsx";
 import type { FeePay, ShownRecord } from "./payFlow.vibe";
@@ -41,8 +42,10 @@ function Due({ record }: { record: ShownRecord }) {
           <li>If a maintainer rejects it, Slopbot comments first and keeps the deposit no sooner than {noticeDays} days later. They can waive it before then. After that it is final.</li>
           <li>A tool that closes pull requests with a maintainer&apos;s own account counts as that maintainer.</li>
           <li>
-            {record.shared
+            {record.namesProject
               ? `If it's kept, the project gets ${projectPart} and Slop Cash gets ${slopPart}.`
+              : record.shared
+              ? `If it's kept, Slop Cash keeps it and pays the project ${projectPart} of it from its own money. Payouts to projects have not started yet.`
               : "If it's kept, Slop Cash keeps all of it. The project gets nothing."}
           </li>
           <li>Just paid in another tab or on another device? Wait 10 minutes before you pay again. A second deposit is sent back, but you pay its network fee.</li>
@@ -93,7 +96,8 @@ function Opened({ runtime, pay, named, number }: { runtime: FeeRuntime; pay: Fee
         <>
           <PaidRecord record={record} held="The deposit is held until this pull request is decided." />
           {due.length > 0 ? <Due record={record} /> : null}
-          {state.switchedOn && due.length === 0 && record.paid === null ? (
+          {state.switchedOn && record.blocked && record.paid === null ? <Alert variant="info">{blockedPlace}</Alert> : null}
+          {state.switchedOn && !record.blocked && due.length === 0 && record.paid === null ? (
             <p>There is nothing to pay here now. The pull request may be closed or decided, or Slopbot&apos;s request may be more than {undecidedDays} days old.</p>
           ) : null}
           {paying ? (
