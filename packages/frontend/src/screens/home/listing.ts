@@ -68,7 +68,7 @@ const prizeCompact = new Intl.NumberFormat("en-US", { style: "currency", currenc
 
 /** @throws {never} */
 export function projectHref(project: Pick<ListedProject, "slug">): string {
-  return `/projects/${project.slug}`;
+  return `/projects/${encodeURIComponent(project.slug)}`;
 }
 
 /** @throws {never} */
