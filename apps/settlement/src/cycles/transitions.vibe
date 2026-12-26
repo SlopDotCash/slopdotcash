@@ -199,6 +199,7 @@ effect function parsedManifest(bytes: Uint8Array, actors: Map<string, number>) {
     const row = manifest.allocations[index]
     if (row !== undefined) rows.push(try rowOf(row, index, actors))
   }
+  if (new Set(rows.map((row) => row.intentId)).size !== rows.length) throw refusal("Cycle manifest contains a duplicate intent id")
   const model: Manifest = {
     project: manifest.projectId,
     period,

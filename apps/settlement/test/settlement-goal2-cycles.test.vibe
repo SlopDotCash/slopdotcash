@@ -156,10 +156,12 @@ it.effect('An accepted held row keeps its wallet, report prefix and zero approva
   const rewallet = try outcome(acceptedFiles, { [acceptedPath]: manifest("2026-11", [row({ wallet: { ...wallet, address: "0x2222222222222222222222222222222222222222" } })]) })
   const approved = try outcome(acceptedFiles, { [acceptedPath]: manifest("2026-11", [row({ approvedMinor: "5000000", state: "approved" })]) })
   const substituted = try outcome(acceptedFiles, { [acceptedPath]: manifest("2026-11", [row({ actor: { id: "101", login: "someone-else" } })]) })
-  try same([rewallet.result, approved.result, substituted.result], [
+  const duplicated = try outcome(acceptedFiles, { [acceptedPath]: manifest("2026-11", [row(), row({ wallet: { ...wallet, address: "0x2222222222222222222222222222222222222222" }, state: "approved", approvedMinor: "5000000", hold: undefined })], { lastMaterialChangeAt: "2026-12-04T00:00:00.000Z", endsAt: "2026-12-18T00:00:00.000Z" }) })
+  try same([rewallet.result, approved.result, substituted.result, duplicated.result], [
     "An accepted unsafe destination hold must retain its original wallet, amount, and zero approval",
     "An accepted unsafe destination hold must retain its original wallet, amount, and zero approval",
     "Unsafe destination history cannot remove or substitute its contributor row",
+    "Cycle manifest contains a duplicate intent id",
   ])
 })
 
