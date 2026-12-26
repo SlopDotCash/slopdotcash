@@ -578,7 +578,7 @@ describe('Reach the same collection with fewer reads (spec/points/collectionMemo
       }
       const copied = try Effect.try(() => kept.fake.world.addCommit(keptRepository, { branch: "hub", parents: [kept.base], message: "Hub", author: "grace", date: "2026-11-05T12:00:00Z", files: { "hub.ts": "export const hub = 1;\n" } }))
       const merge = try Effect.try(() => kept.fake.world.addCommit(keptRepository, { branch: "hub-merge", parents: [kept.base, copied], message: "Merge pull request #60", author: "grace", date: "2026-11-06T00:00:00Z", files: { "hub.ts": "export const hub = 1;\n" } }))
-      try Effect.try(() => kept.fake.world.addPull({ repo: keptRepository, number: 60, author: "grace", title: "Hub", createdAt: "2026-11-05T12:00:00Z", headSha: copied, commits: [copied], mergedAt: "2026-11-06T00:00:00Z", mergeCommit: merge, mergedBy: "grace" }))
+      try Effect.try(() => kept.fake.world.addPull({ repo: keptRepository, number: 60, author: "grace", title: "Hub", body: "Builds on #22", createdAt: "2026-11-05T12:00:00Z", headSha: copied, commits: [copied], mergedAt: "2026-11-06T00:00:00Z", mergeCommit: merge, mergedBy: "grace" }))
       for (let event = 0; event < 120; event += 1) try refer(60, numbers[event % numbers.length] ?? 20)
       const pull = try Effect.try(() => kept.fake.world.pull(keptRepository, 60))
       const outcome = { id: pull.nodeId, url: pullUrl(60), number: 60, headRefOid: copied, updatedAt: pull.updatedAt, mergedAt: "2026-11-06T00:00:00Z", closedAt: null, commits: [{ oid: copied, author: null, parentCount: 1 }] } satisfies CensusOutcome
