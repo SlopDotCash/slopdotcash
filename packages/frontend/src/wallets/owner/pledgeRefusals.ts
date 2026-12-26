@@ -26,9 +26,21 @@ export function errorText(caught: unknown): ReadonlyArray<string> {
 }
 
 /** @throws {never} */
+function includesBounded(part: string, needle: string, adjoining: RegExp): boolean {
+  for (let at = part.indexOf(needle); at >= 0; at = part.indexOf(needle, at + 1)) {
+    const before = at === 0 ? "" : part.charAt(at - 1);
+    const after = part.charAt(at + needle.length);
+    if (!adjoining.test(before) && !adjoining.test(after)) return true;
+  }
+  return false;
+}
+
+/** @throws {never} */
 export function contractError(caught: unknown, error: ContractError): boolean {
   const selector = error.selector.toLowerCase();
-  return errorText(caught).some((part) => part.toLowerCase().includes(selector) || part.includes(error.name));
+  return errorText(caught).some(
+    (part) => includesBounded(part.toLowerCase(), selector, /[0-9a-z]/u) || includesBounded(part, error.name, /[A-Za-z0-9_$]/u),
+  );
 }
 
 const pledgedFunds: ContractError = { name: PLEDGED_FUNDS_ERROR, selector: PLEDGED_FUNDS_SELECTOR };
