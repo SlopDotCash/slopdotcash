@@ -431,6 +431,7 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
     if (seen.has(identity)) continue;
     seen.add(identity);
     let directory: string | null = source.directory;
+    const directoryStack: Array<string | null> = [];
     let subshellCd = false;
     let inSubshell = false;
     let blocks = 0;
@@ -553,17 +554,37 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
         }
       }
       if (handled || !command) continue;
-      const name = posix.basename(command.value);
+      let name = posix.basename(command.value);
+      if (name === "builtin" && /^(?:cd|pushd|popd)$/u.test(words[offset]?.value ?? "")) {
+        name = words[offset]?.value ?? name;
+        offset += 1;
+      }
       if (/^(?:eval|exec|command)$/u.test(name)) {
         missing(source.path);
         continue;
       }
-      if (name === "cd") {
+      if (name === "cd" || name === "pushd" || name === "popd") {
         if (inSubshell) {
           subshellCd = true;
           continue;
         }
+        if (parsed.conditional.has(words) || blocks > 0 || braces > 0) directoryStack.length = 0;
+        if (name === "popd") {
+          if (words[offset] !== undefined || parsed.conditional.has(words) || blocks > 0 || braces > 0) directory = null;
+          else if (directoryStack.length > 0) directory = directoryStack.pop() ?? null;
+          continue;
+        }
         const target = words[offset];
+        if (name === "pushd" && target === undefined) {
+          if (parsed.conditional.has(words) || blocks > 0 || braces > 0) directory = null;
+          else if (directoryStack.length > 0) {
+            const top = directoryStack[directoryStack.length - 1] ?? null;
+            directoryStack[directoryStack.length - 1] = directory;
+            directory = top;
+          }
+          continue;
+        }
+        if (name === "pushd") directoryStack.push(directory);
         const scriptDirectory = posix.dirname(source.path) === "." ? "" : posix.dirname(source.path);
         directory =
           parsed.conditional.has(words) || blocks > 0 || braces > 0
