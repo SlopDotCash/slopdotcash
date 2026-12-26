@@ -51,3 +51,21 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites file-sync", () => {
+  it("counts the file this family writes, and only that file", () => {
+    expect(shellWrites("unison gen/local other/remote", "/repo")).toEqual(["/repo/gen/local", "/repo/other/remote"]);
+    expect(shellWrites("unison -batch gen/local other/remote", "/repo")).toEqual(["/repo/gen/local", "/repo/other/remote"]);
+    expect(shellWrites("syncthing --home=gen/config", "/repo")).toEqual(["/repo/gen/config"]);
+    expect(shellWrites("syncthing --home gen/config serve", "/repo")).toEqual(["/repo/gen/config"]);
+    expect(shellWrites("cd gen && unison local ../other", "/repo")).toEqual(["/repo/gen/local", "/repo/other"]);
+    expect(shellWrites("sudo syncthing --home=gen/config", "/repo")).toEqual(["/repo/gen/config"]);
+    expect(shellWrites("unison --help", "/repo")).toEqual([]);
+    expect(shellWrites("syncthing --version", "/repo")).toEqual([]);
+    expect(shellWrites("unison - /dev/null", "/repo")).toEqual([]);
+    expect(shellWrites("syncthing --home=https://example.com/config", "/repo")).toEqual([]);
+    expect(shellWrites("syncthing --home=$OUT", "/repo")).toEqual([]);
+    expect(shellWrites("echo x > gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+    expect(shellWrites("echo x | tee gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+  });
+});
