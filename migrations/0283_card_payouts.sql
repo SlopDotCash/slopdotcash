@@ -20,6 +20,9 @@ CREATE TABLE card_payee_accounts (
   entity TEXT NOT NULL CHECK (entity IN ('person', 'company')),
   name TEXT CHECK (name IS NULL OR length(name) BETWEEN 1 AND 500),
   state TEXT NOT NULL CHECK (state IN ('missing', 'checking', 'ready', 'barred')),
+  name_check TEXT NOT NULL DEFAULT 'unread' CHECK (name_check IN ('clear', 'held', 'unread')),
+  name_undecided INTEGER NOT NULL DEFAULT 0 CHECK (name_undecided >= 0),
+  name_checked_at TEXT,
   changed_at TEXT NOT NULL,
   opened_at TEXT NOT NULL,
   looked_at TEXT NOT NULL,
@@ -33,7 +36,7 @@ CREATE TABLE card_payee_changes (
   change_id INTEGER PRIMARY KEY,
   repository_id INTEGER CHECK (repository_id IS NULL OR repository_id > 0),
   mode TEXT NOT NULL CHECK (mode IN ('test', 'live')),
-  what TEXT NOT NULL CHECK (what IN ('named', 'removed', 'new-owner', 'opened', 'details')),
+  what TEXT NOT NULL CHECK (what IN ('named', 'confirmed', 'removed', 'new-owner', 'opened', 'details')),
   github_id INTEGER NOT NULL CHECK (github_id > 0),
   account_ref TEXT,
   method_ref TEXT,
@@ -53,6 +56,15 @@ BEGIN
     FROM card_payees WHERE repository_id = OLD.repository_id;
   DELETE FROM card_payees WHERE repository_id = OLD.repository_id;
 END;
+
+-- spec/cards/payouts.md, "The admin who named the payee is still one, or a current admin confirms the payee"
+CREATE TABLE card_payee_admins (
+  repository_id INTEGER NOT NULL CHECK (repository_id > 0),
+  github_id INTEGER NOT NULL CHECK (github_id > 0),
+  still_admin INTEGER NOT NULL CHECK (still_admin IN (0, 1)),
+  read_at TEXT NOT NULL,
+  PRIMARY KEY (repository_id, github_id)
+) STRICT;
 
 -- spec/cards/payouts.md, "A tax form counts once an administrator recorded it, under the same name and before it expires"
 CREATE TABLE card_tax_forms (
@@ -99,13 +111,18 @@ CREATE TABLE card_payouts (
   payee_id INTEGER,
   account_ref TEXT,
   method_ref TEXT,
-  waits_for TEXT CHECK (waits_for IS NULL OR waits_for IN ('share', 'disputes', 'payee', 'change', 'hold', 'name', 'tax-form')),
+  waits_for TEXT CHECK (waits_for IS NULL OR waits_for IN ('share', 'disputes', 'admin', 'admin-unread', 'payee', 'change', 'hold', 'name', 'tax-form')),
   payment_ref TEXT CHECK (payment_ref IS NULL OR length(payment_ref) BETWEEN 1 AND 255),
   written_at TEXT NOT NULL,
   tried_at TEXT,
+  from_account TEXT CHECK (from_account IS NULL OR length(from_account) BETWEEN 1 AND 255),
+  refused_at TEXT,
+  failure_reason TEXT CHECK (failure_reason IS NULL OR length(failure_reason) BETWEEN 1 AND 80),
   next_at TEXT,
   posted_at TEXT,
   ended_at TEXT,
+  told_at TEXT,
+  CHECK (tried_at IS NULL OR from_account IS NOT NULL),
   CHECK (state = 'noted' OR (amount_minor >= 2500 AND payee_id IS NOT NULL AND account_ref IS NOT NULL AND method_ref IS NOT NULL)),
   CHECK (state NOT IN ('on-its-way', 'posted', 'failed', 'came-back') OR tried_at IS NOT NULL),
   CHECK (state NOT IN ('on-its-way', 'posted', 'came-back') OR payment_ref IS NOT NULL)
@@ -114,6 +131,9 @@ CREATE INDEX card_shares_ready ON card_shares (mode, ready_at) WHERE state = 'wa
 CREATE UNIQUE INDEX card_payouts_month ON card_payouts (repository_id, mode, month) WHERE state NOT IN ('noted', 'dropped');
 CREATE UNIQUE INDEX card_payouts_payment ON card_payouts (payment_ref) WHERE payment_ref IS NOT NULL;
 CREATE INDEX card_payouts_due ON card_payouts (mode, next_at) WHERE state IN ('written', 'on-its-way', 'posted');
+CREATE INDEX card_payouts_unsent ON card_payouts (mode, tried_at) WHERE state = 'written';
+CREATE INDEX card_payouts_untold ON card_payouts (mode, ended_at) WHERE told_at IS NULL AND state IN ('failed', 'came-back', 'dropped');
+CREATE INDEX card_payouts_account ON card_payouts (account_ref);
 CREATE INDEX card_payouts_repository ON card_payouts (repository_id, mode, written_at);
 
 -- spec/cards/payouts.md, "A share is in at most one payment that still counts"
@@ -134,6 +154,9 @@ WHEN OLD.state IN ('noted', 'dropped', 'failed', 'came-back') AND NEW.state <> O
 BEGIN SELECT RAISE(ABORT, 'a finished payment stays finished'); END;
 CREATE TRIGGER card_payouts_fixed BEFORE UPDATE OF payout_id, repository_id, mode, month, fresh_minor, taken_off_minor, amount_minor, payee_id, account_ref, method_ref ON card_payouts
 BEGIN SELECT RAISE(ABORT, 'a written payment keeps its details'); END;
+CREATE TRIGGER card_payouts_one_account BEFORE UPDATE OF from_account ON card_payouts
+WHEN OLD.from_account IS NOT NULL AND NEW.from_account IS NOT OLD.from_account
+BEGIN SELECT RAISE(ABORT, 'a tried payment keeps the account it is paid from'); END;
 CREATE TRIGGER card_payouts_no_delete BEFORE DELETE ON card_payouts
 BEGIN SELECT RAISE(ABORT, 'payments are permanent'); END;
 CREATE TRIGGER card_payout_shares_only_free BEFORE UPDATE ON card_payout_shares

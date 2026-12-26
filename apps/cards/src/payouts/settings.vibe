@@ -12,7 +12,7 @@ export service PayoutSettings {
   readonly webhookSecret: Redacted.Redacted<string>
 }
 
-const switches: ReadonlyMap<string | undefined, PayoutMode> = new Map([["live", "PayoutsLive"], ["record", "PayoutsRecord"]])
+const switches: ReadonlyMap<string | undefined, PayoutMode> = new Map([["live", "PayoutsLive"], ["record", "PayoutsRecord"], ["off", "PayoutsOff"], ["", "PayoutsOff"], [undefined, "PayoutsOff"]])
 
 export function payoutSettings(vars: CardVars) {
   const cards = cardSettingsOf(vars)
@@ -21,7 +21,7 @@ export function payoutSettings(vars: CardVars) {
   const account = vars.STRIPE_PAYOUTS_ACCOUNT ?? ""
   const secret = vars.STRIPE_PAYOUTS_WEBHOOK_SECRET ?? ""
   return Layer.succeed(PayoutSettings, {
-    power: payoutPower(switches.get(vars.CARD_PAYOUT_MODE) ?? "PayoutsOff", cards.readiness, money, keyKindOf(key), /^fa_[A-Za-z0-9_]+$/u.test(account), secret !== ""),
+    power: payoutPower(switches.get(vars.CARD_PAYOUT_MODE) ?? "PayoutsUnknown", cards.readiness, money, keyKindOf(key), /^fa_[A-Za-z0-9_]+$/u.test(account), secret !== ""),
     mode: cards.paid ?? "live",
     account,
     returnOrigin: cards.returnOrigin,

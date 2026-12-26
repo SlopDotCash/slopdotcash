@@ -34,12 +34,25 @@ layer(NodeServices.layer)((it) => {
     assert.deepStrictEqual(holders, ["slop-cards"])
   })
 
+  it.effect(`A release with an unknown payout switch, or a live one whose secrets are not required or whose cards are not live, stops before it publishes anything (spec/cards/payouts.md, "Payouts have their own switch, and recording sends nothing")`, () => effect {
+    const reviewed = try readReviewed(repoRoot)
+    const secrets = ["STRIPE_PAYOUTS_KEY", "STRIPE_PAYOUTS_ACCOUNT", "STRIPE_PAYOUTS_WEBHOOK_SECRET"]
+    const issue = (mode: string, expectedSecrets: ReadonlyArray<string>, vars: Readonly<Record<string, string>> = {}) =>
+      isolationIssue(withVars(reviewed, { "slop-cards": { CARD_PAYOUT_MODE: mode, ...vars }, ...vars["CARD_MODE"] === undefined ? {} : { "slop-slopbot": vars, "eliza-computer": vars } }).map((entry) => entry.file.name === "slop-cards" ? { ...entry, file: { ...entry.file, expectedSecrets } } : entry))
+    assert.deepStrictEqual([issue("Live", secrets), issue("live", []), issue("live", secrets.slice(1)), issue("live", secrets, { CARD_MODE: "record" }), issue("live", secrets), issue("record", []), issue("off", [])], [
+      "CARD_PAYOUT_MODE must be one of off, record and live",
+      `CARD_PAYOUT_MODE is live, so expectedSecrets of slop-cards must list ${secrets.join(", ")}`,
+      "CARD_PAYOUT_MODE is live, so expectedSecrets of slop-cards must list STRIPE_PAYOUTS_KEY",
+      "CARD_PAYOUT_MODE is live, so CARD_MODE must be live too",
+      undefined, undefined, undefined,
+    ])
+  })
+
   it.effect(`The maintainer terms say card payouts have started only when the reviewed switch is live (spec/cards/payouts.md, "Payouts have their own switch, and recording sends nothing")`, () => effect {
     const found = configsFor(try readReviewed(repoRoot), "CardService", "Production")
     const cards = try fromNullishOr(typeof found === "string" ? undefined : found[0])
-    const text = try (try FileSystem.FileSystem).readFileString((try Path.Path).join(repoRoot, "packages/frontend/src/screens/cards/terms.ts"))
-    const said = /export const cardPayoutsStarted: boolean = (true|false);/u.exec(text)?.[1]
-    assert.strictEqual(said, String(cards.file.vars?.CARD_PAYOUT_MODE === "live"))
+    const text = try (try FileSystem.FileSystem).readFileString((try Path.Path).join(repoRoot, "packages/frontend/src/screens/public/terms/slopbot-maintainer-terms.tsx"))
+    assert.strictEqual(text.includes("We pay card shares each month."), cards.file.vars?.CARD_PAYOUT_MODE === "live")
   })
 
   it.effect("A release whose Slopbot, card service and site differ on the card mode or the repositories stops before it publishes anything", () => effect {

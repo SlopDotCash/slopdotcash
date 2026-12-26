@@ -26,7 +26,7 @@ export const PayoutView = Schema.Struct({
   onItsWayMinor: Schema.Int,
   paidMinor: Schema.Int,
   last: Schema.NullOr(Schema.Struct({ month: Schema.String, amountMinor: Schema.Int, state: Schema.Literals(["on-its-way", "paid", "failed", "came-back"]) })),
-  waitsFor: Schema.NullOr(Schema.Literals(["share", "disputes", "payee", "change", "check", "tax-form"])),
+  waitsFor: Schema.NullOr(Schema.Literals(["share", "disputes", "admin", "payee", "change", "check", "tax-form"])),
 })
 
 export const RecordTaxForm = Schema.Struct({ record: Schema.Literal("tax-form"), githubId: Id, kind: Short, signedOn: Day, expiresOn: Schema.NullOr(Day), recordedBy: Short })

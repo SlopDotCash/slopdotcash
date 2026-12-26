@@ -54,8 +54,6 @@ const countryNames = new Intl.DisplayNames(["en"], { type: "region" });
 
 export const payoutPlaces = [...payoutCountries].map((code) => ({ code, name: countryNames.of(code) ?? code })).toSorted((left, right) => left.name.localeCompare(right.name));
 
-export const cardPayoutsStarted: boolean = false;
-
 export const maintainerTerms = {
   version: maintainerTermsVersion,
   page: "/slopbot/maintainer-terms",

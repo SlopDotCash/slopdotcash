@@ -34,7 +34,7 @@ acceptance.
 import cardGate as G from "../slopbot/cardGate"
 import charges as C from "./charges"
 type OptInAnswer = OptedIn | NotAdmin | AdminUnread | MaintainerTermsMoved
-pure val maintainerTermsVersion = "2027-01-06"
+pure val maintainerTermsVersion = "2026-12-27"
 pure def optInAnswer(admin: G::Fact, currentTerms: bool): OptInAnswer =
   if (admin == G::FactUnknown) AdminUnread
   else if (admin == G::FactNo) NotAdmin

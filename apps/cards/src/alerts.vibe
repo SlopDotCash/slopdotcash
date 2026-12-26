@@ -6,7 +6,7 @@ import { outboundVia } from "@repo/platform/http"
 import type { PaidMode } from "./config.vibe"
 
 type StoredKind = "daily-limit" | "records-differ" | "refunds-waiting" | "refund-failed" | "page-limit"
-type UnsentKind = "no-receipt" | "blocked-issuer" | "payout-waits" | "payout-records" | "payee-name"
+type UnsentKind = "no-receipt" | "blocked-issuer" | "payout-waits" | "payout-records" | "payee-name" | "payout-failed" | "payout-short" | "payout-settings" | "payout-plan"
 
 interface NamedPull {
   readonly repositoryId: number
@@ -17,7 +17,11 @@ export interface AboutPull extends NamedPull {
   readonly count: number
 }
 
-export interface CardAlert extends Partial<NamedPull> {
+interface Details extends Partial<NamedPull> {
+  readonly amountMinor?: number
+}
+
+export interface CardAlert extends Details {
   readonly kind: StoredKind | UnsentKind
   readonly mode: PaidMode
   readonly day: string
@@ -42,21 +46,21 @@ export function administrator(fetcher: Fetcher) {
   }), outboundVia(fetcher))
 }
 
-const unsentMarks: Readonly<Record<UnsentKind, string>> = { "no-receipt": "rcpt", "blocked-issuer": "bank", "payout-waits": "pout", "payout-records": "prec", "payee-name": "pnam" }
+const unsentMarks: Readonly<Record<UnsentKind, string>> = { "no-receipt": "rcpt", "blocked-issuer": "bank", "payout-waits": "pout", "payout-records": "prec", "payee-name": "pnam", "payout-failed": "pfal", "payout-short": "pshr", "payout-settings": "pset", "payout-plan": "ppln" }
 
 function storedAs(kind: CardAlert["kind"], day: string): { readonly kind: StoredKind; readonly day: string } {
   if (kind === "daily-limit" || kind === "records-differ" || kind === "refunds-waiting" || kind === "refund-failed" || kind === "page-limit") return { kind, day }
   return { kind: "records-differ", day: `${unsentMarks[kind]}${day.slice(2).replaceAll("-", "")}` }
 }
 
-export effect function alertOnce(kind: CardAlert["kind"], mode: PaidMode, count: number, pull?: NamedPull) {
+export effect function alertOnce(kind: CardAlert["kind"], mode: PaidMode, count: number, details?: Details) {
   const database = try D1
   const at = try isoNow()
   const day = at.slice(0, 10)
   const stored = storedAs(kind, day)
   const claimed = try database.run(sql`INSERT INTO card_alerts (day, kind, mode, sent_at) VALUES (${stored.day}, ${stored.kind}, ${mode}, ${at}) ON CONFLICT(day, kind, mode) DO NOTHING`)
-  if (claimed !== 1) return
-  if (try (try Administrator).tell({ kind, mode, day, count, ...pull })) return
+  if (claimed !== 1) return false
+  if (try (try Administrator).tell({ kind, mode, day, count, ...details })) return true
   try database.run(sql`DELETE FROM card_alerts WHERE day = ${stored.day} AND kind = ${stored.kind} AND mode = ${mode}`)
   throw new AlertNotDelivered({ kind })
 }

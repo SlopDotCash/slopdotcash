@@ -32,7 +32,7 @@ export interface FakeIntent {
   readonly from: { financial_account: string; currency: string };
   readonly to: { recipient: string; payout_method: string; currency: string };
   metadata: Record<string, string> | null;
-  next_action: { type: string } | null;
+  next_action: { type: string; handle_failure?: { failure_reason: string } } | null;
 }
 
 export interface PayoutCall {
@@ -52,7 +52,7 @@ const month = 30 * 24 * 60 * 60 * 1000;
 const intents = "/v2/money_management/payout_intents";
 const known: Readonly<Record<string, readonly string[]>> = {
   "/v2/core/accounts": ["contact_email", "display_name", "identity.country", "identity.entity_type", "configuration.recipient.capabilities.bank_accounts.ach.requested", "configuration.recipient.capabilities.bank_accounts.fps.requested", "configuration.recipient.capabilities.bank_accounts.sepa.requested", "configuration.recipient.capabilities.bank_accounts.local.requested"],
-  "/v2/core/account_links": ["account", "use_case.type", ...["account_onboarding", "account_update"].flatMap((type) => ["configurations.0", "return_url", "refresh_url"].map((name) => `use_case.${type}.${name}`))],
+  "/v2/core/account_links": ["account", "use_case.type", ...["account_onboarding", "account_update"].flatMap((type) => ["return_url", "refresh_url", "collection_options.fields", "collection_options.future_requirements"].map((name) => `use_case.${type}.${name}`))],
   [intents]: ["from.financial_account", "from.currency", "to.recipient", "to.payout_method", "amount.value", "amount.currency", "description", "metadata.kind", "metadata.payout", "metadata.repository", "metadata.month"],
 };
 
@@ -63,6 +63,13 @@ function leaves(value: unknown, path = ""): readonly string[] {
 
 function failure(status: number, code: string): Answer {
   return { status, body: { error: { code, message: "Jane Private 000123456789 is a private message" } } };
+}
+
+/** @throws {never} */
+export function millisOf(run: () => void): number {
+  const started = performance.now();
+  run();
+  return performance.now() - started;
 }
 
 /** @throws {never} */
@@ -79,7 +86,7 @@ export function payoutsFake(now: () => number, live: boolean) {
   const calls: PayoutCall[] = [];
   const fates: PayoutFate[] = [];
   const saved = new Map<string, { readonly at: number; readonly text: string; readonly body: unknown }>();
-  const state = { listable: true, readable: true, cancels: true };
+  const state = { listable: true, readable: true, cancels: true, numbered: true, funds: 100_000_000 as number | undefined };
   const during: { sending: (() => Promise<void>) | undefined } = { sending: undefined };
 
   function pageOf<T extends { readonly id: string }>(url: URL, entries: readonly T[]): Answer {
@@ -94,7 +101,12 @@ export function payoutsFake(now: () => number, live: boolean) {
 
   function got(url: URL, context: string | null): Answer {
     if (!state.readable) return failure(500, "api_error");
-    if (url.pathname === intents) return state.listable ? pageOf(url, made) : failure(500, "api_error");
+    const holding = /^\/v2\/money_management\/financial_accounts\/([^/]+)$/u.exec(url.pathname)?.[1];
+    if (holding !== undefined) {
+      const available: Record<string, unknown> = state.funds === undefined ? {} : { usd: { value: state.funds, currency: "usd" } };
+      return { status: 200, body: { id: holding, object: "v2.money_management.financial_account", livemode: live, status: "open", balance: { available, inbound_pending: {}, outbound_pending: {} } } };
+    }
+    if (url.pathname === intents) return state.listable ? pageOf(url, state.numbered ? made : made.map((entry) => ({ ...entry, metadata: null }))) : failure(500, "api_error");
     if (url.pathname === "/v2/money_management/payout_methods") {
       const account = accounts.find((entry) => entry.id === context);
       return account === undefined ? failure(400, "invalid_context") : pageOf(url, account.methods.map(methodOf));
@@ -156,9 +168,9 @@ export function payoutsFake(now: () => number, live: boolean) {
       account.methods.push({ id: next("pm"), created: at(), archived: false, country: details.bank ?? account.country, usable: "eligible" });
     },
     /** @throws {never} */
-    move(intent: FakeIntent, status: "posted" | "failed" | "confirm"): void {
+    move(intent: FakeIntent, status: "posted" | "failed" | "confirm", reason = "payout_method_closed"): void {
       intent.status = status === "posted" ? "posted" : "requires_action";
-      intent.next_action = status === "posted" ? null : { type: status === "failed" ? "handle_failure" : "confirm" };
+      intent.next_action = status === "posted" ? null : status === "failed" ? { type: "handle_failure", handle_failure: { failure_reason: reason } } : { type: "confirm" };
     },
     /** @throws {unknown} */
     async answer(request: Request): Promise<Response> {

@@ -106,8 +106,8 @@ export effect function setWallet(actor: string, repository: string, address: str
   return call(cardWallet, { body: { repository, address } }, setupOptions(actor)) catch effect (failure) => { throw failed(failure) }
 }
 
-export effect function namePayee(actor: string, repository: string, login: string | null) {
-  return call(cardPayee, { body: { repository, login, ...(login === null ? {} : { termsVersion: maintainerTerms.version }) } }, setupOptions(actor)) catch effect (failure) => { throw failed(failure) }
+export effect function namePayee(actor: string, repository: string, login: string | null, how: { readonly accepts?: boolean; readonly confirm?: boolean } = {}) {
+  return call(cardPayee, { body: { repository, login, ...(how.accepts === true ? { termsVersion: maintainerTerms.version } : {}), ...(how.confirm === true ? { confirm: true } : {}) } }, setupOptions(actor)) catch effect (failure) => { throw failed(failure) }
 }
 
 export effect function openBankDetails(actor: string, repository: string, details: { readonly country: string; readonly entity: "person" | "company"; readonly email: string }) {

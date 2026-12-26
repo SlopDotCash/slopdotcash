@@ -1042,13 +1042,15 @@
             "Story: Pay a project its share once a month, and never twice",
             "Story: Pay a project its share once a month, and never twice / Payouts have their own switch, and recording sends nothing",
             "Story: Pay a project its share once a month, and never twice / An admin picks who is paid, and only that person gives bank details",
+            "Story: Pay a project its share once a month, and never twice / The admin who named the payee is still one, or a current admin confirms the payee",
             "Story: Pay a project its share once a month, and never twice / What Stripe says about a payee is read again before every payment, and a change waits 7 days",
             "Story: Pay a project its share once a month, and never twice / Money leaves only when every check is clear, and a check that was not read is not clear",
             "Story: Pay a project its share once a month, and never twice / A tax form counts once an administrator recorded it, under the same name and before it expires",
             "Story: Pay a project its share once a month, and never twice / A payee's name is compared with the US Treasury's list, and a possible match waits for an administrator",
             "Story: Pay a project its share once a month, and never twice / A payment is written down with its exact shares before anything is sent, once a month and from US$25",
+            "Story: Pay a project its share once a month, and never twice / Nothing is sent when the account holds too little, and the month stays open",
             "Story: Pay a project its share once a month, and never twice / A share is in at most one payment that still counts",
-            "Story: Pay a project its share once a month, and never twice / A payment is looked up at Stripe before it is tried again, and only while its key still works",
+            "Story: Pay a project its share once a month, and never twice / A payment is looked up at Stripe before it is tried again, and is never given up because time passed",
             "Story: Pay a project its share once a month, and never twice / Posted is not final, and shares come free only when Stripe can no longer send the payment",
             "Story: Pay a project its share once a month, and never twice / The setup page names the payee, and says what waits, what is on its way and what was paid"
           ]

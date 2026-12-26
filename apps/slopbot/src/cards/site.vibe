@@ -1,4 +1,4 @@
-// spec/cards/payouts.md, "An admin picks who is paid, and only that person gives bank details"; spec/cards/payouts.md, "The setup page names the payee, and says what waits, what is on its way and what was paid"; spec/cards/shares.md, "Nobody turns the share on from a place US sanctions law bars us from paying"; spec/cards/shares.md, "A contributor sees how often the project merges, from five decided pull requests on"; spec/slopbot/cardPages.md, "The site passes on only the signed-in member's own ID, and is plainly not on without the card service"; spec/slopbot/cardPages.md, "The card page sends only the author of a standing ask to Stripe, and says what the service knows now"; spec/slopbot/cardPages.md, "Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out"; spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/slopbot/cardPages.md, "A named payee opens setup without write access, and sees only their own step"; spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on"; spec/slopbot/cardDeposits.md, "An admin sets the wallet a project's part goes to, and a new owner clears it"; spec/cards/places.md, "A payment is refused from a listed country or a listed region of Ukraine, and an unknown place is allowed"
+// spec/cards/payouts.md, "The admin who named the payee is still one, or a current admin confirms the payee"; spec/cards/payouts.md, "An admin picks who is paid, and only that person gives bank details"; spec/cards/payouts.md, "The setup page names the payee, and says what waits, what is on its way and what was paid"; spec/cards/shares.md, "Nobody turns the share on from a place US sanctions law bars us from paying"; spec/cards/shares.md, "A contributor sees how often the project merges, from five decided pull requests on"; spec/slopbot/cardPages.md, "The site passes on only the signed-in member's own ID, and is plainly not on without the card service"; spec/slopbot/cardPages.md, "The card page sends only the author of a standing ask to Stripe, and says what the service knows now"; spec/slopbot/cardPages.md, "Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out"; spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/slopbot/cardPages.md, "A named payee opens setup without write access, and sees only their own step"; spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on"; spec/slopbot/cardDeposits.md, "An admin sets the wallet a project's part goes to, and a new owner clears it"; spec/cards/places.md, "A payment is refused from a listed country or a listed region of Ukraine, and an unknown place is allowed"
 import type { CardServiceClient, PayoutView } from "@repo/cards/client"
 import { isoNow, nowSeconds } from "@repo/platform/clock"
 import { GitHub } from "@repo/platform/github"
@@ -12,6 +12,7 @@ import { type HolderState, type OptInStep, cardHeld, optInStep, setupAdmitted, s
 import type { WalletStep } from "../../gen/slopbot__cardDeposits.effect.vibe"
 import { type CardMode, rejectionCents } from "../../gen/slopbot__cardGate.effect.vibe"
 import {
+  type CardPayeeBody,
   type CardPayeeOpenBody,
   type CardStartBody,
   type CardSwitchBody,
@@ -34,10 +35,11 @@ import {
 } from "../client/cards.vibe"
 import { absentOn404 } from "../context/load.vibe"
 import { parseRepoQuery, refused, verifiedAccess } from "../marketplace/routes.vibe"
-import { earningView, recordOptIn, refreshEarning, sharesWith } from "./earnings.vibe"
+import { acceptedNow, earningView, recordOptIn, refreshEarning, sharesWith } from "./earnings.vibe"
 import { heldDeposit } from "./depositRead.vibe"
 import { CardErrands } from "./jobsRoute.vibe"
 import { setTrusted, turnOffCards, turnOnCards } from "./repositories.vibe"
+import { noteAdmin, payeeNamed } from "./payeeAdmins.vibe"
 import { CardService } from "./service.vibe"
 import { cardRepositoryNamed, mergeRecord, ownNotices, setupPull, setupPulls, trustedPeople } from "./siteStore.vibe"
 import { askRow, cardRepository, noteSource, noticesOf, standingAsksOf, waiveRejection } from "./store.vibe"
@@ -282,17 +284,19 @@ const payeeRefusals: Readonly<Record<Exclude<PayeeStep, "RecordPayee" | "ClearPa
   PayeeUnknown: [404, "login_not_found", "GitHub has no person with that login."],
 }
 
-effect function payeeChanged(actor: Actor, repository: string, typed: string | null, accepted: string | undefined) {
+effect function payeeChanged(actor: Actor, { repository, login: typed, termsVersion: accepted, confirm }: typeof CardPayeeBody.Type) {
   const held = try maintained(actor, repository)
   if (held.admin) try earningNow(held)
   const { repositoryId } = held.canonical
-  const [blocked, sharing] = try.all [requestPlace().pipe(Effect.map(placeBlocked)), sharesWith(repositoryId, held.ownerId)]
-  const stepFor = (person: boolean) => payeeStep(held.admin, typed === null, blocked, sharing, accepted === maintainerTermsVersion, person)
-  const payee = typed !== null && stepFor(true) === "RecordPayee" ? try personNamed(typed) : undefined
+  const [blocked, sharing, before] = try.all [requestPlace().pipe(Effect.map(placeBlocked)), sharesWith(repositoryId, held.ownerId), acceptedNow(repositoryId, held.ownerId)]
+  const accepts = accepted === maintainerTermsVersion
+  const stepFor = (person: boolean) => payeeStep(held.admin, typed === null, blocked, sharing, accepts || accepted === undefined && before, person)
+  const payee = typed !== null && stepFor(true) === "RecordPayee" ? confirm === true ? try payeeNamed(repositoryId, held.ownerId, held.mode, typed) : try personNamed(typed) : undefined
   const step = stepFor(payee !== undefined)
   if (step !== "RecordPayee" && step !== "ClearPayee") throw refused(...payeeRefusals[step])
   const change = { repositoryId, ownerId: held.ownerId, by: held.githubId }
-  if (payee !== undefined) try recordOptIn(repositoryId, held.ownerId, { id: held.githubId, login: actor.login })
+  if (accepts && payee !== undefined) try recordOptIn(repositoryId, held.ownerId, { id: held.githubId, login: actor.login })
+  if (payee !== undefined) try noteAdmin(repositoryId, held.githubId, true)
   try held.client.changePayee({ ...change, payee: payee === undefined ? null : { githubId: payee.id, login: payee.login } })
   return try settled(held, true)
 }
@@ -377,7 +381,7 @@ export const cardRoutes = Layer.mergeAll(
   handle(cardWaive, ({ actor, body }) => waivedBy(actor, body.repository, body.number)),
   handle(cardEarnOptIn, ({ actor, body }) => optedIn(actor, body.repository, body.termsVersion)),
   handle(cardWallet, ({ actor, body }) => walletChanged(actor, body.repository, body.address)),
-  handle(cardPayee, ({ actor, body }) => payeeChanged(actor, body.repository, body.login, body.termsVersion)),
+  handle(cardPayee, ({ actor, body }) => payeeChanged(actor, body)),
   handle(cardPayeeOpen, ({ actor, body }) => payeeOpened(actor, body)),
   handleRaw(cardNotice, () => noticed("cards")),
   handleRaw(cardPayoutNotice, () => noticed("payouts")),

@@ -1,4 +1,4 @@
-// spec/cards/payouts.md, "An admin picks who is paid, and only that person gives bank details"; spec/cards/payouts.md, "What Stripe says about a payee is read again before every payment, and a change waits 7 days"
+// spec/cards/payouts.md, "The admin who named the payee is still one, or a current admin confirms the payee"; spec/cards/payouts.md, "An admin picks who is paid, and only that person gives bank details"; spec/cards/payouts.md, "What Stripe says about a payee is read again before every payment, and a change waits 7 days"
 import { isoAt, isoNow, nowSeconds } from "@repo/platform/clock"
 import { randomId } from "@repo/platform/crypto"
 import { D1, first, rows, sql } from "@repo/platform/d1"
@@ -9,7 +9,7 @@ import { refundPatience } from "../../gen/cards__charges.effect.vibe"
 import { secondsOf } from "../charges.vibe"
 import type { PaidMode } from "../config.vibe"
 import type { ChangePayeeInput, OpenPayeeInput } from "../client/payouts.schema.vibe"
-import { StoredPayeeState } from "./facts.vibe"
+import { StoredPayeeState, checkName } from "./facts.vibe"
 import { PayoutSettings } from "./settings.vibe"
 import { createPayee, payeeDetails, payeeLink } from "./stripe.vibe"
 
@@ -56,6 +56,8 @@ export effect function changePayee({ repositoryId, ownerId, by, payee }: typeof 
   const same = sql`EXISTS (SELECT 1 FROM card_payees p WHERE p.repository_id = ${repositoryId} AND p.mode = ${mode} AND p.owner_id = ${ownerId} AND p.github_id = ${payee.githubId})`
   try database.batch([
     sql`INSERT INTO card_payee_changes (repository_id, mode, what, github_id, changed_by, changed_at) SELECT ${repositoryId}, ${mode}, 'named', ${payee.githubId}, ${by}, ${at} WHERE ${sharing} AND NOT ${same}`,
+    sql`INSERT INTO card_payee_changes (repository_id, mode, what, github_id, changed_by, changed_at) SELECT ${repositoryId}, ${mode}, 'confirmed', ${payee.githubId}, ${by}, ${at} WHERE ${sharing} AND ${same} AND NOT EXISTS (SELECT 1 FROM card_payees p WHERE p.repository_id = ${repositoryId} AND p.mode = ${mode} AND p.set_by = ${by})`,
+    sql`UPDATE card_payees SET set_by = ${by} WHERE repository_id = ${repositoryId} AND mode = ${mode} AND github_id = ${payee.githubId} AND owner_id = ${ownerId} AND ${sharing}`,
     sql`INSERT INTO card_payees (repository_id, mode, owner_id, github_id, login, set_by, set_at) SELECT ${repositoryId}, ${mode}, ${ownerId}, ${payee.githubId}, ${payee.login}, ${by}, ${at} WHERE ${sharing} AND NOT ${same}
       ON CONFLICT(repository_id, mode) DO UPDATE SET owner_id = excluded.owner_id, github_id = excluded.github_id, login = excluded.login, set_by = excluded.set_by, set_at = excluded.set_at`,
   ])
@@ -80,7 +82,7 @@ effect function newAccount({ githubId, country, entity, email }: typeof OpenPaye
     sql`INSERT INTO card_payee_changes (repository_id, mode, what, github_id, account_ref, changed_by, changed_at) VALUES (NULL, ${mode}, 'opened', ${githubId}, ${made.id}, ${githubId}, ${at})`,
     before === undefined
       ? sql`${row} ON CONFLICT(github_id, mode) DO NOTHING`
-      : sql`${row} ON CONFLICT(github_id, mode) DO UPDATE SET account_ref = excluded.account_ref, method_ref = NULL, country = excluded.country, entity = excluded.entity, name = NULL, state = 'missing',
+      : sql`${row} ON CONFLICT(github_id, mode) DO UPDATE SET account_ref = excluded.account_ref, method_ref = NULL, country = excluded.country, entity = excluded.entity, name = NULL, state = 'missing', name_check = 'unread', name_undecided = 0, name_checked_at = NULL,
           changed_at = excluded.changed_at, opened_at = excluded.opened_at, looked_at = excluded.looked_at WHERE card_payee_accounts.account_ref = ${before.account_ref}`,
   ])
   return (try accountOf(githubId, mode))?.account_ref ?? made.id
@@ -114,12 +116,13 @@ export effect function lookAt(row: typeof AccountRow.Type) {
   const still = sql`github_id = ${row.github_id} AND mode = ${row.mode} AND account_ref = ${row.account_ref}`
   if (!changed) {
     try (try D1).run(sql`UPDATE card_payee_accounts SET state = ${state}, looked_at = ${at} WHERE ${still}`)
-    return
+    return try checkName(row.github_id, name, row.mode)
   }
   try (try D1).batch([
     sql`INSERT INTO card_payee_changes (repository_id, mode, what, github_id, account_ref, method_ref, changed_by, changed_at) VALUES (NULL, ${row.mode}, 'details', ${row.github_id}, ${row.account_ref}, ${method}, NULL, ${at})`,
-    sql`UPDATE card_payee_accounts SET state = ${state}, name = ${name}, method_ref = ${method}, country = ${country}, entity = ${seen.entity}, changed_at = ${at}, looked_at = ${at} WHERE ${still}`,
+    sql`UPDATE card_payee_accounts SET state = ${state}, name = ${name}, method_ref = ${method}, country = ${country}, entity = ${seen.entity}, changed_at = ${at}, looked_at = ${at}, name_check = 'unread', name_undecided = 0, name_checked_at = NULL WHERE ${still}`,
   ])
+  try checkName(row.github_id, name, row.mode)
 }
 
 export effect function lookAtPayees() {

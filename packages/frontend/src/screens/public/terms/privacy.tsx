@@ -126,7 +126,9 @@ export const privacy = (deposits: boolean): TermsPage => ({
         <li>
           <strong>Tax forms.</strong> Which form is on file for a payee, when it
           was signed, when it expires and who recorded it. We don&apos;t keep the
-          form or any tax number in this service.
+          form or any tax number in this service. This record, and any decision
+          about a name that looks like one on the sanctions list, carries the
+          payee&apos;s name and can&apos;t be deleted.
         </li>
       </ul>
 

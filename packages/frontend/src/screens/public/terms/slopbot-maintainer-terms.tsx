@@ -1,10 +1,10 @@
-// spec/cards/payouts.md, "Payouts have their own switch, and recording sends nothing"; spec/cards/shares.md, "Story: Record a project's share of a rejection its contributor paid for"; spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on"
+// spec/cards/shares.md, "Story: Record a project's share of a rejection its contributor paid for"; spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on"
 import { depositTerms } from "../../cards/deposits.ts";
-import { blockedPlaces, cardPayoutsStarted, cardTerms, maintainerTerms } from "../../cards/terms.ts";
+import { blockedPlaces, cardTerms, maintainerTerms } from "../../cards/terms.ts";
 import type { TermsPage } from "./terms.ts";
 
 const { exactAmount, help, oldAmount, page, payer } = cardTerms;
-const { leastPayout, monthlyCap, pauseDays, percent, settleDays, version, waitDays } = maintainerTerms;
+const { monthlyCap, pauseDays, percent, version, waitDays } = maintainerTerms;
 
 const barred = (
   <>
@@ -22,68 +22,10 @@ const tax = (
   <>
     <h2>Tax details</h2>
     <p>
-      Before the first card payout, the person or company being paid has to give
-      us a tax form. It is a W-9 for someone taxed in the United States and
-      usually a W-8 for anyone else. We can&apos;t pay until it is on file, and
-      one that expires has to be renewed. Email{" "}
-      <a href={`mailto:${help}`}>{help}</a> and we&apos;ll send the right one,
-      with how to return it. Don&apos;t email the filled-in form or any tax
-      number. We don&apos;t give tax advice.
-    </p>
-    <p>
-      For a payout by any other route, we may also ask for tax details first.
+      Before your first payout, we may ask for tax details. We can&apos;t pay
+      you until we have the ones we need. We don&apos;t give tax advice.
     </p>
   </>
-);
-
-const howPaid = (
-  <ul>
-    <li>
-      Someone with admin access names one GitHub account to be paid. Only
-      that person can add bank details, on a page run by Stripe, our payment
-      provider. Stripe or we may ask for more. They can be paid as a person
-      or as a company. Stripe keeps the details under{" "}
-      <a href="https://stripe.com/privacy">its own privacy policy</a>. We
-      never see the bank account.
-    </li>
-    <li>
-      We pay on the 1st of each month, UTC, once your project&apos;s ready
-      shares come to US{leastPayout} or more. Smaller amounts roll over. We
-      pay our own fees for the transfer, so they don&apos;t come out of your
-      part.
-    </li>
-    <li>
-      We send US dollars, and Stripe changes them into the currency of your
-      bank account. In Switzerland, the Czech Republic, Iceland and
-      Liechtenstein it arrives in euros.
-    </li>
-    <li>
-      Before each payout we check the payee&apos;s name against the US
-      Treasury&apos;s sanctions list. If a name looks alike, the payout waits
-      until a person has looked.
-    </li>
-    <li>
-      A payout can fail or come back from the bank. Then the money is there
-      for the next one.
-    </li>
-    <li>
-      If a share is cancelled after it was paid, it comes out of your
-      project&apos;s later shares. We never ask you to send money back.
-    </li>
-    <li>
-      Changing who is paid, or their bank details, makes payouts wait{" "}
-      {settleDays} days. The setup page shows who is named and when the wait
-      ends to everyone who can write to the repository.
-    </li>
-    <li>
-      Two disputed charges in {pauseDays} days pause payouts as well as new
-      shares.
-    </li>
-    <li>
-      If nobody has signed up to be paid, your project&apos;s shares are
-      kept while Slopbot is on, and for 12 months after it is turned off.
-    </li>
-  </ul>
 );
 
 export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
@@ -93,18 +35,11 @@ export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
     <p className="text-base">
       <strong>
         When a contributor pays for a rejected pull request, your project can
-        get part of it.{" "}
-        {cardPayoutsStarted ? (
-          <>We pay card shares each month.</>
-        ) : (
-          <>
-            Payouts have not started yet.
-            {deposits
-              ? " That is so for cards and for stablecoin deposits."
-              : null}{" "}
-            Until they do, we record what each project gets.
-          </>
-        )}
+        get part of it. Payouts have not started yet.
+        {deposits
+          ? " That is so for cards and for stablecoin deposits."
+          : null}{" "}
+        Until they do, we record what each project gets.
       </strong>
     </p>
   ),
@@ -113,8 +48,8 @@ export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
       <h2>Who provides this</h2>
       <p>
         {payer} provides the card service for Slopbot under license from Slop
-        Cash. In these terms, {payer} is &quot;we&quot;. {payer}{" "}
-        {cardPayoutsStarted ? "makes the payouts." : "will make the payouts once they start."}
+        Cash. In these terms, {payer} is &quot;we&quot;. {payer} will make the
+        payouts once they start.
       </p>
       <p>Slopbot stays free for you, with or without a share.</p>
 
@@ -190,15 +125,41 @@ export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
 
       <h2>Payouts</h2>
       <p>
-        {cardPayoutsStarted
-          ? "This is how payouts work:"
-          : "Payouts have not started yet, and we have no start date to give you. This is how they will work:"}
+        Payouts have not started yet, and we have no start date to give you. We
+        will update these terms before the first one. This is how we plan to run
+        them:
       </p>
-      {howPaid}
+      <ul>
+        <li>
+          Someone with admin access picks one person or company to be paid. They
+          sign up on Stripe&apos;s page, which checks who they are and takes
+          their bank details. We never see those details.
+        </li>
+        <li>
+          We pay on the 1st of each month, once your project&apos;s ready shares
+          come to US$25 or more. Smaller amounts roll over.
+        </li>
+        <li>
+          If a share is cancelled after it was paid, it comes out of your
+          project&apos;s later shares. We never ask you to send money back.
+        </li>
+        <li>
+          Changing who is paid pauses payouts for 7 days, and we tell the
+          repository admins we have on record.
+        </li>
+        <li>
+          Two disputed charges in {pauseDays} days pause payouts as well as new
+          shares.
+        </li>
+        <li>
+          If nobody has signed up to be paid, your project&apos;s shares are
+          kept while Slopbot is on, and for 12 months after it is turned off.
+        </li>
+      </ul>
 
-      <h2>{cardPayoutsStarted ? "Where we pay" : "Where we plan to pay"}</h2>
+      <h2>Where we plan to pay</h2>
       <p>
-        At first, we {cardPayoutsStarted ? "pay" : "plan to pay"} people and companies in the United States,
+        At first, we plan to pay people and companies in the United States,
         Canada, the United Kingdom, the European Economic Area and Switzerland.
         We have no plan yet for other places. If you are somewhere else, your
         project&apos;s shares are kept in the same way.

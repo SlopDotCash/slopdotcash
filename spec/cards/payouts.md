@@ -30,16 +30,24 @@ notices all have to be there, or nothing is sent. None of them is needed on
 their details, and a payment sent earlier is still followed. When the cards are
 paused, nothing new is sent and what was sent is still followed.
 
+`live` with something missing or wrong, and a switch set to a word that is none
+of the three, pay nobody, and an administrator is told once a day. The release
+refuses such a word, and a `live` whose three secrets are not all required.
+
 ```quint
 import charges as C from "./charges"
-type PayoutMode = PayoutsOff | PayoutsRecord | PayoutsLive
+type PayoutMode = PayoutsOff | PayoutsRecord | PayoutsLive | PayoutsUnknown
 type PayoutPower = NoPayouts | NotesOnly | NotesAndReads | ReadsOnly | SendsPayouts | PayoutsMisconfigured
 pure def keyFits(key: C::KeyKind, money: C::Money): bool =
   (key == C::LiveKey and money == C::LiveMoney) or (key == C::TestKey and money == C::TestMoney)
 pure def payoutPower(mode: PayoutMode, cards: C::Readiness, money: C::Money, key: C::KeyKind, account: bool, noticeSecret: bool): PayoutPower =
-  if (mode == PayoutsOff or money == C::NoMoney or not(C::returnsMoney(cards))) NoPayouts
-  else if (mode == PayoutsRecord) (if (keyFits(key, money)) NotesAndReads else NotesOnly)
-  else if (not(keyFits(key, money)) or not(account) or not(noticeSecret)) PayoutsMisconfigured
+  if (mode == PayoutsOff) NoPayouts
+  else if (mode == PayoutsUnknown) PayoutsMisconfigured
+  else if (mode == PayoutsRecord) (
+    if (money == C::NoMoney or not(C::returnsMoney(cards))) NoPayouts
+    else if (keyFits(key, money)) NotesAndReads
+    else NotesOnly)
+  else if (money == C::NoMoney or not(C::returnsMoney(cards)) or not(keyFits(key, money)) or not(account) or not(noticeSecret)) PayoutsMisconfigured
   else if (cards != C::Ready) ReadsOnly
   else SendsPayouts
 pure def mayNote(power: PayoutPower): bool = power == NotesOnly or power == NotesAndReads
@@ -48,7 +56,10 @@ pure def lawOnlyLiveSends(mode: PayoutMode, cards: C::Readiness, money: C::Money
   payoutPower(mode, cards, money, key, account, noticeSecret) == SendsPayouts implies
     (mode == PayoutsLive and cards == C::Ready and keyFits(key, money) and account and noticeSecret)
 pure def lawAMissingKeyStopsNothingBeforeLive(mode: PayoutMode, cards: C::Readiness, money: C::Money, account: bool, noticeSecret: bool): bool =
-  mode != PayoutsLive implies payoutPower(mode, cards, money, C::NoKey, account, noticeSecret) != PayoutsMisconfigured
+  Set(PayoutsOff, PayoutsRecord).contains(mode) implies payoutPower(mode, cards, money, C::NoKey, account, noticeSecret) != PayoutsMisconfigured
+pure def lawAWrongLiveSettingIsNeverSilent(cards: C::Readiness, money: C::Money, key: C::KeyKind, account: bool, noticeSecret: bool): bool =
+  payoutPower(PayoutsLive, cards, money, key, account, noticeSecret) != NoPayouts and
+    payoutPower(PayoutsUnknown, cards, money, key, account, noticeSecret) == PayoutsMisconfigured
 pure def lawATestKeyNeverPaysLiveShares(mode: PayoutMode, cards: C::Readiness, account: bool, noticeSecret: bool): bool =
   not(readsStripe(payoutPower(mode, cards, C::LiveMoney, C::TestKey, account, noticeSecret)))
 ```
@@ -57,7 +68,7 @@ pure def lawATestKeyNeverPaysLiveShares(mode: PayoutMode, cards: C::Readiness, a
 
 The payee is one GitHub account. Naming one needs admin access read from GitHub
 at that moment, the share turned on for the current owner, and the current
-maintainer terms, which the admin accepts in the same step. It is refused from a
+maintainer terms, accepted earlier or in the same step. It is refused from a
 [blocked place](./places.md). An admin can remove the payee at any time, from
 anywhere. When the repository's owner account changes, the payee is removed with
 the opt-in. Every change adds a line to a history that is never rewritten.
@@ -101,6 +112,31 @@ pure def lawOnlyThePayeeOpensStripe(power: PayoutPower, isPayee: bool, placeBloc
 pure def lawNoBlockedCountryIsServed(country: str): bool = P::countryBlocked(country) implies not(countryServed(country))
 ```
 
+### The admin who named the payee is still one, or a current admin confirms the payee
+
+An admin who named someone may lose their admin access later. Slopbot reads that
+person's access from GitHub every 6 hours and when they name someone, and writes
+down what GitHub said. A payment needs an answer that says admin and is under a
+day old. When GitHub says they are no longer an admin, payments wait, and the
+setup page says so. A current admin confirms the payee there by naming the same
+person again. That is not a change of payee, so nothing starts to wait 7 days. An
+answer that is missing or older than a day also makes payments wait.
+
+```quint
+type Check = CheckClear | CheckHeld | CheckUnread
+pure val adminLookSeconds = 21600
+pure val adminFreshSeconds = 86400
+pure def adminCheck(read: bool, stillAdmin: bool, sinceRead: int): Check =
+  if (not(read) or sinceRead < 0 or sinceRead > adminFreshSeconds) CheckUnread
+  else if (stillAdmin) CheckClear
+  else CheckHeld
+pure def adminLooksAgain(read: bool, sinceRead: int): bool = not(read) or sinceRead < 0 or sinceRead >= adminLookSeconds
+pure def lawOnlyAFreshAdminIsClear(read: bool, stillAdmin: bool, sinceRead: int): bool =
+  adminCheck(read, stillAdmin, sinceRead) == CheckClear implies (read and stillAdmin and sinceRead <= 86400)
+pure def lawAccessIsReadAgainBeforeItGoesStale(read: bool, stillAdmin: bool, sinceRead: int): bool =
+  not(adminLooksAgain(read, sinceRead)) implies adminCheck(read, stillAdmin, sinceRead) != CheckUnread
+```
+
 ### What Stripe says about a payee is read again before every payment, and a change waits 7 days
 
 Someone who gets into an admin's account could send the money to themselves. So
@@ -138,7 +174,8 @@ pure def lawTheWaitIsSevenDays(changedAt: int): bool =
 
 ### Money leaves only when every check is clear, and a check that was not read is not clear
 
-Before each try the service asks four things. Is any of the accounts behind the
+Before each try the service asks five things. Is the admin who named the payee
+still an admin of the repository? Is any of the accounts behind the
 payment on hold: the payee, the admin who named them and the admin who turned
 the share on? Is the payee's name off the US sanctions list? Is their tax form on
 file? Has nothing about the payee changed for 7 days? The share must still be on
@@ -151,23 +188,24 @@ paid. A project that waits stops no other project. The note written on `record`
 says what a payment would have waited for.
 
 ```quint
-type Check = CheckClear | CheckHeld | CheckUnread
-type PayoutFacts = { sharing: bool, disputed: bool, payee: PayeeState, settled: bool, hold: Check, name: Check, taxForm: Check }
-type PayoutGate = GateOpen | WaitsForShare | WaitsForDisputes | WaitsForPayee | WaitsForChange | WaitsForHold | WaitsForName | WaitsForTaxForm
+type PayoutFacts = { sharing: bool, disputed: bool, payee: PayeeState, admin: Check, settled: bool, hold: Check, name: Check, taxForm: Check }
+type PayoutGate = GateOpen | WaitsForShare | WaitsForDisputes | WaitsForAdmin | WaitsForAdminRead | WaitsForPayee | WaitsForChange | WaitsForHold | WaitsForName | WaitsForTaxForm
 pure def payoutGate(facts: PayoutFacts): PayoutGate =
   if (not(facts.sharing)) WaitsForShare
   else if (facts.disputed) WaitsForDisputes
+  else if (facts.admin == CheckHeld) WaitsForAdmin
   else if (facts.payee != PayeeReady) WaitsForPayee
   else if (not(facts.settled)) WaitsForChange
+  else if (facts.admin != CheckClear) WaitsForAdminRead
   else if (facts.hold != CheckClear) WaitsForHold
   else if (facts.name != CheckClear) WaitsForName
   else if (facts.taxForm != CheckClear) WaitsForTaxForm
   else GateOpen
 pure def lawTheGateOpensOnlyWhenAllIsClear(facts: PayoutFacts): bool =
   payoutGate(facts) == GateOpen iff (facts.sharing and not(facts.disputed) and facts.payee == PayeeReady and facts.settled
-    and facts.hold == CheckClear and facts.name == CheckClear and facts.taxForm == CheckClear)
+    and facts.admin == CheckClear and facts.hold == CheckClear and facts.name == CheckClear and facts.taxForm == CheckClear)
 pure def lawAnUnreadCheckNeverPays(facts: PayoutFacts): bool =
-  (facts.hold == CheckUnread or facts.name == CheckUnread or facts.taxForm == CheckUnread) implies payoutGate(facts) != GateOpen
+  (facts.admin == CheckUnread or facts.hold == CheckUnread or facts.name == CheckUnread or facts.taxForm == CheckUnread) implies payoutGate(facts) != GateOpen
 ```
 
 ### A tax form counts once an administrator recorded it, under the same name and before it expires
@@ -180,6 +218,9 @@ If the name changes, the form is not for that name any more, and the payment
 waits for a new one. No record, a date in the future or an expired form means
 the payment waits.
 
+A W-8 always gets an expiry date. When the administrator gives none, it is the
+last day of the third calendar year after the year it was signed in.
+
 The setup page says that a tax form is needed before the first bank payout, and
 to email hello@slop.cash for the right one. It also says not to email the filled
 in form or a tax number.
@@ -187,6 +228,9 @@ in form or a tax number.
 ```quint
 pure val taxFormKinds = Set("W-9", "W-8BEN", "W-8BEN-E", "other")
 pure def taxFormKnown(kind: str): bool = taxFormKinds.contains(kind)
+pure def taxFormExpires(kind: str): bool = Set("W-8BEN", "W-8BEN-E").contains(kind)
+pure def taxFormLastYear(signedYear: int): int = signedYear + 3
+pure def lawEveryW8Expires(kind: str): bool = (taxFormKnown(kind) and kind != "W-9" and kind != "other") implies taxFormExpires(kind)
 pure def taxFormCheck(recorded: bool, sameName: bool, signedInPast: bool, expires: bool, daysLeft: int): Check =
   if (not(recorded)) CheckUnread
   else if (not(sameName) or not(signedInPast) or (expires and daysLeft <= 0)) CheckHeld
@@ -211,6 +255,12 @@ This finds too many rather than too few. An administrator is told once a day,
 and records for that exact name and that entry whether it is another person or
 the one on the list. A new entry or a changed name starts again. A list that was
 not read, or that is more than 2 days old, is never clear.
+
+The comparison runs when Stripe gives us a payee's details, once a day after
+that, when an administrator decides about a name, and right before each payment.
+Its result is kept with the payee, and pages show that result and compare
+nothing. The words of the list are sorted once each time the list is read, so a
+name is compared only with the entries that share a word with it.
 
 ```quint
 pure val nameListSeconds = 172800
@@ -255,10 +305,24 @@ pure def lawAPaymentIsNeverBelowTheMinimum(fresh: int, standingPaid: int, sent: 
 pure def lawOnePaymentAMonth(amount: int): bool = planStep(amount, true) == AlreadyThisMonth
 ```
 
+### Nothing is sent when the account holds too little, and the month stays open
+
+Before anything is sent, the service adds up the payments that are written and
+not sent, and reads what Stripe says the payout account has available. If it is
+too little for all of them, none is sent. They stay written with their shares,
+the service looks again a day later, and an administrator is told how much is
+missing. A balance that could not be read sends nothing either.
+
+```quint
+pure def missingFunds(needed: int, available: int): int = if (needed > available) needed - available else 0
+pure def lawTooLittleIsNoticed(needed: int, available: int): bool = missingFunds(needed, available) == 0 iff available >= needed
+pure def lawTheMissingAmountIsEnough(needed: int, available: int): bool = available + missingFunds(needed, available) >= needed
+```
+
 ### A share is in at most one payment that still counts
 
-A payment counts from the moment it is written until Stripe has cancelled it, or
-until it is dropped before it was ever sent. The database refuses to put a share
+A payment counts from the moment it is written until Stripe has cancelled it or
+refused to make it, or until it is dropped before it was ever sent. The database refuses to put a share
 into a second payment while the first one counts, and frees the shares in the
 same statement that ends the payment. A note counts for nothing.
 
@@ -270,38 +334,54 @@ pure def lawAShareIsNeverTakenFromACountingPayment(holder: PayoutState): bool =
   Set(Written, OnItsWay, PostedOut).contains(holder) implies not(mayTakeShare(holder))
 ```
 
-### A payment is looked up at Stripe before it is tried again, and only while its key still works
+### A payment is looked up at Stripe before it is tried again, and is never given up because time passed
 
 Our own number for the payment is the key Stripe sees with every try and is
-written on the payment there. The time of the first try is stored before it is
-made. If no answer comes back, the next run looks for the payment at Stripe by
-that number. One that is found is taken over, and is never sent again. A lookup
-that fails, or finds something that does not match, waits. When nothing is found
-the same payment is sent again with the same key and the same details, so that
-Stripe itself refuses a second one.
+written on the payment there. The time of the first try and the account it is
+paid from are stored before it is made. If no answer comes back, the next run
+looks for the payment at Stripe by that number. One that is found is taken over,
+and is never sent again. A lookup that fails, or finds something that does not
+match, waits. So does one that finds a payment to the same payee without a number
+that is in no record of ours. When nothing is found the same payment is sent
+again with the same key and the same details, so that Stripe itself refuses a
+second one. Stripe forgets a key after 30 days, so from 29 days on it is not sent
+again.
 
-Stripe forgets a key after 30 days. From 29 days on, a payment that Stripe does
-not have is given up. It was never made, so its shares are free for the next
-month. A payment that was written but never tried is dropped when a check is no
-longer clear or one of its shares was cancelled.
+The shares of a tried payment come free only when Stripe shows that it was not
+made. That is an answer to the payment itself that says no, one of those Stripe
+documents for a payment it does not make, and a full list a day later that has no
+such payment. The shares are then in the next month's payment, with details the
+payee may have corrected. Without such an answer the payment is held for as long
+as it takes, and an administrator is told every day. A payment is not looked up
+or sent under another payout account than the one it was tried with.
+
+A payment that was written but never tried is dropped when a check is no longer
+clear or one of its shares was cancelled.
 
 ```quint
 type Lookup = FoundNone | FoundOne | FoundOdd | LookupUnread
-type SendStep = SendPayment | TakeFound | GiveUp | DropPayment | WaitToSend
+type SendStep = SendPayment | TakeFound | EndRefused | DropPayment | WaitToSend
 pure val payoutKeySeconds = 2505600
-pure def sendStep(tried: bool, seen: Lookup, clear: bool, age: int): SendStep =
+pure val refusalSettleSeconds = 86400
+pure def sendStep(tried: bool, seen: Lookup, clear: bool, age: int, refused: bool, sinceRefused: int): SendStep =
   if (not(tried)) (if (clear) SendPayment else DropPayment)
   else if (seen == FoundOne) TakeFound
   else if (seen != FoundNone) WaitToSend
-  else if (age >= payoutKeySeconds) GiveUp
-  else if (clear) SendPayment
+  else if (refused) (if (sinceRefused >= refusalSettleSeconds) EndRefused else WaitToSend)
+  else if (clear and age < payoutKeySeconds) SendPayment
   else WaitToSend
-pure def lawAPaymentStripeHasIsNeverSentAgain(seen: Lookup, clear: bool, age: int): bool =
-  seen != FoundNone implies sendStep(true, seen, clear, age) != SendPayment
-pure def lawNothingIsSentAfterItsKeyIsForgotten(seen: Lookup, clear: bool, age: int): bool =
-  age >= 2592000 implies sendStep(true, seen, clear, age) != SendPayment
-pure def lawNothingIsSentUnlessClear(tried: bool, seen: Lookup, age: int): bool = sendStep(tried, seen, false, age) != SendPayment
-pure def lawATriedPaymentIsNeverDropped(seen: Lookup, clear: bool, age: int): bool = sendStep(true, seen, clear, age) != DropPayment
+pure def lawAPaymentStripeHasIsNeverSentAgain(seen: Lookup, clear: bool, age: int, refused: bool, sinceRefused: int): bool =
+  seen != FoundNone implies sendStep(true, seen, clear, age, refused, sinceRefused) != SendPayment
+pure def lawNothingIsSentAfterItsKeyIsForgotten(seen: Lookup, clear: bool, age: int, refused: bool, sinceRefused: int): bool =
+  age >= 2592000 implies sendStep(true, seen, clear, age, refused, sinceRefused) != SendPayment
+pure def lawNothingIsSentUnlessClear(tried: bool, seen: Lookup, age: int, refused: bool, sinceRefused: int): bool =
+  sendStep(tried, seen, false, age, refused, sinceRefused) != SendPayment
+pure def lawATriedPaymentIsNeverDropped(seen: Lookup, clear: bool, age: int, refused: bool, sinceRefused: int): bool =
+  sendStep(true, seen, clear, age, refused, sinceRefused) != DropPayment
+pure def lawTimeAloneNeverEndsAPayment(seen: Lookup, clear: bool, age: int, sinceRefused: int): bool =
+  sendStep(true, seen, clear, age, false, sinceRefused) != EndRefused
+pure def lawARefusalEndsOnlyWithNothingFound(seen: Lookup, clear: bool, age: int, refused: bool, sinceRefused: int): bool =
+  sendStep(true, seen, clear, age, refused, sinceRefused) == EndRefused implies (seen == FoundNone and refused)
 ```
 
 ### Posted is not final, and shares come free only when Stripe can no longer send the payment
@@ -312,38 +392,54 @@ send it again from Stripe's dashboard. So the service first cancels it at Stripe
 and the shares come free only when Stripe says that it is cancelled. That happens
 once, however often the notice comes. The project is paid again the next month,
 so the payee has time to correct their bank details, and the setup page says that
-the last payment came back.
+the last payment came back. The reason Stripe gives is stored before the cancel.
+When it is that the account held too little, the month stays open and the shares
+are in a new payment the next day. An administrator is told once of every payment
+that failed, came back or was cancelled, in one message a day.
 
 A payment that Stripe wants someone to confirm is not confirmed by the service.
 It waits, and an administrator is told. Stripe's notices are only a hint: the
 service reads the payment from Stripe each time. It also reads one that is on its
 way every hour, and a posted one every day for 90 days.
 
+Once a day every payment at Stripe is compared with our records. An administrator
+is told of a payment we have no record of, of another amount, of one that Stripe
+still counts and we ended, and of one we sent a day ago or more that Stripe does
+not have.
+
 ```quint
 type PayoutSeen = SeenWorking | SeenPosted | SeenFailure | SeenToConfirm | SeenCancelled
 pure val payoutWatchSeconds = 7776000
 pure def cancelsAtStripe(payout: PayoutState, seen: PayoutSeen): bool = countsNow(payout) and seen == SeenFailure
-pure def afterSeen(payout: PayoutState, seen: PayoutSeen, left: bool): PayoutState =
+pure def afterSeen(payout: PayoutState, seen: PayoutSeen, left: bool, short: bool): PayoutState =
   if (not(countsNow(payout))) payout
   else if (seen == SeenPosted) PostedOut
-  else if (seen == SeenCancelled) (if (left) CameBack else FailedPayout)
+  else if (seen == SeenCancelled) (if (left) CameBack else if (short) Dropped else FailedPayout)
   else if (payout == PostedOut) PostedOut
   else OnItsWay
 pure def payoutLookSeconds(payout: PayoutState, sincePosted: int): int =
   if (payout == Written or payout == OnItsWay) 3600
   else if (payout == PostedOut and sincePosted < payoutWatchSeconds) 86400
   else 0
-pure def lawSharesComeFreeOnlyWhenCancelled(payout: PayoutState, seen: PayoutSeen, left: bool): bool =
-  (countsNow(payout) and not(countsNow(afterSeen(payout, seen, left)))) implies seen == SeenCancelled
-pure def lawAnEndedPaymentStaysEnded(payout: PayoutState, seen: PayoutSeen, left: bool): bool =
-  not(countsNow(payout)) implies afterSeen(payout, seen, left) == payout
+pure def lawSharesComeFreeOnlyWhenCancelled(payout: PayoutState, seen: PayoutSeen, left: bool, short: bool): bool =
+  (countsNow(payout) and not(countsNow(afterSeen(payout, seen, left, short)))) implies seen == SeenCancelled
+pure def lawAnEndedPaymentStaysEnded(payout: PayoutState, seen: PayoutSeen, left: bool, short: bool): bool =
+  not(countsNow(payout)) implies afterSeen(payout, seen, left, short) == payout
+pure def lawMoneyThatLeftIsNeverCalledShort(payout: PayoutState, seen: PayoutSeen, short: bool): bool =
+  countsNow(payout) implies afterSeen(payout, seen, true, short) != Dropped
+type StripeStands = StripeHasNone | StripeCancelled | StripeCounts
+pure def recordsAgree(payout: PayoutState, stripe: StripeStands): bool =
+  if (countsNow(payout)) stripe == StripeCounts else stripe != StripeCounts
+pure def lawAnEndedPaymentStripeCountsIsTold(payout: PayoutState): bool = not(countsNow(payout)) implies not(recordsAgree(payout, StripeCounts))
 ```
 
 ### The setup page names the payee, and says what waits, what is on its way and what was paid
 
 Someone who can write to the repository sees who the payee is, whether their
-details are complete, and when a change stops waiting. The bank details button is
-there only for the payee. A payee who cannot write to the repository opens the
+details are complete, and when a change stops waiting. When the admin who named
+the payee is no longer one, it says that payments wait and offers a button to
+confirm the payee. A payment that is written and not tried yet still shows as
+ready. The bank details button is there only for the payee. A payee who cannot write to the repository opens the
 same page and sees only their own step and what the project was paid. While the
 switch is not `live`, the page says that payouts have not started. When the card
 service cannot say, the page shows what it showed before there were payouts.
@@ -363,8 +459,8 @@ pure def lawThePageStartsWithLive(mode: PayoutMode, cards: C::Readiness, money: 
 ```quint
 pure val everyCheck = Set(CheckClear, CheckHeld, CheckUnread)
 pure val everyPayee = Set(DetailsMissing, DetailsChecking, PayeeReady, PayeeBarred)
-pure val factsValues = tuples(Set(true, false), Set(true, false), everyPayee, Set(true, false), everyCheck, everyCheck, everyCheck).map(t =>
-  { sharing: t._1, disputed: t._2, payee: t._3, settled: t._4, hold: t._5, name: t._6, taxForm: t._7 })
+pure val factsValues = tuples(Set(true, false), Set(true, false), everyPayee, everyCheck, Set(true, false), tuples(everyCheck, everyCheck, everyCheck)).map(t =>
+  { sharing: t._1, disputed: t._2, payee: t._3, admin: t._4, settled: t._5, hold: t._6._1, name: t._6._2, taxForm: t._6._3 })
 pure val kindValues = Set("W-9", "W-8BEN", "W-8BEN-E", "other", "w-9", "")
 pure val daysLeftValues = Set(-1, 0, 1)
 pure val listAgeValues = Set(-1, 0, 172800, 172801)
@@ -379,4 +475,9 @@ pure val standingPaidValues = Set(0, 2159, 2500)
 pure val sentValues = Set(0, 2500)
 pure val amountValues = Set(-341, 0, 2499, 2500, 10000)
 pure val ageValues = Set(0, 2505599, 2505600, 2592000)
+pure val sinceRefusedValues = Set(0, 86399, 86400)
+pure val sinceReadValues = Set(-1, 0, 21599, 21600, 86400, 86401)
+pure val signedYearValues = Set(2026, 2027)
+pure val neededValues = Set(0, 2500, 10000)
+pure val availableValues = Set(-100, 0, 2499, 2500, 10000)
 ```

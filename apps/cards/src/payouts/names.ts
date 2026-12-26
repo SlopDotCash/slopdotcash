@@ -43,13 +43,69 @@ export function comparableName(name: string): boolean {
   return words.length > 0 && words.every((word) => /^[\p{Script=Latin}\p{N}]+$/u.test(word));
 }
 
-/** @throws {never} */
-export function possiblySame(first: string, second: string): boolean {
-  const [one, other] = [wordsOf(first), wordsOf(second)];
+function sameWords(one: readonly string[], other: readonly string[]): boolean {
   return covers(one, other) || covers(withoutEnding(one), withoutEnding(other));
 }
 
 /** @throws {never} */
+export function possiblySame(first: string, second: string): boolean {
+  return sameWords(wordsOf(first), wordsOf(second));
+}
+
+interface PreparedName {
+  readonly entry: number;
+  readonly words: readonly string[];
+}
+
+interface Prepared {
+  readonly names: readonly PreparedName[];
+  readonly holders: ReadonlyMap<string, readonly number[]>;
+  readonly near: ReadonlyMap<string, readonly string[]>;
+}
+
+const nearKeys = (word: string): readonly string[] => (word.length < longWord ? [] : [`^${word.slice(0, 3)}`, `$${word.slice(-2)}`]);
+
+function add<T>(into: Map<string, T[]>, key: string, value: T): void {
+  const held = into.get(key);
+  if (held === undefined) into.set(key, [value]);
+  else held.push(value);
+}
+
+function prepare(entries: readonly ListedEntry[]): Prepared {
+  const names: PreparedName[] = [];
+  const holders = new Map<string, number[]>();
+  const near = new Map<string, string[]>();
+  for (const [entry, { names: all }] of entries.entries()) {
+    for (const name of all) {
+      const words = wordsOf(name);
+      for (const word of new Set(words)) add(holders, word, names.length);
+      names.push({ entry, words });
+    }
+  }
+  for (const word of holders.keys()) for (const key of nearKeys(word)) add(near, key, word);
+  return { names, holders, near };
+}
+
+const prepared = new WeakMap<readonly ListedEntry[], Prepared>();
+
+function preparedOf(entries: readonly ListedEntry[]): Prepared {
+  const kept = prepared.get(entries) ?? prepare(entries);
+  prepared.set(entries, kept);
+  return kept;
+}
+
+/** @throws {never} */
 export function possibleMatches(name: string, entries: readonly ListedEntry[]): readonly ListedEntry[] {
-  return entries.filter((entry) => entry.names.some((listed) => possiblySame(name, listed)));
+  const { names, holders, near } = preparedOf(entries);
+  const words = wordsOf(name);
+  const close = new Set(words);
+  for (const word of new Set(words)) for (const key of nearKeys(word)) for (const other of near.get(key) ?? []) if (oneLetterApart(word, other)) close.add(other);
+  const found = new Set<number>();
+  for (const word of close) {
+    for (const index of holders.get(word) ?? []) {
+      const listed = names[index];
+      if (listed !== undefined && !found.has(listed.entry) && sameWords(words, listed.words)) found.add(listed.entry);
+    }
+  }
+  return entries.filter((_, index) => found.has(index));
 }

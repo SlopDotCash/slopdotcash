@@ -1,10 +1,10 @@
-// spec/cards/payouts.md, "A payment is looked up at Stripe before it is tried again, and only while its key still works"; spec/cards/payouts.md, "An admin picks who is paid, and only that person gives bank details"
+// spec/cards/payouts.md, "A payment is looked up at Stripe before it is tried again, and is never given up because time passed"; spec/cards/payouts.md, "An admin picks who is paid, and only that person gives bank details"
 import type { PayoutSeen } from "../../gen/cards__payouts.effect.vibe"
 import { StripeUnavailable, exchangeWith, stripeOrigin } from "../stripe.vibe"
 import { PayoutSettings } from "./settings.vibe"
 
 const pageSize = 100
-const maxPages = 40
+const maxPages = 200
 export const payoutKind = "slopbot-share"
 
 const Reference = Schema.String.check(Schema.isBetweenLength(1, 255))
@@ -16,9 +16,12 @@ export const PayoutIntent = Schema.Struct({
   livemode: Schema.Boolean,
   status: Schema.String,
   amount: Schema.Struct({ value: Schema.Int, currency: Schema.String }),
-  to: Schema.Struct({ recipient: Schema.String }),
+  to: Schema.Struct({ recipient: Schema.optional(Schema.NullOr(Schema.String)) }),
   metadata: Schema.optional(Schema.NullOr(Schema.Record(Schema.String, Schema.String))),
-  next_action: Schema.optional(Schema.NullOr(Schema.Struct({ type: Schema.String }))),
+  next_action: Schema.optional(Schema.NullOr(Schema.Struct({
+    type: Schema.String,
+    handle_failure: Schema.optional(Schema.NullOr(Schema.Struct({ failure_reason: Text }))),
+  }))),
 })
 export type PayoutIntent = typeof PayoutIntent.Type
 const IntentPage = Schema.Struct({ data: Schema.Array(PayoutIntent), next_page_url: NextPage })
@@ -39,6 +42,7 @@ const Account = Schema.Struct({
   }))) })),
 })
 const NewAccount = Schema.Struct({ id: Reference, livemode: Schema.Boolean })
+const Funds = Schema.Struct({ id: Reference, livemode: Schema.Boolean, balance: Schema.Struct({ available: Schema.Record(Schema.String, Schema.Struct({ value: Schema.Int, currency: Schema.String })) }) })
 const Link = Schema.Struct({ url: Schema.String.check(Schema.isStartingWith("https://")) })
 const Method = Schema.Struct({
   id: Reference,
@@ -82,6 +86,27 @@ effect function everyPage<A, S extends Schema.Constraint & { readonly Type: { re
   return found
 }
 
+const refusals: ReadonlySet<string> = new Set([
+  "account_not_configured_as_recipient", "amount_too_large_for_payout_method", "amount_too_large_for_preferred_networks", "cop_not_accepted", "currency_required",
+  "default_payout_method_config_not_found", "financial_account_capability_not_enabled", "financial_account_capability_restricted", "from_balance_unsupported_currency",
+  "invalid_outbound_flow", "invalid_payout_method_country", "network_not_supported_for_payout_method", "outbound_flow_from_closed_financial_account_unsupported",
+  "outbound_flow_unsupported_country", "outbound_flow_unsupported_currency", "outbound_payment_not_allowed", "payout_method_archived", "payout_method_disabled",
+  "payout_method_expired", "payout_method_unsupported_currency", "pending_financial_account", "preferred_networks_not_available", "recipient_capability_not_active",
+  "recipient_email_does_not_exist", "recipient_feature_not_active", "submission_not_supported", "unsupported_operation_with_managed_financial_account",
+  "from_financial_account_not_found", "payout_method_invalid", "to_recipient_not_found",
+])
+
+export function plainlyRefused(error: { readonly _tag: string; readonly code?: string }) {
+  return error._tag === "StripeRefused" && refusals.has(error.code ?? "")
+}
+
+export effect function availableCents() {
+  const { account, mode } = try PayoutSettings
+  const seen = try got(Funds, `/v2/money_management/financial_accounts/${encodeURIComponent(account)}`)
+  if (seen.id !== account || seen.livemode !== (mode === "live")) throw new StripeUnavailable({ status: 200, code: "other_account" })
+  return seen.balance.available["usd"]?.value ?? 0
+}
+
 const intentsPath = "/v2/money_management/payout_intents"
 const methodsPath = "/v2/money_management/payout_methods"
 
@@ -113,9 +138,15 @@ export effect function cancelIntent(id: string, key: string) {
   return try posted(PayoutIntent, `${intentsPath}/${encodeURIComponent(id)}/cancel`, {}, key)
 }
 
-export effect function ourIntents() {
+export effect function allIntents() {
+  const { mode } = try PayoutSettings
   const found: ReadonlyArray<PayoutIntent> = try everyPage<PayoutIntent, typeof IntentPage>(IntentPage, intentsPath)
-  return found.filter((entry) => entry.metadata?.kind === payoutKind)
+  return found.filter((entry) => entry.livemode === (mode === "live"))
+}
+
+export function failureOf(seen: PayoutIntent) {
+  const reason = seen.next_action?.handle_failure?.failure_reason ?? ""
+  return /^[a-z0-9_]{1,80}$/u.test(reason) ? reason : "unknown_failure"
 }
 
 export function intentSeen(seen: PayoutIntent): PayoutSeen {
@@ -147,7 +178,7 @@ export effect function payeeLink(account: string, returnUrl: string, updating: b
   const type = updating ? "account_update" : "account_onboarding"
   const { url } = try posted(Link, "/v2/core/account_links", {
     account,
-    use_case: { type, [type]: { configurations: ["recipient"], return_url: returnUrl, refresh_url: returnUrl } },
+    use_case: { type, [type]: { return_url: returnUrl, refresh_url: returnUrl } },
   }, key)
   return url
 }

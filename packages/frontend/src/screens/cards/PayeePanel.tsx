@@ -88,7 +88,7 @@ function BankDetails({ runtime, actor, repository, payouts }: { runtime: PageRun
 }
 
 export function PayoutFacts({ payouts }: { payouts: CardPayoutsView }) {
-  const { last, onItsWayMinor, paidMinor, waitsFor } = payouts;
+  const { last, onItsWayMinor, paidMinor, payee, waitsFor } = payouts;
   return (
     <>
       {onItsWayMinor + paidMinor > 0 || last !== null ? (
@@ -99,6 +99,7 @@ export function PayoutFacts({ payouts }: { payouts: CardPayoutsView }) {
       ) : null}
       {last === null ? null : <p>{lastPayoutWords(last)}</p>}
       {waitsFor === "check" ? <p>We are still checking the next payout. There is nothing you need to do.</p> : null}
+      {waitsFor === "admin" && payee !== null ? <p>Payouts wait. The person who named {payee.login} no longer has admin access here. Someone who has it can confirm {payee.login} on this page.</p> : null}
       {waitsFor === "disputes" ? <p>Payouts are paused after two disputed charges.</p> : null}
     </>
   );
@@ -132,14 +133,14 @@ export function PayeeStep({ runtime, actor, repository, payouts, actions, childr
   );
 }
 
-export function PayeeForm({ named, busy, onName }: { named: boolean; busy: boolean; onName: (login: string, done: () => void) => void }) {
+export function PayeeForm({ named, busy, oldTerms, onName }: { named: boolean; busy: boolean; oldTerms: boolean; onName: (login: string, done: () => void) => void }) {
   const [login, setLogin] = useState("");
   const [agreed, setAgreed] = useState(false);
   const [missing, setMissing] = useState(false);
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    setMissing(!agreed);
-    if (agreed && login.trim() !== "") onName(login.trim(), () => {
+    setMissing(oldTerms && !agreed);
+    if ((agreed || !oldTerms) && login.trim() !== "") onName(login.trim(), () => {
       setLogin("");
       setAgreed(false);
     });
@@ -149,14 +150,16 @@ export function PayeeForm({ named, busy, onName }: { named: boolean; busy: boole
       <Field label={named ? "GitHub login of someone else to pay" : "GitHub login of who is paid"} hint="One person. They can be paid as a person or as a company. Only someone with admin access can set this." className="w-full max-w-md">
         <Input value={login} autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={40} required onChange={(event) => setLogin(event.currentTarget.value)} />
       </Field>
-      <TermsBox
-        agreed={agreed}
-        missing={missing}
-        onChange={(next) => {
-          setAgreed(next);
-          setMissing(false);
-        }}
-      />
+      {oldTerms ? (
+        <TermsBox
+          agreed={agreed}
+          missing={missing}
+          onChange={(next) => {
+            setAgreed(next);
+            setMissing(false);
+          }}
+        />
+      ) : null}
       <Button type="submit" size="sm" loading={busy}>
         {named ? "Change who is paid" : "Save who is paid"}
       </Button>

@@ -8,22 +8,23 @@ import { payoutSums } from "./plan.vibe"
 import type { StoredPayoutState } from "./send.vibe"
 import { PayoutSettings } from "./settings.vibe"
 
-schema TotalsRow { readonly moving: number; readonly paid: number }
+schema TotalsRow { readonly moving: number; readonly paid: number; readonly written: number }
 schema LastRow { readonly month: string; readonly amount_minor: number; readonly state: "written" | "on-its-way" | "posted" | "failed" | "came-back" }
 
 const pages: Readonly<Record<PayoutPage, "unchanged" | "not-started" | "started">> = { PageUnchanged: "unchanged", PageNotStarted: "not-started", PageStarted: "started" }
 const shown: Readonly<Record<Exclude<StoredPayoutState, "noted" | "dropped">, "on-its-way" | "paid" | "failed" | "came-back">> = { written: "on-its-way", "on-its-way": "on-its-way", posted: "paid", failed: "failed", "came-back": "came-back" }
 const waits: Readonly<Record<PayoutGate, typeof PayoutView.Type["waitsFor"]>> = {
-  GateOpen: null, WaitsForShare: "share", WaitsForDisputes: "disputes", WaitsForPayee: "payee", WaitsForChange: "change", WaitsForHold: "check", WaitsForName: "check", WaitsForTaxForm: "tax-form",
+  GateOpen: null, WaitsForShare: "share", WaitsForDisputes: "disputes", WaitsForAdmin: "admin", WaitsForAdminRead: "check", WaitsForPayee: "payee", WaitsForChange: "change", WaitsForHold: "check", WaitsForName: "check", WaitsForTaxForm: "tax-form",
 }
 
 export effect function payoutView({ repositoryId, githubId }: typeof PayoutQuery.Type) {
   const { power, mode } = try PayoutSettings
   const { gate, project, facts } = try gateOf(repositoryId, mode)
   const sums = try payoutSums(repositoryId, mode, try isoNow())
-  const totals = try first(TotalsRow, sql`SELECT coalesce(sum(CASE WHEN state IN ('written', 'on-its-way') THEN amount_minor END), 0) AS moving, coalesce(sum(CASE WHEN state = 'posted' THEN amount_minor END), 0) AS paid
+  const totals = try first(TotalsRow, sql`SELECT coalesce(sum(CASE WHEN state IN ('written', 'on-its-way') AND tried_at IS NOT NULL THEN amount_minor END), 0) AS moving, coalesce(sum(CASE WHEN state = 'written' AND tried_at IS NULL THEN amount_minor END), 0) AS written, coalesce(sum(CASE WHEN state = 'posted' THEN amount_minor END), 0) AS paid
     FROM card_payouts WHERE repository_id = ${repositoryId} AND mode = ${mode}`)
-  const last = try first(LastRow, sql`SELECT month, amount_minor, state FROM card_payouts WHERE repository_id = ${repositoryId} AND mode = ${mode} AND state NOT IN ('noted', 'dropped') ORDER BY written_at DESC LIMIT 1`)
+  const last = try first(LastRow, sql`SELECT month, amount_minor, state FROM card_payouts WHERE repository_id = ${repositoryId} AND mode = ${mode} AND state NOT IN ('noted', 'dropped') AND tried_at IS NOT NULL ORDER BY written_at DESC LIMIT 1`)
+  const written = totals?.written ?? 0
   const payee = project === undefined || project.login === null ? null : {
     login: project.login,
     isYou: project.github_id === githubId,
@@ -35,10 +36,10 @@ export effect function payoutView({ repositoryId, githubId }: typeof PayoutQuery
     page: pages[payoutPage(power)],
     detailsOpen: readsStripe(power),
     payee,
-    readyMinor: Math.max(0, sums.fresh + sums.standing - sums.sent),
+    readyMinor: Math.max(0, sums.fresh + sums.standing - sums.sent + written),
     onItsWayMinor: totals?.moving ?? 0,
     paidMinor: totals?.paid ?? 0,
     last: last === undefined ? null : { month: last.month, amountMinor: last.amount_minor, state: shown[last.state] },
-    waitsFor: waits[gate],
+    waitsFor: gate === "GateOpen" && written > 0 ? "check" : waits[gate],
   } satisfies typeof PayoutView.Type
 }

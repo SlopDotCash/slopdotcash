@@ -4,7 +4,7 @@ import { D1, first, rows, sql } from "@repo/platform/d1"
 import { mayNote, payoutAmount, planStep, takenOff } from "../../gen/cards__payouts.effect.vibe"
 import { alertOnce } from "../alerts.vibe"
 import type { PaidMode } from "../config.vibe"
-import { gateOf, waitsFor } from "./facts.vibe"
+import { checkName, gateOf, projectRow, waitsFor } from "./facts.vibe"
 import { PayoutSettings } from "./settings.vibe"
 
 const projectsPerPage = 200
@@ -43,8 +43,10 @@ effect function planProject(repositoryId: number, mode: PaidMode, note: boolean)
   const sums = try payoutSums(repositoryId, mode, start)
   const amount = payoutAmount(sums.fresh, sums.standing, sums.sent)
   if (planStep(amount, sums.this_month === 1) !== "WritePayment") return 0
-  const { gate, project, undecided } = try gateOf(repositoryId, mode)
-  const waiting = undecided.length > 0 ? 1 : 0
+  const named = try projectRow(repositoryId, mode)
+  if (typeof named?.github_id === "number" && named.name !== null) try checkName(named.github_id, named.name, mode)
+  const { gate, project } = try gateOf(repositoryId, mode)
+  const waiting = (project?.name_undecided ?? 0) > 0 ? 1 : 0
   const off = takenOff(sums.standing, sums.sent)
   const now = sumsOf(repositoryId, mode, start)
   const unchanged = sql`${now.fresh} = ${sums.fresh} AND ${now.standing} = ${sums.standing} AND ${now.sent} = ${sums.sent}`
@@ -89,5 +91,5 @@ export effect function planPayouts() {
     }
   }
   if (toDecide > 0) try alertOnce("payee-name", mode, toDecide)
-  if (failed > 0) try alertOnce("payout-waits", mode, failed)
+  if (failed > 0) try alertOnce("payout-plan", mode, failed)
 }

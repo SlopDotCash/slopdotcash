@@ -75,6 +75,7 @@ export schema CardEarningView {
   readonly readyMinor: number
   readonly monthMinor: number
   readonly pausedUntil: string | null
+  readonly oldTerms?: boolean
 }
 
 export schema CardDepositsView {
@@ -106,7 +107,7 @@ export schema CardPayoutsView {
   readonly onItsWayMinor: number
   readonly paidMinor: number
   readonly last: CardLastPayout | null
-  readonly waitsFor: "share" | "disputes" | "payee" | "change" | "check" | "tax-form" | null
+  readonly waitsFor: "share" | "disputes" | "admin" | "payee" | "change" | "check" | "tax-form" | null
 }
 
 export schema CardPayeeOnlyView {
@@ -146,7 +147,7 @@ export schema CardUntrustBody { readonly repository: string; readonly githubId: 
 export schema CardWaiveBody { readonly repository: string; readonly number: number }
 export schema CardEarnBody { readonly repository: string; readonly termsVersion: string }
 export schema CardWalletBody { readonly repository: string; readonly address: string | null }
-export schema CardPayeeBody { readonly repository: string; readonly login: string | null; readonly termsVersion?: string }
+export schema CardPayeeBody { readonly repository: string; readonly login: string | null; readonly termsVersion?: string; readonly confirm?: boolean }
 export schema CardPayeeOpenBody { readonly repository: string; readonly country: string; readonly entity: "person" | "company"; readonly email: string }
 schema CardNoticeTaken { readonly received: true }
 

@@ -17,6 +17,7 @@ import { dispatchDueAppeals } from "../appeals/due.vibe"
 import { budgetJobs } from "../budget/store.vibe"
 import { settleDeposits } from "../cards/depositSweep.vibe"
 import { dispatchCardChecks } from "../cards/dispatch.vibe"
+import { lookAtPayeeAdmins } from "../cards/payeeAdmins.vibe"
 import { cardGateMode } from "../cards/mode.vibe"
 import { cardErrandRoutes } from "../cards/jobsRoute.vibe"
 import { pointsDisputeQueueRoutes } from "../disputes/internalRoute.vibe"
@@ -100,6 +101,7 @@ const scheduled = byCron<Layer.Success<ReturnType<typeof services>>>({
     { name: "slopbot submission fees", run: () => Effect.asVoid(dispatchFeeChecks()) },
     { name: "slopbot card deposits", run: () => Effect.asVoid(settleDeposits()) },
     { name: "slopbot card checks", run: () => Effect.asVoid(dispatchCardChecks()) },
+    { name: "slopbot payee admins", run: () => Effect.asVoid(lookAtPayeeAdmins()) },
     { name: "slopbot standing deposits", run: () => Effect.asVoid(checkStandingDeposits()) },
     { name: "slopbot human checks", run: () => Effect.asVoid(humanChecksPass()) },
     { name: "slopbot human check disputes", run: () => Effect.asVoid(adjudicateDisputes()) },

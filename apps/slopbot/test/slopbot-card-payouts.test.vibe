@@ -3,6 +3,7 @@ import { layer } from "@effect/vitest"
 import { maintainerTermsVersion } from "../gen/cards__shares.effect.vibe"
 import { CARD_PAYEES_PATH, type CardPayoutsView } from "../src/client/cards.vibe"
 import { type Site, maintainer, operatorToken, payoutSecret, siteWith } from "./support/cardPageSite.vibe"
+import { lookAtPayeeAdmins } from "../src/cards/payeeAdmins.vibe"
 import { operatorRequest } from "./support/cardSite.ts"
 import type { CardRepo } from "./support/cardWorld.ts"
 import { CardWorld, cardWorld, earning, inWorld, maintainerId, minute, newRepo, newUser, ownerId, read, same, wait, write } from "./support/cards.vibe"
@@ -47,7 +48,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try earning(repo)
     const refusals = [
       (try name(site, repo, "jane", { country: "CU" })).body.error,
-      (try name(site, repo, "jane", undefined, "2026-12-27")).body.error,
+      (try name(site, repo, "jane", undefined, "2026-12-24")).body.error,
       (try name(site, repo, "nobody-has-this-login")).body.error,
       (try name(site, repo, "not a login")).body.error,
     ]
@@ -62,6 +63,51 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     world.permission = "admin"
     const cleared = try name(site, repo, null, { country: "CU" })
     try same([cleared.status, (cleared.body.payouts as typeof CardPayoutsView.Type).payee, try named(repo)], [200, null, []])
+  }))
+
+  it.effect(`An admin accepts new terms without naming anyone, and naming someone accepts nothing by itself (spec/cards/payouts.md, "An admin picks who is paid, and only that person gives bank details")`, () => inWorld(effect {
+    const world = try admin()
+    const site = try siteWith("live", true, live)
+    const repo = try newRepo("accepts-terms")
+    try newUser("carl")
+    try earning(repo)
+    const put = (login: string) => site.ask("/repositories/payee", { method: "PUT", member: maintainer, body: { repository: repo.path, login } })
+    const accept = () => site.ask("/repositories/earn", { method: "POST", member: maintainer, body: { repository: repo.path, termsVersion: maintainerTermsVersion } })
+    const terms = effect { return (try read(`SELECT terms_version FROM card_earnings WHERE repository_id = ${repo.repositoryId}`))[0]?.terms_version }
+    try same([((try seen(site, repo)).body.earning as { oldTerms?: boolean }).oldTerms, (try put("carl")).body.error, try terms], [true, "terms_changed", "v1"])
+    world.permission = "write"
+    try same((try accept()).body.error, "admin_required")
+    world.permission = "admin"
+    const accepted = try accept()
+    try same([accepted.status, (accepted.body.earning as { oldTerms?: boolean }).oldTerms, try named(repo), try terms], [200, undefined, [], maintainerTermsVersion])
+    try same([(try put("carl")).status, (try read(`SELECT count(*) AS n FROM card_earning_acceptances WHERE repository_id = ${repo.repositoryId}`))[0]?.n], [200, 1])
+  }))
+
+  it.effect(`When the admin who named the payee loses access, payments wait and a current admin confirms the same person (spec/cards/payouts.md, "The admin who named the payee is still one, or a current admin confirms the payee")`, () => inWorld(effect {
+    const world = try admin()
+    const site = try siteWith("live", true, live)
+    const repo = try newRepo("confirms-payee")
+    const dora = try newUser("dora")
+    try earning(repo)
+    try write("DELETE FROM card_payees")
+    world.hub.permission(repo, "mona", "admin")
+    try same((try name(site, repo, "dora")).status, 200)
+    const kept = effect { return (try read(`SELECT still_admin, read_at FROM card_payee_admins WHERE repository_id = ${repo.repositoryId}`)).map((row) => [row.still_admin, Date.parse(String(row.read_at)) === world.clock.now()]) }
+    const waits = effect { return ((try seen(site, repo)).body.payouts as typeof CardPayoutsView.Type).waitsFor }
+    try same([try kept, try lookAtPayeeAdmins()], [[[1, true]], 0])
+    try wait(6 * 60 * minute)
+    try same([try lookAtPayeeAdmins(), try kept], [1, [[1, true]]])
+    world.hub.permission(repo, "mona", "write")
+    try wait(6 * 60 * minute)
+    world.hub.fail(/\/permission$/u, 500, 20)
+    try same([try lookAtPayeeAdmins(), try kept, try waits], [1, [[1, false]], "payee"])
+    world.hub.forgetFailures()
+    try same([try lookAtPayeeAdmins(), try kept, try waits], [1, [[0, true]], "admin"])
+    const confirm = (login: string) => site.ask("/repositories/payee", { method: "PUT", member: maintainer, body: { repository: repo.path, login, confirm: true } })
+    try write(`UPDATE card_earnings SET terms_version = '${maintainerTermsVersion}' WHERE repository_id = ${repo.repositoryId}`)
+    try same((try confirm("someone-else")).body.error, "login_not_found")
+    const done = try confirm("dora")
+    try same([done.status, (done.body.payouts as typeof CardPayoutsView.Type).waitsFor, try kept, (try named(repo))[0]?.github_id], [200, "payee", [[1, true]], dora])
   }))
 
   it.effect(`Only the named person opens Stripe's page, from their own sign-in, and one without write access sees only their own step (spec/cards/payouts.md, "The setup page names the payee, and says what waits, what is on its way and what was paid")`, () => inWorld(effect {

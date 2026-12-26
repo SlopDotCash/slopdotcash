@@ -144,6 +144,25 @@ function ShareStatus(shared: Shared) {
   }
 }
 
+function NewTerms({ actor, view, busy, save }: Shared) {
+  if (view.earning.oldTerms !== true) return null;
+  return (
+    <div role="group" aria-label="New maintainer terms" className="flex flex-col items-start gap-3 border-t border-border pt-4">
+      <h3 className="font-semibold">The maintainer terms changed</h3>
+      <p>
+        Read the{" "}
+        <a className={linkClass} href={maintainerTerms.page}>
+          new terms
+        </a>
+        , then accept them for this repository. Someone with admin access has to do this. Until then, new deposits bring the project no part.
+      </p>
+      <Button size="sm" loading={busy} onClick={() => save(acceptShare(actor, view.repository), "The new terms are accepted.")}>
+        Accept the new terms
+      </Button>
+    </div>
+  );
+}
+
 function Payouts({ runtime, actor, view, busy, save }: Shared) {
   const { earning, payouts, repository } = view;
   if (payouts === undefined || (earning.status === "not-opted-in" && payouts.payee === null && payouts.last === null)) return null;
@@ -158,13 +177,20 @@ function Payouts({ runtime, actor, view, busy, save }: Shared) {
         payouts={payouts}
         actions={
           payee === null ? null : (
-            <Button variant="outline" size="sm" aria-label={`Stop paying ${payee.login}`} disabled={busy} onClick={() => save(namePayee(actor, repository, null), "Nobody is named now. The project's part is kept until someone is.")}>
-              Remove
-            </Button>
+            <>
+              {payouts.waitsFor === "admin" ? (
+                <Button size="sm" disabled={busy} onClick={() => save(namePayee(actor, repository, payee.login, { confirm: true }), `${payee.login} is confirmed.`)}>
+                  Confirm {payee.login}
+                </Button>
+              ) : null}
+              <Button variant="outline" size="sm" aria-label={`Stop paying ${payee.login}`} disabled={busy} onClick={() => save(namePayee(actor, repository, null), "Nobody is named now. The project's part is kept until someone is.")}>
+                Remove
+              </Button>
+            </>
           )
         }
       >
-        {earning.status === "not-opted-in" ? null : <PayeeForm named={payee !== null} busy={busy} onName={(login, done) => save(namePayee(actor, repository, login), `${login.replace(/^@/u, "")} is named. They add their bank details from this page.`, done)} />}
+        {earning.status === "not-opted-in" ? null : <PayeeForm named={payee !== null} busy={busy} oldTerms={earning.oldTerms === true} onName={(login, done) => save(namePayee(actor, repository, login, { accepts: earning.oldTerms === true }), `${login.replace(/^@/u, "")} is named. They add their bank details from this page.`, done)} />}
       </PayeeStep>
     </>
   );
@@ -221,6 +247,7 @@ function Share(shared: Shared) {
           </Alert>
         )}
         <ShareStatus {...shared} />
+        <NewTerms {...shared} />
         <Payouts {...shared} />
         <PaymentsNote started={shared.view.payouts?.started === true} only={false} />
       </div>

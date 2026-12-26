@@ -11,7 +11,7 @@ import { returnsMoney } from "../gen/cards__charges.effect.vibe"
 import { CardSettings, type CardVars, cardSettings, misconfigured } from "./config.vibe"
 import { lookAtPayees } from "./payouts/payees.vibe"
 import { planPayouts } from "./payouts/plan.vibe"
-import { comparePayouts, sendPayouts } from "./payouts/send.vibe"
+import { comparePayouts, sendPayouts, tellPayouts } from "./payouts/send.vibe"
 import { payoutSettings } from "./payouts/settings.vibe"
 import { type PayoutSources, unreadSources } from "./payouts/sources.vibe"
 import { cardRoutes } from "./routes.vibe"
@@ -66,6 +66,7 @@ export function cardsWorker(internet: Layer.Layer<HttpClient.HttpClient>, source
         { name: "detach", run: () => whenPaid(detachWaiting(detachesPerRun)) },
         { name: "payees", run: () => lookAtPayees() },
         { name: "payouts", run: () => sendPayouts() },
+        { name: "tell-payouts", run: () => tellPayouts() },
       ],
       [compareCron]: [
         { name: "compare", run: () => whenPaid(Effect.asVoid(compareRecords())) },
