@@ -48,8 +48,9 @@ function sanitizeDiagnostic(text: string): string {
 function classifyFetchFailure(status: number | null, stderr: string): FetchFailure {
   const detail = sanitizeDiagnostic(stderr)
   if (status === null) return { kind: "transient", status: null, detail: detail === "" ? "git fetch failed or timed out" : detail }
-  if (permanentFetchPattern.test(detail)) return { kind: "permanent", status, detail }
-  if (transientFetchPattern.test(detail)) return { kind: "transient", status, detail }
+  const probe = detail.replace(/https?:\/\/\S+/giu, "")
+  if (permanentFetchPattern.test(probe)) return { kind: "permanent", status, detail }
+  if (transientFetchPattern.test(probe)) return { kind: "transient", status, detail }
   return { kind: "permanent", status, detail }
 }
 
