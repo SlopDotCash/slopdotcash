@@ -194,11 +194,62 @@ export function synthesisCall(inspection: RepositoryInspection, batches: Readonl
   const prepass = byteLength(whole) > (batchTokens * BYTES_PER_TOKEN) / 2 ? JSON.stringify(listing(false)) : whole;
   const gaps = inventory.visibilityGaps.map((gap) => gap.slice(0, 1000));
   const bundleGaps = gaps.length > MAX_BUNDLE_GAPS ? [...gaps.slice(0, MAX_BUNDLE_GAPS - 1), `${gaps.length - MAX_BUNDLE_GAPS + 1} further visibility gaps are listed in the prepass item`] : gaps;
-  const items = [
-    { id: "prepass", text: prepass },
-    ...results.map((result, index) => ({ id: `batch-${index + 1}`, text: JSON.stringify({ verdict: result.review.verdict, confidence: result.confidence, coverage: result.coverage, findings: result.findings, matches: result.matches ?? [], gaps: result.coverageGaps ?? [] }) })),
-  ].map((item) => ({ ...item, sha256: sha256Of(item.text) }));
-  return planned(JSON.stringify({ schemaVersion: INVENTORY_SCHEMA, synthesis: { inventorySha256: inspection.inventorySha256 }, items, artifacts: [], visibilityGaps: bundleGaps }), items.length);
+  const bundleOf = (prepassText: string, batchTexts: ReadonlyArray<string>) => {
+    const items = [{ id: "prepass", text: prepassText }, ...batchTexts.map((text, index) => ({ id: `batch-${index + 1}`, text }))].map((item) => ({ ...item, sha256: sha256Of(item.text) }));
+    return planned(JSON.stringify({ schemaVersion: INVENTORY_SCHEMA, synthesis: { inventorySha256: inspection.inventorySha256 }, items, artifacts: [], visibilityGaps: bundleGaps }), items.length);
+  };
+  const full = bundleOf(
+    prepass,
+    results.map((result) => JSON.stringify({ verdict: result.review.verdict, confidence: result.confidence, coverage: result.coverage, findings: result.findings, matches: result.matches ?? [], gaps: result.coverageGaps ?? [] })),
+  );
+  if (byteLength(full.evidence) <= MAX_INVENTORY_BYTES) return full;
+  const severityRank: Readonly<Record<string, number>> = { critical: 4, high: 3, medium: 2, low: 1, info: 0 };
+  const levels = [
+    { summary: 1000, needs: 500, ids: 20, findings: 100, matches: 25, gaps: 100, list: 1000 },
+    { summary: 500, needs: 250, ids: 10, findings: 50, matches: 10, gaps: 50, list: 500 },
+    { summary: 250, needs: 100, ids: 5, findings: 25, matches: 5, gaps: 25, list: 200 },
+    { summary: 120, needs: 0, ids: 3, findings: 10, matches: 0, gaps: 10, list: 50 },
+    { summary: 60, needs: 0, ids: 1, findings: 3, matches: 0, gaps: 0, list: 10 },
+  ];
+  let summarized = full;
+  for (const level of levels) {
+    const base = listing(false);
+    const cappedPrepass = JSON.stringify({
+      ...base,
+      findings: base.findings.slice(0, level.list),
+      artifacts: base.artifacts.slice(0, level.list),
+      downloads: base.downloads.slice(0, level.list),
+      riskSignals: base.riskSignals.slice(0, level.list),
+      visibilityGaps: base.visibilityGaps.slice(0, level.list),
+      ...(base.notes === undefined ? {} : { notes: base.notes.slice(0, level.list) }),
+      counts: { findings: base.findings.length, artifacts: base.artifacts.length, downloads: base.downloads.length, riskSignals: base.riskSignals.length, visibilityGaps: base.visibilityGaps.length, notes: base.notes?.length ?? 0 },
+      note: "Prepass lists are truncated to fit the synthesis bundle; counts give the full totals and the retained inventory lists every entry",
+    });
+    summarized = bundleOf(
+      cappedPrepass,
+      results.map((result) => {
+        const ranked = [...result.findings].sort((a, b) => (severityRank[b.severity] ?? 0) - (severityRank[a.severity] ?? 0));
+        const kept = ranked.slice(0, level.findings);
+        return JSON.stringify({
+          verdict: result.review.verdict,
+          confidence: result.confidence,
+          coverage: result.coverage,
+          findings: kept.map((finding) => ({
+            severity: finding.severity,
+            impact: finding.impact,
+            summary: finding.summary.slice(0, level.summary),
+            evidenceIds: finding.evidenceIds.slice(0, level.ids),
+            ...(finding.needs !== undefined && level.needs > 0 ? { needs: finding.needs.slice(0, level.needs) } : {}),
+          })),
+          ...(ranked.length > kept.length ? { findingsOmitted: ranked.length - kept.length } : {}),
+          matches: (result.matches ?? []).slice(0, level.matches),
+          gaps: (result.coverageGaps ?? []).slice(0, level.gaps),
+        });
+      }),
+    );
+    if (byteLength(summarized.evidence) <= MAX_INVENTORY_BYTES) return summarized;
+  }
+  return summarized;
 }
 
 /** @throws {never} */
