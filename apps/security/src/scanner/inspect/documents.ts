@@ -157,6 +157,13 @@ export function wellFormedPdf(bytes: Uint8Array): boolean {
   let rooted = false;
   let ended = false;
   const xrefOffsets = new Set<number>();
+  // A linearized PDF (PDF Reference, Appendix F) opens with a linearization
+  // dictionary, then a first-page cross-reference section whose trailer ends
+  // in a `startxref 0` placeholder; the final trailer's startxref still
+  // points at a real cross-reference section and is checked below.
+  let linearized = false;
+  let firstPageTrailer = false;
+  let placeholder = false;
   for (;;) {
     if (!reader.skip()) return false;
     if (reader.position >= reader.text.length) return objects > 0 && rooted && ended;
@@ -165,14 +172,25 @@ export function wellFormedPdf(bytes: Uint8Array): boolean {
     if (reader.take(/\d+[\0\t\n\f\r ]+\d+[\0\t\n\f\r ]+obj(?![^\0\t\n\f\r ()<>[\]{}/%])/uy) !== null) {
       const object = reader.object();
       if (object === null || !passive(object.names)) return false;
+      if (objects === 0 && object.end === "endobj" && ["Linearized", "L", "H", "O", "E", "N", "T"].every((name) => object.names.includes(name))) {
+        const dictionary = reader.text.slice(sectionAt, reader.position);
+        const length = /\/L[\0\t\n\f\r ]+(\d+)/u.exec(dictionary);
+        linearized =
+          /\/Linearized[\0\t\n\f\r ]+1(?:\.\d+)?(?![\d.])/u.test(dictionary) &&
+          length !== null &&
+          Number(length[1]) <= reader.text.length &&
+          /^[\0\t\n\f\r ]*$/u.test(reader.text.slice(Number(length[1])));
+      }
       if (object.names.includes("Root")) rooted = true;
       if (object.names.includes("XRef")) xrefOffsets.add(sectionAt);
+      firstPageTrailer = linearized && !placeholder && objects === 1 && object.names.includes("XRef");
       objects += 1;
       if (object.end === "endobj") continue;
       const data = streamData(reader, object);
       if (data === null) return false;
       if ((object.names.includes("ObjStm") || object.names.includes("First")) && !passiveObjectStream(data, object.filter, object.names)) return false;
     } else if (reader.take(/xref[\0\t\n\f\r ]+(?:\d+[\0\t\n\f\r ]+\d+(?:[\0\t\n\f\r ]+[fn])?[\0\t\n\f\r ]+)*trailer/uy) !== null) {
+      firstPageTrailer = linearized && !placeholder && objects === 1 && xrefOffsets.size === 0;
       xrefOffsets.add(sectionAt);
       let depth = 0;
       do {
@@ -183,8 +201,14 @@ export function wellFormedPdf(bytes: Uint8Array): boolean {
       } while (depth > 0);
     } else {
       const startxref = reader.take(/startxref[\0\t\n\f\r ]+(\d+)[\0\t\n\f\r ]+%%EOF/uy);
-      if (startxref === null || !xrefOffsets.has(Number(startxref[1]))) return false;
-      ended = true;
+      if (startxref === null) return false;
+      const offset = Number(startxref[1]);
+      if (xrefOffsets.has(offset)) ended = true;
+      // The placeholder does not end the file: a final trailer with a real
+      // cross-reference offset must still follow.
+      else if (offset === 0 && firstPageTrailer) placeholder = true;
+      else return false;
+      firstPageTrailer = false;
     }
   }
 }
