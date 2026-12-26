@@ -373,13 +373,14 @@ export function gifMedia(bytes: Uint8Array, complete: boolean): Media {
   const canvasHeight = le16(bytes, 8);
   if (!useful(canvasWidth, canvasHeight)) return none();
   let offset = 13 + colorTableBytes(byteAt(bytes, 10));
-  let hasPayload = false;
+  let payloadBytes = 0;
   while (offset < bytes.length) {
     //@ invariant 0 <= offset
+    //@ invariant payloadBytes >= 0
     //@ decreases bytes.length - offset
     const marker = bytes[offset];
     if (marker === 59) {
-      if (hasPayload && offset + 1 === bytes.length) return image(canvasWidth, canvasHeight, []);
+      if (payloadBytes >= 256 && offset + 1 === bytes.length) return image(canvasWidth, canvasHeight, []);
       return none();
     }
     if (marker === 33) {
@@ -400,15 +401,15 @@ export function gifMedia(bytes: Uint8Array, complete: boolean): Media {
       if (codeSize < 2 || codeSize > 8) return none();
       const data = subBlocks(bytes, codeSizeAt + 1);
       if (data.payload === 0) return none();
-      if (data.payload >= 256) hasPayload = true;
+      payloadBytes = payloadBytes + data.payload;
       if (!data.complete) {
-        if (!complete && hasPayload) return image(canvasWidth, canvasHeight, []);
+        if (!complete && payloadBytes >= 256) return image(canvasWidth, canvasHeight, []);
         return none();
       }
       offset = data.offset;
     }
   }
-  if (!complete && hasPayload) return image(canvasWidth, canvasHeight, []);
+  if (!complete && payloadBytes >= 256) return image(canvasWidth, canvasHeight, []);
   return none();
 }
 
