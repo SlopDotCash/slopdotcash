@@ -727,6 +727,31 @@ function compareComment(left, right) {
   return left.id - right.id || left.url.localeCompare(right.url);
 }
 
+function withoutCodeSpans(line) {
+  let out = "";
+  for (let i = 0; i < line.length; i++) {
+    if (line[i] !== "`") { out += line[i]; continue; }
+    let slashes = 0;
+    while (line[i - slashes - 1] === "\\") slashes++;
+    let end = i;
+    while (line[end] === "`") end++;
+    const ticks = line.slice(i, end);
+    if (slashes % 2 === 1) { out += ticks; i = end - 1; continue; }
+    let close = -1;
+    for (let j = end; j < line.length; j++) {
+      if (line[j] !== "`") continue;
+      let runEnd = j;
+      while (line[runEnd] === "`") runEnd++;
+      if (runEnd - j === ticks.length) { close = runEnd; break; }
+      j = runEnd - 1;
+    }
+    if (close === -1) { out += ticks; i = end - 1; continue; }
+    out += "\u0000";
+    i = close - 1;
+  }
+  return out;
+}
+
 /** Returns same-repository issues an open PR body explicitly closes. */
 export function closingIssueNumbers(body, repo) {
   const text = nullableText(body, "pull request body").replace(
@@ -738,7 +763,8 @@ export function closingIssueNumbers(body, repo) {
   }
   const numbers = new Set();
   for (const line of declarationLines(text)) {
-    for (const match of line.matchAll(CLOSING_REFERENCE_RE)) {
+    const prose = withoutCodeSpans(line);
+    for (const match of prose.matchAll(CLOSING_REFERENCE_RE)) {
       const owner = match.groups?.owner ?? match.groups?.urlOwner;
       const name = match.groups?.name ?? match.groups?.urlName;
       const number = match.groups?.number ?? match.groups?.urlNumber;
