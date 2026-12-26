@@ -189,6 +189,23 @@ const PADDING_BOXES: ReadonlySet<string> = new Set(["free", "skip", "wide", "uui
 const MAX_PADDING_TEXT = 256;
 
 /** @throws {never} */
+function moovHasTrack(body: Uint8Array): boolean {
+  let offset = 0;
+  let track = false;
+  while (offset + 8 <= body.length) {
+    const type = String.fromCharCode(...body.subarray(offset + 4, offset + 8));
+    const short = uint32(body, offset);
+    const wide = short === 1;
+    const header = wide ? 16 : 8;
+    const size = wide ? uint32(body, offset + 8) * 0x100000000 + uint32(body, offset + 12) : short;
+    if (size < header || offset + size > body.length) return false;
+    if (type === "trak") track = true;
+    offset += size;
+  }
+  return track && offset === body.length;
+}
+
+/** @throws {never} */
 export function wellFormedMp4(bytes: Uint8Array): boolean {
   const seen = new Set<string>();
   let offset = 0;
@@ -201,6 +218,7 @@ export function wellFormedMp4(bytes: Uint8Array): boolean {
     const size = wide ? uint32(bytes, offset + 8) * 0x100000000 + uint32(bytes, offset + 12) : short;
     if (size < header || offset + size > bytes.length) return false;
     const body = bytes.subarray(offset + header, offset + size);
+    if (type === "moov" && !moovHasTrack(body)) return false;
     if (PADDING_BOXES.has(type) && body.length > MAX_PADDING_TEXT && body.some((byte) => byte !== 0)) return false;
     seen.add(type);
     offset += size;
