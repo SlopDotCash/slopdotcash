@@ -1,0 +1,89 @@
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { assert, it } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { outboundVia } from "@repo/platform/http"
+import { asFetch } from "@repo/platform/testing/quotes"
+import { collect } from "../src/programs/collect.vibe"
+import { collectWorld, inDirectory, recordedConsole } from "./support/collectWorld.vibe"
+
+const repo = "ada/widgets"
+const added = (path: string, text: string) => ({ path, status: "added" as const, additions: 1, deletions: 0, patch: `@@ -0,0 +1 @@\n+${text}` })
+
+interface Plan {
+  readonly original: "copy" | "binary"
+  readonly originalAuthor?: string
+  readonly mergedBy?: string
+  readonly body?: (original: number) => string
+  readonly onMerged?: { readonly by: string; readonly body: (original: number) => string }
+  readonly onOriginal?: { readonly by: string; readonly body: (merged: number) => string }
+}
+
+effect function creditOf(plan: Plan) {
+  provide NodeServices.layer, webCrypto {
+    const fs = try FileSystem.FileSystem
+    const world = try collectWorld()
+    const github = world.github.fake.world
+    const merged = try Effect.try(() => {
+      github.addUser({ id: 201, login: "victim", nodeId: "MDQ6VXNlcjIwMQ==" })
+      github.addUser({ id: 202, login: "mallory", nodeId: "MDQ6VXNlcjIwMg==" })
+      github.addUser({ id: 203, login: "merge-queue[bot]", nodeId: "BOT_kgDOAAAAyw", type: "Bot" })
+      const by = plan.originalAuthor ?? "mallory"
+      const listed = github.repo(repo)
+      const base = listed.branches.get(listed.defaultBranch) ?? ""
+      const helper = "export const helper = 2;"
+      const binary = plan.original === "binary"
+      const content: Record<string, string | Uint8Array> = binary ? { "poison.bin": new Uint8Array([0, 127, 69, 76]) } : { "src/helper.ts": `${helper}\n` }
+      const first = github.addCommit(repo, { branch: "original", parents: [base], unlinkedAuthor: { name: "Victim", email: "victim@laptop.local" }, date: "2026-11-09T00:00:00Z", files: content })
+      const original = github.addPull({ repo, author: by, title: "Try something", body: "", state: "closed", createdAt: "2026-11-05T00:00:00Z", closedAt: "2026-11-12T12:06:00Z", commits: [first], headSha: first, headRef: "original", files: [binary ? { path: "poison.bin", status: "added" as const, additions: 0, deletions: 0 } : added("src/helper.ts", helper)] })
+      const one = github.addCommit(repo, { branch: "work", parents: [base], author: "victim", date: "2026-11-10T09:00:00Z", files: { "src/core.ts": "export const core = 1;\n" } })
+      const two = github.addCommit(repo, { branch: "work", parents: [one], unlinkedAuthor: { name: "Victim", email: "victim@laptop.local" }, date: "2026-11-10T10:00:00Z", files: { "src/helper.ts": `${helper}\n` } })
+      const landed = github.addCommit(repo, { branch: "landed", parents: [base, two], author: "ada", date: "2026-11-12T12:00:00Z", files: { "src/core.ts": "export const core = 1;\n", "src/helper.ts": `${helper}\n` } })
+      const number = github.addPull({ repo, author: "victim", title: "Add core", body: plan.body?.(original) ?? "Adds the core.", createdAt: "2026-11-10T11:00:00Z", mergedAt: "2026-11-12T12:00:00Z", mergeCommit: landed, mergedBy: plan.mergedBy ?? "ada", commits: [one, two], headSha: two, headRef: "work", files: [added("src/core.ts", "export const core = 1;"), added("src/helper.ts", helper)] })
+      github.addComment(repo, original, { author: by, body: `See https://github.com/${repo}/pull/${number}`, createdAt: "2026-11-12T12:07:00Z" })
+      github.addTimelineEvent(repo, number, { event: "cross-referenced", actor: by, createdAt: "2026-11-12T12:07:00Z", source: { repo, number: original } })
+      if (plan.onMerged !== undefined) github.addComment(repo, number, { author: plan.onMerged.by, body: plan.onMerged.body(original), createdAt: "2026-11-12T12:08:00Z" })
+      if (plan.onOriginal !== undefined) github.addComment(repo, original, { author: plan.onOriginal.by, body: plan.onOriginal.body(number), createdAt: "2026-11-12T12:09:00Z" })
+      return number
+    })
+    provide ConfigProvider.layer(ConfigProvider.fromUnknown({ ...world.env, SLOP_COLLECTION_MODE: "full" })), outboundVia({ fetch: async (request) => asFetch(world.handler)(request) }), Console.Console = recordedConsole([]) {
+      try inDirectory(world.outputDirectory, collect([world.registryPath, "--cutoff", "2026-12-01T01:00:00.000Z"]))
+    }
+    const text = try fs.readFileString(world.leaderboardPath)
+    const read = try Effect.try(() => JSON.parse(text) as { readonly ledger: ReadonlyArray<{ readonly category: string; readonly actor: { readonly login: string }; readonly source: { readonly url: string } }> })
+    return read.ledger.filter((entry) => entry.category === "merged-pull-request" && entry.source.url.endsWith(`/pull/${merged}`)).map((entry) => entry.actor.login).sort()
+  }
+}
+
+const untied: Readonly<Record<string, Plan>> = {
+  "a binary file": { original: "binary" },
+  "a copy of the merged edit": { original: "copy" },
+  "an outsider's comment on the merged pull request": { original: "copy", onMerged: { by: "mallory", body: (original) => `See #${original}.` } },
+  "a merger's note that closes it for the merged one": { original: "copy", onOriginal: { by: "ada", body: (merged) => `Closing in favour of #${merged}.` } },
+  "a reply by the author that only quotes the outsider": { original: "copy", onMerged: { by: "victim", body: (original) => `> See #${original}.\n\nThanks, not related.` } },
+  "a merge bot's comment that repeats it": { original: "copy", mergedBy: "merge-queue[bot]", onMerged: { by: "merge-queue[bot]", body: (original) => `Mentioned: #${original}.` } },
+  "the merged author's own work in it": { original: "copy", originalAuthor: "victim", onMerged: { by: "mallory", body: (original) => `See #${original}.` } },
+}
+
+for (const [name, plan] of Object.entries(untied)) {
+  it.live(`A closed pull request with ${name} takes no credit from a merge (spec/points/authorship.md, "An unmerged pull request bears on merged credit only through someone with standing")`, () => effect {
+    const credited = try creditOf(plan)
+    try Effect.try(() => assert.deepStrictEqual(credited, ["victim"]))
+  }, 60_000)
+}
+
+const tied: Readonly<Record<string, Plan>> = {
+  "the merged pull request's author names it": { original: "copy", body: (original) => `Builds on #${original}.` },
+  "the merger names it on the merged pull request": { original: "copy", onMerged: { by: "ada", body: (original) => `This also covers #${original}.` } },
+}
+
+for (const [name, plan] of Object.entries(tied)) {
+  it.live(`An unconfirmed copy still waits for the merger when ${name} (spec/points/authorship.md, "An unmerged pull request bears on merged credit only through someone with standing")`, () => effect {
+    const credited = try creditOf(plan)
+    try Effect.try(() => assert.deepStrictEqual(credited, []))
+  }, 60_000)
+}
+
+it.live(`A copy the merger confirms still credits its original author (spec/points/authorship.md, "An unmerged pull request bears on merged credit only through someone with standing")`, () => effect {
+  const credited = try creditOf({ original: "copy", onOriginal: { by: "ada", body: (merged) => `These changes were retained in #${merged}.` } })
+  try Effect.try(() => assert.deepStrictEqual(credited, ["mallory", "victim"]))
+}, 60_000)

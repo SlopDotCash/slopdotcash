@@ -148,6 +148,52 @@ pure def lawBotsAndAgentsExcluded(actor: int, kind: ActorKind): bool =
     sourceRecipient(Seen({ actor: actor, kind: kind, linked: false })) == 0)
 ```
 
+### An unmerged pull request bears on merged credit only through someone with standing
+
+Anyone can open a pull request, close it and mention someone else's in it, at
+no cost. Were every such mention to count, a closed pull request whose
+evidence is incomplete, or that shares an edit, would hold the merged work it
+names with no credit. So a closed, unmerged pull request found by a mention is
+read as a possible original of a merged one only in two cases. In the first,
+the author of the merged pull request or the person who merged it names it in
+the merged one's body or discussion, in their own words: a quoted line and a
+bot's comment do not count. In the second, the person who merged it confirms
+in the closed one's discussion that its work was retained, in the words a copy
+binding already asks for. A note that only closes one for the other confirms
+nothing.
+
+Any other closed pull request is left out before its files are recovered, and
+neither credits nor holds, even when its author is the merged one's author. A
+binding could then name only that same author, whom the ordinary fallback
+credits. Someone who lands a copy of another person's closed work without
+naming it is therefore credited until the merger confirms the original, as
+already happens when GitHub links the copied commit to an account. An original
+that is not left out is treated as before, so an unconfirmed copy that the
+author names still waits for the merger (operator decision, 26 December 2026).
+
+```quint
+type OriginalTie = { namedWithStanding: bool, confirmedByMerger: bool }
+type OriginalRead = { incomplete: bool, sharesEdit: bool }
+type OriginalEffect = { credits: bool, holds: bool }
+pure def bearsOnCredit(tie: OriginalTie): bool = tie.namedWithStanding or tie.confirmedByMerger
+pure def originalEffect(tie: OriginalTie, possible: OriginalRead): OriginalEffect =
+  if (not(bearsOnCredit(tie))) { credits: false, holds: false }
+  else { credits: tie.confirmedByMerger and possible.sharesEdit and not(possible.incomplete),
+    holds: possible.incomplete or (possible.sharesEdit and not(tie.confirmedByMerger)) }
+pure def lawUntiedOriginalNeverHolds(tie: OriginalTie, possible: OriginalRead): bool =
+  not(bearsOnCredit(tie)) implies not(originalEffect(tie, possible).holds)
+pure def lawOnlyTheMergerMovesCredit(tie: OriginalTie, possible: OriginalRead): bool =
+  originalEffect(tie, possible).credits implies tie.confirmedByMerger
+pure def lawNeverCreditsAndHolds(tie: OriginalTie, possible: OriginalRead): bool =
+  not(originalEffect(tie, possible).credits and originalEffect(tie, possible).holds)
+pure val tieValues = Set({ namedWithStanding: false, confirmedByMerger: false },
+  { namedWithStanding: true, confirmedByMerger: false },
+  { namedWithStanding: false, confirmedByMerger: true })
+pure val possibleValues = Set({ incomplete: false, sharesEdit: false },
+  { incomplete: false, sharesEdit: true },
+  { incomplete: true, sharesEdit: true })
+```
+
 ### A branch its merger rewrote keeps the pull request author's credit
 
 A maintainer who squashes or rewrites someone else's branch and force-pushes
