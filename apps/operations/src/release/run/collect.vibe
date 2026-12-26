@@ -184,7 +184,7 @@ export effect function registryDigest(bundle: string) {
 }
 
 schema PublishedSnapshot {
-  readonly schemaVersion: number | "6"
+  readonly schemaVersion: 6 | "6"
   readonly generatedAt: string
 }
 
