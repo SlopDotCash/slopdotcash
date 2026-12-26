@@ -73,6 +73,31 @@ The tools own `gen/`, `.spec-cache/`, `.studio/` and `spec/lock.json`.
 The user signs off the specification with `pnpm accept` after reviewing its
 prose, Quint, proofs and validation results.
 
+## Local website checks
+
+Run `pnpm install` and `pnpm start` in a trusted
+[vibestack-emulators](https://github.com/SlopDotCash/vibestack-emulators)
+checkout. In a Slop shell, set `VIBESTACK_EMULATORS_DIR` to its absolute path.
+
+```sh
+pnpm cli emulate twins x cloudflare --run smoke --json
+pnpm cli emulate twins x cloudflare --run smoke --browse --json
+pnpm cli emulate twins x cloudflare --run smoke --tasks --json
+```
+
+The first command gives browser and API links into the same synthetic run.
+Omit the site IDs to list all sites. The second also runs Puppeteer in a
+fresh run and checks sign-in, demo verification, search and reset. Set
+`CHROME` to the Chrome executable if needed and `VIBESTACK_TWINS_URL` for
+a loopback origin other than `http://127.0.0.1:4319`. These checks supply
+local simulation evidence only. The API emulator manifest, live captures,
+OAuth credentials and provider verification status are separate.
+
+With `--tasks`, give the browser agent a selected site's `data.tasks[].prompt`.
+Check `requiresConfirmation` before the final action. A read-only site
+returns a research task. Run the command again to check `completed` in the
+same run. Adding `--browse` keeps browser QA in its own isolated session.
+
 ## Contributing
 
 Open every pull request against `develop`, Slop's default

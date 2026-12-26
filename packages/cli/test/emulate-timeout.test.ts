@@ -70,7 +70,11 @@ describe("emulate --timeout flag and lifecycle subcommands", () => {
     };
     expect(helpPayload.ok).toBe(true);
     expect(helpPayload.command).toBe("help");
-    expect(helpPayload.data.usage).toBe("pnpm cli emulate <audit|status|capture|verify|start|stop|ps> [options] [--json]");
+    expect(helpPayload.data.usage).toBe("pnpm cli emulate <audit|status|capture|verify|start|stop|ps> [options] [--json] | pnpm cli emulate twins [site ...] [--run <name>] [--browse] [--tasks] [--json]");
+    expect(helpPayload.data.flags.tasks).toEqual({
+      kind: "boolean",
+      description: "Show browser practice prompts and progress for this run",
+    });
     expect(helpPayload.data.flags.timeout).toEqual({
       kind: "string",
       description: "Readiness or shutdown timeout in milliseconds for start or stop",
@@ -88,6 +92,25 @@ describe("emulate --timeout flag and lifecycle subcommands", () => {
     ).toBe(0);
     expect(human.out()).toContain("<audit|status|capture|verify|start|stop|ps>");
     expect(human.out()).toContain("--timeout <value>");
+    expect(human.out()).toContain("--browse");
+    expect(human.out()).toContain("--tasks");
+  });
+
+  test('website checks refuse live API capture arguments in either direction (spec/governance.md, "Story: Complete the approved MVP with auditable evidence")', async () => {
+    for (const [argv, message] of [
+      [["emulate", "twins", "x", "--url", "https://example.invalid"], "--url is unavailable for website twins."],
+      [["emulate", "twins", "x", "--run", "local", "--header", "x-test: private"], "--header is unavailable for website twins."],
+      [["emulate", "capture", "--browse"], "--run and --browse require emulate twins."],
+      [["emulate", "capture", "--tasks"], "--tasks requires emulate twins."],
+      [["emulate", "twins", "gmail", "--tasks", "--url", "https://example.invalid"], "--url is unavailable for website twins."],
+    ] as const) {
+      const rec = createRecorder();
+      expect(await runCli({ argv: [...argv, "--json"], commands, rootDir: process.cwd(), cwd: process.cwd(), io: rec.io })).toBe(2);
+      const result: unknown = JSON.parse(rec.out());
+      expect(result).toMatchObject({ ok: false, command: "emulate" });
+      expect(result).toHaveProperty("error", expect.stringContaining(message));
+      expect(rec.out()).not.toContain("private");
+    }
   });
 
   test("rejects empty, whitespace, non-integer, and non-positive --timeout values with exit code 2", async () => {
