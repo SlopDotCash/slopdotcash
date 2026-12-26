@@ -1,14 +1,15 @@
-// spec/cards/charges.md, "One statement claims a charge, and it needs a fresh confirmation, a real ask and an active card of the same mode"; spec/cards/charges.md, "A claimed charge is looked up at Stripe before every send, and never sent blindly"; spec/cards/charges.md, "A failed charge, or a card removed during a notice, locks the account until Slop Cash clears it"; spec/cards/charges.md, "A refund that fails or waits a day is told to an administrator"; spec/cards/charges.md, "Waived and landed work is refunded whatever the repository does now, and a first charge on request"
+// spec/cards/charges.md, "Every charge sends its receipt, and one that has no address for it waits"; spec/cards/charges.md, "One statement claims a charge, and it needs a fresh confirmation, a real ask and an active card of the same mode"; spec/cards/charges.md, "A claimed charge is looked up at Stripe before every send, and never sent blindly"; spec/cards/charges.md, "A failed charge, or a card removed during a notice, locks the account until Slop Cash clears it"; spec/cards/charges.md, "A refund that fails or waits a day is told to an administrator"; spec/cards/charges.md, "Waived and landed work is refunded whatever the repository does now, and a first charge on request"
 import { isoAt, isoNow, millisOf, nowSeconds } from "@repo/platform/clock"
 import { D1, type Statement, first, list, rows, sql } from "@repo/platform/d1"
-import { type ChargeState, type Notice, type RefundAnswer, type Seen, afterPayment, blocksPerson, compareSeconds, claimSeconds, dailyLimitCents, refundAlertSeconds, refundAnswer, goesBack, refundPatience, refundsNow, oldTermsVersion, ourPrice, resendSeconds, sendStep, showsPayment, takenCents, takesNewWork, termsCents, termsVersion } from "../gen/cards__charges.effect.vibe"
+import { type ChargeState, type Notice, type RefundAnswer, type Seen, afterPayment, blocksPerson, compareSeconds, claimSeconds, dailyLimitCents, refundAlertSeconds, refundAnswer, goesBack, refundPatience, refundsNow, oldTermsVersion, ourPrice, priorTermsVersion, receiptStep, resendSeconds, sendStep, showsPayment, takenCents, takesNewWork, termsCents, termsVersion } from "../gen/cards__charges.effect.vibe"
 import { type RejectionMark, confirmationSeconds } from "../gen/slopbot__cardGate.effect.vibe"
-import { alertOnce } from "./alerts.vibe"
+import { type AboutPull, alertOnce } from "./alerts.vibe"
 import { CardSettings, type PaidMode, allows } from "./config.vibe"
-import { type Payment, asksApproval, chargeKind, listTooLong, onlyInquired, pay, payment, paymentsSince, refund, refundStands, tookNothing } from "./stripe.vibe"
+import { type Payment, asksApproval, chargeKind, listTooLong, onlyInquired, pay, payerDetails, payment, paymentsSince, refund, refundStands, refusedRead, tookNothing } from "./stripe.vibe"
 
 const claimsPerRun = 25
 const skewSeconds = 300
+const newestSends = 1000
 
 export error RefundsWaiting { count: number }
 export error ChargeKeepsMoving { pull: string }
@@ -29,7 +30,7 @@ export schema ChargeRow {
 }
 
 schema Counted { readonly n: number }
-schema SendRow { readonly customer_ref: string; readonly method_ref: string }
+schema SendRow { readonly customer_ref: string; readonly method_ref: string; readonly owner: string; readonly repo: string }
 schema FirstSend { readonly first_sent_at: string | null; readonly closed_at: string | null }
 export schema StoredMark = "pending" | "confirmed" | "waived" | "reopened" | "landed" | "unclear" | "expired"
 schema RefundRow { readonly repository_id: number; readonly pull_number: number; readonly payment_ref: string; readonly state: StoredCharge; readonly refund_failed_at: string | null; readonly outcome: StoredMark | null; readonly inquired: number; readonly requested: number; readonly deposit_kept: number }
@@ -90,7 +91,7 @@ export function testMoney(mode: PaidMode) {
 }
 
 const price = sql`min(a.amount_minor, coalesce(s.amount_minor, a.amount_minor),
-  CASE h.terms_version WHEN ${termsVersion} THEN ${termsCents(termsVersion)} WHEN ${oldTermsVersion} THEN ${termsCents(oldTermsVersion)} ELSE 0 END)`
+  CASE h.terms_version WHEN ${termsVersion} THEN ${termsCents(termsVersion)} WHEN ${priorTermsVersion} THEN ${termsCents(priorTermsVersion)} WHEN ${oldTermsVersion} THEN ${termsCents(oldTermsVersion)} ELSE 0 END)`
 
 effect function claimable(mode: PaidMode | "record") {
   const tooLate = try isoAt(((try nowSeconds()) - resendSeconds) * 1000)
@@ -112,15 +113,24 @@ export effect function recordCharges() {
     SELECT r.repository_id, r.pull_number, r.author_id, a.amount_minor, 'record', NULL, 'recorded', ${at}, ${at} ${try claimable("record")}`)
 }
 
-function dayWith(mode: PaidMode, at: string) {
-  return sql`(SELECT coalesce(sum(c.amount_minor), 0) FROM card_charges c WHERE c.mode = ${mode} AND c.created_at >= ${`${at.slice(0, 10)}T00:00:00.000Z`}) + ${price}`
+function dayWith(mode: PaidMode, at: string, repositoryId: Statement, pullNumber: Statement, amount: Statement) {
+  const today = `${at.slice(0, 10)}T00:00:00.000Z`
+  const sent = sql`SELECT 1 FROM card_sends x WHERE x.repository_id = c.repository_id AND x.pull_number = c.pull_number AND x.mode = c.mode`
+  return sql`(SELECT coalesce(sum(o.amount_minor), 0) FROM card_sends o WHERE o.rowid > (SELECT coalesce(max(n.rowid), 0) FROM card_sends n) - ${newestSends} AND o.mode = ${mode} AND o.first_sent_at >= ${today} AND NOT (o.repository_id = ${repositoryId} AND o.pull_number = ${pullNumber}))
+    + (SELECT coalesce(sum(c.amount_minor), 0) FROM card_charges c WHERE c.mode = ${mode} AND c.created_at >= ${today}
+      AND NOT EXISTS (${sent} AND x.first_sent_at >= ${today}) AND (c.state <> 'sending' OR c.payment_ref IS NOT NULL OR EXISTS (${sent})))
+    + ${amount}`
+}
+
+function claimedDay(mode: PaidMode, at: string) {
+  return dayWith(mode, at, sql`r.repository_id`, sql`r.pull_number`, price)
 }
 
 effect function claimCharge(mode: PaidMode) {
   const at = try isoNow()
   return try first(ChargeRow, sql`INSERT INTO card_charges (repository_id, pull_number, github_id, amount_minor, mode, payment_ref, state, created_at, updated_at, method_ref)
     SELECT r.repository_id, r.pull_number, r.author_id, ${price}, ${mode}, NULL, 'sending', ${at}, ${at}, h.method_ref ${try claimable(mode)}
-      AND ${dayWith(mode, at)} <= ${dailyLimitCents}
+      AND ${claimedDay(mode, at)} <= ${dailyLimitCents}
     ORDER BY r.confirmed_at, r.repository_id, r.pull_number LIMIT 1
     RETURNING ${columns}`)
 }
@@ -199,7 +209,7 @@ effect function touch(charge: typeof ChargeRow.Type) {
 }
 
 effect function payerOf(charge: typeof ChargeRow.Type, mode: PaidMode) {
-  return try first(SendRow, sql`SELECT h.customer_ref, h.method_ref FROM card_rejections r
+  return try first(SendRow, sql`SELECT h.customer_ref, h.method_ref, g.owner, g.repo FROM card_rejections r
     JOIN card_holders h ON h.github_id = r.author_id AND h.state = 'active' AND h.method_ref = ${charge.method_ref} AND h.test_mode = ${testMoney(mode)}
     JOIN card_repositories g ON g.repository_id = r.repository_id AND g.enabled = 1
     WHERE r.repository_id = ${charge.repository_id} AND r.pull_number = ${charge.pull_number} AND r.author_id = ${charge.github_id}
@@ -213,11 +223,42 @@ effect function firstSend(pull: Payer, mode: PaidMode) {
   return { sentAt: sent === null ? 0 : secondsOf(sent), closedAt: closed === null ? undefined : secondsOf(closed) }
 }
 
+type Unsent = "no-receipt" | "blocked-issuer"
+
+effect function releaseClaim(charge: typeof ChargeRow.Type) {
+  try (try D1).run(sql`DELETE FROM card_charges WHERE repository_id = ${charge.repository_id} AND pull_number = ${charge.pull_number} AND state = 'sending' AND updated_at = ${charge.updated_at}`)
+}
+
+effect function openSend(charge: typeof ChargeRow.Type, mode: PaidMode) {
+  const at = try isoNow()
+  return try (try D1).run(sql`INSERT INTO card_sends (repository_id, pull_number, mode, first_sent_at, amount_minor)
+    SELECT ${charge.repository_id}, ${charge.pull_number}, ${mode}, ${at}, ${charge.amount_minor}
+    WHERE ${dayWith(mode, at, sql`${charge.repository_id}`, sql`${charge.pull_number}`, sql`${charge.amount_minor}`)} <= ${dailyLimitCents} ON CONFLICT DO NOTHING`)
+}
+
 effect function sendOnce(charge: typeof ChargeRow.Type, payer: typeof SendRow.Type, mode: PaidMode) {
   const pull: Payer = { repositoryId: charge.repository_id, pullNumber: charge.pull_number }
+  let refused = false
+  const details = payerDetails(payer.customer_ref, payer.method_ref) catch effect (error) => {
+    refused = refusedRead(error)
+    try Effect.logError("card_charge_address_unread", { pull: pullKey(pull.repositoryId, pull.pullNumber), code: error.code })
+    return undefined
+  }
+  if (details === undefined) return refused ? "no-receipt" as const : undefined
+  const { email, issuer } = details
+  const step = receiptStep(email !== undefined, issuer)
+  if (step !== "SendWithReceipt" || email === undefined) {
+    try Effect.logError(step === "IssuerBlocked" ? "card_charge_issuer_blocked" : "card_charge_no_receipt_address", { pull: pullKey(pull.repositoryId, pull.pullNumber) })
+    return step === "IssuerBlocked" ? "blocked-issuer" as const : "no-receipt" as const
+  }
+  if ((try payerOf(charge, mode)) === undefined) return undefined
   const database = try D1
-  const opened = try database.run(sql`INSERT INTO card_sends (repository_id, pull_number, mode, first_sent_at, amount_minor) VALUES (${pull.repositoryId}, ${pull.pullNumber}, ${mode}, ${try isoNow()}, ${charge.amount_minor}) ON CONFLICT DO NOTHING`)
-  const made = pay({ ...pull, githubId: charge.github_id, amountMinor: charge.amount_minor, customer: payer.customer_ref, method: payer.method_ref }) catch effect (error) => {
+  const opened = try openSend(charge, mode)
+  if (opened === 0 && (try firstSend(pull, mode)).sentAt === 0) {
+    try releaseClaim(charge)
+    return undefined
+  }
+  const made = pay({ ...pull, githubId: charge.github_id, amountMinor: charge.amount_minor, customer: payer.customer_ref, method: payer.method_ref, name: `${payer.owner}/${payer.repo}#${pull.pullNumber}`, email }) catch effect (error) => {
     if (error._tag !== "CardDeclined") {
       if (opened === 1 && tookNothing(error)) try database.run(sql`DELETE FROM card_sends WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.pullNumber} AND mode = ${mode}`)
       throw error
@@ -225,10 +266,11 @@ effect function sendOnce(charge: typeof ChargeRow.Type, payer: typeof SendRow.Ty
     try applyNotice(mode, pull, "PaymentFailed", error.payment, error.approvalOnly)
     return undefined
   }
-  if (made === undefined) return
+  if (made === undefined) return undefined
   const seen = seenOf(made)
   if (seen === "SeenPaid" || seen === "SeenDisputed") try applyNotice(mode, pull, "PaymentSucceeded", made.id)
   if (seen === "SeenFailed") try applyNotice(mode, pull, "PaymentFailed", made.id, asksApproval(made.last_payment_error))
+  return undefined
 }
 
 effect function settleCharge(charge: typeof ChargeRow.Type, mode: PaidMode) {
@@ -237,45 +279,48 @@ effect function settleCharge(charge: typeof ChargeRow.Type, mode: PaidMode) {
   const since = Math.min(secondsOf(charge.created_at), sentAt === 0 ? Number.MAX_SAFE_INTEGER : sentAt, closedAt ?? Number.MAX_SAFE_INTEGER)
   const found = charge.payment_ref !== null ? [try payment(charge.payment_ref)] : (try paymentsSince(since - skewSeconds)).filter((entry) => paidPull(entry) === pullKey(pull.repositoryId, pull.pullNumber))
   const known = found.find((entry) => entry.status === "succeeded") ?? found[0]
-  if (known !== undefined && known.livemode !== (mode === "live")) return
+  if (known !== undefined && known.livemode !== (mode === "live")) return undefined
   const payer = try payerOf(charge, mode)
   const taken: Payer = known === undefined ? pull : { ...pull, amountMinor: known.amount }
   switch (sendStep(known === undefined ? "SeenNothing" : try seenNow(known), sentAt, payer !== undefined, try nowSeconds())) {
     case "TakePaid":
       try applyNotice(mode, taken, "PaymentSucceeded", known?.id ?? null)
-      return
+      return undefined
     case "TakeInquired":
       try applyNotice(mode, taken, "PaymentInquired", known?.id ?? null)
-      return
+      return undefined
     case "TakeRefunded":
       try applyNotice(mode, taken, "PaymentRefunded", known?.id ?? null)
-      return
+      return undefined
     case "TakeDisputed":
       try applyNotice(mode, taken, "PaymentDisputed", known?.id ?? null)
-      return
+      return undefined
     case "TakeFailed":
       try applyNotice(mode, taken, "PaymentFailed", known?.id ?? null, asksApproval(known?.last_payment_error))
-      return
+      return undefined
     case "ReleaseClaim":
-      try (try D1).run(sql`DELETE FROM card_charges WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.pullNumber} AND state = 'sending' AND updated_at = ${charge.updated_at}`)
-      return
+      try releaseClaim(charge)
+      return undefined
     case "SendCharge":
-      if (payer !== undefined) try sendOnce(charge, payer, mode)
-      return
+      return payer === undefined ? undefined : try sendOnce(charge, payer, mode)
     default:
-      return
+      return undefined
   }
 }
 
-effect function settleOrPass(charge: typeof ChargeRow.Type, mode: PaidMode) {
-  settleCharge(charge, mode) catch effect (error) => {
+effect function settleOrPass(charge: typeof ChargeRow.Type, mode: PaidMode, unsent: Map<Unsent, AboutPull>) {
+  const kind = settleCharge(charge, mode) catch effect (error) => {
     if (listTooLong(error)) {
       try Effect.logError("card_charge_unreadable", { pull: pullKey(charge.repository_id, charge.pull_number) })
-      return
+      return undefined
     }
     if (error._tag !== "StripeRefused") throw error
     try Effect.logError("card_charge_refused", { status: error.status, code: error.code })
+    return undefined
   }
+  if (kind === undefined) return
+  const first = unsent.get(kind)
+  unsent.set(kind, { repositoryId: first?.repositoryId ?? charge.repository_id, pullNumber: first?.pullNumber ?? charge.pull_number, count: (first?.count ?? 0) + 1 })
 }
 
 export effect function chargeRejections() {
@@ -283,18 +328,20 @@ export effect function chargeRejections() {
   if (mode === undefined) return
   const now = try nowSeconds()
   const quiet = try isoAt((now - claimSeconds) * 1000)
+  const unsent = new Map<Unsent, AboutPull>()
   const heldSince = try isoAt((now - compareSeconds) * 1000)
   for (const charge of try rows(ChargeRow, sql`SELECT ${columns} FROM card_charges WHERE state = 'sending' AND mode = ${mode} AND updated_at <= ${quiet} AND (payment_ref IS NULL OR created_at > ${heldSince}) ORDER BY updated_at, repository_id, pull_number LIMIT ${claimsPerRun}`)) {
     const held = try touch(charge)
-    if (held !== undefined) try settleOrPass(held, mode)
+    if (held !== undefined) try settleOrPass(held, mode, unsent)
   }
   if (!takesNewWork(readiness)) return
   for (let claims = 0; claims < claimsPerRun; claims++) {
     const charge = try claimCharge(mode)
     if (charge === undefined) break
-    try settleOrPass(charge, mode)
+    try settleOrPass(charge, mode, unsent)
   }
-  const waiting = try first(Counted, sql`SELECT count(*) AS n ${try claimable(mode)} AND ${dayWith(mode, try isoNow())} > ${dailyLimitCents}`)
+  for (const [kind, { count, ...pull }] of unsent) try alertOnce(kind, mode, count, pull)
+  const waiting = try first(Counted, sql`SELECT count(*) AS n ${try claimable(mode)} AND ${claimedDay(mode, try isoNow())} > ${dailyLimitCents}`)
   if ((waiting?.n ?? 0) > 0) try alertOnce("daily-limit", mode, waiting?.n ?? 0)
 }
 

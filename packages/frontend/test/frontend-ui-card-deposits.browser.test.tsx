@@ -43,7 +43,7 @@ function way(ledger: typeof base, overrides: Record<string, unknown> = {}) {
 const both = (overrides: Record<string, unknown> = {}) => [way(base, overrides), way(robinhood, overrides)];
 
 function record(due: ReadonlyArray<unknown>, more: Record<string, unknown> = {}) {
-  return { schema: "slop-card-deposit-v1", repositoryId, pullNumber: number, item, amount, shared: false, askedAt, due, paid: null, outcome: null, outcomeAt: null, resolveTransaction: null, ...more };
+  return { schema: "slop-card-deposit-v1", repositoryId, pullNumber: number, item, amount, shared: false, paysProject: false, onHold: false, askedAt, due, blocked: false, paid: null, outcome: null, outcomeAt: null, resolveTransaction: null, ...more };
 }
 
 const paid = (ledger = "base-split", more: Record<string, unknown> = {}) => ({ at: askedAt, network: ledger, depositId: 4, token: way(base).token, amount, transaction: hash, finalized: true, ...more });
@@ -125,6 +125,7 @@ describe("Pay the card gate's deposit", () => {
     const refused = { page: "Failed", ways: 0, due: [], refused: true };
     expect(await look(record(both()))).toEqual({ page: "Due", ways: 2, due: ["USDC", "USDG"], refused: false });
     expect(await look(record(both({ keptTo: project }), { shared: true }))).toEqual({ page: "Due", ways: 2, due: ["USDC", "USDG"], refused: false });
+    expect(await look(record(both(), { shared: true }))).toEqual({ page: "Due", ways: 2, due: ["USDC", "USDG"], refused: false });
     expect(await look(record([]))).toEqual({ page: "Due", ways: 0, due: [], refused: false });
     expect(await look(undefined)).toEqual({ page: "NothingAsked", ways: 0, due: [], refused: false });
     expect(await look(record(both()), cardLedgers.map((ledger) => ({ ...ledger, contract: "", startBlock: 0 })))).toMatchObject({ page: "Failed", ways: 0 });
@@ -142,7 +143,7 @@ describe("Pay the card gate's deposit", () => {
       item: record(both(), { item: cardDepositItem(repositoryId, 8) }),
       otherPull: record(both(), { pullNumber: 8 }),
       unsharedToProject: record(both({ keptTo: project })),
-      sharedToSlop: record(both(), { shared: true }),
+      noPlace: record(both(), { blocked: undefined }),
       sharedToZero: record(both({ keptTo: `0x${"0".repeat(40)}` }), { shared: true }),
       sharedToBurn: record(both({ keptTo: publishedTerms.burn }), { shared: true }),
       sharedToToken: record(both({ keptTo: way(base).token }), { shared: true }),
@@ -239,6 +240,21 @@ describe("Pay the card gate's deposit", () => {
   });
 
   // spec/frontend/feePages.md, "The card gate's deposit is exactly US$5 in a chain's stablecoin, kept to the address its ask fixed"
+  it("says Slop Cash keeps a shared deposit and pays later", async () => {
+    const chain = fakeChain({ atomic: false });
+    await open({ record: record(both(), { shared: true }) });
+    await says("If it's kept, Slop Cash keeps it and plans to pay the project US$3.75 of it from its own money. Payouts to projects have not started yet.");
+    await userEvent.click(button("Pay from a wallet"));
+    await expect.element(page.getByRole("heading", { name: "Pay from a wallet" })).toBeVisible();
+    announce(crypto.randomUUID(), chain.provider);
+    await userEvent.click(page.getByRole("button", { name: /Payer wallet/u }).last());
+    await userEvent.click(button("Review deposit"));
+    await says("Slop's fee wallet");
+    expect(words()).not.toContain("the address this project set");
+    expect(words()).not.toMatch(/\b(earned|owed)\b/u);
+  });
+
+  // spec/frontend/feePages.md, "The card gate's deposit is exactly US$5 in a chain's stablecoin, kept to the address its ask fixed"
   it("says a wallet with too little of the coin cannot pay", async () => {
     const chain = fakeChain({ atomic: false, balance: 4_999_999n });
     await open({ record: record(both()) });
@@ -257,10 +273,14 @@ describe("Pay the card gate's deposit", () => {
     ["not open", { record: undefined }, "Deposits are not open yet.", true],
     ["nobody asked", { record: undefined }, "Slopbot has not offered a deposit for this pull request.", false],
     ["decided or old", { record: record([]) }, "There is nothing to pay here now.", false],
+    ["blocked place", { record: record([], { blocked: true }) }, "US sanctions law stops us from taking or making payments where you are. You can ask the maintainer to trust your account instead.", false],
+    ["paid in a blocked place", { record: record([], { blocked: true, paid: paid() }) }, "The deposit is held until this pull request is decided.", false],
     ["held", { record: record([], { paid: paid() }) }, "The deposit is held until this pull request is decided.", false],
     ["due back", { record: record([], { paid: paid(), outcome: "refund_due" }) }, "The deposit is due back to the wallet that paid it.", false],
     ["sent back", { record: record([], { paid: paid("robinhood-split", { token: way(robinhood).token }), outcome: "refunded", resolveTransaction: hash }) }, "The deposit was sent back to the wallet that paid it.", false],
-    ["kept with a share", { record: record([], { shared: true, paid: paid(), outcome: "kept", resolveTransaction: hash }) }, "The deposit was kept: US$3.75 went to the address this project set and US$1.25 to Slop Cash.", false],
+    ["kept with a share", { record: record([], { shared: true, paid: paid(), outcome: "kept", resolveTransaction: hash }) }, "The deposit was kept. Slop Cash plans to pay the project US$3.75 of it. Payouts to projects have not started yet.", false],
+    ["kept and split by the contract", { record: record([], { shared: true, paysProject: true, paid: paid(), outcome: "kept", resolveTransaction: hash }) }, "The deposit was kept. The contract pays the project US$3.75 of it and Slop Cash US$1.25.", false],
+    ["on hold", { record: record([], { shared: true, onHold: true, paid: paid(), outcome: "kept_due" }) }, "This deposit is on hold. Email hello@slop.cash.", false],
     ["kept without one", { record: record([], { paid: paid(), outcome: "kept", resolveTransaction: hash }) }, "The deposit was kept: it was sent to Slop's fee wallet.", false],
     ["hidden repository", { github: "missing" as const }, "GitHub does not show acme/widget as a public repository", false],
     ["wrong record", { record: record(both(), { amount: "1" }) }, "Do not pay from this page.", false],
@@ -351,10 +371,10 @@ describe("Read about deposits only once they are open", () => {
     await fits(`open-${name.replace("/", "-")}`);
   });
 
-  it("/slopbot offers both and still says card payouts have not started", async () => {
+  it("/slopbot offers both and still says payouts have not started", async () => {
     await render(<RecordTermsPage name="slopbot" deposits />);
     await says("save a card or pay a refundable US$5 deposit in USDC or USDG.");
-    await says("Card payouts have not started yet.");
+    await says("Payouts have not started yet, for cards or for deposits.");
     expect(words()).not.toMatch(/SLOP\b/u);
   });
 
@@ -367,9 +387,19 @@ describe("Read about deposits only once they are open", () => {
     await says("at about US$100 a month");
     await says("saved a card or paid a deposit.");
     await says("Deposits not yet kept go back to the contributors");
+    await says("Cuba, Iran, North Korea, Syria, or the Crimea, Sevastopol, Donetsk or Luhansk regions of Ukraine");
+    await says("By accepting these terms, you confirm that this is not you.");
+    await says("It is a fee Slop Cash pays for your project's review work, from its own money.");
+    expect(words()).not.toMatch(/never holds|no payout signup|\b(earned|owed)\b/u);
     const section = words().split("Stablecoin deposits").at(-1)?.split("If the repository changes")[0] ?? "";
     expect(section).toContain("AI-assisted review");
     expect(section).not.toMatch(/\b([Ww]e|us|[Oo]ur)\b/u);
+  });
+
+  it("the privacy policy says what is looked up for a deposit", async () => {
+    await render(<RecordTermsPage name="privacy" deposits />);
+    await says("We look up the wallet that pays, and a project's wallet, in a public list on Base.");
+    await says("We don't store that.");
   });
 
   it("the card terms never name a deposit, open or not", async () => {
@@ -385,8 +415,11 @@ describe("Read about deposits only once they are open", () => {
       "US$5 in USDC on Base or USDG on Robinhood Chain",
       "at least 7 days after the notice",
       "A kept deposit is final. We can't refund it, even if a maintainer waives it or merges the work later.",
-      "75% goes straight to the project's own wallet and the rest to Slop Cash",
-      "Half of what Slop Cash gets from kept deposits goes to buying SLOP, and half of the SLOP bought is burned.",
+      "we pay it a fee for its review work from our own money. The fee is 75% of the deposit, which is US$3.75, and we keep US$1.25.",
+      "Half of what Slop Cash keeps from deposits, after any project's part, goes to buying SLOP, and half of the SLOP bought is burned.",
+      "Cuba, Iran, North Korea, Syria, or the Crimea, Sevastopol, Donetsk or Luhansk regions of Ukraine",
+      "By paying, you confirm that none of this is you.",
+      "those payouts have not started yet",
       "Nothing about that is guaranteed",
       "You pay the network fee to send it.",
       "45 days",

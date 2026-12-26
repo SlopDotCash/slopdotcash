@@ -1,4 +1,4 @@
-// spec/cards/charges.md, "A claimed charge is looked up at Stripe before every send, and never sent blindly"; spec/cards/charges.md, "A card is saved from Stripe's own record, and backs at most three GitHub accounts"; spec/cards/charges.md, "Waived and landed work is refunded whatever the repository does now, and a first charge on request"; spec/cards/shares.md, "Shares are recorded in a step of their own, once, and never on a guessed fee"
+// spec/cards/charges.md, "Every charge sends its receipt, and one that has no address for it waits"; spec/cards/charges.md, "A claimed charge is looked up at Stripe before every send, and never sent blindly"; spec/cards/charges.md, "A card is saved from Stripe's own record, and backs at most three GitHub accounts"; spec/cards/charges.md, "Waived and landed work is refunded whatever the repository does now, and a first charge on request"; spec/cards/shares.md, "Shares are recorded in a step of their own, once, and never on a guessed fee"
 import { boundedBytes } from "@repo/platform/browser"
 import { CardSettings } from "./config.vibe"
 
@@ -56,6 +56,9 @@ schema PaymentPage { data: ReadonlyArray<Payment>; has_more: boolean }
 
 const Session = Schema.Struct({ id: Reference, livemode: Schema.Boolean, url: Schema.String.check(Schema.isStartingWith("https://")) })
 
+const Country = Schema.optional(Schema.NullOr(Schema.String))
+const Address = Schema.optional(Schema.NullOr(Schema.String))
+
 export const SetupIntent = Schema.Struct({
   id: Reference,
   livemode: Schema.Boolean,
@@ -66,11 +69,20 @@ export const SetupIntent = Schema.Struct({
     id: Reference,
     livemode: Schema.Boolean,
     customer: Schema.NullOr(Reference),
-    card: Schema.optional(Schema.Struct({ fingerprint: Schema.NullOr(Reference) })),
+    card: Schema.optional(Schema.Struct({ fingerprint: Schema.NullOr(Reference), country: Country })),
   })),
 })
 
 const MethodPage = Schema.Struct({ data: Schema.Array(Schema.Struct({ id: Reference })), has_more: Schema.Boolean })
+const SavedMethods = Schema.Struct({
+  data: Schema.Array(Schema.Struct({
+    id: Reference,
+    billing_details: Schema.optional(Schema.NullOr(Schema.Struct({ email: Address }))),
+    card: Schema.optional(Schema.Struct({ country: Country })),
+  })),
+  has_more: Schema.Boolean,
+})
+const Customer = Schema.Struct({ email: Address })
 const Refund = Schema.Struct({ id: Reference, status: Schema.NullOr(Schema.String) })
 const RefundPage = Schema.Struct({ data: Schema.Array(Refund), has_more: Schema.Boolean })
 const Dispute = Schema.Struct({ id: Reference, livemode: Schema.Boolean, payment_intent: Schema.NullOr(Reference), status: Schema.String })
@@ -177,6 +189,8 @@ export interface NewPayment {
   readonly amountMinor: number
   readonly customer: string
   readonly method: string
+  readonly name: string
+  readonly email: string
 }
 
 export effect function pay(payment: NewPayment) {
@@ -190,7 +204,8 @@ export effect function pay(payment: NewPayment) {
     statement_descriptor_suffix: "SLOPBOT",
     off_session: "true",
     confirm: "true",
-    description: "Slopbot: pull request rejected by its maintainer",
+    description: `Slopbot: pull request ${payment.name}, rejected by its maintainer. Sold by Rowoon Inc. under license from Slop Cash. Questions: hello@slop.cash`,
+    receipt_email: payment.email,
     "metadata[kind]": chargeKind,
     "metadata[repository]": String(payment.repositoryId),
     "metadata[pull]": String(payment.pullNumber),
@@ -252,6 +267,29 @@ export effect function refund(paymentId: string, repositoryId: number, pullNumbe
 export effect function refundStands(paymentId: string) {
   const found: ReadonlyArray<typeof Refund.Type> = try listed(RefundPage, "/v1/refunds", [["payment_intent", paymentId]])
   return found.some((entry) => onItsWay(entry.status))
+}
+
+export function refusedRead(error: { readonly _tag: string; readonly status?: number }) {
+  return error._tag === "StripeRefused" || error._tag === "StripeUnavailable" && (error.status === 401 || error.status === 403)
+}
+
+function addressIn(email: string | null | undefined) {
+  return typeof email === "string" && email.includes("@") ? email : undefined
+}
+
+effect function customerAddress(customer: string) {
+  const { email } = read(Customer, `/v1/customers/${encodeURIComponent(customer)}`, []) catch effect (error) => {
+    if (error._tag !== "StripeUnavailable" || error.status !== 403) throw error
+    try Effect.logError("card_customer_unreadable", { status: error.status, code: error.code })
+    return { email: undefined }
+  }
+  return addressIn(email)
+}
+
+export effect function payerDetails(customer: string, method: string) {
+  const methods: ReadonlyArray<typeof SavedMethods.Type["data"][number]> = try listed(SavedMethods, `/v1/customers/${encodeURIComponent(customer)}/payment_methods`, [])
+  const saved = methods.find((entry) => entry.id === method)
+  return { email: addressIn(saved?.billing_details?.email) ?? (try customerAddress(customer)), issuer: saved?.card?.country ?? "" }
 }
 
 effect function detachPass<E, R>(customer: string, kept: () => (string | undefined)!E!R) {

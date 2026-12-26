@@ -1,6 +1,6 @@
 // spec/fees/cardDeposits.md, "Anyone may read a deposit's state, and a way to pay is offered only while it would count"
 import { type AnyRoute, route } from "@repo/platform/route"
-import { SubmissionFeeOutcome, SubmissionFeePaid, submissionFeeCache, submissionFeePath } from "./submissionFee.vibe"
+import { SubmissionFeeOutcome, SubmissionFeePaid, submissionFeePath } from "./submissionFee.vibe"
 
 export schema CardDepositWay {
   readonly ledger: string
@@ -21,8 +21,11 @@ export schema CardDepositAnswer {
   readonly item: string
   readonly amount: string
   readonly shared: boolean
+  readonly paysProject: boolean
+  readonly onHold: boolean
   readonly askedAt: string
   readonly due: ReadonlyArray<CardDepositWay>
+  readonly blocked: boolean
   readonly paid: SubmissionFeePaid | null
   readonly outcome: SubmissionFeeOutcome | null
   readonly outcomeAt: string | null
@@ -33,6 +36,6 @@ export function cardDepositPath(repositoryId: number, pullNumber: number) {
   return `${submissionFeePath}/cards/${repositoryId}/${pullNumber}`
 }
 
-export const cardDepositRead = route({ method: "GET", path: "/api/v1/submission-fee/cards/:repositoryId/:pullNumber", access: "public", limitKib: 1, request: undefined, answer: CardDepositAnswer, rejected: "not_found", cache: submissionFeeCache })
+export const cardDepositRead = route({ method: "GET", path: "/api/v1/submission-fee/cards/:repositoryId/:pullNumber", access: "public", limitKib: 1, request: undefined, answer: CardDepositAnswer, rejected: "not_found", cache: "no-store" })
 
 export const cardDepositApi: ReadonlyArray<AnyRoute> = [cardDepositRead]
