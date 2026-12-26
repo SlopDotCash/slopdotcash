@@ -12,7 +12,7 @@ import { useQuery } from "../points/query.ts";
 import { type CardPullView, loadPull, openStripe, pullKey } from "./cards.vibe";
 import { price } from "./money.ts";
 import { cardTerms, consentTo } from "./terms.ts";
-import { pullUrl, utc } from "./text.ts";
+import { cardCloseAhead, pullUrl, utc } from "./text.ts";
 
 export interface CardAddress {
   readonly owner: string;
@@ -54,7 +54,7 @@ function Price({ pull, agreeing = true }: { pull: CardPullView; agreeing?: boole
 
 function Rule({ pull }: { pull: CardPullView }) {
   const now = useNow();
-  const closesAt = pull.closesAt !== null && Date.parse(pull.closesAt) > now ? pull.closesAt : null;
+  const closesAt = cardCloseAhead(pull.closesAt, now);
   return (
     <div className="flex flex-col gap-4">
       <p>
