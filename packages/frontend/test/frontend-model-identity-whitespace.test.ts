@@ -7,7 +7,7 @@ describe("model and client identity keys", () => {
     expect(modelIdentityKey("Meta", "Muse  Spark\t1.3")).toEqual(modelIdentityKey("Meta", "Muse Spark 1.3"));
     expect(exactModelKey("meta/muse  spark 1.3")).toBe("meta/muse spark 1.3");
     expect(clientKey("Muse  Code")).toBe("muse code");
-    expect(clientKey("Muse\tCode")).toBe(clientKey("Muse"));
+    expect(clientKey("Muse\tCode")).toBe(clientKey("Muse Code"));
     expect(clientKey("   ")).toBeNull();
   });
 });
