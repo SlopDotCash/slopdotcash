@@ -23,7 +23,7 @@ export effect function payoutView({ repositoryId, githubId }: typeof PayoutQuery
   const { power, mode } = try PayoutSettings
   const sums = try payoutSums(repositoryId, mode, try isoNow())
   const next = try first(NextRow, sql`SELECT payout_id, amount_minor FROM card_payouts WHERE repository_id = ${repositoryId} AND mode = ${mode} AND state = 'written' AND tried_at IS NULL ORDER BY written_at DESC LIMIT 1`)
-  const { gate, project, facts, tax } = try gateOf(repositoryId, mode, next === undefined ? { amountMinor: payoutAmount(sums.fresh, sums.standing, sums.sent) } : { amountMinor: next.amount_minor, payoutId: next.payout_id })
+  const { gate, project, facts, tax } = try gateOf(repositoryId, mode, next === undefined ? { amountMinor: Math.max(0, payoutAmount(sums.fresh, sums.standing, sums.sent)) } : { amountMinor: next.amount_minor, payoutId: next.payout_id })
   const behind = [project?.github_id, project?.set_by, project?.opted_in_by].includes(githubId)
   const onHold = saysOnHold(behind, behind ? try (try PayoutSources).hold([githubId]) : "CheckUnread")
   const totals = try first(TotalsRow, sql`SELECT coalesce(sum(CASE WHEN state IN ('written', 'on-its-way') AND tried_at IS NOT NULL THEN amount_minor END), 0) AS moving, coalesce(sum(CASE WHEN state = 'written' AND tried_at IS NULL THEN amount_minor END), 0) AS written, coalesce(sum(CASE WHEN state = 'posted' THEN amount_minor END), 0) AS paid
