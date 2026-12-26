@@ -133,12 +133,12 @@ function wellFormedGif(bytes: Uint8Array): boolean {
     if (block === 0x3b) return hasGraphic && offset === bytes.length - 1;
     if (block === 0x21) {
       if (offset + 2 >= bytes.length) return false;
-      if (at(bytes, offset + 1) === 0x01) {
-        if (at(bytes, offset + 2) !== 0x0c || offset + 15 > bytes.length) return false;
-        hasGraphic = true;
-      }
+      const plainText = at(bytes, offset + 1) === 0x01;
+      if (plainText && (at(bytes, offset + 2) !== 0x0c || offset + 15 > bytes.length)) return false;
       offset += 2;
       if (!subBlocks()) return false;
+      // Only a fully validated payload counts as a graphic.
+      if (plainText) hasGraphic = true;
     } else if (block === 0x2c) {
       if (offset + 10 > bytes.length) return false;
       const frameWidth = at(bytes, offset + 5) + (at(bytes, offset + 6) << 8);
@@ -146,13 +146,17 @@ function wellFormedGif(bytes: Uint8Array): boolean {
       if (frameWidth === 0 || frameHeight === 0) return false;
       if (at(bytes, offset + 1) + (at(bytes, offset + 2) << 8) + frameWidth > canvasWidth) return false;
       if (at(bytes, offset + 3) + (at(bytes, offset + 4) << 8) + frameHeight > canvasHeight) return false;
-      hasGraphic = true;
       const packed = at(bytes, offset + 9);
       offset += 10;
       if (packed & 0x80) offset += 3 * 2 ** ((packed & 0x07) + 1);
       if (offset >= bytes.length || at(bytes, offset) < 2 || at(bytes, offset) > 8) return false;
       offset += 1;
       if (!subBlocks()) return false;
+      // The frame counts as a graphic only once its local color
+      // table and image-data sub-blocks have validated; a frame
+      // that fits the screen but whose data is truncated is not
+      // media.
+      hasGraphic = true;
     } else return false;
   }
   return false;
