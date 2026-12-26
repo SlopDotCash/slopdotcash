@@ -29,6 +29,11 @@ function readJsonRecord(filePath: string): Record<string, unknown> | undefined {
   return parsed as Record<string, unknown>;
 }
 
+function manifestName(manifest: Record<string, unknown> | undefined, fallback: string): string {
+  const name = typeof manifest?.name === "string" ? manifest.name.trim() : "";
+  return name.length > 0 ? name : fallback;
+}
+
 function readScriptNames(manifest: Record<string, unknown>): readonly string[] {
   const scripts = manifest.scripts;
   if (typeof scripts !== "object" || scripts === null || Array.isArray(scripts)) return [];
@@ -51,7 +56,7 @@ function listWorkspacePackages(rootDir: string): readonly PackageSummary[] {
     const pkgDir = path.join(rootDir, relPath);
     const manifest = readJsonRecord(path.join(pkgDir, "package.json"));
     if (!manifest) continue;
-    const name = typeof manifest.name === "string" && manifest.name.length > 0 ? manifest.name : relPath;
+    const name = manifestName(manifest, relPath);
     results.push({
       name,
       path: relPath,
@@ -113,7 +118,7 @@ export const statusCommand = defineCommand({
       return { ok: false, message: "--package must not be empty.", exitCode: 2 };
     }
     const rootManifest = readJsonRecord(path.join(ctx.rootDir, "package.json"));
-    const project = typeof rootManifest?.name === "string" ? rootManifest.name : path.basename(ctx.rootDir);
+    const project = manifestName(rootManifest, path.basename(ctx.rootDir));
     const allPackages = listWorkspacePackages(ctx.rootDir);
     const packages = requested !== undefined ? filterPackages(allPackages, requested, ctx.rootDir, ctx.cwd) : allPackages;
 
