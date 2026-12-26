@@ -46,6 +46,38 @@ function wellFormedPng(bytes: Uint8Array): boolean {
     }
     first = false;
     if (crc32(bytes.subarray(offset + 4, offset + 8 + length)) !== uint32(bytes, offset + 8 + length)) return false;
+    if (type === "iTXt") {
+      const chunkData = bytes.subarray(offset + 8, offset + 8 + length);
+      const separator = chunkData.indexOf(0);
+      const keyword = chunkData.subarray(0, separator);
+      const languageEnd = chunkData.indexOf(0, separator + 3);
+      const translatedEnd = languageEnd < 0 ? -1 : chunkData.indexOf(0, languageEnd + 1);
+      const utf8 = (part: Uint8Array) => {
+        try {
+          new TextDecoder("utf-8", { fatal: true }).decode(part);
+          return true;
+        } catch {
+          return false;
+        }
+      };
+      if (
+        separator < 1 ||
+        separator > 79 ||
+        separator + 3 > length ||
+        at(chunkData, separator + 1) > 1 ||
+        at(chunkData, separator + 2) !== 0 ||
+        keyword.some((byte) => !((byte >= 32 && byte <= 126) || byte >= 161)) ||
+        at(keyword, 0) === 32 ||
+        at(keyword, separator - 1) === 32 ||
+        keyword.some((byte, index) => byte === 32 && at(keyword, index + 1) === 32) ||
+        languageEnd < 0 ||
+        translatedEnd < 0 ||
+        chunkData.subarray(separator + 3, languageEnd).some((byte) => !/^[A-Za-z0-9-]$/u.test(String.fromCharCode(byte))) ||
+        !utf8(chunkData.subarray(languageEnd + 1, translatedEnd)) ||
+        (at(chunkData, separator + 1) === 0 && !utf8(chunkData.subarray(translatedEnd + 1)))
+      )
+        return false;
+    }
     offset = end;
     if (type === "IDAT") data = true;
     if (type === "IEND") return data && length === 0 && offset === bytes.length;
