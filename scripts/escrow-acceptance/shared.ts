@@ -1157,6 +1157,10 @@ export class FaultRpc {
   }
   /** Loses the answer to the next `send` call that `match` accepts. */
   arm(input: NonNullable<FaultRpc["armed"]>) {
+    if (this.armed)
+      throw new Error(
+        "FaultRpc is already armed for a send whose answer has not been lost yet",
+      );
     this.armed = input;
   }
   get isArmed() {
