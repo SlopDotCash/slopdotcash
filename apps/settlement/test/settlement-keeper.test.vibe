@@ -1517,6 +1517,10 @@ effect function publishSolanaMonth(closes: (account: string) => boolean = () => 
   published.set(`/api/v1/payments/projects/${solanaProject}/monthly/2026-10/authorization/${solanaNetwork}`, try Effect.try(() => JSON.stringify({ authorization: withClosedParts({ plan, signatureHex: "0".repeat(128) }, closes) })))
 }
 
+effect function expireHoldsCopy() {
+  try solanaJournal(inTransaction((tx) => keep(tx, "held-accounts", { readAt: 0, held: [] })))
+}
+
 function monthDone(run: KeeperRun) {
   const found = run.results.find((result) => result.operation === "monthly:2026-10")
   return [found?.state, found?.complete]
@@ -1541,10 +1545,13 @@ layer(Layer.mergeAll(Layer.provideMerge(SolanaStarted, Layer.merge(webCrypto, No
     holds.held = [payActor.toString()]
     const heldRun = try solanaRun(10)
     holds.held = undefined
+    const copiedRun = try solanaRun(10)
+    try expireHoldsCopy()
     const unreadRun = try solanaRun(10)
     holds.held = []
     const held = {
       award: outcomeOf(heldRun, payAward)?.state, unread: outcomeOf(unreadRun, payAward)?.state,
+      copied: [outcomeOf(copiedRun, payAward)?.state, copiedRun.results.find((result) => result.operation === "payout-holds")?.state],
       reported: unreadRun.results.find((result) => result.operation === "payout-holds")?.state, sent: chain.sent.size, seedReads: chain.seedReads,
     }
     const confirmedTimeReads = () => chain.asked.filter((call) => call.method === "getBlockTime" || (call.method === "getSlot" && JSON.stringify(call.params[0]) === '{"commitment":"confirmed"}'))
@@ -1611,6 +1618,7 @@ layer(Layer.mergeAll(Layer.provideMerge(SolanaStarted, Layer.merge(webCrypto, No
     try publishSolanaMonth()
     const sentBefore = chain.sent.size
     holds.held = undefined
+    try expireHoldsCopy()
     const withoutHolds = monthDone(try solanaRun(10))
     const unreadLeaves = chain.sent.size - sentBefore
     holds.held = []
@@ -1660,7 +1668,7 @@ layer(Layer.mergeAll(Layer.provideMerge(SolanaStarted, Layer.merge(webCrypto, No
       paid: "awaiting-payment-index",
       settledRows: [[(FEE + RENT).toString(), FEE.toString()], [(FEE + RENT).toString(), (FEE + RENT).toString()]],
       risen: ["Unreconciled native balance change"],
-      held: { award: "held", unread: "holds-unread", reported: "unavailable", sent: 0, seedReads: 0 },
+      held: { award: "held", copied: ["held", "last-copy"], unread: "holds-unread", reported: "unavailable", sent: 0, seedReads: 0 },
       withoutHolds: [["execution-checked", false], 0],
       months: ["execution-checked", 1, "execution-checked", 2],
       besideKept: [["execution-checked", false], 0],

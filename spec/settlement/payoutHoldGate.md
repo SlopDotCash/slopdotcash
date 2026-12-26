@@ -36,11 +36,13 @@ pure def lawOneWaitingApprovalStopsNoOther(approval: ApprovalFacts, approvals: L
 ### A signed month is published with a held account's part closed
 
 Anyone may carry out a signed month once it is published, and pay any part of
-it that has been carried out. So a held account's part is published closed: its
-amount and the fingerprint the signed total is built from, without the account
-or the source. Every other part can still be proven and paid. A sender who
+it that has been carried out. So a held account's part that is not yet carried
+out is published closed: its amount and the fingerprint the signed total is
+built from, without the account or the source. Every other part can still be proven and paid. A sender who
 works from the published month cannot carry out the closed part, so its money
 stays in the month's reserve. The part opens again when the hold is released.
+A part already carried out stays open, because its award already names the
+account on the chain. Closing it would stop nothing and only show the hold.
 When the holds cannot be read, the month is not published at that moment.
 
 The source of a month proposed after this rule holds a random secret of its
@@ -52,11 +54,15 @@ such a month can find the one that fits.
 
 The closed part's amount and place stay public, because the proofs of the
 other parts need them. Every other recipient's award names its account on the
-chain. So someone who knows who worked on the project that month can still work
-out by elimination which account is missing, but not why.
+chain. So a part that stays closed can still be matched to an account by
+elimination, from the amount or from who else worked on the project that
+month. The page and the chain give no reason for it.
 
 ```quint
 type MonthPart = { actor: int, amount: int, print: int }
+pure def closesPart(answer: PH::HoldAnswer, carriedOut: bool): bool = not(PH::mayPayAccount(answer)) and not(carriedOut)
+pure def lawACarriedOutPartIsNotClosed(answer: PH::HoldAnswer): bool = not(closesPart(answer, true))
+pure def lawAHeldPartIsClosedUntilCarriedOut(answer: PH::HoldAnswer): bool = closesPart(answer, false) == (answer != PH::HoldClear)
 type PartNode = { amount: int, print: int }
 type PublishedPart = OpenPart({ actor: int, amount: int, print: int }) | ClosedPart({ amount: int, print: int })
 pure def publishedPart(part: MonthPart, answer: PH::HoldAnswer): PublishedPart =
@@ -111,16 +117,19 @@ pure def lawAMonthWithAPartLeftOutIsOpen(partsDone: bool, leftOut: int): bool =
   leftOut > 0 implies not(monthComplete(partsDone, leftOut))
 ```
 
-### A payment already signed for a held account is withdrawn, and nothing new is signed until that is final
+### A payment already signed for a held account is withdrawn, and nobody else waits for it
 
 The keeper may have signed a payment and not seen it mined before the account
 was held. On EVM its transaction number would then hold up every later one. The
 keeper replaces it with an [empty transfer](./keeperLifecycle.md) at the same
 number and sends that again on each run. It raises the fee once ten minutes
-have passed and the network asks for more. It signs nothing new on that network
-until one of the two is final. If the empty transfer won, the payment is
-forgotten, and a later release signs a new one. If the payment itself won, it
-stands, and nothing is sent a second time. A Solana payment that is not mined
+have passed and the network asks for more. It looks for such payments among
+every held account's parts and awards before it pays anyone, and goes on
+paying the others in the same run: their numbers follow as soon as either
+transaction is mined. The held account itself gets nothing new signed until
+one of the two is final, also when it was released meanwhile. If the empty
+transfer won, the payment is forgotten, and a later release signs a new one.
+If the payment itself won, it stands, and nothing is sent a second time. A Solana payment that is not mined
 expires by itself.
 
 ```quint
@@ -132,12 +141,14 @@ pure def withdrawalStep(facts: WithdrawalFacts): WithdrawalStep =
   else if (facts.paymentWon) WithdrawalStand
   else if (facts.emptyWon) WithdrawalForget
   else WithdrawalWait
-pure def signsNewSend(withdrawalsOpen: int): bool = withdrawalsOpen == 0
+pure def signsPayment(accountHeld: bool, ownWithdrawalOpen: bool, otherWithdrawalsOpen: int): bool = not(accountHeld) and not(ownWithdrawalOpen)
 pure def lawAPaymentThatWonIsNeverSignedAgain(facts: WithdrawalFacts): bool =
   facts.paymentWon implies withdrawalStep(facts) != WithdrawalForget
 pure def lawAPaymentIsForgottenOnlyWhenFinal(facts: WithdrawalFacts): bool =
   withdrawalStep(facts) == WithdrawalForget implies (facts.used and facts.final and facts.emptyWon)
-pure def lawAnOpenWithdrawalStopsNewSends(withdrawalsOpen: int): bool = withdrawalsOpen > 0 implies not(signsNewSend(withdrawalsOpen))
+pure def lawAWithdrawalStopsNobodyElse(otherWithdrawalsOpen: int): bool = signsPayment(false, false, otherWithdrawalsOpen)
+pure def lawAPaymentBeingWithdrawnIsNotSignedAgain(accountHeld: bool, otherWithdrawalsOpen: int): bool =
+  not(signsPayment(accountHeld, true, otherWithdrawalsOpen))
 ```
 
 ### Samples cover each answer and each part
@@ -151,7 +162,7 @@ pure val approvalsValues: Set[List[ApprovalFacts]] = Set(List(),
 pure val partValues = Set({ actor: 7, amount: 100, print: 1 }, { actor: 8, amount: 5, print: 2 })
 pure val leftOutValues = Set(0, 1, 3)
 pure val copyAgeValues = Set(-1, 0, 21600, 21601)
-pure val withdrawalsOpenValues = Set(0, 1, 2)
+pure val otherWithdrawalsOpenValues = Set(0, 1, 2)
 pure val factsValues = tuples(Set(true, false), Set(true, false), Set(true, false), Set(true, false), Set(true, false), Set(true, false))
   .map(((used, final, emptyWon, paymentWon, signed, raise)) =>
     { used: used, final: final, emptyWon: emptyWon, paymentWon: paymentWon, signed: signed, raise: raise })

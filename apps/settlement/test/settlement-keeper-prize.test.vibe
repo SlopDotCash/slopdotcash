@@ -437,7 +437,7 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     holds.held = ["701"]
     const partly = try keeperRun(pot, { journal: "rebind", execute: false })
     holds.held = undefined
-    const unread = try keeperRun(pot, { journal: "rebind" })
+    const unread = try keeperRun(pot, { journal: "rebind-unread" })
     holds.held = []
     const sending = try keeperRun(pot, { journal: "rebind" })
     try finalize()

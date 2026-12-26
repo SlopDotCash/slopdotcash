@@ -1,12 +1,13 @@
 // spec/settlement/monthly.md, "A month opens with no proposal, pool amount or obligation"; spec/settlement/monthly.md, "The trusted workflow proposes in the first three days for an active, funded project with a registered vault"; spec/settlement/monthly.md, "A month with no complete ledger in its window is proposed late, with its cutoff 72 hours after the proposal is stored"; spec/settlement/monthly.md, "The allocation is conserved within the month's pool"; spec/settlement/monthly.md, "Obligations follow the frozen shares exactly, excluding only banned accounts"; spec/settlement/monthly.md, "Frozen amounts, recorded triggers and obligation progress never move backwards"; spec/settlement/monthly.md, "A change below the proposed amount is a public cut with a reason and one Inbox notice"; spec/settlement/monthly.md, "Turning the automatic default on never locks a cut with less than 24 hours of notice"; spec/settlement/monthly.md, "A stored pledge in the vault that pays the month freezes it at the cutoff, never for a retired project"; spec/settlement/monthPledges.md, "Only a stored pledge above zero in the vault that pays the month counts, and never for a retired project"; spec/settlement/monthPledges.md, "Another month's open pledge is held back from this month's funding"; spec/settlement/monthly.md, "The reviewed ASI closeout proposes its month from the cutoff with its fixed pool and no change"; spec/settlement/money.md, "Each fee rate is named once"
 import { isoAt, millisOf, nowSeconds } from "@repo/platform/clock"
-import { sha256Hex } from "@repo/platform/crypto"
+import { randomBytes, sha256Hex } from "@repo/platform/crypto"
 import { sha256Of } from "@repo/platform/git/bytes"
-import { D1, type D1Error, RowMismatch, type Statement, decoded, first, sql } from "@repo/platform/d1"
+import { D1, type D1Error, RowMismatch, type Statement, decoded, first, rows, sql } from "@repo/platform/d1"
 import { type Aggregate, type Decision, type Rows, load, update } from "@repo/platform/stored"
 import { type ProjectView, Registry, Restrictions } from "@repo/ports/backend"
 import type { Exclusion, Relationship } from "../../gen/settlement__payoutExclusions.ts"
 import type { Share } from "../../gen/settlement__allocation.ts"
+import { sourceMatches } from "../../gen/settlement__payoutHoldGate.effect.vibe"
 import type { Amount } from "../../gen/settlement__money.ts"
 import { type BanExclusion, type Change, type Cut, type CutNotice, type Eligibility, type Event, type Monthly, type MonthlyPhase, type Obligation, type ObligationState, type RevisionFact, type NotAState, apply, canCloseProposalWindow, canObservePledge, canObserveSettings, closeProposalWindow, lateProposalAt, observePledge, observeSettings, decodeState, initial, noEligibility, noRevision, replaceShare } from "../../gen/settlement__monthly.effect.vibe"
 import { MAX_BASE_UNITS, fromAmount, parseBaseUnits } from "../kernels/amounts.ts"
@@ -329,12 +330,14 @@ effect function secretSource(projectId: string, period: Period, actor: number, s
 }
 
 export effect function accountSource(key: MonthKey, actor: number) {
-  return { secret: null, digest: try awardSource(key.projectId, key.period, actor) } satisfies AwardSource
+  const source: AwardSource = { secret: null, digest: try awardSource(key.projectId, key.period, actor) }
+  return source
 }
 
 export effect function newSource(key: MonthKey, actor: number) {
   const secret = [...try randomBytes(32)].map((byte) => byte.toString(16).padStart(2, "0")).join("")
-  return { secret, digest: try secretSource(key.projectId, key.period, actor, secret) } satisfies AwardSource
+  const source: AwardSource = { secret, digest: try secretSource(key.projectId, key.period, actor, secret) }
+  return source
 }
 
 export effect function storedSources(projectId: string, period: Period) {

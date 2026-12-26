@@ -1,8 +1,7 @@
-// spec/settlement/payoutHoldGate.md, "A payment already signed for a held account is withdrawn, and nothing new is signed until that is final"; spec/settlement/keeperLifecycle.md, "Native fee liability and nonce become durable with the exact signed bytes"; spec/settlement/keeperLifecycle.md, "An unmined send is replaced only by fee, same nonce and content, after activation"
+// spec/settlement/payoutHoldGate.md, "A payment already signed for a held account is withdrawn, and nobody else waits for it"; spec/settlement/keeperLifecycle.md, "Native fee liability and nonce become durable with the exact signed bytes"; spec/settlement/keeperLifecycle.md, "An unmined send is replaced only by fee, same nonce and content, after activation"
 import { EvmRpc, type Hex, keccak } from "@repo/platform/chain/evm"
 import type { SqlTx } from "@repo/platform/journal"
 import type { KeeperMode } from "../../gen/settlement__keeperLifecycle.effect.vibe"
-import { signsNewSend } from "../../gen/settlement__payoutHoldGate.effect.vibe"
 import { type EvmAddress, evmAddress } from "../chain/evm/abi.ts"
 import { apply } from "../../gen/settlement__keeperLifecycle.effect.vibe"
 import { type Type2Request, readSignedType2, unsignedType2 } from "../chain/evm/transactions.ts"
@@ -132,6 +131,10 @@ export effect function openWithdrawals(tx: SqlTx, config: EvmKeeperConfig) {
   return Schema.decodeUnknownEffect(Withdrawals)(found) catch effect () => { throw new RecordInvalid({ key }) }
 }
 
+export effect function beingWithdrawn(config: EvmKeeperConfig, attempt: Attempt) {
+  return (try inTransaction((tx) => openWithdrawals(tx, config))).some((entry) => entry.transactionId === attempt.transactionId)
+}
+
 export effect function withinNativeCost(deployment: EvmDeployment, attempt: Attempt | undefined, request: Pick<Type2Request, "gas" | "maxFeePerGas" | "value">) {
   const limits: bigint[] = []
   for (const text of [deployment.maxNativeCostWei, attempt?.maxNativeCostWei]) {
@@ -172,7 +175,6 @@ export interface NewAttempt {
 
 export effect function signNewAttempt(context: SendContext, next: NewAttempt) {
   const { config, deployment } = context
-  if (!signsNewSend((try inTransaction((tx) => openWithdrawals(tx, config))).length)) throw new KeeperWaiting({ reason: "A withdrawn payment's transaction number is not final yet" })
   const rpc = try EvmRpc
   const vault = evmAddress(deployment.vault)
   if (vault === undefined) throw new AttemptRefused({ reason: "Reviewed deployment identity is incomplete" })

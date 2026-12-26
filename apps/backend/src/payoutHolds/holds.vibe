@@ -121,7 +121,6 @@ effect function wholeCopy(list: typeof ListAgeRow.Type) {
   return { readAt: list.checked_at, entries: [...entries].map(([entry, names]) => ({ id: `sdn-${entry}`, names })) } satisfies TreasuryEntries
 }
 
-/** @throws {never} */
 export function treasuryEntryReader() {
   let kept: { readonly copy: number; readonly list: TreasuryEntries } | undefined
   return () => effect {

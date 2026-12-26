@@ -1,11 +1,11 @@
-// spec/settlement/payoutHoldGate.md, "A payment already signed for a held account is withdrawn, and nothing new is signed until that is final"; spec/settlement/keeperLifecycle.md, "An unmined send for a held account is withdrawn by an empty transfer at the same nonce"
+// spec/settlement/payoutHoldGate.md, "A payment already signed for a held account is withdrawn, and nobody else waits for it"; spec/settlement/keeperLifecycle.md, "An unmined send for a held account is withdrawn by an empty transfer at the same nonce"
 import { EvmRpc, type Hex } from "@repo/platform/chain/evm"
 import type { SqlTx } from "@repo/platform/journal"
 import { apply, replacementFees, replacementWaitSeconds } from "../../gen/settlement__keeperLifecycle.effect.vibe"
 import { withdrawalStep } from "../../gen/settlement__payoutHoldGate.effect.vibe"
 import { type Type2Request, unsignedType2 } from "../chain/evm/transactions.ts"
 import { type GasState, additionalFee, reconcileGas, reserveGas } from "./budget.vibe"
-import { AttemptRefused, type KeeperScope, type SignedAttempt, Withdrawal, broadcastSigned, groupOfAttempt, openWithdrawals, parsedAttempt, readAttempt, reasonOf, signedAttempts, withdrawalsKey } from "./attempts.vibe"
+import { AttemptRefused, type KeeperScope, type SignedAttempt, Withdrawal, beingWithdrawn, broadcastSigned, groupOfAttempt, openWithdrawals, parsedAttempt, readAttempt, reasonOf, signedAttempts, withdrawalsKey } from "./attempts.vibe"
 import type { KeeperResult } from "./diagnostics.vibe"
 import { type GroupWork, withGroup } from "./lifecycle.vibe"
 import { signWithOperatorKey } from "./signer.vibe"
@@ -103,16 +103,18 @@ effect function advanceWithdrawal(scope: KeeperScope, entry: Withdrawing) {
 
 export effect function withdrawHeld(scope: KeeperScope, key: string) {
   const attempt = try inTransaction((tx) => readAttempt(tx, key))
-  if (attempt === undefined || attempt === null) return true
-  const payment = try parsedAttempt(attempt.rawTransaction, scope.config.signer)
-  const nonce = payment.request.nonce
-  const rpc = try EvmRpc
-  if ((try inTransaction((tx) => openWithdrawals(tx, scope.config))).some((entry) => entry.transactionId === attempt.transactionId)) return false
-  if ((try rpc.nonce(scope.config.signer, "latest")) > widen(nonce)) return (try rpc.nonce(scope.config.signer, "finalized")) > widen(nonce)
+  if (attempt === undefined || attempt === null || (try beingWithdrawn(scope.config, attempt))) return
+  const { nonce } = (try parsedAttempt(attempt.rawTransaction, scope.config.signer)).request
+  if ((try (try EvmRpc).nonce(scope.config.signer, "latest")) > widen(nonce)) return
   const entry = { key, transactionId: attempt.transactionId, nonce, sent: [] } satisfies Withdrawing
   try inTransaction((tx) => keepOpen(tx, scope, (open) => [...open, entry]))
-  advanceWithdrawal(scope, entry) catch effect (error) => { try Effect.logWarning("operator_keeper_withdrawal_waits", { reason: reasonOf(error) }) }
-  return false
+  try advanceWithdrawal(scope, entry)
+}
+
+export effect function withdrawEach(scope: KeeperScope, keys: ReadonlyArray<string>) {
+  if (scope.mode !== "Execute") return
+  for (const key of keys)
+    withdrawHeld(scope, key) catch effect (error) => { try Effect.logWarning("operator_keeper_withdrawal_waits", { reason: reasonOf(error) }) }
 }
 
 export effect function settleWithdrawals(scope: KeeperScope) {

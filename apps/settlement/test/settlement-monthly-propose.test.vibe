@@ -395,11 +395,13 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
     try seed(env, holdOn, "12")
     const held = try ask(env, "/api/v1/payments/projects/published/monthly/2026-11/authorization/base-sepolia")
     const heldText = JSON.stringify(held.body)
+    try seed(env, "INSERT INTO payment_obligations (id, project_id, github_user_id, network, chain, vault, asset_address, asset_decimals, gross_base, fee_base, source_digest, state, created_at) VALUES ('carried-out', 'published', '12', 'base-sepolia', 'base', ?, ?, 6, '1000', '20', ?, 'reserved', '2026-12-04T02:00:00.000Z')", `0x${"d1".repeat(20)}`, `0x${"d2".repeat(20)}`, (holdMonth[1]?.sourceDigest ?? "").slice(2))
+    const carried = try ask(env, "/api/v1/payments/projects/published/monthly/2026-11/authorization/base-sepolia")
     try seed(env, releaseHolds)
     const released = try ask(env, "/api/v1/payments/projects/published/monthly/2026-11/authorization/base-sepolia")
     const closed = try Effect.try(() => withClosedParts(latestAuthorization, (account) => account === "12"))
-    try same([held.body, heldText.includes(`"githubUserId":"12"`), heldText.includes(holdMonth[1]?.sourceDigest ?? "12"), released.body], [
-      { authorization: closed, publishedAt: "2026-12-04T01:10:00.000Z" }, false, false, { authorization: latestAuthorization, publishedAt: "2026-12-04T01:10:00.000Z" },
+    try same([held.body, heldText.includes(`"githubUserId":"12"`), heldText.includes(holdMonth[1]?.sourceDigest ?? "12"), carried.body, released.body], [
+      { authorization: closed, publishedAt: "2026-12-04T01:10:00.000Z" }, false, false, { authorization: latestAuthorization, publishedAt: "2026-12-04T01:10:00.000Z" }, { authorization: latestAuthorization, publishedAt: "2026-12-04T01:10:00.000Z" },
     ])
     try same({ answers: [found, missing, malformed], outbound }, {
       answers: [

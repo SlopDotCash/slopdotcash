@@ -2776,7 +2776,7 @@
     },
     {
       "path": "spec/backend/payoutHolds.md",
-      "sha256": "0f86d826ffdd719af7ce50868a889fb09accafb5c2c36c94c60121a687113c04",
+      "sha256": "689735a494479fcdd818ab11f75c8355c6e45fa8660148022f80d5cda77a1c02",
       "module": "backend__payoutHolds",
       "stories": [
         {
@@ -2785,7 +2785,7 @@
         },
         {
           "heading": "Story: Keep one copy of the Treasury list",
-          "line": 89
+          "line": 111
         }
       ],
       "rules": [
@@ -2813,32 +2813,39 @@
             "reasonAccepted",
             "opensHold",
             "administratorPlaces",
+            "ListedWalletFacts",
+            "listedWalletHolds",
+            "lawAnUnprovenWalletHoldsNobody",
+            "lawAReleaseOfAReplacedWalletStands",
             "lawAnyCauseLeavesTheAccountHeld",
             "lawOnlyAnAdministratorPlacesByHand"
           ]
         },
         {
-          "heading": "Story: Hold one account's payouts / Only an owner who is a current administrator releases a hold, with a written reason, and never while its wallet is still listed",
-          "line": 61,
+          "heading": "Story: Hold one account's payouts / Only an owner who is a current administrator releases a hold, with a written reason, and never while its listed wallet is still the account's",
+          "line": 69,
           "definitions": [
             "ReleaseRequest",
             "releasesHold",
             "lawOnlyAnOwnerReleases",
             "lawAReleaseNeedsAReason",
-            "lawAListedWalletStaysHeld"
+            "lawAListedCurrentWalletStaysHeld"
           ]
         },
         {
-          "heading": "Story: Hold one account's payouts / An administrator is told by email of each new automatic hold and of an ageing list, and never which account",
-          "line": 78,
+          "heading": "Story: Hold one account's payouts / An administrator is told by email of each new automatic hold, of an ageing list and of a payment sender that stopped reading the holds, and never which account",
+          "line": 89,
           "definitions": [
             "tellsOfHolds",
+            "senderWarnSeconds",
+            "warnsOfSender",
+            "lawTheEmailComesBeforeTheSenderStops",
             "lawNoHoldGoesUntold"
           ]
         },
         {
           "heading": "Story: Keep one copy of the Treasury list / A new copy replaces the old one only when it is whole and plausible",
-          "line": 94,
+          "line": 116,
           "definitions": [
             "ListSize",
             "ListFile",
@@ -2847,6 +2854,11 @@
             "leastWallets",
             "keepsFourFifths",
             "copyAccepted",
+            "acceptedByOwner",
+            "storesCopy",
+            "namesComplete",
+            "lawACutOffFileIsNeverStored",
+            "lawOnlyThatVeryCopyIsAccepted",
             "lawACutOffFileIsRefused",
             "lawAnEmptyFileIsRefused",
             "lawAWalletThatWasNotReadRefusesTheFile"
@@ -2854,7 +2866,7 @@
         },
         {
           "heading": "Story: Keep one copy of the Treasury list / The list is checked each day and a copy last checked more than seven days ago counts as unread",
-          "line": 124,
+          "line": 161,
           "definitions": [
             "listCheckSeconds",
             "listWarnSeconds",
@@ -2868,7 +2880,7 @@
         },
         {
           "heading": "Story: Keep one copy of the Treasury list / A wallet is approved for new payments only when its account and the wallet itself are both clear",
-          "line": 143,
+          "line": 183,
           "definitions": [
             "WalletAnswer",
             "walletAnswer",
@@ -2879,8 +2891,18 @@
           ]
         },
         {
+          "heading": "Story: Keep one copy of the Treasury list / A held person sees only that the payout is on hold and whom to write to",
+          "line": 203,
+          "definitions": [
+            "PayoutNotice",
+            "payoutNotice",
+            "lawAnUnreadHoldIsNotCalledAHold",
+            "lawAHeldPersonIsTold"
+          ]
+        },
+        {
           "heading": "Story: Keep one copy of the Treasury list / Samples cover each cause, each answer and each edge of the list",
-          "line": 163,
+          "line": 222,
           "definitions": [
             "sourceValues",
             "evidenceValues",
@@ -2888,6 +2910,9 @@
             "answerValues",
             "reasonLengthValues",
             "releaseValues",
+            "walletValues",
+            "readAgeValues",
+            "namesReadValues",
             "untoldValues",
             "lastSizeValues",
             "listFileValues",
@@ -2904,6 +2929,10 @@
         {
           "target": "../settlement/payoutHoldGate.md",
           "line": 8
+        },
+        {
+          "target": "../settlement/payoutHoldGate.md",
+          "line": 95
         }
       ]
     },
@@ -34839,7 +34868,7 @@
     },
     {
       "path": "spec/settlement/keeperLifecycle.md",
-      "sha256": "35592f84edcc789920607ca3ab9b352d9f0dc4ac50d5418af8c07ad925c5984e",
+      "sha256": "22ec2149aea185b820de90cc94ed9f4d6e032fbab2c7f889421a77464ae31093",
       "module": "settlement__keeperLifecycle",
       "stories": [
         {
@@ -34942,8 +34971,16 @@
           ]
         },
         {
-          "heading": "Story: Preserve a transaction journal across lost instances and retry / A send becomes replaceable only after ten minutes unmined and while the base fee exceeds its max fee",
+          "heading": "Story: Preserve a transaction journal across lost instances and retry / An unmined send for a held account is withdrawn by an empty transfer at the same nonce",
           "line": 208,
+          "definitions": [
+            "canWithdraw",
+            "withdraw"
+          ]
+        },
+        {
+          "heading": "Story: Preserve a transaction journal across lost instances and retry / A send becomes replaceable only after ten minutes unmined and while the base fee exceeds its max fee",
+          "line": 228,
           "definitions": [
             "replacementWaitSeconds",
             "replacementDue",
@@ -34953,7 +34990,7 @@
         },
         {
           "heading": "Story: Preserve a transaction journal across lost instances and retry / On Base the worst-case cost also reserves the L1 and operator fee upper bound read at one block",
-          "line": 225,
+          "line": 245,
           "definitions": [
             "extraFeeReserved",
             "extraFeeValues"
@@ -34961,7 +34998,7 @@
         },
         {
           "heading": "Story: Preserve a transaction journal across lost instances and retry / Core completion and per-request result delivery have independent lifetimes",
-          "line": 243,
+          "line": 263,
           "definitions": [
             "canItemFailure",
             "itemFailure",
@@ -34978,7 +35015,7 @@
         },
         {
           "heading": "Story: Preserve a transaction journal across lost instances and retry / Restart abandons only ephemeral work and unresolved callers from that instance",
-          "line": 275,
+          "line": 295,
           "definitions": [
             "canRestart",
             "restart",
@@ -35003,6 +35040,7 @@
             "instanceValues",
             "bytesValues",
             "weight_replace",
+            "weight_withdraw",
             "weight_request",
             "weight_dispatch",
             "weight_selectMode",
@@ -35043,6 +35081,10 @@
         {
           "target": "./feeReplacement.md",
           "line": 161
+        },
+        {
+          "target": "./payoutHoldGate.md",
+          "line": 211
         }
       ]
     },
@@ -38005,7 +38047,7 @@
     },
     {
       "path": "spec/settlement/payoutHoldGate.md",
-      "sha256": "9065eedc721e762b7b33cff11cf4fabc502bb6518bf7bf6feb9a37f4688ba18e",
+      "sha256": "12721d50f2f57da461f1e9512c9caeea43f4044dd27c095871c3f179ac897e3c",
       "module": "settlement__payoutHoldGate",
       "stories": [
         {
@@ -38031,19 +38073,27 @@
           "line": 36,
           "definitions": [
             "MonthPart",
+            "closesPart",
+            "lawACarriedOutPartIsNotClosed",
+            "lawAHeldPartIsClosedUntilCarriedOut",
             "PartNode",
             "PublishedPart",
             "publishedPart",
             "partNode",
             "carriesOut",
+            "sourceMatches",
+            "lawASecretSourceIsNotMatchedByTheAccountAlone",
             "lawAClosedPartLeavesTheSignedTotalAlone",
             "lawAHeldPartIsNeverCarriedOut"
           ]
         },
         {
           "heading": "Story: Pay everyone but a held account / The keeper steps over a held account, and a month with a closed part is not complete",
-          "line": 69,
+          "line": 88,
           "definitions": [
+            "holdsCopySeconds",
+            "holdsUsable",
+            "lawAnOldCopyOfTheHoldsIsNotUsed",
             "PartStep",
             "partStep",
             "monthComplete",
@@ -38053,14 +38103,31 @@
           ]
         },
         {
+          "heading": "Story: Pay everyone but a held account / A payment already signed for a held account is withdrawn, and nobody else waits for it",
+          "line": 120,
+          "definitions": [
+            "WithdrawalFacts",
+            "WithdrawalStep",
+            "withdrawalStep",
+            "signsPayment",
+            "lawAPaymentThatWonIsNeverSignedAgain",
+            "lawAPaymentIsForgottenOnlyWhenFinal",
+            "lawAWithdrawalStopsNobodyElse",
+            "lawAPaymentBeingWithdrawnIsNotSignedAgain"
+          ]
+        },
+        {
           "heading": "Story: Pay everyone but a held account / Samples cover each answer and each part",
-          "line": 95,
+          "line": 154,
           "definitions": [
             "answerValues",
             "approvalValues",
             "approvalsValues",
             "partValues",
-            "leftOutValues"
+            "leftOutValues",
+            "copyAgeValues",
+            "otherWithdrawalsOpenValues",
+            "factsValues"
           ]
         }
       ],
@@ -38071,6 +38138,10 @@
         {
           "target": "../backend/payoutHolds.md",
           "line": 3
+        },
+        {
+          "target": "./keeperLifecycle.md",
+          "line": 124
         }
       ]
     },

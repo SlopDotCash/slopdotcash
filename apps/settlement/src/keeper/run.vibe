@@ -1,4 +1,4 @@
-// spec/settlement/payoutHoldGate.md, "The keeper steps over a held account, and a month with a closed part is not complete"; spec/settlement/payoutHoldGate.md, "A payment already signed for a held account is withdrawn, and nothing new is signed until that is final"; spec/settlement/keeperScan.md, "A deployment progresses through preflight, authority, gas, scanning and local state checks"; spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper"; spec/settlement/keeperScan.md, "Returning to scanning requires successful receipt verification and indexing"; spec/settlement/keeperRpc.md, "Exact chain preflight on the selected endpoint precedes any keeper work"; spec/settlement/keeperLifecycle.md, "Off and failed preflight settle without invoking a signer"; spec/settlement/keeperLifecycle.md, "Core completion and per-request result delivery have independent lifetimes"; spec/settlement/monthlyCommitment.md, "An admitted month stays resumable after opt-out or the window closes"
+// spec/settlement/payoutHoldGate.md, "The keeper steps over a held account, and a month with a closed part is not complete"; spec/settlement/payoutHoldGate.md, "A payment already signed for a held account is withdrawn, and nobody else waits for it"; spec/settlement/keeperScan.md, "A deployment progresses through preflight, authority, gas, scanning and local state checks"; spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper"; spec/settlement/keeperScan.md, "Returning to scanning requires successful receipt verification and indexing"; spec/settlement/keeperRpc.md, "Exact chain preflight on the selected endpoint precedes any keeper work"; spec/settlement/keeperLifecycle.md, "Off and failed preflight settle without invoking a signer"; spec/settlement/keeperLifecycle.md, "Core completion and per-request result delivery have independent lifetimes"; spec/settlement/monthlyCommitment.md, "An admitted month stays resumable after opt-out or the window closes"
 import { EvmRpc, type SelectedEvmRpc, selectedEvmRpc } from "@repo/platform/chain/evm"
 import { WrongChain } from "@repo/platform/chain/rpc"
 import { type D1 } from "@repo/platform/d1"
@@ -32,7 +32,7 @@ import { rpcSession, scanSession } from "./sessions.vibe"
 import { type SolanaContext, type SolanaPayOutcome, type SolanaScope, observedSolanaChain, observedSolanaPrizeChain, onKeeperSolana, readSolanaPayment, solanaCause, solanaRoles, solanaUrls, submitSolanaPayment, verifiedSolana } from "./solana.vibe"
 import { submitSolanaMonthly } from "./solanaMonthly.vibe"
 import { bindIdentity, indexPaid, indexReserved, indexedAward, keeperD1, markChecked, reservedSource, unpaidAwards } from "./store.vibe"
-import { openBooks, withdrawHeld } from "./withdrawal.vibe"
+import { openBooks, withdrawEach } from "./withdrawal.vibe"
 
 export interface KeeperRun {
   readonly mode: "off" | "dry_run" | "execute"
@@ -197,7 +197,7 @@ interface Item {
   readonly vault: string
 }
 
-effect function awards<E, R>(scope: string, perRun: number, item: Item, awardId: string | undefined, attempt: (obligationId: string, actor: string) => (PayOutcome | SolanaPayOutcome)!E!R, withdraw: (obligationId: string) => boolean!E!R) {
+effect function awards<E, R, F, S>(scope: string, perRun: number, item: Item, awardId: string | undefined, attempt: (obligationId: string, actor: string) => (PayOutcome | SolanaPayOutcome)!E!R, withdraw: (obligationIds: ReadonlyArray<string>) => void!F!S) {
   const selected = awardId === undefined ? undefined : try indexedAward(scope, awardId)
   if (awardId !== undefined && selected === undefined) {
     return [{ ...item, operation: `award:${awardId}`, state: "unavailable", error: "Award has no indexed finalized reservation in this vault" }] satisfies KeeperResult[]
@@ -206,17 +206,18 @@ effect function awards<E, R>(scope: string, perRun: number, item: Item, awardId:
     return [{ ...item, operation: `award:${selected.id}`, state: "paid" }] satisfies KeeperResult[]
   }
   const holds = try KeeperHolds
+  const found = selected === undefined ? try unpaidAwards(scope, perRun, holds ?? new Set<string>()) : { held: [], open: [selected] }
   const results: KeeperResult[] = []
-  for (const award of selected === undefined ? try unpaidAwards(scope, perRun) : [selected]) {
-    if (holds !== undefined) try markChecked(scope, award.id, try Clock.currentTimeMillis)
-    if (!sendsTo(holds, award.actor)) {
-      if (holds !== undefined) withdraw(award.id) catch effect (error) => {
-        results.push({ ...item, operation: `award:${award.id}`, state: "waiting", error: reasonOf(error) })
-        return false
-      }
-      results.push({ ...item, operation: `award:${award.id}`, state: leftOutState(holds) })
-      continue
-    }
+  const passed: string[] = []
+  for (const award of [...found.held, ...found.open]) {
+    if (sendsTo(holds, award.actor)) continue
+    passed.push(award.id)
+    results.push({ ...item, operation: `award:${award.id}`, state: leftOutState(holds) })
+  }
+  if (holds !== undefined) try withdraw(passed)
+  for (const award of found.open) {
+    if (!sendsTo(holds, award.actor)) continue
+    try markChecked(scope, award.id, try Clock.currentTimeMillis)
     const outcome = attempt(award.id, award.actor) catch effect (error) => {
       results.push({ ...item, operation: `award:${award.id}`, state: "waiting", error: reasonOf(error) })
       return undefined
@@ -286,7 +287,7 @@ effect function serveDeployment(scope: KeeperScope & Pick<RunScope, "award">, de
       const found = try awards(awardScope, config.perRun, item, scope.award?.id, (id) => effect {
         if (execute) return try submitPermissionlessPayment(context, id)
         return try readPermissionlessPayment(context, id)
-      }, (id) => execute ? withdrawHeld(context, paymentKey(context, id)) : Effect.succeed(true))
+      }, (ids) => withdrawEach(context, ids.map((id) => paymentKey(context, id))))
       try scan.send({ type: "advance", checkPassed: true })
       return [...opened, ...months, ...found]
     }
@@ -338,7 +339,7 @@ effect function serveSolanaDeployment(scope: SolanaScope & Pick<RunScope, "award
       const found = try awards(awardScope, config.perRun, item, scope.award?.id, (id, actor) => effect {
         if (execute) return try submitSolanaPayment(context, id, actor)
         return try readSolanaPayment(context, id, actor)
-      }, () => Effect.succeed(true))
+      }, () => Effect.void)
       try scan.send({ type: "advance", checkPassed: true })
       return [...deferred, ...months, ...found]
     })

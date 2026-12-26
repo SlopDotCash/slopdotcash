@@ -1,4 +1,4 @@
-// spec/settlement/payoutHoldGate.md, "The keeper steps over a held account, and a month with a closed part is not complete"; spec/settlement/payoutHoldGate.md, "A payment already signed for a held account is withdrawn, and nothing new is signed until that is final"; spec/settlement/monthlySettlement.md, "On EVM each monthly call examines at most 16 proven leaves from a cursor that passes a leaf only once it is finalized"; spec/settlement/monthlySettlement.md, "The executor's cursor passes a leaf only on a matching finalized award, or once the reserve is exhausted"; spec/settlement/executorJournal.md, "Story: Keep one exact-byte attempt per monthly step until finalized evidence settles or retires it"; spec/settlement/monthlyCommitment.md, "A retained V1 authorization of the same frozen month may win on EVM"; spec/settlement/monthlyCommitment.md, "An admitted month stays resumable after opt-out or the window closes"; spec/settlement/monthlyCommitment.md, "The first authorization, signed attempts and freeze time are immutable"
+// spec/settlement/payoutHoldGate.md, "The keeper steps over a held account, and a month with a closed part is not complete"; spec/settlement/payoutHoldGate.md, "A payment already signed for a held account is withdrawn, and nobody else waits for it"; spec/settlement/monthlySettlement.md, "On EVM each monthly call examines at most 16 proven leaves from a cursor that passes a leaf only once it is finalized"; spec/settlement/monthlySettlement.md, "The executor's cursor passes a leaf only on a matching finalized award, or once the reserve is exhausted"; spec/settlement/executorJournal.md, "Story: Keep one exact-byte attempt per monthly step until finalized evidence settles or retires it"; spec/settlement/monthlyCommitment.md, "A retained V1 authorization of the same frozen month may win on EVM"; spec/settlement/monthlyCommitment.md, "An admitted month stays resumable after opt-out or the window closes"; spec/settlement/monthlyCommitment.md, "The first authorization, signed attempts and freeze time are immutable"
 import { EvmRpc, type Hex, recoverDigest } from "@repo/platform/chain/evm"
 import type { SqlTx } from "@repo/platform/journal"
 import { type Journal, initial as journalInitial, machineOver as journalMachineOver } from "../../gen/settlement__executorJournal.effect.vibe"
@@ -8,7 +8,7 @@ import { type MonthlyPart, type MonthlyReservation, type MonthlyReserveState, al
 import { parseBaseUnits } from "../kernels/amounts.ts"
 import { type Period, formatPeriod, parsePeriod, periodContaining, shiftPeriod } from "../kernels/calendar.ts"
 import { payoutFeeAccepted } from "../kernels/fees.ts"
-import { type Attempt, type SendContext, fingerprintOf, parsedAttempt, readAttempt, reasonOf, retireReverted, signNewAttempt } from "./attempts.vibe"
+import { type Attempt, type SendContext, beingWithdrawn, fingerprintOf, parsedAttempt, readAttempt, reasonOf, retireReverted, signNewAttempt } from "./attempts.vibe"
 import { everyPartClosed, partsOf } from "../monthlyCommitment/closedParts.ts"
 import { canonicalJson } from "./canonical.ts"
 import { type KeeperConfig, monthlyCutoff } from "./config.vibe"
@@ -18,7 +18,7 @@ import { submitSigned } from "./pay.vibe"
 import { KeeperRefused, publicJson, siteOrigin } from "./registry.vibe"
 import { RecordInvalid, inTransaction, keep, record, recordOf } from "./store.vibe"
 import { decimal, widen } from "./units.ts"
-import { withdrawHeld } from "./withdrawal.vibe"
+import { withdrawEach } from "./withdrawal.vibe"
 
 export error MonthlyRefused { reason: string }
 
@@ -314,6 +314,7 @@ effect function submitReserve(context: SendContext, authorization: Authorization
   if (typeof kept !== "number" || !Number.isSafeInteger(kept) || kept < 0 || kept > entries.length) throw refused("Invalid monthly execution cursor")
   let cursor: number = kept
   const bound = Math.min(maxLeaves, leavesPerCall)
+  if (holds !== undefined) try withdrawEach(context, leftOut.map((index) => `${key}:${tree.root.hash}:leaf:${index}`))
   if (state.remaining === 0n) {
     let index = cursor
     for (; index < entries.length && index < cursor + bound; index += 1) {
@@ -326,19 +327,22 @@ effect function submitReserve(context: SendContext, authorization: Authorization
   if (holds === undefined) return { transactionId: null, alreadyCommitted: true, complete: false } satisfies MonthlySubmission
   let transactionId: string | null = null
   const committedSources: string[] = []
-  for (let index = cursor, examined = 0; index < entries.length && examined < bound; index += 1, examined += 1) {
+  for (let index = cursor, examined = 0; index < entries.length && examined < bound; index += 1) {
     const entry = entries[index]
     const proof = tree.proofs[index]
     if (entry === undefined || proof === undefined || vault === undefined) throw refused("Invalid monthly authorization")
     if ("closed" in entry || leftOut.includes(index)) {
-      const next = nextLeafCursor(cursor, index, true, try withdrawHeld(context, `${key}:${tree.root.hash}:leaf:${index}`))
+      const next = nextLeafCursor(cursor, index, true, true)
       if (next !== cursor) {
         cursor = next
         try keepCursor(cursorKey, cursor)
       }
       continue
     }
+    examined += 1
     const leafKey = `${key}:${tree.root.hash}:leaf:${index}`
+    const journaled = try inTransaction((tx) => readAttempt(tx, leafKey))
+    if (journaled !== undefined && journaled !== null && (try beingWithdrawn(config, journaled))) continue
     const id: Bytes32 = try Effect.try({ try: () => awardId(deployment.chainId, vault, entry.sourceDigest), catch: () => refused("Invalid monthly authorization") })
     const award = decodeAward(try vaultRead(context, awardCall(id)))
     if (award === undefined) throw refused("Malformed contract state")
@@ -392,7 +396,7 @@ export effect function submitEvmMonthly(context: SendContext, authorization: Aut
   const holds = try KeeperHolds
   const open = entries.flatMap((entry) => "closed" in entry || !sendsTo(holds, entry.actor.toString()) ? [] : [entry])
   if (open.length < entries.length) {
-    if (holds !== undefined) try withdrawHeld(context, key)
+    if (holds !== undefined) try withdrawEach(context, [key])
     return { transactionId: null, alreadyCommitted: false, notAdmitted: true, complete: false } satisfies MonthlySubmission
   }
   const data = try Effect.try({ try: () => commitMonthlyCalldata(period, open, `0x${signatureHex}`), catch: () => refused("Invalid monthly authority signature") })

@@ -2,17 +2,17 @@ import { Response, type Request } from "miniflare";
 
 const end = "\u001a";
 
-/** One row of Treasury's names file. @throws {never} */
+/** @throws {never} */
 export function treasuryNameRow(entry: number, remark: string, name = `EXAMPLE, Person ${entry}`, party = "individual"): string {
   return `${entry},"${name}","${party}","SAMPLE",-0- ,-0- ,-0- ,-0- ,-0- ,-0- ,-0- ,"${remark}"`;
 }
 
-/** A Treasury export file with its end mark. @throws {never} */
+/** @throws {never} */
 export function treasuryFile(rows: readonly string[], ended = true): string {
   return rows.map((row) => `${row}\r\n`).join("") + (ended ? `${end}\r\n` : "");
 }
 
-/** The hosts Treasury serves its list from: the export route redirects to a signed file. @throws {never} */
+/** @throws {never} */
 export function treasuryHosts(state: { readonly up: boolean; readonly files: Readonly<Record<string, string>> }): Record<string, (request: Request) => Response> {
   return {
     "sanctionslistservice.ofac.treas.gov": (request) => {

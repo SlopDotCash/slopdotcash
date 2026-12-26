@@ -35,21 +35,21 @@ export function partsOf(family: string, entries: ReadonlyArray<PublishedPart>): 
 }
 
 /** @throws {RangeError} */
-function closedPlan(value: unknown, closes: (githubUserId: string) => boolean): unknown {
+function closedPlan(value: unknown, closes: (githubUserId: string, sourceDigest: string) => boolean): unknown {
   const plan = fieldsOf(value);
   if (plan === undefined || !Array.isArray(plan.entries)) throw new RangeError("Invalid monthly plan");
   const entries = plan.entries.map((item: unknown) => {
     const entry = fieldsOf(item);
     if (entry !== undefined && typeof entry.closed === "string" && typeof entry.grossMicro === "string") return { closed: entry.closed.toLowerCase(), grossMicro: entry.grossMicro };
     if (entry === undefined || typeof entry.githubUserId !== "string" || typeof entry.grossMicro !== "string" || typeof entry.sourceDigest !== "string") throw new RangeError("Invalid monthly part");
-    if (!closes(entry.githubUserId)) return entry;
+    if (!closes(entry.githubUserId, entry.sourceDigest.replace(/^0x/u, "").toLowerCase())) return entry;
     return { closed: partPrint(String(plan.family), entry.githubUserId, entry.grossMicro, entry.sourceDigest), grossMicro: entry.grossMicro };
   });
   return { ...plan, entries };
 }
 
 /** @throws {RangeError} */
-export function withClosedParts(value: unknown, closes: (githubUserId: string) => boolean): unknown {
+export function withClosedParts(value: unknown, closes: (githubUserId: string, sourceDigest: string) => boolean): unknown {
   const authorization = fieldsOf(value);
   if (authorization === undefined) throw new RangeError("Invalid monthly authorization");
   const legacy = fieldsOf(authorization.legacyAuthorization);
