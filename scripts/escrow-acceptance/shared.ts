@@ -361,8 +361,17 @@ export function solanaSeed(name: string): Uint8Array {
   );
 }
 export function waitPolicy() {
-  const maxWait = Number(process.env.ESCROW_ACCEPTANCE_MAX_WAIT_SECONDS ?? 600);
-  const poll = Number(process.env.ESCROW_ACCEPTANCE_POLL_SECONDS ?? 15);
+  // Plain decimal only: Number("") is 0 (a set-but-empty variable would mean
+  // "do not wait at all"), and Number also accepts hex, exponents, signs and
+  // surrounding whitespace that no operator wrote as a seconds count.
+  const seconds = (name: string, fallback: string) => {
+    const raw = process.env[name] ?? fallback;
+    if (!/^(0|[1-9][0-9]*)$/.test(raw)) return Number.NaN;
+    const value = Number(raw);
+    return Number.isSafeInteger(value) ? value : Number.NaN;
+  };
+  const maxWait = seconds("ESCROW_ACCEPTANCE_MAX_WAIT_SECONDS", "600");
+  const poll = seconds("ESCROW_ACCEPTANCE_POLL_SECONDS", "15");
   if (!Number.isInteger(maxWait) || maxWait < 0)
     throw new Error("ESCROW_ACCEPTANCE_MAX_WAIT_SECONDS must be an integer");
   if (!Number.isInteger(poll) || poll < 1)
