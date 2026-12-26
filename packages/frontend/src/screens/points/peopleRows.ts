@@ -22,9 +22,13 @@ export function stewardsOf(projects: ReadonlyArray<RegistryProject>): ReadonlyMa
   const stewards = new Map<string, string[]>();
   for (const project of projects) {
     const verified = objectOf(project.authority)?.state === "verified";
-    const nodeId = objectOf(objectOf(objectOf(project.steward)?.github))?.nodeId;
-    if (!verified || typeof nodeId !== "string" || typeof project.name !== "string") continue;
-    stewards.set(nodeId, [...(stewards.get(nodeId) ?? []), project.name]);
+    const rawNodeId = objectOf(objectOf(objectOf(project.steward)?.github))?.nodeId;
+    if (!verified || typeof rawNodeId !== "string" || typeof project.name !== "string") continue;
+    const nodeId = rawNodeId.trim();
+    const name = project.name.trim();
+    if (nodeId === "" || name === "") continue;
+    const known = stewards.get(nodeId) ?? [];
+    if (!known.some((listed) => listed.toLowerCase() === name.toLowerCase())) stewards.set(nodeId, [...known, name]);
   }
   return stewards;
 }
