@@ -1,4 +1,4 @@
-// spec/backend/wallets.md, "Registration appends an immutable successor or returns the current registry row"; spec/backend/wallets.md, "The trace API's bearer claim registers through the same partition line, and current-claim reads change nothing"; spec/backend/wallets.md, "The server issues an expiring challenge for the exact current registry claim"; spec/backend/wallets.md, "A single consumption wins and authorization rechecks the current claim"; spec/backend/wallets.md, "An operator claim is digest-idempotent, keeps the claim line and authorizes nothing"; spec/backend/wallets.md, "A payout claim can only register an address already consistent with its family's confirmed wallets"; spec/backend/wallets.md, "Public reuse requires an explicit choice for the effective signed claim"
+// spec/backend/wallets.md, "Registration appends an immutable successor or returns the current registry row"; spec/backend/wallets.md, "The trace API's bearer claim registers through the same partition line, and current-claim reads change nothing"; spec/backend/wallets.md, "The server issues an expiring challenge for the exact current registry claim"; spec/backend/wallets.md, "A single consumption wins and authorization rechecks the current claim"; spec/backend/wallets.md, "An operator claim is digest-idempotent, keeps the claim line and authorizes nothing"; spec/backend/wallets.md, "A payout claim can only register an address already consistent with its family's confirmed wallets"; spec/backend/wallets.md, "Public reuse requires an explicit choice for the effective signed claim"; spec/backend/wallets.md, "A connection from a blocked place cannot add, confirm or authorize a payout wallet"; spec/backend/wallets.md, "The legacy possession verifier issues single-use challenges and keeps one attestation per claim"
 import { isoAt, millisOf } from "@repo/platform/clock"
 import { randomId, sha256Hex } from "@repo/platform/crypto"
 import { ConstraintViolation } from "@repo/platform/d1"
@@ -309,6 +309,8 @@ effect function ownedSolanaClaim(bearer: Bearer, claimId: string, rows: OwnedRef
 
 effect function issuePossessionChallenge(bearer: Bearer, claimId: string) {
   const rows = postWalletClaimsByIdPossessionChallenge
+  if (!isWriter(bearer)) throw refused(rows.forbiddenWriteAccessIsNot)
+  try payoutLocationAdmitted()
   const claim = try ownedSolanaClaim(bearer, claimId, { forbidden: rows.forbiddenWriteAccessIsNot, invalidId: rows.invalidRequestInvalidClaimId, notFound: rows.notFoundWalletClaimNotFound, unsupported: rows.unsupportedChain })
   if (!signableSolanaAddress(claim.wallet_address)) throw refused(rows.addressNotSignable)
   const existing = try attestationOf(claim.id)
@@ -360,6 +362,8 @@ effect function attestationFacts(actor: string, challengeId: string, signature: 
 effect function attestPossession(bearer: Bearer, claimId: string) {
   const rows = postWalletClaimsByIdPossession
   const unavailable = refused(rows.possessionChallengeUnavailable)
+  if (!isWriter(bearer)) throw refused(rows.forbiddenWriteAccessIsNot)
+  try payoutLocationAdmitted()
   const claim = try ownedSolanaClaim(bearer, claimId, { forbidden: rows.forbiddenWriteAccessIsNot, invalidId: rows.invalidRequestInvalidClaimId, notFound: rows.notFoundWalletClaimNotFound, unsupported: rows.unsupportedChain })
   const existing = try attestationOf(claim.id)
   if (existing !== undefined) return traced(possessionView(claim.wallet_address, existing), 200, "no-store")
