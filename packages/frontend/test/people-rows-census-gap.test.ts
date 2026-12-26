@@ -28,6 +28,26 @@ describe("listedPeople census coverage", () => {
     expect(charlie?.merged).toBe(0);
   });
 
+  it("reads a census merged count that is not a whole count, or a repository named twice, as unavailable", () => {
+    const broken = {
+      people: [
+        { id: "u-negative", login: "alice", repositories: [{ repository: "acme/widget", merged: -3, open: 0, closed: 0 }] },
+        { id: "u-fractional", login: "bob", repositories: [{ repository: "acme/widget", merged: 1.5, open: 0, closed: 0 }] },
+        {
+          id: "u-duplicated",
+          login: "carol",
+          repositories: [
+            { repository: "acme/widget", merged: 3, open: 0, closed: 0 },
+            { repository: "acme/widget", merged: 3, open: 0, closed: 0 },
+          ],
+        },
+        { id: "u-whole", login: "dave", repositories: [{ repository: "acme/widget", merged: 3, open: 0, closed: 0 }] },
+      ],
+    } as unknown as ProfileIndex;
+    const rows = listedPeople(broken, undefined);
+    expect(rows.map((row) => row.merged)).toEqual([null, null, null, 3]);
+  });
+
   it("keeps every count unavailable while the census has not loaded", () => {
     const rows = listedPeople(undefined, members);
     expect(rows).toHaveLength(3);
