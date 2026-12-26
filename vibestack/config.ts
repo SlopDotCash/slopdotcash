@@ -1155,10 +1155,15 @@ function registerYamlFlowAnchors(
     if (!piece) continue;
     // A flow-mapping entry anchors its value, not its key
     // (`one: &one apps/*`); a plain scalar with a colon but no space
-    // after it (`apps/*:foo`) is not a mapping entry.
-    const mapping = /^(?:"(?:[^"\\]|\\.)*"|'[^']*'|[^:\s][^:]*?)\s*:(?:\s+(.*)|\s*)$/su.exec(piece);
+    // after it (`apps/*:foo`) is not a mapping entry. A quoted key
+    // ends unambiguously, so its value may follow the colon directly
+    // (`"one":&one apps/*`).
+    const mapping =
+      /^(?:"(?:[^"\\]|\\.)*"|'[^']*')\s*:\s*(.*)$|^[^:\s][^:]*?\s*:(?:\s+(.*)|\s*)$/su.exec(
+        piece,
+      );
     if (mapping && !piece.startsWith("&") && !piece.startsWith("!")) {
-      piece = (mapping[1] ?? "").trim();
+      piece = (mapping[1] ?? mapping[2] ?? "").trim();
       if (!piece) continue;
     }
     const { anchor, rest } = extractYamlAnchor(piece);

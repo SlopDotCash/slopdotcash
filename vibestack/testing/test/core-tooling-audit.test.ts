@@ -425,6 +425,22 @@ describe("eslint.ts security, bypass, and false-positive fixes", () => {
     expect(
       parsePnpmWorkspacePackages("defs: {one: &one apps/*}\npackages: [*one]\n"),
     ).toEqual(["apps/*"]);
+    // A quoted flow key ends unambiguously, so the anchored value may
+    // follow its colon with no intervening space.
+    expect(
+      parsePnpmWorkspacePackages('defs: {"one": &one apps/*}\npackages: [*one]\n'),
+    ).toEqual(["apps/*"]);
+    expect(
+      parsePnpmWorkspacePackages('defs: {"one":&one apps/*}\npackages: [*one]\n'),
+    ).toEqual(["apps/*"]);
+    expect(
+      parsePnpmWorkspacePackages("defs: {'one':&one apps/*}\npackages: [*one]\n"),
+    ).toEqual(["apps/*"]);
+    // A plain key still needs the separator space: `one:&one` is one
+    // plain scalar, not a mapping entry, so no anchor is defined.
+    expect(
+      parsePnpmWorkspacePackages("defs: {one:&one apps/*}\npackages: [*one]\n"),
+    ).toEqual(["*one"]);
     expect(
       parsePnpmWorkspacePackages("defs: [\n  &one apps/*,\n  libs/*,\n]\npackages: [*one]\n"),
     ).toEqual(["apps/*"]);
