@@ -27,6 +27,11 @@ effect function admin() {
   return world
 }
 
+effect function payouts(site: Site, repo: CardRepo) {
+  const view = (try site.ask(`/repositories?repository=${encodeURIComponent(repo.path)}`, { member: maintainer })).body.deposits as { readonly payoutsStarted: boolean; readonly payments: ReadonlyArray<unknown> }
+  return [view.payoutsStarted, view.payments]
+}
+
 layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
   it.effect(`an admin who accepted the maintainer terms sets a wallet, sees it with what the project got, and clears it (spec/slopbot/cardDeposits.md, "An admin sets the wallet a project's part goes to, and a new owner clears it")`, () => inWorld(effect {
     const world = try admin()
@@ -35,7 +40,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     const repo = try newRepo("pays-out")
     try withWallet(repo, second)
     const set = try put(site, repo, wallet)
-    try same([set.status, set.body.deposits, try stored(repo)], [200, { offered: true, wallet, monthMinor: 0, totalMinor: 0 }, wallet.toLowerCase()])
+    try same([set.status, set.body.deposits, try stored(repo)], [200, { offered: true, wallet, monthMinor: 0, totalMinor: 0, waiting: false, payoutsStarted: false, payments: [] }, wallet.toLowerCase()])
     const now = new Date(world.clock.now()).toISOString()
     const rows = [[1, 1, "kept", now], [2, 1, "kept", "2020-05-05T00:00:00.000Z"], [3, 1, "kept_due", now], [4, 0, "kept", now], [5, 1, "refunded", now]] as const
     for (const [pull, shared, ended, at] of rows) {
@@ -43,11 +48,34 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
         VALUES (${repo.repositoryId}, ${pull + 700}, 1, '0x${String(pull).padStart(64, "e")}', '${feeWalletKey}', ${shared}, 'a', 'a', 'robinhood-split', ${4000 + pull}, '${ended}', '${at}')`)
     }
     const cleared = try put(site, repo, null)
-    try same([cleared.status, cleared.body.deposits, try stored(repo)], [200, { offered: true, wallet: null, monthMinor: 375, totalMinor: 750 }, undefined])
+    try same([cleared.status, cleared.body.deposits, try stored(repo)], [200, { offered: true, wallet: null, monthMinor: 375, totalMinor: 750, waiting: true, payoutsStarted: false, payments: [] }, undefined])
     try put(site, repo, null)
     try put(site, repo, second)
     try put(site, repo, second)
     try same(try history(repo), [[second.toLowerCase(), wallet.toLowerCase(), maintainerId, 1], [wallet.toLowerCase(), null, maintainerId, 1], [null, second.toLowerCase(), maintainerId, 1]])
+  }))
+
+  it.effect(`a payment shows its amount, day and transaction once it is paid, never while it is recorded or on its way, and any project's first payment says that payouts have started (spec/fees/projectPayments.md, "A project sees what it was paid and when, once a payment is paid")`, () => inWorld(effect {
+    try admin()
+    try publish()
+    const site = try siteWith("live")
+    const [repo, other] = [try newRepo("was-paid"), try newRepo("not-paid")]
+    try withWallet(repo, second)
+    try withWallet(other, second)
+    const [item, token] = [`0x${"7a".repeat(32)}`, `0x${"44".repeat(20)}`]
+    try write(`INSERT INTO card_deposits (repository_id, pull_number, author_id, item, kept_to, shared, asked_at, paid_at, paid_network, paid_deposit_id, outcome, outcome_at)
+      VALUES (${repo.repositoryId}, 1, 1, '${item}', '${feeWalletKey}', 1, 'a', 'a', 'base-split', 990001, 'kept', '2020-01-05T00:00:00.000Z')`)
+    try write(`INSERT INTO submission_fee_deposits (network, deposit_id, item, payer, token, amount, kept_to, tx_hash, block_number, block_time, finalized_at, accepted, state, resolve_tx, resolved_at)
+      VALUES ('base-split', 990001, '${item}', '${token}', '${token}', '5000000', '${feeWalletKey}', '${item}', 1, 'a', 'a', 1, 'kept', '0x${"7b".repeat(32)}', '2020-01-05T00:00:00.000Z')`)
+    try write(`INSERT INTO project_payments (id, repository_id, network, month, part, token, fee_wallet, wallet, person_id, amount, phase, recorded_at)
+      VALUES (1, ${repo.repositoryId}, 'base-mainnet', '2020-02', 1, '${token}', '${feeWalletKey}', '${second.toLowerCase()}', ${maintainerId}, 3750000, 'recorded', '2020-02-01T00:15:00.000Z')`)
+    try write(`INSERT INTO project_payment_deposits (payment_id, network, deposit_id, part) VALUES (1, 'base-split', 990001, 3750000)`)
+    const recorded = try payouts(site, repo)
+    try write(`INSERT INTO fee_native_gas (id, network, fee_wallet, nonce, intent_hash, run_id, maximum_wei, per_transaction_wei, per_day_wei, state, created_at) VALUES ('g', 'base', '${feeWalletKey}', 1, 'a', 'r', '1', '1', '1', 'reserved', 'a')`)
+    try write(`UPDATE project_payments SET phase = 'sent', evm_nonce = 1, tx_id = '${item}', raw_tx = '0x02', native_gas_id = 'g', signed_at = '2020-02-01T00:15:00.000Z' WHERE id = 1`)
+    const sent = try payouts(site, repo)
+    try write("UPDATE project_payments SET phase = 'paid', settled_at = '2020-02-01T00:45:00.000Z' WHERE id = 1")
+    try same([recorded, sent, try payouts(site, repo), try payouts(site, other)], [[false, []], [false, []], [true, [{ network: "base-mainnet", amountMinor: 375, sentAt: "2020-02-01T00:15:00.000Z", transaction: item }]], [true, []]])
   }))
 
   it.effect(`a mistyped or reserved address, a writer, and a project without the terms are refused (spec/slopbot/cardDeposits.md, "An admin sets the wallet a project's part goes to, and a new owner clears it")`, () => inWorld(effect {

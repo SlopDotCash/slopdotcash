@@ -42195,7 +42195,7 @@
     },
     {
       "path": "spec/slopbot/cardDeposits.md",
-      "sha256": "ee4391a90e39cf27bc9f31fcff8279d3231cd024d33ac30e4fd74ecef0e351a2",
+      "sha256": "67a45624268a0f29ccdcdfc4603df56a38b23de33e1381d1258bd402ed4aa0ae",
       "module": "slopbot__cardDeposits",
       "stories": [
         {
@@ -42288,7 +42288,7 @@
         },
         {
           "heading": "Story: Pay a refundable stablecoin deposit instead of saving a card / Samples cover each deposit, ruling and wallet",
-          "line": 248,
+          "line": 253,
           "definitions": [
             "publishedValues",
             "monthCentsValues",
@@ -42348,6 +42348,10 @@
         {
           "target": "../fees/cardDeposits.md",
           "line": 213
+        },
+        {
+          "target": "../fees/projectPayments.md",
+          "line": 217
         }
       ]
     },
@@ -42579,18 +42583,18 @@
     },
     {
       "path": "spec/slopbot/cardPages.md",
-      "sha256": "dc61a746043faf28d913cae7224c076f9ea4f57f28d61252ace60ee64694490e",
+      "sha256": "a8332d4ec8f2aecdea6c21d461054f9382389ebfbaec58d83a89d5cb9a6bd8fe",
       "module": "slopbot__cardPages",
       "stories": [
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site",
-          "line": 39
+          "line": 41
         }
       ],
       "rules": [
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / The site passes on only the signed-in member's own ID, and is plainly not on without the card service",
-          "line": 45,
+          "line": 47,
           "definitions": [
             "SiteCards",
             "siteCards",
@@ -42600,7 +42604,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / The card page sends only the author of a standing ask to Stripe, and says what the service knows now",
-          "line": 70,
+          "line": 72,
           "definitions": [
             "SavingTry",
             "CardPage",
@@ -42617,7 +42621,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / A person with a saved card can replace it without removing it first",
-          "line": 132,
+          "line": 134,
           "definitions": [
             "offersReplacement",
             "lawOnlyASavedCardIsReplaced",
@@ -42626,7 +42630,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out",
-          "line": 151,
+          "line": 153,
           "definitions": [
             "HolderState",
             "cardHeld",
@@ -42636,7 +42640,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub",
-          "line": 170,
+          "line": 172,
           "definitions": [
             "setupPerWindow",
             "setupWindowSeconds",
@@ -42655,7 +42659,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Setup shows whether a repository earns, and its admin turns the share on",
-          "line": 241,
+          "line": 243,
           "definitions": [
             "earningReadSeconds",
             "earningRetrySeconds",
@@ -42676,7 +42680,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Samples cover each answer, card and charge",
-          "line": 314,
+          "line": 316,
           "definitions": [
             "peopleValues",
             "checkedAtValues",
@@ -42713,32 +42717,36 @@
           "line": 26
         },
         {
+          "target": "../fees/projectPayments.md",
+          "line": 30
+        },
+        {
           "target": "./cardDeposits.md",
-          "line": 33
+          "line": 35
         },
         {
           "target": "../frontend/feePages.md",
-          "line": 36
+          "line": 38
         },
         {
           "target": "../cards/places.md",
-          "line": 91
+          "line": 93
         },
         {
           "target": "./cardDeposits.md",
-          "line": 156
+          "line": 158
         },
         {
           "target": "../backend/projects.md",
-          "line": 188
+          "line": 190
         },
         {
           "target": "../cards/charges.md",
-          "line": 194
+          "line": 196
         },
         {
           "target": "../cards/shares.md",
-          "line": 244
+          "line": 246
         }
       ]
     },

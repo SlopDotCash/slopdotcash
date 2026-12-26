@@ -213,13 +213,18 @@ setting a wallet is refused from a [blocked place](../cards/places.md), and so i
 an address on the [US sanctions list](../fees/cardDeposits.md), looked up once
 nothing else is wrong. When the list gives no answer nothing is stored and the
 admin is asked to try again. An admin can clear the wallet at any time, from
-anywhere. A change applies
-to new asks only. When the repository's owner account changes the wallet is
+anywhere. Every
+part is paid to the wallet set when [it is paid](../fees/projectPayments.md), and
+only once that wallet has been set for 7 days, so a change also moves parts that
+are not paid yet. A deposit whose own ask names a project's wallet keeps that
+address. When the repository's owner account changes the wallet is
 cleared with the opt-in. Each of these changes adds a line to a history that is
 never rewritten: when, who, the old address and the new one. A clearing that
 came with a new owner names nobody. Someone with write access sees the wallet, and what the
 project's part of kept deposits comes to this UTC month and in total, counted
-once the chain has shown the deposit kept.
+once the chain has shown the deposit kept, and each payment already made. The
+wallet stays on the page while a deposit that offers a part still waits, even
+when the project asks for cards only.
 
 ```quint
 pure val standingContract = "0x446604d5c3Cc99c60CCE3d5C4357BC60f5b45993"

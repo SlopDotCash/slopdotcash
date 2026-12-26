@@ -211,7 +211,8 @@ export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
             <li>
               Your share has to be on, and someone with admin access has to set
               the wallet on the <a href="/slopbot/setup">setup page</a>. Without
-              a wallet, a kept deposit goes to Slop Cash.
+              a wallet, new requests give your project nothing, and any part it
+              already has waits until a wallet is set.
             </li>
             <li>
               New requests stop offering your project a part at about{" "}
@@ -225,8 +226,9 @@ export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
               USDC on Base and USDG on Robinhood Chain.
             </li>
             <li>
-              A new address applies to new requests. A request that already names
-              your old address keeps it.
+              Each part goes to the wallet that is set when Slop Cash pays it. A
+              new address is used once it has been set for 7 days. The few
+              requests above that name your old address keep it.
             </li>
             <li>
               A deposit is kept at least {depositTerms.noticeDays} days after the
