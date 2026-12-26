@@ -118,9 +118,9 @@ export const slopbotDepositTerms = (deposits: boolean): TermsPage => ({
       </p>
       <p>
         Half of what Slop Cash keeps from deposits, after any project&apos;s
-        part, goes to buying SLOP, and half of the SLOP bought is burned. Nothing about that is guaranteed: not
-        when it happens, how much is bought, or any price. Paying a deposit gives
-        you no SLOP and no right to any.
+        part, goes to buying SLOP, and half of the SLOP bought is burned. Nothing
+        about that is guaranteed: not when it happens, how much is bought, or any
+        price. Paying a deposit gives you no SLOP and no right to any.
       </p>
 
       <h2>If something goes wrong with the payment</h2>
