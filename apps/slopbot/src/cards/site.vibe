@@ -1,11 +1,11 @@
-// spec/cards/shares.md, "A contributor sees how often the project merges, from five decided pull requests on"; spec/slopbot/cardPages.md, "The site passes on only the signed-in member's own ID, and is plainly not on without the card service"; spec/slopbot/cardPages.md, "The card page sends only the author of a standing ask to Stripe, and says what the service knows now"; spec/slopbot/cardPages.md, "Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out"; spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on"; spec/slopbot/cardDeposits.md, "An admin sets the wallet a project's part goes to, and a new owner clears it"; spec/cards/places.md, "A payment is refused from a listed country or a listed region of Ukraine, and an unknown place is allowed"
+// spec/cards/shares.md, "Nobody turns the share on from a place US sanctions law bars us from paying"; spec/cards/shares.md, "A contributor sees how often the project merges, from five decided pull requests on"; spec/slopbot/cardPages.md, "The site passes on only the signed-in member's own ID, and is plainly not on without the card service"; spec/slopbot/cardPages.md, "The card page sends only the author of a standing ask to Stripe, and says what the service knows now"; spec/slopbot/cardPages.md, "Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out"; spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on"; spec/slopbot/cardDeposits.md, "An admin sets the wallet a project's part goes to, and a new owner clears it"; spec/cards/places.md, "A payment is refused from a listed country or a listed region of Ukraine, and an unknown place is allowed"
 import { isoNow, nowSeconds } from "@repo/platform/clock"
 import { GitHub } from "@repo/platform/github"
 import { type Actor, Refused, handle, handleRaw, requestBytes } from "@repo/platform/http"
 import { requestPlace } from "@repo/platform/place"
 import { termsVersion } from "../../gen/cards__charges.effect.vibe"
 import { placeBlocked } from "../../gen/cards__places.effect.vibe"
-import { earningAgeSeconds, earningPeople, maintainerTermsVersion, optInAnswer } from "../../gen/cards__shares.effect.vibe"
+import { earningAgeSeconds, earningPeople, maintainerTermsVersion, mayTurnOnFrom, optInAnswer } from "../../gen/cards__shares.effect.vibe"
 import { type HolderState, type OptInStep, cardHeld, optInStep, setupAdmitted, setupWindowSeconds, siteCards, stripeStep } from "../../gen/slopbot__cardPages.effect.vibe"
 import type { WalletStep } from "../../gen/slopbot__cardDeposits.effect.vibe"
 import { type CardMode, rejectionCents } from "../../gen/slopbot__cardGate.effect.vibe"
@@ -152,6 +152,8 @@ effect function admitSetup(actor: Actor) {
   setupReads.set(member, [...recent, now])
 }
 
+const placeRefusal = [403, "share_place_blocked", "US sanctions law stops us from making payments where you are, so your project can't get a part from here."] as const
+
 const optInRefusals: Readonly<Record<Exclude<OptInStep, "RecordOptIn">, readonly [number, string, string]>> = {
   OptInUnread: [503, "github_unavailable", "GitHub did not answer. Try again."],
   OptInNotAdmin: [403, "admin_required", "Only someone with admin access to the repository can turn the share on."],
@@ -211,6 +213,7 @@ effect function setupRead(actor: Actor, repository: string) {
 
 effect function optedIn(actor: Actor, repository: string, accepted: string) {
   const held = try maintained(actor, repository)
+  if (!mayTurnOnFrom(try requestPlace())) throw refused(...placeRefusal)
   const answer = optInAnswer(held.admin ? "FactYes" : "FactNo", accepted === maintainerTermsVersion)
   const step = optInStep(answer, answer === "OptedIn" ? try earningNow(held) : "EarningUnknown")
   if (step !== "RecordOptIn") throw refused(...optInRefusals[step])
@@ -219,6 +222,9 @@ effect function optedIn(actor: Actor, repository: string, accepted: string) {
 }
 
 const walletRefusals: Readonly<Record<Exclude<WalletStep, "RecordWallet" | "ClearWallet">, readonly [number, string, string]>> = {
+  WalletPlaceBlocked: placeRefusal,
+  WalletBarred: [400, "address_barred", "US sanctions law stops us from paying that address. Use another wallet."],
+  WalletUnread: [503, "address_unread", "We could not check that address. Nothing was saved. Try again in a few minutes."],
   WalletNotAdmin: [403, "admin_required", "Only someone with admin access to the repository can change its wallet."],
   WalletTermsNeeded: [409, "terms_needed", "Turn the project's share on first. That accepts the maintainer terms."],
   WalletMistyped: [400, "invalid_address", "That address is mistyped. Copy it from your wallet with its capital letters."],
@@ -228,7 +234,7 @@ const walletRefusals: Readonly<Record<Exclude<WalletStep, "RecordWallet" | "Clea
 effect function walletChanged(actor: Actor, repository: string, address: string | null) {
   const held = try maintained(actor, repository)
   if (held.admin) try earningNow(held)
-  const step = try changeWallet({ repositoryId: held.canonical.repositoryId, ownerId: held.ownerId, admin: held.admin, by: Number(actor.githubId), address })
+  const step = try changeWallet({ repositoryId: held.canonical.repositoryId, ownerId: held.ownerId, admin: held.admin, by: Number(actor.githubId), address, placeBlocked: placeBlocked(try requestPlace()) })
   if (step !== "RecordWallet" && step !== "ClearWallet") throw refused(...walletRefusals[step])
   return try settled(held, true)
 }
