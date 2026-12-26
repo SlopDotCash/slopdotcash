@@ -1,4 +1,4 @@
-// spec/backend/accounts.md, "Public reads show only public open members and never publish anything"; spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/points/profiles.md, "A missing issue history is recorded as a coverage gap, never as zero"
+// spec/backend/accounts.md, "Public reads show only public open members and never publish anything"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/points/profiles.md, "A missing issue history is recorded as a coverage gap, never as zero"
 import type { Person } from "@repo/backend/client";
 import { type ProfileIndex, profileCounts } from "@repo/points/client";
 import type { RegistryProject } from "../../reads/registry.vibe";
@@ -21,6 +21,7 @@ function objectOf(value: unknown): Readonly<Record<string, unknown>> | undefined
 export function stewardsOf(projects: ReadonlyArray<RegistryProject>): ReadonlyMap<string, ReadonlyArray<string>> {
   const stewards = new Map<string, string[]>();
   for (const project of projects) {
+    if (project.listingTier === "retired") continue;
     const verified = objectOf(project.authority)?.state === "verified";
     const nodeId = objectOf(objectOf(objectOf(project.steward)?.github))?.nodeId;
     if (!verified || typeof nodeId !== "string" || typeof project.name !== "string") continue;
