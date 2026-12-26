@@ -11,6 +11,7 @@ import { privateKeyToAccount } from "viem/accounts"
 import type { Hex } from "viem"
 import { cardProjectPart } from "../gen/fees__cardDeposits.ts"
 import { initial as runtimeStart, noReadiness } from "../gen/fees__runtime.effect.vibe"
+import type { PaymentSwitch } from "../gen/fees__projectPayments.ts"
 import type { Runtime } from "../gen/fees__runtime.ts"
 import { feeChain } from "../src/evm/client.vibe"
 import { type Instance, ledger, runText } from "../src/journal/codec.vibe"
@@ -24,6 +25,8 @@ import { type PaymentRail, paymentRail } from "../src/projectPayments/rail.ts"
 import { recordPayments, settleAndPay } from "../src/projectPayments/run.vibe"
 import { setAside, spendable } from "../src/projectPayments/setAside.vibe"
 import { evmFeeWallet } from "../src/signer/feeWallet.vibe"
+import type { ProjectPayment } from "../src/wallet/intents.ts"
+import { FeeWallet } from "../src/wallet/service.vibe"
 import { same } from "./support/checks.vibe"
 import { journalDatabase } from "./support/journal.ts"
 import { type PaymentChain, land, paymentChain, paymentRpc, transferOf } from "./support/paymentChain.ts"
@@ -78,11 +81,14 @@ function holdsOf(world: World) {
   } })
 }
 
+function walletOf(world: World, network: "Base" | "Robinhood", payments: PaymentSwitch, runtime: Runtime = liveRuntime) {
+  const chain = feeChain({ network, wallet: world.wallet, urls: Redacted.make([world.urls[network === "Base" ? 0 : 1] ?? ""]), timeoutMs: 10_000 })
+  return Layer.provideMerge(evmFeeWallet({ network, wallet: world.wallet, key: Redacted.make(key), runtime, limits: budgets[network], gasMultiple: 10n, kyber: { clientId: "slop", buyback: undefined }, payments }), chain)
+}
+
 effect function tick(world: World, network: "Base" | "Robinhood", signs = true, unbuilt = false) {
   const rail = try railOn(world, network)
-  const url = world.urls[network === "Base" ? 0 : 1] ?? ""
-  const chain = feeChain({ network, wallet: world.wallet, urls: Redacted.make([url]), timeoutMs: 10_000 })
-  const wallet = Layer.provideMerge(evmFeeWallet({ network, wallet: world.wallet, key: Redacted.make(key), runtime: liveRuntime, limits: budgets[network], gasMultiple: 10n, kyber: { clientId: "slop", buyback: undefined }, payments: signs ? "PaymentsLive" : "PaymentsRecord" }), chain)
+  const wallet = walletOf(world, network, signs ? "PaymentsLive" : "PaymentsRecord")
   const base: Instance = { network, scope: "", epoch: 0, held: { runtime: liveRuntime, wallets: [world.wallet] }, tokens: [], receipts: [], vaults: [] }
   try within(world, Effect.provide(effect {
     world.ticks += 1
@@ -375,6 +381,26 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "240 seconds" })((it) =
       may: [0, 7, 9],
       broken: true,
     })
+  }))
+
+  it.effect(`The fee wallet's key signs a project payment only while the switch is live, on Base and Robinhood Chain, within a day's limit, and never to its own wallet or a token (spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds"; spec/fees/projectPayments.md, "The switch is off, record or live, and only live signs")`, () => Effect.scoped(effect {
+    const world = try opened("payments-signer")
+    const signs = effect (network: "Base" | "Robinhood", mode: PaymentSwitch, change: Partial<ProjectPayment> = {}, runtime: Runtime = liveRuntime) => {
+      const intent: ProjectPayment = { kind: "ProjectPayment", network, nonceFloor: 0n, valueMicro: 0n, payment: 1, to: walletA as Hex, amount: 3_750_000n, ...change }
+      const outcome = try Effect.exit(within(world, Effect.provide(effect { return try (try FeeWallet).sign(intent, () => Effect.void) }, walletOf(world, network, mode, runtime))))
+      return Exit.isSuccess(outcome)
+    }
+    const answers = {
+      live: [try signs("Base", "PaymentsLive"), try signs("Robinhood", "PaymentsLive")],
+      notLive: [try signs("Base", "PaymentsRecord"), try signs("Base", "PaymentsOff"), try signs("Base", "PaymentsLive", {}, { ...liveRuntime, converterMode: "DryRun" }), try signs("Base", "PaymentsLive", {}, { ...liveRuntime, ready: noReadiness })],
+      places: [try signs("Base", "PaymentsLive", { to: world.wallet as Hex }), try signs("Base", "PaymentsLive", { to: circleUsdc.base as Hex }), try signs("Base", "PaymentsLive", { to: `0x${"0".repeat(40)}` })],
+      amounts: [try signs("Base", "PaymentsLive", { amount: 500_000_001n }), try signs("Base", "PaymentsLive", { amount: 0n })],
+    }
+    world.base.transferAnswer = `0x${"0".repeat(64)}`
+    const refusedByToken = try signs("Base", "PaymentsLive")
+    world.base.transferAnswer = `0x${"0".repeat(63)}1`
+    world.base.balance = 3_749_999n
+    try same({ ...answers, refusedByToken, short: try signs("Base", "PaymentsLive") }, { live: [true, true], notLive: [false, false, false, false], places: [false, false, false], amounts: [false, false], refusedByToken: false, short: false })
   }))
 
   it.effect(`The database itself refuses a deposit in two payments, a wrong part, a payment that is not its sum or passes the day, a changed record and a second line for one payment (spec/fees/projectPayments.md, "The payment is written before anything is sent, and a deposit is in at most one that has not failed"; spec/fees/projectPayments.md, "What each person was paid is written once, by one function")`, () => Effect.scoped(effect {

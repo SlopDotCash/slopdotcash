@@ -628,8 +628,8 @@ layer(Layer.mergeAll(BundledLive, FeeWorldLive), { excludeTestServices: true, ti
     try finalized()
     try ran(running, at.third)
     const db = try promise(() => database(running.mf, converterBinding))
-    const recorded = try promise(() => db.prepare("SELECT count(*) AS count FROM project_payments").first("count"))
-    try same({ before, waiting, after: try bridges, recorded }, { before: [], waiting: [], after: [["bridge", "base", "dry_run", "quoted", "30000000"]], recorded: 0 })
+    const recorded = try promise(() => db.prepare("SELECT count(*) AS count FROM project_payments").all())
+    try same({ before, waiting, after: try bridges, recorded: recorded.results[0]?.count }, { before: [], waiting: [], after: [["bridge", "base", "dry_run", "quoted", "30000000"]], recorded: 0 })
   }))
 
   it.effect(`A project token no owner listed spends no gas even while its vault is recorded, a listed token whose mined approval records another allowance settles as failed with its actual fee, and the next listed token still converts (spec/fees/conversion.md, "Each evaluation records one outcome from the pinned order of checks"; spec/fees/conversion.md, "Only a finalized receipt of one of the row's own attempts settles it")`, () => Effect.scoped(effect {
