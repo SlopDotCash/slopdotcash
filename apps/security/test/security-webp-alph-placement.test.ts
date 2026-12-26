@@ -4,7 +4,8 @@ import { wellFormedImage } from "../src/scanner/inspect/images.ts";
 
 // In an extended WebP file the ALPH chunk carries the alpha plane for the
 // lossy VP8 bitstream: it appears at most once, after VP8X and immediately
-// before the VP8 chunk. It is not valid after the image chunk, alongside a
+// before the VP8 chunk, and only when the VP8X alpha flag (0x10) is set.
+// It is not valid after the image chunk, alongside a
 // lossless VP8L chunk (which carries its own alpha), or in a simple file
 // without VP8X.
 function chunk(tag: string, payload: ReadonlyArray<number>): number[] {
@@ -50,5 +51,7 @@ describe("webp alph chunk placement", () => {
     expect(wellFormedImage("a.webp", webp(vp8xAlpha, alph, alph, vp8))).toBeNull();
     expect(wellFormedImage("a.webp", webp(vp8xAlpha, alph, exif, vp8))).toBeNull();
     expect(wellFormedImage("a.webp", webp(vp8xAlpha, alph))).toBeNull();
+    // VP8X flags 0x00 declare no alpha, so an ALPH plane contradicts the header.
+    expect(wellFormedImage("a.webp", webp(vp8x, alph, vp8))).toBeNull();
   });
 });

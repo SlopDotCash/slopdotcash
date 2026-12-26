@@ -162,17 +162,20 @@ function wellFormedWebp(bytes: Uint8Array): boolean {
   let chunks = 0;
   let hasImage = false;
   let hasAlpha = false;
+  let vp8xFlags = 0;
   while (offset < bytes.length) {
     if (offset + 8 > bytes.length) return false;
     const tag = ascii(bytes, offset, 4);
     if (!/^[A-Z0-9 ]{4}$/u.test(tag)) return false;
     const size = le(offset + 4);
     if (tag === "VP8X" && (chunks !== 0 || size !== 10)) return false;
+    if (tag === "VP8X") vp8xFlags = at(bytes, offset + 8);
     // ALPH carries the alpha plane for a lossy VP8 bitstream in an extended
     // file: it belongs after VP8X and immediately before that VP8 chunk, at
-    // most once. It is not valid after the image, with VP8L, or on its own
-    // in a simple (non-VP8X) file.
-    if (tag === "ALPH" && (first !== "VP8X" || hasImage || hasAlpha)) return false;
+    // most once, and only when the VP8X alpha flag (0x10) declares it. It is
+    // not valid after the image, with VP8L, or on its own in a simple
+    // (non-VP8X) file.
+    if (tag === "ALPH" && (first !== "VP8X" || !(vp8xFlags & 0x10) || hasImage || hasAlpha)) return false;
     if (hasAlpha && !hasImage && tag !== "VP8 ") return false;
     if (tag === "ALPH") hasAlpha = true;
     if (tag === "VP8 " || tag === "VP8L") hasImage = true;
