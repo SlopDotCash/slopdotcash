@@ -25,8 +25,8 @@ export type LogoProps = Omit<ComponentProps<"span">, "children"> & {
 
 /** The Slop mark: an orange tile with an ink "S", alone or with its wordmark. */
 export function Logo({ variant = "default", size = "md", wordmark = false, label = "Slop", className, ...props }: LogoProps) {
-  const { tile, ink } = marks[variant];
-  const [type, side, name] = sizes[size];
+  const { tile, ink } = Object.hasOwn(marks, variant) ? marks[variant] : marks.default;
+  const [type, side, name] = Object.hasOwn(sizes, size) ? sizes[size] : sizes.md;
   const dot = label.indexOf(".");
   return (
     <span className={cn("inline-flex shrink-0 items-center text-foreground", type, className)} {...props}>
