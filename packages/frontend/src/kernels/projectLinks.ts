@@ -25,6 +25,8 @@ export const maxLinkLength = 500;
 
 const xHandlePattern = /^[A-Za-z0-9_]{1,15}$/u;
 
+const xReservedRoutes: ReadonlySet<string> = new Set(["home", "explore", "notifications", "messages", "bookmarks", "settings", "search", "compose", "login", "signup"]);
+
 const xHosts: ReadonlySet<string> = new Set(["x.com", "www.x.com", "mobile.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com", "m.twitter.com"]);
 
 const schemePattern = /^[a-z][a-z0-9+.-]*:/iu;
@@ -65,7 +67,7 @@ export function normalizeXInput(input: string): LinkInput {
   const text = input.trim();
   if (text === "") return { ok: true, value: null };
   const handle = text.startsWith("@") ? text.slice(1) : text;
-  if (xHandlePattern.test(handle)) return { ok: true, value: `https://x.com/${handle}` };
+  if (xHandlePattern.test(handle) && !xReservedRoutes.has(handle.toLowerCase())) return { ok: true, value: `https://x.com/${handle}` };
   const parsed = URL.parse(withScheme(text));
   if (parsed === null) return { ok: false, error: xError };
   const name = parsed.pathname.replace(/\/$/u, "").slice(1);
@@ -77,7 +79,8 @@ export function normalizeXInput(input: string): LinkInput {
     parsed.port === "" &&
     parsed.search === "" &&
     parsed.hash === "" &&
-    xHandlePattern.test(name);
+    xHandlePattern.test(name) &&
+    !xReservedRoutes.has(name.toLowerCase());
   return profile ? { ok: true, value: `https://x.com/${name}` } : { ok: false, error: xError };
 }
 
@@ -98,7 +101,7 @@ export function normalizeWebsiteInput(input: string): LinkInput {
 export function xHandle(url: string | undefined): string | null {
   const parsed = url ? URL.parse(url) : null;
   const name = parsed?.pathname.slice(1) ?? "";
-  return parsed?.origin === "https://x.com" && xHandlePattern.test(name) ? name : null;
+  return parsed?.origin === "https://x.com" && xHandlePattern.test(name) && !xReservedRoutes.has(name.toLowerCase()) ? name : null;
 }
 
 /** @throws {never} */
