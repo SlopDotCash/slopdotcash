@@ -698,4 +698,35 @@ describe("Solana Codama IDL parity and TargetBackend", () => {
       process.env.PATH = prevPath;
     }
   }, 180_000);
+
+  // SPEC.md, "One spec tree"
+  it("fails typecheck when a spec-meta file is corrupt instead of skipping Codama parity", async () => {
+    const root = makeTempDir("vs-solana-meta-");
+    const ownerDir = path.join(root, "programs", "vault");
+    fs.mkdirSync(path.join(ownerDir, "gen"), { recursive: true });
+    fs.writeFileSync(path.join(ownerDir, "codama.json"), JSON.stringify({ idl: "idl.json" }), "utf8");
+    fs.writeFileSync(path.join(ownerDir, "idl.json"), JSON.stringify(validCodamaIdl()), "utf8");
+    fs.writeFileSync(path.join(ownerDir, "gen", "vault_spec_meta.json"), "{ not json", "utf8");
+    const tc = await solanaTarget.typecheck({
+      root,
+      ownerDir,
+      dirPrefix: "programs/vault",
+      owner: makeSolanaOwnerConfig(),
+      memory: makeMemory(root),
+    });
+    expect(tc?.ok).toBe(false);
+    expect(tc?.detail).toContain("invalid-spec-meta");
+    expect(tc?.detail).toContain("vault_spec_meta.json");
+
+    fs.writeFileSync(path.join(ownerDir, "gen", "vault_spec_meta.json"), JSON.stringify({ module: "vault" }), "utf8");
+    const tcShape = await solanaTarget.typecheck({
+      root,
+      ownerDir,
+      dirPrefix: "programs/vault",
+      owner: makeSolanaOwnerConfig(),
+      memory: makeMemory(root),
+    });
+    expect(tcShape?.ok).toBe(false);
+    expect(tcShape?.detail).toContain("invalid-spec-meta");
+  });
 });

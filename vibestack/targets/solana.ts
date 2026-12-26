@@ -347,18 +347,28 @@ function runCodamaTypecheckParity(ownerDir: string): StageOutcome | undefined {
 
   const genDir = path.join(ownerDir, "gen");
   const metas: SolanaSpecMeta[] = [];
+  const allIssues: CodamaParityIssue[] = [];
   if (fs.existsSync(genDir)) {
     for (const file of fs.readdirSync(genDir).sort()) {
       if (!file.endsWith("_spec_meta.json")) continue;
       try {
-        metas.push(JSON.parse(fs.readFileSync(path.join(genDir, file), "utf8")) as SolanaSpecMeta);
-      } catch {
-        continue;
+        const parsed = JSON.parse(fs.readFileSync(path.join(genDir, file), "utf8")) as Partial<SolanaSpecMeta>;
+        if (!parsed || typeof parsed !== "object" || typeof parsed.module !== "string"
+          || !Array.isArray(parsed.instructions) || !Array.isArray(parsed.accounts) || !Array.isArray(parsed.errors)) {
+          throw new Error("spec meta must carry module, instructions, accounts and errors");
+        }
+        metas.push(parsed as SolanaSpecMeta);
+      } catch (error) {
+        allIssues.push({
+          code: "invalid-spec-meta",
+          severity: "error",
+          subject: file,
+          message: `${file}: ${error instanceof Error ? error.message : String(error)}`,
+        });
       }
     }
   }
 
-  const allIssues: CodamaParityIssue[] = [];
   for (const idlFile of idlFiles) {
     let parsed: unknown;
     try {

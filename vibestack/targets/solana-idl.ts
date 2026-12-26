@@ -7,6 +7,7 @@ import type { ModuleIR } from "./types.ts";
 
 export type CodamaParityCode =
   | "invalid-idl"
+  | "invalid-spec-meta"
   | "instruction-missing"
   | "instruction-undocumented"
   | "arg-unbounded-int"
