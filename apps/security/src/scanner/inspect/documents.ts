@@ -255,6 +255,9 @@ export function wellFormedWebm(bytes: Uint8Array): boolean {
   const doctype = elements(bytes, head.start, head.end)?.find((element) => element.id === DOCTYPE);
   if (doctype === undefined || String.fromCharCode(...bytes.subarray(doctype.start, doctype.end)).replace(/\0+$/u, "") !== "webm") return false;
   const parts = elements(bytes, segment.start, segment.end);
-  if (parts === null || !parts.some((part) => part.id === TRACKS)) return false;
+  const tracks = parts?.find((part) => part.id === TRACKS);
+  if (parts === null || tracks === undefined) return false;
+  const entries = elements(bytes, tracks.start, tracks.end);
+  if (entries === null || !entries.some((entry) => entry.id === 0xae)) return false;
   return parts.every((part) => SEGMENT_PARTS.has(part.id) && (part.id !== 0xec || part.end - part.start <= MAX_PADDING_TEXT || bytes.subarray(part.start, part.end).every((byte) => byte === 0)));
 }
