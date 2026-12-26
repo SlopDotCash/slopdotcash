@@ -10,7 +10,7 @@ in one transaction 75% to another address it names and the rest to the fee
 wallet.
 
 Operator decision, 26 December 2026: every new ask names the fee wallet, so a
-kept deposit goes whole to Slop, and Slop pays the project its 75% afterwards
+kept deposit goes whole to Slop, and Slop is to pay the project its 75% afterwards
 from its own money, as a fee for the project's review work. A row asked before
 that names the project's wallet, and the contract still pays it as above. The
 contracts do not change.
@@ -186,6 +186,7 @@ A project's wallet is looked up in the same way before it is
 [recorded](../slopbot/cardDeposits.md).
 
 ```quint
+pure val payerListedReason = "payer_sanctioned"
 type ListRead = ListedNo | ListedYes | ListUnread
 type ScreenStep = ScreenPass | ScreenHold | ScreenWait
 pure val sanctionsOracle = "0x3A91A31cB3dC49b4db9Ce721F50a9D076c8D739B"
@@ -259,7 +260,13 @@ that repository, with the gate on and Slopbot installed. An ask Slopbot closed f
 because paying reopens its pull request; a settled one does not. After 30
 days a deposit could only be sent back, so none is offered. A gate that is
 not live and a ledger with no contract offer none: the chains hold real
-money. The answer names no person.
+money. The answer names no person. It says whether the contract itself pays the
+project (`paysProject`), as it does for a row that names another address than
+the fee wallet.
+
+A paid deposit held because its payer is [listed](#a-payer-on-the-us-sanctions-list-is-never-accepted-kept-or-refunded-and-an-unread-list-delays-only-that-deposit)
+stays due for good. The answer then says it is on hold (`onHold`) and never why.
+A deposit that was sent back or kept is not on hold.
 
 It offers no way to pay either to a request from a
 [blocked place](../cards/places.md), and says so (`blocked`). No cache keeps the
@@ -275,6 +282,10 @@ pure def lawNoWayAfterPaidOrSettled(wayFacts: CardWayFacts): bool =
   (wayFacts.paid or wayFacts.decided or not(wayFacts.askStands) or not(wayFacts.askRecent) or not(wayFacts.asking) or not(wayFacts.published))
     implies not(cardWayOffered(wayFacts))
 pure def lawABlockedPlaceIsOfferedNoWay(wayFacts: CardWayFacts): bool = wayFacts.blocked implies not(cardWayOffered(wayFacts))
+pure def depositOnHold(paid: bool, reason: str, finished: bool): bool = paid and reason == payerListedReason and not(finished)
+pure def lawASettledDepositIsNotOnHold(reason: str): bool = not(depositOnHold(true, reason, true))
+pure def lawOnlyTheListHolds(reason: str): bool = depositOnHold(true, reason, false) implies reason == payerListedReason
+pure val reasonValues = Set("", payerListedReason, "card_amount_differs")
 pure def depositPlaceBlocked(place: P::Place): bool = P::placeBlocked(place)
 pure def lawAnUnknownPlaceMayPay(region: str): bool = not(depositPlaceBlocked({ country: "", region: region }))
 pure val regionValues = P::regionValues

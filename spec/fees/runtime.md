@@ -71,7 +71,10 @@ configures them in exact wei (`FEE_CONVERTER_NATIVE_BUDGETS`); each is a
 whole number of megawei, and megawei keep every daily ceiling a safe
 integer. A
 converting network is any network with a verified USDC target: Base,
-Ethereum and Solana. Live conversion needs every enabled network's key, and
+Ethereum and Solana. Robinhood Chain has none, and must get none while
+projects' parts of [kept deposits](./cardDeposits.md) sit in its fee wallet: a
+conversion spends the whole balance of a token, so it would sell USDG that is
+meant for the projects. Live conversion needs every enabled network's key, and
 native limits for every converting network. A buyback that is not off needs
 Robinhood Chain enabled and a converter that is not off. A live buyback needs
 a live converter and Robinhood Chain native limits. Base, Ethereum and

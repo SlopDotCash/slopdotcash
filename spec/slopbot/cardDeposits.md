@@ -4,7 +4,7 @@ Operator decision, 24 December 2026: a contributor the
 [card gate](./cardGate.md) asks for a card may pay a refundable US$5.00
 deposit in a stablecoin instead. Merged work gets all of it back. Rejected work
 loses it seven days after the notice. Slop keeps it and, when the project gets
-part, pays it 75% afterwards from its own money. The [card service](../cards/charges.md) and its terms are
+part, is to pay it 75% afterwards from its own money. The [card service](../cards/charges.md) and its terms are
 not part of this: the seller of the deposit is Slop Cash.
 
 Operator decision, 26 December 2026: until then the ask named the project's
@@ -32,11 +32,13 @@ another: the chains hold real money. It names the pull request's item and one
 address for good, which is always Slop's fee wallet. The row also fixes whether
 the project gets part (`shared`): only when the repository
 [earns](../cards/shares.md) by an answer read now, has a wallet, and this UTC
-month's kept parts and those of deposits now paid come to less than $100.
+month's kept parts and those of deposits now paid come to less than $100. A
+kept deposit [on hold](../fees/cardDeposits.md) does not count.
 Otherwise the project gets nothing. This limit is
 apart from the one on card shares. The comment offers both choices, says what
-each costs and where a kept deposit goes, to Slop Cash, which pays the project
-part of it, or all of it to Slop Cash, and links the deposit page. An ask that finds a saved card offers none, and neither does one
+each costs and where a kept deposit goes, to Slop Cash, which plans to pay
+the project part of it once payouts start, or all of it to Slop Cash, and links
+the deposit page. An ask that finds a saved card offers none, and neither does one
 closed over the limit. A pull request asked again after its card was lost is
 offered one. A row is never rewritten, and a pull request whose deposit was once
 paid is not offered another. An ask that was given up before its comment takes

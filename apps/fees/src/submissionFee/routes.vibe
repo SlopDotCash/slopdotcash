@@ -12,7 +12,7 @@ import { type ReportDepositAnswer, type ReportDepositWay, type SubmissionFeeItem
 import { reportNetwork } from "./judge.vibe"
 import { handleSolanaSubmissionFee } from "./solanaPay.vibe"
 
-schema PaidDepositRow { token: string; amount: string; tx_hash: string; finalized_at: string | null; resolve_tx: string | null }
+schema PaidDepositRow { token: string; amount: string; tx_hash: string; finalized_at: string | null; reject_reason: string | null; resolve_tx: string | null }
 
 export interface PaidColumns {
   readonly paidAt: string | null
@@ -37,7 +37,7 @@ effect function rates() {
 
 export effect function depositOf(row: PaidColumns) {
   if (row.paidNetwork === null || row.paidDepositId === null) return undefined
-  return try first(PaidDepositRow, sql`SELECT token, amount, tx_hash, finalized_at, resolve_tx FROM submission_fee_deposits WHERE network = ${row.paidNetwork} AND deposit_id = ${row.paidDepositId}`)
+  return try first(PaidDepositRow, sql`SELECT token, amount, tx_hash, finalized_at, reject_reason, resolve_tx FROM submission_fee_deposits WHERE network = ${row.paidNetwork} AND deposit_id = ${row.paidDepositId}`)
 }
 
 export function paidOf(row: PaidColumns, deposit: typeof PaidDepositRow.Type | undefined): SubmissionFeePaid | null {

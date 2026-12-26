@@ -13,6 +13,7 @@ import { cardLedgers } from "../src/submissionFee/cardTerms.ts"
 import { same } from "./support/checks.vibe"
 import { journalDatabase } from "./support/journal.ts"
 
+interface Held { readonly shared?: boolean; readonly paysProject?: boolean; readonly onHold?: boolean }
 interface Env { readonly SLOP_DB: D1Database; readonly ASSETS: Fetcher }
 
 const origin = "https://slop.test"
@@ -81,8 +82,10 @@ effect function read(db: D1Database, path: string, options: Site = {}, method = 
 
 layer(Layer.empty, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
   it.effect(`The read tells the item, the exact amount, both ways, the payment and the outcome, and names no person (spec/fees/cardDeposits.md, "Anyone may read a deposit's state, and a way to pay is offered only while it would count")`, () => Effect.scoped(effect {
-    const db = try opened("fees-card-reads", [...pairs(1, "asked"), ...pairs(2, "asked", { keptTo: wallet }), ...pairs(3, "carded"), ...paid(3, 1, null, null), ...pairs(4, "settled"), ...paid(4, 2, "kept", itemOf(800))])
-    const row = (pull: number, shared: boolean) => ({ schema: "slop-card-deposit-v1", repositoryId: 900, pullNumber: pull, item: itemOf(pull), amount: "5000000", shared, askedAt: asked, blocked: false })
+    const db = try opened("fees-card-reads", [...pairs(1, "asked"), ...pairs(2, "asked", { keptTo: wallet }), ...pairs(3, "carded"), ...paid(3, 1, null, null), ...pairs(4, "settled"), ...paid(4, 2, "kept", itemOf(800)),
+      ...pairs(5, "settled", { keptTo: wallet }), ...paid(5, 3, "kept_due", null), sql`UPDATE card_deposits SET shared = 1 WHERE pull_number = 5`, ...pairs(6, "settled"), ...paid(6, 4, "refunded", itemOf(801)),
+      sql`UPDATE submission_fee_deposits SET reject_reason = 'payer_sanctioned' WHERE deposit_id IN (3, 4)`])
+    const row = (pull: number, shared: boolean) => ({ schema: "slop-card-deposit-v1", repositoryId: 900, pullNumber: pull, item: itemOf(pull), amount: "5000000", shared, paysProject: shared, onHold: false, askedAt: asked, blocked: false })
     const open = { paid: null, outcome: null, outcomeAt: null, resolveTransaction: null }
     const payment = (id: number) => ({ at: asked, network: "base-split", depositId: id, token: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", amount: "5000000", transaction: itemOf(700 + id), finalized: true })
     const missing = { status: 404, cache: missed, body: { error: "not_found" } }
@@ -91,6 +94,8 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "180 seconds" })((it) =
       whole: try read(db, cardDepositPath(900, 2)),
       paid: try read(db, cardDepositPath(900, 3)),
       kept: try read(db, cardDepositPath(900, 4)),
+      held: Struct.pick(((try read(db, cardDepositPath(900, 5))).body ?? {}) as Held, ["shared", "paysProject", "onHold"]),
+      sentAfter: ((try read(db, cardDepositPath(900, 6))).body as Held | null)?.onHold,
       missing: [try read(db, cardDepositPath(900, 9)), try read(db, "/api/v1/submission-fee/cards/900"), try read(db, "/api/v1/submission-fee/cards/900/1e3"), try read(db, "/api/v1/submission-fee/cards/0/1")],
       written: (try read(db, cardDepositPath(900, 1), {}, "POST")).status,
       head: try read(db, cardDepositPath(900, 1), {}, "HEAD"),
@@ -99,6 +104,8 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "180 seconds" })((it) =
       whole: { status: 200, cache: served, body: { ...row(2, false), due: [{ ...baseWay, keptTo: wallet }, { ...robinhoodWay, keptTo: wallet }], ...open } },
       paid: { status: 200, cache: served, body: { ...row(3, true), due: [], ...open, paid: payment(1) } },
       kept: { status: 200, cache: served, body: { ...row(4, true), due: [], paid: payment(2), outcome: "kept", outcomeAt: asked, resolveTransaction: itemOf(800) } },
+      held: { shared: true, paysProject: false, onHold: true },
+      sentAfter: false,
       missing: [missing, missing, missing, missing],
       written: 405,
       head: { status: 200, cache: served, body: null },

@@ -2,6 +2,7 @@
 import { first, rows, sql } from "@repo/platform/d1"
 import type { FeeDeposit as DepositKey, ObservedDeposit } from "@repo/ports/slopbot"
 import { type FeeDeposit, initial, machineOver } from "../../gen/fees__submissionFeeDeposits.effect.vibe"
+import { payerListedReason } from "../../gen/fees__cardDeposits.effect.vibe"
 import { type ReportDeposit, initial as reportInitial, machineOver as reportMachineOver } from "../../gen/fees__submissionFeeReportDeposits.effect.vibe"
 import { DepositRecord, type StateText, depositColumns, depositOf } from "./codec.vibe"
 import { STANDING_DEPOSIT_LEDGER } from "./standingTerms.ts"
@@ -22,7 +23,7 @@ export interface Judgement {
   readonly pullNumber: number | null
 }
 
-export const payerListed = "payer_sanctioned"
+export const payerListed = payerListedReason
 
 schema CursorRecord { readonly next_block: number }
 

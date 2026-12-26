@@ -3,7 +3,7 @@ import { networkTerms } from "@repo/backend/client"
 import { answerSubtree } from "@repo/platform/http"
 import { requestPlace } from "@repo/platform/place"
 import { type CardDepositRead, CardDeposits } from "@repo/ports/slopbot"
-import { cardLedgerOffered, cardWayOffered, depositPlaceBlocked } from "../../gen/fees__cardDeposits.effect.vibe"
+import { cardLedgerOffered, cardWayOffered, depositOnHold, depositPlaceBlocked } from "../../gen/fees__cardDeposits.effect.vibe"
 import type { CardDepositAnswer, CardDepositWay } from "../client/cardDeposit.vibe"
 import { pullIdPattern, submissionFeePath } from "../client/submissionFee.vibe"
 import { type CardLedger, cardDepositAmount, cardLedgers } from "./cardTerms.ts"
@@ -32,6 +32,8 @@ effect function cardAnswer(cards: ReadonlyArray<CardLedger>, repositoryId: strin
     item: deposit.item,
     amount: cardDepositAmount,
     shared: deposit.shared,
+    paysProject: deposit.shared && !cards.some((card) => card.feeWallet.toLowerCase() === deposit.keptTo.toLowerCase()),
+    onHold: depositOnHold(deposit.paidAt !== null, paidIn?.reject_reason ?? "", deposit.outcome === "kept" || deposit.outcome === "refunded"),
     askedAt: deposit.askedAt,
     due: cards.flatMap((card) => wayOf(card, read, blocked)),
     blocked,

@@ -6,7 +6,7 @@ import { D1, first, sql } from "@repo/platform/d1"
 import { burnAddress, depositContract, feeNetworks, feeWallet } from "../../gen/backend__submissionFeeTerms.effect.vibe"
 import { type Earning, maintainerTermsVersion } from "../../gen/cards__shares.effect.vibe"
 import { offersDeposit, paidOnceOf, projectGetsPart, projectPartCents, standingContract, type WalletStep, walletStep } from "../../gen/slopbot__cardDeposits.effect.vibe"
-import type { ListRead } from "../../gen/fees__cardDeposits.effect.vibe"
+import { type ListRead, payerListedReason } from "../../gen/fees__cardDeposits.effect.vibe"
 import { PayeeList } from "@repo/ports/slopbot"
 import type { AskState, CardMode } from "../../gen/slopbot__cardGate.effect.vibe"
 import type { PullRef } from "../fee/store.vibe"
@@ -47,7 +47,8 @@ effect function projectWallet(repositoryId: number) {
 effect function monthCents(repositoryId: number) {
   const month = (try isoNow()).slice(0, 7)
   const counted = try first(Counted, sql`SELECT COUNT(*) AS n FROM card_deposits WHERE repository_id = ${repositoryId} AND shared = 1 AND paid_at IS NOT NULL
-    AND (outcome IS NULL OR outcome IN ('kept_due', 'kept') AND outcome_at >= ${month})`)
+    AND (outcome IS NULL OR outcome IN ('kept_due', 'kept') AND outcome_at >= ${month})
+    AND NOT (outcome IS 'kept_due' AND EXISTS (SELECT 1 FROM submission_fee_deposits d WHERE d.network = paid_network AND d.deposit_id = paid_deposit_id AND d.reject_reason = ${payerListedReason}))`)
   return (counted?.n ?? 0) * projectPartCents
 }
 

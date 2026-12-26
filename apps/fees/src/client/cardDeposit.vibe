@@ -21,6 +21,8 @@ export schema CardDepositAnswer {
   readonly item: string
   readonly amount: string
   readonly shared: boolean
+  readonly paysProject: boolean
+  readonly onHold: boolean
   readonly askedAt: string
   readonly due: ReadonlyArray<CardDepositWay>
   readonly blocked: boolean

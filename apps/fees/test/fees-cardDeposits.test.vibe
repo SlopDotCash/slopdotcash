@@ -261,22 +261,24 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "240 seconds" })((it) =
     try askCard(world, 3, slopWallet)
     try askCard(world, 4, slopWallet, true)
     try askCard(world, 5, project)
-    for (const [id, pull] of [[1, 1], [2, 2], [3, 3], [4, 5]] as const) pay(base, baseSplit, id, itemOf(pull), { keptTo: pull === 5 ? project : slopWallet })
+    try askCard(world, 6, slopWallet)
+    for (const [id, pull] of [[1, 1], [2, 2], [3, 3], [4, 5], [5, 6]] as const) pay(base, baseSplit, id, itemOf(pull), { keptTo: pull === 5 ? project : slopWallet })
     pay(robinhood, robinhoodSplit, 1, itemOf(4), { keptTo: slopWallet })
     try pass(world)
-    for (const pull of [1, 2, 3, 4, 5]) try decide(world, pull, "kept_due")
+    for (const pull of [1, 2, 3, 4, 5, 6]) try decide(world, pull, "kept_due")
     try pass(world)
     mine(base)
     mine(robinhood)
     try pass(world)
     try write(world, sql`DELETE FROM card_deposits WHERE pull_number = 3`)
+    try write(world, sql`UPDATE card_deposits SET kept_to = ${project} WHERE pull_number = 6`)
     const since = "2026-11-12T00:00:00.000Z"
     const each = (network: string) => Effect.map(provided(world, keptFees({ network, since }, cards)), (fees) => fees.map((fee) => [fee.deposit, fee.keptTo.toLowerCase(), fee.amount]))
     const total = (network: "base-split" | "robinhood-split", token: string) => provided(world, keptSubmissionFees({ networks: [network], token, feeWallet, since }, cards))
     try same({ base: try each("base-split"), robinhood: try each("robinhood-split"), totals: [try total("base-split", usdc), try total("robinhood-split", usdg)], asks: (try seen(world)).asks[1] }, {
-      base: [["base-split:1", slopWallet, 1_250_000n], ["base-split:2", slopWallet, 5_000_000n], ["base-split:3", slopWallet, 1_250_000n], ["base-split:4", slopWallet, 1_250_000n]],
+      base: [["base-split:1", slopWallet, 1_250_000n], ["base-split:2", slopWallet, 5_000_000n], ["base-split:3", slopWallet, 1_250_000n], ["base-split:4", slopWallet, 1_250_000n], ["base-split:5", slopWallet, 1_250_000n]],
       robinhood: [["robinhood-split:1", slopWallet, 1_250_000n]],
-      totals: [8_750_000n, 1_250_000n],
+      totals: [10_000_000n, 1_250_000n],
       asks: ["base-split", 1, "kept"],
     })
   }))
@@ -327,6 +329,36 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "240 seconds" })((it) =
       third: ["sent"],
       last: [{ id: 2, refund: true }],
       held: [[0, "payer_sanctioned", "open"], [1, "payer_sanctioned", "kept_due"], [0, "payer_sanctioned", "refund_due"], [0, "payer_sanctioned", "open"]],
+    })
+  }))
+
+  it.effect(`A payer listed after paying is held when a waive or the 42 days without a decision would send the deposit back, and when a rejection would keep it, while the others go back (spec/fees/cardDeposits.md, "A payer on the US sanctions list is never accepted, kept or refunded, and an unread list delays only that deposit")`, () => Effect.scoped(effect {
+    const world = try opened("fees-card-listed-later")
+    const { base } = world
+    const listed = `0x${word(0xe4).slice(26)}` as Hex
+    const pulls = [1, 2, 3, 4]
+    for (const pull of pulls) {
+      try askCard(world, pull, slopWallet, true)
+      pay(base, baseSplit, pull, itemOf(pull), { keptTo: slopWallet, by: pull === 4 ? payer : listed })
+    }
+    try pass(world)
+    const accepted = (try seen(world)).deposits
+    base.listed.add(listed)
+    try decide(world, 1, "refund_due")
+    world.clock.advance(42 * day)
+    for (const pull of [2, 4]) try decide(world, pull, "refund_due")
+    try decide(world, 3, "kept_due")
+    try pass(world)
+    mine(base)
+    world.clock.advance(day)
+    const again = sendsOf(try pass(world), ["base-split"])
+    const { deposits, asks } = try seen(world)
+    try same({ accepted: pulls.map((id) => accepted[`base-split:${id}`]), again, sent: base.sent.map((raw) => sentTo(raw).entries), deposits: pulls.map((id) => deposits[`base-split:${id}`]), asks: pulls.map((pull) => asks[pull]?.[2]) }, {
+      accepted: pulls.map(() => [1, null, "open"]),
+      again: ["none"],
+      sent: [[{ id: 4, refund: true }]],
+      deposits: [[1, "payer_sanctioned", "refund_due"], [1, "payer_sanctioned", "refund_due"], [1, "payer_sanctioned", "kept_due"], [1, null, "refunded"]],
+      asks: ["refund_due", "refund_due", "kept_due", "refunded"],
     })
   }))
 
