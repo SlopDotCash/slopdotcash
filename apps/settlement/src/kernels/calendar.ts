@@ -47,12 +47,12 @@ export function cutoffAt(value: Period): number {
 
 /** @throws {never} */
 export function automaticCutoffAt(value: Period): number | undefined {
-  return value >= FIRST_PERIOD ? cutoffAt(value) : undefined;
+  return isPeriod(value) && value >= FIRST_PERIOD ? cutoffAt(value) : undefined;
 }
 
 /** @throws {never} */
 export function automaticPayDayAt(value: Period): number | undefined {
-  return value >= FIRST_PERIOD ? payDayAt(value) : undefined;
+  return isPeriod(value) && value >= FIRST_PERIOD ? payDayAt(value) : undefined;
 }
 
 /** @throws {never} */
