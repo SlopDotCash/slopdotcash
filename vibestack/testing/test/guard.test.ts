@@ -51,3 +51,22 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("fix(guard): count the file a barcode or QR-code generator writes through one table", () => {
+  it("counts the family and ignores controls", () => {
+    expect(shellWrites("zint -o gen/code.png -d hello", "/repo")).toEqual(["/repo/gen/code.png"]);
+    expect(shellWrites("zint --output gen/code.svg -b 58 -d hello", "/repo")).toEqual(["/repo/gen/code.svg"]);
+    expect(shellWrites("zint -ogen/code.png -d hello", "/repo")).toEqual(["/repo/gen/code.png"]);
+    expect(shellWrites("segno --output=gen/qr.png hello", "/repo")).toEqual(["/repo/gen/qr.png"]);
+    expect(shellWrites("segno --output gen/qr.svg hello", "/repo")).toEqual(["/repo/gen/qr.svg"]);
+    expect(shellWrites("segno -o gen/qr.png hello", "/repo")).toEqual(["/repo/gen/qr.png"]);
+    expect(shellWrites("cd gen && zint -o code.png -d hello", "/repo")).toEqual(["/repo/gen/code.png"]);
+    expect(shellWrites("sudo segno --output=gen/qr.png hello", "/repo")).toEqual(["/repo/gen/qr.png"]);
+    expect(shellWrites("zint --help", "/repo")).toEqual([]);
+    expect(shellWrites("segno --output=- hello", "/repo")).toEqual([]);
+    expect(shellWrites("zint -o /dev/null -d hello", "/repo")).toEqual([]);
+    expect(shellWrites("segno --output=https://example.com/qr.png hello", "/repo")).toEqual([]);
+    expect(shellWrites("zint -o $OUT -d hello", "/repo")).toEqual([]);
+    expect(shellWrites("zint -d hello", "/repo")).toEqual([]);
+  });
+});
