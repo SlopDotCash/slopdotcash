@@ -32,7 +32,7 @@ const copyFailed = { text: "Copy failed. Select and copy the text." } satisfies 
 const prompt = named("group", "Agent prompt");
 const projects = named("region", "Projects");
 const contributorHeading = named("heading", "MAKE MONEY SHIPPING OPEN SOURCE.", { level: 1 });
-const maintainerHeading = named("heading", "SHIP FASTER. WITH CONTRIBUTORS.", { level: 1 });
+const maintainerHeading = named("heading", "PEOPLE HELP BUILD YOUR PROJECT. AND YOU GET PAID.", { level: 1 });
 const missingSnapshots = ["^404 GET /data/", "^console Failed to load resource: the server responded with a status of 404"];
 
 const heading = (name: string) => named("heading", name, { level: 1 });
@@ -216,7 +216,7 @@ describe("Open every product route at its existing address", () => {
       if (path === "/referrals") await shown({ text: "Payouts from a treasury-funded pool" }).toMatchObject({ visible: true });
     }
     expect((await site.open("/")).status).toBe(200);
-    await shown(contributorHeading).toMatchObject({ visible: true });
+    await shown(maintainerHeading).toMatchObject({ visible: true });
     await accessible();
   });
 
@@ -409,8 +409,8 @@ describe("Start contribution or private reporting when", () => {
   it("while the registry read is stalled Home keeps its", async () => {
     await site.hold("GET", "/api/v1/projects");
     expect((await site.open("/")).status).toBe(200);
-    await shown(contributorHeading).toMatchObject({ visible: true });
-    await shown(prompt).toMatchObject({ visible: true, text: "Read https://slop.cash/contribute/SKILL.md and follow it." });
+    await shown(maintainerHeading).toMatchObject({ visible: true });
+    await shown(prompt).toMatchObject({ visible: true, text: "Read https://slop.cash/maintain/SKILL.md and follow it." });
     await shown({ text: "Loading", exact: true, within: projects }).toMatchObject({ count: 0 });
     await shown(named("status", "Loading projects")).toMatchObject({ count: 1 });
     await shown(named("status", "Loading security bounties")).toMatchObject({ count: 1 });
@@ -539,11 +539,11 @@ describe("Pick a project from the Featured and Community", () => {
     expect(await scrollSettled()).toBe(reading);
 
     await readFromProjects();
-    await site.reveal(named("button", "Maintainer"));
+    await site.reveal(named("button", "Contributor"));
     const above = await scrollSettled();
-    await site.click(named("button", "Maintainer"));
-    await at("/?utm=a+b&audience=maintainer#projects");
-    await shown(maintainerHeading).toMatchObject({ visible: true });
+    await site.click(named("button", "Contributor"));
+    await at("/?utm=a+b&audience=contributor#projects");
+    await shown(contributorHeading).toMatchObject({ visible: true });
     expect(await scrollSettled()).toBe(above);
   });
 });
@@ -595,7 +595,7 @@ describe("Open Home without a ranking of people", () => {
       collectedThrough: new Date(Date.now() - 3_600_000).toISOString(),
     });
     expect((await site.open("/")).status).toBe(200);
-    await shown(contributorHeading).toMatchObject({ visible: true });
+    await shown(maintainerHeading).toMatchObject({ visible: true });
     await shown(named("region", "Projects")).toMatchObject({ visible: true });
     await shown(topContributors).toMatchObject({ count: 0 });
     await shown({ text: "Points", exact: true }).toMatchObject({ count: 0 });
@@ -611,7 +611,7 @@ describe("Choose the contributor or maintainer journey on Home", () => {
   it("the switch sets the heading, the prompt and the", async () => {
     const contributorPrompt = "Read https://slop.cash/contribute/SKILL.md and follow it.";
     const maintainerPrompt = "Read https://slop.cash/maintain/SKILL.md and follow it.";
-    expect((await site.open("/")).status).toBe(200);
+    expect((await site.open("/?audience=contributor")).status).toBe(200);
     await shown(named("button", "Contributor")).toMatchObject({ visible: true });
     await shown(prompt).toMatchObject({ text: contributorPrompt });
     await shown(named("link", "Claude Code")).toMatchObject({ visible: true, href: `claude://code/new?q=${encodeURIComponent(contributorPrompt)}` });
@@ -642,8 +642,9 @@ describe("Choose the contributor or maintainer journey on Home", () => {
     await site.click(copyButton);
     await expect.poll(copyOutcome, { timeout: journeyMs }).not.toBe("Ready");
     await site.click(named("button", "Maintainer"));
-    await at("/?audience=maintainer");
+    await at("/");
     await shown(maintainerHeading).toMatchObject({ visible: true });
+    await shown(named("link", "Add Slopbot to your repo")).toMatchObject({ visible: true, href: "/slopbot" });
     await shown(contributorHeading).toMatchObject({ count: 0 });
     await shown(prompt).toMatchObject({ text: maintainerPrompt });
     await shown(named("link", "Claude Code")).toMatchObject({ href: `claude://code/new?q=${encodeURIComponent(maintainerPrompt)}` });
@@ -651,19 +652,19 @@ describe("Choose the contributor or maintainer journey on Home", () => {
     expect(await copyOutcome()).toBe("Ready");
 
     await site.click(named("button", "Contributor"));
-    await at("/");
+    await at("/?audience=contributor");
     await shown(contributorHeading).toMatchObject({ visible: true });
     await shown(prompt).toMatchObject({ text: contributorPrompt });
     await shown(named("link", "Hermes Agent")).toMatchObject({ href: `hermes://skill/install?identifier=${encodeURIComponent("https://slop.cash/contribute/SKILL.md")}` });
 
-    await site.open("/?audience=maintainer#projects");
+    await site.open("/#projects");
     await shown(maintainerHeading).toMatchObject({ visible: true });
     await shown(projects).toMatchObject({ visible: true });
   });
 
   // spec/frontend/presentation.md, "The campaign keeps one stable accessible heading and respects reduced motion"; spec/frontend/projections.md, "Interface capability requirements survive responsive and accessibility modes"
   it("the campaign keeps one whole accessible heading with", async () => {
-    expect((await site.open("/")).status).toBe(200);
+    expect((await site.open("/?audience=contributor")).status).toBe(200);
     await site.view(1280, 900, true);
     await shown(contributorHeading).toMatchObject({ count: 1, visible: true });
     await site.view(375, 812, false);
@@ -674,7 +675,7 @@ describe("Choose the contributor or maintainer journey on Home", () => {
   // spec/frontend/presentation.md, "The campaign keeps one stable accessible heading and respects reduced motion"
   it("with motion the campaign deletes its action and", async () => {
     await site.view(1280, 900, false);
-    expect((await site.open("/")).status).toBe(200);
+    expect((await site.open("/?audience=contributor")).status).toBe(200);
     const visible = async () => (await textOf(contributorHeading)).replace(/\s+/gu, " ");
     const height = async () => {
       const box = await site.box(contributorHeading);

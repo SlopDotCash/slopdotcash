@@ -7,20 +7,20 @@ import { journeyAddress, journeyOf } from "./audience.ts";
 const at = (href: string) => new URL(href);
 
 export const theAudienceParameterAloneNamesTheJourney = vectors<string, string>([
-  ["https://slop.cash/", "Contributor"],
+  ["https://slop.cash/", "Maintainer"],
   ["https://slop.cash/?audience=maintainer", "Maintainer"],
   ["https://slop.cash/?audience=contributor", "Contributor"],
-  ["https://slop.cash/?audience=Maintainer", "Contributor"],
-  ["https://slop.cash/?audience=invalid#projects", "Contributor"],
+  ["https://slop.cash/?audience=Contributor", "Maintainer"],
+  ["https://slop.cash/?audience=invalid#projects", "Maintainer"],
   ["https://slop.cash/?ref=x&audience=maintainer#leaderboard", "Maintainer"],
 ], (href) => journeyOf(at(href)));
 
 export const choosingAJourneyChangesOnlyTheAudienceParameter = vectors<[string, "Contributor" | "Maintainer"], string>([
-  [["https://slop.cash/", "Maintainer"], "https://slop.cash/?audience=maintainer"],
-  [["https://slop.cash/?audience=maintainer", "Contributor"], "https://slop.cash/"],
-  [["https://slop.cash/?ref=x#projects", "Maintainer"], "https://slop.cash/?ref=x&audience=maintainer#projects"],
-  [["https://slop.cash/?ref=x&audience=maintainer#projects", "Contributor"], "https://slop.cash/?ref=x#projects"],
-  [["https://slop.cash/?audience=invalid", "Contributor"], "https://slop.cash/"],
+  [["https://slop.cash/", "Contributor"], "https://slop.cash/?audience=contributor"],
+  [["https://slop.cash/?audience=contributor", "Maintainer"], "https://slop.cash/"],
+  [["https://slop.cash/?ref=x#projects", "Contributor"], "https://slop.cash/?ref=x&audience=contributor#projects"],
+  [["https://slop.cash/?ref=x&audience=contributor#projects", "Maintainer"], "https://slop.cash/?ref=x#projects"],
+  [["https://slop.cash/?audience=invalid", "Maintainer"], "https://slop.cash/"],
 ], ([href, journey]) => journeyAddress(at(href), journey).href);
 
 export const thePromptAndEveryShortcutNameTheJourneysSkill = vectors<"Contributor" | "Maintainer", readonly [string, string | undefined, string | undefined, string | undefined]>([
