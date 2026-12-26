@@ -51,3 +51,26 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites firmware-tool", () => {
+  it("counts the file this family writes, and only that file", () => {
+    expect(shellWrites("esptool merge_bin -o gen/merged.bin 0x0 bootloader.bin 0x10000 app.bin", "/repo")).toEqual(["/repo/gen/merged.bin"]);
+    expect(shellWrites("esptool.py elf2image --output gen/firmware.bin firmware.elf", "/repo")).toEqual(["/repo/gen/firmware.bin"]);
+    expect(shellWrites("openocd -l gen/openocd.log -f board.cfg", "/repo")).toEqual(["/repo/gen/openocd.log"]);
+    expect(shellWrites("st-flash read gen/flash.bin 0x8000000 0x10000", "/repo")).toEqual(["/repo/gen/flash.bin"]);
+    expect(shellWrites("stm32flash -r gen/flash.bin /dev/ttyUSB0", "/repo")).toEqual(["/repo/gen/flash.bin"]);
+    expect(shellWrites("picotool save gen/flash.uf2", "/repo")).toEqual(["/repo/gen/flash.uf2"]);
+    expect(shellWrites("bossac --read=gen/flash.bin", "/repo")).toEqual(["/repo/gen/flash.bin"]);
+    expect(shellWrites("cd gen && esptool merge_bin -o merged.bin 0x0 ../bootloader.bin", "/repo")).toEqual(["/repo/gen/merged.bin"]);
+    expect(shellWrites("sudo st-flash read gen/flash.bin 0x8000000 0x10000", "/repo")).toEqual(["/repo/gen/flash.bin"]);
+    expect(shellWrites("esptool --help", "/repo")).toEqual([]);
+    expect(shellWrites("st-flash write firmware.bin 0x8000000", "/repo")).toEqual([]);
+    expect(shellWrites("stm32flash -w firmware.bin /dev/ttyUSB0", "/repo")).toEqual([]);
+    expect(shellWrites("esptool merge_bin -o - 0x0 bootloader.bin", "/repo")).toEqual([]);
+    expect(shellWrites("openocd -l /dev/null -f board.cfg", "/repo")).toEqual([]);
+    expect(shellWrites("picotool save https://example.com/flash.uf2", "/repo")).toEqual([]);
+    expect(shellWrites("stm32flash -r $OUT /dev/ttyUSB0", "/repo")).toEqual([]);
+    expect(shellWrites("echo x > gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+    expect(shellWrites("echo x | tee gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+  });
+});
