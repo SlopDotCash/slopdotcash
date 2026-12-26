@@ -22,6 +22,7 @@ import { SubmissionFeeRoutes } from "../src/submissionFee/routes.vibe"
 import { StandingDepositRoutes } from "../src/submissionFee/standingRoutes.vibe"
 import { STANDING_DEPOSIT_CONTRACT, STANDING_DEPOSIT_LEDGER, STANDING_DEPOSIT_NETWORK, standingDepositAmount, standingDepositItem } from "../src/submissionFee/standingTerms.ts"
 import { type SolanaPayEnv, type SolanaPayOverrides, solanaSubmissionFeeDeployment } from "../src/submissionFee/solanaPay.vibe"
+import { base64Decode } from "@repo/platform/chain/solana"
 import { SOLANA_SUBMISSION_FEE_KEPT_TO, SOLANA_SUBMISSION_FEE_MINT, SOLANA_SUBMISSION_FEE_NETWORK, SOLANA_SUBMISSION_FEE_PROGRAM_ID, SOLANA_SUBMISSION_FEE_SWITCHED_ON, associatedUsdcAccount } from "../src/submissionFee/solanaProgram.ts"
 import { createFakeSolanaLedger, solanaAddressFromHex, solanaFeeRpc } from "./support/solanaFeeFake.ts"
 import { journalDatabase } from "./support/journal.ts"
@@ -277,17 +278,30 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "180 seconds" })((it) =
     const offOverride = try postSolana({ step: "review", repositoryId: 5150, pullNumber: 1, wallet: payer, nonce: "1" }, { RPC_URL_SUBMISSION_FEE_SOLANA: server.url }, { switchedOn: false })
     const alreadyPaid = try postSolana({ step: "review", repositoryId: 5150, pullNumber: 2, wallet: payer, nonce: "1" }, { RPC_URL_SUBMISSION_FEE_SOLANA: server.url })
     const review = try postSolana({ step: "review", repositoryId: "5150", pullNumber: 1, wallet: payer, nonce: "1" }, { RPC_URL_SUBMISSION_FEE_SOLANA: server.url })
+    ledger.deposits.set(9, { id: 9, payer, nonce: 9n, item: pullItem, amount: 2_000_000n, depositedAt: 1, open: true })
+    const reclaimReview = try postSolana({ step: "reclaim-review", repositoryId: 5150, pullNumber: 1, wallet: payer }, { RPC_URL_SUBMISSION_FEE_SOLANA: server.url })
     const checkSig = "4".repeat(87)
     ledger.statuses.set(checkSig, { slot: ledger.slot, confirmationStatus: "finalized", err: null })
     const check = try postSolana({ step: "check", repositoryId: 5150, pullNumber: 1, wallet: payer, nonce: "1", blockhash: ledger.blockhash, transactionId: checkSig }, { RPC_URL_SUBMISSION_FEE_SOLANA: server.url })
-    const reviewPlan = typeof review.body === "object" && review.body !== null && "plan" in review.body ? (review.body as { readonly plan: { readonly amount: string; readonly wallet: string; readonly nonce: string } }).plan : null
+    type PlanWire = { readonly amount: string; readonly wallet: string; readonly nonce?: string; readonly messageBase64?: string; readonly transaction?: string }
+    const planOf = (body: unknown) => (typeof body === "object" && body !== null && "plan" in body ? (body as { readonly plan: PlanWire }).plan : null)
+    const isUnsignedOf = (plan: PlanWire | null) => {
+      const msg = plan?.messageBase64 === undefined ? undefined : base64Decode(plan.messageBase64)
+      const wire = plan?.transaction === undefined ? undefined : base64Decode(plan.transaction)
+      return msg !== undefined && wire !== undefined && wire.length === 65 + msg.length && wire[0] === 1
+        && wire.subarray(1, 65).every((byte) => byte === 0)
+        && msg.every((byte, index) => wire[65 + index] === byte)
+    }
+    const reviewPlan = planOf(review.body)
+    const reclaimPlan = planOf(reclaimReview.body)
     try same(
       {
         switchedOn: SOLANA_SUBMISSION_FEE_SWITCHED_ON,
         offDefault: offDefault.status,
         offOverride: offOverride.status,
         alreadyPaid: [alreadyPaid.status, typeof alreadyPaid.body === "object" && alreadyPaid.body !== null && "error" in alreadyPaid.body ? (alreadyPaid.body as { readonly error: string }).error : null],
-        review: [review.status, reviewPlan?.amount, reviewPlan?.wallet, reviewPlan?.nonce],
+        review: [review.status, reviewPlan?.amount, reviewPlan?.wallet, reviewPlan?.nonce, isUnsignedOf(reviewPlan)],
+        reclaimReview: [reclaimReview.status, reclaimPlan?.amount, reclaimPlan?.wallet, isUnsignedOf(reclaimPlan)],
         check: [check.status, check.body],
       },
       {
@@ -295,7 +309,8 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "180 seconds" })((it) =
         offDefault: 404,
         offOverride: 404,
         alreadyPaid: [422, "fee_already_paid"],
-        review: [200, "2000000", payer, "1"],
+        review: [200, "2000000", payer, "1", true],
+        reclaimReview: [200, "2000000", payer, true],
         check: [200, { status: "finalized" }],
       },
     )
