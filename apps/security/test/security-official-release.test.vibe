@@ -1,7 +1,11 @@
 import { assert, describe, it } from "@effect/vitest"
 import { sha256Of } from "@repo/platform/git/bytes"
 module archive {
-  import { crc32, deflateRawSync } from "node:zlib"
+  import { crc32, deflateRawSync, gzipSync } from "node:zlib"
+  /** @throws {never} */
+  export function gzippedZeros(size: number): Uint8Array {
+    return new Uint8Array(gzipSync(Buffer.alloc(size)))
+  }
   /** @throws {never} */
   export function zip(entries: ReadonlyArray<readonly [string, Uint8Array]>): Uint8Array {
     const parts: Buffer[] = []
@@ -35,7 +39,7 @@ module archive {
   }
 }
 import { Response } from "miniflare"
-import { zip } from archive
+import { gzippedZeros, zip } from archive
 import { inventoryBinds, jsonDocument } from "../src/admission/binding.ts"
 import { inspectRepository, withOfficialCopies } from "../src/scanner/inspect/inspection.ts"
 import { officialCopies } from "../src/scanner/official/match.vibe"
@@ -98,5 +102,15 @@ describe('Official copies (spec/security/admission.md, "A compiled file identica
       try matched({}, player, "app/libplayer.so", "Upstream/fork"),
     ]
     assert.deepStrictEqual(unmatched.map((entry) => `${entry.sources.length} ${String(entry.final === entry.inspection)} ${entry.final.artifacts[0]?.state ?? ""}`), unmatched.map(() => "0 true quarantined"))
+  })
+
+  it.live("An official copy whose payload was too large to read leaves no unread gap or partial coverage", () => effect {
+    const packed = gzippedZeros(33 * 1024 * 1024)
+    const inspection = inspectRepository({ files: [{ path: "README.md", bytes: utf8("Uses https://github.com/upstream/player.\n") }, { path: "vendor/tool.tar.gz", bytes: packed }] })
+    assert.deepStrictEqual(inspection.visibilityGaps, ["Gzip payload could not be read completely: vendor/tool.tar.gz"])
+    const final = withOfficialCopies(inspection, new Map([[`${sha256Of(packed)} tool.tar.gz`, "upstream/player release v1 (tool.tar.gz)"]]))
+    assert.deepStrictEqual(final.artifacts.map((artifact) => [artifact.path, artifact.state, artifact.analysis]), [["vendor/tool.tar.gz", "released", "static-clean"]])
+    assert.deepStrictEqual(final.visibilityGaps, [])
+    assert.strictEqual(final.coverage.source.state, "complete")
   })
 })

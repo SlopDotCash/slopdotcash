@@ -340,8 +340,11 @@ export function withOfficialCopies(inspection: RepositoryInspection, sources: Re
     const source = official(artifact);
     return source === undefined ? [] : [`${OFFICIAL_COPY_NOTE}: ${artifact.path} is in ${source}`];
   })];
-  const inventory = inventoryBytes(inspection.classifications, inspection.items, artifacts, inspection.media, notes, inspection.visibilityGaps);
-  return { ...inspection, artifacts, notes, inventory, inventorySha256: sha256Of(inventory) };
+  const readPaths = new Set(inspection.artifacts.filter((artifact) => official(artifact) !== undefined).map((artifact) => artifact.path));
+  const visibilityGaps = inspection.visibilityGaps.filter((gap) => ![...readPaths].some((path) => gap === `Gzip payload could not be read completely: ${path}` || gap === `Undecodable executable content at ${path}`));
+  const coverage = visibilityGaps.length === 0 ? (Object.fromEntries(SCAN_SURFACES.map((surface) => [surface, { ...inspection.coverage[surface], state: "complete" as const }])) as Coverage) : inspection.coverage;
+  const inventory = inventoryBytes(inspection.classifications, inspection.items, artifacts, inspection.media, notes, visibilityGaps);
+  return { ...inspection, artifacts, notes, coverage, visibilityGaps, inventory, inventorySha256: sha256Of(inventory) };
 }
 
 /** @throws {never} */
