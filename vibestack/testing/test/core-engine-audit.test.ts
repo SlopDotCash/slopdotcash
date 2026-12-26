@@ -26,6 +26,7 @@ import {
   treeMemory,
   tryLock,
   withoutPreload,
+  withPreload,
   writeWhole,
 } from "../../memory.ts";
 import { codeOf, expandListHelpers } from "../../parse.ts";
@@ -265,6 +266,39 @@ describe("memory & process safety", () => {
     expect(withoutPreload(`--max-old-space-size=8192 --import=${url}`, url)).toBe("--max-old-space-size=8192");
     expect(withoutPreload(`--import=${url}`, url)).toBeUndefined();
     expect(withoutPreload("--import=file:///other.ts", url)).toBe("--import=file:///other.ts");
+  });
+
+  it("reads NODE_OPTIONS as Node does, so every spelling of the preload goes and nothing else is touched", () => {
+    const file = "/opt/my vs/memory-preload.ts";
+    const url = "file:///opt/my%20vs/memory-preload.ts?dir=%2Fdepot%2Fcache";
+    const relative = `./${path.relative(process.cwd(), file)}`;
+    const spellings = [
+      `--import=${url}`, "--import=file:///opt/my%20vs/memory-preload.ts", `--import ${url}`, `--import "${url}"`,
+      `--import="${url}"`, '--import="file:///opt/my vs/memory-preload.ts?dir=/depot/cache"', `--import="${file}"`,
+      `--import=${relative}`, `--import=${file.replace(" ", '" "')}`, `--require="${file}"`, `-r ${relative}`,
+      "--require file:///opt/my%20vs/memory-preload.ts", `--import="${url.replace("file:", "FILE:")}"`,
+    ];
+    for (const spelling of spellings) {
+      expect(withoutPreload(`--max-old-space-size=8192 ${spelling} --title="my app"`, url), spelling)
+        .toBe('--max-old-space-size=8192 --title="my app"');
+    }
+    const kept = [
+      `--title="x --import=${url} y"`, `--title="a  b" --conditions="dev --import=${url}"`,
+      '--require "./other dir/setup.mjs" --title="my app"', `--import=file:///other.ts --title="--import=${url}"`,
+      '--max-old-space-size=8192\t--title="a\tb"', "--import=/opt/my%20vs/memory-preload.ts",
+      "--import=memory-preload.ts", "--import=data:text/javascript,console.log(1)", "--import=./other-preload.ts",
+      `--experimental-loader="${file}"`, '--title="a \\"quoted\\" title"', `--import="${file}.bak"`,
+      "-r ./other.mjs --conditions=dev",
+    ];
+    for (const options of kept) expect(withoutPreload(options, url), options).toBe(options);
+    expect(withoutPreload(`--import ${url}`, url)).toBeUndefined();
+    expect(withoutPreload(undefined, url)).toBeUndefined();
+    expect(withoutPreload("   ", url)).toBeUndefined();
+    expect(withPreload({}, url).NODE_OPTIONS).toBe(`--import=${url}`);
+    expect(withPreload({ NODE_OPTIONS: `--title="my app" --import "${file}"` }, url).NODE_OPTIONS)
+      .toBe(`--title="my app" --import=${url}`);
+    expect(withPreload({ NODE_OPTIONS: "--max-old-space-size=8192" }, url).NODE_OPTIONS)
+      .toBe(`--max-old-space-size=8192 --import=${url}`);
   });
 
   it("writes files atomically via writeWhole with mode and recovers stale/corrupt locks", () => {
