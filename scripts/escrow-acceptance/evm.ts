@@ -41,6 +41,7 @@ import {
   AcceptanceRegistry,
   type AssetEvidence,
   amountsText,
+  assertAtMostTenAssets,
   assertEvmTestChain,
   type Evidence,
   evmKey,
@@ -710,6 +711,7 @@ export async function runEvm(
     .map((value) => value.trim().toLowerCase());
   if (!assets.length || assets.some((asset) => !/^0x[0-9a-f]{40}$/.test(asset)))
     throw new Error("Factory and asset addresses must be EVM addresses");
+  assertAtMostTenAssets(assets.length);
   // A resume must keep every recorded asset. Otherwise an omitted asset stays
   // unfinished while the run reports passed.
   if (assets.length < run.assets.length)
