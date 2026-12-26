@@ -826,6 +826,6 @@ describe('spec/cards/charges.md, "A person can remove their card at any time, an
     try world.run(chargeRun)
     const shown = JSON.stringify(try world.cards.read({ githubId: 11 }))
     assert.match(world.logs.join("\n"), /stripe 500 down/u)
-    assert.notMatch(`${world.logs.join("\n")}${shown}`, /rk_live|whsec|private message|4242|cus_|pm_|seti_|card-11/u)
+    assert.notMatch(`${world.logs.join("\n")}${shown}`, /rk_live|whsec|private message|4242|cus_|pm_|seti_|card-11|payers\.example/u)
   })
 })

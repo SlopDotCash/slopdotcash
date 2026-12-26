@@ -135,9 +135,9 @@ effect function judgeReport(deposit: DepositRow, report: ReportDeposit, now: num
   return "paid"
 }
 
-export effect function judgeDeposits(network: string, card?: CardLedger) {
+export effect function judgeDeposits(network: string, card?: CardLedger, payerList?: Redacted.Redacted<string>) {
   if (network === STANDING_DEPOSIT_LEDGER) return try judgeStandingDeposits(network)
-  if (card !== undefined) return try judgeCardDeposits(card)
+  if (card !== undefined) return try judgeCardDeposits(card, payerList)
   const items = try SubmissionFeeItems
   const reports = try ReportDeposits
   const rates = try (try SubmissionFeeRates).all()

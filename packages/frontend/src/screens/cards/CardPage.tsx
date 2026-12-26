@@ -11,7 +11,7 @@ import { loginHrefFor, useSession } from "../../app/useSession.ts";
 import { useQuery } from "../points/query.ts";
 import { type CardPullView, loadPull, openStripe, pullKey } from "./cards.vibe";
 import { price } from "./money.ts";
-import { cardTerms, consentTo } from "./terms.ts";
+import { blockedPlace, cardTerms, consentTo } from "./terms.ts";
 import { pullUrl, utc } from "./text.ts";
 
 export interface CardAddress {
@@ -32,6 +32,7 @@ function factsOf(pull: CardPullView, returned: boolean): CardPageFacts {
     lastTry: pull.lastTry === null ? "NeverTried" : tries[pull.lastTry],
     returned,
     sameTerms: pull.termsVersion === cardTerms.version,
+    placeBlocked: pull.placeBlocked,
   };
 }
 
@@ -208,6 +209,8 @@ function PullBody({ view, pull, login, onAgain }: { view: CardPageView; pull: Ca
       );
     case "PageTooMany":
       return <p>You opened Stripe&apos;s page too many times today. Try again tomorrow.</p>;
+    case "PagePlaceBlocked":
+      return <p>{blockedPlace}</p>;
     case "PageCardRefused":
     case "PageAgree":
       return <Rule pull={pull} />;
@@ -240,8 +243,8 @@ function SignedIn({ runtime, actor, login, address }: { runtime: PageRuntime; ac
   return (
     <div className="flex flex-col gap-6">
       {pull.testMode ? <Alert variant="info">Test mode. No real money moves.</Alert> : null}
-      {view === "PageCardRefused" ? <Alert variant="warn">That card can&apos;t be used here. One card works for up to three GitHub accounts. Try another card.</Alert> : null}
-      {view === "PageSaved" && returned === "saved" && pull.lastTry === "refused" ? <Alert variant="warn">That card can&apos;t be used here. Your earlier card is still saved. One card works for up to three GitHub accounts.</Alert> : null}
+      {view === "PageCardRefused" ? <Alert variant="warn">That card can&apos;t be used here. One card works for up to three GitHub accounts. US sanctions law stops us from taking a card issued in Cuba, Iran, North Korea or Syria. Try another card.</Alert> : null}
+      {view === "PageSaved" && returned === "saved" && pull.lastTry === "refused" ? <Alert variant="warn">That card can&apos;t be used here. Your earlier card is still saved. One card works for up to three GitHub accounts. US sanctions law stops us from taking a card issued in Cuba, Iran, North Korea or Syria.</Alert> : null}
       {view === "PageAgree" && returned === "back" ? <Alert>You left Stripe without saving a card.</Alert> : null}
       <PullBody view={view} pull={pull} login={login} onAgain={again} />
       {offersCard(view) ? form : null}

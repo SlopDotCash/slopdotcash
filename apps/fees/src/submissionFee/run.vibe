@@ -72,7 +72,7 @@ effect function runNetwork(network: NetworkConfig, config: SendConfig, signer: R
   const settled = config.mode === "Live" ? try Effect.result(step("reconcile", settleOpenSend(network, config, chain))) : null
   if (network.card !== undefined) try step("contract", checkCardName(network.card))
   const scanned = try step("scan", scan(network, chain))
-  const judged = try step("judge", judgeDeposits(network.network, network.card))
+  const judged = try step("judge", judgeDeposits(network.network, network.card, network.payerList))
   const ran = { ...unread, ...scanned, ...judged }
   if (config.mode !== "Live") {
     const sent = try step("send", send(network, config, chain, try planned(network, chain)))

@@ -1,5 +1,5 @@
-// spec/slopbot/cardPages.md, "Story: Save a card, see what it paid, and run the gate from the site"; spec/slopbot/cardGate.md, "A close counts as a rejection only when someone with write access closed carded work that did not land"; spec/cards/charges.md, "Waived and landed work is refunded whatever the repository does now, and a first charge on request"
-import { cardTerms, maintainerTerms } from "../../cards/terms.ts";
+// spec/slopbot/cardPages.md, "Story: Save a card, see what it paid, and run the gate from the site"; spec/slopbot/cardGate.md, "A close counts as a rejection only when someone with write access closed carded work that did not land"; spec/cards/charges.md, "Waived and landed work is refunded whatever the repository does now, and a first charge on request"; spec/cards/charges.md, "Every charge sends its receipt, and one that has no address for it waits"; spec/cards/places.md, "A payment is refused from a listed country or a listed region of Ukraine, and an unknown place is allowed"
+import { blockedPlaces, cardTerms, maintainerTerms } from "../../cards/terms.ts";
 import type { TermsPage } from "./terms.ts";
 
 const { amount, exactAmount, help, noticeDays, oldAmount, oldVersion, payer, refundDays, statement, version } = cardTerms;
@@ -48,6 +48,14 @@ export const slopbotTerms: TermsPage = {
         or one you have permission to use.
       </p>
 
+      <h2>Where we can&apos;t take a card</h2>
+      <p>
+        US sanctions law stops us from taking a payment from {blockedPlaces}. If
+        you are there, you can&apos;t save a card. We also refuse a card that a
+        bank in Cuba, Iran, North Korea or Syria issued, and never charge one
+        saved earlier. You can ask the maintainer to trust your account instead.
+      </p>
+
       <h2>What you pay</h2>
       <p>
         {exactAmount} for each rejected pull request. We add nothing to that.
@@ -82,6 +90,15 @@ export const slopbotTerms: TermsPage = {
         GitHub again first. A charge not made about 30 days after the close is
         dropped. So is one that Stripe gives us no clear answer on within 23
         hours, unless it turns out that Stripe had already made it.
+      </p>
+
+      <h2>Your receipt</h2>
+      <p>
+        Stripe emails you a receipt for each charge, at the address you typed on
+        its page. It names the pull request, and {payer} as the seller under
+        license from Slop Cash. If we refund the charge, the same receipt shows
+        it. If Stripe gives us no address for you, we don&apos;t make the
+        charge.
       </p>
 
       <h2>When you pay nothing</h2>

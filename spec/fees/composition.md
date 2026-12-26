@@ -179,8 +179,9 @@ Chain and Solana have the contract (`escrowNetworks` in
 2026), so only the Ethereum leg reads none.
 
 A kept [card gate deposit](./cardDeposits.md) on a network's split ledger is
-the same income, for what reached this fee wallet alone: the amount less the
-project's 75%, or the whole amount when no project shares it. It is read from
+the same income, for Slop's part alone: the amount less the project's 75%, or
+the whole amount when no project shares it. The fee wallet can hold the
+project's part until Slop pays it, and that part is not income meanwhile. It is read from
 the same finalized kept rows under its own ledger's name, so it can never
 stand for a deposit of the submission deposit contract, and the project's
 part is never income.

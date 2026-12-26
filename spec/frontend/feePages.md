@@ -166,11 +166,21 @@ the published contract, chain, token and exactly 5,000,000 base units, and at
 most one way per ledger is listed. The approval is for that amount only.
 
 The record says whether the project gets a part (`shared`). When it does not,
-the kept-to address must be the fee wallet its contract names. When it does, it must be one
-well-formed address, the same in every way, that is not the fee wallet, the
+the kept-to address must be the fee wallet its contract names. When it does, a
+new ask names that fee wallet too, and Slop Cash plans to pay the project its
+part from its own money; the page says that payouts have not started. A deposit
+on hold is shown as that, with the address to write to, and never why. An ask from before 26 December 2026 names the address the project
+set instead, and its contract makes the split: that one must not be the
 zero or burn address, a listed token or one of the deposit contracts
-(`reserved`). The page cannot know whose address a project set, so it calls it that, and shows
-it and both parts before the wallet is asked. A deposit goes out only while a
+(`reserved`). Either is one well-formed address, the same in every way. The page
+cannot know whose address a project set, so it calls it that, and shows
+it and both parts before the wallet is asked. For a new ask it says that Slop
+Cash keeps the deposit, what it pays the project, and that payouts to projects
+have not started, with no date.
+
+From a [blocked place](../cards/places.md) the record offers no way and says so
+(`blocked`). The page then says why, and that a maintainer can trust the account
+instead. A paid deposit is still shown there. A deposit goes out only while a
 fresh record lists the reviewed contract, chain, token, amount and address, so an
 approval given to a ledger that closed since leads to no payment. A record that breaks any of this is
 refused whole.
@@ -189,7 +199,7 @@ terms still carry the version from before deposits opened.
 
 Setup lets an admin of a repository whose share is on set, change or clear the
 project's wallet, with the box that accepts the maintainer terms. It shows what
-the project got from kept deposits this UTC month and in total, and each pull
+the project's part of kept deposits comes to this UTC month and in total, and each pull
 request whose deposit is held, sent back or kept.
 
 ```quint
@@ -201,17 +211,17 @@ pure val depositUndecidedDays = G::undecidedSeconds / G::daySeconds
 pure val depositReclaimDays = SD::reclaimSeconds / G::daySeconds
 type KeptToFacts = { wellFormed: bool, feeWallet: bool, reserved: bool, sameInEveryWay: bool }
 pure def keptToAccepted(shared: bool, keptTo: KeptToFacts): bool =
-  keptTo.wellFormed and keptTo.sameInEveryWay and (if (shared) not(keptTo.feeWallet) and not(keptTo.reserved) else keptTo.feeWallet)
+  keptTo.wellFormed and keptTo.sameInEveryWay and (keptTo.feeWallet or (shared and not(keptTo.reserved)))
 pure def lawAnUnsharedDepositIsKeptOnlyToSlop(keptTo: KeptToFacts): bool = keptToAccepted(false, keptTo) implies keptTo.feeWallet
 pure def lawAProjectsPartNeverNamesSlopsAddresses(keptTo: KeptToFacts): bool =
-  keptToAccepted(true, keptTo) implies (not(keptTo.feeWallet) and not(keptTo.reserved))
+  keptToAccepted(true, keptTo) implies (keptTo.feeWallet or not(keptTo.reserved))
 pure def cardDepositsOpen(ledgers: List[D::CardLedger]): bool = not(ledgers.every(l => not(D::cardLedgerOffered(l))))
 pure def lawNoContractKeepsDepositsClosed(ledgers: List[D::CardLedger]): bool =
   ledgers.every(l => l.contract == "") implies not(cardDepositsOpen(ledgers))
 pure def lawClosedLedgersOpenNothing(ledgers: List[D::CardLedger]): bool =
   ledgers.every(l => l.closed) implies not(cardDepositsOpen(ledgers))
 pure val keptToBase: KeptToFacts = { wellFormed: true, feeWallet: false, reserved: false, sameInEveryWay: true }
-pure val keptToValues = Set(keptToBase, { ...keptToBase, feeWallet: true }, { ...keptToBase, reserved: true }, { ...keptToBase, wellFormed: false },
+pure val keptToValues = Set(keptToBase, { ...keptToBase, feeWallet: true }, { ...keptToBase, reserved: true }, { ...keptToBase, feeWallet: true, reserved: true }, { ...keptToBase, wellFormed: false },
   { ...keptToBase, sameInEveryWay: false })
 pure val openLedger: D::CardLedger = { ledger: "base-split-2", chain: "base-mainnet", contract: "0x0000000000000000000000000000000000000001", startBlock: 1,
   feeWallet: "0x0000000000000000000000000000000000000002", closed: false }

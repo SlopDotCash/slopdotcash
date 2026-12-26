@@ -1,9 +1,9 @@
 import { assert, layer } from "@effect/vitest"
 import { ExperimentalNodeFileSystem } from "vibelang-runtime/experimental/platform-node"
 import type { Network, Runtime } from "../gen/fees__runtime.ts"
-import { buybackSigns, conversionSigns, networkSigns, replacementSigns, runs } from "../gen/fees__runtime.effect.vibe"
+import { buybackSigns, conversionSigns, converts, networkSigns, replacementSigns, runs } from "../gen/fees__runtime.effect.vibe"
 import { type Derived, type ReadinessSettings, type Release, approvedReadiness, isolateRuntime, preflight, presentSecrets, summary, unpublished } from "../src/runtime/config.vibe"
-import { type FeeVars, databaseBinding, expectedSecrets, keySecrets, networkOrder, optionalSecrets, optionalSecretsFor, varNames } from "../src/runtime/networks.vibe"
+import { type FeeVars, databaseBinding, definitions, expectedSecrets, keySecrets, networkOrder, optionalSecrets, optionalSecretsFor, varNames } from "../src/runtime/networks.vibe"
 import { decodeReviewed, reviewedFacts } from "../src/runtime/reviewed.vibe"
 
 schema Crons { crons: ReadonlyArray<string> }
@@ -46,6 +46,11 @@ function unknownVars(vars: Readonly<Record<string, string>>) {
 }
 
 layer(ExperimentalNodeFileSystem.layer)((it) => {
+  it.effect('Robinhood Chain has no conversion target, because its fee wallet holds parts due to projects of kept deposits and a conversion spends a whole balance (spec/fees/runtime.md, "The preflight refuses an incomplete live configuration")', () => effect {
+    assert.deepStrictEqual(networkOrder.map((network) => [network, definitions[network].target.kind === "usdc"]), networkOrder.map((network) => [network, converts(network)]))
+    assert.deepStrictEqual(definitions.Robinhood.target, { kind: "not_converted" })
+  })
+
   it.effect('The release stops before upload on an incomplete configuration and continues when every enabled live network has its key (spec/fees/runtime.md, "The preflight refuses an incomplete live configuration"; spec/fees/runtime.md, "Story: Publish the fee Worker only from a reviewed release and its preflight")', () => effect {
     const production: FeeVars = { ...(try reviewed("production")).vars, FEE_READY: "" }
     const release = (mode: string, networks: string, buyback: FeeVars = {}): FeeVars => ({ ...production, FEE_CONVERTER_MODE: mode, FEE_CONVERTER_NETWORKS: networks, BUYBACK_MODE: "off", BUYBACK_START_AT: "", ...buyback })

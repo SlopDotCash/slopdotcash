@@ -1,4 +1,4 @@
-// spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/slopbot/cardPages.md, "Story: Save a card, see what it paid, and run the gate from the site"
+// spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/slopbot/cardPages.md, "Story: Save a card, see what it paid, and run the gate from the site"; spec/cards/charges.md, "Every charge sends its receipt, and one that has no address for it waits"
 import { depositTerms } from "../../cards/deposits.ts";
 import { cardTerms } from "../../cards/terms.ts";
 import type { TermsPage } from "./terms.ts";
@@ -36,7 +36,20 @@ export const privacy = (deposits: boolean): TermsPage => ({
       <p>
         We send Stripe your GitHub login, to show on that page whose card it is.
         With each charge we send your GitHub account number and the numbers of
-        the repository and the pull request.
+        the repository and the pull request, and the pull request&apos;s public
+        name.
+      </p>
+      <p>
+        Stripe also keeps the email address you type on its page. Just before a
+        charge we read that address and hand it back to Stripe, which emails you
+        the receipt. We don&apos;t store it. We also read which country issued
+        your card. US sanctions law stops us from taking some cards, and we
+        don&apos;t store the country either.
+      </p>
+      <p>
+        When you open the card page, we read the country and region that your
+        connection comes from, to see whether US sanctions law lets us take a
+        payment there. We don&apos;t store that.
       </p>
 
       <h2>Card service: what we store, and why</h2>
@@ -135,8 +148,16 @@ export const privacy = (deposits: boolean): TermsPage => ({
             <li>
               <strong>A project&apos;s wallet.</strong> We keep the address, who
               set it and when. People with write access to the repository can see
-              it. It is also public on the deposit page of each request that
-              offers the project a part, before anyone pays.
+              it. A few requests from 25 and 26 December 2026 also show it on
+              their public deposit page.
+            </li>
+            <li>
+              <strong>US sanctions checks.</strong> We look up the wallet that
+              pays, and a project&apos;s wallet, in a public list on Base. We keep
+              the result only when a wallet that paid is on the list. When you
+              open the deposit page, or turn on a project&apos;s share or set its
+              wallet, we read the country and region your connection comes from.
+              We don&apos;t store that.
             </li>
             <li>
               <strong>Opening the deposit page.</strong> Your browser asks GitHub

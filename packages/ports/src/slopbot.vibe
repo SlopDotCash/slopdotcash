@@ -200,6 +200,12 @@ export schema CardDepositRead {
   readonly asking: boolean
 }
 
+export type PayeeListing = "ListedNo" | "ListedYes" | "ListUnread"
+
+export service PayeeList {
+  listingOf(address: string): PayeeListing!!
+}
+
 export service CardDeposits {
   byItem(item: string): (CardDeposit | null)!ReadFailure
   byPull(pull: FeePull): (CardDepositRead | null)!ReadFailure

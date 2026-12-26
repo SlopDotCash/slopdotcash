@@ -103,6 +103,18 @@ const cardLetters: Readonly<Record<CardNotice["kind"], CardLetter>> = {
     counted: "Pages opened",
     next: "Nobody else can open one until tomorrow (UTC). Look in the card_consents table for one person or script behind it.",
   },
+  "no-receipt": {
+    subject: "a charge has no address for its receipt",
+    what: (when) => `A card charge was not sent because Stripe gave no email address for its receipt on ${when}.`,
+    counted: "Charges not sent",
+    next: "Nothing was charged. Check that the Stripe key may read payment methods and customers, and search the card service log for card_charge.",
+  },
+  "blocked-issuer": {
+    subject: "a card from a blocked country was not charged",
+    what: (when) => `A saved card turned out to be issued in a blocked country on ${when}.`,
+    counted: "Charges not sent",
+    next: "Nothing was charged, and nothing will be on that card. There is nothing to do.",
+  },
 }
 
 export type AdminNotice =
@@ -159,11 +171,12 @@ function adminText(admin: AdminNotice): string {
     ].join("\n")
   }
   if (admin.kind === "card") {
-    const { kind, mode, day, count } = admin.notice
+    const { kind, mode, day, count, repositoryId, pullNumber } = admin.notice
     const letter = cardLetters[kind]
     return [
       letter.what(`${day} (UTC), in ${mode} mode`),
       `${letter.counted}: ${count}.`,
+      ...repositoryId === undefined || pullNumber === undefined ? [] : [`First one: repository ${repositoryId}, pull request ${pullNumber}.`],
       letter.next,
       "To stop new cards and charges, set CARD_MODE to paused in Slopbot, the card service and the site and release. Refunds go on.",
       "",

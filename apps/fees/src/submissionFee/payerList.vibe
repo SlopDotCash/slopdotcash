@@ -1,0 +1,52 @@
+// spec/fees/cardDeposits.md, "A payer on the US sanctions list is never accepted, kept or refunded, and an unread list delays only that deposit"; spec/slopbot/cardDeposits.md, "An admin sets the wallet a project's part goes to, and a new owner clears it"
+import { EvmRpc, checksum, encodeCall, evmRpc } from "@repo/platform/chain/evm"
+import { PayeeList } from "@repo/ports/slopbot"
+import { type ListRead, type ScreenStep, listRead, sanctionsOracle, screened, unreadLimit } from "../../gen/fees__cardDeposits.effect.vibe"
+import { sanctionsListAbi } from "./abi.ts"
+import { failureReason } from "./steps.vibe"
+
+const timeoutMs = 3_000
+const maxBytes = 4_096
+
+export effect function listingOf(url: Redacted.Redacted<string>, address: string) {
+  const asked = effect {
+    const [to, account] = [checksum(sanctionsOracle), checksum(address)]
+    if (to === undefined || account === undefined) return "ListUnread" as ListRead
+    provide evmRpc({ urls: Redacted.make([Redacted.value(url)]), chainId: 8453n, timeoutMs, maxBytes }) {
+      return listRead(try (try EvmRpc).call({ to, data: try encodeCall(sanctionsListAbi, "isSanctioned", [account]), block: "latest" }))
+    }
+  }
+  return asked catch effect (error) => {
+    try Effect.logWarning("submission_fee_list_unread", { reason: failureReason(error) })
+    return "ListUnread" as ListRead
+  }
+}
+
+export interface PayerScreen {
+  readonly url: Redacted.Redacted<string> | undefined
+  unread: number
+}
+
+export function payerScreen(url: Redacted.Redacted<string> | undefined): PayerScreen {
+  return { url, unread: 0 }
+}
+
+export effect function screenPayer(screen: PayerScreen, payer: string) {
+  const listing: ListRead = screen.url === undefined || screen.unread >= unreadLimit ? "ListUnread" : try listingOf(screen.url, payer)
+  if (listing === "ListUnread") screen.unread += 1
+  return screened(listing) satisfies ScreenStep
+}
+
+export function payeeList(rpcUrls: string) {
+  return Layer.effect(PayeeList, effect {
+    const client = try HttpClient.HttpClient
+    const urls = Effect.try(() => JSON.parse(rpcUrls) as Readonly<Record<string, unknown>>) catch () => ({}) as Readonly<Record<string, unknown>>
+    const url = urls["base-mainnet"]
+    return {
+      listingOf: (address) => effect {
+        if (typeof url !== "string") return "ListUnread" as const
+        return try provideService(listingOf(Redacted.make(url), address), HttpClient.HttpClient, client)
+      },
+    }
+  })
+}

@@ -5116,18 +5116,18 @@
     },
     {
       "path": "spec/cards/charges.md",
-      "sha256": "f106831b9b888fd125bcdc655f5ee73d465e7eeb87639ca9579af5a0496e49ac",
+      "sha256": "7e5e785db5188efbedbfb42744b1ae7fee11fc022659e01d521acd53d1cf5886",
       "module": "cards__charges",
       "stories": [
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due",
-          "line": 12
+          "line": 13
         }
       ],
       "rules": [
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Off is inert, record writes only a note, and a key works only in its own mode",
-          "line": 18,
+          "line": 19,
           "definitions": [
             "KeyKind",
             "Readiness",
@@ -5141,7 +5141,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Paused stops new cards and charges, and money still goes back",
-          "line": 59,
+          "line": 60,
           "definitions": [
             "takesNewWork",
             "returnsMoney",
@@ -5151,11 +5151,12 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Consent is written before Stripe is asked, and only the author of a standing ask may save a card",
-          "line": 78,
+          "line": 79,
           "definitions": [
             "StartAnswer",
             "StartFacts",
             "termsVersion",
+            "priorTermsVersion",
             "oldTermsVersion",
             "termsCents",
             "startsPerDay",
@@ -5168,18 +5169,19 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A card is saved from Stripe's own record, and backs at most three GitHub accounts",
-          "line": 126,
+          "line": 131,
           "definitions": [
             "SaveFacts",
             "accountsPerCard",
             "savesCard",
+            "lawACardFromABlockedCountryIsRefused",
             "lawAFourthAccountIsRefused",
             "lawAUsedConsentSavesNothing"
           ]
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / One statement claims a charge, and it needs a fresh confirmation, a real ask and an active card of the same mode",
-          "line": 158,
+          "line": 167,
           "definitions": [
             "DepositHeld",
             "depositBars",
@@ -5188,6 +5190,11 @@
             "claimEverySeconds",
             "freshlyConfirmed",
             "withinLimit",
+            "takesRoom",
+            "opensSend",
+            "lawAnUnsentChargeHoldsNothingBack",
+            "lawEveryFirstSendTakesRoom",
+            "lawAFirstSendNeverPassesTheLimit",
             "claimCents",
             "rowCents",
             "claimsCharge",
@@ -5205,7 +5212,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A claimed charge is looked up at Stripe before every send, and never sent blindly",
-          "line": 227,
+          "line": 252,
           "definitions": [
             "Seen",
             "SendStep",
@@ -5227,8 +5234,18 @@
           ]
         },
         {
+          "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Every charge sends its receipt, and one that has no address for it waits",
+          "line": 342,
+          "definitions": [
+            "ReceiptStep",
+            "receiptStep",
+            "lawNoChargeWithoutAReceipt",
+            "lawABlockedIssuerIsNeverCharged"
+          ]
+        },
+        {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A failed charge, or a card removed during a notice, locks the account until Slop Cash clears it",
-          "line": 317,
+          "line": 377,
           "definitions": [
             "CardState",
             "afterRefusal",
@@ -5253,7 +5270,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Waived and landed work is refunded whatever the repository does now, and a first charge on request",
-          "line": 378,
+          "line": 438,
           "definitions": [
             "ChargeState",
             "RefundAnswer",
@@ -5270,7 +5287,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A refund that fails or waits a day is told to an administrator",
-          "line": 417,
+          "line": 477,
           "definitions": [
             "refundAlertSeconds",
             "refundPatience",
@@ -5280,7 +5297,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Stripe's notices count only with a valid signature over the exact bytes received",
-          "line": 438,
+          "line": 498,
           "definitions": [
             "Notice",
             "toleranceSeconds",
@@ -5304,7 +5321,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A person can remove their card at any time, and records are compared with Stripe every day",
-          "line": 497,
+          "line": 557,
           "definitions": [
             "compareSeconds",
             "stuckSeconds",
@@ -5317,7 +5334,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Samples cover each mode, answer and edge",
-          "line": 531,
+          "line": 591,
           "definitions": [
             "listedValues",
             "startBase",
@@ -5339,15 +5356,19 @@
             "dueSinceValues",
             "signedAtValues",
             "claimedTodayValues",
+            "takenTodayValues",
+            "amountValues",
             "nowValues",
             "startValues",
             "saveValues",
+            "issuerValues",
             "claimValues"
           ]
         }
       ],
       "imports": [
-        "slopbot__cardGate"
+        "slopbot__cardGate",
+        "cards__places"
       ],
       "references": [
         {
@@ -5359,8 +5380,16 @@
           "line": 8
         },
         {
+          "target": "./places.md",
+          "line": 140
+        },
+        {
           "target": "../slopbot/cardDeposits.md",
-          "line": 167
+          "line": 176
+        },
+        {
+          "target": "./places.md",
+          "line": 355
         }
       ]
     },
@@ -5444,7 +5473,7 @@
     },
     {
       "path": "spec/cards/shares.md",
-      "sha256": "9ed990541cc903c871a7d01fb6a2e5a53423b073c5aa0e6696a922ca77cba1a3",
+      "sha256": "9178adf7ea0841a32cd92749f9a98d94d782bda88dad6176ba1d5f16dc2a5ee8",
       "module": "cards__shares",
       "stories": [
         {
@@ -5464,8 +5493,16 @@
           ]
         },
         {
-          "heading": "Story: Record a project's share of a rejection its contributor paid for / A repository earns at 183 days with merged work from three outside people",
+          "heading": "Story: Record a project's share of a rejection its contributor paid for / Nobody turns the share on from a place US sanctions law bars us from paying",
           "line": 47,
+          "definitions": [
+            "mayTurnOnFrom",
+            "lawAnUnknownPlaceMayTurnOn"
+          ]
+        },
+        {
+          "heading": "Story: Record a project's share of a rejection its contributor paid for / A repository earns at 183 days with merged work from three outside people",
+          "line": 61,
           "definitions": [
             "Earning",
             "earningAgeSeconds",
@@ -5477,7 +5514,7 @@
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / The contributor is told of the share on the ask, only when the repository earns",
-          "line": 71,
+          "line": 85,
           "definitions": [
             "tellsShare",
             "lawAnUnreadGitHubTellsNobody",
@@ -5486,7 +5523,7 @@
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / A contributor sees how often the project merges, from five decided pull requests on",
-          "line": 87,
+          "line": 101,
           "definitions": [
             "recordPulls",
             "recordMinimum",
@@ -5501,7 +5538,7 @@
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / The share is 75% of what is left after Stripe's fee, and stops at $100 a month",
-          "line": 118,
+          "line": 132,
           "definitions": [
             "shareBasisPoints",
             "monthlyShareCents",
@@ -5515,7 +5552,7 @@
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / A charge shares nothing when its price is old, nobody was told, the card is linked, disputes pause it, the month is full or nothing is left",
-          "line": 147,
+          "line": 161,
           "definitions": [
             "ShareAnswer",
             "pauseDisputes",
@@ -5531,7 +5568,7 @@
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / Shares are recorded in a step of their own, once, and never on a guessed fee",
-          "line": 181,
+          "line": 195,
           "definitions": [
             "ShareStep",
             "standingCharge",
@@ -5543,7 +5580,7 @@
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / A share is cancelled when its charge goes back, is disputed or no longer stands",
-          "line": 208,
+          "line": 222,
           "definitions": [
             "ShareState",
             "afterCharge",
@@ -5553,7 +5590,7 @@
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / Samples cover each reason and edge",
-          "line": 228,
+          "line": 242,
           "definitions": [
             "ageSecondsValues",
             "peopleValues",
@@ -5568,7 +5605,8 @@
       ],
       "imports": [
         "slopbot__cardGate",
-        "cards__charges"
+        "cards__charges",
+        "cards__places"
       ],
       "references": [
         {
@@ -5580,8 +5618,12 @@
           "line": 10
         },
         {
+          "target": "./places.md",
+          "line": 49
+        },
+        {
           "target": "../slopbot/cardDeposits.md",
-          "line": 93
+          "line": 107
         }
       ]
     },
@@ -11268,7 +11310,7 @@
     },
     {
       "path": "spec/fees/buyback.md",
-      "sha256": "b69d37c8049bd7a13a3ad0267691e763bdb7a8b1a157de457a9e27ac74f92e14",
+      "sha256": "3784a4bd4c99c06e01cdf68ec3fe272ec4d43acda6cc7324861b3959b24a89f1",
       "module": "fees__buyback",
       "stories": [
         {
@@ -11277,11 +11319,11 @@
         },
         {
           "heading": "Story: Bridge the available share through one exact order at a time",
-          "line": 178
+          "line": 179
         },
         {
           "heading": "Story: Continue without counting income, shares or orders twice",
-          "line": 328
+          "line": 329
         }
       ],
       "rules": [
@@ -11321,7 +11363,7 @@
         },
         {
           "heading": "Story: Commit each share of fee income once / The Worker configuration is a published component",
-          "line": 97,
+          "line": 98,
           "definitions": [
             "canPublishWorker",
             "publishWorker",
@@ -11335,7 +11377,7 @@
         },
         {
           "heading": "Story: Commit each share of fee income once / Each evaluation that signs nothing records one outcome, once",
-          "line": 112,
+          "line": 113,
           "definitions": [
             "BridgeRoute",
             "BridgeQuote",
@@ -11357,7 +11399,7 @@
         },
         {
           "heading": "Story: Bridge the available share through one exact order at a time / An EVM order first approves exactly its amount to the pinned bridge",
-          "line": 180,
+          "line": 181,
           "definitions": [
             "BridgeOrder",
             "unreleased",
@@ -11377,7 +11419,7 @@
         },
         {
           "heading": "Story: Bridge the available share through one exact order at a time / A deposit is in transit only from its finalized order receipt; a failed order releases its share",
-          "line": 247,
+          "line": 248,
           "definitions": [
             "BridgeReceipt",
             "canLoseSend",
@@ -11391,7 +11433,7 @@
         },
         {
           "heading": "Story: Bridge the available share through one exact order at a time / An unfilled order stays in transit until fulfillment or refund is proven",
-          "line": 272,
+          "line": 273,
           "definitions": [
             "ArrivalEvidence",
             "RefundEvidence",
@@ -11418,7 +11460,7 @@
         },
         {
           "heading": "Story: Continue without counting income, shares or orders twice / Cumulative accounting stays within its shares and every journal entry is past and positive",
-          "line": 330,
+          "line": 331,
           "definitions": [
             "openSend",
             "alwaysShareBounded",
@@ -11492,7 +11534,7 @@
         },
         {
           "target": "./conversion.md",
-          "line": 135
+          "line": 136
         }
       ]
     },
@@ -12029,18 +12071,18 @@
     },
     {
       "path": "spec/fees/cardDeposits.md",
-      "sha256": "95cdb1413a8820d7cbbfecfda0935ba2b20b0dcb1604800a6e13a00c7e711ce6",
+      "sha256": "132f3a1b2798c47878fd3a66fa537e5d57514629f9efb4182e006025b356ce00",
       "module": "fees__cardDeposits",
       "stories": [
         {
           "heading": "Story: Take, return and split a card gate deposit exactly as it was asked",
-          "line": 21
+          "line": 29
         }
       ],
       "rules": [
         {
           "heading": "Story: Take, return and split a card gate deposit exactly as it was asked / The split ledgers are published constants, and a ledger with no contract does nothing",
-          "line": 27,
+          "line": 35,
           "definitions": [
             "CardLedger",
             "cardDepositMinor",
@@ -12056,7 +12098,7 @@
         },
         {
           "heading": "Story: Take, return and split a card gate deposit exactly as it was asked / A deposit pays its row only as exactly the asked stablecoin, to the row's address, first",
-          "line": 75,
+          "line": 83,
           "definitions": [
             "CardRefusal",
             "CardDepositFacts",
@@ -12068,7 +12110,7 @@
         },
         {
           "heading": "Story: Take, return and split a card gate deposit exactly as it was asked / A deposit is sent only as its row decided, and a kept one proves both parts",
-          "line": 119,
+          "line": 128,
           "definitions": [
             "CardResolveFacts",
             "cardResolveAction",
@@ -12082,12 +12124,37 @@
           ]
         },
         {
-          "heading": "Story: Take, return and split a card gate deposit exactly as it was asked / Only Slop's part of a kept deposit is fee income, once",
-          "line": 156,
+          "heading": "Story: Take, return and split a card gate deposit exactly as it was asked / A payer on the US sanctions list is never accepted, kept or refunded, and an unread list delays only that deposit",
+          "line": 165,
           "definitions": [
+            "payerListedReason",
+            "ListRead",
+            "ScreenStep",
+            "sanctionsOracle",
+            "sanctionsChainId",
+            "unreadLimit",
+            "listRead",
+            "screened",
+            "lawOnlyACleanAnswerMovesMoney",
+            "lawNoAnswerHoldsNobody",
+            "lawAnEmptyAnswerIsNoAnswer",
+            "listingValues",
+            "answerValues"
+          ]
+        },
+        {
+          "heading": "Story: Take, return and split a card gate deposit exactly as it was asked / Only Slop's part of a kept deposit is fee income, once",
+          "line": 211,
+          "definitions": [
+            "CardShare",
             "CardKeptRow",
+            "cardWhollySlops",
+            "cardSettled",
             "cardIncome",
+            "cardProjectDue",
             "lawCardProjectPartIsNeverIncome",
+            "lawCardIncomeAndDueAreWhatSlopHolds",
+            "lawCardNothingIsDueTwice",
             "lawCardUnkeptIsNoIncome",
             "cardKeptBase",
             "cardKeptValues"
@@ -12095,11 +12162,19 @@
         },
         {
           "heading": "Story: Take, return and split a card gate deposit exactly as it was asked / Anyone may read a deposit's state, and a way to pay is offered only while it would count",
-          "line": 182,
+          "line": 252,
           "definitions": [
             "CardWayFacts",
             "cardWayOffered",
             "lawNoWayAfterPaidOrSettled",
+            "lawABlockedPlaceIsOfferedNoWay",
+            "depositOnHold",
+            "lawASettledDepositIsNotOnHold",
+            "lawOnlyTheListHolds",
+            "reasonValues",
+            "depositPlaceBlocked",
+            "lawAnUnknownPlaceMayPay",
+            "regionValues",
             "wayBase",
             "wayFactsValues"
           ]
@@ -12107,26 +12182,35 @@
       ],
       "imports": [
         "fees__submissionFeeDeposits",
-        "backend__submissionFeeTerms"
+        "backend__submissionFeeTerms",
+        "cards__places"
       ],
       "references": [
         {
           "target": "./submissionFeeStandingDeposits.md",
-          "line": 11
+          "line": 19
         },
         {
           "target": "./submissionFeeSends.md",
-          "line": 52
+          "line": 60
+        },
+        {
+          "target": "../slopbot/cardDeposits.md",
+          "line": 186
         },
         {
           "target": "./composition.md",
-          "line": 165
+          "line": 224
+        },
+        {
+          "target": "../cards/places.md",
+          "line": 272
         }
       ]
     },
     {
       "path": "spec/fees/composition.md",
-      "sha256": "5d2dbcc1ce6a1ea31055389d13a3e55d0a012c0158565da18f0b66bb15338c21",
+      "sha256": "fc6a5df3c341c54c715f1f700d9824e40ac5bca462203ab9f56196249a5dac02",
       "module": "fees__composition",
       "stories": [
         {
@@ -13505,7 +13589,7 @@
     },
     {
       "path": "spec/fees/runtime.md",
-      "sha256": "92454d3631012d013cb84c61125d5ebb0baa8c5cdaaedeac8a27295969709394",
+      "sha256": "47d51776369651630cf7f660cfd76b09048c3963f5135bfb12c7f16eb1dd048e",
       "module": "fees__runtime",
       "stories": [
         {
@@ -13563,7 +13647,7 @@
         },
         {
           "heading": "Story: Publish the fee Worker only from a reviewed release and its preflight / Signing needs a live mode and owner-verified readiness for the exact wallet",
-          "line": 125,
+          "line": 128,
           "definitions": [
             "canVerifyReadiness",
             "verifyReadiness",
@@ -13586,7 +13670,7 @@
         },
         {
           "heading": "Story: Publish the fee Worker only from a reviewed release and its preflight / Owner readiness and replacement activation are reviewed Worker configuration bound to the exact fee wallet address",
-          "line": 164,
+          "line": 167,
           "definitions": [
             "readinessEntryApplies",
             "stepReadinessOnlyByOwnerOrPublication",
@@ -13597,7 +13681,7 @@
         },
         {
           "heading": "Story: Publish the fee Worker only from a reviewed release and its preflight / Simulation samples cover complete, incomplete and staging configurations",
-          "line": 201,
+          "line": 204,
           "definitions": [
             "liveAll",
             "configValues",
@@ -13616,6 +13700,10 @@
         {
           "target": "./buyback.md",
           "line": 18
+        },
+        {
+          "target": "./cardDeposits.md",
+          "line": 75
         }
       ]
     },
@@ -15084,7 +15172,7 @@
     },
     {
       "path": "spec/frontend/feePages.md",
-      "sha256": "8741b6704212ebb61d786abfefeb64d823c271d096da5bd55db1643f197b1a89",
+      "sha256": "d2059fa701141cc0709e162da99acd2ecb3a43264b0a37d9fe9a8f921531d331",
       "module": "frontend__feePages",
       "stories": [
         {
@@ -15146,7 +15234,7 @@
         },
         {
           "heading": "Story: Pay a refundable deposit for a pull request or a private report from any wallet / Nothing is offered while the deposit is switched off, and a recorded deposit is still shown",
-          "line": 221,
+          "line": 231,
           "definitions": [
             "PayPage",
             "FreshRead",
@@ -15182,7 +15270,7 @@
         },
         {
           "heading": "Story: Pay a refundable deposit for a pull request or a private report from any wallet / The wallet is asked only after a fresh read shows the same amount due, from one saved attempt per item",
-          "line": 287,
+          "line": 297,
           "definitions": [
             "recordWaitSeconds",
             "depositedWithinHour",
@@ -15210,7 +15298,7 @@
         },
         {
           "heading": "Story: Pay a refundable deposit for a pull request or a private report from any wallet / A deposit is received at canonical inclusion and finished only at finality, and a deposit from the tab blocks another for an hour",
-          "line": 365,
+          "line": 375,
           "definitions": [
             "autoAskLimit",
             "autoFastAsks",
@@ -15229,7 +15317,7 @@
         },
         {
           "heading": "Story: Pay a refundable deposit for a pull request or a private report from any wallet / Rules",
-          "line": 425,
+          "line": 435,
           "definitions": [
             "alwaysAttemptSaved",
             "alwaysOnlyDueOffersWays",
@@ -15306,12 +15394,16 @@
           "line": 163
         },
         {
+          "target": "../cards/places.md",
+          "line": 181
+        },
+        {
           "target": "./batchedDeposit.md",
-          "line": 375
+          "line": 385
         },
         {
           "target": "./ownerVault.md",
-          "line": 390
+          "line": 400
         }
       ]
     },
@@ -41924,18 +42016,18 @@
     },
     {
       "path": "spec/slopbot/cardDeposits.md",
-      "sha256": "41e8e4e0fed88f3a3bf87a2f7045ae1c4c6684f55b57e134485c523e49616ed2",
+      "sha256": "ee4391a90e39cf27bc9f31fcff8279d3231cd024d33ac30e4fd74ecef0e351a2",
       "module": "slopbot__cardDeposits",
       "stories": [
         {
           "heading": "Story: Pay a refundable stablecoin deposit instead of saving a card",
-          "line": 17
+          "line": 22
         }
       ],
       "rules": [
         {
           "heading": "Story: Pay a refundable stablecoin deposit instead of saving a card / A live ask fixes where a kept deposit goes, and says so",
-          "line": 23,
+          "line": 28,
           "definitions": [
             "depositCents",
             "projectPartCents",
@@ -41950,7 +42042,7 @@
         },
         {
           "heading": "Story: Pay a refundable stablecoin deposit instead of saving a card / A project can ask for cards only",
-          "line": 58,
+          "line": 66,
           "definitions": [
             "offersNewDeposit",
             "lawCardsOnlyOffersNoDeposit",
@@ -41959,7 +42051,7 @@
         },
         {
           "heading": "Story: Pay a refundable stablecoin deposit instead of saving a card / A paid deposit stands in for a card on its own pull request only",
-          "line": 78,
+          "line": 86,
           "definitions": [
             "DepositPaid",
             "covers",
@@ -41971,7 +42063,7 @@
         },
         {
           "heading": "Story: Pay a refundable stablecoin deposit instead of saving a card / A deposit is kept only after a seven-day notice of its own",
-          "line": 102,
+          "line": 110,
           "definitions": [
             "noticeStands",
             "lawACardNoticeNeverKeepsADeposit",
@@ -41980,7 +42072,7 @@
         },
         {
           "heading": "Story: Pay a refundable stablecoin deposit instead of saving a card / Every paid deposit gets one outcome, kept only for a confirmed rejection, and every doubt refunds",
-          "line": 119,
+          "line": 127,
           "definitions": [
             "Ruling",
             "DepositOutcome",
@@ -42003,19 +42095,21 @@
         },
         {
           "heading": "Story: Pay a refundable stablecoin deposit instead of saving a card / An admin sets the wallet a project's part goes to, and a new owner clears it",
-          "line": 196,
+          "line": 204,
           "definitions": [
             "standingContract",
             "WalletFacts",
             "WalletStep",
             "walletStep",
             "lawOnlyAnAdminMovesTheWallet",
-            "lawAWalletIsNeverSlops"
+            "lawAWalletIsNeverSlops",
+            "lawNoBarredWalletIsRecorded",
+            "lawAWalletCanAlwaysBeCleared"
           ]
         },
         {
           "heading": "Story: Pay a refundable stablecoin deposit instead of saving a card / Samples cover each deposit, ruling and wallet",
-          "line": 228,
+          "line": 248,
           "definitions": [
             "publishedValues",
             "monthCentsValues",
@@ -42046,23 +42140,35 @@
         },
         {
           "target": "../fees/cardDeposits.md",
-          "line": 12
+          "line": 17
         },
         {
           "target": "../cards/shares.md",
-          "line": 28
-        },
-        {
-          "target": "../cards/charges.md",
-          "line": 85
+          "line": 34
         },
         {
           "target": "../fees/cardDeposits.md",
-          "line": 142
+          "line": 36
+        },
+        {
+          "target": "../cards/charges.md",
+          "line": 93
+        },
+        {
+          "target": "../fees/cardDeposits.md",
+          "line": 150
         },
         {
           "target": "../cards/shares.md",
-          "line": 199
+          "line": 207
+        },
+        {
+          "target": "../cards/places.md",
+          "line": 212
+        },
+        {
+          "target": "../fees/cardDeposits.md",
+          "line": 213
         }
       ]
     },
@@ -42294,7 +42400,7 @@
     },
     {
       "path": "spec/slopbot/cardPages.md",
-      "sha256": "5a66eb246437a43bac386f85c0d8dc843fbd620b765dc8ddee4e327b9d0ab17b",
+      "sha256": "dc61a746043faf28d913cae7224c076f9ea4f57f28d61252ace60ee64694490e",
       "module": "slopbot__cardPages",
       "stories": [
         {
@@ -42323,20 +42429,25 @@
             "cardPage",
             "offersCard",
             "lawOnlyAStandingAskOffersACard",
+            "lawABlockedPlaceIsNeverOfferedACard",
+            "StripeStep",
+            "stripeStep",
+            "lawAnUnknownPlaceStillAsks",
             "lawTheReturnAddressNeverSavesACard"
           ]
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / A person with a saved card can replace it without removing it first",
-          "line": 118,
+          "line": 132,
           "definitions": [
             "offersReplacement",
-            "lawOnlyASavedCardIsReplaced"
+            "lawOnlyASavedCardIsReplaced",
+            "lawABlockedPlaceReplacesNoCard"
           ]
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out",
-          "line": 135,
+          "line": 151,
           "definitions": [
             "HolderState",
             "cardHeld",
@@ -42346,7 +42457,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub",
-          "line": 154,
+          "line": 170,
           "definitions": [
             "setupPerWindow",
             "setupWindowSeconds",
@@ -42365,7 +42476,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Setup shows whether a repository earns, and its admin turns the share on",
-          "line": 225,
+          "line": 241,
           "definitions": [
             "earningReadSeconds",
             "earningRetrySeconds",
@@ -42386,7 +42497,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Samples cover each answer, card and charge",
-          "line": 298,
+          "line": 314,
           "definitions": [
             "peopleValues",
             "checkedAtValues",
@@ -42395,6 +42506,8 @@
             "recentValues",
             "startSamples",
             "trySamples",
+            "placeValues",
+            "regionValues",
             "factsValues",
             "rulingValues",
             "moneyValues"
@@ -42404,6 +42517,7 @@
       "imports": [
         "slopbot__cardGate",
         "cards__charges",
+        "cards__places",
         "cards__shares"
       ],
       "references": [
@@ -42428,20 +42542,24 @@
           "line": 36
         },
         {
+          "target": "../cards/places.md",
+          "line": 91
+        },
+        {
           "target": "./cardDeposits.md",
-          "line": 140
+          "line": 156
         },
         {
           "target": "../backend/projects.md",
-          "line": 172
+          "line": 188
         },
         {
           "target": "../cards/charges.md",
-          "line": 178
+          "line": 194
         },
         {
           "target": "../cards/shares.md",
-          "line": 228
+          "line": 244
         }
       ]
     },
