@@ -27,6 +27,15 @@ const unavailableModel = (value: string): boolean => isUnavailableModelIdentifie
 
 /** @throws {never} */
 function instant(iso: string): number {
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:T|$)/u.exec(iso);
+  if (match !== null) {
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+    const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+    if (daysInMonth === undefined || day < 1 || day > daysInMonth) return -1;
+  }
   const millis = Date.parse(iso);
   return Number.isSafeInteger(millis) && millis > 0 ? millis : -1;
 }
