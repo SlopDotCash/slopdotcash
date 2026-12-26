@@ -1,0 +1,200 @@
+import { assert, layer } from "@effect/vitest"
+import { secp256k1 } from "@noble/curves/secp256k1.js"
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js"
+import { EvmRpc, type Hex, keccak } from "@repo/platform/chain/evm"
+import { webCrypto } from "@repo/platform/crypto"
+import { outbound } from "@repo/platform/http"
+import { fileJournal } from "@repo/platform/journal"
+import { frozenCopy } from "@repo/platform/testing/frozen"
+import { type Bytes32, type EvmAddress, awardCall, awardId } from "../src/chain/evm/abi.ts"
+import { allocationRoot, commitMonthlyLeafCalldata, monthlyDigest, monthlyReserveCall, monthlyReserveDigest, monthlyRootCall, sumTree } from "../src/chain/evm/monthlyRoot.ts"
+import { ordinaryFeeBase } from "../src/kernels/fees.ts"
+import { type Period, parsePeriod } from "../src/kernels/calendar.ts"
+import type { SendContext } from "../src/keeper/attempts.vibe"
+import { journalRegistry, keeperConfig, modelConfiguration } from "../src/keeper/config.vibe"
+import { type HeldAccounts, KeeperHolds } from "../src/keeper/holds.vibe"
+import { configuredStart, keeperCore } from "../src/keeper/lifecycle.vibe"
+import { type MonthlySubmission, Authorization, submitEvmMonthly } from "../src/keeper/monthly.vibe"
+import { operatorKey } from "../src/keeper/signer.vibe"
+import { IDENTITY_KEY, openKeeperStore, recordOf } from "../src/keeper/store.vibe"
+import { widen } from "../src/keeper/units.ts"
+import { withClosedParts } from "../src/monthlyCommitment/closedParts.ts"
+import type { EvmDeployment } from "../src/vault/policy.vibe"
+import { abiWords as words, holdMonth as entries, holdMonthTotal as total, publishedParts, solanaRoots } from "./support/holdMonth.ts"
+
+const CHAIN = 4663n
+const project = "hold-journey"
+const vault = `0x${"a1".repeat(20)}` as EvmAddress
+const asset = `0x${"a2".repeat(20)}`
+const authorityKey = "59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d"
+const authority = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8"
+const operatorPrivate: Hex = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"
+const operator = "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266"
+const snapshot = `0x${"5a".repeat(32)}` as Bytes32
+const period = parsePeriod("2026-11") as Period
+
+effect function same(actual: unknown, expected: unknown) {
+  try sync(() => assert.deepStrictEqual(actual, expected))
+}
+
+effect function signedBy(key: string, digest: Bytes32) {
+  const signature = try Effect.try(() => secp256k1.sign(hexToBytes(digest.slice(2)), hexToBytes(key), { prehash: false, lowS: true, format: "recovered" }))
+  return `${try Effect.try(() => bytesToHex(signature.slice(1, 65)))}${(27 + (signature[0] ?? 0)).toString(16)}`
+}
+
+const request = { projectId: project, period: "2026-11", network: "robinhood-mainnet", snapshotSha256: snapshot.slice(2) }
+const deployment = { vault, asset, identityAuthority: authority }
+const parts = entries.map((entry) => ({ githubUserId: entry.actor.toString(), grossMicro: entry.gross.toString(), sourceDigest: entry.sourceDigest }))
+
+effect function reserveMonth() {
+  const tree = try Effect.try(() => sumTree(entries))
+  const terms = { allocationDigest: snapshot, allocationRoot: tree.root.hash, wholeGross: total, remainingGross: total, count: entries.length, sourceSequence: 0n }
+  const digest = try Effect.try(() => monthlyReserveDigest({ chainId: CHAIN, vault }, period, terms))
+  const legacyRoot = try Effect.try(() => allocationRoot(entries))
+  const legacyDigest = try Effect.try(() => monthlyDigest({ chainId: CHAIN, vault }, period, legacyRoot))
+  const legacyAuthorization = {
+    plan: { request, deployment, family: "evm", allocationRoot: legacyRoot, messageHex: legacyDigest.slice(2), totalGrossBase: total.toString(), entries: parts },
+    signatureHex: try signedBy(authorityKey, legacyDigest),
+  }
+  const authorization = {
+    plan: {
+      request, deployment, family: "evm", allocationRoot: tree.root.hash, messageHex: digest.slice(2), totalGrossBase: total.toString(), entries: parts,
+      evmReservation: { version: 2, allocationDigest: snapshot, allocationRoot: tree.root.hash, wholeGross: total.toString(), remainingGross: total.toString(), count: entries.length, sourceSequence: "0" },
+    },
+    signatureHex: try signedBy(authorityKey, digest),
+    legacyAuthorization,
+  }
+  return { tree, authorization, legacyAuthorization }
+}
+
+interface Chain {
+  readonly sent: Hex[]
+  readonly committed: Set<number>
+  root: Bytes32 | undefined
+}
+
+effect function vaultAnswers(chain: Chain) {
+  const answers = new Map<string, () => Hex>()
+  const remaining = () => total - [...chain.committed].reduce((sum, index) => sum + (entries[index]?.gross ?? 0n), 0n)
+  answers.set(try Effect.try(() => monthlyRootCall(period)), () => words(chain.root ?? 0n))
+  answers.set(try Effect.try(() => monthlyReserveCall(period)), () => chain.root === undefined ? words(0n, 0n, 0n, 0n, 0n) : words(snapshot, total, remaining(), 4n, 1n))
+  for (const [index, entry] of entries.entries()) {
+    const id = try Effect.try(() => awardId(CHAIN, vault, entry.sourceDigest))
+    answers.set(awardCall(id), () => chain.committed.has(index) ? words(entry.actor, entry.gross, ordinaryFeeBase(entry.gross), entry.sourceDigest, 1n, 0n) : words(0n, 0n, 0n, 0n, 0n, 0n))
+  }
+  return answers
+}
+
+effect function fakeRpc(chain: Chain) {
+  const answers = try vaultAnswers(chain)
+  const missing = () => die(new Error("not part of this test"))
+  const mined = () => Effect.sync(() => widen(chain.sent.length))
+  return {
+    chainId: () => Effect.succeed(CHAIN),
+    head: () => Effect.succeed({ number: 9n, hash: snapshot, parentHash: snapshot, timestamp: 1_796_000_000n, baseFeePerGas: 1_000_000n }),
+    blockByNumber: missing, receipt: () => Effect.succeed(undefined), finalizedReceipt: () => Effect.succeed(undefined), transaction: () => Effect.succeed(undefined), logs: missing,
+    call: ({ data }: { readonly data?: Hex }) => {
+      const answer = data === undefined ? undefined : answers.get(data)
+      return answer === undefined ? die(new Error(`unexpected call ${data}`)) : Effect.sync(answer)
+    },
+    balance: missing, nonce: mined, code: missing, storageAt: missing, estimateGas: () => Effect.succeed(100_000n), gasPrice: missing, feeHistory: missing, maxPriorityFee: missing,
+    sendRaw: (bytes: Hex) => Effect.sync(() => {
+      chain.sent.push(bytes)
+      return keccak(bytes)
+    }),
+  } as unknown as EvmRpc.Shape
+}
+
+const reviewed = { projectId: project, network: "robinhood-mainnet", chain: "robinhood", family: "evm", scope: "ordinary", chainId: CHAIN, vault, asset, identityAuthority: authority, gasCeiling: 1_000_000n, maxNativeCostWei: undefined } as unknown as EvmDeployment
+
+service Bench { readonly scratch: string }
+
+const Started = Layer.effect(Bench, effect {
+  const scratch = try acquireRelease(Effect.try(() => frozenCopy([])), (copy) => orDie(Effect.try(() => copy.dispose())))
+  return { scratch: scratch.root }
+})
+
+effect function served(journal: string, chain: Chain, holds: HeldAccounts, published: unknown) {
+  const text = try Effect.try(() => JSON.stringify({
+    apiOrigin: "https://keeper.test", network: "robinhood-mainnet", projectIds: [project], signer: operator, rpcUrl: "https://rpc.keeper.test", perRun: 10,
+    gas: { perTransaction: "5000000000000000", perDay: "9000000000000000", additionalFeeReserve: "0" },
+  }))
+  const authorization = try Schema.decodeUnknownEffect(Authorization)(published)
+  provide Layer.mergeAll(fileJournal(`${(try Bench).scratch}/${journal}.sqlite`), outbound, operatorKey(() => operatorPrivate), Layer.succeed(EvmRpc, try fakeRpc(chain)), Layer.succeed(KeeperHolds, holds)) {
+    try openKeeperStore()
+    const config = try keeperConfig(text, undefined)
+    if (config.family !== "evm") return try die(new Error("wrong family"))
+    const core = try keeperCore(try configuredStart(modelConfiguration("Execute", config, 0), journalRegistry(try recordOf(IDENTITY_KEY), config)))
+    try core.admit(1, "InternalTick")
+    const { runId } = try core.begin(1)
+    try core.checked(runId, true)
+    try core.send({ type: "indexReads", runId })
+    const answer: MonthlySubmission = try submitEvmMonthly({ config, mode: "Execute", core, runId, deployment: reviewed } satisfies SendContext, authorization, true, 10)
+    return { ...{ complete: undefined, notAdmitted: undefined, committedSources: undefined }, ...answer }
+  }
+}
+
+function leaves(answer: { readonly committedSources?: ReadonlyArray<string> | undefined; readonly complete?: boolean | undefined }) {
+  return [answer.committedSources?.map((digest) => entries.findIndex((entry) => entry.sourceDigest === digest)) ?? [], answer.complete]
+}
+
+layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeout: "120 seconds" })((it) => {
+  it.effect(`A month with closed parts keeps its signed total on both chain families, and closing changes nothing else (spec/settlement/payoutHoldGate.md, "A signed month is published with a held account's part closed")`, () => effect {
+    const { tree, authorization } = try reserveMonth()
+    const closes = (account: string) => account === "12" || account === "14"
+    const published = try Effect.try(() => withClosedParts(authorization, closes))
+    const text = try Effect.try(() => JSON.stringify(published))
+    const read = try Schema.decodeUnknownEffect(Authorization)(published)
+    const solana = try Effect.try(() => solanaRoots(closes))
+    try same({
+      evm: try Effect.try(() => sumTree(publishedParts(read.plan.entries)).root),
+      solana: solana.closed,
+      closed: read.plan.entries.map((entry) => "closed" in entry),
+      legacy: read.legacyAuthorization?.plan.entries.map((entry) => "closed" in entry),
+      named: [text.includes(`"12"`), text.includes(entries[1]?.sourceDigest ?? "11"), text.includes(`"14"`), text.includes(`"11"`)],
+      open: try Effect.try(() => withClosedParts(authorization, () => false)),
+    }, {
+      evm: tree.root,
+      solana: solana.open,
+      closed: [false, true, false, true],
+      legacy: [false, true, false, true],
+      named: [false, false, false, true],
+      open: authorization,
+    })
+  })
+
+  it.effect(`The keeper pays the parts of an EVM month beside a closed and a held one, sends none without the holds, and finds a released part again (spec/settlement/payoutHoldGate.md, "The keeper steps over a held account, and a month with a closed part is not complete")`, () => effect {
+    const { tree, authorization } = try reserveMonth()
+    const chain: Chain = { sent: [], committed: new Set(), root: tree.root.hash }
+    const closed = try Effect.try(() => withClosedParts(authorization, (account) => account === "11"))
+    const unread = try served("reserve", chain, undefined, closed)
+    const sentUnread = chain.sent.length
+    const beside = try served("reserve", chain, new Set(["13"]), closed)
+    const expected = [try Effect.try(() => commitMonthlyLeafCalldata(period, entries[1] ?? { actor: 0n, gross: 0n, sourceDigest: snapshot }, 1, tree.proofs[1] ?? []).slice(2)), try Effect.try(() => commitMonthlyLeafCalldata(period, entries[3] ?? { actor: 0n, gross: 0n, sourceDigest: snapshot }, 3, tree.proofs[3] ?? []).slice(2))]
+    const proven = expected.map((data, index) => chain.sent[index]?.includes(data) === true)
+    chain.committed.add(1)
+    chain.committed.add(3)
+    const kept = try served("reserve", chain, new Set(["13"]), closed)
+    const sentKept = chain.sent.length
+    const released = try served("reserve", chain, new Set<string>(), authorization)
+    chain.committed.add(0)
+    chain.committed.add(2)
+    try served("reserve", chain, new Set<string>(), authorization)
+    const done = try served("reserve", chain, new Set<string>(), authorization)
+    try same({ unread: [leaves(unread), sentUnread], beside: leaves(beside), proven, kept: [leaves(kept), sentKept], released: leaves(released), done: done.complete }, {
+      unread: [[[], false], 0], beside: [[1, 3], false], proven: [true, true], kept: [[[], false], 2], released: [[0, 2], false], done: true,
+    })
+  })
+
+  it.effect(`A month signed only for one whole commit waits while a part is left out (spec/settlement/payoutHoldGate.md, "The keeper steps over a held account, and a month with a closed part is not complete")`, () => effect {
+    const { legacyAuthorization } = try reserveMonth()
+    const chain: Chain = { sent: [], committed: new Set(), root: undefined }
+    const closed = try Effect.try(() => withClosedParts(legacyAuthorization, (account) => account === "12"))
+    const waiting = [try served("whole", chain, new Set<string>(), closed), try served("whole", chain, new Set(["12"]), legacyAuthorization), try served("whole", chain, undefined, legacyAuthorization)]
+    const before = chain.sent.length
+    const sent = try served("whole", chain, new Set<string>(), legacyAuthorization)
+    try same({ waiting: waiting.map((answer) => [answer.notAdmitted, answer.complete, answer.transactionId]), before, sent: [sent.alreadyCommitted, typeof sent.transactionId, chain.sent.length] }, {
+      waiting: [[true, false, null], [true, false, null], [true, false, null]], before: 0, sent: [false, "string", 1],
+    })
+  })
+})

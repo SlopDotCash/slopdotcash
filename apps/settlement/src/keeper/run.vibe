@@ -1,4 +1,4 @@
-// spec/settlement/keeperScan.md, "A deployment progresses through preflight, authority, gas, scanning and local state checks"; spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper"; spec/settlement/keeperScan.md, "Returning to scanning requires successful receipt verification and indexing"; spec/settlement/keeperRpc.md, "Exact chain preflight on the selected endpoint precedes any keeper work"; spec/settlement/keeperLifecycle.md, "Off and failed preflight settle without invoking a signer"; spec/settlement/keeperLifecycle.md, "Core completion and per-request result delivery have independent lifetimes"; spec/settlement/monthlyCommitment.md, "An admitted month stays resumable after opt-out or the window closes"
+// spec/settlement/payoutHoldGate.md, "The keeper steps over a held account, and a month with a closed part is not complete"; spec/settlement/keeperScan.md, "A deployment progresses through preflight, authority, gas, scanning and local state checks"; spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper"; spec/settlement/keeperScan.md, "Returning to scanning requires successful receipt verification and indexing"; spec/settlement/keeperRpc.md, "Exact chain preflight on the selected endpoint precedes any keeper work"; spec/settlement/keeperLifecycle.md, "Off and failed preflight settle without invoking a signer"; spec/settlement/keeperLifecycle.md, "Core completion and per-request result delivery have independent lifetimes"; spec/settlement/monthlyCommitment.md, "An admitted month stays resumable after opt-out or the window closes"
 import { EvmRpc, type SelectedEvmRpc, selectedEvmRpc } from "@repo/platform/chain/evm"
 import { WrongChain } from "@repo/platform/chain/rpc"
 import { type D1 } from "@repo/platform/d1"
@@ -18,6 +18,7 @@ import { type EvmDeployment, type ReviewedDeployment, type SolanaDeployment, rev
 import type { RegisteredDeployment } from "../vault/deployments.vibe"
 import { PaymentRpc } from "../vault/rpc.vibe"
 import { type KeeperScope, type SendContext, reasonOf } from "./attempts.vibe"
+import { KeeperHolds, leftOutState, readHolds, sendsTo } from "./holds.vibe"
 import { reconcileGas, reconcileSolanaGas } from "./budget.vibe"
 import { type EvmPrizeVaultEntry, type EvmKeeperConfig, type KeeperConfig, KeeperConfigInvalid, type PrizeVaultEntry, PrizeVaultText, type SolanaPrizeVaultEntry, chainOfId, isSolanaPrizeVault, modeLabel, prizeVaultsOf } from "./config.vibe"
 import { DEPLOYMENT_MISSING, type KeeperResult, PROJECT_MISSING, causeLabel, classifyFailure, hasFailures, stageLabel, logReceiptTransportFailure } from "./diagnostics.vibe"
@@ -203,9 +204,14 @@ effect function awards<E, R>(scope: string, perRun: number, item: Item, awardId:
   if (selected !== undefined && selected.paid === 1) {
     return [{ ...item, operation: `award:${selected.id}`, state: "paid" }] satisfies KeeperResult[]
   }
+  const holds = try KeeperHolds
   const results: KeeperResult[] = []
   for (const award of selected === undefined ? try unpaidAwards(scope, perRun) : [selected]) {
-    try markChecked(scope, award.id, try Clock.currentTimeMillis)
+    if (holds !== undefined) try markChecked(scope, award.id, try Clock.currentTimeMillis)
+    if (!sendsTo(holds, award.actor)) {
+      results.push({ ...item, operation: `award:${award.id}`, state: leftOutState(holds) })
+      continue
+    }
     const outcome = attempt(award.id, award.actor) catch effect (error) => {
       results.push({ ...item, operation: `award:${award.id}`, state: "waiting", error: reasonOf(error) })
       return undefined
@@ -419,6 +425,15 @@ export effect function runKeeper(scope: RunScope) {
     if (matches.length !== 1 || match === undefined) results.push({ projectId: id, vault: "", operation: "registry", state: "unavailable", error: PROJECT_MISSING })
     else selected.push(match)
   }
+  const holds = try readHolds(config, results)
+  provide KeeperHolds = holds {
+    try serveSelected(scope, body, selected, results)
+  }
+  return { mode: modeLabel(mode), results } satisfies KeeperRun
+}
+
+effect function serveSelected(scope: RunScope, body: RegistryBody, selected: ReadonlyArray<RegistryProject>, results: KeeperResult[]) {
+  const { config, award } = scope
   const run: RunState = { gasReconciled: false }
   const scanDeadline = try ScheduledSolanaScanDeadline
   for (const [projectIndex, project] of selected.entries()) {
@@ -440,7 +455,6 @@ export effect function runKeeper(scope: RunScope) {
       if (config.family === "evm" && !isSolanaPrizeVault(entry)) results.push(...try servePrize({ ...scope, config }, entry, run))
       if (config.family === "solana" && isSolanaPrizeVault(entry)) results.push(...try serveSolanaPrizeVault({ ...scope, config }, entry, run))
     }
-  return { mode: modeLabel(mode), results } satisfies KeeperRun
 }
 
 function publicFailure(error: unknown) {

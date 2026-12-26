@@ -35,6 +35,7 @@ import { bindCalldata, bindingTypedData } from "../src/chain/evm/typedData.ts"
 import { type Period, formatPeriod, parsePeriod, periodContaining, periodEndSeconds } from "../src/kernels/calendar.ts"
 import { ordinaryFeeBase, securityFeeOnTopBase, sponsoredReservedBase } from "../src/kernels/fees.ts"
 import { NETWORKS } from "../src/kernels/networks.ts"
+import { withClosedParts } from "../src/monthlyCommitment/closedParts.ts"
 import { fingerprintOf, readAttempt } from "../src/keeper/attempts.vibe"
 
 module node {
@@ -52,7 +53,10 @@ import { operatorKey } from "../src/keeper/signer.vibe"
 import { SolanaAttempt, operatorSolanaSeed } from "../src/keeper/solana.vibe"
 import { IDENTITY_KEY, inTransaction, keep, openKeeperStore, recordOf } from "../src/keeper/store.vibe"
 import { registryProjectDigest } from "../src/owner/ownerInstructions.ts"
+import { type TestHolds, holdsBody, holdsKey } from "./support/keeperHolds.ts"
 import { type EscrowStack, FEE_RECIPIENT, escrowStack, word } from "./support/evm/deploy.ts"
+
+const holds: TestHolds = { held: [] }
 
 service Bench {
   readonly escrow: EscrowStack
@@ -160,6 +164,8 @@ const keeperBench = (chainId: 8453 | 4663) => Layer.effect(Bench, effect {
     const path = new URL(request.url).pathname
     const authorization = published.get(path)
     if (path === "/api/v1/projects") return json(body)
+    const listed = holdsBody(request, holds)
+    if (listed !== undefined) return json(listed)
     return authorization === undefined ? new Response("missing", { status: 404 }) : json(authorization)
   })), (server) => promise(() => server.close()))
   const scratch = try acquireRelease(Effect.try(() => frozenCopy([])), (copy) => orDie(Effect.try(() => copy.dispose())))
@@ -185,7 +191,7 @@ interface Months {
 effect function operatorConfig(rpcUrl: string, budget: Budget = {}, apiOrigin?: string, months?: Months) {
   const { registry, operator, escrow } = try Bench
   return try Effect.try(() => JSON.stringify({
-    apiOrigin: apiOrigin ?? registry, network: escrow.chainId === 4663n ? "robinhood-mainnet" : "base-mainnet", projectIds: [months?.projectId ?? project], signer: operator.address, rpcUrl, perRun: 10, replacementActivated: true,
+    apiOrigin: apiOrigin ?? registry, network: escrow.chainId === 4663n ? "robinhood-mainnet" : "base-mainnet", projectIds: [months?.projectId ?? project], signer: operator.address, rpcUrl, perRun: 10, replacementActivated: true, holdsKey,
     gas: { perTransaction: budget.perTransaction ?? "5000000000000000", perDay: budget.perDay ?? "9000000000000000", additionalFeeReserve: budget.additionalFeeReserve ?? "0" },
     ...months === undefined ? {} : { monthlySchedule: { firstPeriod: formatPeriod(months.firstPeriod), cutoffSecondsAfterPeriodEnd: CUTOFF_SECONDS } },
   }))
@@ -385,6 +391,8 @@ effect function keeperWorker(script: string, vars: Readonly<Record<string, strin
         const response = intercept === undefined ? undefined : intercept(await request.clone().json() as RpcCall)
         return response ?? chain(request)
       }
+      const listed = holdsBody(request, holds)
+      if (listed !== undefined) return new Response(listed, { headers: { "content-type": "application/json" } })
       return url.pathname === "/api/v1/projects" ? new Response(registryBody, { headers: { "content-type": "application/json" } }) : new Response("missing", { status: 404 })
     },
   })), (started) => promise(() => started.dispose()))
@@ -1289,6 +1297,8 @@ const SolanaStarted = Layer.effect(SolanaBench, effect {
   const registry = try acquireRelease(promise(() => serve(async (request) => {
     const path = new URL(request.url).pathname
     if (path === "/api/v1/projects") return json(body)
+    const listed = holdsBody(request, holds)
+    if (listed !== undefined) return new Response(listed, { headers: { "content-type": "application/json" } })
     const authorization = published.get(path)
     return authorization === undefined ? new Response("missing", { status: 404 }) : new Response(authorization, { headers: { "content-type": "application/json" } })
   })), (server) => promise(() => server.close()))
@@ -1299,7 +1309,7 @@ const SolanaStarted = Layer.effect(SolanaBench, effect {
 effect function solanaConfig(perRun: number) {
   const { registry, rpc } = try SolanaBench
   return try Effect.try(() => JSON.stringify({
-    apiOrigin: registry, network: solanaNetwork, projectIds: [solanaProject], signer: solanaOperator.address, rpcUrl: rpc, perRun,
+    apiOrigin: registry, network: solanaNetwork, projectIds: [solanaProject], signer: solanaOperator.address, rpcUrl: rpc, perRun, holdsKey,
     gas: { perTransaction: "100000000", perDay: "10000000000", additionalFeeReserve: "0" },
     monthlySchedule: { firstPeriod: "2026-10", cutoffSecondsAfterPeriodEnd: CUTOFF_SECONDS },
   }))
@@ -1323,6 +1333,8 @@ effect function scheduledSolanaReadPacing() {
       const at = Date.now()
       const url = new URL(request.url)
       if (url.origin === registry && request.method === "GET") {
+        const listed = holdsBody(request, holds)
+        if (listed !== undefined) return new Response(listed, { headers: { "content-type": "application/json" } })
         if (url.pathname !== "/api/v1/projects") return new Response("missing", { status: 404 })
         registryMethods.push(request.method)
         return json({ schemaVersion: "1", projects: [{ id: solanaProject, status: "active", escrow: solanaPolicy() }], restrictions: [] })
@@ -1490,7 +1502,7 @@ effect function scanSharedSolanaReservationReceipt() {
   try solanaRun(10)
 }
 
-effect function publishSolanaMonth() {
+effect function publishSolanaMonth(closes: (account: string) => boolean = () => false) {
   const { published } = try SolanaBench
   const tree = try monthTree()
   const frozenAt = i64(FROZEN_AT)
@@ -1502,7 +1514,12 @@ effect function publishSolanaMonth() {
     family: "solana", allocationRoot: tree.root, messageHex: hex(message), totalGrossBase: tree.total.toString(), frozenAt: FROZEN_AT.toString(),
     entries: monthEntries.map((entry) => ({ githubUserId: entry.actor.toString(), grossMicro: entry.gross.toString(), sourceDigest: entry.source })),
   }
-  published.set(`/api/v1/payments/projects/${solanaProject}/monthly/2026-10/authorization/${solanaNetwork}`, JSON.stringify({ authorization: { plan, signatureHex: "0".repeat(128) } }))
+  published.set(`/api/v1/payments/projects/${solanaProject}/monthly/2026-10/authorization/${solanaNetwork}`, try Effect.try(() => JSON.stringify({ authorization: withClosedParts({ plan, signatureHex: "0".repeat(128) }, closes) })))
+}
+
+function monthDone(run: KeeperRun) {
+  const found = run.results.find((result) => result.operation === "monthly:2026-10")
+  return [found?.state, found?.complete]
 }
 
 function monthState(run: KeeperRun) {
@@ -1510,7 +1527,7 @@ function monthState(run: KeeperRun) {
 }
 
 layer(Layer.mergeAll(Layer.provideMerge(SolanaStarted, Layer.merge(webCrypto, NodeServices.layer)), NodeServices.layer), { excludeTestServices: true, timeout: "120 seconds" })((it) => {
-  it.effect('A Solana deployment progresses through preflight, authority, gas, scanning and local state checks (spec/settlement/keeperScan.md, "A deployment progresses through preflight, authority, gas, scanning and local state checks"; spec/settlement/keeperScan.md, "Returning to scanning requires successful receipt verification and indexing"; spec/settlement/keeperLifecycle.md, "Native fee liability and nonce become durable with the exact signed bytes"; spec/settlement/keeperLifecycle.md, "Restart abandons only ephemeral work and unresolved callers from that instance"; spec/settlement/keeperLifecycle.md, "Off and failed preflight settle without invoking a signer"; spec/settlement/payment.md, "A Solana pay pre-check may read confirmed chain time only to avoid an early send, never as evidence"; spec/settlement/monthlyCommitment.md, "An admitted month stays resumable after opt-out or the window closes")', () => effect {
+  it.effect('A Solana deployment progresses through preflight, authority, gas, scanning and local state checks (spec/settlement/payoutHoldGate.md, "The keeper steps over a held account, and a month with a closed part is not complete"; spec/settlement/keeperScan.md, "A deployment progresses through preflight, authority, gas, scanning and local state checks"; spec/settlement/keeperScan.md, "Returning to scanning requires successful receipt verification and indexing"; spec/settlement/keeperLifecycle.md, "Native fee liability and nonce become durable with the exact signed bytes"; spec/settlement/keeperLifecycle.md, "Restart abandons only ephemeral work and unresolved callers from that instance"; spec/settlement/keeperLifecycle.md, "Off and failed preflight settle without invoking a signer"; spec/settlement/payment.md, "A Solana pay pre-check may read confirmed chain time only to avoid an early send, never as evidence"; spec/settlement/monthlyCommitment.md, "An admitted month stays resumable after opt-out or the window closes")', () => effect {
     const { chain } = try SolanaBench
     try scheduledSolanaReadPacing()
     try solanaJournal(inTransaction((tx) => tx.run(sql`INSERT INTO awards(scope,id,actor,reserve) VALUES(${`${solanaProject}:${solanaVault}`}, ${payAward}, ${payActor.toString()}, ${"{}"})`)))
@@ -1521,6 +1538,15 @@ layer(Layer.mergeAll(Layer.provideMerge(SolanaStarted, Layer.merge(webCrypto, No
     const early = try solanaRun(10)
     const beforeMaturity = { award: outcomeOf(early, payAward)?.state, sent: chain.sent.size, seedReads: chain.seedReads }
     chain.chainTime = CHAIN_START + Number(BINDING_DELAY)
+    holds.held = [payActor.toString()]
+    const heldRun = try solanaRun(10)
+    holds.held = undefined
+    const unreadRun = try solanaRun(10)
+    holds.held = []
+    const held = {
+      award: outcomeOf(heldRun, payAward)?.state, unread: outcomeOf(unreadRun, payAward)?.state,
+      reported: unreadRun.results.find((result) => result.operation === "payout-holds")?.state, sent: chain.sent.size, seedReads: chain.seedReads,
+    }
     const confirmedTimeReads = () => chain.asked.filter((call) => call.method === "getBlockTime" || (call.method === "getSlot" && JSON.stringify(call.params[0]) === '{"commitment":"confirmed"}'))
       .map((call) => [call.method, call.params])
     const sameSlotRetry = [["getSlot", [{ commitment: "confirmed" }]], ["getBlockTime", [10]], ["getBlockTime", [10]]]
@@ -1584,12 +1610,31 @@ layer(Layer.mergeAll(Layer.provideMerge(SolanaStarted, Layer.merge(webCrypto, No
     try scanSharedSolanaReservationReceipt()
     try publishSolanaMonth()
     const sentBefore = chain.sent.size
+    holds.held = undefined
+    const withoutHolds = monthDone(try solanaRun(10))
+    const unreadLeaves = chain.sent.size - sentBefore
+    holds.held = []
     const oneLeaf = try solanaRun(1)
     const afterOne = chain.sent.size - sentBefore
     const month = monthAddress(solanaProgram, solanaProjectPda, monthPeriod)
     const [leaf] = monthEntries
     if (leaf !== undefined) chain.accounts.set(settledAddress(solanaProgram, month, leaf.source), programAccount(anchored("BindingVeto", 8, [])))
+    holds.held = ["603"]
+    try publishSolanaMonth((account) => account === "604")
     const rest = try solanaRun(10)
+    const settle = (chosen: ReadonlyArray<number>) => {
+      for (const index of chosen) {
+        const settledLeaf = monthEntries[index]
+        if (settledLeaf !== undefined) chain.accounts.set(settledAddress(solanaProgram, month, settledLeaf.source), programAccount(anchored("BindingVeto", 8, [])))
+      }
+    }
+    const besideHeld = chain.sent.size - sentBefore - afterOne
+    settle([1, 4])
+    const kept = try solanaRun(10)
+    const besideKept = [monthDone(kept), chain.sent.size - sentBefore - afterOne - besideHeld]
+    holds.held = []
+    try publishSolanaMonth()
+    const released = try solanaRun(10)
     try same({
       wrong,
       beforeMaturity,
@@ -1600,7 +1645,11 @@ layer(Layer.mergeAll(Layer.provideMerge(SolanaStarted, Layer.merge(webCrypto, No
       paid: outcomeOf(paid, payAward)?.state,
       settledRows,
       risen,
-      months: [monthState(oneLeaf), afterOne, monthState(rest), chain.sent.size - sentBefore - afterOne],
+      held,
+      withoutHolds: [withoutHolds, unreadLeaves],
+      months: [monthState(oneLeaf), afterOne, monthState(rest), besideHeld],
+      besideKept,
+      released: [monthState(released), chain.sent.size - sentBefore - afterOne - besideHeld],
     }, {
       wrong: { result: [["deployment", "unavailable", "preflight"]], seedReads: 0, sent: 0 },
       beforeMaturity: { award: "waiting", sent: 0, seedReads: 0 },
@@ -1611,7 +1660,11 @@ layer(Layer.mergeAll(Layer.provideMerge(SolanaStarted, Layer.merge(webCrypto, No
       paid: "awaiting-payment-index",
       settledRows: [[(FEE + RENT).toString(), FEE.toString()], [(FEE + RENT).toString(), (FEE + RENT).toString()]],
       risen: ["Unreconciled native balance change"],
-      months: ["execution-checked", 1, "execution-checked", 4],
+      held: { award: "held", unread: "holds-unread", reported: "unavailable", sent: 0, seedReads: 0 },
+      withoutHolds: [["execution-checked", false], 0],
+      months: ["execution-checked", 1, "execution-checked", 2],
+      besideKept: [["execution-checked", false], 0],
+      released: ["execution-checked", 2],
     })
   })
 })

@@ -1,4 +1,4 @@
-// spec/settlement/keeperScan.md, "Story: Carry a prize vault from its signed split to payment"; spec/settlement/keeperScan.md, "Only an expected wait in the split step is waiting; any other fault fails the run"; spec/settlement/keeperScan.md, "A prize split is proposed only from the next signed round and committed only after its review"; spec/settlement/keeperScan.md, "A prize vault is served only while its reviewed factory maps it and is not frozen"; spec/contracts/evmPrize.md, "Anyone commits each chunk of the proposed split once, after its 72-hour review has passed without an objection"; spec/contracts/evmPrize.md, "Anyone pays a matured award to its actor's payable binding"
+// spec/settlement/payoutHoldGate.md, "The keeper steps over a held account, and a month with a closed part is not complete"; spec/settlement/keeperScan.md, "Story: Carry a prize vault from its signed split to payment"; spec/settlement/keeperScan.md, "Only an expected wait in the split step is waiting; any other fault fails the run"; spec/settlement/keeperScan.md, "A prize split is proposed only from the next signed round and committed only after its review"; spec/settlement/keeperScan.md, "A prize vault is served only while its reviewed factory maps it and is not frozen"; spec/contracts/evmPrize.md, "Anyone commits each chunk of the proposed split once, after its 72-hour review has passed without an objection"; spec/contracts/evmPrize.md, "Anyone pays a matured award to its actor's payable binding"
 import { EvmRpc, type Hex, recoverDigest } from "@repo/platform/chain/evm"
 import { commitsChunk, prizeServed, prizeSplitReviewSeconds, proposesRound } from "../../gen/settlement__keeperScan.effect.vibe"
 import { type Bytes32, type EvmAddress, awardCall, bytes32, decodeAward } from "../chain/evm/abi.ts"
@@ -13,6 +13,7 @@ import type { EvmDeployment } from "../vault/policy.vibe"
 import { type KeeperScope, type SendContext, fingerprintOf, readAttempt, reasonOf, retireReverted, signNewAttempt } from "./attempts.vibe"
 import { reconcileGas } from "./budget.vibe"
 import type { EvmPrizeVaultEntry as PrizeVaultEntry } from "./config.vibe"
+import { KeeperHolds, leftOutState, sendsTo } from "./holds.vibe"
 import type { KeeperResult } from "./diagnostics.vibe"
 import { readPermissionlessPayment, submitPermissionlessPayment, submitSigned } from "./pay.vibe"
 import { KeeperRefused, publicJson, siteOrigin } from "./registry.vibe"
@@ -225,6 +226,7 @@ effect function scannedAwards(context: SendContext, entry: PrizeVaultEntry, fact
 effect function payAwards(context: SendContext, entry: PrizeVaultEntry, facts: PrizeVaultFacts, execute: boolean, item: Item) {
   const { key, scan } = try scannedAwards(context, entry, facts)
   const done = new Set(scan.done)
+  const holds = try KeeperHolds
   const results: KeeperResult[] = []
   let sent = 0
   for (const text of scan.ids) {
@@ -237,6 +239,10 @@ effect function payAwards(context: SendContext, entry: PrizeVaultEntry, facts: P
     if (award.paid || reclaimed) {
       done.add(text)
       results.push({ ...item, operation: `award:${text}`, state: award.paid ? "paid" : "reclaimed" })
+      continue
+    }
+    if (!sendsTo(holds, award.actor.toString())) {
+      results.push({ ...item, operation: `award:${text}`, state: leftOutState(holds) })
       continue
     }
     const attempt = effect {

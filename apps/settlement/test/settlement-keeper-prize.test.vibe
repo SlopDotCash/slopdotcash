@@ -1,4 +1,5 @@
 import { assert, layer } from "@effect/vitest"
+import { type TestHolds, holdsBody, holdsKey } from "./support/keeperHolds.ts"
 import type { ReviewedPrizeFactory } from "@repo/platform/chain/reviewed"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { outbound } from "@repo/platform/http"
@@ -19,6 +20,8 @@ import { operatorSolanaSeed } from "../src/keeper/solana.vibe"
 import { IDENTITY_KEY, openKeeperStore, recordOf } from "../src/keeper/store.vibe"
 import { prizeAttestation } from "../src/signer/prizeChecks.ts"
 import { FEE_RECIPIENT, type PrizeStack, prizeStack, word } from "./support/evm/deploy.ts"
+
+const holds: TestHolds = { held: [] }
 
 service Bench {
   readonly prizes: PrizeStack
@@ -84,7 +87,7 @@ const Started = Layer.effect(Bench, effect {
   if (operator === undefined) return try die(new Error("anvil has no eighth account"))
   const published = new Map<string, string>()
   const served = try acquireRelease(promise(() => serve(async (request) => {
-    const answer = published.get(new URL(request.url).pathname)
+    const answer = holdsBody(request, holds) ?? published.get(new URL(request.url).pathname)
     return answer === undefined ? new Response("missing", { status: 404 }) : new Response(answer, { headers: { "content-type": "application/json" } })
   })), (server) => promise(() => server.close()))
   const scratch = try acquireRelease(Effect.try(() => frozenCopy([])), (copy) => orDie(Effect.try(() => copy.dispose())))
@@ -169,7 +172,7 @@ effect function configText(pot: Pot, options: Options) {
   const { prizes, operator, registry } = try Bench
   const owner = options.owner ?? (try lower(prizes.roles.owner.address))
   return try Effect.try(() => JSON.stringify({
-    apiOrigin: registry, network, projectIds: [], signer: options.signer ?? operator.address, rpcUrl: prizes.chain.url, perRun: options.perRun ?? 10, replacementActivated: true,
+    apiOrigin: registry, network, projectIds: [], signer: options.signer ?? operator.address, rpcUrl: prizes.chain.url, perRun: options.perRun ?? 10, replacementActivated: true, holdsKey,
     gas: { perTransaction: "5000000000000000", perDay: "9000000000000000", additionalFeeReserve: "0" },
     prizeVaults: options.fromSite === true ? [] : [{ network: options.prizeNetwork ?? network, vault: pot.vault, owner, prizeId: options.prizeId ?? pot.prizeId }],
     ...options.fromSite === true ? { prizeVaultsFromSite: registry } : {},
@@ -415,7 +418,7 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     }))
   })
 
-  it.effect(`The keeper pays the prize vault's payable binding during a replacement wait and after a cancelled replacement (spec/contracts/evmPrize.md, "Anyone pays a matured award to its actor's payable binding"; spec/contracts/evmPrize.md, "The identity authority binds a wallet that co-signed the exact binding, a replacement waits three days, and the sponsor cannot cancel an active binding before the payout deadline")`, () => effect {
+  it.effect(`The keeper pays the prize vault's payable binding during a replacement wait and after a cancelled replacement (spec/settlement/payoutHoldGate.md, "The keeper steps over a held account, and a month with a closed part is not complete"; spec/contracts/evmPrize.md, "Anyone pays a matured award to its actor's payable binding"; spec/contracts/evmPrize.md, "The identity authority binds a wallet that co-signed the exact binding, a replacement waits three days, and the sponsor cannot cancel an active binding before the payout deadline")`, () => effect {
     const { prizes } = try Bench
     const replacement = prizes.chain.accounts[8]
     if (replacement === undefined) return try die(new Error("anvil has no ninth account"))
@@ -431,15 +434,24 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     const recipient = try lower(prizes.roles.recipient.address)
     const before = try promise(() => prizes.balanceOf(recipient))
     const ids = [try Effect.try(() => awardId(prizes.chainId, pot.vault, word(0x7101n))), try Effect.try(() => awardId(prizes.chainId, pot.vault, word(0x7102n)))]
+    holds.held = ["701"]
+    const partly = try keeperRun(pot, { journal: "rebind", execute: false })
+    holds.held = undefined
+    const unread = try keeperRun(pot, { journal: "rebind" })
+    holds.held = []
     const sending = try keeperRun(pot, { journal: "rebind" })
     try finalize()
     const settled = try settle(pot, "rebind", ids)
     const after = try promise(() => prizes.balanceOf(recipient))
     try Effect.try(() => assert.deepStrictEqual({
+      partly: ids.map((id) => stateOf(partly, `award:${id}`)?.state),
+      unread: ids.map((id) => stateOf(unread, `award:${id}`)?.state),
       sending: ids.map((id) => stateOf(sending, `award:${id}`)),
       settled,
       received: after - before,
     }, {
+      partly: ["held", "ready"],
+      unread: ["holds-unread", "holds-unread"],
       sending: [{ state: "submitted", error: undefined }, { state: "submitted", error: undefined }],
       settled: [true, true],
       received: 2n * (1_000_000n - 20_000n),

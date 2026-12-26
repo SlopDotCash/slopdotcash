@@ -1,0 +1,15 @@
+// spec/settlement/payoutHoldGate.md, "The keeper steps over a held account, and a month with a closed part is not complete"
+import { heldAccounts } from "@repo/backend/payoutHolds"
+import { answered, json } from "@repo/platform/http"
+import { cacheControl } from "@repo/platform/route"
+import { payoutHoldsRoute } from "../client/operator.vibe"
+import { ReservedAwardFeedAccess } from "./reservedAwards.vibe"
+
+effect function answer() {
+  const request = try HttpServerRequest.HttpServerRequest
+  if (!(try (try ReservedAwardFeedAccess).authorized(request.headers.authorization))) return json({ error: "not_found" }, 404)
+  if (request.method !== "GET") return json({ error: "method_not_allowed" }, 405, { allow: "GET" })
+  return json({ held: [...try heldAccounts()].sort() }, 200, { "cache-control": cacheControl(payoutHoldsRoute.cache) })
+}
+
+export const HeldAccountRoutes = HttpRouter.add("*", payoutHoldsRoute.path, answered(answer()))
