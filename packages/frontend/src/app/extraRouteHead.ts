@@ -63,7 +63,7 @@ const slopbotPreview = {
   image: { url: `${SITE_ORIGIN}/og-slop-cash-slopbot.png`, alt: "Keep junk pull requests out of your repo." },
 } as const;
 
-const cardAddressPattern = /^\/slopbot\/(card|deposit)\/([A-Za-z0-9_.-]{1,100})\/([A-Za-z0-9_.-]{1,100})\/([1-9][0-9]{0,8})$/u;
+const cardAddressPattern = /^\/slopbot\/(card|deposit)\/([A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38})\/(?!\.\.?(?:\/|$))([A-Za-z0-9_.-]{1,100})\/([1-9][0-9]{0,8})$/u;
 const sponsorProgrammeIdPattern = /^[A-Za-z0-9_-]{1,80}$/u;
 
 export function extraRouteOf(pathname: string): ExtraRoute | undefined {
