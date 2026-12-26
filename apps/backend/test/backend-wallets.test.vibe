@@ -112,7 +112,7 @@ effect function walletSignIn(signer: Wallet, address: string = signer.address) {
 }
 
 layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "600 seconds" })((it) => {
-  it.effect(`A blocked place cannot set up a payout wallet, and stores nothing (spec/backend/wallets.md, "A connection from a blocked place cannot add, confirm or authorize a payout wallet")`, () => effect {
+  it.effect(`A blocked place cannot set up a payout wallet, stores only a hold on the account, and is still refused (spec/backend/wallets.md, "A connection from a blocked place cannot add, confirm or authorize a payout wallet")`, () => effect {
     const area = try Area
     const member = try signIn("140")
     const from = (country: string, action: string, json: unknown, headers: Readonly<Record<string, string>> = {}, regionCode = "") => area.request(`/api/v1/payments/wallets/${action}`, { as: member, json, headers: { "cf-ipcountry": "US", ...headers }, cf: { country, regionCode } })
@@ -140,16 +140,18 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     for (const action of ["bind-challenge", "bind-authorize", "solana-bind/prepare", "solana-bind/complete"]) bindings.push(outcome(try from("IR", action, {})))
     const admittedBinding = try from("US", "bind-challenge", {})
     const refusal = [451, "payout_location_refused"]
+    const holds = try area.sql("SELECT source, evidence, placed_by FROM payout_holds WHERE github_user_id = '140' ORDER BY id")
     try same({
       countries, untouched, bearer: outcome(bearerRefused), crossOrigin: outcome(crossOrigin),
       registered: [elsewhere.status, kyiv.status], message: text(challengeRefused, "message").includes("hello@slop.cash"),
       refused: [challengeRefused, authorizeRefused, reuseRefused].map(outcome), beforeProof, accepted: accepted.body,
-      reuse: [reuseOn.body, reuseOff.body], bindings, admittedBinding: outcome(admittedBinding),
+      reuse: [reuseOn.body, reuseOff.body], bindings, admittedBinding: outcome(admittedBinding), holds,
     }, {
       countries: Array.from({ length: 8 }, () => refusal), untouched: [{ claims: 0, challenges: 0, authorizations: 0 }], bearer: refusal, crossOrigin: [403, "origin_forbidden"],
       registered: [200, 200], message: true,
       refused: [refusal, refusal, refusal], beforeProof: [{ claims: 1, challenges: 1, authorizations: 0 }], accepted: { authorized: true },
       reuse: [{ publicReuse: true }, { publicReuse: false }], bindings: [refusal, refusal, refusal, refusal], admittedBinding: [400, "invalid_request"],
+      holds: ["CU", "IR", "KP", "SY", "UA-09", "UA-14", "UA-40", "UA-43"].map((evidence) => ({ source: "blocked_place", evidence, placed_by: null })),
     })
   })
 

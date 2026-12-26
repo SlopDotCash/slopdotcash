@@ -15,7 +15,7 @@ import {
   notifyPostV1SlopbotFailure,
   notifyPostV1SlopbotSpend,
 } from "../client/refusals.vibe"
-import { cardAlertNoticePath, notifyInternalHost, projectApplicationNoticePath, slopbotFailureNoticePath, slopbotSpendNoticePath } from "../notifications/contracts.schema.vibe"
+import { cardAlertNoticePath, notifyInternalHost, payoutHoldAlertNoticePath, projectApplicationNoticePath, slopbotFailureNoticePath, slopbotSpendNoticePath } from "../notifications/contracts.schema.vibe"
 import type { Channel } from "../notifications/rows.vibe"
 import { adminNotice } from "./admin.vibe"
 import { NotifySettings, type Pilot, enrollmentOpen, releaseFor } from "./config.vibe"
@@ -49,6 +49,7 @@ const projectApplicationsPath: Internal = { path: projectApplicationNoticePath, 
 const slopbotSpendPath: Internal = { path: slopbotSpendNoticePath, limitKib: 8 }
 const slopbotFailurePath: Internal = { path: slopbotFailureNoticePath, limitKib: 8 }
 const cardAlertPath: Internal = { path: cardAlertNoticePath, limitKib: 8 }
+const payoutHoldAlertPath: Internal = { path: payoutHoldAlertNoticePath, limitKib: 8 }
 
 interface Row {
   readonly status: number
@@ -204,4 +205,5 @@ export const notifyRoutes = Layer.mergeAll(
   served(slopbotSpendPath, notifyPostV1SlopbotSpend.serviceMisconfigured, notifyPostV1SlopbotSpend.otherMethods.methodNotAllowedNoStore, () => adminNotice("spend")),
   served(slopbotFailurePath, notifyPostV1SlopbotFailure.serviceMisconfigured, notifyPostV1SlopbotFailure.otherMethods.methodNotAllowedNoStore, () => adminNotice("failure")),
   served(cardAlertPath, notifyPostV1SlopbotFailure.serviceMisconfigured, notifyPostV1SlopbotFailure.otherMethods.methodNotAllowedNoStore, () => adminNotice("card")),
+  served(payoutHoldAlertPath, notifyPostV1SlopbotFailure.serviceMisconfigured, notifyPostV1SlopbotFailure.otherMethods.methodNotAllowedNoStore, () => adminNotice("payoutHold")),
 )

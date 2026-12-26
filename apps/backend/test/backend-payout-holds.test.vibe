@@ -1,0 +1,106 @@
+import { assert, layer } from "@effect/vitest"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { TEAM_GITHUB_IDS } from "@repo/platform/team"
+import { type Answer, Area, type Session, areaLayer } from "@repo/platform/testing/area"
+import { Response } from "miniflare"
+
+const story = 'spec/backend/payoutHolds.md, "Story: Hold one account\'s payouts"'
+const releasing = 'spec/backend/payoutHolds.md, "Only an owner who is a current administrator releases a hold, with a written reason, and never while its wallet is still listed"'
+const path = "/api/v1/admin/payout-holds"
+const owner = TEAM_GITHUB_IDS[0]
+const administrator = "7"
+
+const Backend = areaLayer({
+  root: new URL("../../points", import.meta.url).pathname,
+  config: "test/support/backendRoutes/vite.config.ts",
+  entry: "backendRoutes",
+  d1: { SLOP_DB: "slop-private" },
+  vars: { ADMIN_GITHUB_IDS: `${administrator},${owner}`, PROJECT_MODERATOR_GITHUB_IDS: "", SLOP_ENVIRONMENT: "local" },
+  services: { ASSETS: () => new Response("Not found", { status: 404 }) },
+})
+
+effect function signIn(githubId: string) {
+  const area = try Area
+  const token = `payout-hold-session-${githubId}-`.padEnd(48, "x")
+  try area.sql("INSERT INTO points_members (actor_id, github_id, login, joined_at, public, welcome) VALUES (?, ?, ?, ?, 1, 5)", `actor-${githubId}`, githubId, `member-${githubId}`, "2026-11-01T00:00:00.000Z")
+  try area.sql("INSERT INTO points_sessions (token_hash, actor_id, expires_at) VALUES (?, ?, ?)", try sha256Hex(token), `actor-${githubId}`, "2099-01-01T00:00:00.000Z")
+  return { cookie: `__Host-slop_points=${token}`, actorId: `actor-${githubId}`, githubId, login: `member-${githubId}` } satisfies Session
+}
+
+function bodyOf(answer: Answer) {
+  return typeof answer.body === "object" && answer.body !== null ? answer.body as Readonly<Record<string, unknown>> : {}
+}
+
+function outcome(answer: Answer) {
+  return [answer.status, bodyOf(answer).error ?? null]
+}
+
+layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "300 seconds" })((it) => {
+  it.effect(`An administrator places a hold, only an owner releases it, a listed wallet keeps its hold, and no record is rewritten (${story}; ${releasing})`, () => effect {
+    const area = try Area
+    const boss = try signIn(owner)
+    const staff = try signIn(administrator)
+    const stranger = try signIn("300")
+    const reason = "Told us they live in a blocked place"
+    const place = (as: Session, json: unknown) => area.request(path, { json, as })
+    const release = (as: Session, json: unknown) => area.request(`${path}/release`, { json, as })
+
+    const refused = {
+      signedOut: outcome(try area.request(path)),
+      strangerReads: outcome(try area.request(path, { as: stranger })),
+      strangerPlaces: outcome(try place(stranger, { githubId: "310", reason })),
+      strangerReleases: outcome(try release(stranger, { holdId: 1, reason })),
+      crossOrigin: outcome(try area.request(path, { json: { githubId: "310", reason }, as: staff, origin: "https://elsewhere.test" })),
+      shortReason: outcome(try place(staff, { githubId: "310", reason: "  too short  " })),
+      login: outcome(try place(staff, { githubId: "someone", reason })),
+    }
+    const untouched = try area.sql("SELECT count(*) AS count FROM payout_holds")
+    const placed = try place(staff, { githubId: "310", reason })
+    const twice = outcome(try place(boss, { githubId: "310", reason }))
+    try area.sql("INSERT INTO treasury_list (id, copy_id, sha256, published_at, names, aliases, wallets, copied_at, checked_at) VALUES (1, 1, ?, 'x', 1, 1, 1, ?, ?)", "a".repeat(64), "2026-12-01T00:00:00.000Z", "2026-12-01T00:00:00.000Z")
+    try area.sql("INSERT INTO treasury_list_wallets (copy_id, address, ticker, entry) VALUES (1, '0xlisted', 'ETH', 5)")
+    try area.sql("INSERT INTO payout_holds (github_user_id, source, evidence, reason, placed_by, placed_at) VALUES ('311', 'listed_wallet', '0xlisted', 'A registered payout wallet is on the Treasury list.', NULL, '2026-12-01T00:00:00.000Z')")
+    const listed = [...(try area.sql("SELECT id FROM payout_holds WHERE github_user_id = '311'"))][0]?.id
+    const releases = {
+      byAdministrator: outcome(try release(staff, { holdId: 1, reason })),
+      withoutReason: outcome(try release(boss, { holdId: 1, reason: "ok" })),
+      missing: outcome(try release(boss, { holdId: 999, reason })),
+      stillListed: outcome(try release(boss, { holdId: listed, reason })),
+      byOwner: outcome(try release(boss, { holdId: 1, reason: "Moved, and showed us where they live now" })),
+      again: outcome(try release(boss, { holdId: 1, reason })),
+    }
+    const placedAgain = (try place(staff, { githubId: "310", reason })).status
+    const seen = bodyOf(try area.request(path, { as: staff }))
+    const holds = seen.holds as ReadonlyArray<Readonly<Record<string, unknown>>>
+    const rewrites: boolean[] = []
+    for (const text of ["UPDATE payout_holds SET reason = 'something else entirely'", "DELETE FROM payout_holds", "UPDATE payout_hold_releases SET reason = 'something else entirely'", "DELETE FROM payout_hold_releases"])
+      rewrites.push(try Effect.exit(area.sql(text)).pipe(Effect.map(Exit.isFailure)))
+
+    try Effect.try(() => assert.deepStrictEqual({ refused, untouched, placed: placed.status, twice, releases, placedAgain, mayRelease: seen.mayRelease, holds: holds.map((hold) => [hold.githubId, hold.source, hold.placedBy, (hold.release as { releasedBy?: string } | null)?.releasedBy ?? null]), rewrites }, {
+      refused: {
+        signedOut: [401, "unauthorized"],
+        strangerReads: [403, "forbidden"],
+        strangerPlaces: [403, "forbidden"],
+        strangerReleases: [403, "forbidden"],
+        crossOrigin: [403, "origin_forbidden"],
+        shortReason: [422, "reason_required"],
+        login: [422, "invalid_account"],
+      },
+      untouched: [{ count: 0 }],
+      placed: 200,
+      twice: [409, "already_held"],
+      releases: {
+        byAdministrator: [403, "owner_required"],
+        withoutReason: [422, "reason_required"],
+        missing: [404, "not_found"],
+        stillListed: [409, "wallet_listed"],
+        byOwner: [200, null],
+        again: [409, "already_released"],
+      },
+      placedAgain: 200,
+      mayRelease: false,
+      holds: [["310", "administrator", administrator, null], ["311", "listed_wallet", null, null], ["310", "administrator", administrator, owner]],
+      rewrites: [true, true, true, true],
+    }))
+  })
+})

@@ -1,0 +1,122 @@
+// spec/backend/payoutHolds.md, "The list is checked each day and a copy last checked more than seven days ago counts as unread"; spec/backend/payoutHolds.md, "A new copy replaces the old one only when it is whole and plausible"; spec/backend/payoutHolds.md, "An administrator is told by email of each new automatic hold and of an ageing list, and never which account"
+import { isoNow } from "@repo/platform/clock"
+import { sha256Hex } from "@repo/platform/crypto"
+import { D1, type Statement, first, sql } from "@repo/platform/d1"
+import { checksList, copyAccepted, listWarnSeconds, tellsOfHolds, warnsOfList } from "../../gen/backend__payoutHolds.effect.vibe"
+import { listAge, openHold } from "./holds.vibe"
+import { parseTreasuryList } from "./treasury.ts"
+
+export const treasuryFiles = "https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports"
+const fileNames = { names: "SDN.CSV", aliases: "ALT.CSV", places: "ADD.CSV", remarks: "SDN_COMMENTS.CSV" } as const
+const fileBytes = 24 * 1024 * 1024
+const rowsPerWrite = 4000
+
+export type AlertKind = "holds-placed" | "list-old"
+
+export service PayoutHoldMail {
+  tell(alert: { readonly kind: AlertKind; readonly count: number }): boolean!!
+}
+
+export error TreasuryListRefused { reason: string }
+
+schema ListRow {
+  readonly copy_id: number
+  readonly sha256: string
+  readonly names: number
+  readonly aliases: number
+  readonly wallets: number
+  readonly checked_at: string
+}
+schema UntoldRow { readonly untold: number; readonly newest: number }
+schema LastRow { readonly sent_at: string }
+
+effect function refusedList(reason: string): never!TreasuryListRefused {
+  throw new TreasuryListRefused({ reason })
+}
+
+effect function treasuryFile(name: string) {
+  const client = try HttpClient.HttpClient
+  const read = effect {
+    const response = try client.execute(HttpClientRequest.get(`${treasuryFiles}/${name}`, { headers: { "user-agent": "slop-cash-list-copy" } }))
+    if (response.status !== 200) return undefined
+    const bytes = new Uint8Array(try response.arrayBuffer)
+    return bytes.byteLength === 0 || bytes.byteLength > fileBytes ? undefined : { text: new TextDecoder("windows-1252").decode(bytes), published: response.headers["last-modified"] ?? "" }
+  }
+  const file = Effect.timeout(read, "60 seconds") catch () => undefined
+  if (file === undefined) return try refusedList(`${name} could not be read`)
+  return file
+}
+
+function written(copy: number, table: Statement, columns: Statement, picked: Statement, values: ReadonlyArray<object>): ReadonlyArray<Statement> {
+  const statements: Statement[] = []
+  for (let start = 0; start < values.length; start += rowsPerWrite)
+    statements.push(sql`INSERT INTO ${table} (copy_id, ${columns}) SELECT ${copy}, ${picked} FROM json_each(${JSON.stringify(values.slice(start, start + rowsPerWrite))})`)
+  return statements
+}
+
+effect function replaceTreasuryList() {
+  const db = try D1
+  const last = try first(ListRow, sql`SELECT copy_id, sha256, names, aliases, wallets, checked_at FROM treasury_list WHERE id = 1`)
+  if (!checksList(last !== undefined, last === undefined ? 0 : try listAge(last.checked_at))) return
+  const names = try treasuryFile(fileNames.names)
+  const aliases = try treasuryFile(fileNames.aliases)
+  const places = try treasuryFile(fileNames.places)
+  const remarks = try treasuryFile(fileNames.remarks)
+  const digest = try sha256Hex([names, aliases, places, remarks].map((file) => file.text).join("\n"))
+  const at = try isoNow()
+  if (last !== undefined && last.sha256 === digest) {
+    try db.run(sql`UPDATE treasury_list SET checked_at = ${at} WHERE id = 1 AND copy_id = ${last.copy_id}`)
+    return
+  }
+  const parsed = parseTreasuryList({ names: names.text, aliases: aliases.text, places: places.text, remarks: remarks.text })
+  const { ended, strays, unreadWallets, size } = parsed
+  if (!copyAccepted({ ended, strays, unreadWallets, size }, last ?? { names: 0, aliases: 0, wallets: 0 })) return try refusedList(JSON.stringify({ ended, strays, unreadWallets, size }))
+  const copy = (last?.copy_id ?? 0) + 1
+  try db.batch([sql`DELETE FROM treasury_list_names WHERE copy_id <> ${last?.copy_id ?? 0}`, sql`DELETE FROM treasury_list_wallets WHERE copy_id <> ${last?.copy_id ?? 0}`])
+  for (const statement of [
+    ...written(copy, sql`treasury_list_wallets`, sql`address, ticker, entry`, sql`json_extract(value, '$.address'), json_extract(value, '$.ticker'), json_extract(value, '$.entry')`, parsed.wallets),
+    ...written(copy, sql`treasury_list_names`, sql`position, entry, alias, party, name, countries`, sql`json_extract(value, '$.position'), json_extract(value, '$.entry'), json_extract(value, '$.alias'), json_extract(value, '$.party'), json_extract(value, '$.name'), json_extract(value, '$.countries')`, parsed.names.map((name, position) => ({ position, ...name }))),
+  ]) try db.run(statement)
+  try db.run(sql`INSERT INTO treasury_list (id, copy_id, sha256, published_at, names, aliases, wallets, copied_at, checked_at) VALUES (1, ${copy}, ${digest}, ${names.published}, ${size.names}, ${size.aliases}, ${size.wallets}, ${at}, ${at})
+    ON CONFLICT(id) DO UPDATE SET copy_id = excluded.copy_id, sha256 = excluded.sha256, published_at = excluded.published_at, names = excluded.names, aliases = excluded.aliases, wallets = excluded.wallets, copied_at = excluded.copied_at, checked_at = excluded.checked_at`)
+  try db.batch([sql`DELETE FROM treasury_list_names WHERE copy_id <> ${copy}`, sql`DELETE FROM treasury_list_wallets WHERE copy_id <> ${copy}`])
+}
+
+export effect function refreshTreasuryList() {
+  replaceTreasuryList() catch effect (error) => match (error) {
+    when TreasuryListRefused: try Effect.logError("the Treasury list was not replaced", { reason: error.reason });
+    default: throw error;
+  }
+}
+
+export effect function holdListedWallets() {
+  const at = try isoNow()
+  try (try D1).run(sql`INSERT INTO payout_holds (github_user_id, source, evidence, reason, placed_by, placed_at)
+    SELECT DISTINCT w.github_user_id, 'listed_wallet', l.address, 'A registered payout wallet is on the Treasury list.', NULL, ${at}
+    FROM treasury_list t
+    JOIN wallet_claims w
+    JOIN treasury_list_wallets l ON l.copy_id = t.copy_id AND l.address = CASE WHEN w.wallet_address LIKE '0x%' THEN lower(w.wallet_address) ELSE w.wallet_address END
+    WHERE t.id = 1 AND NOT EXISTS (SELECT 1 FROM payout_holds h WHERE h.github_user_id = w.github_user_id AND h.source = 'listed_wallet' AND h.evidence = l.address AND ${openHold})`)
+}
+
+effect function told(kind: AlertKind, count: number, through: number) {
+  if (!(try (try PayoutHoldMail).tell({ kind, count }))) {
+    try Effect.logError("a payout hold notice was not delivered", { kind, count })
+    return
+  }
+  try (try D1).run(sql`INSERT INTO payout_hold_alerts (kind, sent_at, through_hold) VALUES (${kind}, ${try isoNow()}, ${through}) ON CONFLICT DO NOTHING`)
+}
+
+export effect function tellOfHolds() {
+  const row = try first(UntoldRow, sql`SELECT count(*) AS untold, coalesce(max(h.id), 0) AS newest FROM payout_holds h WHERE h.placed_by IS NULL AND h.id > (SELECT coalesce(max(a.through_hold), 0) FROM payout_hold_alerts a WHERE a.kind = 'holds-placed')`)
+  if (row !== undefined && tellsOfHolds(row.untold)) try told("holds-placed", row.untold, row.newest)
+}
+
+export effect function tellOfOldList() {
+  const list = try first(ListRow, sql`SELECT copy_id, sha256, names, aliases, wallets, checked_at FROM treasury_list WHERE id = 1`)
+  const age = list === undefined ? listWarnSeconds + 1 : try listAge(list.checked_at)
+  if (!warnsOfList(list !== undefined, age)) return
+  const sent = try first(LastRow, sql`SELECT sent_at FROM payout_hold_alerts WHERE kind = 'list-old' ORDER BY sent_at DESC LIMIT 1`)
+  if (sent !== undefined && (try listAge(sent.sent_at)) < 86_400) return
+  try told("list-old", Math.max(1, Math.floor(age / 86_400)), 0)
+}

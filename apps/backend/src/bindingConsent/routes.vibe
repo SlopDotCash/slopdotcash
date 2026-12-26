@@ -67,9 +67,9 @@ function paid(answer: unknown) {
   return json(answer, 200, { "cache-control": cacheControl("private") })
 }
 
-effect function fieldsOf<S extends Schema.Constraint>(schema: S, rows: BodyRows) {
+effect function fieldsOf<S extends Schema.Constraint>(actor: Actor, schema: S, rows: BodyRows) {
   if (!(try sameOriginWrite())) throw refused(rows.originForbiddenPrivateNoStore)
-  try payoutLocationAdmitted()
+  try payoutLocationAdmitted(actor.githubId)
   return body(schema, 4) catch effect () => { throw refused(rows.invalidRequestS400) }
 }
 
@@ -135,7 +135,7 @@ effect function walletOf(evm: Partition, claim: number) {
 
 effect function challenge(actor: Actor) {
   const rows = postPaymentsWalletsBindChallenge
-  const request = consentRequest(try fieldsOf(ConsentFields, rows), false)
+  const request = consentRequest(try fieldsOf(actor, ConsentFields, rows), false)
   if (request === undefined) throw refused(rows.invalidRequestS400)
   const { loaded, claim, kind } = try consentProjection(actor, request, rows)
   const state = loaded.state
@@ -159,7 +159,7 @@ function authorizeRefusal(state: Binding, signature: EvmConsentSignature) {
 
 effect function authorize(actor: Actor) {
   const rows = postPaymentsWalletsBindAuthorize
-  const request = consentRequest(try fieldsOf(ConsentFields, rows), true)
+  const request = consentRequest(try fieldsOf(actor, ConsentFields, rows), true)
   if (request === undefined || request.version === undefined || request.versionText === undefined) throw refused(rows.invalidRequestS400)
   const { scope, loaded, claim, kind } = try consentProjection(actor, request, rows)
   const state = loaded.state
@@ -259,7 +259,7 @@ effect function noteSent(obligationId: string, transactionId: string | undefined
 
 effect function solanaBind(actor: Actor, step: SolanaStep) {
   const rows = solanaRowsOf(step)
-  const { obligationId, transaction } = try fieldsOf(SolanaBindFields, rows)
+  const { obligationId, transaction } = try fieldsOf(actor, SolanaBindFields, rows)
   if (typeof obligationId !== "string" || !obligationPattern.test(obligationId)) throw refused(rows.invalidRequestS400)
   const signed = typeof transaction === "string" && transaction.length <= transactionLimit && transactionPattern.test(transaction) ? transaction : undefined
   if (step === "complete" && signed === undefined) throw refused(rows.invalidRequestS400)
