@@ -114,9 +114,9 @@ describe('A finished scan stops, waits for the operator or passes (spec/security
 
   it("a doubt about a file another batch read is left to the synthesis, and any other doubt stands", () => {
     const inspection = inspectRepository({ files: [readme] });
-    const doubts = ["build.rs", "https://example.test/tool", "src/own.ts", undefined].map((needs) => ({ impact: "unsure" as const, ...(needs === undefined ? {} : { needs }) }));
-    const scope = { kind: "batch" as const, supplied: new Set(["src/own.ts"]), elsewhere: new Set(["build.rs"]), covered: new Set<string>() };
-    assert.deepStrictEqual(settleDoubts(evidence(inspection, "opus", { findings: doubts }), scope).findings.map((finding) => finding.impact), ["product", "unsure", "unsure", "unsure"]);
+    const doubts = ["build.rs", "https://example.test/tool", "src/own.ts", "app/libplayer.so", undefined].map((needs) => ({ impact: "unsure" as const, ...(needs === undefined ? {} : { needs }) }));
+    const scope = { kind: "batch" as const, supplied: new Set(["src/own.ts"]), elsewhere: new Set(["build.rs"]), covered: new Set(["app/libplayer.so"]) };
+    assert.deepStrictEqual(settleDoubts(evidence(inspection, "opus", { findings: doubts }), scope).findings.map((finding) => finding.impact), ["product", "unsure", "unsure", "unsure", "unsure"]);
   });
 
   it("a keyword match passes only when both reviewers call it harmless", () => {
