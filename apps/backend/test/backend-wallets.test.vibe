@@ -127,6 +127,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     const elsewhere = try from("T1", "register", wallet)
     const kyiv = try from("UA", "register", wallet, {}, "30")
     const claimId = text(elsewhere, "claimId")
+    const possessionRefused = [outcome(try area.request(`/api/v1/wallet-claims/${claimId}/possession-challenge`, { json: {}, headers: try bearer("140", ["contributor"]), cf: { country: "IR" } })), outcome(try area.request(`/api/v1/wallet-claims/${claimId}/possession`, { json: {}, headers: try bearer("140", ["contributor"]), cf: { country: "IR" } }))]
     const challengeRefused = try from("IR", "challenge", { claimId })
     const challenged = try from("US", "challenge", { claimId })
     const proof = { claimId, challengeId: text(challenged, "challengeId"), signature: try signed(alpha, text(challenged, "message")) }
@@ -143,12 +144,12 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     try same({
       countries, untouched, bearer: outcome(bearerRefused), crossOrigin: outcome(crossOrigin),
       registered: [elsewhere.status, kyiv.status], message: text(challengeRefused, "message").includes("hello@slop.cash"),
-      refused: [challengeRefused, authorizeRefused, reuseRefused].map(outcome), beforeProof, accepted: accepted.body,
+      refused: [challengeRefused, authorizeRefused, reuseRefused].map(outcome), possession: possessionRefused, beforeProof, accepted: accepted.body,
       reuse: [reuseOn.body, reuseOff.body], bindings, admittedBinding: outcome(admittedBinding),
     }, {
       countries: Array.from({ length: 8 }, () => refusal), untouched: [{ claims: 0, challenges: 0, authorizations: 0 }], bearer: refusal, crossOrigin: [403, "origin_forbidden"],
       registered: [200, 200], message: true,
-      refused: [refusal, refusal, refusal], beforeProof: [{ claims: 1, challenges: 1, authorizations: 0 }], accepted: { authorized: true },
+      refused: [refusal, refusal, refusal], possession: [refusal, refusal], beforeProof: [{ claims: 1, challenges: 1, authorizations: 0 }], accepted: { authorized: true },
       reuse: [{ publicReuse: true }, { publicReuse: false }], bindings: [refusal, refusal, refusal, refusal], admittedBinding: [400, "invalid_request"],
     })
   })
