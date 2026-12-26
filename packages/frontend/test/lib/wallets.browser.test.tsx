@@ -508,6 +508,38 @@ describe("Sign exactly the binding the server prepared", () => {
     });
   });
 
+  // spec/backend/wallets.md, "A connection from a blocked place cannot add, confirm or authorize a payout wallet"
+  it("a connection refused for its location sees the server's reason when adding a wallet and when authorizing, and signs nothing", async () => {
+    const reason = "Payouts cannot be set up from here.";
+    const paths: string[] = [];
+    const runtime = started((input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(new Request(input, init).url).pathname;
+      paths.push(path);
+      const session = path === "/api/v1/project-session";
+      const body = session ? { session: { githubId: actor, githubLogin: "member", admin: false } } : { error: "payout_location_refused", message: reason };
+      return Promise.resolve(new Response(JSON.stringify(body), { status: session ? 200 : 451, headers: { "content-type": "application/json" } }));
+    });
+    const wallet = evmWallet(() => Promise.resolve("0x"));
+    const outcome = await runtime.runPromise(Effect.gen(function* () {
+      const choice = yield* WalletChoice;
+      announce("8e0c1c55-1c7a-4c2b-9a6e-3b2f1a0c0d41", "Payout wallet", wallet);
+      const id = (yield* choice.current()).find((offer) => offer.name === "Payout wallet")?.id ?? 0;
+      const connection = yield* connectEvm(id, false);
+      const adding = yield* Effect.match(registerFamily(evmSigner(connection), actor, []), { onFailure: (error) => (error._tag === "RegistrationFailed" ? error.message : error._tag), onSuccess: () => "registered" });
+      const binding = yield* PayoutBinding;
+      yield* binding.follow(Number(actor), evmAddress);
+      yield* binding.open({ paymentId: "obligation-9", chain: "base", network: "base-sepolia", vault: evmVault, claimId: "claim-base-1", claimAddress: evmAddress }, actor);
+      yield* binding.choose(id);
+      return { adding, authorizing: (yield* binding.prepare()).problem };
+    }));
+    expect({ ...outcome, asked: paths.some((path) => path.endsWith("/register")) && paths.some((path) => path.endsWith("/bind-challenge")), signed: wallet.seen.some((method) => method === "personal_sign" || method === "eth_signTypedData_v4") }).toStrictEqual({
+      adding: reason,
+      authorizing: reason,
+      asked: true,
+      signed: false,
+    });
+  });
+
   it("a consent naming another destination is refused before the wallet is asked to sign", async () => {
     const backend = fakeBackend(undefined, (path, body) => path.endsWith("/bind-challenge") ? { ...body, claimId: "another-claim" } : body);
     const runtime = started(backend.fetch);

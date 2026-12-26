@@ -765,6 +765,13 @@ export const postNotificationsEmailVerify = {
   },
 } as const
 
+export const payoutLocationRefused = {
+  status: 451,
+  error: "payout_location_refused",
+  message: "US sanctions stop us from setting up payouts from your current location. If you think this is a mistake, email hello@slop.cash.",
+  headers: jsonPrivateNoStore,
+} as const
+
 export const postPaymentsWalletsRegister = {
   ...withOriginForbiddenPrivateNoStoreAndUnauthorizedSignInWithGitHubV4,
   invalidWallet: { status: 400, error: "invalid_wallet", headers: jsonPrivateNoStore },

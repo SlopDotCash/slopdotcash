@@ -1,10 +1,11 @@
-// spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/slopbot/webhookDelivery.md, "Bounded bytes and strict object decoding are required"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"
+// spec/cards/places.md, "A payment is refused from a listed country or a listed region of Ukraine, and an unknown place is allowed"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/slopbot/webhookDelivery.md, "Bounded bytes and strict object decoding are required"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"
 import type { Fetcher } from "../../src/bindings.ts"
 import { type ServiceClient, serviceClient } from "../../src/binding.vibe"
 import { deploymentTier } from "../../src/config.vibe"
 import { webCrypto } from "../../src/crypto.vibe"
 import { DatabaseFailure } from "../../src/d1.vibe"
 import { ActorChanged, Bearers, Caller, SessionExpired, Unauthenticated, bytesBody, formBody, handle, handleRaw, json, preflight, refuse, serviceAuth, strictBody } from "../../src/http.vibe"
+import { requestPlace } from "../../src/place.vibe"
 import { route } from "../../src/route.vibe"
 import { Conflict } from "../../src/stored.vibe"
 import { worker } from "../../src/worker.vibe"
@@ -50,6 +51,7 @@ schema Saved { saved: string; by: string }
 schema Received { id: string; bytes: number }
 schema Entries { entries: ReadonlyArray<ReadonlyArray<string>> }
 schema Relayed { text: string }
+schema Place { country: string; region: string }
 schema Closed { closed: string }
 
 const item = route({ method: "GET", path: "/api/v1/fixture/items/:id", access: "public", limitKib: 1, request: undefined, answer: Item, rejected: "item_refused", cache: { browserSeconds: 0, edgeSeconds: 300, staleSeconds: 60 }, cors: ["*"] })
@@ -65,7 +67,9 @@ const strict = route({ method: "POST", path: "/api/v1/fixture/strict", access: "
 const tiered = route({ method: "GET", path: "/api/v1/fixture/tiered", access: "public", limitKib: 1, request: undefined, answer: Item, rejected: "tiered_refused", cache: "no-store", cors: { production: ["https://slop.cash"], staging: ["https://staging.slop.cash"], local: ["https://slop.test"] }, corsCredentials: true })
 const relay = route({ method: "GET", path: "/api/v1/fixture/relay/:size", access: "public", limitKib: 1, request: undefined, answer: Relayed, rejected: "relay_refused", cache: { browserSeconds: 31536000, immutable: true } })
 
-const api = [item, me, notes, disputes, closeSession, wallets, results, traces, unsubscribe, strict, tiered, relay]
+const place = route({ method: "GET", path: "/api/v1/fixture/place", access: "public", limitKib: 1, request: undefined, answer: Place, rejected: "place_refused", cache: "no-store" })
+
+const api = [item, place, me, notes, disputes, closeSession, wallets, results, traces, unsubscribe, strict, tiered, relay]
 
 effect function saved(text: string, by: string) {
   if (text === "stale") throw new Conflict({ aggregate: "fixture notes", attempts: 3 })
@@ -82,6 +86,7 @@ effect function saved(text: string, by: string) {
 
 const routes = Layer.mergeAll(
   handle(item, (input) => effect { return { id: input.params.id ?? "", q: input.query.get("q") ?? "" } }),
+  handle(place, () => requestPlace()),
   handle(me, (input) => effect { return { githubId: input.actor.githubId, login: input.actor.login } }),
   handle(notes, (input) => saved(input.body.text, input.actor.githubId)),
   handle(disputes, (input) => saved(input.body.text, input.actor.githubId)),

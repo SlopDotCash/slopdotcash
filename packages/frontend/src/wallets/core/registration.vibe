@@ -57,6 +57,7 @@ const options = (actorId: string): CallOptions => ({ limitBytes: paymentsLimitBy
 function refusedBy(failure: CallFailure): SignedOut | AccountChanged | RegistrationFailed {
   if (failure._tag === "ActorChanged") return new AccountChanged({ message: accountChangedMessage })
   if (failure._tag === "Refused" && failure.status === 401) return new SignedOut()
+  if (failure._tag === "Refused" && failure.status === 451) return new RegistrationFailed({ message: failure.message })
   if (failure._tag === "Refused" && failure.status === 409) return new RegistrationFailed({ message: "Your wallet changed. Refresh and confirm the current address." })
   return new RegistrationFailed({ message: "Payments could not load. Retry." })
 }
