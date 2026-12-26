@@ -29,11 +29,13 @@ const pcal = (
   unit = "m",
   params: ReadonlyArray<string> = ["0", "1.5"],
   tail: ReadonlyArray<number> | null = null,
+  x0 = 0,
+  x1 = 255,
 ): Uint8Array => {
   if (tail !== null) return new Uint8Array([...encode(name), 0, ...tail]);
   const fixed = new Uint8Array(10);
-  new DataView(fixed.buffer).setInt32(0, 0);
-  new DataView(fixed.buffer).setInt32(4, 255);
+  new DataView(fixed.buffer).setInt32(0, x0);
+  new DataView(fixed.buffer).setInt32(4, x1);
   fixed[8] = equation;
   fixed[9] = count;
   return new Uint8Array([...encode(name), 0, ...fixed, ...encode(unit), 0, ...encode(params.join("\0"))]);
@@ -59,6 +61,9 @@ describe("PNG pCAL", () => {
     ["type 0, two parameters", png(pcal()), "png"],
     ["type 3, four parameters", png(pcal("cal", 3, 4, "m", ["1", "2", "3", "4"])), "png"],
     ["no pCAL", png(null), "png"],
+    ["x0 equal to x1", png(pcal("cal", 0, 2, "m", ["0", "1.5"], null, 5, 5)), null],
+    ["x0 greater than x1", png(pcal("cal", 0, 2, "m", ["0", "1.5"], null, 255, 0)), null],
+    ["signed x0 below x1", png(pcal("cal", 0, 2, "m", ["0", "1.5"], null, -5, -1)), "png"],
     ["equation type 4", png(pcal("cal", 4, 2)), null],
     ["type 0 but count 3", png(pcal("cal", 0, 3, "m", ["0", "1", "2"])), null],
     ["type 3 but count 2", png(pcal("cal", 3, 2)), null],

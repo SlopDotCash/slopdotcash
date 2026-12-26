@@ -60,6 +60,9 @@ function wellFormedPng(bytes: Uint8Array): boolean {
         nameEnd + 11 > data.length
       )
         return false;
+      const x0 = uint32(data, nameEnd + 1) | 0;
+      const x1 = uint32(data, nameEnd + 5) | 0;
+      if (x0 >= x1) return false;
       const equation = at(data, nameEnd + 9);
       const count = at(data, nameEnd + 10);
       if (equation > 3 || count !== [2, 3, 3, 4][equation]) return false;
