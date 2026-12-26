@@ -896,3 +896,37 @@ it.effect("HTTP routes serve fix pools and continuous monthly programmes with 15
     memory.close()
   })
 })
+
+it.effect(`A reviewer GitHub id that cannot be represented is refused instead of silently dropped (spec/security/fixPools.md, "Known vulnerabilities register privately and accept at most one independent fix within budget")`, () => effect {
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  const baseMs = Date.UTC(2026, 11, 6, 12, 0, 0)
+  const clock = settableClock(baseMs)
+  try ensuring(effect {
+    try seedProject(memory.database, project, new Date(baseMs).toISOString())
+    provide Layer.mergeAll(d1(memory.database), clock.layer, webCrypto) {
+      const terms = {
+        projectId: project,
+        sponsorGithubId: sponsor,
+        kind: "fix-pool" as const,
+        feeMode: "sponsor-on-top-15" as const,
+        asset: "usdc" as const,
+        poolBudgetMinor: "202000002",
+        defaultAwardMinor: "101000001",
+        monthlyBudgetMinor: "0",
+        monthlyPriceMinor: "0",
+      }
+      try expectRefusal(
+        configureFixProgramme({ ...terms, id: "sfp_huge_mixed_01", reviewerGithubIds: [reviewerA, "12345678901234567"], idempotencyKey: "cfg-huge-mixed-01" }),
+        "invalid_reviewers",
+      )
+      try expectRefusal(
+        configureFixProgramme({ ...terms, id: "sfp_huge_sole_001", reviewerGithubIds: ["9999999999999999"], idempotencyKey: "cfg-huge-sole-001" }),
+        "invalid_reviewers",
+      )
+      try expectRefusal(
+        configureFixProgramme({ ...terms, id: "sfp_huge_sponsor1", sponsorGithubId: "12345678901234567", reviewerGithubIds: [reviewerA], idempotencyKey: "cfg-huge-spon-001" }),
+        "invalid_sponsor",
+      )
+    }
+  }, effect { memory.close() })
+})
