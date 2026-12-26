@@ -1,4 +1,4 @@
-// spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds"; spec/fees/distributionFunding.md, "Each funding evaluation checks the distributor, the amount, the filings, the treasury balance and the gas, in order"; spec/fees/runtime.md, "Signing needs a live mode and owner-verified readiness for the exact wallet"; spec/fees/conversion.md, "Native gas is reserved before signing and committed atomically with the signed row"
+// spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds"; spec/fees/distributionFunding.md, "Each funding evaluation checks the distributor, the amount, the filings, the treasury balance and the gas, in order"; spec/fees/runtime.md, "Signing needs a live mode and owner-verified readiness for the exact wallet"; spec/fees/conversion.md, "Native gas is reserved before signing and committed atomically with the signed row"; spec/fees/projectPayments.md, "The switch is off, record or live, and only live signs"; spec/fees/projectPayments.md, "A payment is signed with room for a much higher gas price"
 import type { EvmRpc } from "@repo/platform/chain/evm"
 import type { RpcFailure } from "@repo/platform/chain/rpc"
 import { type SignedSend, maximumSafeValue } from "../../gen/fees__conversion.effect.vibe"
@@ -8,6 +8,7 @@ import { tokenScale } from "../conversion/chain.vibe"
 import { type ApprovalRefused, boundedApproval } from "../evm/approval.vibe"
 import { type ChainRefused, FeeChain, chainPreflight, dataOperatorFee, feesPerGas, gasLimit, nativeBalance } from "../evm/client.vibe"
 import { type KyberRefused, type KyberSettings, type KyberUnavailable, type RouteMismatch, nativeValue } from "../kyber/route.vibe"
+import { type PaymentSwitch, paymentSigns, roomyFee } from "../../gen/fees__projectPayments.effect.vibe"
 import type { NativeLimits } from "../runtime/config.vibe"
 import { type EvmCall, bridgeCostWithin, bridgeTermsOf, derivedCall, pinnedRouter, replacementTransaction } from "./evm.vibe"
 import { type EvmKey, evmKey, feeWalletEvmMarker } from "./evmKey.ts"
@@ -37,6 +38,7 @@ export interface EvmWalletOptions {
   readonly limits: NativeLimits
   readonly gasMultiple: bigint
   readonly kyber: KyberSettings
+  readonly payments?: PaymentSwitch
 }
 
 type Unprepared = SignRefused | RpcFailure | ChainRefused | ApprovalRefused | KyberUnavailable | KyberRefused | RouteMismatch
@@ -56,7 +58,7 @@ function refusalOf(error: Unprepared): SignRefused {
   }
 }
 
-export function activated(runtime: Runtime, intent: EvmIntent) {
+export function activated(runtime: Runtime, intent: EvmIntent, payments: PaymentSwitch = "PaymentsOff") {
   switch (intent.kind) {
     case "KyberApprove":
     case "KyberSwap":
@@ -68,6 +70,8 @@ export function activated(runtime: Runtime, intent: EvmIntent) {
       return buybackSigns(runtime, intent.network)
     case "SlopDistributionFunding":
       return intent.network === "Robinhood" && buybackSigns(runtime, intent.network)
+    case "ProjectPayment":
+      return paymentSigns(runtime, payments, intent.network)
     case "EvmReplacement":
       return replacementSigns(runtime, intent.network)
   }
@@ -81,6 +85,12 @@ effect function exact(value: bigint, what: string) {
   const number = exactNumber(value)
   if (number === undefined) return try refuse("limits", `${what} is outside the journal's exact range`)
   return number
+}
+
+effect function roomyOffer(options: EvmWalletOptions, gas: bigint, baseFee: bigint, tip: bigint) {
+  const { perTransaction, additionalFeeReserve } = options.limits
+  const offer = roomyFee(try exact(baseFee, "the base fee"), try exact(tip, "the tip"), try exact(gas, "the gas limit"), try exact(perTransaction, "the limit"), try exact(additionalFeeReserve, "the reserve"))
+  return try orDie(Effect.try(() => BigInt(offer)))
 }
 
 interface Planned { readonly transaction: Type2; readonly call: EvmCall | undefined }
@@ -98,7 +108,7 @@ effect function planned(options: EvmWalletOptions, intent: EvmIntent) {
     data: call.data,
     value: call.value,
     gas,
-    maxFeePerGas: fees.maxFeePerGas,
+    maxFeePerGas: intent.kind === "ProjectPayment" ? try roomyOffer(options, gas, fees.baseFee, fees.maxPriorityFeePerGas) : fees.maxFeePerGas,
     maxPriorityFeePerGas: fees.maxPriorityFeePerGas,
   }
   return { transaction, call } satisfies Planned
@@ -106,7 +116,7 @@ effect function planned(options: EvmWalletOptions, intent: EvmIntent) {
 
 effect function prepared(options: EvmWalletOptions, intent: EvmIntent) {
   if (intent.network !== options.network) return try refuse("activation", `the intent is for ${intent.network}, not ${options.network}`)
-  if (!activated(options.runtime, intent)) return try refuse("activation", `${intent.kind} is not activated on ${options.network}`)
+  if (!activated(options.runtime, intent, options.payments)) return try refuse("activation", `${intent.kind} is not activated on ${options.network}`)
   try chainPreflight()
   const { transaction, call } = try planned(options, intent)
   const unsigned = unsignedType2(transaction)
@@ -118,7 +128,7 @@ effect function prepared(options: EvmWalletOptions, intent: EvmIntent) {
   const bridge = bridgeTermsOf(intent)
   if (bridge !== undefined) try bridgeCostWithin(options.network, bridge, { nonce: transaction.nonce, cost: maximumWei }, options.limits.perTransaction, options.kyber)
   if (transaction.value > 0n && (try nativeBalance("latest")) < transaction.value + maximumWei) return try refuse("limits", "Native conversion cannot cover its input and gas")
-  const funding = intent.kind === "SlopDistributionFunding"
+  const funding = intent.kind === "SlopDistributionFunding" || intent.kind === "ProjectPayment"
   const priced = funding ? 0n : try nativeValue(options.network, maximumWei, options.kyber)
   if (priced === undefined || (!funding && priced * options.gasMultiple > intent.valueMicro)) return try refuse("limits", "Final prepared native fee exceeds the gas-cost multiple or cannot be priced")
   const gasUnits = try exact(transaction.gas, "the gas limit")

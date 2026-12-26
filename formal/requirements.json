@@ -5,7 +5,7 @@
     "resolvedBranch": "main",
     "commit": "1ab0580604d66f57f662a6b47fab89b2a11e7da3",
     "path": "docs/slop-product-requirements.md",
-    "sha256": "00a0552d3924a079b921557d7064e23dd50a57574e50f4d61596994a53b519f0",
+    "sha256": "a79226105d2e8a4041a766dad2edd63e2f0ada703fb0c50942470f61f2771c40",
     "matchingMainCommit": null
   },
   "meaning": "Every source subsection is retained. Domain mapping is not transition equivalence or implementation acceptance.",
@@ -1077,7 +1077,8 @@
             "Story: Pay a refundable stablecoin deposit instead of saving a card / A paid deposit stands in for a card on its own pull request only",
             "Story: Pay a refundable stablecoin deposit instead of saving a card / A deposit is kept only after a seven-day notice of its own",
             "Story: Pay a refundable stablecoin deposit instead of saving a card / Every paid deposit gets one outcome, kept only for a confirmed rejection, and every doubt refunds",
-            "Story: Pay a refundable stablecoin deposit instead of saving a card / An admin sets the wallet a project's part goes to, and a new owner clears it"
+            "Story: Pay a refundable stablecoin deposit instead of saving a card / An admin sets the wallet a project's part goes to, and a new owner clears it",
+            "Story: Pay a refundable stablecoin deposit instead of saving a card / Just before a payment, Slopbot says whether the wallet's owner and admin still stand"
           ]
         },
         {
@@ -2040,6 +2041,21 @@
             "Story: Take, return and split a card gate deposit exactly as it was asked / A payer on the US sanctions list is never accepted, kept or refunded, and an unread list delays only that deposit",
             "Story: Take, return and split a card gate deposit exactly as it was asked / Only Slop's part of a kept deposit is fee income, once",
             "Story: Take, return and split a card gate deposit exactly as it was asked / Anyone may read a deposit's state, and a way to pay is offered only while it would count"
+          ]
+        },
+        {
+          "spec": "spec/fees/projectPayments.md",
+          "rules": [
+            "Story: Pay each project its part once, and never use that money for anything else / The switch is off, record or live, and only live signs",
+            "Story: Pay each project its part once, and never use that money for anything else / A deposit is due its part once, and never when the contract already paid the project",
+            "Story: Pay each project its part once, and never use that money for anything else / The payment is written before anything is sent, and a deposit is in at most one that has not failed",
+            "Story: Pay each project its part once, and never use that money for anything else / A payment is signed only when the wallet, the list, the holds and the day all allow it",
+            "Story: Pay each project its part once, and never use that money for anything else / A payment is signed with room for a much higher gas price",
+            "Story: Pay each project its part once, and never use that money for anything else / A payment is paid only when it is final on chain and matches its record",
+            "Story: Pay each project its part once, and never use that money for anything else / An administrator is told when a payment needs a person",
+            "Story: Pay each project its part once, and never use that money for anything else / Money due to projects and not yet paid is never spent on anything else",
+            "Story: Pay each project its part once, and never use that money for anything else / What each person was paid is written once, by one function",
+            "Story: Pay each project its part once, and never use that money for anything else / A project sees what it was paid and when, once a payment is paid"
           ]
         }
       ],

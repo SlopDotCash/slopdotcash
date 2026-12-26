@@ -1,4 +1,4 @@
-// spec/slopbot/assessmentInbox.md, "A read captures its actor, project scope and exact registry binding"; spec/security/reportingReadiness.md, "A refresh writes only a newer attempt and keeps the repository identity"; spec/security/reportingReadiness.md, "Only a fresh, enabled, verified observation is ready"; spec/operations/notifications.md, "Each notice kind names the role its recipient must still hold when the attempt is prepared"; spec/slopbot/valueHistory.md, "Each page agrees with the first through sequence and total count"; spec/points/penalties.md, "A confirmed close records the published debit once per PR, never after a confirmed reopen of that revision"; spec/fees/submissionFeeDeposits.md, "Slopbot asks and decides; the Worker marks paid and judges"; spec/fees/submissionFeeDeposits.md, "A deposit is recorded once confirmed and final once finalized, and a reorganised one stops paying"; spec/fees/cardDeposits.md, "A deposit pays its row only as exactly the asked stablecoin, to the row's address, first"
+// spec/slopbot/assessmentInbox.md, "A read captures its actor, project scope and exact registry binding"; spec/security/reportingReadiness.md, "A refresh writes only a newer attempt and keeps the repository identity"; spec/security/reportingReadiness.md, "Only a fresh, enabled, verified observation is ready"; spec/operations/notifications.md, "Each notice kind names the role its recipient must still hold when the attempt is prepared"; spec/slopbot/valueHistory.md, "Each page agrees with the first through sequence and total count"; spec/points/penalties.md, "A confirmed close records the published debit once per PR, never after a confirmed reopen of that revision"; spec/fees/submissionFeeDeposits.md, "Slopbot asks and decides; the Worker marks paid and judges"; spec/fees/submissionFeeDeposits.md, "A deposit is recorded once confirmed and final once finalized, and a reorganised one stops paying"; spec/fees/cardDeposits.md, "A deposit pays its row only as exactly the asked stablecoin, to the row's address, first"; spec/fees/projectPayments.md, "A payment is signed only when the wallet, the list, the holds and the day all allow it"; spec/slopbot/cardDeposits.md, "Just before a payment, Slopbot says whether the wallet's owner and admin still stand"
 import type { Statement } from "@repo/platform/d1"
 import type { ReadFailure } from "./backend.vibe"
 
@@ -204,6 +204,20 @@ export type PayeeListing = "ListedNo" | "ListedYes" | "ListUnread"
 
 export service PayeeList {
   listingOf(address: string): PayeeListing!!
+}
+
+export type PayeeRead = "PayeeStands" | "PayeeGone" | "PayeeUnread"
+
+export service PayeeStanding {
+  standingOf(asked: { readonly repositoryId: number; readonly accountId: number }): PayeeRead!!
+}
+
+export type HoldAnswer = "HoldClear" | "HoldHeld" | "HoldUnread"
+
+export type HoldSubject = { readonly kind: "account"; readonly accountId: number } | { readonly kind: "wallet"; readonly address: string }
+
+export service AccountHolds {
+  holdOf(subject: HoldSubject): HoldAnswer!!
 }
 
 export service CardDeposits {

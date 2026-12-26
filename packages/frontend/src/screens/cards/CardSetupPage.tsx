@@ -1,4 +1,4 @@
-// spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"
+// spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on"; spec/fees/projectPayments.md, "A project sees what it was paid and when, once a payment is paid"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"
 import { parseRepoInput, repoInputRule } from "@repo/backend/client";
 import { Address, Alert, Button, Checkbox, ExternalLink, Field, Input, Label, ListItem, PageHeader, Skeleton } from "@repo/ui";
 import type { Effect } from "effect";
@@ -9,6 +9,7 @@ import { PageShell } from "../../app/PageShell.tsx";
 import type { PageRuntime, PageServices } from "../../app/runtime.vibe";
 import { SignInPanel } from "../../app/SignInPanel.tsx";
 import { loginHrefFor, useSession } from "../../app/useSession.ts";
+import { transactionUrl } from "../../kernels/explorers.ts";
 import type { SessionView } from "../../session/session.vibe";
 import { useQuery, writeQuery } from "../points/query.ts";
 import { slopbotInstallUrl } from "../setup/fields/slopbot.ts";
@@ -197,11 +198,35 @@ function Share(shared: Shared) {
   );
 }
 
+const paymentNetworks = { "base-mainnet": "USDC on Base", "robinhood-mainnet": "USDG on Robinhood Chain" } as const;
+
+function Payments({ payments }: { readonly payments: NonNullable<CardRepositoryView["deposits"]>["payments"] }) {
+  return (
+    <div className="flex w-full flex-col gap-2">
+      <h3 className="font-medium">Paid to your project</h3>
+      <ul>
+        {payments.map((payment) => (
+          <ListItem
+            key={payment.transaction}
+            title={`${dollars(payment.amountMinor)} in ${paymentNetworks[payment.network]}`}
+            detail={`Sent ${utc(payment.sentAt)}`}
+            actions={
+              <ExternalLink className={linkClass} href={transactionUrl(payment.network, payment.transaction) ?? ""} label={`Transaction for ${dollars(payment.amountMinor)} sent ${utc(payment.sentAt)}`}>
+                See the transaction
+              </ExternalLink>
+            }
+          />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function ProjectWallet({ actor, view, busy, save, answer }: Shared & { readonly answer: WalletAnswer }) {
   const [address, setAddress] = useState("");
   const deposits = view.deposits;
-  if (!deposits?.offered || ((view.earning.status !== "earns" || view.depositsOff === true) && deposits.wallet === null && deposits.totalMinor === 0)) return null;
-  const { wallet, monthMinor, totalMinor } = deposits;
+  if (!deposits?.offered || ((view.earning.status !== "earns" || view.depositsOff === true) && deposits.wallet === null && deposits.totalMinor === 0 && !deposits.waiting && deposits.payments.length === 0)) return null;
+  const { wallet, monthMinor, totalMinor, payoutsStarted, payments } = deposits;
   const shareOn = view.earning.status === "earns";
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -213,7 +238,7 @@ function ProjectWallet({ actor, view, busy, save, answer }: Shared & { readonly 
       <div className={panel}>
         {shareOn ? (
           <p>
-            When a deposit is kept, Slop Cash keeps it and plans to pay your project {depositTerms.projectPart} of it, each month, from its own money to this wallet. Payouts have not started yet. New requests stop offering your project a part at about {depositTerms.monthlyLimit} a month.
+            When a deposit is kept, Slop Cash keeps it and {payoutsStarted ? "pays" : "plans to pay"} your project {depositTerms.projectPart} of it, each month, from its own money to this wallet. {payoutsStarted ? "A part is paid in the month after its deposit was kept." : "Payouts have not started yet."} New requests stop offering your project a part at about {depositTerms.monthlyLimit} a month.
           </p>
         ) : (
           <p>The share is not on, so new requests give your project nothing{wallet === null ? "" : " and don't use this wallet"}. Requests that already offered a part keep it.</p>
@@ -248,6 +273,7 @@ function ProjectWallet({ actor, view, busy, save, answer }: Shared & { readonly 
             </Button>
           </form>
         ) : null}
+        {payments.length > 0 ? <Payments payments={payments} /> : null}
         <div aria-live="polite" className="contents">
           {answer.notice ? <p role="status" className="font-medium">{answer.notice}</p> : null}
         </div>

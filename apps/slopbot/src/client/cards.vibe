@@ -75,11 +75,21 @@ export schema CardEarningView {
   readonly pausedUntil: string | null
 }
 
+export schema ProjectPaymentView {
+  readonly network: "base-mainnet" | "robinhood-mainnet"
+  readonly amountMinor: number
+  readonly sentAt: string
+  readonly transaction: string
+}
+
 export schema CardDepositsView {
   readonly offered: boolean
   readonly wallet: string | null
   readonly monthMinor: number
   readonly totalMinor: number
+  readonly waiting: boolean
+  readonly payoutsStarted: boolean
+  readonly payments: ReadonlyArray<ProjectPaymentView>
 }
 
 export schema CardRepositoryView {

@@ -568,23 +568,24 @@ describe("Run the card gate on a repository", () => {
     expect(await stored()).toEqual([{ enabled: 1, deposits_off: 1 }]);
   });
 
-  // spec/frontend/feePages.md, "The card gate's deposit is exactly US$5 in a chain's stablecoin, kept to the address its ask fixed"
+  // spec/frontend/feePages.md, "The card gate's deposit is exactly US$5 in a chain's stablecoin, kept to the address its ask fixed"; spec/fees/projectPayments.md, "A project sees what it was paid and when, once a payment is paid"
   it("sets, changes and clears the project's wallet, says why an address is refused, and shows each deposit", async () => {
     const readPath = "/api/v1/slopbot-cards/repositories";
     const walletPath = `${readPath}/wallet`;
     const wallet = "0x067672F421262f086e25b1789eaE05D9886D132d";
     const pull = (number: number, shown: string, deposit?: string) => ({ number, login: ada.login, askedAt: from(-day), amountMinor: 500, chargesAfter: shown === "InNotice" ? from(5 * day) : null, shown, mayWaive: deposit === "held", ...(deposit === undefined ? {} : { deposit }) });
-    const view = (deposits?: { offered: boolean; wallet: string | null; monthMinor: number; totalMinor: number }, status = "earns") => ({
+    const view = (deposits?: { offered: boolean; wallet: string | null; monthMinor: number; totalMinor: number; waiting: boolean; payoutsStarted: boolean; payments: ReadonlyArray<{ network: string; amountMinor: number; sentAt: string; transaction: string }> }, status = "earns", depositsOff = false) => ({
       on: true, repository, repositoryId, enabled: true, enabledSince: from(-day), testMode: false, told: true, trusted: [],
       pulls: [pull(61, "WaitingForDecision", "held"), pull(62, "InNotice", "held"), pull(63, "OwesNothing", "sent-back"), pull(64, "ChargeNoted", "kept"), pull(65, "WaitingForCard")],
+      ...(depositsOff ? { depositsOff: true } : {}),
       earning: { status, waitingMinor: 0, readyMinor: 0, monthMinor: 0, pausedUntil: null },
       ...(deposits === undefined ? {} : { deposits }),
     });
-    const none = { offered: true, wallet: null, monthMinor: 0, totalMinor: 0 };
+    const none = { offered: true, wallet: null, monthMinor: 0, totalMinor: 0, waiting: false, payoutsStarted: false, payments: [] };
     const section = named("region", "Project wallet for deposits");
     const says = (text: string) => shown({ text, within: section }).toMatchObject({ visible: true });
     await signIn(mona.login, "/");
-    for (const closed of [view(), view({ ...none, offered: false }), view(none, "not-opted-in")]) {
+    for (const closed of [view(), view({ ...none, offered: false }), view(none, "not-opted-in"), view(none, "earns", true)]) {
       await site.serve(readPath, 200, closed);
       await site.open(setupPath);
       await shown(named("heading", "Recent pull requests")).toMatchObject({ visible: true });
@@ -638,6 +639,24 @@ describe("Run the card gate on a repository", () => {
     await site.click(named("button", "Clear wallet"));
     await says("The wallet is cleared. New requests give your project nothing.");
     expect((await site.sent()).filter((entry) => entry.path === walletPath).map((entry) => entry.method)).toEqual(["PUT", "PUT", "PUT", "PUT"]);
+
+    await site.serve(readPath, 200, view({ ...none, waiting: true }, "earns", true));
+    await site.open(setupPath);
+    await says("Payouts have not started yet.");
+    expect(await site.read({ text: "Paid to your project", within: section })).toMatchObject({ visible: false });
+
+    const payments = [{ network: "robinhood-mainnet", amountMinor: 375, sentAt: "2027-02-01T00:15:00.000Z", transaction: `0x${"ab".repeat(32)}` }, { network: "base-mainnet", amountMinor: 1125, sentAt: "2027-02-01T00:15:00.000Z", transaction: `0x${"cd".repeat(32)}` }];
+    await site.serve(readPath, 200, view({ ...none, wallet, totalMinor: 1500, payoutsStarted: true, payments }));
+    await site.open(setupPath);
+    await says("A part is paid in the month after its deposit was kept.");
+    await says("$3.75 in USDG on Robinhood Chain");
+    await says("$11.25 in USDC on Base");
+    await says("Sent Feb 1, 2027, 12:15 AM UTC");
+    expect(await site.read({ text: "Payouts have not started yet.", within: section })).toMatchObject({ visible: false });
+    await shown(named("link", "Transaction for $11.25 sent Feb 1, 2027, 12:15 AM UTC", { within: section })).toMatchObject({ href: `https://basescan.org/tx/0x${"cd".repeat(32)}` });
+    await accessible();
+    await picture("setup-wallet-paid");
+    await phone("setup-wallet-paid");
   });
 
   // spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on"

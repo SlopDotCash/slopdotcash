@@ -36,6 +36,7 @@
     "KYBERSWAP_CLIENT_ID": "slop-fee-converter",
     "BUYBACK_MODE": "off",
     "SLOP_DISTRIBUTION_MODE": "off",
+    "PROJECT_PAYMENT_MODE": "off",
     "BUYBACK_START_AT": "",
     "BUYBACK_SHARE_BPS": "5000",
     "BUYBACK_MIN_BRIDGE_MICRO": "25000000",

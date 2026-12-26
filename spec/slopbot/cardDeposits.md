@@ -213,13 +213,18 @@ setting a wallet is refused from a [blocked place](../cards/places.md), and so i
 an address on the [US sanctions list](../fees/cardDeposits.md), looked up once
 nothing else is wrong. When the list gives no answer nothing is stored and the
 admin is asked to try again. An admin can clear the wallet at any time, from
-anywhere. A change applies
-to new asks only. When the repository's owner account changes the wallet is
+anywhere. Every
+part is paid to the wallet set when [it is paid](../fees/projectPayments.md), and
+only once that wallet has been set for 7 days, so a change also moves parts that
+are not paid yet. A deposit whose own ask names a project's wallet keeps that
+address. When the repository's owner account changes the wallet is
 cleared with the opt-in. Each of these changes adds a line to a history that is
 never rewritten: when, who, the old address and the new one. A clearing that
 came with a new owner names nobody. Someone with write access sees the wallet, and what the
 project's part of kept deposits comes to this UTC month and in total, counted
-once the chain has shown the deposit kept.
+once the chain has shown the deposit kept, and each payment already made. The
+wallet stays on the page while a deposit that offers a part still waits, even
+when the project asks for cards only.
 
 ```quint
 pure val standingContract = "0x446604d5c3Cc99c60CCE3d5C4357BC60f5b45993"
@@ -243,6 +248,31 @@ pure def lawNoBarredWalletIsRecorded(asked: WalletFacts): bool =
   walletStep(asked) == RecordWallet implies (not(asked.placeBlocked) and asked.listing == F::ListedNo)
 pure def lawAWalletCanAlwaysBeCleared(asked: WalletFacts): bool =
   (asked.admin and asked.clearing) implies walletStep(asked) == ClearWallet
+```
+
+### Just before a payment, Slopbot says whether the wallet's owner and admin still stand
+
+The Worker that [pays projects](../fees/projectPayments.md) cannot read GitHub,
+so it asks Slopbot right before it signs. Slopbot reads the repository by its ID
+and the access of the person who set the wallet, live, and stores nothing. They
+stand when the repository still belongs to the owner account its opt-in names and
+that person is an admin there now. Any other owner or access does not stand. When
+GitHub does not answer in full, when Slopbot is no longer installed or when the
+project has no opt-in, the answer is unread, and the payment waits. Only a Worker
+bound to Slopbot can ask.
+
+```quint
+type StandingRead = { ownerRead: bool, sameOwner: bool, accessRead: bool, admin: bool }
+type Standing = Stands | Gone | StandingUnread
+pure def standingOf(standing: StandingRead): Standing =
+  if (not(standing.ownerRead)) StandingUnread
+  else if (not(standing.sameOwner)) Gone
+  else if (not(standing.accessRead)) StandingUnread
+  else if (standing.admin) Stands else Gone
+pure def lawOnlyAnAdminUnderTheSameOwnerStands(standing: StandingRead): bool =
+  standingOf(standing) == Stands iff (standing.ownerRead and standing.sameOwner and standing.accessRead and standing.admin)
+pure val standingValues = tuples(Set(true, false), Set(true, false), Set(true, false), Set(true, false))
+  .map(((ownerSeen, same, accessSeen, isAdmin)) => { ownerRead: ownerSeen, sameOwner: same, accessRead: accessSeen, admin: isAdmin })
 ```
 
 ### Samples cover each deposit, ruling and wallet

@@ -1,18 +1,20 @@
 // spec/slopbot/cardPages.md, "Story: Save a card, see what it paid, and run the gate from the site"
 import { cardsWorker } from "@repo/cards/service"
-import { PayeeList, type PayeeListing } from "@repo/ports/slopbot"
+import { PayeeList, type PayeeListing, PayeeStanding } from "@repo/ports/slopbot"
 import { signature, stripeFake } from "@repo/cards/testing/stripe"
 import { FetchHttpClient } from "effect/http"
 import type { D1Database } from "@repo/platform/bindings"
 import { Caller, Unauthenticated } from "@repo/platform/http"
 import { worker } from "@repo/platform/worker"
 import { cardErrandRoutes, cardErrands } from "../../src/cards/jobsRoute.vibe"
+import { payeeRoutes } from "../../src/cards/payeeRoute.vibe"
+import { payeeStanding } from "../../src/fee/payee.vibe"
 import { cardServiceVia } from "../../src/cards/service.vibe"
 import { cardOperatorRoutes } from "../../src/cards/operator.vibe"
 import { cardRoutes } from "../../src/cards/site.vibe"
 import { valueQueueAccess } from "../../src/value/requests/operator.vibe"
 import { cardNoticePath } from "../../src/client/cards.vibe"
-import { type Asked, answerOf, bindingOf, context, siteRequest, statusOf, stripeNotice } from "./cardSite.ts"
+import { type Asked, answerOf, bindingOf, context, payeeRequest, siteRequest, statusOf, stripeNotice } from "./cardSite.ts"
 import { CardWorld, maintainerId } from "./cards.vibe"
 
 const root = "/api/v1/slopbot-cards"
@@ -43,7 +45,7 @@ function siteOf(world: Effect.Success<typeof CardWorld>, mode: Mode, slopbotAnsw
     STRIPE_WEBHOOK_SECRET: webhookSecret,
   } satisfies { readonly SLOP_DB: D1Database; readonly [name: string]: unknown }
   const cards = mode === "missing" ? undefined : bindingOf((request) => service.fetch(request, env, context))
-  const slopbot = worker({ services: () => Layer.mergeAll(world.services, session), routes: cardErrandRoutes })
+  const slopbot = worker({ services: () => Layer.mergeAll(world.services, session), routes: Layer.mergeAll(cardErrandRoutes, payeeRoutes) })
   const listed = new Map<string, PayeeListing>()
   const asked: string[] = []
   const payees = Layer.succeed(PayeeList, {
@@ -52,7 +54,8 @@ function siteOf(world: Effect.Success<typeof CardWorld>, mode: Mode, slopbotAnsw
       return listed.get(address) ?? "ListedNo"
     },
   })
-  const errands = cardErrands(slopbotAnswers ? bindingOf((request) => slopbot.fetch(request, {}, context)) : statusOf(500))
+  const binding = slopbotAnswers ? bindingOf((request) => slopbot.fetch(request, {}, context)) : statusOf(500)
+  const errands = cardErrands(binding)
   const site = worker({ services: () => Layer.mergeAll(world.services, session, cardServiceVia(cards), errands, payees, valueQueueAccess(operatorToken)), routes: Layer.mergeAll(cardRoutes, cardOperatorRoutes) })
 
   effect function sent(request: Request) {
@@ -60,6 +63,12 @@ function siteOf(world: Effect.Success<typeof CardWorld>, mode: Mode, slopbotAnsw
   }
   effect function ask(path: string, asked: Asked = {}) {
     return try sent(siteRequest(`${root}${path}`, asked))
+  }
+  effect function standing(repositoryId: number, accountId: number, bound = true) {
+    return try Effect.provide(effect { return try (try PayeeStanding).standingOf({ repositoryId, accountId }) }, payeeStanding(bound ? binding : undefined))
+  }
+  effect function payeeFrom(origin: string, body: unknown) {
+    return (try orDie(tryPromise(() => slopbot.fetch(payeeRequest(origin, body), {}, context)))).status
   }
   effect function notice(type: string, object: unknown) {
     const body = JSON.stringify({ id: `evt_${type}`, type, livemode: true, data: { object } })
@@ -69,7 +78,7 @@ function siteOf(world: Effect.Success<typeof CardWorld>, mode: Mode, slopbotAnsw
   effect function charge() {
     try orDie(tryPromise(() => service.scheduled({ cron: "*/5 * * * *", scheduledTime: world.world.clock.now() }, env, context)))
   }
-  return { stripe, listed, asked, ask, notice, sent, charge }
+  return { stripe, listed, asked, ask, standing, payeeFrom, notice, sent, charge }
 }
 
 export effect function siteWith(mode: Mode, slopbotAnswers = true) {

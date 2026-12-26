@@ -1,4 +1,4 @@
-// spec/operations/notifications.md, "A failed or overdue case notice escalates once to a backup with current access"; spec/slopbot/spendAlerts.md, "One claim per run, in order, and an ambiguous send is never resent"; spec/backend/blog.md, "The administrators are emailed once, when a post is first live, and never again"
+// spec/operations/notifications.md, "A failed or overdue case notice escalates once to a backup with current access"; spec/slopbot/spendAlerts.md, "One claim per run, in order, and an ambiguous send is never resent"; spec/backend/blog.md, "The administrators are emailed once, when a post is first live, and never again"; spec/fees/projectPayments.md, "An administrator is told when a payment needs a person"
 import type { BlogNoticePost } from "@repo/ports/backend"
 import { type CardAlertNotice, type ProjectApplicationNotice, type SlopbotFailureNotice, type SlopbotSpendNotice, safeProviderFailure, stripHeaderControls } from "../notifications/contracts.schema.vibe"
 import { adminMime, inboxMime } from "./mime.ts"
@@ -115,7 +115,35 @@ const cardLetters: Readonly<Record<CardNotice["kind"], CardLetter>> = {
     counted: "Charges not sent",
     next: "Nothing was charged, and nothing will be on that card. There is nothing to do.",
   },
+  "payment-mismatch": {
+    subject: "a payment to a project does not match its record",
+    what: (when) => `A final stablecoin payment to a project moved something other than its record says, seen on ${when}.`,
+    counted: "Payments",
+    next: "Nobody else is paid on that network until this is decided. Compare the transaction with its project_payments row, then follow Decide a payment in docs/split-deposits-deploy-runbook.md.",
+  },
+  "payment-held": {
+    subject: "a payment to a project is held",
+    what: (when) => `A signed stablecoin payment to a project has not settled, seen on ${when}.`,
+    counted: "Payments",
+    next: "It is never sent twice, and it settles by itself once its transaction can be read. Nobody else is paid on that network until then. If the transaction can not be found, follow Decide a payment in docs/split-deposits-deploy-runbook.md.",
+  },
+  "payment-failed": {
+    subject: "a payment to a project failed",
+    what: (when) => `A stablecoin payment to a project failed for good, seen on ${when}.`,
+    counted: "Payments failed since the last notice",
+    next: "Its deposits go into a new payment, which waits a day. If that one fails too, look at the wallet and the token.",
+  },
+  "payment-waiting": {
+    subject: "payments to projects have waited a month",
+    what: (when) => `Stablecoin payments to projects have waited for more than 31 days, seen on ${when}.`,
+    counted: "Payments waiting",
+    next: "Each one's row in project_payments says why, under reason. It goes out by itself once that is over. Some may wait for good, such as one to a wallet on the sanctions list.",
+  },
 }
+
+const networkNames = { base: "Base", robinhood: "Robinhood Chain" } as const
+const cardStop = "To stop new cards and charges, set CARD_MODE to paused in Slopbot, the card service and the site and release. Refunds go on."
+const paymentStop = "To stop new payments, set PROJECT_PAYMENT_MODE to record in the fee converter and release. A signed payment is still followed."
 
 export type AdminNotice =
   | { readonly kind: "spend"; readonly notice: SpendNotice }
@@ -129,7 +157,7 @@ function adminSubject(admin: AdminNotice): string {
     case "failure": return "Slopbot: Surplus request failed"
     case "spend": return `Slopbot API cost: ${admin.notice.month} crossed ${spendDollars(admin.notice.thresholdMicroUsd)}`
     case "application": return `New Slop project application: ${stripHeaderControls(admin.notice.projectName)}`
-    case "card": return `Slopbot cards: ${cardLetters[admin.notice.kind].subject}`
+    case "card": return `Slopbot ${admin.notice.paymentId === undefined ? "cards" : "payments"}: ${cardLetters[admin.notice.kind].subject}`
     case "blogPost": return `New Slop blog post: ${stripHeaderControls(admin.notice.title)}`
     default: {
       const _exhaustive: never = admin
@@ -171,14 +199,15 @@ function adminText(admin: AdminNotice): string {
     ].join("\n")
   }
   if (admin.kind === "card") {
-    const { kind, mode, day, count, repositoryId, pullNumber } = admin.notice
+    const { kind, mode, day, count, repositoryId, pullNumber, paymentId, network } = admin.notice
     const letter = cardLetters[kind]
     return [
       letter.what(`${day} (UTC), in ${mode} mode`),
       `${letter.counted}: ${count}.`,
       ...repositoryId === undefined || pullNumber === undefined ? [] : [`First one: repository ${repositoryId}, pull request ${pullNumber}.`],
+      ...paymentId === undefined || network === undefined ? [] : [`First one: payment ${paymentId} on ${networkNames[network]}, repository ${repositoryId ?? "unknown"}.`],
       letter.next,
-      "To stop new cards and charges, set CARD_MODE to paused in Slopbot, the card service and the site and release. Refunds go on.",
+      paymentId === undefined ? cardStop : paymentStop,
       "",
     ].join("\n")
   }

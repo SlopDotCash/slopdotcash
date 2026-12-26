@@ -1,8 +1,8 @@
-// spec/slopbot/cardDeposits.md, "A live ask fixes where a kept deposit goes, and says so"; spec/slopbot/cardDeposits.md, "A project can ask for cards only"; spec/slopbot/cardDeposits.md, "An admin sets the wallet a project's part goes to, and a new owner clears it"
+// spec/slopbot/cardDeposits.md, "A live ask fixes where a kept deposit goes, and says so"; spec/slopbot/cardDeposits.md, "A project can ask for cards only"; spec/slopbot/cardDeposits.md, "An admin sets the wallet a project's part goes to, and a new owner clears it"; spec/fees/projectPayments.md, "A project sees what it was paid and when, once a payment is paid"
 import { cardDepositItem } from "@repo/backend/client"
 import { checksum } from "@repo/platform/chain/evm"
 import { isoAt, isoNow, nowSeconds } from "@repo/platform/clock"
-import { D1, first, sql } from "@repo/platform/d1"
+import { D1, first, rows, sql } from "@repo/platform/d1"
 import { burnAddress, depositContract, feeNetworks, feeWallet } from "../../gen/backend__submissionFeeTerms.effect.vibe"
 import { type Earning, maintainerTermsVersion } from "../../gen/cards__shares.effect.vibe"
 import { offersDeposit, offersNewDeposit, paidOnceOf, projectGetsPart, projectPartCents, standingContract, type WalletStep, walletStep } from "../../gen/slopbot__cardDeposits.effect.vibe"
@@ -16,7 +16,8 @@ type PullKey = Pick<PullRef, "repositoryId" | "number">
 
 schema WalletRow { readonly address: string }
 schema Counted { readonly n: number }
-schema GotRow { readonly month: number; readonly total: number }
+schema GotRow { readonly month: number; readonly total: number; readonly waiting: number }
+schema PaidRow { readonly network: "base-mainnet" | "robinhood-mainnet"; readonly amount: number; readonly signed_at: string; readonly tx_id: string }
 
 export interface DepositClaim {
   readonly item: string
@@ -29,6 +30,8 @@ export interface DepositOffer {
   readonly shared: boolean
 }
 
+const paidShown = 24
+const microPerCent = 10_000
 const zeroAddress = "0x0000000000000000000000000000000000000000"
 
 effect function reserved(address: string) {
@@ -129,16 +132,22 @@ export effect function changeWallet(change: WalletChange) {
 
 export effect function depositsView(repositoryId: number, ownerId: number) {
   const month = (try isoNow()).slice(0, 7)
-  const [wallet, got, ledgers] = try.all [
+  const [wallet, got, ledgers, paid, any] = try.all [
     first(WalletRow, sql`SELECT w.address FROM card_wallets w JOIN card_earnings e ON e.repository_id = w.repository_id AND e.owner_id = ${ownerId} WHERE w.repository_id = ${repositoryId}`),
-    first(GotRow, sql`SELECT COUNT(CASE WHEN outcome_at >= ${month} THEN 1 END) AS month, COUNT(*) AS total FROM card_deposits
-      WHERE repository_id = ${repositoryId} AND shared = 1 AND paid_at IS NOT NULL AND outcome = 'kept'`),
+    first(GotRow, sql`SELECT COUNT(CASE WHEN outcome = 'kept' AND outcome_at >= ${month} THEN 1 END) AS month, COUNT(CASE WHEN outcome = 'kept' THEN 1 END) AS total,
+      COUNT(CASE WHEN outcome IS NULL OR outcome = 'kept_due' THEN 1 END) AS waiting FROM card_deposits
+      WHERE repository_id = ${repositoryId} AND shared = 1 AND paid_at IS NOT NULL`),
     offeredLedgers(),
+    rows(PaidRow, sql`SELECT network, amount, signed_at, tx_id FROM project_payments WHERE repository_id = ${repositoryId} AND phase = 'paid' ORDER BY id DESC LIMIT ${paidShown}`),
+    first(Counted, sql`SELECT EXISTS (SELECT 1 FROM project_payments WHERE phase = 'paid') AS n`),
   ]
   return {
     offered: ledgers.length > 0,
     wallet: wallet === undefined ? null : checksum(wallet.address) ?? null,
     monthMinor: (got?.month ?? 0) * projectPartCents,
     totalMinor: (got?.total ?? 0) * projectPartCents,
+    waiting: (got?.waiting ?? 0) > 0,
+    payoutsStarted: (any?.n ?? 0) === 1,
+    payments: paid.map((row) => ({ network: row.network, amountMinor: Math.floor(row.amount / microPerCent), sentAt: row.signed_at, transaction: row.tx_id })),
   }
 }

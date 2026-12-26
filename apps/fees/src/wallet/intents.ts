@@ -70,7 +70,14 @@ export interface SlopDistributionFunding extends EvmSend {
   readonly treasury: bigint;
 }
 
-export type FirstEvmIntent = KyberApprove | KyberSwap | EvmClaimFees | DlnApprove | DlnCreateOrder | SlopBurn | SlopDistributionFunding;
+export interface ProjectPayment extends EvmSend {
+  readonly kind: "ProjectPayment";
+  readonly payment: number;
+  readonly to: Address;
+  readonly amount: bigint;
+}
+
+export type FirstEvmIntent = KyberApprove | KyberSwap | EvmClaimFees | DlnApprove | DlnCreateOrder | SlopBurn | SlopDistributionFunding | ProjectPayment;
 
 export interface EvmReplacement {
   readonly kind: "EvmReplacement";
