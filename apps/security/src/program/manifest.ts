@@ -268,7 +268,7 @@ function validateScope(terms: Fields, repositoryIds: ReadonlyArray<string>): voi
   list(scope.excludedDependencies, "scope.excludedDependencies", 0, 50, (entry, field) => text(entry, field, 200, 2));
   if (scope.excludedFindings !== undefined) {
     const { maxLines, maxLength, minLength } = SECURITY_EXCLUSION_LIMITS;
-    const keys = list(scope.excludedFindings, "scope.excludedFindings", 0, maxLines, (entry, field) => text(entry, field, maxLength, minLength, /^[^\r\n]+$/u)).map((entry) => String(entry).toLowerCase());
+    const keys = list(scope.excludedFindings, "scope.excludedFindings", 0, maxLines, (entry, field) => text(typeof entry === "string" ? entry.trim() : entry, field, maxLength, minLength, /^[^\r\n]+$/u)).map((entry) => String(entry).trim().toLowerCase());
     if (new Set(keys).size !== keys.length) fail("scope.excludedFindings", "contains duplicates");
   }
   text(scope.testingPermission, "scope.testingPermission", 2000, 12);
