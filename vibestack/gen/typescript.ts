@@ -1,6 +1,6 @@
 // The TypeScript module for one spec: its types, its definitions with their proof obligations, and, for a state
 // machine, the event type and the functions that apply and admit events.
-import { SENDER, type Opaque, type Param, type Roles, type Transition } from "./classify.ts";
+import { refinedTarget, SENDER, type Opaque, type Param, type Roles, type Transition } from "./classify.ts";
 import type { Printer } from "./print.ts";
 import type { Json, Types } from "./types.ts";
 
@@ -45,12 +45,12 @@ export function typescript({ header, typedefs, vals, funs, sig, typeOf, doc, loc
   // Where some transition has output, `step` returns it beside the state, and a transition without output outputs nothing.
   const nothing = output && `([] as ${tsType(output.out)})`;
   const outputs = (s: string) => (output ? `{ state: ${s}, out: ${nothing} }` : s);
-  // A refining spec's step leaves the abstract state as it was, or takes the abstract step of its name (SPEC.md,
+  // A refining spec's step leaves the abstract state as it was, or takes the abstract step it maps to (SPEC.md,
   // "Refinement"; gen/harness.ts, `refined`).
   const abstract = (n: string) => `${refines!.of.module}_${n}`;
   const refined = (t: Transition, before: string, after: string) => {
     const [from, to] = [before, after].map((s) => `${L(refines!.fn)}(${s})`);
-    const u = refines!.of.transitions.find((u) => u.name === t.name);
+    const u = refinedTarget(refines!, t.name);
     const guard = u?.guard ? `${abstract(u.guard)}(${[from, ...u.guardParams].join(", ")}) && ` : "";
     return `${to} === ${from}${u ? ` || (${guard}${to} === ${abstract(u.name)}(${[from, ...u.params.map((p) => p.name)].join(", ")})${u.emits ? ".state" : ""})` : ""}`;
   };

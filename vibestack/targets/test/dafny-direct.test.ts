@@ -227,12 +227,39 @@ describe("direct Quint IR -> Dafny 4.11 proof spine", () => {
         "",
       ].join("\n"));
 
+      fs.writeFileSync(path.join(specDir, "stutter.md"), [
+        "# Stutter Switch",
+        "",
+        "## Refinement",
+        "",
+        "### Toggle in name only (maps to stutter)",
+        "",
+        "```quint",
+        'import lamp as L from "./lamp"',
+        "type Switch = { armed: bool, lit: bool, presses: int }",
+        "pure val initial: Switch = { armed: false, lit: false, presses: 0 }",
+        "pure def toggle(s: Switch): Switch = { ...s, armed: not(s.armed) }",
+        "pure def alwaysNonNeg(s: Switch): bool = s.presses >= 0",
+        "pure def refinesL(s: Switch): L::Lamp = { on: s.lit, flips: s.presses }",
+        'pure def refinesActionL(via: str): str = if (via == "toggle") "" else ""',
+        "```",
+        "",
+      ].join("\n"));
+
       const { memory, models } = await buildProjectModels(scratch);
       const switchModel = models.get("switch")!;
       expect(switchModel.refines?.actionFn).toBe("refinesActionL");
       expect(switchModel.refines?.actionMap?.get("arm")).toBe("");
       expect(switchModel.refines?.actionMap?.get("fire")).toBe("toggle");
       expect(switchModel.harness).toContain("D_lamp::toggle");
+      const ensuresOf = (ts: string, name: string) => ts.split(`export function ${name}(`)[1]?.split("export function ")[0] ?? "";
+      expect(ensuresOf(switchModel.ts, "fire")).toContain("lamp_toggle(refinesL(s))");
+      expect(ensuresOf(switchModel.ts, "arm")).toContain("refinesL(\\result) === refinesL(s)");
+      expect(ensuresOf(switchModel.ts, "arm")).not.toContain("lamp_toggle");
+      const stutterModel = models.get("stutter")!;
+      expect(stutterModel.refines?.actionMap?.get("toggle")).toBe("");
+      expect(ensuresOf(stutterModel.ts, "toggle")).toContain("refinesL(\\result) === refinesL(s)");
+      expect(ensuresOf(stutterModel.ts, "toggle")).not.toContain("lamp_toggle");
 
       const units = proofUnits(scratch, [...models.values()], []);
       const switchUnit = units.find((u) => u.unit === "switch.ts")!;
