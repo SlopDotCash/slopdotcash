@@ -38,6 +38,8 @@ function commandSegments(command: string) {
 
 /** A command or code a person copies and runs: kept whole and scrolled rather than wrapped, or as a wrapped prompt in one row with its copy action. */
 export function CommandBlock({ command, label = "Command", copyLabel = "Copy command", onCopy, links, layout = "block", copyLabels, restAfter, className, ...props }: CommandBlockProps) {
+  const blank = !command.trim();
+  const shownLinks = links != null && links !== false && !(typeof links === "string" && !links.trim()) ? links : undefined;
   if (layout === "inline") {
     return (
       <div className={cn("grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 rounded-xl border border-foreground/22 bg-card py-3 pr-3 pl-6 max-md:p-4", className)} {...props}>
@@ -50,7 +52,8 @@ export function CommandBlock({ command, label = "Command", copyLabel = "Copy com
           ))}
         </code>
         <span className="flex items-center gap-3">
-          {links}
+          {shownLinks}
+          {blank ? null : (
           <CopyButton
             text={command}
             label={copyLabel}
@@ -60,6 +63,7 @@ export function CommandBlock({ command, label = "Command", copyLabel = "Copy com
             restAfter={restAfter}
             className="h-11 min-w-28 gap-1.75 px-5 [&_svg]:size-3.5 max-md:min-w-11 max-md:px-0 max-md:[&_svg]:size-5 max-md:not-data-[copy=CopyFailed]:w-11 max-md:not-data-[copy=CopyFailed]:[&_[data-copy-label]]:sr-only max-md:data-[copy=CopyFailed]:px-3"
           />
+          )}
         </span>
       </div>
     );
@@ -69,10 +73,12 @@ export function CommandBlock({ command, label = "Command", copyLabel = "Copy com
       <pre role="group" aria-label={label} tabIndex={0} className={cn(exactValue, "text-sm whitespace-pre")}>
         <code>{command}</code>
       </pre>
-      <div className="flex items-center justify-end gap-3 text-sm">
-        {links}
-        <CopyButton text={command} label={copyLabel} onCopy={onCopy} labels={copyLabels} restAfter={restAfter} variant="labeled" />
-      </div>
+      {blank && shownLinks === undefined ? null : (
+        <div className="flex items-center justify-end gap-3 text-sm">
+          {shownLinks}
+          {blank ? null : <CopyButton text={command} label={copyLabel} onCopy={onCopy} labels={copyLabels} restAfter={restAfter} variant="labeled" />}
+        </div>
+      )}
     </div>
   );
 }
