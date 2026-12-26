@@ -89,9 +89,9 @@ function wellFormedJpeg(bytes: Uint8Array): boolean {
       offset += 1;
       continue;
     }
-    if (marker === 0x00 || marker === 0xd8) return false;
+    if (marker === 0x00 || marker === 0xd8 || (marker >= 0xd0 && marker <= 0xd7)) return false;
     if (marker === 0xd9) return hasSof && hasSos && offset + 2 === n;
-    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+    if (marker === 0x01) {
       offset += 2;
       continue;
     }
