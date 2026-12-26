@@ -45,6 +45,33 @@ function wellFormedPng(bytes: Uint8Array): boolean {
         return false;
     }
     first = false;
+    if (type === "pCAL") {
+      const data = bytes.subarray(offset + 8, offset + 8 + length);
+      const printable = (part: Uint8Array) => part.every((byte) => (byte >= 0x20 && byte <= 0x7e) || byte >= 0xa1);
+      const nameEnd = data.indexOf(0);
+      const name = nameEnd < 0 ? new Uint8Array(0) : data.subarray(0, nameEnd);
+      if (
+        name.length < 1 ||
+        name.length > 79 ||
+        !printable(name) ||
+        name[0] === 0x20 ||
+        name[name.length - 1] === 0x20 ||
+        name.some((byte, index) => byte === 0x20 && name[index + 1] === 0x20) ||
+        nameEnd + 11 > data.length
+      )
+        return false;
+      const x0 = uint32(data, nameEnd + 1) | 0;
+      const x1 = uint32(data, nameEnd + 5) | 0;
+      if (x0 >= x1) return false;
+      const equation = at(data, nameEnd + 9);
+      const count = at(data, nameEnd + 10);
+      if (equation > 3 || count !== [2, 3, 3, 4][equation]) return false;
+      const unitEnd = data.indexOf(0, nameEnd + 11);
+      if (unitEnd < 0 || !printable(data.subarray(nameEnd + 11, unitEnd))) return false;
+      const params = new TextDecoder().decode(data.subarray(unitEnd + 1)).split("\0");
+      const floating = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/u;
+      if (params.length !== count || !params.every((param) => floating.test(param) && Number.isFinite(Number(param)))) return false;
+    }
     if (crc32(bytes.subarray(offset + 4, offset + 8 + length)) !== uint32(bytes, offset + 8 + length)) return false;
     offset = end;
     if (type === "IDAT") data = true;
