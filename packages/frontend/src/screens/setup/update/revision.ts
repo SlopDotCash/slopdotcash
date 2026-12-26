@@ -583,7 +583,18 @@ function fundingFields({ managed: { raw, manifest }, value, funding: { choice, a
   };
   if (fixed || choice.mode === "none" || !touched) return { reward: { ...reward, ...cap, ...promise } };
   const fields = rewardFields(choice, now);
-  return { ...fields, reward: { ...reward, ...fields.reward, rewardStartAt: reward.rewardStartAt, ...promise } };
+  const savedEscrow = recordOf(raw.escrow);
+  const deployments = listOf(savedEscrow.deployments);
+  const keptPolicy = Object.fromEntries(
+    ["schemaVersion", "feeBasisPoints", "withdrawalFeeBasisPoints", "feeMode"]
+      .filter((key) => savedEscrow[key] !== undefined)
+      .map((key) => [key, savedEscrow[key]]),
+  );
+  return {
+    ...fields,
+    ...("escrow" in fields ? { escrow: { ...fields.escrow, ...keptPolicy, deployments } } : {}),
+    reward: { ...reward, ...fields.reward, rewardStartAt: reward.rewardStartAt, ...promise },
+  };
 }
 
 function slopbotOf(raw: Json, manifest: ManagedManifest, value: UpdateDraft, entries: Entries, now: Date): Json {
