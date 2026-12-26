@@ -43,7 +43,7 @@ function way(ledger: typeof base, overrides: Record<string, unknown> = {}) {
 const both = (overrides: Record<string, unknown> = {}) => [way(base, overrides), way(robinhood, overrides)];
 
 function record(due: ReadonlyArray<unknown>, more: Record<string, unknown> = {}) {
-  return { schema: "slop-card-deposit-v1", repositoryId, pullNumber: number, item, amount, shared: false, askedAt, due, blocked: false, paid: null, outcome: null, outcomeAt: null, resolveTransaction: null, ...more };
+  return { schema: "slop-card-deposit-v1", repositoryId, pullNumber: number, item, amount, shared: false, paysProject: false, onHold: false, askedAt, due, blocked: false, paid: null, outcome: null, outcomeAt: null, resolveTransaction: null, ...more };
 }
 
 const paid = (ledger = "base-split", more: Record<string, unknown> = {}) => ({ at: askedAt, network: ledger, depositId: 4, token: way(base).token, amount, transaction: hash, finalized: true, ...more });
@@ -243,7 +243,7 @@ describe("Pay the card gate's deposit", () => {
   it("says Slop Cash keeps a shared deposit and pays later", async () => {
     const chain = fakeChain({ atomic: false });
     await open({ record: record(both(), { shared: true }) });
-    await says("If it's kept, Slop Cash keeps it and pays the project US$3.75 of it from its own money. Payouts to projects have not started yet.");
+    await says("If it's kept, Slop Cash keeps it and plans to pay the project US$3.75 of it from its own money. Payouts to projects have not started yet.");
     await userEvent.click(button("Pay from a wallet"));
     await expect.element(page.getByRole("heading", { name: "Pay from a wallet" })).toBeVisible();
     announce(crypto.randomUUID(), chain.provider);
@@ -278,7 +278,9 @@ describe("Pay the card gate's deposit", () => {
     ["held", { record: record([], { paid: paid() }) }, "The deposit is held until this pull request is decided.", false],
     ["due back", { record: record([], { paid: paid(), outcome: "refund_due" }) }, "The deposit is due back to the wallet that paid it.", false],
     ["sent back", { record: record([], { paid: paid("robinhood-split", { token: way(robinhood).token }), outcome: "refunded", resolveTransaction: hash }) }, "The deposit was sent back to the wallet that paid it.", false],
-    ["kept with a share", { record: record([], { shared: true, paid: paid(), outcome: "kept", resolveTransaction: hash }) }, "The deposit was kept. The project gets US$3.75 of it and Slop Cash gets US$1.25.", false],
+    ["kept with a share", { record: record([], { shared: true, paid: paid(), outcome: "kept", resolveTransaction: hash }) }, "The deposit was kept. Slop Cash plans to pay the project US$3.75 of it. Payouts to projects have not started yet.", false],
+    ["kept and split by the contract", { record: record([], { shared: true, paysProject: true, paid: paid(), outcome: "kept", resolveTransaction: hash }) }, "The deposit was kept. The contract pays the project US$3.75 of it and Slop Cash US$1.25.", false],
+    ["on hold", { record: record([], { shared: true, onHold: true, paid: paid(), outcome: "kept_due" }) }, "This deposit is on hold. Email hello@slop.cash.", false],
     ["kept without one", { record: record([], { paid: paid(), outcome: "kept", resolveTransaction: hash }) }, "The deposit was kept: it was sent to Slop's fee wallet.", false],
     ["hidden repository", { github: "missing" as const }, "GitHub does not show acme/widget as a public repository", false],
     ["wrong record", { record: record(both(), { amount: "1" }) }, "Do not pay from this page.", false],

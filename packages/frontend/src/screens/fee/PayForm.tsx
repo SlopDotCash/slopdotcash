@@ -5,6 +5,7 @@ import { networkLabel } from "../../kernels/assetText.ts";
 import { transactionUrl } from "../../kernels/explorers.ts";
 import { amountText, isSolanaFeeNetwork, isSolanaRecordAddress, keptToText, wayKey } from "../../wallets/fee/feeCalls.ts";
 import { projectPart, slopPart } from "../../wallets/fee/cardTerms.ts";
+import { depositTerms } from "../cards/deposits.ts";
 import { PendingCheck } from "../funding/vault/PendingCheck.tsx";
 import { formatDate } from "../projects/summary.ts";
 import type { FeePay, FeeShown, Noun, ShownRecord } from "./payFlow.vibe";
@@ -27,11 +28,16 @@ export function TransactionLink({ network, hash, label }: { network: string; has
   return href ? <ExternalLink href={href}>{label}</ExternalLink> : <code className="break-all font-mono text-sm">{hash}</code>;
 }
 
+function sharedText({ namesProject }: ShownRecord): string {
+  return namesProject ? `The contract pays the project ${projectPart} of it and Slop Cash ${slopPart}.` : `Slop Cash plans to pay the project ${projectPart} of it. Payouts to projects have not started yet.`;
+}
+
 function outcomeText(record: ShownRecord, held: string): string {
   const slop = record.paid?.kind === "slop";
+  if (record.onHold) return `This deposit is on hold. Email ${depositTerms.help}.`;
   if (record.outcome === "refunded") return "The deposit was sent back to the wallet that paid it.";
-  if (record.shared && record.outcome === "kept") return `The deposit was kept. The project gets ${projectPart} of it and Slop Cash gets ${slopPart}.`;
-  if (record.shared && record.outcome === "kept_due") return `The deposit is to be kept once its block is final. The project gets ${projectPart} of it and Slop Cash gets ${slopPart}.`;
+  if (record.shared && record.outcome === "kept") return `The deposit was kept. ${sharedText(record)}`;
+  if (record.shared && record.outcome === "kept_due") return `The deposit is to be kept once its block is final. ${sharedText(record)}`;
   if (record.outcome === "kept") return slop ? "The deposit was kept: the SLOP was sent to the burn address." : "The deposit was kept: it was sent to Slop's fee wallet.";
   if (record.outcome === "refund_due") return "The deposit is due back to the wallet that paid it. Slop sends it once the deposit's block is final.";
   if (record.outcome === "kept_due")

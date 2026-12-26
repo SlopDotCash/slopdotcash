@@ -39,6 +39,11 @@ effect function keptBefore(repo: CardRepo, count: number, at: string) {
     SELECT ${repo.repositoryId}, 9000 + i, 1, '0x' || printf('%064x', ${repo.repositoryId} * 10000 + i), '${feeWalletKey}', 1, 'a', 'a', 'robinhood-split', ${repo.repositoryId} * 10000 + i, CASE i % 2 WHEN 0 THEN 'kept' ELSE 'kept_due' END, '${at}' FROM n`)
 }
 
+effect function heldDeposit(repo: CardRepo, pull: number) {
+  try write(`INSERT INTO submission_fee_deposits (network, deposit_id, item, payer, token, amount, kept_to, tx_hash, block_number, block_time, finalized_at, accepted, reject_reason, state)
+    SELECT paid_network, paid_deposit_id, item, '0x${"a".repeat(40)}', '0x${"b".repeat(40)}', '5000000', kept_to, item, 1, 'a', 'a', 1, 'payer_sanctioned', outcome FROM card_deposits WHERE repository_id = ${repo.repositoryId} AND pull_number = ${pull}`)
+}
+
 layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
   it.effect(`with no published contract the gate says and stores what it did before (spec/slopbot/cardDeposits.md, "A live ask fixes where a kept deposit goes, and says so")`, () => inWorld(effect {
     try same((try CardWorld).world.ledgers.map((ledger) => ledger.contract), ["", ""])
@@ -67,7 +72,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     const told = try newPull(earns, "otto", "Told")
     try check(earns, told)
     try same([try firstComment(earns, told), try deposit(earns, told)], [
-      `${lead} or pay a refundable deposit before a maintainer reviews their work.\n\n${choices(earns, told, " The project gets part of that.", "It goes to Slop Cash, which pays the project part of it.")}\n\nYou have 24 hours. You can come back later.`,
+      `${lead} or pay a refundable deposit before a maintainer reviews their work.\n\n${choices(earns, told, " The project gets part of that.", "It goes to Slop Cash, which plans to pay the project part of it. Payouts to projects have not started yet.")}\n\nYou have 24 hours. You can come back later.`,
       { kept_to: feeWalletKey, shared: 1, paid: 0, outcome: null },
     ])
     try write(`UPDATE card_wallets SET address = '0x00000000000000000000000000000000000000b2' WHERE repository_id = ${earns.repositoryId}`)
@@ -79,11 +84,12 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     const { world } = try CardWorld
     try publish()
     const month = new Date(world.clock.now()).toISOString()
-    const cases = [["room", 26, month, 1], ["full", 27, month, 0], ["lastmonth", 27, "2020-01-31T23:59:59.000Z", 1]] as const
+    const cases = [["room", 26, month, 1], ["full", 27, month, 0], ["lastmonth", 27, "2020-01-31T23:59:59.000Z", 1], ["onhold", 27, month, 1]] as const
     for (const [name, count, at, shared] of cases) {
       const repo = try newRepo(name)
       try withWallet(repo)
       try keptBefore(repo, count, at)
+      if (name === "onhold" || name === "full") try heldDeposit(repo, name === "onhold" ? 9001 : 9002)
       try newUser(`cap-${name}`)
       const number = try newPull(repo, `cap-${name}`, "Capped")
       try check(repo, number)

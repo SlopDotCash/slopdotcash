@@ -18,6 +18,16 @@ const barred = (
   </>
 );
 
+const tax = (
+  <>
+    <h2>Tax details</h2>
+    <p>
+      Before your first payout, we may ask for tax details. We can&apos;t pay
+      you until we have the ones we need. We don&apos;t give tax advice.
+    </p>
+  </>
+);
+
 export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
   title: "Maintainer terms for Slopbot",
   stamp: `Terms version ${version}`,
@@ -157,11 +167,7 @@ export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
 
       {barred}
 
-      <h2>Tax details</h2>
-      <p>
-        Before your first payout, we may ask for tax details. We can&apos;t pay
-        you until we have the ones we need. We don&apos;t give tax advice.
-      </p>
+      {tax}
 
       <h2>What contributors see</h2>
       <p>

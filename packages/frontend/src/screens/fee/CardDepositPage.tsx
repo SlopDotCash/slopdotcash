@@ -45,7 +45,7 @@ function Due({ record }: { record: ShownRecord }) {
             {record.namesProject
               ? `If it's kept, the project gets ${projectPart} and Slop Cash gets ${slopPart}.`
               : record.shared
-              ? `If it's kept, Slop Cash keeps it and pays the project ${projectPart} of it from its own money. Payouts to projects have not started yet.`
+              ? `If it's kept, Slop Cash keeps it and plans to pay the project ${projectPart} of it from its own money. Payouts to projects have not started yet.`
               : "If it's kept, Slop Cash keeps all of it. The project gets nothing."}
           </li>
           <li>Just paid in another tab or on another device? Wait 10 minutes before you pay again. A second deposit is sent back, but you pay its network fee.</li>

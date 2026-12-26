@@ -4,8 +4,8 @@ Slopbot's card gate can offer a refundable US$5 stablecoin deposit beside a save
 card. `packages/contracts/evm/src/SplitDeposits.sol` holds it: a refund returns all
 of it, and a kept deposit pays 75% to the project's wallet and the rest to the fee
 wallet in one transaction. Since 26 December 2026 every new ask names the fee wallet
-as its kept-to address, so the whole deposit reaches the fee wallet and Slop is due
-to pay a sharing project its part. The repository owner signs every transaction here; no
+as its kept-to address, so the whole deposit reaches the fee wallet and Slop
+plans to pay a sharing project its part. Payouts have not started. The repository owner signs every transaction here; no
 agent and no Slop service does. The contract is not upgradeable, and its review was
 AI-assisted, not an independent audit.
 
@@ -91,6 +91,11 @@ Publish the addresses in a later release than the one that brought migration
 `0280_card_deposits.sql` and the matching Slopbot and card service. After that, never
 roll the card service back past it: an older one could charge a card for a pull request
 whose deposit was kept.
+
+Never roll the fee converter (`slop-fee-converter`) back past the release of
+26 December 2026 that counts only Slop's quarter of a shared deposit, once Slopbot
+has asked for one. An older converter counts the whole deposit as Slop's income, so
+the buyback could spend the project's part. Pause instead.
 
 To stop, set `CARD_MODE` to `paused` and release. Paused offers nothing and keeps
 nothing, and deposits still go back. Do not use `off` once an address is published: it

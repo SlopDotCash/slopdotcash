@@ -167,8 +167,9 @@ most one way per ledger is listed. The approval is for that amount only.
 
 The record says whether the project gets a part (`shared`). When it does not,
 the kept-to address must be the fee wallet its contract names. When it does, a
-new ask names that fee wallet too, and Slop Cash pays the project its part from
-its own money. An ask from before 26 December 2026 names the address the project
+new ask names that fee wallet too, and Slop Cash plans to pay the project its
+part from its own money; the page says that payouts have not started. A deposit
+on hold is shown as that, with the address to write to, and never why. An ask from before 26 December 2026 names the address the project
 set instead, and its contract makes the split: that one must not be the
 zero or burn address, a listed token or one of the deposit contracts
 (`reserved`). Either is one well-formed address, the same in every way. The page

@@ -566,7 +566,7 @@ describe("Run the card gate on a repository", () => {
     await site.serve(readPath, 200, view(none));
     await site.open(setupPath);
     await says("No wallet is set, so a kept deposit goes to Slop Cash and your project gets nothing.");
-    await says("Slop Cash keeps it and pays your project US$3.75 of it, each month, from its own money to this wallet. Payouts have not started yet.");
+    await says("Slop Cash keeps it and plans to pay your project US$3.75 of it, each month, from its own money to this wallet. Payouts have not started yet.");
     await says("Copy it from your wallet, with its capital letters. This one address receives on both chains, so it must accept USDC on Base and USDG on Robinhood Chain.");
     for (const text of ["Deposit held, waiting for you", "Closed, deposit held, to be kept after", "Deposit sent back", "Deposit kept", "Waiting for a card"]) await shown({ text }).toMatchObject({ visible: true });
     await accessible();
