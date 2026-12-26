@@ -223,7 +223,13 @@ export function detectProjectVibestack(root: string): ProjectVibestackInfo {
   if (fs.existsSync(path.join(resolvedRoot, "vibestack", "spec.ts"))) {
     const config = readJsonRecord(path.join(resolvedRoot, "vibestack.json"));
     const versionFile = path.join(resolvedRoot, "vibestack", "VERSION");
-    const fileVersion = fs.existsSync(versionFile) ? parseSemver(fs.readFileSync(versionFile, "utf8"))?.raw : undefined;
+    const fileVersion = (() => {
+      try {
+        return fs.existsSync(versionFile) ? parseSemver(fs.readFileSync(versionFile, "utf8"))?.raw : undefined;
+      } catch {
+        return undefined;
+      }
+    })();
     const configVersion = typeof config?.vibestackVersion === "string" ? parseSemver(config.vibestackVersion)?.raw : undefined;
     const rootVersion = rootPkg?.name === "vibestack" && typeof rootPkg.version === "string"
       ? parseSemver(rootPkg.version)?.raw
