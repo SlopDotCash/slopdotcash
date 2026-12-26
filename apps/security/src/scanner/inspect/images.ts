@@ -245,7 +245,7 @@ function wellFormedBitmap(bytes: Uint8Array): boolean {
   const le = (index: number) => at(bytes, index) | (at(bytes, index + 1) << 8) | (at(bytes, index + 2) << 16) | (at(bytes, index + 3) << 24);
   const width = le(4);
   const height = le(8) / 2;
-  const depth = at(bytes, 14);
+  const depth = at(bytes, 14) | (at(bytes, 15) << 8);
   if (bytes.length < 40 || le(0) !== 40 || width < 1 || width > 256 || !Number.isInteger(height) || height < 1 || height > 256 || le(16) !== 0 || ![1, 4, 8, 24, 32].includes(depth)) return false;
   const palette = depth > 8 ? 0 : 4 * (le(32) === 0 ? 2 ** depth : le(32));
   const pixels = 40 + palette + height * align4((width * depth) / 8);
