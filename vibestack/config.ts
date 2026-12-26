@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { decodeTomlBasicEscape, normalizeTomlMultilineStrings } from "./toml-multiline.ts";
 
 export type VibestackMode = "vibelang" | "typescript" | "specs-only";
 export type TargetLang = "vibelang" | "ts" | "rust" | "python" | "solidity" | "solana" | "swift" | "kotlin" | "specs-only";
@@ -1106,14 +1107,33 @@ export function workspaceMemberDirs(root: string): string[] {
   return [...new Set(found)].sort((a, b) => a.localeCompare(b));
 }
 
+function stripTomlComment(line: string): string {
+  let quote = "";
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]!;
+    if (quote === "\"" && ch === "\\") i++;
+    else if (quote && ch === quote) quote = "";
+    else if (!quote && (ch === "\"" || ch === "'") && /(?:^|[[=,{:])\s*$/.test(line.slice(0, i))) quote = ch;
+    else if (!quote && ch === "#") return line.slice(0, i);
+  }
+  return line;
+}
+
+function tomlEscapedKeyPattern(name: string): string {
+  const hex = (ch: string): string =>
+    ch.charCodeAt(0).toString(16).padStart(2, "0").split("").map((h) => /[a-f]/.test(h) ? `[${h}${h.toUpperCase()}]` : h).join("");
+  const escaped = name.split("").map((ch) => `(?:${ch}|\\\\u00${hex(ch)}|\\\\U000000${hex(ch)})`).join("");
+  return `(?:${name}|"${escaped}"|'${name}')`;
+}
+
 function parseTomlSectionStringArray(text: string, sectionRe: RegExp, key: string): string[] {
-  const lines = text.split(/\r?\n/);
+  const lines = normalizeTomlMultilineStrings(text).split(/\r?\n/);
   let inSection = false;
   let collecting = false;
   let buf = "";
-  const keyRe = new RegExp(`^\\s*${key}\\s*=\\s*(.*)$`);
+  const keyRe = new RegExp(`^\\s*${tomlEscapedKeyPattern(key)}\\s*=\\s*(.*)$`);
   for (const rawLine of lines) {
-    const line = rawLine.replace(/#.*$/, "");
+    const line = stripTomlComment(rawLine);
     const trimmed = line.trim();
     if (!collecting && /^\[[^\]]+\]$/.test(trimmed)) {
       inSection = sectionRe.test(trimmed);
@@ -1128,12 +1148,44 @@ function parseTomlSectionStringArray(text: string, sectionRe: RegExp, key: strin
     } else {
       buf += ` ${line}`;
     }
-    if (collecting && buf.includes("]")) {
-      const closeIdx = buf.indexOf("]");
+    let closeIdx = -1;
+    if (collecting) {
+      let quote = "";
+      let bracketDepth = 0;
+      for (let i = 0; i < buf.length; i++) {
+        const ch = buf[i]!;
+        if (quote === "\"" && ch === "\\") i++;
+        else if (quote && ch === quote) quote = "";
+        else if (!quote && (ch === "\"" || ch === "'")) quote = ch;
+        else if (!quote && (ch === "[" || ch === "{")) bracketDepth++;
+        else if (!quote && (ch === "]" || ch === "}")) {
+          bracketDepth--;
+          if (bracketDepth <= 0 && ch === "]") { closeIdx = i; break; }
+        }
+      }
+    }
+    if (collecting && closeIdx >= 0) {
       const slice = buf.slice(0, closeIdx + 1);
       const out: string[] = [];
-      for (const match of slice.matchAll(/["']([^"']+)["']/g)) {
-        if (match[1]) out.push(match[1]);
+      let depth = 0;
+      for (let i = 0; i < slice.length; i++) {
+        const quote = slice[i]!;
+        if (quote === "[" || quote === "{") { depth++; continue; }
+        if (quote === "]" || quote === "}") { depth--; continue; }
+        if (quote !== "\"" && quote !== "'") continue;
+        const isElement = depth === 1 && /[[,]\s*$/.test(slice.slice(0, i));
+        let value = "";
+        let invalid = false;
+        for (i++; i < slice.length && slice[i] !== quote; i++) {
+          if (quote === "\"" && slice[i] === "\\" && i + 1 < slice.length) {
+            const decoded = decodeTomlBasicEscape(slice, i);
+            if (decoded.invalid) invalid = true;
+            value += decoded.value;
+            i = decoded.next;
+          }
+          else value += slice[i];
+        }
+        if (isElement && value && !invalid) out.push(value);
       }
       return out;
     }
@@ -1175,16 +1227,17 @@ export function cargoWorkspaceMemberDirs(dir: string): Set<string> {
   if (!fs.existsSync(manifestPath)) return new Set();
   let text: string;
   try { text = fs.readFileSync(manifestPath, "utf8"); } catch { return new Set(); }
-  const memberPatterns = parseTomlSectionStringArray(text, /^\[workspace\]$/i, "members");
+  const workspaceHeader = new RegExp(`^\\[\\s*${tomlEscapedKeyPattern("workspace")}\\s*\\]$`);
+  const memberPatterns = parseTomlSectionStringArray(text, workspaceHeader, "members");
   if (!memberPatterns.length) return new Set();
-  const excludePatterns = parseTomlSectionStringArray(text, /^\[workspace\]$/i, "exclude");
+  const excludePatterns = parseTomlSectionStringArray(text, workspaceHeader, "exclude");
   const excluded = new Set<string>(["gen"]);
   for (const pat of excludePatterns) {
-    for (const hit of expandWorkspacePattern(dir, pat)) excluded.add(hit);
+    for (const hit of expandWorkspacePattern(dir, pat.trim())) excluded.add(hit);
   }
   const members = new Set<string>();
   for (const pat of memberPatterns) {
-    for (const hit of expandWorkspacePattern(dir, pat)) {
+    for (const hit of expandWorkspacePattern(dir, pat.trim())) {
       if (!excluded.has(hit)) members.add(hit);
     }
   }
