@@ -114,7 +114,9 @@ function wellFormedGif(bytes: Uint8Array): boolean {
   const header = ascii(bytes, 0, 6);
   if (header !== "GIF87a" && header !== "GIF89a") return false;
   if (bytes.length < 14) return false;
-  if (at(bytes, 6) + (at(bytes, 7) << 8) === 0 || at(bytes, 8) + (at(bytes, 9) << 8) === 0) return false;
+  const canvasWidth = at(bytes, 6) + (at(bytes, 7) << 8);
+  const canvasHeight = at(bytes, 8) + (at(bytes, 9) << 8);
+  if (canvasWidth === 0 || canvasHeight === 0) return false;
   let offset = 13;
   if (at(bytes, 10) & 0x80) offset += 3 * 2 ** ((at(bytes, 10) & 0x07) + 1);
   const subBlocks = () => {
@@ -133,6 +135,19 @@ function wellFormedGif(bytes: Uint8Array): boolean {
       if (offset + 2 >= bytes.length) return false;
       if (at(bytes, offset + 1) === 0x01) {
         if (at(bytes, offset + 2) !== 0x0c || offset + 15 > bytes.length) return false;
+        const gridLeft = at(bytes, offset + 3) + (at(bytes, offset + 4) << 8);
+        const gridTop = at(bytes, offset + 5) + (at(bytes, offset + 6) << 8);
+        const gridWidth = at(bytes, offset + 7) + (at(bytes, offset + 8) << 8);
+        const gridHeight = at(bytes, offset + 9) + (at(bytes, offset + 10) << 8);
+        if (
+          gridWidth === 0 ||
+          gridHeight === 0 ||
+          at(bytes, offset + 11) === 0 ||
+          at(bytes, offset + 12) === 0 ||
+          gridLeft + gridWidth > canvasWidth ||
+          gridTop + gridHeight > canvasHeight
+        )
+          return false;
         hasGraphic = true;
       }
       offset += 2;
