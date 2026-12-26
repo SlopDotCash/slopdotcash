@@ -329,7 +329,7 @@ function validateContacts(terms: Fields, repositoryIds: ReadonlyArray<string>): 
   validateApprovers(terms.approvers);
   const dispute = record(terms.dispute, "dispute");
   exactKeys(dispute, ["authority", "process"], "dispute");
-  if (dispute.authority !== "advisory" && dispute.authority !== "binding") fail("dispute.authority");
+  if (typeof dispute.authority === "string" ? dispute.authority.trim() : dispute.authority !== "advisory" && typeof dispute.authority === "string" ? dispute.authority.trim() : dispute.authority !== "binding") fail("dispute.authority");
   text(dispute.process, "dispute.process", 2000, 12);
   text(terms.disclosure, "disclosure", 2000, 12);
   text(terms.safeHarbor, "safeHarbor", 4000, 12);
