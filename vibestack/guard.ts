@@ -273,11 +273,618 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+interface ReScan {
+  operands: string[];
+  options: Map<string, string[]>;
+  flags: Set<string>;
+}
+
+function reScan(args: string[], takes: Record<string, number> = {}, optional: Set<string> = new Set()): ReScan {
+  const operands: string[] = [], options = new Map<string, string[]>(), flags = new Set<string>();
+  const record = (name: string, value: string) => options.set(name, [...(options.get(name) ?? []), value]);
+  const countOf = (name: string) => (Object.hasOwn(takes, name) ? takes[name] : undefined);
+  const valueLike = (word: string | undefined) => word !== undefined && (!word.startsWith("-") || /^-\d/.test(word) || word === "-");
+  const consume = (name: string, count: number, at: number): number => {
+    if (count === -1) {
+      let taken = 0;
+      while (valueLike(args[at + 1])) { record(name, args[++at]!); taken++; }
+      if (taken === 0) record(name, "");
+      return at;
+    }
+    if (optional.has(name)) { record(name, ""); return at; }
+    if (args[at + 1] === undefined) record(name, "");
+    for (let n = 0; n < count && args[at + 1] !== undefined; n++) record(name, args[++at]!);
+    return at;
+  };
+  let optionsEnded = false;
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (optionsEnded || word === "-" || !word.startsWith("-") && !word.startsWith("+")
+      || (/^-\d/.test(word) && countOf(word[1]!) === undefined && countOf(word.slice(1).split("=")[0]!) === undefined)) { operands.push(word); continue; }
+    if (word === "--") { optionsEnded = true; continue; }
+    if (word.startsWith("+")) {
+      const body = word.slice(1), eq = body.indexOf("=");
+      const name = eq === -1 ? body.split("+")[0]! : body.slice(0, eq);
+      const count = countOf(name);
+      if (count === 0) flags.add(name);
+      else if (eq !== -1) record(name, body.slice(eq + 1));
+      else if (body.includes("+")) record(name, body.slice(body.indexOf("+") + 1));
+      else if (count !== undefined) at = consume(name, count, at);
+      else flags.add(name);
+      continue;
+    }
+    if (word.startsWith("--") || (word.length > 2 && countOf(word.slice(1).split("=")[0]!) !== undefined)) {
+      const body = word.slice(word.startsWith("--") ? 2 : 1), eq = body.indexOf("=");
+      const name = eq === -1 ? body : body.slice(0, eq);
+      const count = countOf(name);
+      if (count === 0) flags.add(name);
+      else if (eq !== -1) record(name, body.slice(eq + 1));
+      else if (count !== undefined) at = consume(name, count, at);
+      else flags.add(name);
+      continue;
+    }
+    const letters = word.slice(1);
+    for (let i = 0; i < letters.length; i++) {
+      const letter = letters[i]!;
+      const count = countOf(letter);
+      if (count === undefined || count === 0) { flags.add(letter); continue; }
+      const attached = letters.slice(i + 1).replace(/^=/, "");
+      if (attached) record(letter, attached);
+      else at = consume(letter, count, at);
+      break;
+    }
+  }
+  return { operands, options, flags };
+}
+
+function reCommand(words: string[]): { words: string[]; extra: string[] } {
+  const extra: string[] = [];
+  let at = 0;
+  for (;;) {
+    const verb = words[at] ?? "";
+    if (/^(?:pnpm|npx|pnpx|npm|yarn|bun|bunx)$/.test(verb)) {
+      let next = at + 1;
+      for (; words[next]?.startsWith("-"); next++) if (RUNNER_VALUES.has(words[next]!)) next++;
+      if (/^(?:exec|dlx|x)$/.test(words[next] ?? "")) { at = next + 1; continue; }
+      if (/^(?:npx|pnpx|bunx|yarn)$/.test(verb) && words[next] !== undefined && !/^(?:run|run-script)$/.test(words[next]!)) { at = next; continue; }
+      break;
+    }
+    if (verb === "bun" && words[at + 1] === "x") { at += 2; continue; }
+    if (/^(?:uv|pipx|poetry|hatch)$/.test(verb) && words[at + 1] === "run") {
+      at += 2;
+      const values = new Set(["--with", "--python", "--project", "--directory", "--package", "--from", "--spec"]);
+      for (; words[at]?.startsWith("-"); at++) if (values.has(words[at]!)) at++;
+      continue;
+    }
+    if (verb === "uvx") {
+      at++;
+      const values = new Set(["--from", "--with", "--python", "--package"]);
+      for (; words[at]?.startsWith("-"); at++) if (values.has(words[at]!)) at++;
+      continue;
+    }
+    if (/^(?:conda|micromamba|mamba)$/.test(verb) && words[at + 1] === "run") {
+      at += 2;
+      const values = new Set(["-n", "--name", "-p", "--prefix", "--cwd"]);
+      for (; words[at]?.startsWith("-"); at++) if (values.has(words[at]!)) at++;
+      continue;
+    }
+    if (verb === "bundle" && words[at + 1] === "exec") { at += 2; continue; }
+    if (verb === "xvfb-run") {
+      at++;
+      const values = new Set(["-n", "--server-num", "-s", "--server-args", "-e", "--error-file", "-f", "--auth-file", "-w", "--wait"]);
+      for (; words[at]?.startsWith("-"); at++) {
+        const word = words[at]!;
+        const eq = word.indexOf("=");
+        const name = eq === -1 ? word : word.slice(0, eq);
+        if (/^(?:-e|--error-file)$/.test(name)) extra.push(eq === -1 ? words[at + 1] ?? "" : word.slice(eq + 1));
+        if (eq === -1 && values.has(name)) at++;
+      }
+      continue;
+    }
+    if (/^(?:mpirun|mpiexec|orterun|srun|aprun|jsrun)$/.test(verb)) {
+      at++;
+      const values = new Set(["-np", "-n", "-N", "--np", "--n", "-hostfile", "--hostfile", "-machinefile", "--machinefile",
+        "-ppn", "--map-by", "--bind-to", "--rank-by", "-x", "--export", "-env", "--chdir", "-w", "--wd", "--workdir",
+        "-p", "--partition", "-A", "--account", "-t", "--time", "-c", "--cpus-per-task", "--mem", "-J", "--job-name",
+        "--nodes", "--ntasks", "--ntasks-per-node", "--gpus", "--gres", "-d", "--dependency", "-q", "--qos"]);
+      for (; words[at]?.startsWith("-"); at++) {
+        const word = words[at]!;
+        if (word === "--") { at++; break; }
+        const eq = word.indexOf("=");
+        const name = eq === -1 ? word : word.slice(0, eq);
+        if (/^(?:-o|--output|-e|--error)$/.test(name)) extra.push(eq === -1 ? words[at + 1] ?? "" : word.slice(eq + 1));
+        if (eq === -1 && (values.has(name) || /^(?:-o|--output|-e|--error)$/.test(name))) at++;
+        else if (eq === -1 && /^-[a-zA-Z]$/.test(word) && "npNwptcAJ".includes(word[1]!)) at++;
+      }
+      continue;
+    }
+    if (verb === "timeout") {
+      at++;
+      const values = new Set(["-k", "--kill-after", "-s", "--signal"]);
+      for (; words[at]?.startsWith("-"); at++) {
+        const word = words[at]!;
+        if (word === "--") { at++; break; }
+        if (!word.includes("=") && values.has(word)) at++;
+      }
+      if (/^[\d.]+[smhd]?$/.test(words[at] ?? "")) at++;
+      continue;
+    }
+    break;
+  }
+  const rest = words.slice(at);
+  if (rest[0]?.includes("/")) rest[0] = path.basename(rest[0]);
+  if (/^python[0-9.]*$/.test(rest[0] ?? "") && rest[1] === "-m" && rest[2] !== undefined) {
+    if (/^(?:binwalk|uncompyle6|decompyle3)$/.test(rest[2])) return { words: [rest[2], ...rest.slice(3)], extra };
+    return { words: rest, extra };
+  }
+  if (rest[0] === "java") {
+    let jar = "", at2 = 1;
+    for (; at2 < rest.length; at2++) {
+      const word = rest[at2]!;
+      if (word === "-jar") { jar = rest[at2 + 1] ?? ""; at2 += 2; break; }
+      if (/^(?:-cp|-classpath|--class-path)$/.test(word)) { jar = rest[at2 + 1] ?? ""; at2 += 2; break; }
+      if (!word.startsWith("-")) break;
+    }
+    const name = path.basename(jar).toLowerCase();
+    const tool = /cfr/.test(name) ? "cfr"
+      : /vineflower/.test(name) ? "vineflower"
+      : /quiltflower/.test(name) ? "quiltflower"
+      : /fernflower|java-decompiler/.test(name) ? "fernflower"
+      : /procyon/.test(name) ? "procyon"
+      : /jadx/.test(name) ? "jadx"
+      : /apktool/.test(name) ? "apktool"
+      : /baksmali/.test(name) ? "baksmali"
+      : /smali/.test(name) ? "smali"
+      : /dex2jar/.test(name) ? "dex2jar"
+      : /jd-cli/.test(name) ? "jd-cli" : "";
+    const args = rest.slice(at2).filter((word) => !/^org\.jetbrains\.java\.decompiler\./.test(word));
+    return { words: tool ? [tool, ...args] : rest, extra };
+  }
+  if (rest[0] === "flatpak" && rest[1] === "run") {
+    let at2 = 2;
+    for (; rest[at2]?.startsWith("-"); at2++) if (/^(?:--env|--filesystem|--device|--socket|--share|--talk-name|--own-name|--system-talk-name|--system-own-name|--persist|--branch|--arch|--command)$/.test(rest[at2]!.split("=")[0]!) && !rest[at2]!.includes("=")) at2++;
+    const app = (rest[at2] ?? "").split(".").at(-1)?.toLowerCase() ?? "";
+    return { words: [app, ...rest.slice(at2 + 1)], extra };
+  }
+  if (rest[0] === "snap" && rest[1] === "run") return { words: [path.basename(rest[2] ?? ""), ...rest.slice(3)], extra };
+  if (/^(?:busybox|toybox)$/.test(rest[0] ?? "") && rest[1] !== undefined && !rest[1].startsWith("-")) {
+    return { words: [path.basename(rest[1]), ...rest.slice(2)], extra };
+  }
+  if (/^(?:python[0-9.]*|perl|ruby|node)$/.test(rest[0] ?? "") && rest[1] !== undefined && !rest[1].startsWith("-")) {
+    return { words: [path.basename(rest[1]), ...rest.slice(2)], extra };
+  }
+  return { words: rest, extra };
+}
+
+const reNamed = ({ options }: ReScan, ...names: string[]) => names.flatMap((name) => options.get(name) ?? []);
+
+function reLocal(target: string | undefined): string | undefined {
+  if (target === undefined || target === "" || target === "-" || target === "/dev/null"
+    || target.startsWith("/dev/") || target.toLowerCase() === "stdout" || target === "NULL"
+    || /[$`]/.test(target)) return undefined;
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(target)) return undefined;
+  return target;
+}
+
+const reTargets = (targets: (string | undefined)[]) =>
+  [...new Set(targets.map(reLocal).filter((target): target is string => target !== undefined))];
+
+function reSub(args: string[], takes: Record<string, number> = {}): [string, string[]] {
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (!word.startsWith("-") || word === "-") return [word, args.slice(at + 1)];
+    if (word === "--") return [args[at + 1] ?? "", args.slice(at + 2)];
+    if (word.startsWith("--")) {
+      const body = word.slice(2), eq = body.indexOf("=");
+      if (eq === -1) at += (Object.hasOwn(takes, body) ? takes[body]! : 0);
+      continue;
+    }
+    const letters = word.slice(1);
+    const first = [...letters].findIndex((letter) => Object.hasOwn(takes, letter));
+    if (first !== -1 && first === letters.length - 1) at += takes[letters[first]!]!;
+  }
+  return ["", []];
+}
+
+const reAsking = (scan: ReScan) =>
+  ["help", "version", "dry-run", "dryrun"].some((name) => scan.flags.has(name));
+
+const reAskingFirst = (args: string[]) =>
+  /^(?:--help|-help|help|--version|-version|version)$/.test(args[0] ?? "");
+
+const reStem = (file: string) => file.replace(/\.[^/.]+$/, "");
+
+const reBase = (file: string) => file.split("/").at(-1) ?? file;
+
+const rePlace = (dir: string | undefined, name: string) =>
+  dir === undefined || name.startsWith("/") ? name
+    : `${dir.replace(/\/$/, "")}/${name.replace(/^\.\//, "")}`;
+
+const RE_SILENT = (): string[] => [];
+
+const reOption = (takes: Record<string, number>, outNames: string[], options: {
+  optional?: string[]; silentFlags?: string[];
+  defaultFile?: string | ((operands: string[]) => string | undefined);
+  needsOperand?: boolean; extraNames?: string[];
+} = {}) => (args: string[]): string[] => {
+  if (reAskingFirst(args)) return [];
+  const scan = reScan(args, takes, new Set(options.optional ?? []));
+  if (reAsking(scan)) return [];
+  if ((options.silentFlags ?? []).some((name) => scan.flags.has(name))) return [];
+  const extra = reNamed(scan, ...(options.extraNames ?? []));
+  const rawNamed = reNamed(scan, ...outNames);
+  if (rawNamed.length) return reTargets([...rawNamed, ...extra]);
+  if (options.needsOperand && !scan.operands.length) return reTargets(extra);
+  const fallback = typeof options.defaultFile === "function"
+    ? options.defaultFile(scan.operands) : options.defaultFile;
+  return reTargets([fallback, ...extra]);
+};
+
+const reLastOperand = (takes: Record<string, number>, options: { silentFlags?: string[] } = {}) =>
+  (args: string[]): string[] => {
+    if (reAskingFirst(args)) return [];
+    const scan = reScan(args, takes);
+    if (reAsking(scan)) return [];
+    if ((options.silentFlags ?? []).some((name) => scan.flags.has(name))) return [];
+    return scan.operands.length >= 2 ? reTargets(scan.operands.slice(-1)) : [];
+  };
+
+const reInPlace = (takes: Record<string, number>, outNames: string[], options: {
+  silentFlags?: string[]; allOperands?: boolean; needsChange?: string[]; alsoOperands?: boolean;
+} = {}) => (args: string[]): string[] => {
+  if (reAskingFirst(args)) return [];
+  const scan = reScan(args, takes);
+  if (reAsking(scan)) return [];
+  if ((options.silentFlags ?? []).some((name) => scan.flags.has(name))) return [];
+  const named = reTargets(reNamed(scan, ...outNames));
+  if (named.length) return options.alsoOperands ? reTargets([...named, ...scan.operands]) : named;
+  if (options.needsChange
+    && !options.needsChange.some((name) => scan.options.has(name) || scan.flags.has(name))) return [];
+  return reTargets(options.allOperands ? scan.operands : scan.operands.slice(0, 1));
+};
+
+const reJadx = (args: string[]): string[] => {
+  if (reAskingFirst(args)) return [];
+  const scan = reScan(args, {
+    d: 1, "output-dir": 1, ds: 1, "output-dir-src": 1, dr: 1, "output-dir-res": 1,
+    j: 1, "threads-count": 1, m: 1, "decompilation-mode": 1, "single-class": 1,
+    "single-class-output": 1, "output-format": 1, "deobf-min": 1, "deobf-max": 1,
+    "deobf-whitelist": 1, "mappings-path": 1, config: 1, "log-level": 1,
+    r: 0, "no-res": 0, s: 0, "no-src": 0, e: 0, "export-gradle": 0,
+    "show-bad-code": 0, deobf: 0, "no-debug-info": 0, "no-inline-anonymous": 0,
+  });
+  if (reAsking(scan) || scan.operands[0] === "plugins" || !scan.operands.length) return [];
+  const rawNamed = reNamed(scan, "d", "output-dir", "ds", "output-dir-src", "dr", "output-dir-res", "single-class-output");
+  if (rawNamed.length) return reTargets(rawNamed);
+  const out: string[] = [];
+  if (!scan.flags.has("s") && !scan.flags.has("no-src")) out.push("sources");
+  if (!scan.flags.has("r") && !scan.flags.has("no-res")) out.push("resources");
+  return out;
+};
+
+const reApktool = (args: string[]): string[] => {
+  const [sub, rest] = reSub(args, { p: 1, "frame-path": 1 });
+  if (!/^(?:d|decode|b|build)$/.test(sub)) return [];
+  const scan = reScan(rest, {
+    o: 1, output: 1, p: 1, "frame-path": 1, t: 1, "frame-tag": 1,
+    f: 0, force: 0, s: 0, "no-src": 0, r: 0, "no-res": 0, "no-assets": 0,
+    "use-aapt2": 0, "copy-original": 0, "keep-broken-res": 0,
+  });
+  if (reAsking(scan)) return [];
+  const named = reTargets(reNamed(scan, "o", "output"));
+  if (named.length) return named;
+  return /^(?:d|decode)$/.test(sub) && scan.operands[0]
+    ? reTargets([reBase(reStem(scan.operands[0]))]) : [];
+};
+
+const reBaksmali = (args: string[]): string[] => {
+  const [sub, rest] = reSub(args);
+  const disassembling = /^(?:d|disassemble|deodex)$/.test(sub);
+  if (!disassembling && !/\.(?:dex|odex|oat)$/.test(sub)) return [];
+  const scan = reScan(disassembling ? rest : args, {
+    o: 1, output: 1, a: 1, api: 1, j: 1, jobs: 1, b: 0, "no-debug-info": 0,
+    l: 0, locals: 0, "sequential-labels": 0, "code-offsets": 0,
+  });
+  if (reAsking(scan)) return [];
+  const named = reTargets(reNamed(scan, "o", "output"));
+  return named.length ? named : ["out"];
+};
+
+const reSmali = (args: string[]): string[] => {
+  const [sub, rest] = reSub(args);
+  const assembling = /^(?:a|assemble)$/.test(sub);
+  if (!assembling && !sub) return [];
+  const scan = reScan(assembling ? rest : args, { o: 1, output: 1, a: 1, api: 1, j: 1, jobs: 1 });
+  if (reAsking(scan)) return [];
+  const named = reTargets(reNamed(scan, "o", "output"));
+  return named.length ? named : ["out.dex"];
+};
+
+const reBinwalk = (args: string[]): string[] => {
+  if (reAskingFirst(args)) return [];
+  const scan = reScan(args, {
+    C: 1, directory: 1, d: 1, depth: 1, o: 1, offset: 1, O: 1, base: 1,
+    l: 1, length: 1, j: 1, size: 1, n: 1, count: 1, y: 1, include: 1,
+    x: 1, exclude: 1, D: 1, dd: 1, f: 1, log: 1,
+    e: 0, extract: 0, M: 0, matryoshka: 0, B: 0, signature: 0, E: 0, entropy: 0,
+    A: 0, opcodes: 0, z: 0, carve: 0, r: 0, rm: 0, v: 0, verbose: 0, q: 0, quiet: 0,
+  });
+  if (reAsking(scan)) return [];
+  const out = reTargets(reNamed(scan, "f", "log"));
+  const extracting = scan.flags.has("e") || scan.flags.has("extract")
+    || scan.options.has("D") || scan.options.has("dd");
+  if (!extracting) return out;
+  const dir = reNamed(scan, "C", "directory").at(-1);
+  const depth = reNamed(scan, "d").at(-1);
+  if (dir === undefined && depth !== undefined && !/^\d+$/.test(depth)) out.push(depth);
+  else for (const input of scan.operands) {
+    const extracted = `_${reBase(input)}.extracted`;
+    out.push(dir === undefined ? extracted : rePlace(dir, extracted));
+  }
+  return reTargets(out);
+};
+
+const reAnalyzeHeadless = (args: string[]): string[] => {
+  if (reAskingFirst(args)) return [];
+  const scan = reScan(args, {
+    import: 1, log: 1, scriptlog: 1, scriptPath: 1, propertiesPath: 1,
+    loader: 1, cspec: 1, processor: 1, analysisTimeoutPerFile: 1, keystore: 1,
+    postScript: -1, preScript: -1, process: 1, commit: 1,
+    deleteProject: 0, noanalysis: 0, overwrite: 0, readOnly: 0,
+  }, new Set(["process", "commit"]));
+  if (reAsking(scan)) return [];
+  return reTargets([scan.operands[0], ...reNamed(scan, "log", "scriptlog")]);
+};
+
+const reRadare = (args: string[]): string[] => {
+  if (reAskingFirst(args)) return [];
+  const scan = reScan(args, {
+    a: 1, arch: 1, b: 1, bits: 1, c: 1, e: 1, i: 1, s: 1, B: 1, m: 1,
+    p: 1, project: 1, P: 1, k: 1, o: 1, f: 1, F: 1,
+    w: 0, write: 0, q: 0, N: 0, n: 0, L: 0, d: 0, debug: 0, A: 0,
+  });
+  if (reAsking(scan)) return [];
+  return scan.flags.has("w") || scan.flags.has("write")
+    ? reTargets(scan.operands.slice(0, 1)) : [];
+};
+
+const reObjcopy = (args: string[]): string[] => {
+  if (reAskingFirst(args)) return [];
+  const scan = reScan(args, {
+    O: 1, "output-target": 1, I: 1, "input-target": 1, F: 1, target: 1,
+    b: 1, "byte": 1, j: 1, "only-section": 1, R: 1, "remove-section": 1,
+    G: 1, "keep-global-symbol": 1, K: 1, "keep-symbol": 1, N: 1, "strip-symbol": 1,
+    L: 1, "localize-symbol": 1, W: 1, "weaken-symbol": 1,
+    "add-section": 1, "update-section": 1, "dump-section": 1,
+    "add-gnu-debuglink": 1, "set-section-flags": 1, "set-section-alignment": 1,
+    "change-section-address": 1, "change-section-vma": 1, "change-section-lma": 1,
+    "set-start": 1, "change-start": 1, "adjust-vma": 1, "gap-fill": 1, "pad-to": 1,
+    S: 0, "strip-all": 0, g: 0, "strip-debug": 0, "only-keep-debug": 0,
+    "strip-unneeded": 0, "weaken": 0, "discard-all": 0,
+  });
+  if (reAsking(scan) || !scan.operands.length) return [];
+  const dumped = reNamed(scan, "dump-section").map((value) => value.split("=").slice(1).join("="));
+  return reTargets([...dumped, scan.operands.at(-1)]);
+};
+
+const reAapt = (args: string[]): string[] => {
+  const [sub, rest] = reSub(args);
+  if (!/^(?:compile|link|package)$/.test(sub)) return [];
+  const scan = reScan(rest, {
+    o: 1, F: 1, J: 1, M: 1, manifest: 1, S: 1, A: 1, I: 1, R: 1,
+    "min-sdk-version": 1, "target-sdk-version": 1, "version-code": 1, "version-name": 1,
+    "auto-add-overlay": 0, "no-crunch": 0,
+  });
+  return reAsking(scan) ? [] : reTargets(reNamed(scan, "o", "F", "J"));
+};
+
+const reApksigner = (args: string[]): string[] => {
+  const [sub, rest] = reSub(args);
+  if (sub !== "sign") return [];
+  const scan = reScan(rest, {
+    out: 1, ks: 1, "ks-pass": 1, "key-pass": 1, "ks-key-alias": 1,
+    "v1-signing-enabled": 1, "v2-signing-enabled": 1, "v3-signing-enabled": 1,
+    "min-sdk-version": 1, "max-sdk-version": 1, "next-signer": 0,
+  });
+  if (reAsking(scan)) return [];
+  const named = reTargets(reNamed(scan, "out"));
+  return named.length ? named : reTargets(scan.operands.slice(0, 1));
+};
+
+const reBundletool = (args: string[]): string[] => {
+  const [sub, rest] = reSub(args);
+  if (!/^(?:build-apks|build-bundle|extract-apks)$/.test(sub)) return [];
+  const scan = reScan(rest, {
+    output: 1, "output-dir": 1, bundle: 1, apks: 1, mode: 1, ks: 1,
+    "ks-pass": 1, "key-pass": 1, "ks-key-alias": 1, "device-spec": 1, modules: 1,
+  });
+  return reAsking(scan) ? [] : reTargets(reNamed(scan, "output", "output-dir"));
+};
+
+const reSlashOut = (args: string[]): string[] => {
+  if (reAskingFirst(args)) return [];
+  const out: string[] = [];
+  for (const word of args) {
+    const match = /^[/-]out:(.+)$/i.exec(word);
+    if (match) out.push(match[1]!);
+  }
+  return reTargets(out);
+};
+
+const rePhotorec = (args: string[]): string[] => {
+  if (reAskingFirst(args)) return [];
+  const at = args.findIndex((word) => /^\/d$/i.test(word));
+  return at === -1 ? [] : reTargets([args[at + 1]]);
+};
+
+const RE_TOOLS: Record<string, (args: string[]) => string[]> = {
+  jadx: reJadx,
+  apktool: reApktool,
+  baksmali: reBaksmali,
+  smali: reSmali,
+  dex2jar: reOption(
+    { o: 1, output: 1, e: 1, "exception-file": 1, f: 0, force: 0, n: 0, p: 0, r: 0, s: 0 },
+    ["o", "output"],
+    { defaultFile: (operands) => operands[0] ? `${reBase(reStem(operands[0]))}-dex2jar.jar` : undefined, needsOperand: true, extraNames: ["e", "exception-file"] },
+  ),
+  "d2j-dex2jar": reOption(
+    { o: 1, output: 1, e: 1, "exception-file": 1, f: 0, force: 0, n: 0, p: 0, r: 0, s: 0 },
+    ["o", "output"],
+    { defaultFile: (operands) => operands[0] ? `${reBase(reStem(operands[0]))}-dex2jar.jar` : undefined, needsOperand: true, extraNames: ["e", "exception-file"] },
+  ),
+  "d2j-jar2dex": reOption(
+    { o: 1, output: 1, f: 0, force: 0 },
+    ["o", "output"],
+    { defaultFile: (operands) => operands[0] ? `${reBase(reStem(operands[0]))}-jar2dex.dex` : undefined, needsOperand: true },
+  ),
+  "d2j-baksmali": reOption(
+    { o: 1, output: 1, b: 0, "no-debug-info": 0 },
+    ["o", "output"],
+    { defaultFile: (operands) => operands[0] ? `${reBase(reStem(operands[0]))}-out` : undefined, needsOperand: true },
+  ),
+  cfr: reOption({ outputdir: 1, outputpath: 1, jar: 1 }, ["outputdir", "outputpath"]),
+  procyon: reOption({ o: 1, "output-directory": 1, jar: 1 }, ["o", "output-directory"]),
+  "jd-cli": reOption({ od: 1, outputDir: 1, "output-dir": 1, oc: 0, console: 0 }, ["od", "outputDir", "output-dir"]),
+  fernflower: reLastOperand({}),
+  vineflower: reLastOperand({}),
+  quiltflower: reLastOperand({}),
+  ilspycmd: reOption(
+    { o: 1, outputdir: 1, "output-directory": 1, r: 1, referencepath: 1, languageversion: 1, targetframework: 1, p: 0, project: 0 },
+    ["o", "outputdir", "output-directory"],
+  ),
+  monodis: reOption({ output: 1 }, ["output"]),
+  ikdasm: reSlashOut,
+  dumpbin: reSlashOut,
+  uncompyle6: reOption({ o: 1, output: 1 }, ["o", "output"]),
+  decompyle3: reOption({ o: 1, output: 1 }, ["o", "output"]),
+  pyinstxtractor: (args) => {
+    if (reAskingFirst(args)) return [];
+    const scan = reScan(args, {});
+    return reAsking(scan) || !scan.operands[0]
+      ? [] : reTargets([`${reBase(scan.operands[0])}_extracted`]);
+  },
+  analyzeHeadless: reAnalyzeHeadless,
+  r2: reRadare,
+  radare2: reRadare,
+  rizin: reRadare,
+  rasm2: reOption({ o: 1, output: 1, a: 1, arch: 1, b: 1, bits: 1 }, ["o", "output"]),
+  "rz-asm": reOption({ o: 1, output: 1, a: 1, arch: 1, b: 1, bits: 1 }, ["o", "output"]),
+  objcopy: reObjcopy,
+  "llvm-objcopy": reObjcopy,
+  "eu-objcopy": reObjcopy,
+  strip: reInPlace(
+    { o: 1, output: 1, K: 1, "keep-symbol": 1, N: 1, "strip-symbol": 1, R: 1, "remove-section": 1, target: 1, I: 1, "input-target": 1, O: 1, "output-target": 1, s: 0, "strip-all": 0, g: 0, "strip-debug": 0 },
+    ["o", "output"], { allOperands: true },
+  ),
+  "llvm-strip": reInPlace(
+    { o: 1, output: 1, K: 1, "keep-symbol": 1, N: 1, "strip-symbol": 1, R: 1, "remove-section": 1, s: 0, "strip-all": 0, g: 0, "strip-debug": 0 },
+    ["o", "output"], { allOperands: true },
+  ),
+  "eu-strip": (args) => {
+    if (reAskingFirst(args)) return [];
+    const scan = reScan(args, { o: 1, output: 1, f: 1, "remove-comment": 0, g: 0 });
+    if (reAsking(scan)) return [];
+    const named = reTargets(reNamed(scan, "o", "output", "f"));
+    const inPlace = reNamed(scan, "o", "output").length ? [] : scan.operands;
+    return reTargets([...named, ...inPlace]);
+  },
+  patchelf: reInPlace(
+    {
+      output: 1, "set-rpath": 1, "add-rpath": 1, "set-interpreter": 1,
+      "replace-needed": 2, "add-needed": 1, "remove-needed": 1, "set-soname": 1,
+      "remove-rpath": 0, "shrink-rpath": 0, "force-rpath": 0, "debug": 0,
+      "print-rpath": 0, "print-interpreter": 0, "print-soname": 0, "print-needed": 0,
+    },
+    ["output"],
+    { needsChange: ["set-rpath", "add-rpath", "set-interpreter", "replace-needed", "add-needed", "remove-needed", "set-soname", "remove-rpath", "shrink-rpath", "force-rpath"] },
+  ),
+  install_name_tool: reInPlace(
+    { o: 1, id: 1, change: 2, rpath: 2, add_rpath: 1, delete_rpath: 1, install_name: 1 },
+    ["o"],
+  ),
+  upx: reInPlace(
+    { o: 1, output: 1, "1": 0, "2": 0, "3": 0, "4": 0, "5": 0, "6": 0, "7": 0, "8": 0, "9": 0, best: 0, brute: 0, d: 0, decompress: 0, f: 0, force: 0, k: 0, "keep-backup": 0, q: 0, quiet: 0, v: 0, verbose: 0 },
+    ["o", "output"], { silentFlags: ["t", "test", "l", "list"] },
+  ),
+  binwalk: reBinwalk,
+  foremost: reOption(
+    { i: 1, input: 1, o: 1, output: 1, t: 1, type: 1, c: 1, config: 1, b: 1, blocksize: 1, s: 1, skip: 1, v: 0, verbose: 0, q: 0, quiet: 0, Q: 0, T: 0, w: 0, d: 0 },
+    ["o", "output"], { defaultFile: "output" },
+  ),
+  scalpel: reOption(
+    { o: 1, output: 1, c: 1, config: 1, q: 0, v: 0, verbose: 0 },
+    ["o", "output"], { defaultFile: "scalpel-output", needsOperand: true },
+  ),
+  bulk_extractor: reOption(
+    { o: 1, outdir: 1, S: 1, x: 1, e: 1, R: 1, j: 1, w: 1, f: 1, q: 0, r: 0 },
+    ["o", "outdir"],
+  ),
+  photorec: rePhotorec,
+  testdisk: (args) => reAskingFirst(args) || args.some((word) => /^\/nolog$/i.test(word)) ? [] : ["testdisk.log"],
+  tsk_recover: reLastOperand({ o: 1, i: 1, b: 1, f: 1, s: 1, e: 0, a: 0, d: 0, v: 0 }),
+  volatility: reOption(
+    { f: 1, file: 1, o: 1, "output-dir": 1, "output-file": 1, "dump-dir": 1, r: 1, renderer: 1, p: 1, "plugin-dirs": 1, "symbol-dirs": 1, config: 1 },
+    ["o", "output-dir", "output-file", "dump-dir"],
+  ),
+  vol: reOption(
+    { f: 1, file: 1, o: 1, "output-dir": 1, "output-file": 1, "dump-dir": 1, r: 1, renderer: 1, p: 1, "plugin-dirs": 1, "symbol-dirs": 1, config: 1 },
+    ["o", "output-dir", "output-file", "dump-dir"],
+  ),
+  "vol.py": reOption(
+    { f: 1, file: 1, o: 1, "output-dir": 1, "output-file": 1, "dump-dir": 1, r: 1, renderer: 1, p: 1, "plugin-dirs": 1, "symbol-dirs": 1, config: 1 },
+    ["o", "output-dir", "output-file", "dump-dir"],
+  ),
+  yarac: reLastOperand({ d: 1, w: 0 }),
+  aapt: reAapt,
+  aapt2: reAapt,
+  apksigner: reApksigner,
+  zipalign: reLastOperand({ c: 0, f: 0, p: 0, v: 0, z: 0 }, { silentFlags: ["c"] }),
+  bundletool: reBundletool,
+  pycdc: RE_SILENT,
+  pycdas: RE_SILENT,
+  ghidraRun: RE_SILENT,
+  rabin2: RE_SILENT,
+  "rz-bin": RE_SILENT,
+  rahash2: RE_SILENT,
+  "rz-hash": RE_SILENT,
+  objdump: RE_SILENT,
+  "llvm-objdump": RE_SILENT,
+  "eu-objdump": RE_SILENT,
+  readelf: RE_SILENT,
+  "llvm-readobj": RE_SILENT,
+  "eu-readelf": RE_SILENT,
+  nm: RE_SILENT,
+  "llvm-nm": RE_SILENT,
+  strings: RE_SILENT,
+  "llvm-strings": RE_SILENT,
+  dwarfdump: RE_SILENT,
+  "llvm-dwarfdump": RE_SILENT,
+  addr2line: RE_SILENT,
+  "llvm-symbolizer": RE_SILENT,
+  "c++filt": RE_SILENT,
+  undname: RE_SILENT,
+  pahole: RE_SILENT,
+  bloaty: RE_SILENT,
+  fls: RE_SILENT,
+  icat: RE_SILENT,
+  mmls: RE_SILENT,
+  yara: RE_SILENT,
+  capa: RE_SILENT,
+  floss: RE_SILENT,
+};
+
+function reWrites(words: string[]): string[] {
+  const { words: command, extra } = reCommand(words);
+  const tool = Object.hasOwn(RE_TOOLS, command[0] ?? "") ? RE_TOOLS[command[0]!]! : undefined;
+  return reTargets([...extra, ...(tool ? tool(command.slice(1)) : [])]);
+}
+
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...reWrites(words)]
+      .filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
