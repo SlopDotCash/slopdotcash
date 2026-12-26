@@ -1585,13 +1585,55 @@ export function patternSegmentDeclaresName(part: string, name: string): boolean 
   }
 }
 
-function patternDeclaresTestFixtures(pattern: string): boolean {
-  const parts = pattern.split("/");
-  return parts.some(
-    (part, i) =>
+function workspaceSegmentsMatch(
+  patternParts: readonly string[],
+  segments: readonly string[],
+  patternIndex = 0,
+  segmentIndex = 0,
+  memo: Map<string, boolean> = new Map(),
+): boolean {
+  const key = `${patternIndex}:${segmentIndex}`;
+  const cached = memo.get(key);
+  if (cached !== undefined) return cached;
+  let result: boolean;
+  if (patternIndex >= patternParts.length) {
+    result = segmentIndex >= segments.length;
+  } else if (patternParts[patternIndex] === "**") {
+    result = false;
+    for (let i = segmentIndex; i <= segments.length; i += 1) {
+      if (workspaceSegmentsMatch(patternParts, segments, patternIndex + 1, i, memo)) {
+        result = true;
+        break;
+      }
+    }
+  } else if (segmentIndex >= segments.length) {
+    result = false;
+  } else {
+    let ok: boolean;
+    try {
+      ok = path.matchesGlob(segments[segmentIndex]!, patternParts[patternIndex]!);
+    } catch {
+      ok = patternParts[patternIndex] === segments[segmentIndex];
+    }
+    result =
+      ok && workspaceSegmentsMatch(patternParts, segments, patternIndex + 1, segmentIndex + 1, memo);
+  }
+  memo.set(key, result);
+  return result;
+}
+
+function testFixturesPairIsDeclared(
+  patternParts: readonly string[],
+  segments: readonly string[],
+  index: number,
+): boolean {
+  return patternParts.some(
+    (part, p) =>
       patternSegmentDeclaresName(part, "test") &&
-      parts[i + 1] !== undefined &&
-      patternSegmentDeclaresName(parts[i + 1]!, "fixtures"),
+      patternParts[p + 1] !== undefined &&
+      patternSegmentDeclaresName(patternParts[p + 1]!, "fixtures") &&
+      workspaceSegmentsMatch(patternParts.slice(0, p), segments.slice(0, index)) &&
+      workspaceSegmentsMatch(patternParts.slice(p + 2), segments.slice(index + 2)),
   );
 }
 
@@ -1620,12 +1662,18 @@ export function workspaceMemberDirs(root: string): string[] {
     .filter((dirRel) => !globs.exclude.some((pat) => path.matchesGlob(dirRel, pat)))
     .filter((dirRel) => {
       const segments = dirRel.split("/");
-      const pairIndex = segments.findIndex(
-        (seg, i) => seg === "test" && segments[i + 1] === "fixtures",
-      );
-      if (pairIndex === -1) return true;
-      return globs.include.some(
-        (pat) => patternDeclaresTestFixtures(pat) && path.matchesGlob(dirRel, pat),
+      // Every test/fixtures pair must be declared positionally by an
+      // include pattern, mirroring expandWorkspacePattern in
+      // emulate/registry.ts: a member under a second, undeclared pair
+      // (test/fixtures/x/test/fixtures/pkg via test/fixtures/**/pkg) is
+      // dropped by both readers.
+      return segments.every(
+        (seg, i) =>
+          seg !== "test" ||
+          segments[i + 1] !== "fixtures" ||
+          globs.include.some((pat) =>
+            testFixturesPairIsDeclared(pat.split("/"), segments, i),
+          ),
       );
     });
   return [...new Set(found)].sort((a, b) => a.localeCompare(b));
