@@ -163,7 +163,8 @@ contract SplitDepositsSplitTest is SplitDepositsBase {
 
     function testFuzz_ASplitMovesExactlyTheDeposit(uint96 amount, address project) public {
         vm.assume(
-            amount > 0 && project != address(0) && project != address(box) && project != FEE_WALLET && project != PAYER
+            amount > 0 && project != address(0) && project != address(box) && project != address(usd)
+                && project != FEE_WALLET && project != PAYER
         );
         fund(PAYER, amount);
         uint256 projectBefore = usd.balanceOf(project);
