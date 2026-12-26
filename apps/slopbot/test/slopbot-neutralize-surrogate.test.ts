@@ -20,4 +20,17 @@ describe("neutralized echoed text cut to the echo limit", () => {
   it("still neutralizes mentions in short echoed text with astral characters", () => {
     expect(neutralize("hi @slop \u{1f600}")).toBe("hi @\u200bslop \u{1f600}");
   });
+
+  it("does not let echoed text cross-reference an issue or pull request", () => {
+    expect(neutralize("see #123 for details")).toBe("see #\u200b123 for details");
+    expect(neutralize("owner/repo#456")).toBe("owner/repo#\u200b456");
+    expect(isNeutral(neutralize("see #123"))).toBe(true);
+    expect(isNeutral("#123")).toBe(false);
+  });
+
+  it("keeps a hash that names no reference as it is", () => {
+    expect(neutralize("# heading")).toBe("# heading");
+    expect(neutralize("trailing #")).toBe("trailing #");
+    expect(neutralize("#abc")).toBe("#abc");
+  });
 });

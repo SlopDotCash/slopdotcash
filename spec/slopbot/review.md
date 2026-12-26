@@ -630,8 +630,9 @@ served model as unverified. Every piece of model or repository text echoed
 into it is neutralized: each `@` is followed by a zero-width space, `<`
 becomes `&lt;`, `](` and `]:` gain a space after the bracket, `://`
 becomes `:` with a zero-width space before `//`, `www.` gains a
-zero-width space before the dot, and the result is cut to 1,500
-characters.
+zero-width space before the dot, a `#` immediately before a digit gains
+a zero-width space after it so echoed text cannot cross-reference an
+issue or pull request, and the result is cut to 1,500 characters.
 
 The model explains the finding and the repair. Slopbot supplies action and
 penalty information separately. For a registered contributor PR, a finding
