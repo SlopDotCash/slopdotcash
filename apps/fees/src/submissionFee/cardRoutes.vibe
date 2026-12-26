@@ -1,13 +1,16 @@
 // spec/fees/cardDeposits.md, "Anyone may read a deposit's state, and a way to pay is offered only while it would count"; spec/cards/places.md, "A payment is refused from a listed country or a listed region of Ukraine, and an unknown place is allowed"
 import { networkTerms } from "@repo/backend/client"
+import { D1, first, sql } from "@repo/platform/d1"
 import { answerSubtree } from "@repo/platform/http"
 import { requestPlace } from "@repo/platform/place"
 import { type CardDepositRead, CardDeposits } from "@repo/ports/slopbot"
-import { cardLedgerOffered, cardWayOffered, depositOnHold, depositPlaceBlocked } from "../../gen/fees__cardDeposits.effect.vibe"
+import { cardLedgerOffered, cardWayOffered, depositOnHold, depositPlaceBlocked, payerListedReason } from "../../gen/fees__cardDeposits.effect.vibe"
 import type { CardDepositAnswer, CardDepositWay } from "../client/cardDeposit.vibe"
 import { pullIdPattern, submissionFeePath } from "../client/submissionFee.vibe"
 import { type CardLedger, cardDepositAmount, cardLedgers } from "./cardTerms.ts"
 import { answerReads, depositOf, found, paidOf } from "./routes.vibe"
+
+schema HeldRow { readonly reject_reason: string }
 
 function wayOf(card: CardLedger, read: CardDepositRead, blocked: boolean): ReadonlyArray<CardDepositWay> {
   const { deposit, askStands, askRecent, asking } = read
@@ -25,6 +28,8 @@ effect function cardAnswer(cards: ReadonlyArray<CardLedger>, repositoryId: strin
   const { deposit } = read
   const blocked = depositPlaceBlocked(try requestPlace())
   const paidIn = try depositOf(deposit)
+  const held = deposit.paidAt === null ? try first(HeldRow, sql`SELECT reject_reason FROM submission_fee_deposits
+    WHERE item = ${deposit.item} AND reject_reason = ${payerListedReason} AND state IN ('open', 'refund_due', 'kept_due') LIMIT 1`) : undefined
   return {
     schema: "slop-card-deposit-v1",
     repositoryId: deposit.repositoryId,
@@ -33,7 +38,7 @@ effect function cardAnswer(cards: ReadonlyArray<CardLedger>, repositoryId: strin
     amount: cardDepositAmount,
     shared: deposit.shared,
     paysProject: deposit.shared && !cards.some((card) => card.feeWallet.toLowerCase() === deposit.keptTo.toLowerCase()),
-    onHold: depositOnHold(deposit.paidAt !== null, paidIn?.reject_reason ?? "", deposit.outcome === "kept" || deposit.outcome === "refunded"),
+    onHold: depositOnHold(deposit.paidAt !== null || held !== undefined, paidIn?.reject_reason ?? held?.reject_reason ?? "", deposit.outcome === "kept" || deposit.outcome === "refunded"),
     askedAt: deposit.askedAt,
     due: cards.flatMap((card) => wayOf(card, read, blocked)),
     blocked,
