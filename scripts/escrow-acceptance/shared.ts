@@ -354,8 +354,8 @@ export function evmKey(name: string): `0x${string}` {
 /** A 32-byte Ed25519 seed from the environment, as 64 hex characters. */
 export function solanaSeed(name: string): Uint8Array {
   const value = requireEnv(name);
-  if (!/^[0-9a-f]{64}$/.test(value))
-    throw new Error(`${name} must be a 64-character lowercase hex seed`);
+  if (!/^[0-9a-fA-F]{64}$/.test(value))
+    throw new Error(`${name} must be a 64-character hex seed`);
   return Uint8Array.from(value.match(/../g) ?? [], (pair) =>
     Number.parseInt(pair, 16),
   );
