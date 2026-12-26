@@ -20,6 +20,9 @@ import type { Qualification, VaultRecord } from "./upgrade-qualification";
 
 const hex = (value: bigint) => `0x${value.toString(16)}`;
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+/** Vault addresses in an older plan may be checksummed; creation history is not. */
+export const hasVault = (vaults: string[], vault: string) =>
+  vaults.some((entry) => same(entry, vault));
 const PROXY = parseAbi([
   "function upgradeToAndCall(address,bytes)",
   "function initialize(address,address,address,uint64,address,address)",
@@ -190,7 +193,7 @@ export async function verifyUpgrade(run: Qualification, chain: EvmChain) {
     BigInt(block),
   );
   for (const prior of run.before.vaults)
-    if (!inventory.includes(prior.vault))
+    if (!hasVault(inventory, prior.vault))
       mismatches.push(
         `vault ${prior.vault} is missing from finalized creation history`,
       );
@@ -235,7 +238,7 @@ export async function verifyUpgrade(run: Qualification, chain: EvmChain) {
     vaults.push({
       vault: target,
       implementation: after.implementation,
-      straggler: run.stragglers.includes(target),
+      straggler: hasVault(run.stragglers, target),
     });
     preserved.push(after);
   }
@@ -283,7 +286,7 @@ export async function verifyUpgrade(run: Qualification, chain: EvmChain) {
     BigInt(final.block),
   );
   for (const target of inventory)
-    if (!currentInventory.includes(target))
+    if (!hasVault(currentInventory, target))
       mismatches.push(
         `vault ${target} is missing from current finalized creation history`,
       );
