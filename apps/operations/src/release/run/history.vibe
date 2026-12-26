@@ -139,8 +139,7 @@ export effect function stagingHistory<E, R>(run: Run, repository: string, root: 
 
   effect function creator(deployment: Deployment) {
     return createdOutsideRelease(repository, deployment) catch effect (failure) => {
-      if (failure._tag === "RateLimited") return try failed(failure)
-      return false
+      return try failed(failure)
     }
   }
 

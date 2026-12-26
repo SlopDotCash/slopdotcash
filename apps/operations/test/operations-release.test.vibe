@@ -1177,6 +1177,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
     const quotaReset = try staged(inOrder, () => refuseNext(fake, repository, historyPage, 403, freshPrimaryQuotaHeaders))
     const quotaAtStatuses = try staged([{ sha: tested }, { sha: newer, workflow: controller }], () => refuseNext(fake, repository, "/statuses", 429, { "retry-after": "0" }, { history: provenanceChanged }))
     const quotaAtRun = try staged([{ sha: tested }, { sha: newer, workflow: controller }], () => refuseNext(fake, repository, "/actions/runs/", 429, { "retry-after": "0" }, { history: provenanceChanged }))
+    const unavailableAtStatuses = try staged([{ sha: tested }, { sha: newer, workflow: controller }], () => refuseNext(fake, repository, "/statuses", 500, {}))
     const unauthorized = try staged(inOrder, () => refuseNext(fake, repository, historyPage, 401, { "retry-after": "0" }))
     const forbidden = try staged(inOrder, () => refuseNext(fake, repository, historyPage, 403, {}))
     const invalidReset = try staged(inOrder, () => refuseNext(fake, repository, historyPage, 403, { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "invalid" }))
@@ -1298,6 +1299,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       quotaResetWaited: quotaReset.waitedMillis >= 1_000,
       quotaAtStatuses: quotaAtStatuses.step,
       quotaAtRun: quotaAtRun.step,
+      unavailableAtStatuses: unavailableAtStatuses.step,
       unauthorized: unauthorized.step,
       forbidden: forbidden.step,
       invalidReset: invalidReset.step,
@@ -1412,6 +1414,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
         quotaResetWaited: true,
         quotaAtStatuses: { outcome: "StagingHistoryRefused: Unknown staging deployment provenance; require human review", reads: ["history", "statuses", "history"], calls: [], rereadSamePage: false },
         quotaAtRun: { outcome: "StagingHistoryRefused: Unknown staging deployment provenance; require human review", reads: ["history", "statuses", "run", "history"], calls: [], rereadSamePage: false },
+        unavailableAtStatuses: { outcome: "StagingHistoryRefused: GitHub staging provenance read failed (HTTP 500)", reads: ["history", "statuses"], calls: [], rereadSamePage: false },
         unauthorized: { outcome: "StagingHistoryRefused: GitHub staging provenance read failed (HTTP 401)", reads: ["history"], calls: [], rereadSamePage: false },
         forbidden: { outcome: "StagingHistoryRefused: GitHub staging provenance read failed (HTTP 403)", reads: ["history"], calls: [], rereadSamePage: false },
         invalidReset: { outcome: "StagingHistoryRefused: GitHub staging provenance read failed (HTTP 403)", reads: ["history"], calls: [], rereadSamePage: false },
