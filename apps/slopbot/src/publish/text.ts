@@ -16,13 +16,59 @@ export function wwwDotAt(text: string, i: number): boolean {
 
 /** @throws {never} */
 //@ pure
+export function isLineBreak(code: number): boolean {
+  return code < 32 || (127 <= code && code <= 159) || code === 8232 || code === 8233;
+}
+
+/** @throws {never} */
+//@ pure
+export function isDigit(code: number): boolean {
+  return 48 <= code && code <= 57;
+}
+
+/** @throws {never} */
+//@ pure
+export function isWordChar(code: number): boolean {
+  return (65 <= code && code <= 90) || (97 <= code && code <= 122) || isDigit(code) || code === 95;
+}
+
+/** @throws {never} */
+//@ pure
+export function bracketAt(text: string, i: number): boolean {
+  //@ requires 0 <= i && i < text.length
+  return text.charCodeAt(i) === 93 && i + 1 < text.length &&
+    (text.charCodeAt(i + 1) === 40 || text.charCodeAt(i + 1) === 58 || text.charCodeAt(i + 1) === 91);
+}
+
+/** @throws {never} */
+//@ pure
+export function hashRefAt(text: string, i: number): boolean {
+  //@ requires 0 <= i && i < text.length
+  return text.charCodeAt(i) === 35 && i + 1 < text.length && isDigit(text.charCodeAt(i + 1));
+}
+
+/** @throws {never} */
+//@ pure
+export function ghRefAt(text: string, i: number): boolean {
+  //@ requires 0 <= i && i < text.length
+  return (i === 0 || !isWordChar(text.charCodeAt(i - 1))) &&
+    (text.charCodeAt(i) === 71 || text.charCodeAt(i) === 103) && i + 3 < text.length &&
+    (text.charCodeAt(i + 1) === 72 || text.charCodeAt(i + 1) === 104) &&
+    text.charCodeAt(i + 2) === 45 && isDigit(text.charCodeAt(i + 3));
+}
+
+/** @throws {never} */
+//@ pure
 export function unsafeAt(text: string, i: number): boolean {
   //@ requires 0 <= i && i < text.length
-  return text.charCodeAt(i) === 60 ||
-    (text.charCodeAt(i) === 93 && i + 1 < text.length && (text.charCodeAt(i + 1) === 40 || text.charCodeAt(i + 1) === 58)) ||
+  return isLineBreak(text.charCodeAt(i)) ||
+    text.charCodeAt(i) === 60 ||
+    bracketAt(text, i) ||
     (text.charCodeAt(i) === 58 && i + 2 < text.length && text.charCodeAt(i + 1) === 47 && text.charCodeAt(i + 2) === 47) ||
     (text.charCodeAt(i) === 64 && i + 1 < text.length && text.charCodeAt(i + 1) !== 8203) ||
-    wwwDotAt(text, i);
+    wwwDotAt(text, i) ||
+    hashRefAt(text, i) ||
+    ghRefAt(text, i);
 }
 
 /** @throws {never} */
@@ -43,11 +89,14 @@ export function isNeutral(text: string): boolean {
 //@ pure
 export function piece(text: string, i: number): string {
   //@ requires 0 <= i && i < text.length
-  return text.charCodeAt(i) === 64 ? "@" + zeroWidthSpace
+  return isLineBreak(text.charCodeAt(i)) ? " "
+    : text.charCodeAt(i) === 64 ? "@" + zeroWidthSpace
     : text.charCodeAt(i) === 60 ? "&lt;"
-    : text.charCodeAt(i) === 93 && i + 1 < text.length && (text.charCodeAt(i + 1) === 40 || text.charCodeAt(i + 1) === 58) ? "] "
+    : bracketAt(text, i) ? "] "
     : text.charCodeAt(i) === 58 && i + 2 < text.length && text.charCodeAt(i + 1) === 47 && text.charCodeAt(i + 2) === 47 ? ":" + zeroWidthSpace
     : wwwDotAt(text, i) ? zeroWidthSpace + "."
+    : hashRefAt(text, i) ? "#" + zeroWidthSpace
+    : ghRefAt(text, i) ? text.slice(i, i + 1) + zeroWidthSpace
     : text.slice(i, i + 1);
 }
 
