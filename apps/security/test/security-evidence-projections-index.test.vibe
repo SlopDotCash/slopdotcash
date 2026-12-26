@@ -1,0 +1,30 @@
+// spec/security/evidence.md, "References, permanent admission and pending uploads are separate"
+import { assert, describe, it } from "@effect/vitest"
+import { referenceSet } from "../src/evidence/store.vibe"
+
+describe("evidence projections grouping", () => {
+  it.effect("binds only refs of the first active generation, per sha, in row order", () => effect {
+    const shaA = "a".repeat(64)
+    const shaB = "b".repeat(64)
+    const refs = [
+      { ref: 1, sha256: shaA, assessment_id: "one", closed_at: null, permanent: 0, generation: "gen-a2" },
+      { ref: 2, sha256: shaB, assessment_id: "two", closed_at: null, permanent: 1, generation: "gen-b1" },
+      { ref: 3, sha256: shaA, assessment_id: "three", closed_at: null, permanent: 1, generation: "gen-a1" },
+      { ref: 4, sha256: shaA, assessment_id: "four", closed_at: null, permanent: 0, generation: "gen-a1" },
+      { ref: 5, sha256: shaA, assessment_id: "five", closed_at: null, permanent: 0, generation: null },
+    ]
+    const generations = [
+      { id: "gen-a2", sha256: shaA, state: "retired" },
+      { id: "gen-b1", sha256: shaB, state: "active" },
+      { id: "gen-a1", sha256: shaA, state: "active" },
+      { id: "gen-a3", sha256: shaA, state: "active" },
+    ]
+    const states = try referenceSet([shaA, shaB, shaA]).decode([refs, generations])
+    assert.deepStrictEqual(states[shaA]?.refs, [3, 4])
+    assert.deepStrictEqual(states[shaA]?.permanent, [3])
+    assert.strictEqual(states[shaA]?.generation, 3)
+    assert.deepStrictEqual(states[shaB]?.refs, [2])
+    assert.deepStrictEqual(states[shaB]?.permanent, [2])
+    assert.strictEqual(states[shaB]?.generation, 1)
+  })
+})
