@@ -21,6 +21,9 @@ describe("CLI normalizeOrigin validation", () => {
       "https://user@slop.cash",
       "https://:@slop.cash",
       "ftp://slop.cash",
+      "https://slop.\tcash",
+      "https://slop.cash\n.evil.example",
+      "https://slop.cash\r.evil.example",
       "",
     ]) {
       expect(normalizeOrigin(invalid)).toBeUndefined();
