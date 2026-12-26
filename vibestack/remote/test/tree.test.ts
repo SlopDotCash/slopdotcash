@@ -79,4 +79,21 @@ describe("expandInclude", () => {
       ".env", "packages/a/.env",
     ]);
   });
+
+  // SPEC.md, "One spec tree"
+  it("applies the snapshot size cap to ignored files an include glob names", async () => {
+    const dir = repo("capped", { ".gitignore": "*.bin\n", "tracked.bin": "x".repeat(64), "keep.txt": "keep" });
+    git(dir, "add", "-f", "tracked.bin");
+    git(dir, "commit", "-qm", "tracked");
+    fs.writeFileSync(path.join(dir, "big.bin"), "x".repeat(64));
+    fs.writeFileSync(path.join(dir, "small.bin"), "tiny");
+    const result = await snapshot(
+      { worktree: dir, indexFile: path.join(root, "capped-index") },
+      { include: ["**/*.bin"], maxFileBytes: 16 },
+    );
+    expect(result.skipped).toEqual(["big.bin"]);
+    expect(git(dir, "ls-tree", "-r", "--name-only", result.tree).split("\n")).toEqual([
+      ".gitignore", "keep.txt", "small.bin", "tracked.bin",
+    ]);
+  });
 });

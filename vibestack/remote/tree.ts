@@ -150,19 +150,26 @@ export async function snapshot(repo: Repo, options: SnapshotOptions): Promise<Sn
       else if (head) await git(worktree, ["read-tree", head], { env });
     }
     await forgetIgnored(worktree, head, env);
-    const [untrackedBuf, includedAll] = await Promise.all([
+    const [untrackedBuf, cachedBuf, includedAll] = await Promise.all([
       git(worktree, ["ls-files", "-z", "-o", "--exclude-standard"], { env }),
+      git(worktree, ["ls-files", "-z", "-c"], { env }),
       expandIncludeAsync(worktree, options.include),
     ]);
     const untracked = untrackedBuf.toString().split(NUL).filter(Boolean);
-    const skipped = untracked.filter((file) => {
+    const cached = new Set(cachedBuf.toString().split(NUL).filter(Boolean));
+    const overCap = (file: string) => {
       try { return fs.lstatSync(path.join(worktree, file)).size > options.maxFileBytes; } catch { return false; }
-    });
+    };
+    const untrackedSkipped = untracked.filter(overCap);
+    const skipped = [...new Set([
+      ...untrackedSkipped,
+      ...includedAll.filter((file) => !cached.has(file) && overCap(file)),
+    ])];
     const skippedSet = new Set(skipped);
     // An untracked nested repository (git lists it as "dir/") would become a gitlink no box can check out, and one with no
     // commit yet makes `git add` fail outright: neither belongs in the snapshot.
     const nested = untracked.filter((file) => file.endsWith("/")).map((dir) => dir.slice(0, -1));
-    const pathspec = [".", ...[...skipped, ...nested].map((file) => `:(exclude,literal)${file}`)];
+    const pathspec = [".", ...[...untrackedSkipped, ...nested].map((file) => `:(exclude,literal)${file}`)];
     await git(worktree, ["-c", "core.untrackedCache=true", "add", "-A", "--", ...pathspec], { env });
     const included = includedAll.filter((file) => !skippedSet.has(file));
     if (included.length) await git(worktree, ["add", "-f", "--pathspec-from-file=-", "--pathspec-file-nul"], { env, input: included.join(NUL) });
