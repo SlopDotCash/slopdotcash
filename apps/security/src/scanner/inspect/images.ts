@@ -256,11 +256,16 @@ function wellFormedIco(bytes: Uint8Array): boolean {
   const le = (index: number) => (at(bytes, index) | (at(bytes, index + 1) << 8) | (at(bytes, index + 2) << 16) | (at(bytes, index + 3) << 24)) >>> 0;
   const count = at(bytes, 4) | (at(bytes, 5) << 8);
   if (bytes.length < 22 || le(0) !== 0x00010000 || count === 0 || count > 64) return false;
-  const images = Array.from({ length: count }, (_, index) => ({ size: le(6 + 16 * index + 8), offset: le(6 + 16 * index + 12) })).sort((a, b) => a.offset - b.offset);
+  const images = Array.from({ length: count }, (_, index) => ({ colorCount: at(bytes, 6 + 16 * index + 2), size: le(6 + 16 * index + 8), offset: le(6 + 16 * index + 12) })).sort((a, b) => a.offset - b.offset);
   let end = 6 + 16 * count;
-  for (const { size, offset } of images) {
+  for (const { colorCount, size, offset } of images) {
     const body = bytes.subarray(offset, offset + size);
-    if (offset !== end || offset + size > bytes.length || !(wellFormedPng(body) || wellFormedBitmap(body))) return false;
+    if (offset !== end || offset + size > bytes.length) return false;
+    const png = wellFormedPng(body);
+    if (!png && !wellFormedBitmap(body)) return false;
+    const channels: Record<number, number> = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
+    const depth = png ? at(body, 24) * (channels[at(body, 25)] ?? 0) : at(body, 14);
+    if (depth >= 8 && colorCount !== 0) return false;
     end = offset + size;
   }
   return end === bytes.length;
