@@ -51,3 +51,22 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites bioimage", () => {
+  it("counts the file this family writes, and only that file", () => {
+    expect(shellWrites("cellprofiler -c -p pipeline.cppipe -o gen/output", "/repo")).toEqual(["/repo/gen/output"]);
+    expect(shellWrites("cellprofiler --run-headless --pipeline pipeline.cppipe --output-directory gen/output", "/repo")).toEqual(["/repo/gen/output"]);
+    expect(shellWrites("ilastik --headless --project project.ilp --output_filename_format gen/results.h5 image.tif", "/repo")).toEqual(["/repo/gen/results.h5"]);
+    expect(shellWrites("ilastik --headless --project project.ilp --output_filename_format=gen/{nickname}_results.h5 image.tif", "/repo")).toEqual(["/repo/gen/{nickname}_results.h5"]);
+    expect(shellWrites("cd gen && cellprofiler -c -p ../pipeline.cppipe -o output", "/repo")).toEqual(["/repo/gen/output"]);
+    expect(shellWrites("sudo cellprofiler -c -p pipeline.cppipe -o gen/output", "/repo")).toEqual(["/repo/gen/output"]);
+    expect(shellWrites("cellprofiler --help", "/repo")).toEqual([]);
+    expect(shellWrites("ilastik --headless --project project.ilp image.tif", "/repo")).toEqual([]);
+    expect(shellWrites("cellprofiler -c -p pipeline.cppipe -o -", "/repo")).toEqual([]);
+    expect(shellWrites("cellprofiler -c -p pipeline.cppipe -o /dev/null", "/repo")).toEqual([]);
+    expect(shellWrites("ilastik --output_filename_format https://example.com/results.h5 image.tif", "/repo")).toEqual([]);
+    expect(shellWrites("cellprofiler -c -p pipeline.cppipe -o $OUT", "/repo")).toEqual([]);
+    expect(shellWrites("echo x > gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+    expect(shellWrites("echo x | tee gen/control.txt", "/repo")).toEqual(["/repo/gen/control.txt"]);
+  });
+});
