@@ -32,7 +32,7 @@ effect function instantOf(value: unknown) {
 effect function projectRegistry(value: unknown) {
   if (!Array.isArray(value)) throw refuse("project registry must contain 0 to 100 projects")
   const raw: ReadonlyArray<unknown> = value
-  const problem = registryProblem(raw)
+  const problem = registryProblem(raw, undefined, "legacy")
   if (problem !== undefined) throw refuse(problem)
   return raw.map((project) => objectOf(project) ?? {})
 }

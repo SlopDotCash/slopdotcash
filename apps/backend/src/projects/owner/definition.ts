@@ -215,7 +215,7 @@ function base58Length(value: unknown, minimum: number, maximum: number): number 
 }
 
 function isEvmAccount(value: unknown): boolean {
-  return typeof value === "string" && /^0x[0-9a-f]{40}$/u.test(value) && value !== evmNativeAsset;
+  return typeof value === "string" && /^0x[0-9a-f]{40}$/u.test(value) && value !== evmNativeAsset && value !== evmRouterNativeAsset;
 }
 
 function bech32Polymod(values: ReadonlyArray<number>): number {
@@ -265,16 +265,44 @@ function fundingAssetForNetwork(network: unknown): string | undefined {
 }
 
 function isFundingAddress(network: unknown, value: unknown): boolean {
-  if (network === "solana") return base58Length(value, 32, 44) === 32;
+  if (network === "solana") return value !== solanaNativeAsset && base58Length(value, 32, 44) === 32;
   if (network === "bitcoin") return validBitcoinAddress(value);
   if (network === "base" || network === "ethereum" || network === "robinhood") return isEvmAccount(value);
   return false;
 }
 
-function assertFundingAddresses(value: unknown, field: string): void {
+function assertFundingAddresses(value: unknown, field: string, historical: boolean, asOfMs: number, savedRoutes: ReadonlySet<string> = new Set(), unchangedSavedRoutes = false): void {
   if (!Array.isArray(value) || value.length > 32) fail(`${field} must be an array of at most 32 routes`);
   const seen = new Set<string>();
   const histories = new Map<string, Array<{ readonly effectiveAt: string; readonly replacedAt: string | null }>>();
+  const storedSentinelOf = (route: Json): boolean =>
+    (route.network === "solana" && route.address === solanaNativeAsset) ||
+    ((route.network === "base" || route.network === "ethereum") && route.address === evmRouterNativeAsset);
+  const chainReachesLiveRoute = (route: Json, from: Json, visited: ReadonlySet<Json>): boolean =>
+    typeof from.replacedAt === "string" &&
+    value.some((candidate) => {
+      if (!isRecord(candidate) || visited.has(candidate)) return false;
+      if (candidate.network !== route.network || candidate.asset !== route.asset) return false;
+      if (typeof candidate.effectiveAt !== "string" || Date.parse(candidate.effectiveAt) !== Date.parse(String(from.replacedAt))) return false;
+      if (!isFundingAddress(candidate.network, candidate.address)) return false;
+      if (Date.parse(candidate.effectiveAt) <= asOfMs && (candidate.replacedAt === null || (typeof candidate.replacedAt === "string" && Date.parse(candidate.replacedAt) > asOfMs))) return true;
+      return (
+        typeof candidate.replacedAt === "string" &&
+        Date.parse(candidate.replacedAt) > Date.parse(candidate.effectiveAt) &&
+        chainReachesLiveRoute(route, candidate, new Set([...visited, candidate]))
+      );
+    });
+  const closedBySuccessorOf = (route: Json): boolean => storedSentinelOf(route) && typeof route.replacedAt === "string" && chainReachesLiveRoute(route, route, new Set([route]));
+  // A transition may close at most one funding route, so repairing one saved
+  // sentinel must not deadlock on another saved sentinel that is still live:
+  // only a route byte-identical (canonical) to a saved route is exempt, and
+  // only while a different saved sentinel is closed by a valid successor.
+  // A new or tampered sentinel never matches a saved route and still fails.
+  const repairedSavedSentinels = new Set(
+    value
+      .filter((candidate): candidate is Json => isRecord(candidate) && closedBySuccessorOf(candidate) && savedRoutes.has(canonical({ ...candidate, replacedAt: null })))
+      .map((candidate) => canonical({ ...candidate, replacedAt: null })),
+  );
   value.forEach((candidate, index) => {
     const routeField = `${field}[${index}]`;
     const route = record(candidate, routeField);
@@ -282,7 +310,13 @@ function assertFundingAddresses(value: unknown, field: string): void {
     if (route.network === "robinhood") fail("Robinhood Chain projects settle through the project escrow; a direct funding address is not supported");
     const asset = fundingAssetForNetwork(route.network);
     if (asset === undefined || route.asset !== asset) fail(`${routeField} network or asset is unsupported`);
-    if (!isFundingAddress(route.network, route.address)) fail(`${routeField}.address is invalid`);
+    const storedSentinel = storedSentinelOf(route);
+    const closedBySuccessor = closedBySuccessorOf(route);
+    const unchangedSavedSentinel =
+      storedSentinel &&
+      savedRoutes.has(canonical(route)) &&
+      (unchangedSavedRoutes || (repairedSavedSentinels.size > 0 && !repairedSavedSentinels.has(canonical(route))));
+    if (!isFundingAddress(route.network, route.address) && !(storedSentinel && (historical || closedBySuccessor || unchangedSavedSentinel))) fail(`${routeField}.address is invalid`);
     const effectiveAt = timestamp(route.effectiveAt, `${routeField}.effectiveAt`);
     const replacedAt = route.replacedAt === null ? null : timestamp(route.replacedAt, `${routeField}.replacedAt`);
     if (replacedAt !== null && Date.parse(replacedAt) <= Date.parse(effectiveAt)) fail(`${routeField}.replacedAt must follow effectiveAt`);
@@ -321,6 +355,7 @@ function assertRewardAsset(value: unknown, field = "project.rewardAsset"): Json 
   if (definition === undefined) fail(`${field}.network is unsupported`);
   if (value.chainId !== definition.chainId || value.cluster !== definition.cluster) fail(`${field} chain identity does not match its network`);
   const native = isNativeAssetAddress(network, value.address);
+  if (value.kind === "token" && definition.family === "evm" && value.address === evmRouterNativeAsset) fail(`${field} names the network native coin as a token`);
   if (value.kind === "native" ? !native : canonicalRewardAssetAddress(network, value.address) !== value.address || native) fail(`${field}.address is not a canonical address`);
   if (typeof value.decimals !== "number" || !Number.isSafeInteger(value.decimals) || value.decimals < 0 || value.decimals > 36) fail(`${field}.decimals is invalid`);
   if (typeof value.symbol !== "string" || !symbolPattern.test(value.symbol)) fail(`${field}.symbol is invalid`);
@@ -332,7 +367,6 @@ function assertRewardAsset(value: unknown, field = "project.rewardAsset"): Json 
     if (value.address !== stablecoin.address || value.symbol !== stablecoin.symbol || value.decimals !== stablecoin.decimals) fail(`${field} is not the network stablecoin`);
   } else if (value.kind === "token") {
     if (value.address === stablecoin.address) fail(`${field} names the network stablecoin as a token`);
-    if (definition.family === "evm" && value.address === evmRouterNativeAsset) fail(`${field} names the network native coin as a token`);
   } else {
     fail(`${field}.kind is invalid`);
   }
@@ -736,11 +770,11 @@ function validateReward(value: unknown, field: string, { allowLegacyExternalPriz
   return reward;
 }
 
-function validateFunding(value: unknown, projectId: string): Json {
+function validateFunding(value: unknown, projectId: string, historical: boolean, asOfMs: number, savedRoutes?: ReadonlySet<string>, unchangedSavedRoutes = false): Json {
   const funding = record(value, "project.funding");
   exactKeys(funding, ["addresses", "disclosure", "mode", "recordsPath"], "project.funding");
   if (funding.mode !== "direct-noncustodial" || funding.recordsPath !== `funding/${projectId}` || funding.disclosure !== stewardDisclosure) fail("project.funding non-custodial policy is invalid");
-  assertFundingAddresses(funding.addresses, "project.funding.addresses");
+  assertFundingAddresses(funding.addresses, "project.funding.addresses", historical, asOfMs, savedRoutes, unchangedSavedRoutes);
   return funding;
 }
 
@@ -752,6 +786,10 @@ export interface Trusted {
 interface DefinitionOptions {
   readonly trusted: Trusted;
   readonly historical: boolean;
+  readonly legacyFundingRoutes?: boolean;
+  readonly savedFundingRoutes?: ReadonlySet<string>;
+  readonly unchangedSavedFundingRoutes?: boolean;
+  readonly asOfMs?: number;
 }
 
 const projectKeys = ["authority", "description", "eyebrow", "funding", "headline", "id", "links", "listingTier", "modelPolicy", "name", "repositories", "reviewSkill", "reward", "schemaVersion", "skill", "slug", "status", "steward", "terms"];
@@ -814,7 +852,7 @@ function assertTrusted(project: Json, trusted: Trusted): void {
   if (project.securityBounty !== undefined && canonical(project.securityBounty) !== canonical(trusted.securityBounty)) fail("project.securityBounty changes only through the security program, which validates its terms");
 }
 
-function validateProjectDefinition(value: unknown, { trusted, historical }: DefinitionOptions): Json {
+function validateProjectDefinition(value: unknown, { trusted, historical, legacyFundingRoutes = false, savedFundingRoutes, unchangedSavedFundingRoutes = false, asOfMs = Date.now() }: DefinitionOptions): Json {
   const project = record(value, "project");
   const legacyListing = historical && !("listingTier" in project);
   exactKeys(project, [...projectKeys.filter((key) => !legacyListing || key !== "listingTier"), ...optionalProjectKeys.filter((key) => Object.hasOwn(project, key))], "project");
@@ -862,7 +900,7 @@ function validateProjectDefinition(value: unknown, { trusted, historical }: Defi
   const generated = skill.sourcePath === contributorTemplate;
   if (generated !== (reviewSkill.sourcePath === reviewerTemplate) || (generated && project.contribution === undefined)) fail("generated project skills need both templates and project.contribution");
   const validReward = validateReward(project.reward, "project.reward", { allowLegacyExternalPrizeFee: historical, escrow, rewardAsset });
-  validateFunding(project.funding, id);
+  validateFunding(project.funding, id, historical || legacyFundingRoutes, asOfMs, savedFundingRoutes, unchangedSavedFundingRoutes);
   const bounty = isRecord(project.securityBounty) ? project.securityBounty : undefined;
   const privateVaults = list(isRecord(bounty?.settlement) ? bounty.settlement.deployments : undefined).filter(isRecord);
   for (const privateVault of escrow === undefined ? [] : privateVaults)
@@ -910,27 +948,32 @@ function ownSections(value: unknown): Trusted {
   return isRecord(value) ? { escrow: value.escrow, securityBounty: value.securityBounty } : {};
 }
 
-/** @throws {never} */
-export function definitionProblem(value: unknown, trusted: Trusted): string | undefined {
-    return problemOf(() => {
-    validateProjectDefinition(value, { trusted, historical: false});
-});
+function savedFundingRoutesOf(saved: unknown, id: unknown): ReadonlySet<string> {
+  if (!isRecord(saved) || saved.id !== id || !isRecord(saved.funding) || !Array.isArray(saved.funding.addresses)) return new Set();
+  return new Set(saved.funding.addresses.filter(isRecord).map((route) => canonical(route)));
 }
 
 /** @throws {never} */
-export function historicalDefinitionProblem(value: unknown, trusted: Trusted): string | undefined {
-  return problemOf(() => validateProjectDefinition(value, { trusted, historical: true }));
-}
-
-function strictStored(value: unknown): Json {
-  return validateProjectDefinition(value, { trusted: ownSections(value), historical: false });
+export function definitionProblem(value: unknown, trusted: Trusted, asOfIso?: string, saved?: unknown, unchangedSavedFundingRoutes = false): string | undefined {
+  return problemOf(() => {
+    validateProjectDefinition(value, { trusted, historical: false, savedFundingRoutes: savedFundingRoutesOf(saved, isRecord(value) ? value.id : undefined), unchangedSavedFundingRoutes, ...(asOfIso === undefined ? {} : { asOfMs: Date.parse(asOfIso) }) });
+  });
 }
 
 /** @throws {never} */
-export function registryProblem(values: ReadonlyArray<unknown>): string | undefined {
+export function historicalDefinitionProblem(value: unknown, trusted: Trusted, asOfIso?: string): string | undefined {
+  return problemOf(() => validateProjectDefinition(value, { trusted, historical: true, ...(asOfIso === undefined ? {} : { asOfMs: Date.parse(asOfIso) }) }));
+}
+
+function strictStored(value: unknown, legacyFundingRoutes = false, saved?: unknown, unchangedSavedFundingRoutes = false): Json {
+  return validateProjectDefinition(value, { trusted: ownSections(value), historical: false, legacyFundingRoutes, savedFundingRoutes: savedFundingRoutesOf(saved, isRecord(value) ? value.id : undefined), unchangedSavedFundingRoutes });
+}
+
+/** @throws {never} */
+export function registryProblem(values: ReadonlyArray<unknown>, saved?: unknown, mode: "candidate" | "legacy" | "unchanged-saved" = "candidate"): string | undefined {
   return problemOf(() => {
     if (values.length > 100) fail("project registry must contain 0 to 100 projects");
-    const projects = values.map(strictStored);
+    const projects = values.map((value, index) => (mode === "legacy" || index < values.length - 1 ? strictStored(value, true) : strictStored(value, false, saved, mode === "unchanged-saved")));
     if (projects.filter((project) => isRecord(project.skill) && project.skill.publishAtRoot === true).length > 1) fail("project registry must declare at most one root-published contributor skill");
     const repositories = (project: Json) => list(project.repositories).filter(isRecord).flatMap((repository) => repositoryIdentities(repository).map((path) => path.toLowerCase()));
     const groups: ReadonlyArray<readonly [string, ReadonlyArray<unknown>]> = [
@@ -1077,9 +1120,9 @@ function assertSecurityBountyTransition(previousValue: unknown, nextValue: unkno
   if (previous !== undefined && next === undefined) fail("a security bounty program cannot be removed; close it instead");
 }
 
-function assertPolicyTransition(previousValue: unknown, nextValue: unknown, trusted: Trusted): void {
+function assertPolicyTransition(previousValue: unknown, nextValue: unknown, trusted: Trusted, asOfMs: number, unchangedSavedFundingRoutes = false): void {
   const previous = validateProjectDefinition(previousValue, { trusted: ownSections(previousValue), historical: true });
-  const next = validateProjectDefinition(nextValue, { trusted, historical: false });
+  const next = validateProjectDefinition(nextValue, { trusted, historical: false, savedFundingRoutes: savedFundingRoutesOf(previousValue, isRecord(nextValue) ? nextValue.id : undefined), unchangedSavedFundingRoutes, asOfMs });
   if (previous.id !== next.id) fail("project id cannot change");
   const previousFunding = record(previous.funding, "project.funding");
   const nextFunding = record(next.funding, "project.funding");
@@ -1187,9 +1230,9 @@ function assertPrizeTransition(previous: unknown, next: unknown, nowIso: string)
 }
 
 /** @throws {never} */
-export function transitionProblem(previous: unknown, next: unknown, nowIso: string, trusted: Trusted = ownSections(previous)): string | undefined {
+export function transitionProblem(previous: unknown, next: unknown, nowIso: string, trusted: Trusted = ownSections(previous), unchangedSavedFundingRoutes = false): string | undefined {
   return problemOf(() => {
-    assertPolicyTransition(previous, next, trusted);
+    assertPolicyTransition(previous, next, trusted, Date.parse(nowIso), unchangedSavedFundingRoutes);
     assertPayoutExclusionTransition(previous, next, nowIso);
     assertCatchUpTransition(previous, next, nowIso);
     assertPrizeTransition(previous, next, nowIso);
