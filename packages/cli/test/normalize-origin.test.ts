@@ -24,6 +24,10 @@ describe("CLI normalizeOrigin validation", () => {
       "https://slop.\tcash",
       "https://slop.cash\n.evil.example",
       "https://slop.cash\r.evil.example",
+      "https://slop\u200bcash.example",
+      "https://slop\u00adcash.example",
+      "https://slop\u2060cash.example",
+      "https://slop\ufeffcash.example",
       "",
     ]) {
       expect(normalizeOrigin(invalid)).toBeUndefined();
