@@ -2041,6 +2041,19 @@
             "Story: Take, return and split a card gate deposit exactly as it was asked / Only Slop's part of a kept deposit is fee income, once",
             "Story: Take, return and split a card gate deposit exactly as it was asked / Anyone may read a deposit's state, and a way to pay is offered only while it would count"
           ]
+        },
+        {
+          "spec": "spec/fees/projectPayments.md",
+          "rules": [
+            "Story: Pay each project its part once, and never use that money for anything else / The switch is off, record or live, and only live signs",
+            "Story: Pay each project its part once, and never use that money for anything else / A deposit is due its part once, and never when the contract already paid the project",
+            "Story: Pay each project its part once, and never use that money for anything else / The payment is written before anything is sent, and a deposit is in at most one that has not failed",
+            "Story: Pay each project its part once, and never use that money for anything else / A payment is signed only when the wallet, the list, the holds and the day all allow it",
+            "Story: Pay each project its part once, and never use that money for anything else / A payment is paid only when it is final on chain and matches its record",
+            "Story: Pay each project its part once, and never use that money for anything else / Money due to projects and not yet paid is never spent on anything else",
+            "Story: Pay each project its part once, and never use that money for anything else / What each person was paid is written once, by one function",
+            "Story: Pay each project its part once, and never use that money for anything else / A project sees what it was paid and when, once a payment is paid"
+          ]
         }
       ],
       "status": "uncovered-no-spec",

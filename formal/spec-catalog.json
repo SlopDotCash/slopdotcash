@@ -11310,7 +11310,7 @@
     },
     {
       "path": "spec/fees/buyback.md",
-      "sha256": "3784a4bd4c99c06e01cdf68ec3fe272ec4d43acda6cc7324861b3959b24a89f1",
+      "sha256": "2f202c654bb2c5fdc825d012dab75057a9e3d51b0d43e0e8ec66cb49cef7e193",
       "module": "fees__buyback",
       "stories": [
         {
@@ -11323,7 +11323,7 @@
         },
         {
           "heading": "Story: Continue without counting income, shares or orders twice",
-          "line": 329
+          "line": 330
         }
       ],
       "rules": [
@@ -11419,7 +11419,7 @@
         },
         {
           "heading": "Story: Bridge the available share through one exact order at a time / A deposit is in transit only from its finalized order receipt; a failed order releases its share",
-          "line": 248,
+          "line": 249,
           "definitions": [
             "BridgeReceipt",
             "canLoseSend",
@@ -11433,7 +11433,7 @@
         },
         {
           "heading": "Story: Bridge the available share through one exact order at a time / An unfilled order stays in transit until fulfillment or refund is proven",
-          "line": 273,
+          "line": 274,
           "definitions": [
             "ArrivalEvidence",
             "RefundEvidence",
@@ -11460,7 +11460,7 @@
         },
         {
           "heading": "Story: Continue without counting income, shares or orders twice / Cumulative accounting stays within its shares and every journal entry is past and positive",
-          "line": 331,
+          "line": 332,
           "definitions": [
             "openSend",
             "alwaysShareBounded",
@@ -11535,6 +11535,10 @@
         {
           "target": "./conversion.md",
           "line": 136
+        },
+        {
+          "target": "./projectPayments.md",
+          "line": 190
         }
       ]
     },
@@ -11738,7 +11742,7 @@
     },
     {
       "path": "spec/fees/buybackPool.md",
-      "sha256": "cdaa4e7ba1a064a76f9a8d531d615e6c6b8799323704b7afacc7aad9ec3f4df3",
+      "sha256": "e6d19786b950475393aaf8ebdd33624190da9b104cd645da5125b5248b81bc21",
       "module": "fees__buybackPool",
       "stories": [
         {
@@ -11751,11 +11755,11 @@
         },
         {
           "heading": "Story: Burn half of everything acquired, once",
-          "line": 285
+          "line": 286
         },
         {
           "heading": "Story: Keep the pool's totals within their shares",
-          "line": 361
+          "line": 362
         }
       ],
       "rules": [
@@ -11855,7 +11859,7 @@
         },
         {
           "heading": "Story: Buy SLOP only within one set of caps and only from receipts / Acquired SLOP is credited only from the finalized swap receipt",
-          "line": 260,
+          "line": 261,
           "definitions": [
             "SwapReceipt",
             "SendReceipt",
@@ -11869,7 +11873,7 @@
         },
         {
           "heading": "Story: Burn half of everything acquired, once / Half of all acquired SLOP is burned, the fee wallet holds the rest, and a failed burn retries the same share",
-          "line": 287,
+          "line": 288,
           "definitions": [
             "BurnRequest",
             "canReceiveSlopFee",
@@ -11892,14 +11896,14 @@
         },
         {
           "heading": "Story: Burn half of everything acquired, once / A burn never commits more than half of what was acquired",
-          "line": 350,
+          "line": 351,
           "definitions": [
             "stepBurnsWithinShare"
           ]
         },
         {
           "heading": "Story: Keep the pool's totals within their shares / One run cap, one rolling cap and one burn share bound the whole pool",
-          "line": 363,
+          "line": 364,
           "definitions": [
             "alwaysPoolBounded",
             "alwaysBurnBounded",
@@ -11911,7 +11915,7 @@
         },
         {
           "heading": "Story: Keep the pool's totals within their shares / Simulation samples exercise matching, refused and failed evidence",
-          "line": 398,
+          "line": 399,
           "definitions": [
             "nowValues",
             "arrivalValues",
@@ -11965,8 +11969,12 @@
           "line": 231
         },
         {
+          "target": "./projectPayments.md",
+          "line": 248
+        },
+        {
           "target": "./buybackDistribution.md",
-          "line": 301
+          "line": 302
         }
       ]
     },
@@ -12071,18 +12079,18 @@
     },
     {
       "path": "spec/fees/cardDeposits.md",
-      "sha256": "132f3a1b2798c47878fd3a66fa537e5d57514629f9efb4182e006025b356ce00",
+      "sha256": "56e6ebba7b80eb583d377e688f0860c8873bc69b80e7bf97fe41a6f5568f4f31",
       "module": "fees__cardDeposits",
       "stories": [
         {
           "heading": "Story: Take, return and split a card gate deposit exactly as it was asked",
-          "line": 29
+          "line": 30
         }
       ],
       "rules": [
         {
           "heading": "Story: Take, return and split a card gate deposit exactly as it was asked / The split ledgers are published constants, and a ledger with no contract does nothing",
-          "line": 35,
+          "line": 36,
           "definitions": [
             "CardLedger",
             "cardDepositMinor",
@@ -12098,7 +12106,7 @@
         },
         {
           "heading": "Story: Take, return and split a card gate deposit exactly as it was asked / A deposit pays its row only as exactly the asked stablecoin, to the row's address, first",
-          "line": 83,
+          "line": 84,
           "definitions": [
             "CardRefusal",
             "CardDepositFacts",
@@ -12110,7 +12118,7 @@
         },
         {
           "heading": "Story: Take, return and split a card gate deposit exactly as it was asked / A deposit is sent only as its row decided, and a kept one proves both parts",
-          "line": 128,
+          "line": 129,
           "definitions": [
             "CardResolveFacts",
             "cardResolveAction",
@@ -12125,7 +12133,7 @@
         },
         {
           "heading": "Story: Take, return and split a card gate deposit exactly as it was asked / A payer on the US sanctions list is never accepted, kept or refunded, and an unread list delays only that deposit",
-          "line": 165,
+          "line": 166,
           "definitions": [
             "payerListedReason",
             "ListRead",
@@ -12144,7 +12152,7 @@
         },
         {
           "heading": "Story: Take, return and split a card gate deposit exactly as it was asked / Only Slop's part of a kept deposit is fee income, once",
-          "line": 211,
+          "line": 212,
           "definitions": [
             "CardShare",
             "CardKeptRow",
@@ -12162,7 +12170,7 @@
         },
         {
           "heading": "Story: Take, return and split a card gate deposit exactly as it was asked / Anyone may read a deposit's state, and a way to pay is offered only while it would count",
-          "line": 252,
+          "line": 253,
           "definitions": [
             "CardWayFacts",
             "cardWayOffered",
@@ -12188,23 +12196,23 @@
       "references": [
         {
           "target": "./submissionFeeStandingDeposits.md",
-          "line": 19
+          "line": 20
         },
         {
           "target": "./submissionFeeSends.md",
-          "line": 60
+          "line": 61
         },
         {
           "target": "../slopbot/cardDeposits.md",
-          "line": 186
+          "line": 187
         },
         {
           "target": "./composition.md",
-          "line": 224
+          "line": 225
         },
         {
           "target": "../cards/places.md",
-          "line": 272
+          "line": 273
         }
       ]
     },
@@ -13491,7 +13499,7 @@
     },
     {
       "path": "spec/fees/index.md",
-      "sha256": "27a07451044c1265e07e889c970bb79c3487e70ae2bccfbec965a2a2ab28cc58",
+      "sha256": "da1265cfed032bfd99faaee847e47cab30ed832a035c242f2da4446e570972ac",
       "module": "fees",
       "stories": [],
       "rules": [],
@@ -13578,12 +13586,178 @@
           "line": 24
         },
         {
-          "target": "./humanCheckResolutions.md",
+          "target": "./projectPayments.md",
           "line": 25
         },
         {
-          "target": "../settlement/",
+          "target": "./humanCheckResolutions.md",
           "line": 26
+        },
+        {
+          "target": "../settlement/",
+          "line": 27
+        }
+      ]
+    },
+    {
+      "path": "spec/fees/projectPayments.md",
+      "sha256": "a0cb674c5c0eb45fc500284e505b4a9cb12945449feac54c54d50ac3a79cf994",
+      "module": "fees__projectPayments",
+      "stories": [
+        {
+          "heading": "Story: Pay each project its part once, and never use that money for anything else",
+          "line": 18
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Pay each project its part once, and never use that money for anything else / The switch is off, record or live, and only live signs",
+          "line": 23,
+          "definitions": [
+            "PaymentSwitch",
+            "paymentSwitchOf",
+            "recordsPayments",
+            "paysOn",
+            "paymentSigns",
+            "lawOnlyLiveSigns",
+            "lawAnUnknownSwitchIsOff",
+            "writtenValues",
+            "paymentSwitchValues",
+            "networkValues",
+            "signingRuntime",
+            "runtimeStateValues"
+          ]
+        },
+        {
+          "heading": "Story: Pay each project its part once, and never use that money for anything else / A deposit is due its part once, and never when the contract already paid the project",
+          "line": 62,
+          "definitions": [
+            "dueIn",
+            "lawAContractPaidDepositIsNeverDue",
+            "lawOnlyAToldKeptDepositIsDue",
+            "lawTheDueIsThreeQuarters",
+            "cardKeptValues",
+            "resolvedSecondValues",
+            "monthStartValues"
+          ]
+        },
+        {
+          "heading": "Story: Pay each project its part once, and never use that money for anything else / The payment is written before anything is sent, and a deposit is in at most one that has not failed",
+          "line": 91,
+          "definitions": [
+            "PaymentPhase",
+            "depositsPerPayment",
+            "holdsDeposits",
+            "mayJoinPayment",
+            "holdingCount",
+            "lawADepositHasOnePayment",
+            "mayFollow",
+            "lawASignedPaymentIsNeverDropped",
+            "lawPaidIsFinal",
+            "lawAFullRecordFitsADay",
+            "phaseValues",
+            "nextPhaseValues",
+            "phasesValues",
+            "depositsValues"
+          ]
+        },
+        {
+          "heading": "Story: Pay each project its part once, and never use that money for anything else / A payment is signed only when the wallet, the list, the holds and the day all allow it",
+          "line": 134,
+          "definitions": [
+            "HoldRead",
+            "WalletRead",
+            "PayFacts",
+            "PayStep",
+            "dayLimitMinor",
+            "walletWaitSeconds",
+            "retrySeconds",
+            "holdsClear",
+            "payStep",
+            "lawAnUnreadHoldNeverPays",
+            "lawOnlyACleanWalletIsPaid",
+            "lawADayNeverPassesItsLimit",
+            "lawOnePaymentOnItsWay",
+            "payFactsBase",
+            "payFactsValues"
+          ]
+        },
+        {
+          "heading": "Story: Pay each project its part once, and never use that money for anything else / A payment is paid only when it is final on chain and matches its record",
+          "line": 190,
+          "definitions": [
+            "LandingRead",
+            "SettleFacts",
+            "SettleStep",
+            "settleStep",
+            "lawPaidOnlyWhenFinalAndExact",
+            "lawAnOpenNonceNeverFails",
+            "settleFactsValues"
+          ]
+        },
+        {
+          "heading": "Story: Pay each project its part once, and never use that money for anything else / Money due to projects and not yet paid is never spent on anything else",
+          "line": 227,
+          "definitions": [
+            "AsideRow",
+            "asideOf",
+            "spendableAfter",
+            "lawASharedPartStaysUntilPaid",
+            "lawAnUnreadRowIsSetAside",
+            "lawNothingSetAsideIsSpent",
+            "asideBase",
+            "asideValues",
+            "balanceValues",
+            "setAsideValues"
+          ]
+        },
+        {
+          "heading": "Story: Pay each project its part once, and never use that money for anything else / What each person was paid is written once, by one function",
+          "line": 257,
+          "definitions": [
+            "PayeeLine",
+            "lineValid",
+            "sameLine",
+            "recordLine",
+            "personTotal",
+            "lawAPaymentCountsOnce",
+            "lawAWriteAddsOnlyItsAmount",
+            "lineBase",
+            "lineValues",
+            "linesValues"
+          ]
+        },
+        {
+          "heading": "Story: Pay each project its part once, and never use that money for anything else / A project sees what it was paid and when, once a payment is paid",
+          "line": 288,
+          "definitions": [
+            "paymentShown",
+            "payoutsStarted",
+            "lawNothingUnpaidIsShown",
+            "lawNothingPaidNothingStarted"
+          ]
+        }
+      ],
+      "imports": [
+        "fees__cardDeposits",
+        "fees__runtime"
+      ],
+      "references": [
+        {
+          "target": "./cardDeposits.md",
+          "line": 3
+        },
+        {
+          "target": "../slopbot/cardDeposits.md",
+          "line": 7
+        },
+        {
+          "target": "./conversion.md",
+          "line": 10
+        },
+        {
+          "target": "./buyback.md",
+          "line": 12
         }
       ]
     },
@@ -39957,7 +40131,7 @@
     },
     {
       "path": "spec/settlement/signer.md",
-      "sha256": "ad375f28e00f0ae54f0ffb2a9bac2e361cf6173299e9d7dc9034de3d4a1be367",
+      "sha256": "fd8e09e4baa9f335151609fc725b8806480134d0410053b39351ffec258e49f2",
       "module": "settlement__signer",
       "stories": [
         {
@@ -40100,6 +40274,7 @@
             "approvedFundMovement",
             "lawServiceKeysNeverMoveFunds",
             "lawOnlyFeeWalletFundsDistributor",
+            "lawOnlyFeeWalletPaysProjects",
             "lawDistributionPosterOnlyPostsRoots",
             "lawRootPostersStaySeparate",
             "lawOnlyAttesterSignsRoots",
@@ -40108,8 +40283,8 @@
           ]
         },
         {
-          "heading": "Story: Restrict every service operation / The dispute resolver only settles a disputed human-check deposit, and the distributor funding is the only other service-key payment this model types",
-          "line": 408,
+          "heading": "Story: Restrict every service operation / The dispute resolver only settles a disputed human-check deposit, and the fee wallet's distributor funding and project payments are the only other service-key payments this model types",
+          "line": 420,
           "definitions": [
             "lawOnlyTheDisputeResolverResolvesChecks",
             "lawDisputeResolverHasNoOtherPower",
@@ -40118,7 +40293,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / Every attester EVM transaction stays under its deployment gas ceiling, a 10 gwei fee cap and its frozen native-cost cap",
-          "line": 434,
+          "line": 447,
           "definitions": [
             "AttesterTransaction",
             "attesterFeeCap",
@@ -40130,7 +40305,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / A cancellation is one 21,000-gas transaction whose fee rises by at least one eighth and stays under 10 gwei",
-          "line": 466,
+          "line": 479,
           "definitions": [
             "CancellationFees",
             "cancellationGas",
@@ -40146,7 +40321,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / One binding consent spends at most one nonce per vault and actor",
-          "line": 501,
+          "line": 514,
           "definitions": [
             "ConsentBudget",
             "consentHistoryBound",
@@ -40161,7 +40336,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / Each attester run tries at most ten bindings, least recently checked first, then by first reserved obligation, actor and claim",
-          "line": 538,
+          "line": 551,
           "definitions": [
             "BindingCandidate",
             "CandidateOrder",
@@ -40173,7 +40348,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester",
-          "line": 567,
+          "line": 580,
           "definitions": [
             "Stack",
             "ServiceNetwork",
@@ -40198,7 +40373,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / Simulation samples exercise missing, matching and conflicting evidence",
-          "line": 619,
+          "line": 632,
           "definitions": [
             "actorValues",
             "attemptValues",
@@ -40258,6 +40433,10 @@
         {
           "target": "../fees/distributionFunding.md",
           "line": 353
+        },
+        {
+          "target": "../fees/projectPayments.md",
+          "line": 369
         }
       ]
     },
