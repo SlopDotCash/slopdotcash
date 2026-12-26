@@ -371,6 +371,26 @@ export function waitPolicy() {
     );
   return { maxWaitMs: maxWait * 1000, pollMs: poll * 1000 };
 }
+/**
+ * The local-proof networks to run, validated before any chain starts: an
+ * unknown name later in the list must not abort the run after earlier
+ * networks have already run, and a repeated name runs once so its summary
+ * entry is not overwritten by a second proof.
+ */
+export function localAcceptanceNetworks(
+  requested: string[],
+  forkNetworks: string[],
+): string[] {
+  const networks = requested.length
+    ? requested
+    : [...forkNetworks, "solana-localnet"];
+  for (const network of networks) {
+    if (network !== "solana-localnet" && !forkNetworks.includes(network))
+      throw new Error(`No local proof for ${network}`);
+  }
+  return [...new Set(networks)];
+}
+
 export function unitDivisor(): bigint {
   const value = process.env.ESCROW_ACCEPTANCE_UNIT_DIVISOR ?? "1";
   if (!/^[1-9][0-9]*$/.test(value) || !/^10*$/.test(value))
