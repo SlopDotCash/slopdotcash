@@ -136,7 +136,7 @@ layer(Identity, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       ],
       second: "ok",
       quiet: 0,
-      toldOnce: [["/v1/payout-hold-alert", { kind: "holds-placed", count: 1 }]],
+      toldOnce: [["/v1/payout-hold-alert", { kind: "holds-placed", count: 1 }], ["/v1/payout-hold-alert", { kind: "holds-unread", count: 1 }]],
       cutOff: [[{ copy_id: 1, names: 10_051, aliases: 10_050, wallets: 602 }], [{ names: 20_101, wallets: 602, copies: 1 }]],
       unchanged: [[{ copy_id: 1, names: 10_051, aliases: 10_050, wallets: 602 }], [{ fresh: 1 }]],
       replaced: [[{ copy_id: 2, names: 10_061, aliases: 10_060, wallets: 602 }], [{ names: 20_121, wallets: 602, copies: 1 }]],
@@ -172,6 +172,7 @@ layer(Identity, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     const accepted = [try area.sql("SELECT count(*) AS waiting FROM treasury_list_refused"), try area.sql("SELECT names FROM treasury_list")]
 
     alerts.length = 0
+    try area.sql("DELETE FROM payout_hold_alerts WHERE kind = 'holds-unread'")
     try area.sql("INSERT INTO payout_hold_reads (network, read_at) VALUES ('base-mainnet', ?), ('robinhood-mainnet', ?)", new Date().toISOString(), new Date(Date.now() - 4 * 3_600_000).toISOString())
     try hour()
     try hour()
@@ -187,7 +188,7 @@ layer(Identity, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
 })
 
 describe("reading the names", () => {
-  it.effect(`The names are read as one whole copy, kept in memory until a newer check, and an incomplete copy is no list (spec/backend/payoutHolds.md, "A new copy replaces the old one only when it is whole and plausible"; spec/backend/payoutHolds.md, "An account is held while any of its holds is not released, and an unread hold never pays")`, () => effect {
+  it.live(`The names are read as one whole copy, kept in memory until a newer check, and an incomplete copy is no list (spec/backend/payoutHolds.md, "A new copy replaces the old one only when it is whole and plausible"; spec/backend/payoutHolds.md, "An account is held while any of its holds is not released, and an unread hold never pays")`, () => effect {
     const mf = try acquireRelease(sync(() => startWorker({ d1: { SLOP_DB: "treasury-names" } })), (running) => promise(() => running.dispose()))
     try promise(() => migrate(mf, "SLOP_DB", new URL("../../../migrations", import.meta.url).pathname))
     const db = try promise(() => database(mf, "SLOP_DB"))
