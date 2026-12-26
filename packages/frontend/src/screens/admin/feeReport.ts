@@ -36,7 +36,15 @@ function totalHolds(total: FeeConversionTotal): boolean {
 
 /** @throws {never} */
 export function wellFormedReport(report: FeeReport): boolean {
-  return report.routes.every(routeHolds) && report.totals.every(totalHolds);
+  const networks = new Set<string>();
+  const tokenTotals = new Set<string>();
+  return (
+    report.routes.every((route) => routeHolds(route) && !networks.has(route.network) && networks.add(route.network) !== undefined) &&
+    report.totals.every((total) => {
+      const key = `${total.network}|${total.network === "solana" ? total.token : total.token.toLowerCase()}`;
+      return totalHolds(total) && !tokenTotals.has(key) && tokenTotals.add(key) !== undefined;
+    })
+  );
 }
 
 /** @throws {never} */
