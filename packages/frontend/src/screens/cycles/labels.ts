@@ -26,6 +26,17 @@ const contributorStates: Readonly<Record<CycleContributorState, string>> = {
   paid: "Paid",
 };
 
+function dayExists(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:T|$)/u.exec(value);
+  if (match === null || !Number.isFinite(Date.parse(value))) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return daysInMonth !== undefined && day >= 1 && day <= daysInMonth;
+}
+
 /** @throws {never} */
 export function contributorStateLabel(state: CycleContributorState): string {
   return contributorStates[state];
@@ -38,7 +49,7 @@ export function cycleStateLabel(state: CycleState): string {
 
 /** @throws {never} */
 export function awaitingApproval(cycle: Lifecycle, nowMs: number): boolean {
-  return cycle.state === "review" && cycle.approvedAt === null && cycle.reviewEndsAt !== null && Date.parse(cycle.reviewEndsAt) <= nowMs;
+  return cycle.state === "review" && cycle.approvedAt === null && cycle.reviewEndsAt !== null && dayExists(cycle.reviewEndsAt) && Date.parse(cycle.reviewEndsAt) <= nowMs;
 }
 
 /** @throws {never} */
