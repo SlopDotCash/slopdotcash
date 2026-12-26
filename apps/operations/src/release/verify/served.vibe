@@ -74,11 +74,11 @@ export effect function servedMismatches(origin: string, records: ReadonlyArray<F
   return (try servedDifferences(origin, records, token, patience)).map((difference) => difference.path)
 }
 
-function headerRules(text: string) {
+export function headerRules(text: string) {
   const rules: Array<readonly [string, string]> = []
   let global = false
   for (const line of text.split(/\r?\n/u)) {
-    if (line.trim() === "") continue
+    if (line.trim() === "" || line.trim().startsWith("#")) continue
     if (!line.startsWith(" ") && !line.startsWith("\t")) {
       global = line.trim() === "/*"
       continue

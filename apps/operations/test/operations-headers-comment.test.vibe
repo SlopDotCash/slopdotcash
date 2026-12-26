@@ -1,0 +1,25 @@
+import { assert, layer } from "@effect/vitest"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { headerRules } from "../src/release/verify/served.vibe"
+
+layer(NodeServices.layer)("served header verification", (it) => {
+  it.effect(`A comment line inside the global _headers block does not end it, so every global header after the comment is still verified against the served site (spec/operations/release.md, "Served bytes are verified against the deployment's own source")`, () => effect {
+    const rules = headerRules([
+      "/*",
+      "  X-Content-Type-Options: nosniff",
+      "# security headers",
+      "  Content-Security-Policy: default-src 'self'",
+      "  # transport: strict",
+      "  Strict-Transport-Security: max-age=31536000",
+      "",
+      "/assets/*",
+      "  Cache-Control: public, max-age=31536000, immutable",
+      "",
+    ].join("\n"))
+    assert.deepStrictEqual(rules, [
+      ["x-content-type-options", "nosniff"],
+      ["content-security-policy", "default-src 'self'"],
+      ["strict-transport-security", "max-age=31536000"],
+    ])
+  })
+})
