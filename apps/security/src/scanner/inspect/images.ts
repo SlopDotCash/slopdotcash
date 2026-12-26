@@ -98,7 +98,7 @@ function wellFormedJpeg(bytes: Uint8Array): boolean {
     if (offset + 4 > n) return false;
     const length = (at(bytes, offset + 2) << 8) | at(bytes, offset + 3);
     if (length < 2 || offset + 2 + length > n) return false;
-    if (marker === 0xe0 && ascii(bytes, offset + 4, 4) === "JFIF") {
+    if (marker === 0xe0 && length >= 7 && ascii(bytes, offset + 4, 4) === "JFIF" && at(bytes, offset + 8) === 0) {
       const s = offset + 4;
       if (
         length < 16 ||

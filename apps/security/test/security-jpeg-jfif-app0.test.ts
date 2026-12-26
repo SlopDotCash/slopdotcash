@@ -36,7 +36,9 @@ describe('scanner JPEG JFIF APP0 (spec/security/admission.md, "Every reviewed ba
     expect(wellFormedImage("a.jpg", jpeg(jfif({ 12: 1, 13: 1 }, [9, 9, 9])))).toBe("jpeg");
     expect(wellFormedImage("a.jpg", jpeg(jfif({ 7: 0 })))).toBe("jpeg");
     expect(wellFormedImage("a.jpg", jpeg(segment(0xe0, [1, 2, 3, 4, 5, 6])))).toBe("jpeg");
-    expect(wellFormedImage("a.jpg", jpeg(jfif({ 4: 0x58 })))).toBeNull();
+    expect(wellFormedImage("a.jpg", jpeg(jfif({ 4: 0x58 })))).toBe("jpeg");
+    expect(wellFormedImage("a.jpg", jpeg(segment(0xe0, [0x4a, 0x46, 0x49, 0x46, 0x58, 0, 1, 2])))).toBe("jpeg");
+    expect(wellFormedImage("a.jpg", jpeg(segment(0xe0, [0x4a, 0x46, 0x49, 0x46])))).toBe("jpeg");
     expect(wellFormedImage("a.jpg", jpeg(jfif({ 5: 2 })))).toBeNull();
     expect(wellFormedImage("a.jpg", jpeg(jfif({ 6: 3 })))).toBeNull();
     expect(wellFormedImage("a.jpg", jpeg(jfif({ 7: 3 })))).toBeNull();
