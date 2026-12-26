@@ -144,6 +144,129 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts the encrypted/sealed secret envelope family in free text and flags it in findSecrets", () => {
+    const hex = "a1b2c3d4e5f60718293a4b5c6d7e8f90";
+    const envelopes = [
+      `$ANSIBLE_VAULT;1.1;AES256\n${hex.repeat(4)}\n${hex.repeat(4)}`,
+      `ENC[AES256_GCM,data:${"aB3dEf6h".repeat(8)},iv:${"xY9wVuTs".repeat(5)},tag:${"mN8bVcXz".repeat(4)},type:str]`,
+      `vault:v1:${"AbCdEfGh".repeat(9)}`,
+      `-----BEGIN AGE ENCRYPTED FILE-----\n${"aB3dEf6h".repeat(15)}\n-----END AGE ENCRYPTED FILE-----`,
+      `-----BEGIN PGP MESSAGE-----\n\n${"hQIMAexample".repeat(10)}\n=abcd\n-----END PGP MESSAGE-----`,
+      `untrusted comment: minisign encrypted secret key\nRWRTY${"ExampleSecret".repeat(8)}`,
+      `eyJ${"hbGciOiJSU0EtT0FFUCIsImVuYyI6IkEyNTZHQ00ifQ"}.${"Ab3-_xY9".repeat(5)}.${"Cd4-_zW8".repeat(3)}.${"Ef5-_vU7".repeat(8)}.${"Gh6-_tS6".repeat(3)}`,
+      `Fe26.2**${"Ab3-_xY9".repeat(5)}**${"Cd4-_zW8".repeat(3)}**${"Ef5-_vU7".repeat(8)}**1893456000000**${"Gh6-_tS6".repeat(5)}**${"Ij7-_rQ5".repeat(6)}`,
+      `eyJpdiI6${"IkFiM2RlZjZoaWpr".repeat(7)}`,
+      `U2FsdGVkX1${"+AbCdEfGh".repeat(8)}`,
+      `2.${"AbCdEfGh".repeat(4)}|${"xY9wVuTs".repeat(8)}|${"mN8bVcXz".repeat(5)}`,
+      `3.${"AbCdEfGh".repeat(43)}`,
+      `4.${"xY9wVuTs".repeat(43)}`,
+      `7.${"mN8bVcXz".repeat(20)}`,
+      `$ANSIBLE_VAULT;1.1;AES256 ${hex.repeat(4)}\n${hex.repeat(4)}`,
+      `ENC[AES256_GCM,iv:${"xY9wVuTs".repeat(5)},tag:${"mN8bVcXz".repeat(4)},data:${"aB3dEf6h".repeat(8)},type:str]`,
+      JSON.stringify({ iv: "Ab3dEf6h".repeat(5), value: "xY9wVuTs".repeat(9), mac: hex.repeat(2), tag: "" }),
+      JSON.stringify({ data: "AbCdEfGh".repeat(11), iv: "xY9wVuTs".repeat(4), salt: "mN8bVcXz".repeat(5) }),
+    ];
+    for (const envelope of envelopes) {
+      const scrubbed = redactStringSecrets(envelope);
+      expect(scrubbed).not.toBe(envelope);
+      expect(findSecrets(envelope).length).toBeGreaterThan(0);
+      expect(findSecrets(scrubbed)).toEqual([]);
+    }
+    const jwe = envelopes[6]!;
+    expect(findSecrets(jwe).map((m) => m.reason)).toEqual(["jwe-compact"]);
+    expect(redactStringSecrets(jwe)).toBe("[REDACTED]");
+  });
+
+  it("redacts encrypted envelope payload objects while keeping identifying members", () => {
+    const hex = "a1b2c3d4e5f60718293a4b5c6d7e8f90";
+    const keystore = {
+      version: 3,
+      address: "008aeeda4d801a96863eab2d4097a895470f8a96",
+      crypto: {
+        ciphertext: hex.repeat(2),
+        cipherparams: { iv: hex },
+        cipher: "aes-128-ctr",
+        kdf: "scrypt",
+        kdfparams: { dklen: 32, salt: hex.repeat(2), n: 262144, r: 8, p: 1 },
+        mac: hex.repeat(2),
+      },
+    };
+    const scrubbedKeystore = redactPayload(keystore);
+    expect(scrubbedKeystore.address).toBe(keystore.address);
+    expect(scrubbedKeystore.crypto.cipher).toBe("aes-128-ctr");
+    expect(scrubbedKeystore.crypto.ciphertext).toBe("[REDACTED]");
+    expect(scrubbedKeystore.crypto.mac).toBe("[REDACTED]");
+    expect(scrubbedKeystore.crypto.cipherparams.iv).toBe("[REDACTED]");
+    expect(scrubbedKeystore.crypto.kdfparams.salt).toBe("[REDACTED]");
+    expect(findSecrets(keystore).map((m) => m.reason)).toContain(
+      "encrypted-envelope:ethereum-keystore.ciphertext",
+    );
+    expect(findSecrets(scrubbedKeystore)).toEqual([]);
+
+    const jweJson = {
+      protected: "eyJhbGciOiJSU0EtT0FFUCIsImVuYyI6IkEyNTZHQ00ifQ",
+      encrypted_key: "Ab3-_xY9".repeat(5),
+      iv: "Cd4-_zW8".repeat(3),
+      ciphertext: "Ef5-_vU7".repeat(8),
+      tag: "Gh6-_tS6".repeat(3),
+    };
+    const scrubbedJwe = redactPayload(jweJson);
+    expect(scrubbedJwe.protected).toBe(jweJson.protected);
+    expect(scrubbedJwe.ciphertext).toBe("[REDACTED]");
+    expect(scrubbedJwe.tag).toBe("[REDACTED]");
+    expect(findSecrets(scrubbedJwe)).toEqual([]);
+
+    const vault = { data: "AbCdEfGh".repeat(11), iv: "xY9wVuTs".repeat(4), salt: "mN8bVcXz".repeat(5) };
+    expect(redactPayload(vault)).toEqual({ data: "[REDACTED]", iv: "[REDACTED]", salt: "[REDACTED]" });
+    expect(findSecrets(vault).length).toBe(3);
+  });
+
+  it("leaves public counterparts, format prose, and envelope lookalikes untouched", () => {
+    const benign = [
+      `-----BEGIN PGP PUBLIC KEY BLOCK-----\n\n${"mQENBFexample".repeat(6)}\n=abcd\n-----END PGP PUBLIC KEY BLOCK-----`,
+      `-----BEGIN PGP SIGNED MESSAGE-----\nHash: SHA256\n\nhello world\n-----BEGIN PGP SIGNATURE-----\n\n${"iQEzBAABCAAd".repeat(5)}\n=abcd\n-----END PGP SIGNATURE-----`,
+      `untrusted comment: minisign public key 0123456789ABCDEF\nRWS${"ExamplePublic".repeat(5)}`,
+      "the vault:v1: prefix marks transit ciphertext; see the runbook",
+      "sops writes ENC[AES256_GCM,data:...,iv:...,tag:...] values into the file",
+      "a JWE has five segments; a JWT has three; version 1.2.3.4.5 is not either",
+      "iron-session seals cookies; Fe26.2 is the current format version",
+      "U2FsdGVkX1 is the base64 of the OpenSSL Salted__ magic",
+      `-----BEGIN CERTIFICATE-----\n${"MIIDExample".repeat(7)}\n-----END CERTIFICATE-----`,
+    ];
+    for (const text of benign) {
+      expect(redactStringSecrets(text)).toBe(text);
+      expect(findSecrets(text)).toEqual([]);
+    }
+    const lookalikes = [
+      { version: 3, crypto: { ciphertext: "a1b2c3d4".repeat(8), cipher: "aes-128-ctr" } },
+      { ciphertext: "a1b2c3d4".repeat(8), algorithm: "aes-256-gcm" },
+      { iv: "abc", value: "hello", mac: "def" },
+      { data: "hello world", iv: "abc123", salt: "xyz" },
+      { token_count: 42, author: "ajuk" },
+    ];
+    for (const payload of lookalikes) {
+      expect(redactPayload(payload)).toEqual(payload);
+      expect(findSecrets(payload)).toEqual([]);
+    }
+    const records = JSON.stringify([
+      { ciphertext: "0123456789abcdef", status: "copy complete" },
+      { tag: "release-candidate", status: "published" },
+    ]);
+    expect(redactStringSecrets(records)).toBe(records);
+    expect(findSecrets(records)).toEqual([]);
+    expect(redactHeaders({ "x-display-metadata": records })).toEqual({
+      "x-display-metadata": records,
+    });
+    expect(redactPayload({ consoleMessage: records })).toEqual({ consoleMessage: records });
+    for (const head of ["AGE ENCRYPTED FILE", "PGP MESSAGE"]) {
+      const truncated = `-----BEGIN ${head}-----\n${"aB3dEf6h".repeat(15)}\nthe meeting moved to friday afternoon`;
+      const scrubbed = redactStringSecrets(truncated);
+      expect(scrubbed).toContain("the meeting moved to friday afternoon");
+      expect(scrubbed).not.toContain("aB3dEf6h".repeat(15));
+      expect(findSecrets(truncated).length).toBeGreaterThan(0);
+    }
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
