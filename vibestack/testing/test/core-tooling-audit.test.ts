@@ -658,3 +658,23 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
     expect(isFreshDist(root)).toBe(false);
   });
 });
+
+describe("redact userinfo in every scheme", () => {
+  it("redacts URL userinfo credentials whatever the scheme", () => {
+    expect(redactStringSecrets("connect ssh://git:secretpw123@host.example/repo now")).not.toContain("secretpw123");
+    expect(findSecrets("connect ssh://git:secretpw123@host.example/repo now").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("custom://user:pass12345@host.example/path")).not.toContain("pass12345");
+    expect(findSecrets("custom://user:pass12345@host.example/path").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("see git+ssh://deploy:deploypw99@git.example/x.git")).not.toContain("deploypw99");
+    expect(findSecrets("see git+ssh://deploy:deploypw99@git.example/x.git").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("nats://svc:natspw1234@mq.example:4222")).not.toContain("natspw1234");
+    expect(findSecrets("nats://svc:natspw1234@mq.example:4222").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("couchdb://admin:couchpw123@db.example:5984")).not.toContain("couchpw123");
+    expect(findSecrets("couchdb://admin:couchpw123@db.example:5984").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("kafka://client:kafkapw123@broker.example:9092")).not.toContain("kafkapw123");
+    expect(findSecrets("kafka://client:kafkapw123@broker.example:9092").length).toBeGreaterThan(0);
+    expect(redactStringSecrets("see https://docs.example.com/guide for details")).toBe("see https://docs.example.com/guide for details");
+    expect(redactStringSecrets("mailto:someone@example.com is fine")).toBe("mailto:someone@example.com is fine");
+    expect(redactStringSecrets("the ratio is 12:30 and scheme://host/path is bare")).toBe("the ratio is 12:30 and scheme://host/path is bare");
+  });
+});
