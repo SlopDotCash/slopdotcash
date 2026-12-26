@@ -27,7 +27,7 @@ export interface GuideRequest {
 
 export type InstallGuide = { readonly kind: "guide"; readonly text: string } | { readonly kind: "refused"; readonly message: string };
 
-const originPattern = /^https:\/\/slop\.cash\/projects\/[a-z0-9-]+$/u;
+const originPattern = /^https:\/\/slop\.cash\/projects\/[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/u;
 const skillPattern = /^[a-z0-9][a-z0-9-]{0,63}$/u;
 const templateSourcePattern = /^skills\/project-(contributor|reviewer)-template$/u;
 
