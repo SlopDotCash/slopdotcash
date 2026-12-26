@@ -222,7 +222,7 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
 }
 
 function wellFormedWoff(bytes: Uint8Array): boolean {
-  if (bytes.length < 44 || uint32(bytes, 0) !== 0x774f4646 || uint32(bytes, 8) !== bytes.length || uint16(bytes, 14) !== 0) return false;
+  if (bytes.length < 44 || uint32(bytes, 0) !== 0x774f4646 || ![0x00010000, 0x4f54544f, 0x74727565].includes(uint32(bytes, 4)) || uint32(bytes, 8) !== bytes.length || uint16(bytes, 14) !== 0) return false;
   const count = uint16(bytes, 12);
   const directoryEnd = 44 + 20 * count;
   if (count === 0 || directoryEnd > bytes.length) return false;
@@ -238,7 +238,7 @@ function wellFormedWoff(bytes: Uint8Array): boolean {
 }
 
 function wellFormedWoff2(bytes: Uint8Array): boolean {
-  return bytes.length >= 48 && uint32(bytes, 0) === 0x774f4632 && uint32(bytes, 8) === bytes.length && uint16(bytes, 12) > 0 && uint16(bytes, 14) === 0;
+  return bytes.length >= 48 && uint32(bytes, 0) === 0x774f4632 && [0x00010000, 0x4f54544f, 0x74727565].includes(uint32(bytes, 4)) && uint32(bytes, 8) === bytes.length && uint16(bytes, 12) > 0 && uint16(bytes, 14) === 0;
 }
 
 function wellFormedBitmap(bytes: Uint8Array): boolean {
