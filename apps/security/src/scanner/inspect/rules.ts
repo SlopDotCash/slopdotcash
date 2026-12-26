@@ -215,7 +215,7 @@ export function withoutReviewedTemplateLines(path: string, text: string): string
 export const RULE_POLICY_SHA256 = sha256Of(
   JSON.stringify({
     schemaVersion: "slop-deterministic-rules-v1",
-    xmlAttributeWhitespace: "msbuild-and-ant-build-xml-literal-cr-lf-to-space",
+    xmlAttributeWhitespace: "msbuild-and-ant-build-xml-literal-tab-cr-lf-to-space",
     xmlAttributeCharacterReferences: "decimal-hex-and-predefined-entities",
     xmlElementCharacterReferences:
       "msbuild-element-text-except-exec-comments-and-cdata",
@@ -423,7 +423,7 @@ export function xmlAttributeRuleText(
         index += reference.length;
         continue;
       }
-      emit(char === "\r" || char === "\n" ? " " : char);
+      emit(char === "\t" || char === "\r" || char === "\n" ? " " : char);
       index += 1;
       continue;
     }
