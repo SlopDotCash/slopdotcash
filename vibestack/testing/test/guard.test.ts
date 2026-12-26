@@ -51,3 +51,23 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("count the whole output-file family as writes through one table", () => {
+  it("counts the family and ignores controls", () => {
+    expect(shellWrites("gcc -o gen/f main.c", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("gcc -ogen/f main.c", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("curl -o gen/f https://x.test/a", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("curl --output=gen/f https://x.test/a", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("wget -O gen/f https://x.test/a", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("tar -cf gen/f.tar src", "/repo")).toEqual(["/repo/gen/f.tar"]);
+    expect(shellWrites("tar --file=gen/f.tar -c src", "/repo")).toEqual(["/repo/gen/f.tar"]);
+    expect(shellWrites("pandoc -o gen/f.pdf in.md", "/repo")).toEqual(["/repo/gen/f.pdf"]);
+    expect(shellWrites("esbuild src.ts --outfile=gen/f.js", "/repo")).toEqual(["/repo/gen/f.js"]);
+    expect(shellWrites("go build -o gen/f .", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("rustc -o gen/f main.rs", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("grep -o pattern gen/f", "/repo")).toEqual([]);
+    expect(shellWrites("curl https://x.test/a", "/repo")).toEqual([]);
+    expect(shellWrites("tar -tf gen/f.tar", "/repo")).toEqual([]);
+    expect(shellWrites("gcc -c main.c", "/repo")).toEqual([]);
+  });
+});
