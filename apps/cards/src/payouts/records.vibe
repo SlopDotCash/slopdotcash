@@ -27,7 +27,8 @@ export effect function recordAboutPayee(input: typeof PayeeRecordInput.Type) {
   const at = try isoNow()
   if (input.record === "tax-form") {
     if (!taxFormKnown(input.kind)) return { status: "unknown-kind" as const }
-    const expiresOn = input.expiresOn ?? (taxFormExpires(input.kind) ? `${taxFormLastYear(Number(input.signedOn.slice(0, 4)))}-12-31` : null)
+    const latest = taxFormExpires(input.kind) ? `${taxFormLastYear(Number(input.signedOn.slice(0, 4)))}-12-31` : null
+    const expiresOn = latest !== null && (input.expiresOn === null || input.expiresOn > latest) ? latest : input.expiresOn
     try (try D1).run(sql`INSERT INTO card_tax_forms (github_id, kind, for_name, signed_on, expires_on, recorded_by, recorded_at) VALUES (${input.githubId}, ${input.kind}, ${name}, ${input.signedOn}, ${expiresOn}, ${input.recordedBy}, ${at})`)
     return { status: "recorded" as const }
   }

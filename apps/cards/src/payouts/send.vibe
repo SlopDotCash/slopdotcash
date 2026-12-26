@@ -1,8 +1,8 @@
-// spec/cards/payouts.md, "A payment is looked up at Stripe before it is tried again, and is never given up because time passed"; spec/cards/payouts.md, "Nothing is sent when the account holds too little, and the month stays open"; spec/cards/payouts.md, "Posted is not final, and shares come free only when Stripe can no longer send the payment"
+// spec/cards/payouts.md, "A payment is looked up at Stripe before it is tried again, and is never given up because time passed"; spec/cards/payouts.md, "Nothing is sent when the account holds too little, and the month stays open"; spec/cards/payouts.md, "Posted is not final, and shares come free only when Stripe can no longer send the payment"; spec/cards/payouts.md, "What a person was paid is added to their total in the same write"
 import { isoAt, isoNow, nowSeconds } from "@repo/platform/clock"
 import { randomId } from "@repo/platform/crypto"
 import { D1, allChunked, first, list, rows, sql } from "@repo/platform/d1"
-import { type Lookup, type PayoutState, afterSeen, cancelsAtStripe, countsNow, missingFunds, payoutKeySeconds, payoutLookSeconds, readsStripe, recordsAgree, sendStep } from "../../gen/cards__payouts.effect.vibe"
+import { type Lookup, type PayoutState, afterSeen, cancelsAtStripe, countsNow, missingFunds, payoutKeySeconds, payoutLookSeconds, readsStripe, recordsAgree, sendStep, totalLine } from "../../gen/cards__payouts.effect.vibe"
 import { refundPatience } from "../../gen/cards__charges.effect.vibe"
 import { alertOnce } from "../alerts.vibe"
 import { secondsOf } from "../charges.vibe"
@@ -10,12 +10,14 @@ import type { PaidMode } from "../config.vibe"
 import { gateOf } from "./facts.vibe"
 import { accountOf, lookAt } from "./payees.vibe"
 import { PayoutSettings } from "./settings.vibe"
+import { PayoutSources } from "./sources.vibe"
 import { type PayoutIntent, allIntents, availableCents, cancelIntent, failureOf, intent, intentSeen, payoutKind, plainlyRefused, sendIntent } from "./stripe.vibe"
 
 const payoutsPerRun = 25
 const claimSeconds = 600
 const retrySeconds = 3600
 const daySeconds = 86_400
+const microPerCent = 10_000
 const shortOfFunds = "insufficient_funds"
 
 export schema StoredPayoutState = "noted" | "dropped" | "written" | "on-its-way" | "posted" | "failed" | "came-back"
@@ -53,6 +55,15 @@ export function sameAs(payout: Payout, seen: PayoutIntent) {
     && seen.amount.value === payout.amount_minor && seen.amount.currency === "usd" && seen.to.recipient === payout.account_ref
 }
 
+effect function totalOf(payout: Payout, before: PayoutState, next: PayoutState, at: string) {
+  const line = payout.mode === "live" ? totalLine(before, next) : "NoLine"
+  if (line === "NoLine") return []
+  const { addToTotal } = try PayoutSources
+  if (addToTotal === undefined) return undefined
+  const paid = { rail: "stripe", payment: payout.payout_id } as const
+  return [addToTotal(line === "TakeBack" ? { ...paid, returnedAt: at } : { ...paid, personId: payout.payee_id, repositoryId: payout.repository_id, amountMicro: payout.amount_minor * microPerCent, paidAt: at })]
+}
+
 effect function settle(payout: Payout, answer: PayoutIntent) {
   if (!sameAs(payout, answer) || payout.payment_ref !== null && payout.payment_ref !== answer.id) return true
   const database = try D1
@@ -67,8 +78,12 @@ effect function settle(payout: Payout, answer: PayoutIntent) {
   const at = try isoAt(now * 1000)
   const postedAt = payout.posted_at ?? (next === "PostedOut" ? at : null)
   const looks = payoutLookSeconds(next, postedAt === null ? 0 : now - secondsOf(postedAt))
-  try database.run(sql`UPDATE card_payouts SET state = ${stored[next]}, posted_at = ${postedAt}, next_at = ${looks === 0 ? null : try isoAt((now + looks) * 1000)}, ended_at = ${countsNow(next) ? null : at}
-    WHERE payout_id = ${payout.payout_id} AND state = ${stored[before]}`)
+  const total = try totalOf(payout, before, next, at)
+  if (total === undefined) return true
+  const update = sql`UPDATE card_payouts SET state = ${stored[next]}, posted_at = COALESCE(posted_at, ${postedAt}), next_at = ${looks === 0 ? null : try isoAt((now + looks) * 1000)}, ended_at = ${countsNow(next) ? null : at}
+    WHERE payout_id = ${payout.payout_id}`
+  if (total.length === 0) try database.run(sql`${update} AND state = ${stored[before]}`)
+  else try database.batch([update, ...total])
   return seen === "SeenToConfirm" || seen === "SeenFailure"
 }
 

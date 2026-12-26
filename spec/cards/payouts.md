@@ -184,12 +184,13 @@ payouts as they pause new shares.
 
 The hold and the sanctions list are read from elsewhere. Until the service is
 given a source for each, both answer that they were not read, and nothing can be
-paid. A project that waits stops no other project. The note written on `record`
+paid. Nothing can be paid either until the service can add a payment to the
+person's total. A project that waits stops no other project. The note written on `record`
 says what a payment would have waited for.
 
 ```quint
-type PayoutFacts = { sharing: bool, disputed: bool, payee: PayeeState, admin: Check, settled: bool, hold: Check, name: Check, taxForm: Check }
-type PayoutGate = GateOpen | WaitsForShare | WaitsForDisputes | WaitsForAdmin | WaitsForAdminRead | WaitsForPayee | WaitsForChange | WaitsForHold | WaitsForName | WaitsForTaxForm
+type PayoutFacts = { sharing: bool, disputed: bool, payee: PayeeState, admin: Check, settled: bool, hold: Check, name: Check, taxForm: Check, counted: bool }
+type PayoutGate = GateOpen | WaitsForShare | WaitsForDisputes | WaitsForAdmin | WaitsForAdminRead | WaitsForPayee | WaitsForChange | WaitsForHold | WaitsForName | WaitsForTaxForm | WaitsForTotal
 pure def payoutGate(facts: PayoutFacts): PayoutGate =
   if (not(facts.sharing)) WaitsForShare
   else if (facts.disputed) WaitsForDisputes
@@ -200,10 +201,11 @@ pure def payoutGate(facts: PayoutFacts): PayoutGate =
   else if (facts.hold != CheckClear) WaitsForHold
   else if (facts.name != CheckClear) WaitsForName
   else if (facts.taxForm != CheckClear) WaitsForTaxForm
+  else if (not(facts.counted)) WaitsForTotal
   else GateOpen
 pure def lawTheGateOpensOnlyWhenAllIsClear(facts: PayoutFacts): bool =
   payoutGate(facts) == GateOpen iff (facts.sharing and not(facts.disputed) and facts.payee == PayeeReady and facts.settled
-    and facts.admin == CheckClear and facts.hold == CheckClear and facts.name == CheckClear and facts.taxForm == CheckClear)
+    and facts.admin == CheckClear and facts.hold == CheckClear and facts.name == CheckClear and facts.taxForm == CheckClear and facts.counted)
 pure def lawAnUnreadCheckNeverPays(facts: PayoutFacts): bool =
   (facts.admin == CheckUnread or facts.hold == CheckUnread or facts.name == CheckUnread or facts.taxForm == CheckUnread) implies payoutGate(facts) != GateOpen
 ```
@@ -218,8 +220,9 @@ If the name changes, the form is not for that name any more, and the payment
 waits for a new one. No record, a date in the future or an expired form means
 the payment waits.
 
-A W-8 always gets an expiry date. When the administrator gives none, it is the
-last day of the third calendar year after the year it was signed in.
+A W-8 always expires, at the latest on the last day of the third calendar year
+after the year it was signed in. That day is also used when the administrator
+gives no date, or a later one.
 
 The setup page says that a tax form is needed before the first bank payout, and
 to email hello@slop.cash for the right one. It also says not to email the filled
@@ -433,6 +436,32 @@ pure def recordsAgree(payout: PayoutState, stripe: StripeStands): bool =
 pure def lawAnEndedPaymentStripeCountsIsTold(payout: PayoutState): bool = not(countsNow(payout)) implies not(recordsAgree(payout, StripeCounts))
 ```
 
+### What a person was paid is added to their total in the same write
+
+What each person gets is added up across all projects, and across bank transfers
+and stablecoin, because tax rules count by person. There is one list of it and
+one function that writes to it, and both belong to the stablecoin payments. The
+card service adds a payment to the list in the same write that marks it posted,
+and takes it off again in the same write that marks it come back. So the two can
+never disagree, and a run that comes late changes neither. Test money is not
+added.
+
+Until the service is given that function no live payment can start. One that is
+already at Stripe stays as it was, and an administrator is told.
+
+```quint
+type TotalLine = NoLine | AddPaid | TakeBack
+pure def totalLine(payout: PayoutState, after: PayoutState): TotalLine =
+  if (payout != PostedOut and after == PostedOut) AddPaid
+  else if (payout == PostedOut and after != PostedOut) TakeBack
+  else NoLine
+pure def lawPaidIsAddedWhenItPosts(payout: PayoutState, left: bool, short: bool): bool =
+  countsNow(payout) implies (totalLine(payout, afterSeen(payout, SeenPosted, left, short)) == AddPaid iff payout != PostedOut)
+pure def lawWhatComesBackIsTakenOff(short: bool): bool = totalLine(PostedOut, afterSeen(PostedOut, SeenCancelled, true, short)) == TakeBack
+pure def lawAnEndedPaymentAddsNothing(payout: PayoutState, seen: PayoutSeen, left: bool, short: bool): bool =
+  not(countsNow(payout)) implies totalLine(payout, afterSeen(payout, seen, left, short)) == NoLine
+```
+
 ### The setup page names the payee, and says what waits, what is on its way and what was paid
 
 Someone who can write to the repository sees who the payee is, whether their
@@ -459,8 +488,8 @@ pure def lawThePageStartsWithLive(mode: PayoutMode, cards: C::Readiness, money: 
 ```quint
 pure val everyCheck = Set(CheckClear, CheckHeld, CheckUnread)
 pure val everyPayee = Set(DetailsMissing, DetailsChecking, PayeeReady, PayeeBarred)
-pure val factsValues = tuples(Set(true, false), Set(true, false), everyPayee, everyCheck, Set(true, false), tuples(everyCheck, everyCheck, everyCheck)).map(t =>
-  { sharing: t._1, disputed: t._2, payee: t._3, admin: t._4, settled: t._5, hold: t._6._1, name: t._6._2, taxForm: t._6._3 })
+pure val factsValues = tuples(Set(true, false), Set(true, false), everyPayee, everyCheck, Set(true, false), tuples(everyCheck, everyCheck, everyCheck, Set(true, false))).map(t =>
+  { sharing: t._1, disputed: t._2, payee: t._3, admin: t._4, settled: t._5, hold: t._6._1, name: t._6._2, taxForm: t._6._3, counted: t._6._4 })
 pure val kindValues = Set("W-9", "W-8BEN", "W-8BEN-E", "other", "w-9", "")
 pure val daysLeftValues = Set(-1, 0, 1)
 pure val listAgeValues = Set(-1, 0, 172800, 172801)

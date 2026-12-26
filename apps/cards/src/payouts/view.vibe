@@ -14,7 +14,7 @@ schema LastRow { readonly month: string; readonly amount_minor: number; readonly
 const pages: Readonly<Record<PayoutPage, "unchanged" | "not-started" | "started">> = { PageUnchanged: "unchanged", PageNotStarted: "not-started", PageStarted: "started" }
 const shown: Readonly<Record<Exclude<StoredPayoutState, "noted" | "dropped">, "on-its-way" | "paid" | "failed" | "came-back">> = { written: "on-its-way", "on-its-way": "on-its-way", posted: "paid", failed: "failed", "came-back": "came-back" }
 const waits: Readonly<Record<PayoutGate, typeof PayoutView.Type["waitsFor"]>> = {
-  GateOpen: null, WaitsForShare: "share", WaitsForDisputes: "disputes", WaitsForAdmin: "admin", WaitsForAdminRead: "check", WaitsForPayee: "payee", WaitsForChange: "change", WaitsForHold: "check", WaitsForName: "check", WaitsForTaxForm: "tax-form",
+  GateOpen: null, WaitsForShare: "share", WaitsForDisputes: "disputes", WaitsForAdmin: "admin", WaitsForAdminRead: "check", WaitsForPayee: "payee", WaitsForChange: "change", WaitsForHold: "check", WaitsForName: "check", WaitsForTaxForm: "tax-form", WaitsForTotal: "check",
 }
 
 export effect function payoutView({ repositoryId, githubId }: typeof PayoutQuery.Type) {

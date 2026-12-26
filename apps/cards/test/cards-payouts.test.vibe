@@ -2,7 +2,8 @@
 import { assert, describe, it } from "@effect/vitest"
 import type { CardVars } from "../src/config.vibe"
 import { type ListedEntry, comparableName, possibleMatches, possiblySame } from "../src/payouts/names.ts"
-import { type NameList, PayoutSources } from "../src/payouts/sources.vibe"
+import { sql } from "@repo/platform/d1"
+import { type NameList, type PaidLine, PayoutSources, type ReturnedLine } from "../src/payouts/sources.vibe"
 import type { Check } from "../gen/cards__payouts.effect.vibe"
 import { millisOf } from "./support/payouts.ts"
 import { chargeRun, cardWorld, compareRun, day, hour, minute } from "./support/world.vibe"
@@ -10,7 +11,18 @@ import { chargeRun, cardWorld, compareRun, day, hour, minute } from "./support/w
 const repo = 9001
 const [owner, admin, payee] = [700, 500, 42]
 const list: { held: Check; names: NameList | undefined } = { held: "CheckClear", names: undefined }
-const sources = Layer.succeed(PayoutSources, { hold: () => Effect.sync(() => list.held), names: () => Effect.sync(() => list.names) })
+const reads = { hold: () => Effect.sync(() => list.held), names: () => Effect.sync(() => list.names) }
+const totalTable = "CREATE TABLE test_totals (payment TEXT NOT NULL, returned INTEGER NOT NULL, person INTEGER, repository INTEGER, micro INTEGER, at TEXT NOT NULL, PRIMARY KEY (payment, returned))"
+const total: { meanwhile: (() => void) | undefined } = { meanwhile: undefined }
+
+function addToTotal(line: PaidLine | ReturnedLine) {
+  total.meanwhile?.()
+  return "returnedAt" in line
+    ? sql`INSERT INTO test_totals SELECT payment, 1, person, repository, -micro, ${line.returnedAt} FROM test_totals WHERE payment = ${line.payment} AND returned = 0 ON CONFLICT DO NOTHING`
+    : sql`INSERT INTO test_totals VALUES (${line.payment}, 0, ${line.personId}, ${line.repositoryId}, ${line.amountMicro}, ${line.paidAt}) ON CONFLICT DO NOTHING`
+}
+
+const sources = Layer.succeed(PayoutSources, { ...reads, addToTotal })
 const live: CardVars = { CARD_PAYOUT_MODE: "live", STRIPE_PAYOUTS_KEY: "rk_live_pay", STRIPE_PAYOUTS_ACCOUNT: "fa_1", STRIPE_PAYOUTS_WEBHOOK_SECRET: "whsec_payouts" }
 const listed = [{ id: "sdn-1", names: ["PETROV, Ivan Sergeevich", "PETROV, Vanya"] }]
 
@@ -48,8 +60,10 @@ effect function to(world: World, iso: string) {
   try freshList(world)
 }
 
-effect function ready(vars: CardVars = live, shares: ReadonlyArray<number> = [1500, 1500]) {
-  const world = cardWorld(vars, sources)
+effect function ready(vars: CardVars = live, shares: ReadonlyArray<number> = [1500, 1500], from: Layer.Layer<PayoutSources> = sources) {
+  const world = cardWorld(vars, from)
+  total.meanwhile = undefined
+  try world.put(totalTable)
   try freshList(world)
   try project(world)
   for (const [index, cents] of shares.entries()) try share(world, index + 1, cents, "2027-01-25T00:00:00.000Z")
@@ -306,6 +320,61 @@ describe("payouts by bank transfer", () => {
     assert.deepStrictEqual(sends(world).map((call) => (call.body as { amount: { value: number } }).amount.value), [3000, 3000])
   })
 
+  it.effect('A person\'s total gets a payment when it posts and loses it when it comes back, once each, however often the notice comes (spec/cards/payouts.md, "What a person was paid is added to their total in the same write")', () => effect {
+    const world = try ready()
+    const id = `card-payout:live:${repo}:2027-02:1`
+    const lines = effect { return (try world.all("SELECT payment, returned, person, repository, micro FROM test_totals ORDER BY returned")).map((row) => Object.values(row)) }
+    try month(world)
+    const [made] = world.payouts.made
+    if (made === undefined) return assert.fail("nothing was sent")
+    assert.deepStrictEqual(try lines, [])
+    world.payouts.move(made, "posted")
+    for (let turn = 0; turn < 2; turn++) {
+      try world.payoutNotice("v2.money_management.payout_intent.posted", made.id)
+      try world.run(chargeRun)
+    }
+    assert.deepStrictEqual(try lines, [[id, 0, payee, repo, 30_000_000]])
+    world.payouts.move(made, "failed")
+    for (let turn = 0; turn < 2; turn++) {
+      try world.payoutNotice("v2.money_management.payout_intent.requires_action", made.id)
+      try world.run(chargeRun)
+    }
+    assert.deepStrictEqual([try lines, (try rowsOf(world))[0]?.state], [[[id, 0, payee, repo, 30_000_000], [id, 1, payee, repo, -30_000_000]], "came-back"])
+  })
+
+  it.effect('A run that comes late to a payment another run ended changes neither the payment nor the total (spec/cards/payouts.md, "What a person was paid is added to their total in the same write")', () => effect {
+    const world = try ready()
+    try month(world)
+    const [made] = world.payouts.made
+    if (made === undefined) return assert.fail("nothing was sent")
+    world.payouts.move(made, "posted")
+    total.meanwhile = () => { world.write("UPDATE card_payouts SET state = 'failed'") }
+    world.clock.advance(61 * minute)
+    try world.run(chargeRun)
+    total.meanwhile = undefined
+    assert.deepStrictEqual([(try rowsOf(world))[0]?.state, try countingOf(world), (try world.all("SELECT * FROM test_totals")).length], ["failed", [], 0])
+  })
+
+  it.effect('Without a way to add to the total no live payment starts, and one already at Stripe stays as it was and is told (spec/cards/payouts.md, "What a person was paid is added to their total in the same write")', () => effect {
+    const alone = try ready(live, [1500, 1500], Layer.succeed(PayoutSources, { ...reads, addToTotal: undefined }))
+    try month(alone)
+    assert.deepStrictEqual([sends(alone).length, (try rowsOf(alone)).length, (try alone.cards.payouts({ repositoryId: repo, githubId: payee })).waitsFor], [0, 0, "check"])
+    const gone = { ...reads, addToTotal: addToTotal as typeof PayoutSources.Service.addToTotal }
+    const world = try ready(live, [1500, 1500], Layer.succeed(PayoutSources, gone))
+    try month(world)
+    const [made] = world.payouts.made
+    if (made === undefined) return assert.fail("nothing was sent")
+    world.payouts.move(made, "posted")
+    gone.addToTotal = undefined
+    world.clock.advance(61 * minute)
+    try world.run(chargeRun)
+    assert.deepStrictEqual([(try rowsOf(world))[0]?.state, toldOf(world)], ["on-its-way", ["payout-waits"]])
+    gone.addToTotal = addToTotal
+    world.clock.advance(61 * minute)
+    try world.run(chargeRun)
+    assert.deepStrictEqual([(try rowsOf(world))[0]?.state, (try world.all("SELECT * FROM test_totals")).length], ["posted", 1])
+  })
+
   it.effect('A share cancelled after it was paid comes off the next payment, which is never under US$25 (spec/cards/payouts.md, "A payment is written down with its exact shares before anything is sent, once a month and from US$25")', () => effect {
     const world = try ready()
     try month(world)
@@ -436,6 +505,8 @@ describe("payouts by bank transfer", () => {
     assert.strictEqual(try form(), "needed")
     try world.cards.recordPayee({ ...base, expiresOn: null })
     assert.strictEqual(try form(), "on-file")
+    try world.cards.recordPayee({ ...base, expiresOn: "2044-01-01" })
+    assert.deepStrictEqual((try world.all("SELECT expires_on FROM card_tax_forms ORDER BY rowid DESC LIMIT 1")).map((row) => row.expires_on), ["2030-12-31"])
     for (const kind of ["W-8BEN-E", "W-9", "other"]) try world.cards.recordPayee({ ...base, kind, expiresOn: null })
     assert.deepStrictEqual((try world.all("SELECT kind, expires_on FROM card_tax_forms ORDER BY rowid DESC LIMIT 4")).map((row) => [row.kind, row.expires_on]), [["other", null], ["W-9", null], ["W-8BEN-E", "2030-12-31"], ["W-8BEN", "2030-12-31"]])
     const [account] = world.payouts.accounts

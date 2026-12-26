@@ -46,6 +46,7 @@ export const waitsFor: Readonly<Record<PayoutGate, string | null>> = {
   WaitsForHold: "hold",
   WaitsForName: "name",
   WaitsForTaxForm: "tax-form",
+  WaitsForTotal: "total",
 }
 
 export effect function projectRow(repositoryId: number, mode: PaidMode) {
@@ -94,7 +95,7 @@ export function changedAt(row: { readonly set_at: string | null; readonly change
 
 export effect function gateOf(repositoryId: number, mode: PaidMode) {
   const project = try projectRow(repositoryId, mode)
-  const { hold } = try PayoutSources
+  const { addToTotal, hold } = try PayoutSources
   const people = [project?.github_id, project?.set_by, project?.opted_in_by].filter((id) => typeof id === "number")
   const now = try nowSeconds()
   const facts: PayoutFacts = {
@@ -106,6 +107,7 @@ export effect function gateOf(repositoryId: number, mode: PaidMode) {
     hold: people.length === 3 ? try hold([...new Set(people)]) : "CheckUnread",
     name: keptCheck(project, now),
     taxForm: typeof project?.github_id === "number" ? try taxFormOf(project.github_id, project.name) : "CheckUnread",
+    counted: mode !== "live" || addToTotal !== undefined,
   }
   return { project, gate: payoutGate(facts), facts }
 }

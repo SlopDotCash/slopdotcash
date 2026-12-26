@@ -111,7 +111,7 @@ CREATE TABLE card_payouts (
   payee_id INTEGER,
   account_ref TEXT,
   method_ref TEXT,
-  waits_for TEXT CHECK (waits_for IS NULL OR waits_for IN ('share', 'disputes', 'admin', 'admin-unread', 'payee', 'change', 'hold', 'name', 'tax-form')),
+  waits_for TEXT CHECK (waits_for IS NULL OR waits_for IN ('share', 'disputes', 'admin', 'admin-unread', 'payee', 'change', 'hold', 'name', 'tax-form', 'total')),
   payment_ref TEXT CHECK (payment_ref IS NULL OR length(payment_ref) BETWEEN 1 AND 255),
   written_at TEXT NOT NULL,
   tried_at TEXT,
