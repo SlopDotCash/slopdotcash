@@ -22,7 +22,7 @@ function wellFormedPng(bytes: Uint8Array): boolean {
   if (!signature.every((value, index) => bytes[index] === value)) return false;
   let offset = 8;
   let first = true;
-  let data = false;
+  const idat: number[] = [];
   while (offset + 12 <= bytes.length) {
     const length = uint32(bytes, offset);
     const end = offset + 12 + length;
@@ -47,8 +47,27 @@ function wellFormedPng(bytes: Uint8Array): boolean {
     first = false;
     if (crc32(bytes.subarray(offset + 4, offset + 8 + length)) !== uint32(bytes, offset + 8 + length)) return false;
     offset = end;
-    if (type === "IDAT" && length > 0) data = true;
-    if (type === "IEND") return data && length === 0 && offset === bytes.length;
+    if (type === "IDAT") idat.push(...bytes.subarray(offset - length - 4, offset - 4));
+    if (type === "IEND") {
+      // The IDAT payload is one zlib stream split across chunks: a
+      // lone 0x78 (or any short/garbled header) is truncated image
+      // data, not media. Require a valid 2-byte zlib header (deflate,
+      // window <= 32K, FCHECK ok), at least one deflate byte, the
+      // 4-byte Adler-32 trailer, and a non-empty inflated payload
+      // (Adler-32 of empty input is 1). Full inflate stays out of
+      // the scanner; this is the header/trailer bound.
+      const cmf = idat[0] ?? 0;
+      const flg = idat[1] ?? 0;
+      const dict = flg & 0x20 ? 4 : 0;
+      const adler = idat.slice(-4).reduce((acc, byte) => ((acc << 8) | byte) >>> 0, 0);
+      const data =
+        idat.length >= 7 + dict &&
+        (cmf & 0x0f) === 8 &&
+        cmf >> 4 <= 7 &&
+        ((cmf << 8) | flg) % 31 === 0 &&
+        adler !== 1;
+      return data && length === 0 && offset === bytes.length;
+    }
   }
   return false;
 }

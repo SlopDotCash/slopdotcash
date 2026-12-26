@@ -29,8 +29,17 @@ const png = (...idat: ReadonlyArray<Uint8Array>): Uint8Array => concatBytes([sig
 
 describe('scanner PNG image data (spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries")', () => {
   it("lists a PNG as media only when an IDAT chunk carries image data", () => {
-    expect(wellFormedImage("a.png", png(chunk("IDAT", Uint8Array.from([0x78, 0x9c, 0x63, 0x00]))))).toBe("png");
-    expect(wellFormedImage("a.png", png(chunk("IDAT", new Uint8Array()), chunk("IDAT", Uint8Array.from([0x78]))))).toBe("png");
+    // A complete zlib stream (1x1 scanline), whole and split across IDATs.
+    const stream = Uint8Array.from([0x78, 0x9c, 0x63, 0xf8, 0xcf, 0xc0, 0x00, 0x00, 0x03, 0x01, 0x01, 0x00]);
+    expect(wellFormedImage("a.png", png(chunk("IDAT", stream)))).toBe("png");
+    expect(wellFormedImage("a.png", png(chunk("IDAT", stream.subarray(0, 1)), chunk("IDAT", stream.subarray(1))))).toBe("png");
+    // Truncated/garbled zlib payloads carry no image data.
+    expect(wellFormedImage("a.png", png(chunk("IDAT", Uint8Array.from([0x78]))))).toBeNull();
+    expect(wellFormedImage("a.png", png(chunk("IDAT", new Uint8Array()), chunk("IDAT", Uint8Array.from([0x78]))))).toBeNull();
+    expect(wellFormedImage("a.png", png(chunk("IDAT", Uint8Array.from([0x78, 0x9c, 0x63, 0x00]))))).toBeNull();
+    expect(wellFormedImage("a.png", png(chunk("IDAT", Uint8Array.from([0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]))))).toBeNull();
+    // Header + empty deflate payload (Adler-32 of empty input).
+    expect(wellFormedImage("a.png", png(chunk("IDAT", Uint8Array.from([0x78, 0x9c, 0x03, 0x00, 0x00, 0x00, 0x00, 0x01]))))).toBeNull();
     expect(wellFormedImage("a.png", png(chunk("IDAT", new Uint8Array())))).toBeNull();
     expect(wellFormedImage("a.png", png(chunk("IDAT", new Uint8Array()), chunk("IDAT", new Uint8Array())))).toBeNull();
     expect(wellFormedImage("a.png", png())).toBeNull();
