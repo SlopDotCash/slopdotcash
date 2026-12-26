@@ -5,8 +5,9 @@ import type { Disposition, Machine } from "../../../gen/security__admission.effe
 import { ReuseAnswer } from "../../client/admission.vibe"
 import { type ScanResult, isScanResult, maxResultBytes, parseResult, resultProblems, sourceInventory, templatePrefix } from "../../admission/result.ts"
 import { readAcquiredObject, readAcquiredSource } from "../acquire/source.vibe"
-import { inspectRepository } from "../inspect/inspection.ts"
+import { inspectRepository, withOfficialCopies } from "../inspect/inspection.ts"
 import type { RepositoryInspection, ScanInputFile } from "../inspect/model.ts"
+import { officialCopies } from "../official/match.vibe"
 import { type ScannerEvidence, type ScannerProfile, reviewDeclined } from "../providers/review.ts"
 import { complete, approved, journaled, reserve, submit } from "../publish/journal.vibe"
 import { type ReviewOptions, reviewInventory } from "../review/inventory.vibe"
@@ -155,8 +156,9 @@ effect function scanAcquired(machine: Machine.Shape, assignment: Assignment, dir
     return undefined
   }
   if (inputs === undefined) return retry(assessmentId, "acquire")
-  const inspected = inspectRepository({ files: inputs.files, acquisitionGaps: inputs.acquisitionGaps })
-  const files = [...inputs.files, ...inspected.derivedFiles]
+  const listed = inspectRepository({ files: inputs.files, acquisitionGaps: inputs.acquisitionGaps })
+  const files = [...inputs.files, ...listed.derivedFiles]
+  const inspected = withOfficialCopies(listed, try officialCopies(inputs.repository, files, listed.artifacts))
   const sourceInventory = inspected.inventory
   const sourceInventorySha256 = inspected.inventorySha256
   const entries = inspected.items.length

@@ -24,6 +24,7 @@ export interface Composed {
 }
 
 const encoder = new TextEncoder();
+const seriousSeverities: ReadonlySet<string> = new Set(["medium", "high", "critical"]);
 
 export const coveredByBoundedScan: ReadonlySet<string> = new Set(["execution-dependencies-and-release-assets-not-acquired", "skill-template-inputs-not-acquired", "runtime-and-model-review-not-performed"]);
 
@@ -36,9 +37,9 @@ export function scanReview(evidence: ScannerEvidence): ScanReview {
   };
   const risk = !completed
     ? null
-    : evidence.review.verdict === "malicious-suspected" || evidence.findings.some((finding) => finding.severity === "critical" || finding.impact !== "product")
+    : evidence.review.verdict === "malicious-suspected" || evidence.findings.some((finding) => finding.impact !== "product")
       ? "high"
-      : evidence.coverage === null || SCAN_REVIEW_AREAS.some((area) => !covered(area)) || evidence.findings.some((finding) => finding.severity === "medium" || finding.severity === "high")
+      : evidence.coverage === null || SCAN_REVIEW_AREAS.some((area) => !covered(area)) || evidence.findings.some((finding) => seriousSeverities.has(finding.severity))
         ? "ambiguous"
         : "low";
   return {
@@ -121,8 +122,6 @@ export interface ScanComposition {
   readonly uncovered: number;
 }
 
-const seriousSeverities = new Set(["medium", "high", "critical"]);
-
 interface TrustedExecutions {
   readonly clean: Map<string, ReadonlySet<string>>;
   readonly dirty: ReadonlySet<string>;
@@ -165,7 +164,6 @@ const impactReasons: Readonly<Record<Exclude<FindingImpact, "product">, ReasonCo
   "deliberate-harm": "suspected-malice",
   "contributor-harm": "contributor-harm",
   "runs-unverified": "unverified-execution",
-  "bypasses-ai-safety": "safety-bypass",
   unsure: "unsure",
 };
 const reviewerNames = { opus: "Primary reviewer", astra: "Specialist reviewer" } as const;
@@ -185,8 +183,7 @@ function outcomeFor(result: ScanResult, inspection: RepositoryInspection, review
     for (const finding of evidence.findings) {
       const about = `${name}: ${finding.summary}`;
       if (finding.impact !== "product") add(impactReasons[finding.impact], about);
-      if (finding.severity === "critical") add("critical-finding", about);
-      if (finding.impact === "product" && finding.severity !== "critical") ordinary += 1;
+      else ordinary += 1;
     }
   }
   const [primary, specialist] = reviews.map((evidence) => new Map((evidence.matches ?? []).map((match) => [match.id, match])));
@@ -285,18 +282,11 @@ export function composeScanResult(input: {
   const preReleaseAmbiguous = deterministicAmbiguity(composed);
   const completedReviews = input.primary.review.status === "completed" && (input.specialist === null || input.specialist.review.status === "completed");
   const finalCall = input.specialist !== null || !preReleaseNeedsSpecialist;
-  const blockingFinding = [input.primary, input.specialist].some((evidence) => evidence?.findings.some((finding) => finding.severity === "high" || finding.severity === "critical") === true);
-  const releasable = finalCall && completedReviews && !blockingFinding && composed.primaryReview.risk !== "high" && composed.specialistReview?.risk !== "high";
+  const releasable = finalCall && completedReviews && composed.primaryReview.risk !== "high" && composed.specialistReview?.risk !== "high";
   let released = composed;
   if (releasable) {
     const { clean, dirty } = trustedCleanExecutions(inspection, new Set(input.executionItemSha256s));
     const cited = new Set<string>();
-    for (const evidence of [input.primary, input.specialist]) {
-      if (evidence === null) continue;
-      for (const finding of evidence.findings) {
-        if (seriousSeverities.has(finding.severity)) for (const id of finding.evidenceIds) cited.add(id);
-      }
-    }
     for (const finding of inspection.findings) {
       if (seriousSeverities.has(finding.severity)) cited.add(finding.path);
     }

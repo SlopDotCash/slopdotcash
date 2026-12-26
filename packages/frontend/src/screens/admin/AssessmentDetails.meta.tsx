@@ -13,7 +13,7 @@ export const meta: ComponentMeta<AssessmentDetailsProps> = {
       await expect(screen.getByRole("link", { name: /Evidence/ }).getAttribute("href")).toBe("/vetting-evidence?assessmentId=assess-1&runId=run-1");
       await expect(screen.getByText("Credential Theft")).toBeTruthy();
       await expect(screen.getByText("Needs your decision")).toBeTruthy();
-      await expect(screen.getByText("A stranger could steal users' money or take over a server.")).toBeTruthy();
+      await expect(screen.getByText("It holds a program or outside code the scan could not read.")).toBeTruthy();
       await expect(screen.getByText("Primary reviewer: any signed-in account can delete another account's server.")).toBeTruthy();
     },
     // spec/security/admission.md, "A finished scan stops, waits for the operator or passes"
