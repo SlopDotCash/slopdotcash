@@ -216,6 +216,12 @@ export function seasonNamed(seasons: ReadonlyArray<Season>, id: string): Season 
 /** @throws {Error} */
 export function revisionsToRead(season: Season, raw: unknown): ReadonlyArray<PublishedRevision> {
   const published = Schema.decodeUnknownSync(RevisionList)(raw).revisions;
+  const seen = new Set<string>();
+  for (const row of published) {
+    const key = `${row.projectId}\0${String(row.revision)}`;
+    if (seen.has(key)) throw new RangeError(`the revision list names ${row.projectId} revision ${String(row.revision)} twice`);
+    seen.add(key);
+  }
   const seasonEnd = monthEndMs(season.throughMonth);
   return season.projects.flatMap((entry) => {
     if (!published.some((row) => row.projectId === entry.project && row.revision === entry.revision)) throw new RangeError(`${entry.project} has no published revision ${String(entry.revision)}`);

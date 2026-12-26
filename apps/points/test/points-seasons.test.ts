@@ -1,6 +1,6 @@
 // spec/points/seasons.md, "Story: Split a shared season pool with a per-project cap"; spec/points/seasons.md, "Each project's share is capped in basis points and excess redistributes to uncapped projects by Points"; spec/points/seasons.md, "A season is a span of whole UTC months with a theme and the projects that opted in"
 import { describe, expect, test } from "vitest";
-import { cappedSeasonShares, defaultSeasonCapBasisPoints, seasonOutcomes } from "../src/kernels/seasons.ts";
+import { cappedSeasonShares, defaultSeasonCapBasisPoints, parseSeasons, revisionsToRead, seasonOutcomes } from "../src/kernels/seasons.ts";
 
 describe(`cappedSeasonShares (spec/points/seasons.md, "Each project's share is capped in basis points and excess redistributes to uncapped projects by Points")`, () => {
   test("redistributes excess across multiple passes without any project exceeding the cap", () => {
@@ -107,5 +107,17 @@ describe(`seasonOutcomes (spec/points/seasons.md, "A season is a span of whole U
     expect(seasonOutcomes(honest, keys).pulls).toHaveLength(1);
     expect(() => seasonOutcomes({ ...honest, pullRequestOutcomes: [...honest.pullRequestOutcomes, ...honest.pullRequestOutcomes] }, keys)).toThrow(/names pull request pull-1 twice/);
     expect(() => seasonOutcomes({ ...honest, repositories: [...honest.repositories, { id: "repo-1", projectId: "beta" }] }, keys)).toThrow(/names repository repo-1 twice/);
+  });
+});
+
+describe(`revisionsToRead (spec/points/seasons.md, "A project counts in a season month only while its latest revision since the named one opts in")`, () => {
+  const season = parseSeasons({ schemaVersion: "1", seasons: [{ id: "s1", theme: "t", fromMonth: "2026-12", throughMonth: "2026-12", projects: [{ projectId: "alpha", revision: 1 }] }] })[0]!;
+  const row = (manifestSha256: string, createdAt: string) => ({ projectId: "alpha", revision: 1, manifestSha256, createdAt });
+
+  test("refuses a revision list that names one immutable revision twice with conflicting digests and recorded months", () => {
+    const honest = { schemaVersion: "1", revisions: [row("a".repeat(64), "2026-11-15T00:00:00.000Z")] };
+    expect(revisionsToRead(season, honest)).toHaveLength(1);
+    const duplicated = { schemaVersion: "1", revisions: [...honest.revisions, row("b".repeat(64), "2026-12-15T00:00:00.000Z")] };
+    expect(() => revisionsToRead(season, duplicated)).toThrow(/names alpha revision 1 twice/);
   });
 });
