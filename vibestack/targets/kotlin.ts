@@ -213,6 +213,10 @@ function emitKtStdlibJsonCodec(): string[] {
     "                        'n' -> sb.append('\\n')",
     "                        'r' -> sb.append('\\r')",
     "                        't' -> sb.append('\\t')",
+    "                        'u' -> {",
+    "                            val code = if (pos + 4 <= src.length) src.substring(pos, pos + 4).toIntOrNull(16) else null",
+    "                            if (code != null) { pos += 4; sb.append(code.toChar()) } else sb.append(esc)",
+    "                        }",
     "                        else -> sb.append(esc)",
     "                    }",
     "                } else sb.append(c)",
@@ -476,6 +480,15 @@ export function emitKotlinModule(ir: ModuleIR): {
     "        return if (inv(decoded)) decoded else null",
     "    }",
     "",
+    ...(spec.senderType
+      ? [
+          `    fun parseSender(json: String): ${ktTypeStr(spec.senderType)}? {`,
+          "        val root = _JsonParser(json).parseRoot() ?: return null",
+          `        return ${ktDecodeExpr(spec.senderType, "root")}`,
+          "    }",
+          "",
+        ]
+      : []),
     ...emitKtEventEncDec(spec, eventTy),
     "}",
     "",
@@ -665,28 +678,167 @@ async function typecheckKotlinOwner(req: TypecheckRequest): Promise<StageOutcome
 
 function buildKotlinReplayMain(spec: NativeModuleSpec): string {
   const specTy = `${spec.pascalName}Spec`;
-  return [
-    "package vibestack.gen",
-    "",
-    "import java.io.File",
-    "",
-    "fun main() {",
-    '    val tracePath = System.getenv("VIBESTACK_REPLAY_TRACES") ?: error("missing VIBESTACK_REPLAY_TRACES")',
-    '    val wireRoundtrip = System.getenv("VIBESTACK_WIRE_ROUNDTRIP") == "1"',
-    "    val lines = File(tracePath).readLines().filter { it.isNotBlank() }",
-    "    for (line in lines) {",
-    `        val initState = ${specTy}.initial()`,
-    `        check(${specTy}.inv(initState)) { "initial state violates inv" }`,
-    "        if (wireRoundtrip) {",
-    `            val enc = ${specTy}.encodeState(initState)`,
-    `            check(${specTy}.parseState(enc) == initState) { "state wire roundtrip mismatch" }`,
-    "        }",
-    "    }",
-    "}",
-    "",
-  ].join("\n");
+  const senderLines = spec.senderType
+    ? `                val by = ${specTy}.parseSender(replayJson((evObj as Map<*, *>)["by"])) ?: error("step $idx: invalid sender")\n`
+    : "";
+  const byCall = spec.senderType ? ", by" : "";
+  const nextState = spec.hasOutput ? "nextRes.state" : "nextRes";
+  return String.raw`package vibestack.gen
+
+import java.io.File
+
+private class ReplayJsonParser(private val src: String) {
+    private var pos = 0
+    private fun skipWs() { while (pos < src.length && src[pos].isWhitespace()) pos++ }
+    fun parseRoot(): Any? { skipWs(); val v = parseVal(); skipWs(); return if (pos == src.length) v else null }
+    private fun parseVal(): Any? {
+        skipWs()
+        if (pos >= src.length) return null
+        return when (src[pos]) {
+            '{' -> parseObj()
+            '[' -> parseArr()
+            '"' -> parseStr()
+            't' -> if (src.startsWith("true", pos)) { pos += 4; true } else null
+            'f' -> if (src.startsWith("false", pos)) { pos += 5; false } else null
+            'n' -> if (src.startsWith("null", pos)) { pos += 4; null } else null
+            else -> parseNum()
+        }
+    }
+    private fun parseStr(): String? {
+        if (pos >= src.length || src[pos] != '"') return null
+        pos++
+        val sb = StringBuilder()
+        while (pos < src.length) {
+            val c = src[pos++]
+            if (c == '"') return sb.toString()
+            if (c == '\\' && pos < src.length) {
+                when (val esc = src[pos++]) {
+                    '"', '\\', '/' -> sb.append(esc)
+                    'n' -> sb.append('\n')
+                    'r' -> sb.append('\r')
+                    't' -> sb.append('\t')
+                    'b' -> sb.append('\b')
+                    'u' -> {
+                        if (pos + 4 > src.length) return null
+                        val code = src.substring(pos, pos + 4).toIntOrNull(16) ?: return null
+                        pos += 4
+                        sb.append(code.toChar())
+                    }
+                    else -> return null
+                }
+            } else sb.append(c)
+        }
+        return null
+    }
+    private fun parseNum(): Number? {
+        val start = pos
+        if (pos < src.length && src[pos] == '-') pos++
+        while (pos < src.length && (src[pos].isDigit() || src[pos] in ".eE+-")) pos++
+        if (pos == start) return null
+        val raw = src.substring(start, pos)
+        return raw.toLongOrNull() ?: raw.toDoubleOrNull()
+    }
+    private fun parseArr(): List<Any?>? {
+        pos++
+        val out = mutableListOf<Any?>()
+        skipWs()
+        if (pos < src.length && src[pos] == ']') { pos++; return out }
+        while (pos < src.length) {
+            out.add(parseVal())
+            skipWs()
+            if (pos < src.length && src[pos] == ',') { pos++; continue }
+            if (pos < src.length && src[pos] == ']') { pos++; return out }
+            return null
+        }
+        return null
+    }
+    private fun parseObj(): Map<String, Any?>? {
+        pos++
+        val out = LinkedHashMap<String, Any?>()
+        skipWs()
+        if (pos < src.length && src[pos] == '}') { pos++; return out }
+        while (pos < src.length) {
+            skipWs()
+            val k = parseStr() ?: return null
+            skipWs()
+            if (pos >= src.length || src[pos] != ':') return null
+            pos++
+            out[k] = parseVal()
+            skipWs()
+            if (pos < src.length && src[pos] == ',') { pos++; continue }
+            if (pos < src.length && src[pos] == '}') { pos++; return out }
+            return null
+        }
+        return null
+    }
 }
 
+private fun replayJsonString(s: String): String {
+    val sb = StringBuilder("\"")
+    for (ch in s) {
+        when (ch) {
+            '\\' -> sb.append("\\\\")
+            '"' -> sb.append("\\\"")
+            '\n' -> sb.append("\\n")
+            '\r' -> sb.append("\\r")
+            '\t' -> sb.append("\\t")
+            else -> if (ch < ' ') sb.append("\\u%04x".format(ch.code)) else sb.append(ch)
+        }
+    }
+    sb.append('"')
+    return sb.toString()
+}
+
+private fun replayJson(value: Any?): String = when (value) {
+    null -> "null"
+    is Boolean -> value.toString()
+    is Double -> if (value == value.toLong().toDouble()) value.toLong().toString() else value.toString()
+    is Number -> value.toString()
+    is String -> replayJsonString(value)
+    is List<*> -> value.joinToString(",", "[", "]") { replayJson(it) }
+    is Map<*, *> -> value.entries.joinToString(",", "{", "}") { replayJsonString(it.key.toString()) + ":" + replayJson(it.value) }
+    else -> error("unsupported trace value: $value")
+}
+
+fun main() {
+    val tracePath = System.getenv("VIBESTACK_REPLAY_TRACES") ?: error("missing VIBESTACK_REPLAY_TRACES")
+    val wireRoundtrip = System.getenv("VIBESTACK_WIRE_ROUNDTRIP") == "1"
+    val lines = File(tracePath).readLines().filter { it.isNotBlank() }
+    for ((lineNo, line) in lines.withIndex()) {
+        val root = ReplayJsonParser(line).parseRoot() as? Map<*, *> ?: error("line ${"$"}{lineNo + 1}: invalid trace JSON")
+        val trace = root["trace"] as? List<*> ?: error("line ${"$"}{lineNo + 1}: invalid trace JSON")
+        var current = ${specTy}.initial()
+        check(${specTy}.inv(current)) { "initial state violates inv" }
+        for ((idx, rawStep) in trace.withIndex()) {
+            val stepObj = rawStep as? Map<*, *> ?: error("step $idx: invalid step")
+            val evObj = stepObj["event"]
+            if (evObj != null) {
+                val ev = ${specTy}.parseEvent(replayJson(evObj)) ?: error("step $idx: parseEvent failed")
+                if (wireRoundtrip) {
+                    val enc = ${specTy}.encodeEvent(ev)
+                    check(${specTy}.parseEvent(enc) == ev) { "step $idx: event wire roundtrip mismatch" }
+                }
+${senderLines}                check(${specTy}.enabled(current, ev${byCall})) { "step $idx: Kotlin enabled() returned false" }
+                val before = current
+                val nextRes = ${specTy}.step(current, ev${byCall})
+                current = ${nextState}
+                check(${specTy}.inv(current)) { "step $idx: inv violated" }
+                check(${specTy}.stepInv(before, current)) { "step $idx: stepInv violated" }
+            }
+            val stObj = stepObj["state"]
+            if (stObj != null) {
+                val expected = ${specTy}.parseState(replayJson(stObj)) ?: error("step $idx: parseState failed")
+                check(current == expected) { "step $idx: state mismatch Kotlin=$current vs Quint=$expected" }
+                if (wireRoundtrip) {
+                    val enc = ${specTy}.encodeState(current)
+                    check(${specTy}.parseState(enc) == current) { "step $idx: state wire roundtrip mismatch" }
+                }
+            }
+        }
+    }
+}
+`;
+}
 async function replayKotlinOwner(req: ReplayRequest): Promise<StageOutcome> {
   const kotlincExe = findBinaryIn("kotlinc");
   const javaExe = findBinaryIn("java");

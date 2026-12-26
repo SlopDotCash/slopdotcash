@@ -376,4 +376,57 @@ describe("Swift and Kotlin TargetBackends", () => {
       else delete process.env.CI;
     }
   });
+
+  // SPEC.md, "One spec tree"
+  it("replays Kotlin traces step by step: a wrong state and a disabled event fail, a correct trace passes", async () => {
+    const { specs, models, model } = await compileSpecMarkdown(makeTempDir, "counter", COUNTER_SPEC_MD, "vs-kotlin-replay");
+    const root = makeTempDir("vs-kotlin-replay-live-");
+    const ownerDir = path.join(root, "android");
+    const owner = makeKotlinOwner();
+    const emitted = await kotlinTarget.emitOwner({
+      root,
+      ownerDir,
+      namespace: "android",
+      owner,
+      specs,
+      models,
+      needed: ["counter"],
+    });
+    writeEmittedFiles(path.join(ownerDir, "gen"), emitted.files);
+    const counterSpec = specs.find((s) => s.name === "counter")!;
+    const replay = (traces: unknown) => kotlinTarget.replay?.({
+      root,
+      ownerDir,
+      owner,
+      spec: counterSpec,
+      model,
+      traces: traces as never,
+      wireRoundtrip: true,
+      memory: makeTestMemory(root),
+    });
+
+    const good = await replay([[
+      { state: { mode: "Ready", count: 0 } },
+      { event: { type: "increment", delta: 3 }, state: { mode: "Ready", count: 3 } },
+      { event: { type: "freeze" }, state: { mode: "Frozen", count: 3 } },
+    ]]);
+    if (good?.summary.includes("skipped") || good?.summary.includes("not installed")) return;
+    expect(good?.ok, good?.detail).toBe(true);
+    expect(good?.summary).toContain("generated Kotlin agrees with Quint");
+
+    const wrongState = await replay([[
+      { state: { mode: "Ready", count: 0 } },
+      { event: { type: "increment", delta: 3 }, state: { mode: "Ready", count: 99 } },
+    ]]);
+    expect(wrongState?.ok).toBe(false);
+    expect(wrongState?.detail).toContain("state mismatch");
+
+    const disabled = await replay([[
+      { state: { mode: "Ready", count: 0 } },
+      { event: { type: "freeze" }, state: { mode: "Frozen", count: 0 } },
+      { event: { type: "increment", delta: 1 }, state: { mode: "Frozen", count: 1 } },
+    ]]);
+    expect(disabled?.ok).toBe(false);
+    expect(disabled?.detail).toContain("enabled");
+  }, 600_000);
 });
