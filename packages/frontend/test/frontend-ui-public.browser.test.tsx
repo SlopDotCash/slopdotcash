@@ -1606,7 +1606,7 @@ describe("Every part reads the same published fee terms", () => {
       "The report is stored at once and screened once the deposit is recorded",
       "A report is never closed or deleted for an unpaid deposit.",
       "divided by all Points on that project in that UTC month",
-      "including anyone living in Iran and anyone on a US sanctions list",
+      "people in Cuba, Iran, North Korea, Syria, or the Crimea, Sevastopol, Donetsk or Luhansk regions of Ukraine, and anyone on a US sanctions list",
       "Slop's fee of 2% comes out of your share.",
       "Security awards and prizes have their own fee terms",
       "A maintainer decides whether to approve an award",

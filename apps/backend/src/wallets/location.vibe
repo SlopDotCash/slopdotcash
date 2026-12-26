@@ -1,0 +1,10 @@
+// spec/backend/wallets.md, "A connection from a blocked place cannot add, confirm or authorize a payout wallet"; spec/cards/places.md, "A payment is refused from a listed country or a listed region of Ukraine, and an unknown place is allowed"
+import { Refused } from "@repo/platform/http"
+import { requestPlace } from "@repo/platform/place"
+import { payoutSetupAdmitted } from "../../gen/backend__wallets.effect.vibe"
+import { payoutLocationRefused } from "../client/refusals.vibe"
+
+export effect function payoutLocationAdmitted() {
+  if (payoutSetupAdmitted(try requestPlace())) return
+  throw new Refused({ status: payoutLocationRefused.status, code: payoutLocationRefused.error, message: payoutLocationRefused.message })
+}
