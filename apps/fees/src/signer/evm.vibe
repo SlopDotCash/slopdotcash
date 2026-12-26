@@ -1,6 +1,7 @@
-// spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds"; spec/fees/distributionFunding.md, "A live funding transfer is signed only by the Worker, one at a time, and counts only from its finalized receipt"; spec/fees/conversion.md, "Native gas is reserved before signing and committed atomically with the signed row"; spec/fees/conversion.md, "A same-nonce EVM replacement changes only its fees, in bounded steps"; spec/fees/buybackPool.md, "Half of all acquired SLOP is burned, the fee wallet holds the rest, and a failed burn retries the same share"
+// spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds"; spec/fees/distributionFunding.md, "A live funding transfer is signed only by the Worker, one at a time, and counts only from its finalized receipt"; spec/fees/conversion.md, "Native gas is reserved before signing and committed atomically with the signed row"; spec/fees/conversion.md, "A same-nonce EVM replacement changes only its fees, in bounded steps"; spec/fees/buybackPool.md, "Half of all acquired SLOP is burned, the fee wallet holds the rest, and a failed burn retries the same share"; spec/fees/projectPayments.md, "A payment is signed only when the wallet, the list, the holds and the day all allow it"
 import { type Address, EvmRpc, type Hex, keccak } from "@repo/platform/chain/evm"
 import { nextReplacement } from "@repo/settlement/kernels/feeReplacement"
+import { type PaymentRail, paymentRail } from "../projectPayments/rail.ts"
 import { replacementCeiling } from "../replacement/ceiling.vibe"
 import { definitions } from "../runtime/networks.vibe"
 import { burnAddress, chainIds, dln, kyberswap, robinhoodUsdg, slopToken } from "../runtime/pins.ts"
@@ -52,6 +53,9 @@ export interface EvmCall {
 
 export const maximumDlnNativeFee = 1_000_000_000_000_000n
 
+const dayLimit = 500_000_000n
+const zeroAddress = "0x0000000000000000000000000000000000000000"
+
 const router = kyberswap.router as Address
 export const pinnedRouter: Address = router
 
@@ -89,6 +93,11 @@ function dlnCall(wallet: Address, usdc: Address, buyback: BuybackSigning, intent
     salt: order.salt,
     metadata: order.metadata,
   })
+}
+
+function payable(rail: PaymentRail, to: string) {
+  const address = to.toLowerCase()
+  return ![zeroAddress, burnAddress, slopToken, rail.token, rail.feeWallet].includes(address)
 }
 
 function fundingPinned(pinned: DistributionSigning | undefined): pinned is DistributionSigning {
@@ -186,6 +195,16 @@ export effect function derivedCall(intent: FirstEvmIntent, wallet: Address, sett
       if (word(try simulated(pinned.token, data, 0n)) !== 1n) return try refuse("facts", "the SLOP transfer simulation does not succeed")
       return { to: pinned.token, data, value: 0n, nonce, deadline: undefined, minimumOutput: 0n, allowance: 0n } satisfies EvmCall
     }
+    case "ProjectPayment": {
+      const rail = paymentRail(intent.network, wallet)
+      if (rail === undefined || intent.payment <= 0 || intent.amount <= 0n || intent.amount > dayLimit || !payable(rail, intent.to)) return try refuse("bytes", "a project payment needs a recorded amount within the day's limit to a project's wallet on Base or Robinhood Chain")
+      const token = rail.token as Address
+      if ((try tokenBalance(token, "finalized")) < intent.amount || (try tokenBalance(token, "latest")) < intent.amount) return try refuse("facts", "the fee wallet does not hold the project payment")
+      const data = transferCalldata(intent.to, intent.amount)
+      const nonce = try freeNonce(intent.nonceFloor)
+      if (word(try simulated(token, data, 0n)) !== 1n) return try refuse("facts", "the project payment simulation does not succeed")
+      return { to: token, data, value: 0n, nonce, deadline: undefined, minimumOutput: 0n, allowance: 0n } satisfies EvmCall
+    }
     default: {
       const _exhaustive: never = intent
       return _exhaustive
@@ -212,6 +231,10 @@ export function recordedMatches(recorded: FirstEvmIntent, original: Type2, walle
     case "DlnCreateOrder": return settings.buyback !== undefined && exact(dln.source, dlnCall(wallet, usdcAddress as Address, settings.buyback, recorded), recorded.order.nativeFee)
     case "SlopBurn": return exact(slopToken, transferCalldata(burnAddress as Address, recorded.amount), 0n)
     case "SlopDistributionFunding": return settings.distribution !== undefined && exact(settings.distribution.token, transferCalldata(settings.distribution.distributor, recorded.amount), 0n)
+    case "ProjectPayment": {
+      const rail = paymentRail(recorded.network, wallet)
+      return rail !== undefined && exact(rail.token, transferCalldata(recorded.to, recorded.amount), 0n)
+    }
     default: {
       const _exhaustive: never = recorded
       return _exhaustive

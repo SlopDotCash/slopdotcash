@@ -1,4 +1,4 @@
-// spec/fees/conversion.md, "A run needs the published Worker, a fresh run identity and a free or expired lease"; spec/fees/conversion.md, "Each evaluation records one outcome from the pinned order of checks"; spec/fees/runtime.md, "Signing needs a live mode and owner-verified readiness for the exact wallet"; spec/fees/composition.md, "Buyback income is a finalized USDC claim, a finalized conversion output, a booked direct-award fee or a kept submission fee"; spec/fees/buybackBinding.md, "Every buyback send is a row of its network's fee journal and shares its lease, nonce floor and native reservation"; spec/fees/cardDeposits.md, "Only Slop's part of a kept deposit is fee income, once"
+// spec/fees/conversion.md, "A run needs the published Worker, a fresh run identity and a free or expired lease"; spec/fees/conversion.md, "Each evaluation records one outcome from the pinned order of checks"; spec/fees/runtime.md, "Signing needs a live mode and owner-verified readiness for the exact wallet"; spec/fees/composition.md, "Buyback income is a finalized USDC claim, a finalized conversion output, a booked direct-award fee or a kept submission fee"; spec/fees/buybackBinding.md, "Every buyback send is a row of its network's fee journal and shares its lease, nonce floor and native reservation"; spec/fees/cardDeposits.md, "Only Slop's part of a kept deposit is fee income, once"; spec/fees/projectPayments.md, "The switch is off, record or live, and only live signs"
 import type { D1Database, ScheduledController } from "@repo/platform/bindings"
 import type { Address } from "@repo/platform/chain/evm"
 import { isoAt } from "@repo/platform/clock"
@@ -12,6 +12,7 @@ import { buybackStart } from "../../gen/fees__buyback.effect.vibe"
 import { type FeeFlow, type KeptFee, type Machine, canAdvanceBuybackClock, initial as flowStart } from "../../gen/fees__composition.effect.vibe"
 import type { FeeJournal } from "../../gen/fees__directBountyIncome.effect.vibe"
 import { type RowState, type Trigger, isOpen } from "../../gen/fees__conversion.effect.vibe"
+import { type PaymentSwitch, paymentSigns, paymentSwitchOf, paysOn, recordsPayments } from "../../gen/fees__projectPayments.effect.vibe"
 import type { Network } from "../../gen/fees__runtime.effect.vibe"
 import { type BookedDirectFee, compositionModel, incomeEvidence } from "../buyback/income.vibe"
 import type { Leg } from "../buyback/codec.vibe"
@@ -52,6 +53,10 @@ import { type Income, type Transfer, candidateTokens, reviewedVaults } from "../
 import { type BuybackLimits, type ConverterLimits, type Derived, type EnabledNetwork, type Endpoints, type FeeConfig, type NativeLimits, decodeEndpoints, isolateRuntime, presentSecrets } from "../runtime/config.vibe"
 import type { FeeSecrets, FeeVars } from "../runtime/networks.vibe"
 import { circleUsdc, robinhoodUsdg, slopToken, solanaGenesis } from "../runtime/pins.ts"
+import { accountHoldsUnbuilt } from "../projectPayments/holds.vibe"
+import { paymentRail } from "../projectPayments/rail.ts"
+import { recordPayments, settleAndPay } from "../projectPayments/run.vibe"
+import { anyPayment } from "../projectPayments/store.vibe"
 import { type ReviewedFacts, type TokenFact, decodeReviewed, reviewedFacts } from "../runtime/reviewed.vibe"
 import { evmFeeWallet } from "../signer/feeWallet.vibe"
 import type { EvmNetwork } from "../evm/abi.ts"
@@ -83,6 +88,7 @@ interface Run {
   readonly receiver: string | undefined
   readonly kyber: KyberSettings
   readonly jupiter: JupiterSettings
+  readonly payments: PaymentSwitch
 }
 
 schema AssetRow { asset: Schema.Unknown }
@@ -143,7 +149,7 @@ effect function reviewedOf(network: EnabledNetwork) {
 
 effect function signingKey(run: Run, network: EnabledNetwork) {
   const config = run.derived.config
-  const signs = config.converterMode === "Live" && (network.definition.target.kind === "usdc" || (config.buybackMode === "Live" && network.network === "Robinhood"))
+  const signs = config.converterMode === "Live" && (network.definition.target.kind === "usdc" || (config.buybackMode === "Live" && network.network === "Robinhood") || paymentSigns(run.derived.held.runtime, run.payments, network.network))
   if (!signs) return undefined
   if (network.nativeLimits === undefined) throw new FeeConverterRefused({ message: "Live fee signing needs native limits and the durable budget journal" })
   const secret = (run.env[network.definition.keySecret] ?? "").trim()
@@ -287,9 +293,23 @@ effect function buybackStep(run: Run, network: EnabledNetwork, facts: ReviewedFa
   try leased(base, names, (instance, runId) => pooled(run, network, facts, limits, names, instance, runId, direct))
 }
 
+effect function projectPayments(run: Run, network: EnabledNetwork, base: Instance) {
+  const rail = paymentRail(network.network, network.feeWallet)
+  if (run.trigger !== "Recovery" || rail === undefined) return
+  if (recordsPayments(run.payments)) try recordPayments(rail)
+  const signs = paymentSigns(run.derived.held.runtime, run.payments, network.network)
+  if (!(try anyPayment(rail, signs))) return
+  const names = ledger()
+  const listUrl = run.endpoints.rpc.find((entry) => entry.network === "Base")?.url
+  try leased(base, names, (instance, runId) => settleAndPay({ rail, signs, listUrl, native: network.nativeLimits ?? noBudget, instance, names, runId }))
+}
+
 effect function evmClaimed(run: Run, network: EnabledNetwork, facts: ReviewedFacts, input: NetworkRun, awards: ReadonlyArray<DirectAward>) {
   const claims = try claimsIn(evmVaultClaims({ vaults: facts.vaults, kyber: run.kyber }))
   const result = try runNetwork(input, claims)
+  Effect.provide(projectPayments(run, network, input.base), accountHoldsUnbuilt) catch effect (error) => {
+    try Effect.logError("project_payment_error", { network: network.definition.name, error: reasonOf(error) })
+  }
   buybackStep(run, network, facts, input.base, awards) catch effect (error) => {
     try Effect.logWarning("fee_buyback_error", { network: network.definition.name, leg: "run", error: reasonOf(error) })
   }
@@ -299,7 +319,7 @@ effect function evmClaimed(run: Run, network: EnabledNetwork, facts: ReviewedFac
 effect function evmRun(run: Run, network: EnabledNetwork, name: EvmNetwork, facts: ReviewedFacts, input: NetworkRun, awards: ReadonlyArray<DirectAward>) {
   const key = try signingKey(run, network)
   const chain = feeChain({ network: name, wallet: network.feeWallet, urls: urlsOf(try rpcOf(run, network)) })
-  const wallet = Layer.provideMerge(evmFeeWallet({ network: name, wallet: network.feeWallet, key, runtime: run.derived.held.runtime, limits: network.nativeLimits ?? noBudget, gasMultiple: run.converter.gasMultiple, kyber: run.kyber }), chain)
+  const wallet = Layer.provideMerge(evmFeeWallet({ network: name, wallet: network.feeWallet, key, runtime: run.derived.held.runtime, limits: network.nativeLimits ?? noBudget, gasMultiple: run.converter.gasMultiple, kyber: run.kyber, payments: run.payments }), chain)
   const deployments = Layer.provideMerge(evmVaultDeployments, wallet)
   const conversion = Layer.provideMerge(evmConversionChain({ epoch: input.base.epoch, limits: network.nativeLimits, maxSlippageBps: run.converter.maxSlippageBps, kyber: run.kyber, vaults: facts.vaults }), deployments)
   return try Effect.provide(evmClaimed(run, network, facts, input, awards), Layer.mergeAll(conversion, Layer.succeed(ExpiryOperators, noExpiry)))
@@ -358,7 +378,7 @@ const idleChain = Layer.mergeAll(
 
 effect function chainless(run: Run, network: EnabledNetwork, base: Instance) {
   const definition = network.definition
-  if (definition.target.kind === "usdc" || (definition.stable !== undefined && run.derived.config.buybackMode !== "Off")) return false
+  if (definition.target.kind === "usdc" || (definition.stable !== undefined && (run.derived.config.buybackMode !== "Off" || (paysOn(network.network) && recordsPayments(run.payments))))) return false
   return !(try journal(base, ledger())).state.rows.some(isOpen)
 }
 
@@ -407,6 +427,7 @@ effect function converted(trigger: Trigger) {
     receiver,
     kyber: { clientId: config.kyberClientId, buyback: receiver === undefined || config.buyback === undefined ? undefined : { receiver: receiver as Address, maxBridgeCostBps: config.buyback.maxBridgeCostBps }, ...distributionSigned === undefined ? {} : { distribution: distributionSigned } },
     jupiter: { apiUrl: config.jupiterApiUrl, apiKey: endpoints.jupiterApiKey, usdc: circleUsdc.solana, feeMicro: converter.solanaFeeMicro },
+    payments: paymentSwitchOf((env.PROJECT_PAYMENT_MODE ?? "").trim()),
   }
   const results: Array<ReturnType<typeof reported>> = []
   const failures: Array<string> = []

@@ -1,0 +1,4 @@
+// spec/fees/projectPayments.md, "A payment is signed only when the wallet, the list, the holds and the day all allow it"
+import { AccountHolds } from "@repo/ports/slopbot"
+
+export const accountHoldsUnbuilt = Layer.succeed(AccountHolds, { holdOf: () => effect { return "HoldUnread" as const } })

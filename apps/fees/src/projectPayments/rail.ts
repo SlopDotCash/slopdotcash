@@ -1,0 +1,28 @@
+// spec/fees/projectPayments.md, "The switch is off, record or live, and only live signs"; spec/fees/projectPayments.md, "A deposit is due its part once, and never when the contract already paid the project"
+import { cardLedgers } from "../../gen/fees__cardDeposits.ts";
+import { paysOn } from "../../gen/fees__projectPayments.ts";
+import type { Network } from "../../gen/fees__runtime.ts";
+import { circleUsdc, robinhoodUsdg } from "../runtime/pins.ts";
+
+export interface PaymentRail {
+  readonly network: "Base" | "Robinhood";
+  readonly rail: "base" | "robinhood";
+  readonly chain: "base-mainnet" | "robinhood-mainnet";
+  readonly token: string;
+  readonly feeWallet: string;
+  readonly ledgers: readonly string[];
+}
+
+/** @throws {never} */
+export function paymentRail(network: Network, feeWallet: string): PaymentRail | undefined {
+  if (!paysOn(network) || (network !== "Base" && network !== "Robinhood")) return undefined;
+  const chain = network === "Base" ? "base-mainnet" : "robinhood-mainnet";
+  return {
+    network,
+    rail: network === "Base" ? "base" : "robinhood",
+    chain,
+    token: network === "Base" ? circleUsdc.base : robinhoodUsdg,
+    feeWallet: feeWallet.toLowerCase(),
+    ledgers: cardLedgers.filter((each) => each.chain === chain).map((each) => each.ledger),
+  };
+}

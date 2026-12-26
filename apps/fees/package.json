@@ -11,6 +11,10 @@
     "./live": {
       "types": "./.vibe/declarations/src/live.d.vibe.ts",
       "default": "./src/live.vibe"
+    },
+    "./payees": {
+      "types": "./.vibe/declarations/src/projectPayments/payees.d.vibe.ts",
+      "default": "./src/projectPayments/payees.vibe"
     }
   },
   "scripts": {
