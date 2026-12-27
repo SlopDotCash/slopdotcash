@@ -738,6 +738,21 @@ describe(`spec/cards/charges.md, "Stripe's notices count only with a valid signa
     assert.deepStrictEqual(try states(world), ["refunded"])
   })
 
+  it.effect("a failure notice that lands after the charge was paid leaves the card active", () => effect {
+    const world = cardWorld()
+    try rejected(world, 1, 11)
+    world.stripe.fates.push("loseAnswer")
+    try world.run(chargeRun)
+    const payment = try fromNullishOr(world.stripe.payments[0])
+    world.before.statement = (text) => {
+      if (!text.includes("UPDATE card_charges SET state =")) return
+      world.before.statement = undefined
+      world.write("UPDATE card_charges SET state = 'paid'")
+    }
+    try world.notice("payment_intent.payment_failed", payment)
+    assert.deepStrictEqual([try states(world), (try world.holder(11))?.state, world.stripe.attached.size], [["paid"], "active", 1])
+  })
+
   it.effect("the first word of a dispute keeps its time, and a bank's inquiry keeps none", () => effect {
     const world = cardWorld()
     try rejected(world, 1, 11)
