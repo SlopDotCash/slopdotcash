@@ -200,7 +200,13 @@ function parseScalar(raw: string): string | undefined {
     if (match?.[1] === undefined) return undefined;
     return match[1].replaceAll("''", "'");
   }
-  return trimmed.replace(/\s+#.*$/u, "").trim();
+  const plain = trimmed.replace(/\s+#.*$/u, "").trim();
+  // A YAML plain scalar cannot contain ": " (or end with ":"): that is a
+  // second mapping value, which YAML parsers reject outright. Refuse it
+  // here instead of validating frontmatter no YAML reader can load; the
+  // quoted spelling ("Use: this") stays valid.
+  if (/:\s/u.test(plain) || plain.endsWith(":")) return undefined;
+  return plain;
 }
 
 interface ParsedFrontmatter {
