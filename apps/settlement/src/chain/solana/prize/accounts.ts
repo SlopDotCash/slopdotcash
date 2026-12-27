@@ -217,15 +217,19 @@ export function decodePrize(data: Uint8Array): PrizeAccount | undefined {
 
 /** @throws {never} */
 export function decodeStaging(data: Uint8Array): StagingAccount | undefined {
-  return decoded(data, "Staging", 437, (r) => ({
-    prize: r.key(),
-    stager: r.key(),
-    count: r.u32(),
-    total: r.u64(),
-    firstSource: r.hash(),
-    lastSource: r.hash(),
-    frontier: Array.from({ length: FRONTIER_LEVELS }, () => r.hash()),
-  }));
+  return decoded(data, "Staging", 437, (r) => {
+    const staging = {
+      prize: r.key(),
+      stager: r.key(),
+      count: r.u32(),
+      total: r.u64(),
+      firstSource: r.hash(),
+      lastSource: r.hash(),
+      frontier: Array.from({ length: FRONTIER_LEVELS }, () => r.hash()),
+    };
+    if (staging.count > 500) throw new Malformed();
+    return staging;
+  });
 }
 
 /** @throws {never} */
