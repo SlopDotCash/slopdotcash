@@ -231,6 +231,10 @@ export async function checkReferralFiles(options: {
         a < b ? a : b,
       );
       requireEvidence(accrued === expected, "referral_accrual_cap_mismatch");
+      requireEvidence(
+        accrual.outcome !== "accrued" || accrued === computed,
+        "referral_accrued_outcome_mismatch",
+      );
       projects.set(accrual.projectId, used + accrued);
       totals.set(
         accrual.referrerGithubId,
