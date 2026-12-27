@@ -82,6 +82,8 @@ export const otherSchemesCredentialsSectionsAndLongAddressesAreRefused = vectors
   ["https://.example.org/docs", false],
   [`https://example.org/${"a".repeat(500)}`, false],
   ["not a site", false],
+  [`https://${"a".repeat(63)}.${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(57)}.org`, true],
+  [`https://${"a".repeat(63)}.${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(61)}.org`, false],
 ], (input) => normalizeWebsiteInput(input).ok);
 
 export const aWebsiteShowsAsHostAndPathWithoutScheme = vectors<string, string>([
