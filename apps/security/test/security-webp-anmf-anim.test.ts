@@ -30,5 +30,12 @@ describe('scanner WebP ANMF without ANIM (spec/security/admission.md, "Every rev
     expect(wellFormedImage("a.webp", webp(vp8x, anmf))).toBeNull();
     expect(wellFormedImage("a.webp", webp(vp8x, anmf, anim))).toBeNull();
     expect(wellFormedImage("a.webp", webp(vp8x, anmf, anmf))).toBeNull();
+    // An ANIM chunk is exactly 6 bytes (background colour + loop count);
+    // an empty or short ANIM cannot make the frames conforming.
+    expect(wellFormedImage("a.webp", webp(vp8x, chunk("ANIM", new Uint8Array(0)), anmf))).toBeNull();
+    expect(wellFormedImage("a.webp", webp(vp8x, chunk("ANIM", new Uint8Array(5)), anmf))).toBeNull();
+    // ANMF frames also require the VP8X animation flag (0x02) to be set.
+    const vp8xNoAnim = chunk("VP8X", new Uint8Array([0x00, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
+    expect(wellFormedImage("a.webp", webp(vp8xNoAnim, anim, anmf))).toBeNull();
   });
 });
