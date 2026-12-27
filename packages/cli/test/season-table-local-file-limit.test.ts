@@ -29,4 +29,16 @@ describe("readLocalFile byte limit", () => {
       fs.rmSync(scratch, { recursive: true, force: true });
     }
   });
+
+  test("strips one leading byte order mark, as the remote decode does", () => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "slop-local-limit-"));
+    try {
+      fs.writeFileSync(path.join(scratch, "seasons.json"), "\uFEFF{\"schemaVersion\":\"1\",\"seasons\":[]}");
+      const read = readLocalFile(scratch, "--seasons", "seasons.json", 100);
+      expect(read).toEqual({ ok: true, text: '{\"schemaVersion\":\"1\",\"seasons\":[]}' });
+      if (read.ok) expect(JSON.parse(read.text)).toEqual({ schemaVersion: "1", seasons: [] });
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  });
 });
