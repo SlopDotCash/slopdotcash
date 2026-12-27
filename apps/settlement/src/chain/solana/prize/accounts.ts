@@ -262,16 +262,20 @@ export function decodePicksBatch(data: Uint8Array): PicksBatchAccount | undefine
 
 /** @throws {never} */
 export function decodeAward(data: Uint8Array): AwardAccount | undefined {
-  return decoded(data, "Award", 107, (r) => ({
-    prize: r.key(),
-    sourceDigest: r.hash(),
-    actorId: r.u64(),
-    gross: r.u64(),
-    fee: r.u64(),
-    committedAt: r.i64(),
-    paid: r.flag(),
-    reclaimed: r.flag(),
-  }));
+  return decoded(data, "Award", 107, (r) => {
+    const award = {
+      prize: r.key(),
+      sourceDigest: r.hash(),
+      actorId: r.u64(),
+      gross: r.u64(),
+      fee: r.u64(),
+      committedAt: r.i64(),
+      paid: r.flag(),
+      reclaimed: r.flag(),
+    };
+    if (award.actorId === 0n || award.gross === 0n || award.fee > award.gross || award.committedAt <= 0n || (award.paid && award.reclaimed)) throw new Malformed();
+    return award;
+  });
 }
 
 /** @throws {never} */
