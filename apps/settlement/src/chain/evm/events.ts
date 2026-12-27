@@ -141,7 +141,7 @@ const layouts: ReadonlyArray<Layout> = [
     valid: (e) => e.name === "MonthlyReserveReleased" && positive(e.releasedGross) && e.releasedGross <= e.remainingGross,
   },
   { signature: "MonthPledged(uint32,uint128)", indexed: 1, data: 1, read: (t, d) => ({ name: "MonthPledged", period: t.small(U32_MAX), amount: d.uint(U128_MAX) }), valid: (e) => e.name === "MonthPledged" && positive(e.amount) },
-  { signature: "PledgeClosed(uint32,uint128,bool)", indexed: 1, data: 2, read: (t, d) => ({ name: "PledgeClosed", period: t.small(U32_MAX), amount: d.uint(U128_MAX), reserved: d.bool() }), valid: always },
+  { signature: "PledgeClosed(uint32,uint128,bool)", indexed: 1, data: 2, read: (t, d) => ({ name: "PledgeClosed", period: t.small(U32_MAX), amount: d.uint(U128_MAX), reserved: d.bool() }), valid: (e) => e.name === "PledgeClosed" && positive(e.amount) },
   { signature: "Upgraded(address)", indexed: 1, data: 0, read: (t) => ({ name: "Upgraded", implementation: t.address() }), valid: (e) => e.name === "Upgraded" && !isZero(e.implementation) },
   {
     signature: "VaultCreated(bytes32,address,address,address,uint8,uint8)", indexed: 3, data: 3,
@@ -153,7 +153,7 @@ const layouts: ReadonlyArray<Layout> = [
     read: (t, d) => ({ name: "IdentityAuthorityRotationProposed", current: t.address(), proposed: t.address(), effectiveAt: d.uint(U64_MAX) }),
     valid: (e) => e.name === "IdentityAuthorityRotationProposed" && !isZero(e.proposed),
   },
-  { signature: "IdentityAuthorityRotationCancelled(address)", indexed: 1, data: 0, read: (t) => ({ name: "IdentityAuthorityRotationCancelled", proposed: t.address() }), valid: always },
+  { signature: "IdentityAuthorityRotationCancelled(address)", indexed: 1, data: 0, read: (t) => ({ name: "IdentityAuthorityRotationCancelled", proposed: t.address() }), valid: (e) => e.name === "IdentityAuthorityRotationCancelled" && !isZero(e.proposed) },
   {
     signature: "IdentityAuthorityRotated(address,address)", indexed: 2, data: 0,
     read: (t) => ({ name: "IdentityAuthorityRotated", previous: t.address(), current: t.address() }),
