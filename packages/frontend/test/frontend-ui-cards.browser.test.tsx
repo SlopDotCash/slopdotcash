@@ -451,7 +451,7 @@ describe("Run the card gate on a repository", () => {
     await picture("setup-no-access");
   });
 
-  // spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"
+  // spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/slopbot/cardPages.md, "Setup offers Sloperator once the gate is on, and says what a close costs"
   it("turns the gate on, trusts a person, waives a notice that Slopbot could not announce, and turns off", async () => {
     await site.cards("live");
     await signIn(mona.login, "/slopbot/setup?src=x-slopbot");
@@ -462,10 +462,13 @@ describe("Run the card gate on a repository", () => {
     await site.click(named("button", "Open repository"));
     await at(setupPath.replace("?", "?src=x-slopbot&"));
     await shown({ text: "Off. Nobody is asked for a card on this repository." }).toMatchObject({ visible: true });
+    expect(await site.read(named("link", "Get Sloperator"))).toMatchObject({ visible: false });
     await picture("setup-off");
     await tabTo("Turn on");
     await site.press("Enter");
     await shown({ text: "Turned on for new pull requests." }).toMatchObject({ visible: true });
+    await shown(named("link", "Get Sloperator")).toMatchObject({ visible: true, href: "https://slop.cash/go/slopbot-setup/sloperator" });
+    await shown({ text: "that counts as you rejecting it, and the contributor may pay." }).toMatchObject({ visible: true });
     expect(await site.sql("SELECT enabled, enabled_by, source FROM card_repositories")).toEqual([{ enabled: 1, enabled_by: mona.id, source: "x-slopbot" }]);
 
     await site.fill(named("textbox", "GitHub login"), "nobody-here");
@@ -501,6 +504,7 @@ describe("Run the card gate on a repository", () => {
     await site.click(named("button", "Turn off"));
     await shown({ text: "Turned off. Nothing more is asked or charged here." }).toMatchObject({ visible: true });
     expect(await site.sql("SELECT enabled FROM card_repositories")).toEqual([{ enabled: 0 }]);
+    expect(await site.read(named("link", "Get Sloperator"))).toMatchObject({ visible: false });
   });
 
   const statusOf = (text: string) => shown({ text, within: named("region", "Get paid for rejected pull requests") });

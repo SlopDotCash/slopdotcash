@@ -316,6 +316,21 @@ pure def lawOnlyAQualifyingRepositoryOptsIn(answer: S::OptInAnswer, earning: S::
   optInStep(answer, earning) == RecordOptIn iff (answer == S::OptedIn and Set(S::NotOptedIn, S::Earns).contains(earning))
 ```
 
+### Setup offers Sloperator once the gate is on, and says what a close costs
+
+Operator decision, 27 December 2026: while the gate is on, the setup page offers
+Sloperator, which can review, fix, merge or close pull requests for the
+maintainer. Beside the offer it says that a pull request Sloperator closes from
+the maintainer's account counts as their rejection, so the contributor may pay,
+and that they can waive it. While the gate is off the page does not mention it.
+The link goes through `/go/slopbot-setup/sloperator`, so its visits are counted
+apart from other links to Sloperator.
+
+```quint
+pure def offersSloperator(gateOn: bool): bool = gateOn
+pure def lawNoOfferBeforeTheGate(gateOn: bool): bool = not(gateOn) implies not(offersSloperator(gateOn))
+```
+
 ### Samples cover each answer, card and charge
 
 ```quint
