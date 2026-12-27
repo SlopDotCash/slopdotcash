@@ -250,6 +250,15 @@ reassessment under the v2 score or value rule with that decision's source,
 effective time in `[0, now]` and reason, and its delta is the unit's whole
 value (the prior amount is zero).
 
+Scoring publishes a split between several authors only when its line evidence
+is complete, and the journal keeps each author's Points, never a line count.
+So when the snapshot carries no line record for a source's own unit, its first
+shared revision takes the published split as the recipients' lines, whatever
+the source's assessment status. A line record that is present must reproduce
+the published split, or the unit is held. A split already recorded still
+changes only through a line record (operator decision, 27 December 2026:
+shared merges without a line record had been left out of the journal).
+
 A work-unit id names a unit only within its project. Two merged sources of
 one project and month that carry one id are one unit and only the first is
 credited; the same id in another project names another unit.
