@@ -1,5 +1,5 @@
 // spec/contracts/solanaPrize.md, "Every credited unit stays in exactly one bucket and the vault covers them all"; spec/contracts/solanaPrize.md, "The identity authority binds a wallet that co-signed the binding, a replacement waits three days, and the owner cannot cancel an active binding before the payout deadline"; spec/contracts/solanaPrize.md, "Anyone pays a committed award to the wallet of its actor's payable binding, at the version the caller names"
-import { type Address, addressOf } from "@repo/platform/chain/solanaWire";
+import { type Address, SYSTEM_PROGRAM, addressOf } from "@repo/platform/chain/solanaWire";
 import type { Bytes32 } from "../../evm/abi.ts";
 import { readI64, readU32, readU64, sameBytes } from "../bytes.ts";
 import { accountDiscriminator } from "../accounts.ts";
@@ -217,15 +217,27 @@ export function decodePrize(data: Uint8Array): PrizeAccount | undefined {
 
 /** @throws {never} */
 export function decodeStaging(data: Uint8Array): StagingAccount | undefined {
-  return decoded(data, "Staging", 437, (r) => ({
-    prize: r.key(),
-    stager: r.key(),
-    count: r.u32(),
-    total: r.u64(),
-    firstSource: r.hash(),
-    lastSource: r.hash(),
-    frontier: Array.from({ length: FRONTIER_LEVELS }, () => r.hash()),
-  }));
+  return decoded(data, "Staging", 437, (r) => {
+    const staging = {
+      prize: r.key(),
+      stager: r.key(),
+      count: r.u32(),
+      total: r.u64(),
+      firstSource: r.hash(),
+      lastSource: r.hash(),
+      frontier: Array.from({ length: FRONTIER_LEVELS }, () => r.hash()),
+    };
+    const zero = `0x${"00".repeat(32)}`;
+    if (
+      staging.stager === SYSTEM_PROGRAM ||
+      (staging.count === 0
+        ? staging.total !== 0n || staging.firstSource !== zero || staging.lastSource !== zero
+        : staging.total < BigInt(staging.count) || staging.firstSource === zero || staging.lastSource < staging.firstSource)
+    ) {
+      throw new Malformed();
+    }
+    return staging;
+  });
 }
 
 /** @throws {never} */
