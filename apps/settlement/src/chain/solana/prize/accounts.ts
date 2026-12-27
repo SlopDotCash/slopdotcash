@@ -1,5 +1,5 @@
 // spec/contracts/solanaPrize.md, "Every credited unit stays in exactly one bucket and the vault covers them all"; spec/contracts/solanaPrize.md, "The identity authority binds a wallet that co-signed the binding, a replacement waits three days, and the owner cannot cancel an active binding before the payout deadline"; spec/contracts/solanaPrize.md, "Anyone pays a committed award to the wallet of its actor's payable binding, at the version the caller names"
-import { type Address, addressOf } from "@repo/platform/chain/solanaWire";
+import { SYSTEM_PROGRAM, type Address, addressOf } from "@repo/platform/chain/solanaWire";
 import type { Bytes32 } from "../../evm/abi.ts";
 import { readI64, readU32, readU64, sameBytes } from "../bytes.ts";
 import { accountDiscriminator } from "../accounts.ts";
@@ -165,21 +165,43 @@ function decoded<A>(data: Uint8Array, name: string, size: number, read: (reader:
 
 /** @throws {never} */
 export function decodeConfig(data: Uint8Array): PrizeConfig | undefined {
-  return decoded(data, "Config", 298, (r) => ({
-    registrar: r.key(),
-    identityAuthority: r.key(),
-    splitSigner: r.key(),
-    feeRecipient: r.key(),
-    network: r.hash(),
-    bindingDelay: r.i64(),
-    frozen: r.flag(),
-    pendingRegistrar: r.key(),
-    pendingIdentityAuthority: r.key(),
-    pendingSplitSigner: r.key(),
-    registrarAt: r.i64(),
-    identityAuthorityAt: r.i64(),
-    splitSignerAt: r.i64(),
-  }));
+  return decoded(data, "Config", 298, (r) => {
+    const registrar = r.key();
+    const identityAuthority = r.key();
+    const splitSigner = r.key();
+    const feeRecipient = r.key();
+    const network = r.hash();
+    const bindingDelay = r.i64();
+    const frozen = r.flag();
+    const pendingRegistrar = r.key();
+    const pendingIdentityAuthority = r.key();
+    const pendingSplitSigner = r.key();
+    const registrarAt = r.i64();
+    const identityAuthorityAt = r.i64();
+    const splitSignerAt = r.i64();
+    // spec/contracts/solanaPrize.md alwaysRotationNoticed: a pending rotation carries a positive effective time
+    if (
+      (pendingRegistrar !== SYSTEM_PROGRAM && registrarAt <= 0n) ||
+      (pendingIdentityAuthority !== SYSTEM_PROGRAM && identityAuthorityAt <= 0n) ||
+      (pendingSplitSigner !== SYSTEM_PROGRAM && splitSignerAt <= 0n)
+    )
+      throw new Malformed();
+    return {
+      registrar,
+      identityAuthority,
+      splitSigner,
+      feeRecipient,
+      network,
+      bindingDelay,
+      frozen,
+      pendingRegistrar,
+      pendingIdentityAuthority,
+      pendingSplitSigner,
+      registrarAt,
+      identityAuthorityAt,
+      splitSignerAt,
+    };
+  });
 }
 
 function rule(r: Reader): PrizeRule {
