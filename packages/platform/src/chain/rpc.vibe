@@ -126,6 +126,7 @@ effect function request(client: HttpClient.HttpClient, url: string, endpoint: nu
   }
   const envelope = Schema.decodeUnknownEffect(Envelope)(parsed) catch effect () => { throw new RpcMalformed({ method, issue: "answer is not a JSON-RPC object" }) }
   if (envelope.id !== 1) throw new RpcMalformed({ method, issue: "answer id does not match the request" })
+  if ("result" in envelope && envelope.error !== undefined && envelope.error !== null) throw new RpcMalformed({ method, issue: "answer has both result and error" })
   if (envelope.error !== undefined && envelope.error !== null) {
     const wire = Schema.decodeUnknownEffect(WireError)(envelope.error) catch effect () => { throw new RpcMalformed({ method, issue: "error object is malformed" }) }
     throw new RpcRefused({ method, code: wire.code, message: scrubbed(wire.message, urls), data: typeof wire.data === "string" ? wire.data : undefined, dataAbsent: !("data" in wire) })

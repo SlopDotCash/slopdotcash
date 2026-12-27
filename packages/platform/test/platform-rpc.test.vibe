@@ -155,3 +155,25 @@ it.effect('jsonRpc scrubs query secrets, standalone paths, userinfo credentials,
     },
   ))
 })
+
+it.effect('jsonRpc refuses a response envelope carrying both result and error instead of reading it as a refusal (spec/settlement/evmScan.md, "A run first authenticates the RPC chain, including for an empty page")', () => effect {
+  effect function outcome(body: unknown) {
+    const http = Layer.succeed(HttpClient.HttpClient, HttpClient.make((request) =>
+      succeed(HttpClientResponse.fromWeb(request, rpcResponse(body))),
+    ))
+    provide http {
+      const rpc = try jsonRpc({ urls: Redacted.make(["https://rpc.example.com"]), timeoutMs: 5_000, maxBytes: 1024 * 1024 })
+      return rpc.call("eth_chainId", [], Schema.String) catch (error) => error._tag
+    }
+  }
+
+  const both = try outcome({ jsonrpc: "2.0", id: 1, result: "0x2105", error: { code: -32000, message: "execution reverted", data: "0x" } })
+  const errorOnly = try outcome({ jsonrpc: "2.0", id: 1, error: { code: -32000, message: "execution reverted" } })
+  const resultNullError = try outcome({ jsonrpc: "2.0", id: 1, result: "0x2105", error: null })
+  const valid = try outcome({ jsonrpc: "2.0", id: 1, result: "0x2105" })
+
+  try Effect.try(() => assert.deepStrictEqual(
+    { both, errorOnly, resultNullError, valid },
+    { both: "RpcMalformed", errorOnly: "RpcRefused", resultNullError: "0x2105", valid: "0x2105" },
+  ))
+})
