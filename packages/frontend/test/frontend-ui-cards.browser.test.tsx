@@ -540,6 +540,172 @@ describe("Run the card gate on a repository", () => {
     await phone("setup-earns");
   });
 
+  const optedIn = (version: string = maintainerTerms.version) => site.sql("UPDATE card_earnings SET opted_in_by = ?, opted_in_at = ?, terms_version = ?", mona.id, from(-20 * day), version);
+  const taxForm = "We need a tax form before the next payout. Email hello@slop.cash and we'll send you the right one.";
+
+  const paidThisYear = (person: number, micro: number) => site.sql("INSERT INTO payee_payments (rail, payment, person_id, repository_id, amount_micro, paid_at) VALUES ('base', 'before', ?, 7, ?, ?)", person, micro, from(0));
+
+  // spec/cards/payouts.md, "The setup page names the payee, and says what waits, what is on its way and what was paid"
+  it("accepts new terms without naming anyone, names who is paid, says a tax form is needed and must not be emailed, and stops paying them", async () => {
+    await site.cards("paying");
+    await gate();
+    await facts(400, 3);
+    await optedIn("2026-12-24");
+    await share(61, 1500, -day);
+    await share(62, 1500, -day);
+    await signIn(mona.login, setupPath);
+    await statusOf("Nobody is named yet.").toMatchObject({ visible: true });
+    expect(await site.read({ text: "Payouts have not started yet. Until they do" })).toMatchObject({ visible: false });
+    await accessible();
+    await picture("setup-new-terms");
+    await phone("setup-new-terms");
+    await shown(named("checkbox", "I accept the maintainer terms", { exact: false })).toMatchObject({ visible: true });
+    await tabTo("Accept the new terms");
+    await site.press("Enter");
+    await shown({ text: "The new terms are accepted." }).toMatchObject({ visible: true });
+    expect(await site.read(named("button", "Accept the new terms"))).toMatchObject({ visible: false });
+    expect(await site.sql("SELECT terms_version FROM card_earnings")).toEqual([{ terms_version: maintainerTerms.version }]);
+    expect(await site.sql("SELECT github_id FROM card_payees")).toEqual([]);
+    await site.sql("UPDATE card_earnings SET opted_in_by = ?", ada.id);
+    await tabTo("Take over the share");
+    await site.press("Enter");
+    await shown({ text: "Save the wallet again and name the payee again if you have them, so they are in your name too." }).toMatchObject({ visible: true });
+    expect(await site.sql("SELECT opted_in_by FROM card_earnings")).toEqual([{ opted_in_by: mona.id }]);
+    await picture("setup-payee-none");
+    await site.fill(named("textbox", "GitHub login of who is paid"), ada.login);
+    await tabTo("Save who is paid");
+    await site.press("Enter");
+    await shown({ text: `${ada.login} is named.` }).toMatchObject({ visible: true });
+    await statusOf("Bank details needed").toMatchObject({ visible: true });
+    expect(await site.read({ text: "tax form" })).toMatchObject({ visible: false });
+    await paidThisYear(ada.id, 1_970_000_000);
+    await site.open(setupPath);
+    await statusOf(taxForm).toMatchObject({ visible: true });
+    await statusOf("Don't email the filled-in form or any tax number there.").toMatchObject({ visible: true });
+    await statusOf("$30.00 ready").toMatchObject({ visible: true });
+    expect(await site.read(named("button", "Continue to Stripe"))).toMatchObject({ visible: false });
+    expect(await site.sql("SELECT github_id, set_by FROM card_payees")).toEqual([{ github_id: ada.id, set_by: mona.id }]);
+    expect(await site.sql("SELECT terms_version FROM card_earnings")).toEqual([{ terms_version: maintainerTerms.version }]);
+    await accessible();
+    await picture("setup-payee");
+    await phone("setup-payee");
+    await site.sql("UPDATE card_payee_admins SET still_admin = 0");
+    await site.open(setupPath);
+    await statusOf(`Someone who has it can confirm ${ada.login} on this page.`).toMatchObject({ visible: true });
+    await accessible();
+    await picture("setup-payee-confirm");
+    await phone("setup-payee-confirm");
+    await tabTo(`Confirm ${ada.login}`);
+    await site.press("Enter");
+    await shown({ text: `${ada.login} is confirmed.` }).toMatchObject({ visible: true });
+    expect(await site.sql("SELECT still_admin FROM card_payee_admins")).toEqual([{ still_admin: 1 }]);
+    await site.click(named("button", `Stop paying ${ada.login}`));
+    await statusOf("Nobody is named yet.").toMatchObject({ visible: true });
+    expect(await site.sql("SELECT github_id FROM card_payees")).toEqual([]);
+  });
+
+  // spec/slopbot/cardPages.md, "A named payee opens setup without write access, and sees only their own step"
+  it("lets a payee without write access add bank details, and shows nothing else", async () => {
+    await site.cards("paying");
+    await gate();
+    await facts(400, 3);
+    await optedIn();
+    await ask(1, eve);
+    await site.sql("INSERT INTO card_payees (repository_id, mode, owner_id, github_id, login, set_by, set_at) VALUES (?, 'live', ?, ?, ?, ?, ?)", repositoryId, mona.id, ada.id, ada.login, mona.id, from(-day));
+    await site.sql("INSERT INTO card_payouts (payout_id, repository_id, mode, month, state, fresh_minor, taken_off_minor, amount_minor, payee_id, account_ref, method_ref, payment_ref, from_account, written_at, tried_at, posted_at) VALUES ('cpo_1', ?, 'live', '2026-11', 'posted', 4200, 0, 4200, ?, 'acct_0', 'pm_0', 'poi_0', 'fa_1', ?, ?, ?)", repositoryId, ada.id, from(-20 * day), from(-20 * day), from(-19 * day));
+    await paidThisYear(ada.id, 2_000_000_000);
+    await site.permission(repository, ada.login, "read");
+    await signIn(ada.login, setupPath);
+    await shown(named("heading", `You are named to be paid for ${repository}`)).toMatchObject({ visible: true });
+    await shown({ text: "$42.00 paid out" }).toMatchObject({ visible: true });
+    await shown({ text: "The November 2026 payout of $42.00 was sent to the bank." }).toMatchObject({ visible: true });
+    await shown({ text: taxForm }).toMatchObject({ visible: true });
+    for (const hidden of [named("button", "Turn off"), named("button", "Remove", { exact: false }), named("textbox", "GitHub login", { exact: false }), { text: eve.login }]) expect(await site.read(hidden)).toMatchObject({ visible: false });
+    await accessible();
+    await picture("setup-payee-only");
+    await phone("setup-payee-only");
+    await site.select(named("combobox", "Country you are paid in"), "United Kingdom");
+    await site.click(named("radio", "A company"));
+    await site.fill(named("textbox", "Email for Stripe"), "ada@payees.example");
+    await tabTo("Continue to Stripe");
+    await site.press("Enter");
+    await expect.poll(() => site.where(), { timeout: 30_000 }).toMatch(/^https:\/\/accounts\.stripe\.com\//u);
+    expect(await site.sql("SELECT github_id, country, entity, state FROM card_payee_accounts")).toEqual([{ github_id: ada.id, country: "GB", entity: "company", state: "missing" }]);
+  });
+
+  // spec/cards/payouts.md, "A payee's name is compared with the US Treasury's list, and a possible match waits for an administrator"
+  it("lets an owner decide about a payee's name with a reason and change it later", async () => {
+    const owner = { id: 18633264, login: "octo-owner" } as const;
+    await site.cards("paying");
+    await site.deploy({ ADMIN_GITHUB_IDS: String(owner.id), PROJECT_MODERATOR_GITHUB_IDS: "", OPERATOR_GITHUB_IDS: "" });
+    await site.user(owner.id, owner.login);
+    await gate();
+    await facts(400, 3);
+    await optedIn();
+    await site.sql("INSERT INTO card_payees (repository_id, mode, owner_id, github_id, login, set_by, set_at) VALUES (?, 'live', ?, ?, ?, ?, ?)", repositoryId, mona.id, ada.id, ada.login, mona.id, from(-day));
+    await site.sql("INSERT INTO card_payee_accounts (github_id, mode, account_ref, method_ref, country, entity, name, state, name_check, name_undecided, name_checked_at, changed_at, opened_at, looked_at) VALUES (?, 'live', 'acct_0', 'pm_0', 'US', 'person', 'Иван Петров', 'ready', 'held', 1, ?, ?, ?, ?)", ada.id, from(-hour), from(-9 * day), from(-9 * day), from(0));
+    await signIn(owner.login, "/admin?section=holds");
+    await shown({ text: "Иван Петров", exact: true }).toMatchObject({ visible: true });
+    await accessible();
+    await picture("admin-payee-names");
+    await phone("admin-payee-names");
+    await site.fill(named("textbox", "Reason for the decision"), "Looks like the one on the list.");
+    await site.click(named("button", "The one on the list"));
+    await shown({ text: "An owner marked this person as the one on the list." }).toMatchObject({ visible: true });
+    expect(await site.read(named("button", "The one on the list"))).toMatchObject({ visible: false });
+    await accessible();
+    await picture("admin-payee-names-marked");
+    await site.fill(named("textbox", "Reason for the decision"), "Compared by hand with the Treasury's list.");
+    await site.click(named("button", "Another person"));
+    await shown({ text: "No names wait", exact: true }).toMatchObject({ visible: true });
+    expect(await site.sql("SELECT entry_id, decision, reason, decided_by FROM card_name_decisions ORDER BY decision_id")).toEqual([{ entry_id: "whole-name", decision: "listed", reason: "Looks like the one on the list.", decided_by: owner.id }, { entry_id: "whole-name", decision: "another-person", reason: "Compared by hand with the Treasury's list.", decided_by: owner.id }]);
+  });
+
+  // spec/cards/payouts.md, "Payouts have their own switch, and recording sends nothing"
+  it("says payouts have not started while the switch only records", async () => {
+    await site.cards("recording");
+    await gate();
+    await facts(400, 3);
+    await optedIn();
+    await signIn(mona.login, setupPath);
+    await statusOf("Payouts have not started yet. Until they do, we record your project's shares.").toMatchObject({ visible: true });
+    await statusOf("Nobody is named yet.").toMatchObject({ visible: true });
+    await accessible();
+    await picture("setup-payouts-recording");
+  });
+
+  // spec/frontend/feePages.md, "The setup page says which payouts have not started"
+  it("names the payouts that have not started when only the other kind has, and tells a held person whom to write to", async () => {
+    const readPath = "/api/v1/slopbot-cards/repositories";
+    const payouts = { started: false, detailsOpen: false, payee: { login: mona.login, isYou: true, details: "ready", settlesAt: null, taxForm: "not-needed" }, readyMinor: 0, onItsWayMinor: 0, paidMinor: 0, last: null, waitsFor: null as string | null };
+    const deposits = { offered: true, wallet: "0x067672F421262f086e25b1789eaE05D9886D132d", monthMinor: 0, totalMinor: 375, waiting: false, payoutsStarted: true, onHold: false, payments: [{ network: "base-mainnet", amountMinor: 375, sentAt: "2027-02-01T00:15:00.000Z", transaction: `0x${"cd".repeat(32)}` }] };
+    const view = (cards: Partial<typeof payouts>, coins: Partial<typeof deposits>) => ({ on: true, repository, repositoryId, enabled: true, enabledSince: from(-day), testMode: false, told: true, trusted: [], pulls: [], earning: { status: "earns", waitingMinor: 0, readyMinor: 0, monthMinor: 0, pausedUntil: null }, payouts: { ...payouts, ...cards }, deposits: { ...deposits, ...coins } });
+    const inCoins = (text: string) => ({ text, within: named("region", "Project wallet for deposits") });
+    const hold = "Your payout is on hold. Email hello@slop.cash.";
+    await signIn(mona.login, "/");
+    await site.serve(readPath, 200, view({}, {}));
+    await site.open(setupPath);
+    await statusOf("Payouts for cards have not started yet. Until they do, we record your project's shares.").toMatchObject({ visible: true });
+    await shown(inCoins("A part is paid in the month after its deposit was kept.")).toMatchObject({ visible: true });
+    expect(await site.read({ text: "Payouts have not started yet." })).toMatchObject({ visible: false });
+    expect(await site.read({ text: hold })).toMatchObject({ visible: false });
+    await accessible();
+    await picture("setup-only-deposits-started");
+    await site.serve(readPath, 200, view({ started: true, detailsOpen: true, waitsFor: "hold" }, { payoutsStarted: false, onHold: true, payments: [] }));
+    await site.open(setupPath);
+    await shown(inCoins("Payouts for deposits have not started yet.")).toMatchObject({ visible: true });
+    await shown(inCoins(hold)).toMatchObject({ visible: true });
+    await statusOf(hold).toMatchObject({ visible: true });
+    expect(await site.read({ text: "Payouts have not started yet." })).toMatchObject({ visible: false });
+    await accessible();
+    await picture("setup-on-hold");
+    await phone("setup-on-hold");
+    await site.serve(readPath, 200, view({ started: true, detailsOpen: true, waitsFor: "check" }, { onHold: false }));
+    await site.open(setupPath);
+    await statusOf("We are still checking the next payout. There is nothing you need to do.").toMatchObject({ visible: true });
+    expect(await site.read({ text: hold })).toMatchObject({ visible: false });
+  });
+
   // spec/slopbot/cardDeposits.md, "A project can ask for cards only"
   it("lets a project choose cards only before it turns the gate on, and offer the deposit again later", async () => {
     await site.cards("live");
@@ -568,23 +734,24 @@ describe("Run the card gate on a repository", () => {
     expect(await stored()).toEqual([{ enabled: 1, deposits_off: 1 }]);
   });
 
-  // spec/frontend/feePages.md, "The card gate's deposit is exactly US$5 in a chain's stablecoin, kept to the address its ask fixed"
+  // spec/frontend/feePages.md, "The card gate's deposit is exactly US$5 in a chain's stablecoin, kept to the address its ask fixed"; spec/fees/projectPayments.md, "A project sees what it was paid and when, once a payment is paid"
   it("sets, changes and clears the project's wallet, says why an address is refused, and shows each deposit", async () => {
     const readPath = "/api/v1/slopbot-cards/repositories";
     const walletPath = `${readPath}/wallet`;
     const wallet = "0x067672F421262f086e25b1789eaE05D9886D132d";
     const pull = (number: number, shown: string, deposit?: string) => ({ number, login: ada.login, askedAt: from(-day), amountMinor: 500, chargesAfter: shown === "InNotice" ? from(5 * day) : null, shown, mayWaive: deposit === "held", ...(deposit === undefined ? {} : { deposit }) });
-    const view = (deposits?: { offered: boolean; wallet: string | null; monthMinor: number; totalMinor: number }, status = "earns") => ({
+    const view = (deposits?: { offered: boolean; wallet: string | null; monthMinor: number; totalMinor: number; waiting: boolean; payoutsStarted: boolean; onHold: boolean; payments: ReadonlyArray<{ network: string; amountMinor: number; sentAt: string; transaction: string }> }, status = "earns", depositsOff = false) => ({
       on: true, repository, repositoryId, enabled: true, enabledSince: from(-day), testMode: false, told: true, trusted: [],
       pulls: [pull(61, "WaitingForDecision", "held"), pull(62, "InNotice", "held"), pull(63, "OwesNothing", "sent-back"), pull(64, "ChargeNoted", "kept"), pull(65, "WaitingForCard")],
+      ...(depositsOff ? { depositsOff: true } : {}),
       earning: { status, waitingMinor: 0, readyMinor: 0, monthMinor: 0, pausedUntil: null },
       ...(deposits === undefined ? {} : { deposits }),
     });
-    const none = { offered: true, wallet: null, monthMinor: 0, totalMinor: 0 };
+    const none = { offered: true, wallet: null, monthMinor: 0, totalMinor: 0, waiting: false, payoutsStarted: false, onHold: false, payments: [] };
     const section = named("region", "Project wallet for deposits");
     const says = (text: string) => shown({ text, within: section }).toMatchObject({ visible: true });
     await signIn(mona.login, "/");
-    for (const closed of [view(), view({ ...none, offered: false }), view(none, "not-opted-in")]) {
+    for (const closed of [view(), view({ ...none, offered: false }), view(none, "not-opted-in"), view(none, "earns", true)]) {
       await site.serve(readPath, 200, closed);
       await site.open(setupPath);
       await shown(named("heading", "Recent pull requests")).toMatchObject({ visible: true });
@@ -638,6 +805,24 @@ describe("Run the card gate on a repository", () => {
     await site.click(named("button", "Clear wallet"));
     await says("The wallet is cleared. New requests give your project nothing.");
     expect((await site.sent()).filter((entry) => entry.path === walletPath).map((entry) => entry.method)).toEqual(["PUT", "PUT", "PUT", "PUT"]);
+
+    await site.serve(readPath, 200, view({ ...none, waiting: true }, "earns", true));
+    await site.open(setupPath);
+    await says("Payouts have not started yet.");
+    expect(await site.read({ text: "Paid to your project", within: section })).toMatchObject({ visible: false });
+
+    const payments = [{ network: "robinhood-mainnet", amountMinor: 375, sentAt: "2027-02-01T00:15:00.000Z", transaction: `0x${"ab".repeat(32)}` }, { network: "base-mainnet", amountMinor: 1125, sentAt: "2027-02-01T00:15:00.000Z", transaction: `0x${"cd".repeat(32)}` }];
+    await site.serve(readPath, 200, view({ ...none, wallet, totalMinor: 1500, payoutsStarted: true, payments }));
+    await site.open(setupPath);
+    await says("A part is paid in the month after its deposit was kept.");
+    await says("$3.75 in USDG on Robinhood Chain");
+    await says("$11.25 in USDC on Base");
+    await says("Sent Feb 1, 2027, 12:15 AM UTC");
+    expect(await site.read({ text: "Payouts have not started yet.", within: section })).toMatchObject({ visible: false });
+    await shown(named("link", "Transaction for $11.25 sent Feb 1, 2027, 12:15 AM UTC", { within: section })).toMatchObject({ href: `https://basescan.org/tx/0x${"cd".repeat(32)}` });
+    await accessible();
+    await picture("setup-wallet-paid");
+    await phone("setup-wallet-paid");
   });
 
   // spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on"

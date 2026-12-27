@@ -1,4 +1,4 @@
-// spec/settlement/signer.md, "One binding consent spends at most one nonce per vault and actor"; spec/settlement/signer.md, "Both possible winners stay retained"
+// spec/settlement/signer.md, "One binding consent spends at most one nonce per vault and actor"; spec/settlement/signer.md, "Both possible winners stay retained"; spec/settlement/payoutHoldGate.md, "An approval already signed for a held account is withdrawn, and nobody else waits for it"
 import { type Hex, keccak, recoverDigest } from "@repo/platform/chain/evm"
 import { type ConsentBudget, consentBudgetMatches, consentNonceReservable, initial as unbound } from "../../gen/settlement__signer.effect.vibe"
 import { type Bytes32, type EvmAddress, escrowAbi } from "../chain/evm/abi.ts"
@@ -16,9 +16,10 @@ export const STORED_BINDING = "bind:stored:"
 export const PENDING_BINDINGS = "pending-stored-bindings"
 const CONSENT_BUDGET = "bind:consent-nonce:"
 const OBSERVED = "binding-observed:"
+const WITHDRAWN_CONSENT = "binding-consent-withdrawn:"
 const consentHistoryLimit = 1000
 
-export function cancellationKey(attempt: Attempt) {
+export function cancellationKey(attempt: Pick<Attempt, "transactionId">) {
   return `binding-cancel:${attempt.transactionId.toLowerCase()}`
 }
 
@@ -100,8 +101,8 @@ export schema ConsentBudgetRecord {
   readonly nativeCeilingWei: string
 }
 
-function budgetOf(record: ConsentBudgetRecord): ConsentBudget {
-  return { vault: record.identity[2] ?? "", actor: Number(record.identity[3] ?? "0"), consent: record.fingerprint, nonce: record.nonce, transaction: record.transactionId.toLowerCase() }
+function budgetOf(record: ConsentBudgetRecord, withdrawn = false): ConsentBudget {
+  return { vault: record.identity[2] ?? "", actor: Number(record.identity[3] ?? "0"), consent: record.fingerprint, nonce: record.nonce, transaction: record.transactionId.toLowerCase(), withdrawn }
 }
 
 effect function budgetRecord(entries: Entries, key: string) {
@@ -110,9 +111,27 @@ effect function budgetRecord(entries: Entries, key: string) {
   return Schema.decodeUnknownEffect(ConsentBudgetRecord)(stored) catch effect () => { throw new AttemptHeld({ reason: "Binding consent history malformed" }) }
 }
 
+schema CancelledFor {
+  readonly reason: { readonly kind: string }
+}
+
+schema FinalWinner {
+  readonly proof: { readonly outcome: string }
+}
+
+effect function withdrawnForHold(entries: Entries, transactionId: string) {
+  const cancelled = try entries.get(cancellationKey({ transactionId }))
+  const observed = try entries.get(observationKey(transactionId))
+  if (cancelled === undefined || observed === undefined) return false
+  const cause = Schema.decodeUnknownEffect(CancelledFor)(cancelled) catch effect () => { throw malformed() }
+  const winner = Schema.decodeUnknownEffect(FinalWinner)(observed) catch effect () => { throw malformed() }
+  return cause.reason.kind === "on-hold" && winner.proof.outcome === "superseded"
+}
+
 export effect function unusedConsent(entries: Entries, deployment: Deployment, data: Hex) {
   const consent = try consentIdentity(deployment, data)
-  if ((try entries.get(consent.key)) !== undefined) throw new AttemptHeld({ reason: "Binding consent nonce already consumed; operator review required" })
+  const reserved = try budgetRecord(entries, consent.key)
+  if (reserved !== undefined && !(try withdrawnForHold(entries, reserved.transactionId))) throw new AttemptHeld({ reason: "Binding consent nonce already consumed; operator review required" })
   return consent
 }
 
@@ -151,12 +170,17 @@ export effect function reserveConsent(entries: Entries, deployment: Deployment, 
     if (attempt.network !== deployment.network || attempt.vault.toLowerCase() !== deployment.vault) continue
     const signed = readSignedType2(attempt.rawTransaction as Hex)
     if (signed === undefined) throw malformed()
-    if ((try consentIdentity(deployment, signed.request.data)).identity[3] === consent.identity[3]) try retainedConsent(entries, deployment, attempt, true)
+    if ((try consentIdentity(deployment, signed.request.data)).identity[3] === consent.identity[3] && !(try withdrawnForHold(entries, attempt.transactionId))) try retainedConsent(entries, deployment, attempt, true)
   }
   const listed = try entries.list(CONSENT_BUDGET, consentHistoryLimit)
   const history: ConsentBudget[] = []
-  for (const entry of listed) history.push(budgetOf(Schema.decodeUnknownEffect(ConsentBudgetRecord)(entry.value) catch effect () => { throw malformed() }))
-  const budget = { vault: deployment.vault, actor: Number(consent.identity[3]), consent: consent.fingerprint, nonce, transaction: transactionId.toLowerCase() } satisfies ConsentBudget
+  for (const entry of listed) {
+    const reserved = Schema.decodeUnknownEffect(ConsentBudgetRecord)(entry.value) catch effect () => { throw malformed() }
+    const withdrawn = reserved.fingerprint === consent.fingerprint && (try withdrawnForHold(entries, reserved.transactionId))
+    if (withdrawn) try entries.put(`${WITHDRAWN_CONSENT}${reserved.transactionId}`, reserved)
+    history.push(budgetOf(reserved, withdrawn))
+  }
+  const budget = { vault: deployment.vault, actor: Number(consent.identity[3]), consent: consent.fingerprint, nonce, transaction: transactionId.toLowerCase(), withdrawn: false } satisfies ConsentBudget
   if (!consentNonceReservable(history, budget)) throw new AttemptHeld({ reason: "Binding consent history exceeds review bound" })
   const envelope = gasEnvelope(deployment.gasCeiling)
   try entries.put(consent.key, {
@@ -180,7 +204,7 @@ export effect function retainedConsent(entries: Entries, deployment: Deployment,
   const consent = try consentIdentity(deployment, signed.request.data)
   const record = try budgetRecord(entries, consent.key)
   const ceiling = record === undefined ? undefined : parseNativeCostLimit(record.nativeCeilingWei)
-  const expected = { vault: deployment.vault, actor: Number(consent.identity[3]), consent: consent.fingerprint, nonce: signed.request.nonce, transaction: attempt.transactionId.toLowerCase() } satisfies ConsentBudget
+  const expected = { vault: deployment.vault, actor: Number(consent.identity[3]), consent: consent.fingerprint, nonce: signed.request.nonce, transaction: attempt.transactionId.toLowerCase(), withdrawn: false } satisfies ConsentBudget
   const matches = record !== undefined && ceiling !== undefined
     && attempt.bindingConsentBudgetKey === consent.key && attempt.fingerprint === consent.fingerprint
     && JSON.stringify(record.identity) === JSON.stringify(consent.identity) && record.fingerprint === consent.fingerprint

@@ -16,6 +16,10 @@
       "migrations_dir": "../../../migrations"
     }
   ],
+  "services": [
+    { "binding": "SLOPBOT", "service": "slop-slopbot" },
+    { "binding": "SLOP_NOTIFY", "service": "slop-notify" }
+  ],
   "vars": {
     "SLOP_ENVIRONMENT": "production",
     "FEE_CONVERTER_MODE": "live",
@@ -37,6 +41,7 @@
     "KYBERSWAP_CLIENT_ID": "slop-fee-converter",
     "BUYBACK_MODE": "live",
     "SLOP_DISTRIBUTION_MODE": "off",
+    "PROJECT_PAYMENT_MODE": "record",
     "BUYBACK_START_AT": "2026-11-12T00:00:00.000Z",
     "BUYBACK_SHARE_BPS": "5000",
     "BUYBACK_MIN_BRIDGE_MICRO": "25000000",

@@ -1,0 +1,11 @@
+// spec/fees/projectPayments.md, "A payment is signed only when the wallet, the list, the holds and the day all allow it"
+import { payoutHold, payoutHoldOfWallet } from "@repo/backend/payoutHolds"
+import { D1 } from "@repo/platform/d1"
+import { AccountHolds } from "@repo/ports/slopbot"
+
+export const accountHolds = Layer.effect(AccountHolds, effect {
+  const database = try D1
+  return {
+    holdOf: (subject) => Effect.provideService(subject.kind === "account" ? payoutHold(subject.accountId) : payoutHoldOfWallet(subject.address), D1, database),
+  }
+})

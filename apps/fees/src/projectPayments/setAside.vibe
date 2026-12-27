@@ -1,0 +1,31 @@
+// spec/fees/projectPayments.md, "Money due to projects and not yet paid is never spent on anything else"
+import { type NonEmpty, first, list, sql } from "@repo/platform/d1"
+import type { Network } from "../../gen/fees__runtime.effect.vibe"
+import { type PaymentRail, paymentRail } from "./rail.ts"
+
+export error SetAsideUnread { network: string }
+
+schema Total { readonly total: string }
+
+function nonEmpty(names: ReadonlyArray<string>): names is NonEmpty<string> {
+  return names.length > 0
+}
+
+export effect function setAside(rail: PaymentRail) {
+  const { ledgers } = rail
+  if (!nonEmpty(ledgers)) return 0n
+  const row = try first(Total, sql`SELECT CAST(COALESCE(SUM(CAST(d.amount AS INTEGER) * 7500 / 10000), 0) AS TEXT) AS total FROM submission_fee_deposits d
+    WHERE d.network IN ${list(ledgers)} AND lower(d.kept_to) = ${rail.feeWallet} AND lower(d.token) = ${rail.token}
+      AND (d.state IN ('kept_due', 'kept') OR EXISTS (SELECT 1 FROM card_deposits c WHERE c.item = d.item AND c.paid_network = d.network AND c.paid_deposit_id = d.deposit_id AND c.outcome IN ('kept_due', 'kept')))
+      AND COALESCE((SELECT c.shared FROM card_deposits c WHERE c.item = d.item AND c.paid_network = d.network AND c.paid_deposit_id = d.deposit_id AND lower(c.kept_to) = lower(d.kept_to)), 1) <> 0
+      AND NOT EXISTS (SELECT 1 FROM project_payment_deposits n JOIN project_payments p ON p.id = n.payment_id WHERE n.network = d.network AND n.deposit_id = d.deposit_id AND p.phase = 'paid')`)
+  if (row === undefined) throw new SetAsideUnread({ network: rail.network })
+  return try orDie(Effect.try(() => BigInt(row.total)))
+}
+
+export effect function spendable(network: Network, feeWallet: string, balance: bigint) {
+  const rail = paymentRail(network, feeWallet)
+  if (rail === undefined) return balance
+  const aside = try setAside(rail)
+  return aside >= balance ? 0n : balance - aside
+}

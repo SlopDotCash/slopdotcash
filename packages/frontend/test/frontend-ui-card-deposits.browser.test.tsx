@@ -371,11 +371,18 @@ describe("Read about deposits only once they are open", () => {
     await fits(`open-${name.replace("/", "-")}`);
   });
 
-  it("/slopbot offers both and still says payouts have not started", async () => {
+  it("/slopbot offers both and sends to the maintainer terms for when payouts start", async () => {
     await render(<RecordTermsPage name="slopbot" deposits />);
     await says("save a card or pay a refundable US$5 deposit in USDC or USDG.");
-    await says("Payouts have not started yet, for cards or for deposits.");
+    await says("Stablecoin deposits pay US$3.75 each, with a limit of their own.");
+    await says("The maintainer terms cover the limits, the wait and when payouts start.");
     expect(words()).not.toMatch(/SLOP\b/u);
+  });
+
+  it("the maintainer terms still say payouts have not started", async () => {
+    await render(<RecordTermsPage name="slopbot/maintainer-terms" deposits />);
+    await says("Payouts have not started yet. That is so for cards and for stablecoin deposits.");
+    await says("Those payouts have not started yet, and there is no start date.");
   });
 
   it("the maintainer terms' section is Slop Cash's alone", async () => {

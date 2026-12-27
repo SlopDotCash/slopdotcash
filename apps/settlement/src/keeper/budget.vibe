@@ -18,6 +18,10 @@ import { decimal, exact, quantityOf, widen } from "./units.ts"
 
 export error BudgetRefused { reason: string; classified?: ClassifiedError }
 
+export interface GasState {
+  gasReconciled: boolean
+}
+
 export interface GasScope {
   readonly config: KeeperConfig
   readonly core: KeeperCore

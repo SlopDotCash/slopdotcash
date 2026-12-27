@@ -5,7 +5,7 @@
     "resolvedBranch": "main",
     "commit": "1ab0580604d66f57f662a6b47fab89b2a11e7da3",
     "path": "docs/slop-product-requirements.md",
-    "sha256": "69fada52a629888bdda5fae656ab57ded346ba183fdcb79806fd2fcf570db5fd",
+    "sha256": "f24a474618d0391e79e81283d2ec10d1f0c4ab9a91db7aabd951f0ae36c0c1d3",
     "matchingMainCommit": null
   },
   "meaning": "Every source subsection is retained. Domain mapping is not transition equivalence or implementation acceptance.",
@@ -1037,6 +1037,26 @@
           ]
         },
         {
+          "spec": "spec/cards/payouts.md",
+          "rules": [
+            "Story: Pay a project its share once a month, and never twice",
+            "Story: Pay a project its share once a month, and never twice / Payouts have their own switch, and recording sends nothing",
+            "Story: Pay a project its share once a month, and never twice / An admin picks who is paid, and only that person gives bank details",
+            "Story: Pay a project its share once a month, and never twice / The admin who named the payee is still one, or a current admin confirms the payee",
+            "Story: Pay a project its share once a month, and never twice / What Stripe says about a payee is read again before every payment, and a change waits 7 days",
+            "Story: Pay a project its share once a month, and never twice / Money leaves only when every check is clear, and a check that was not read is not clear",
+            "Story: Pay a project its share once a month, and never twice / A tax form counts once an administrator recorded it, under the same name and before it expires",
+            "Story: Pay a project its share once a month, and never twice / A payee's name is compared with the US Treasury's list, and a possible match waits for an administrator",
+            "Story: Pay a project its share once a month, and never twice / A payment is written down with its exact shares before anything is sent, once a month and from US$25",
+            "Story: Pay a project its share once a month, and never twice / Nothing is sent when the account holds too little, and the month stays open",
+            "Story: Pay a project its share once a month, and never twice / A share is in at most one payment that still counts",
+            "Story: Pay a project its share once a month, and never twice / A payment is looked up at Stripe before it is tried again, and is never given up because time passed",
+            "Story: Pay a project its share once a month, and never twice / Posted is not final, and shares come free only when Stripe can no longer send the payment",
+            "Story: Pay a project its share once a month, and never twice / What a person was paid is added to their total in the same write",
+            "Story: Pay a project its share once a month, and never twice / The setup page names the payee, and says what waits, what is on its way and what was paid"
+          ]
+        },
+        {
           "spec": "spec/cards/places.md",
           "rules": [
             "Story: Refuse payments where US sanctions law bars them",
@@ -1077,7 +1097,8 @@
             "Story: Pay a refundable stablecoin deposit instead of saving a card / A paid deposit stands in for a card on its own pull request only",
             "Story: Pay a refundable stablecoin deposit instead of saving a card / A deposit is kept only after a seven-day notice of its own",
             "Story: Pay a refundable stablecoin deposit instead of saving a card / Every paid deposit gets one outcome, kept only for a confirmed rejection, and every doubt refunds",
-            "Story: Pay a refundable stablecoin deposit instead of saving a card / An admin sets the wallet a project's part goes to, and a new owner clears it"
+            "Story: Pay a refundable stablecoin deposit instead of saving a card / An admin sets the wallet a project's part goes to, and a new owner clears it",
+            "Story: Pay a refundable stablecoin deposit instead of saving a card / Just before a payment, Slopbot says whether the wallet's owner and admin still stand"
           ]
         },
         {
@@ -1757,6 +1778,25 @@
           ]
         },
         {
+          "spec": "spec/backend/payoutHolds.md",
+          "rules": [
+            "Story: Hold one account's payouts",
+            "Story: Keep one copy of the Treasury list"
+          ]
+        },
+        {
+          "spec": "spec/backend/taxForms.md",
+          "rules": [
+            "Story: Ask for a tax form only from a person whose payments reach the line"
+          ]
+        },
+        {
+          "spec": "spec/settlement/payoutHoldGate.md",
+          "rules": [
+            "Story: Pay everyone but a held account"
+          ]
+        },
+        {
           "spec": "spec/settlement/payoutIdentityHold.md",
           "rules": [
             "Story: Configure thresholds, payer entities and private verification status",
@@ -2040,6 +2080,21 @@
             "Story: Take, return and split a card gate deposit exactly as it was asked / A payer on the US sanctions list is never accepted, kept or refunded, and an unread list delays only that deposit",
             "Story: Take, return and split a card gate deposit exactly as it was asked / Only Slop's part of a kept deposit is fee income, once",
             "Story: Take, return and split a card gate deposit exactly as it was asked / Anyone may read a deposit's state, and a way to pay is offered only while it would count"
+          ]
+        },
+        {
+          "spec": "spec/fees/projectPayments.md",
+          "rules": [
+            "Story: Pay each project its part once, and never use that money for anything else / The switch is off, record or live, and only live signs",
+            "Story: Pay each project its part once, and never use that money for anything else / A deposit is due its part once, and never when the contract already paid the project",
+            "Story: Pay each project its part once, and never use that money for anything else / The payment is written before anything is sent, and a deposit is in at most one that has not failed",
+            "Story: Pay each project its part once, and never use that money for anything else / A payment is signed only when the wallet, the list, the holds and the day all allow it",
+            "Story: Pay each project its part once, and never use that money for anything else / A payment is signed with room for a much higher gas price",
+            "Story: Pay each project its part once, and never use that money for anything else / A payment is paid only when it is final on chain and matches its record",
+            "Story: Pay each project its part once, and never use that money for anything else / An administrator is told when a payment needs a person",
+            "Story: Pay each project its part once, and never use that money for anything else / Money due to projects and not yet paid is never spent on anything else",
+            "Story: Pay each project its part once, and never use that money for anything else / What each person was paid is written once, by one function",
+            "Story: Pay each project its part once, and never use that money for anything else / A project sees what it was paid and when, once a payment is paid"
           ]
         }
       ],

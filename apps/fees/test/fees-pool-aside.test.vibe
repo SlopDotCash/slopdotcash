@@ -1,0 +1,101 @@
+import { layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { D1, type Statement, d1, rows, sql } from "@repo/platform/d1"
+import { isoAt } from "@repo/platform/clock"
+import { serve } from "@repo/platform/testing/chains"
+import { settableClock } from "@repo/platform/testing/clock"
+import { internet } from "@repo/platform/testing/internet"
+import { asFetch, quotesFake } from "@repo/platform/testing/quotes"
+import type { Address, Hex } from "viem"
+import type { Event } from "../gen/fees__buybackPool.ts"
+import type { Sender, WorkerConfig } from "../gen/fees__runtime.ts"
+import type { PoolInstance } from "../src/buybackPool/codec.vibe"
+import { poolInstance } from "../src/buybackPool/evidence.vibe"
+import { type PoolSettings, robinhoodPool } from "../src/buybackPool/run.vibe"
+import { send } from "../src/buybackPool/store.vibe"
+import { feeChain } from "../src/evm/client.vibe"
+import { circleUsdc, kyberswap, robinhoodUsdg, slopToken } from "../src/runtime/pins.ts"
+import { evmFeeWallet } from "../src/signer/feeWallet.vibe"
+import { recoveryLease, same } from "./support/checks.vibe"
+import { dayMs, generationInstance, generationNames, journalDatabase } from "./support/journal.ts"
+import { paymentChain, paymentRpc } from "./support/paymentChain.ts"
+
+const generation = 6
+const start = 1794441600000
+const hour = 3_600_000
+const offset = generation * 1000 * dayMs
+const usdg = robinhoodUsdg as Address
+const native = { perTransaction: 200_000_000_000_000n, perDay: 2_000_000_000_000_000n, additionalFeeReserve: 0n }
+const limits = {
+  startAt: start, shareBps: 5_000n, minBridgeMicro: 25_000_000n, maxBridgeCostBps: 1_000n, maxBridgeNativeFee: [], minBuyMicro: 22_500_000n,
+  minBurnMicro: 5_000_000n, maxSlippageBps: 100, maxPriceImpactBps: 300, runCapMicro: 1_000_000_000n, dailyCapMicro: 5_000_000_000n, unfilledAlertSeconds: 3_600n, solanaBridgeNative: undefined,
+}
+const dryRun = { source: 1, converterMode: "Live", buybackMode: "DryRun", networks: ["Robinhood"], keys: ["Robinhood"], nativeLimits: ["Robinhood"], evmWallet: 1, solanaWallet: 2 } satisfies WorkerConfig
+const word = (value: number, fill = "0") => `0x${value.toString(16).padStart(64, fill)}`
+
+schema Decided { readonly state: string; readonly reason: string | null; readonly amount_in: string }
+
+layer(Layer.empty, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
+  it.effect(`The purchase with USDG on Robinhood Chain uses only what is left after the parts due to projects (spec/fees/projectPayments.md, "Money due to projects and not yet paid is never spent on anything else")`, () => Effect.scoped(effect {
+    const { db } = try acquireRelease(promise(() => journalDatabase("pool-aside")), (found) => promise(() => found[Symbol.asyncDispose]()))
+    const journal = generationInstance(generation, "Robinhood")
+    const names = generationNames(generation)
+    const wallet = (journal.held.wallets[0] ?? "") as Address
+    const chain = paymentChain(4663, robinhoodUsdg, wallet)
+    const { url } = try acquireRelease(promise(() => serve(paymentRpc(chain))), (server) => promise(() => server.close()))
+    const quotes = quotesFake()
+    quotes.kyberswap.route({ chain: "robinhood", tokenIn: usdg, tokenOut: slopToken as Address, amountOut: (amount) => amount * 1_000_000_000_000n, routerAddress: kyberswap.router as Address, amountInUsd: "120", amountOutUsd: "120", gasUsd: "0", l1FeeUsd: "0" })
+    const fetch = asFetch(internet({ quotes: quotes.handler, rpc: { [url]: paymentRpc(chain) } }).handler)
+    const clock = settableClock(offset + start + 2 * hour)
+    const services = Layer.mergeAll(d1(db), webCrypto, clock.layer)
+    let held = journal.held
+
+    const write = effect (statement: Statement) => { try Effect.provide(effect { return try (try D1).run(statement) }, services) }
+    const at = try isoAt(offset + start + hour)
+    const arrival = effect (index: number, take: number) => {
+      const id = `aside-bridge-${index}`
+      const quote = JSON.stringify({ provider: "debridge", orderId: word(index), takeToken: robinhoodUsdg, takeAmount: String(take), takeChainId: "4663", receiver: wallet, nativeFee: "0", salt: String(index) })
+      try write(sql`INSERT INTO fee_conversions (kind, id, run_id, network, mode, fee_wallet, token, target_token, amount_in, route, min_amount_out, quote, tx_id, raw_tx, evm_nonce, amount_out, state, created_at, updated_at, submitted_at, finalized_at)
+        VALUES ('bridge', ${id}, ${`g${generation}:seeded-bridge`}, 'base', 'live', ${wallet}, ${circleUsdc.base}, ${robinhoodUsdg}, '500000000', 'debridge', ${String(take)}, ${quote}, ${word(index, "f")}, '0x01', ${index}, '500000000', 'finalized', ${at}, ${at}, ${at}, ${at})`)
+      try write(sql`INSERT INTO fee_bridge_outcomes (bridge_id, source_network, order_id, outcome, token, amount, evidence_network, evidence_block, evidence_block_hash, run_id, observed_at)
+        VALUES (${id}, 'base', ${word(index)}, 'arrived', ${robinhoodUsdg}, ${String(take)}, 'robinhood', ${index}, ${word(index, "b")}, ${runId}, ${at})`)
+    }
+    const built = effect { return try Effect.provide(poolInstance({ scope: journal.scope, offset, held, names, wallet, journal: { ...journal, held }, assets: [{ token: robinhoodUsdg, booked: [] }], bookedSlop: [], kept: [] }), services) }
+    const step = effect (event: Event, by: Sender) => {
+      const instance: PoolInstance = try built
+      held = (try Effect.provide(send(instance, event, by, { runId: `${journal.scope}pool-decisions`, wallet }), services)).instance.held
+    }
+    const settings: PoolSettings = { runId: `${journal.scope}aside`, wallet, limits, native, kyber: { clientId: kyberswap.clientId, buyback: { receiver: wallet, maxBridgeCostBps: 1_000n } } }
+    const purchase = effect (runText: string) => {
+      const signer = Layer.provideMerge(evmFeeWallet({ network: "Robinhood", wallet, key: Redacted.make(`0x${(generation + 1).toString(16).padStart(64, "0")}` as Hex), runtime: held.runtime, limits: native, gasMultiple: 10n, kyber: settings.kyber }), feeChain({ network: "Robinhood", wallet, urls: Redacted.make([url]), timeoutMs: 10_000 }))
+      const instance = try built
+      const result = try Effect.provideService(Effect.provide(Effect.provide(robinhoodPool(instance, { ...settings, runId: runText }), Layer.mergeAll(services, signer)), FetchHttpClient.layer), FetchHttpClient.Fetch, fetch)
+      held = result.instance.held
+    }
+
+    try step({ type: "setReleaseVariable", variable: true }, "Owner")
+    try step({ type: "publishWorker", config: dryRun }, "ReleaseWorkflow")
+    try step({ type: "verifyReadiness" }, "Owner")
+    const runId = try Effect.provide(recoveryLease({ ...journal, held }, names), services)
+    for (const id of [1, 2, 3]) {
+      try write(sql`INSERT INTO card_deposits (repository_id, pull_number, author_id, item, kept_to, shared, asked_at, paid_at, paid_network, paid_deposit_id, outcome, outcome_at)
+        VALUES (1, ${id}, 77, ${word(id)}, ${wallet}, 1, 'a', 'b', 'robinhood-split', ${id}, 'kept', ${at})`)
+      try write(sql`INSERT INTO submission_fee_deposits (network, deposit_id, item, payer, token, amount, kept_to, tx_hash, block_number, block_time, finalized_at, accepted, state, resolve_tx, resolved_at)
+        VALUES ('robinhood-split', ${id}, ${word(id)}, ${slopToken}, ${robinhoodUsdg}, '5000000', ${wallet}, ${word(id)}, 1, ${at}, ${at}, 1, 'kept', ${word(id + 500)}, ${at})`)
+    }
+    chain.balance = 30_000_000n
+    try arrival(11, 30_000_000)
+    try purchase(runId)
+    const asked = () => quotes.calls.filter((call) => call.service === "kyberswap").map((call) => new URL(call.url).searchParams.get("amountIn"))
+    const below = asked()
+    chain.balance = 131_250_000n
+    try arrival(12, 100_000_000)
+    try purchase(runId)
+    const decided = try Effect.provide(rows(Decided, sql`SELECT state, reason, amount_in FROM fee_conversions WHERE network = 'robinhood' AND kind = 'buyback' ORDER BY rowid`), services)
+    try same({ below, asked: asked(), decided: decided.map((row) => [row.reason, row.amount_in]) }, {
+      below: [],
+      asked: ["120000000"],
+      decided: [["below the minimum purchase value", "18750000"], [null, "120000000"]],
+    })
+  }))
+})

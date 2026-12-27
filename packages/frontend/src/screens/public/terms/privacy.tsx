@@ -6,6 +6,30 @@ import type { TermsPage } from "./terms.ts";
 const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 const updated = (deposits: boolean) => day.format(new Date(deposits && depositTerms.version > cardTerms.version ? depositTerms.version : cardTerms.version));
 
+const payoutRecords = (
+  <>
+    <li>
+      <strong>Who a project pays.</strong> The GitHub login and account
+      number of the person named, who named them and when, and every change.
+      Once they give their details to Stripe: Stripe&apos;s references for
+      them, their country, whether they are a person or a company, and their
+      name as Stripe has it. We need the name to check it against the US
+      Treasury&apos;s sanctions list before each payout.
+    </li>
+    <li>
+      <strong>Payouts.</strong> The amount, month and result of each one, and
+      the shares it covers. This keeps a project from being paid twice.
+    </li>
+    <li>
+      <strong>Tax forms.</strong> Which form is on file for a payee, when it
+      was signed, when it expires and who recorded it. We don&apos;t keep the
+      form or any tax number in this service. This record, and any decision
+      about a name that looks like one on the sanctions list, carries the
+      payee&apos;s name and can&apos;t be deleted.
+    </li>
+  </>
+);
+
 export const privacy = (deposits: boolean): TermsPage => ({
   title: "Privacy policy",
   stamp: `Last updated ${updated(deposits)}`,
@@ -50,6 +74,12 @@ export const privacy = (deposits: boolean): TermsPage => ({
         When you open the card page, we read the country and region that your
         connection comes from, to see whether US sanctions law lets us take a
         payment there. We don&apos;t store that.
+      </p>
+      <p>
+        If a project names you to be paid, you give your bank details to Stripe
+        on its page. We send Stripe your GitHub login, your country, whether you
+        are a person or a company, and the email address you type on our page. We
+        don&apos;t keep that address, and we never see the bank account.
       </p>
 
       <h2>Card service: what we store, and why</h2>
@@ -105,6 +135,7 @@ export const privacy = (deposits: boolean): TermsPage => ({
           charge, Stripe&apos;s fee and what the project gets. This decides what a
           project gets.
         </li>
+        {payoutRecords}
       </ul>
 
       <h2>Card service: who can see it</h2>
@@ -113,7 +144,9 @@ export const privacy = (deposits: boolean): TermsPage => ({
         They can show that a card was asked for or saved, and that a charge is
         due or waived. People with write access to the repository can also see
         whether each charge there was made, failed, refunded or disputed, and
-        what the project&apos;s shares add up to. They never see your card. A
+        what the project&apos;s shares add up to. They can see who is named to be
+        paid and what was paid, but not that person&apos;s name at Stripe, their
+        country or their bank. They never see your card. A
         contributor who is asked for a card can see how many of the
         project&apos;s last 20 decided pull requests were merged.
       </p>

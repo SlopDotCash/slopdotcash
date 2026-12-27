@@ -1,4 +1,5 @@
 import { assert, layer } from "@effect/vitest"
+import { type TestHolds, holdsBody, holdsKey } from "./support/keeperHolds.ts"
 import { ed25519 } from "@noble/curves/ed25519.js"
 import { bytesToHex } from "@noble/hashes/utils.js"
 import type { ReviewedSolanaPrizeProgram } from "@repo/platform/chain/reviewed"
@@ -41,6 +42,8 @@ interface Pot {
   readonly prize: Address
   readonly prizeId: Bytes32
 }
+
+const holds: TestHolds = { held: [] }
 
 service Bench {
   readonly chain: PrizeChain
@@ -97,7 +100,7 @@ const Started = Layer.effect(Bench, effect {
   const published = new Map<string, string>()
   const served = try acquireRelease(promise(() => serve(async (request) => {
     const url = new URL(request.url)
-    const answer = published.get(`${url.pathname}${url.search}`)
+    const answer = holdsBody(request, holds) ?? published.get(`${url.pathname}${url.search}`)
     return answer === undefined ? new Response("missing", { status: 404 }) : new Response(answer, { headers: { "content-type": "application/json" } })
   })), (server) => promise(() => server.close()))
   const control: ProxyControl = { dropping: false }
@@ -141,7 +144,7 @@ effect function keeperRun(pots: ReadonlyArray<Pot>, options: Options) {
   const { chain, review, operator, registry, scratch } = try Bench
   const mode = options.execute === false ? "DryRun" as const : "Execute" as const
   const text = try Effect.try(() => JSON.stringify({
-    apiOrigin: registry, network, projectIds: [], signer: operator.address, rpcUrl: options.rpcUrl ?? chain.validator.url, perRun: 10, prizePerRun: options.prizePerRun ?? 25,
+    apiOrigin: registry, network, projectIds: [], signer: operator.address, rpcUrl: options.rpcUrl ?? chain.validator.url, perRun: 10, holdsKey, prizePerRun: options.prizePerRun ?? 25,
     gas: { perTransaction: "100000000", perDay: "100000000000", additionalFeeReserve: "0" },
     prizeVaults: pots.map((pot) => ({ network, vault: pot.prize, owner: chain.keys.sponsor.address, prizeId: pot.prizeId })),
   }))
@@ -417,7 +420,7 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     }, { split: { state: "split_waiting", error: undefined, sent: 0 }, failed: false, staging: true })
   }, TIMEOUT)
 
-  it.effect(`a committed picks batch has its awards committed and paid; payable binding is prior until the replacement activates and a missing token account is created by the keeper (spec/settlement/keeperScan.md, "Story: Carry a prize vault from its signed split to payment"; spec/contracts/solanaPrize.md, "The identity authority binds a wallet that co-signed the binding, a replacement waits three days, and the owner cannot cancel an active binding before the payout deadline"; spec/contracts/solanaPrize.md, "Anyone pays a committed award to the wallet of its actor's payable binding, at the version the caller names")`, () => effect {
+  it.effect(`a committed picks batch has its awards committed and paid; payable binding is prior until the replacement activates and a missing token account is created by the keeper (spec/settlement/payoutHoldGate.md, "The keeper steps over a held account, and a month with a closed part is not complete"; spec/settlement/keeperScan.md, "Story: Carry a prize vault from its signed split to payment"; spec/contracts/solanaPrize.md, "The identity authority binds a wallet that co-signed the binding, a replacement waits three days, and the owner cannot cancel an active binding before the payout deadline"; spec/contracts/solanaPrize.md, "Anyone pays a committed award to the wallet of its actor's payable binding, at the version the caller names")`, () => effect {
     const { chain, pots } = try Bench
     const { keys, addresses } = chain
     const pot = pots.picks
@@ -431,17 +434,25 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     try bind(pot, 6001n, replacement, 1n)
     try bind(pot, 6002n, second)
     const before = try balanceOf(second)
+    holds.held = ["6001"]
+    const partly = try step([pot], { journal: "picks" })
+    holds.held = []
     const committed = try step([pot], { journal: "picks" })
+    holds.held = ["6001"]
+    const besideHeld = try step([pot], { journal: "picks" })
+    holds.held = []
     const paid = try step([pot], { journal: "picks" })
     try same({
+      partly: [stateOf(partly, "prize-awards"), partly.results.filter((result) => result.state === "held").length],
       committed: stateOf(committed, "prize-awards"),
-      paid: paid.results.filter((result) => result.state === "submitted").length,
+      besideHeld: [besideHeld, paid].map((run) => run.results.filter((result) => result.state === "submitted").length),
       before,
       balances: [try balanceOf(first), try balanceOf(replacement), try balanceOf(second)],
       failed: hasFailures(paid.results),
     }, {
-      committed: { state: "awards_committing", error: undefined, sent: 2 },
-      paid: 2,
+      partly: [{ state: "awards_committing", error: undefined, sent: 1 }, 1],
+      committed: { state: "awards_committing", error: undefined, sent: 1 },
+      besideHeld: [0, 1],
       before: undefined,
       balances: [588_000n, undefined, 588_000n],
       failed: false,

@@ -1,4 +1,4 @@
-// spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled"; spec/fees/runtime.md, "The release variable gates production publication, never a running Worker"; spec/fees/distributionFunding.md, "The mode is off, dry run or live; staging stays off and live needs the recorded binding and activation"; spec/operations/release.md, "Slopbot, the card service and the site release with one card mode and one list of repositories"
+// spec/cards/payouts.md, "Payouts have their own switch, and recording sends nothing"; spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled"; spec/fees/runtime.md, "The release variable gates production publication, never a running Worker"; spec/fees/distributionFunding.md, "The mode is off, dry run or live; staging stays off and live needs the recorded binding and activation"; spec/operations/release.md, "Slopbot, the card service and the site release with one card mode and one list of repositories"
 import { type Environment, cardsPublishable } from "../../../gen/operations__release.effect.vibe"
 import { byteOrder } from "../manifest/inventory.vibe"
 
@@ -299,8 +299,22 @@ function cardIssue(reviewed: ReadonlyArray<Reviewed>) {
     : "CARD_MODE and CARD_PILOT_REPOSITORIES must be the same in Slopbot, the card service and the site, and CARD_MODE one of off, record, test, live and paused"
 }
 
+const payoutModes: ReadonlySet<string> = new Set(["off", "record", "live"])
+const payoutSecrets = ["STRIPE_PAYOUTS_KEY", "STRIPE_PAYOUTS_ACCOUNT", "STRIPE_PAYOUTS_WEBHOOK_SECRET"]
+
+function payoutIssue(reviewed: ReadonlyArray<Reviewed>) {
+  const cards = reviewed.find((entry) => entry.file.name === "slop-cards")
+  const mode = cards?.file.vars?.CARD_PAYOUT_MODE ?? "off"
+  if (!payoutModes.has(mode)) return "CARD_PAYOUT_MODE must be one of off, record and live"
+  if (mode !== "live") return undefined
+  if (cardVars(cards).mode !== "live") return "CARD_PAYOUT_MODE is live, so CARD_MODE must be live too"
+  const required = new Set(cards?.file.expectedSecrets)
+  const missing = payoutSecrets.filter((name) => !required.has(name))
+  return missing.length === 0 ? undefined : `CARD_PAYOUT_MODE is live, so expectedSecrets of slop-cards must list ${missing.join(", ")}`
+}
+
 export function isolationIssue(reviewed: ReadonlyArray<Reviewed>) {
-  const misplaced = reviewed.map(posterKeyIssue).find((issue) => issue !== undefined) ?? cardIssue(reviewed)
+  const misplaced = reviewed.map(posterKeyIssue).find((issue) => issue !== undefined) ?? cardIssue(reviewed) ?? payoutIssue(reviewed)
   if (misplaced !== undefined) return misplaced
   const deployable = reviewed.filter((entry) => !entry.template)
   const homeless = deployable.find((entry) => entry.environment === undefined)

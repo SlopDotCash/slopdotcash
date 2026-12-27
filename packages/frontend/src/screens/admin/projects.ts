@@ -69,9 +69,9 @@ export function adminProjectsOf(listed: ReadonlyArray<ListedProject>): ReadonlyA
   return projects;
 }
 
-const sectionParams: Readonly<Record<string, AdminSectionParam>> = { security: "SectionSecurity", settings: "SectionSettings", skills: "SectionSkills", fees: "SectionFees" };
+const sectionParams: Readonly<Record<string, AdminSectionParam>> = { security: "SectionSecurity", settings: "SectionSettings", skills: "SectionSkills", fees: "SectionFees", holds: "SectionHolds" };
 
-const projectSections: Readonly<Record<AdminView, ProjectSection>> = { AdminOverview: "overview", AdminSecurity: "security", AdminSettings: "settings", AdminSkills: "skills", AdminFees: "overview" };
+const projectSections: Readonly<Record<AdminView, ProjectSection>> = { AdminOverview: "overview", AdminSecurity: "security", AdminSettings: "settings", AdminSkills: "skills", AdminFees: "overview", AdminHolds: "overview" };
 
 /** @throws {never} */
 export function adminAddressOf(address: string): AdminAddress {
@@ -88,7 +88,7 @@ export function projectSectionOf(view: AdminView): ProjectSection {
 }
 
 /** @throws {never} */
-export function adminHref(projectId: string | null, section: ProjectSection | "fees" = "overview"): string {
+export function adminHref(projectId: string | null, section: ProjectSection | "fees" | "holds" = "overview"): string {
   const params = new URLSearchParams();
   if (projectId) params.set("project", projectId);
   if (section !== "overview") params.set("section", section);

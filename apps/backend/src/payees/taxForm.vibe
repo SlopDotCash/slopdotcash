@@ -1,0 +1,84 @@
+// spec/backend/taxForms.md, "A payment that would bring a person's year to US$2,000 waits until their tax form is recorded"; spec/backend/taxForms.md, "An administrator is told once a day that a payment waits for a tax form"; spec/cards/payouts.md, "A tax form counts once an administrator recorded it, under the same name and before it expires"
+import { isoNow } from "@repo/platform/clock"
+import { D1, type Statement, first, rows, sql } from "@repo/platform/d1"
+import { type TaxRead, taxFormCounts, taxFormFromMicro, taxLetsPay, taxRead, tellsTaxForm } from "../../gen/backend__taxForms.effect.vibe"
+
+export { type TaxRead, taxLetsPay }
+
+export interface TaxQuestion {
+  readonly personId: number
+  readonly amountMicro: number
+  readonly besidesPayout?: string
+}
+
+schema Counted { readonly micro: number }
+schema WaitingRow { readonly person: number; readonly micro: number }
+schema ToldRow { readonly told: number }
+schema FormRow { readonly for_name: string; readonly signed_on: string; readonly expires_on: string | null; readonly name: string | null }
+
+const dayMs = 86_400_000
+
+function counted({ personId, besidesPayout = "" }: TaxQuestion, year: number): Statement {
+  return sql`(COALESCE((SELECT SUM(l.amount_micro) FROM payee_payments l WHERE l.person_id = ${personId} AND l.paid_at >= ${`${year}-01-01`} AND l.paid_at < ${`${year + 1}-01-01`}), 0)
+    + COALESCE((SELECT SUM(c.amount) FROM project_payments c WHERE c.phase = 'sent' AND c.person_id = ${personId}), 0)
+    + COALESCE((SELECT SUM(b.amount_minor) * 10000 FROM card_payouts b WHERE b.payee_id = ${personId} AND b.mode = 'live' AND b.state IN ('written', 'on-its-way') AND b.payout_id <> ${besidesPayout}), 0))`
+}
+
+effect function thisYear() {
+  return Number((try isoNow()).slice(0, 4))
+}
+
+export effect function hasTaxForm(personId: number) {
+  const form = try first(FormRow, sql`SELECT f.for_name, f.signed_on, f.expires_on, (SELECT a.name FROM card_payee_accounts a WHERE a.github_id = f.github_id AND a.mode = 'live') AS name
+    FROM card_tax_forms f WHERE f.github_id = ${personId} ORDER BY f.form_id DESC LIMIT 1`)
+  if (form === undefined) return false
+  const today = (try isoNow()).slice(0, 10)
+  const daysLeft = form.expires_on === null ? 0 : Math.round((Date.parse(`${form.expires_on}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / dayMs)
+  return taxFormCounts(true, form.name === null || form.name === form.for_name, form.signed_on <= today, form.expires_on !== null, daysLeft)
+}
+
+export effect function taxOf(question: TaxQuestion) {
+  const read = effect {
+    const row = try first(Counted, sql`SELECT ${counted(question, try thisYear())} AS micro`)
+    return taxRead(row !== undefined, row?.micro ?? 0, question.amountMicro, try hasTaxForm(question.personId))
+  }
+  return read catch effect (error) => {
+    try Effect.logError("payee_total_unread", { kind: error._tag })
+    return "TaxTotalUnread" as const satisfies TaxRead
+  }
+}
+
+export effect function taxGuard(question: TaxQuestion, tax: TaxRead) {
+  if (tax === "TaxNotNeeded") return sql`${counted(question, try thisYear())} + ${question.amountMicro} < ${taxFormFromMicro}`
+  return sql`${taxLetsPay(tax) ? 1 : 0} = 1`
+}
+
+effect function peopleWithoutForm(day: string) {
+  const waiting = try rows(WaitingRow, sql`SELECT person, sum(micro) AS micro FROM (
+      SELECT p.person_id AS person, p.amount AS micro FROM project_payments p WHERE p.phase = 'recorded'
+      UNION ALL SELECT n.github_id, s.share_minor * 10000 FROM card_payees n
+        JOIN card_earnings e ON e.repository_id = n.repository_id AND e.owner_id = n.owner_id AND e.opted_in_by IS NOT NULL
+        JOIN card_shares s ON s.repository_id = n.repository_id AND s.mode = 'live' AND s.state = 'waiting' AND s.ready_at <= ${`${day.slice(0, 7)}-01T00:00:00.000Z`}
+        WHERE n.mode = 'live' AND NOT EXISTS (SELECT 1 FROM card_payout_shares q WHERE q.repository_id = s.repository_id AND q.pull_number = s.pull_number AND q.counts = 1))
+    GROUP BY person`)
+  let missing = 0
+  for (const { person, micro } of waiting) if ((try taxOf({ personId: person, amountMicro: micro })) === "TaxFormMissing") missing += 1
+  return Math.max(1, missing)
+}
+
+export effect function tellTaxFormOnce<E, R>(tax: TaxRead, tell: (day: string, people: number) => boolean!E!R) {
+  const at = try isoNow()
+  const day = at.slice(0, 10)
+  const telling = effect {
+    const database = try D1
+    const told = try first(ToldRow, sql`SELECT count(*) AS told FROM payee_tax_alerts WHERE day = ${day}`)
+    if (!tellsTaxForm(tax, (told?.told ?? 0) > 0)) return
+    const people = try peopleWithoutForm(day)
+    if ((try database.run(sql`INSERT INTO payee_tax_alerts (day, sent_at) VALUES (${day}, ${at}) ON CONFLICT DO NOTHING`)) !== 1) return
+    const delivered = tell(day, people) catch () => false
+    if (delivered) return
+    try database.run(sql`DELETE FROM payee_tax_alerts WHERE day = ${day}`)
+    try Effect.logError("payee_tax_alert_not_delivered", { day })
+  }
+  telling catch effect () => { try Effect.logError("payee_tax_alert_failed", { day }) }
+}

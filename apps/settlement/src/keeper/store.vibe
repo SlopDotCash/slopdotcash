@@ -68,9 +68,13 @@ export effect function indexPaid(scope: string, id: string, evidence: string) {
   return try inTransaction((tx) => tx.run(sql`UPDATE awards SET payment = ${evidence} WHERE scope = ${scope} AND id = ${id}`))
 }
 
-export effect function unpaidAwards(scope: string, limit: number) {
+export effect function unpaidAwards(scope: string, limit: number, held: ReadonlySet<string>) {
+  const accounts = JSON.stringify([...held])
   return try inTransaction((tx) => effect {
-    return try decoded(AwardRow, try tx.all(sql`SELECT id, actor FROM awards WHERE scope = ${scope} AND payment IS NULL ORDER BY checked, id LIMIT ${limit}`), "keeper awards")
+    return {
+      held: try decoded(AwardRow, try tx.all(sql`SELECT id, actor FROM awards WHERE scope = ${scope} AND payment IS NULL AND actor IN (SELECT value FROM json_each(${accounts})) ORDER BY id`), "keeper held awards"),
+      open: try decoded(AwardRow, try tx.all(sql`SELECT id, actor FROM awards WHERE scope = ${scope} AND payment IS NULL AND actor NOT IN (SELECT value FROM json_each(${accounts})) ORDER BY checked, id LIMIT ${limit}`), "keeper awards"),
+    }
   })
 }
 

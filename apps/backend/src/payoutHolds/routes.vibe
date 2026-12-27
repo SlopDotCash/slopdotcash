@@ -1,0 +1,122 @@
+// spec/backend/payoutHolds.md, "A new copy replaces the old one only when it is whole and plausible"; spec/backend/payoutHolds.md, "A hold is placed by an administrator, by a refused place or by a listed wallet, once for each cause"; spec/backend/payoutHolds.md, "Only an owner who is a current administrator releases a hold, with a written reason, and never while its listed wallet is still the account's"
+import { isoNow } from "@repo/platform/clock"
+import { ConstraintViolation, D1, first, rows, sql } from "@repo/platform/d1"
+import { type Actor, Refused, handle } from "@repo/platform/http"
+import { Roles } from "@repo/platform/roles"
+import { TEAM_GITHUB_IDS } from "@repo/platform/team"
+import { type Hold, administratorPlaces, reasonAccepted, releasesHold } from "../../gen/backend__payoutHolds.effect.vibe"
+import { type AcceptListBody, type PayoutHoldView, type PlaceHoldBody, type ReleaseHoldBody, acceptTreasuryList, payoutHolds, placePayoutHold, releasePayoutHold } from "../client/payoutHolds.vibe"
+import { openHold, placed } from "./holds.vibe"
+
+schema HoldRow {
+  readonly id: number
+  readonly github_user_id: string
+  readonly login: string | null
+  readonly source: "administrator" | "blocked_place" | "listed_wallet"
+  readonly evidence: string
+  readonly reason: string
+  readonly placed_by: string | null
+  readonly placed_at: string
+  readonly released_reason: string | null
+  readonly released_by: string | null
+  readonly released_at: string | null
+}
+schema LoginRow { readonly login: string }
+schema CheckedRow { readonly checked_at: string }
+schema ReleaseRow { readonly open: number; readonly listed: number; readonly current: number }
+schema SenderRow { readonly network: string; readonly read_at: string }
+schema RefusedRow { readonly sha256: string; readonly names: number; readonly aliases: number; readonly wallets: number; readonly strays: number; readonly unread_wallets: number; readonly refused_at: string; readonly accepted_at: string | null }
+
+const accountPattern = /^[1-9]\d{0,19}$/u
+const owners: ReadonlyArray<string> = TEAM_GITHUB_IDS
+const reasonRule = "Write a reason of 10 to 500 characters."
+
+function refused(status: number, code: string, message: string) {
+  return new Refused({ status, code, message, headers: { "cache-control": "no-store" } })
+}
+
+effect function administrator(actor: Actor) {
+  if (!(try (try Roles).has(actor.githubId, "administrator"))) throw refused(403, "forbidden", "Only an administrator can see payout holds.")
+}
+
+effect function listed(actor: Actor) {
+  const found = try rows(HoldRow, sql`SELECT h.id, h.github_user_id, (SELECT m.login FROM points_members m WHERE m.github_id = h.github_user_id) AS login, h.source, h.evidence, h.reason, h.placed_by, h.placed_at,
+    r.reason AS released_reason, r.released_by, r.released_at
+    FROM payout_holds h LEFT JOIN payout_hold_releases r ON r.hold_id = h.id ORDER BY (r.hold_id IS NOT NULL), h.id DESC LIMIT 500`)
+  const list = try first(CheckedRow, sql`SELECT checked_at FROM treasury_list WHERE id = 1`)
+  const senders = try rows(SenderRow, sql`SELECT network, read_at FROM payout_hold_reads ORDER BY network`)
+  const left = try first(RefusedRow, sql`SELECT sha256, names, aliases, wallets, strays, unread_wallets, refused_at, accepted_at FROM treasury_list_refused WHERE id = 1`)
+  return {
+    senders: senders.map((sender) => ({ network: sender.network, readAt: sender.read_at })),
+    refusedList: left === undefined ? null : { sha256: left.sha256, names: left.names, aliases: left.aliases, wallets: left.wallets, strays: left.strays, unreadWallets: left.unread_wallets, refusedAt: left.refused_at, accepted: left.accepted_at !== null },
+    listCheckedAt: list?.checked_at ?? null,
+    mayRelease: owners.includes(actor.githubId),
+    holds: found.map((row): PayoutHoldView => ({
+      id: row.id,
+      githubId: row.github_user_id,
+      login: row.login,
+      source: row.source,
+      evidence: row.evidence,
+      reason: row.reason,
+      placedBy: row.placed_by,
+      placedAt: row.placed_at,
+      release: row.released_reason === null || row.released_by === null || row.released_at === null ? null : { reason: row.released_reason, releasedBy: row.released_by, releasedAt: row.released_at },
+    })),
+  }
+}
+
+effect function view(actor: Actor) {
+  try administrator(actor)
+  return try listed(actor)
+}
+
+effect function place(actor: Actor, input: PlaceHoldBody) {
+  try administrator(actor)
+  const reason = input.reason.trim()
+  if (!accountPattern.test(input.githubId)) throw refused(422, "invalid_account", "Enter the account's GitHub number.")
+  if (!reasonAccepted(reason.length)) throw refused(422, "reason_required", reasonRule)
+  const known = try first(LoginRow, sql`SELECT m.login FROM points_members m WHERE m.github_id = ${input.githubId}`)
+  if (known !== undefined && known.login.toLowerCase() !== input.login.trim().toLowerCase()) throw refused(422, "login_mismatch", `Account ${input.githubId} is ${known.login}. Check the number and the login.`)
+  const open: Hold[] = (try rows(HoldRow, sql`SELECT h.id, h.github_user_id, NULL AS login, h.source, h.evidence, h.reason, h.placed_by, h.placed_at, NULL AS released_reason, NULL AS released_by, NULL AS released_at FROM payout_holds h WHERE h.github_user_id = ${input.githubId} AND h.source = 'administrator' AND ${openHold}`))
+    .map(() => ({ source: "ByAdministrator", evidence: "", released: false }))
+  if (!administratorPlaces(true, reason.length, open)) throw refused(409, "already_held", "This account is already on hold.")
+  try (try D1).run(placed(input.githubId, "administrator", "", reason, actor.githubId, try isoNow()))
+  return try listed(actor)
+}
+
+effect function release(actor: Actor, input: ReleaseHoldBody) {
+  try administrator(actor)
+  const owner = owners.includes(actor.githubId)
+  if (!owner) throw refused(403, "owner_required", "Only an owner can release a payout hold.")
+  const reason = input.reason.trim()
+  if (!reasonAccepted(reason.length)) throw refused(422, "reason_required", reasonRule)
+  const row = try first(ReleaseRow, sql`SELECT ${openHold} AS open, (h.source = 'listed_wallet' AND EXISTS (SELECT 1 FROM treasury_list t JOIN treasury_list_wallets w ON w.copy_id = t.copy_id AND w.address = h.evidence)) AS listed,
+    EXISTS (SELECT 1 FROM effective_payment_wallet_claims e JOIN payment_wallet_authorizations a ON a.claim_id = e.id AND a.github_user_id = e.github_user_id
+      WHERE e.github_user_id = h.github_user_id AND h.evidence = CASE WHEN e.wallet_address LIKE '0x%' THEN lower(e.wallet_address) ELSE e.wallet_address END) AS current FROM payout_holds h WHERE h.id = ${input.holdId}`)
+  if (row === undefined) throw refused(404, "not_found", "There is no such hold.")
+  if (row.listed === 1 && row.current === 1) throw refused(409, "wallet_listed", "This wallet is on the Treasury list and still registered to the account.")
+  if (!releasesHold({ administrator: true, owner, reasonLength: reason.length, open: row.open === 1, walletListed: row.listed === 1, walletCurrent: row.current === 1 })) throw refused(409, "already_released", "This hold is already released.")
+  const write = effect {
+    return try (try D1).run(sql`INSERT INTO payout_hold_releases (hold_id, reason, released_by, released_at) VALUES (${input.holdId}, ${reason}, ${actor.githubId}, ${try isoNow()})`)
+  }
+  write catch effect (error) => match (error) {
+    when ConstraintViolation: throw refused(409, "already_released", "This hold is already released.");
+    default: throw error;
+  }
+  return try listed(actor)
+}
+
+effect function acceptList(actor: Actor, input: AcceptListBody) {
+  try administrator(actor)
+  if (!owners.includes(actor.githubId)) throw refused(403, "owner_required", "Only an owner can accept a refused list.")
+  const accepted = try (try D1).run(sql`UPDATE treasury_list_refused SET accepted_by = ${actor.githubId}, accepted_at = ${try isoNow()} WHERE id = 1 AND sha256 = ${input.sha256} AND accepted_at IS NULL`)
+  if (accepted === 0) throw refused(409, "list_changed", "This list changed or is already accepted. Reload the page.")
+  return try listed(actor)
+}
+
+export const PayoutHoldRoutes = Layer.mergeAll(
+  handle(payoutHolds, (input) => view(input.actor)),
+  handle(placePayoutHold, (input) => place(input.actor, input.body)),
+  handle(releasePayoutHold, (input) => release(input.actor, input.body)),
+  handle(acceptTreasuryList, (input) => acceptList(input.actor, input.body)),
+)

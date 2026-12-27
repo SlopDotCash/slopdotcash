@@ -245,12 +245,13 @@ pure val takeAmountValues = Set(22499999, 22500000, 24276237, 25000000)
 ### A purchase never spends more than the Robinhood fee wallet's finalized USDG balance
 
 Each Robinhood Chain run reads the fee wallet's USDG balance at a finalized
-block and quotes at most the least of the pool credit, that balance and the
-remaining value cap, before the cap fitting that may scale the input down
+block, takes off the money [due to projects](./projectPayments.md), and quotes
+at most the least of the pool credit, what is left and the remaining value cap, before the cap fitting that may scale the input down
 further. Another asset's input is likewise at most that asset's credit and
 the wallet's balance of it. Neither an evaluation nor a purchase ever
 spends more than that balance, so an owner sweep of the wallet outside the
-Worker only lowers the next purchase and leaves the credit for later runs.
+Worker only lowers the next purchase and leaves the credit for later runs. When
+the money due to projects cannot be read, nothing is bought in that run.
 
 ```quint
 pure def withinUsdgBalance(quote: PurchaseQuote): bool = quote.balance >= 0 and quote.amountIn <= quote.balance

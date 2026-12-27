@@ -18,8 +18,7 @@ const RefundNotice = Schema.Struct({ payment_intent: Schema.NullOr(Schema.String
 schema FailedRefund { readonly refund_failed_at: string | null }
 schema PullRow { readonly repository_id: number; readonly pull_number: number }
 
-export effect function signedBytes(bytes: Uint8Array, header: string | undefined) {
-  const { webhookSecret } = try CardSettings
+export effect function signedBytes(webhookSecret: Redacted.Redacted<string>, bytes: Uint8Array, header: string | undefined) {
   const parts = (header ?? "").split(",").map((part) => part.trim().split("="))
   const at = parts.find(([name]) => name === "t")?.[1] ?? ""
   const signatures = parts.filter(([name]) => name === "v1").map(([, value]) => value ?? "").slice(0, 10)
@@ -108,7 +107,7 @@ export effect function receiveNotice(bytes: Uint8Array, header: string | undefin
   if (settings.readiness === "Misconfigured") throw misconfigured()
   const mode = settings.paid
   if (!returnsMoney(settings.readiness) || mode === undefined) throw refuse(503, "cards_off", "The card service is off")
-  if (!(try signedBytes(bytes, header))) throw refuse(400, "invalid_signature", "The signature does not match")
+  if (!(try signedBytes(settings.webhookSecret, bytes, header))) throw refuse(400, "invalid_signature", "The signature does not match")
   const text = try Effect.try({ try: () => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as unknown, catch: () => refuse(400, "invalid_request", "The notice is not JSON") })
   const event = Schema.decodeUnknownEffect(Event)(text) catch effect () => { throw refuse(400, "invalid_request", "The notice is not a Stripe event") }
   if (event.livemode !== (mode === "live")) return { received: true as const }

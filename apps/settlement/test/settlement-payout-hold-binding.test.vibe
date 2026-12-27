@@ -1,0 +1,218 @@
+import { assert, layer } from "@effect/vitest"
+import { hexToBytes } from "@noble/hashes/utils.js"
+import type { D1Database } from "@repo/platform/bindings"
+import { isoAt, isoNow } from "@repo/platform/clock"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { D1, d1, sql } from "@repo/platform/d1"
+import { outbound } from "@repo/platform/http"
+import { fileJournal } from "@repo/platform/journal"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { serve } from "@repo/platform/testing/chains"
+import { frozenCopy } from "@repo/platform/testing/frozen"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import { type Hex, toHex } from "viem"
+import { privateKeyToAccount } from "viem/accounts"
+import { type Bytes32, awardId, evmAddress } from "../src/chain/evm/abi.ts"
+import { bindingDigest } from "../src/chain/evm/typedData.ts"
+import { createJournal, ordinaryScope } from "../src/journal/journal.vibe"
+import { bindDestinations, ordinaryTables, paymentWalletMessage } from "../src/signer/binding.vibe"
+import { AttesterConfig, attesterConfig } from "../src/signer/evm.vibe"
+import { MemoryChain, memoryCode, memoryPlaces } from "./support/evm/memoryChain.ts"
+import { ageTreasuryList, freshTreasuryList, holdOn, releaseHolds, renewTreasuryList } from "./support/treasuryList.ts"
+
+const network = "base-mainnet"
+const project = "11111111-2222-4333-8444-555555555555"
+const authorityKey: Hex = `0x${"a7".repeat(32)}`
+
+effect function codeDigest(address: string) {
+  const code = memoryCode[address] ?? "0x"
+  return try sha256Hex(try Effect.try(() => hexToBytes(code.slice(2))))
+}
+
+service Bench { readonly db: D1Database }
+
+const Started = Layer.effect(Bench, effect {
+  const mf = try acquireRelease(sync(() => startWorker({ d1: { PAYMENTS_DB: "payout-hold-binding" } })), (started) => promise(() => started.dispose()))
+  const failed = (try promise(() => migrate(mf, "PAYMENTS_DB", migrationsDir))).find((applied) => applied.error !== undefined)
+  if (failed !== undefined) return try die(new Error(`migration ${failed.file} failed`))
+  const db = try promise(() => database(mf, "PAYMENTS_DB"))
+  for (const statement of freshTreasuryList) try promise(() => db.prepare(statement).run())
+  return { db }
+})
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+effect function written(statement: string, ...params: ReadonlyArray<string>) {
+  const { db } = try Bench
+  try promise(() => db.prepare(statement).bind(...params).run())
+}
+
+effect function rig(automatic: boolean) {
+  const { db } = try Bench
+  const chain = try Effect.try(() => new MemoryChain(authorityKey, toHex(0x5107n, { size: 32 }) as Bytes32))
+  const served = try acquireRelease(promise(() => serve(chain.handler)), (opened) => promise(() => opened.close()))
+  const scratch = try acquireRelease(Effect.try(() => frozenCopy([])), (copy) => orDie(Effect.try(() => copy.dispose())))
+  const places = memoryPlaces
+  const pins = try Effect.try(() => JSON.stringify([{
+    network, chain: "base", chainId: "8453", projectId: project, vault: places.vault, asset: places.asset, owner: places.owner,
+    identityAuthority: chain.authority, feeRecipient: places.feeRecipient, deploymentTransaction: `0x${"d1".repeat(32)}`, sourceCommit: "7fdedd3507c3f79217ccc896ace0e0b7472ca092",
+    codeSha256: "@vault", factory: places.factory, factoryCodeSha256: "@factory", registrar: places.registrar, gasCeiling: "500000", bindingDelaySeconds: "0",
+    evmUpgrade: { authority: places.upgrader, vaultImplementation: places.vaultImplementation, vaultImplementationCodeSha256: "@vi", factoryImplementation: places.factoryImplementation, factoryImplementationCodeSha256: "@fi" },
+    ...(automatic ? { walletAuthorization: "automatic-v1", bindingConsentNonceLimit: 1 } : {}),
+  }]))
+  const digests = { "@vault": try codeDigest(places.vault), "@factory": try codeDigest(places.factory), "@vi": try codeDigest(places.vaultImplementation), "@fi": try codeDigest(places.factoryImplementation) }
+  const reviewed = Object.entries(digests).reduce((text, [mark, digest]) => text.replace(mark, digest), pins)
+  const config = try attesterConfig({ SIGNER_STACK: "production", PAYMENT_RPC_URLS: `{"${network}":"${served.url}"}`, SIGNER_PRIVATE_KEY: authorityKey }, reviewed)
+  const run = (later = 0) => effect {
+    const now = () => Date.now() + later
+    const live = Clock.Clock.defaultValue()
+    const clock: Clock.Clock = { currentTimeMillisUnsafe: now, currentTimeMillis: sync(now), currentTimeNanosUnsafe: () => live.currentTimeNanosUnsafe(), currentTimeNanos: live.currentTimeNanos, monotonicTimeNanosUnsafe: () => live.monotonicTimeNanosUnsafe(), monotonicTimeNanos: live.monotonicTimeNanos, sleep: (duration) => live.sleep(duration) }
+    provide Layer.mergeAll(d1(db), fileJournal(`${scratch.root}/journal.sqlite`), webCrypto, outbound, Layer.succeed(AttesterConfig, config), Layer.succeed(Clock.Clock, clock)) {
+      try createJournal()
+      return try bindDestinations(ordinaryScope, ordinaryTables)
+    }
+  }
+  return { chain, run }
+}
+
+effect function contributor(chain: MemoryChain, actor: number, automatic: boolean) {
+  const { db } = try Bench
+  const wallet = try Effect.try(() => privateKeyToAccount(toHex(actor, { size: 32 })))
+  const address = wallet.address.toLowerCase()
+  const claimId = `${address.slice(2, 10)}-1111-4111-8111-${String(actor).padStart(12, "0")}`
+  const challengeId = `${address.slice(2, 10)}-2222-4222-8222-${String(actor).padStart(12, "0")}`
+  const claimDigest = try sha256Hex(claimId)
+  const now = try isoNow()
+  const expiresAt = try isoAt((try Clock.currentTimeMillis) + 3_600_000)
+  const message = paymentWalletMessage({ actorId: String(actor), chain: "base", address, claimId, claimDigest, nonce: challengeId, expiresAt })
+  const signature = try promise(() => wallet.signMessage({ message }))
+  const sourceDigest = try Effect.try(() => toHex(0xb000 + actor, { size: 32 }) as Bytes32)
+  const id = try Effect.try(() => awardId(8453n, memoryPlaces.vault, sourceDigest))
+  const actorId = try Effect.try(() => BigInt(actor))
+  chain.awards.set(id, { actor: actorId, gross: 100n, fee: 2n, sourceDigest })
+  const deadline = try Effect.try(() => BigInt(Math.floor(Date.now() / 1000) + 3000))
+  const destination = evmAddress(address)
+  if (destination === undefined) return try die(new Error("the wallet has no address"))
+  const digest = try Effect.try(() => bindingDigest({ chainId: 8453n, vault: memoryPlaces.vault }, { actor: BigInt(actor), destination, expectedVersion: 0n, claimDigest: `0x${claimDigest}` as Bytes32, expiresAt: deadline }))
+  const consent = try promise(() => wallet.sign({ hash: digest }))
+  provide d1(db) {
+    try (try D1).batch([
+      sql`INSERT INTO wallet_claims (id, github_user_id, github_login, wallet_address, source, source_body_sha256, observed_at, record_sha256, supersedes_claim_id, created_at, chain) VALUES (${claimId}, ${String(actor)}, ${`member${actor}`}, ${address}, 'd1_registry', ${claimDigest}, ${now}, ${claimDigest}, NULL, ${now}, 'base')`,
+      sql`INSERT INTO payment_wallet_challenges (id, claim_id, github_user_id, message, expires_at, consumed_at) VALUES (${challengeId}, ${claimId}, ${String(actor)}, ${message}, ${expiresAt}, ${now})`,
+      sql`INSERT INTO payment_wallet_authorizations (claim_id, github_user_id, authorized_at, challenge_id, signature) VALUES (${claimId}, ${String(actor)}, ${now}, ${challengeId}, ${signature})`,
+      automatic
+        ? sql`INSERT INTO payment_wallet_public_reuse (claim_id, github_user_id, public_reuse, recorded_at) VALUES (${claimId}, ${String(actor)}, 1, ${now})`
+        : sql`INSERT INTO payment_binding_authorizations (claim_id, github_user_id, network, vault, chain_id, expected_version, expires_at, signature, created_at) VALUES (${claimId}, ${String(actor)}, ${network}, ${memoryPlaces.vault}, '8453', '0', ${deadline.toString()}, ${consent.toLowerCase()}, ${now})`,
+      sql`INSERT INTO payment_obligations (id, project_id, github_user_id, network, chain, vault, asset_address, asset_decimals, gross_base, fee_base, source_digest, state, created_at) VALUES (${id}, ${project}, ${String(actor)}, ${network}, 'base', ${memoryPlaces.vault}, ${memoryPlaces.asset}, 6, '100', '2', ${sourceDigest.slice(2)}, 'reserved', ${now})`,
+    ])
+  }
+  return address
+}
+
+function shape(chain: MemoryChain) {
+  return chain.waiting().map((signed) => [signed.request.nonce, signed.request.to === chain.authority && signed.request.data === "0x" ? "empty" : "approval"])
+}
+
+effect function journey(automatic: boolean, held: number, next: number) {
+  const { chain, run } = try rig(automatic)
+  const heldWallet = try contributor(chain, held, automatic)
+  chain.losesNewTransactions = true
+  const signed = try run()
+  try same([signed.submitted.length, signed.failed], [1, 0])
+  const first = chain.sent[0]
+  chain.losesNewTransactions = false
+
+  try written(ageTreasuryList)
+  const unread = try run()
+  try same([unread.waiting, unread.failed, unread.submitted, shape(chain)], [2, 0, [], []])
+  try written(renewTreasuryList)
+
+  try written(holdOn, String(held))
+  const nextWallet = try contributor(chain, next, automatic)
+  const withdrawn = try run()
+  try same([withdrawn.failed, shape(chain)], [0, [[0, "empty"], [1, "approval"]]])
+  chain.mine()
+  const settled = try run()
+  try same([settled.failed, settled.current, settled.submitted], [0, 1, []])
+  try same([chain.bindings.get(try Effect.try(() => BigInt(next)))?.destination, chain.bindings.size], [nextWallet, 1])
+  const still = try run()
+  try same([still.waiting, still.failed, still.submitted], [1, 0, []])
+
+  try written(releaseHolds)
+  const again = try run()
+  try same([again.failed, again.submitted.length, shape(chain)], [0, 1, [[2, "approval"]]])
+  try Effect.try(() => assert.notStrictEqual(again.submitted[0], first?.id))
+  chain.mine()
+  const bound = try run()
+  try same([bound.failed, bound.current, bound.submitted], [0, 2, []])
+  try same(chain.bindings.get(try Effect.try(() => BigInt(held)))?.destination, heldWallet)
+}
+
+const hourAnd = 3_660_000
+
+effect function counted() {
+  const { db } = try Bench
+  return try promise(async () => (await db.prepare("SELECT source, stuck FROM payout_withdrawals_stuck").all()).results)
+}
+
+function stuckAt(stuck: number) {
+  return [{ source: `approvals:${network}:ProductionStack:awards`, stuck }]
+}
+
+effect function signedThenHeld(actor: number, baseFee: number) {
+  const { chain, run } = try rig(false)
+  chain.baseFee = baseFee
+  try written("DELETE FROM payment_obligations")
+  try contributor(chain, actor, false)
+  chain.losesNewTransactions = true
+  try run()
+  chain.losesNewTransactions = false
+  const [first] = chain.sent
+  if (first === undefined) return try die(new Error("nothing was signed"))
+  try written(holdOn, String(actor))
+  return { chain, run, first }
+}
+
+layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeout: "300 seconds" })((it) => {
+  it.effect('A signed approval that was never mined is withdrawn when its account is held, the next person is approved, and a release signs a fresh one (spec/settlement/payoutHoldGate.md, "An approval already signed for a held account is withdrawn, and nobody else waits for it")', () => journey(false, 301, 302))
+
+  it.effect('A withdrawal the fee limit refuses is counted after an hour, and no longer once the hold is released (spec/settlement/payoutHoldGate.md, "An approval already signed for a held account is withdrawn, and nobody else waits for it"; spec/backend/payoutHolds.md, "An administrator is told by email of each new automatic hold, of an ageing list and of a payment sender that stopped reading the holds, and never which account")', () => effect {
+    const { chain, run } = try signedThenHeld(321, 4_600_000_000)
+    const refused = try run()
+    const early = try counted()
+    try run(hourAnd)
+    const late = try counted()
+    try written(releaseHolds)
+    try run()
+    try same({ failed: refused.failed, sent: chain.sent.length > 1 && shape(chain).some(([, kind]) => kind === "empty"), early, late, released: try counted() }, { failed: 1, sent: false, early: stuckAt(0), late: stuckAt(1), released: stuckAt(0) })
+  })
+
+  it.effect('A mined withdrawal that waits to be final is not counted as stuck (spec/settlement/payoutHoldGate.md, "A payment already signed for a held account is withdrawn, and nobody else waits for it")', () => effect {
+    const { chain, run } = try signedThenHeld(331, 1_000_000)
+    try run()
+    try run(hourAnd)
+    const waiting = try counted()
+    chain.finalHeight = 100
+    chain.mine()
+    const mined = try run(hourAnd)
+    try same({ waiting, failed: mined.failed, mined: try counted() }, { waiting: stuckAt(1), failed: 1, mined: stuckAt(0) })
+    try written(releaseHolds)
+  })
+
+  it.effect('An approval that reverts on the chain after its withdrawal was signed is closed, and the next person goes on (spec/settlement/signer.md, "A bind transaction retires only after its revert is finalized at the canonical block")', () => effect {
+    const { chain, run, first } = try signedThenHeld(341, 1_000_000)
+    try run()
+    chain.revert(first)
+    chain.mine()
+    const closed = try run()
+    const wallet = try contributor(chain, 342, false)
+    const next = try run()
+    chain.mine()
+    try same({ closed: closed.failed, next: [next.failed, next.submitted.length], bound: chain.bindings.get(try Effect.try(() => BigInt(342)))?.destination, stuck: try counted() }, { closed: 0, next: [0, 1], bound: wallet, stuck: stuckAt(0) })
+    try written(releaseHolds)
+  })
+
+  it.effect('The same holds where one consent may spend one number only (spec/settlement/payoutHoldGate.md, "An approval already signed for a held account is withdrawn, and nobody else waits for it"; spec/settlement/signer.md, "One binding consent spends at most one nonce per vault and actor")', () => journey(true, 311, 312))
+})

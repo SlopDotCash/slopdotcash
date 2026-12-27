@@ -26,7 +26,10 @@ Any change to what is charged or kept changes these two pages with it, and
 [project's share](../cards/shares.md), under the version recorded with the
 opt-in. It names Rowoon Inc. as the one that will pay, and says what the share
 is, its limits, the wait, what cancels or pauses it and where money can go at
-first. Payouts have not started, and that page and the setup page both say so.
+first. Payouts start on their own days: for cards when the
+[card payouts](../cards/payouts.md) are switched on, and for deposits when a first
+[stablecoin payment](../fees/projectPayments.md) is paid. That page and the setup
+page say which have not started.
 Operator decision, 26 December 2026: `/slopbot` and its link preview lead with
 the share, as what a project earns when it rejects a pull request. That page
 names the percentage, the monthly limit on cards and which repositories
@@ -60,7 +63,9 @@ Stripe's notices reach the service through one public address,
 `/api/v1/slopbot-cards/stripe`. It has no session and no origin to check, so
 the site only bounds it at 256 KiB and passes on the exact bytes and the
 signature header. The service alone decides whether they count, and its status
-is the answer, so Stripe tries again after a failure.
+is the answer, so Stripe tries again after a failure. Notices about
+[payouts](../cards/payouts.md) come to `/api/v1/slopbot-cards/payouts/stripe` in
+the same way, with a signing secret of their own.
 
 ```quint
 import cardGate as G from "./cardGate"
@@ -204,6 +209,18 @@ have the gate, and how many pull requests were asked, cards saved and charges
 made, counted by day, repository, mode and state. It names no contributor, no
 card and no pull request, and it changes nothing.
 
+It also reads `GET /api/v1/operator/card-payees`, which lists the people named
+to be paid with the name Stripe gives, and `POST` there records a tax form that
+is on file ([payouts](../cards/payouts.md)). The secret does not say who holds
+it, so each record carries the name they type. That is not enough for a decision
+about a name on the sanctions list, so the secret cannot make one.
+
+An administrator reads the names that wait for a decision on the Administration
+page, `GET /api/v1/admin/card-payee-names`. An owner decides there with a
+written reason, `POST` on the same address, and the card service keeps the
+decision with the owner's account number from the session. Other members are
+refused.
+
 A stale-pull-request job that runs on a person's own token looks like that
 person to GitHub, so the page tells maintainers to run it as a bot.
 
@@ -256,8 +273,10 @@ mode Slopbot runs in now count.
 Someone with write access sees all of it. Turning the share on needs admin
 access, read from GitHub at that moment, the current maintainer terms, and a
 repository that qualifies. Otherwise the answer names what is missing and
-nothing is stored. Turning it on again changes nothing while the same terms
-stand. Turning the gate off or on does not touch it.
+nothing is stored. The same admin turning it on again changes nothing while the
+same terms stand. Another admin who does it takes the share over. While money
+of the project waits, the page offers that to everyone who sees it, so it says
+nothing about anyone. Turning the gate off or on does not touch the share.
 
 Slopbot reads GitHub as its own installation on the repository, which can see
 private members. It asks about each person whose work was merged, one by one,
@@ -316,6 +335,26 @@ pure def lawOnlyAQualifyingRepositoryOptsIn(answer: S::OptInAnswer, earning: S::
   optInStep(answer, earning) == RecordOptIn iff (answer == S::OptedIn and Set(S::NotOptedIn, S::Earns).contains(earning))
 ```
 
+### A named payee opens setup without write access, and sees only their own step
+
+The person a project names to be paid may not be able to write to it. They open
+the same page and see the payee step and what the project was paid, and nothing
+about pull requests, trust or the switch. Anyone else without write access is
+told the repository was not found, whether or not someone is named. When the
+card service cannot say anything about payouts, someone with write access sees
+the page as it was before there were any.
+
+```quint
+import payouts as O from "../cards/payouts"
+type SetupView = WholeSetup | OnlyTheirStep | NoSetup
+pure def setupView(mayWrite: bool, isPayee: bool, payouts: O::PayoutPage): SetupView =
+  if (mayWrite) WholeSetup
+  else if (isPayee and payouts != O::PageUnchanged) OnlyTheirStep
+  else NoSetup
+pure def lawAStrangerSeesNothing(payouts: O::PayoutPage): bool = setupView(false, false, payouts) == NoSetup
+pure def lawBeingPaidGivesNoSetup(payouts: O::PayoutPage): bool = setupView(false, true, payouts) != WholeSetup
+```
+
 ### Samples cover each answer, card and charge
 
 ```quint
@@ -323,6 +362,7 @@ pure val peopleValues = Set(0, 2, 3, 4)
 pure val checkedAtValues = Set(1000000)
 pure val unreadAtValues = Set(0, 999941, 1000000)
 pure val nowValues = Set(1000000, 1086399, 1086400)
+pure val payoutsValues = Set(O::PageUnchanged, O::PageNotStarted, O::PageStarted)
 pure val recentValues = Set(0, 59, 60, 61)
 pure val startSamples = Set(C::MayStart, C::CardsOff, C::NotAsked, C::TermsChanged, C::PersonBlocked, C::TooManyStarts)
 pure val trySamples = Set(NeverTried, TryOpen, TrySaved, TryRefused, TryWithdrawn)

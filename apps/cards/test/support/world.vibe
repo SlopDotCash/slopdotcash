@@ -6,6 +6,7 @@ import { cardService, cardsOrigin } from "../../src/client/index.vibe"
 import type { CardVars } from "../../src/config.vibe"
 import { cardsWorker } from "../../src/service.vibe"
 import { bindingOf, context, keptLogs, mailbox, memoryDatabase, noticeRequest } from "./host.ts"
+import { payoutsFake } from "./payouts.ts"
 import { type FakeHolder, signature, stripeFake } from "./stripe.ts"
 
 export const t0 = Date.parse("2027-01-11T10:00:00.000Z")
@@ -13,6 +14,7 @@ export const minute = 60_000
 export const hour = 60 * minute
 export const day = 24 * hour
 export const webhookSecret = "whsec_journeys"
+export const payoutSecret = "whsec_payouts"
 export const chargeRun = "*/5 * * * *"
 export const compareRun = "23 6 * * *"
 export const terms = "2026-12-26"
@@ -30,16 +32,17 @@ export interface AskShape {
   readonly told?: boolean
 }
 
-export function cardWorld(vars: CardVars = {}) {
+export function cardWorld(vars: CardVars = {}, sources?: Parameters<typeof cardsWorker>[1]) {
   const live = (vars.CARD_MODE ?? "live") !== "test"
   const ownMode = vars.CARD_MODE === "test" || vars.CARD_MODE === "record" ? vars.CARD_MODE : "live"
   const memory = memoryDatabase()
   const clock = settableClock(t0)
-  const stripe = stripeFake(() => clock.now(), live)
+  const payouts = payoutsFake(() => clock.now(), live)
+  const stripe = stripeFake(() => clock.now(), live, payouts.answer)
   const logs = keptLogs()
   const { alerts, mail, binding: notify } = mailbox()
   const internet = Layer.provide(FetchHttpClient.layer, Layer.succeed(FetchHttpClient.Fetch, stripe.fetch))
-  const app = cardsWorker(Layer.mergeAll(internet, clock.layer, logs.layer))
+  const app = cardsWorker(Layer.mergeAll(internet, clock.layer, logs.layer), sources)
   const env = {
     SLOP_DB: memory.database,
     SLOP_NOTIFY: notify,
@@ -93,6 +96,11 @@ export function cardWorld(vars: CardVars = {}) {
     const response = try orDie(tryPromise(() => app.fetch(noticeRequest(`${cardsOrigin}/v1/cards/stripe`, body, header), watched, context)))
     return response.status
   }
+  effect function payoutNotice(type: string, id: string, secret = payoutSecret, livemode = live) {
+    const body = JSON.stringify({ id: "evt_v2", object: "v2.core.event", type, livemode, created: new Date(clock.now()).toISOString(), related_object: { id, type: "v2", url: `/v2/${id}` } })
+    const header = signature(secret, Math.floor(clock.now() / 1000), body)
+    return (try orDie(tryPromise(() => app.fetch(noticeRequest(`${cardsOrigin}/v1/cards/payouts/stripe`, body, header), watched, context)))).status
+  }
   let events = 0
   effect function notice(type: string, object: unknown, livemode = live) {
     events += 1
@@ -121,7 +129,7 @@ export function cardWorld(vars: CardVars = {}) {
   effect function shares() {
     return try all("SELECT repository_id AS r, pull_number AS p, share_minor AS share, state, reason FROM card_shares ORDER BY 1, 2")
   }
-  return { redeploy, statements, before, write, shares, clock, stripe, logs: logs.lines, alerts, mail, put, all, run, ask, confirm, mark, post, notice, cards, open, saveCard, charges, holder, sends }
+  return { payouts, payoutNotice, redeploy, statements, before, write, shares, clock, stripe, logs: logs.lines, alerts, mail, put, all, run, ask, confirm, mark, post, notice, cards, open, saveCard, charges, holder, sends }
 }
 
 export type World = ReturnType<typeof cardWorld>

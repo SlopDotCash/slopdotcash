@@ -35,6 +35,7 @@ PRD sections 2, 3, 6, 7, 8, 10, 11 and 12 govern these financial state machines.
 - [Disclosed direct transfers](./directTransfers.md)
 - [USD invoice ledger and funded-by attribution](./usdInvoices.md)
 - [Payout identity check and tax-form hold gate](./payoutIdentityHold.md)
+- [The payout hold gate](./payoutHoldGate.md)
 - [Public payment records](./publicRecords.md)
 - [Treasury-funded pools: seven rules and the monthly report](./treasuryPools.md)
 - [Atomic obligation settlement](./composition.md)

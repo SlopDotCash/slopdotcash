@@ -12,6 +12,10 @@
       "types": "./.vibe/declarations/src/fee/items.d.vibe.ts",
       "default": "./src/fee/items.vibe"
     },
+    "./fee/payee": {
+      "types": "./.vibe/declarations/src/fee/payee.d.vibe.ts",
+      "default": "./src/fee/payee.vibe"
+    },
     "./live": {
       "types": "./.vibe/declarations/src/live.d.vibe.ts",
       "default": "./src/live.vibe"

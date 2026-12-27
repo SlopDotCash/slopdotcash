@@ -1,16 +1,17 @@
-// spec/settlement/signer.md, "Cancellation of an obsolete intent uses the same nonce and an empty zero-value self-transfer"; spec/settlement/signer.md, "A pending binding is obsolete only when a newer intent or a successor claim replaced it, or finalized chain time passed its consent expiry"; spec/settlement/signer.md, "A cancellation is one 21,000-gas transaction whose fee rises by at least one eighth and stays under 10 gwei"; spec/settlement/signer.md, "Only the identity authority in force signs; a rotated-out authority cannot sign or cancel"; spec/settlement/signer.md, "Both possible winners stay retained"
+// spec/settlement/signer.md, "Cancellation of an obsolete intent uses the same nonce and an empty zero-value self-transfer"; spec/settlement/signer.md, "A pending binding is obsolete only when a newer intent or a successor claim replaced it, or finalized chain time passed its consent expiry"; spec/settlement/signer.md, "A cancellation is one 21,000-gas transaction whose fee rises by at least one eighth and stays under 10 gwei"; spec/settlement/signer.md, "Only the identity authority in force signs; a rotated-out authority cannot sign or cancel"; spec/settlement/signer.md, "Both possible winners stay retained"; spec/settlement/payoutHoldGate.md, "An approval already signed for a held account is withdrawn, and nobody else waits for it"
 import { EvmRpc, type Hex } from "@repo/platform/chain/evm"
 import { type SignedType2, readSignedType2 } from "../chain/evm/transactions.ts"
 import { type Step, advance, withAttempt } from "../journal/bindings.vibe"
 import { type Entries, type Scope, within } from "../journal/journal.vibe"
 import { adoptedBinding, cancellationKey, consentCandidate, observationKey, pendingKeys, retainedConsent } from "./stored.vibe"
+import { withdrawalStuck } from "../../gen/settlement__payoutHoldGate.effect.vibe"
 import { cancellationFees } from "../../gen/settlement__signer.effect.vibe"
 import { CANCELLATION_GAS as cancellationGas, MAX_FEE_PER_GAS } from "../kernels/attesterLimits.ts"
 import { Attempt, AttemptHeld, type Deployment, LimitRefused, MAX_GAS_CEILING, SignerUnavailable, attesterAccount, authorityInForce, frozenLimit, knownTransaction, plainSigner, readAttempt, sameAttempt, signedWithin, transactionAllowed } from "./evm.vibe"
 import { reconcileBindingWinner } from "./winner.vibe"
 
 export interface ObsoleteIntent {
-  readonly candidate: { readonly claimId: string; readonly githubUserId: string }
+  readonly candidate: { readonly claimId: string; readonly githubUserId: string; readonly destination: string }
   readonly signed: SignedType2
   readonly expiresAt: bigint
 }
@@ -22,9 +23,10 @@ effect function cancellation(original: { readonly maxFeePerGas: bigint; readonly
   return try orDie(Effect.try(() => ({ maxFeePerGas: BigInt(fees.cancelMaxFee), maxPriorityFeePerGas: BigInt(fees.cancelPriorityFee) })))
 }
 
-export interface CancellationFacts<IE, IR, SE, SR> {
+export interface CancellationFacts<IE, IR, SE, SR, HR> {
   readonly intent: () => ObsoleteIntent!IE!IR
   readonly successor: (intent: ObsoleteIntent) => (string | undefined)!SE!SR
+  readonly refused: (intent: ObsoleteIntent) => boolean!never!HR
 }
 
 export interface CancellationResult {
@@ -44,11 +46,22 @@ schema Expired {
   readonly finalizedBlock: string
 }
 
+schema OnHold {
+  readonly kind: "on-hold"
+  readonly claimId: string
+}
+
 schema BindingCancellation {
   readonly original: Attempt
-  readonly reason: Superseded | Expired
+  readonly reason: Superseded | Expired | OnHold
   readonly rawTransaction: string
   readonly transactionId: string
+}
+
+schema OpenWithdrawal {
+  readonly openedAt: number
+  readonly nonce: number
+  readonly used: boolean
 }
 
 const settled: CancellationResult = { settled: true }
@@ -63,14 +76,53 @@ effect function readCancellation(entries: Entries, key: string) {
   return Schema.decodeUnknownEffect(BindingCancellation)(stored) catch effect () => { throw held("Stored cancellation malformed") }
 }
 
+function openWithdrawalKey(transactionId: string) {
+  return `binding-withdrawal-open:${transactionId.toLowerCase()}`
+}
+
+effect function readOpenWithdrawal(entries: Entries, transactionId: string) {
+  return Schema.decodeUnknownEffect(OpenWithdrawal)(try entries.get(openWithdrawalKey(transactionId))) catch () => undefined
+}
+
+effect function watchWithdrawal(scope: Scope, attempt: Attempt, nonce: number, onHold: boolean) {
+  const now = Math.floor((try Clock.currentTimeMillis) / 1000)
+  try within(scope, (entries) => effect {
+    const prior = try readOpenWithdrawal(entries, attempt.transactionId)
+    if (onHold && prior === undefined) try entries.put(openWithdrawalKey(attempt.transactionId), { openedAt: now, nonce, used: false } satisfies OpenWithdrawal)
+    if (!onHold && prior !== undefined) try entries.put(openWithdrawalKey(attempt.transactionId), null)
+  })
+}
+
+effect function refreshWithdrawal(scope: Scope, deployment: Deployment, attempt: Attempt) {
+  const open = try within(scope, (entries) => readOpenWithdrawal(entries, attempt.transactionId))
+  if (open === undefined) return
+  const next = (try EvmRpc).nonce(deployment.identityAuthority, "latest") catch () => undefined
+  if (next === undefined || next > open.nonce === open.used) return
+  try within(scope, (entries) => entries.put(openWithdrawalKey(attempt.transactionId), { ...open, used: next > open.nonce } satisfies OpenWithdrawal))
+}
+
+export effect function stuckApprovals(scope: Scope) {
+  const now = Math.floor((try Clock.currentTimeMillis) / 1000)
+  return try within(scope, (entries) => effect {
+    let stuck = 0
+    for (const key of try pendingKeys(entries)) {
+      const attempt = try readAttempt(entries, key)
+      const open = attempt === undefined || attempt === null ? undefined : try readOpenWithdrawal(entries, attempt.transactionId)
+      if (open !== undefined && withdrawalStuck(now - open.openedAt, open.used)) stuck += 1
+    }
+    return stuck
+  })
+}
+
 interface Obsolescence {
-  readonly reason: Superseded | Expired
+  readonly reason: Superseded | Expired | OnHold
   readonly finalizedTime: number
 }
 
-effect function obsolescence<SE, SR>(intent: ObsoleteIntent, successor: (intent: ObsoleteIntent) => (string | undefined)!SE!SR) {
-  const successorClaimId = try successor(intent)
+effect function obsolescence<IE, IR, SE, SR, HR>(intent: ObsoleteIntent, facts: CancellationFacts<IE, IR, SE, SR, HR>) {
+  const successorClaimId = try facts.successor(intent)
   if (successorClaimId !== undefined) return { reason: { kind: "superseded", claimId: intent.candidate.claimId, successorClaimId }, finalizedTime: 0 } satisfies Obsolescence
+  if (try facts.refused(intent)) return { reason: { kind: "on-hold", claimId: intent.candidate.claimId }, finalizedTime: 0 } satisfies Obsolescence
   const finalized = try (try EvmRpc).head("finalized")
   if (finalized.timestamp <= Number(intent.expiresAt)) return undefined
   return { reason: { kind: "expired", expiresAt: intent.expiresAt.toString(), finalizedBlock: `0x${finalized.number.toString(16)}` }, finalizedTime: finalized.timestamp } satisfies Obsolescence
@@ -80,7 +132,7 @@ effect function recordCancellation(entries: Entries, deployment: Deployment, key
   const record = try adoptedBinding(entries, deployment, key, attempt)
   if (record === undefined) throw held("Pending binding unavailable")
   const steps: Step[] = []
-  if (obsolete.reason.kind === "superseded") steps.push({ event: { type: "recordIntent", intent: record.state.latestIntent + 1 }, by: "account" })
+  if (obsolete.reason.kind !== "expired") steps.push({ event: { type: "recordIntent", intent: record.state.latestIntent + 1 }, by: obsolete.reason.kind === "on-hold" ? "hold" : "account" })
   else if (obsolete.finalizedTime > record.state.finalizedTime) steps.push({ event: { type: "observeFinalizedTime", time: obsolete.finalizedTime }, by: "attester" })
   const cancelled = withAttempt(record, signed.id)
   const destination = signed.request.to === deployment.identityAuthority ? "attester" : signed.request.to
@@ -108,17 +160,20 @@ effect function offered(stored: BindingCancellation) {
   }
 }
 
-export effect function cancelObsoleteStoredBinding<IE, IR, SE, SR>(scope: Scope, deployment: Deployment, key: string, attempt: Attempt, facts: CancellationFacts<IE, IR, SE, SR>) {
+export effect function cancelObsoleteStoredBinding<IE, IR, SE, SR, HR>(scope: Scope, deployment: Deployment, key: string, attempt: Attempt, facts: CancellationFacts<IE, IR, SE, SR, HR>) {
   const archiveKey = cancellationKey(attempt)
   let archived = try within(scope, (entries) => readCancellation(entries, archiveKey))
   const observe = (winner: string) => reconcileBindingWinner(scope, deployment, { network: attempt.network, vault: attempt.vault, originalTransactionId: attempt.transactionId, winnerTransactionId: winner }, { kind: "scheduled" })
+  try refreshWithdrawal(scope, deployment, attempt)
   if ((try observe(archived?.transactionId ?? attempt.transactionId)).state !== "pending") return settled
   try within(scope, (entries) => retainedConsent(entries, deployment, attempt, deployment.consentNonceLimit))
   if ((try authorityInForce(deployment)) !== deployment.identityAuthority) throw held("Wrong identity signer")
   const intent = try facts.intent()
   const original = intent.signed.request
+  if (archived !== undefined) try watchWithdrawal(scope, attempt, original.nonce, archived.reason.kind === "on-hold")
   if (archived === undefined) {
-    const obsolete = try obsolescence(intent, facts.successor)
+    const obsolete = try obsolescence(intent, facts)
+    try watchWithdrawal(scope, attempt, original.nonce, obsolete?.reason.kind === "on-hold")
     if (obsolete === undefined) return undefined
     const latest = try (try EvmRpc).head("latest")
     const fees = try cancellation(original, latest.baseFeePerGas ?? 0n, deployment.gasCeiling)

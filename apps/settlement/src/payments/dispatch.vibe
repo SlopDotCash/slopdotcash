@@ -1,5 +1,6 @@
-// spec/settlement/paymentDispatch.md, "Acquire an exclusive token and retain the captured request identity"; spec/settlement/paymentDispatch.md, "New wallet authority keeps an uncertain former wallet attempt held"; spec/settlement/composition.md, "Current and historical consent belong to the shared outbox"; spec/operations/payoutAudience.md, "A payout exception reaches a user steward, or the lister of an Organization steward when one is recorded"; spec/settlement/privateAward.md, "Award and payment progress notify the reporter, current maintainers and financial approvers"
+// spec/settlement/payoutHoldGate.md, "The keeper steps over a held account, and a month with a closed part is not complete"; spec/settlement/paymentDispatch.md, "Acquire an exclusive token and retain the captured request identity"; spec/settlement/paymentDispatch.md, "New wallet authority keeps an uncertain former wallet attempt held"; spec/settlement/composition.md, "Current and historical consent belong to the shared outbox"; spec/operations/payoutAudience.md, "A payout exception reaches a user steward, or the lister of an Organization steward when one is recorded"; spec/settlement/privateAward.md, "Award and payment progress notify the reporter, current maintainers and financial approvers"
 // spec/settlement/signer.md, "Only an effective account authorization can be used by a reviewed ordinary vault"
+import { heldAccounts } from "@repo/backend/payoutHolds"
 import type { Fetcher } from "@repo/platform/bindings"
 import { serviceClient } from "@repo/platform/binding"
 import { isoAt, isoNow } from "@repo/platform/clock"
@@ -292,8 +293,13 @@ effect function releaseOne(deployment: PaymentDeployment, asset: VaultAsset, obl
   })
 }
 
+effect function leftOut() {
+  return JSON.stringify([...try heldAccounts()])
+}
+
 export effect function releaseAuthorized(deployment: PaymentDeployment, asset: VaultAsset) {
-  const candidates = try rows(ReleasableRow, sql`SELECT o.id FROM payment_obligations o LEFT JOIN payment_outbox q ON q.obligation_id = o.id WHERE o.project_id = ${deployment.projectId} AND o.network = ${deployment.network} AND o.vault = ${deployment.vault} AND o.state = 'reserved' AND (q.obligation_id IS NULL OR q.state = 'held') ORDER BY o.rowid`)
+  const held = try leftOut()
+  const candidates = try rows(ReleasableRow, sql`SELECT o.id FROM payment_obligations o LEFT JOIN payment_outbox q ON q.obligation_id = o.id WHERE o.project_id = ${deployment.projectId} AND o.network = ${deployment.network} AND o.vault = ${deployment.vault} AND o.state = 'reserved' AND (q.obligation_id IS NULL OR q.state = 'held') AND o.github_user_id NOT IN (SELECT value FROM json_each(${held})) ORDER BY o.rowid`)
   let released = 0
   for (const candidate of candidates) if (try releaseOne(deployment, asset, candidate.id)) released = released + 1
   return released
@@ -308,10 +314,11 @@ export interface ServedVault {
 export effect function runPaymentDispatch(vaults: ReadonlyArray<ServedVault>) {
   const failures: string[] = []
   const now = try isoNow()
+  const held = try leftOut()
   for (const served of vaults) {
     const { deployment, asset } = served
     if (deployment.scope === "Ordinary" && served.walletAuthorization === "automatic-v1") continue
-    const due = try rows(DueRow, sql`SELECT b.obligation_id FROM payment_outbox b JOIN payment_obligations o ON o.id = b.obligation_id WHERE o.project_id = ${deployment.projectId} AND o.network = ${deployment.network} AND o.vault = ${deployment.vault} AND (b.state = 'ready' OR (b.state = 'processing' AND b.lease_until < ${now})) ORDER BY b.updated_at LIMIT 50`)
+    const due = try rows(DueRow, sql`SELECT b.obligation_id FROM payment_outbox b JOIN payment_obligations o ON o.id = b.obligation_id WHERE o.project_id = ${deployment.projectId} AND o.network = ${deployment.network} AND o.vault = ${deployment.vault} AND (b.state = 'ready' OR (b.state = 'processing' AND b.lease_until < ${now})) AND o.github_user_id NOT IN (SELECT value FROM json_each(${held})) ORDER BY b.updated_at LIMIT 50`)
     for (const row of due) {
       const outcome = dispatchPayment(deployment, asset, row.obligation_id) catch (error) => `${networkOf(deployment.chain)} ${row.obligation_id}: ${failureTag(error)}`
       if (outcome !== "Submitted" && outcome !== "Unavailable") failures.push(outcome)

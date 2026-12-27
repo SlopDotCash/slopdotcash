@@ -187,6 +187,7 @@ cumulative income rounded down, less every commitment. The source wallet,
 receiver, order authority and refund beneficiary are the same reviewed
 fee-wallet identity. Refuse an external call, affiliate fee or unknown
 reserved taker, an order below 25 USDC, above the source wallet's balance
+less the money [due to projects](./projectPayments.md), which is read first,
 or above 1,000 USDC per run, a total
 cost above 10%, a take amount more than 10% below the amount, or more than
 5,000 USDC in the rolling 24 hours. Also refuse

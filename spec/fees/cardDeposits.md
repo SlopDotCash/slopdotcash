@@ -11,7 +11,8 @@ wallet.
 
 Operator decision, 26 December 2026: every new ask names the fee wallet, so a
 kept deposit goes whole to Slop, and Slop is to pay the project its 75% afterwards
-from its own money, as a fee for the project's review work. A row asked before
+from its own money, as a fee for the project's review work ([project
+payments](./projectPayments.md)). A row asked before
 that names the project's wallet, and the contract still pays it as above. The
 contracts do not change.
 

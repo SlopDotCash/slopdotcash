@@ -1,4 +1,4 @@
-// spec/settlement/slopDistribution.md, "A member's row says computed, claimable or claimed, and never claimable before live"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/frontend/projections.md, "Payouts shows only the signed-in account's allocation row, and a failed read is unavailable, never absent"; spec/settlement/publicRecords.md, "Disclosed direct transfers are paged and never counted as vault payments"; spec/ui/status.md, "Read states show loading, emptiness, staleness and failure differently"; spec/frontend/walletConsent.md, "A member chooses public reuse once for the confirmed wallet on each signed network"
+// spec/backend/payoutHolds.md, "A held person sees only that the payout is on hold and whom to write to"; spec/settlement/slopDistribution.md, "A member's row says computed, claimable or claimed, and never claimable before live"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/frontend/projections.md, "Payouts shows only the signed-in account's allocation row, and a failed read is unavailable, never absent"; spec/settlement/publicRecords.md, "Disclosed direct transfers are paged and never counted as vault payments"; spec/ui/status.md, "Read states show loading, emptiness, staleness and failure differently"; spec/frontend/walletConsent.md, "A member chooses public reuse once for the confirmed wallet on each signed network"
 import type { AccountPayment, PaymentsAccount } from "@repo/settlement/client";
 import { Alert, Button, DataState, PageHeader, Skeleton } from "@repo/ui";
 import { Wallet } from "lucide-react";
@@ -137,6 +137,13 @@ export function PayoutsView({ loading, signedOut, loginHref, problem, account, o
       ) : null}
       {account ? (
         <>
+          {account.onHold === true ? (
+            <Alert variant="warn">
+              <p>
+                Your payout is on hold. Email <a href="mailto:hello@slop.cash">hello@slop.cash</a>.
+              </p>
+            </Alert>
+          ) : null}
           <DataState status={problem ? "Stale" : "Current"}>
             <AwardsAndPayments account={account} consent={consent} />
             {automaticPayouts}

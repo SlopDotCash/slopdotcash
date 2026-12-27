@@ -10,7 +10,7 @@ export interface CardRepo {
 
 export type CardGitHub = ReturnType<typeof cardGitHub>;
 
-type Permission = "write" | "triage" | "none";
+type Permission = "admin" | "write" | "triage" | "none";
 
 /** @throws {never} */
 export function cardGitHub(now: () => number, ownerId: number, maintainerId: number, installId: number) {

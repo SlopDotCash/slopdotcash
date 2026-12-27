@@ -1,4 +1,4 @@
-// spec/fees/buybackPool.md, "Each purchase evaluation records why it waits, in the pinned order"; spec/fees/buybackPool.md, "A purchase never spends more than the Robinhood fee wallet's finalized USDG balance"; spec/fees/buybackPool.md, "Acquired SLOP is credited only from the finalized swap receipt"; spec/fees/buybackPool.md, "Half of all acquired SLOP is burned, the fee wallet holds the rest, and a failed burn retries the same share"; spec/fees/buybackBinding.md, "Every buyback send is a row of its network's fee journal and shares its lease, nonce floor and native reservation"
+// spec/fees/buybackPool.md, "Each purchase evaluation records why it waits, in the pinned order"; spec/fees/buybackPool.md, "A purchase never spends more than the Robinhood fee wallet's finalized USDG balance"; spec/fees/buybackPool.md, "Acquired SLOP is credited only from the finalized swap receipt"; spec/fees/buybackPool.md, "Half of all acquired SLOP is burned, the fee wallet holds the rest, and a failed burn retries the same share"; spec/fees/buybackBinding.md, "Every buyback send is a row of its network's fee journal and shares its lease, nonce floor and native reservation"; spec/fees/projectPayments.md, "Money due to projects and not yet paid is never spent on anything else"
 import type { Address, Hex } from "@repo/platform/chain/evm"
 import { nowSeconds } from "@repo/platform/clock"
 import { positiveAmount, zero } from "../../gen/settlement__money.effect.vibe"
@@ -12,6 +12,7 @@ import { rescaleAttempts } from "../conversion/evaluate.vibe"
 import { type KyberQuote, type KyberSettings, nativeValue, quote } from "../kyber/route.vibe"
 import { type EvmSigned, type Signed, FeeWallet, SignRefused } from "../wallet/service.vibe"
 import type { BuybackLimits, NativeLimits } from "../runtime/config.vibe"
+import { spendable } from "../projectPayments/setAside.vibe"
 import { burnAddress, robinhoodUsdg, slopToken } from "../runtime/pins.ts"
 import { type PoolInstance, type SendRecord, assetToken, closedUnlanded } from "./codec.vibe"
 import { burnTransfers } from "./burnTransfers.ts"
@@ -271,7 +272,8 @@ effect function purchaseLeg(running: Running, asset: number) {
   const named = assetToken(running.instance, asset)
   if (named === undefined || openSend(state.purchase) || creditOf(state, asset).credit <= 0) return
   const token = named as Address
-  const balance = modelBalance(try tokenBalance(token, "finalized"))
+  const finalized = try tokenBalance(token, "finalized")
+  const balance = modelBalance(asset === usdg ? try spendable("Robinhood", running.instance.wallet, finalized) : finalized)
   const held = purchaseInput(state, asset, balance)
   if (held <= 0) return
   const probe = unquoted(asset, held, asset === usdg ? held : 0, balance)

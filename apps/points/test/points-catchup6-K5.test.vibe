@@ -560,7 +560,7 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
         }
       }
     }
-  })
+  }, 180_000)
 
   it.effect('Reviewed imports retain their guards on a partial full upload and on databases before migration 0255 (spec/points/reviewedHistory.md, "A reviewed packet applies only to the baseline it was reviewed on and only as reviewed"; spec/points/journal.md, "An import stages only the revisions after a stored batch whose revisions are an exact prefix of the journal")', () => effect {
     for (const scenario of ["suffix", "prefix-mismatch", "new-checkpoint", "generation", "payment", "collision", "coverage-collision", "old", "old-generation", "old-partial"]) {

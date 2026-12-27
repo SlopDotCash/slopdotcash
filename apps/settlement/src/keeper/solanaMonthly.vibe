@@ -1,9 +1,9 @@
-// spec/settlement/monthlyCommitment.md, "An admitted month stays resumable after opt-out or the window closes"; spec/settlement/escrow.md, "Anyone may admit an attester-signed root once per period inside its window"; spec/settlement/escrow.md, "On Solana an uncommittable leaf returns to free funds and a later hand commit strands it"; spec/settlement/keeperLifecycle.md, "Native fee liability and nonce become durable with the exact signed bytes"; spec/settlement/money.md, "Each fee rate is named once"
+// spec/settlement/payoutHoldGate.md, "The keeper steps over a held account, and a month with a closed part is not complete"; spec/settlement/monthlyCommitment.md, "An admitted month stays resumable after opt-out or the window closes"; spec/settlement/escrow.md, "Anyone may admit an attester-signed root once per period inside its window"; spec/settlement/escrow.md, "On Solana an uncommittable leaf returns to free funds and a later hand commit strands it"; spec/settlement/keeperLifecycle.md, "Native fee liability and nonce become durable with the exact signed bytes"; spec/settlement/money.md, "Each fee rate is named once"
 import { hexToBytes } from "@noble/hashes/utils.js"
 import type { Address } from "@repo/platform/chain/solana"
 import { sha256Hex } from "@repo/platform/crypto"
 import { decodeAward, decodeMarker, decodeMonth, decodeMonthPledgePresence, decodeOrigin, isInitialized } from "../chain/solana/accounts.ts"
-import { type MonthlyEntry, solanaAllocationRoot } from "../chain/solana/allocationRoot.ts"
+import { type MonthlyEntry, type MonthlyPart, solanaAllocationRoot } from "../chain/solana/allocationRoot.ts"
 import { digest, hex, i64, u64 } from "../chain/solana/bytes.ts"
 import { type LeafArguments, commitMonthly, commitMonthlyAward, releaseMonthlyAward } from "../chain/solana/instructions.ts"
 import { admitMonth, solanaMonthlyMessage } from "../chain/solana/messages.ts"
@@ -13,6 +13,7 @@ import { parsePeriod } from "../kernels/calendar.ts"
 import { ordinaryFeeBase } from "../kernels/fees.ts"
 import { finalizedAccount, finalizedAccounts, finalizedProject } from "../chain/solana/reads.vibe"
 import { AttemptRefused } from "./attempts.vibe"
+import { KeeperHolds, sendsTo } from "./holds.vibe"
 import type { Authorization, MonthlySubmission } from "./monthly.vibe"
 import { type SolanaContext, sendSolana } from "./solana.vibe"
 import { decimal } from "./units.ts"
@@ -30,8 +31,15 @@ function unit(text: string) {
 }
 
 effect function entriesOf(authorization: Authorization) {
-  const entries: MonthlyEntry[] = []
+  const entries: MonthlyPart[] = []
   for (const entry of authorization.plan.entries) {
+    if ("closed" in entry) {
+      const closed = digest(entry.closed.replace(/^0x/u, "").toLowerCase())
+      const amount = unit(entry.grossMicro)
+      if (closed === undefined || amount === undefined) throw refused("Monthly allocation mismatch")
+      entries.push({ closed, gross: amount })
+      continue
+    }
     const actor = unit(entry.githubUserId)
     const gross = unit(entry.grossMicro)
     const source = digest(entry.sourceDigest.replace(/^0x/u, "").toLowerCase())
@@ -93,12 +101,15 @@ export effect function submitSolanaMonthly(context: SolanaContext, authorization
   if (record.kind !== "decoded" || record.value.project !== verified.project || record.value.period !== period || record.value.allocationRoot !== tree.root || record.value.total !== tree.total || record.value.frozenAt !== frozenAt)
     throw refused("Conflicting monthly reservation")
   if (record.value.committed === tree.total) return { transactionId: null, alreadyCommitted: true } satisfies MonthlySubmission
-  const markers = try finalizedAccounts(entries.map((entry) => settledAddress(verified.program, month, entry.source)))
+  const holds = try KeeperHolds
+  const open = [...entries.entries()].flatMap(([index, entry]) => "closed" in entry || !sendsTo(holds, entry.actor.toString()) ? [] : [{ index, entry }])
+  if (open.length === 0) return { transactionId: null, alreadyCommitted: true, complete: false } satisfies MonthlySubmission
+  const markers = try finalizedAccounts(open.map(({ entry }) => settledAddress(verified.program, month, entry.source)))
   const transactionIds: string[] = []
   let stranded = 0
-  for (const [index, entry] of entries.entries()) {
+  for (const [position, { index, entry }] of open.entries()) {
     if (transactionIds.length >= limit) break
-    if (decodeMarker(markers.values[index], verified.program).kind === "decoded") continue
+    if (decodeMarker(markers.values[position], verified.program).kind === "decoded") continue
     let release = entry.actor === 0n
     let obligation: Address | undefined = undefined
     const origin = release ? undefined : try finalizedAccount(originAddress(verified.program, verified.project, entry.source))
@@ -125,5 +136,6 @@ export effect function submitSolanaMonthly(context: SolanaContext, authorization
   const last = transactionIds.at(-1)
   if (last !== undefined) return { transactionId: last, transactionIds, alreadyCommitted: false } satisfies MonthlySubmission
   if (stranded > 0) throw refused("Post-freeze source conflict remains reserved; reconciliation required")
+  if (open.length < entries.length) return { transactionId: null, alreadyCommitted: true, complete: false } satisfies MonthlySubmission
   throw refused("Monthly reservation counters disagree with settled leaves")
 }
