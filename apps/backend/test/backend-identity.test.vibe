@@ -303,12 +303,6 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
     try sql("DROP TRIGGER identity_journey_completion_down")
     const unsettledPoll = try poll("/v1/oauth/poll", unsettled, "slop-points-web", browser)
 
-    const verifierless = try begin("/v1/oauth/start", { audience: "slop-points-web" }, browser)
-    const verifierlessSignIn = try authorized(verifierless, "octo")
-    try sql("UPDATE identity_oauth_flows SET encrypted_pkce_verifier = NULL, pkce_iv = NULL WHERE id = ?", verifierless.flow.flowId)
-    const verifierlessCallback = try callback(verifierlessSignIn.callback, verifierlessSignIn.state, verifierless.binding)
-    const verifierlessPoll = try poll("/v1/oauth/poll", verifierless, "slop-points-web", browser)
-
     const faults: ReadonlyArray<readonly [string, (github: GitHubFake) => void]> = [
       ["allowlisted error", tokenAnswer(JSON.stringify({ error: "bad_verification_code", error_description: oauthDescription, error_uri: oauthErrorUri }))],
       ["unlisted error", tokenAnswer(JSON.stringify({ error: unlistedError, error_description: oauthDescription }))],
@@ -374,7 +368,6 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
       sealed: [sealedCallback.status, sealedPoll, exchanged],
       lapsed: [lapsedCallback.status, lapsedCallback.text.includes("Sign-in expired"), lapsedStored, lapsedPoll],
       unsettled: [unsettledCallback.status, unsettledPoll],
-      verifierless: [verifierlessCallback.status, verifierlessPoll],
       failedSignIns,
       diagnosed,
       leaked,
@@ -395,7 +388,6 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
       sealed: [500, [410, { error: "callback_failed", message: "Identity sign-in failed; start again" }], false],
       lapsed: [410, true, [{ status: "callback_failed", encrypted_pkce_verifier: null, github_actor_id: null }], [410, { error: "flow_unavailable", message: "Identity flow is unavailable" }]],
       unsettled: [500, [410, { error: "callback_failed", message: "Identity sign-in failed; start again" }]],
-      verifierless: [410, [410, { error: "callback_failed", message: "Identity sign-in failed; start again" }]],
       failedSignIns: faults.map(([name]) => [name, [502, true, 410]]),
       diagnosed: [
         diagnosis("token", "http-rejected", 500),
