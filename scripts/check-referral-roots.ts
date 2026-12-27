@@ -190,6 +190,10 @@ export async function checkReferralFiles(options: {
         file.mode === row.mode &&
         ["dry_run", "live"].includes(file.mode) &&
         file.generatedAt === row.createdAt &&
+        typeof file.generatedAt === "string" &&
+        Number.isFinite(Date.parse(file.generatedAt)) &&
+        new Date(Date.parse(file.generatedAt)).toISOString() ===
+          file.generatedAt &&
         Date.parse(file.generatedAt) >= Date.parse(periodBounds(period).end) &&
         Date.parse(file.generatedAt) <= options.now.getTime() &&
         file.parameters.claimChain === "robinhood" &&
