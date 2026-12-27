@@ -335,6 +335,15 @@ function parsePort(raw: string | undefined): number | undefined {
 
 function validateHost(raw: string): string | undefined {
   const bare = unbracketHost(raw);
+  // A host whose every label is decimal or 0x-hex is an IPv4 address in
+  // inet_aton clothing, not a hostname: 999.999.999.999, 1.2.3.4.5,
+  // 0177.0.0.1 (octal loopback), 127.1, 0x7f000001 and 2130706433 must
+  // not pass as "valid hostname or IP" -- resolvers disagree on them and
+  // loopback classification (127. prefix) misses the loopback spellings.
+  const numericLabels = bare.split(".").every((label) => /^\d+$/u.test(label) || /^0[xX][0-9A-Fa-f]+$/u.test(label));
+  if (numericLabels && !net.isIPv4(bare)) {
+    return `Invalid host "${raw}". Provide a valid hostname or IP address without a leading "-".`;
+  }
   const bracketMismatch = raw.startsWith("[") !== raw.endsWith("]");
   const invalidIpv6 = (raw.startsWith("[") || raw.endsWith("]") || raw.includes(":")) && (bracketMismatch || !net.isIPv6(bare));
   if (raw.length === 0 || raw.startsWith("-") || raw.length > 253 || !VALID_HOST.test(raw) || invalidIpv6) {
