@@ -124,7 +124,7 @@ interface PublicFile {
     wallet: string | null;
     leaf?: { hash: string; proof: string[] };
   }[];
-  merkle: { root: Hex; leafCount: number } | null;
+  merkle: { leaf: string; pairs: string; root: Hex; leafCount: number } | null;
 }
 
 /** Public endpoint data is evidence, not authority to follow another URL. */
@@ -289,6 +289,9 @@ export async function checkReferralFiles(options: {
         (tree === null
           ? file.merkle === null
           : file.merkle?.root === tree.root &&
+            file.merkle.leaf ===
+              "keccak256(bytes.concat(keccak256(abi.encode(address,uint256 cumulativeBase))))" &&
+            file.merkle.pairs === "sorted" &&
             file.merkle.leafCount === leaves.length),
       "referral_tree_mismatch",
     );
