@@ -39,7 +39,9 @@ or release, back on the idle card; a read without pledge support hides it. A
 read that arrives while the wallet is being asked or the sent lock is being
 checked is kept and applied as soon as that wait ends, so the card does not
 lose the only copy of the post-transaction figures when the shell's re-read
-after inclusion carries the same values.
+after inclusion carries the same values. A kept read from before an included
+release, still showing the released month locked, is not applied over the
+confirmed release; the next read that reflects the release replaces it.
 
 ```quint
 import vaultLocks as VL from "./vaultLocks"
