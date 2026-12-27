@@ -184,8 +184,9 @@ export function reviewFundReportPath(projectId: string, fundId: string, period: 
   if (!slugPattern.test(projectId)) throw new RangeError(`Invalid project id "${projectId}"`);
   if (!slugPattern.test(fundId)) throw new RangeError(`Invalid review fund id "${fundId}"`);
   if (parsePeriod(period) === undefined) throw new RangeError(`Invalid month "${period}"`);
+  if (after !== undefined && (!Number.isSafeInteger(after) || after < 0)) throw new RangeError(`Invalid after cursor "${String(after)}"`);
   const base = `/api/v1/payments/projects/${projectId}/review-funds/${fundId}/months/${period}`;
-  if (after === undefined || after <= 0) return base;
+  if (after === undefined || after === 0) return base;
   return `${base}?after=${String(after)}&limit=100`;
 }
 
