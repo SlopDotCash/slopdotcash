@@ -215,6 +215,13 @@ export async function checkReferralFiles(options: {
           EXCLUDED.has(accrual.outcome) && accrued === 0n && computed === 0n,
           "referral_excluded_amount_mismatch",
         );
+        if (accrual.outcome === "asset_not_eligible") {
+          const asset = eligibleAsset(accrual.network, accrual.assetAddress, 6);
+          requireEvidence(
+            asset === null || asset.symbol !== accrual.assetSymbol,
+            "referral_asset_eligibility_mismatch",
+          );
+        }
         continue;
       }
       const asset = eligibleAsset(accrual.network, accrual.assetAddress, 6);
