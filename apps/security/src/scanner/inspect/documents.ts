@@ -160,7 +160,9 @@ export function wellFormedPdf(bytes: Uint8Array): boolean {
     if (!reader.skip()) return false;
     if (reader.position >= reader.text.length) return objects > 0 && rooted && ended;
     ended = false;
-    if (reader.take(/\d+[\0\t\n\f\r ]+\d+[\0\t\n\f\r ]+obj(?![^\0\t\n\f\r ()<>[\]{}/%])/uy) !== null) {
+    const header = reader.take(/(\d+)[\0\t\n\f\r ]+(\d+)[\0\t\n\f\r ]+obj(?![^\0\t\n\f\r ()<>[\]{}/%])/uy);
+    if (header !== null) {
+      if (Number(header[1]) === 0 || Number(header[2]) > 65535) return false;
       const object = reader.object();
       if (object === null || !passive(object.names)) return false;
       if (object.names.includes("Root")) rooted = true;
