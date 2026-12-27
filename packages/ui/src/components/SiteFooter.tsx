@@ -18,11 +18,13 @@ export type SiteFooterProps = ComponentProps<"footer"> & {
  * as development's marketing footer, or on a card's surface when compact. On the accent the focus ring takes the
  * accent's text color, which the ring token would match.
  */
+const shown = (node: ReactNode) => node !== undefined && node !== null && node !== false && node !== "";
+
 export function SiteFooter({ label = "Community", brand, compact = false, className, children, ...props }: SiteFooterProps) {
   return (
     <footer className={cn(compact ? "bg-card text-card-foreground" : "bg-primary text-primary-foreground", className)} {...props}>
       <div className={cn(shell, "flex flex-wrap justify-between", compact ? "items-center gap-4 py-6" : "items-end gap-8 py-12")}>
-        {brand ? <div className="flex min-w-0 flex-col items-start gap-5">{brand}</div> : null}
+        {shown(brand) ? <div className="flex min-w-0 flex-col items-start gap-5">{brand}</div> : null}
         <nav
           aria-label={label}
           className={cn(
