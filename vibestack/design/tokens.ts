@@ -58,9 +58,9 @@ const tracking: [RegExp, string] = [/^(?:0|-?\d*\.?\d+em)$/, "a letter spacing i
 /** What each token path holds; `*` is a name the project chooses, `#` one that may also start with a digit (`2xl`, `10`). */
 const kinds: [path: string, [RegExp, string]][] = [
   ["color.(?:light|dark).*", [/^oklch\((?:0|1|0?\.\d+) (?:0|0?\.\d+) \d{1,3}(?:\.\d+)?\)$/, "oklch(L C H), opaque, with L from 0 to 1"]],
-  ["radius", length], ["font.*", text], ["shadow.*", text], ["dropShadow.*", text],
-  ["motion.duration.*", [/^\d+ms$/, "a duration in ms"]], ["motion.ease.*", text], ["breakpoint.*", length],
-  ["rounded.*", length], ["gradient.*", text], ["text.#", length], ["blur.*", length],
+  ["radius", length], ["font.*", text], ["shadow.#", text], ["dropShadow.#", text],
+  ["motion.duration.*", [/^\d+ms$/, "a duration in ms"]], ["motion.ease.*", text], ["breakpoint.#", length],
+  ["rounded.#", length], ["gradient.*", text], ["text.#", length], ["blur.#", length],
   ["text.#.size", length], ["text.#.leading", leading], ["text.#.tracking", tracking],
   ["weight.#", [/^(?:[1-9]\d{0,2}|1000)$/, "a font weight from 1 to 1000"]], ["leading.#", leading], ["tracking.#", tracking],
   ["z.#", [/^-?(?:0|[1-9]\d{0,8})$/, "an integer z-index"]], ["focus.width", length], ["focus.offset", [/^-?\d*\.?\d+(?:rem|px)$/, "a length in rem or px"]],
