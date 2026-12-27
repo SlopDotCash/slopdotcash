@@ -14,6 +14,7 @@ interface PdfObject {
   readonly names: ReadonlyArray<string>;
   readonly length: string | null;
   readonly filter: string | null;
+  readonly root: string | null;
   readonly end: "endobj" | "stream";
 }
 
@@ -92,10 +93,13 @@ class PdfReader {
     let key: string | null = null;
     let length: string | null = null;
     let filter: string | null = null;
+    let root: string | null = null;
+    let rootStage = 0;
+    let rootObject = "";
     for (;;) {
       const token = this.token();
       if (token === null) return null;
-      if (token.kind === "word" && (token.value === "endobj" || token.value === "stream")) return depth === 0 ? { names, length, filter, end: token.value } : null;
+      if (token.kind === "word" && (token.value === "endobj" || token.value === "stream")) return depth === 0 ? { names, length, filter, root, end: token.value } : null;
       if (token.kind === "word" && !OBJECT_KEYWORDS.has(token.value) && !/^[-+]?(?:\d+\.?\d*|\.\d+)$/u.test(token.value)) return null;
       if (token.kind === "mark") depth += token.value === "<<" || token.value === "[" ? 1 : -1;
       if (depth < 0) return null;
@@ -105,6 +109,16 @@ class PdfReader {
         const reference = this.take(/[\0\t\n\f\r ]+\d+[\0\t\n\f\r ]+R(?![^\0\t\n\f\r ()<>[\]{}/%])/uy);
         if (reference !== null) length = indirectInteger(this.text, token.value);
       }
+      if (key === "Root" && token.kind === "word" && /^\d+$/u.test(token.value)) {
+        rootObject = token.value;
+        rootStage = 1;
+      } else if (rootStage === 1 && token.kind === "word" && /^\d+$/u.test(token.value)) {
+        rootObject += ` ${token.value}`;
+        rootStage = 2;
+      } else if (rootStage === 2 && token.kind === "word" && token.value === "R") {
+        root = rootObject;
+        rootStage = 0;
+      } else rootStage = 0;
       if (key === "Filter") filter = token.kind === "name" ? token.value : token.kind === "mark" && token.value === "[" ? "" : null;
       else if (filter === "" && token.kind === "name") filter = token.value;
       key = depth === 1 && token.kind === "name" ? token.value : null;
@@ -154,16 +168,19 @@ export function wellFormedPdf(bytes: Uint8Array): boolean {
   const reader = new PdfReader(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("latin1"));
   if (reader.take(/%PDF-(?:1\.[0-7]|2\.0)[ \t]*(?:\r\n|\n|\r)/uy) === null) return false;
   let objects = 0;
-  let rooted = false;
+  const catalogs = new Map<string, boolean>();
+  let root: string | null = null;
   let ended = false;
   for (;;) {
     if (!reader.skip()) return false;
-    if (reader.position >= reader.text.length) return objects > 0 && rooted && ended;
+    if (reader.position >= reader.text.length) return objects > 0 && root !== null && catalogs.get(root) === true && ended;
     ended = false;
-    if (reader.take(/\d+[\0\t\n\f\r ]+\d+[\0\t\n\f\r ]+obj(?![^\0\t\n\f\r ()<>[\]{}/%])/uy) !== null) {
+    const header = reader.take(/(\d+)[\0\t\n\f\r ]+(\d+)[\0\t\n\f\r ]+obj(?![^\0\t\n\f\r ()<>[\]{}/%])/uy);
+    if (header !== null) {
       const object = reader.object();
       if (object === null || !passive(object.names)) return false;
-      if (object.names.includes("Root")) rooted = true;
+      catalogs.set(`${header[1]} ${header[2]}`, object.names.some((name, index) => name === "Type" && object.names[index + 1] === "Catalog"));
+      if (object.root !== null && object.end === "stream" && object.names.some((name, index) => name === "Type" && object.names[index + 1] === "XRef")) root = object.root;
       objects += 1;
       if (object.end === "endobj") continue;
       const data = streamData(reader, object);
@@ -171,11 +188,24 @@ export function wellFormedPdf(bytes: Uint8Array): boolean {
       if ((object.names.includes("ObjStm") || object.names.includes("First")) && !passiveObjectStream(data, object.filter, object.names)) return false;
     } else if (reader.take(/xref[\0\t\n\f\r ]+(?:\d+[\0\t\n\f\r ]+\d+(?:[\0\t\n\f\r ]+[fn])?[\0\t\n\f\r ]+)*trailer/uy) !== null) {
       let depth = 0;
+      let key: string | null = null;
+      let rootStage = 0;
+      let rootObject = "";
       do {
         const token = reader.token();
         if (token === null || (token.kind === "name" && ACTIVE_NAMES.has(token.value))) return false;
-        if (token.kind === "name" && token.value === "Root") rooted = true;
         if (token.kind === "mark") depth += token.value === "<<" || token.value === "[" ? 1 : -1;
+        if (key === "Root" && token.kind === "word" && /^\d+$/u.test(token.value)) {
+          rootObject = token.value;
+          rootStage = 1;
+        } else if (rootStage === 1 && token.kind === "word" && /^\d+$/u.test(token.value)) {
+          rootObject += ` ${token.value}`;
+          rootStage = 2;
+        } else if (rootStage === 2 && token.kind === "word" && token.value === "R") {
+          root = rootObject;
+          rootStage = 0;
+        } else rootStage = 0;
+        key = depth === 1 && token.kind === "name" ? token.value : null;
       } while (depth > 0);
     } else if (reader.take(/startxref[\0\t\n\f\r ]+\d+[\0\t\n\f\r ]+%%EOF/uy) !== null) ended = true;
     else return false;
