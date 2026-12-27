@@ -1088,7 +1088,13 @@ export async function untilReady<T>(
     try {
       return await step();
     } catch (error) {
-      if (!(error instanceof Waiting) || Date.now() + policy.pollMs > deadline)
+      if (
+        !(error instanceof Waiting) ||
+        Date.now() + policy.pollMs > deadline ||
+        // A known delay that ends after the deadline cannot finish inside
+        // this run; stop now so the runner saves state and exits to rerun.
+        (error.until !== null && error.until.getTime() > deadline)
+      )
         throw error;
       report(error.message);
       await Bun.sleep(policy.pollMs);
