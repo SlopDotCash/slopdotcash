@@ -27,6 +27,7 @@ import { solanaBase58 } from "../../contracts/solana/adapter";
 import { ESCROW_NETWORKS } from "../../src/lib/escrow-policy.mjs";
 import { startLocalSolanaValidator } from "../local-solana-validator.mjs";
 import {
+  assertSingleLocalSuite,
   type Evidence,
   jsonRpc,
   loadEvidence,
@@ -52,6 +53,7 @@ const SOLANA_PORT = Number(
   process.env.ESCROW_ACCEPTANCE_LOCAL_SOLANA_PORT ?? 18999,
 );
 const args = process.argv.slice(2);
+assertSingleLocalSuite(args);
 const suiteFlag = args.indexOf("--suite");
 const suite = suiteFlag === -1 ? "section-21" : args[suiteFlag + 1];
 if (suite !== "section-21" && suite !== "extended")

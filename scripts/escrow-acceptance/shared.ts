@@ -99,6 +99,15 @@ export function testActor(role: ActorRole, assetIndex: number): TestActor {
 export function isAcceptanceNetwork(value: string): value is AcceptanceNetwork {
   return (ACCEPTANCE_NETWORKS as readonly string[]).includes(value);
 }
+/**
+ * The local runner takes at most one --suite flag. A second one was parsed
+ * as a network name, so the first proof ran before the run died on the
+ * unknown "--suite" network and the remaining networks never ran.
+ */
+export function assertSingleLocalSuite(args: readonly string[]): void {
+  if (args.filter((arg) => arg === "--suite").length > 1)
+    throw new Error("--suite may be given only once");
+}
 export function isLoopbackRpc(rpcUrl: string): boolean {
   const { hostname } = new URL(rpcUrl);
   return ["127.0.0.1", "localhost", "[::1]"].includes(hostname);
