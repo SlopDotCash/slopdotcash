@@ -98,6 +98,27 @@ function wellFormedJpeg(bytes: Uint8Array): boolean {
     if (offset + 4 > n) return false;
     const length = (at(bytes, offset + 2) << 8) | at(bytes, offset + 3);
     if (length < 2 || offset + 2 + length > n) return false;
+    if (marker === 0xc4) {
+      // A DHT table's 16 code-length counts must describe a real prefix
+      // code: at each length, the codes claimed cannot exceed the slots
+      // left by shorter codes (Kraft inequality). Three 1-bit codes, or
+      // one 1-bit plus three 2-bit codes, can never be assigned.
+      const end = offset + 2 + length;
+      let table = offset + 4;
+      while (table + 17 <= end) {
+        let symbols = 0;
+        let slots = 1;
+        let oversubscribed = false;
+        for (let i = 1; i <= 16; i += 1) {
+          symbols += at(bytes, table + i);
+          slots = slots * 2 - at(bytes, table + i);
+          if (slots < 0) oversubscribed = true;
+        }
+        if (table + 17 + symbols > end) break;
+        if (oversubscribed) return false;
+        table += 17 + symbols;
+      }
+    }
     if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) hasSof = true;
     offset += 2 + length;
     if (marker === 0xda) {
