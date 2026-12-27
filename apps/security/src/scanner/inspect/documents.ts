@@ -204,6 +204,7 @@ export function wellFormedMp4(bytes: Uint8Array): boolean {
     if (PADDING_BOXES.has(type) && body.length > MAX_PADDING_TEXT && body.some((byte) => byte !== 0)) return false;
     if (type === "sidx") {
       const base = at(body, 0) === 0 ? 24 : at(body, 0) === 1 ? 32 : 0;
+      if ((at(body, 1) | at(body, 2) | at(body, 3)) !== 0 || at(body, 8) + at(body, 9) + at(body, 10) + at(body, 11) === 0) return false;
       if (base === 0 || body.length < base || (body.length - base) % 12 !== 0 || ((at(body, base - 2) << 8) | at(body, base - 1)) !== (body.length - base) / 12) return false;
     }
     seen.add(type);
