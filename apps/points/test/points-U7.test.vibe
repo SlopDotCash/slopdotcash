@@ -639,6 +639,31 @@ it.effect('Author review limit: from January 2027 a reviewer earns credit for th
   }))
 })
 
+it.effect('Author review limit: automated review credit counts towards the five reviews of one author a reviewer earns credit for in a month, together with value review credit, from January 2027 (spec/points/reviews.md, "At most five reviews of one author earn credit per reviewer, project and month")', () => effect {
+  const day = (month: string, date: number, hour: string) => `${month}-${String(date).padStart(2, "0")}T${hour}:00:00Z`
+  const automated = (number: number, month: string, date: number, author: Actor) => pull(number, day(month, date, "12"), author, [commit(`a${number}`, author, 10, 2)], {
+    ratification: ratification(mia, `head-${number}`, { proposals: [`IC_auto${number}`] }),
+    automatedReviews: [{ id: `IC_auto${number}`, kind: "comment", url: `https://github.com/${repository}/pull/${number}#issuecomment-${number}`, author: rev1, createdAt: day(month, date, "09"), reviewLoad: "standard", workUnitId: `wu_slop_auto_${number}`, traceUpload: false }],
+  })
+  const valuedPull = (number: number, date: number) => pull(number, day("2027-01", date, "12"), vic, [commit(`a${number}`, vic, 10, 2)], {
+    reviews: [review(`PRR_a${number}`, rev1, "APPROVED", day("2027-01", date, "09"), substantive)],
+  })
+  const december = [2, 3, 4, 5, 6, 7].map((date) => automated(1100 + date, "2026-12", date, vic))
+  const january = [2, 3, 4, 5].map((date) => automated(1400 + date, "2027-01", date, vic))
+  const scoring = try scoreSnapshot(facts([...december, ...january, valuedPull(1406, 6), automated(1407, "2027-01", 7, vic), valuedPull(1408, 8), automated(1409, "2027-01", 9, lee), automated(1410, "2027-02", 1, vic)], { windowFrom: "2026-12-01T00:00:00.000Z", windowTo: "2027-02-05T00:00:00.000Z" }))
+  try Effect.try(() => assert.deepStrictEqual(plain({
+    automated: scoring.ledger.filter((event) => event.id.includes(":automated-review:")).map((event) => event.source.id).sort(),
+    valued: scoring.ledger.filter((event) => event.id.includes(":value-review:")).map((event) => event.source.id).sort(),
+    limited: scoring.reviewExclusions.filter((exclusion) => exclusion.reason === "review-credit-author-limit").map((exclusion) => `${exclusion.reviewId} ${exclusion.url}`).sort(),
+    merges: scoring.ledger.filter((event) => event.category === "merged-pull-request").length,
+  }), {
+    automated: ["IC_auto1102", "IC_auto1103", "IC_auto1104", "IC_auto1105", "IC_auto1106", "IC_auto1107", "IC_auto1402", "IC_auto1403", "IC_auto1404", "IC_auto1405", "IC_auto1409", "IC_auto1410"],
+    valued: ["PRR_a1406"],
+    limited: [`IC_auto1407 https://github.com/${repository}/pull/1407#issuecomment-1407`, "PRR_a1408 https://github.com/SlopDotCash/slop/pull/0#PRR_a1408"],
+    merges: 15,
+  }))
+})
+
 it.effect('Closed window bound: a closed unmerged pull request closed exactly at the window end is outside its census, while one closed a millisecond earlier is admitted (spec/points/window.md, "A window spans exactly 35 days and never moves back"; spec/points/window.md, "Each permanent ID is recorded once with the reason it counts or not")', () => effect {
   const atWindowEnd = closed(804, "2026-11-16T00:00:00.000Z", oscar, [commit("o4", oscar, 3, 0)], {
     assessment: assessment("small", "head-804", "a", "Closed change."),
