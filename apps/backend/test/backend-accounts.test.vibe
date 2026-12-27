@@ -131,8 +131,8 @@ effect function same(actual: unknown, expected: unknown) {
   try Effect.try(() => assert.deepStrictEqual(actual, expected))
 }
 
-effect function post(address: string, path: string, json: unknown, as?: Session) {
-  return try (try Area).request(path, { json, headers: { "cf-connecting-ip": address }, ...as === undefined ? {} : { as } })
+effect function post(address: string, path: string, json: unknown, as?: Session, headers: Readonly<Record<string, string>> = {}) {
+  return try (try Area).request(path, { json, headers: { "cf-connecting-ip": address, ...headers }, ...as === undefined ? {} : { as } })
 }
 
 effect function get(path: string, as?: Session, headers: Readonly<Record<string, string>> = {}) {
@@ -218,6 +218,14 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "30
     try orDie(Effect.try(() => rename(github, "octo", "octo-renamed")))
     const renamed = try area.signIn("7", "octo-renamed")
     const renamedMe = fields(try get("/api/v1/points/me", renamed))
+    const stale = try area.signIn("7", "octo-renamed")
+    const otherActor = { "x-slop-expected-github-id": "8" }
+    const otherSessions = shown(try get("/api/v1/points/sessions", renamed, otherActor))
+    const malformedSessions = shown(try get("/api/v1/points/sessions", renamed, { "x-slop-expected-github-id": "07" }))
+    const otherVisibility = shown(try post(at.account, "/api/v1/points/visibility", { public: true }, renamed, otherActor))
+    const otherRevoke = shown(try post(at.account, "/api/v1/points/sessions/revoke", { id: (try sha256Hex(tokenOf(stale))).slice(0, 24) }, octo, otherActor))
+    const otherSignOut = shown(try post(at.account, "/api/v1/points/signout", {}, stale, otherActor))
+    const staleStillLive = fields(try get("/api/v1/points/me", stale)).actor
     const hidden = shown(try post(at.account, "/api/v1/points/visibility", { public: false }, renamed))
     const shownAgain = fields(try post(at.account, "/api/v1/points/visibility", { public: true }, renamed))
     const lookup = fields(try get("/api/v1/points/member?login=OCTO-RENAMED"))
@@ -253,12 +261,23 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "30
     const cutoff = { members: [] as unknown[], people: personTotals(try get("/api/v1/points/people"), "cutoff-"), daySignOut: 0 }
     for (const member of cutoffMembers) cutoff.members.push(try cutoffTotals(member))
     cutoff.daySignOut = (try post(at.account, "/api/v1/points/signout", {}, cutoffMembers[1])).status
+    const reopenedSession = { cookie: (reopened.headers["set-cookie"] ?? "").split(";")[0] ?? "", actorId: "U_octo", githubId: "7", login: "octo-renamed" } satisfies Session
+    const otherClose = shown(try post(at.account, "/api/v1/points/account/close", { login: "octo-renamed" }, reopenedSession, { "x-slop-expected-github-id": "8" }))
+    const stillOpen = fields(try get("/api/v1/points/me", reopenedSession)).actor
     try same({
       me: [me.actor, me.public, me.welcome, me.socialPoints, me.referralCode],
       forged,
       unknown,
       sessions,
       renamedMe: [renamedMe.actor, renamedMe.joinedAt === me.joinedAt],
+      otherSessions,
+      malformedSessions,
+      otherVisibility,
+      otherRevoke,
+      otherSignOut,
+      staleStillLive,
+      otherClose,
+      stillOpen,
       hidden,
       shownAgain: shownAgain.public,
       lookup: lookup.actor,
@@ -292,6 +311,14 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "30
         signedOut: [[200, { session: null }]],
       },
       renamedMe: [{ id: "U_octo", login: "octo-renamed" }, true],
+      otherSessions: [403, "actor_changed"],
+      malformedSessions: [400, "invalid_expected_actor"],
+      otherVisibility: [403, "actor_changed"],
+      otherRevoke: [403, "actor_changed"],
+      otherSignOut: [403, "actor_changed"],
+      staleStillLive: { id: "U_octo", login: "octo-renamed" },
+      otherClose: [403, "actor_changed"],
+      stillOpen: { id: "U_octo", login: "octo-renamed" },
       hidden: [409, "public_visibility_required"],
       shownAgain: true,
       lookup: { id: "U_octo", login: "octo-renamed" },

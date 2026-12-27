@@ -44,9 +44,12 @@ export type Presented =
   | { readonly kind: "absent" }
   | { readonly kind: "expired" }
   | { readonly kind: "live"; readonly member: MemberView; readonly hash: string }
-  | { readonly kind: "wallet" }
+  | { readonly kind: "wallet"; readonly githubId: string }
 
 const numericId = /^\d+$/u
+const expectedActorShape = /^[1-9][0-9]{0,19}$/u
+const invalidExpectedActor = { status: 400, error: "invalid_expected_actor" } as const
+const actorChanged = { status: 403, error: "actor_changed" } as const
 const githubLogin = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/u
 const nodeIdShape = /^[A-Za-z0-9_=-]{4,256}$/u
 const assertionShape = /^slop_assert_v1_[A-Za-z0-9_-]{40,128}$/u
@@ -99,7 +102,14 @@ export effect function presentedSession() {
   const hash = try sha256Hex(token)
   const member = try first(MemberView, sql`SELECT ${memberColumns} FROM points_members m JOIN points_sessions s ON s.actor_id = m.actor_id WHERE s.token_hash = ${hash} AND s.expires_at > ${try isoNow()}`)
   if (member !== undefined) return { kind: "live", member, hash } satisfies Presented
-  return ((try walletSessionMember()) === undefined ? { kind: "expired" } : { kind: "wallet" }) satisfies Presented
+  const wallet = try walletSessionMember()
+  return (wallet === undefined ? { kind: "expired" } : { kind: "wallet", githubId: wallet.github_id }) satisfies Presented
+}
+
+export effect function expectedActorRefusal(githubId: string) {
+  const expected = (try HttpServerRequest.HttpServerRequest).headers["x-slop-expected-github-id"]
+  if (expected === undefined || expected === githubId) return undefined
+  return bare(expectedActorShape.test(expected) ? actorChanged : invalidExpectedActor)
 }
 
 function sessionRefusal(presented: Presented) {
@@ -155,10 +165,14 @@ effect function me() {
 effect function signOut() {
   const presented = try presentedSession()
   if (presented.kind === "wallet") {
+    const refused = try expectedActorRefusal(presented.githubId)
+    if (refused !== undefined) return refused
     try endWalletSession()
     return pointsJson({ signedOut: true }, clearedSession)
   }
   if (presented.kind !== "live") return sessionRefusal(presented)
+  const refused = try expectedActorRefusal(presented.member.github_id)
+  if (refused !== undefined) return refused
   const signed = send({ kind: "signOut" }, { kind: "session", hash: presented.hash }) catch effect (error) => match (error) {
     when Rejected: undefined;
     default: throw error;
@@ -170,6 +184,8 @@ effect function signOut() {
 effect function listSessions() {
   const presented = try presentedSession()
   if (presented.kind !== "live") return sessionRefusal(presented)
+  const refused = try expectedActorRefusal(presented.member.github_id)
+  if (refused !== undefined) return refused
   const row = try first(SessionsRow, sql`SELECT json_group_array(json_object('id', id, 'expiresAt', expiresAt, 'current', json(CASE WHEN is_current THEN 'true' ELSE 'false' END))) AS sessions FROM (SELECT substr(token_hash, 1, 24) AS id, expires_at AS expiresAt, token_hash = ${presented.hash} AS is_current FROM points_sessions WHERE actor_id = ${presented.member.actor_id} AND expires_at > ${try isoNow()} ORDER BY expires_at DESC)`)
   const parsed: unknown = try orDie(Effect.try(() => JSON.parse(row?.sessions ?? "[]") as unknown))
   return pointsJson(try orDie(Schema.decodeUnknownEffect(SessionList)({ sessions: parsed })))
@@ -178,6 +194,8 @@ effect function listSessions() {
 effect function revokeSession() {
   const presented = try presentedSession()
   if (presented.kind !== "live") return sessionRefusal(presented)
+  const refused = try expectedActorRefusal(presented.member.github_id)
+  if (refused !== undefined) return refused
   const value = try boundedObject(1024)
   if (value === undefined) return bare(postPointsSessionsRevoke.invalidRequestV2)
   const prefix = value.id
@@ -193,6 +211,8 @@ effect function revokeSession() {
 effect function publishMembership() {
   const presented = try presentedSession()
   if (presented.kind !== "live") return sessionRefusal(presented)
+  const refused = try expectedActorRefusal(presented.member.github_id)
+  if (refused !== undefined) return refused
   const value = try boundedObject(256)
   if (value === undefined || keysOf(value) !== "public" || typeof value.public !== "boolean") return bare(postPointsVisibility.invalidRequestV2)
   if (!value.public) return bare(postPointsVisibility.publicVisibilityRequiredNoStore)
@@ -211,6 +231,8 @@ effect function closedAt(actor: string) {
 effect function closeAccount() {
   const presented = try presentedSession()
   if (presented.kind !== "live") return sessionRefusal(presented)
+  const refused = try expectedActorRefusal(presented.member.github_id)
+  if (refused !== undefined) return refused
   const value = try boundedObject(256)
   if (value === undefined) return bare(postPointsAccountClose.invalidRequestV2)
   const confirmation = value.login
