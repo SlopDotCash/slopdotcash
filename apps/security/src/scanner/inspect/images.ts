@@ -90,6 +90,7 @@ function wellFormedJpeg(bytes: Uint8Array): boolean {
       continue;
     }
     if (marker === 0x00 || marker === 0xd8) return false;
+    if ((marker >= 0x02 && marker <= 0xbf) || marker === 0xc8) return false;
     if (marker === 0xd9) return hasSof && hasSos && offset + 2 === n;
     if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
       offset += 2;
