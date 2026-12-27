@@ -156,10 +156,11 @@ function recordClipboard() {
   return copied;
 }
 
-const section = () => page.getByRole("region", { name: "Referral link", exact: true });
+const section = () => page.getByRole("region", { name: "Referral links", exact: true });
 const nameBox = () => section().getByRole("textbox", { name: "Link name", exact: true });
 const saveButton = () => section().getByRole("button", { name: "Save", exact: true });
-const link = () => document.querySelector<HTMLElement>('#referral [role="group"]')?.textContent ?? null;
+const shownLinks = () => [...document.querySelectorAll<HTMLElement>('#referral [role="group"]')].map((node) => node.textContent);
+const link = () => shownLinks().at(-1) ?? null;
 const alertText = () => document.querySelector<HTMLElement>('#referral [role="alert"]')?.textContent ?? null;
 const flagRegion = () => page.getByRole("region", { name: "Flag a repo", exact: true });
 const yourFlags = () => page.getByRole("region", { name: "Your flags", exact: true });
@@ -202,6 +203,7 @@ describe("Edit and save the current account's referral name", () => {
     await userEvent.keyboard("{Enter}");
     await expect.poll(savedShown).toBe(true);
     expect({ alert: alertText(), link: link() }).toEqual({ alert: null, link: `${location.origin}/referral/DrewBuilds` });
+    expect(shownLinks()).toEqual([`${location.origin}/referral/DrewBuilds/slopbot`, `${location.origin}/referral/DrewBuilds`]);
     await expect.element(saveButton()).toBeDisabled();
     expect(backend.posted).toEqual([
       { code: "taken-name", contentType: "application/json", actor: member.githubId },
