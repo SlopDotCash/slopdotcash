@@ -204,6 +204,7 @@ export async function checkReferralFiles(options: {
       accountId(accrual.referrerGithubId);
       requireEvidence(
         typeof accrual.obligationId === "string" &&
+          accrual.obligationId !== "" &&
           !obligations.has(accrual.obligationId),
         "referral_obligation_repeated",
       );
