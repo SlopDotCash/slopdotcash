@@ -19,7 +19,7 @@ const firstPage = "/app/hook/deliveries?per_page=100"
 const pageLimitBytes = 1024 * 1024
 const exactIds = /"id"\s*:\s*(\d+)/gu
 const deliveryIdText = /^\d{1,20}$/u
-const cursorPath = /^\/app\/hook\/deliveries\?[!-~]{1,1980}$/u
+const cursorPath = /^\/app\/hook\/deliveries\?[!-~]{1,1979}$/u
 
 export interface RedeliverySummary {
   seen: number
