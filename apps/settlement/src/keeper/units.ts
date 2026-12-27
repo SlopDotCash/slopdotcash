@@ -3,7 +3,7 @@
 export const MAX_EXACT = BigInt(Number.MAX_SAFE_INTEGER);
 
 const DECIMAL = /^(0|[1-9][0-9]*)$/u;
-const QUANTITY = /^0x[0-9a-fA-F]+$/u;
+const QUANTITY = /^0x(?:0|[1-9a-fA-F][0-9a-fA-F]*)$/u;
 
 /** @throws {never} */
 export function widen(value: number): bigint {

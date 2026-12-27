@@ -112,7 +112,7 @@ effect function oracleFee(selector: string, amount: bigint, block: bigint) {
   const answer = (try EvmRpc).call({ to: BASE_GAS_PRICE_ORACLE, data: `${selector}${amount.toString(16).padStart(64, "0")}` as Hex, block }) catch effect (error) => {
     throw new BudgetRefused({ reason: "Base fee oracle unavailable", classified: classifyFailure(error) })
   }
-  const fee = WORD.test(answer) ? quantityOf(answer) : undefined
+  const fee = WORD.test(answer) ? BigInt(answer) : undefined
   if (fee === undefined) throw new BudgetRefused({ reason: "Base fee oracle unavailable" })
   return fee
 }
