@@ -165,21 +165,31 @@ function decoded<A>(data: Uint8Array, name: string, size: number, read: (reader:
 
 /** @throws {never} */
 export function decodeConfig(data: Uint8Array): PrizeConfig | undefined {
-  return decoded(data, "Config", 298, (r) => ({
-    registrar: r.key(),
-    identityAuthority: r.key(),
-    splitSigner: r.key(),
-    feeRecipient: r.key(),
-    network: r.hash(),
-    bindingDelay: r.i64(),
-    frozen: r.flag(),
-    pendingRegistrar: r.key(),
-    pendingIdentityAuthority: r.key(),
-    pendingSplitSigner: r.key(),
-    registrarAt: r.i64(),
-    identityAuthorityAt: r.i64(),
-    splitSignerAt: r.i64(),
-  }));
+  return decoded(data, "Config", 298, (r) => {
+    const registrar = r.key();
+    const identityAuthority = r.key();
+    const splitSigner = r.key();
+    const feeRecipient = r.key();
+    const network = r.hash();
+    const bindingDelay = r.i64();
+    // spec/contracts/solanaPrize.md alwaysConfigWellFormed: 0 <= bindingDelay <= maxBindingDelay (14 days)
+    if (bindingDelay < 0n || bindingDelay > 14n * 86400n) throw new Malformed();
+    return {
+      registrar,
+      identityAuthority,
+      splitSigner,
+      feeRecipient,
+      network,
+      bindingDelay,
+      frozen: r.flag(),
+      pendingRegistrar: r.key(),
+      pendingIdentityAuthority: r.key(),
+      pendingSplitSigner: r.key(),
+      registrarAt: r.i64(),
+      identityAuthorityAt: r.i64(),
+      splitSignerAt: r.i64(),
+    };
+  });
 }
 
 function rule(r: Reader): PrizeRule {
