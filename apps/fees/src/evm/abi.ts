@@ -213,8 +213,14 @@ export function tokenTransfers(logs: readonly TransferLog[], token: string): Tra
   const transfers: Transfer[] = [];
   for (const log of logs) {
     if (lower(log.address) !== lower(token)) continue;
+    // A canonical ERC-20 Transfer log has exactly the signature and two
+    // zero-padded address topics plus one 32-byte value word; viem's decoder
+    // otherwise also reads logs with a fourth topic, trailing data words, or
+    // dirty address-topic padding, none of which a Transfer emission produces.
+    if (log.topics.length !== 3 || !/^0x[0-9a-fA-F]{64}$/u.test(log.data)) continue;
+    if (!/^0x0{24}[0-9a-fA-F]{40}$/u.test(log.topics[1] ?? "") || !/^0x0{24}[0-9a-fA-F]{40}$/u.test(log.topics[2] ?? "")) continue;
     try {
-      transfers.push(decodeEventLog({ abi: erc20Abi, eventName: "Transfer", topics: log.topics as [Hex, ...Hex[]], data: log.data }).args);
+      transfers.push(decodeEventLog({ abi: erc20Abi, eventName: "Transfer", topics: log.topics as [Hex, ...Hex[]], data: log.data, strict: true }).args);
     } catch {
       continue;
     }
