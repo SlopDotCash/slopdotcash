@@ -102,8 +102,14 @@ function wellFormedJpeg(bytes: Uint8Array): boolean {
       // Each quantization table starts Pq|Tq: precision Pq is 0 (8-bit) or
       // 1 (16-bit) and the destination identifier Tq names one of the four
       // tables, 0-3; the table then holds 64 values of that precision.
-      for (let table = offset + 4; table < offset + 2 + length; table += 1 + 64 * ((at(bytes, table) >> 4) + 1))
+      const end = offset + 2 + length;
+      let table = offset + 4;
+      if (table >= end) return false;
+      while (table < end) {
         if (at(bytes, table) >> 4 > 1 || (at(bytes, table) & 0x0f) > 3) return false;
+        table += 1 + 64 * ((at(bytes, table) >> 4) + 1);
+        if (table > end) return false;
+      }
     }
     if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) hasSof = true;
     offset += 2 + length;

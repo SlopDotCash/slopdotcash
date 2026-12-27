@@ -48,4 +48,13 @@ describe("jpeg quantization table precision and identifier", () => {
     expect(wellFormedImage("a.jpg", jpeg(table(0x14, 128)))).toBeNull();
     expect(wellFormedImage("a.jpg", jpeg([...table(0x00, 64), ...table(0x09, 64)]))).toBeNull();
   });
+
+  it("rejects a table that does not fit inside the segment", () => {
+    expect(wellFormedImage("a.jpg", jpeg([]))).toBeNull();
+    expect(wellFormedImage("a.jpg", jpeg([0x00]))).toBeNull();
+    expect(wellFormedImage("a.jpg", jpeg(table(0x00, 63)))).toBeNull();
+    expect(wellFormedImage("a.jpg", jpeg(table(0x10, 127)))).toBeNull();
+    expect(wellFormedImage("a.jpg", jpeg([...table(0x00, 64), ...table(0x01, 10)]))).toBeNull();
+    expect(wellFormedImage("a.jpg", jpeg([...table(0x00, 64), 0x00]))).toBeNull();
+  });
 });
