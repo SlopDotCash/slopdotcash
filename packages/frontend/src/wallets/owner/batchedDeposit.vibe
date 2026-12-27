@@ -5,7 +5,7 @@ import { visitor } from "../../../gen/frontend__ownerVault.effect.vibe"
 import { WalletDeclined } from "../core/discovery.vibe"
 import type { EvmConnection } from "../core/evm.vibe"
 import type { SlotStorage } from "../core/slots.ts"
-import { type EvmVault, type Evidence, type TransferReview, VaultBatchUnavailable, batchProgress, checkBatchDeposit, sendBatch } from "./evmVault.vibe"
+import { type EvmVault, type Evidence, type TransferReview, VaultBatchUnavailable, batchProgress, checkBatchDeposit, evmVaultMessages, sendBatch } from "./evmVault.vibe"
 import { type EvmBatchPlan, planOf, planText } from "./ownerPlans.schema.ts"
 import { keptOrChanged, sameSlot, slotChangedMessage, slotKeeper, storageBlockedMessage, unreadableMessage } from "./slotKeeper.vibe"
 import { signedIn } from "../../sender.auth.vibe"
@@ -23,6 +23,7 @@ export const batchMessages = {
   waiting: "Submitted. Waiting for finalized chain evidence.",
   failed: "The transaction failed. Review the amount and wallet, then retry.",
   noVault: "The vault was not on chain in the block that confirmed this transaction, so no tokens moved. Review the deposit again once the vault is confirmed.",
+  missingEvent: "That transaction does not match this deposit. Check wallet activity and enter its transaction hash below before another attempt.",
   verified: "Deposit finalized.",
 } as const
 
@@ -157,11 +158,15 @@ export effect function batchFlow(storage: SlotStorage | undefined, key: string) 
       const state = try machine.get()
       if (state.phase !== "HashKnown") return state
       const plan = try savedPlan()
-      const check = checkBatchDeposit(connection, vault, gross, plan, state.transaction) catch effect (error) => { throw new BatchStopped({ message: error.message }) }
-      const observed: ChainResult = check === "finalized" ? "ChainFinalEvent" : check === "failed" ? "ChainFinalFailed" : check === "noVault" ? "ChainFinalMissingEvent" : check === "received" ? "ChainIncluded" : "ChainPending"
+      const check = checkBatchDeposit(connection, vault, gross, plan, state.transaction) catch effect (error) => {
+        if (error.message !== evmVaultMessages.notRequest) throw new BatchStopped({ message: error.message })
+        return "missingEvent" as const
+      }
+      const observed: ChainResult = check === "finalized" ? "ChainFinalEvent" : check === "failed" ? "ChainFinalFailed" : check === "noVault" || check === "missingEvent" ? "ChainFinalMissingEvent" : check === "received" ? "ChainIncluded" : "ChainPending"
       try sent({ type: "observeChain", intent: state.intent, expectedDigest: state.digest, transaction: state.transaction, observed }, chainReader)
       if (observed === "ChainFinalFailed") try stopped(batchMessages.failed)
-      if (observed === "ChainFinalMissingEvent") try stopped(batchMessages.noVault)
+      if (check === "noVault") try stopped(batchMessages.noVault)
+      if (check === "missingEvent") try stopped(batchMessages.missingEvent)
       return try machine.get()
     },
     clearUnreadable: effect () => keeper.clearUnreadable("intent"),

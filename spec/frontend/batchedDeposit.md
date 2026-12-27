@@ -95,9 +95,10 @@ pure def reportNotSent(b: Batch, reference: str, by: int): Batch = { ...b, phase
 pure def canNameTransaction(b: Batch, reference: str, transaction: str, by: int): bool = b.phase == WalletReference
   and reference == b.reference and transaction != "" and by == walletAdapter
 pure def nameTransaction(b: Batch, reference: str, transaction: str, by: int): Batch = { ...b, phase: HashKnown, transaction: transaction }
-pure def canRecoverHash(b: Batch, transaction: str, by: int): bool = b.phase == Uncertain
+pure def canRecoverHash(b: Batch, transaction: str, by: int): bool = (b.phase == Uncertain
+  or (b.phase == HashKnown and b.evidence == ChainFinalMissingEvent))
   and transaction != "" and by == b.owner
-pure def recoverHash(b: Batch, transaction: str, by: int): Batch = { ...b, phase: HashKnown, transaction: transaction }
+pure def recoverHash(b: Batch, transaction: str, by: int): Batch = { ...b, phase: HashKnown, transaction: transaction, evidence: ChainPending }
 ```
 
 ### A separate approval proceeds at canonical inclusion and never counts as funding
@@ -135,7 +136,10 @@ gross units and transaction identity. Finalized evidence settles the saved
 attempt. A block can be replaced before finality.
 Its replacement may return an included transaction to pending. A finalized
 success with no matching event is not evidence of a deposit and keeps the
-intent recoverable. The owning settlement writer still rechecks registered
+intent recoverable: the owner may enter a corrected transaction hash for the
+same saved intent, whether the wrong hash was entered by hand or named by the
+wallet reference, and the corrected hash is checked from pending evidence.
+The owning settlement writer still rechecks registered
 vault identity and stored receipt deduplication before credit.
 
 ```quint

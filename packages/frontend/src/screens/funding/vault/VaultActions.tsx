@@ -708,7 +708,7 @@ function BatchPending({
       canCheck={canCheck}
       busy={busy}
       onCheck={batch.phase === "WalletReference" ? onLookup : onObserve}
-      onEnterHash={batch.phase === "Uncertain" ? onRecover : undefined}
+      onEnterHash={batch.phase === "Uncertain" || (batch.phase === "HashKnown" && batch.evidence === "ChainFinalMissingEvent") ? onRecover : undefined}
     />
   );
 }
