@@ -188,22 +188,28 @@ function ProgramAnswers() {
   );
 }
 
+function SlopbotPath() {
+  return (
+    <section aria-labelledby="slopbot-path" className={panel}>
+      <h2 id="slopbot-path" className={cn(panelTitle, "mt-0")}>
+        People help build your project, and you get paid
+      </h2>
+      <p className="max-w-[65ch] leading-prose text-muted-foreground">
+        Slopbot is free for public GitHub repos. New contributors put {cardTerms.amount} behind their pull request. Merge it and it costs them nothing. Reject it and your project gets {maintainerTerms.percent}% after card fees.{" "}
+        <a className={link} href="/slopbot">
+          Add Slopbot to your repo
+        </a>
+      </p>
+    </section>
+  );
+}
+
 export function HowItWorksPage() {
   return (
     <main className={cn(shell, "flex-1 pt-12 pb-16 max-md:pt-8 max-md:pb-12")}>
       <PageHeader title="How Slop works" icon={<BookOpen />} className="mb-8 max-md:mb-6" />
       <div className="mb-8 grid gap-7">
-        <section aria-labelledby="slopbot-path" className={panel}>
-          <h2 id="slopbot-path" className={cn(panelTitle, "mt-0")}>
-            People help build your project, and you get paid
-          </h2>
-          <p className="max-w-[65ch] leading-prose text-muted-foreground">
-            Slopbot is free for public GitHub repos. New contributors put {cardTerms.amount} behind their pull request. Merge it and it costs them nothing. Reject it and your project gets {maintainerTerms.percent}% after card fees.{" "}
-            <a className={link} href="/slopbot">
-              Add Slopbot to your repo
-            </a>
-          </p>
-        </section>
+        <SlopbotPath />
         <Path id="maintainer-path" title="For maintainers listing a project" steps={maintainerSteps} />
         <Path id="contributor-path" title="For contributors" steps={contributorSteps} />
       </div>
