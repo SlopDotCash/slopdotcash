@@ -242,9 +242,12 @@ layer(Services, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       renew: admission.renew,
       finish: admission.finish,
     })
-    const failed = provide flaky {
-      return run(job("admission-failure", config("Execute", ["Solana", "Base"]), work(calls, {}))) catch (error) => error._tag
+    const attempt = () => effect {
+      provide flaky {
+        return run(job("admission-failure", config("Execute", ["Solana", "Base"]), work(calls, {}))) catch (error) => error._tag
+      }
     }
+    const failed = try attempt()
     const retry = try run(job("admission-failure", config("Execute", ["Base"]), work(calls, {})))
     try same({ failed, calls, retry: [retry.outcome, statuses(retry)], leases: try leases() }, {
       failed: "DatabaseFailure",
