@@ -393,7 +393,7 @@ export function aggregateCycle(
     reviewEndsAt: asNullableString(asRecord(pr.review)?.endsAt),
     capUsdc: pr.capMinor !== undefined && pr.capMinor !== null && pr.capMinor !== "" ? usdc(pr.capMinor) : null,
     sourceSnapshotSha256: asString(pr.sourceSnapshotSha256),
-    contributors: allocations.length,
+    contributors: new Set(actors).size,
     actors,
     settlement,
   };
