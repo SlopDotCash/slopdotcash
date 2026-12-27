@@ -1,4 +1,4 @@
-// spec/backend/identity.md, "A website flow belongs to the browser that started it"; spec/backend/identity.md, "The callback claims a pending flow once and clears its verifier before contacting GitHub"; spec/backend/identity.md, "The assertion is consumed atomically by its own audience before it expires"; spec/contributor/sessionExchange.md, "The provider callback is claimed once and either completes or fails terminally"
+// spec/backend/identity.md, "A website flow belongs to the browser that started it"; spec/backend/identity.md, "The callback claims a pending flow once and clears its verifier before contacting GitHub"; spec/backend/identity.md, "The assertion is consumed atomically by its own audience before it expires"; spec/backend/identity.md, "Every sign-in outcome is reachable"; spec/contributor/sessionExchange.md, "The provider callback is claimed once and either completes or fails terminally"
 import { randomId } from "@repo/platform/crypto"
 import { answered, fixedHeaders, handleRaw, json } from "@repo/platform/http"
 import { authorizeUrl } from "@repo/platform/github/oauth"
@@ -11,7 +11,7 @@ import { IdentitySettings } from "./config.vibe"
 import { bare, browserBound, capabilityShape, flowShape, httpsGate, originGate, pollFlow, publicGate, readJson, refusedBy, startFlow } from "./flows.vibe"
 import { callbackUrl, resolveIdentity } from "./github.vibe"
 import { challengeOf, openVerifier, sameText } from "./pkce.vibe"
-import { audienceOf } from "./projection.vibe"
+import { type FlowRow, audienceOf } from "./projection.vibe"
 import { type PageCopy, contentSecurityPolicy, failurePage, signedInPage } from "./signInPage.ts"
 import { type ResolvedIdentity, authorizable, claimCallback, completeCallback, consume, failCallback } from "./store.vibe"
 
@@ -73,21 +73,11 @@ effect function completion(flowId: string, identity: ResolvedIdentity) {
   return undefined
 }
 
-effect function callback() {
-  const gated = try publicGate()
-  if (gated !== undefined) return gated
-  const request = try HttpServerRequest.HttpServerRequest
-  const query = new URL(request.originalUrl).searchParams
-  const state = query.get("state")
-  const code = query.get("code") ?? ""
-  const refusedByGitHub = query.has("error")
-  const cookie = request.cookies[stateCookie]
-  if (state === null || !capabilityShape.test(state) || cookie === undefined || !sameText(state, cookie) || (!refusedByGitHub && !codeShape.test(code))) return try failed(callbackRows.signInFailed)
-  const flow = claimCallback(state, cookie) catch effect (error) => match (error) {
-    when Rejected: undefined;
-    default: throw error;
+effect function claimed(flow: FlowRow, code: string, refusedByGitHub: boolean) {
+  if (flow.encrypted_pkce_verifier === null || flow.pkce_iv === null) {
+    try abandon(flow.id)
+    return try failed(callbackRows.signInExpired)
   }
-  if (flow === undefined || flow.encrypted_pkce_verifier === null || flow.pkce_iv === null) return try failed(callbackRows.signInExpired)
   if (!(try browserBound(flow))) {
     try abandon(flow.id)
     return try failed(callbackRows.signInNotStartedHere)
@@ -117,6 +107,27 @@ effect function callback() {
   const local = localFlowOrigin(flow.id)
   const site = local === undefined ? settings.site : `${local}/login`
   return try htmlAnswer(200, (nonce) => signedInPage(site, nonce), { "set-cookie": stateCookieOf("", 0) })
+}
+
+effect function callback() {
+  const gated = try publicGate()
+  if (gated !== undefined) return gated
+  const request = try HttpServerRequest.HttpServerRequest
+  const query = new URL(request.originalUrl).searchParams
+  const state = query.get("state")
+  const code = query.get("code") ?? ""
+  const refusedByGitHub = query.has("error")
+  const cookie = request.cookies[stateCookie]
+  if (state === null || !capabilityShape.test(state) || cookie === undefined || !sameText(state, cookie) || (!refusedByGitHub && !codeShape.test(code))) return try failed(callbackRows.signInFailed)
+  const flow = claimCallback(state, cookie) catch effect (error) => match (error) {
+    when Rejected: undefined;
+    default: throw error;
+  }
+  if (flow === undefined) return try failed(callbackRows.signInExpired)
+  return claimed(flow, code, refusedByGitHub) catch effect (error) => {
+    try abandon(flow.id)
+    throw error
+  }
 }
 
 effect function consumeAssertion() {
