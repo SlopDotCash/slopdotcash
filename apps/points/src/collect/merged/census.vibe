@@ -3,7 +3,7 @@ import { Graphql, ensureStartingBudget, executeNodeBatch, graphqlPageSize, revie
 import { type SearchStats, collectSearch, searchRange } from "../../ingestion/search.vibe"
 import { collectReviewCensus, presentNodes, type ReviewCensus } from "../../census/reviews.vibe"
 import type { AuditedSource } from "../../corrections/reviewed/packet.vibe"
-import { type CommitLineLoader, completeOutcomeCommits, withCoAuthors } from "./commits.vibe"
+import { type CommitLineLoader, type RangeCommits, completeOutcomeCommits, withCoAuthors } from "./commits.vibe"
 import { type Rereads, deferredRereads, goneIds, leaveOutGone, searchRangeMarker } from "../delta/dirty.vibe"
 import { itemReadOutcome } from "../../../gen/points__census.effect.vibe"
 import { selectDetailed } from "./detailSelection.ts"
@@ -150,6 +150,7 @@ export interface SearchCensus<E, R> {
   readonly pageSize?: number
   readonly seen?: Set<string>
   readonly rereads?: Rereads
+  readonly rangeCommits?: RangeCommits
 }
 
 effect function rereadReference<E, R>(reference: NodeReference, census: SearchCensus<E, R>) {
@@ -166,10 +167,10 @@ effect function goneReference(reference: NodeReference, rereads: Rereads) {
 }
 
 effect function outcomeCommits<E, R>(reference: NodeReference, census: SearchCensus<E, R>) {
-  if (census.rereads === undefined) return { reference, commits: try completeOutcomeCommits(reference, census.target) }
+  if (census.rereads === undefined) return { reference, commits: try completeOutcomeCommits(reference, census.target, census.rangeCommits) }
   let current = reference
   for (let reread = 0; ; reread += 1) {
-    const read: { readonly commits: ReadonlyArray<OutcomeCommitIdentity> | null } | "gone" | "malformed" | undefined = Effect.map(completeOutcomeCommits(current, census.target), (commits) => ({ commits })) catch effect (error) => {
+    const read: { readonly commits: ReadonlyArray<OutcomeCommitIdentity> | null } | "gone" | "malformed" | undefined = Effect.map(completeOutcomeCommits(current, census.target, census.rangeCommits), (commits) => ({ commits })) catch effect (error) => {
       if (goneIds(error)?.has(reference.id) === true) return "gone" as const
       if (itemMalformed(error) && census.rereads !== undefined) {
         try leaveOutMalformed(census.rereads, reference.id, "pull request commits cannot be read whole", error)

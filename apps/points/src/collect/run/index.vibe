@@ -6,7 +6,7 @@ export { type KeptNodeOptions, type KeptNodeStats, keptGraphql, keptNodeStats, k
 export { keptNodeOptions, recordVerification } from "../merged/keptLog.vibe"
 export { CheckpointInvalid, type DiscussionCheckpoint, discussionCache, discussionCheckpoint, keptRepositories } from "../../ingestion/discussions.vibe"
 export { validateHistoricalDiscussion } from "../../ingestion/historicalDiscussion.vibe"
-export { type LocalAnswer, type LocalGitObjects, type LocalGitStats, localGitObjects, localGitObjectsFromEnv, localGitSummary } from "../../ingestion/localGit.vibe"
+export { type LocalAnswer, type LocalGitObjects, type LocalGitStats, localGitObjects, localGitObjectsFromEnv, localGitSummary, localRangeCommits } from "../../ingestion/localGit.vibe"
 export { type IngestionGitHubOptions, type TransportOptions, ingestionGitHub } from "../../ingestion/read.vibe"
 export { actionsToken, collectorRenewal } from "../../ingestion/token.vibe"
 export { FeedRefused, ValueFeedUnavailable } from "../feeds/authoritative.vibe"
