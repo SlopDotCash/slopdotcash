@@ -22,5 +22,6 @@ describe('scanner JPEG SOF precision (spec/security/admission.md, "Every reviewe
     expect(wellFormedImage("a.jpg", jpeg(0xc3, 1))).toBeNull();
     expect(wellFormedImage("a.jpg", jpeg(0xc3, 17))).toBeNull();
     expect(wellFormedImage("a.jpg", jpeg(0xcf, 255))).toBeNull();
+    expect(wellFormedImage("a.jpg", new Uint8Array([0xff, 0xd8, ...seg(0xc0, []), ...sos, 0x00, 0xff, 0xd9]))).toBeNull();
   });
 });
