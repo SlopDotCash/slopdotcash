@@ -64,7 +64,8 @@ type Manifest = typeof Manifest.Type;
 
 function pathOf(githubUrl: string): readonly [string, string] | undefined {
   const url = URL.parse(githubUrl);
-  const [owner, name] = url === null ? [] : url.pathname.split("/").filter((part) => part !== "");
+  if (url === null || url.protocol !== "https:" || url.hostname !== "github.com" || url.username !== "" || url.password !== "" || url.port !== "") return undefined;
+  const [owner, name] = url.pathname.split("/").filter((part) => part !== "");
   return owner === undefined || name === undefined ? undefined : [owner, name];
 }
 
