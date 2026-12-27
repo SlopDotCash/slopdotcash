@@ -81,6 +81,7 @@ function wellFormedJpeg(bytes: Uint8Array): boolean {
   if (bytes[n - 2] !== 0xff || bytes[n - 1] !== 0xd9) return false;
   let offset = 2;
   let hasSof = false;
+  let sofMarker = 0;
   let hasSos = false;
   while (offset + 2 <= n) {
     if (bytes[offset] !== 0xff) return false;
@@ -98,7 +99,23 @@ function wellFormedJpeg(bytes: Uint8Array): boolean {
     if (offset + 4 > n) return false;
     const length = (at(bytes, offset + 2) << 8) | at(bytes, offset + 3);
     if (length < 2 || offset + 2 + length > n) return false;
-    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) hasSof = true;
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      hasSof = true;
+      sofMarker = marker;
+    }
+    if (marker === 0xda) {
+      const scanComponents = at(bytes, offset + 4);
+      if (scanComponents >= 1 && scanComponents <= 4 && length === 6 + 2 * scanComponents) {
+        const ss = at(bytes, offset + 5 + 2 * scanComponents);
+        const se = at(bytes, offset + 6 + 2 * scanComponents);
+        const ahAl = at(bytes, offset + 7 + 2 * scanComponents);
+        // Sequential DCT scans (SOF0/SOF1) always span Ss=0..Se=63 with no
+        // successive approximation; progressive scans (SOF2) select a
+        // coefficient range within 0..63, with Se=0 for a DC scan (Ss=0).
+        if ((sofMarker === 0xc0 || sofMarker === 0xc1) && (ss !== 0 || se !== 63 || ahAl !== 0)) return false;
+        if (sofMarker === 0xc2 && (ss > 63 || se > 63 || se < ss || (ss === 0 && se !== 0))) return false;
+      }
+    }
     offset += 2 + length;
     if (marker === 0xda) {
       if (!hasSof) return false;
