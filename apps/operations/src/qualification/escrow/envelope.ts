@@ -143,6 +143,8 @@ function decoded(fields: Fields): Envelope {
   if (nonce === undefined || fee === undefined || gas === undefined || value === undefined) return { kind: "malformed", issue: "a nonce, fee, gas or value field is not a canonical integer" };
   if (to === undefined) return { kind: "malformed", issue: "the transaction has no 20-byte recipient" };
   if (fields.input?.kind !== "bytes") return { kind: "malformed", issue: "the transaction input is not a byte string" };
+  const intrinsic = 21000n + fields.input.value.reduce((total, byte) => total + (byte === 0 ? 4n : 16n), 0n);
+  if (gas < intrinsic) return { kind: "malformed", issue: "the gas limit is below the intrinsic gas for its calldata" };
   if (r === undefined || s === undefined || r === 0n || r >= SECP256K1_ORDER || s === 0n || s > HALF_ORDER || parity === undefined || parity > 1n) return { kind: "malformed", issue: "the signature is not a canonical secp256k1 signature" };
   return {
     kind: "decoded",
