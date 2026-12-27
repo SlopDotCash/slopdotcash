@@ -3,6 +3,9 @@ import { assert, it } from "@effect/vitest"
 import { webCrypto } from "@repo/platform/crypto"
 import type { Actor, Assessment, Commit, MergedPull, Ratification, ScoringFacts } from "../src/score/facts.vibe"
 import { scoreSnapshot } from "../src/score/snapshot.vibe"
+import { leaderboardMethodology } from "../src/client/snapshot/methodology.vibe"
+import { decodeSnapshot, validatePublishable } from "../src/client/snapshot/validate.vibe"
+import { snapshotFile } from "./support/u9/fixtures.ts"
 import { type CreditKey, admits } from "../src/score/standing.ts"
 
 const app = "ada/widgets"
@@ -77,6 +80,49 @@ it.effect('One id in two projects doubles each project\'s share once (spec/point
     const scored = try scoreSnapshot(facts([first, second], false))
     const doubled = scored.ledger.filter((event) => event.category === "trace-doubling").map((event) => `${event.repository} ${event.actor.login} ${event.traceRunId}`).sort()
     try Effect.try(() => assert.deepStrictEqual(doubled, [`${app} grace run-widgets`, `${site} grace run-website`].sort()))
+  }
+})
+
+it.effect("A publishable snapshot accepts the same traced unit ID in two projects", () => effect {
+  provide webCrypto {
+    const author = { ...grace, id: "MDQ6VXNlcjQy" }
+    const at = "2026-12-12T10:00:00.000Z"
+    const traced = [pull(app, "widgets", 7, at, author), pull(site, "website", 1, at, author)].map((source) => ({
+      ...ratifiedAs(source, "wu_shared"),
+      traceQualification: { runId: `run-${source.project}`, finalizedAt: at },
+    }))
+    const { ledger, leaders } = try scoreSnapshot(facts(traced, false))
+    const repositories = traced.map(({ repository, project }, index) => ({
+      id: repository, owner: "ada", name: project, githubUrl: `https://github.com/${repository}`,
+      displayName: project, description: project, integrationBranch: "main",
+      projectId: project, role: index === 0 ? "primary" : "member",
+    }))
+    const targets = repositories.map((repo) => ({ ...repo, nodeId: `R_${repo.name}`, aliases: [] }))
+    const registry = { registered: targets, targets, projects: targets.map(({ projectId }) => ({ id: projectId, skillSourcePath: "SKILL.md" })) }
+    const traceQualifications = traced.map(({ id, project, repository, traceQualification }) => ({
+      ...traceQualification, githubUserId: "42", projectId: project, repository, pullRequestNodeId: id,
+      traceSha256: (project === "widgets" ? "a" : "b").repeat(64),
+      endCommit: null, sessionStartedAt: null, sessionEndedAt: null, runCreatedAt: at,
+    }))
+    const raw = (try promise(() => snapshotFile())).value
+    const template = try decodeSnapshot(raw)
+    const to = "2026-12-20T00:00:00.000Z"
+    const window = { days: 35, from: "2026-11-15T00:00:00.000Z", to }
+    const snapshot = {
+      ...template, repository: app, repositories, generatedAt: to, sourceUpdatedAt: to,
+      window, methodology: leaderboardMethodology,
+      source: {
+        ...template.source, fetchedAt: to, cutoffAt: to, verificationWindow: window,
+        repositoryId: targets[0]?.nodeId ?? null,
+        repositories: targets.map(({ id, nodeId }) => ({ id, repositoryId: nodeId })),
+        counts: { ...template.source.counts, openIssues: 0, openPullRequests: 0 },
+      },
+      leaders, ledger, traceQualifications, reviewExclusions: [], opportunities: [],
+      workQueue: { issues: [], pullRequests: [] }, attributions: [], invalidAttributionMarkers: [],
+      attributionCoverage: { status: "missing", eligibleSourceCount: 2, validSourceCount: 0, missingSourceCount: 2, invalidSourceCount: 0, humanOnlySourceCount: 0 },
+    }
+    try Effect.try(() => assert.lengthOf(ledger.filter(({ category }) => category === "trace-doubling"), 2))
+    try validatePublishable(snapshot, registry, Date.parse(to))
   }
 })
 
