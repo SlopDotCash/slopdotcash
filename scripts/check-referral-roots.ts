@@ -231,6 +231,22 @@ export async function checkReferralFiles(options: {
         a < b ? a : b,
       );
       requireEvidence(accrued === expected, "referral_accrual_cap_mismatch");
+      // The producer stamps the outcome of the cap that actually bound the
+      // row (nextAccrual in spec/settlement/referralAccrual.md): accrued
+      // when the full computed amount fits, project_cap when the amount
+      // equals the project cap left (including a tie with the pool), and
+      // pool_cap otherwise. A counted row naming another cap was not
+      // produced by that code.
+      const expectedOutcome =
+        accrued === computed
+          ? "accrued"
+          : accrued === projectLeft
+            ? "project_cap"
+            : "pool_cap";
+      requireEvidence(
+        accrual.outcome === expectedOutcome,
+        "referral_cap_outcome_mismatch",
+      );
       projects.set(accrual.projectId, used + accrued);
       totals.set(
         accrual.referrerGithubId,
