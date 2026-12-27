@@ -31,6 +31,9 @@ export function normalizeOrigin(raw: string): string | undefined {
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return undefined;
     if (parsed.username !== "" || parsed.password !== "") return undefined;
     if (parsed.pathname !== "/" || parsed.search !== "" || parsed.hash !== "") return undefined;
+    if (parsed.port === "0") return undefined;
+    const host = parsed.hostname.endsWith(".") ? parsed.hostname.slice(0, -1) : parsed.hostname;
+    if (host.split(".").some((label) => label === "")) return undefined;
     return parsed.origin;
   } catch {
     return undefined;

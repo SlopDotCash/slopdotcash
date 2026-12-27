@@ -7,6 +7,7 @@ describe("CLI normalizeOrigin validation", () => {
     expect(normalizeOrigin("https://slop.cash/")).toBe("https://slop.cash");
     expect(normalizeOrigin("http://127.0.0.1:8787")).toBe("http://127.0.0.1:8787");
     expect(normalizeOrigin("http://[::1]:8787/")).toBe("http://[::1]:8787");
+    expect(normalizeOrigin("https://slop.cash.")).toBe("https://slop.cash.");
   });
 
   test("rejects URLs carrying a path, query, fragment, or embedded credentials", () => {
@@ -21,6 +22,10 @@ describe("CLI normalizeOrigin validation", () => {
       "https://user@slop.cash",
       "https://:@slop.cash",
       "ftp://slop.cash",
+      "https://slop.cash:0",
+      "http://127.0.0.1:0",
+      "https://.slop.cash",
+      "https://staging..slop.cash",
       "",
     ]) {
       expect(normalizeOrigin(invalid)).toBeUndefined();
