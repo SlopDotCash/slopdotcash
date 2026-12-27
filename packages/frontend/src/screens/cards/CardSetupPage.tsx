@@ -270,7 +270,7 @@ function Sloperator({ view }: { readonly view: CardRepositoryView }) {
       <div className={panel}>
         <p>Slopbot brings pull requests in. Sloperator, our app for macOS and Linux, can review, fix, merge or close them for you, under your own rules and with your own AI subscription.</p>
         <p className="text-sm text-muted-foreground">
-          If it closes a pull request from your account, that counts as you rejecting it, and the contributor may pay. You can waive that during the notice.
+          If it closes a pull request from your account, that counts as you rejecting it, and the contributor may pay. You can waive it at any time.
         </p>
         <p>
           <ExternalLink className={linkClass} href={sloperatorUrl}>
