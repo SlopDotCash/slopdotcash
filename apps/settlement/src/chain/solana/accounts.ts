@@ -23,6 +23,7 @@ export type AccountIssue =
   | "wrongDiscriminator"
   | "invalidFlag"
   | "invalidPurpose"
+  | "bountyMonthlyCommitment"
   | "wrongMint"
   | "wrongAuthority"
   | "nativeVaultData"
@@ -144,6 +145,10 @@ export function decodeProject(account: Account | undefined, program: Address): D
   return decodedBy(() => {
     const data = anchored(account, program, PROJECT_SIZES, "Project");
     const pending = key(data, 257);
+    const purpose = purposeAt(data, 306);
+    const monthlyCap = readU64(data, 307);
+    const monthlyEnabled = flag(data, 315);
+    if (purpose !== "Ordinary" && (monthlyEnabled || monthlyCap !== 0n)) throw new Refused("bountyMonthlyCommitment");
     return {
       owner: key(data, 8),
       projectId: hash(data, 40),
@@ -163,9 +168,9 @@ export function decodeProject(account: Account | undefined, program: Address): D
       rotationEffectiveAt: readI64(data, 289),
       rotationConfirmed: flag(data, 297),
       rotationDelay: readI64(data, 298),
-      purpose: purposeAt(data, 306),
-      monthlyCap: readU64(data, 307),
-      monthlyEnabled: flag(data, 315),
+      purpose,
+      monthlyCap,
+      monthlyEnabled,
       accruedFees: readU64(data, 316),
       monthlyOutstanding: readU64(data, 324),
       pledgedOpen: data.length === PROJECT_SIZE ? readU64(data, 332) : undefined,
