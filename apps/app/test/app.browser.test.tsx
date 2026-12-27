@@ -97,7 +97,8 @@ it('Open a page by its address, an old one included, and one that names nothing 
   await expect.poll(() => document.activeElement?.getAttribute("aria-label")).toBe("Slop home");
   expect(getComputedStyle(document.activeElement!).boxShadow).not.toBe("none");
   await userEvent.keyboard("{Tab}");
-  await expect.poll(() => document.activeElement?.textContent).toBe("How It Works");
+  await expect.poll(() => document.activeElement?.textContent).toBe("Slopbot");
+  await expect.element(page.getByRole("link", { name: "How it works", exact: true }).last()).toHaveAttribute("href", "/how-it-works");
   await userEvent.keyboard("{Tab}");
   await expect.poll(() => document.activeElement?.textContent).toBe("Log in");
 });

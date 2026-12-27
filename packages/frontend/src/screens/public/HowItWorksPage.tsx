@@ -14,6 +14,7 @@ import {
   STANDING_DEPOSIT_SWITCHED_ON,
   STANDING_DEPOSIT_WITHDRAW_WAIT_DAYS,
 } from "../../flows/account/standingDeposit.vibe";
+import { cardTerms, maintainerTerms } from "../cards/terms.ts";
 import { solanaPrizesOpen } from "../prizes/gate.ts";
 import { Milestones, PaymentLifecycle, payoutTimeline } from "./PaymentLifecycle.tsx";
 import { ContributionPointTiers, PenaltyPointTable, pointsNotice } from "./PointsRules.tsx";
@@ -83,7 +84,7 @@ const contributorSteps: ReadonlyArray<PathStep> = [
     title: "1. Choose work",
     body: (
       <>
-        <a className={link} href="/">
+        <a className={link} href="/?audience=contributor">
           Use the contributor skill
         </a>{" "}
         to find unblocked work.
@@ -101,7 +102,7 @@ const maintainerSteps: ReadonlyArray<PathStep> = [
     title: "1. Add or resume",
     body: (
       <>
-        <a className={link} href="/?audience=maintainer">
+        <a className={link} href="/">
           Use the maintainer skill
         </a>
         .
@@ -187,13 +188,30 @@ function ProgramAnswers() {
   );
 }
 
+function SlopbotPath() {
+  return (
+    <section aria-labelledby="slopbot-path" className={panel}>
+      <h2 id="slopbot-path" className={cn(panelTitle, "mt-0")}>
+        People help build your project, and you get paid
+      </h2>
+      <p className="max-w-[65ch] leading-prose text-muted-foreground">
+        Slopbot is free for public GitHub repos. New contributors put {cardTerms.amount} behind their pull request. Merge it and it costs them nothing. Reject it and your project gets {maintainerTerms.percent}% after card fees.{" "}
+        <a className={link} href="/slopbot">
+          Add Slopbot to your repo
+        </a>
+      </p>
+    </section>
+  );
+}
+
 export function HowItWorksPage() {
   return (
     <main className={cn(shell, "flex-1 pt-12 pb-16 max-md:pt-8 max-md:pb-12")}>
       <PageHeader title="How Slop works" icon={<BookOpen />} className="mb-8 max-md:mb-6" />
       <div className="mb-8 grid gap-7">
+        <SlopbotPath />
+        <Path id="maintainer-path" title="For maintainers listing a project" steps={maintainerSteps} />
         <Path id="contributor-path" title="For contributors" steps={contributorSteps} />
-        <Path id="maintainer-path" title="For maintainers" steps={maintainerSteps} />
       </div>
       <div className="flex flex-col gap-6">
         <Explained id="points" title="Points" aside={<ContributionPointTiers />}>

@@ -1,10 +1,9 @@
 // spec/frontend/presentation.md, "Home keeps distinct contribution and report entry points and generic agent setup"; spec/frontend/views.md, "A project card shows one reward variant per registry policy, and a paid bounty-only program replaces ordinary work on cards"; spec/ui/status.md, "Read states show loading, emptiness, staleness and failure differently"
 import { Button, cn, ProjectCard, Skeleton, Status } from "@repo/ui";
 import { Plus, Shield } from "lucide-react";
-import { readShowsRows } from "../../../gen/ui__status.ts";
 import { securityBountyAmountLabel } from "../../kernels/rewardSummary.ts";
 import { bountyFundingLabel, eligibilityWord, imageOf, type ListedProject, offerHref, openOffers, type Shown } from "./listing.ts";
-import { ListedRead, projectGrid, sectionHeading, sectionTitle, tierNote } from "./ProjectCards.tsx";
+import { ListedRead, projectGrid, sectionHeading, sectionLead, sectionTitle, tierNote } from "./ProjectCards.tsx";
 
 export type SecurityOffersProps = {
   projects: Shown<ReadonlyArray<ListedProject>>;
@@ -36,10 +35,9 @@ function OfferCards({ offers }: { offers: ReadonlyArray<ListedProject> }) {
 
 export function SecurityOffers({ projects }: SecurityOffersProps) {
   const offers = openOffers(projects.value ?? []);
-  const empty = readShowsRows(projects.status) && offers.length === 0;
   return (
-    <section id="security-bounties" aria-labelledby="home-security-title" className={empty ? "pb-6" : "pb-24"}>
-      <div className={cn(sectionHeading, empty && "mb-2")}>
+    <section id="security-bounties" aria-labelledby="home-security-title" className="pb-24">
+      <div className={sectionHeading}>
         <h2 id="home-security-title" className={sectionTitle}>
           Security bounties
         </h2>
@@ -49,6 +47,12 @@ export function SecurityOffers({ projects }: SecurityOffersProps) {
           </a>
         </Button>
       </div>
+      <p className={sectionLead}>
+        Private security reports for your repo, without the junk.{" "}
+        <a href="/secure-your-repo" className="text-primary underline underline-offset-4 hover:decoration-2">
+          Set it up free
+        </a>
+      </p>
       <ListedRead read={projects} skeleton={<Skeleton label="Loading security bounties" className="h-6 w-64 max-w-full" />}>
         {offers.length > 0 ? (
           <OfferCards offers={offers} />

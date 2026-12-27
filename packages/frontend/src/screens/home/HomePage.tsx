@@ -13,7 +13,7 @@ import { CampaignHeading } from "./CampaignHeading.tsx";
 import { CommunityRows } from "./CommunityRows.tsx";
 import { InstallPanel } from "./InstallPanel.tsx";
 import { homeProjects, homeSections, type ListedProject, projectsViewAddress, projectsViewAt, projectsViews, type Shown } from "./listing.ts";
-import { ListedRead, ProjectGrid, sectionHeading, sectionTitle, tierNote, tierTitle } from "./ProjectCards.tsx";
+import { ListedRead, ProjectGrid, sectionHeading, sectionLead, sectionTitle, tierNote, tierTitle } from "./ProjectCards.tsx";
 import { copyText } from "./prompt.vibe";
 import { SecurityOffers } from "./SecurityOffers.tsx";
 import { SponsoredPoolsNotice } from "./SponsoredPoolsNotice.tsx";
@@ -79,6 +79,7 @@ function Projects({ projects, funding, view, onView }: HomeReads & ProjectsChoic
           </a>
         </Button>
       </div>
+      <p className={sectionLead}>Contributors may not know your project exists. List it here so they can find it.</p>
       <ListedRead read={projects} loading={loading}>
         {showsNoProjects(funding, featured.length + community.length) ? <p className={tierNote}>{emptyProjectsText(view, homeProjects(listed, "AllProjects").length)}</p> : null}
         {featured.length > 0 ? (
@@ -111,6 +112,24 @@ function Projects({ projects, funding, view, onView }: HomeReads & ProjectsChoic
   );
 }
 
+function PrizeEntry() {
+  return (
+    <section id="prizes" aria-labelledby="home-prizes-title">
+      <div className={sectionHeading}>
+        <h2 id="home-prizes-title" className={sectionTitle}>
+          Prizes
+        </h2>
+        <Button asChild>
+          <a href="/prizes">
+            <Plus aria-hidden /> Start a prize
+          </a>
+        </Button>
+      </div>
+      <p className={cn(sectionLead, "mb-0")}>Put up a prize for open-source work. It is split by the work maintainers merged, or goes to the winners you name.</p>
+    </section>
+  );
+}
+
 export function HomeView({ projects, funding, view, onView, origin, journey, onJourney, onCopy }: HomeViewProps) {
   return (
     <>
@@ -122,6 +141,7 @@ export function HomeView({ projects, funding, view, onView, origin, journey, onJ
           <InstallPanel key={`install ${journey}`} journey={journey} origin={origin} onCopy={onCopy} />
         </section>
         <SecurityOffers projects={projects} />
+        <PrizeEntry />
         <Projects projects={projects} funding={funding} view={view} onView={onView} />
       </main>
     </>
