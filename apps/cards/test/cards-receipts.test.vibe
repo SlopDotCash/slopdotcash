@@ -50,6 +50,14 @@ describe('spec/cards/charges.md, "Every charge sends its receipt, and one that h
     assert.deepStrictEqual(world.stripe.payments.map((payment) => payment.receipt_email), ["customer@payers.example"])
   })
 
+  it.effect("a card whose address cannot receive a receipt uses the customer's", () => effect {
+    const world = cardWorld()
+    try rejected(world, 1, 11, { email: "vera@@payers.example", customerEmail: "customer@payers.example" })
+    try world.run(chargeRun)
+    assert.deepStrictEqual(world.stripe.payments.map((payment) => payment.receipt_email), ["customer@payers.example"])
+    assert.deepStrictEqual(try states(world), [[1, "paid"]])
+  })
+
   it.effect("a charge with no address is not sent, holds up no other, uses up no first send and is made once the address can be read", () => effect {
     const world = cardWorld()
     const { setup_intent: intent } = try rejected(world, 1, 11, { email: null })
