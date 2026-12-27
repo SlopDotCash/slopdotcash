@@ -45,6 +45,7 @@ function wellFormedPng(bytes: Uint8Array): boolean {
         return false;
     }
     first = false;
+    if (type === "gIFt" && (length < 24 || uint32(bytes, offset + 8) > 0x7fffffff || uint32(bytes, offset + 12) > 0x7fffffff || uint32(bytes, offset + 16) > 0x7fffffff || uint32(bytes, offset + 20) > 0x7fffffff)) return false;
     if (crc32(bytes.subarray(offset + 4, offset + 8 + length)) !== uint32(bytes, offset + 8 + length)) return false;
     offset = end;
     if (type === "IDAT") data = true;
