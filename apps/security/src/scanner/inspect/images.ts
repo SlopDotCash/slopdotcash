@@ -23,6 +23,7 @@ function wellFormedPng(bytes: Uint8Array): boolean {
   let offset = 8;
   let first = true;
   let data = false;
+  const zlib: number[] = [];
   while (offset + 12 <= bytes.length) {
     const length = uint32(bytes, offset);
     const end = offset + 12 + length;
@@ -46,9 +47,11 @@ function wellFormedPng(bytes: Uint8Array): boolean {
     }
     first = false;
     if (crc32(bytes.subarray(offset + 4, offset + 8 + length)) !== uint32(bytes, offset + 8 + length)) return false;
+    if (type === "IDAT") for (let i = offset + 8; i < offset + 8 + length && zlib.length < 2; i += 1) zlib.push(at(bytes, i));
     offset = end;
     if (type === "IDAT") data = true;
-    if (type === "IEND") return data && length === 0 && offset === bytes.length;
+    if (type === "IEND")
+      return data && length === 0 && offset === bytes.length && zlib.length === 2 && ((zlib[0] ?? 0) & 0x0f) === 8 && (zlib[0] ?? 0) >> 4 <= 7 && ((((zlib[0] ?? 0) << 8) | (zlib[1] ?? 0)) % 31 === 0) && !((zlib[1] ?? 0) & 0x20);
   }
   return false;
 }
