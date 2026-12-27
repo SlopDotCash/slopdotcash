@@ -55,6 +55,7 @@ function wellFormedPng(bytes: Uint8Array): boolean {
 
 function skipJpegScan(bytes: Uint8Array, start: number): number {
   let offset = start;
+  let restart = 0xd0;
   while (offset < bytes.length) {
     if (bytes[offset] !== 0xff) {
       offset += 1;
@@ -62,7 +63,13 @@ function skipJpegScan(bytes: Uint8Array, start: number): number {
     }
     if (offset + 1 >= bytes.length) return -1;
     const next = at(bytes, offset + 1);
-    if (next === 0x00 || (next >= 0xd0 && next <= 0xd7)) {
+    if (next === 0x00) {
+      offset += 2;
+      continue;
+    }
+    if (next >= 0xd0 && next <= 0xd7) {
+      if (next !== restart) return -1;
+      restart = 0xd0 + ((restart - 0xd0 + 1) % 8);
       offset += 2;
       continue;
     }
