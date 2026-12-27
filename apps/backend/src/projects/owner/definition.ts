@@ -293,11 +293,6 @@ function assertFundingAddresses(value: unknown, field: string, historical: boole
       );
     });
   const closedBySuccessorOf = (route: Json): boolean => storedSentinelOf(route) && typeof route.replacedAt === "string" && chainReachesLiveRoute(route, route, new Set([route]));
-  // A transition may close at most one funding route, so repairing one saved
-  // sentinel must not deadlock on another saved sentinel that is still live:
-  // only a route byte-identical (canonical) to a saved route is exempt, and
-  // only while a different saved sentinel is closed by a valid successor.
-  // A new or tampered sentinel never matches a saved route and still fails.
   const repairedSavedSentinels = new Set(
     value
       .filter((candidate): candidate is Json => isRecord(candidate) && closedBySuccessorOf(candidate) && savedRoutes.has(canonical({ ...candidate, replacedAt: null })))

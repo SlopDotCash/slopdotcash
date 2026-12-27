@@ -339,9 +339,6 @@ it('allows one repair at a time when two legacy routes were saved (spec/backend/
   expect(definitionProblem(previous, {}, undefined, previous, true)).toBeUndefined();
   expect(transitionProblem(previous, previous, rotationAt, {}, true)).toBeUndefined();
   expect(registryProblem([incoming, previous], previous, "unchanged-saved")).toBeUndefined();
-  // The exemption is per saved route: a second sentinel that was never saved
-  // (or was tampered with, below) does not ride along with the repair, and the
-  // remaining saved sentinel can then rotate in the next transition.
   const solOnlyPrevious = withRoutes([sol]);
   expect(definitionProblem(solFirst, {}, undefined, solOnlyPrevious)).toMatch(/project\.funding\.addresses\[1\]\.address is invalid/);
   const evmSecond = withRoutes([
