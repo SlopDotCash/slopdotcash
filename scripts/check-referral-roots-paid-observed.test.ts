@@ -88,6 +88,15 @@ test("accepts exact UTC payouts inside the filed period, in canonical order", as
   expect(result.files).toHaveLength(1);
 });
 
+test("accepts one instant spelled two ways, obligation ids in order", async () => {
+  const result = await check([
+    ["o1", "2026-11-15T12:00:00Z"],
+    ["o2", "2026-11-15T12:00:00.000Z"],
+    ["o3", "2026-11-15T12:00:00.00Z"],
+  ]);
+  expect(result.files).toHaveLength(1);
+});
+
 test.each([
   ["before the period", [["o1", "2026-10-31T23:59:59.999Z"]]],
   ["at the period end", [["o1", "2026-12-01T00:00:00.000Z"]]],
@@ -107,6 +116,13 @@ test.each([
     [
       ["o2", "2026-11-15T00:00:00.000Z"],
       ["o1", "2026-11-15T00:00:00.000Z"],
+    ],
+  ],
+  [
+    "same instant spelled two ways, obligation ids reversed",
+    [
+      ["o2", "2026-11-15T12:00:00.000Z"],
+      ["o1", "2026-11-15T12:00:00Z"],
     ],
   ],
 ] as [string, [string, unknown][]][])(

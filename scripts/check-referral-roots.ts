@@ -219,20 +219,28 @@ export async function checkReferralFiles(options: {
     const projectCap = units(file.parameters.projectCapBase);
     const poolCap = units(file.parameters.poolBase);
     const bounds = periodBounds(period);
-    let previous: { paidObservedAt: string; obligationId: string } | undefined;
+    const startMillis = Date.parse(bounds.start);
+    const endMillis = Date.parse(bounds.end);
+    let previous: { millis: number; obligationId: string } | undefined;
     for (const accrual of file.accruals) {
       accountId(accrual.referrerGithubId);
+      // exactUtc accepts several spellings of one instant (no fraction,
+      // .1, .12, .123, .000), so bounds and canonical order compare the
+      // parsed instant, never the raw string.
+      const millis = exactUtc(accrual.paidObservedAt)
+        ? Date.parse(accrual.paidObservedAt)
+        : Number.NaN;
       requireEvidence(
-        exactUtc(accrual.paidObservedAt) &&
-          accrual.paidObservedAt >= bounds.start &&
-          accrual.paidObservedAt < bounds.end &&
+        Number.isFinite(millis) &&
+          millis >= startMillis &&
+          millis < endMillis &&
           (previous === undefined ||
-            previous.paidObservedAt < accrual.paidObservedAt ||
-            (previous.paidObservedAt === accrual.paidObservedAt &&
+            previous.millis < millis ||
+            (previous.millis === millis &&
               previous.obligationId < accrual.obligationId)),
         "referral_paid_observed_mismatch",
       );
-      previous = accrual;
+      previous = { millis, obligationId: accrual.obligationId };
       requireEvidence(
         typeof accrual.obligationId === "string" &&
           !obligations.has(accrual.obligationId),
