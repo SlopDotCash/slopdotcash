@@ -109,7 +109,7 @@ const layouts: ReadonlyArray<Layout> = [
     valid: (e) => e.name === "DestinationBound" && positive(e.actor, e.version) && !isZero(e.destination) && !isZero(e.claimDigest),
   },
   { signature: "BindingCancelled(uint64,uint64)", indexed: 1, data: 1, read: (t, d) => ({ name: "BindingCancelled", actor: t.uint(U64_MAX), version: d.uint(U64_MAX) }), valid: (e) => e.name === "BindingCancelled" && positive(e.actor, e.version) },
-  { signature: "FeesClaimed(address,uint128)", indexed: 1, data: 1, read: (t, d) => ({ name: "FeesClaimed", recipient: t.address(), amount: d.uint(U128_MAX) }), valid: always },
+  { signature: "FeesClaimed(address,uint128)", indexed: 1, data: 1, read: (t, d) => ({ name: "FeesClaimed", recipient: t.address(), amount: d.uint(U128_MAX) }), valid: (e) => e.name === "FeesClaimed" && positive(e.amount) && !isZero(e.recipient) },
   {
     signature: "Paid(bytes32,uint64,address,uint64,uint128,uint128,uint128)", indexed: 3, data: 4,
     read: (t, d) => ({ name: "Paid", id: t.bytes32(), actor: t.uint(U64_MAX), destination: t.address(), version: d.uint(U64_MAX), gross: d.uint(U128_MAX), net: d.uint(U128_MAX), fee: d.uint(U128_MAX) }),
