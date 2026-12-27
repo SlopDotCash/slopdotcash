@@ -966,7 +966,7 @@ function parseAngularSourceDirs(root: string): string[] {
   const angularPath = path.join(root, "angular.json");
   if (!fs.existsSync(angularPath)) return [];
   try {
-    const parsed: unknown = JSON.parse(fs.readFileSync(angularPath, "utf8"));
+    const parsed: unknown = JSON.parse(fs.readFileSync(angularPath, "utf8").replace(/^\uFEFF/, ""));
     if (!parsed || typeof parsed !== "object") return [];
     const projects = (parsed as { projects?: unknown }).projects;
     if (!projects || typeof projects !== "object") return [];
@@ -983,7 +983,12 @@ function parseAngularSourceDirs(root: string): string[] {
       if (typeof rec.sourceRoot === "string" && rec.sourceRoot.trim()) add(rec.sourceRoot);
       else if (typeof rec.root === "string" && rec.root.trim()) add(`${rec.root}/src`);
     }
-    return [...new Set(dirs)];
+    const canonicalRoot = fs.realpathSync(root);
+    return [...new Set(dirs)].filter((rel) => {
+      try {
+        return !isOutsideRoot(canonicalRoot, fs.realpathSync(path.join(root, rel)), false);
+      } catch { return false; }
+    });
   } catch { return []; }
 }
 
