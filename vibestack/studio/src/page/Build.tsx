@@ -2,14 +2,13 @@
 // and publish/review dialogs. Every control is offered exactly when the session allows its event (spec/index.md).
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Alert, Button, Dialog, DialogClose, DialogContent, DialogTitle, Input, Skeleton, Spinner, cn, focusRing } from "@repo/ui";
-import { headingsAreSound } from "../../gen/outline.ts";
-import { SIGN, edits, nodesOfOutline, trimmedHeadings } from "../markdown.ts";
+import { SIGN, edits, nodesOfOutline } from "../markdown.ts";
 import type { DeviceCommand, DeviceView, QrCode as QrModules } from "../device.ts";
 import type { JobView } from "../project.ts";
 import { formatAppCommand } from "./projectView.ts";
 import {
   S, can, dirtySpecs, discard, failing, findDevice, graphOf, locate, openComponent, openPrototype, openStateFocus, pipelineSteps, publish,
-  publishedText, redraw, reveal, select, setCmdOpen, setDrawer, setReviewOpen, specLabel, stagesOf, start, studioVersion, toast,
+  publishedText, redraw, reveal, select, setCmdOpen, setDrawer, setReviewOpen, specLabel, stagesOf, start, studioVersion, toast, unsoundPublishSpecs,
   type StageMark, type StageState,
 } from "./studio.ts";
 import { Code, Dot, Icon, IconButton, Markdown, Quint, Tooltip } from "./text.tsx";
@@ -124,7 +123,7 @@ export function PublishDialog({ open, onOpenChange }: { open: boolean; onOpenCha
     header: spec.deleted ? `${spec.file} (deleted)` : spec.orig === null ? `${spec.file} (new)` : spec.file,
     rows: spec.deleted ? null : diff(spec.orig ?? "", publishedText(spec)!),
   }));
-  const unsound = dirty.filter((s) => !s.deleted && !headingsAreSound(trimmedHeadings(s.outline))).map((s) => s.file);
+  const unsound = unsoundPublishSpecs(dirty);
   return (
     <Ask wide open={open} onOpenChange={onOpenChange} title={`Publish ${dirty.length === 1 ? dirty[0].file : `${dirty.length} specs`}`}
       action={<><Icon name="check" />Publish</>} disabled={unsound.length > 0} onConfirm={() => void publish()}>

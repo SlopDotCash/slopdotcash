@@ -3,8 +3,8 @@
 // the session allows it (spec/index.md). The components (./App.tsx) draw this and call its actions.
 import { useRef, useSyncExternalStore } from "react";
 import { enabled as allowed, type Event as SessionEvent, type Session } from "../../gen/index.ts";
-import { enabled, step, type Event as Edit, type Outline, type Rule, type Story } from "../../gen/outline.ts";
-import { bodyOf, itemsOf, nodeId, nodesOfOutline, specOrder, textBody, textOf, type Item } from "../markdown.ts";
+import { enabled, headingsAreSound, step, type Event as Edit, type Outline, type Rule, type Story } from "../../gen/outline.ts";
+import { bodyOf, itemsOf, nodeId, nodesOfOutline, specOrder, textBody, textOf, trimmedHeadings, type Item } from "../markdown.ts";
 import type { Result } from "../../../pipeline.ts";
 import type { DeviceView } from "../device.ts";
 import type { Snapshot, SpecView } from "../project.ts";
@@ -1159,9 +1159,14 @@ export function pipelineSteps(): PipelineStep[] {
 
 // --- publishing ------------------------------------------------------------------------------------------------------
 
+export const unsoundPublishSpecs = (specs: Working[] = dirtySpecs()) =>
+  specs.filter((spec) => !spec.deleted && !headingsAreSound(trimmedHeadings(spec.outline))).map((spec) => spec.file);
+
 export async function publish(force = false): Promise<void> {
   if (S.publishing) return;
   const dirty = dirtySpecs();
+  const unsound = unsoundPublishSpecs(dirty);
+  if (unsound.length > 0) return toast(`Cannot publish ${unsound.join(", ")}: every story and rule needs a heading, unique where it is`);
   const submitted = new Map(dirty.map((spec) => [spec.file, { text: publishedText(spec), outline: spec.outline }]));
   const history = S.history.length;
   // What each story and rule was on disk, so the manifest can say what moved and what was renamed.
