@@ -1271,10 +1271,11 @@ export function extendedAmounts(decimals: number, divisor: bigint) {
     throw new Error("Unit is too small for exact scenario figures");
   const award = (units: bigint) => {
     const gross = units * unit;
+    const fee = twoPercentFee(gross);
     return {
       gross,
-      fee: gross / PAYOUT_FEE_DIVISOR,
-      net: gross - gross / PAYOUT_FEE_DIVISOR,
+      fee,
+      net: gross - fee,
     };
   };
   return {
