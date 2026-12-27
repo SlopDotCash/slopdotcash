@@ -238,7 +238,7 @@ function wellFormedWoff(bytes: Uint8Array): boolean {
 }
 
 function wellFormedWoff2(bytes: Uint8Array): boolean {
-  return bytes.length >= 48 && uint32(bytes, 0) === 0x774f4632 && uint32(bytes, 8) === bytes.length && uint16(bytes, 12) > 0 && uint16(bytes, 14) === 0;
+  return bytes.length >= 48 && uint32(bytes, 0) === 0x774f4632 && uint32(bytes, 8) === bytes.length && uint16(bytes, 12) > 0 && uint16(bytes, 14) === 0 && uint32(bytes, 20) <= bytes.length - 48;
 }
 
 function wellFormedBitmap(bytes: Uint8Array): boolean {
