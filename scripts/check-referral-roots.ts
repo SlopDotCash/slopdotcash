@@ -166,6 +166,7 @@ export async function checkReferralFiles(options: {
   const pins = new Map<string, string>();
   const wallets = new Map<string, string>();
   let pool = 0n;
+  let previousGeneratedAt = 0;
   let period = options.firstPeriod;
   for (const [epoch, row] of index.files.entries()) {
     requireEvidence(
@@ -197,6 +198,13 @@ export async function checkReferralFiles(options: {
         Array.isArray(file.referrers),
       "referral_file_identity_mismatch",
     );
+    // Months are filed in ordinal order, so a later month's file is never
+    // generated before an earlier month's.
+    requireEvidence(
+      Date.parse(file.generatedAt) >= previousGeneratedAt,
+      "referral_generated_at_order",
+    );
+    previousGeneratedAt = Date.parse(file.generatedAt);
     const rate = units(file.parameters.rateBasePerMicro);
     const projectCap = units(file.parameters.projectCapBase);
     const poolCap = units(file.parameters.poolBase);
