@@ -196,10 +196,13 @@ effect function signAndRecord(row: DecidedRow, intent: ResolutionIntent, key: Hu
   if (raw === undefined) throw refused("The resolver key refused the intent")
   const txId = transactionId(raw)
   const at = try isoAt(nowMs)
-  try (try D1).run(sql`INSERT INTO human_check_resolver_sends (check_id, deposit_id, network, chain_id, contract, refund, resolver, evm_nonce,
+  const recorded = try (try D1).run(sql`INSERT INTO human_check_resolver_sends (check_id, deposit_id, network, chain_id, contract, refund, resolver, evm_nonce,
       tx_id, raw_tx, maximum_native_wei, signed_at, status, status_at)
-    VALUES (${row.check_id}, ${row.deposit_id}, ${row.network}, ${row.chain_id}, ${row.contract}, ${intent.refund ? 1 : 0}, ${key.address},
-      ${nonce}, ${txId}, ${raw}, ${maximumBig.toString()}, ${at}, 'signed', ${at})`)
+    SELECT ${row.check_id}, ${row.deposit_id}, ${row.network}, ${row.chain_id}, ${row.contract}, ${intent.refund ? 1 : 0}, ${key.address},
+      ${nonce}, ${txId}, ${raw}, ${maximumBig.toString()}, ${at}, 'signed', ${at}
+    WHERE NOT EXISTS (SELECT 1 FROM human_check_resolver_sends
+      WHERE chain_id = ${row.chain_id} AND resolver = ${key.address} AND evm_nonce = ${nonce})`)
+  if (recorded !== 1) return "deferred" as const
   try broadcast(raw)
   return "signed" as const
 }

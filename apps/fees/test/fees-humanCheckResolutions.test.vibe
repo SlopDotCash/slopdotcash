@@ -225,4 +225,24 @@ layer(Services, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       { status: "ran", counted: true, refused: 1, refusals: [stale.checkId], failedSends: [{ refund: 1, status: "failed" }] },
     )
   })
+
+  it.effect('A recorded send at the resolver nonce defers the next check instead of signing a second send at that nonce (spec/fees/humanCheckResolutions.md, "The resolver signs resolve only for a recorded decision on a deposit the contract still holds as disputed")', () => effect {
+    const bench = try Chain
+    const nonce = Number(try promise(() => bench.chain.rpc("eth_getTransactionCount", [bench.resolver, "pending"])))
+    const holder = try onChain(bench, false)
+    const otherContract = "0x00000000000000000000000000000000000000c1"
+    try recorded(bench, holder, true, otherContract)
+    try (try D1).run(sql`INSERT INTO human_check_resolver_sends (check_id, deposit_id, network, chain_id, contract, refund, resolver,
+        evm_nonce, tx_id, raw_tx, maximum_native_wei, signed_at, status, status_at)
+      VALUES (${holder.checkId}, ${holder.depositId}, 'anvil', 31337, ${otherContract}, 1, ${bench.resolver.toLowerCase()}, ${nonce},
+        ${word(0xbeef)}, '0x02', '1', ${at}, 'signed', ${at})`)
+    const target = try onChain(bench, true)
+    try recorded(bench, target, true)
+    const pass = try resolutionPass(vars(bench, "live", bench.resolverKey))
+    const refusals = try rows(RefusalRow, sql`SELECT check_id FROM human_check_resolver_refusals WHERE check_id = ${target.checkId}`)
+    assert.deepStrictEqual(
+      { signed: pass.signed, targetSends: try sendsOf(target.checkId), refusals: refusals.map((row) => row.check_id) },
+      { signed: 0, targetSends: [], refusals: [] },
+    )
+  })
 })
