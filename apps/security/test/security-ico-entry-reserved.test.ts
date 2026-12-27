@@ -13,7 +13,7 @@ const bitmap = (): Uint8Array => {
   return bytes;
 };
 
-const ico = (reserved: number, entries = 1): Uint8Array => {
+const ico = (reserved: number, entries = 1, planes = 1): Uint8Array => {
   const body = bitmap();
   const bytes = new Uint8Array(6 + 16 * entries + body.length * entries);
   const view = new DataView(bytes.buffer);
@@ -24,7 +24,7 @@ const ico = (reserved: number, entries = 1): Uint8Array => {
     bytes[entry] = 1;
     bytes[entry + 1] = 1;
     bytes[entry + 3] = i === entries - 1 ? reserved : 0;
-    view.setUint16(entry + 4, 1, true);
+    view.setUint16(entry + 4, i === entries - 1 ? planes : 1, true);
     view.setUint16(entry + 6, 32, true);
     view.setUint32(entry + 8, body.length, true);
     view.setUint32(entry + 12, 6 + 16 * entries + body.length * i, true);
@@ -36,6 +36,8 @@ const ico = (reserved: number, entries = 1): Uint8Array => {
 describe('scanner ICO entry structure (spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries")', () => {
   it("lists an ICO as media only when every entry's reserved byte is zero", () => {
     expect(wellFormedImage("a.ico", ico(0))).toBe("ico");
+    expect(wellFormedImage("a.ico", ico(0, 1, 0))).toBe("ico");
+    expect(wellFormedImage("a.ico", ico(0, 1, 2))).toBeNull();
     expect(wellFormedImage("a.ico", ico(1))).toBeNull();
     expect(wellFormedImage("a.ico", ico(0x80))).toBeNull();
     expect(wellFormedImage("a.ico", ico(0xff))).toBeNull();
