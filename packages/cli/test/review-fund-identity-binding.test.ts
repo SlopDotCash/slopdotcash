@@ -98,7 +98,7 @@ describe('review-fund response identity binding (spec/settlement/reviewFund.md, 
         netBase: (50000000n - aliceFee).toString(),
         sourceDigest: kernel.computePayoutSourceDigest(fund.fundId, period, "101", "50000000", reportSha256),
         state: "paid" as const,
-        paidTransaction: "0xpaidtx01",
+        paidTransaction: `0x${"a".repeat(64)}`,
       },
     ];
     const validReport = { ...baseReport, reportSha256, payouts };

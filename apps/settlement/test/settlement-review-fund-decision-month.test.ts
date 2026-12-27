@@ -67,7 +67,7 @@ function reportWith(decidedAt: string): ReviewFundGivingReportPayload {
       netBase: "22500000",
       sourceDigest: "",
       state: "paid",
-      paidTransaction: null,
+      paidTransaction: `0x${"a".repeat(64)}`,
     }],
   };
   const reportSha256 = computeReportSha256(unsignedReport);

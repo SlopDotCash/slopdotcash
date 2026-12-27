@@ -79,7 +79,7 @@ const report = (
       netBase: (BigInt(grossBase) - fee).toString(),
       sourceDigest: computePayoutSourceDigest(fund.fundId, period, githubUserId, grossBase, reportSha256),
       state: "paid" as const,
-      paidTransaction: "0xpaidtx01",
+      paidTransaction: `0x${"a".repeat(64)}`,
     };
   });
   return { ...base, reportSha256, payouts };
@@ -143,6 +143,38 @@ describe("review fund giving report verification", () => {
     assert.strictEqual(outOfMonth.ok, false);
     assert.deepStrictEqual(outOfMonth.violations, [
       'Receipt #3 decidedAt "2026-12-20T10:00:00.000Z" is outside report period "2027-01"',
+    ]);
+  });
+
+  it('refuses a payout rail state that disagrees with its paid transaction (spec/settlement/reviewFund.md, "Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer\'s payouts")', () => {
+    const canonical = report([receipt(1, "101"), receipt(2, "101"), receipt(3, "102")], [
+      ["101", 2, "50000000"],
+      ["102", 1, "25000000"],
+    ]);
+    const paidWithoutTransaction = verifyGivingReport({
+      ...canonical,
+      payouts: canonical.payouts.map((payout, index) => index === 0 ? { ...payout, paidTransaction: null } : payout),
+    });
+    assert.strictEqual(paidWithoutTransaction.ok, false);
+    assert.strictEqual(paidWithoutTransaction.checks.payouts, false);
+    assert.deepStrictEqual(paidWithoutTransaction.violations, [
+      "Payout for 101 is paid without a paid transaction",
+    ]);
+    const reservedWithTransaction = verifyGivingReport({
+      ...canonical,
+      payouts: canonical.payouts.map((payout, index) => index === 0 ? { ...payout, state: "reserved" as const } : payout),
+    });
+    assert.strictEqual(reservedWithTransaction.ok, false);
+    assert.deepStrictEqual(reservedWithTransaction.violations, [
+      "Payout for 101 is reserved with a paid transaction",
+    ]);
+    const malformedTransaction = verifyGivingReport({
+      ...canonical,
+      payouts: canonical.payouts.map((payout, index) => index === 0 ? { ...payout, paidTransaction: "0xpaidtx01" } : payout),
+    });
+    assert.strictEqual(malformedTransaction.ok, false);
+    assert.deepStrictEqual(malformedTransaction.violations, [
+      'Payout for 101 paid transaction "0xpaidtx01" is not a base transaction hash',
     ]);
   });
 });

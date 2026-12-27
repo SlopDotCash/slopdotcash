@@ -12,6 +12,8 @@ const maxReceiptPages = 1000;
 const slugPattern = /^[a-z0-9][a-z0-9-]{0,63}$/u;
 const sha256Pattern = /^[0-9a-f]{64}$/u;
 const githubIdPattern = /^[1-9][0-9]{0,19}$/u;
+const evmTransactionPattern = /^0x[0-9a-f]{64}$/u;
+const solanaTransactionPattern = /^[1-9A-HJ-NP-Za-km-z]{64,88}$/u;
 
 const canonicalGithubId = (id: string): boolean => githubIdPattern.test(id) && Number.isSafeInteger(Number(id));
 
@@ -564,6 +566,19 @@ export function verifyGivingReport(
     if (gross !== expectedGross || payout.decisions !== expectedDecisions || payout.paidDecisions !== expectedPaidDecisions) {
       payoutsOk = false;
       violations.push(`Payout for ${payout.githubUserId} does not match receipt totals`);
+    }
+    if (payout.state === "paid" && payout.paidTransaction === null) {
+      payoutsOk = false;
+      violations.push(`Payout for ${payout.githubUserId} is paid without a paid transaction`);
+    } else if (payout.state !== "paid" && payout.paidTransaction !== null) {
+      payoutsOk = false;
+      violations.push(`Payout for ${payout.githubUserId} is ${payout.state} with a paid transaction`);
+    } else if (payout.paidTransaction !== null && isChain(report.fund.chain)) {
+      const transactionPattern = report.fund.chain === "solana" ? solanaTransactionPattern : evmTransactionPattern;
+      if (!transactionPattern.test(payout.paidTransaction)) {
+        payoutsOk = false;
+        violations.push(`Payout for ${payout.githubUserId} paid transaction "${payout.paidTransaction}" is not a ${report.fund.chain} transaction hash`);
+      }
     }
     const expectedDigest = computePayoutSourceDigest(report.fund.fundId, report.period, payout.githubUserId, payout.grossBase, report.reportSha256);
     if (payout.sourceDigest !== expectedDigest) {
