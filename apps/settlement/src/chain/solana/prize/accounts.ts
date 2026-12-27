@@ -248,16 +248,20 @@ export function decodeSplit(data: Uint8Array): SplitAccount | undefined {
 
 /** @throws {never} */
 export function decodePicksBatch(data: Uint8Array): PicksBatchAccount | undefined {
-  return decoded(data, "PicksBatch", 106, (r) => ({
-    prize: r.key(),
-    batch: r.u32(),
-    root: r.hash(),
-    total: r.u64(),
-    count: r.u32(),
-    committedAt: r.i64(),
-    awarded: r.u64(),
-    released: r.flag(),
-  }));
+  return decoded(data, "PicksBatch", 106, (r) => {
+    const batch = {
+      prize: r.key(),
+      batch: r.u32(),
+      root: r.hash(),
+      total: r.u64(),
+      count: r.u32(),
+      committedAt: r.i64(),
+      awarded: r.u64(),
+      released: r.flag(),
+    };
+    if (batch.count === 0 || batch.count > 50) throw new Malformed();
+    return batch;
+  });
 }
 
 /** @throws {never} */
