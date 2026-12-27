@@ -102,7 +102,7 @@ export function copiesInArchive(bytes: Uint8Array, wanted: ReadonlyArray<Wanted>
     const local = view.getUint32(at + 42, true);
     const path = new TextDecoder().decode(bytes.subarray(at + 46, at + 46 + nameLength));
     at += 46 + nameLength + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
-    const name = path.slice(path.lastIndexOf("/") + 1);
+    const name = path.slice(Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1);
     const candidates = wanted.filter((file) => file.name === name && file.bytes === size);
     if (candidates.length === 0 || (method !== 0 && method !== 8) || local + 30 > bytes.length || view.getUint32(local, true) !== 0x04034b50) continue;
     const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
