@@ -197,6 +197,12 @@ export async function checkReferralFiles(options: {
         Array.isArray(file.referrers),
       "referral_file_identity_mismatch",
     );
+    requireEvidence(
+      Number.isInteger(file.parameters.tokenDecimals) &&
+        file.parameters.tokenDecimals >= 0 &&
+        file.parameters.tokenDecimals <= 36,
+      "referral_token_decimals_invalid",
+    );
     const rate = units(file.parameters.rateBasePerMicro);
     const projectCap = units(file.parameters.projectCapBase);
     const poolCap = units(file.parameters.poolBase);
