@@ -341,7 +341,7 @@ export function seasonTable(input: { readonly season: Season; readonly admission
   const repositoryIds = new Map<string, string>();
   for (const admission of admissions) {
     for (const repository of admission.repositories) {
-      const canonical = repository.id.toLowerCase();
+      const canonical = repository.id.trim().toLowerCase();
       for (const path of [repository.id, ...repository.aliases]) {
         const key = path.trim().toLowerCase();
         if (!repositoryIds.has(key)) repositoryIds.set(key, canonical);
