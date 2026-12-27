@@ -46,7 +46,14 @@ export function AccountMenu({ login, avatarUrl, points, children, onSignOut, loa
           <Menu.Label className="truncate px-2 py-1.5 text-sm font-medium">{login}</Menu.Label>
           {children}
           <Menu.Separator className="my-1 h-px bg-border" />
-          <Menu.Item className={item} onSelect={onSignOut} {...controlState(false, loading)}>
+          <Menu.Item
+            className={item}
+            onSelect={(event) => {
+              if (loading) event.preventDefault();
+              else onSignOut();
+            }}
+            {...controlState(false, loading)}
+          >
             {loading ? <StatusIcon icon="Spinner" /> : <LogOut aria-hidden className="size-4" />}
             {signOutLabel}
           </Menu.Item>

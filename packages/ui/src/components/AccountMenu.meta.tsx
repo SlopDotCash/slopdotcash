@@ -47,6 +47,9 @@ export const meta: ComponentMeta<AccountMenuProps> = {
       await userEvent.click(item);
       await expect([item.getAttribute("aria-busy"), screen.queryByRole("menu") !== null]).toEqual(["true", true]);
       await expect(onSignOut).not.toHaveBeenCalled();
+      item.focus();
+      await userEvent.keyboard("{Enter}");
+      await expect([onSignOut.mock.calls.length, screen.queryByRole("menu") !== null]).toEqual([0, true]);
       await userEvent.keyboard("{Escape}");
       await closed();
     },
