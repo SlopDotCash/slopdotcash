@@ -202,6 +202,15 @@ export async function checkReferralFiles(options: {
     const poolCap = units(file.parameters.poolBase);
     for (const accrual of file.accruals) {
       accountId(accrual.referrerGithubId);
+      // The project cap below is keyed by this id, so it must be the
+      // canonical project id the producer files (definition.ts
+      // projectIdPattern); a variant spelling would split one project's
+      // cap across several keys.
+      requireEvidence(
+        typeof accrual.projectId === "string" &&
+          /^[a-z0-9](?:[a-z0-9-]{0,41}[a-z0-9])?$/u.test(accrual.projectId),
+        "referral_accrual_project_invalid",
+      );
       requireEvidence(
         typeof accrual.obligationId === "string" &&
           !obligations.has(accrual.obligationId),
