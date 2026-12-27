@@ -69,6 +69,17 @@ for (const [order, day, acceptanceOrder] of [["newest first", "2026-12-28", fals
   })
 }
 
+it.effect('One id in two projects doubles each project\'s share once (spec/points/journal.md, "A qualifying trace doubles its author\'s own share of a credited unit once, from December 2026")', () => effect {
+  provide webCrypto {
+    const traced = (source: MergedPull, runId: string): MergedPull => ({ ...source, traceQualification: { runId, finalizedAt: "2026-12-12T09:00:00.000Z" } })
+    const first = traced(ratifiedAs(plain, "wu_shared"), "run-widgets")
+    const second = traced(ratifiedAs(pull(site, "website", 1, "2026-12-12T10:00:00Z", grace), "wu_shared"), "run-website")
+    const scored = try scoreSnapshot(facts([first, second], false))
+    const doubled = scored.ledger.filter((event) => event.category === "trace-doubling").map((event) => `${event.repository} ${event.actor.login} ${event.traceRunId}`).sort()
+    try Effect.try(() => assert.deepStrictEqual(doubled, [`${app} grace run-widgets`, `${site} grace run-website`].sort()))
+  }
+})
+
 it("A second merged source conflicts only within its project and month", () => {
   const credited = [key({})]
   const other = { actor: "U_mary", source: "PR_2" }
