@@ -190,29 +190,33 @@ function rule(r: Reader): PrizeRule {
 
 /** @throws {never} */
 export function decodePrize(data: Uint8Array): PrizeAccount | undefined {
-  return decoded(data, "Prize", 256, (r) => ({
-    owner: r.key(),
-    prizeId: r.hash(),
-    mint: r.key(),
-    rule: rule(r),
-    windowStart: r.i64(),
-    windowEnd: r.i64(),
-    payoutDeadline: r.i64(),
-    statedAmount: r.u64(),
-    free: r.u64(),
-    reservedLists: r.u64(),
-    reservedPrincipal: r.u64(),
-    reservedFees: r.u64(),
-    accruedFees: r.u64(),
-    totalDeposited: r.u64(),
-    totalPaid: r.u64(),
-    totalPayoutFees: r.u64(),
-    totalWithdrawn: r.u64(),
-    totalWithdrawalFees: r.u64(),
-    picksBatches: r.u32(),
-    lastPickSource: r.hash(),
-    objectionUsed: r.flag(),
-  }));
+  return decoded(data, "Prize", 256, (r) => {
+    const prize = {
+      owner: r.key(),
+      prizeId: r.hash(),
+      mint: r.key(),
+      rule: rule(r),
+      windowStart: r.i64(),
+      windowEnd: r.i64(),
+      payoutDeadline: r.i64(),
+      statedAmount: r.u64(),
+      free: r.u64(),
+      reservedLists: r.u64(),
+      reservedPrincipal: r.u64(),
+      reservedFees: r.u64(),
+      accruedFees: r.u64(),
+      totalDeposited: r.u64(),
+      totalPaid: r.u64(),
+      totalPayoutFees: r.u64(),
+      totalWithdrawn: r.u64(),
+      totalWithdrawalFees: r.u64(),
+      picksBatches: r.u32(),
+      lastPickSource: r.hash(),
+      objectionUsed: r.flag(),
+    };
+    if ((prize.picksBatches === 0) !== /^0x0+$/.test(prize.lastPickSource)) throw new Malformed();
+    return prize;
+  });
 }
 
 /** @throws {never} */
