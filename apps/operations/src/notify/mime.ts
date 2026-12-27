@@ -268,6 +268,7 @@ export function encodeHeaderValue(value: string): string {
 export function decimal(value: number): string {
   //@ requires value >= 0
   //@ ensures \result.length >= 1
+  if (!Number.isSafeInteger(value) || value < 0) return "0";
   let digits = String.fromCharCode(48 + (value % 10));
   let rest = Math.floor(value / 10);
   while (rest > 0) {
