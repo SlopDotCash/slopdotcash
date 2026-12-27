@@ -40,5 +40,11 @@ describe('scanner PNG APNG frame count (spec/security/admission.md, "Every revie
     expect(wellFormedImage("a.png", png([actl(1), fctl(0), idat, fctl(1), fdat(2)]))).toBeNull();
     expect(wellFormedImage("a.png", png([actl(2), idat]))).toBeNull();
     expect(wellFormedImage("a.png", png([actl(3), fctl(0), idat, fctl(1), fdat(2)]))).toBeNull();
+    // A malformed acTL (not 8 bytes) is refused, not skipped as plain PNG.
+    expect(wellFormedImage("a.png", png([chunk("acTL", u32(1)), fctl(0), idat]))).toBeNull();
+    expect(wellFormedImage("a.png", png([chunk("acTL", [...u32(1), ...u32(0), 0]), fctl(0), idat]))).toBeNull();
+    // A second acTL is refused even when the first one agrees.
+    expect(wellFormedImage("a.png", png([actl(1), actl(2), fctl(0), idat]))).toBeNull();
+    expect(wellFormedImage("a.png", png([actl(1), actl(1), fctl(0), idat]))).toBeNull();
   });
 });

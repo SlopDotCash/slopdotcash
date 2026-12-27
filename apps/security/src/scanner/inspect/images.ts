@@ -48,7 +48,12 @@ function wellFormedPng(bytes: Uint8Array): boolean {
     }
     first = false;
     if (crc32(bytes.subarray(offset + 4, offset + 8 + length)) !== uint32(bytes, offset + 8 + length)) return false;
-    if (type === "acTL" && length === 8) frames ??= uint32(bytes, offset + 8);
+    if (type === "acTL") {
+      // APNG allows exactly one acTL, of exactly 8 bytes; a malformed or
+      // duplicate one is not a plain PNG either.
+      if (length !== 8 || frames !== null) return false;
+      frames = uint32(bytes, offset + 8);
+    }
     if (type === "fcTL") frameControls += 1;
     offset = end;
     if (type === "IDAT") data = true;
