@@ -116,6 +116,7 @@ interface PublicFile {
     computedBase: string;
     accruedBase: string;
     outcome: string;
+    reason?: unknown;
   }[];
   totals: { poolAccruedBase: string; treeTotalBase: string };
   referrers: {
@@ -208,6 +209,23 @@ export async function checkReferralFiles(options: {
         "referral_obligation_repeated",
       );
       obligations.add(accrual.obligationId);
+      // reasonFor (apps/settlement/src/referrals/accrual.vibe) stamps one
+      // exact reason per capped or excluded outcome; any other text is not
+      // a row the producer filed.
+      requireEvidence(
+        accrual.outcome === "project_cap"
+          ? accrual.reason === "project lifetime cap reached"
+          : accrual.outcome === "pool_cap"
+            ? accrual.reason === "program pool exhausted"
+            : accrual.outcome === "asset_not_eligible"
+              ? accrual.reason ===
+                "payout asset is not a reference stablecoin of its network"
+              : accrual.outcome === "referrer_excluded"
+                ? accrual.reason === "team account" ||
+                  accrual.reason === "participation ban"
+                : true,
+        "referral_outcome_reason_exact_mismatch",
+      );
       const accrued = units(accrual.accruedBase);
       const computed = units(accrual.computedBase);
       if (!COUNTED.has(accrual.outcome)) {
