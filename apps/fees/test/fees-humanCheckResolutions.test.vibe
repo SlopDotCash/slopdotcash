@@ -241,8 +241,8 @@ layer(Services, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     const pass = try resolutionPass(vars(bench, "live", bench.resolverKey))
     const refusals = try rows(RefusalRow, sql`SELECT check_id FROM human_check_resolver_refusals WHERE check_id = ${target.checkId}`)
     assert.deepStrictEqual(
-      { signed: pass.signed, targetSends: try sendsOf(target.checkId), refusals: refusals.map((row) => row.check_id) },
-      { signed: 0, targetSends: [], refusals: [] },
+      { signed: pass.signed, deferred: pass.deferred >= 1, refused: pass.refused, targetSends: try sendsOf(target.checkId), refusals: refusals.map((row) => row.check_id) },
+      { signed: 0, deferred: true, refused: 0, targetSends: [], refusals: [] },
     )
   })
 })

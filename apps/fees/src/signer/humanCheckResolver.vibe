@@ -44,6 +44,7 @@ export interface ResolutionRun {
   readonly reconciled: number
   readonly wouldSign: number
   readonly signed: number
+  readonly deferred: number
   readonly refused: number
 }
 
@@ -256,13 +257,13 @@ effect function settleOne(row: DecidedRow, published: PublishedDeposits, signs: 
     return "wouldSign" as const
   }
   const outcome = try signAndRecord(row, intent, key)
-  return outcome === "signed" ? "signed" as const : "refused" as const
+  return outcome === "signed" ? "signed" as const : outcome === "deferred" ? "deferred" as const : "refused" as const
 }
 
 export effect function resolutionPass(vars: HumanCheckResolverVars) {
   const mode = try resolverMode(vars.HUMAN_CHECKS_MODE)
   const published = try publishedDeposits(vars)
-  const idle: ResolutionRun = { status: "off", mode, reconciled: 0, wouldSign: 0, signed: 0, refused: 0 }
+  const idle: ResolutionRun = { status: "off", mode, reconciled: 0, wouldSign: 0, signed: 0, deferred: 0, refused: 0 }
   if (mode === "Off" || published.contract === "") return idle
   const url = (vars.HUMAN_CHECKS_RPC_URL ?? "").trim()
   if (url === "") throw refused("The resolver needs HUMAN_CHECKS_RPC_URL")
@@ -276,7 +277,7 @@ export effect function resolutionPass(vars: HumanCheckResolverVars) {
   if (chainId === undefined) throw refused("The published chain id is out of range")
   provide evmRpc({ urls: Redacted.make([url, url]), chainId }) {
     if (Number(try (try EvmRpc).chainId()) !== published.chainId) throw refused("The chain identity differs from the published deposits")
-    const counts = { reconciled: 0, wouldSign: 0, signed: 0, refused: 0 }
+    const counts = { reconciled: 0, wouldSign: 0, signed: 0, deferred: 0, refused: 0 }
     const dayStart = `${(try isoAt(try Clock.currentTimeMillis)).slice(0, 10)}T00:00:00.000Z`
     for (const send of try rows(OpenSend, sql`SELECT id, check_id, resolver, evm_nonce, tx_id, raw_tx, contract FROM human_check_resolver_sends
         WHERE status = 'signed' AND contract = ${published.contract} ORDER BY id LIMIT ${perRun}`)) {
