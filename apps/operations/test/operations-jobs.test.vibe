@@ -1,6 +1,6 @@
 import { assert, layer } from "@effect/vitest"
 import { webCrypto } from "@repo/platform/crypto"
-import { D1, d1, sql } from "@repo/platform/d1"
+import { D1, DatabaseFailure, d1, sql } from "@repo/platform/d1"
 import { database, migrate, startWorker } from "@repo/platform/testing"
 import { settableClock } from "@repo/platform/testing/clock"
 import { migrationsDir } from "@repo/platform/testing/paths"
@@ -228,6 +228,28 @@ layer(Services, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       takeovers: ["Admitted"],
       lapsedCalls: ["read Base"],
       afterLapsedRun: [["referral-accrual", "accrual", ""]],
+      leases: [],
+    })
+  })
+
+  it.effect('A payment job admission failure after one network is admitted releases that lease instead of leaving the network busy (spec/operations/paymentJobs.md, "A completed summary preserves each network result and retries allocate a fresh run"; spec/operations/paymentJobs.md, "Off and invalid or unauthorized configurations start no work")', () => effect {
+    const calls: string[] = []
+    const admission = try JobAdmission
+    const flaky = Layer.succeed(JobAdmission, {
+      admit: (key, lease) => key.network === "Solana"
+        ? effect { throw new DatabaseFailure({ operation: "admit", message: "admission store unavailable" }) }
+        : admission.admit(key, lease),
+      renew: admission.renew,
+      finish: admission.finish,
+    })
+    const failed = provide flaky {
+      return run(job("admission-failure", config("Execute", ["Solana", "Base"]), work(calls, {}))) catch (error) => error._tag
+    }
+    const retry = try run(job("admission-failure", config("Execute", ["Base"]), work(calls, {})))
+    try same({ failed, calls, retry: [retry.outcome, statuses(retry)], leases: try leases() }, {
+      failed: "DatabaseFailure",
+      calls: ["read Base", "recheck Base", "execute Base balances"],
+      retry: ["Reported", ["Base Completed"]],
       leases: [],
     })
   })

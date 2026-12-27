@@ -152,7 +152,11 @@ export effect function run<A, R>(job: JobRun<A, R>) {
     const held: JobKey[] = []
     const busy: Network[] = []
     for (const candidate of candidates) {
-      if ((try admission.admit(candidate, runId)) === "Admitted") held.push(candidate)
+      const verdict = admission.admit(candidate, runId) catch effect (error) => {
+        try released(held, runId)
+        throw error
+      }
+      if (verdict === "Admitted") held.push(candidate)
       else if (candidate.network !== undefined) busy.push(candidate.network)
     }
     if (held.length === 0) {
