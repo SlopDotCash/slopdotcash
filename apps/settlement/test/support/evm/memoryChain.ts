@@ -26,7 +26,7 @@ interface Mined {
 }
 
 const addressAt = (index: number) => evmAddress(`0x${index.toString(16).padStart(40, "0")}`) ?? ("0x" as EvmAddress);
-const word = (value: string | bigint) => (typeof value === "bigint" ? toHex(value, { size: 32 }) : `0x${value.slice(2).toLowerCase().padStart(64, "0")}`) as Hex;
+const word = (value: string | bigint): Hex => (typeof value === "bigint" ? toHex(value, { size: 32 }) : `0x${value.slice(2).toLowerCase().padStart(64, "0")}`);
 const quantity = (value: bigint | number) => `0x${value.toString(16)}`;
 
 export const memoryPlaces = {
