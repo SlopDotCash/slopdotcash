@@ -237,6 +237,11 @@ export function decodeDepositIdSlice(bytes: Uint8Array): number | undefined {
 export function tokenAccountBalance(bytes: Uint8Array | null, expectedMint: string, expectedOwner: string): bigint | undefined {
   if (bytes === null || bytes.length !== 165) return undefined;
   if (bytes[108] !== 1) return undefined;
+  // SPL COption tags (delegate, isNative, closeAuthority) are u32 0 or 1; the
+  // token program rejects any other tag when it unpacks the account.
+  for (const at of [72, 109, 129]) {
+    if ((bytes[at] !== 0 && bytes[at] !== 1) || bytes[at + 1] !== 0 || bytes[at + 2] !== 0 || bytes[at + 3] !== 0) return undefined;
+  }
   const mint = base58Encode(bytes.subarray(0, 32));
   const owner = base58Encode(bytes.subarray(32, 64));
   if (mint !== expectedMint || owner !== expectedOwner) return undefined;
