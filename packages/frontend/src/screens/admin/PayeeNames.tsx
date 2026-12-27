@@ -32,9 +32,11 @@ function Decide({ person, entry, ...context }: Context & { readonly person: Card
         <Button type="submit" variant="outline" size="sm" loading={busy} disabled={busy}>
           Another person
         </Button>
-        <Button type="button" variant="outline" size="sm" disabled={busy || reason.trim().length < reasonLength.minLength} onClick={() => decide("listed")}>
-          The one on the list
-        </Button>
+        {entry.listed ? null : (
+          <Button type="button" variant="outline" size="sm" disabled={busy || reason.trim().length < reasonLength.minLength} onClick={() => decide("listed")}>
+            The one on the list
+          </Button>
+        )}
       </div>
     </form>
   );
@@ -53,6 +55,7 @@ function PersonEntry({ person, mayDecide, ...context }: Context & { readonly per
       {person.entries.map((entry) => (
         <div key={entry.entryId} className="flex flex-col gap-3 border-t border-border pt-4">
           <p className="text-sm">{entry.whole ? "This name has no Latin letters, so it was not compared. Search the Treasury's list by hand." : `Entry ${entry.entryId}: ${entry.names.join("; ")}`}</p>
+          {entry.listed ? <p className="text-sm">An owner marked this person as the one on the list. Payments wait until an owner says it is another person.</p> : null}
           {mayDecide ? <Decide person={person} entry={entry} {...context} /> : null}
         </div>
       ))}

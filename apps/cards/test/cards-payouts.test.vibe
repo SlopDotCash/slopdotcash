@@ -603,15 +603,21 @@ describe("payouts by bank transfer", () => {
     try month(world)
     assert.deepStrictEqual([sends(world).length, world.alerts], [0, [{ kind: "payee-name", mode: "live", day: "2027-02-01", count: 1 }]])
     const [person] = (try world.cards.payees()).payees
-    assert.deepStrictEqual([person?.name, person?.repositories, person?.taxForm, person?.possibleMatches], ["Jane Doe", ["ada/tool"], "on-file", [{ entryId: "sdn-7", names: ["DOE, Jane Mary"] }]])
+    assert.deepStrictEqual([person?.name, person?.repositories, person?.taxForm, person?.possibleMatches], ["Jane Doe", ["ada/tool"], "on-file", [{ entryId: "sdn-7", names: ["DOE, Jane Mary"], listed: false }]])
     const decision = { githubId: payee, name: "Jane Doe", entryId: "sdn-7", decision: "another-person" as const, reason: "Another birthday and another country", decidedBy: 18633264 }
     assert.deepStrictEqual([(try world.cards.decideName({ ...decision, entryId: "sdn-1" })).status, (try world.cards.decideName({ ...decision, name: "Jane Smith" })).status, (try world.all("SELECT 1 FROM card_name_decisions")).length], ["not-a-match", "name-changed", 0])
     try world.cards.decideName(decision)
     assert.deepStrictEqual((try world.all("SELECT name, reason, decided_by FROM card_name_decisions")).map((row) => ({ ...row })), [{ name: "Jane Doe", reason: decision.reason, decided_by: 18633264 }])
     try month(world)
     assert.strictEqual(sends(world).length, 1)
+    const waits = effect { return [(try world.cards.payouts({ repositoryId: repo, githubId: payee })).waitsFor, (try world.cards.payees()).payees[0]?.possibleMatches] }
     try world.cards.decideName({ ...decision, decision: "listed" })
-    assert.strictEqual((try world.cards.payouts({ repositoryId: repo, githubId: payee })).waitsFor, "check")
+    const marked = try waits
+    list.names = { readAt: new Date(world.clock.now()).toISOString(), entries: listed }
+    const gone = try waits
+    const undone = (try world.cards.decideName({ ...decision, reason: "The passport shows another person" })).status
+    assert.deepStrictEqual([marked, gone, undone, try waits], [["check", [{ entryId: "sdn-7", names: ["DOE, Jane Mary"], listed: true }]], ["check", [{ entryId: "sdn-7", names: [], listed: true }]], "recorded", [null, []]])
+    assert.deepStrictEqual((try world.all("SELECT decision FROM card_name_decisions ORDER BY decision_id")).map((row) => row.decision), ["another-person", "listed", "another-person"])
   })
 
   it.effect(`A name with no Latin letters waits, is told, goes on for 90 days once an owner cleared it by hand, and never when it is the one on the list (spec/cards/payouts.md, "A payee's name is compared with the US Treasury's list, and a possible match waits for an administrator")`, () => effect {
@@ -625,7 +631,7 @@ describe("payouts by bank transfer", () => {
     try month(world)
     const alert = { kind: "payee-name", mode: "live", day: "2027-02-17", count: 1 }
     const waiting = async () => (await Effect.runPromise(world.cards.payees())).payees.map((person) => [person.name, person.possibleMatches])
-    assert.deepStrictEqual([sends(world).length, world.alerts.at(-1), try promise(waiting)], [0, alert, [["Иван Петров", [{ entryId: "whole-name", names: [] }]]]])
+    assert.deepStrictEqual([sends(world).length, world.alerts.at(-1), try promise(waiting)], [0, alert, [["Иван Петров", [{ entryId: "whole-name", names: [], listed: false }]]]])
     const decision = { githubId: payee, name: "Иван Петров", entryId: "whole-name", decision: "another-person" as const, reason: "Compared by hand with the Treasury's list", decidedBy: 18633264 }
     assert.strictEqual((try world.cards.decideName(decision)).status, "recorded")
     try month(world)
@@ -637,7 +643,7 @@ describe("payouts by bank transfer", () => {
     try world.run(chargeRun)
     const again = try promise(waiting)
     try world.cards.decideName({ ...decision, decision: "listed" })
-    assert.deepStrictEqual([kept, again, try promise(waiting), (try world.cards.payouts({ repositoryId: repo, githubId: payee })).waitsFor], [[["Иван Петров", []]], [["Иван Петров", [{ entryId: "whole-name", names: [] }]]], [["Иван Петров", []]], "check"])
+    assert.deepStrictEqual([kept, again, try promise(waiting), (try world.cards.payouts({ repositoryId: repo, githubId: payee })).waitsFor], [[["Иван Петров", []]], [["Иван Петров", [{ entryId: "whole-name", names: [], listed: false }]]], [["Иван Петров", [{ entryId: "whole-name", names: [], listed: true }]]], "check"])
     try share(world, 7, 3000, "2027-04-01T00:00:00.000Z")
     try month(world)
     assert.deepStrictEqual([sends(world).length, (try world.cards.payouts({ repositoryId: repo, githubId: payee })).waitsFor], [1, "check"])
@@ -656,7 +662,7 @@ describe("payouts by bank transfer", () => {
   })
 
   it.effect('A payment counts on the day Stripe posted it, and on ours only when that cannot be read (spec/cards/payouts.md, "What a person was paid is added to their total in the same write")', () => effect {
-    const cases = [["2027-12-31T23:40:00.000Z", "2027-12-31T23:40:00.000Z"], [null, "2028-01-01T00:23:00.000Z"], ["soon", "2028-01-01T00:23:00.000Z"], ["2028-06-01T00:00:00.000Z", "2028-01-01T00:23:00.000Z"]] as const
+    const cases = [["2027-12-31T23:40:00.000Z", "2027-12-31T23:40:00.000Z"], [null, "2028-01-01T00:23:00.000Z"], ["soon", "2028-01-01T00:23:00.000Z"], ["2028-06-01T00:00:00.000Z", "2028-01-01T00:23:00.000Z"], ["2027-01-31T23:00:00.000Z", "2028-01-01T00:23:00.000Z"], [1_830_000_000 as unknown as string, "2028-01-01T00:23:00.000Z"]] as const
     for (const [posted, counted] of cases) {
       const world = try ready()
       try month(world)
@@ -707,6 +713,19 @@ describe("payouts by bank transfer", () => {
     world.payouts.state.funds = 3000
     try world.run(chargeRun)
     assert.deepStrictEqual([written, (try rowsOf(world)).map((row) => [row.state, row.amount]), sends(world).length, toldOf(world)], [[["written", 3000], ["written", 4000]], [["on-its-way", 3000], ["dropped", 4000]], 1, []])
+  })
+
+  it.effect('Too little for all drops no payment only because a check could not be read (spec/cards/payouts.md, "Nothing is sent when the account holds too little, and the month stays open")', () => effect {
+    const world = try ready()
+    try world.run(compareRun)
+    world.payouts.state.funds = 100
+    list.held = "CheckUnread"
+    try world.run(chargeRun)
+    const unread = (try rowsOf(world)).map((row) => row.state)
+    list.held = "CheckHeld"
+    world.clock.advance(day)
+    try world.run(chargeRun)
+    assert.deepStrictEqual([unread, (try rowsOf(world)).map((row) => row.state), sends(world).length, toldOf(world)], [["written"], ["dropped"], 0, ["payout-short"]])
   })
 
   it.effect('Too little in the payout account sends nothing, keeps the month open and says how much is missing (spec/cards/payouts.md, "Nothing is sent when the account holds too little, and the month stays open")', () => effect {

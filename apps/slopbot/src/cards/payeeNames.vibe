@@ -25,7 +25,7 @@ effect function waiting(client: CardServiceClient, actor: Actor) {
     mayDecide: owners.includes(actor.githubId),
     names: payees.flatMap(({ githubId, login, repositories, name, country, entity, possibleMatches }) => name === null || possibleMatches.length === 0 ? [] : [{
       githubId, login, repositories, name, country, entity,
-      entries: possibleMatches.map(({ entryId, names }) => ({ entryId, names, whole: entryId === wholeName })),
+      entries: possibleMatches.map(({ entryId, names, listed }) => ({ entryId, names, listed, whole: entryId === wholeName })),
     }]),
   } as const
 }

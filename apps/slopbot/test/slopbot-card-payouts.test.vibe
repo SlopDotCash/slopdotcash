@@ -215,7 +215,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
       off: (try (try siteWith("missing")).sent(siteRequest(CARD_PAYEE_NAMES_PATH, { member: nameOwner }))).body,
     }, {
       refused: [[401, "unauthorized"], [403, "forbidden"], [403, "forbidden"], [403, "owner_required"], [422, "reason_required"], [409, "name_changed"], [409, "name_changed"]],
-      reader: [false, [{ githubId: id, login: "ivan", repositories: [repo.path], name: "Иван Петров", country: "US", entity: "person", entries: [{ entryId: "whole-name", names: [], whole: true }] }]], before: 0,
+      reader: [false, [{ githubId: id, login: "ivan", repositories: [repo.path], name: "Иван Петров", country: "US", entity: "person", entries: [{ entryId: "whole-name", names: [], listed: false, whole: true }] }]], before: 0,
       cleared: [200, true, []],
       kept: [{ name: "Иван Петров", entry_id: "whole-name", decision: "another-person", reason: "Compared by hand with the list", decided_by: 18_633_264 }],
       off: { on: false },

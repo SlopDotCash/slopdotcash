@@ -2,7 +2,7 @@
 import { isoAt, isoNow, nowSeconds } from "@repo/platform/clock"
 import { randomId } from "@repo/platform/crypto"
 import { D1, allChunked, first, list, rows, sql } from "@repo/platform/d1"
-import { type Lookup, type PayoutState, afterSeen, cancelsAtStripe, countsNow, missingFunds, payoutKeySeconds, payoutLookSeconds, readsStripe, recordsAgree, sendStep, totalLine } from "../../gen/cards__payouts.effect.vibe"
+import { type Lookup, type PayoutState, afterSeen, cancelsAtStripe, countsNow, dropsWhenShort, missingFunds, payoutKeySeconds, payoutLookSeconds, readsStripe, recordsAgree, sendStep, totalLine } from "../../gen/cards__payouts.effect.vibe"
 import { refundPatience } from "../../gen/cards__charges.effect.vibe"
 import { alertOnce, alertOrLog } from "../alerts.vibe"
 import { secondsOf } from "../charges.vibe"
@@ -77,7 +77,10 @@ effect function settle(payout: Payout, answer: PayoutIntent) {
   const next = afterSeen(before, seen, payout.posted_at !== null, reason === shortOfFunds)
   const now = try nowSeconds()
   const at = try isoAt(now * 1000)
-  const postedAt = payout.posted_at ?? (next === "PostedOut" ? try isoAt(postedTime(answer, now) * 1000) : null)
+  const posts = payout.posted_at === null && next === "PostedOut"
+  const said = posts ? postedTime(answer, payout.tried_at === null ? now : secondsOf(payout.tried_at), now) : undefined
+  if (posts && said === undefined) try Effect.logWarning("card_payout_posted_time_unused", { payout: payout.payout_id })
+  const postedAt = payout.posted_at ?? (posts ? try isoAt((said ?? now) * 1000) : null)
   const looks = payoutLookSeconds(next, postedAt === null ? 0 : now - secondsOf(postedAt))
   const total = try totalOf(payout, before, next, at, postedAt ?? at)
   if (total === undefined) return true
@@ -88,11 +91,12 @@ effect function settle(payout: Payout, answer: PayoutIntent) {
   return seen === "SeenToConfirm" || seen === "SeenFailure"
 }
 
-effect function clearNow(payout: Payout) {
+effect function checksOf(payout: Payout) {
   const account = try accountOf(payout.payee_id, payout.mode)
   if (account !== undefined) try lookAt(account)
-  const { gate, project } = try gateOf(payout.repository_id, payout.mode, { amountMinor: payout.amount_minor, payoutId: payout.payout_id })
-  return gate === "GateOpen" && project?.github_id === payout.payee_id && project.account_ref === payout.account_ref && project.method_ref === payout.method_ref
+  const { gate, facts, project } = try gateOf(payout.repository_id, payout.mode, { amountMinor: payout.amount_minor, payoutId: payout.payout_id })
+  const same = project?.github_id === payout.payee_id && project.account_ref === payout.account_ref && project.method_ref === payout.method_ref
+  return { clear: gate === "GateOpen" && same, drops: !same || dropsWhenShort(facts) }
 }
 
 interface Listed {
@@ -124,7 +128,7 @@ effect function sendOne(payout: Payout, all: Listed | undefined, sends: boolean)
   const tried = payout.tried_at !== null
   if (!tried && !sends) return false
   const seen = tried ? lookupOf(payout, all) : "FoundNone"
-  const clear = sends && (seen === "FoundNone") && (try clearNow(payout))
+  const clear = sends && (seen === "FoundNone") && (try checksOf(payout)).clear
   const age = tried ? now - secondsOf(payout.tried_at ?? "") : 0
   const step = sendStep(tried, seen, clear, age, payout.refused_at !== null, now - secondsOf(payout.refused_at ?? ""))
   const at = try isoAt(now * 1000)
@@ -165,11 +169,11 @@ effect function dropUnclear(mode: PaidMode) {
   const untried = try rows(PayoutRow, sql`SELECT ${payoutColumns} FROM card_payouts WHERE mode = ${mode} AND state = 'written' AND tried_at IS NULL ORDER BY written_at LIMIT ${untriedPerRun}`)
   let dropped = false
   for (const payout of untried) {
-    const clear = clearNow(payout) catch effect (error) => {
+    const { drops } = checksOf(payout) catch effect (error) => {
       try Effect.logWarning("card_payout_unchecked", { payout: payout.payout_id, failure: error._tag })
-      return true
+      return { drops: false }
     }
-    if (clear) continue
+    if (!drops) continue
     try (try D1).run(sql`UPDATE card_payouts SET state = 'dropped', next_at = NULL, ended_at = ${try isoNow()} WHERE payout_id = ${payout.payout_id} AND state = 'written' AND tried_at IS NULL`)
     dropped = true
   }

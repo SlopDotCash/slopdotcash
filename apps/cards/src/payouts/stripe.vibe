@@ -1,5 +1,5 @@
-// spec/cards/payouts.md, "A payment is looked up at Stripe before it is tried again, and is never given up because time passed"; spec/cards/payouts.md, "An admin picks who is paid, and only that person gives bank details"
-import type { PayoutSeen } from "../../gen/cards__payouts.effect.vibe"
+// spec/cards/payouts.md, "A payment is looked up at Stripe before it is tried again, and is never given up because time passed"; spec/cards/payouts.md, "An admin picks who is paid, and only that person gives bank details"; spec/cards/payouts.md, "What a person was paid is added to their total in the same write"
+import { type PayoutSeen, postedTimeCounts } from "../../gen/cards__payouts.effect.vibe"
 import { StripeUnavailable, exchangeWith, stripeOrigin } from "../stripe.vibe"
 import { PayoutSettings } from "./settings.vibe"
 
@@ -18,7 +18,7 @@ export const PayoutIntent = Schema.Struct({
   amount: Schema.Struct({ value: Schema.Int, currency: Schema.String }),
   to: Schema.Struct({ recipient: Schema.optional(Schema.NullOr(Schema.String)) }),
   metadata: Schema.optional(Schema.NullOr(Schema.Record(Schema.String, Schema.String))),
-  status_transitions: Schema.optional(Schema.NullOr(Schema.Struct({ posted_at: Text }))),
+  status_transitions: Schema.optional(Schema.Unknown),
   next_action: Schema.optional(Schema.NullOr(Schema.Struct({
     type: Schema.String,
     handle_failure: Schema.optional(Schema.NullOr(Schema.Struct({ failure_reason: Text }))),
@@ -150,9 +150,12 @@ export function failureOf(seen: PayoutIntent) {
   return /^[a-z0-9_]{1,80}$/u.test(reason) ? reason : "unknown_failure"
 }
 
-export function postedTime(seen: PayoutIntent, now: number) {
-  const time = Date.parse(seen.status_transitions?.posted_at ?? "") / 1000
-  return Number.isFinite(time) && time > 0 && time <= now ? Math.floor(time) : now
+const Transitions = Schema.Struct({ posted_at: Schema.String })
+
+export function postedTime(seen: PayoutIntent, triedAt: number, now: number) {
+  const read = Option.getOrUndefined(Schema.decodeUnknownOption(Transitions)(seen.status_transitions))
+  const time = Math.floor(Date.parse(read?.posted_at ?? "") / 1000)
+  return Number.isFinite(time) && postedTimeCounts(triedAt, time, now) ? time : undefined
 }
 
 export function intentSeen(seen: PayoutIntent): PayoutSeen {

@@ -129,7 +129,7 @@ export schema CardPayeeNameView {
   readonly name: string
   readonly country: string | null
   readonly entity: "person" | "company" | null
-  readonly entries: ReadonlyArray<{ readonly entryId: string; readonly names: ReadonlyArray<string>; readonly whole: boolean }>
+  readonly entries: ReadonlyArray<{ readonly entryId: string; readonly names: ReadonlyArray<string>; readonly listed: boolean; readonly whole: boolean }>
 }
 
 export schema CardPayeeNamesView {

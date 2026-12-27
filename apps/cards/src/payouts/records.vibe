@@ -19,6 +19,7 @@ schema NamedPayee {
   readonly country: string | null
   readonly entity: "person" | "company" | null
   readonly name_undecided: number | null
+  readonly name_check: string | null
 }
 
 export effect function recordTaxForm(input: typeof PayeeRecordInput.Type) {
@@ -45,7 +46,7 @@ export effect function decideName(input: typeof PayeeNameDecision.Type) {
 
 export effect function payeeList() {
   const { mode } = try PayoutSettings
-  const found = try rows(NamedPayee, sql`SELECT p.github_id, p.login, coalesce(g.owner || '/' || g.repo, '') AS repository, a.state, a.name, a.country, a.entity, a.name_undecided
+  const found = try rows(NamedPayee, sql`SELECT p.github_id, p.login, coalesce(g.owner || '/' || g.repo, '') AS repository, a.state, a.name, a.country, a.entity, a.name_undecided, a.name_check
     FROM card_payees p LEFT JOIN card_repositories g ON g.repository_id = p.repository_id LEFT JOIN card_payee_accounts a ON a.github_id = p.github_id AND a.mode = p.mode
     WHERE p.mode = ${mode} ORDER BY p.github_id, repository LIMIT ${listed}`)
   const people = Map.groupBy(found, (row) => row.github_id)
@@ -53,6 +54,7 @@ export effect function payeeList() {
   for (const [githubId, all] of people) {
     const [row] = all
     if (row === undefined) continue
+    const names = (row.name_undecided ?? 0) === 0 && row.name_check !== "held" ? undefined : try nameOn(row.name)
     payees.push({
       githubId,
       login: row.login,
@@ -62,7 +64,10 @@ export effect function payeeList() {
       country: row.country,
       entity: row.entity,
       taxForm: (try hasTaxForm(githubId)) ? "on-file" : "none",
-      possibleMatches: (row.name_undecided ?? 0) === 0 ? [] : (try nameOn(row.name)).undecided.map((entry) => ({ entryId: entry.id, names: entry.names })),
+      possibleMatches: names === undefined ? [] : [
+        ...names.undecided.map((entry) => ({ entryId: entry.id, names: entry.names, listed: false })),
+        ...names.marked.map((entry) => ({ entryId: entry.id, names: entry.names, listed: true })),
+      ],
     })
   }
   return { payees }

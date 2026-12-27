@@ -569,7 +569,7 @@ describe("Run the card gate on a repository", () => {
     await site.sql("UPDATE card_earnings SET opted_in_by = ?", ada.id);
     await tabTo("Take over the share");
     await site.press("Enter");
-    await shown({ text: "The share is in your name now." }).toMatchObject({ visible: true });
+    await shown({ text: "Save the wallet again and name the payee again if you have them, so they are in your name too." }).toMatchObject({ visible: true });
     expect(await site.sql("SELECT opted_in_by FROM card_earnings")).toEqual([{ opted_in_by: mona.id }]);
     await picture("setup-payee-none");
     await site.fill(named("textbox", "GitHub login of who is paid"), ada.login);
@@ -634,7 +634,7 @@ describe("Run the card gate on a repository", () => {
   });
 
   // spec/cards/payouts.md, "A payee's name is compared with the US Treasury's list, and a possible match waits for an administrator"
-  it("lets an owner clear a payee's name on the Administration page with a reason", async () => {
+  it("lets an owner decide about a payee's name on the Administration page with a reason, and change it later", async () => {
     const owner = { id: 18633264, login: "octo-owner" } as const;
     await site.cards("paying");
     await site.deploy({ ADMIN_GITHUB_IDS: String(owner.id), PROJECT_MODERATOR_GITHUB_IDS: "", OPERATOR_GITHUB_IDS: "" });
@@ -649,10 +649,16 @@ describe("Run the card gate on a repository", () => {
     await accessible();
     await picture("admin-payee-names");
     await phone("admin-payee-names");
+    await site.fill(named("textbox", "Reason for the decision"), "Looks like the one on the list.");
+    await site.click(named("button", "The one on the list"));
+    await shown({ text: "An owner marked this person as the one on the list." }).toMatchObject({ visible: true });
+    expect(await site.read(named("button", "The one on the list"))).toMatchObject({ visible: false });
+    await accessible();
+    await picture("admin-payee-names-marked");
     await site.fill(named("textbox", "Reason for the decision"), "Compared by hand with the Treasury's list.");
     await site.click(named("button", "Another person"));
     await shown({ text: "No names wait", exact: true }).toMatchObject({ visible: true });
-    expect(await site.sql("SELECT entry_id, decision, reason, decided_by FROM card_name_decisions")).toEqual([{ entry_id: "whole-name", decision: "another-person", reason: "Compared by hand with the Treasury's list.", decided_by: owner.id }]);
+    expect(await site.sql("SELECT entry_id, decision, reason, decided_by FROM card_name_decisions ORDER BY decision_id")).toEqual([{ entry_id: "whole-name", decision: "listed", reason: "Looks like the one on the list.", decided_by: owner.id }, { entry_id: "whole-name", decision: "another-person", reason: "Compared by hand with the Treasury's list.", decided_by: owner.id }]);
   });
 
   // spec/cards/payouts.md, "Payouts have their own switch, and recording sends nothing"

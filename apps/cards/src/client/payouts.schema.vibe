@@ -43,5 +43,5 @@ export const PayeeListAnswer = Schema.Struct({ payees: Schema.Array(Schema.Struc
   country: Schema.NullOr(Schema.String),
   entity: Schema.NullOr(PayeeEntity),
   taxForm: Schema.Literals(["on-file", "none"]),
-  possibleMatches: Schema.Array(Schema.Struct({ entryId: Schema.String, names: Schema.Array(Schema.String) })),
+  possibleMatches: Schema.Array(Schema.Struct({ entryId: Schema.String, names: Schema.Array(Schema.String), listed: Schema.Boolean })),
 })) })

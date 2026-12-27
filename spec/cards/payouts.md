@@ -259,7 +259,10 @@ name with each possible entry. Only an owner who is an administrator now
 decides, signed in, for that exact name and that entry: another person, or the
 one on the list, with a written reason. The decision is kept under the owner's
 own account, like the release of a [hold](../backend/payoutHolds.md), and a name
-that changed meanwhile is not decided. The operator key can read the list of
+that changed meanwhile is not decided. An entry an owner marked as the one on the
+list stays on the page, and the payment waits. An owner can change that later to
+another person, again with a written reason. Every decision is kept, and the
+newest counts. The operator key can read the list of
 payees but decides nothing about a name. A
 new entry or a changed name starts again. A list that was not read, or that is
 more than 2 days old, is never clear.
@@ -334,7 +337,8 @@ Before anything is sent, the service adds up the payments that are written and
 not sent, and reads what Stripe says the payout account has available. If it is
 too little for all of them, it first checks each one that was never tried again,
 and drops those that would no longer be sent, for example because an account is
-held. If the rest is still too much, none is sent. They stay written with their shares,
+held. A check that could not be read drops nothing: such a payment keeps its place
+and its shares. If the rest is still too much, none is sent. They stay written with their shares,
 the service looks again a day later, and an administrator is told how much is
 missing. A balance that could not be read sends nothing either. An email that
 does not go out is tried again on the next run and stops nothing else: payments
@@ -342,6 +346,13 @@ already on their way are still followed.
 
 ```quint
 pure def missingFunds(needed: int, available: int): int = if (needed > available) needed - available else 0
+pure def readAsClear(check: Check): Check = if (check == CheckUnread) CheckClear else check
+pure def dropsWhenShort(facts: PayoutFacts): bool =
+  payoutGate({ ...facts, admin: readAsClear(facts.admin), hold: readAsClear(facts.hold), name: readAsClear(facts.name), taxForm: readAsClear(facts.taxForm) }) != GateOpen
+pure def lawAnUnreadCheckAloneDropsNothing(facts: PayoutFacts): bool =
+  (dropsWhenShort(facts) and facts.admin != CheckHeld and facts.hold != CheckHeld and facts.name != CheckHeld and facts.taxForm != CheckHeld)
+    implies (not(facts.sharing) or facts.disputed or facts.payee != PayeeReady or not(facts.settled) or not(facts.counted))
+pure def lawWhatIsClearIsKeptWhenShort(facts: PayoutFacts): bool = payoutGate(facts) == GateOpen implies not(dropsWhenShort(facts))
 pure def lawTooLittleIsNoticed(needed: int, available: int): bool = missingFunds(needed, available) == 0 iff available >= needed
 pure def lawTheMissingAmountIsEnough(needed: int, available: int): bool = available + missingFunds(needed, available) >= needed
 ```
@@ -469,8 +480,9 @@ card service adds a payment to the list in the same write that marks it posted,
 and takes it off again in the same write that marks it come back. So the two can
 never disagree, and a run that comes late changes neither. The payment counts on
 the day Stripe says it was posted, so one posted on 31 December counts in that
-year even when we read it in January. Our own time is used only when Stripe
-gives none that can be read. Test money is not added.
+year even when we read it in January. Stripe's time counts only when it is not
+before our own first try and not after now. With any other, or none that can be
+read, our own time is used and the difference is logged. Test money is not added.
 
 Without that function no live payment can start. One that is
 already at Stripe stays as it was, and an administrator is told.
@@ -481,6 +493,9 @@ pure def totalLine(payout: PayoutState, after: PayoutState): TotalLine =
   if (payout != PostedOut and after == PostedOut) AddPaid
   else if (payout == PostedOut and after != PostedOut) TakeBack
   else NoLine
+pure def postedTimeCounts(triedAt: int, postedAt: int, readAt: int): bool = triedAt <= postedAt and postedAt <= readAt
+pure def lawAnOldPostedTimeNeverCounts(triedAt: int, postedAt: int, readAt: int): bool =
+  postedAt < triedAt implies not(postedTimeCounts(triedAt, postedAt, readAt))
 pure def lawPaidIsAddedWhenItPosts(payout: PayoutState, left: bool, short: bool): bool =
   countsNow(payout) implies (totalLine(payout, afterSeen(payout, SeenPosted, left, short)) == AddPaid iff payout != PostedOut)
 pure def lawWhatComesBackIsTakenOff(short: bool): bool = totalLine(PostedOut, afterSeen(PostedOut, SeenCancelled, true, short)) == TakeBack
@@ -547,6 +562,9 @@ pure val amountValues = Set(-341, 0, 2499, 2500, 10000)
 pure val ageValues = Set(0, 2505599, 2505600, 2592000)
 pure val sinceRefusedValues = Set(0, 86399, 86400)
 pure val sinceReadValues = Set(-1, 0, 21599, 21600, 86400, 86401)
+pure val triedAtValues = Set(1000, 2000)
+pure val postedAtValues = Set(0, 999, 1000, 2000, 2001)
+pure val readAtValues = Set(2000)
 pure val signedYearValues = Set(2026, 2027)
 pure val neededValues = Set(0, 2500, 10000)
 pure val availableValues = Set(-100, 0, 2499, 2500, 10000)

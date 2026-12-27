@@ -75,10 +75,13 @@ export effect function nameOn(name: string | null) {
   const whole = name === null || comparable ? [] : [{ id: wholeName, names: [] }]
   const unmatched = matches.filter((entry) => !latest.has(entry.id))
   const toDecide = name === null ? 0 : namesToDecide(unmatched.length, comparable, cleared, listed)
+  const byId = new Map((list?.entries ?? []).map((entry) => [entry.id, entry.names]))
+  const marked = [...latest.values()].filter(({ decision }) => decision === "listed").map(({ entry_id: id }) => ({ id, names: byId.get(id) ?? [] }))
   return {
     check: nameCheck(name !== null && list !== undefined && Number.isFinite(age), age, comparable || cleared, toDecide, listed),
     undecided: toDecide > unmatched.length ? [...unmatched, ...whole] : unmatched,
-    open: [...matches, ...whole],
+    marked,
+    open: [...matches, ...whole, ...marked],
   }
 }
 
