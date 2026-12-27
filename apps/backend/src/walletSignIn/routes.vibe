@@ -64,11 +64,14 @@ effect function issueChallenge() {
   return pointsJson({ challengeId: id, message, expiresAt })
 }
 
-effect function ownersOf(family: Family, address: string) {
+function ownerClaims(family: Family, address: string) {
   const chains = family === "evm" ? sql`('base', 'ethereum', 'robinhood')` : sql`('solana')`
   const matched = family === "evm" ? sql`lower(w.wallet_address) = ${address}` : sql`w.wallet_address = ${address}`
-  const found = try rows(OwnerRow, sql`SELECT DISTINCT w.github_user_id FROM effective_payment_wallet_claims w JOIN payment_wallet_authorizations a ON a.claim_id = w.id AND a.github_user_id = w.github_user_id WHERE w.source = 'd1_registry' AND w.chain IN ${chains} AND ${matched}`)
-  return found
+  return sql`SELECT DISTINCT w.github_user_id FROM effective_payment_wallet_claims w JOIN payment_wallet_authorizations a ON a.claim_id = w.id AND a.github_user_id = w.github_user_id WHERE w.source = 'd1_registry' AND w.chain IN ${chains} AND ${matched}`
+}
+
+effect function ownersOf(family: Family, address: string) {
+  return try rows(OwnerRow, ownerClaims(family, address))
 }
 
 effect function completeSignIn() {
@@ -91,7 +94,7 @@ effect function completeSignIn() {
   const db = try D1
   const results = try db.batch([
     sql`DELETE FROM wallet_sessions WHERE expires_at <= ${at}`,
-    sql`INSERT INTO wallet_sessions (token_hash, actor_id, address, challenge_id, expires_at) SELECT ${try sha256Hex(token)}, ${member.actor_id}, ${signer}, ${value.challengeId}, ${try isoAt((now + walletSessionLifetime) * 1000)} WHERE NOT EXISTS (SELECT 1 FROM wallet_sign_in_off WHERE actor_id = ${member.actor_id}) AND EXISTS (SELECT 1 FROM points_members WHERE actor_id = ${member.actor_id} AND closed_at IS NULL)`,
+    sql`INSERT INTO wallet_sessions (token_hash, actor_id, address, challenge_id, expires_at) SELECT ${try sha256Hex(token)}, ${member.actor_id}, ${signer}, ${value.challengeId}, ${try isoAt((now + walletSessionLifetime) * 1000)} WHERE NOT EXISTS (SELECT 1 FROM wallet_sign_in_off WHERE actor_id = ${member.actor_id}) AND EXISTS (SELECT 1 FROM points_members WHERE actor_id = ${member.actor_id} AND closed_at IS NULL) AND (SELECT count(*) FROM (${ownerClaims(challenge.family === "solana" ? "solana" : "evm", challenge.address)})) = 1 AND EXISTS (SELECT 1 FROM (${ownerClaims(challenge.family === "solana" ? "solana" : "evm", challenge.address)}) WHERE github_user_id = ${member.github_id})`,
   ])
   if (results[1]?.changes !== 1) return bare(walletRefusals.cannotSignIn, { message: cannotSignInMessage })
   return pointsJson({ signedIn: true, githubLogin: member.login }, sessionCookieHeader(token, walletSessionLifetime))

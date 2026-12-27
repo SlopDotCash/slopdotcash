@@ -379,7 +379,13 @@ layer(Layer.merge(areaLayer({ ...backendArea, origin: local, vars: { ...backendA
     const team = try walletSignIn(bravo)
     const other = try signIn("302")
     try points("wallet-sign-in/setting", { json: { enabled: true }, as: member })
-    try authorized(other, alpha)
+    const otherClaim = try pay(other, "register", { chain: "solana", address: alpha.address })
+    try pay(other, "challenge", { claimId: text(otherClaim, "claimId") })
+    try area.sql("INSERT INTO wallet_sessions (token_hash, actor_id, address, challenge_id, expires_at) SELECT ?, actor_id, ?, 'expired', '2020-01-01T00:00:00.000Z' FROM points_members WHERE github_id = '301'", "1".repeat(64), alpha.address)
+    try area.sql("CREATE TRIGGER claim_moved_midway AFTER DELETE ON wallet_sessions WHEN OLD.challenge_id = 'expired' BEGIN INSERT INTO payment_wallet_authorizations (claim_id, github_user_id, authorized_at, challenge_id, signature) SELECT w.id, '302', '2026-11-01T00:00:00.000Z', c.id, 'midway' FROM wallet_claims w JOIN payment_wallet_challenges c ON c.claim_id = w.id WHERE w.github_user_id = '302'; END")
+    const claimMoved = try walletSignIn(alpha)
+    const claimMovedSessions = try area.sql("SELECT token_hash FROM wallet_sessions")
+    try area.sql("DROP TRIGGER claim_moved_midway")
     const shared = try walletSignIn(alpha)
 
     try same({
@@ -396,6 +402,7 @@ layer(Layer.merge(areaLayer({ ...backendArea, origin: local, vars: { ...backendA
       signedOut: [signedOut.status, field(afterSignOut, "session")],
       turnedOff: [field(turnedOff, "enabled"), field(afterOff, "session"), outcome(whileOff.answer), field(turnOnWithGitHub, "enabled")],
       midway: [outcome(midway.answer), midway.answer.headers["set-cookie"] ?? null, midwaySessions],
+      claimMoved: [outcome(claimMoved.answer), claimMoved.answer.headers["set-cookie"] ?? null, claimMovedSessions],
       administrator: [outcome(notAdmin), adminOff.status, field(afterAdminOff, "session"), field(setting, "enabled")],
       team: outcome(team.answer),
       shared: outcome(shared.answer),
@@ -413,6 +420,7 @@ layer(Layer.merge(areaLayer({ ...backendArea, origin: local, vars: { ...backendA
       signedOut: [200, null],
       turnedOff: [false, null, [403, "wallet_cannot_sign_in"], true],
       midway: [[403, "wallet_cannot_sign_in"], null, []],
+      claimMoved: [[403, "wallet_cannot_sign_in"], null, []],
       administrator: [[403, "administrator_required"], 200, null, false],
       team: [403, "wallet_cannot_sign_in"],
       shared: [403, "wallet_cannot_sign_in"],
