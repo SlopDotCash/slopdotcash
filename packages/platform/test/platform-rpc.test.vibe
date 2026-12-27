@@ -155,3 +155,24 @@ it.effect('jsonRpc scrubs query secrets, standalone paths, userinfo credentials,
     },
   ))
 })
+
+it.effect('jsonRpc refuses a response envelope without jsonrpc 2.0 instead of reading its result (spec/settlement/evmScan.md, "A run first authenticates the RPC chain, including for an empty page")', () => effect {
+  effect function outcome(body: unknown) {
+    const http = Layer.succeed(HttpClient.HttpClient, HttpClient.make((request) =>
+      succeed(HttpClientResponse.fromWeb(request, rpcResponse(body))),
+    ))
+    provide http {
+      const rpc = try jsonRpc({ urls: Redacted.make(["https://rpc.example.com"]), timeoutMs: 5_000, maxBytes: 1024 * 1024 })
+      return rpc.call("eth_chainId", [], Schema.String) catch (error) => error._tag
+    }
+  }
+
+  const missing = try outcome({ id: 1, result: "0x2105" })
+  const wrongVersion = try outcome({ jsonrpc: "1.0", id: 1, result: "0x2105" })
+  const valid = try outcome({ jsonrpc: "2.0", id: 1, result: "0x2105" })
+
+  try Effect.try(() => assert.deepStrictEqual(
+    { missing, wrongVersion, valid },
+    { missing: "RpcMalformed", wrongVersion: "RpcMalformed", valid: "0x2105" },
+  ))
+})
