@@ -155,7 +155,7 @@ effect function valueCandidate(pull: Source, review: Review, acceptedAt: number,
   if (review.submittedAt === null) return exclude(review, "missing-submission-time")
   const submitted = try millisAt(review.submittedAt, review.id)
   if (submitted >= acceptedAt) return exclude(review, "post-merge")
-  const valued = "landed" in pull && pull.landed !== undefined && pull.ratification === null && !context.merges.implementationHeld.has(pull.id) ? landedReview(pull, review, submitted, acceptedAt)
+  const valued = "landed" in pull && pull.landed !== undefined && !context.merges.implementationHeld.has(pull.id) ? landedReview(pull, review, submitted, acceptedAt)
     : awaitsAssessment(pull, context) ? provisionalReview(pull, review, submitted, acceptedAt) : try valuedReview(pull, review, context)
   if (valued === null) return null
   if (typeof valued === "string") return exclude(review, valued)

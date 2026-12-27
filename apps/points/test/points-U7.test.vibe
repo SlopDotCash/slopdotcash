@@ -668,3 +668,17 @@ it.effect('A standalone joint closure with only review value keeps the minimum p
     ["substantive-review", "PRR_c3", 1, submittedAt, group.recordedAt, `value:${group.digest}`],
   ]))
 })
+
+it.effect('Ratified landed merge: ratification sizes the merge and its qualifying review still shares the landed pool (spec/points/reviews.md, "Reviews of a merge sized from what it landed share a pool of that size"; spec/points/scoringPolicy.md, "From January 2027 a merge takes its size only from what it landed"; spec/points/scoringPolicy.md, "A valid ratification takes precedence and a later assessment cannot replace it")', () => effect {
+  const source = pull(1401, "2027-01-12T12:00:00Z", alice, [commit("r1401", alice, 40, 4)], {
+    reviews: [review("PRR_r1401", bob, "APPROVED", "2027-01-12T09:00:00Z", substantive)],
+    landed: { standard: false, assessment: { ...assessment("large", "head-1401", "d", "Sized from what it landed."), recordedAt: "2027-01-12T13:00:00.000Z" } },
+    ratification: { ...ratification(mia, "head-1401"), at: "2027-01-12T11:00:00.000Z" },
+  })
+  const scoring = try scoreSnapshot(facts([source], { windowFrom: "2026-12-20T00:00:00.000Z", windowTo: "2027-01-20T00:00:00.000Z" }))
+  try Effect.try(() => assert.deepStrictEqual(plain(scoring.ledger.map((event) => [event.id, event.actor.login, event.scoreThirds])), [
+    ["PR_1401:merged", "alice", 3],
+    ["PR_1401:ratifier:IC_head-1401", "mia", 1],
+    ["PR_1401:value-review:PRR_r1401", "bob", 1],
+  ]))
+})
