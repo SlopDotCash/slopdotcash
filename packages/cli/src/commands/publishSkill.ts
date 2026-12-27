@@ -200,7 +200,14 @@ function parseScalar(raw: string): string | undefined {
     if (match?.[1] === undefined) return undefined;
     return match[1].replaceAll("''", "'");
   }
-  return trimmed.replace(/\s+#.*$/u, "").trim();
+  const plain = trimmed.replace(/\s+#.*$/u, "").trim();
+  // A plain scalar may not open with a YAML indicator: "[a, b]" is a flow
+  // sequence, "*a" an alias, "&a text" an anchored scalar, "!tag text" a
+  // tagged one, "|"/">" a block scalar, and "%"/"@"/"`" are reserved.
+  // Accepting them literally would validate frontmatter whose YAML value
+  // is not the string this parser reports (or that no YAML parser loads).
+  if (/^[\[\]{}*&!|>%@`]/u.test(plain) || /^[-?:](?:\s|$)/u.test(plain)) return undefined;
+  return plain;
 }
 
 interface ParsedFrontmatter {
