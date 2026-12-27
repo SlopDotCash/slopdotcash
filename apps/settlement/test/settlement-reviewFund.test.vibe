@@ -406,12 +406,12 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
       try same(earlierThanScheduled.status, 409)
 
       const alicePayout = settledReport.payouts[0]!
-      try promise(() => env.SLOP_DB.prepare("INSERT INTO payment_obligations (id, project_id, github_user_id, network, chain, vault, asset_address, asset_decimals, gross_base, fee_base, source_digest, state, created_at, paid_transaction) VALUES (?, 'demo', '101', 'base-sepolia', 'base', ?, ?, 6, ?, ?, ?, 'paid', '2027-02-02T00:00:00.000Z', '0xpaidtx01')")
+      try promise(() => env.SLOP_DB.prepare("INSERT INTO payment_obligations (id, project_id, github_user_id, network, chain, vault, asset_address, asset_decimals, gross_base, fee_base, source_digest, state, created_at, paid_transaction) VALUES (?, 'demo', '101', 'base-sepolia', 'base', ?, ?, 6, ?, ?, ?, 'paid', '2027-02-02T00:00:00.000Z', '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')")
         .bind("rf-obl-101", vault, usdc, alicePayout.grossBase, alicePayout.feeBase, alicePayout.sourceDigest).run())
 
       const plan = try payoutPlan("pilot-fund", "2027-01")
       try same(plan?.map((entry) => ({ githubUserId: entry.githubUserId, state: entry.state, paidTransaction: entry.paidTransaction })), [
-        { githubUserId: "101", state: "paid", paidTransaction: "0xpaidtx01" },
+        { githubUserId: "101", state: "paid", paidTransaction: "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
         { githubUserId: "102", state: "pending-reservation", paidTransaction: null },
       ])
 

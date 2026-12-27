@@ -146,7 +146,7 @@ describe("review fund giving report verification", () => {
     ]);
   });
 
-  it('refuses a payout rail state that disagrees with its paid transaction (spec/settlement/reviewFund.md, "Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer\'s payouts")', () => {
+  it("refuses a payout rail state that disagrees with its paid transaction (spec/settlement/reviewFund.md, \"Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer's payouts\")", () => {
     const canonical = report([receipt(1, "101"), receipt(2, "101"), receipt(3, "102")], [
       ["101", 2, "50000000"],
       ["102", 1, "25000000"],
