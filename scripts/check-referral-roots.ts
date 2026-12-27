@@ -208,6 +208,16 @@ export async function checkReferralFiles(options: {
         "referral_obligation_repeated",
       );
       obligations.add(accrual.obligationId);
+      // The producer stores every filed gross under the referral_accruals
+      // CHECK (migration 0086): a positive decimal of at most 39 digits,
+      // the paid payout in 6-decimal stablecoin base units. A zero or
+      // wider gross was never a paid obligation it could file.
+      requireEvidence(
+        typeof accrual.grossBase === "string" &&
+          /^[1-9][0-9]{0,38}$/u.test(accrual.grossBase),
+        "referral_gross_invalid",
+      );
+      const gross = BigInt(accrual.grossBase);
       const accrued = units(accrual.accruedBase);
       const computed = units(accrual.computedBase);
       if (!COUNTED.has(accrual.outcome)) {
@@ -221,7 +231,7 @@ export async function checkReferralFiles(options: {
       requireEvidence(
         asset !== null &&
           asset.symbol === accrual.assetSymbol &&
-          computed === units(accrual.grossBase) * rate,
+          computed === gross * rate,
         "referral_accrual_arithmetic_mismatch",
       );
       const used = projects.get(accrual.projectId) ?? 0n;
