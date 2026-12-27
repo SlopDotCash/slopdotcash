@@ -149,6 +149,15 @@ describe("project CLI", () => {
     const dashTarget = createRecorder();
     expect(await runCli({ argv: ["help", "-x"], commands, rootDir: templateRoot, cwd: templateRoot, io: dashTarget.io })).toBe(2);
     expect(dashTarget.err()).toContain('Unknown command "-x"');
+
+    const helpHelp = createRecorder();
+    expect(await runCli({ argv: ["help", "help"], commands, rootDir: templateRoot, cwd: templateRoot, io: helpHelp.io })).toBe(2);
+    expect(helpHelp.err()).toContain('Unknown command "help"');
+
+    const helpHelpExtra = createRecorder();
+    expect(await runCli({ argv: ["help", "help", "extra"], commands, rootDir: templateRoot, cwd: templateRoot, io: helpHelpExtra.io })).toBe(2);
+    expect(helpHelpExtra.err()).toContain('Unknown command "help"');
+    expect(helpHelpExtra.err()).not.toContain('Unexpected positional argument "extra"');
   });
 
   test("status inspects workspace packages and specs and supports filtering", async () => {
