@@ -264,7 +264,7 @@ export function aggregateLeaderboard(lbInput: unknown) {
   const eligibleSourceCount = asNumber(cov.eligibleSourceCount);
   const validSourceCount = asNumber(cov.validSourceCount);
   const counts = asRecord(asRecord(lb.source)?.counts);
-  const openPullRequests = typeof counts?.openPullRequests === "number" ? counts.openPullRequests : null;
+  const openPullRequests = typeof counts?.openPullRequests === "number" && Number.isInteger(counts.openPullRequests) && counts.openPullRequests >= 0 ? counts.openPullRequests : null;
   return {
     generatedAt: asString(lb.generatedAt),
     ruleVersion: asString(lb.ruleVersion),
