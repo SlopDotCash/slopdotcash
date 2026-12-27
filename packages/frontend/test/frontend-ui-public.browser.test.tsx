@@ -203,7 +203,7 @@ describe("Open every product route at its existing address", () => {
       ["/cycles", "Payment cycles"],
       ["/points", "Contributors"],
       ["/login", "Log in"],
-      ["/referrals", "Project referral program"],
+      ["/referrals", "Referral program"],
       ["/prizes", "Prizes for open-source work"],
       ["/prizes/new", "Start a prize"],
       ["/prizes/pz_1", "Prize"],

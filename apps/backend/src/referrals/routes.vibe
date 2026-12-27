@@ -18,6 +18,8 @@ const linkRoot = "/referral"
 const linkPrefix = `${linkRoot}/` as const
 const projectForm = "/projects/new"
 const referralSettings = "/account#referral"
+const slopbotPage = "/slopbot"
+const slopbotSuffix = /\/slopbot$/u
 
 function parity(row: { readonly status: number; readonly error: string; readonly message: string }): Refusal {
   return { status: row.status, code: row.error, message: row.message }
@@ -106,7 +108,13 @@ function form(origin: string, login: string | undefined) {
   return redirect(target)
 }
 
-function linkAnswer(route: ReferralRoute, origin: string) {
+function slopbot(origin: string, githubId: string | undefined) {
+  const target = new URL(slopbotPage, origin)
+  if (githubId !== undefined) target.searchParams.set("src", `ref-${githubId}`)
+  return redirect(target)
+}
+
+function linkAnswer(route: ReferralRoute, origin: string, toSlopbot: boolean, membership: Lookup) {
   switch (route.tag) {
     case "FallThrough": return HttpServerResponse.empty({ status: 404, headers: linkHeaders })
     case "ReferralSettings": return redirect(new URL(referralSettings, origin))
@@ -114,8 +122,8 @@ function linkAnswer(route: ReferralRoute, origin: string) {
       const result = route.result
       switch (result.tag) {
         case "MethodDenied": return plain(getReferralByCode.otherMethods.methodNotAllowedNoStore)
-        case "Form": return form(origin, undefined)
-        case "FormWithRef": return form(origin, result.login)
+        case "Form": return toSlopbot ? slopbot(origin, undefined) : form(origin, undefined)
+        case "FormWithRef": return toSlopbot ? slopbot(origin, membership.tag === "MemberFound" ? membership.actor : undefined) : form(origin, result.login)
         case "LinkUnavailable": return plain(getReferralByCode.thisReferralLinkIs)
         default: {
           const _exhaustive: never = result
@@ -135,11 +143,13 @@ effect function followLink() {
   const url = new URL(request.originalUrl)
   const path = pathOf(url.pathname)
   const safeMethod = request.method === "GET" || request.method === "HEAD"
-  const code = path === "NamedReferral" ? url.pathname.slice(linkPrefix.length).replace(/\/$/u, "") : ""
+  const named = path === "NamedReferral" ? url.pathname.slice(linkPrefix.length).replace(/\/$/u, "") : ""
+  const toSlopbot = slopbotSuffix.test(named)
+  const code = named.replace(slopbotSuffix, "")
   const syntaxValid = referralCode.test(code)
   const key = syntaxValid ? code.toLowerCase() : ""
   const link = try followed(safeMethod && syntaxValid ? key : undefined)
-  return linkAnswer(linkRoute(link.state, path, safeMethod, key, syntaxValid, link.membership), url.origin)
+  return linkAnswer(linkRoute(link.state, path, safeMethod, key, syntaxValid, link.membership), url.origin, toSlopbot, link.membership)
 }
 
 const otherCodeMethods = ["GET", "PUT", "PATCH", "DELETE", "OPTIONS"] as const
