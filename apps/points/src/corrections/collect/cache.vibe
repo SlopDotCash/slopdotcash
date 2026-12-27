@@ -369,6 +369,7 @@ export const cachedGraphql = Layer.effect(Graphql, effect {
   return {
     execute: (document, variables = {}, options = {}) => Effect.provide(replayedGraphql(live, document, variables, options), services),
     compareCommitPage: live.compareCommitPage,
+    commitsFrom: live.commitsFrom,
     ensureBudget: live.ensureBudget,
     availableBudget: live.availableBudget,
     tryReferenceDiscussion: live.tryReferenceDiscussion,

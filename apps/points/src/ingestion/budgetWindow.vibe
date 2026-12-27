@@ -13,7 +13,7 @@ export interface RateLimitSnapshot {
   readonly resetAt: string
 }
 
-export error GraphqlFailed { message: string; goneNodeId?: string }
+export error GraphqlFailed { message: string; goneNodeId?: string; comparisonRefused?: boolean }
 export error BudgetExceeded { message: string }
 
 export interface BudgetWindowOptions {
