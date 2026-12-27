@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { wellFormedImage } from "../src/scanner/inspect/images.ts";
 
-const font = (cmapLength: number, cmapVersion: number, numTables: number): Uint8Array => {
+const font = (cmapLength: number, cmapVersion: number, numTables: number, recordOffset = 12): Uint8Array => {
   const bytes = new Uint8Array(100 + cmapLength);
   const view = new DataView(bytes.buffer);
   const tag = (offset: number, text: string) => bytes.set(new TextEncoder().encode(text), offset);
@@ -22,7 +22,7 @@ const font = (cmapLength: number, cmapVersion: number, numTables: number): Uint8
   if (cmapLength >= 12) {
     view.setUint16(104, 3);
     view.setUint16(106, 1);
-    view.setUint32(108, 12);
+    view.setUint32(108, recordOffset);
   }
   if (cmapLength >= 28) {
     view.setUint16(112, 4);
@@ -38,5 +38,8 @@ describe('scanner sfnt cmap table (spec/security/admission.md, "Every reviewed b
     expect(wellFormedImage("a.ttf", font(28, 1, 1))).toBeNull();
     expect(wellFormedImage("a.ttf", font(28, 0, 0))).toBeNull();
     expect(wellFormedImage("a.ttf", font(8, 0, 1))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(28, 0, 1, 0))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(28, 0, 1, 0xffffff))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(28, 0, 1, 27))).toBeNull();
   });
 });

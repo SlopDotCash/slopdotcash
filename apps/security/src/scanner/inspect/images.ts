@@ -219,7 +219,8 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
   const end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
   const head = tables?.findLast((table) => table.tag === "head" || table.tag === "bhed");
   const cmap = tables?.find((table) => table.tag === "cmap");
-  const cmapOk = cmap === undefined || (cmap.length >= 4 && uint16(bytes, cmap.offset) === 0 && uint16(bytes, cmap.offset + 2) > 0 && cmap.length >= 4 + 8 * uint16(bytes, cmap.offset + 2));
+  const cmapRecords = cmap === undefined || cmap.length < 4 ? 0 : uint16(bytes, cmap.offset + 2);
+  const cmapOk = cmap === undefined || (cmap.length >= 4 && uint16(bytes, cmap.offset) === 0 && cmapRecords > 0 && cmap.length >= 4 + 8 * cmapRecords && Array.from({ length: cmapRecords }, (_, i) => uint32(bytes, cmap.offset + 8 + 8 * i)).every((sub) => sub >= 4 + 8 * cmapRecords && sub + 2 <= cmap.length));
   return end !== null && head !== undefined && head.length >= 12 && cmapOk && bytes.length <= align4(end);
 }
 
