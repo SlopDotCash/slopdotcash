@@ -102,8 +102,36 @@ Never roll the fee converter back once it has signed a payment to a project
 payment: it would not follow it, could take its place in line with another send, and
 does not keep the projects' part apart from the money the buyback spends. To stop
 payments, set `PROJECT_PAYMENT_MODE` to `record` or `off` and release. A signed payment
-is still followed. While the switch has only ever been `record`, nothing was signed
-and the paragraph above is the only limit.
+is still followed.
+
+Never roll the site or the payment approvers (the attester Workers) back past the
+release that brought migration `0284_payout_holds.sql` once a month was proposed under
+it, whatever the two payout switches say. Months proposed from then on keep a random
+secret for each part (`source_secret`). Older code works the source out from the account
+instead, finds that it differs and refuses the whole month, so everybody in it waits.
+Older site code also publishes a held account's part open again. If you must go back
+further, first release a small fix on the older code that still reads `source_secret`.
+
+The payment sender and the site go back together. An older site has no
+`/api/v1/operator/payout-holds`: the new sender pays from its last copy for six hours and
+then pays nobody. An older sender does not read the holds at all, so never run one while
+a hold is open.
+
+Do not merge that release just before 00:11 UTC, and not on the 1st of a month. The
+monthly run starts then from the merged code and needs the migration, which only the
+release applies. If it runs in between it fails, and the next day's run repeats it.
+
+## A withdrawal that does not go through
+
+An email says that a payment signed before a hold could not be withdrawn within an
+hour. The money is safe, but later payments on that network may wait behind it.
+
+1. On the server read the sender's log. The `withdrawal` result with the state `waiting`
+   gives the reason.
+2. A gas limit: raise `gas.perTransaction` or `gas.perDay` in that network's config, or
+   wait for the next UTC day. A network fee above the replacement cap: wait for it to fall.
+3. The next run sends the empty transaction by itself. The email stops once it is mined.
+   Do not send anything by hand from the sender's wallet, and do not edit its journal.
 
 To stop, set `CARD_MODE` to `paused` and release. Paused offers nothing and keeps
 nothing, and deposits still go back. Do not use `off` once an address is published: it
