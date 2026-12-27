@@ -95,6 +95,27 @@ const USAGE_REFUSALS: Record<Exclude<UsageVerdict, "Consistent">, string> = {
   AvailableEmpty: "available usage must contain tokens and sessions",
 };
 
+// The skill source lives in the canonical repository; elizaOS/army and
+// elizaOS/slopdotcash are earlier names of the same repository
+// (skills/project-contributor-template/scripts/run-receipt.mjs).
+const skillSourceRepositories: ReadonlySet<string> = new Set([
+  "slopdotcash/slopdotcash",
+  "elizaos/army",
+  "elizaos/slopdotcash",
+]);
+
+function namesProjectSkill(value: unknown, skillSourcePath: string): value is string {
+  if (!Schema.is(SkillRevision)(value)) return false;
+  const at = value.indexOf("@");
+  const colon = value.indexOf(":", at);
+  if (at < 0 || colon < 0) return false;
+  return (
+    skillSourceRepositories.has(value.slice(0, at).toLowerCase()) &&
+    /^[0-9a-f]{40}$/u.test(value.slice(at + 1, colon)) &&
+    value.slice(colon + 1) === skillSourcePath
+  );
+}
+
 function markerOrRefusal(value: unknown, registry: ReceiptRegistry): RunMarker {
   if (!isRecord(value)) refuse("run marker must be an object");
   exactKeys(value, ["client", "model", "provider", "run", "skill_revision"], "run marker");
@@ -127,7 +148,7 @@ function markerOrRefusal(value: unknown, registry: ReceiptRegistry): RunMarker {
   const client = declared(isExactClientIdentifier, value.client, "run marker.client");
   const provider = declared(isExactProviderIdentifier, value.provider, "run marker.provider");
   const model = declared(isExactModelIdentifier, value.model, "run marker.model");
-  const skillRevision = Schema.is(SkillRevision)(value.skill_revision) && value.skill_revision.endsWith(`:${project.skillSourcePath}`)
+  const skillRevision = namesProjectSkill(value.skill_revision, project.skillSourcePath)
     ? value.skill_revision
     : refuse("run marker skill_revision is not the project skill");
   const { source: declaredSource, confidence: declaredConfidence } = usage;

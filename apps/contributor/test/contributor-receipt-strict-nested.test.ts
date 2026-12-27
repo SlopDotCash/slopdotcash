@@ -116,4 +116,24 @@ describe("parseRunReceipt strict nested object validation", () => {
       expect(v1WithBadAck.kind).toBe("invalid");
     }
   });
+
+  it("rejects a skill revision naming a foreign repository, an extra segment, or an uppercase commit", () => {
+    const path = "skills/project-contributor-template/SKILL.md";
+    for (const skillRevision of [
+      `evil/repo@${"1".repeat(40)}:${path}`,
+      `../..@${"1".repeat(40)}:${path}`,
+      `SlopDotCash/slopdotcash@${"1".repeat(40)}:evil:${path}`,
+      `SlopDotCash/slopdotcash@${"A".repeat(40)}:${path}`,
+    ]) {
+      expect(parseRunReceipt(validV1Receipt({ skillRevision }), REGISTRY).kind).toBe("invalid");
+    }
+  });
+
+  it("accepts a skill revision under an earlier name of the skill source repository", () => {
+    const path = "skills/project-contributor-template/SKILL.md";
+    for (const repository of ["elizaOS/army", "elizaOS/slopdotcash"]) {
+      const skillRevision = `${repository}@${"1".repeat(40)}:${path}`;
+      expect(parseRunReceipt(validV1Receipt({ skillRevision }), REGISTRY).kind).toBe("valid");
+    }
+  });
 });
