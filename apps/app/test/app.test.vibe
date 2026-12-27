@@ -192,12 +192,12 @@ it.effect('Name each page in the served shell head (spec/frontend/routes.md, "Ea
   const sponsorProgrammes = try servedShell("/sponsor-programmes", "local")
   const sponsorProgrammeDetail = try servedShell("/sponsor-programmes/acme-alpha-q1", "local")
   const source = try Effect.try(() => shellSource())
-  const siteDescription = "Contribute to open source or maintain your project with your coding agent."
+  const siteDescription = "Add Slopbot to your GitHub repo: new contributors put $5 behind their pull request, and your project gets a share of the ones you reject. Plus private security reports, prizes and funded projects."
   const pages = try Effect.try(() => xmlOf(publicFile("pages-sitemap.xml")).texts("loc")[0] ?? [])
   for (const address of [...pages, "https://slop.cash/how-it-works"]) {
     const page = try servedShell(address.slice("https://slop.cash".length), "local")
     try Effect.try(() => assert.deepStrictEqual(
-      [address, count(page, `<link rel="canonical" href="${address}"`), page.includes("<title>Slop: ship and maintain open source</title>"), count(page, siteDescription), count(page, "<noscript>")],
+      [address, count(page, `<link rel="canonical" href="${address}"`), page.includes("<title>Slop: people help build your project, and you get paid</title>"), count(page, siteDescription), count(page, "<noscript>")],
       [address, 1, false, 0, 1],
     ))
   }
@@ -286,7 +286,7 @@ it.effect('Share a post on X and embed it elsewhere (spec/backend/blog.md, "Stor
       plain.includes('<meta name="twitter:card" content="summary_large_image" />'), plain.includes("twitter:player"), plain.includes('<meta property="og:type" content="article" />'),
       count(plain, 'content="https://slop.cash/og-slop-cash.png"'), plain.includes("<title>A plain post · Slop</title>"), count(plain, 'href="https://slop.cash/blog/plain-post"'),
       missing.includes("<title>Blog · Slop</title>"), missing.includes("json+oembed"),
-      manage.includes('href="https://slop.cash/blog/manage"'), manage.includes("<title>Slop: ship and maintain open source</title>"),
+      manage.includes('href="https://slop.cash/blog/manage"'), manage.includes("<title>Slop: people help build your project, and you get paid</title>"),
       index.includes("<title>Blog · Slop</title>"), count(index, 'href="https://slop.cash/blog"')],
     [true, 4, 3, true, true, true, true, true, true, 2, true, 1, true,
       true, false, true, 2, true, 1,
@@ -304,7 +304,7 @@ it.effect('Share a post on X and embed it elsewhere (spec/backend/blog.md, "Stor
   const unread: BlogReads = { head: () => Effect.succeed(undefined), file: () => Effect.succeed(undefined) }
   const outage = try Effect.promise(() => documents(shellAssets(), "local", undefined, unread).fetch(pageRequest("/blog/plain-post")).then((response) => response.text()))
   try Effect.try(() => assert.deepStrictEqual(
-    [outage.includes("<title>Slop: ship and maintain open source</title>"), count(outage, 'href="https://slop.cash/"'), count(outage, "/blog/plain-post"), count(outage, noindex)],
+    [outage.includes("<title>Slop: people help build your project, and you get paid</title>"), count(outage, 'href="https://slop.cash/"'), count(outage, "/blog/plain-post"), count(outage, noindex)],
     [true, 1, 0, 0],
   ))
   const revalidated = { headers: { "if-none-match": '"shell"' } }

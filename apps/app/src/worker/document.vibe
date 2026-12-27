@@ -51,10 +51,10 @@ const techShell: ReadonlyArray<Replacement> = [
 const sponsorHeadline = "Fund a project. Pay for accepted work."
 
 const sponsorHead: ReadonlyArray<Replacement> = [
-  ["<title>Slop: ship and maintain open source</title>", "<title>Fund a project · Slop</title>", 1],
-  ['content="Slop: ship and maintain open source"', `content="${sponsorHeadline}"`, 2],
-  ['content="MAKE MONEY SHIPPING OPEN SOURCE."', `content="${sponsorHeadline}"`, 2],
-  ['content="Contribute to open source or maintain your project with your coding agent."', `content="Fund a monthly pool for an open-source project. It pays contributors for the work the project's maintainers accept."`, 3],
+  ["<title>Slop: people help build your project, and you get paid</title>", "<title>Fund a project · Slop</title>", 1],
+  ['content="Slop: people help build your project, and you get paid"', `content="${sponsorHeadline}"`, 2],
+  ['content="PEOPLE HELP BUILD YOUR PROJECT. AND YOU GET PAID."', `content="${sponsorHeadline}"`, 2],
+  ['content="Add Slopbot to your GitHub repo: new contributors put $5 behind their pull request, and your project gets a share of the ones you reject. Plus private security reports, prizes and funded projects."', `content="Fund a monthly pool for an open-source project. It pays contributors for the work the project's maintainers accept."`, 3],
   ['href="https://slop.cash/"', 'href="https://slop.cash/sponsors"', 1],
   ['content="https://slop.cash/"', 'content="https://slop.cash/sponsors"', 1],
   ['content="https://slop.cash/og-slop-cash.png"', 'content="https://slop.cash/og-slop-cash-sponsors.png"', 2],
@@ -78,7 +78,7 @@ function sponsorPage(pathname: string) {
   return pathname === "/sponsors" || pathname === "/sponsors/"
 }
 
-const siteDescription = 'content="Contribute to open source or maintain your project with your coding agent."'
+const siteDescription = 'content="Add Slopbot to your GitHub repo: new contributors put $5 behind their pull request, and your project gets a share of the ones you reject. Plus private security reports, prizes and funded projects."'
 const manifestLink = '<link rel="manifest"'
 const canonicalLink = '<link rel="canonical" href="https://slop.cash/" />'
 const blogFileTypes: Readonly<Record<BlogFile, string>> = { "/blog/sitemap.xml": "application/xml; charset=utf-8", "/blog/feed.xml": "application/rss+xml; charset=utf-8" }
@@ -98,15 +98,15 @@ function addressHead(pathname: string, search: string) {
   const base: Array<Replacement> = [['href="https://slop.cash/"', `href="${canonical}"`, 1], ['content="https://slop.cash/"', `content="${canonical}"`, 1]]
   const title = attribute(head.title)
   base.push(
-    ["<title>Slop: ship and maintain open source</title>", `<title>${title}</title>`, 1],
-    ['content="Slop: ship and maintain open source"', `content="${title}"`, 2],
+    ["<title>Slop: people help build your project, and you get paid</title>", `<title>${title}</title>`, 1],
+    ['content="Slop: people help build your project, and you get paid"', `content="${title}"`, 2],
   )
   const description = extra?.description ?? pageDescriptions[normalizedPath]
   if (description !== undefined) base.push([siteDescription, `content="${attribute(description)}"`, 3])
   if (extra?.image !== undefined) {
     base.push(
       ['content="https://slop.cash/og-slop-cash.png"', `content="${attribute(extra.image.url)}"`, 2],
-      ['content="MAKE MONEY SHIPPING OPEN SOURCE."', `content="${attribute(extra.image.alt)}"`, 2],
+      ['content="PEOPLE HELP BUILD YOUR PROJECT. AND YOU GET PAID."', `content="${attribute(extra.image.alt)}"`, 2],
     )
   }
   if (extra?.feed !== undefined) base.push([manifestLink, `<link rel="alternate" type="application/rss+xml" href="${extra.feed}" title="Slop blog" />\n    ${manifestLink}`, 1])
@@ -135,8 +135,8 @@ function blogSlugOf(pathname: string) {
 }
 
 const missingPostHead: ReadonlyArray<Replacement> = [
-  ["<title>Slop: ship and maintain open source</title>", "<title>Blog · Slop</title>", 1],
-  ['content="Slop: ship and maintain open source"', 'content="Blog · Slop"', 2],
+  ["<title>Slop: people help build your project, and you get paid</title>", "<title>Blog · Slop</title>", 1],
+  ['content="Slop: people help build your project, and you get paid"', 'content="Blog · Slop"', 2],
   [canonicalLink, '<meta name="robots" content="noindex" />', 1],
 ]
 
@@ -165,10 +165,10 @@ function blogHead(head: BlogPostHead): ReadonlyArray<Replacement> {
     )
   }
   return [
-    ["<title>Slop: ship and maintain open source</title>", `<title>${title} · Slop</title>`, 1],
-    ['content="Slop: ship and maintain open source"', `content="${title}"`, 2],
+    ["<title>Slop: people help build your project, and you get paid</title>", `<title>${title} · Slop</title>`, 1],
+    ['content="Slop: people help build your project, and you get paid"', `content="${title}"`, 2],
     [siteDescription, `content="${attribute(head.summary)}"`, 3],
-    ['content="MAKE MONEY SHIPPING OPEN SOURCE."', `content="${title}"`, 2],
+    ['content="PEOPLE HELP BUILD YOUR PROJECT. AND YOU GET PAID."', `content="${title}"`, 2],
     ['content="https://slop.cash/og-slop-cash.png"', `content="${attribute(head.image.url)}"`, 2],
     ['<meta property="og:image:width" content="1200" />', `<meta property="og:image:width" content="${head.image.width}" />`, 1],
     ['<meta property="og:image:height" content="630" />', `<meta property="og:image:height" content="${head.image.height}" />`, 1],
