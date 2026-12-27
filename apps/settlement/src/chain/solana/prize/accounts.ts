@@ -1,5 +1,5 @@
 // spec/contracts/solanaPrize.md, "Every credited unit stays in exactly one bucket and the vault covers them all"; spec/contracts/solanaPrize.md, "The identity authority binds a wallet that co-signed the binding, a replacement waits three days, and the owner cannot cancel an active binding before the payout deadline"; spec/contracts/solanaPrize.md, "Anyone pays a committed award to the wallet of its actor's payable binding, at the version the caller names"
-import { type Address, addressOf } from "@repo/platform/chain/solanaWire";
+import { type Address, SYSTEM_PROGRAM, addressOf } from "@repo/platform/chain/solanaWire";
 import type { Bytes32 } from "../../evm/abi.ts";
 import { readI64, readU32, readU64, sameBytes } from "../bytes.ts";
 import { accountDiscriminator } from "../accounts.ts";
@@ -190,7 +190,8 @@ function rule(r: Reader): PrizeRule {
 
 /** @throws {never} */
 export function decodePrize(data: Uint8Array): PrizeAccount | undefined {
-  return decoded(data, "Prize", 256, (r) => ({
+  return decoded(data, "Prize", 256, (r) => {
+    const prize = {
     owner: r.key(),
     prizeId: r.hash(),
     mint: r.key(),
@@ -212,7 +213,10 @@ export function decodePrize(data: Uint8Array): PrizeAccount | undefined {
     picksBatches: r.u32(),
     lastPickSource: r.hash(),
     objectionUsed: r.flag(),
-  }));
+    };
+    if (prize.owner === SYSTEM_PROGRAM || /^0x0+$/.test(prize.prizeId) || prize.mint === SYSTEM_PROGRAM || prize.statedAmount === 0n) throw new Malformed();
+    return prize;
+  });
 }
 
 /** @throws {never} */
