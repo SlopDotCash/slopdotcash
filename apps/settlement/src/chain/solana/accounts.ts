@@ -23,6 +23,7 @@ export type AccountIssue =
   | "wrongDiscriminator"
   | "invalidFlag"
   | "invalidPurpose"
+  | "invalidMonthAccounting"
   | "wrongMint"
   | "wrongAuthority"
   | "nativeVaultData"
@@ -248,6 +249,7 @@ export interface MonthAccount {
 export function decodeMonth(account: Account | undefined, program: Address): Decoded<MonthAccount, AccountIssue> {
   return decodedBy(() => {
     const data = anchored(account, program, MONTH_SIZE, "MonthlyAllocation");
+    if (readU64(data, 76) > readU64(data, 84)) throw new Refused("invalidMonthAccounting");
     return {
       project: key(data, 8),
       period: readU32(data, 40),
