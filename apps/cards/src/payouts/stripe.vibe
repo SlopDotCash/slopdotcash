@@ -18,6 +18,7 @@ export const PayoutIntent = Schema.Struct({
   amount: Schema.Struct({ value: Schema.Int, currency: Schema.String }),
   to: Schema.Struct({ recipient: Schema.optional(Schema.NullOr(Schema.String)) }),
   metadata: Schema.optional(Schema.NullOr(Schema.Record(Schema.String, Schema.String))),
+  status_transitions: Schema.optional(Schema.NullOr(Schema.Struct({ posted_at: Text }))),
   next_action: Schema.optional(Schema.NullOr(Schema.Struct({
     type: Schema.String,
     handle_failure: Schema.optional(Schema.NullOr(Schema.Struct({ failure_reason: Text }))),
@@ -147,6 +148,11 @@ export effect function allIntents() {
 export function failureOf(seen: PayoutIntent) {
   const reason = seen.next_action?.handle_failure?.failure_reason ?? ""
   return /^[a-z0-9_]{1,80}$/u.test(reason) ? reason : "unknown_failure"
+}
+
+export function postedTime(seen: PayoutIntent, now: number) {
+  const time = Date.parse(seen.status_transitions?.posted_at ?? "") / 1000
+  return Number.isFinite(time) && time > 0 && time <= now ? Math.floor(time) : now
 }
 
 export function intentSeen(seen: PayoutIntent): PayoutSeen {

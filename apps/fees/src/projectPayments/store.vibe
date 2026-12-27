@@ -165,8 +165,8 @@ effect function closed(sent: SentRow, phase: "paid" | "failed", reason: string |
   ])
 }
 
-export effect function markPaid(rail: PaymentRail, sent: SentRow, reason: string | null, found: Settled, now: string) {
-  try closed(sent, "paid", reason, found, now, [payeePayment({ rail: rail.rail, payment: String(sent.id), personId: sent.person_id, repositoryId: sent.repository_id, amountMicro: sent.amount, paidAt: now })])
+export effect function markPaid(rail: PaymentRail, sent: SentRow, reason: string | null, found: Settled, now: string, paidAt: string) {
+  try closed(sent, "paid", reason, found, now, [payeePayment({ rail: rail.rail, payment: String(sent.id), personId: sent.person_id, repositoryId: sent.repository_id, amountMicro: sent.amount, paidAt })])
 }
 
 export effect function markFailed(sent: SentRow, reason: string, found: Settled, now: string) {

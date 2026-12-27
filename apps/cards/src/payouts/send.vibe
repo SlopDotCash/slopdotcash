@@ -4,16 +4,17 @@ import { randomId } from "@repo/platform/crypto"
 import { D1, allChunked, first, list, rows, sql } from "@repo/platform/d1"
 import { type Lookup, type PayoutState, afterSeen, cancelsAtStripe, countsNow, missingFunds, payoutKeySeconds, payoutLookSeconds, readsStripe, recordsAgree, sendStep, totalLine } from "../../gen/cards__payouts.effect.vibe"
 import { refundPatience } from "../../gen/cards__charges.effect.vibe"
-import { alertOnce } from "../alerts.vibe"
+import { alertOnce, alertOrLog } from "../alerts.vibe"
 import { secondsOf } from "../charges.vibe"
 import type { PaidMode } from "../config.vibe"
 import { gateOf } from "./facts.vibe"
 import { accountOf, lookAt } from "./payees.vibe"
 import { PayoutSettings } from "./settings.vibe"
 import { PayoutSources } from "./sources.vibe"
-import { type PayoutIntent, allIntents, availableCents, cancelIntent, failureOf, intent, intentSeen, payoutKind, plainlyRefused, sendIntent } from "./stripe.vibe"
+import { type PayoutIntent, allIntents, availableCents, cancelIntent, failureOf, intent, intentSeen, payoutKind, plainlyRefused, postedTime, sendIntent } from "./stripe.vibe"
 
 const payoutsPerRun = 25
+const untriedPerRun = 100
 const claimSeconds = 600
 const retrySeconds = 3600
 const daySeconds = 86_400
@@ -55,13 +56,13 @@ export function sameAs(payout: Payout, seen: PayoutIntent) {
     && seen.amount.value === payout.amount_minor && seen.amount.currency === "usd" && seen.to.recipient === payout.account_ref
 }
 
-effect function totalOf(payout: Payout, before: PayoutState, next: PayoutState, at: string) {
+effect function totalOf(payout: Payout, before: PayoutState, next: PayoutState, at: string, postedAt: string) {
   const line = payout.mode === "live" ? totalLine(before, next) : "NoLine"
   if (line === "NoLine") return []
   const { addToTotal } = try PayoutSources
   if (addToTotal === undefined) return undefined
   const paid = { rail: "stripe", payment: payout.payout_id } as const
-  return [addToTotal(line === "TakeBack" ? { ...paid, returnedAt: at } : { ...paid, personId: payout.payee_id, repositoryId: payout.repository_id, amountMicro: payout.amount_minor * microPerCent, paidAt: at })]
+  return [addToTotal(line === "TakeBack" ? { ...paid, returnedAt: at } : { ...paid, personId: payout.payee_id, repositoryId: payout.repository_id, amountMicro: payout.amount_minor * microPerCent, paidAt: postedAt })]
 }
 
 effect function settle(payout: Payout, answer: PayoutIntent) {
@@ -76,9 +77,9 @@ effect function settle(payout: Payout, answer: PayoutIntent) {
   const next = afterSeen(before, seen, payout.posted_at !== null, reason === shortOfFunds)
   const now = try nowSeconds()
   const at = try isoAt(now * 1000)
-  const postedAt = payout.posted_at ?? (next === "PostedOut" ? at : null)
+  const postedAt = payout.posted_at ?? (next === "PostedOut" ? try isoAt(postedTime(answer, now) * 1000) : null)
   const looks = payoutLookSeconds(next, postedAt === null ? 0 : now - secondsOf(postedAt))
-  const total = try totalOf(payout, before, next, at)
+  const total = try totalOf(payout, before, next, at, postedAt ?? at)
   if (total === undefined) return true
   const update = sql`UPDATE card_payouts SET state = ${stored[next]}, posted_at = COALESCE(posted_at, ${postedAt}), next_at = ${looks === 0 ? null : try isoAt((now + looks) * 1000)}, ended_at = ${countsNow(next) ? null : at}
     WHERE payout_id = ${payout.payout_id}`
@@ -153,27 +154,52 @@ effect function sendOne(payout: Payout, all: Listed | undefined, sends: boolean)
   return try settle({ ...payout, tried_at: payout.tried_at ?? at }, answer)
 }
 
+const payoutColumns = sql`payout_id, repository_id, mode, month, state, amount_minor, payee_id, account_ref, method_ref, payment_ref, tried_at, next_at, posted_at, from_account, refused_at, failure_reason`
+
 effect function due(mode: PaidMode, at: string) {
-  return try rows(PayoutRow, sql`SELECT payout_id, repository_id, mode, month, state, amount_minor, payee_id, account_ref, method_ref, payment_ref, tried_at, next_at, posted_at, from_account, refused_at, failure_reason
+  return try rows(PayoutRow, sql`SELECT ${payoutColumns}
     FROM card_payouts WHERE mode = ${mode} AND next_at <= ${at} AND state IN ('written', 'on-its-way', 'posted') ORDER BY next_at LIMIT ${payoutsPerRun}`)
+}
+
+effect function dropUnclear(mode: PaidMode) {
+  const untried = try rows(PayoutRow, sql`SELECT ${payoutColumns} FROM card_payouts WHERE mode = ${mode} AND state = 'written' AND tried_at IS NULL ORDER BY written_at LIMIT ${untriedPerRun}`)
+  let dropped = false
+  for (const payout of untried) {
+    const clear = clearNow(payout) catch effect (error) => {
+      try Effect.logWarning("card_payout_unchecked", { payout: payout.payout_id, failure: error._tag })
+      return true
+    }
+    if (clear) continue
+    try (try D1).run(sql`UPDATE card_payouts SET state = 'dropped', next_at = NULL, ended_at = ${try isoNow()} WHERE payout_id = ${payout.payout_id} AND state = 'written' AND tried_at IS NULL`)
+    dropped = true
+  }
+  return dropped
+}
+
+effect function waitingFor(mode: PaidMode, account: string, now: number) {
+  return try first(Waiting, sql`SELECT count(*) AS payments, coalesce(sum(amount_minor), 0) AS cents, min(CASE WHEN tried_at IS NULL THEN written_at END) AS oldest FROM card_payouts
+    WHERE mode = ${mode} AND state = 'written' AND refused_at IS NULL AND (tried_at IS NULL OR (tried_at > ${try isoAt((now - payoutKeySeconds) * 1000)} AND from_account = ${account}))`)
 }
 
 effect function funded(mode: PaidMode, account: string) {
   const now = try nowSeconds()
-  const waiting = try first(Waiting, sql`SELECT count(*) AS payments, coalesce(sum(amount_minor), 0) AS cents, min(CASE WHEN tried_at IS NULL THEN written_at END) AS oldest FROM card_payouts
-    WHERE mode = ${mode} AND state = 'written' AND refused_at IS NULL AND (tried_at IS NULL OR (tried_at > ${try isoAt((now - payoutKeySeconds) * 1000)} AND from_account = ${account}))`)
+  let waiting = try waitingFor(mode, account, now)
   if (waiting === undefined || waiting.payments === 0) return "enough" as const
   const available = availableCents() catch effect (error) => {
     try Effect.logWarning("card_payout_funds_unread", { failure: error._tag, ..."code" in error ? { code: error.code } : {} })
     return undefined
   }
   if (available === undefined) {
-    if (waiting.oldest !== null && now - secondsOf(waiting.oldest) >= daySeconds) try alertOnce("payout-waits", mode, waiting.payments)
+    if (waiting.oldest !== null && now - secondsOf(waiting.oldest) >= daySeconds) try alertOrLog("payout-waits", mode, waiting.payments)
     return "unread" as const
   }
-  const missing = missingFunds(waiting.cents, available)
-  if (missing === 0) return "enough" as const
-  try alertOnce("payout-short", mode, waiting.payments, { amountMinor: missing })
+  let missing = missingFunds(waiting.cents, available)
+  if (missing > 0 && (try dropUnclear(mode))) {
+    waiting = try waitingFor(mode, account, now)
+    missing = missingFunds(waiting?.cents ?? 0, available)
+  }
+  if (waiting === undefined || missing === 0) return "enough" as const
+  try alertOrLog("payout-short", mode, waiting.payments, { amountMinor: missing })
   return "short" as const
 }
 

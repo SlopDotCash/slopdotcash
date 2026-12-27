@@ -25,7 +25,7 @@ import { journal } from "../src/journal/store.vibe"
 import { released, step } from "../src/conversion/session.vibe"
 import type { NativeLimits } from "../src/runtime/config.vibe"
 import { circleUsdc, robinhoodUsdg } from "../src/runtime/pins.ts"
-import { type PaymentAlert, PaymentAdministrator } from "../src/projectPayments/alerts.vibe"
+import { type PaymentAlert, PaymentAdministrator, type TaxFormAlert } from "../src/projectPayments/alerts.vibe"
 import type { PaymentDecisionLine } from "../src/projectPayments/decisions.ts"
 import { accountHolds } from "../src/projectPayments/holds.vibe"
 import { type PaymentRail, paymentRail } from "../src/projectPayments/rail.ts"
@@ -52,7 +52,7 @@ const day = 86_400_000
 const start = Date.parse("2027-02-01T00:15:00.000Z")
 const [walletA, walletB, walletC] = [`0x${"a1".repeat(20)}`, `0x${"b2".repeat(20)}`, `0x${"c3".repeat(20)}`]
 
-interface World { readonly db: D1Database; readonly clock: SettableClock; readonly fetch: typeof globalThis.fetch; readonly base: PaymentChain; readonly robinhood: PaymentChain; readonly urls: ReadonlyArray<string>; readonly wallet: string; held: HoldSubject | undefined; unread: boolean; ticks: number; standing: PayeeRead; mailDown: boolean; readonly asked: Array<readonly [number, number]>; readonly told: Array<PaymentAlert>; readonly decisions: Array<PaymentDecisionLine> }
+interface World { readonly db: D1Database; readonly clock: SettableClock; readonly fetch: typeof globalThis.fetch; readonly base: PaymentChain; readonly robinhood: PaymentChain; readonly urls: ReadonlyArray<string>; readonly wallet: string; held: HoldSubject | undefined; unread: boolean; ticks: number; standing: PayeeRead; mailDown: boolean; readonly asked: Array<readonly [number, number]>; readonly told: Array<PaymentAlert | TaxFormAlert>; readonly decisions: Array<PaymentDecisionLine> }
 
 effect function opened(name: string) {
   const { db } = try acquireRelease(promise(() => journalDatabase(name)), (found) => promise(() => found[Symbol.asyncDispose]()))
@@ -409,7 +409,7 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "240 seconds" })((it) =
     }
     for (const [tx, found] of kept) world.base.mined.set(tx, found)
     try tick(world, "Base")
-    try same({ seen, told: world.told.map((alert) => [alert.kind, alert.day, alert.paymentId]), end: [(try payments(world)).map((row) => row[4]), world.base.sent.length] }, {
+    try same({ seen, told: world.told.map((alert) => [alert.kind, alert.day, "paymentId" in alert ? alert.paymentId : undefined]), end: [(try payments(world)).map((row) => row[4]), world.base.sent.length] }, {
       seen: [[["sent"], 1], [["sent"], 1], [["sent"], 1], [["sent"], 1], [["sent"], 1]],
       told: [["payment-held", "2027-02-02", 1], ["payment-held", "2027-02-03", 1], ["payment-held", "2027-03-15", 1], ["payment-held", "2027-03-16", 1]],
       end: [["paid"], 1],
@@ -676,6 +676,33 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "240 seconds" })((it) =
     try same({ seen, sent: world.base.sent.map((raw) => transferOf(raw)?.to) }, { seen: steps.map(([why]) => [why, 0, "an account hold is set or could not be read"]), sent: [walletA] })
   }))
 
+  it.effect(`A payment that landed on 31 December and became final in January counts in the old year (spec/fees/projectPayments.md, "What each person was paid is written once, by one function")`, () => Effect.scoped(effect {
+    const world = try opened("payments-year-end")
+    try project(world, 1, walletA, 21)
+    try keep(world, { id: 1, repository: 1 })
+    world.clock.set(Date.parse("2027-12-31T23:50:00.000Z"))
+    try tick(world, "Base")
+    const [raw] = world.base.sent
+    if (raw === undefined) return try same(try reasons(world), "a send")
+    world.base.time = Date.parse("2027-12-31T23:59:30.000Z") / 1000
+    land(world.base, raw)
+    world.clock.set(Date.parse("2028-01-01T00:15:00.000Z"))
+    try tick(world, "Base")
+    try same([(try payments(world)).map((row) => row[4]), try within(world, paidInYear(21, 2027)), try within(world, paidInYear(21, 2028))], [["paid"], threeSeventyFive, 0])
+  }))
+
+  it.effect(`A hold on the admin who turned the share on stops the project only until another admin has it in their name, and the held one is never paid (spec/cards/shares.md, "Only a repository's admin opts in, and an opt-in ends with the owner"; spec/fees/projectPayments.md, "A payment is signed only when the wallet, the list, the holds and the day all allow it")`, () => Effect.scoped(effect {
+    const world = try opened("payments-takeover")
+    try project(world, 1, walletA, 21)
+    try keep(world, { id: 1, repository: 1 })
+    try write(world, treasuryChecked(world.clock.now()), treasuryName, holdOn(12))
+    try tick(world, "Base", true, true)
+    const held = world.base.sent.length
+    try write(world, sql`UPDATE card_earnings SET opted_in_by = 13 WHERE repository_id = 1`)
+    try tick(world, "Base", true, true)
+    try same([held, world.base.sent.map((raw) => transferOf(raw)?.to)], [0, [walletA]])
+  }))
+
   it.effect(`A person paid in stablecoins and by bank transfer has one total, and a bank payment that comes back leaves it once (spec/fees/projectPayments.md, "What each person was paid is written once, by one function"; spec/cards/payouts.md, "What a person was paid is added to their total in the same write")`, () => Effect.scoped(effect {
     const world = try opened("payments-both-rails")
     const bank = bankOf(world)
@@ -723,6 +750,11 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "240 seconds" })((it) =
     const paid = (rail: "stripe" | "robinhood", amountMicro: number, paidAt = "2027-01-05T00:00:00.000Z") => payeePayment({ rail, payment: `p-${rail}`, personId: person, repositoryId: 7, amountMicro, paidAt })
     const form = (name: string) => sql`INSERT INTO card_tax_forms (github_id, kind, for_name, signed_on, expires_on, recorded_by, recorded_at) VALUES (${person}, 'W-9', ${name}, '2027-01-10', NULL, 'drew', 'x')`
     const bankPayout = (state: string, cents: number) => sql`INSERT INTO card_payouts (payout_id, repository_id, mode, month, state, fresh_minor, taken_off_minor, amount_minor, payee_id, account_ref, method_ref, payment_ref, from_account, written_at, tried_at) VALUES ('b1', 9, 'live', '2027-02', ${state}, ${cents}, 0, ${cents}, ${person}, 'acct', 'pm', 'poi', 'fa', 'x', 'x')`
+    const bankWaits = (repository: number, payee: number) => [
+      sql`INSERT INTO card_earnings (repository_id, owner_id, opted_in_by, opted_in_at, terms_version) VALUES (${repository}, 5, 12, 'a', 'v')`,
+      sql`INSERT INTO card_payees (repository_id, mode, owner_id, github_id, login, set_by, set_at) VALUES (${repository}, 'live', 5, ${payee}, ${`p${payee}`}, 12, 'x')`,
+      sql`INSERT INTO card_shares (repository_id, pull_number, mode, gross_minor, fee_minor, share_minor, state, month, recorded_at, ready_at) VALUES (${repository}, 1, 'live', 500, 45, 341, 'waiting', '2027-01', '2027-01-25T00:00:00.000Z', '2027-01-25T00:00:00.000Z')`,
+    ]
     const cases: ReadonlyArray<readonly [string, number, ReadonlyArray<Statement>]> = [
       ["nothing paid yet", 1, []],
       ["one below the line", 1, [paid("stripe", reaches - 1)]],
@@ -746,7 +778,8 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "240 seconds" })((it) =
     const world = try opened("payments-tax-told")
     try project(world, 1, walletA, person)
     try keep(world, { id: 1, repository: 1 })
-    try write(world, paid("stripe", reaches))
+    try write(world, paid("stripe", reaches), ...bankWaits(9001, 43), ...bankWaits(9002, 44),
+      payeePayment({ rail: "base", payment: "p-43", personId: 43, repositoryId: 7, amountMicro: 1_999_000_000, paidAt: "2027-01-05T00:00:00.000Z" }))
     world.mailDown = true
     try tick(world, "Base")
     world.mailDown = false
@@ -754,13 +787,13 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "240 seconds" })((it) =
       world.clock.advance(3_600_000)
       try tick(world, "Base")
     }
-    const waited = { sent: world.base.sent.length, reasons: try reasons(world), told: world.told.map(({ kind, day, paymentId }) => [kind, day, paymentId]) }
+    const waited = { sent: world.base.sent.length, reasons: try reasons(world), told: [...world.told] }
     try write(world, form("Jane Doe"))
     world.clock.advance(3_600_000)
     try tick(world, "Base")
     try same({ seen, waited, after: world.base.sent.length }, {
       seen: cases.map(([why, sent]) => [why, sent]),
-      waited: { sent: 0, reasons: ["the person's payments for the year would reach the line where a tax form is needed, and none is on file"], told: [["tax-form", "2027-02-01", 1]] },
+      waited: { sent: 0, reasons: ["the person's payments for the year would reach the line where a tax form is needed, and none is on file"], told: [{ kind: "tax-form", mode: "live", day: "2027-02-01", count: 2 }] },
       after: 1,
     })
   }))

@@ -11,6 +11,7 @@ export interface PaymentChain {
   balance: bigint;
   baseFee: bigint;
   latest: number;
+  time: number;
   finalized: number;
   nonce: number;
   reverts: boolean;
@@ -26,7 +27,7 @@ export interface PaymentChain {
 
 /** @throws {never} */
 export function paymentChain(chainId: number, token: string, wallet: string): PaymentChain {
-  return { chainId, token: token as Hex, wallet: wallet.toLowerCase() as Hex, balance: 1_000_000_000n, baseFee: 1_000_000n, latest: 100, finalized: 100, nonce: 4, reverts: false, lostSends: false, listDown: false, movesOther: false, transferAnswer: toHex(1n, { size: 32 }), onOracle: () => {}, listed: new Set(), sent: [], mined: new Map() };
+  return { chainId, token: token as Hex, wallet: wallet.toLowerCase() as Hex, balance: 1_000_000_000n, baseFee: 1_000_000n, latest: 100, time: 1_800_000_000, finalized: 100, nonce: 4, reverts: false, lostSends: false, listDown: false, movesOther: false, transferAnswer: toHex(1n, { size: 32 }), onOracle: () => {}, listed: new Set(), sent: [], mined: new Map() };
 }
 
 const hashOf = (block: number) => toHex(block + 0x1000, { size: 32 });
@@ -52,7 +53,7 @@ export function transferOf(raw: Hex) {
 
 /** @throws {never} */
 export function paymentRpc(chain: PaymentChain): Handler {
-  const block = (number: number) => ({ number: toHex(number), hash: hashOf(number), parentHash: hashOf(number - 1), timestamp: toHex(1_800_000_000), baseFeePerGas: toHex(chain.baseFee), transactions: [...chain.mined].filter(([, each]) => each.block === number).map(([tx]) => tx) });
+  const block = (number: number) => ({ number: toHex(number), hash: hashOf(number), parentHash: hashOf(number - 1), timestamp: toHex(chain.time), baseFeePerGas: toHex(chain.baseFee), transactions: [...chain.mined].filter(([, each]) => each.block === number).map(([tx]) => tx) });
   const receiptOf = (tx: Hex, found: { readonly block: number; readonly raw: Hex }) => {
     const moved = transferOf(found.raw);
     const log = { address: chain.token, topics: encodeEventTopics({ abi: erc20Abi, eventName: "Transfer", args: { from: chain.wallet, to: moved?.to as Hex } }), data: toHex(BigInt((moved?.amount ?? 0) - (chain.movesOther ? 1 : 0)), { size: 32 }), blockNumber: toHex(found.block), blockHash: hashOf(found.block), transactionHash: tx, transactionIndex: "0x0", logIndex: "0x0", removed: false };

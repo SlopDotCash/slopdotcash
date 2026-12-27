@@ -32,6 +32,7 @@ export interface FakeIntent {
   readonly from: { financial_account: string; currency: string };
   readonly to: { recipient: string; payout_method: string; currency: string };
   metadata: Record<string, string> | null;
+  status_transitions: { posted_at: string | null };
   next_action: { type: string; handle_failure?: { failure_reason: string } } | null;
 }
 
@@ -130,7 +131,7 @@ export function payoutsFake(now: () => number, live: boolean) {
     const account = accounts.find((entry) => entry.id === body.to.recipient);
     if (account?.capability !== "active") return failure(400, "recipient_capability_not_active");
     if (!account.methods.some((method) => method.id === body.to.payout_method && !method.archived)) return failure(400, "payout_method_disabled");
-    const intent: FakeIntent = { id: next("poi"), object: "v2.money_management.payout_intent", livemode: live, status: "processing", created: at(), amount: body.amount, from: body.from, to: { ...body.to, currency: "usd" }, metadata: body.metadata, next_action: null };
+    const intent: FakeIntent = { id: next("poi"), object: "v2.money_management.payout_intent", livemode: live, status: "processing", created: at(), amount: body.amount, from: body.from, to: { ...body.to, currency: "usd" }, metadata: body.metadata, status_transitions: { posted_at: null }, next_action: null };
     made.push(intent);
     return { status: 200, body: intent };
   }
@@ -168,7 +169,8 @@ export function payoutsFake(now: () => number, live: boolean) {
       account.methods.push({ id: next("pm"), created: at(), archived: false, country: details.bank ?? account.country, usable: "eligible" });
     },
     /** @throws {never} */
-    move(intent: FakeIntent, status: "posted" | "failed" | "confirm", reason = "payout_method_closed"): void {
+    move(intent: FakeIntent, status: "posted" | "failed" | "confirm", reason = "payout_method_closed", postedAt: string | null = at()): void {
+      intent.status_transitions.posted_at = status === "posted" ? postedAt : intent.status_transitions.posted_at;
       intent.status = status === "posted" ? "posted" : "requires_action";
       intent.next_action = status === "posted" ? null : status === "failed" ? { type: "handle_failure", handle_failure: { failure_reason: reason } } : { type: "confirm" };
     },

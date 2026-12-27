@@ -57,7 +57,9 @@ pure val amountMicroValues = Set(0, 3750000, 30000000)
 
 ### An administrator is told once a day that a payment waits for a tax form
 
-One email a day at most covers both rails. It names no person. The operator's
+One email a day at most covers both rails. It says how many people wait for a
+form over bank transfers and stablecoins together, whichever of the two sends
+it, and names no person. The operator's
 list of payees and the reason stored with a stablecoin payment say whose form is
 missing. An email that could not be delivered is tried again on the next run.
 

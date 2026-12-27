@@ -391,6 +391,12 @@ the same payment, person and amount, less instead of more. It counts in the year
 of the payment it takes back, so a payment that came back counts as nothing in
 every year. Nothing can be taken back twice, or without having been paid.
 
+A payment counts on the day of the block it landed in, not on the day we saw
+that it was final, because the two can lie in different years. If the time of
+the block cannot be read, the payment waits for the next run. A payment that an
+administrator decided was made, with no transaction to read, counts on the day
+it was signed.
+
 Amounts are in millionths of a dollar, the unit of both stablecoins.
 
 ```quint

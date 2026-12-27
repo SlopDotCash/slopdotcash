@@ -3,7 +3,7 @@ import { tellTaxFormOnce } from "@repo/backend/payees/tax"
 import { isoNow } from "@repo/platform/clock"
 import { D1, first, rows, sql } from "@repo/platform/d1"
 import { mayNote, payoutAmount, planStep, takenOff } from "../../gen/cards__payouts.effect.vibe"
-import { Administrator, alertOnce } from "../alerts.vibe"
+import { Administrator, alertOrLog } from "../alerts.vibe"
 import type { PaidMode } from "../config.vibe"
 import { checkName, gateOf, projectRow, waitsFor } from "./facts.vibe"
 import { PayoutSettings } from "./settings.vibe"
@@ -12,14 +12,14 @@ const projectsPerPage = 200
 
 interface Waiting {
   readonly names: number
-  readonly forms: number
+  readonly form: boolean
 }
 
 schema ProjectId { readonly repository_id: number }
 schema SumRow { readonly fresh: number; readonly standing: number; readonly sent: number; readonly this_month: number; readonly tries: number }
 
 export const counting = sql`('written', 'on-its-way', 'posted')`
-const nobody: Waiting = { names: 0, forms: 0 }
+const nobody: Waiting = { names: 0, form: false }
 const free = sql`NOT EXISTS (SELECT 1 FROM card_payout_shares q WHERE q.repository_id = s.repository_id AND q.pull_number = s.pull_number AND q.counts = 1)`
 
 export function monthStart(at: string) {
@@ -53,7 +53,7 @@ effect function planProject(repositoryId: number, mode: PaidMode, note: boolean)
   const named = try projectRow(repositoryId, mode)
   if (typeof named?.github_id === "number" && named.name !== null) try checkName(named.github_id, named.name, mode)
   const { gate, project, tax, taxAllows } = try gateOf(repositoryId, mode, { amountMinor: amount })
-  const waiting: Waiting = { names: (project?.name_undecided ?? 0) > 0 ? 1 : 0, forms: !note && mode === "live" && gate === "WaitsForTaxForm" && tax === "TaxFormMissing" ? 1 : 0 }
+  const waiting: Waiting = { names: (project?.name_undecided ?? 0) > 0 ? 1 : 0, form: !note && mode === "live" && gate === "WaitsForTaxForm" && tax === "TaxFormMissing" }
   const off = takenOff(sums.standing, sums.sent)
   const now = sumsOf(repositoryId, mode, start)
   const unchanged = sql`${now.fresh} = ${sums.fresh} AND ${now.standing} = ${sums.standing} AND ${now.sent} = ${sums.sent}`
@@ -86,7 +86,7 @@ export effect function planPayouts() {
   const start = monthStart(try isoNow())
   let after = 0
   let toDecide = 0
-  let forms = 0
+  let forms = false
   let failed = 0
   for (let page = try projectsAfter(after, mode, start); page.length > 0; page = try projectsAfter(after, mode, start)) {
     for (const { repository_id: repositoryId } of page) {
@@ -97,10 +97,10 @@ export effect function planPayouts() {
         return nobody
       }
       toDecide += waiting.names
-      forms += waiting.forms
+      forms ||= waiting.form
     }
   }
-  if (toDecide > 0) try alertOnce("payee-name", mode, toDecide)
-  if (forms > 0) try tellTaxFormOnce("TaxFormMissing", (day) => effect { return try (try Administrator).tell({ kind: "tax-form", mode, day, count: forms }) })
-  if (failed > 0) try alertOnce("payout-plan", mode, failed)
+  if (toDecide > 0) try alertOrLog("payee-name", mode, toDecide)
+  if (forms) try tellTaxFormOnce("TaxFormMissing", (day, count) => effect { return try (try Administrator).tell({ kind: "tax-form", mode, day, count }) })
+  if (failed > 0) try alertOrLog("payout-plan", mode, failed)
 }

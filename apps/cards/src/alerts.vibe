@@ -64,3 +64,10 @@ export effect function alertOnce(kind: StoredKind | UnsentKind, mode: PaidMode, 
   try database.run(sql`DELETE FROM card_alerts WHERE day = ${stored.day} AND kind = ${stored.kind} AND mode = ${mode}`)
   throw new AlertNotDelivered({ kind })
 }
+
+export effect function alertOrLog(kind: UnsentKind, mode: PaidMode, count: number, details?: Details) {
+  alertOnce(kind, mode, count, details) catch effect (error) => match (error) {
+    when AlertNotDelivered: try Effect.logError("card_alert_not_delivered", { kind });
+    default: throw error;
+  }
+}

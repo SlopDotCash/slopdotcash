@@ -9,7 +9,7 @@ import { type LandingRead, type PayFacts, type SettleFacts, payStep, settleStep,
 import { dailyBudgetExceeded } from "../buyback/store.vibe"
 import { big, signedFacts, tagOf } from "../buyback/send.vibe"
 import { exactNumber, tokenTransfers } from "../evm/abi.ts"
-import { attemptStatus, broadcast, nativeCost, tokenBalance } from "../evm/client.vibe"
+import { attemptStatus, blockTime, broadcast, nativeCost, tokenBalance } from "../evm/client.vibe"
 import { type Instance, type Names, unitsOf } from "../journal/codec.vibe"
 import { journal } from "../journal/store.vibe"
 import type { NativeLimits } from "../runtime/config.vibe"
@@ -83,7 +83,7 @@ effect function settle(run: PaymentRun, sent: SentRow) {
     return { landedTxId: status.receipt.transactionHash, actualWei: (try nativeCost(status.receipt)).toString(), blockHash: status.receipt.blockHash } satisfies Settled
   }
   if (step === "SettlePaid") {
-    try markPaid(rail, sent, decided ?? null, try found, now)
+    try markPaid(rail, sent, decided ?? null, try found, now, status.kind === "Landed" ? try isoAt((try blockTime(status.receipt)) * 1000) : sent.signed_at)
     try Effect.logInfo("project_payment_paid", { ...about, amount: sent.amount, ...decided === undefined ? {} : { decided } })
   }
   if (step === "SettleFailed") {
@@ -202,7 +202,7 @@ effect function pay(run: PaymentRun) {
     if (step === "PayDayDone") return try Effect.logInfo("project_payment_day_done", { network: run.rail.rail, payment: payment.id })
     const outcome = step === "PaySend" ? try send(run, payment, facts) : { sent: false, reason: waitsFor(facts) }
     if (outcome.sent) return
-    try tellTaxFormOnce(facts.tax, (day) => effect { return try (try PaymentAdministrator).tell({ kind: "tax-form", mode: "live", day, count: 1, network: run.rail.rail, paymentId: payment.id, repositoryId: payment.repository_id }) })
+    try tellTaxFormOnce(facts.tax, (day, count) => effect { return try (try PaymentAdministrator).tell({ kind: "tax-form", mode: "live", day, count }) })
     try (try D1).run(looked(payment.id, try isoAt(try Clock.currentTimeMillis), outcome.reason))
     try Effect.logInfo("project_payment_waits", { network: run.rail.rail, payment: payment.id, repository: payment.repository_id, reason: outcome.reason })
   }
