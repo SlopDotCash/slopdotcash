@@ -45,3 +45,13 @@ export function cleanText(input: unknown, lines: Lines): string {
 export function handleOf(input: unknown): string {
   return typeof input === "string" && input.length <= longestHandle && handleShape.test(input) && input !== "handle.invalid" ? input : unknownHandle;
 }
+
+/** @throws {never} */
+export function namedHandleOf(alsoKnownAs: ReadonlyArray<unknown>): string {
+  for (const name of alsoKnownAs) {
+    if (typeof name !== "string" || !name.startsWith("at://")) continue;
+    const handle = handleOf(name.slice("at://".length));
+    if (handle !== unknownHandle) return handle;
+  }
+  return unknownHandle;
+}

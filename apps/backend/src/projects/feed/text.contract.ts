@@ -2,7 +2,7 @@
 import { Arbitrary, Schema } from "effect";
 import { contract } from "vibestack/testing";
 import { feedTextLimit } from "../../../gen/backend__projectFeed.ts";
-import { cleanText, handleOf, type Lines, unknownHandle } from "./text.ts";
+import { cleanText, handleOf, type Lines, namedHandleOf, unknownHandle } from "./text.ts";
 
 const unsafe = /[\p{Cc}\p{Co}\p{Cs}]|(?![\u200c\u200d])\p{Cf}/u;
 const unsafeButNewline = /(?!\n)[\p{Cc}\p{Co}\p{Cs}]|(?![\u200c\u200d])\p{Cf}/u;
@@ -77,3 +77,12 @@ export const onlyAPlainDomainNameIsShownAsAHandle = exactly<unknown, string>([
   [undefined, unknownHandle],
   [7, unknownHandle],
 ], handleOf);
+
+export const theNamedHandleIsTheFirstWellFormedAtUri = exactly<ReadonlyArray<unknown>, string>([
+  [["at://alice.example.com"], "alice.example.com"],
+  [["https://example.com/alice", "at://alice.example.com"], "alice.example.com"],
+  [["at://INVALID HANDLE", "at://alice.example.com"], "alice.example.com"],
+  [[42, null, "at://bob.example.com"], "bob.example.com"],
+  [["at://handle.invalid"], unknownHandle],
+  [[], unknownHandle],
+], namedHandleOf);

@@ -4,7 +4,7 @@ import { nowSeconds } from "@repo/platform/clock"
 import { addressCalled, blueskyScope, discovery, scopeGrant, shownHandle } from "../../gen/backend__blueskyReply.effect.vibe"
 import { randomText } from "../identity/pkce.vibe"
 import type { ReplyTarget } from "../projects/feed/bluesky.vibe"
-import { handleOf, unknownHandle } from "../projects/feed/text.ts"
+import { handleOf, namedHandleOf, unknownHandle } from "../projects/feed/text.ts"
 import { type PrivateJwk, publicJwkOf, sha256Base64url, signedJwt } from "./es256.ts"
 import type { ReplyClient } from "./settings.vibe"
 
@@ -209,8 +209,7 @@ export effect function identityOf(did: string) {
   const issuer = typeof first === "string" ? issuerOrigin(first) : undefined
   const found = discovery(true, dataServer !== undefined && Option.isSome(resource), servers.length, issuer !== undefined)
   if (found !== "DiscoveryFound" || dataServer === undefined || issuer === undefined) return unsupported
-  const known = (document.value.alsoKnownAs ?? []).find((name): name is string => typeof name === "string" && name.startsWith("at://"))
-  return { kind: "identity", did, dataServer, issuer, named: handleOf(known?.slice("at://".length)) } satisfies Identity
+  return { kind: "identity", did, dataServer, issuer, named: namedHandleOf(document.value.alsoKnownAs ?? []) } satisfies Identity
 }
 
 export effect function serverEndpoints(issuer: string) {
