@@ -1,6 +1,8 @@
 # Slop on Vibestack
 
-Make money shipping and securing open source.
+People help build your open-source project, and you get paid.
+[Slopbot](https://slop.cash/slopbot) asks new contributors to put $5 behind a pull
+request. Slop also runs private security reports, prizes and funded projects.
 
 [slop.cash](https://slop.cash) runs from this repository: `main` has been
 production since the 29 November 2026 cutover, and `develop` is the default
