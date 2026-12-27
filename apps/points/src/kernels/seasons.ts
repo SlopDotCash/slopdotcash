@@ -237,12 +237,12 @@ export async function admissionOf(row: PublishedRevision, raw: unknown): Promise
   const manifest = Schema.decodeUnknownSync(AdmissionManifest)(JSON.parse(receipt.manifestText) as unknown);
   const saved = manifest.slopbot?.seasons;
   const setting: SavedSeasons = saved === undefined ? "SeasonsAbsent" : saved ? "SeasonsYes" : "SeasonsNo";
-  const repositories = (manifest.repositories ?? []).map((repository) => ({ id: repository.id, aliases: repository.aliases ?? [] }));
+  const repositories = (manifest.repositories ?? []).map((repository) => ({ id: repository.id.trim(), aliases: (repository.aliases ?? []).map((alias) => alias.trim()) }));
   const claimed = new Set<string>();
   for (const repository of repositories) {
     for (const path of [repository.id, ...repository.aliases]) {
       if (path.trim() === "") throw new RangeError(`the manifest for ${label} names an empty repository`);
-      const key = path.toLowerCase();
+      const key = path.trim().toLowerCase();
       if (claimed.has(key)) throw new RangeError(`the manifest for ${label} claims repository ${path} twice`);
       claimed.add(key);
     }
@@ -343,7 +343,7 @@ export function seasonTable(input: { readonly season: Season; readonly admission
     for (const repository of admission.repositories) {
       const canonical = repository.id.toLowerCase();
       for (const path of [repository.id, ...repository.aliases]) {
-        const key = path.toLowerCase();
+        const key = path.trim().toLowerCase();
         if (!repositoryIds.has(key)) repositoryIds.set(key, canonical);
       }
     }

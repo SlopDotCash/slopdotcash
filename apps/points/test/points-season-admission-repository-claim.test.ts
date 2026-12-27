@@ -18,6 +18,8 @@ describe("admissionOf repository claims", () => {
     await expect(admissionOf(aliasClash.row, aliasClash.receipt)).rejects.toThrow(/claims repository owner\/beta twice/);
     const repeated = receiptFor([{ id: "owner/alpha" }, { id: "OWNER/ALPHA" }]);
     await expect(admissionOf(repeated.row, repeated.receipt)).rejects.toThrow(RangeError);
+    const padded = receiptFor([{ id: "owner/alpha" }, { id: " owner/alpha " }]);
+    await expect(admissionOf(padded.row, padded.receipt)).rejects.toThrow(/claims repository owner\/alpha twice/);
     const empty = receiptFor([{ id: "  " }]);
     await expect(admissionOf(empty.row, empty.receipt)).rejects.toThrow(/empty repository/);
   });
