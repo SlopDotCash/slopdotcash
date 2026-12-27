@@ -798,6 +798,23 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "240 seconds" })((it) =
     })
   }))
 
+  it.effect(`A count of the people without a form that fails stops no other payment and loses no email (spec/backend/taxForms.md, "An administrator is told once a day that a payment waits for a tax form")`, () => Effect.scoped(effect {
+    const world = try opened("payments-tax-count")
+    try project(world, 1, walletA, 42)
+    try project(world, 2, walletB, 50)
+    try keep(world, { id: 1, repository: 1 })
+    try keep(world, { id: 2, repository: 2 })
+    try write(world, payeePayment({ rail: "stripe", payment: "p-stripe", personId: 42, repositoryId: 7, amountMicro: 1_996_250_000, paidAt: "2027-01-05T00:00:00.000Z" }), sql`ALTER TABLE card_payees RENAME TO card_payees_away`)
+    try tick(world, "Base")
+    const failed = [world.base.sent.map((raw) => transferOf(raw)?.to), [...world.told]]
+    try write(world, sql`ALTER TABLE card_payees_away RENAME TO card_payees`)
+    const [raw] = world.base.sent
+    if (raw !== undefined) land(world.base, raw)
+    try tick(world, "Base")
+    try tick(world, "Base")
+    try same({ failed, told: world.told }, { failed: [[walletB], []], told: [{ kind: "tax-form", mode: "live", day: "2027-02-01", count: 1 }] })
+  }))
+
   it.effect(`The write that makes a payment open looks at the line again, so a payment made meanwhile stops it, and a signed payment on another network counts before it is final (spec/backend/taxForms.md, "A payment that would bring a person's year to US$2,000 waits until their tax form is recorded")`, () => Effect.scoped(effect {
     const world = try opened("payments-tax-guard")
     const guard = try within(world, taxGuard({ personId: 42, amountMicro: threeSeventyFive }, "TaxNotNeeded"))

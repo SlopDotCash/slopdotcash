@@ -61,7 +61,8 @@ One email a day at most covers both rails. It says how many people wait for a
 form over bank transfers and stablecoins together, whichever of the two sends
 it, and names no person. The operator's
 list of payees and the reason stored with a stablecoin payment say whose form is
-missing. An email that could not be delivered is tried again on the next run.
+missing. A count that fails or an email that could not be delivered is logged,
+stops no payment, and is tried again on the next run.
 
 ```quint
 pure def tellsTaxForm(tax: TaxRead, toldToday: bool): bool = tax == TaxFormMissing and not(toldToday)

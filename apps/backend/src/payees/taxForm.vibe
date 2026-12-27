@@ -67,13 +67,18 @@ effect function peopleWithoutForm(day: string) {
 }
 
 export effect function tellTaxFormOnce<E, R>(tax: TaxRead, tell: (day: string, people: number) => boolean!E!R) {
-  const database = try D1
   const at = try isoNow()
   const day = at.slice(0, 10)
-  const told = try first(ToldRow, sql`SELECT count(*) AS told FROM payee_tax_alerts WHERE day = ${day}`)
-  if (!tellsTaxForm(tax, (told?.told ?? 0) > 0)) return
-  if ((try database.run(sql`INSERT INTO payee_tax_alerts (day, sent_at) VALUES (${day}, ${at}) ON CONFLICT DO NOTHING`)) !== 1) return
-  if (try tell(day, try peopleWithoutForm(day))) return
-  try database.run(sql`DELETE FROM payee_tax_alerts WHERE day = ${day}`)
-  try Effect.logError("payee_tax_alert_not_delivered", { day })
+  const telling = effect {
+    const database = try D1
+    const told = try first(ToldRow, sql`SELECT count(*) AS told FROM payee_tax_alerts WHERE day = ${day}`)
+    if (!tellsTaxForm(tax, (told?.told ?? 0) > 0)) return
+    const people = try peopleWithoutForm(day)
+    if ((try database.run(sql`INSERT INTO payee_tax_alerts (day, sent_at) VALUES (${day}, ${at}) ON CONFLICT DO NOTHING`)) !== 1) return
+    const delivered = tell(day, people) catch () => false
+    if (delivered) return
+    try database.run(sql`DELETE FROM payee_tax_alerts WHERE day = ${day}`)
+    try Effect.logError("payee_tax_alert_not_delivered", { day })
+  }
+  telling catch effect () => { try Effect.logError("payee_tax_alert_failed", { day }) }
 }
