@@ -103,6 +103,7 @@ interface PublicFile {
     tokenDecimals: number;
     poolBase: string;
     projectCapBase: string;
+    windowMonths: number;
     claimChain: string;
   };
   accruals: {
@@ -193,6 +194,7 @@ export async function checkReferralFiles(options: {
         Date.parse(file.generatedAt) >= Date.parse(periodBounds(period).end) &&
         Date.parse(file.generatedAt) <= options.now.getTime() &&
         file.parameters.claimChain === "robinhood" &&
+        file.parameters.windowMonths === 12 &&
         Array.isArray(file.accruals) &&
         Array.isArray(file.referrers),
       "referral_file_identity_mismatch",
