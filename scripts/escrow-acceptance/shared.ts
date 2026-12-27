@@ -1182,6 +1182,12 @@ export async function runScenarios(
   scenarios: [string[], (...entries: ScenarioEvidence[]) => Promise<void>][],
   finalize: (entry: ScenarioEvidence) => Promise<void>,
 ) {
+  // A group with no names (or no groups at all) would resolve as passed
+  // having run and finalized nothing, so refuse it before any execution.
+  if (scenarios.length === 0 || scenarios.some(([names]) => names.length === 0))
+    throw new Error(
+      "Escrow acceptance scenarios must name at least one scenario per group",
+    );
   run.scenarios ??= {};
   const scenariosByName = run.scenarios;
   let waiting: Waiting | null = null;
