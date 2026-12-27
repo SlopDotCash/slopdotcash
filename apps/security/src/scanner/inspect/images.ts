@@ -45,6 +45,20 @@ function wellFormedPng(bytes: Uint8Array): boolean {
         return false;
     }
     first = false;
+    if (type === "eXIf") {
+      // The eXIf payload is a TIFF header: byte order "II"/"MM", magic 42, and
+      // an offset to the first IFD, which needs at least its entry count and
+      // next-IFD fields inside the chunk.
+      if (length < 8) return false;
+      const order = ascii(bytes, offset + 8, 2);
+      if (order !== "II" && order !== "MM") return false;
+      const little = order === "II";
+      const magic = little ? at(bytes, offset + 10) | (at(bytes, offset + 11) << 8) : (at(bytes, offset + 10) << 8) | at(bytes, offset + 11);
+      const ifdOffset = little
+        ? (at(bytes, offset + 12) | (at(bytes, offset + 13) << 8) | (at(bytes, offset + 14) << 16) | (at(bytes, offset + 15) << 24)) >>> 0
+        : uint32(bytes, offset + 12);
+      if (magic !== 42 || ifdOffset < 8 || ifdOffset + 6 > length) return false;
+    }
     if (crc32(bytes.subarray(offset + 4, offset + 8 + length)) !== uint32(bytes, offset + 8 + length)) return false;
     offset = end;
     if (type === "IDAT") data = true;
