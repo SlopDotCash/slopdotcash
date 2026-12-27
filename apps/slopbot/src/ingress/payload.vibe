@@ -7,6 +7,7 @@ import type { ReadyTrigger, TriggerAction, TriggerEvent } from "../../gen/slopbo
 import { type Body, type GithubEvent, type JobKind, type ReopenSource, type ValueSource, noBody, noChange, noReopen, noValue, standout } from "../../gen/slopbot__webhookDelivery.effect.vibe"
 import type { Account } from "../installation/store.vibe"
 import { AppealJob, type Job, type ReadyLabelJob, type SubmissionFeeJob, appealCommands, feeJob, readyJob } from "../jobs/job.vibe"
+import { appealCommandIn, decisionCommandIn, disputeCommandIn } from "./commands.ts"
 
 export const qualityMarker = "<!-- slopbot:quality-evidence:v1 -->"
 
@@ -195,9 +196,6 @@ function itemOf(event: string, shape: Shape) {
   return found === undefined ? undefined : { itemKind: shape.issue.pull_request === undefined ? "issue" as const : "pull_request" as const, number: found.number, raw: shape.issue }
 }
 
-const disputeCommand = /(?:^|\r?\n)\s*\/slopbot\s+dispute(?::|\s|$)/u
-const appealCommand = /(?:^|\r?\n)\s*\/slopbot\s+appeal(?::|\s|$)/u
-const decisionCommand = /(?:^|\r?\n)\s*\/slopbot\s+(accept|reject|uphold|deny)(?=\s|$)/u
 const appealKeyPrefix = /^(?:appeal|value-appeal):/u
 const appealKey = /^(?:appeal|value-appeal):[A-Za-z0-9_:=.-]{1,180}$/u
 
@@ -210,12 +208,12 @@ function commentJob(base: Base, item: { readonly itemKind: "issue" | "pull_reque
   if (shape.action !== "created") return undefined
   const text = (shape.comment ?? "").trim()
   const commentId = shape.commentId !== undefined && Number.isSafeInteger(shape.commentId) && shape.commentId > 0 ? { appealCommentId: shape.commentId } : {}
-  if (disputeCommand.test(text)) return { kind: "appeal", subject: "value", ...commentId, ...base, itemKind: item.itemKind, number: item.number, senderId }
-  if (appealCommand.test(text)) return { kind: "appeal", ...base, itemKind: item.itemKind, number: item.number, senderId, ...commentId }
-  const match = decisionCommand.exec(text)
-  const command = appealCommands.find((name) => name === match?.[1])
-  if (command === undefined || match === null) return undefined
-  const target = text.slice(match.index + match[0].length).trim().split(/\s+/u)[0] ?? ""
+  if (disputeCommandIn(text)) return { kind: "appeal", subject: "value", ...commentId, ...base, itemKind: item.itemKind, number: item.number, senderId }
+  if (appealCommandIn(text)) return { kind: "appeal", ...base, itemKind: item.itemKind, number: item.number, senderId, ...commentId }
+  const decision = decisionCommandIn(text)
+  const command = appealCommands.find((name) => name === decision?.command)
+  if (command === undefined || decision === undefined) return undefined
+  const target = decision.target
   if (appealKeyPrefix.test(target) && !appealKey.test(target)) return undefined
   return { kind: "appeal_command", command, ...appealKey.test(target) ? { appealKey: target } : {}, ...base, itemKind: item.itemKind, number: item.number, senderId }
 }

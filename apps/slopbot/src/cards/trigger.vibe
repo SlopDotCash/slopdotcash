@@ -2,7 +2,7 @@
 import { type CardJob, cardJob, send } from "../jobs/job.vibe"
 import { currentCardMode } from "./mode.vibe"
 import { cardRepository } from "./store.vibe"
-import { waiveCommand } from "./text.vibe"
+import { trustLoginIn, waiveCommandIn } from "../ingress/commands.ts"
 
 schema Account { readonly id: number; readonly login: string }
 schema Common {
@@ -23,7 +23,6 @@ schema ReviewPart {
 }
 
 const pullActions: ReadonlySet<string> = new Set(["opened", "reopened", "ready_for_review", "synchronize", "closed"])
-const trustCommand = /(?:^|\r?\n)\s*\/slopbot\s+trust\s+@([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))(?=\s|$)/u
 
 function part<A>(schema: Schema.Decoder<A>, value: unknown): A | undefined {
   return Option.getOrUndefined(Schema.decodeUnknownOption(schema)(value))
@@ -50,15 +49,15 @@ export function cardJobOf(event: string, deliveryId: string, payload: unknown, a
   }
   if (event === "pull_request_review") {
     const review = part(ReviewPart, payload)
-    if (review === undefined || common.action !== "submitted" || !waiveCommand.test(review.review.body)) return undefined
+    if (review === undefined || common.action !== "submitted" || !waiveCommandIn(review.review.body)) return undefined
     return cardJob({ ...base, task: "waive", number: review.pull_request.number })
   }
   const found = part(CommentPart, payload)
   if (found === undefined || common.action !== "created" || !found.issue.pull_request) return undefined
   const target = { ...base, number: found.issue.number, commentId: found.comment.id }
-  if (waiveCommand.test(found.comment.body)) return cardJob({ ...target, task: "waive" })
+  if (waiveCommandIn(found.comment.body)) return cardJob({ ...target, task: "waive" })
   if (common.repository.private) return undefined
-  const login = trustCommand.exec(found.comment.body)?.[1]
+  const login = trustLoginIn(found.comment.body)
   return login === undefined ? undefined : cardJob({ ...target, task: "trust", login })
 }
 

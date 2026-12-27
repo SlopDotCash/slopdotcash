@@ -3,7 +3,6 @@ import { type DepositPaid, depositCents } from "../../gen/slopbot__cardDeposits.
 import { cardCloseSeconds, undecidedLimit } from "../../gen/slopbot__cardGate.effect.vibe"
 import type { DepositOffer } from "./wallet.vibe"
 
-export const waiveCommand = /(?:^|\r?\n)\s*\/slopbot\s+waive(?=\s|$)/u
 export const cardMarker = "<!-- slopbot:card -->"
 export const cardNeededLabel = "slopbot:card-needed"
 export const cardSavedLabel = "slopbot:card-saved"

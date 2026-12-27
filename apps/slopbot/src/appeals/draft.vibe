@@ -8,6 +8,7 @@ import { type Appeal, evidenceDrafted } from "../../gen/slopbot__appeals.effect.
 import { closeConfidence } from "../../gen/slopbot__categories.effect.vibe"
 import { type GroundingCheck, type ReviewIdentity, type Verdict as ClosureVerdict, groundedBy } from "../../gen/slopbot__closure.effect.vibe"
 import { type RelatedOpenItem, type ReviewContext, type ReviewTarget, absentOn404, loadContext, relatedOpenItem } from "../context/load.vibe"
+import { appealStatementIn } from "../ingress/commands.ts"
 import { scopeAllows } from "../publish/scope.vibe"
 import { evidenceVerdictOf, prefilter, vibestackVerdictOf } from "../review/run.vibe"
 import { buildPrompt, effortOf, modelItemText } from "../review/prompt.vibe"
@@ -36,8 +37,6 @@ export type Drafted =
   | { readonly kind: "evidence"; readonly evidenceMissing: boolean }
   | { readonly kind: "judged"; readonly uphold: boolean; readonly confidence: number }
 
-const commandLine = /(?:^|\r?\n)\s*\/slopbot\s+(?:appeal|dispute)(?::|\s|$)/u
-const commandPrefix = /(?:^|\r?\n)\s*\/slopbot\s+(?:appeal|dispute)(?::|\b)\s*/u
 const statementLimit = 4000
 const statementPages = 10
 const pageSize = 100
@@ -49,9 +48,6 @@ export function upholdConfidence(category: CategoryName, confidence: number, fin
   return category === "none" ? confidence : 0
 }
 
-function statementOf(body: string) {
-  return body.replace(commandPrefix, "\n").trim().slice(0, statementLimit) || "(no reason given)"
-}
 
 function issuePath(url: string | undefined) {
   if (url === undefined || !URL.canParse(url)) return undefined
@@ -64,16 +60,18 @@ export effect function appealText(session: AppealSession, appellantId: number) {
   if (job.kind === "appeal" && job.appealCommentId !== undefined) {
     const comment = try absentOn404(github.json(`/repositories/${job.repositoryId}/issues/comments/${job.appealCommentId}`, AppealComment))
     const body = comment?.body ?? ""
-    if (comment === undefined || comment.user?.id !== appellantId || issuePath(comment.issue_url) !== `/repos/${job.owner}/${job.repo}/issues/${job.number}` || !commandLine.test(body))
+    const found = appealStatementIn(body, statementLimit)
+    if (comment === undefined || comment.user?.id !== appellantId || issuePath(comment.issue_url) !== `/repos/${job.owner}/${job.repo}/issues/${job.number}` || found === undefined)
       throw new AppealFailed({ reason: unreadableStatement })
-    return statementOf(body)
+    return found
   }
   let statement = "(no appeal text; the author reopened the item)"
   for (let page = 1; page <= statementPages; page++) {
     const comments = try github.json(`/repositories/${job.repositoryId}/issues/${job.number}/comments?per_page=${pageSize}&page=${page}`, commentPage)
     for (const comment of comments) {
       const body = comment.body ?? ""
-      if (comment.user?.id === appellantId && commandLine.test(body)) statement = statementOf(body)
+      const found = comment.user?.id === appellantId ? appealStatementIn(body, statementLimit) : undefined
+      if (found !== undefined) statement = found
     }
     if (comments.length < pageSize) break
   }

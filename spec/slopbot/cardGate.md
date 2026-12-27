@@ -367,8 +367,10 @@ pull request is still closed at the same time, unmerged and not landed, its
 author's account is the same and still new here, the closer still has write
 access, the repository still uses the gate and no comment or review on the
 pull request waives it. A `/slopbot waive` found in a comment or a review's
-text, from an account with write access, counts even when its webhook was
-lost; comments or reviews that cannot be read hold the rejection. A list too
+text, outside code fences, HTML comments and indented code, from an account
+with write access, counts even when its webhook was lost; a quoted example
+of the command, and likewise of `/slopbot trust @login`, is not a command;
+comments or reviews that cannot be read hold the rejection. A list too
 long to read whole ends it unclear. An incomplete search for earlier merges is
 no answer. An author who became trusted or a member, or had another pull
 request merged here, ends it unclear, and trusting an account ends its

@@ -30,8 +30,9 @@ this machine's outcome in the [Slopbot composition](./composition.md).
 
 ### Only the author opens an appeal of a recorded finding, once per revision
 
-`/slopbot appeal` from the author, or the author reopening their own item,
-opens the appeal of the newest finding on that revision. A retired project
+`/slopbot appeal` from the author, outside code fences, HTML comments and
+indented code, or the author reopening their own item, opens the appeal of
+the newest finding on that revision. A retired project
 gets no review; its appeal exists only to reverse an existing debit and goes
 straight to a moderator without triage or GitHub writes. A repeated command
 keeps the first appeal.

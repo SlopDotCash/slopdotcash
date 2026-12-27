@@ -6,7 +6,7 @@ import { type Account, absentOn404 } from "../context/load.vibe"
 import type { CommentHistory } from "../fee/gate.vibe"
 import { type Author, exemptionRead, maintainerPermissionRead, mergeHistory } from "../routing/facts.vibe"
 import { type CardAuthor, trustedAccount } from "./store.vibe"
-import { waiveCommand } from "./text.vibe"
+import { waiveCommandIn } from "../ingress/commands.ts"
 
 schema Person { readonly id: number; readonly login: string; readonly type: string }
 schema BaseRepository { readonly id: number; readonly name: string; readonly full_name: string; readonly default_branch?: string; readonly private: boolean; readonly owner: Person }
@@ -204,7 +204,7 @@ effect function waiversIn(path: string, appUser: number, waivers: Map<number, Au
   const { pageSize, pageLimit } = commentHistory
   for (let page = 1; page <= pageLimit; page++) {
     const texts = try (try GitHub).json(`${path}?per_page=${pageSize}&page=${page}`, Schema.Array(CommentRead), { limitBytes: largeReadBytes })
-    for (const { body, user } of texts) if (user && user.id !== appUser && waiveCommand.test(body ?? "")) waivers.set(user.id, user)
+    for (const { body, user } of texts) if (user && user.id !== appUser && waiveCommandIn(body ?? "")) waivers.set(user.id, user)
     if (texts.length < pageSize) return { unread: false, tooLong: false }
   }
   return { unread: false, tooLong: true }

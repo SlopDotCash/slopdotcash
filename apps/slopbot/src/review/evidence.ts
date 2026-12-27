@@ -218,6 +218,11 @@ export function hasSlopParticipationFooter(body: string): boolean {
   return visibleLines(body).includes(participationFooter);
 }
 
+/** @throws {never} */
+export function visibleMarkdown(body: string): string {
+  return visibleLines(body).join("\n");
+}
+
 function inspectEvidence(body: string, policy: readonly PolicyText[], scope: "slop_only" | "all_prs" | "reminder"): MissingEvidence | null {
   const guide = publishedGuide(policy);
   if (guide === undefined) return null;
