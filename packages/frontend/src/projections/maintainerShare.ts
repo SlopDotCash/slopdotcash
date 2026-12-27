@@ -27,7 +27,7 @@ const deciders = "split among the maintainers who merge or close outside pull re
 
 /** @throws {never} */
 function shareText(basisPoints: number): string {
-  return basisPoints > 0 ? `${basisPoints / 100}%` : "none";
+  return Number.isFinite(basisPoints) && basisPoints > 0 && basisPoints <= 10_000 ? `${basisPoints / 100}%` : "none";
 }
 
 /** @throws {never} */
