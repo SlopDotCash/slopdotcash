@@ -101,6 +101,51 @@ function extractFlags<F extends FlagSpecs>(
   return parsed as FlagValues<F>;
 }
 
+// parseArgs keeps only the last value of a repeated single-value flag, so
+// `--month 2026-01 --month 2026-02` would silently report the second month.
+// Name the first such repeat instead; `multiple` flags may repeat freely.
+function findRepeatedSingleValueFlag(flags: FlagSpecs, argv: readonly string[]): string | undefined {
+  const byShort = new Map<string, readonly [string, FlagSpec]>();
+  for (const entry of Object.entries(flags)) {
+    if (entry[1].short !== undefined) byShort.set(entry[1].short, entry);
+  }
+  const seen = new Set<string>();
+  const note = (name: string, spec: FlagSpec): string | undefined => {
+    if (spec.kind !== "string" || spec.multiple === true) return undefined;
+    if (seen.has(name)) return name;
+    seen.add(name);
+    return undefined;
+  };
+  for (let index = 0; index < argv.length; index += 1) {
+    const token = argv[index] ?? "";
+    if (token === "--") break;
+    if (token.startsWith("--")) {
+      const equals = token.indexOf("=");
+      const name = equals === -1 ? token.slice(2) : token.slice(2, equals);
+      const spec = flags[name];
+      if (spec === undefined) continue;
+      const repeated = note(name, spec);
+      if (repeated !== undefined) return repeated;
+      if (spec.kind === "string" && equals === -1) index += 1;
+      continue;
+    }
+    if (token.startsWith("-") && token.length > 1) {
+      for (let at = 1; at < token.length; at += 1) {
+        const entry = byShort.get(token[at] ?? "");
+        if (entry === undefined) break;
+        const [name, spec] = entry;
+        const repeated = note(name, spec);
+        if (repeated !== undefined) return repeated;
+        if (spec.kind === "string") {
+          if (at === token.length - 1) index += 1;
+          break;
+        }
+      }
+    }
+  }
+  return undefined;
+}
+
 export function defineCommand<const F extends FlagSpecs = Record<never, never>>(
   spec: CommandSpec<F>,
 ): RegisteredCommand {
@@ -112,6 +157,10 @@ export function defineCommand<const F extends FlagSpecs = Record<never, never>>(
     ...(spec.usage !== undefined ? { usage: spec.usage } : {}),
     flags,
     execute: async (argv, ctx) => {
+      const repeated = findRepeatedSingleValueFlag(flags, argv);
+      if (repeated !== undefined) {
+        return { ok: false, message: `--${repeated} must be given only once.`, exitCode: 2 };
+      }
       let parsed: ReturnType<typeof parseArgs>;
       try {
         parsed = parseArgs({
