@@ -26,7 +26,8 @@ export type AccountIssue =
   | "wrongMint"
   | "wrongAuthority"
   | "nativeVaultData"
-  | "tokenAccountLayout";
+  | "tokenAccountLayout"
+  | "paidVersionAboveVersion";
 
 /** @throws {never} */
 export function accountDiscriminator(name: string): Uint8Array {
@@ -219,6 +220,7 @@ export interface BindingAccount {
 export function decodeBinding(account: Account | undefined, program: Address): Decoded<BindingAccount, AccountIssue> {
   return decodedBy(() => {
     const data = anchored(account, program, BINDING_SIZE, "WalletBinding");
+    if (readU64(data, 160) > readU64(data, 144)) throw new Refused("paidVersionAboveVersion");
     return {
       claimDigest: hash(data, 8),
       authority: key(data, 40),
