@@ -15,6 +15,8 @@ const githubIdPattern = /^[1-9][0-9]{0,19}$/u;
 
 const canonicalGithubId = (id: string): boolean => githubIdPattern.test(id) && Number.isSafeInteger(Number(id));
 
+const validPullNumber = (pullNumber: number): boolean => Number.isSafeInteger(pullNumber) && pullNumber >= 1;
+
 const ReviewFundReceiptStatusSchema = Schema.Literals(["paid", "stopped_at_maintainer_cap", "stopped_at_fund_budget", "excluded"]);
 const ReviewFundPayoutRailStateSchema = Schema.Literals(["pending-reservation", "reserved", "paid"]);
 
@@ -329,6 +331,9 @@ export function verifyDecisionReceipt(
   if (!sha256Pattern.test(payload.reportSha256)) {
     violations.push("Report SHA-256 is not a 64-character lowercase hex digest");
   }
+  if (!validPullNumber(payload.receipt.pullNumber)) {
+    violations.push(`Receipt #${String(payload.receipt.sequence)} pullNumber "${String(payload.receipt.pullNumber)}" is not a positive pull request number`);
+  }
   if (!canonicalGithubId(payload.receipt.deciderGithubId)) {
     violations.push(`Receipt #${String(payload.receipt.sequence)} deciderGithubId "${payload.receipt.deciderGithubId}" is not a canonical GitHub id`);
   }
@@ -444,6 +449,11 @@ export function verifyGivingReport(
       violations.push(`Duplicate receipt for ${pullKey}`);
     }
     seenPulls.add(pullKey);
+
+    if (!validPullNumber(receipt.pullNumber)) {
+      sequenceAndUniqueness = false;
+      violations.push(`Receipt #${String(receipt.sequence)} pullNumber "${String(receipt.pullNumber)}" is not a positive pull request number`);
+    }
 
     if (!canonicalGithubId(receipt.deciderGithubId)) {
       maintainerCap = false;
