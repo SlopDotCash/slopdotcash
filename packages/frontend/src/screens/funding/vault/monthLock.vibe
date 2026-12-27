@@ -37,10 +37,17 @@ type Sent =
   | { readonly kind: "evm"; readonly sent: SentLock }
   | { readonly kind: "solana"; readonly plan: SolanaLockPlan; readonly signature: string }
 
+interface PendingRead {
+  readonly row: FundingVault | undefined
+  readonly free: bigint | null | undefined
+  readonly nowSeconds: number
+}
+
 interface Memory {
   readonly wallets: ReadonlyArray<string>
   readonly reviewed: Reviewed | undefined
   readonly sent: Sent | undefined
+  readonly pendingRead: PendingRead | undefined
 }
 
 export error LockStopped { message: string }
@@ -86,7 +93,7 @@ export interface LockTerms {
 
 export function lockDesk(terms: LockTerms) {
   const desk = Layer.effect(LockDesk, effect {
-    return { ...terms, memory: try Ref.make<Memory>({ wallets: [], reviewed: undefined, sent: undefined }) }
+    return { ...terms, memory: try Ref.make<Memory>({ wallets: [], reviewed: undefined, sent: undefined, pendingRead: undefined }) }
   })
   return Layer.merge(desk, machine())
 }
@@ -118,6 +125,13 @@ effect function sent(event: Parameters<Machine.Shape["send"]>[0], by: number) {
 
 export effect function readCard(row: FundingVault | undefined, free: bigint | null | undefined, nowSeconds: number) {
   const lock = try Machine
+  const { memory } = try LockDesk
+  const phase = (try lock.get()).phase
+  if (phase === "LockAwaiting" || phase === "LockChecking") {
+    try Ref.update(memory, (kept) => ({ ...kept, pendingRead: { row, free, nowSeconds } }))
+    return try lock.get()
+  }
+  try Ref.update(memory, (kept) => ({ ...kept, pendingRead: undefined }))
   const supported = row?.openPledgedGross !== undefined && row.openPledgedGross !== null
   if (supported && (free === undefined || free === null)) return try lock.get()
   const freeAmount = try amountOf(supported ? free ?? 0n : 0n)
@@ -129,6 +143,14 @@ export effect function readCard(row: FundingVault | undefined, free: bigint | nu
     if (canLapse(try lock.get(), month.amount, reader)) try sent({ type: "lapse", monthAmount: month.amount }, reader)
   }
   return try lock.get()
+}
+
+effect function replayPendingRead() {
+  const { memory } = try LockDesk
+  const pending = (try Ref.get(memory)).pendingRead
+  if (pending === undefined) return
+  try Ref.update(memory, (kept) => ({ ...kept, pendingRead: undefined }))
+  try readCard(pending.row, pending.free, pending.nowSeconds)
 }
 
 export effect function connectCard(connection: LockConnection) {
@@ -178,6 +200,7 @@ export effect function reviewCard(connection: LockConnection, count: number, amo
 effect function answered(reply: LockReply) {
   const lock = try Machine
   if (canWalletAnswer(try lock.get(), reply, adapter)) try sent({ type: "walletAnswer", reply }, adapter)
+  if ((try lock.get()).phase !== "LockAwaiting" && (try lock.get()).phase !== "LockChecking") try replayPendingRead()
 }
 
 effect function prompted<A, E extends { readonly _tag: string }, R>(work: A!E!R) {
@@ -263,6 +286,7 @@ export effect function watchCard(connection: LockConnection, onIncluded: void!!)
     const phase = (try lock.get()).phase
     if (phase === "LockChecking") continue
     try Ref.update(memory, (kept) => ({ ...kept, sent: undefined }))
+    try replayPendingRead()
     if (phase === "LockIncluded") try onIncluded
     return
   }

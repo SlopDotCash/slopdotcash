@@ -35,7 +35,11 @@ card's own: after a lock, and whenever the shell re-reads the vault (a
 deposit or withdrawal through the funding form, a lock or release sent from
 another tab, a review), so the card never shows or reviews against figures
 the chain no longer reports. A re-read leaves a review, and an included lock
-or release, back on the idle card; a read without pledge support hides it.
+or release, back on the idle card; a read without pledge support hides it. A
+read that arrives while the wallet is being asked or the sent lock is being
+checked is kept and applied as soon as that wait ends, so the card does not
+lose the only copy of the post-transaction figures when the shell's re-read
+after inclusion carries the same values.
 
 ```quint
 import vaultLocks as VL from "./vaultLocks"
