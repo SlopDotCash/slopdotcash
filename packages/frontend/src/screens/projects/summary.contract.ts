@@ -5,7 +5,7 @@ import { vectors } from "../../kernels/vectors.ts";
 import { listedThisMonth } from "../../../gen/frontend__poolListing.ts";
 import { bountyProject, project } from "./fixtures.ts";
 import type { ShownProject } from "./project.schema.ts";
-import { projectFunding, projectListing, shownPool } from "./summary.ts";
+import { mergeIndexValid, projectFunding, projectListing, shownPool } from "./summary.ts";
 
 interface Case {
   readonly monthlyCapMinor: bigint;
@@ -57,3 +57,27 @@ export const theInstallPanelReadsAProgramPastItsCloseAsClosed = vectors<ShownPro
     networkPays: () => true,
     nowMs: decemberMs,
   })));
+
+// spec/frontend/projections.md, "The merge line stays hidden until a repository is read, and a failed read shows its date"
+const mergeRowWithMedian = (medianHoursToMerge: number | null) => ({
+  repository: "slopdotcash/slop",
+  observedAt: "2026-11-17T06:00:00.000Z",
+  lastAttemptFailed: false,
+  lastMergedAt: "2026-11-16T18:00:00.000Z",
+  waitingOutside: 2,
+  waitingCapped: false,
+  mergedOutsideLast30Days: 9,
+  medianHoursToMerge,
+  openOutside: 6,
+  openOutsideCapped: false,
+});
+
+export const aMergeIndexWithNoFiniteMedianIsNotValid = vectors<number | null, boolean>([
+  [20, true],
+  [0, true],
+  [null, true],
+  [Number.POSITIVE_INFINITY, false],
+  [Number.NEGATIVE_INFINITY, false],
+  [Number.NaN, false],
+  [-1, false],
+], (medianHoursToMerge) => mergeIndexValid(new Map([["slop", [mergeRowWithMedian(medianHoursToMerge)]]])));
