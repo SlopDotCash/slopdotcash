@@ -1,6 +1,6 @@
 // spec/operations/notifications.md, "A failed or overdue case notice escalates once to a backup with current access"
 import { describe, expect, it } from "vitest";
-import { inboxMime, quotedPrintable } from "../src/notify/mime.ts";
+import { adminMime, inboxMime, quotedPrintable } from "../src/notify/mime.ts";
 
 describe("inboxMime", () => {
   it("never leaves a space or tab at the end of a soft-wrapped quoted-printable line", () => {
@@ -91,5 +91,29 @@ describe("inboxMime", () => {
       const code = (headers ?? "").charCodeAt(i);
       expect(code === 10 || code === 13 || (code >= 32 && code <= 126)).toBe(true);
     }
+  });
+
+  it("percent-encodes a delivery id, unsubscribe url or message id that would break its angle header", () => {
+    const raw = inboxMime({
+      from: "notify@slop.cash",
+      to: "user@example.com",
+      subject: "Hello",
+      date: "Sat, 05 Dec 2026 00:00:00 +0000",
+      deliveryId: "del> <evil@example.com",
+      attempt: 1,
+      text: "Hi",
+      unsubscribeUrl: "https://slop.cash/unsub?next=> <https://evil.example/>",
+    });
+    expect(raw).toContain("Message-ID: <slop-notice-del%3E%20%3Cevil%40example.com-1@slop.cash>\r\n");
+    expect(raw).toContain("List-Unsubscribe: <https://slop.cash/unsub?next=%3E%20%3Chttps://evil.example/%3E>\r\n");
+    const admin = adminMime({
+      from: "notify@slop.cash",
+      to: "admin@slop.cash",
+      subject: "Hello",
+      date: "Sat, 05 Dec 2026 00:00:00 +0000",
+      messageId: "a>@evil.example",
+      text: "Hi",
+    });
+    expect(admin).toContain("Message-ID: <a%3E%40evil.example@slop.cash>\r\n");
   });
 });

@@ -281,16 +281,28 @@ export function decimal(value: number): string {
 }
 
 /** @throws {never} */
+export function angleToken(value: string, url: boolean): string {
+  const safe = url ? "-._~:/?#[]@!$&'()*+,;=%" : "!#$&'*+-/=?^_`{|}~.";
+  let out = "";
+  for (const byte of utf8(stripControls(value))) {
+    const plain = (48 <= byte && byte <= 57) || (65 <= byte && byte <= 90) || (97 <= byte && byte <= 122)
+      || safe.includes(String.fromCharCode(byte));
+    out = out + (plain ? String.fromCharCode(byte) : "%" + hexDigit(Math.floor(byte / 16)) + hexDigit(byte % 16));
+  }
+  return out;
+}
+
+/** @throws {never} */
 export function inboxMime(mail: InboxMime): string {
   //@ requires mail.attempt >= 0
   const from = stripControls(mail.from);
   const to = stripControls(mail.to);
   const subject = encodeHeaderValue(mail.subject);
   const date = stripControls(mail.date);
-  const deliveryId = stripControls(mail.deliveryId);
+  const deliveryId = angleToken(mail.deliveryId, false);
   const attempt = decimal(mail.attempt);
   const body = quotedPrintable(mail.text);
-  const unsubscribeUrl = stripControls(mail.unsubscribeUrl);
+  const unsubscribeUrl = angleToken(mail.unsubscribeUrl, true);
   const unsubscribe = unsubscribeUrl === "" ? "" : `List-Unsubscribe: <${unsubscribeUrl}>\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n`;
   return `From: ${from}\r\nTo: ${to}\r\nSubject: ${subject}\r\nDate: ${date}\r\nMessage-ID: <slop-notice-${deliveryId}-${attempt}@slop.cash>\r\n${unsubscribe}MIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n${body}`;
 }
@@ -301,7 +313,7 @@ export function adminMime(mail: AdminMime): string {
   const to = stripControls(mail.to);
   const subject = encodeHeaderValue(mail.subject);
   const date = stripControls(mail.date);
-  const messageId = stripControls(`<${mail.messageId}@slop.cash>`);
+  const messageId = `<${angleToken(mail.messageId, false)}@slop.cash>`;
   const body = quotedPrintable(mail.text);
   return `From: ${from}\r\nTo: ${to}\r\nSubject: ${subject}\r\nDate: ${date}\r\nMessage-ID: ${messageId}\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n${body}`;
 }
