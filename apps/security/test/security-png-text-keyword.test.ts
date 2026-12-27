@@ -32,6 +32,9 @@ const ascii = (text: string): number[] => [...text].map((char) => char.charCodeA
 describe('scanner PNG tEXt keyword (spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries")', () => {
   it("lists a PNG as media only when its tEXt keyword is 1-79 printable Latin-1 bytes", () => {
     expect(wellFormedImage("a.png", png([...ascii("Title"), 0, ...ascii("hello")]))).toBe("png");
+    expect(wellFormedImage("a.png", png([...ascii("Title"), 0, 0x61, 10, 0x62]))).toBe("png");
+    expect(wellFormedImage("a.png", png([...ascii("Title"), 0, 0x61, 1, 0x62]))).toBeNull();
+    expect(wellFormedImage("a.png", png([...ascii("Title"), 0, 0x61, 0x7f, 0x62]))).toBeNull();
     expect(wellFormedImage("a.png", png([0xa9, 0, 0x78]))).toBe("png");
     expect(wellFormedImage("a.png", png([...Array(79).fill(0x61), 0, 0x78]))).toBe("png");
     expect(wellFormedImage("a.png", png([...ascii("Title"), 0]))).toBe("png");

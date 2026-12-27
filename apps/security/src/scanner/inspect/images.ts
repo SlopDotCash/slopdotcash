@@ -51,7 +51,10 @@ function wellFormedPng(bytes: Uint8Array): boolean {
         const byte = at(bytes, offset + 8 + index);
         if (byte < 32 || (byte > 126 && byte < 161) || (byte === 32 && (index === 0 || index === separator - 1 || at(bytes, offset + 7 + index) === 32))) return false;
       }
-      if (bytes.subarray(offset + 9 + separator, offset + 8 + length).includes(0)) return false;
+      for (let index = separator + 1; index < length; index += 1) {
+        const byte = at(bytes, offset + 8 + index);
+        if ((byte < 32 && byte !== 10) || (byte > 126 && byte < 161)) return false;
+      }
     }
     first = false;
     if (crc32(bytes.subarray(offset + 4, offset + 8 + length)) !== uint32(bytes, offset + 8 + length)) return false;
