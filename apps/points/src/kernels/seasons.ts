@@ -35,7 +35,7 @@ export const journalIndexPath = "/data/points.json";
 export const leaderboardPath = "/data/leaderboard.json";
 export const journalShards = 16;
 
-const seasonId = /^[a-z0-9][a-z0-9-]{0,62}$/u;
+const seasonId = /^(?=.{1,63}$)[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const projectId = /^[a-z0-9](?:[a-z0-9-]{0,41}[a-z0-9])?$/u;
 const monthPattern = /^([0-9]{4})-(0[1-9]|1[0-2])$/u;
 const digest = /^[0-9a-f]{64}$/u;
