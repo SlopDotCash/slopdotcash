@@ -66,9 +66,9 @@ function asNumber(value: unknown, fallback = 0): number {
 }
 
 function usdc(minor: unknown): number {
-  if (typeof minor === "bigint") return Number(minor) / 1e6;
-  if (typeof minor === "number" && Number.isSafeInteger(minor)) return Number(BigInt(minor)) / 1e6;
-  if (typeof minor === "string" && /^-?\d+$/u.test(minor)) return Number(BigInt(minor)) / 1e6;
+  if (typeof minor === "bigint") return minor >= 0n ? Number(minor) / 1e6 : 0;
+  if (typeof minor === "number" && Number.isSafeInteger(minor) && minor >= 0) return Number(BigInt(minor)) / 1e6;
+  if (typeof minor === "string" && /^\d+$/u.test(minor)) return Number(BigInt(minor)) / 1e6;
   return 0;
 }
 
