@@ -238,7 +238,9 @@ function wellFormedWoff(bytes: Uint8Array): boolean {
 }
 
 function wellFormedWoff2(bytes: Uint8Array): boolean {
-  return bytes.length >= 48 && uint32(bytes, 0) === 0x774f4632 && uint32(bytes, 8) === bytes.length && uint16(bytes, 12) > 0 && uint16(bytes, 14) === 0;
+  // Each table directory entry is at least a flags byte plus a UIntBase128
+  // origLength, so the directory after the 48-byte header needs 2 bytes/table.
+  return bytes.length >= 48 + 2 * uint16(bytes, 12) && uint32(bytes, 0) === 0x774f4632 && uint32(bytes, 8) === bytes.length && uint16(bytes, 12) > 0 && uint16(bytes, 14) === 0;
 }
 
 function wellFormedBitmap(bytes: Uint8Array): boolean {
