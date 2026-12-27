@@ -31,5 +31,9 @@ describe('scanner sfnt maxp table (spec/security/admission.md, "Every reviewed b
     expect(wellFormedImage("a.ttf", font(0x00010000, 0))).toBeNull();
     expect(wellFormedImage("a.otf", font(0x00005000, 0, 6))).toBeNull();
     expect(wellFormedImage("a.ttf", font(0x00010000, 1, 6))).toBeNull();
+    // maxp is a required sfnt table: a head-only font has no glyph inventory.
+    const headOnly = font(0x00010000, 1);
+    new DataView(headOnly.buffer).setUint16(4, 1); // numTables: head only
+    expect(wellFormedImage("a.ttf", headOnly.subarray(0, 100))).toBeNull();
   });
 });
