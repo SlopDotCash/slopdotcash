@@ -232,7 +232,7 @@ export function decodeStaging(data: Uint8Array): StagingAccount | undefined {
       staging.stager === SYSTEM_PROGRAM ||
       (staging.count === 0
         ? staging.total !== 0n || staging.firstSource !== zero || staging.lastSource !== zero
-        : staging.total < BigInt(staging.count) || staging.firstSource === zero || staging.lastSource < staging.firstSource)
+        : staging.total < BigInt(staging.count) || staging.firstSource === zero || staging.lastSource < staging.firstSource || (staging.count >= 2 && staging.lastSource === staging.firstSource))
     ) {
       throw new Malformed();
     }

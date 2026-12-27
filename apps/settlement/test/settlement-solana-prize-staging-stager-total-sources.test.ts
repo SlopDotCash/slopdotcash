@@ -23,6 +23,7 @@ describe("solana prize staging decoding", () => {
     assert.strictEqual(decodeStaging(staging(2, 2, 1n, 3, 4)), undefined);
     assert.strictEqual(decodeStaging(staging(2, 1, 1n, 0, 0)), undefined);
     assert.strictEqual(decodeStaging(staging(2, 2, 2n, 4, 3)), undefined);
+    assert.strictEqual(decodeStaging(staging(2, 2, 2n, 3, 3)), undefined);
   });
 
   it(`keeps staging lists the program can hold (spec/contracts/solanaPrize.md, "Each stager writes its own list, and every staged entry has a positive actor and gross and a source above the one before")`, () => {
