@@ -193,15 +193,42 @@ function commandManifest(command: RegisteredCommand) {
   };
 }
 
-function stringFlagTokens(command: RegisteredCommand | undefined): ReadonlySet<string> {
-  const tokens = new Set<string>();
-  if (command === undefined) return tokens;
-  for (const [name, spec] of Object.entries(command.flags)) {
-    if (spec.kind !== "string") continue;
-    tokens.add(`--${name}`);
-    if (spec.short) tokens.add(`-${spec.short}`);
+interface FlagTokenShape {
+  readonly valueTokens: ReadonlySet<string>;
+  readonly booleanShorts: ReadonlySet<string>;
+  readonly stringShorts: ReadonlySet<string>;
+}
+
+function flagTokenShape(command: RegisteredCommand | undefined): FlagTokenShape {
+  const valueTokens = new Set<string>();
+  const booleanShorts = new Set<string>(["h"]);
+  const stringShorts = new Set<string>();
+  if (command !== undefined) {
+    for (const [name, spec] of Object.entries(command.flags)) {
+      if (spec.kind === "string") {
+        valueTokens.add(`--${name}`);
+        if (spec.short) {
+          valueTokens.add(`-${spec.short}`);
+          stringShorts.add(spec.short);
+        }
+      } else if (spec.short) {
+        booleanShorts.add(spec.short);
+      }
+    }
   }
-  return tokens;
+  return { valueTokens, booleanShorts, stringShorts };
+}
+
+// A combined short cluster whose last letter is a string flag (e.g. "-up" for
+// boolean -u plus string -p) takes the next token as that flag's value, just
+// like "-p" alone. Without this, a following --json/--help is extracted as a
+// global flag and the next positional is silently swallowed as the value.
+function expectsFlagValue(token: string, shape: FlagTokenShape): boolean {
+  if (shape.valueTokens.has(token)) return true;
+  if (!/^-[A-Za-z]{2,}$/.test(token)) return false;
+  const shorts = [...token.slice(1)];
+  const last = shorts[shorts.length - 1] ?? "";
+  return shape.stringShorts.has(last) && shorts.slice(0, -1).every((short) => shape.booleanShorts.has(short));
 }
 
 function extractGlobalFlags(
@@ -212,7 +239,7 @@ function extractGlobalFlags(
   let help = false;
   let passthrough = false;
   let expectFlagValue = false;
-  let valueFlags: ReadonlySet<string> = new Set();
+  let flagShape = flagTokenShape(undefined);
   let sawCommand = false;
   const rest: string[] = [];
   for (const token of argv) {
@@ -240,8 +267,8 @@ function extractGlobalFlags(
     }
     if (!sawCommand) {
       sawCommand = true;
-      valueFlags = stringFlagTokens(byName.get(token));
-    } else if (valueFlags.has(token)) {
+      flagShape = flagTokenShape(byName.get(token));
+    } else if (expectsFlagValue(token, flagShape)) {
       expectFlagValue = true;
     }
     rest.push(token);
