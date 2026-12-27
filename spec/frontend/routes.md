@@ -146,7 +146,7 @@ pure def privateTitle(kind: A::RouteKind): str =
   else if (kind == A::VettingEvidence) "Private vetting evidence" else if (kind == A::SecurityCases) "Security cases"
   else ""
 pure def staticTitle(kind: A::RouteKind): str =
-  if (kind == A::Home) "Slop: ship and maintain open source" else if (kind == A::HowItWorks) "How it works"
+  if (kind == A::Home) "Slop: people help build your project, and you get paid" else if (kind == A::HowItWorks) "How it works"
   else if (kind == A::Sponsors) "Fund a project" else if (kind == A::CycleArchive) "Cycle archive"
   else if (kind == A::Points) "Contributors" else if (kind == A::NewProject) "Add a project"
   else if (kind == A::Requested) "Requested repos"

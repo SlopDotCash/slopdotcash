@@ -18909,7 +18909,7 @@
     },
     {
       "path": "spec/frontend/routes.md",
-      "sha256": "aae2dff96d91795c7384e886db6902197eea9708808a76e39680b8bbee47b069",
+      "sha256": "887b91cb2254fa1fd43407fd95ba678dc972bffe6046c4526c6c875eb8dc8b78",
       "module": "frontend__routes",
       "stories": [
         {
