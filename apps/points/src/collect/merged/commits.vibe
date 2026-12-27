@@ -1,5 +1,6 @@
-// spec/points/authorship.md, "Commit identity, observations and line evidence remain bound together"; spec/points/collectionMemo.md, "Commit statistics are reused only for the same repository node, commit node and object id"
+// spec/points/authorship.md, "Commit identity, observations and line evidence remain bound together"; spec/points/collectionMemo.md, "Commit statistics are reused only for the same repository node, commit node and object id"; spec/points/localGitObjects.md, "A commit range GitHub cannot compare is listed from the local clone and every commit is still read from GitHub"
 import { Graphql, type GraphqlFailure, type JsonRecord, executeNodeBatch, graphqlPageSize } from "../../ingestion/graphql.vibe"
+import { rangeSource } from "../../../gen/points__localGitObjects.effect.vibe"
 import type { Actor } from "../../score/facts.vibe"
 import type { CommitLineMemo } from "../memo/memo.vibe"
 import { CommitAuthorsNode, type MergedOutcome, MergedRecordInvalid, type NodeReference, type OutcomeCommit, type OutcomeCommitIdentity, OutcomeCommitConnection, arrayAt, chunks, coAuthorsOf, commitAuthorsQuery, commitSha, decoded, moreOutcomeCommitsQuery, outcomeCommitLinesQuery, outcomeCommitsOf, recordAt } from "./wire.vibe"
@@ -19,6 +20,15 @@ export interface CompareTarget {
   readonly name: string
 }
 
+export interface CommitRange {
+  readonly repository: string
+  readonly base: string
+  readonly head: string
+  readonly count: number
+}
+
+export type RangeCommits = (range: CommitRange) => (ReadonlyArray<string> | undefined)!!
+
 interface Cached {
   readonly repositoryNodeId: string
   readonly outcome: OutcomeCommit
@@ -28,6 +38,7 @@ schema CommitLinesNode { readonly __typename: string; readonly id: string; reado
 schema MoreCommitsNode { readonly id: string; readonly state: string; readonly mergedAt: string | null; readonly baseRefName: string; readonly baseRefOid: string; readonly headRefOid: string; readonly commits: OutcomeCommitConnection }
 schema ComparedAuthor { readonly type: string; readonly node_id: string; readonly login: string; readonly avatar_url: string; readonly html_url: string }
 schema ComparedCommit { readonly node_id: string; readonly sha: string; readonly parents: ReadonlyArray<{ readonly sha: string }>; readonly author: ComparedAuthor | null; readonly commit?: { readonly message?: string } }
+schema ListedCommits { readonly commits: ReadonlyArray<ComparedCommit> }
 schema Comparison { readonly total_commits: number; readonly base_commit: { readonly sha: string }; readonly commits: ReadonlyArray<ComparedCommit> }
 
 export effect function mergedCommitAuthor(earlier: Actor | null, current: Actor | null) {
@@ -149,36 +160,65 @@ export function commitLineLoader<E = never, R = never>(recover?: RecoverStatisti
   }
 }
 
+function edgeOf(commit: ComparedCommit) {
+  return {
+    commit: {
+      id: commit.node_id,
+      oid: commit.sha,
+      ...(typeof commit.commit?.message === "string" ? { message: commit.commit.message } : {}),
+      parents: { totalCount: commit.parents.length },
+      author: { user: commit.author === null ? null : { __typename: commit.author.type, id: commit.author.node_id, login: commit.author.login, avatarUrl: commit.author.avatar_url, url: commit.author.html_url } },
+    },
+  }
+}
+
 effect function comparedCommits(outcome: MergedOutcome, repository: CompareTarget, base: string, head: string, totalCount: number) {
   const compared: OutcomeCommitIdentity[] = []
   for (let page = 1; page <= Math.ceil(totalCount / graphqlPageSize); page += 1) {
     const raw = try (try Graphql).compareCommitPage(repository.owner, repository.name, base, head, page)
     const comparison = try decoded(Comparison, raw, "comparison")
     if (comparison.total_commits !== totalCount || comparison.base_commit.sha !== base) throw new MergedRecordInvalid({ message: `PR #${outcome.number} comparison does not match its commit range` })
-    const edges = comparison.commits.map((commit) => ({
-      commit: {
-        id: commit.node_id,
-        oid: commit.sha,
-        ...(typeof commit.commit?.message === "string" ? { message: commit.commit.message } : {}),
-        parents: { totalCount: commit.parents.length },
-        author: { user: commit.author === null ? null : { __typename: commit.author.type, id: commit.author.node_id, login: commit.author.login, avatarUrl: commit.author.avatar_url, url: commit.author.html_url } },
-      },
-    }))
-    compared.push(...try outcomeCommitsOf(edges, "comparison"))
+    compared.push(...try outcomeCommitsOf(comparison.commits.map(edgeOf), "comparison"))
   }
   return compared
 }
 
+effect function rangeCommits(outcome: MergedOutcome, repository: CompareTarget, range: CommitRange, listed: RangeCommits | undefined) {
+  const oids = listed === undefined ? undefined : try listed(range)
+  if (oids === undefined || rangeSource(true, oids.length, new Set(oids).size, range.count, oids.includes(range.head)) !== "FromCloneList") {
+    throw new MergedRecordInvalid({ message: `PR #${outcome.number}: GitHub cannot build the comparison for its ${range.count} commits and no local clone lists exactly those` })
+  }
+  for (const oid of oids) try commitSha(oid, "range commit SHA")
+  const wanted = new Set(oids)
+  const found = new Map<string, ComparedCommit>()
+  for (const tip of [...oids].reverse()) {
+    if (found.has(tip)) continue
+    const { commits } = try decoded(ListedCommits, try (try Graphql).commitsFrom(repository.owner, repository.name, tip), "commits")
+    for (const commit of commits) if (wanted.has(commit.sha)) found.set(commit.sha, commit)
+    if (!found.has(tip)) throw new MergedRecordInvalid({ message: `PR #${outcome.number}: GitHub does not list commit ${tip} of its range` })
+  }
+  const read = try outcomeCommitsOf(oids.flatMap((oid) => {
+    const commit = found.get(oid)
+    return commit === undefined ? [] : [edgeOf(commit)]
+  }), "commits")
+  try Console.error(`[slop.cash] ${outcome.url}: GitHub cannot build its comparison; its ${range.count} commits were listed from the local clone and read from GitHub's commit list`)
+  return read
+}
+
 export type CommitLineLoader<E = never, R = never> = ReturnType<typeof commitLineLoader<E, R>>
 
-export effect function completeOutcomeCommits(reference: NodeReference, repository: CompareTarget) {
+export effect function completeOutcomeCommits(reference: NodeReference, repository: CompareTarget, listed?: RangeCommits) {
   const outcome = reference.outcome
   const firstPage = reference.commitPage
   if (outcome === null || firstPage === null) return null
   if (!Number.isSafeInteger(firstPage.totalCount) || firstPage.totalCount < 0) throw new MergedRecordInvalid({ message: `PR #${outcome.number} commit count is invalid` })
   let commits: OutcomeCommitIdentity[] = [...firstPage.commits]
   if (firstPage.totalCount > pullRequestCommitListLimit) {
-    const compared = try comparedCommits(outcome, repository, firstPage.baseRefOid, firstPage.headRefOid, firstPage.totalCount)
+    const range = { repository: `${repository.owner}/${repository.name}`, base: firstPage.baseRefOid, head: firstPage.headRefOid, count: firstPage.totalCount }
+    const compared = comparedCommits(outcome, repository, range.base, range.head, range.count) catch effect (error) => {
+      if (error._tag !== "GraphqlFailed" || error.comparisonRefused !== true) throw error
+      return try rangeCommits(outcome, repository, range, listed)
+    }
     const known = new Map(compared.map((commit) => [commit.oid, commit]))
     if (!known.has(firstPage.headRefOid) || commits.some((commit) => !known.has(commit.oid))) throw new MergedRecordInvalid({ message: `PR #${outcome.number} comparison omitted known commits` })
     for (const commit of commits) {

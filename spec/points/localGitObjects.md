@@ -151,6 +151,36 @@ pure def lawFailedCloneFetchAsksGithub(cloneUsable: bool, held: bool): bool =
   proofObjectSource(cloneUsable, held, false) == FromGithub
 ```
 
+### A commit range GitHub cannot compare is listed from the local clone and every commit is still read from GitHub
+
+Operator decision, 27 December 2026. The commits of a merged pull request with
+more than 250 come from GitHub's comparison of its base and head. When GitHub
+answers, after the usual attempts, that the diff takes too long to generate, it
+refuses every page of that comparison, so the ids are listed from the
+repository's clone instead (`git rev-list --reverse <base>..<head>`, the same
+commits in the same order) and each commit's message, parents and author are
+read from GitHub's commit list, which needs no diff and names the same authors
+as the comparison. The list is used only when it holds exactly the number of
+commits GitHub reports for the pull request, none twice, the head and every
+commit the pull request itself lists. Otherwise (no clone, a shallow one, a
+missing object or another count) that one pull request cannot be read whole: a
+`full` or `delta` collection leaves it out, names it and puts it on the dirty
+list, as the [census](./census.md) does for any such item, and a `strict` one
+stops.
+
+```quint
+type RangeSource = FromComparison | FromCloneList | RangeUnread
+pure def rangeSource(refused: bool, listed: int, distinct: int, reported: int, holdsHead: bool): RangeSource =
+  if (not(refused)) FromComparison
+  else if (listed == reported and distinct == reported and holdsHead) FromCloneList
+  else RangeUnread
+pure def lawComparisonIsPreferred(listed: int, distinct: int, reported: int, holdsHead: bool): bool =
+  rangeSource(false, listed, distinct, reported, holdsHead) == FromComparison
+pure def lawCloneListIsWhole(listed: int, distinct: int, reported: int, holdsHead: bool): bool =
+  rangeSource(true, listed, distinct, reported, holdsHead) != FromCloneList or
+    (listed == reported and distinct == reported and holdsHead)
+```
+
 ### Simulation samples include exact, conditional and recursive commit reads and uncertain objects
 
 ```quint

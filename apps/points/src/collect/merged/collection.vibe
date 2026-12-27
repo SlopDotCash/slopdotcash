@@ -5,7 +5,7 @@ import { Graphql, type UnavailableSource, ensureEstimatedBudget, estimateFirstPa
 import type { AuditedSource } from "../../corrections/reviewed/packet.vibe"
 import type { SearchStats } from "../../ingestion/search.vibe"
 import { type HydrationCandidate, type HydrationPlan, type Preflight, collectSearchReferences, completeReviewedMergedReferences, countSearchResults, planMergedPullRequestHydration, preflightRepository } from "./census.vibe"
-import { type CommitLineLoader, commitLineLoader } from "./commits.vibe"
+import { type CommitLineLoader, type RangeCommits, commitLineLoader } from "./commits.vibe"
 import { type IssueRecord, type PullRequestRecord, type ReviewRecord, hydrateIssues, hydratePullRequests, hydrateReviewedPullRequests } from "./hydrate.vibe"
 import type { DirtyList, Rereads } from "../delta/dirty.vibe"
 import { MergedRecordInvalid, type MergedOutcome, type NodeReference, arrayAt, chunks, decoded, dedupedById, rateLimitQuery } from "./wire.vibe"
@@ -34,6 +34,7 @@ export interface MergedWorkInput {
   readonly recollection: Recollection
   readonly reviewedMergedSources?: ReadonlyArray<AuditedSource>
   readonly rereads?: Rereads
+  readonly rangeCommits?: RangeCommits
 }
 
 export interface MergedRepository {
@@ -136,7 +137,7 @@ effect function listRepository<E, R>(input: MergedWorkInput, target: MergedTarge
   for (const earlier of listed) {
     if (earlier.preflight.id === preflight.id) throw new MergedRecordInvalid({ message: `Registry repositories ${earlier.target.id} and ${target.id} resolved to one GitHub node` })
   }
-  const search = { target, toMs: input.nowMs, stats, commitLines, repositoryNodeId: preflight.id, ...(input.rereads === undefined ? {} : { rereads: input.rereads }) }
+  const search = { target, toMs: input.nowMs, stats, commitLines, repositoryNodeId: preflight.id, ...(input.rereads === undefined ? {} : { rereads: input.rereads }), ...(input.rangeCommits === undefined ? {} : { rangeCommits: input.rangeCommits }) }
   const mergedCensus = { ...search, fromMs: input.windowFromMs, qualifier: "merged", kindQualifier: "is:pr is:merged", expectedKind: "PullRequest" } as const
   const searched = try collectSearchReferences(mergedCensus)
   const references = input.reviewedMergedSources === undefined ? searched : try completeReviewedMergedReferences(searched, input.reviewedMergedSources, mergedCensus)
