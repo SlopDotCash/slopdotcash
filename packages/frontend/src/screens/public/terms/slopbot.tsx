@@ -5,6 +5,7 @@ import { cardTerms, maintainerTerms } from "../../cards/terms.ts";
 import type { TermsPage } from "./terms.ts";
 
 const { amount, help, noticeDays, page, payer } = cardTerms;
+const { monthlyCap, percent } = maintainerTerms;
 
 function AddSlopbot() {
   return (
@@ -15,16 +16,15 @@ function AddSlopbot() {
 }
 
 export const slopbot = (deposits: boolean): TermsPage => ({
-  title: "Keep junk pull requests out of your repo",
+  title: "Get help on your project, and get paid for it",
   stamp: "Slopbot for GitHub",
   status: (
     <>
       <p className="text-base">
         <strong>
-          Slopbot asks new contributors to save a card
-          {deposits ? ` or pay a refundable ${amount} deposit` : ""}{" "}
-          before you review their pull request. Merge it and it costs them
-          nothing. Reject it and it costs them {amount}.
+          New contributors put {amount} behind their pull request. Merge it and
+          it costs them nothing. Reject it and they pay the {amount}, and your
+          project gets {percent}% after card fees.
         </strong>
       </p>
       <p className="mt-3">
@@ -66,11 +66,33 @@ export const slopbot = (deposits: boolean): TermsPage => ({
         </li>
       </ol>
 
+      <h2>How you get paid</h2>
+      <ul>
+        <li>
+          <strong>Your project gets {percent}% of the {amount}</strong>, after card
+          fees, up to {`$${monthlyCap / 100}`} a month from cards.
+          {deposits ? ` Stablecoin deposits pay ${depositTerms.projectPart} each, with a limit of their own.` : null}
+        </li>
+        <li>
+          <strong>Your repo qualifies</strong> if it is at least 6 months old and
+          has merged work from 3 outside people. A newer repo can still use
+          Slopbot for free.
+        </li>
+        <li>
+          <strong>Turn it on at setup.</strong> It counts for pull requests
+          Slopbot asks about after that.
+        </li>
+      </ul>
+      <p>
+        The <a href={maintainerTerms.page}>maintainer terms</a> cover the limits,
+        the wait and when payouts start.
+      </p>
+
       <h2>Set it up</h2>
       <ol>
         <li>Install Slopbot on GitHub.</li>
         <li>Pick your repo.</li>
-        <li>Turn it on. Only new pull requests are asked.</li>
+        <li>Turn it on, and turn on your share. Only new pull requests are asked.</li>
       </ol>
 
       <h2>You stay in control</h2>
@@ -105,7 +127,8 @@ export const slopbot = (deposits: boolean): TermsPage => ({
         <p>
           Thanks for the pull request. This project asks new contributors to
           save a card before a maintainer reviews their work. You pay nothing if
-          it&apos;s merged. If it&apos;s rejected, you pay {amount}.
+          it&apos;s merged. If it&apos;s rejected, you pay {amount}. The project
+          gets part of that.
         </p>
       </div>
       <p>
@@ -113,22 +136,10 @@ export const slopbot = (deposits: boolean): TermsPage => ({
         repo that uses Slopbot. Closing their own pull request costs nothing.
       </p>
       {deposits ? (
-        <>
-          <p>
-            Someone who picks the deposit pays it from their own wallet, in USDC
-            on Base or USDG on Robinhood Chain. It covers that one pull request.
-          </p>
-
-          <h2>Your project can get part of it</h2>
-          <p>
-            If your repo qualifies, your project can get part of what a rejected
-            contributor pays. Slop Cash keeps the deposit and plans to pay your
-            project {depositTerms.projectPart} of it, each month, to the wallet
-            you set.
-            Payouts have not started yet, for cards or for deposits. Read the{" "}
-            <a href={maintainerTerms.page}>maintainer terms</a>.
-          </p>
-        </>
+        <p>
+          Someone who picks the deposit pays it from their own wallet, in USDC
+          on Base or USDG on Robinhood Chain. It covers that one pull request.
+        </p>
       ) : null}
 
       <h2>Who provides it</h2>

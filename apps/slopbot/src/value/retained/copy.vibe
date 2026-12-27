@@ -1,7 +1,7 @@
-// spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"; spec/points/authorship.md, "A verified October carry goes to the original contributor; otherwise primary authorship precedes the fallbacks"
+// spec/points/authorship.md, "An unmerged pull request bears on merged credit only through someone with standing"; spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"; spec/points/authorship.md, "A verified October carry goes to the original contributor; otherwise primary authorship precedes the fallbacks"
 import { sha256Of } from "@repo/platform/git/bytes"
 import { MERGE_GIT_VERSION, type MergeResolution, mergeResolutionMatches } from "@repo/platform/git/evidence"
-import { githubLinkDestinations, sameRepositoryCommitHints } from "@repo/points/corrections"
+import { githubDiscussionReferences, githubLinkDestinations, sameRepositoryCommitHints } from "@repo/points/corrections"
 import type { Commit, CommitAttribution, Evidence } from "../evidence/types.vibe"
 import type { FileChange } from "../proofs/changes.vibe"
 import { hasCompleteValuePatch, valueAdditionCount, valueDeletionCount, valuePatch } from "../proofs/changes.vibe"
@@ -26,6 +26,7 @@ interface Integration {
 const editStatuses = ["added", "modified", "removed"]
 const mergeWords = /\b(?:merged?|integrat(?:ed|ion))\b/iu
 const editLine = /^[+-]/u
+const quotedLine = /^[ \t]*>.*$/gmu
 
 function serialized(value: unknown) {
   return JSON.stringify(value)
@@ -217,6 +218,19 @@ function octoberRebaseAcknowledged(evidence: Evidence, integration: Evidence) {
     comment.user?.type !== "Bot" && comment.user?.node_id === accepted.merged_by?.node_id && comment.updated_at === comment.created_at &&
     millis(comment.created_at) <= millis(evidence.pull.closed_at) && millis(comment.created_at) < millis(accepted.merged_at) &&
     hasRetainedPullReference(evidence, comment.body, integration, true))
+}
+
+function namedWithStanding(accepted: Evidence, original: Evidence) {
+  const { pull, comments, reviewComments, reviews, repository } = accepted
+  const standing = new Set([pull.user, pull.merged_by].flatMap((account) => account === null || account.type === "Bot" ? [] : [account.node_id]))
+  const written = [{ user: pull.user, body: pull.body ?? "" }, ...comments, ...reviewComments, ...reviews]
+    .filter((entry) => entry.user !== null && standing.has(entry.user.node_id))
+    .map((entry) => entry.body.replace(quotedLine, ""))
+  return githubDiscussionReferences(repository, written).some((target) => target.number === original.pull.number && lower(target.repository) === lower(original.repository))
+}
+
+export function bearsOnCredit(original: Evidence, accepted: Evidence) {
+  return namedWithStanding(accepted, original) || acknowledgedByMerger(original, accepted) || octoberRebaseAcknowledged(original, accepted)
 }
 
 function linkedOnlyCopy(evidence: Evidence, source: WorkUnitSource) {

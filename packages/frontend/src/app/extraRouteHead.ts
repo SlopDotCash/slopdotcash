@@ -39,7 +39,7 @@ const termsTitles: Readonly<Record<TermsPageName, string>> = {
   privacy: "Privacy policy",
   "secure-your-repo": "Private security reporting for your repo",
   learn: "Learn to code on real projects",
-  slopbot: "Keep junk pull requests out of your repo",
+  slopbot: "Get help on your project, and get paid for it",
   "slopbot/terms": "Card terms for Slopbot",
   "slopbot/maintainer-terms": "Maintainer terms for Slopbot",
   "slopbot/deposit-terms": "Deposit terms for Slopbot",
@@ -59,8 +59,8 @@ export const pageDescriptions: Readonly<Record<string, string>> = {
 };
 
 const slopbotPreview = {
-  description: "Slopbot asks new contributors to save a card. Merge their pull request and they pay nothing. Reject it and they pay $5. Free for maintainers.",
-  image: { url: `${SITE_ORIGIN}/og-slop-cash-slopbot.png`, alt: "Keep junk pull requests out of your repo." },
+  description: "New contributors put $5 behind their pull request. Merge it and they pay nothing. Reject it and your project gets 75% after card fees. Free for maintainers.",
+  image: { url: `${SITE_ORIGIN}/og-slop-cash-slopbot.png`, alt: "Get help on your project, and get paid for it." },
 } as const;
 
 const cardAddressPattern = /^\/slopbot\/(card|deposit)\/([A-Za-z0-9_.-]{1,100})\/([A-Za-z0-9_.-]{1,100})\/([1-9][0-9]{0,8})$/u;

@@ -29,8 +29,13 @@ is, its limits, the wait, what cancels or pauses it and where money can go at
 first. Payouts start on their own days: for cards when the
 [card payouts](../cards/payouts.md) are switched on, and for deposits when a first
 [stablecoin payment](../fees/projectPayments.md) is paid. That page and the setup
-page say which have not started, and until any has, `/slopbot` and its link
-preview do not offer pay.
+page say which have not started.
+Operator decision, 26 December 2026: `/slopbot` and its link preview lead with
+the share, as what a project earns when it rejects a pull request. That page
+names the percentage, the monthly limit on cards and which repositories
+qualify, and sends the reader to the maintainer terms for the wait and when
+payouts start. It never says that a project has been paid, and gives no date,
+until that is so.
 
 `/slopbot/deposit/<owner>/<repo>/<number>` is where the comment sends a
 contributor who would rather pay a [refundable deposit](./cardDeposits.md) than

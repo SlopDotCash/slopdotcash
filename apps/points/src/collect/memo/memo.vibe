@@ -12,8 +12,9 @@ export const attributionAuditOneIn = auditOneIn
 export const attributionChangedCodeAuditOneIn = changedCodeAuditOneIn
 export const attributionRulesVersion = 2
 export const ATTRIBUTION_RULES_VERSION = attributionRulesVersion
-export const attributionRulesDigest = "402729b1f740cc72a101625923298dd02722cc094383c2f35f03bba43c2d63b6"
+export const attributionRulesDigest = "3b28850b8e593c0324d6a79f97a108bee4ac7691f2855daa5f868834ffffd506"
 export const attributionRulesSources: ReadonlyArray<RulesSource> = [
+  { path: "apps/points/src/corrections/collect/retained.vibe" },
   { path: "apps/slopbot/src/value/collect/attributionMemo.vibe" },
   { path: "apps/slopbot/src/value/collect/discussion.vibe" },
   { path: "apps/slopbot/src/value/collect/inputs.vibe" },

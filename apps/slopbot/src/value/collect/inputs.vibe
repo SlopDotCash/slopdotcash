@@ -16,7 +16,7 @@ import { collectEvidence, sourceChangedAfterCensus } from "../evidence/collect.v
 import { type ContextSelection, collectContext, validContextSelections } from "../evidence/context.vibe"
 import { EvidenceRefused, type RegisteredRepository, type RelatedPullRequest, findRepository } from "../evidence/types.vibe"
 import { ValueRefused, loadValuePolicy, recordedReading } from "../inference/publish.vibe"
-import { retainedCopyBindings } from "../retained/copy.vibe"
+import { bearsOnCredit, retainedCopyBindings } from "../retained/copy.vibe"
 import { metadataCompatibleDigest, retention } from "../retained/repair.vibe"
 import { noChangePromotionDeferralOnly } from "../workUnits/acceptance.vibe"
 import { nativeMergeDeferralOnly } from "../workUnits/native.vibe"
@@ -331,19 +331,26 @@ effect function source(run: Run, repositoryId: string, number: number, id: strin
   return try hydrated(run, repository, identity, raw, contextPaths, recipe)
 }
 
-effect function originalSources(run: Run, repositoryId: string, references: ReadonlyArray<RelatedPullRequest>) {
+effect function originalSource(run: Run, repositoryId: string, accepted: WorkUnitSource, { number, id }: RelatedPullRequest) {
+  const { repository, identity } = try registered(run, repositoryId)
+  const { evidence } = try rawSource(run, repository, identity, number, id)
+  return bearsOnCredit(evidence, accepted.evidence) ? try source(run, repositoryId, number, id) : undefined
+}
+
+effect function originalSources(run: Run, repositoryId: string, accepted: WorkUnitSource, references: ReadonlyArray<RelatedPullRequest>) {
   const main = run.recorder
   const { repository, identity } = try registered(run, repositoryId)
   const read = try Effect.forEach(references, (reference) => effect {
     const recorder = main === undefined ? undefined : attributionRecorder([repositoryId, repository.id, ...repository.aliases], identity.id, 0)
     const lane: Run = { ...run, recorder }
-    const result = try Effect.result(provideService(source(lane, repositoryId, reference.number, reference.id), GitHub, recordingGitHub(run.github, () => recorder)))
+    const result = try Effect.result(provideService(originalSource(lane, repositoryId, accepted, reference), GitHub, recordingGitHub(run.github, () => recorder)))
     return { recorder, result }
   }, { concurrency: originalConcurrency })
   const sources: WorkUnitSource[] = []
   for (const { recorder, result } of read) {
     if (recorder !== undefined) main?.adopt(recorder.since(0))
-    sources.push(try Effect.fromResult(result))
+    const original = try Effect.fromResult(result)
+    if (original !== undefined) sources.push(original)
   }
   return sources
 }
@@ -542,7 +549,7 @@ effect function retainedAuthorsRead<E, R>(run: Run, outcome: CensusOutcome, repo
   const listed = (try originals(accepted.evidence.relatedPullRequests)).flat()
   let limited = false
   for (let at = 0; at < listed.length; at += originalBatch) {
-    const batch = (try originalSources(run, repositoryId, listed.slice(at, at + originalBatch)))
+    const batch = (try originalSources(run, repositoryId, accepted, listed.slice(at, at + originalBatch)))
       .filter((original) => original.evidence.pull.state === "closed" && !present(original.evidence.pull.merged_at))
     sources.push(...batch)
     limited ||= listed.length > decidedHoldFrom && holdsRetainedCredit([accepted, ...batch])

@@ -24102,7 +24102,7 @@
     },
     {
       "path": "spec/points/authorship.md",
-      "sha256": "b18fff2f7131401a87402e3e0839d8607cf4a216a7a94403dfe387b30f02a5b4",
+      "sha256": "0ad0ac4347694b1c73ce32a4a8dca2c516d783acd14a4d8e5547909ec75f309e",
       "module": "points__authorship",
       "stories": [
         {
@@ -24111,7 +24111,7 @@
         },
         {
           "heading": "Story: Hold fresh implementation credit the census cannot prove",
-          "line": 399
+          "line": 445
         }
       ],
       "rules": [
@@ -24173,8 +24173,24 @@
           ]
         },
         {
-          "heading": "Story: Credit the implementation author without rewarding a carrier PR / A branch its merger rewrote keeps the pull request author's credit",
+          "heading": "Story: Credit the implementation author without rewarding a carrier PR / An unmerged pull request bears on merged credit only through someone with standing",
           "line": 151,
+          "definitions": [
+            "OriginalTie",
+            "OriginalRead",
+            "OriginalEffect",
+            "bearsOnCredit",
+            "originalEffect",
+            "lawUntiedOriginalNeverHolds",
+            "lawOnlyTheMergerMovesCredit",
+            "lawNeverCreditsAndHolds",
+            "tieValues",
+            "possibleValues"
+          ]
+        },
+        {
+          "heading": "Story: Credit the implementation author without rewarding a carrier PR / A branch its merger rewrote keeps the pull request author's credit",
+          "line": 197,
           "definitions": [
             "rewrittenBy",
             "creditedCommitAuthor",
@@ -24186,7 +24202,7 @@
         },
         {
           "heading": "Story: Credit the implementation author without rewarding a carrier PR / Only accepted unique commits contribute line weight, a merge only through its one merge resolution",
-          "line": 179,
+          "line": 225,
           "definitions": [
             "creditedElsewhere",
             "canObserveAcceptance",
@@ -24202,7 +24218,7 @@
         },
         {
           "heading": "Story: Credit the implementation author without rewarding a carrier PR / A late author link repairs a credited fallback by an appended correction",
-          "line": 211,
+          "line": 257,
           "definitions": [
             "canRepair",
             "repair",
@@ -24226,7 +24242,7 @@
         },
         {
           "heading": "Story: Credit the implementation author without rewarding a carrier PR / A fresh complete re-read resolves a held conflict",
-          "line": 247,
+          "line": 293,
           "definitions": [
             "canReread",
             "reread"
@@ -24234,7 +24250,7 @@
         },
         {
           "heading": "Story: Credit the implementation author without rewarding a carrier PR / Recipient line weights sum additions plus deletions over claimed commit paths",
-          "line": 261,
+          "line": 307,
           "definitions": [
             "PathClaim",
             "LineTally",
@@ -24259,7 +24275,7 @@
         },
         {
           "heading": "Story: Credit the implementation author without rewarding a carrier PR / A joint assessment credits a retained copy to its original author, a verified repair to its accepted author, and holds an unverified repair",
-          "line": 319,
+          "line": 365,
           "definitions": [
             "RetainedCopy",
             "CopyCredit",
@@ -24280,7 +24296,7 @@
         },
         {
           "heading": "Story: Credit the implementation author without rewarding a carrier PR / Simulation samples exercise linked, unlinked, conflicting and ineligible evidence",
-          "line": 373,
+          "line": 419,
           "definitions": [
             "actorValues",
             "kindValues",
@@ -24297,7 +24313,7 @@
         },
         {
           "heading": "Story: Hold fresh implementation credit the census cannot prove / A fresh unassessed implementation is held when its acceptance repeats rewarded work or has no commit census",
-          "line": 406,
+          "line": 452,
           "definitions": [
             "CreditSelection",
             "requiresNativeTextProof",
@@ -24314,7 +24330,7 @@
         },
         {
           "heading": "Story: Hold fresh implementation credit the census cannot prove / Earlier accepted work owns its commits across windows, and a standalone assessment that overlaps it waits for joint review",
-          "line": 484,
+          "line": 530,
           "definitions": [
             "ownsAcceptedOrdinaryCommit",
             "usesEarlierOwners",
@@ -24371,7 +24387,7 @@
         },
         {
           "target": "./allocation.md",
-          "line": 336
+          "line": 382
         }
       ]
     },
@@ -43297,18 +43313,18 @@
     },
     {
       "path": "spec/slopbot/cardPages.md",
-      "sha256": "110d7b4939b8f57d19cf440b230b83d6a3f6cd72a5cf801bc42c1c9b6e615fc6",
+      "sha256": "371028d7272d26ddef83485ff3a5b93b9cd6c7eb9174005dab8971f9d25aed63",
       "module": "slopbot__cardPages",
       "stories": [
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site",
-          "line": 42
+          "line": 47
         }
       ],
       "rules": [
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / The site passes on only the signed-in member's own ID, and is plainly not on without the card service",
-          "line": 48,
+          "line": 53,
           "definitions": [
             "SiteCards",
             "siteCards",
@@ -43318,7 +43334,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / The card page sends only the author of a standing ask to Stripe, and says what the service knows now",
-          "line": 75,
+          "line": 80,
           "definitions": [
             "SavingTry",
             "CardPage",
@@ -43335,7 +43351,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / A person with a saved card can replace it without removing it first",
-          "line": 137,
+          "line": 142,
           "definitions": [
             "offersReplacement",
             "lawOnlyASavedCardIsReplaced",
@@ -43344,7 +43360,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out",
-          "line": 156,
+          "line": 161,
           "definitions": [
             "HolderState",
             "cardHeld",
@@ -43354,7 +43370,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub",
-          "line": 175,
+          "line": 180,
           "definitions": [
             "setupPerWindow",
             "setupWindowSeconds",
@@ -43373,7 +43389,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Setup shows whether a repository earns, and its admin turns the share on",
-          "line": 251,
+          "line": 256,
           "definitions": [
             "earningReadSeconds",
             "earningRetrySeconds",
@@ -43394,7 +43410,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / A named payee opens setup without write access, and sees only their own step",
-          "line": 324,
+          "line": 329,
           "definitions": [
             "SetupView",
             "setupView",
@@ -43404,7 +43420,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Samples cover each answer, card and charge",
-          "line": 344,
+          "line": 349,
           "definitions": [
             "peopleValues",
             "checkedAtValues",
@@ -43452,39 +43468,39 @@
         },
         {
           "target": "./cardDeposits.md",
-          "line": 36
+          "line": 41
         },
         {
           "target": "../frontend/feePages.md",
-          "line": 39
+          "line": 44
         },
         {
           "target": "../cards/payouts.md",
-          "line": 62
+          "line": 67
         },
         {
           "target": "../cards/places.md",
-          "line": 96
+          "line": 101
         },
         {
           "target": "./cardDeposits.md",
-          "line": 161
+          "line": 166
         },
         {
           "target": "../backend/projects.md",
-          "line": 193
+          "line": 198
         },
         {
           "target": "../cards/charges.md",
-          "line": 199
+          "line": 204
         },
         {
           "target": "../cards/payouts.md",
-          "line": 209
+          "line": 214
         },
         {
           "target": "../cards/shares.md",
-          "line": 254
+          "line": 259
         }
       ]
     },

@@ -22,10 +22,11 @@ describe("Offer Slopbot to a maintainer", () => {
     const main = named("main");
     const add = named("link", "Add Slopbot to your repo", { within: main });
     await site.open("/slopbot?src=x-slopbot");
-    await shown(named("heading", "Keep junk pull requests out of your repo", { level: 1 })).toMatchObject({ visible: true });
-    await shown({ text: "Slopbot asks new contributors to save a card or pay a refundable $5 deposit before you review their pull request. Merge it and it costs them nothing. Reject it and it costs them $5." }).toMatchObject({ visible: true });
+    await shown(named("heading", "Get help on your project, and get paid for it", { level: 1 })).toMatchObject({ visible: true });
+    await shown({ text: "New contributors put $5 behind their pull request. Merge it and it costs them nothing. Reject it and they pay the $5, and your project gets 75% after card fees." }).toMatchObject({ visible: true });
     await shown({ text: "Rowoon Inc. provides the card service under license from Slop Cash" }).toMatchObject({ visible: true });
-    expect(await site.read({ text: "get paid" })).toMatchObject({ visible: false });
+    await shown({ text: "after card fees, up to $100 a month from cards. Stablecoin deposits pay US$3.75 each, with a limit of their own." }).toMatchObject({ visible: true });
+    await shown({ text: "cover the limits, the wait and when payouts start." }).toMatchObject({ visible: true });
     expect(await site.read({ text: "early access" })).toMatchObject({ visible: false });
     await accessible();
     await picture("slopbot");
@@ -36,6 +37,10 @@ describe("Offer Slopbot to a maintainer", () => {
 
     await site.click(named("link", "card terms", { within: main, exact: true }));
     await at("/slopbot/terms");
+    await site.open("/slopbot");
+    await site.click(named("link", "maintainer terms", { within: main, exact: true }));
+    await at("/slopbot/maintainer-terms");
+    await shown({ text: "Payouts have not started yet." }).toMatchObject({ visible: true });
     await site.open("/slopbot");
     await site.click(add);
     await at("/slopbot/setup");
