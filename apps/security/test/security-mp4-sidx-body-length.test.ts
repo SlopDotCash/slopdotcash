@@ -20,6 +20,7 @@ const sidx = (version: number, count: number, entries: number, extra = 0): numbe
   const base = version === 1 ? 32 : 24;
   const body = new Array<number>(base + 12 * entries + extra).fill(0);
   body[0] = version;
+  body[11] = 1; // timescale
   body[base - 2] = (count >> 8) & 0xff;
   body[base - 1] = count & 0xff;
   return body;
@@ -33,6 +34,8 @@ describe('scanner mp4 sidx body length (spec/security/admission.md, "Every revie
     expect(wellFormedImage("a.mp4", mp4(sidx(1, 0, 0)))).toBe("mp4");
     expect(wellFormedImage("a.mp4", mp4(sidx(1, 2, 2)))).toBe("mp4");
     expect(wellFormedImage("a.mp4", mp4([]))).toBeNull();
+    expect(wellFormedImage("a.mp4", mp4((() => { const b = sidx(0, 0, 0); b[3] = 1; return b; })()))).toBeNull();
+    expect(wellFormedImage("a.mp4", mp4((() => { const b = sidx(0, 0, 0); b[11] = 0; return b; })()))).toBeNull();
     expect(wellFormedImage("a.mp4", mp4(sidx(0, 0, 0).slice(0, 23)))).toBeNull();
     expect(wellFormedImage("a.mp4", mp4(sidx(0, 0, 0, 1)))).toBeNull();
     expect(wellFormedImage("a.mp4", mp4(sidx(0, 1, 0)))).toBeNull();
