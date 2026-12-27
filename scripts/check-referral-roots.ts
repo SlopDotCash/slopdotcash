@@ -116,6 +116,7 @@ interface PublicFile {
     computedBase: string;
     accruedBase: string;
     outcome: string;
+    reason: string | null;
   }[];
   totals: { poolAccruedBase: string; treeTotalBase: string };
   referrers: {
@@ -208,6 +209,12 @@ export async function checkReferralFiles(options: {
         "referral_obligation_repeated",
       );
       obligations.add(accrual.obligationId);
+      requireEvidence(
+        accrual.outcome === "accrued"
+          ? accrual.reason === null
+          : typeof accrual.reason === "string" && accrual.reason.length > 0,
+        "referral_outcome_reason_mismatch",
+      );
       const accrued = units(accrual.accruedBase);
       const computed = units(accrual.computedBase);
       if (!COUNTED.has(accrual.outcome)) {
