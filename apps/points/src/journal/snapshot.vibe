@@ -174,6 +174,11 @@ function groupLines(coverage: ReadonlyMap<string, ValueCoverage>, members: Reado
   return undefined
 }
 
+function scoredLines(members: ReadonlyArray<Credited>) {
+  if (members.length < 2 || members.some(({ award }) => !Number.isSafeInteger(award.amount) || award.amount < 1)) return undefined
+  return new Map(members.map(({ award }) => [award.actor.id, award.amount] as const))
+}
+
 effect function allocationTemplates(allocation: ImplementationAllocation, first: Credited, current: ReadonlyArray<Credited>, prior: ReadonlyArray<Row>) {
   const currentByActor = new Map(current.map(({ award }) => [award.actor.id, award] as const))
   const priorByActor = new Map(prior.map(({ award }) => [award.actor.id, award] as const))
@@ -516,7 +521,7 @@ effect function creditUnitGroup(store: Store, repositories: Repositories, snapsh
   const project = first.award.projectId
   const ordinary = unit === ownUnit(project, first.award.sourceId)
   const allocation = !store.units.has(unit) && ordinary ? coverage.get(first.award.sourceId)?.implementationAllocation : undefined
-  const lines = ordinary ? matchingLines(allocation, members) : groupLines(coverage, members)
+  const lines = !ordinary ? groupLines(coverage, members) : allocation === undefined ? scoredLines(members) : matchingLines(allocation, members)
   const templates = allocation === undefined || lines === undefined ? templatesOf(store, unit, members) : try allocationTemplates(allocation, first, members, [])
   const sources = [...new Set(members.map(({ award }) => award.sourceId))]
   const opened = try command(store, { awards: [...templates.values()], units: [unit], sources })

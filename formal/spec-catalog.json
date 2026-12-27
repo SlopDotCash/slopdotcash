@@ -25145,7 +25145,7 @@
     },
     {
       "path": "spec/points/journal.md",
-      "sha256": "cec9976871331ff16be60d28cc1b361524f4250229bba2435950a9bfcd3886c3",
+      "sha256": "fdf9729bc5e46d6321b7d49ad7db5d69812c96aebdbfaed603922fb12da684fb",
       "module": "points__journal",
       "stories": [
         {
@@ -25231,7 +25231,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / One verified accepted source creates one first revision per key",
-          "line": 285,
+          "line": 294,
           "definitions": [
             "SourceActor",
             "SourceEvidence",
@@ -25245,7 +25245,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A qualifying trace doubles its author's own share of a credited unit once, from December 2026",
-          "line": 326,
+          "line": 335,
           "definitions": [
             "traceDoublingFrom",
             "TraceDoublingInput",
@@ -25261,7 +25261,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A doubling that no longer equals its author's unit share is zeroed in the same batch",
-          "line": 367,
+          "line": 376,
           "definitions": [
             "doublingOrphaned",
             "canZeroOrphanedTraceDoubling",
@@ -25271,7 +25271,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Only an exact fresh collection can journal an unseen allocated review omitted from its rolling score",
-          "line": 400,
+          "line": 409,
           "definitions": [
             "OmittedReviewWindow",
             "allocatedBeforeSnapshot",
@@ -25281,7 +25281,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / An evaluated award comes only from an admitted reviewed manifest",
-          "line": 429,
+          "line": 438,
           "definitions": [
             "canAdmitManifest",
             "admitManifest",
@@ -25293,7 +25293,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A recorded award follows the latest complete snapshot's score",
-          "line": 453,
+          "line": 462,
           "definitions": [
             "rescoreBasis",
             "canRescoreUnit",
@@ -25302,7 +25302,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A reallocation keeps the unit's whole value and changes only its recipients",
-          "line": 485,
+          "line": 494,
           "definitions": [
             "latestValueDecision",
             "canReallocateUnit",
@@ -25312,7 +25312,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A source re-scored by the ingestion producer appends a reassessment",
-          "line": 519,
+          "line": 528,
           "definitions": [
             "canRescoreSource",
             "rescoreSource"
@@ -25320,7 +25320,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / An evaluated award changes only by a reviewed manifest decision, an omission zero or the incident recovery",
-          "line": 555,
+          "line": 564,
           "definitions": [
             "canDecideEvaluation",
             "decideEvaluation",
@@ -25333,7 +25333,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A penalty revision records the debit applied against the month's credit",
-          "line": 607,
+          "line": 616,
           "definitions": [
             "PenaltyEvidence",
             "requestOf",
@@ -25347,7 +25347,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A retained-batch award the batch no longer supplies is zeroed once",
-          "line": 656,
+          "line": 665,
           "definitions": [
             "RetainedBatch",
             "batchOwned",
@@ -25358,7 +25358,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A complete newer snapshot zeroes superseded credit inside its window",
-          "line": 686,
+          "line": 695,
           "definitions": [
             "SourceCoverage",
             "ReviewOmission",
@@ -25390,7 +25390,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A later assessment that reaches an October-protected source holds the overlapping work and records each hold",
-          "line": 815,
+          "line": 824,
           "definitions": [
             "octoberOriginalContributorReason",
             "octoberReviewedAcceptedLinesReason",
@@ -25423,7 +25423,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / An owner-reviewed duplicate retirement zeroes the October pool it covers",
-          "line": 904,
+          "line": 913,
           "definitions": [
             "canRetireDuplicate",
             "retireDuplicate",
@@ -25432,7 +25432,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / An owner-reviewed recipient correction redivides the October pool it covers",
-          "line": 934,
+          "line": 943,
           "definitions": [
             "canCorrectRecipients",
             "correctRecipients",
@@ -25441,7 +25441,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Payout recognition is appended once per recipient, project and cycle",
-          "line": 966,
+          "line": 975,
           "definitions": [
             "recognitionKey",
             "recognizedIn",
@@ -25455,7 +25455,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A frozen reward period, a removed PR and a ban never rewrite recorded Points",
-          "line": 1003,
+          "line": 1012,
           "definitions": [
             "canFreeze",
             "freeze",
@@ -25471,7 +25471,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / History is append-only, chained and never moves an occurrence time",
-          "line": 1031,
+          "line": 1040,
           "definitions": [
             "stepAppendOnly",
             "chainsTo",
@@ -25484,7 +25484,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A batch records the collection mode that produced it, and payout readers take only strict batches",
-          "line": 1065,
+          "line": 1074,
           "definitions": [
             "BatchMode",
             "payoutReadable",
@@ -25497,7 +25497,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Only a strict snapshot records repository coverage; a full or delta snapshot records one marker",
-          "line": 1109,
+          "line": 1118,
           "definitions": [
             "rangeCounts",
             "lawRangeBeforeAnOverlappingMarkerNeverCounts",
@@ -25516,7 +25516,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A full snapshot records which repositories it read in full",
-          "line": 1173,
+          "line": 1182,
           "definitions": [
             "fullReadPrefix",
             "recordsFullReads",
@@ -25528,7 +25528,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / An import stages only the revisions after a stored batch whose revisions are an exact prefix of the journal",
-          "line": 1201,
+          "line": 1210,
           "definitions": [
             "extendsBy",
             "stagedRevisions",
@@ -25540,7 +25540,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Public totals are views of the latest revisions, with penalties bounded by the month's credit",
-          "line": 1239,
+          "line": 1248,
           "definitions": [
             "isLatest",
             "shareOf",
@@ -25568,7 +25568,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Credited, corrected, penalized, recognized and frozen states are reachable",
-          "line": 1305,
+          "line": 1314,
           "definitions": [
             "sometimesUnitCredited",
             "sometimesRescored",
@@ -25592,7 +25592,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Simulation samples bind matching and mismatched evidence",
-          "line": 1331,
+          "line": 1340,
           "definitions": [
             "gValues",
             "unitValues",
@@ -25707,35 +25707,35 @@
         },
         {
           "target": "./reviews.md",
-          "line": 402
+          "line": 411
         },
         {
           "target": "./evaluations.md",
-          "line": 431
+          "line": 440
         },
         {
           "target": "./scoringPolicy.md",
-          "line": 456
+          "line": 465
         },
         {
           "target": "./reverts.md",
-          "line": 698
+          "line": 707
         },
         {
           "target": "./reviewedHistory.md",
-          "line": 906
+          "line": 915
         },
         {
           "target": "./reviewedHistory.md",
-          "line": 936
+          "line": 945
         },
         {
           "target": "./payoutRecognition.md",
-          "line": 968
+          "line": 977
         },
         {
           "target": "./allocation.md",
-          "line": 974
+          "line": 983
         }
       ]
     },
