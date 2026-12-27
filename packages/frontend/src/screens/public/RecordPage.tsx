@@ -38,7 +38,19 @@ const CHAIN_NAMES: Readonly<Record<string, string>> = {
   solana: "Solana",
 };
 
-function poolState(c: RecordCyclePool, now: number): string {
+/** A stored review end must name a real calendar day: Date.parse rolls 2027-02-30 to 2027-03-02. */
+function dayExists(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:T|$)/u.exec(value);
+  if (match === null || !Number.isFinite(Date.parse(value))) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return daysInMonth !== undefined && day >= 1 && day <= daysInMonth;
+}
+
+export function poolState(c: RecordCyclePool, now: number): string {
   const f = new Set(c.files);
   const state = archivedState({
     settled: c.settlement !== null,
@@ -47,7 +59,7 @@ function poolState(c: RecordCyclePool, now: number): string {
     scheduled: f.has("execution-plan.json"),
     approved: f.has("allocation.json") || c.approvedAt !== null,
     cap: c.capUsdc === null ? "CapUnknown" : c.capUsdc > 0 ? "CapAbove" : "CapZero",
-    reviewOpen: c.reviewEndsAt !== null && Date.parse(c.reviewEndsAt) > now,
+    reviewOpen: c.reviewEndsAt !== null && dayExists(c.reviewEndsAt) && Date.parse(c.reviewEndsAt) > now,
   });
   switch (state) {
     case "ArchivedPaid":
