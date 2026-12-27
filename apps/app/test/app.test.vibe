@@ -174,6 +174,7 @@ it.effect('Name each page in the served shell head (spec/frontend/routes.md, "Ea
   const deposit = try servedShell("/deposit", "local")
   const record = try servedShell("/record", "local")
   const encodedRecord = try servedShell("/%72ecord", "local")
+  const encodedTerms = try servedShell("/slopbot%2Fterms", "local")
   const receipts = try servedShell("/receipts", "local")
   const referrals = try servedShell("/referrals", "local")
   const buyback = try servedShell("/buyback", "local")
@@ -232,6 +233,7 @@ it.effect('Name each page in the served shell head (spec/frontend/routes.md, "Ea
       count(sponsorProgrammeDetail, 'href="https://slop.cash/sponsor-programmes/acme-alpha-q1"'), sponsorProgrammeDetail.includes("<title>Sponsor programme · Slop</title>")],
     [0, 1, 1, 1, true, 1, true, 0, 1, 1, 1, 1, true, 1, true, 2, 2, 3, 0, 1, true, 1, true, 1, true, false, 1, 1, true, true, true, true, 1, 1, true, 2, true, 1, 1, 1, 1, 1, 1, 1, true, 1, true, 1, true],
   ))
+  try Effect.try(() => assert.strictEqual(encodedTerms, source))
 })
 
 it.effect('Refuse a method other than GET or HEAD on a data file, naming the allowed methods (spec/points/retainedFreshness.md, "The site serves each data file from the live generation, and otherwise from its own release")', () => effect {

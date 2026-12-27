@@ -10,7 +10,7 @@ import { type BeaconEvidence, type SiteEnvironment, analyticsMayLoad } from "@re
 import { extraRouteHead, extraRouteOf, pageDescriptions } from "@repo/frontend/app/extraRouteHead"
 import { pageText } from "@repo/frontend/app/pageText"
 import { initial, open } from "../../gen/app.ts"
-import { segmentsOf } from "../address.ts"
+import { pathTo, segmentsOf } from "../address.ts"
 import { countedLink } from "./countedLink.ts"
 import { documentHead } from "../head.ts"
 
@@ -89,7 +89,7 @@ function addressHead(pathname: string, search: string) {
   const segments = segmentsOf(pathname)
   if (segments === undefined) return undefined
   const withX = new URLSearchParams(search).has("x")
-  const normalizedPath = segments.length === 0 ? "/" : `/${segments.join("/")}`
+  const normalizedPath = pathTo(segments)
   const extraRoute = extraRouteOf(normalizedPath)
   const extra = extraRoute === undefined ? undefined : extraRouteHead(extraRoute)
   const head = extra ?? documentHead(open(initial, segments, withX, false).route, undefined)
@@ -118,7 +118,7 @@ const texts = new Map<string, string | undefined>()
 function withText(html: string, pathname: string) {
   const segments = segmentsOf(pathname)
   if (segments === undefined) return html
-  const path = `/${segments.join("/")}`
+  const path = pathTo(segments)
   if (!texts.has(path) && texts.size < 64) texts.set(path, pageText(path))
   const text = texts.get(path)
   return text === undefined ? html : html.replace(/<noscript>[\s\S]*?<\/noscript>/u, () => `<noscript>${text}</noscript>`)
@@ -130,7 +130,7 @@ function attribute(value: string) {
 
 function blogSlugOf(pathname: string) {
   const segments = segmentsOf(pathname)
-  const route = segments === undefined ? undefined : extraRouteOf(`/${segments.join("/")}`)
+  const route = segments === undefined ? undefined : extraRouteOf(pathTo(segments))
   return route?.kind === "Blog" && route.target.view === "BlogPost" ? route.target.slug : undefined
 }
 
