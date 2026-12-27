@@ -14,6 +14,16 @@ describe("runs validation repository and githubUrl guards", () => {
     expect(validRepository("acme.org/widget.js")).toBe(true);
   });
 
+  it("rejects repository owners no GitHub account can have while keeping dotted owners and repos", () => {
+    for (const value of ["-acme/widget", "acme-/widget", ".acme/widget", "acme./widget", ".../widget", "ac--me/widget", `${"a".repeat(40)}/widget`, `acme/${"r".repeat(101)}`]) {
+      expect(validRepository(value)).toBe(false);
+    }
+
+    expect(validRepository("ac-me/widget")).toBe(true);
+    expect(validRepository("acme/.github")).toBe(true);
+    expect(validRepository(`acme/${"r".repeat(100)}`)).toBe(true);
+  });
+
   it("rejects userinfo and non-default ports in validGithubUrl while keeping standard HTTPS GitHub URLs", () => {
     expect(validGithubUrl("https://user:pass@github.com/SlopDotCash/slopdotcash/pull/1")).toBe(false);
     expect(validGithubUrl("https://token@github.com/SlopDotCash/slopdotcash/pull/1")).toBe(false);

@@ -22,9 +22,11 @@ export function validIdentifier(value: unknown): value is string {
 
 /** @throws {never} */
 export function validRepository(value: unknown): value is string {
-  if (typeof value !== "string" || !repositoryPattern.test(value)) return false;
+  if (typeof value !== "string" || value.length > 201 || !repositoryPattern.test(value)) return false;
   const [owner, repo] = value.split("/");
-  return owner !== "." && owner !== ".." && repo !== "." && repo !== "..";
+  if (owner === undefined || repo === undefined || owner.length > 39 || repo.length > 100) return false;
+  if (!/^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/u.test(owner) || /[._-]{2}/u.test(owner)) return false;
+  return repo !== "." && repo !== "..";
 }
 
 /** @throws {never} */
