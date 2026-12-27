@@ -74,6 +74,10 @@ effect function completion(flowId: string, identity: ResolvedIdentity) {
 }
 
 effect function claimed(flow: FlowRow, code: string, refusedByGitHub: boolean) {
+  if (flow.encrypted_pkce_verifier === null || flow.pkce_iv === null) {
+    try abandon(flow.id)
+    return try failed(callbackRows.signInExpired)
+  }
   if (!(try browserBound(flow))) {
     try abandon(flow.id)
     return try failed(callbackRows.signInNotStartedHere)
@@ -119,7 +123,7 @@ effect function callback() {
     when Rejected: undefined;
     default: throw error;
   }
-  if (flow === undefined || flow.encrypted_pkce_verifier === null || flow.pkce_iv === null) return try failed(callbackRows.signInExpired)
+  if (flow === undefined) return try failed(callbackRows.signInExpired)
   return claimed(flow, code, refusedByGitHub) catch effect (error) => {
     try abandon(flow.id)
     throw error
