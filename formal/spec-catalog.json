@@ -42442,7 +42442,7 @@
     },
     {
       "path": "spec/slopbot/cardPages.md",
-      "sha256": "30ee9084309732c70d17d116908ab8064ba50c51539c37ecdc41b755f330a13f",
+      "sha256": "5795ab507e2b99b02b90f8dd07b3e0690544c65c37bcabe921b5a6b10c7a781d",
       "module": "slopbot__cardPages",
       "stories": [
         {
@@ -42538,8 +42538,16 @@
           ]
         },
         {
-          "heading": "Story: Save a card, see what it paid, and run the gate from the site / Samples cover each answer, card and charge",
+          "heading": "Story: Save a card, see what it paid, and run the gate from the site / Setup offers Sloperator once the gate is on, and says what a close costs",
           "line": 319,
+          "definitions": [
+            "offersSloperator",
+            "lawNoOfferBeforeTheGate"
+          ]
+        },
+        {
+          "heading": "Story: Save a card, see what it paid, and run the gate from the site / Samples cover each answer, card and charge",
+          "line": 334,
           "definitions": [
             "peopleValues",
             "checkedAtValues",
