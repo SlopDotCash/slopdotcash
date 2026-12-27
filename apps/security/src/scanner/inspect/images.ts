@@ -98,6 +98,21 @@ function wellFormedJpeg(bytes: Uint8Array): boolean {
     if (offset + 4 > n) return false;
     const length = (at(bytes, offset + 2) << 8) | at(bytes, offset + 3);
     if (length < 2 || offset + 2 + length > n) return false;
+    if (marker === 0xdb) {
+      let table = offset + 4;
+      const segmentEnd = offset + 2 + length;
+      while (table < segmentEnd) {
+        const precision = at(bytes, table) >> 4;
+        const size = precision === 0 ? 64 : precision === 1 ? 128 : 0;
+        if (size === 0 || table + 1 + size > segmentEnd) return false;
+        for (let i = 0; i < 64; i += 1) {
+          const value = precision === 0 ? at(bytes, table + 1 + i) : (at(bytes, table + 1 + 2 * i) << 8) | at(bytes, table + 2 + 2 * i);
+          if (value === 0) return false;
+        }
+        table += 1 + size;
+      }
+      if (table !== segmentEnd) return false;
+    }
     if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) hasSof = true;
     offset += 2 + length;
     if (marker === 0xda) {
