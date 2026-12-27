@@ -250,6 +250,10 @@ reassessment under the v2 score or value rule with that decision's source,
 effective time in `[0, now]` and reason, and its delta is the unit's whole
 value (the prior amount is zero).
 
+A work-unit id names a unit only within its project. Two merged sources of
+one project and month that carry one id are one unit and only the first is
+credited; the same id in another project names another unit.
+
 ```quint
 type UnitCredit = { project: str, unit: int, recipients: List[A::Recipient], completeLines: bool, occurredAt: int,
   repositoryCountsFrom: int, projectCollected: bool, rule: SourceRule, provisional: bool, digest: str, decision: Decision }

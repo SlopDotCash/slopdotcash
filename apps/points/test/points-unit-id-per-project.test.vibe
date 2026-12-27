@@ -1,0 +1,79 @@
+// spec/points/journal.md, "One current accepted unit is credited once with its whole value"
+import { assert, it } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import type { Actor, Assessment, Commit, MergedPull, Ratification, ScoringFacts } from "../src/score/facts.vibe"
+import { scoreSnapshot } from "../src/score/snapshot.vibe"
+import { type CreditKey, admits } from "../src/score/standing.ts"
+
+const app = "ada/widgets"
+const site = "ada/website"
+const actor = (login: string): Actor => ({ id: `U_${login}`, login, avatarUrl: `https://avatars.githubusercontent.com/${login}`, url: `https://github.com/${login}`, kind: "User" })
+const [grace, linus, mary, owner] = ["grace", "linus", "mary", "owner"].map(actor) as [Actor, Actor, Actor, Actor]
+
+function commit(oid: string, author: Actor): Commit {
+  return { oid, parentCount: 1, author, retained: null, additions: 5, deletions: 0, attributions: [{ limited: false, files: [{ filename: `${oid}.ts`, previousFilename: null, additions: 5, deletions: 0 }] }], resolutions: [] }
+}
+
+function pull(repository: string, project: string, number: number, mergedAt: string, author: Actor, assessment: Assessment | null = null): MergedPull {
+  const id = `PR_${project}_${number}`
+  return { id, number, repository, project, url: `https://github.com/${repository}/pull/${number}`, title: `Change ${number}`, mergedAt, author, headRefOid: String(number).padStart(40, "a"), commits: [commit(`${project}${number}`, author)], reviews: [], assessment, ratification: null, reviewValues: [], externalPrize: false, traceUpload: false, automatedReviews: [] }
+}
+
+function ratifiedAs(source: MergedPull, workUnitId: string): MergedPull {
+  const ratification: Ratification = {
+    tier: "micro", maintainer: owner, authority: { maintainer: owner, project: source.project, permission: "WritePermission" }, coRatifiers: [], securityRisk: false, proposals: [], head: source.headRefOid,
+    record: `IC_${source.id}`, sourceId: `IC_${source.id}`, url: `${source.url}#issuecomment-1`, at: "2026-12-20T12:00:00.000Z", reason: "Ratified by the maintainer.", workUnitId,
+  }
+  return { ...source, ratification }
+}
+
+const large = (head: string): Assessment => ({ tier: "large", source: "PaidApiReceipt", digest: "a".repeat(64), rubric: "slop-value-v1", model: "model", head, recordedAt: "2026-12-15T00:00:00.000Z", rationale: "Assessed." })
+const plain = pull(app, "widgets", 7, "2026-12-10T10:00:00Z", grace)
+const sized = pull(app, "widgets", 8, "2026-12-11T10:00:00Z", linus, large("8".padStart(40, "a")))
+const own = [plain, sized]
+
+function facts(merged: ReadonlyArray<MergedPull>, acceptanceOrder: boolean): ScoringFacts {
+  return {
+    windowFrom: "2026-11-27T00:00:00.000Z", windowTo: "2027-01-01T00:00:00.000Z", merged, closedUnmerged: [], contexts: [], joint: [], attributionHolds: new Set(), heldUnits: [], openReviewedAt: [], penalties: [],
+    projects: new Map([[app, "widgets"], [site, "website"]]), bans: new Map(), activity: new Map(),
+    ...(acceptanceOrder ? { acceptedImplementationDigests: new Map(merged.map((source) => [source.id, `digest-${source.id}`] as const)) } : {}),
+  }
+}
+
+effect function merges(merged: ReadonlyArray<MergedPull>, acceptanceOrder: boolean) {
+  const scored = try scoreSnapshot(facts(merged, acceptanceOrder))
+  return scored.ledger.filter((event) => event.category === "merged-pull-request").map((event) => `${event.repository}#${event.source.number} ${event.actor.login} ${event.scoreThirds}`).sort()
+}
+
+const key = (over: Partial<CreditKey>): CreditKey => ({ actor: "U_grace", project: "widgets", month: "2026-12", unit: "wu_ada_widgets_pr_7", source: "PR_1", merged: true, ...over })
+
+for (const [order, day, acceptanceOrder] of [["newest first", "2026-12-28", false], ["acceptance order", "2026-12-02", true]] as const) {
+  it.effect(`One id in two projects credits both projects' merges, ${order}`, () => effect {
+    provide webCrypto {
+      const named = own.map((source, index) => ratifiedAs(pull(site, "website", index + 1, `${day}T10:0${index}:00Z`, mary), `wu_ada_widgets_pr_${source.number}`))
+      const alone = try merges(own, acceptanceOrder)
+      const both = try merges([...own, ...named], acceptanceOrder)
+      try Effect.try(() => {
+        assert.strictEqual(alone.length, 2)
+        assert.deepStrictEqual(both, [...alone, `${site}#1 mary 1`, `${site}#2 mary 1`].sort())
+      })
+    }
+  })
+
+  it.effect(`One id twice in one project is credited once, ${order}`, () => effect {
+    provide webCrypto {
+      const again = ratifiedAs(pull(app, "widgets", 9, `${day}T10:00:00Z`, mary), `wu_ada_widgets_pr_${plain.number}`)
+      const both = try merges([plain, again], acceptanceOrder)
+      try Effect.try(() => assert.deepStrictEqual(both, [`${app}#9 mary 1`]))
+    }
+  })
+}
+
+it("A second merged source conflicts only within its project and month", () => {
+  const credited = [key({})]
+  const other = { actor: "U_mary", source: "PR_2" }
+  assert.isFalse(admits(credited, key(other)))
+  assert.isTrue(admits(credited, key({ ...other, project: "website" })))
+  assert.isTrue(admits(credited, key({ ...other, month: "2027-01" })))
+  assert.isFalse(admits(credited, key({ source: "PR_2" })))
+})

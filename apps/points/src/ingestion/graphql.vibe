@@ -77,6 +77,7 @@ interface Rests {
 export service Graphql {
   execute(document: string, variables?: Variables, options?: ExecuteOptions): JsonRecord!GraphqlFailure
   compareCommitPage(owner: string, name: string, base: string, head: string, page: number): JsonRecord!GraphqlFailure
+  commitsFrom(owner: string, name: string, head: string): JsonRecord!GraphqlFailure
   ensureBudget(requiredCost: number): void!(GraphqlFailed | BudgetExceeded)
   availableBudget(): number!!
   tryReferenceDiscussion(variables: DiscussionVariables, deadlineMs: number): (JsonRecord | null)!(GraphqlFailure | IngestionCheckpoint)
@@ -130,8 +131,11 @@ effect function parsedText(body: string) {
 }
 
 effect function comparisonBuildTimedOut(status: number, body: string) {
-  if (status !== 422) return false
-  return record(try parsedText(body))?.message === comparisonTimeout
+  return comparisonTooSlow(status, status === 422 ? record(try parsedText(body)) : undefined)
+}
+
+function comparisonTooSlow(status: number, answer: JsonRecord | undefined) {
+  return status === 422 && answer?.message === comparisonTimeout
 }
 
 effect function secondaryRateLimitDelayMs(status: number, headers: Readonly<Record<string, string>>, body: string) {
@@ -409,9 +413,12 @@ export function graphqlClient(options: GraphqlOptions) {
 
     effect function answered(status: number, payload: unknown, active: Variables, options: ExecuteOptions, restPath: string | undefined, sent: ReturnType<typeof window.sent>) {
       const label = restPath === undefined ? "GitHub GraphQL" : "GitHub comparison"
-      const envelope = record(payload)
+      const envelope = restPath !== undefined && Array.isArray(payload) ? { commits: payload } : record(payload)
       if (envelope === undefined) throw new GraphqlFailed({ message: "GitHub GraphQL response must be an object" })
-      if (status < 200 || status >= 300) throw new GraphqlFailed({ message: `${label} HTTP ${status}: ${sanitizeGraphqlError(envelope.message)}` })
+      if (status < 200 || status >= 300) {
+        const comparisonRefused = restPath !== undefined && comparisonTooSlow(status, envelope)
+        throw new GraphqlFailed({ message: `${label} HTTP ${status}: ${sanitizeGraphqlError(envelope.message)}${restPath === undefined ? "" : ` (${restPath})`}`, ...(comparisonRefused ? { comparisonRefused } : {}) })
+      }
       const unavailable = restPath === undefined ? unavailableRequestedSources(envelope, active) : []
       const statistics = restPath === undefined && options.commitStatistics === true ? commitStatisticsFailure(envelope, active) : undefined
       const errors = envelope.errors
@@ -496,6 +503,7 @@ export function graphqlClient(options: GraphqlOptions) {
     return {
       execute: (document, variables = {}, options = {}) => executeRequest(document, variables, options, undefined),
       compareCommitPage: (owner, name, base, head, page) => executeRequest("", {}, {}, `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/compare/${base}...${head}?per_page=${graphqlPageSize}&page=${page}`),
+      commitsFrom: (owner, name, head) => executeRequest("", {}, {}, `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/commits?sha=${head}&per_page=${graphqlPageSize}`),
       ensureBudget: window.ensureBudget,
       availableBudget: () => Effect.sync(window.available),
       tryReferenceDiscussion: (variables, deadlineMs) => gate.joined(referenceDiscussion(variables, deadlineMs)),

@@ -23,7 +23,7 @@ function nodeOf(fake: Fake, id: string) {
 function innerOf(fake: Fake) {
   const unsupported = () => die("Unexpected GitHub read")
   return Layer.succeed(Graphql, {
-    compareCommitPage: unsupported, ensureBudget: () => Effect.void, availableBudget: () => succeed(1000),
+    compareCommitPage: unsupported, commitsFrom: unsupported, ensureBudget: () => Effect.void, availableBudget: () => succeed(1000),
     tryReferenceDiscussion: unsupported, requestCount: () => succeed(fake.details.length), rateLimit: unsupported,
     execute: (query, variables) => effect {
       const ids = variables?.ids as ReadonlyArray<string>
@@ -92,7 +92,7 @@ it.live(`Issue reference count drift refreshes a kept first page and persistent 
       const cursors: string[] = []
       const unsupported = () => die("Unexpected GitHub read")
       const inner = Layer.succeed(Graphql, {
-        compareCommitPage: unsupported, ensureBudget: () => Effect.void, availableBudget: () => succeed(1000),
+        compareCommitPage: unsupported, commitsFrom: unsupported, ensureBudget: () => Effect.void, availableBudget: () => succeed(1000),
         tryReferenceDiscussion: unsupported, requestCount: () => succeed(0), rateLimit: unsupported,
         execute: (query, variables) => effect {
           if (query === keptUpdatesQuery) return { nodes: [{ __typename: "Issue", id, updatedAt }] }
@@ -193,7 +193,7 @@ it.live('A kept issue answer whose referenced pull request changed state is read
       })
       const unsupported = () => die("Unexpected GitHub read")
       const inner = Layer.succeed(Graphql, {
-        compareCommitPage: unsupported, ensureBudget: () => Effect.void, availableBudget: () => succeed(1000),
+        compareCommitPage: unsupported, commitsFrom: unsupported, ensureBudget: () => Effect.void, availableBudget: () => succeed(1000),
         tryReferenceDiscussion: unsupported, requestCount: () => succeed(0), rateLimit: unsupported,
         execute: (query, variables) => effect {
           const ids = variables?.ids as ReadonlyArray<string>

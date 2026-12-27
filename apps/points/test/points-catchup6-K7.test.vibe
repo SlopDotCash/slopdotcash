@@ -647,7 +647,7 @@ layer(NodeServices.layer, { excludeTestServices: true, timeout: "300 seconds" })
           const ids = Array.isArray(variables?.ids) ? variables.ids : []
           return { nodes: ids.map((id: string) => nodes.get(id)) }
         },
-        compareCommitPage: () => Effect.succeed({}),
+        compareCommitPage: () => Effect.succeed({}), commitsFrom: () => Effect.succeed({}),
         ensureBudget: () => Effect.void,
         availableBudget: () => Effect.succeed(5000),
         tryReferenceDiscussion: () => Effect.succeed(null),

@@ -29,7 +29,7 @@ import { type Qualification, doublingQualifications } from "../feeds/traces.vibe
 import { workUnitJournal } from "../feeds/value.vibe"
 import { type PullRequestEvidence, evidenceVerificationCandidates, verifyPullRequestEvidence } from "../evidence/artifacts.vibe"
 import { type MergedRepository, type MergedWork, type RepositoryCollection, collectMergedWork, confirmReviewCensus, probeUnavailableSources, withoutItems } from "../merged/collection.vibe"
-import { commitLineLoader } from "../merged/commits.vibe"
+import { type RangeCommits, commitLineLoader } from "../merged/commits.vibe"
 import { implementationAnswers, sampledEvidence } from "../implementation/answers.vibe"
 import { type ImplementationCollected, type ImplementationRequest, type JournalReader, implementationFacts } from "../implementation/facts.vibe"
 import type { MemoSession } from "../memo/memo.vibe"
@@ -78,6 +78,7 @@ export interface CollectRequest extends CollectOptions {
   readonly skipAudit?: boolean
   readonly onSaved?: (read: SavedRead) => void!!
   readonly resume?: SavedRead
+  readonly rangeCommits?: RangeCommits
 }
 
 export type ValueLoad = (census: ValueCensus) => ValueInputsRead!(ValueFeedUnavailable | ValueEvidenceRefused)
@@ -492,6 +493,7 @@ effect function generation(request: CollectRequest, bounds: WindowBounds, regist
     evaluatedReviewKeys: new Set(),
     recollection,
     ...(rereads === undefined ? {} : { rereads }),
+    ...(request.rangeCommits === undefined ? {} : { rangeCommits: request.rangeCommits }),
   }, (repository, reservedCost) => openCollection(repository, reservedCost, bounds, ids, setup.views, rereads), commitLineLoader(undefined, request.memo?.commitLines))
   try confirmReviewCensus(listed, rereads)
   request.dirty?.left?.leave(rereads?.failed ?? [])
@@ -549,6 +551,7 @@ effect function deltaGeneration(request: CollectRequest, bounds: WindowBounds, r
     recollection,
     commitLines: commitLineLoader(undefined, request.memo?.commitLines),
     ...(rereads === undefined ? {} : { rereads }),
+    ...(request.rangeCommits === undefined ? {} : { rangeCommits: request.rangeCommits }),
   })
   request.dirty?.left?.leave(rereads?.failed ?? [])
   const again: ReadAgain = { ids: delta.reread, changed, dirty: new Set([...base.dirty, ...rereads?.failed ?? [], ...rereads?.malformed ?? []]) }
