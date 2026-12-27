@@ -29,6 +29,10 @@ export function referralLink(origin: string, code: string): string {
   return `${origin}${referralLinkPrefix}${code}`
 }
 
+export function slopbotReferralLink(origin: string, code: string): string {
+  return `${referralLink(origin, code)}/slopbot`
+}
+
 function failureMessage(failure: CallFailure): string {
   switch (failure._tag) {
     case "Refused": return failure.status < 500 && failure.message !== "" ? failure.message : referralMessages.unsaved
