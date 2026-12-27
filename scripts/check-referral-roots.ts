@@ -98,6 +98,7 @@ interface PublicFile {
   epoch: number;
   mode: string;
   generatedAt: string;
+  runId: string;
   parameters: {
     rateBasePerMicro: string;
     tokenDecimals: number;
@@ -190,6 +191,13 @@ export async function checkReferralFiles(options: {
         file.mode === row.mode &&
         ["dry_run", "live"].includes(file.mode) &&
         file.generatedAt === row.createdAt &&
+        // The producer stamps every filed month with the filing run's id,
+        // `rrun_` plus a random UUIDv4 (accrualJobs.vibe builds it from
+        // randomId()); one run may file several months under the same id,
+        // but no other shape can come from it.
+        /^rrun_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u.test(
+          file.runId,
+        ) &&
         Date.parse(file.generatedAt) >= Date.parse(periodBounds(period).end) &&
         Date.parse(file.generatedAt) <= options.now.getTime() &&
         file.parameters.claimChain === "robinhood" &&
