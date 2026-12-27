@@ -20,6 +20,8 @@ describe("MP4 movie fragment header", () => {
     ["moof with wide-size mfhd", mp4(wideBox("mfhd", [0, 0, 0, 0, 0, 0, 0, 1])), "mp4"],
     ["no moof, plain mdat", new Uint8Array([...ftyp, ...moov, ...box("mdat", [1])]), "mp4"],
     ["empty moof", mp4([]), null],
+    ["empty moof at end of file", new Uint8Array([...ftyp, ...moov, ...box("moof", [])]), null],
+    ["moof with mfhd header only at end of file", new Uint8Array([...ftyp, ...moov, ...box("moof", [...be32(8), ...text("mfhd")])]), null],
     ["moof with traf but no mfhd", mp4(traf), null],
     ["mfhd body too short for a sequence number", mp4(box("mfhd", [0, 0, 0, 0])), null],
     ["mfhd size overruns the moof", mp4([...be32(64), ...text("mfhd"), 0, 0, 0, 0, 0, 0, 0, 1]), null],
