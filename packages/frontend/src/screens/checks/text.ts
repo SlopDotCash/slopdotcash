@@ -1,5 +1,6 @@
 // spec/slopbot/humanChecks.md, "A request fixes its kind, its written steps or question, and the named environment of a device test"; spec/slopbot/humanChecks.md, "A claim waits 24 hours for the requester to assign the claimer's wallet on chain, and the record follows only the chain"; spec/slopbot/humanChecks.md, "The fee follows only finalized contract events: revoke and expiry refund it whole, release and collection pay the split"
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
+import { storedInstant } from "../../app/format.ts";
 
 export const checkKinds = [
   ["ChangeReview", "Change review"],
@@ -87,6 +88,6 @@ export function sharePercent(shareBps: number): string {
 
 /** @throws {never} */
 export function utcTime(iso: string): string {
-  const at = new Date(iso);
-  return Number.isNaN(at.getTime()) ? iso : `${timeFormat.format(at)} UTC`;
+  const at = storedInstant(iso);
+  return at === undefined ? iso : `${timeFormat.format(at)} UTC`;
 }

@@ -1,4 +1,5 @@
 // spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/slopbot/cardPages.md, "Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out"
+import { storedInstant } from "../../app/format.ts";
 import type { CardRepositoryView, SavedCardView } from "./cards.vibe";
 import { price } from "./money.ts";
 import { cardTerms } from "./terms.ts";
@@ -7,8 +8,8 @@ const format = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric"
 
 /** @throws {never} */
 export function utc(iso: string): string {
-  const at = new Date(iso);
-  return Number.isNaN(at.getTime()) ? iso : `${format.format(at)} UTC`;
+  const at = storedInstant(iso);
+  return at === undefined ? iso : `${format.format(at)} UTC`;
 }
 
 /** @throws {never} */
