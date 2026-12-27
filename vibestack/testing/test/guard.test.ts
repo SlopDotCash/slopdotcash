@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decide, shellWrites } from "../../guard.ts";
+import { decide, shellDeletes, shellWrites } from "../../guard.ts";
 
 describe("shellWrites", () => {
   it("counts >&file as a write, like &>file and >file", () => {
@@ -26,6 +26,14 @@ describe("shellWrites", () => {
     expect(shellWrites("cd -L gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("cd -- gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("cd gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
+  });
+
+  it("resolves writes and deletes after pushd and popd in the directory they name", () => {
+    expect(shellWrites("pushd gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("pushd gen && popd && echo x > f", "/repo")).toEqual(["/repo/f"]);
+    expect(shellWrites("pushd gen && pushd sub && popd && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("(pushd gen && echo x > f) && echo y > g", "/repo")).toEqual(["/repo/gen/f", "/repo/g"]);
+    expect(shellDeletes("pushd gen && rm f.test.ts", "/repo")).toEqual(["/repo/gen/f.test.ts"]);
   });
 });
 
