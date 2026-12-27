@@ -57,6 +57,7 @@ function woff(length: number, signature: number): Uint8Array {
     bytes.set(utf8("head"), 44)
     view.setUint32(48, 64)
   }
+  if (signature === 0x774f4632) view.setUint32(16, 28)
   return bytes
 }
 

@@ -238,7 +238,9 @@ function wellFormedWoff(bytes: Uint8Array): boolean {
 }
 
 function wellFormedWoff2(bytes: Uint8Array): boolean {
-  return bytes.length >= 48 && uint32(bytes, 0) === 0x774f4632 && uint32(bytes, 8) === bytes.length && uint16(bytes, 12) > 0 && uint16(bytes, 14) === 0;
+  if (bytes.length < 48 || uint32(bytes, 0) !== 0x774f4632 || uint32(bytes, 8) !== bytes.length || uint16(bytes, 12) === 0 || uint16(bytes, 14) !== 0) return false;
+  const totalSfntSize = uint32(bytes, 16);
+  return totalSfntSize >= 12 + 16 * uint16(bytes, 12) && totalSfntSize % 4 === 0;
 }
 
 function wellFormedBitmap(bytes: Uint8Array): boolean {
