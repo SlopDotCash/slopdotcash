@@ -106,11 +106,14 @@ is still followed.
 
 Never roll the site or the payment approvers (the attester Workers) back past the
 release that brought migration `0284_payout_holds.sql` once a month was proposed under
-it, whatever the two payout switches say. Months proposed from then on keep a random
+it, or once an approval was withdrawn for a hold, whatever the two payout switches say.
+Months proposed from then on keep a random
 secret for each part (`source_secret`). Older code works the source out from the account
 instead, finds that it differs and refuses the whole month, so everybody in it waits.
 Older site code also publishes a held account's part open again. If you must go back
 further, first release a small fix on the older code that still reads `source_secret`.
+Older approver code also cannot read a stored withdrawal with the reason `on-hold`. It
+refuses it on every run, and every later approval on that network waits behind it.
 
 The payment sender and the site go back together. An older site has no
 `/api/v1/operator/payout-holds`: the new sender pays from its last copy for six hours and
@@ -123,13 +126,18 @@ release applies. If it runs in between it fails, and the next day's run repeats 
 
 ## A withdrawal that does not go through
 
-An email says that a payment signed before a hold could not be withdrawn within an
-hour. The money is safe, but later payments on that network may wait behind it.
+An email says that a payment or a wallet approval signed before a hold could not be
+withdrawn within an hour. The money is safe, but later payments or approvals on that
+network may wait behind it.
 
 1. On the server read the sender's log. The `withdrawal` result with the state `waiting`
    gives the reason.
 2. A gas limit: raise `gas.perTransaction` or `gas.perDay` in that network's config, or
    wait for the next UTC day. A network fee above the replacement cap: wait for it to fall.
+   For a wallet approval read the attester Worker's log instead: a line
+   `stored_approval_withdrawal_stuck` names the network. It has no limit to raise in a
+   config, so wait for the fee to fall. When it never goes through, the approval had offered
+   more than the replacement's cap of 10 gwei allows, and that cap must be raised in code.
 3. The next run sends the empty transaction by itself. The email stops once it is mined.
    Do not send anything by hand from the sender's wallet, and do not edit its journal.
 
