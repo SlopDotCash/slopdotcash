@@ -1,5 +1,6 @@
 // spec/settlement/escrow.md, "Events apply once, in canonical block and event order"; spec/settlement/escrow.md, "On EVM a legacy V1 root commits every leaf at once and counts an identical existing award once"; spec/settlement/escrow.md, "A proven leaf reclassifies pool gross into one award without debiting free funds"; spec/settlement/bindingAuthority.md, "Only the current authority binds, for the current version and before expiry, with the wallet's own signature"; spec/contracts/evmEscrow.md, "The owner pledges an amount to each of up to twelve months, raising but never lowering an open pledge"; spec/contracts/evmEscrow.md, "Anyone expires a pledge whose period's window closed without admission"
 import { toEventSelector } from "viem";
+import { isPeriod } from "../../kernels/calendar.ts";
 import { type Bytes32, type EvmAddress, type Hex, U8_MAX, U32_MAX, U64_MAX, U128_MAX, U256_MAX, bytes32, evmAddress, isZero, wordAddress, wordBool, wordBytes32, wordUint } from "./abi.ts";
 
 export interface EscrowLog {
@@ -128,20 +129,20 @@ const layouts: ReadonlyArray<Layout> = [
   {
     signature: "MonthlyCommitted(uint32,bytes32,uint128,uint256)", indexed: 1, data: 3,
     read: (t, d) => ({ name: "MonthlyCommitted", period: t.small(U32_MAX), allocationRoot: d.bytes32(), gross: d.uint(U128_MAX), awards: d.uint(U256_MAX) }),
-    valid: (e) => e.name === "MonthlyCommitted" && positive(e.awards) && !isZero(e.allocationRoot),
+    valid: (e) => e.name === "MonthlyCommitted" && isPeriod(e.period) && positive(e.awards) && !isZero(e.allocationRoot),
   },
   {
     signature: "MonthlyReserved(uint32,bytes32,bytes32,uint128,uint128,uint32,uint256)", indexed: 1, data: 6,
     read: (t, d) => ({ name: "MonthlyReserved", period: t.small(U32_MAX), allocationDigest: d.bytes32(), allocationRoot: d.bytes32(), wholeGross: d.uint(U128_MAX), remainingGross: d.uint(U128_MAX), count: d.small(U32_MAX), sourceSequence: d.uint(U256_MAX) }),
-    valid: (e) => e.name === "MonthlyReserved" && !isZero(e.allocationDigest) && !isZero(e.allocationRoot) && positive(e.wholeGross) && e.remainingGross <= e.wholeGross && (e.count === 0) === (e.remainingGross === 0n),
+    valid: (e) => e.name === "MonthlyReserved" && isPeriod(e.period) && !isZero(e.allocationDigest) && !isZero(e.allocationRoot) && positive(e.wholeGross) && e.remainingGross <= e.wholeGross && (e.count === 0) === (e.remainingGross === 0n),
   },
   {
     signature: "MonthlyReserveReleased(uint32,bytes32,uint128,uint128)", indexed: 1, data: 3,
     read: (t, d) => ({ name: "MonthlyReserveReleased", period: t.small(U32_MAX), allocationDigest: d.bytes32(), remainingGross: d.uint(U128_MAX), releasedGross: d.uint(U128_MAX) }),
-    valid: (e) => e.name === "MonthlyReserveReleased" && positive(e.releasedGross) && e.releasedGross <= e.remainingGross,
+    valid: (e) => e.name === "MonthlyReserveReleased" && isPeriod(e.period) && positive(e.releasedGross) && e.releasedGross <= e.remainingGross,
   },
-  { signature: "MonthPledged(uint32,uint128)", indexed: 1, data: 1, read: (t, d) => ({ name: "MonthPledged", period: t.small(U32_MAX), amount: d.uint(U128_MAX) }), valid: (e) => e.name === "MonthPledged" && positive(e.amount) },
-  { signature: "PledgeClosed(uint32,uint128,bool)", indexed: 1, data: 2, read: (t, d) => ({ name: "PledgeClosed", period: t.small(U32_MAX), amount: d.uint(U128_MAX), reserved: d.bool() }), valid: always },
+  { signature: "MonthPledged(uint32,uint128)", indexed: 1, data: 1, read: (t, d) => ({ name: "MonthPledged", period: t.small(U32_MAX), amount: d.uint(U128_MAX) }), valid: (e) => e.name === "MonthPledged" && isPeriod(e.period) && positive(e.amount) },
+  { signature: "PledgeClosed(uint32,uint128,bool)", indexed: 1, data: 2, read: (t, d) => ({ name: "PledgeClosed", period: t.small(U32_MAX), amount: d.uint(U128_MAX), reserved: d.bool() }), valid: (e) => e.name === "PledgeClosed" && isPeriod(e.period) },
   { signature: "Upgraded(address)", indexed: 1, data: 0, read: (t) => ({ name: "Upgraded", implementation: t.address() }), valid: (e) => e.name === "Upgraded" && !isZero(e.implementation) },
   {
     signature: "VaultCreated(bytes32,address,address,address,uint8,uint8)", indexed: 3, data: 3,
