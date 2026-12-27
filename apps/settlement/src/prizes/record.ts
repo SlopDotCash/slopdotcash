@@ -146,6 +146,8 @@ export function listedRepositoryIn(manifestText: string, key: string): ListedRep
   const repository = recordOf(manifest.repositories[index]);
   if (repository === undefined || typeof repository.id !== "string") return undefined;
   const githubId = index === 0 ? recordOf(manifest.authority)?.repositoryId : repository.githubId;
-  if ((typeof githubId !== "string" && typeof githubId !== "number") || String(githubId) === "") return undefined;
+  const canonical = typeof githubId === "string" ? /^[1-9][0-9]*$/.test(githubId)
+    : typeof githubId === "number" && Number.isSafeInteger(githubId) && githubId > 0;
+  if (!canonical) return undefined;
   return { fullName: repository.id, githubId: String(githubId) };
 }
