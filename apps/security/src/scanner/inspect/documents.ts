@@ -19,6 +19,7 @@ interface PdfObject {
 
 class PdfReader {
   position = 0;
+  invalid = false;
   readonly text: string;
   constructor(text: string) {
     this.text = text;
@@ -59,7 +60,12 @@ class PdfReader {
     if (c === undefined || c === "%") return null;
     if (c === "/") {
       this.position += 1;
-      return { kind: "name", value: this.regular().replace(/#([0-9a-f]{2})/giu, (_, hex: string) => String.fromCharCode(Number.parseInt(hex, 16))) };
+      const raw = this.regular();
+      if (/#(?:00|(?![0-9a-f]{2}))/iu.test(raw)) {
+        this.invalid = true;
+        return null;
+      }
+      return { kind: "name", value: raw.replace(/#([0-9a-f]{2})/giu, (_, hex: string) => String.fromCharCode(Number.parseInt(hex, 16))) };
     }
     if (c === "(") {
       let depth = 0;
@@ -132,7 +138,7 @@ function passiveObjectStream(data: string, filter: string | null, names: Readonl
     const found: string[] = [];
     for (;;) {
       const token = reader.token();
-      if (token === null) return reader.position >= inner.length && passive(found);
+      if (token === null) return !reader.invalid && reader.position >= inner.length && passive(found);
       if (token.kind === "name") found.push(token.value);
     }
   } catch {
