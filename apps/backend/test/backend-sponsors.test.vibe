@@ -477,6 +477,44 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       { shortNameRefused: [400, "invalid_request"], createdStatus: 201, depositedStatus: 201 },
     )
   })
+
+  it.effect(`sponsorProgrammeCreatedOutOfRotation: a programme created for a project already out of rotation is created out of rotation with its receipt (${storySetup}; ${storyOut}; ${ruleOwner})`, () => effect {
+    const area = try Area
+    const owner = try member("131", "out-create-owner")
+    const sponsor = try member("232", "out-create-sponsor")
+    try seedProject("proj-out-create", owner.githubId, owner.login)
+    const nowIso = new Date().toISOString()
+    try area.sql(
+      "INSERT INTO repository_merge_activity (project_id, repository, observed_at, attempted_at, failure, waiting_outside, waiting_capped, merged_outside_30d, last_merged_at) VALUES (?, ?, ?, ?, NULL, 55, 0, 0, NULL)",
+      "proj-out-create",
+      "out-create-owner/proj-out-create",
+      nowIso,
+      nowIso,
+    )
+    const created = try area.request("/api/v1/sponsor-programmes", {
+      json: {
+        id: "out-create-q1",
+        projectId: "proj-out-create",
+        sponsorName: "Out Create Foundation",
+        startMonth: "2026-12",
+        months: 3,
+        monthlyBudgetMinor: "5000000000",
+        asset: "USDC",
+        network: "base",
+        rulesUrl: "https://acme.example/sponsor-rules-v1.md",
+        rulesSha256: sampleRulesSha,
+        termsVersion: SPONSOR_PROGRAMME_TERMS.version,
+        termsSha256: SPONSOR_PROGRAMME_TERMS.sha256,
+      },
+      headers: { cookie: sponsor.cookie },
+    })
+    const createdProg = fields(created).programme as Body
+    const receiptKinds = (try area.sql("SELECT kind FROM sponsor_programme_receipts WHERE programme_id = ? ORDER BY kind", "out-create-q1")).map((row) => row.kind)
+    try same(
+      { createdStatus: created.status, outOfRotation: createdProg.outOfRotation, receiptKinds },
+      { createdStatus: 201, outOfRotation: true, receiptKinds: ["out_of_rotation", "terms_signed"] },
+    )
+  })
 })
 
 const DirectDb = Layer.effect(D1, effect {

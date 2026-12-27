@@ -286,7 +286,7 @@ export effect function insertProgramme(input: NewProgramme, nowMs: number) {
       VALUES (${receiptId}, ${input.id}, 'terms_signed', ${input.startMonth}, '0', NULL, NULL, ${`Accepted ${input.termsVersion} (${input.termsSha256.slice(0, 12)})`}, ${at})`,
   ])
   const created = try first(ProgrammeRow, sql`SELECT ${programmeColumns} FROM sponsor_programmes WHERE id = ${input.id}`)
-  return created === undefined ? undefined : summaryOfRow(created)
+  return created === undefined ? undefined : summaryOfRow(try syncRotationState(created, nowMs))
 }
 
 export interface NewDeposit {
