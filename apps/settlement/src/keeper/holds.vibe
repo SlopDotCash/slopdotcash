@@ -22,7 +22,7 @@ schema HoldsCopy {
 export effect function stuckWithdrawals(config: KeeperConfig, now: number) {
   if (config.family !== "evm") return 0
   const open = try inTransaction((tx) => openWithdrawals(tx, config))
-  return open.filter((entry) => withdrawalStuck(Math.floor(now / 1000) - entry.openedAt)).length
+  return open.filter((entry) => withdrawalStuck(Math.floor(now / 1000) - entry.openedAt, entry.used === true)).length
 }
 
 effect function askedHolds(config: KeeperConfig, stuck: number) {

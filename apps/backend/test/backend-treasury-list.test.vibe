@@ -178,17 +178,25 @@ layer(Identity, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     try hour()
     const silent = [...alerts]
     alerts.length = 0
-    try area.sql("UPDATE payout_hold_reads SET read_at = ?, stuck = 1", new Date().toISOString())
+    try area.sql("UPDATE payout_hold_reads SET read_at = ?", new Date().toISOString())
+    const [now, old] = [new Date().toISOString(), new Date(Date.now() - 4 * 3_600_000).toISOString()]
+    try area.sql("INSERT INTO payout_withdrawals_stuck (source, stuck, counted_at) VALUES ('payments:base-mainnet', 1, ?), ('approvals:base-mainnet:production:awards', 1, ?), ('payments:robinhood-mainnet', 4, ?), ('payments:solana-mainnet', 0, ?)", now, now, old, now)
     try hour()
     try hour()
     const stuck = [...alerts]
-    try Effect.try(() => assert.deepStrictEqual({ stillRegistered, replaced, refused, accepted, silent, stuck }, {
+    alerts.length = 0
+    try area.sql("DELETE FROM payout_hold_alerts WHERE kind = 'withdrawal-stuck'")
+    try area.sql("UPDATE payout_withdrawals_stuck SET counted_at = ?", old)
+    try hour()
+    const ended = [...alerts]
+    try Effect.try(() => assert.deepStrictEqual({ stillRegistered, replaced, refused, accepted, silent, stuck, ended }, {
       stillRegistered: [{ holds: 2 }],
       replaced: [{ holds: 2 }],
       refused: [[{ names: 701, aliases: 700, wallets: 602, strays: 0, unread_wallets: 0, accepted_at: null }], [{ names: 10_061 }]],
       accepted: [[{ waiting: 0 }], [{ names: 701 }]],
       silent: [["/v1/payout-hold-alert", { kind: "holds-unread", count: 4 }]],
       stuck: [["/v1/payout-hold-alert", { kind: "withdrawal-stuck", count: 2 }]],
+      ended: [],
     }))
   })
 })

@@ -50,6 +50,9 @@ export class MemoryChain {
   readonly awards = new Map<string, MemoryAward>();
   readonly bindings = new Map<bigint, MemoryBinding>();
   losesNewTransactions = false;
+  baseFee = 1_000_000;
+  finalHeight: number | undefined;
+  private readonly reverted = new Set<string>();
   private readonly mempool = new Map<number, SignedType2>();
   private readonly mined = new Map<string, Mined>();
   private nonce = 0;
@@ -72,13 +75,19 @@ export class MemoryChain {
   }
 
   /** @throws {never} */
+  revert(signed: SignedType2): void {
+    this.mempool.set(signed.request.nonce, signed);
+    this.reverted.add(signed.id);
+  }
+
+  /** @throws {never} */
   mine(): void {
     for (let next = this.mempool.get(this.nonce); next !== undefined; next = this.mempool.get(this.nonce)) {
       this.mempool.delete(this.nonce);
       this.nonce += 1;
       this.height += 1;
       this.mined.set(next.id, { signed: next, block: this.height });
-      const bound = this.boundBy(next);
+      const bound = this.reverted.has(next.id) ? undefined : this.boundBy(next);
       if (bound !== undefined) this.bindings.set(bound.actor, bound);
     }
     this.height += 1;
@@ -140,8 +149,8 @@ export class MemoryChain {
     const text = typeof first === "string" ? first : "";
     if (method === "eth_chainId") return { result: quantity(this.chainId) };
     if (method === "eth_getBlockByNumber") {
-      const height = text.startsWith("0x") ? Number(BigInt(text)) : this.height;
-      return { result: { number: quantity(height), hash: this.blockHash(height), parentHash: this.blockHash(height - 1), timestamp: quantity(Math.floor(Date.now() / 1000)), transactions: [...this.mined.values()].filter((entry) => entry.block === height).map((entry) => entry.signed.id), baseFeePerGas: quantity(1_000_000) } };
+      const height = text.startsWith("0x") ? Number(BigInt(text)) : text === "finalized" ? (this.finalHeight ?? this.height) : this.height;
+      return { result: { number: quantity(height), hash: this.blockHash(height), parentHash: this.blockHash(height - 1), timestamp: quantity(Math.floor(Date.now() / 1000)), transactions: [...this.mined.values()].filter((entry) => entry.block === height).map((entry) => entry.signed.id), baseFeePerGas: quantity(this.baseFee) } };
     }
     if (method === "eth_getCode") return { result: memoryCode[text.toLowerCase()] ?? "0x" };
     if (method === "eth_getStorageAt") return { result: second !== IMPLEMENTATION_SLOT ? word(0n) : text.toLowerCase() === memoryPlaces.vault ? word(memoryPlaces.vaultImplementation) : word(memoryPlaces.factoryImplementation) };
@@ -161,7 +170,7 @@ export class MemoryChain {
       const mined = this.mined.get(text.toLowerCase());
       if (mined === undefined) return { result: null };
       const self = mined.signed.request.to === this.authority;
-      return { result: { transactionHash: mined.signed.id, blockHash: this.blockHash(mined.block), blockNumber: quantity(mined.block), transactionIndex: "0x0", status: "0x1", from: mined.signed.sender, to: mined.signed.request.to, contractAddress: null, gasUsed: quantity(self ? 21_000 : 90_000), logs: [] } };
+      return { result: { transactionHash: mined.signed.id, blockHash: this.blockHash(mined.block), blockNumber: quantity(mined.block), transactionIndex: "0x0", status: this.reverted.has(mined.signed.id) ? "0x0" : "0x1", from: mined.signed.sender, to: mined.signed.request.to, contractAddress: null, gasUsed: quantity(self ? 21_000 : 90_000), logs: [] } };
     }
     if (method === "eth_call" && typeof first === "object" && first !== null && "to" in first && "data" in first) return this.called(String(first.to).toLowerCase(), String(first.data).toLowerCase() as Hex);
     return { error: { code: -32601, message: `unexpected ${method}` } };

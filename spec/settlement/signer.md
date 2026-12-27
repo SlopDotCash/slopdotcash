@@ -280,7 +280,9 @@ Solana attempt retires, the finalized binding account is read again; when it
 already holds this destination and claim the attempt is not retired and
 finalized receipt reconciliation is required (`bindingLanded`). An EVM
 receipt reports `bindingLanded` false. Pending or ambiguous results, and a
-failure short of finality, remain held (development `8660a6121`,
+failure short of finality, remain held. The revert retires the attempt also when
+its cancellation was already signed: both had the same nonce, so the cancellation
+can no longer land (development `8660a6121`,
 `workers/payment-executor/solana.ts` `prepareBinding`). A fresh intent may then authorize a new binding. This is the
 retirement rule of the [executor journal](./executorJournal.md): a revert
 retires an attempt only once it is finalized, here at the canonical block,
@@ -289,7 +291,7 @@ and the retired identity is retained.
 ```quint
 import executorJournal as J from "./executorJournal"
 pure def canRetireReverted(b: Binding, receipt: FinalizedOutcome): bool =
-  b.phase == BindingPending and receipt.attempt == b.bindingAttempt
+  (b.phase == BindingPending or b.phase == CancellationPending) and receipt.attempt == b.bindingAttempt
     and J::finalizedRevert(receipt.reverted, receipt.block > 0 and receipt.block == receipt.canonicalBlock)
     and not(receipt.bindingLanded)
 pure def retireReverted(b: Binding, receipt: FinalizedOutcome): Binding =

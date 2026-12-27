@@ -237,11 +237,11 @@ const payoutHoldLetters: { readonly [K in PayoutHoldNotice["kind"]]: { readonly 
     ],
   },
   "withdrawal-stuck": {
-    subject: "Slop payouts: a payment to a held account could not be withdrawn yet",
+    subject: "Slop payouts: a payment or approval for a held account could not be withdrawn yet",
     lines: (count) => [
-      `Payments signed before a hold and still not replaced after an hour: ${count}.`,
-      "Until the empty replacement is mined, later payments on that network may wait behind it. No money is lost, and the held account gets nothing new.",
-      "Read the payment sender's log: the withdrawal line that says waiting gives the reason. A gas limit or a high network fee is the usual cause: raise the sender's gas limits, or wait for the fee to fall. The runbook in docs/split-deposits-deploy-runbook.md has the steps.",
+      `Payments and wallet approvals signed before a hold and still not replaced after an hour: ${count}.`,
+      "Until the empty replacement is mined, later payments or approvals on that network may wait behind it. No money is lost, and the held account gets nothing new.",
+      "The log of the payment sender or of the wallet approver says which one it is. A gas limit or a high network fee is the usual cause: raise the sender's gas limits, or wait for the fee to fall. The runbook in docs/split-deposits-deploy-runbook.md has the steps.",
     ],
   },
 }

@@ -447,7 +447,7 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
         ["Slop payouts: the Treasury list is out of date", "Our copy of the Treasury list was last checked 3 days ago. It is checked every hour until a check works."],
         ["Slop payouts: there is no copy of the Treasury list", "No copy of the Treasury list has been stored yet, so no new payout wallet is approved now. Wallets approved earlier are still paid."],
         ["Slop payouts: the payment sender is not reading the holds", "One of the payment senders has not read the payout holds for 4 hours or more."],
-        ["Slop payouts: a payment to a held account could not be withdrawn yet", "Payments signed before a hold and still not replaced after an hour: 1."],
+        ["Slop payouts: a payment or approval for a held account could not be withdrawn yet", "Payments and wallet approvals signed before a hold and still not replaced after an hour: 1."],
       ],
     ]))
   })

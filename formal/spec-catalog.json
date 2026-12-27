@@ -2776,7 +2776,7 @@
     },
     {
       "path": "spec/backend/payoutHolds.md",
-      "sha256": "9c9f0ee5c88ff8cd91f0ba660c42f95c601476af20342ece7bae3ce0552e1546",
+      "sha256": "046937d4c65a7c41df05d92a86632726ca959ad54ccebcf7b35d301c8f816767",
       "module": "backend__payoutHolds",
       "stories": [
         {
@@ -2785,7 +2785,7 @@
         },
         {
           "heading": "Story: Keep one copy of the Treasury list",
-          "line": 117
+          "line": 124
         }
       ],
       "rules": [
@@ -2839,6 +2839,9 @@
             "tellsOfHolds",
             "tellsOfStuck",
             "lawAStuckWithdrawalIsToldOnceADay",
+            "stuckCountSeconds",
+            "countsStuck",
+            "lawAnOldCountIsLeftOut",
             "senderWarnSeconds",
             "warnsOfSender",
             "lawTheEmailComesBeforeTheSenderStops",
@@ -2847,7 +2850,7 @@
         },
         {
           "heading": "Story: Keep one copy of the Treasury list / A new copy replaces the old one only when it is whole and plausible",
-          "line": 122,
+          "line": 129,
           "definitions": [
             "ListSize",
             "ListFile",
@@ -2868,7 +2871,7 @@
         },
         {
           "heading": "Story: Keep one copy of the Treasury list / The list is checked each day and a copy last checked more than seven days ago counts as unread",
-          "line": 167,
+          "line": 174,
           "definitions": [
             "listCheckSeconds",
             "listWarnSeconds",
@@ -2882,7 +2885,7 @@
         },
         {
           "heading": "Story: Keep one copy of the Treasury list / A wallet is approved for new payments only when its account and the wallet itself are both clear",
-          "line": 189,
+          "line": 196,
           "definitions": [
             "WalletAnswer",
             "walletAnswer",
@@ -2899,7 +2902,7 @@
         },
         {
           "heading": "Story: Keep one copy of the Treasury list / A held person sees only that the payout is on hold and whom to write to",
-          "line": 231,
+          "line": 238,
           "definitions": [
             "PayoutNotice",
             "payoutNotice",
@@ -2909,7 +2912,7 @@
         },
         {
           "heading": "Story: Keep one copy of the Treasury list / Samples cover each cause, each answer and each edge of the list",
-          "line": 252,
+          "line": 259,
           "definitions": [
             "sourceValues",
             "evidenceValues",
@@ -2922,6 +2925,7 @@
             "namesReadValues",
             "untoldValues",
             "withdrawalsStuckValues",
+            "countAgeValues",
             "lastSizeValues",
             "listFileValues",
             "listAgeValues"
@@ -2944,11 +2948,15 @@
         },
         {
           "target": "../settlement/payoutHoldGate.md",
-          "line": 199
+          "line": 104
+        },
+        {
+          "target": "../settlement/payoutHoldGate.md",
+          "line": 206
         },
         {
           "target": "../cards/payouts.md",
-          "line": 235
+          "line": 242
         }
       ]
     },
@@ -4742,7 +4750,7 @@
     },
     {
       "path": "spec/backend/taxForms.md",
-      "sha256": "1c92c53514494b6e646a91fafd63feae12ee8ac515c62113e80603a521d5ab6e",
+      "sha256": "7f17ea518ed55603102865db2784f94846954aaa9727db4cc7673f0557bc97b0",
       "module": "backend__taxForms",
       "stories": [
         {
@@ -5663,7 +5671,7 @@
     },
     {
       "path": "spec/cards/payouts.md",
-      "sha256": "497e1a080df04c9dde4b0161c6263376d312286ec1f8331a2be43594b73ddfa6",
+      "sha256": "c717a706b8624c043150e6dbcda147c8c0fe039e2b25676c8bcf0de0caa0fee7",
       "module": "cards__payouts",
       "stories": [
         {
@@ -5774,7 +5782,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / A payment is written down with its exact shares before anything is sent, once a month and from US$25",
-          "line": 300,
+          "line": 303,
           "definitions": [
             "payoutMinimumCents",
             "PlanStep",
@@ -5789,16 +5797,20 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / Nothing is sent when the account holds too little, and the month stays open",
-          "line": 331,
+          "line": 334,
           "definitions": [
             "missingFunds",
+            "readAsClear",
+            "dropsWhenShort",
+            "lawAnUnreadCheckAloneDropsNothing",
+            "lawWhatIsClearIsKeptWhenShort",
             "lawTooLittleIsNoticed",
             "lawTheMissingAmountIsEnough"
           ]
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / A share is in at most one payment that still counts",
-          "line": 349,
+          "line": 360,
           "definitions": [
             "PayoutState",
             "countsNow",
@@ -5808,7 +5820,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / A payment is looked up at Stripe before it is tried again, and is never given up because time passed",
-          "line": 364,
+          "line": 375,
           "definitions": [
             "Lookup",
             "SendStep",
@@ -5825,7 +5837,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / Posted is not final, and shares come free only when Stripe can no longer send the payment",
-          "line": 414,
+          "line": 425,
           "definitions": [
             "PayoutSeen",
             "payoutWatchSeconds",
@@ -5842,10 +5854,12 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / What a person was paid is added to their total in the same write",
-          "line": 463,
+          "line": 474,
           "definitions": [
             "TotalLine",
             "totalLine",
+            "postedTimeCounts",
+            "lawAnOldPostedTimeNeverCounts",
             "lawPaidIsAddedWhenItPosts",
             "lawWhatComesBackIsTakenOff",
             "lawAnEndedPaymentAddsNothing"
@@ -5853,7 +5867,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / The setup page names the payee, and says what waits, what is on its way and what was paid",
-          "line": 491,
+          "line": 506,
           "definitions": [
             "PayoutPage",
             "payoutPage",
@@ -5865,7 +5879,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / Samples cover each month, amount and edge",
-          "line": 525,
+          "line": 540,
           "definitions": [
             "everyCheck",
             "everyPayee",
@@ -5888,6 +5902,9 @@
             "ageValues",
             "sinceRefusedValues",
             "sinceReadValues",
+            "triedAtValues",
+            "postedAtValues",
+            "readAtValues",
             "signedYearValues",
             "neededValues",
             "availableValues"
@@ -5929,7 +5946,7 @@
         },
         {
           "target": "../fees/projectPayments.md",
-          "line": 504
+          "line": 519
         }
       ]
     },
@@ -38663,7 +38680,7 @@
     },
     {
       "path": "spec/settlement/payoutHoldGate.md",
-      "sha256": "d761dc189ebcc1afa5af133f817ae20df566cc16cd8300b3191c542b0b49995d",
+      "sha256": "4308795f5a073c57fd9cf9cfa3a09241e02f05a2cd159b310db00831f89d43f3",
       "module": "settlement__payoutHoldGate",
       "stories": [
         {
@@ -38697,7 +38714,7 @@
         },
         {
           "heading": "Story: Pay everyone but a held account / A signed month is published with a held account's part closed",
-          "line": 62,
+          "line": 64,
           "definitions": [
             "MonthPart",
             "closesPart",
@@ -38716,7 +38733,7 @@
         },
         {
           "heading": "Story: Pay everyone but a held account / The keeper steps over a held account, and a month with a closed part is not complete",
-          "line": 116,
+          "line": 118,
           "definitions": [
             "holdsCopySeconds",
             "holdsUsable",
@@ -38731,7 +38748,7 @@
         },
         {
           "heading": "Story: Pay everyone but a held account / A payment already signed for a held account is withdrawn, and nobody else waits for it",
-          "line": 148,
+          "line": 150,
           "definitions": [
             "WithdrawalFacts",
             "WithdrawalStep",
@@ -38739,6 +38756,7 @@
             "signsPayment",
             "withdrawalStuck",
             "lawAnHourIsTold",
+            "lawWaitingToBeFinalIsNotStuck",
             "lawAPaymentThatWonIsNeverSignedAgain",
             "lawAPaymentIsForgottenOnlyWhenFinal",
             "lawAWithdrawalStopsNobodyElse",
@@ -38747,7 +38765,7 @@
         },
         {
           "heading": "Story: Pay everyone but a held account / Samples cover each answer and each part",
-          "line": 189,
+          "line": 193,
           "definitions": [
             "answerValues",
             "approvalValues",
@@ -38774,12 +38792,16 @@
           "line": 41
         },
         {
+          "target": "../backend/payoutHolds.md",
+          "line": 48
+        },
+        {
           "target": "./keeperLifecycle.md",
-          "line": 152
+          "line": 154
         },
         {
           "target": "../backend/payoutHolds.md",
-          "line": 166
+          "line": 168
         }
       ]
     },
@@ -40895,7 +40917,7 @@
     },
     {
       "path": "spec/settlement/signer.md",
-      "sha256": "fc6df1463fd025b1656a9746316824f4b23834d7ce3d24903940622026f70358",
+      "sha256": "9c114d654b2c55d0fb7c8ffff669aa8aa015be489569e8762fcb6e4866a27765",
       "module": "settlement__signer",
       "stories": [
         {
@@ -40908,7 +40930,7 @@
         },
         {
           "heading": "Story: Restrict every service operation",
-          "line": 321
+          "line": 323
         }
       ],
       "rules": [
@@ -41012,7 +41034,7 @@
         },
         {
           "heading": "Story: Journal one binding intent and keep both possible winners / Both possible winners stay retained",
-          "line": 299,
+          "line": 301,
           "definitions": [
             "alwaysCanonicalRetained",
             "stepRetainSignedBinding",
@@ -41027,7 +41049,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / Each service key permits only its named operations, and only the approved exceptions move funds",
-          "line": 323,
+          "line": 325,
           "definitions": [
             "Operation",
             "Signer",
@@ -41048,7 +41070,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / The dispute resolver only settles a disputed human-check deposit, and the fee wallet's distributor funding and project payments are the only other service-key payments this model types",
-          "line": 424,
+          "line": 426,
           "definitions": [
             "lawOnlyTheDisputeResolverResolvesChecks",
             "lawDisputeResolverHasNoOtherPower",
@@ -41057,7 +41079,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / Every attester EVM transaction stays under its deployment gas ceiling, a 10 gwei fee cap and its frozen native-cost cap",
-          "line": 451,
+          "line": 453,
           "definitions": [
             "AttesterTransaction",
             "attesterFeeCap",
@@ -41069,7 +41091,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / A cancellation is one 21,000-gas transaction whose fee rises by at least one eighth and stays under 10 gwei",
-          "line": 483,
+          "line": 485,
           "definitions": [
             "CancellationFees",
             "cancellationGas",
@@ -41085,7 +41107,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / One binding consent spends at most one nonce per vault and actor",
-          "line": 518,
+          "line": 520,
           "definitions": [
             "ConsentBudget",
             "consentHistoryBound",
@@ -41100,7 +41122,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / Each attester run tries at most ten bindings, least recently checked first, then by first reserved obligation, actor and claim",
-          "line": 560,
+          "line": 562,
           "definitions": [
             "BindingCandidate",
             "CandidateOrder",
@@ -41112,7 +41134,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester",
-          "line": 589,
+          "line": 591,
           "definitions": [
             "Stack",
             "ServiceNetwork",
@@ -41137,7 +41159,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / Simulation samples exercise missing, matching and conflicting evidence",
-          "line": 641,
+          "line": 643,
           "definitions": [
             "actorValues",
             "attemptValues",
@@ -41180,39 +41202,39 @@
         },
         {
           "target": "./executorJournal.md",
-          "line": 285
+          "line": 287
         },
         {
           "target": "../fees/buybackPool.md",
-          "line": 329
+          "line": 331
         },
         {
           "target": "../contracts/humanCheckDeposits.md",
-          "line": 335
+          "line": 337
         },
         {
           "target": "../slopbot/humanChecks.md",
-          "line": 338
+          "line": 340
         },
         {
           "target": "../fees/submissionFeeSends.md",
-          "line": 345
+          "line": 347
         },
         {
           "target": "./slopDistribution.md",
-          "line": 356
+          "line": 358
         },
         {
           "target": "../fees/distributionFunding.md",
-          "line": 357
+          "line": 359
         },
         {
           "target": "../fees/projectPayments.md",
-          "line": 373
+          "line": 375
         },
         {
           "target": "./payoutHoldGate.md",
-          "line": 534
+          "line": 536
         }
       ]
     },
@@ -42971,7 +42993,7 @@
     },
     {
       "path": "spec/slopbot/cardDeposits.md",
-      "sha256": "a54dc385710c4fd413b2e1247ad04eaaad5f281dea990d33986eea9de41955f3",
+      "sha256": "6768e9cc2bb4bb52a3e293d16fb94b654f9c10ad68b9e642c0a51345f51065e7",
       "module": "slopbot__cardDeposits",
       "stories": [
         {
@@ -43056,6 +43078,8 @@
             "WalletFacts",
             "WalletStep",
             "walletStep",
+            "savesWallet",
+            "lawAnotherAdminCanTakeTheWalletOver",
             "lawOnlyAnAdminMovesTheWallet",
             "lawAWalletIsNeverSlops",
             "lawNoBarredWalletIsRecorded",
@@ -43064,7 +43088,7 @@
         },
         {
           "heading": "Story: Pay a refundable stablecoin deposit instead of saving a card / Just before a payment, Slopbot says whether the wallet's owner and admin still stand",
-          "line": 254,
+          "line": 259,
           "definitions": [
             "StandingRead",
             "Standing",
@@ -43075,7 +43099,7 @@
         },
         {
           "heading": "Story: Pay a refundable stablecoin deposit instead of saving a card / Samples cover each deposit, ruling and wallet",
-          "line": 279,
+          "line": 284,
           "definitions": [
             "publishedValues",
             "monthCentsValues",
@@ -43146,7 +43170,7 @@
         },
         {
           "target": "../fees/projectPayments.md",
-          "line": 256
+          "line": 261
         }
       ]
     },

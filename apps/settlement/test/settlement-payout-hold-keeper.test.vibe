@@ -20,7 +20,7 @@ import { operatorKey } from "../src/keeper/signer.vibe"
 import { IDENTITY_KEY, inTransaction, indexReserved, keep, openKeeperStore, recordOf, unpaidAwards } from "../src/keeper/store.vibe"
 import { widen } from "../src/keeper/units.ts"
 import { paymentKey, submitSigned } from "../src/keeper/pay.vibe"
-import { openBooks, withdrawEach } from "../src/keeper/withdrawal.vibe"
+import { openBooks, settleWithdrawals, withdrawEach } from "../src/keeper/withdrawal.vibe"
 import { withClosedParts } from "../src/monthlyCommitment/closedParts.ts"
 import type { EvmDeployment } from "../src/vault/policy.vibe"
 import { abiWords as words, holdMonth as entries, holdMonthTotal as total, publishedParts, solanaRoots } from "./support/holdMonth.ts"
@@ -316,8 +316,11 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
       const kept = submitSigned(scope, key, attempt) catch effect (error) => reasonOf(error)
       const now = try Clock.currentTimeMillis
       const stuck = [try stuckWithdrawals(scope.config, now), try stuckWithdrawals(scope.config, now + 3_590_000), try stuckWithdrawals(scope.config, now + 3_660_000)]
+      chain.nonces = { latest: 1n, final: 0n }
+      try settleWithdrawals(scope)
+      stuck.push(try stuckWithdrawals(scope.config, now + 3_660_000))
       try same({ held: found.held.map((award) => award.id), open: found.open.map((award) => award.id), sent, kept, stuck, next: try recordOf(`nonce:${CHAIN}:${operator}`) }, {
-        held: ["a1", "a2"], open: ["a3"], sent: [[0, "self", true]], kept: "This payment is being withdrawn", stuck: [0, 0, 1], next: 2,
+        held: ["a1", "a2"], open: ["a3"], sent: [[0, "self", true]], kept: "This payment is being withdrawn", stuck: [0, 0, 1, 0], next: 2,
       })
     }
   })

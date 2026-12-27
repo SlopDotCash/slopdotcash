@@ -39,8 +39,13 @@ CREATE TABLE payout_hold_alerts (
 
 CREATE TABLE payout_hold_reads (
   network TEXT PRIMARY KEY CHECK (length(network) BETWEEN 1 AND 40),
-  read_at TEXT NOT NULL,
-  stuck INTEGER NOT NULL DEFAULT 0 CHECK (stuck >= 0)
+  read_at TEXT NOT NULL
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE payout_withdrawals_stuck (
+  source TEXT PRIMARY KEY CHECK (length(source) BETWEEN 1 AND 80),
+  stuck INTEGER NOT NULL CHECK (stuck >= 0),
+  counted_at TEXT NOT NULL
 ) STRICT, WITHOUT ROWID;
 
 -- spec/settlement/payoutHoldGate.md, "A signed month is published with a held account's part closed"

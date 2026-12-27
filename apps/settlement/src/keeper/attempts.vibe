@@ -46,6 +46,7 @@ export schema Withdrawal {
   readonly transactionId: string
   readonly nonce: number
   readonly openedAt: number
+  readonly used?: boolean
   readonly sent: ReadonlyArray<{ readonly rawTransaction: string; readonly transactionId: string; readonly signedAt: number }>
 }
 

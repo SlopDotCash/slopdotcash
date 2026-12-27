@@ -57,11 +57,24 @@ export effect function payoutHoldOfAll(githubUserIds: ReadonlyArray<string | num
   return answer
 }
 
+function stuckCounted(source: string, stuck: number, at: string) {
+  return sql`INSERT INTO payout_withdrawals_stuck (source, stuck, counted_at) VALUES (${source}, ${stuck}, ${at}) ON CONFLICT(source) DO UPDATE SET stuck = excluded.stuck, counted_at = excluded.counted_at`
+}
+
 export effect function holdsWereRead(network: string, stuck: number) {
   const write = effect {
-    return try (try D1).run(sql`INSERT INTO payout_hold_reads (network, read_at, stuck) VALUES (${network}, ${try isoNow()}, ${stuck}) ON CONFLICT(network) DO UPDATE SET read_at = excluded.read_at, stuck = excluded.stuck`)
+    const at = try isoNow()
+    try (try D1).batch([
+      sql`INSERT INTO payout_hold_reads (network, read_at) VALUES (${network}, ${at}) ON CONFLICT(network) DO UPDATE SET read_at = excluded.read_at`,
+      stuckCounted(`payments:${network}`, stuck, at),
+    ])
   }
   write catch effect (error) => { try Effect.logError("the read of the holds could not be recorded", { kind: error._tag }) }
+}
+
+export effect function approvalsStuck(source: string, stuck: number) {
+  const write = effect { try (try D1).run(stuckCounted(`approvals:${source}`, stuck, try isoNow())) }
+  write catch effect (error) => { try Effect.logError("the count of stuck approvals could not be recorded", { kind: error._tag }) }
 }
 
 export function heldAccount(account: Statement): Statement {

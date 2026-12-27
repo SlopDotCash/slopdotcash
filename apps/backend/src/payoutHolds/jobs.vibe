@@ -1,8 +1,8 @@
 // spec/backend/payoutHolds.md, "The list is checked each day and a copy last checked more than seven days ago counts as unread"; spec/backend/payoutHolds.md, "A new copy replaces the old one only when it is whole and plausible"; spec/backend/payoutHolds.md, "An administrator is told by email of each new automatic hold, of an ageing list and of a payment sender that stopped reading the holds, and never which account"
 import { isoNow } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
-import { D1, type Statement, first, sql } from "@repo/platform/d1"
-import { acceptedByOwner, checksList, copyAccepted, listWarnSeconds, tellsOfHolds, tellsOfStuck, warnsOfList, warnsOfSender } from "../../gen/backend__payoutHolds.effect.vibe"
+import { D1, type Statement, first, rows, sql } from "@repo/platform/d1"
+import { acceptedByOwner, checksList, copyAccepted, countsStuck, listWarnSeconds, tellsOfHolds, tellsOfStuck, warnsOfList, warnsOfSender } from "../../gen/backend__payoutHolds.effect.vibe"
 import { listAge, openHold } from "./holds.vibe"
 import { parseTreasuryList } from "./treasury.ts"
 
@@ -32,7 +32,7 @@ schema ListRow {
 schema UntoldRow { readonly untold: number; readonly newest: number }
 schema LastRow { readonly sent_at: string }
 schema AcceptedRow { readonly accepted: number }
-schema StuckRow { readonly stuck: number }
+schema StuckRow { readonly stuck: number; readonly counted_at: string }
 schema SenderRow { readonly read_at: string | null; readonly open: number }
 
 effect function refusedList(reason: string): never!TreasuryListRefused {
@@ -149,7 +149,8 @@ export effect function tellOfUnreadHolds() {
 }
 
 export effect function tellOfStuckWithdrawals() {
-  const stuck = (try first(StuckRow, sql`SELECT coalesce(sum(r.stuck), 0) AS stuck FROM payout_hold_reads r`))?.stuck ?? 0
+  let stuck = 0
+  for (const row of try rows(StuckRow, sql`SELECT stuck, counted_at FROM payout_withdrawals_stuck WHERE stuck > 0`)) if (countsStuck(try listAge(row.counted_at))) stuck += row.stuck
   if (!tellsOfStuck(stuck, try toldToday("withdrawal-stuck"))) return
   try told("withdrawal-stuck", "withdrawal-stuck", stuck, 0)
 }

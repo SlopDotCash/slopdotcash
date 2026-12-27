@@ -43,7 +43,9 @@ and goes on approving the others in the same run. Once that is started it is
 finished, also when the hold is released meanwhile. If the approval itself was
 mined first, it stands, and the hold still stops the payments. After a release
 a fresh approval is signed. An answer that could not be read withdraws nothing:
-the approval waits, unsent. A Solana approval that is not mined expires by
+the approval waits, unsent. When a fee limit or a high network fee keeps the empty
+transfer from being mined for an hour, an administrator gets the same
+[email](../backend/payoutHolds.md) as for a payment. A Solana approval that is not mined expires by
 itself.
 
 ```quint
@@ -163,7 +165,8 @@ expires by itself.
 A gas limit or a high network fee can keep the empty transfer from being signed,
 and then later payments may wait behind the same number. The keeper tells the
 site how many withdrawals have been open for more than an hour, and an
-administrator gets an [email](../backend/payoutHolds.md), at most one a day.
+administrator gets an [email](../backend/payoutHolds.md), at most one a day. A
+withdrawal whose number is already used only waits to be final and is not counted.
 
 ```quint
 type WithdrawalFacts = { used: bool, final: bool, emptyWon: bool, paymentWon: bool, signed: bool, raise: bool }
@@ -175,8 +178,9 @@ pure def withdrawalStep(facts: WithdrawalFacts): WithdrawalStep =
   else if (facts.emptyWon) WithdrawalForget
   else WithdrawalWait
 pure def signsPayment(accountHeld: bool, ownWithdrawalOpen: bool, otherWithdrawalsOpen: int): bool = not(accountHeld) and not(ownWithdrawalOpen)
-pure def withdrawalStuck(openFor: int): bool = openFor > 3600
-pure def lawAnHourIsTold(openFor: int): bool = openFor > 3600 implies withdrawalStuck(openFor)
+pure def withdrawalStuck(openFor: int, numberUsed: bool): bool = openFor > 3600 and not(numberUsed)
+pure def lawAnHourIsTold(openFor: int): bool = openFor > 3600 implies withdrawalStuck(openFor, false)
+pure def lawWaitingToBeFinalIsNotStuck(openFor: int): bool = not(withdrawalStuck(openFor, true))
 pure def lawAPaymentThatWonIsNeverSignedAgain(facts: WithdrawalFacts): bool =
   facts.paymentWon implies withdrawalStep(facts) != WithdrawalForget
 pure def lawAPaymentIsForgottenOnlyWhenFinal(facts: WithdrawalFacts): bool =

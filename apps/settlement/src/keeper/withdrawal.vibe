@@ -65,6 +65,7 @@ effect function advanceWithdrawal(scope: KeeperScope, entry: Withdrawing) {
   if (original === undefined) throw new AttemptRefused({ reason: "Journaled transaction cannot be read back" })
   const now = Math.floor((try Clock.currentTimeMillis) / 1000)
   const used = (try rpc.nonce(config.signer, "latest")) > widen(entry.nonce)
+  if (used !== (entry.used === true)) try inTransaction((tx) => keepOpen(tx, scope, (open) => open.map((item) => item.transactionId === entry.transactionId ? { ...item, used } : item)))
   const final = used && (try rpc.nonce(config.signer, "finalized")) > widen(entry.nonce)
   const last = entry.sent.at(-1)
   const latest = last === undefined ? undefined : try parsedAttempt(last.rawTransaction, config.signer)

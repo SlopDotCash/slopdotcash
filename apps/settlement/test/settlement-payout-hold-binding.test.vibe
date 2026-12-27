@@ -65,8 +65,11 @@ effect function rig(automatic: boolean) {
   const digests = { "@vault": try codeDigest(places.vault), "@factory": try codeDigest(places.factory), "@vi": try codeDigest(places.vaultImplementation), "@fi": try codeDigest(places.factoryImplementation) }
   const reviewed = Object.entries(digests).reduce((text, [mark, digest]) => text.replace(mark, digest), pins)
   const config = try attesterConfig({ SIGNER_STACK: "production", PAYMENT_RPC_URLS: `{"${network}":"${served.url}"}`, SIGNER_PRIVATE_KEY: authorityKey }, reviewed)
-  const run = () => effect {
-    provide Layer.mergeAll(d1(db), fileJournal(`${scratch.root}/journal.sqlite`), webCrypto, outbound, Layer.succeed(AttesterConfig, config)) {
+  const run = (later = 0) => effect {
+    const now = () => Date.now() + later
+    const live = Clock.Clock.defaultValue()
+    const clock: Clock.Clock = { currentTimeMillisUnsafe: now, currentTimeMillis: sync(now), currentTimeNanosUnsafe: () => live.currentTimeNanosUnsafe(), currentTimeNanos: live.currentTimeNanos, monotonicTimeNanosUnsafe: () => live.monotonicTimeNanosUnsafe(), monotonicTimeNanos: live.monotonicTimeNanos, sleep: (duration) => live.sleep(duration) }
+    provide Layer.mergeAll(d1(db), fileJournal(`${scratch.root}/journal.sqlite`), webCrypto, outbound, Layer.succeed(AttesterConfig, config), Layer.succeed(Clock.Clock, clock)) {
       try createJournal()
       return try bindDestinations(ordinaryScope, ordinaryTables)
     }
@@ -147,8 +150,69 @@ effect function journey(automatic: boolean, held: number, next: number) {
   try same(chain.bindings.get(try Effect.try(() => BigInt(held)))?.destination, heldWallet)
 }
 
+const hourAnd = 3_660_000
+
+effect function counted() {
+  const { db } = try Bench
+  return try promise(async () => (await db.prepare("SELECT source, stuck FROM payout_withdrawals_stuck").all()).results)
+}
+
+function stuckAt(stuck: number) {
+  return [{ source: `approvals:${network}:ProductionStack:awards`, stuck }]
+}
+
+effect function signedThenHeld(actor: number, baseFee: number) {
+  const { chain, run } = try rig(false)
+  chain.baseFee = baseFee
+  try written("DELETE FROM payment_obligations")
+  try contributor(chain, actor, false)
+  chain.losesNewTransactions = true
+  try run()
+  chain.losesNewTransactions = false
+  const [first] = chain.sent
+  if (first === undefined) return try die(new Error("nothing was signed"))
+  try written(holdOn, String(actor))
+  return { chain, run, first }
+}
+
 layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeout: "300 seconds" })((it) => {
   it.effect('A signed approval that was never mined is withdrawn when its account is held, the next person is approved, and a release signs a fresh one (spec/settlement/payoutHoldGate.md, "An approval already signed for a held account is withdrawn, and nobody else waits for it")', () => journey(false, 301, 302))
+
+  it.effect('A withdrawal the fee limit refuses is counted after an hour, and no longer once the hold is released (spec/settlement/payoutHoldGate.md, "An approval already signed for a held account is withdrawn, and nobody else waits for it"; spec/backend/payoutHolds.md, "An administrator is told by email of each new automatic hold, of an ageing list and of a payment sender that stopped reading the holds, and never which account")', () => effect {
+    const { chain, run } = try signedThenHeld(321, 4_600_000_000)
+    const refused = try run()
+    const early = try counted()
+    try run(hourAnd)
+    const late = try counted()
+    try written(releaseHolds)
+    try run()
+    try same({ failed: refused.failed, sent: chain.sent.length > 1 && shape(chain).some(([, kind]) => kind === "empty"), early, late, released: try counted() }, { failed: 1, sent: false, early: stuckAt(0), late: stuckAt(1), released: stuckAt(0) })
+  })
+
+  it.effect('A mined withdrawal that waits to be final is not counted as stuck (spec/settlement/payoutHoldGate.md, "A payment already signed for a held account is withdrawn, and nobody else waits for it")', () => effect {
+    const { chain, run } = try signedThenHeld(331, 1_000_000)
+    try run()
+    try run(hourAnd)
+    const waiting = try counted()
+    chain.finalHeight = 100
+    chain.mine()
+    const mined = try run(hourAnd)
+    try same({ waiting, failed: mined.failed, mined: try counted() }, { waiting: stuckAt(1), failed: 1, mined: stuckAt(0) })
+    try written(releaseHolds)
+  })
+
+  it.effect('An approval that reverts on the chain after its withdrawal was signed is closed, and the next person goes on (spec/settlement/signer.md, "A bind transaction retires only after its revert is finalized at the canonical block")', () => effect {
+    const { chain, run, first } = try signedThenHeld(341, 1_000_000)
+    try run()
+    chain.revert(first)
+    chain.mine()
+    const closed = try run()
+    const wallet = try contributor(chain, 342, false)
+    const next = try run()
+    chain.mine()
+    try same({ closed: closed.failed, next: [next.failed, next.submitted.length], bound: chain.bindings.get(try Effect.try(() => BigInt(342)))?.destination, stuck: try counted() }, { closed: 0, next: [0, 1], bound: wallet, stuck: stuckAt(0) })
+    try written(releaseHolds)
+  })
 
   it.effect('The same holds where one consent may spend one number only (spec/settlement/payoutHoldGate.md, "An approval already signed for a held account is withdrawn, and nobody else waits for it"; spec/settlement/signer.md, "One binding consent spends at most one nonce per vault and actor")', () => journey(true, 311, 312))
 })
