@@ -6,7 +6,7 @@ const align4 = (value: number) => Math.ceil(value / 4) * 4;
 
 const sfnt = (flavor: number, tags: ReadonlyArray<string>): Uint8Array => {
   const directoryEnd = 12 + 16 * tags.length;
-  const lengths = tags.map((tag) => (tag === "head" || tag === "bhed" ? 54 : 4));
+  const lengths = tags.map((tag) => (tag === "head" || tag === "bhed" ? 54 : tag === "CBDT" || tag === "CBLC" ? 8 : 4));
   const offsets: number[] = [];
   let end = directoryEnd;
   for (const length of lengths) {
@@ -37,5 +37,17 @@ describe('scanner sfnt required tables (spec/security/admission.md, "Every revie
     expect(wellFormedImage("a.ttf", sfnt(0x00010000, core.filter((tag) => tag !== "cmap").concat("glyf", "loca")))).toBeNull();
     expect(wellFormedImage("a.ttf", sfnt(0x00010000, [...core, "glyf"]))).toBeNull();
     expect(wellFormedImage("a.otf", sfnt(0x4f54544f, [...core, "glyf", "loca"]))).toBeNull();
+  });
+
+  it("lists a bitmap-only OpenType font (CBDT+CBLC, no glyf/loca) as media, but not a half bitmap pair", () => {
+    expect(wellFormedImage("emoji.ttf", sfnt(0x00010000, [...core, "CBDT", "CBLC"]))).toBe("sfnt");
+    expect(wellFormedImage("emoji.ttf", sfnt(0x00010000, [...core, "CBDT"]))).toBeNull();
+    expect(wellFormedImage("emoji.ttf", sfnt(0x00010000, [...core, "CBLC"]))).toBeNull();
+    const truncated = sfnt(0x00010000, [...core, "CBDT", "CBLC"]);
+    new DataView(truncated.buffer).setUint32(12 + 16 * (core.length + 1) + 12, 4);
+    expect(wellFormedImage("emoji.ttf", truncated)).toBeNull();
+    const pastEnd = sfnt(0x00010000, [...core, "CBDT", "CBLC"]);
+    new DataView(pastEnd.buffer).setUint32(12 + 16 * core.length + 8, pastEnd.length);
+    expect(wellFormedImage("emoji.ttf", pastEnd)).toBeNull();
   });
 });

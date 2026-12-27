@@ -221,7 +221,9 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
   const tags = new Set(tables?.map((table) => table.tag));
   const required = ["cmap", "head", "hhea", "hmtx", "maxp", "name", "OS/2", "post"];
   const outlines = uint32(bytes, 0) === 0x4f54544f ? tags.has("CFF ") || tags.has("CFF2") : tags.has("glyf") && tags.has("loca");
-  const complete = (tags.has("bhed") && !tags.has("head")) || (required.every((tag) => tags.has(tag)) && outlines);
+  const bitmap = (tag: string, minimum: number) => (tables?.find((table) => table.tag === tag)?.length ?? 0) >= minimum;
+  const glyphs = outlines || (bitmap("CBDT", 4) && bitmap("CBLC", 8));
+  const complete = (tags.has("bhed") && !tags.has("head")) || (required.every((tag) => tags.has(tag)) && glyphs);
   return end !== null && head !== undefined && head.length >= 12 && complete && bytes.length <= align4(end);
 }
 
