@@ -1,0 +1,69 @@
+// spec/points/localGitObjects.md, "A commit range GitHub cannot compare is listed from the local clone and every commit is still read from GitHub"
+import { assert, describe, it } from "@effect/vitest"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { systemGit } from "@repo/platform/git"
+import { outboundVia } from "@repo/platform/http"
+import type { CollectedTarget } from "../src/census/projects.vibe"
+import { commitLineLoader } from "../src/collect/merged/commits.vibe"
+import { readSources } from "../src/corrections/collect/collect.vibe"
+import type { CorrectionCandidate } from "../src/corrections/collect/inventory.vibe"
+import { graphqlClient } from "../src/ingestion/graphql.vibe"
+import { localRangeCommits } from "../src/ingestion/localGit.vibe"
+import { type Range, rangeClone, refusedGithub, refusedRepositoryId } from "./support/delta/refused.ts"
+
+const rule = 'spec/points/localGitObjects.md, "A commit range GitHub cannot compare is listed from the local clone and every commit is still read from GitHub"'
+const candidate = {
+  id: "pool_PR_1",
+  kind: "pull-request",
+  projectId: "widgets",
+  sourceId: "PR_1",
+  sourceUrl: "https://github.com/ada/widgets/pull/1",
+  occurredAt: "2026-12-02T00:00:00.000Z",
+  workUnitId: "history_PR_1",
+  sourceIds: ["PR_1"],
+  expectedPredecessors: [],
+  proof: { status: "held" },
+} satisfies CorrectionCandidate
+const target = {
+  projectId: "widgets",
+  id: "ada/widgets",
+  owner: "ada",
+  name: "widgets",
+  displayName: "widgets",
+  githubUrl: "https://github.com/ada/widgets",
+  description: "",
+  integrationBranch: "main",
+  aliases: [],
+  expectedNodeId: refusedRepositoryId,
+  countsFrom: null,
+  role: "primary",
+} satisfies CollectedTarget
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+effect function read(range: Range, clones: string) {
+  const github = refusedGithub({ range, refuse: true })
+  provide Layer.mergeAll(Layer.provide(graphqlClient({ token: Redacted.make("token"), sleep: () => Effect.void, onBudgetWait: () => Effect.void }), outboundVia(github.fetcher)), systemGit, NodeServices.layer), ConfigProvider.layer(ConfigProvider.fromUnknown(clones === "" ? {} : { SLOP_LOCAL_GIT_DIR: clones })) {
+    const listed = clones === "" ? undefined : try localRangeCommits()
+    const reads = try readSources([candidate], target, commitLineLoader(), listed)
+    return { reads, asked: github.asked }
+  }
+}
+
+describe(`A corrections source whose comparison GitHub refuses (${rule})`, () => {
+  it.live("lists its commits from the local clone and still reads every commit from GitHub", () => effect {
+    provide NodeServices.layer {
+      try scoped(effect {
+        const root = try (try FileSystem.FileSystem).makeTempDirectoryScoped()
+        const range = rangeClone(root, 257)
+        const listed = try read(range, root)
+        const found = listed.reads.complete.get("PR_1")
+        try same((found?.outcome.commits ?? []).map((commit) => commit.oid), range.oids)
+        try same({ held: [...listed.reads.held], commits: listed.asked.commits }, { held: [], commits: 3 })
+        try same(Exit.isFailure(try Effect.exit(read(range, ""))), true)
+      })
+    }
+  })
+})

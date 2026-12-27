@@ -1,11 +1,11 @@
-// spec/points/quotaRecovery.md, "Only trusted production runs can restore the original campaign"; spec/points/corrections.md, "A recorded source omitted from the historical search is verified through a census supplement"; spec/points/corrections.md, "Preparation is the plan: it captures the current predecessor and never appends an allocation"; spec/points/quotaRecovery.md, "Only exact manifest and receipt from an uninterrupted pass allow reconciliation"; spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"; spec/points/corrections.md, "A historical source retains its original carrier and every successor"
+// spec/points/quotaRecovery.md, "Only trusted production runs can restore the original campaign"; spec/points/corrections.md, "A recorded source omitted from the historical search is verified through a census supplement"; spec/points/corrections.md, "Preparation is the plan: it captures the current predecessor and never appends an allocation"; spec/points/quotaRecovery.md, "Only exact manifest and receipt from an uninterrupted pass allow reconciliation"; spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"; spec/points/corrections.md, "A historical source retains its original carrier and every successor"; spec/points/localGitObjects.md, "A commit range GitHub cannot compare is listed from the local clone and every commit is still read from GitHub"
 import { sha256Hex } from "@repo/platform/crypto"
 import { GitHub } from "@repo/platform/github"
 import { apply as applyCorrection, initial as openCorrection } from "../../../gen/points__corrections.effect.vibe"
 import type { Admission, Artifact, Output, RunAuthority, Scope } from "../../../gen/points__quotaRecovery.effect.vibe"
 import { RegistryProject, collectedTargets, registeredProjects, type CollectedTarget } from "../../census/projects.vibe"
 import { collectSearchReferences, searchReference } from "../../collect/merged/census.vibe"
-import { type RecoveredStatistics, commitLineLoader, completeOutcomeCommits } from "../../collect/merged/commits.vibe"
+import { type RangeCommits, type RecoveredStatistics, commitLineLoader, completeOutcomeCommits } from "../../collect/merged/commits.vibe"
 import { ActorNode, type MergedOutcome, type OutcomeCommitIdentity, actorOf, decoded } from "../../collect/merged/wire.vibe"
 import { Graphql, executeNodeBatch } from "../../ingestion/graphql.vibe"
 import { type Journal, journalText } from "../../kernels/records/canonical.ts"
@@ -39,6 +39,7 @@ export interface CollectionOptions {
   readonly octoberOriginalCredit?: boolean
   readonly before?: string
   readonly graphqlDiscussions?: boolean
+  readonly rangeCommits?: RangeCommits
 }
 
 export interface CollectionInputs {
@@ -458,6 +459,7 @@ effect function monthlyCensus(options: CollectionOptions, campaign: Campaign, pa
           commitLines: loader,
           repositoryNodeId: plan.nodeId,
           pageSize,
+          ...(options.rangeCommits === undefined ? {} : { rangeCommits: options.rangeCommits }),
         }), cache.allowRequests(true))
         const collected: MergedOutcome[] = []
         for (const reference of references) {
@@ -555,7 +557,7 @@ interface StagedSource {
   readonly mergeCommit?: MergeCommit | null
 }
 
-effect function readSources(sources: ReadonlyArray<CorrectionCandidate>, target: CollectedTarget, loader: StatisticsLoader = statisticsLoader(target)) {
+export effect function readSources(sources: ReadonlyArray<CorrectionCandidate>, target: CollectedTarget, loader: StatisticsLoader = statisticsLoader(target), listed?: RangeCommits) {
   const complete = new Map<string, SourceRead>()
   const held = new Map<string, string>()
   for (let offset = 0; offset < sources.length; offset += sourceBatchSize) {
@@ -584,7 +586,7 @@ effect function readSources(sources: ReadonlyArray<CorrectionCandidate>, target:
       }
       const reference = try searchReference(value, path, "PullRequest", true)
       if (reference.outcome === null) throw invalid("Merged source outcome missing")
-      const identities = try completeOutcomeCommits(reference, target)
+      const identities = try completeOutcomeCommits(reference, target, listed)
       if (identities === null) throw invalid("Complete commit evidence missing")
       staged.push({ candidate, outcome: reference.outcome, identities, repositoryNodeId: live.id, mergeCommit: node.mergeCommit })
     }
@@ -601,11 +603,11 @@ effect function readSources(sources: ReadonlyArray<CorrectionCandidate>, target:
   return { complete, held }
 }
 
-effect function sourceReads(selected: ReadonlyArray<CorrectionPool>, campaign: Campaign, limitations: Map<string, string>) {
+effect function sourceReads(selected: ReadonlyArray<CorrectionPool>, campaign: Campaign, limitations: Map<string, string>, listed?: RangeCommits) {
   const reads = new Map<string, SourceRead>()
   for (const plan of campaign.repositories) {
     const targets = selected.map((pool) => pool.candidate).filter((candidate) => repositoryIdOf(candidate.sourceUrl).toLowerCase() === plan.repository.id.toLowerCase())
-    const loaded = try readSources(targets, plan.repository)
+    const loaded = try readSources(targets, plan.repository, statisticsLoader(plan.repository), listed)
     for (const [id, read] of loaded.complete) {
       if (read.repositoryNodeId !== plan.nodeId) throw invalid("Source repository differs from census")
       reads.set(id, read)
@@ -636,14 +638,14 @@ effect function censusAcceptedObject(target: CollectedTarget, oid: string) {
   return try Effect.ensuring(read, cache.expectAcceptedObject(previous))
 }
 
-effect function baselineSupplement(directory: string, plan: RepositoryPlan, through: string, candidates: ReadonlyArray<CorrectionCandidate>, loader: StatisticsLoader) {
+effect function baselineSupplement(directory: string, plan: RepositoryPlan, through: string, candidates: ReadonlyArray<CorrectionCandidate>, loader: StatisticsLoader, listed?: RangeCommits) {
   const cache = try EvidenceCache
   const path = `${directory}/census/${try digestOf(plan.repository.id)}/baseline-supplement.json`
   const saved = try readJson(path)
   const allowed = try cache.requestsAllowed()
   try cache.allowRequests(saved === undefined)
   const supplemented = effect {
-    const loaded = try readSources(candidates, plan.repository, loader)
+    const loaded = try readSources(candidates, plan.repository, loader, listed)
     const sources: SupplementSource[] = []
     for (const { sourceId, sourceUrl, occurredAt } of candidates) {
       const found = loaded.complete.get(sourceId)
@@ -673,7 +675,7 @@ effect function baselineSupplement(directory: string, plan: RepositoryPlan, thro
   return try Effect.ensuring(supplemented, cache.allowRequests(allowed))
 }
 
-effect function censusSupplements(directory: string, campaign: Campaign, pools: ReadonlyArray<CorrectionPool>, census: { readonly outcomes: ReadonlyArray<MergedOutcome>; readonly loaders: ReadonlyMap<string, StatisticsLoader> }, ownershipComplete: boolean, limitations: Map<string, string>) {
+effect function censusSupplements(directory: string, campaign: Campaign, pools: ReadonlyArray<CorrectionPool>, census: { readonly outcomes: ReadonlyArray<MergedOutcome>; readonly loaders: ReadonlyMap<string, StatisticsLoader> }, ownershipComplete: boolean, limitations: Map<string, string>, listed?: RangeCommits) {
   const outcomes = [...census.outcomes]
   const seen = new Set(outcomes.map((outcome) => outcome.id))
   const digests: string[] = []
@@ -696,7 +698,7 @@ effect function censusSupplements(directory: string, campaign: Campaign, pools: 
     const loader = census.loaders.get(plan.repository.id)
     if (loader === undefined) throw invalid("Baseline census statistics loader is unavailable")
     const ordered = [...targets.values()].sort((left, right) => left.sourceId < right.sourceId ? -1 : left.sourceId > right.sourceId ? 1 : 0)
-    const supplement = try baselineSupplement(directory, plan, campaign.through, ordered, loader)
+    const supplement = try baselineSupplement(directory, plan, campaign.through, ordered, loader, listed)
     digests.push(supplement.digest)
     for (const source of supplement.sources) {
       if (source.status === "source-unavailable") {
@@ -781,7 +783,7 @@ export effect function collectEvidence(options: CollectionOptions, inputs: Colle
   const census = try monthlyCensus(options, campaign, scope.pageSize)
   const ownershipComplete = census.missingMonths.length === 0
   const limitations = new Map<string, string>()
-  const supplemented = try censusSupplements(options.directory, campaign, pools, census, ownershipComplete, limitations)
+  const supplemented = try censusSupplements(options.directory, campaign, pools, census, ownershipComplete, limitations, options.rangeCommits)
   const owners = ownershipComplete ? commitOwnersOf(supplemented.outcomes, supplemented.fences) : new Map<string, string>()
   if (try interrupted()) throw new CollectionInterrupted({ message: "Historical collection was interrupted before its census completed" })
   const supplementDigests = supplemented.digests
@@ -800,7 +802,7 @@ export effect function collectEvidence(options: CollectionOptions, inputs: Colle
   }
   const byId = new Map(supplemented.outcomes.map((outcome) => [outcome.id, outcome]))
   const unresolved = unresolvedOwnership(supplemented.unavailable, owners, byId)
-  const reads = ownershipComplete ? try censusReads(selected, campaign, byId, limitations, unresolved) : try sourceReads(selected, campaign, limitations)
+  const reads = ownershipComplete ? try censusReads(selected, campaign, byId, limitations, unresolved) : try sourceReads(selected, campaign, limitations, options.rangeCommits)
   for (const pool of selected) {
     const candidate = pool.candidate
     if (!ownershipComplete) limitations.set(candidate.id, "repository-ownership-census-incomplete")

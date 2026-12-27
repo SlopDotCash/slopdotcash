@@ -107,6 +107,34 @@ jobs:
             gh run download "$RESUME_RUN" --repo "$GITHUB_REPOSITORY" \
               --name "implementation-campaign-$resume_sha" --dir "$RUNNER_TEMP/implementation-campaign"
           fi
+      - name: Mirror the collected repositories for refused comparisons
+        id: local_git
+        env:
+          LOCAL_GIT_REPOSITORIES: ${{ github.repository }} ${{ vars.LOCAL_GIT_REPOSITORIES }}
+          GIT_TERMINAL_PROMPT: "0"
+        run: |
+          set -uo pipefail
+          root="$RUNNER_TEMP/local-git"
+          for repository in $LOCAL_GIT_REPOSITORIES; do
+            if ! [[ "$repository" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+              echo "::warning::Skipping invalid repository name $repository"
+              continue
+            fi
+            target="$root/$repository.git"
+            mkdir -p "$(dirname "$target")"
+            rm -rf "$target.partial"
+            if timeout 900 git clone --bare --quiet --no-tags "https://github.com/$repository.git" "$target.partial" &&
+              timeout 900 git -C "$target.partial" fetch --quiet --no-tags origin '+refs/pull/*/head:refs/pull/*/head' &&
+              mv "$target.partial" "$target"; then
+              echo "Cloned $repository"
+            else
+              echo "::warning::Could not clone $repository; its Git objects are read from GitHub"
+              rm -rf "$target.partial"
+            fi
+          done
+          if compgen -G "$root/*/*.git" > /dev/null; then
+            echo "directory=$root" >> "$GITHUB_OUTPUT"
+          fi
       - name: Collect and verify complete historical attribution
         id: collect
         env:
@@ -119,6 +147,7 @@ jobs:
           OCTOBER_ORIGINAL_CREDIT: ${{ inputs.october_original_credit }}
           APPLY: ${{ inputs.apply }}
           GRAPHQL_DISCUSSIONS: ${{ inputs.graphql_discussions }}
+          SLOP_LOCAL_GIT_DIR: ${{ steps.local_git.outputs.directory }}
         run: |
           set -euo pipefail
           if [ "$APPLY" = true ] && { [ -n "$MONTH" ] || [ -n "$CANDIDATE_MONTH" ]; }; then

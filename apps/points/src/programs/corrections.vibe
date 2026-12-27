@@ -1,7 +1,9 @@
-// spec/points/quotaRecovery.md, "Story: Preserve the same campaign while live quota recovers"; spec/points/quotaRecovery.md, "Only trusted production runs can restore the original campaign"; spec/points/quotaRecovery.md, "Resume requires progress or a bounded number of refusals before the deadline"
+// spec/points/quotaRecovery.md, "Story: Preserve the same campaign while live quota recovers"; spec/points/quotaRecovery.md, "Only trusted production runs can restore the original campaign"; spec/points/quotaRecovery.md, "Resume requires progress or a bounded number of refusals before the deadline"; spec/points/localGitObjects.md, "A commit range GitHub cannot compare is listed from the local clone and every commit is still read from GitHub"
 import { type Command, temporaryFailure } from "@repo/platform/program"
 import { GitHub, github } from "@repo/platform/github"
 import { gitBytes, systemGit } from "@repo/platform/git"
+import type { RangeCommits } from "../collect/merged/commits.vibe"
+import { localRangeCommits } from "../ingestion/localGit.vibe"
 import { productionBudget, productionDuration } from "../../gen/points__quotaRecovery.effect.vibe"
 import { type CollectionOptions, type ProveCandidates, type Provenance, collectCorrections, collectorWorkflow, repositoryPattern, shaPattern } from "../corrections/collect/collect.vibe"
 import { cachedGraphql, evidenceCache, evidenceClient } from "../corrections/collect/cache.vibe"
@@ -164,8 +166,12 @@ effect function collect<E, R>(args: ReadonlyArray<string>, prove: ProveCandidate
     token,
     limits: { started: inputs.collectedAt, budget: parsed.requestBudget, durationMs: parsed.resumeForSeconds === undefined ? productionDuration : parsed.resumeForSeconds * 1_000 },
   })
+  let rangeCommits: RangeCommits | undefined = undefined
+  provide systemGit {
+    rangeCommits = try localRangeCommits()
+  }
   provide services {
-    const result = resumeAcrossQuota(() => collectCorrections(parsed.options, inputs, provenance, prove), (millis) => sleep(Duration.millis(millis)), parsed.resumeForSeconds !== undefined) catch effect (error) => {
+    const result = resumeAcrossQuota(() => collectCorrections({ ...parsed.options, ...(rangeCommits === undefined ? {} : { rangeCommits }) }, inputs, provenance, prove), (millis) => sleep(Duration.millis(millis)), parsed.resumeForSeconds !== undefined) catch effect (error) => {
       if (!(error instanceof CollectionDeferred) || parsed.resumeForSeconds === undefined) throw error
       try Console.error(error.message)
       return undefined

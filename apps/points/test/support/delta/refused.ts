@@ -50,7 +50,7 @@ export function refusedGithub({ range, refuse, foreign }: Answers) {
     return {
       __typename: "PullRequest", id, state: "MERGED", number: Number(id.slice(3)), title: id, url: `https://github.com/ada/widgets/pull/${id.slice(3)}`, body: "",
       createdAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-02T00:00:00Z", lastEditedAt: null, mergedAt: "2026-12-02T00:00:00Z", author: null,
-      additions: 1, deletions: 0, baseRefName: "main", baseRefOid: range.base, headRefOid: range.head, repository: { id: refusedRepositoryId },
+      additions: 1, deletions: 0, baseRefName: "main", baseRefOid: range.base, headRefOid: range.head, repository: { id: refusedRepositoryId, nameWithOwner: "ada/widgets", isPrivate: false }, mergeCommit: null,
       commits: long
         ? { totalCount: range.oids.length, pageInfo: { hasNextPage: true, endCursor: "100" }, nodes: range.oids.slice(0, 100).map((oid) => ({ commit: commit(oid) })) }
         : { totalCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] },

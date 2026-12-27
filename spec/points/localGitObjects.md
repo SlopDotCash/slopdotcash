@@ -166,7 +166,10 @@ commit the pull request itself lists. Otherwise (no clone, a shallow one, a
 missing object or another count) that one pull request cannot be read whole: a
 `full` or `delta` collection leaves it out, names it and puts it on the dirty
 list, as the [census](./census.md) does for any such item, and a `strict` one
-stops.
+stops. The historical corrections collection reads the same way: its census
+and its accepted sources list a refused range from the clone, and without a
+clone that lists exactly those commits the campaign stops rather than
+recording incomplete evidence.
 
 ```quint
 type RangeSource = FromComparison | FromCloneList | RangeUnread
