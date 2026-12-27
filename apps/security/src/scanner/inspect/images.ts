@@ -105,7 +105,8 @@ function wellFormedJpeg(bytes: Uint8Array): boolean {
       // A zero SOF height defers the line count to a DNL segment after the first scan.
       if (length >= 5 && at(bytes, offset + 5) === 0 && at(bytes, offset + 6) === 0) sofHeightZero = true;
     }
-    if (marker === 0xdc && hasSos) hasDnl = true;
+    // DNL is well-formed only as length 4 carrying a non-zero NL line count.
+    if (marker === 0xdc && hasSos && length === 4 && (at(bytes, offset + 4) !== 0 || at(bytes, offset + 5) !== 0)) hasDnl = true;
     offset += 2 + length;
     if (marker === 0xda) {
       if (!hasSof) return false;

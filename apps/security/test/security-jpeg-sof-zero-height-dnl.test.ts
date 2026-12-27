@@ -13,15 +13,15 @@ const segment = (marker: number, payload: ReadonlyArray<number>): number[] => [
 const sof = (height: number): number[] => segment(0xc0, [8, height >> 8, height & 0xff, 0, 1, 1, 1, 0x11, 0]);
 const sos = segment(0xda, [1, 1, 0, 0, 63, 0]);
 const dnl = segment(0xdc, [0, 1]);
-const jpeg = (height: number, dnlAt: "none" | "before-scan" | "after-scan"): Uint8Array =>
+const jpeg = (height: number, dnlAt: "none" | "before-scan" | "after-scan", dnlSegment: ReadonlyArray<number> = dnl): Uint8Array =>
   new Uint8Array([
     0xff,
     0xd8,
     ...sof(height),
-    ...(dnlAt === "before-scan" ? dnl : []),
+    ...(dnlAt === "before-scan" ? dnlSegment : []),
     ...sos,
     0x7f,
-    ...(dnlAt === "after-scan" ? dnl : []),
+    ...(dnlAt === "after-scan" ? dnlSegment : []),
     0xff,
     0xd9,
   ]);
@@ -32,5 +32,11 @@ describe('scanner JPEG SOF zero height (spec/security/admission.md, "Every revie
     expect(wellFormedImage("a.jpg", jpeg(0, "after-scan"))).toBe("jpeg");
     expect(wellFormedImage("a.jpg", jpeg(0, "none"))).toBeNull();
     expect(wellFormedImage("a.jpg", jpeg(0, "before-scan"))).toBeNull();
+    // A DNL marker alone does not define the height: length 2 carries no NL
+    // bytes, length 3 only one, and NL = 0 defines zero lines.
+    expect(wellFormedImage("a.jpg", jpeg(0, "after-scan", segment(0xdc, [])))).toBeNull();
+    expect(wellFormedImage("a.jpg", jpeg(0, "after-scan", segment(0xdc, [1])))).toBeNull();
+    expect(wellFormedImage("a.jpg", jpeg(0, "after-scan", segment(0xdc, [0, 0])))).toBeNull();
+    expect(wellFormedImage("a.jpg", jpeg(0, "after-scan", segment(0xdc, [1, 0])))).toBe("jpeg");
   });
 });
