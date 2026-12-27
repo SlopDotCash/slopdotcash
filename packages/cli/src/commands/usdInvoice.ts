@@ -84,13 +84,46 @@ function validateOptionalHttpsUrl(raw: string | undefined): { readonly ok: true;
   }
   try {
     const parsed = new URL(trimmed);
-    if (parsed.protocol !== "https:" || parsed.username !== "" || parsed.password !== "" || parsed.hostname.length === 0) {
-      return { ok: false, message: "--funder-url must be a valid https:// URL without credentials." };
+    if (parsed.protocol !== "https:" || parsed.username !== "" || parsed.password !== "" || parsed.hostname.length === 0 || isNonPublicHost(parsed.hostname)) {
+      return { ok: false, message: "--funder-url must be a valid public https:// URL without credentials." };
     }
     return { ok: true, value: trimmed };
   } catch {
     return { ok: false, message: "--funder-url must be a valid https:// URL." };
   }
+}
+
+function isNonPublicIpv4(host: string): boolean {
+  const [first = 0, second = 0, third = 0] = host.split(".").map(Number);
+  return (
+    first === 0 || first === 10 || first === 127 ||
+    (first === 100 && second >= 64 && second <= 127) ||
+    (first === 169 && second === 254) ||
+    (first === 172 && second >= 16 && second <= 31) ||
+    (first === 192 && second === 0 && (third === 0 || third === 2)) ||
+    (first === 192 && second === 88 && third === 99) ||
+    (first === 192 && second === 168) ||
+    (first === 198 && second >= 18 && second <= 19) ||
+    (first === 198 && second === 51 && third === 100) ||
+    (first === 203 && second === 0 && third === 113) ||
+    first >= 224
+  );
+}
+
+function isNonPublicHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/\.$/u, "");
+  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local")) return true;
+  const bare = host.startsWith("[") && host.endsWith("]") ? host.slice(1, -1) : host;
+  if (net.isIPv4(bare)) return isNonPublicIpv4(bare);
+  if (!net.isIPv6(bare)) return false;
+  const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/u.exec(bare);
+  if (mapped !== null) {
+    const high = Number.parseInt(mapped[1] ?? "0", 16);
+    const low = Number.parseInt(mapped[2] ?? "0", 16);
+    return isNonPublicIpv4(`${String(high >> 8)}.${String(high & 0xff)}.${String(low >> 8)}.${String(low & 0xff)}`);
+  }
+  const first = Number.parseInt(bare.split(":")[0] || "0", 16);
+  return bare === "::" || bare === "::1" || (first >= 0xfe80 && first <= 0xfebf) || (first >= 0xfc00 && first <= 0xfdff);
 }
 
 function isLoopbackOrigin(origin: string): boolean {
