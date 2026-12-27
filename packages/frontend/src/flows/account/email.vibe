@@ -83,6 +83,11 @@ function retryText(failure: CallFailure): string {
   return `Try again in ${seconds < 60 ? `${seconds} seconds` : `${Math.ceil(seconds / 60)} minutes`}.`
 }
 
+function normalizedEmail(email: string): string {
+  const atIndex = email.lastIndexOf("@")
+  return atIndex < 0 ? email : `${email.slice(0, atIndex)}@${email.slice(atIndex + 1).toLowerCase()}`
+}
+
 function halted(failure: CallFailure, refused: string): Halted {
   return new Halted({ message: failure._tag === "NetworkError" ? failure.message : refused })
 }
@@ -278,8 +283,8 @@ export const emailLayer = Layer.effect(EmailPreferences, effect {
     const lifetime = try browser.lifetime()
     const email = enrollment.email.trim()
     const held = requestAttempt
-    const key = held !== undefined && held.email === email && held.enabled === enrollment.enabled && held.securityEnabled === enrollment.securityEnabled ? held.key : try randomToken(16)
-    requestAttempt = { key, email, enabled: enrollment.enabled, securityEnabled: enrollment.securityEnabled }
+    const key = held !== undefined && held.email === normalizedEmail(email) && held.enabled === enrollment.enabled && held.securityEnabled === enrollment.securityEnabled ? held.key : try randomToken(16)
+    requestAttempt = { key, email: normalizedEmail(email), enabled: enrollment.enabled, securityEnabled: enrollment.securityEnabled }
     const body = { email, idempotencyKey: key, enabled: enrollment.enabled, securityEnabled: enrollment.securityEnabled }
     return try runCurrent(mine, actor, effect {
       if (!(try checkActor(actor, mine))) return
@@ -316,7 +321,6 @@ export const emailLayer = Layer.effect(EmailPreferences, effect {
     effect editAddress() {
       const panel = try SubscriptionRef.get(shown)
       if (panel.state.status !== "ready") return undefined
-      requestAttempt = undefined
       try update((shownPanel) => ({ ...shownPanel, editing: true, cancelled: false, problem: undefined }))
       return enrollmentOf(panel.state.value)
     },

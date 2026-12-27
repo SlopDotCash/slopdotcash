@@ -49,7 +49,7 @@ describe("email verification request key", () => {
             if (request.url.endsWith("/verification")) {
               verificationCalls += 1;
               sent.push(JSON.parse(bodyText(request.body)) as Record<string, unknown>);
-              const failed = verificationCalls <= 2;
+              const failed = verificationCalls <= 4;
               return HttpClientResponse.fromWeb(
                 request,
                 new Response(JSON.stringify(failed ? { error: "unavailable", message: "down" } : unverified), {
@@ -73,15 +73,20 @@ describe("email verification request key", () => {
           const panel = yield* EmailPreferences;
           yield* panel.load();
           yield* panel.requestVerification({ email: "first@example.com", enabled: true, securityEnabled: false });
+          yield* panel.requestVerification({ email: "first@EXAMPLE.COM", enabled: true, securityEnabled: false });
+          yield* panel.editAddress();
           yield* panel.requestVerification({ email: "first@example.com", enabled: true, securityEnabled: false });
+          yield* panel.requestVerification({ email: "First@example.com", enabled: true, securityEnabled: false });
           yield* panel.requestVerification({ email: "second@example.com", enabled: true, securityEnabled: false });
         }),
       );
     } finally {
       await runtime.dispose();
     }
-    expect(sent).toHaveLength(3);
+    expect(sent).toHaveLength(5);
     expect(sent[1]?.idempotencyKey).toBe(sent[0]?.idempotencyKey);
-    expect(sent[2]?.idempotencyKey).not.toBe(sent[0]?.idempotencyKey);
+    expect(sent[2]?.idempotencyKey).toBe(sent[0]?.idempotencyKey);
+    expect(sent[3]?.idempotencyKey).not.toBe(sent[0]?.idempotencyKey);
+    expect(sent[4]?.idempotencyKey).not.toBe(sent[3]?.idempotencyKey);
   });
 });
