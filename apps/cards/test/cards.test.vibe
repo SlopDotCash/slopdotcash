@@ -681,6 +681,18 @@ describe('spec/cards/charges.md, "Waived and landed work is refunded whatever th
       assert.deepStrictEqual<readonly [string, readonly unknown[]]>([answer.status, asked], expected, JSON.stringify({ state, returned, inquiry }))
     }
   })
+
+  it.effect("a charge whose deposit was kept goes back anyway and is not the first charge", () => effect {
+    for (const outcome of ["kept_due", "kept"]) {
+      const world = cardWorld()
+      try world.confirm(repo, 1, 11)
+      try world.confirm(repo, 2, 11)
+      try world.put("INSERT INTO card_charges (repository_id, pull_number, github_id, amount_minor, mode, payment_ref, state, created_at, updated_at) VALUES (?, 1, 11, 500, 'live', 'pi_1', 'refunded', '2027-01-11T08:00:00.000Z', '2027-01-11T08:00:00.000Z'), (?, 2, 11, 500, 'live', 'pi_2', 'paid', '2027-01-11T09:00:00.000Z', '2027-01-11T09:00:00.000Z')", repo, repo)
+      try world.put("INSERT INTO card_deposits (repository_id, pull_number, author_id, item, kept_to, shared, asked_at, paid_at, paid_network, paid_deposit_id, outcome, outcome_at) VALUES (?, 1, 11, ?, '0x8f77c37d8650776bfe73c9b12b15209ee15d9b86', 0, 'a', '2027-01-11T08:00:00.000Z', 'base-split', 1, ?, '2027-01-11T08:30:00.000Z')", repo, `0x${"1".padStart(64, "0")}`, outcome)
+      assert.strictEqual((try world.cards.read({ githubId: 11 })).refund, "available", outcome)
+      assert.deepStrictEqual([try world.cards.refund({ githubId: 11 }), (try world.all("SELECT pull_number AS p FROM card_refunds WHERE github_id = 11")).map((row) => row.p)], [{ status: "recorded" }, [2]], outcome)
+    }
+  })
 })
 
 describe(`spec/cards/charges.md, "Stripe's notices count only with a valid signature over the exact bytes received"`, () => {
