@@ -1,5 +1,5 @@
 // spec/contracts/solanaPrize.md, "Every credited unit stays in exactly one bucket and the vault covers them all"; spec/contracts/solanaPrize.md, "The identity authority binds a wallet that co-signed the binding, a replacement waits three days, and the owner cannot cancel an active binding before the payout deadline"; spec/contracts/solanaPrize.md, "Anyone pays a committed award to the wallet of its actor's payable binding, at the version the caller names"
-import { type Address, addressOf } from "@repo/platform/chain/solanaWire";
+import { type Address, SYSTEM_PROGRAM, addressOf } from "@repo/platform/chain/solanaWire";
 import type { Bytes32 } from "../../evm/abi.ts";
 import { readI64, readU32, readU64, sameBytes } from "../bytes.ts";
 import { accountDiscriminator } from "../accounts.ts";
@@ -165,21 +165,26 @@ function decoded<A>(data: Uint8Array, name: string, size: number, read: (reader:
 
 /** @throws {never} */
 export function decodeConfig(data: Uint8Array): PrizeConfig | undefined {
-  return decoded(data, "Config", 298, (r) => ({
-    registrar: r.key(),
-    identityAuthority: r.key(),
-    splitSigner: r.key(),
-    feeRecipient: r.key(),
-    network: r.hash(),
-    bindingDelay: r.i64(),
-    frozen: r.flag(),
-    pendingRegistrar: r.key(),
-    pendingIdentityAuthority: r.key(),
-    pendingSplitSigner: r.key(),
-    registrarAt: r.i64(),
-    identityAuthorityAt: r.i64(),
-    splitSignerAt: r.i64(),
-  }));
+  return decoded(data, "Config", 298, (r) => {
+    const config = {
+      registrar: r.key(),
+      identityAuthority: r.key(),
+      splitSigner: r.key(),
+      feeRecipient: r.key(),
+      network: r.hash(),
+      bindingDelay: r.i64(),
+      frozen: r.flag(),
+      pendingRegistrar: r.key(),
+      pendingIdentityAuthority: r.key(),
+      pendingSplitSigner: r.key(),
+      registrarAt: r.i64(),
+      identityAuthorityAt: r.i64(),
+      splitSignerAt: r.i64(),
+    };
+    const keys = [config.registrar, config.identityAuthority, config.splitSigner, config.feeRecipient];
+    if (keys.some((key) => key === SYSTEM_PROGRAM) || new Set(keys).size !== keys.length || /^0x0+$/.test(config.network)) throw new Malformed();
+    return config;
+  });
 }
 
 function rule(r: Reader): PrizeRule {
