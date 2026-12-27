@@ -220,8 +220,8 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
   const head = tables?.findLast((table) => table.tag === "head" || table.tag === "bhed");
   const int16 = (index: number) => (uint16(bytes, index) > 0x7fff ? uint16(bytes, index) - 0x10000 : uint16(bytes, index));
   const boxOrdered =
-    head === undefined || head.length < 44 || (int16(head.offset + 36) <= int16(head.offset + 40) && int16(head.offset + 38) <= int16(head.offset + 42));
-  return end !== null && head !== undefined && head.length >= 12 && boxOrdered && bytes.length <= align4(end);
+    head === undefined || (int16(head.offset + 36) <= int16(head.offset + 40) && int16(head.offset + 38) <= int16(head.offset + 42));
+  return end !== null && head !== undefined && head.length >= 44 && boxOrdered && bytes.length <= align4(end);
 }
 
 function wellFormedWoff(bytes: Uint8Array): boolean {
