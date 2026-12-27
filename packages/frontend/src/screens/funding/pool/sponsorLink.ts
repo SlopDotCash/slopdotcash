@@ -7,7 +7,7 @@ const parameter = "months";
 
 /** @throws {never} */
 export function sponsorLink(slug: string, months: LinkMonths): string {
-  return `/projects/${slug}/fund?${parameter}=${months}`;
+  return `/projects/${encodeURIComponent(slug)}/fund?${parameter}=${months}`;
 }
 
 /** @throws {never} */
