@@ -962,6 +962,31 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function parseAngularSourceDirs(root: string): string[] {
+  const angularPath = path.join(root, "angular.json");
+  if (!fs.existsSync(angularPath)) return [];
+  try {
+    const parsed: unknown = JSON.parse(fs.readFileSync(angularPath, "utf8"));
+    if (!parsed || typeof parsed !== "object") return [];
+    const projects = (parsed as { projects?: unknown }).projects;
+    if (!projects || typeof projects !== "object") return [];
+    const dirs: string[] = [];
+    const add = (raw: unknown): void => {
+      if (typeof raw !== "string") return;
+      const rel = normalizeRelPosix(raw.trim());
+      if (rel && !rel.startsWith("/") && !rel.split("/").includes("..")) dirs.push(rel);
+    };
+    for (const project of Object.values(projects as Record<string, unknown>)) {
+      if (typeof project === "string") { add(`${project}/src`); continue; }
+      if (!project || typeof project !== "object") continue;
+      const rec = project as { root?: unknown; sourceRoot?: unknown };
+      if (typeof rec.sourceRoot === "string" && rec.sourceRoot.trim()) add(rec.sourceRoot);
+      else if (typeof rec.root === "string" && rec.root.trim()) add(`${rec.root}/src`);
+    }
+    return [...new Set(dirs)];
+  } catch { return []; }
+}
+
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -1049,6 +1074,10 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
 
   for (const gradleMod of parseGradleIncludedModules(root)) {
     candidate(`${gradleMod}/src/main`);
+  }
+
+  for (const angularDir of parseAngularSourceDirs(root)) {
+    candidate(angularDir);
   }
 
   const wsDirs = readPnpmWorkspaceDirs(root);
