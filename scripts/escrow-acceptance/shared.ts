@@ -361,11 +361,23 @@ export function solanaSeed(name: string): Uint8Array {
   );
 }
 export function waitPolicy() {
-  const maxWait = Number(process.env.ESCROW_ACCEPTANCE_MAX_WAIT_SECONDS ?? 600);
-  const poll = Number(process.env.ESCROW_ACCEPTANCE_POLL_SECONDS ?? 15);
-  if (!Number.isInteger(maxWait) || maxWait < 0)
-    throw new Error("ESCROW_ACCEPTANCE_MAX_WAIT_SECONDS must be an integer");
-  if (!Number.isInteger(poll) || poll < 1)
+  // Decimal seconds only, like unitDivisor: Number("") is 0, so an empty
+  // override silently disabled waiting instead of taking the default or
+  // failing, and hex/exponent forms were accepted as seconds.
+  const seconds = (name: string, fallback: number) => {
+    const raw = process.env[name];
+    if (raw === undefined) return fallback;
+    if (!/^[0-9]+$/.test(raw) || !Number.isSafeInteger(Number(raw)))
+      throw new Error(
+        name === "ESCROW_ACCEPTANCE_POLL_SECONDS"
+          ? "ESCROW_ACCEPTANCE_POLL_SECONDS must be a positive integer"
+          : "ESCROW_ACCEPTANCE_MAX_WAIT_SECONDS must be an integer",
+      );
+    return Number(raw);
+  };
+  const maxWait = seconds("ESCROW_ACCEPTANCE_MAX_WAIT_SECONDS", 600);
+  const poll = seconds("ESCROW_ACCEPTANCE_POLL_SECONDS", 15);
+  if (poll < 1)
     throw new Error(
       "ESCROW_ACCEPTANCE_POLL_SECONDS must be a positive integer",
     );
