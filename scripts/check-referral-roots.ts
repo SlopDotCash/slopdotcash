@@ -111,6 +111,7 @@ interface PublicFile {
     referrerGithubId: string;
     grossBase: string;
     network: string;
+    paidObservedAt: string;
     assetAddress: string;
     assetSymbol: string;
     computedBase: string;
@@ -200,7 +201,21 @@ export async function checkReferralFiles(options: {
     const rate = units(file.parameters.rateBasePerMicro);
     const projectCap = units(file.parameters.projectCapBase);
     const poolCap = units(file.parameters.poolBase);
+    let previous: { paidObservedAt: string; obligationId: string } | undefined;
     for (const accrual of file.accruals) {
+      // freezeMonth reads paid rows ORDER BY observed_at, obligation id and
+      // canonical() requires that order, so filed accruals are strictly
+      // increasing in (paidObservedAt, obligationId).
+      requireEvidence(
+        typeof accrual.paidObservedAt === "string" &&
+          typeof accrual.obligationId === "string" &&
+          (previous === undefined ||
+            previous.paidObservedAt < accrual.paidObservedAt ||
+            (previous.paidObservedAt === accrual.paidObservedAt &&
+              previous.obligationId < accrual.obligationId)),
+        "referral_accrual_order_invalid",
+      );
+      previous = accrual;
       accountId(accrual.referrerGithubId);
       requireEvidence(
         typeof accrual.obligationId === "string" &&
