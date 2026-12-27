@@ -200,6 +200,20 @@ export async function checkReferralFiles(options: {
     const rate = units(file.parameters.rateBasePerMicro);
     const projectCap = units(file.parameters.projectCapBase);
     const poolCap = units(file.parameters.poolBase);
+    // The producer files a positive rate (initial or owner-set) and caps that
+    // are exact token counts at the filed decimals: a 2,000,000-token pool
+    // and a 250,000-token project cap (poolCap/projectCap in
+    // spec/settlement/referralAccrual.md, constants in referrals.md).
+    const decimals = file.parameters.tokenDecimals;
+    requireEvidence(
+      Number.isInteger(decimals) &&
+        decimals >= 0 &&
+        decimals <= 36 &&
+        rate > 0n &&
+        poolCap === 2_000_000n * 10n ** BigInt(decimals) &&
+        projectCap === 250_000n * 10n ** BigInt(decimals),
+      "referral_parameters_mismatch",
+    );
     for (const accrual of file.accruals) {
       accountId(accrual.referrerGithubId);
       requireEvidence(
