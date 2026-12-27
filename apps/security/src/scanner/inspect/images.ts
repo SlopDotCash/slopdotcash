@@ -218,7 +218,11 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
   const tables = directory(bytes, 12, count, 16, (index) => ({ tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 8), length: uint32(bytes, index + 12) }));
   const end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
   const head = tables?.findLast((table) => table.tag === "head" || table.tag === "bhed");
-  return end !== null && head !== undefined && head.length >= 12 && bytes.length <= align4(end);
+  const tags = new Set(tables?.map((table) => table.tag));
+  const required = ["cmap", "head", "hhea", "hmtx", "maxp", "name", "OS/2", "post"];
+  const outlines = uint32(bytes, 0) === 0x4f54544f ? tags.has("CFF ") || tags.has("CFF2") : tags.has("glyf") && tags.has("loca");
+  const complete = (tags.has("bhed") && !tags.has("head")) || (required.every((tag) => tags.has(tag)) && outlines);
+  return end !== null && head !== undefined && head.length >= 12 && complete && bytes.length <= align4(end);
 }
 
 function wellFormedWoff(bytes: Uint8Array): boolean {
