@@ -4,6 +4,10 @@ import type { StepRecord } from "./shared";
 
 export const UPGRADE_SCHEMA = "slop-escrow-upgrade-qualification:v1";
 
+/** Vault addresses in an older plan may be checksummed; creation history is not. */
+export const hasStraggler = (stragglers: string[], vault: string) =>
+  stragglers.some((entry) => entry.toLowerCase() === vault.toLowerCase());
+
 export interface VaultRecord extends VaultStorage {
   vault: string;
   observedAtBlock: string;
