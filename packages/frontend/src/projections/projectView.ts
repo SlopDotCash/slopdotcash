@@ -235,9 +235,21 @@ export function cycleBounds(cycleId: string): { readonly from: number; readonly 
   return { from: periodStartSeconds(period) * 1000, to: periodEndSeconds(period) * 1000 };
 }
 
+
+function dayExists(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T/u.exec(value);
+  if (match === null || !Number.isFinite(Date.parse(value))) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return daysInMonth !== undefined && day >= 1 && day <= daysInMonth;
+}
+
 function prizeLimitsOf(project: ProjectTerms): PrizeLimits | undefined {
   const event = project.reward.kind === "external-prize-share" ? project.reward.event : undefined;
-  return event === undefined ? undefined : { startsAt: Date.parse(project.rewardStartAt), deadline: Date.parse(event.deadlineAt), founder: event.founderGithubId };
+  return event === undefined || !dayExists(event.deadlineAt) ? undefined : { startsAt: Date.parse(project.rewardStartAt), deadline: Date.parse(event.deadlineAt), founder: event.founderGithubId };
 }
 
 /** @throws {RangeError} */
