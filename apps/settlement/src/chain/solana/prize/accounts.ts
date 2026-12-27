@@ -230,20 +230,28 @@ export function decodeStaging(data: Uint8Array): StagingAccount | undefined {
 
 /** @throws {never} */
 export function decodeSplit(data: Uint8Array): SplitAccount | undefined {
-  return decoded(data, "Split", 117, (r) => ({
-    prize: r.key(),
-    root: r.hash(),
-    total: r.u64(),
-    count: r.u32(),
-    round: r.u32(),
-    proposedAt: r.i64(),
-    committedAt: r.i64(),
-    awarded: r.u64(),
-    objected: r.flag(),
-    voided: r.flag(),
-    committed: r.flag(),
-    released: r.flag(),
-  }));
+  return decoded(data, "Split", 117, (r) => {
+    const prize = r.key();
+    const root = r.hash();
+    const total = r.u64();
+    const count = r.u32();
+    const round = r.u32();
+    if (round === 0 ? count !== 0 : count === 0 || count > 500) throw new Malformed();
+    return {
+      prize,
+      root,
+      total,
+      count,
+      round,
+      proposedAt: r.i64(),
+      committedAt: r.i64(),
+      awarded: r.u64(),
+      objected: r.flag(),
+      voided: r.flag(),
+      committed: r.flag(),
+      released: r.flag(),
+    };
+  });
 }
 
 /** @throws {never} */
