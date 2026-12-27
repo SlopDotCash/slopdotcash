@@ -109,6 +109,7 @@ interface PublicFile {
     obligationId: string;
     projectId: string;
     referrerGithubId: string;
+    referrerGithubLogin: string;
     grossBase: string;
     network: string;
     assetAddress: string;
@@ -120,6 +121,7 @@ interface PublicFile {
   totals: { poolAccruedBase: string; treeTotalBase: string };
   referrers: {
     githubId: string;
+    githubLogin: string;
     cumulativeBase: string;
     wallet: string | null;
     leaf?: { hash: string; proof: string[] };
@@ -165,6 +167,7 @@ export async function checkReferralFiles(options: {
   const totals = new Map<string, bigint>();
   const pins = new Map<string, string>();
   const wallets = new Map<string, string>();
+  const logins = new Map<string, Set<string>>();
   let pool = 0n;
   let period = options.firstPeriod;
   for (const [epoch, row] of index.files.entries()) {
@@ -202,6 +205,13 @@ export async function checkReferralFiles(options: {
     const poolCap = units(file.parameters.poolBase);
     for (const accrual of file.accruals) {
       accountId(accrual.referrerGithubId);
+      // The producer freezes a month only when every row names its referrer
+      // login (source.vibe freezeMonth), and stamps that login on the row.
+      requireEvidence(
+        typeof accrual.referrerGithubLogin === "string" &&
+          accrual.referrerGithubLogin !== "",
+        "referral_login_mismatch",
+      );
       requireEvidence(
         typeof accrual.obligationId === "string" &&
           !obligations.has(accrual.obligationId),
@@ -237,6 +247,9 @@ export async function checkReferralFiles(options: {
         (totals.get(accrual.referrerGithubId) ?? 0n) + accrued,
       );
       pool += accrued;
+      const seen = logins.get(accrual.referrerGithubId) ?? new Set<string>();
+      seen.add(accrual.referrerGithubLogin);
+      logins.set(accrual.referrerGithubId, seen);
     }
     requireEvidence(
       file.referrers.length === totals.size &&
@@ -253,6 +266,15 @@ export async function checkReferralFiles(options: {
         "referral_cumulative_account_mismatch",
       );
       ids.add(referrer.githubId);
+      // referrersOf copies the login from the referrer's eligible accrual
+      // rows, so the published login is one those rows stamped.
+      requireEvidence(
+        typeof referrer.githubLogin === "string" &&
+          referrer.githubLogin !== "" &&
+          (logins.get(referrer.githubId)?.has(referrer.githubLogin) ??
+            false),
+        "referral_login_mismatch",
+      );
       const pinned = pins.get(referrer.githubId);
       requireEvidence(
         pinned === undefined || referrer.wallet === pinned,
