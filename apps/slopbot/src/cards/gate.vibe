@@ -297,8 +297,13 @@ effect function cardNow(session: Session, ask: typeof AskRow.Type, reopen: boole
 
 effect function askAgain(session: Session, ask: typeof AskRow.Type) {
   if (!(try moveAsk(session.pull, "settled", "asked"))) return "card:changed"
-  try comment(session, ask.comment_id, askText(session.pull, ask.amount_minor, ask.share_told === 1, try offeredAgain(session)))
-  try showLabel(session, cardNeededLabel, cardSavedLabel)
+  effect {
+    try comment(session, ask.comment_id, askText(session.pull, ask.amount_minor, ask.share_told === 1, try offeredAgain(session)))
+    try showLabel(session, cardNeededLabel, cardSavedLabel)
+  } catch effect (error) => {
+    try moveAsk(session.pull, "asked", "settled")
+    throw error
+  }
   return "card:asked"
 }
 

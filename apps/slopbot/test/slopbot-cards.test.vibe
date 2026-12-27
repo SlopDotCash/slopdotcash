@@ -495,6 +495,22 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try same((try onGithub(repo, number)).comments.length, 1)
   }))
 
+  it.effect(`A failed write while asking again after the author reopened gives the settled ask back, and the retry asks once (spec/slopbot/cardGate.md, "An ask without a card closes the pull request once, a day later, and a saved card lifts it")`, () => inWorld(effect {
+    const repo = try newRepo("reask")
+    const id = try newUser("rhea")
+    const number = try newPull(repo, "rhea", "Reopened")
+    try same(try check(repo, number), "card:asked")
+    try setState(repo, number, "rhea", "closed")
+    try same([try check(repo, number, id), try ask(repo, number)], ["card:settled", "settled"])
+    try setState(repo, number, "rhea", "open")
+    const { world } = try CardWorld
+    world.hub.fail(/\/issues\/\d+\/labels/u, 422, 1)
+    const failed = check(repo, number, id, true) catch () => "failed"
+    try same([failed, try ask(repo, number)], ["failed", "settled"])
+    try same(try check(repo, number, id, true), "card:asked")
+    try same([(try onGithub(repo, number)).labels, (try onGithub(repo, number)).comments.length], [[needed], 1])
+  }))
+
   it.effect(`With the mode off nothing is read, written, queued or sent (spec/slopbot/cardGate.md, "The gate runs only on an enabled public repository with no Slop project")`, () => inWorld(effect {
     const { repo, number } = try rejected("off", "ona")
     const { world } = try CardWorld
