@@ -421,7 +421,7 @@ export function HowItWorksPage() {
             </Answer>
             <Answer question="Is there a referral program?">
               <p>
-                Yes. You can refer a project today: sign in on slop.cash once, then send its maintainer <code className="font-mono">slop.cash/r/</code> followed by your GitHub login. The referral is recorded when the project lists. A referrer receives SLOP only after a project they brought in has paid its contributors.{" "}
+                Yes. You get $10 for each repo that adds Slopbot through your link, for the first 50 repos. <a className={link} href="/referral">Get your link</a>. You can also refer a project: sign in on slop.cash once, then send its maintainer <code className="font-mono">slop.cash/r/</code> followed by your GitHub login. The referral is recorded when the project lists. A referrer receives SLOP only after a project they brought in has paid its contributors.{" "}
                 <a className={link} href="/referrals">
                   Referral terms
                 </a>

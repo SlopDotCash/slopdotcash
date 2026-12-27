@@ -3856,7 +3856,7 @@
     },
     {
       "path": "spec/backend/referralCodes.md",
-      "sha256": "36d8d8fbe96a01e73c8c9478b332da8452d0c8e4e5a7f0fa7da4b8fcb9ec5098",
+      "sha256": "aeaf09d7815f20c685658863e5ced1d60a33996020a5b72bef0c8ec7021c19d4",
       "module": "backend__referralCodes",
       "stories": [
         {
@@ -3916,7 +3916,7 @@
         },
         {
           "heading": "Story: Follow a referral link to the project form / The referral path without a name opens Settings without a database read",
-          "line": 151,
+          "line": 158,
           "definitions": [
             "ReferralPath",
             "ReferralRoute",
@@ -18614,22 +18614,22 @@
     },
     {
       "path": "spec/frontend/referralSettings.md",
-      "sha256": "efaac8554806980fb0e396c2b5c25cd06b4f96b6ccc2fc6854514e55773b5709",
+      "sha256": "d5b804243d948be0bab6df722621b7f798066e612fad409de93b33542068bfd3",
       "module": "frontend__referralSettings",
       "stories": [
         {
           "heading": "Story: Edit and save the current account's referral name",
-          "line": 11
+          "line": 13
         },
         {
           "heading": "Story: Keep the referral claim surface absent while referrals are deferred",
-          "line": 81
+          "line": 83
         }
       ],
       "rules": [
         {
           "heading": "Story: Edit and save the current account's referral name / A loaded account owns the displayed link and the editable draft",
-          "line": 13,
+          "line": 15,
           "definitions": [
             "SaveNotice",
             "Answer",
@@ -18650,7 +18650,7 @@
         },
         {
           "heading": "Story: Edit and save the current account's referral name / Exactly one request can act for each active account lifetime",
-          "line": 42,
+          "line": 44,
           "definitions": [
             "canSubmit",
             "submit",
@@ -18668,7 +18668,7 @@
         },
         {
           "heading": "Story: Keep the referral claim surface absent while referrals are deferred / The claim surface renders only for an enabled program whose posting is activated",
-          "line": 83,
+          "line": 85,
           "definitions": [
             "observeProgram",
             "alwaysClaimOnlyWhenActivated",
@@ -18687,7 +18687,7 @@
         },
         {
           "target": "../settlement/referrals.md",
-          "line": 89
+          "line": 91
         }
       ]
     },
