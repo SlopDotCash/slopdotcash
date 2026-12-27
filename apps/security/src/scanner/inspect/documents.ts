@@ -191,6 +191,7 @@ const MAX_PADDING_TEXT = 256;
 /** @throws {never} */
 export function wellFormedMp4(bytes: Uint8Array): boolean {
   const seen = new Set<string>();
+  let mediaBytes = 0;
   let offset = 0;
   while (offset + 8 <= bytes.length) {
     const type = String.fromCharCode(...bytes.subarray(offset + 4, offset + 8));
@@ -202,10 +203,11 @@ export function wellFormedMp4(bytes: Uint8Array): boolean {
     if (size < header || offset + size > bytes.length) return false;
     const body = bytes.subarray(offset + header, offset + size);
     if (PADDING_BOXES.has(type) && body.length > MAX_PADDING_TEXT && body.some((byte) => byte !== 0)) return false;
+    if (type === "mdat") mediaBytes += body.length;
     seen.add(type);
     offset += size;
   }
-  return offset === bytes.length && seen.has("moov") && (seen.has("mdat") || seen.has("moof"));
+  return offset === bytes.length && seen.has("moov") && (seen.has("mdat") ? mediaBytes > 0 : seen.has("moof"));
 }
 
 interface Element {
