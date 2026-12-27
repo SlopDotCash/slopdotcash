@@ -26,7 +26,8 @@ export type AccountIssue =
   | "wrongMint"
   | "wrongAuthority"
   | "nativeVaultData"
-  | "tokenAccountLayout";
+  | "tokenAccountLayout"
+  | "vetoCountAboveMax";
 
 /** @throws {never} */
 export function accountDiscriminator(name: string): Uint8Array {
@@ -219,6 +220,8 @@ export interface BindingAccount {
 export function decodeBinding(account: Account | undefined, program: Address): Decoded<BindingAccount, AccountIssue> {
   return decodedBy(() => {
     const data = anchored(account, program, BINDING_SIZE, "WalletBinding");
+    // spec/contracts/solanaEscrow.md alwaysBindingsWellFormed: vetoes <= L::maxCancels (3).
+    if (data[168] > 3) throw new Refused("vetoCountAboveMax");
     return {
       claimDigest: hash(data, 8),
       authority: key(data, 40),
