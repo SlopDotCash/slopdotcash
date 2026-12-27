@@ -39,4 +39,21 @@ describe("mergeResolutionLineCounts", () => {
       },
     );
   });
+
+  it('refuses a two-parent patch that does not end in a newline, as the combined-parent counter already does (spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier")', () => {
+    assert.deepStrictEqual(
+      {
+        truncatedLine: counted("@@ -1 +1 @@\n-old\n+new"),
+        truncatedMarker: counted("@@ -1 +1 @@\n-old\n+new\n\\ No newline at end of file"),
+        terminated: counted("@@ -1 +1 @@\n-old\n+new\n"),
+        terminatedMarker: counted("@@ -1 +1 @@\n-old\n\\ No newline at end of file\n+new\n\\ No newline at end of file\n"),
+      },
+      {
+        truncatedLine: null,
+        truncatedMarker: null,
+        terminated: [{ path: "witness.txt", additions: 1, deletions: 1 }],
+        terminatedMarker: [{ path: "witness.txt", additions: 1, deletions: 1 }],
+      },
+    );
+  });
 });

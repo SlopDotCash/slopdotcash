@@ -253,7 +253,7 @@ function automaticSection(section: string, resolution: Automatic, counted: Reado
 /** @throws {never} */
 export function mergeResolutionLineCounts(resolution: Resolution, commit: ResolvedCommit): ReadonlyArray<LineCount> | null {
   if (resolution.kind === "combined-parent-delta") return combinedParentLineCounts(resolution, commit);
-  if (!mergeResolutionMatches(resolution, commit) || resolution.gitVersion !== mergeGitVersion || sha256Of(resolution.patch) !== resolution.patchSha256) return null;
+  if (!mergeResolutionMatches(resolution, commit) || resolution.gitVersion !== mergeGitVersion || sha256Of(resolution.patch) !== resolution.patchSha256 || (resolution.patch.length > 0 && !resolution.patch.endsWith("\n"))) return null;
   if (resolution.paths.length === 0) return [];
   const sections = resolution.patch.split(/^diff --git /mu).slice(1);
   if (sections.length !== resolution.paths.length) return null;
