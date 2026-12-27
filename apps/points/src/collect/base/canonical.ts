@@ -164,7 +164,7 @@ export function revivedFromParts(root: unknown, parts: Iterable<unknown>): unkno
       if (only === undefinedTag) return undefined;
       if (only === bigintTag) return BigInt(String(held));
       if (only === bytesTag) {
-        if (!Array.isArray(held) || held.some((byte) => !Number.isInteger(byte) || byte < 0 || byte > 255)) throw new Error("a bytes entry is not a list of whole bytes");
+        if (!Array.isArray(held) || Object.keys(held).length !== held.length || held.some((byte) => !Number.isInteger(byte) || byte < 0 || byte > 255)) throw new Error("a bytes entry is not a list of whole bytes");
         return Uint8Array.from(held as ReadonlyArray<number>);
       }
       if (only === partsTag) {

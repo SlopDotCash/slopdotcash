@@ -4,7 +4,7 @@ import { revivedFromParts, writtenInParts } from "../src/collect/base/canonical.
 
 describe("points base canonical bytes revival", () => {
   it("refuses byte entries the writer never emits instead of wrapping them", () => {
-    for (const held of [[256], [-1], [1.5], ["3"], "ab", 7]) {
+    for (const held of [[256], [-1], [1.5], ["3"], "ab", 7, new Array(2), [0, , 255]]) {
       expect(() => revivedFromParts({ $bytes: held }, [])).toThrow();
     }
   });
