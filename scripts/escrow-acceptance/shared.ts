@@ -1182,6 +1182,16 @@ export async function runScenarios(
   scenarios: [string[], (...entries: ScenarioEvidence[]) => Promise<void>][],
   finalize: (entry: ScenarioEvidence) => Promise<void>,
 ) {
+  // Evidence is keyed by scenario name, so a repeated name cannot stand for
+  // two scenarios: the second would silently never run. Refuse up front,
+  // before any scenario executes.
+  const seen = new Set<string>();
+  for (const [names] of scenarios)
+    for (const name of names) {
+      if (seen.has(name))
+        throw new Error(`Duplicate escrow acceptance scenario: ${name}`);
+      seen.add(name);
+    }
   run.scenarios ??= {};
   const scenariosByName = run.scenarios;
   let waiting: Waiting | null = null;
