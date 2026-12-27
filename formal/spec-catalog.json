@@ -5970,7 +5970,7 @@
     },
     {
       "path": "spec/cards/shares.md",
-      "sha256": "b142e4b17ce251e4953fabe7bf05e705c8dd9bac752984fdd1e6342df429e3e5",
+      "sha256": "5cf8af35bb2018bc86229f858b9f3d1dcfe9bbd6eccd09f8197cc1380db03cb2",
       "module": "cards__shares",
       "stories": [
         {
@@ -5986,12 +5986,15 @@
             "OptInAnswer",
             "maintainerTermsVersion",
             "optInAnswer",
-            "lawOnlyAnAdminOptsIn"
+            "lawOnlyAnAdminOptsIn",
+            "changesWhoOptedIn",
+            "lawAnotherAdminTakesOver",
+            "lawTheSameAdminChangesNothing"
           ]
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / Nobody turns the share on from a place US sanctions law bars us from paying",
-          "line": 47,
+          "line": 60,
           "definitions": [
             "mayTurnOnFrom",
             "lawAnUnknownPlaceMayTurnOn"
@@ -5999,7 +6002,7 @@
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / A repository earns at 183 days with merged work from three outside people",
-          "line": 61,
+          "line": 74,
           "definitions": [
             "Earning",
             "earningAgeSeconds",
@@ -6011,7 +6014,7 @@
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / The contributor is told of the share on the ask, only when the repository earns",
-          "line": 85,
+          "line": 98,
           "definitions": [
             "tellsShare",
             "lawAnUnreadGitHubTellsNobody",
@@ -6020,7 +6023,7 @@
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / A contributor sees how often the project merges, from five decided pull requests on",
-          "line": 101,
+          "line": 114,
           "definitions": [
             "recordPulls",
             "recordMinimum",
@@ -6035,7 +6038,7 @@
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / The share is 75% of what is left after Stripe's fee, and stops at $100 a month",
-          "line": 132,
+          "line": 145,
           "definitions": [
             "shareBasisPoints",
             "monthlyShareCents",
@@ -6049,7 +6052,7 @@
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / A charge shares nothing when its price is old, nobody was told, the card is linked, disputes pause it, the month is full or nothing is left",
-          "line": 161,
+          "line": 174,
           "definitions": [
             "ShareAnswer",
             "pauseDisputes",
@@ -6065,7 +6068,7 @@
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / Shares are recorded in a step of their own, once, and never on a guessed fee",
-          "line": 195,
+          "line": 208,
           "definitions": [
             "ShareStep",
             "standingCharge",
@@ -6077,7 +6080,7 @@
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / A share is cancelled when its charge goes back, is disputed or no longer stands",
-          "line": 222,
+          "line": 235,
           "definitions": [
             "ShareState",
             "afterCharge",
@@ -6087,7 +6090,7 @@
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / Samples cover each reason and edge",
-          "line": 242,
+          "line": 255,
           "definitions": [
             "ageSecondsValues",
             "peopleValues",
@@ -6119,12 +6122,16 @@
           "line": 12
         },
         {
+          "target": "./payouts.md",
+          "line": 28
+        },
+        {
           "target": "./places.md",
-          "line": 49
+          "line": 62
         },
         {
           "target": "../slopbot/cardDeposits.md",
-          "line": 107
+          "line": 120
         }
       ]
     },
@@ -43347,7 +43354,7 @@
     },
     {
       "path": "spec/slopbot/cardPages.md",
-      "sha256": "371028d7272d26ddef83485ff3a5b93b9cd6c7eb9174005dab8971f9d25aed63",
+      "sha256": "80e48fb887a77dd1be8653f150773f64ad47b8df42e50edb9411cef4dc61976b",
       "module": "slopbot__cardPages",
       "stories": [
         {
@@ -43444,7 +43451,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / A named payee opens setup without write access, and sees only their own step",
-          "line": 329,
+          "line": 331,
           "definitions": [
             "SetupView",
             "setupView",
@@ -43454,7 +43461,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Samples cover each answer, card and charge",
-          "line": 349,
+          "line": 351,
           "definitions": [
             "peopleValues",
             "checkedAtValues",

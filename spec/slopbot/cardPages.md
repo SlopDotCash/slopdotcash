@@ -266,8 +266,10 @@ mode Slopbot runs in now count.
 Someone with write access sees all of it. Turning the share on needs admin
 access, read from GitHub at that moment, the current maintainer terms, and a
 repository that qualifies. Otherwise the answer names what is missing and
-nothing is stored. Turning it on again changes nothing while the same terms
-stand. Turning the gate off or on does not touch it.
+nothing is stored. The same admin turning it on again changes nothing while the
+same terms stand. Another admin who does it takes the share over. While money
+of the project waits, the page offers that to everyone who sees it, so it says
+nothing about anyone. Turning the gate off or on does not touch the share.
 
 Slopbot reads GitHub as its own installation on the repository, which can see
 private members. It asks about each person whose work was merged, one by one,

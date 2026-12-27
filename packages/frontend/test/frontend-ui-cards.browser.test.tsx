@@ -566,6 +566,11 @@ describe("Run the card gate on a repository", () => {
     expect(await site.read(named("button", "Accept the new terms"))).toMatchObject({ visible: false });
     expect(await site.sql("SELECT terms_version FROM card_earnings")).toEqual([{ terms_version: maintainerTerms.version }]);
     expect(await site.sql("SELECT github_id FROM card_payees")).toEqual([]);
+    await site.sql("UPDATE card_earnings SET opted_in_by = ?", ada.id);
+    await tabTo("Take over the share");
+    await site.press("Enter");
+    await shown({ text: "The share is in your name now." }).toMatchObject({ visible: true });
+    expect(await site.sql("SELECT opted_in_by FROM card_earnings")).toEqual([{ opted_in_by: mona.id }]);
     await picture("setup-payee-none");
     await site.fill(named("textbox", "GitHub login of who is paid"), ada.login);
     await tabTo("Save who is paid");

@@ -21,7 +21,15 @@ each paid charge. A share is a record of what waits for the project, and
 
 Someone with admin access to the repository turns the share on by accepting the
 current version of the maintainer terms. Write access is not enough. When
-GitHub cannot say who is an admin, nothing changes. The opt-in belongs to the
+GitHub cannot say who is an admin, nothing changes.
+
+Another admin can take the share over by accepting the same terms, at any time
+and for any reason. From then on that admin is the one who turned it on, also
+for the parts recorded before. [Payouts](./payouts.md) of either kind that wait
+for the earlier admin are judged by the new one. The page never says whether
+anyone is on hold (operator decision, 26 December 2026).
+
+The opt-in belongs to the
 account that owned the repository then. When the owner account changes, the
 stored opt-in is cleared. A repository that moves away and comes back needs an
 admin to opt in again. Every acceptance is also written to
@@ -42,6 +50,11 @@ pure def optInAnswer(admin: G::Fact, currentTerms: bool): OptInAnswer =
   else OptedIn
 pure def lawOnlyAnAdminOptsIn(admin: G::Fact, currentTerms: bool): bool =
   optInAnswer(admin, currentTerms) == OptedIn implies (admin == G::FactYes and currentTerms)
+pure def changesWhoOptedIn(answer: OptInAnswer, sameAdmin: bool, sameTerms: bool): bool =
+  answer == OptedIn and not(sameAdmin and sameTerms)
+pure def lawAnotherAdminTakesOver(admin: G::Fact, sameTerms: bool): bool =
+  changesWhoOptedIn(optInAnswer(admin, true), false, sameTerms) iff admin == G::FactYes
+pure def lawTheSameAdminChangesNothing(answer: OptInAnswer): bool = not(changesWhoOptedIn(answer, true, true))
 ```
 
 ### Nobody turns the share on from a place US sanctions law bars us from paying

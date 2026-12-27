@@ -148,7 +148,7 @@ export effect function recordOptIn(repositoryId: number, ownerId: number, by: { 
     sql`INSERT INTO card_earning_acceptances (repository_id, owner_id, terms_version, admin_id, admin_login, accepted_at)
       SELECT repository_id, owner_id, ${maintainerTermsVersion}, ${by.id}, ${by.login}, ${at} FROM card_earnings WHERE repository_id = ${repositoryId} AND owner_id = ${ownerId}`,
     sql`UPDATE card_earnings SET opted_in_by = ${by.id}, opted_in_at = ${at}, terms_version = ${maintainerTermsVersion}
-      WHERE repository_id = ${repositoryId} AND owner_id = ${ownerId} AND terms_version IS NOT ${maintainerTermsVersion}`,
+      WHERE repository_id = ${repositoryId} AND owner_id = ${ownerId} AND (terms_version IS NOT ${maintainerTermsVersion} OR opted_in_by IS NOT ${by.id})`,
   ])
 }
 

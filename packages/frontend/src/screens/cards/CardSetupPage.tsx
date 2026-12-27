@@ -164,6 +164,25 @@ function NewTerms({ actor, view, busy, save }: Shared) {
   );
 }
 
+function TakeOver({ actor, view, busy, save }: Shared) {
+  const { status, oldTerms, readyMinor } = view.earning;
+  if (status !== "earns" || oldTerms === true || readyMinor + (view.deposits?.totalMinor ?? 0) === 0) return null;
+  return (
+    <div role="group" aria-label="Take over the share" className="flex flex-col items-start gap-3 border-t border-border pt-4 text-sm">
+      <p>
+        If the person who turned the share on no longer looks after this project, someone else with admin access can take it over. Payouts that wait can depend on that person. Doing this accepts the{" "}
+        <a className={linkClass} href={maintainerTerms.page}>
+          maintainer terms
+        </a>{" "}
+        for this repository.
+      </p>
+      <Button variant="outline" size="sm" loading={busy} onClick={() => save(acceptShare(actor, view.repository), "The share is in your name now.")}>
+        Take over the share
+      </Button>
+    </div>
+  );
+}
+
 function Payouts({ runtime, actor, view, busy, save }: Shared) {
   const { earning, payouts, repository } = view;
   if (payouts === undefined || (earning.status === "not-opted-in" && payouts.payee === null && payouts.last === null)) return null;
@@ -249,6 +268,7 @@ function Share(shared: Shared) {
         )}
         <ShareStatus {...shared} />
         <NewTerms {...shared} />
+        <TakeOver {...shared} />
         <Payouts {...shared} />
         <PaymentsNote started={shared.view.payouts?.started === true} deposits={shared.view.deposits?.payoutsStarted === true} only={false} />
       </div>

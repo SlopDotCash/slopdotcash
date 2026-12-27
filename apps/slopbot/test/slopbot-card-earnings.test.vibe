@@ -175,11 +175,14 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
       const { body } = try site.ask("/repositories", { method: "PUT", member: maintainer, body: { repository: repo.path, enabled } })
       try same([body.enabled, (body.earning as { status: string }).status], [enabled, "earns"])
     }
-    try same(try optedIn(repo), [{ owner_id: ownerId, opted_in_by: maintainerId, terms_version: maintainerTermsVersion }])
+    try same(try optedIn(repo), [{ owner_id: ownerId, opted_in_by: stranger, terms_version: maintainerTermsVersion }])
+    const since = try read(`SELECT opted_in_at FROM card_earnings WHERE repository_id = ${repo.repositoryId}`)
+    try same((try optIn(site, repo, maintainerTermsVersion, `${stranger}:cora`)).status, 200)
+    try same(try read(`SELECT opted_in_at FROM card_earnings WHERE repository_id = ${repo.repositoryId}`), since)
     try write(`UPDATE card_earnings SET terms_version = 'older' WHERE repository_id = ${repo.repositoryId}`)
     try same([(try optIn(site, repo, maintainerTermsVersion, `${stranger}:cora`)).status, try optedIn(repo)], [200, [{ owner_id: ownerId, opted_in_by: stranger, terms_version: maintainerTermsVersion }]])
     const [mona, cora] = [[ownerId, maintainerTermsVersion, maintainerId, "mona"], [ownerId, maintainerTermsVersion, stranger, "cora"]]
-    try same(try acceptances(repo), [mona, cora, cora])
+    try same(try acceptances(repo), [mona, cora, cora, cora])
     for (const change of ["UPDATE card_earning_acceptances SET terms_version = 'x'", "DELETE FROM card_earning_acceptances"]) {
       const answer = Effect.as(write(change), "changed") catch () => "refused"
       try same(answer, "refused")
