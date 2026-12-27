@@ -237,12 +237,22 @@ export async function admissionOf(row: PublishedRevision, raw: unknown): Promise
   const manifest = Schema.decodeUnknownSync(AdmissionManifest)(JSON.parse(receipt.manifestText) as unknown);
   const saved = manifest.slopbot?.seasons;
   const setting: SavedSeasons = saved === undefined ? "SeasonsAbsent" : saved ? "SeasonsYes" : "SeasonsNo";
+  const repositories = (manifest.repositories ?? []).map((repository) => ({ id: repository.id, aliases: repository.aliases ?? [] }));
+  const claimed = new Set<string>();
+  for (const repository of repositories) {
+    for (const path of [repository.id, ...repository.aliases]) {
+      if (path.trim() === "") throw new RangeError(`the manifest for ${label} names an empty repository`);
+      const key = path.toLowerCase();
+      if (claimed.has(key)) throw new RangeError(`the manifest for ${label} claims repository ${path} twice`);
+      claimed.add(key);
+    }
+  }
   return {
     project: row.projectId,
     revision: row.revision,
     recordedMonth: monthOfInstant(row.createdAt),
     optedIn: seasonsOptedIn(setting),
-    repositories: (manifest.repositories ?? []).map((repository) => ({ id: repository.id, aliases: repository.aliases ?? [] })),
+    repositories,
   };
 }
 
