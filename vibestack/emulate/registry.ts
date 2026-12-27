@@ -962,6 +962,54 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function stripJsonComments(text: string): string {
+  let out = "";
+  let inString = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (inString) {
+      out += ch;
+      if (ch === "\\") { out += text[++i] ?? ""; }
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') { inString = true; out += ch; continue; }
+    if (ch === "/" && text[i + 1] === "/") {
+      while (i < text.length && text[i] !== "\n") i++;
+      out += "\n";
+      continue;
+    }
+    if (ch === "/" && text[i + 1] === "*") {
+      i += 2;
+      while (i < text.length && !(text[i] === "*" && text[i + 1] === "/")) i++;
+      i++;
+      continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
+function parseRushProjectFolders(root: string): string[] {
+  const rushPath = path.join(root, "rush.json");
+  if (!fs.existsSync(rushPath)) return [];
+  try {
+    const parsed: unknown = JSON.parse(stripJsonComments(fs.readFileSync(rushPath, "utf8")));
+    if (!parsed || typeof parsed !== "object") return [];
+    const projects = (parsed as { projects?: unknown }).projects;
+    if (!Array.isArray(projects)) return [];
+    const folders: string[] = [];
+    for (const project of projects) {
+      if (!project || typeof project !== "object") continue;
+      const folder = (project as { projectFolder?: unknown }).projectFolder;
+      if (typeof folder !== "string") continue;
+      const rel = normalizeRelPosix(folder.trim());
+      if (rel && !rel.startsWith("/") && !rel.split("/").includes("..")) folders.push(rel);
+    }
+    return [...new Set(folders)];
+  } catch { return []; }
+}
+
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -1049,6 +1097,10 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
 
   for (const gradleMod of parseGradleIncludedModules(root)) {
     candidate(`${gradleMod}/src/main`);
+  }
+
+  for (const rushFolder of parseRushProjectFolders(root)) {
+    candidate(`${rushFolder}/src`);
   }
 
   const wsDirs = readPnpmWorkspaceDirs(root);
