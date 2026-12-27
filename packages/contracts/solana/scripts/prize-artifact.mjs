@@ -40,6 +40,10 @@ if (
   !Array.isArray(manifest.cargoFeatures) ||
   manifest.cargoFeatures.length !== 0 ||
   !/^[a-f0-9]{64}$/u.test(manifest.sha256 ?? "") ||
+  !Number.isSafeInteger(manifest.sizeBytes) ||
+  manifest.sizeBytes < 64 ||
+  !/^\d+$/u.test(manifest.workflowRun ?? "") ||
+  !/^\d+$/u.test(manifest.workflowAttempt ?? "") ||
   (run !== undefined && manifest.workflowRun !== run) ||
   (attempt !== undefined && manifest.workflowAttempt !== attempt)
 )
