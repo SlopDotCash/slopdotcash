@@ -1003,9 +1003,9 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
 
   const appRoot = new URL("../../../apps/app/", import.meta.url).pathname
   const roles = { ADMIN_GITHUB_IDS: "18633264,202660855", PROJECT_MODERATOR_GITHUB_IDS: "18633264,202660855" }
-  const shellTitle = "Slop: ship and maintain open source"
-  const shellDescription = "Contribute to open source or maintain your project with your coding agent."
-  const shellAlt = "MAKE MONEY SHIPPING OPEN SOURCE."
+  const shellTitle = "Slop: people help build your project, and you get paid"
+  const shellDescription = "Add Slopbot to your GitHub repo: new contributors put $5 behind their pull request, and your project gets a share of the ones you reject. Plus private security reports, prizes and funded projects."
+  const shellAlt = "PEOPLE HELP BUILD YOUR PROJECT. AND YOU GET PAID."
   const sponsorDescription = "Fund a monthly pool for an open-source project. It pays contributors for the work the project's maintainers accept."
   const beacon = "https://static.cloudflareinsights.com/beacon.min.js"
   const workerLimitBytes = 10 * 1024 * 1024

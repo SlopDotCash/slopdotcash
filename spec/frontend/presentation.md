@@ -14,21 +14,25 @@ Current security offers appear before the project lists. Loading,
 empty, stale or failed discovery never removes the generic agent setup.
 Offer data comes from its own authorized public read; failure never invents an
 offer. The section-order list specifies relative placement, not extra headings,
-cards or controls. Home ranks nobody: it has no contributor table
+cards or controls. Operator decision, 26 December 2026: Home tells one story in
+one order, Slopbot first (the Maintainer hero links to `/slopbot`), then
+private security reports (a link to `/secure-your-repo` above the current
+offers), then prizes (a link to `/prizes`), then the projects, where a
+maintainer lists one so that contributors can find it. Home ranks nobody: it has no contributor table
 ([operator decision, 21 December 2026](#home-shows-no-ranking-of-contributors)).
 
 ```quint
 import requests as R from "./requests"
-type HomeSection = ContributionEntry | PrivateReportEntry | SecurityOffers | ProjectList
-pure val homeOrder = List(ContributionEntry, PrivateReportEntry, SecurityOffers, ProjectList)
+type HomeSection = ContributionEntry | PrivateReportEntry | SecurityOffers | PrizeEntry | ProjectList
+pure val homeOrder = List(ContributionEntry, PrivateReportEntry, SecurityOffers, PrizeEntry, ProjectList)
 pure def genericAgentSetupAvailable(discovery: R::ReadStatus, clearedProjects: int): bool = true
 pure def contributionEntryAvailable(discovery: R::ReadStatus): bool = true
 pure def privateReportEntryAvailable(discovery: R::ReadStatus): bool = true
 pure def lawDiscoveryFailureKeepsEntryPoints(discovery: R::ReadStatus, clearedProjects: int): bool =
   genericAgentSetupAvailable(discovery, clearedProjects) and contributionEntryAvailable(discovery) and privateReportEntryAvailable(discovery)
 pure def lawOffersPrecedeDiscovery(order: List[HomeSection]): bool =
-  order == homeOrder implies order.nthOr(2, ProjectList) == SecurityOffers and order.nthOr(3, SecurityOffers) == ProjectList
-    and order.length() == 4
+  order == homeOrder implies order.nthOr(2, ProjectList) == SecurityOffers and order.nthOr(3, ProjectList) == PrizeEntry
+    and order.nthOr(4, SecurityOffers) == ProjectList and order.length() == 5
 pure def lawTheProjectsComeLast(order: List[HomeSection]): bool =
   order == homeOrder implies order.nthOr(order.length() - 1, ContributionEntry) == ProjectList
 ```
@@ -68,9 +72,10 @@ below), as development decides it (`src/App.tsx` `HOME_AUDIENCES` and
 Contributor journey shows the lead "MAKE MONEY" and types and deletes four
 rotating actions ("SHIPPING OPEN SOURCE.", "SECURING THE WEB.", "HACKING THE
 PLANET.", "BUILDING AGI."), with the accessible heading "MAKE MONEY SHIPPING
-OPEN SOURCE."; the Maintainer journey shows the lead "SHIP FASTER." with the
-one action "WITH CONTRIBUTORS.", accessible heading "SHIP FASTER. WITH
-CONTRIBUTORS.". Each holds 2 400 ms, types 55 ms and deletes 30 ms per
+OPEN SOURCE."; the Maintainer journey shows the lead "PEOPLE HELP BUILD YOUR
+PROJECT." with the one action "AND YOU GET PAID.", accessible heading "PEOPLE
+HELP BUILD YOUR PROJECT. AND YOU GET PAID." (operator decision, 26 December
+2026). Each holds 2 400 ms, types 55 ms and deletes 30 ms per
 character, with 220 ms between actions, and a change of journey restarts the
 campaign from its first action. Either keeps its stable accessible name and
 the static heading under reduced motion.
@@ -88,8 +93,8 @@ pure val heroTypeMs = 55
 pure val heroDeleteMs = 30
 pure val heroGapMs = 220
 pure def campaignOf(journey: HomeAudience): Campaign =
-  if (journey == Maintainer) { lead: "SHIP FASTER.", accessibleHeading: "SHIP FASTER. WITH CONTRIBUTORS.",
-    actions: List("WITH CONTRIBUTORS.") }
+  if (journey == Maintainer) { lead: "PEOPLE HELP BUILD YOUR PROJECT.", accessibleHeading: "PEOPLE HELP BUILD YOUR PROJECT. AND YOU GET PAID.",
+    actions: List("AND YOU GET PAID.") }
   else { lead: "MAKE MONEY", accessibleHeading: "MAKE MONEY SHIPPING OPEN SOURCE.",
     actions: List("SHIPPING OPEN SOURCE.", "SECURING THE WEB.", "HACKING THE PLANET.", "BUILDING AGI.") }
 pure val mainLandmarkAvailable = true
@@ -141,7 +146,7 @@ pure val layoutValues = Set(
     appealInSettings: true, profileWalletShortcut: true, sessionList: true, connectionsCard: true,
     securityCard: true, activityOuterBorder: true }
 )
-pure val headingValues = Set("MAKE MONEY SHIPPING OPEN SOURCE.", "SHIP FASTER. WITH CONTRIBUTORS.")
+pure val headingValues = Set("MAKE MONEY SHIPPING OPEN SOURCE.", "PEOPLE HELP BUILD YOUR PROJECT. AND YOU GET PAID.")
 pure val completeHeadingValues = headingValues
 pure val animatedTextValues = Set("", "MAKE MONEY SHIP", "MAKE MONEY SHIPPING OPEN SOURCE.")
 pure val firstFrameValues = Set("", "MAKE MONEY SHIP")
@@ -793,15 +798,17 @@ pure val shortcutsValues = Set(List(), agentShortcuts)
 
 ### Home offers a Contributor / Maintainer switch whose journey sets the heading, the prompt and every agent's skill address together
 
-The journey comes from the `audience` query parameter alone: "maintainer" is
-the Maintainer journey, and an absent or any other value is the Contributor
-journey. The switch (a group labelled "Choose your Slop journey" of two
+The journey comes from the `audience` query parameter alone: "contributor" is
+the Contributor journey, and an absent or any other value is the Maintainer
+journey (operator decision, 26 December 2026; it was the reverse). The switch (a group labelled "Choose your Slop journey" of two
 pressed-state buttons, "Contributor" and "Maintainer") pushes one history
-entry, dropping forward entries, that sets `audience=maintainer` or removes
+entry, dropping forward entries, that sets `audience=contributor` or removes
 the parameter, keeping every other query parameter and the fragment; it
 stores nothing. Choosing the journey already shown does nothing. The
 heading (`campaignOf`), the prompt ("Read <origin><skill path> and follow
-it.", under "Paste into your agent.") and every agent shortcut's skill
+it.", under "Paste into your agent." for a contributor and, below the Slopbot
+link, under "Want more contributors to find your project? List it free. Paste
+into your agent." for a maintainer) and every agent shortcut's skill
 address derive from the journey alone, so back, forward and reload restore
 all three together. A change resets the copy feedback, discards a pending
 copy result of the old prompt and restarts the campaign. The direct "Add a
@@ -812,9 +819,9 @@ project" route and the shared sections stay (development `src/App.tsx`
 ```quint
 type HomeAudience = Contributor | Maintainer
 type CopyFeedback = CopyIdle | CopyCopied | CopySelectText
-pure val maintainerQuery = "maintainer"
-pure def audienceOf(query: str): HomeAudience = if (query == maintainerQuery) Maintainer else Contributor
-pure def audienceQuery(journey: HomeAudience): str = if (journey == Maintainer) maintainerQuery else ""
+pure val contributorQuery = "contributor"
+pure def audienceOf(query: str): HomeAudience = if (query == contributorQuery) Contributor else Maintainer
+pure def audienceQuery(journey: HomeAudience): str = if (journey == Contributor) contributorQuery else ""
 pure def skillPath(journey: HomeAudience): str = if (journey == Maintainer) "/maintain/SKILL.md" else "/contribute/SKILL.md"
 pure def audienceChanges(shown: HomeAudience, chosen: HomeAudience): bool = shown != chosen
 pure def feedbackAfterChoice(shown: HomeAudience, chosen: HomeAudience, feedback: CopyFeedback): CopyFeedback =
@@ -822,7 +829,7 @@ pure def feedbackAfterChoice(shown: HomeAudience, chosen: HomeAudience, feedback
 pure def lawPromptAndLauncherFollowTheAudience(query: str): bool =
   skillPath(audienceOf(query)) == skillPath(audienceOf(audienceQuery(audienceOf(query))))
     and campaignOf(audienceOf(query)) == campaignOf(audienceOf(audienceQuery(audienceOf(query))))
-pure def lawUnknownAudienceIsContributor(query: str): bool = query != maintainerQuery implies audienceOf(query) == Contributor
+pure def lawUnknownAudienceIsMaintainer(query: str): bool = query != contributorQuery implies audienceOf(query) == Maintainer
 pure def lawSwitchResetsFeedback(shown: HomeAudience, chosen: HomeAudience, feedback: CopyFeedback): bool =
   shown != chosen implies feedbackAfterChoice(shown, chosen, feedback) == CopyIdle
 pure def lawChoosingTheShownJourneyDoesNothing(shown: HomeAudience, feedback: CopyFeedback): bool =
