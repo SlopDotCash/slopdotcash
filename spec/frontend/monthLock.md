@@ -155,7 +155,10 @@ exact vault deposit event from the reviewed owner, the transaction for that
 reviewed deposit, and a later, separate owner-to-vault transaction for the
 exact reviewed pledge. A reverted batch needs both reviewed transactions
 as finalized reverts. Missing, ambiguous, or conflicting evidence keeps the
-check pending.
+check pending. When that head cannot be read, the deposit-and-lock batch is
+not sent at all: the card refuses before the wallet prompt and the owner
+reviews again, rather than sending a batch whose receipts could never be
+checked against a head that was never read.
 
 ```quint
 pure def canCheck(m: MonthLock, result: LockResult, by: int): bool = by == timer and m.phase == LockChecking

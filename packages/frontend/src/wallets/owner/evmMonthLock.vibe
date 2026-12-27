@@ -42,7 +42,7 @@ export interface LockFacts {
 
 export type SentLock =
   | { readonly kind: "transaction"; readonly hash: string; readonly from: string; readonly call: Call }
-  | { readonly kind: "batch"; readonly reference: string; readonly gross: bigint; readonly plan: EvmBatchPlan; readonly prePromptBlock: bigint | undefined }
+  | { readonly kind: "batch"; readonly reference: string; readonly gross: bigint; readonly plan: EvmBatchPlan; readonly prePromptBlock: bigint }
 
 export type LockCheck = "ChainPending" | "ChainFailed" | "ChainIncluded"
 
@@ -53,6 +53,7 @@ export const evmLockMessages = {
   noSupport: "This vault cannot lock months yet.",
   malformed: "Malformed month pledge",
   failed: "The wallet request failed.",
+  headUnreadable: "The wallet could not read the chain head before the lock. Review the lock again.",
 } as const
 
 error RawFailure { caught: unknown }
@@ -185,6 +186,7 @@ export effect function sendLock<E>(connection: EvmConnection, vault: EvmVault, f
   const call = try Effect.try({ try: () => pledgeCall(vault.vault, first, facts.periods.length, facts.amountMinor), catch: (caught) => refused(caught instanceof Error ? caught.message : evmLockMessages.invalidMonth) })
   if (facts.depositText === "") return try sendCall(connection, vault, call, beforePrompt)
   const prePromptBlock = Option.getOrUndefined(try Effect.timeoutOption(batchHead(connection), batchHeadTimeoutMs))
+  if (prePromptBlock === undefined) throw refused(evmLockMessages.headUnreadable)
   const planned = try Ref.make<EvmBatchPlan | undefined>(undefined)
   const remember = effect (plan: EvmBatchPlan) => {
     try Ref.set(planned, plan)
@@ -212,7 +214,7 @@ effect function checkAtomicLock(connection: EvmConnection, vault: EvmVault, sent
   const vaultAddress = vault.vault.toLowerCase()
   const pledge = calls.at(-1)
   const deposit = calls.at(-2)
-  if (prePromptBlock === undefined || pledge?.to !== vaultAddress || deposit?.to !== vaultAddress
+  if (pledge?.to !== vaultAddress || deposit?.to !== vaultAddress
     || from !== connection.address || from !== vault.owner.toLowerCase() || chainId !== hexQuantity(vault.chainId)) return "ChainPending" satisfies LockCheck
   const expectedPledge = expectedOf(callPlan(from, vault.chainId, pledge))
   const expectedDeposit = expectedOf(callPlan(from, vault.chainId, deposit))
