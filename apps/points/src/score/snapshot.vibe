@@ -138,7 +138,7 @@ function ledgerOf(bans: ReadonlyMap<string, number>, projects: ReadonlyMap<strin
     },
     double(event: ScoreEvent) {
       const paired = merged.get(event.id)
-      const unit = `${event.actor.id}\u0000${paired?.workUnitId ?? ""}`
+      const unit = `${event.actor.id}\u0000${paired === undefined ? "" : projects.get(paired.repository) ?? paired.repository}\u0000${paired?.workUnitId ?? ""}`
       if (event.category !== "trace-doubling" || paired === undefined || paired.actor.id !== event.actor.id || doubled.has(unit)) return false
       doubled.add(unit)
       events.push({ ...event, points: paired.points, scoreThirds: paired.scoreThirds, workUnitId: paired.workUnitId, occurredAt: paired.occurredAt, repository: paired.repository, source: paired.source })
