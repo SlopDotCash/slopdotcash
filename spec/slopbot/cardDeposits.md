@@ -217,7 +217,10 @@ admin is asked to try again. An admin can clear the wallet at any time, from
 anywhere. Every
 part is paid to the wallet set when [it is paid](../fees/projectPayments.md), and
 only once that wallet has been set for 7 days, so a change also moves parts that
-are not paid yet. A deposit whose own ask names a project's wallet keeps that
+are not paid yet. When another admin saves the address that is already set, they
+become the one who set it. That counts as clearing it and setting it again: the
+history gets both lines, and the 7 days start again, because payments then depend
+on another person. The same admin saving it again changes nothing. A deposit whose own ask names a project's wallet keeps that
 address. When the repository's owner account changes the wallet is
 cleared with the opt-in. Each of these changes adds a line to a history that is
 never rewritten: when, who, the old address and the new one. A clearing that
@@ -241,6 +244,8 @@ pure def walletStep(asked: WalletFacts): WalletStep =
   else if (F::screened(asked.listing) == F::ScreenHold) WalletBarred
   else if (F::screened(asked.listing) == F::ScreenWait) WalletUnread
   else RecordWallet
+pure def savesWallet(sameAddress: bool, sameAdmin: bool): bool = not(sameAddress and sameAdmin)
+pure def lawAnotherAdminCanTakeTheWalletOver(sameAddress: bool): bool = savesWallet(sameAddress, false)
 pure def lawOnlyAnAdminMovesTheWallet(asked: WalletFacts): bool =
   (walletStep(asked) == RecordWallet or walletStep(asked) == ClearWallet) implies asked.admin
 pure def lawAWalletIsNeverSlops(asked: WalletFacts): bool =

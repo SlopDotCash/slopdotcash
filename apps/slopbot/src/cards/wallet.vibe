@@ -7,7 +7,7 @@ import { D1, first, rows, sql } from "@repo/platform/d1"
 import { burnAddress, depositContract, feeNetworks, feeWallet } from "../../gen/backend__submissionFeeTerms.effect.vibe"
 import { saysOnHold } from "../../gen/cards__payouts.effect.vibe"
 import { type Earning, maintainerTermsVersion } from "../../gen/cards__shares.effect.vibe"
-import { offersDeposit, offersNewDeposit, paidOnceOf, projectGetsPart, projectPartCents, standingContract, type WalletStep, walletStep } from "../../gen/slopbot__cardDeposits.effect.vibe"
+import { offersDeposit, offersNewDeposit, paidOnceOf, projectGetsPart, projectPartCents, savesWallet, standingContract, type WalletStep, walletStep } from "../../gen/slopbot__cardDeposits.effect.vibe"
 import { type ListRead, payerListedReason } from "../../gen/fees__cardDeposits.effect.vibe"
 import { PayeeList } from "@repo/ports/slopbot"
 import type { AskState, CardMode } from "../../gen/slopbot__cardGate.effect.vibe"
@@ -17,6 +17,7 @@ import { coinsOf, heldDeposit, offeredLedgers, publishedLedgers } from "./deposi
 type PullKey = Pick<PullRef, "repositoryId" | "number">
 
 schema WalletRow { readonly address: string }
+schema SetRow { readonly address: string; readonly set_by: number }
 schema BehindRow { readonly behind: number }
 schema Counted { readonly n: number }
 schema GotRow { readonly month: number; readonly total: number; readonly waiting: number }
@@ -122,11 +123,15 @@ export effect function changeWallet(change: WalletChange) {
   if (step === "ClearWallet") try (try D1).batch([walletCleared(repositoryId, change.by, at), sql`DELETE FROM card_wallets WHERE repository_id = ${repositoryId}`])
   if (step === "RecordWallet") {
     const address = typed.toLowerCase()
+    const set = try first(SetRow, sql`SELECT address, set_by FROM card_wallets WHERE repository_id = ${repositoryId}`)
+    if (!savesWallet(set?.address === address, set?.set_by === change.by)) return step
     const accepts = sql`FROM card_earnings e LEFT JOIN card_wallets w ON w.repository_id = e.repository_id
-      WHERE e.repository_id = ${repositoryId} AND e.owner_id = ${ownerId} AND e.opted_in_by IS NOT NULL AND w.address IS NOT ${address}`
+      WHERE e.repository_id = ${repositoryId} AND e.owner_id = ${ownerId} AND e.opted_in_by IS NOT NULL AND (w.address IS NOT ${address} OR w.set_by IS NOT ${change.by})`
     try (try D1).batch([
       sql`INSERT INTO card_wallet_changes (repository_id, old_address, new_address, changed_by, changed_at)
-        SELECT e.repository_id, w.address, ${address}, ${change.by}, ${at} ${accepts}`,
+        SELECT e.repository_id, w.address, NULL, ${change.by}, ${at} ${accepts} AND w.address = ${address}`,
+      sql`INSERT INTO card_wallet_changes (repository_id, old_address, new_address, changed_by, changed_at)
+        SELECT e.repository_id, nullif(w.address, ${address}), ${address}, ${change.by}, ${at} ${accepts}`,
       sql`INSERT INTO card_wallets (repository_id, address, set_by, set_at) SELECT e.repository_id, ${address}, ${change.by}, ${at} ${accepts}
         ON CONFLICT(repository_id) DO UPDATE SET address = excluded.address, set_by = excluded.set_by, set_at = excluded.set_at`,
     ])

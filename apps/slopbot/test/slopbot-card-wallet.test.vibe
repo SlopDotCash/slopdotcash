@@ -55,6 +55,27 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try same(try history(repo), [[second.toLowerCase(), wallet.toLowerCase(), maintainerId, 1], [wallet.toLowerCase(), null, maintainerId, 1], [null, second.toLowerCase(), maintainerId, 1]])
   }))
 
+  it.effect(`another admin who saves the address already set becomes the one who set it, with a new wait and both lines in the history, and the same admin changes nothing (spec/slopbot/cardDeposits.md, "An admin sets the wallet a project's part goes to, and a new owner clears it")`, () => inWorld(effect {
+    try admin()
+    try publish()
+    const site = try siteWith("live")
+    const repo = try newRepo("wallet-again")
+    try withWallet(repo, second)
+    try put(site, repo, wallet)
+    const nadiaId = try newUser("nadia")
+    const setter = effect { return (try read(`SELECT set_by, set_at FROM card_wallets WHERE repository_id = ${repo.repositoryId}`))[0] }
+    const first = try setter
+    try wait(minute)
+    try put(site, repo, wallet)
+    const unchanged = try setter
+    const saved = try put(site, repo, wallet, `${nadiaId}:nadia`)
+    const moved = try setter
+    try same({ first: first?.set_by, unchanged, status: saved.status, moved: moved?.set_by, later: Date.parse(String(moved?.set_at)) - Date.parse(String(first?.set_at)), address: try stored(repo), history: try history(repo) }, {
+      first: maintainerId, unchanged: first, status: 200, moved: nadiaId, later: minute, address: wallet.toLowerCase(),
+      history: [[second.toLowerCase(), wallet.toLowerCase(), maintainerId, 1], [wallet.toLowerCase(), null, nadiaId, 1], [null, wallet.toLowerCase(), nadiaId, 1]],
+    })
+  }))
+
   it.effect(`the admin who set the wallet reads that the payout is on hold, only while the hold stands and can be read, and another maintainer never does (spec/cards/payouts.md, "The setup page names the payee, and says what waits, what is on its way and what was paid")`, () => inWorld(effect {
     try admin()
     try publish()

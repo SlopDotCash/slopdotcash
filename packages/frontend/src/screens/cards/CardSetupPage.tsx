@@ -176,7 +176,7 @@ function TakeOver({ actor, view, busy, save }: Shared) {
         </a>{" "}
         for this repository.
       </p>
-      <Button variant="outline" size="sm" loading={busy} onClick={() => save(acceptShare(actor, view.repository), "The share is in your name now.")}>
+      <Button variant="outline" size="sm" loading={busy} onClick={() => save(acceptShare(actor, view.repository), "The share is in your name now. Save the wallet again and name the payee again if you have them, so they are in your name too. A wallet you save again is paid after 7 days.")}>
         Take over the share
       </Button>
     </div>
