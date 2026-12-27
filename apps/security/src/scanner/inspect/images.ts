@@ -23,6 +23,8 @@ function wellFormedPng(bytes: Uint8Array): boolean {
   let offset = 8;
   let first = true;
   let data = false;
+  let ihdrColor = -1;
+  let ihdrDepth = 0;
   while (offset + 12 <= bytes.length) {
     const length = uint32(bytes, offset);
     const end = offset + 12 + length;
@@ -34,6 +36,8 @@ function wellFormedPng(bytes: Uint8Array): boolean {
     if (first) {
       const depths: Record<number, ReadonlyArray<number>> = { 0: [1, 2, 4, 8, 16], 2: [8, 16], 3: [1, 2, 4, 8], 4: [8, 16], 6: [8, 16] };
       const color = at(bytes, offset + 17);
+      ihdrColor = color;
+      ihdrDepth = at(bytes, offset + 16);
       if (
         uint32(bytes, offset + 8) === 0 ||
         uint32(bytes, offset + 12) === 0 ||
@@ -45,6 +49,11 @@ function wellFormedPng(bytes: Uint8Array): boolean {
         return false;
     }
     first = false;
+    if (type === "tRNS" && (ihdrColor === 0 || ihdrColor === 2)) {
+      const max = 2 ** ihdrDepth - 1;
+      const samples = ihdrColor === 0 ? 1 : 3;
+      if (length === 2 * samples && Array.from({ length: samples }, (_, i) => (at(bytes, offset + 8 + 2 * i) << 8) | at(bytes, offset + 9 + 2 * i)).some((value) => value > max)) return false;
+    }
     if (crc32(bytes.subarray(offset + 4, offset + 8 + length)) !== uint32(bytes, offset + 8 + length)) return false;
     offset = end;
     if (type === "IDAT") data = true;
