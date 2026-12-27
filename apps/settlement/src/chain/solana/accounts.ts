@@ -23,6 +23,7 @@ export type AccountIssue =
   | "wrongDiscriminator"
   | "invalidFlag"
   | "invalidPurpose"
+  | "negativeFreeBalance"
   | "wrongMint"
   | "wrongAuthority"
   | "nativeVaultData"
@@ -143,6 +144,7 @@ function purposeAt(data: Uint8Array, at: number): Purpose {
 export function decodeProject(account: Account | undefined, program: Address): Decoded<ProjectAccount, AccountIssue> {
   return decodedBy(() => {
     const data = anchored(account, program, PROJECT_SIZES, "Project");
+    if (readU64(data, 208) < readU64(data, 216) + readU64(data, 224) + readU64(data, 232) + readU64(data, 200)) throw new Refused("negativeFreeBalance");
     const pending = key(data, 257);
     return {
       owner: key(data, 8),
