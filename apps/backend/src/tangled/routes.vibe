@@ -64,8 +64,9 @@ effect function callback(query: URLSearchParams) {
   const decision = linkDecision(member !== undefined, flow.githubId, (presented ?? member)?.github_id ?? "", try holderOf(flow.did))
   if (decision === "LinkRefused" || member === undefined) return finished("failed", cleared)
   if (decision === "LinkTaken") return finished("taken", cleared)
-  const saved = try saveLink({ githubId: member.github_id, githubNodeId: member.actor_id, githubLogin: member.login, did: flow.did, handle: flow.handle, linkedAt: try isoNow() })
-  return finished(saved ? "linked" : "taken", cleared)
+  const saved = try saveLink({ githubId: member.github_id, githubNodeId: member.actor_id, githubLogin: member.login, did: flow.did, handle: flow.handle, linkedAt: try isoNow() }, flow.sessionHash, try nowSeconds())
+  if (saved) return finished("linked", cleared)
+  return finished((try memberOfSession(flow.sessionHash)) === undefined ? "failed" : "taken", cleared)
 }
 
 effect function mine() {

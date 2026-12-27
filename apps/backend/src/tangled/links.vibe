@@ -62,17 +62,22 @@ export effect function holderOf(did: string) {
   return (try first(HolderRow, sql`SELECT github_id FROM tangled_links WHERE did = ${did}`))?.github_id ?? ""
 }
 
-export effect function saveLink(link: Link) {
-  const saved = (try D1).run(sql`INSERT INTO tangled_links (${columns})
+export effect function saveLink(link: Link, sessionHash: string, now: number) {
+  const saved = (try D1).batch([
+    sql`DELETE FROM tangled_link_flows WHERE expires_at <= ${now}`,
+    sql`INSERT INTO tangled_links (${columns})
     SELECT ${link.githubId}, ${link.githubNodeId}, ${link.githubLogin}, ${link.did}, ${link.handle}, ${link.linkedAt}
     WHERE NOT EXISTS (SELECT 1 FROM tangled_links WHERE did = ${link.did} AND github_id != ${link.githubId})
+      AND EXISTS (SELECT 1 FROM points_sessions s JOIN points_members m ON m.actor_id = s.actor_id
+        WHERE s.token_hash = ${sessionHash} AND s.expires_at > ${link.linkedAt} AND m.closed_at IS NULL AND m.github_id = ${link.githubId})
     ON CONFLICT(github_id) DO UPDATE SET github_node_id = excluded.github_node_id, github_login = excluded.github_login, did = excluded.did, handle = excluded.handle,
-      linked_at = CASE WHEN tangled_links.did = excluded.did THEN tangled_links.linked_at ELSE excluded.linked_at END`)
-  const changed = saved catch effect (error) => match (error) {
-    when ConstraintViolation: 0;
+      linked_at = CASE WHEN tangled_links.did = excluded.did THEN tangled_links.linked_at ELSE excluded.linked_at END`,
+  ])
+  const results = saved catch effect (error) => match (error) {
+    when ConstraintViolation: [];
     default: throw error;
   }
-  return changed === 1
+  return results[1]?.changes === 1
 }
 
 export effect function removeLink(githubId: string) {
