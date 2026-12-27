@@ -101,7 +101,12 @@ export function isAcceptanceNetwork(value: string): value is AcceptanceNetwork {
 }
 export function isLoopbackRpc(rpcUrl: string): boolean {
   const { hostname } = new URL(rpcUrl);
-  return ["127.0.0.1", "localhost", "[::1]"].includes(hostname);
+  return (
+    hostname === "localhost" ||
+    hostname === "[::1]" ||
+    /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(hostname) ||
+    /^\[::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4}\]$/.test(hostname)
+  );
 }
 /** The RPC host only: a provider URL can carry an API key in its path or query. */
 export function rpcHost(rpcUrl: string): string {
