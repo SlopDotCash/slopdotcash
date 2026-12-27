@@ -608,6 +608,20 @@ layer(World, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     try same([stopped, notice.state, sentTo(notice.id).length, recovered], ["BlogNoticesFailed", "provider-accepted", 1, "drained"])
   })
 
+  it.effect('One due notice whose claim write fails stops no other due notice, and the run reports it (spec/operations/notifications.md, "Story: Deliver each attempt once and never resend an uncertain one"; spec/operations/notifications.md, "A claimed attempt has one owner; a stale claim becomes ambiguous")', () => effect {
+    plans.delete("first@slop.test")
+    plans.delete("second@slop.test")
+    try save([caseNotice("security-case:batch-fault-1", first), caseNotice("security-case:batch-fault-2", second)])
+    faults.failingBatch = 1
+    const stopped = dispatchSecurity() catch (error) => error._tag
+    const rows = [try outbox("security-case:batch-fault-1", first), try outbox("security-case:batch-fault-2", second)]
+    const sent = rows.filter((row) => row.state === "provider-accepted" && sentTo(row.id).length === 1)
+    const waiting = rows.filter((row) => row.state === "queued" && row.attempts === 0 && sentTo(row.id).length === 0)
+    try dispatchSecurity()
+    const recovered = [try outbox("security-case:batch-fault-1", first), try outbox("security-case:batch-fault-2", second)]
+    try same([stopped, sent.length, waiting.length, recovered.map((row) => [row.state, sentTo(row.id).length])], ["NotifyDispatchFailed", 1, 1, [["provider-accepted", 1], ["provider-accepted", 1]]])
+  })
+
   it.effect('A routed security report reaches each recipient as one generic mail per report version (spec/security/reportNotices.md, "Routing saves one private case notice per eligible technical recipient"; spec/operations/notifications.md, "A replay of the same source change and recipient adds nothing"; spec/operations/notifications.md, "Story: Deliver each attempt once and never resend an uncertain one")', () => effect {
     const submission = "sub_delivery_routing"
     const routed = (version: number, recipientGithubId: string): Notice => ({ eventKey: `security-route:${submission}:${version}`, recipientGithubId, kind: "SecurityCase", subject: caseId, actionPath: `/inbox?submission=${submission}`, sourceAt: seededAt })

@@ -51,16 +51,31 @@ export effect function dueRows(channel: Channel, at: string) {
     : sql`SELECT id, recipient_github_id FROM activity_notification_outbox WHERE state IN ('queued', 'retrying') AND next_attempt_at <= ${at} ORDER BY created_at, id LIMIT ${claimBatch}`)
 }
 
+export error StaleClaimFailed { channel: Channel; failures: number }
+
+effect function expireOne(channel: Channel, row: OutboxRow, release: Release) {
+  const found = try located(channel, row, release)
+  const changed = send(found.scope, { type: "expireClaim", id: found.id }, "", release) catch effect (error) => match (error) {
+    when Rejected: undefined;
+    default: throw error;
+  }
+  return changed !== undefined
+}
+
 export effect function expireStale(channel: Channel, release: Release) {
   let expired = 0
+  let failures = 0
   for (const row of try staleClaims(channel)) {
-    const found = try located(channel, row, release)
-    const changed = send(found.scope, { type: "expireClaim", id: found.id }, "", release) catch effect (error) => match (error) {
-      when Rejected: undefined;
-      default: throw error;
+    const outcome = try exit(expireOne(channel, row, release))
+    if (Exit.isSuccess(outcome)) {
+      if (outcome.value) expired += 1
+    } else {
+      const failure = Cause.squash(outcome.cause)
+      try Effect.logError("notify_stale_claim_failed", { channel, deliveryId: row.id, kind: typeof failure === "object" && failure !== null && "_tag" in failure ? String(failure._tag) : "unknown" })
+      failures += 1
     }
-    if (changed !== undefined) expired += 1
   }
+  if (failures > 0) throw new StaleClaimFailed({ channel, failures })
   return expired
 }
 

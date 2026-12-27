@@ -48,17 +48,32 @@ effect function waitingNotices() {
     ORDER BY COALESCE(escalation_checked_at, created_at), id LIMIT ${escalationBatch}`)
 }
 
-export effect function escalationScan(release: Release) {
+export error EscalationScanFailed { failures: number }
+
+effect function scanOne(row: OutboxRow, release: Release) {
   const db = try D1
+  try db.run(sql`UPDATE security_notification_outbox SET escalation_checked_at = ${try isoNow()} WHERE id = ${row.id}`)
+  const found = try located("security", row, release)
+  const access = try currentAccess(caseOf(found), found.recipient)
+  if (!allowed(access)) return false
+  const held = heldNotice(found.projection, found.id)
+  if (!failedDelivery(held) && !overdue(found.projection.inbox, held, access)) return false
+  return try escalateNotice(found, access, release)
+}
+
+export effect function escalationScan(release: Release) {
   let escalated = 0
+  let failures = 0
   for (const row of try waitingNotices()) {
-    try db.run(sql`UPDATE security_notification_outbox SET escalation_checked_at = ${try isoNow()} WHERE id = ${row.id}`)
-    const found = try located("security", row, release)
-    const access = try currentAccess(caseOf(found), found.recipient)
-    if (!allowed(access)) continue
-    const held = heldNotice(found.projection, found.id)
-    if (!failedDelivery(held) && !overdue(found.projection.inbox, held, access)) continue
-    if (try escalateNotice(found, access, release)) escalated += 1
+    const outcome = try exit(scanOne(row, release))
+    if (Exit.isSuccess(outcome)) {
+      if (outcome.value) escalated += 1
+    } else {
+      const failure = Cause.squash(outcome.cause)
+      try Effect.logError("notify_escalation_scan_failed", { deliveryId: row.id, kind: typeof failure === "object" && failure !== null && "_tag" in failure ? String(failure._tag) : "unknown" })
+      failures += 1
+    }
   }
+  if (failures > 0) throw new EscalationScanFailed({ failures })
   return escalated
 }

@@ -31,6 +31,8 @@ export function mailVia(binding: SendEmail, envelope: (mail: OutgoingMail) => Em
 
 export error SenderInvalid
 
+export error NotifyDispatchFailed { channel: Channel; failures: number }
+
 effect function lostOwnership<A, E, R>(step: A!E!R) {
   return step catch effect (error) => match (error) {
     when Rejected: undefined;
@@ -107,10 +109,23 @@ effect function deliverDue(channel: Channel, row: OutboxRow, pilot: Configured, 
 
 export effect function dispatch(channel: Channel, pilot: Configured, from: string, release: Release) {
   if (!senderValid(from)) throw new SenderInvalid()
-  try expireStale(channel, release)
+  let failures = 0
+  const expired = try exit(expireStale(channel, release))
+  if (Exit.isFailure(expired)) failures += 1
   const due = try isoNow()
-  for (const row of try dueRows(channel, due)) try deliverDue(channel, row, pilot, from, release)
-  if (channel === "security") try escalationScan(release)
+  for (const row of try dueRows(channel, due)) {
+    const outcome = try exit(deliverDue(channel, row, pilot, from, release))
+    if (Exit.isFailure(outcome)) {
+      const failure = Cause.squash(outcome.cause)
+      try Effect.logError("notify_dispatch_failed", { channel, deliveryId: row.id, kind: typeof failure === "object" && failure !== null && "_tag" in failure ? String(failure._tag) : "unknown" })
+      failures += 1
+    }
+  }
+  if (channel === "security") {
+    const scanned = try exit(escalationScan(release))
+    if (Exit.isFailure(scanned)) failures += 1
+  }
+  if (failures > 0) throw new NotifyDispatchFailed({ channel, failures })
 }
 
 export effect function dispatchChannel(channel: Channel) {
