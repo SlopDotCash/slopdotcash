@@ -24,4 +24,11 @@ describe('scanner sfnt head version (spec/security/admission.md, "Every reviewed
     expect(wellFormedImage("a.ttf", font(1, 1))).toBeNull();
     expect(wellFormedImage("a.ttf", font(0xffff, 0xffff))).toBeNull();
   });
+  it("checks the bhed version for upper-case font extensions", () => {
+    const bitmap = font(1, 0);
+    bitmap.set([0x62, 0x68, 0x65, 0x64], 12);
+    expect(wellFormedImage("a.TTF", bitmap)).toBe("sfnt");
+    new DataView(bitmap.buffer).setUint16(30, 1);
+    expect(wellFormedImage("a.OTF", bitmap)).toBeNull();
+  });
 });
