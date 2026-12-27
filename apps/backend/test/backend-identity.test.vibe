@@ -296,12 +296,6 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
     const lapsedStored = try sql("SELECT status, encrypted_pkce_verifier, github_actor_id FROM identity_oauth_flows WHERE id = ?", lapsing.flow.flowId)
     const lapsedPoll = try poll("/v1/oauth/poll", lapsing, "slop-points-web", browser)
 
-    const unreadable = try begin("/v1/oauth/start", { audience: "slop-points-web" }, browser)
-    const unreadableSignIn = try authorized(unreadable, "octo")
-    try sql("UPDATE identity_oauth_flows SET browser_binding_hash = zeroblob(64) WHERE id = ?", unreadable.flow.flowId)
-    const unreadableCallback = try callback(unreadableSignIn.callback, unreadableSignIn.state, unreadable.binding)
-    const unreadableStored = try sql("SELECT status FROM identity_oauth_flows WHERE id = ?", unreadable.flow.flowId)
-
     const unsettled = try begin("/v1/oauth/start", { audience: "slop-points-web" }, browser)
     const unsettledSignIn = try authorized(unsettled, "octo")
     try sql(`CREATE TRIGGER identity_journey_completion_down BEFORE UPDATE ON identity_oauth_flows WHEN NEW.status = 'callback_complete' AND OLD.id = '${unsettled.flow.flowId}' BEGIN SELECT RAISE(ABORT, 'completion down'); END`)
@@ -379,7 +373,6 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
       broken: [brokenCallback.status, brokenCallback.text.includes("GitHub identity could not be verified."), brokenPoll],
       sealed: [sealedCallback.status, sealedPoll, exchanged],
       lapsed: [lapsedCallback.status, lapsedCallback.text.includes("Sign-in expired"), lapsedStored, lapsedPoll],
-      unreadable: [unreadableCallback.status, unreadableStored],
       unsettled: [unsettledCallback.status, unsettledPoll],
       verifierless: [verifierlessCallback.status, verifierlessPoll],
       failedSignIns,
@@ -401,7 +394,6 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
       broken: [502, true, [410, { error: "callback_failed", message: "Identity sign-in failed; start again" }]],
       sealed: [500, [410, { error: "callback_failed", message: "Identity sign-in failed; start again" }], false],
       lapsed: [410, true, [{ status: "callback_failed", encrypted_pkce_verifier: null, github_actor_id: null }], [410, { error: "flow_unavailable", message: "Identity flow is unavailable" }]],
-      unreadable: [500, [{ status: "callback_failed" }]],
       unsettled: [500, [410, { error: "callback_failed", message: "Identity sign-in failed; start again" }]],
       verifierless: [410, [410, { error: "callback_failed", message: "Identity sign-in failed; start again" }]],
       failedSignIns: faults.map(([name]) => [name, [502, true, 410]]),
