@@ -492,6 +492,16 @@ describe("Sponsor picks name their source", () => {
     expect(wallet.sent[0]?.to).toBe(vault);
   });
 
+  it("a signed list from an earlier visit is followed to commit without retyping it", async () => {
+    const picks = potOf({ rule: "picks", windowEnd: now - day, chain: { readAt: now, freeBalance: "100000000", totalDeposited: "100000000", funded: true, frozen: false, picksBatches: 0 } });
+    const reason = "First working proof of lemma 4.";
+    const backend = fakeBackend({ account: sponsor, pots: [picks], picksList: { listId: "pl_1", batch: 1, status: "signed", picks: [{ login: "lin", actorId: "77", amount: "50000000", reason }] }, attestation: { kind: "picks", sequence: 1, chunks: [[{ actorId: "77", gross: "50000000", sourceDigest: `0x${"22".repeat(32)}`, reason }]], total: "50000000", count: 1, attestation: `0x${"33".repeat(65)}` } });
+    await openPot(backend);
+    await expect.element(button("Commit picks in wallet")).toBeVisible();
+    await expect.element(page.getByRole("list", { name: "Picks to commit" }).getByText("@lin", { exact: true })).toBeVisible();
+    expect(backend.posted).toEqual([]);
+  });
+
   it("unread chain facts show no picks count and keep submission disabled", async () => {
     const picks = potOf({ rule: "picks", windowEnd: now - day, chain: undefined });
     await openPot(fakeBackend({ account: sponsor, pots: [picks] }));
@@ -900,10 +910,6 @@ describe("Solana prize steps", () => {
     stuck.state.attestation = list;
     const sentBefore = wallet.sent.length;
     await openPot(stuck);
-    await userEvent.fill(page.getByRole("textbox", { name: "GitHub login 1", exact: true }), "lin");
-    await userEvent.fill(page.getByRole("textbox", { name: "Amount 1 (USDC)", exact: true }), "50");
-    await userEvent.fill(page.getByRole("textbox", { name: "Reason 1", exact: true }), reason);
-    await userEvent.click(button("Submit picks"));
     await userEvent.click(button("Connect Sol wallet"));
     await userEvent.click(button("Commit picks in wallet"));
     await expect.element(text("The picks could not be prepared. Reload the page and try again.")).toBeVisible();
@@ -915,10 +921,6 @@ describe("Solana prize steps", () => {
     differing.state.picksList = { listId: "pl_1", batch: 1, status: "signed", picks: [{ login: "lin", actorId: "77", amount: "40000000", reason }] };
     differing.state.attestation = list;
     await openPot(differing);
-    await userEvent.fill(page.getByRole("textbox", { name: "GitHub login 1", exact: true }), "lin");
-    await userEvent.fill(page.getByRole("textbox", { name: "Amount 1 (USDC)", exact: true }), "40");
-    await userEvent.fill(page.getByRole("textbox", { name: "Reason 1", exact: true }), reason);
-    await userEvent.click(button("Submit picks"));
     await userEvent.click(button("Connect Sol wallet"));
     await userEvent.click(button("Commit picks in wallet"));
     await expect.element(text("The signed list does not match the picks you submitted. Nothing was sent.")).toBeVisible();
@@ -931,10 +933,6 @@ describe("Solana prize steps", () => {
     otherSource.state.picksList = backend.state.picksList;
     otherSource.state.attestation = { ...list, entries: [{ ...entry, sourceDigest: `0x${"22".repeat(32)}`, reason }] };
     await openPot(otherSource);
-    await userEvent.fill(page.getByRole("textbox", { name: "GitHub login 1", exact: true }), "lin");
-    await userEvent.fill(page.getByRole("textbox", { name: "Amount 1 (USDC)", exact: true }), "50");
-    await userEvent.fill(page.getByRole("textbox", { name: "Reason 1", exact: true }), reason);
-    await userEvent.click(button("Submit picks"));
     await userEvent.click(button("Connect Sol wallet"));
     await userEvent.click(button("Commit picks in wallet"));
     await expect.element(text("The signed list does not match the picks you submitted. Nothing was sent.")).toBeVisible();

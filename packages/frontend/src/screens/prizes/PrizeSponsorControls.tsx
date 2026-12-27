@@ -7,7 +7,7 @@ import { type ReactNode, useState } from "react";
 import { useMounted } from "../../app/hooks.ts";
 import { prizeReviewed } from "./gate.ts";
 import { onSolana } from "./solanaReads.vibe";
-import { commitPicks, createVault, followRegistration, objectSplit, type PrizeRuntime, type PrizeServices, registerVault, submitPicks, waitPicks, withdrawUnused } from "./reads.vibe";
+import { commitPicks, createVault, existingPicks, followRegistration, objectSplit, type PrizeRuntime, type PrizeServices, registerVault, submitPicks, waitPicks, withdrawUnused } from "./reads.vibe";
 import { amountOf, decimalsOf, inReview, prizeText, refusedText, withdrawable } from "./text.ts";
 
 export interface Wallet {
@@ -99,12 +99,14 @@ function SignatureWait({ section, pot, actor, batch, followMs, stepWaitMs, walle
 }
 
 function PicksForm(props: Controls) {
-  const { pot, actor, busy, act, reload, symbol } = props;
+  const { section, pot, actor, busy, act, reload, symbol } = props;
   const [rows, setRows] = useState<ReadonlyArray<Row>>(() => [emptyRow(0)]);
   const [problem, setProblem] = useState("");
   const [submitted, setSubmitted] = useState<{ readonly batch: number; readonly attempt: number }>();
+  const [followed, setFollowed] = useState(true);
   const batches = pot.chain?.picksBatches;
   const batch = batches === undefined ? undefined : batches + 1;
+  const existing = useMounted(section, () => existingPicks(actor, pot.id, batch));
   const edit = (index: number, change: Partial<Row>) => setRows(rows.map((row, at) => (at === index ? { ...row, ...change } : row)));
   const submit = () => {
     if (batch === undefined) return;
@@ -144,8 +146,9 @@ function PicksForm(props: Controls) {
       </div>
     </section>
   );
-  if (submitted === undefined) return form();
-  return <SignatureWait key={submitted.attempt} {...props} batch={submitted.batch} onDone={() => setSubmitted(undefined)} form={form} />;
+  if (submitted !== undefined) return <SignatureWait key={submitted.attempt} {...props} batch={submitted.batch} onDone={() => setSubmitted(undefined)} form={form} />;
+  if (followed && batch !== undefined && existing.status === "done" && existing.value) return <SignatureWait key="existing" {...props} batch={batch} onDone={() => setFollowed(false)} form={form} />;
+  return form();
 }
 
 export function PrizeSponsorControls(props: Controls) {
@@ -184,7 +187,7 @@ export function PrizeSponsorControls(props: Controls) {
           <CreationHash pot={pot} actor={actor} busy={busy} act={act} reload={reload} />
         </>
       ) : null}
-      {picksOpen ? <PicksForm {...props} /> : null}
+      {picksOpen ? <PicksForm key={`${pot.id}:${pot.chain?.picksBatches ?? "unread"}`} {...props} /> : null}
       {inReview(pot, now) ? (
         <div>
           <Button variant="secondary" loading={busy} disabled={wallet === undefined} onClick={send((walletId) => objectSplit(walletId, pot))}>Object to this split</Button>

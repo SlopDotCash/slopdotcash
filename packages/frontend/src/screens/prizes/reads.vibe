@@ -106,6 +106,12 @@ export effect function submitPicks(actor: string, id: string, batch: number, pic
   return try call(submitPrizePicks, { params: { id }, body: { batch, picks } }, { limitBytes: prizeLimitBytes, expectedActor: actor })
 }
 
+export effect function existingPicks(actor: string, id: string, batch: number | undefined) {
+  if (batch === undefined) return false
+  const list = call(prizePicksList, { params: { id, batch: String(batch) } }, { limitBytes: prizeLimitBytes, expectedActor: actor }) catch () => undefined
+  return list?.status === "ready" || list?.status === "signed"
+}
+
 export type PicksOutcome =
   | { readonly kind: "refused"; readonly refusal: string }
   | { readonly kind: "signed"; readonly attestation: PrizeAttestation | PrizeSolanaAttestation; readonly picks: ReadonlyArray<PrizeListedPick> }
