@@ -130,6 +130,7 @@ function wellFormedGif(bytes: Uint8Array): boolean {
     const block = bytes[offset];
     if (block === 0x3b) return hasGraphic && offset === bytes.length - 1;
     if (block === 0x21) {
+      if (header === "GIF87a") return false;
       if (offset + 2 >= bytes.length) return false;
       if (at(bytes, offset + 1) === 0x01) {
         if (at(bytes, offset + 2) !== 0x0c || offset + 15 > bytes.length) return false;
