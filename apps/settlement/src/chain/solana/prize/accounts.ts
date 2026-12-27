@@ -276,14 +276,18 @@ export function decodeAward(data: Uint8Array): AwardAccount | undefined {
 
 /** @throws {never} */
 export function decodeBinding(data: Uint8Array): BindingAccount | undefined {
-  return decoded(data, "Binding", 220, (r) => ({
-    prize: r.key(),
-    actorId: r.u64(),
-    latest: r.slot(),
-    prior: r.slot(),
-    paidVersion: r.u64(),
-    cancelCount: r.u8(),
-  }));
+  return decoded(data, "Binding", 220, (r) => {
+    const binding = {
+      prize: r.key(),
+      actorId: r.u64(),
+      latest: r.slot(),
+      prior: r.slot(),
+      paidVersion: r.u64(),
+      cancelCount: r.u8(),
+    };
+    if (binding.cancelCount > 3) throw new Malformed();
+    return binding;
+  });
 }
 
 /** @throws {never} */
