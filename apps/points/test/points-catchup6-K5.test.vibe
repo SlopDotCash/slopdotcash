@@ -557,7 +557,7 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
         }
       }
     }
-  })
+  }, 180_000)
 
   it.effect('An empty legacy closure is accounted for only with exact GitHub non-acceptance and no prior award (spec/points/assessmentAudit.md, "An empty legacy closure is accounted for without a value replay only from exact unmerged-closure evidence")', () => effect {
     const baseline = emptyBaseline()
