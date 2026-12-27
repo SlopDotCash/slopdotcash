@@ -1,3 +1,4 @@
+import path from "node:path";
 import type { CliContext, CommandResult } from "../runner.ts";
 import { buildDelegatedArgs, runDelegatedTool } from "./delegate.ts";
 
@@ -16,6 +17,12 @@ interface EmulateFlags {
   readonly "allow-extra-keys": boolean;
   readonly "ignore-key": readonly string[];
   readonly timeout: string | undefined;
+}
+
+function fromCwd(value: string | undefined, ctx: CliContext): string | undefined {
+  if (value === undefined || path.isAbsolute(value)) return value;
+  const relative = path.relative(ctx.rootDir, path.resolve(ctx.cwd, value));
+  return relative === "" ? value : relative.split(path.sep).join("/");
 }
 
 function parsePositiveTimeout(raw: string): string | undefined {
@@ -75,13 +82,13 @@ export async function runEmulate(
   const args = buildDelegatedArgs({
     positionals,
     strings: [
-      ["--manifest", flags.manifest],
+      ["--manifest", fromCwd(flags.manifest, ctx)],
       ["--service", flags.service],
       ["--url", flags.url],
       ["--method", flags.method],
       ["--body", flags.body],
-      ["--out", flags.out],
-      ["--capture", flags.capture],
+      ["--out", fromCwd(flags.out, ctx)],
+      ["--capture", fromCwd(flags.capture, ctx)],
       ["--emulator-url", flags["emulator-url"]],
       ["--path", flags.path],
       ["--timeout", normalizedTimeout],
