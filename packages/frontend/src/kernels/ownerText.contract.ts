@@ -318,6 +318,9 @@ export const anUnfundedProjectsOwnTextLosesEachSentenceThatStatesAnAmount = vect
     [["Pay ₮500 now. Keep this.", undefined], "Keep this."],
     [["Pay 500₵ now. Keep this.", undefined], "Keep this."],
     [["Pay ₨500 now. Keep this.", undefined], "Keep this."],
+    [[`${"USD ".repeat(2000)}roadmap notes. Keep this.`, undefined], `${"USD ".repeat(2000)}roadmap notes. Keep this.`],
+    [[`We pay ${"many kind words ".repeat(500)}USD 500 a month. Keep this.`, undefined], "Keep this."],
+    [[`${"ALL ".repeat(2000)}members joined. Keep this.`, undefined], `${"ALL ".repeat(2000)}members joined. Keep this.`],
   ],
   ([text, symbol]) => withoutAmounts(text, symbol),
 );
