@@ -33,6 +33,7 @@ error MigrationFailed { file: string }
 schema Failure { project_id: string; repository: string; failure: string }
 schema Notice { event_key: string; recipient_github_id: string; kind: string; subject: string; detail: string; action_path: string }
 schema Latest { revision: number }
+schema FloorRow { last_merged_at: string | null; observed_at: string | null }
 
 function iso(hours: number) {
   return new Date(start + hours * hour).toISOString()
@@ -280,5 +281,14 @@ layer(Layer.provideMerge(Shell, Started), { excludeTestServices: true, timeout: 
     try Effect.try(() => assert.deepStrictEqual(capNotices.map((row) => ({ event_key: row.event_key, subject: row.subject })), [
       { event_key: "backlog-rule:cap-judged:out:backlog:2026-11-20T00:00:00.000Z", subject: "cap-judged" },
     ]))
+  })
+
+  it.effect('a successful read never moves the last merge backwards (spec/backend/mergeActivity.md, "A bounded daily run reads due repositories of active projects"; spec/backend/mergeActivity.md, "A success replaces the values; a failure keeps them with their date")', () => effect {
+    const db = try D1
+    try project("floor", "active", [`${owner}/beta`])
+    try db.run(sql`INSERT INTO repository_merge_activity (project_id, repository, observed_at, attempted_at, failure, last_merged_at, waiting_outside, waiting_capped, merged_outside_30d, median_merge_hours, open_outside, open_outside_capped) VALUES ('floor', 'slop-test/beta', '2026-10-20T12:00:00.000Z', '2026-10-20T12:00:00.000Z', NULL, '2026-10-08T12:34:56.000Z', 0, 0, 0, NULL, 0, 0)`)
+    try refreshed(0)
+    const [floor] = try rows(FloorRow, sql`SELECT last_merged_at, observed_at FROM repository_merge_activity WHERE project_id = 'floor'`)
+    try Effect.try(() => { assert.strictEqual(floor?.last_merged_at, "2026-10-08T12:34:56.000Z"); assert.ok((floor?.observed_at ?? "") > "2026-10-20T12:00:00.000Z") })
   })
 })

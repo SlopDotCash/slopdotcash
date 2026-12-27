@@ -178,7 +178,12 @@ pure def endRun(m: Merges, by: str): Merges = { ...m, running: false, labelPendi
 
 ### A success replaces the values; a failure keeps them with their date
 
-A successful read sets the observed and attempted times and the values. A
+A successful read sets the observed and attempted times and the values,
+except that the last merge time never moves backwards: the bounded merged
+read (the last 30 days, plus the ten most recently updated merged pull
+requests) can stop seeing an older last merge once newer updates push it
+out of that page, and a merge that happened does not unhappen, so the stored
+time is the later of the read's and the row's. A
 failed read, including a missing App installation, only moves the attempted
 time and sets the failure; the last values and their observed date stay,
 never zero. A failure before any success stores no values, so the API serves
@@ -201,9 +206,12 @@ pure def readSucceeded(m: Merges, open: List[OpenPull], capped: bool, merged: Li
   countCapped: bool, wanted: List[WantedIssue], by: str): Outcome =
   val on = m.label != ""
   val ready = if (on) m.row.labelReady else ""
+  val read = summarize(open, capped, merged, m.now, countedBeyond, countCapped)
+  val summary = if (read.lastMergedAt > m.row.summary.lastMergedAt) read
+    else { ...read, lastMergedAt: m.row.summary.lastMergedAt }
   { state: { ...m, reads: m.reads + 1, labelPending: on and ready != m.label,
       row: { stored: true, observedAt: m.now, attemptedAt: m.now, failed: false,
-        summary: summarize(open, capped, merged, m.now, countedBeyond, countCapped), label: m.label,
+        summary: summary, label: m.label,
         wanted: if (on) wanted else List(), labelReady: ready } },
     out: List({ table: MergeActivityRows, repository: m.repository }) }
 pure def canReadFailed(m: Merges, by: str): bool = readable(m, by) and m.measured and m.listed and due(m)
@@ -309,6 +317,8 @@ pure def stepWritesOnlyMergeRows(before: Merges, via: str, after: Merges, out: L
 pure def stepFailureKeepsLastValues(before: Merges, via: str, after: Merges): bool = via == "readFailed" implies
   after.row.observedAt == before.row.observedAt and after.row.summary == before.row.summary
 pure def stepObservedNeverGoesBack(before: Merges, after: Merges): bool = after.row.observedAt >= before.row.observedAt
+pure def stepLastMergeNeverGoesBack(before: Merges, after: Merges): bool =
+  after.row.summary.lastMergedAt >= before.row.summary.lastMergedAt
 pure def alwaysRunBounded(m: Merges): bool = m.reads >= 0 and m.reads <= repositoriesPerRun
 pure def alwaysUnobservedHasNoValues(m: Merges): bool = m.row.observedAt == 0 implies m.row.summary == noSummary
   and (m.row.stored implies m.row.failed)
