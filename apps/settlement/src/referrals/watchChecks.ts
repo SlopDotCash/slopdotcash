@@ -442,7 +442,9 @@ export function epochResult(value: unknown): StoredEpoch | undefined {
   const root = field(value, "root");
   const total = field(value, "total");
   const voided = field(value, "voided");
-  return typeof root === "string" && typeof total === "bigint" && typeof voided === "boolean" ? { root: root.toLowerCase(), total, voided } : undefined;
+  return typeof root === "string" && /^0x[0-9a-fA-F]{64}$/u.test(root) && typeof total === "bigint" && total >= 0n && typeof voided === "boolean"
+    ? { root: root.toLowerCase(), total, voided }
+    : undefined;
 }
 
 /** @throws {never} */
