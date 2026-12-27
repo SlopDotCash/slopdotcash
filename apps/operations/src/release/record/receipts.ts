@@ -75,7 +75,8 @@ function asRecord(value: unknown): RawRecord | null {
 }
 
 function minor(v: unknown): bigint | null {
-  return (typeof v === "string" || typeof v === "number") && DIGITS.test(String(v)) ? BigInt(v) : null;
+  if (typeof v === "number") return Number.isSafeInteger(v) && v >= 0 ? BigInt(v) : null;
+  return typeof v === "string" && DIGITS.test(v) ? BigInt(v) : null;
 }
 
 function assetKey(network: string, address: string): string {
