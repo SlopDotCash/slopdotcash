@@ -215,6 +215,14 @@ export async function checkReferralFiles(options: {
           EXCLUDED.has(accrual.outcome) && accrued === 0n && computed === 0n,
           "referral_excluded_amount_mismatch",
         );
+        // AssetNotEligible is decided first, so every other excluded
+        // outcome was stamped for a reference stablecoin of its network.
+        requireEvidence(
+          accrual.outcome === "asset_not_eligible" ||
+            eligibleAsset(accrual.network, accrual.assetAddress, 6)?.symbol ===
+              accrual.assetSymbol,
+          "referral_excluded_asset_mismatch",
+        );
         continue;
       }
       const asset = eligibleAsset(accrual.network, accrual.assetAddress, 6);
