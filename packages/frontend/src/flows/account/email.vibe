@@ -106,7 +106,7 @@ export const emailLayer = Layer.effect(EmailPreferences, effect {
   const shown = try SubscriptionRef.make(opened)
   let generation = 0
   let actorHeld: string | null = null
-  let requestKey: string | undefined = undefined
+  let requestAttempt: { readonly key: string; readonly email: string; readonly enabled: boolean; readonly securityEnabled: boolean } | undefined = undefined
 
   const current = (mine: number) => generation === mine
 
@@ -120,7 +120,7 @@ export const emailLayer = Layer.effect(EmailPreferences, effect {
 
   effect function resetIdentity() {
     actorHeld = null
-    requestKey = undefined
+    requestAttempt = undefined
     try update((panel) => ({ ...panel, editing: false, cancelled: false }))
   }
 
@@ -276,9 +276,11 @@ export const emailLayer = Layer.effect(EmailPreferences, effect {
     const actor = panel.state.actor
     const mine = generation
     const lifetime = try browser.lifetime()
-    const key = requestKey ?? (try randomToken(16))
-    requestKey = key
-    const body = { email: enrollment.email.trim(), idempotencyKey: key, enabled: enrollment.enabled, securityEnabled: enrollment.securityEnabled }
+    const email = enrollment.email.trim()
+    const held = requestAttempt
+    const key = held !== undefined && held.email === email && held.enabled === enrollment.enabled && held.securityEnabled === enrollment.securityEnabled ? held.key : try randomToken(16)
+    requestAttempt = { key, email, enabled: enrollment.enabled, securityEnabled: enrollment.securityEnabled }
+    const body = { email, idempotencyKey: key, enabled: enrollment.enabled, securityEnabled: enrollment.securityEnabled }
     return try runCurrent(mine, actor, effect {
       if (!(try checkActor(actor, mine))) return
       const requested = call(emailVerification, { body }, { limitBytes: emailLimitBytes, expectedActor: actor }) catch (failure) => ({ failure })
@@ -290,7 +292,7 @@ export const emailLayer = Layer.effect(EmailPreferences, effect {
       if (!(try checkActor(actor, mine))) return
       if ("failure" in requested) throw halted(requested.failure, statusOf(requested.failure) === 429 ? retryText(requested.failure) : emailMessages.notRequested)
       if (!validPreference(requested)) throw new Halted({ message: emailMessages.invalid })
-      requestKey = undefined
+      requestAttempt = undefined
       try update((shownPanel) => ({ ...shownPanel, editing: false }))
       try publish(mine, lifetime, requested, actor)
     })
@@ -314,7 +316,7 @@ export const emailLayer = Layer.effect(EmailPreferences, effect {
     effect editAddress() {
       const panel = try SubscriptionRef.get(shown)
       if (panel.state.status !== "ready") return undefined
-      requestKey = undefined
+      requestAttempt = undefined
       try update((shownPanel) => ({ ...shownPanel, editing: true, cancelled: false, problem: undefined }))
       return enrollmentOf(panel.state.value)
     },
