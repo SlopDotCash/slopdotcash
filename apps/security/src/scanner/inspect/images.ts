@@ -98,6 +98,16 @@ function wellFormedJpeg(bytes: Uint8Array): boolean {
     if (offset + 4 > n) return false;
     const length = (at(bytes, offset + 2) << 8) | at(bytes, offset + 3);
     if (length < 2 || offset + 2 + length > n) return false;
+    if (marker === 0xe1 && length >= 8 && ascii(bytes, offset + 4, 6) === "Exif\0\0") {
+      const tiff = offset + 10;
+      const little = at(bytes, tiff) === 0x49 && at(bytes, tiff + 1) === 0x49;
+      const big = at(bytes, tiff) === 0x4d && at(bytes, tiff + 1) === 0x4d;
+      const word = (index: number) => (little ? at(bytes, index) | (at(bytes, index + 1) << 8) : (at(bytes, index) << 8) | at(bytes, index + 1));
+      const ifd = little
+        ? (at(bytes, tiff + 4) | (at(bytes, tiff + 5) << 8) | (at(bytes, tiff + 6) << 16) | (at(bytes, tiff + 7) << 24)) >>> 0
+        : uint32(bytes, tiff + 4);
+      if (length < 16 || (!little && !big) || word(tiff + 2) !== 42 || ifd < 8 || ifd + 2 > length - 8) return false;
+    }
     if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) hasSof = true;
     offset += 2 + length;
     if (marker === 0xda) {
