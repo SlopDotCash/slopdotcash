@@ -121,6 +121,8 @@ function termsOf(project: RegistryProject): ProjectTerms | undefined {
   const common = { id, rewardStartAt: reward.rewardStartAt, repositories, payoutExclusions: reward.payoutExclusions ?? [] };
   if (reward.kind === "external-prize-share") {
     const opportunity = reward.externalOpportunity;
+    const pledge = opportunity?.founderPledge;
+    if (pledge !== undefined && (!Number.isInteger(pledge.basisPoints) || pledge.basisPoints < 1 || pledge.basisPoints > 10_000)) return undefined;
     const event = opportunity?.deadlineAt === undefined || opportunity.founderPledge === undefined ? undefined : { deadlineAt: opportunity.deadlineAt, founderGithubId: opportunity.founderPledge.githubId, pledgeBasisPoints: opportunity.founderPledge.basisPoints };
     return { ...common, reward: { kind: "external-prize-share", feeBasisPoints: reward.feeBasisPoints, opportunityName: opportunity?.name, advertisedAmountDisplay: opportunity?.advertisedAmountDisplay, ...(event === undefined ? {} : { event }) } };
   }
