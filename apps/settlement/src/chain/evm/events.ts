@@ -128,7 +128,7 @@ const layouts: ReadonlyArray<Layout> = [
   {
     signature: "MonthlyCommitted(uint32,bytes32,uint128,uint256)", indexed: 1, data: 3,
     read: (t, d) => ({ name: "MonthlyCommitted", period: t.small(U32_MAX), allocationRoot: d.bytes32(), gross: d.uint(U128_MAX), awards: d.uint(U256_MAX) }),
-    valid: (e) => e.name === "MonthlyCommitted" && positive(e.awards) && !isZero(e.allocationRoot),
+    valid: (e) => e.name === "MonthlyCommitted" && positive(e.awards, e.gross) && !isZero(e.allocationRoot),
   },
   {
     signature: "MonthlyReserved(uint32,bytes32,bytes32,uint128,uint128,uint32,uint256)", indexed: 1, data: 6,
