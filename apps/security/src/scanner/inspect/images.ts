@@ -52,7 +52,8 @@ function wellFormedPng(bytes: Uint8Array): boolean {
     if (type === "tRNS" && (ihdrColor === 0 || ihdrColor === 2)) {
       const max = 2 ** ihdrDepth - 1;
       const samples = ihdrColor === 0 ? 1 : 3;
-      if (length === 2 * samples && Array.from({ length: samples }, (_, i) => (at(bytes, offset + 8 + 2 * i) << 8) | at(bytes, offset + 9 + 2 * i)).some((value) => value > max)) return false;
+      if (length !== 2 * samples) return false;
+      if (Array.from({ length: samples }, (_, i) => (at(bytes, offset + 8 + 2 * i) << 8) | at(bytes, offset + 9 + 2 * i)).some((value) => value > max)) return false;
     }
     if (crc32(bytes.subarray(offset + 4, offset + 8 + length)) !== uint32(bytes, offset + 8 + length)) return false;
     offset = end;

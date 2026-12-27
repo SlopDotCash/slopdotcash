@@ -41,5 +41,7 @@ describe('scanner PNG tRNS value range (spec/security/admission.md, "Every revie
     expect(wellFormedImage("a.png", png(8, 0, [1, 0]))).toBeNull();
     expect(wellFormedImage("a.png", png(1, 0, [0, 2]))).toBeNull();
     expect(wellFormedImage("a.png", png(8, 2, [0, 0, 1, 0, 0, 0]))).toBeNull();
+    expect(wellFormedImage("a.png", png(8, 0, [1, 0, 0]))).toBeNull();
+    expect(wellFormedImage("a.png", png(8, 2, [0, 0]))).toBeNull();
   });
 });
