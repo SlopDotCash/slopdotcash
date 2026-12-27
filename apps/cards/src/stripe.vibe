@@ -274,7 +274,7 @@ export function refusedRead(error: { readonly _tag: string; readonly status?: nu
 }
 
 function addressIn(email: string | null | undefined) {
-  return typeof email === "string" && email.includes("@") ? email : undefined
+  return typeof email === "string" && /^[^\s@]+@[^\s@]+$/u.test(email) ? email : undefined
 }
 
 effect function customerAddress(customer: string) {
