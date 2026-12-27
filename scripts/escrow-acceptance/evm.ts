@@ -40,6 +40,7 @@ import {
   type AcceptanceNetwork,
   AcceptanceRegistry,
   type AssetEvidence,
+  acceptanceRunId,
   amountsText,
   assertEvmTestChain,
   type Evidence,
@@ -489,7 +490,7 @@ export async function openEvmRun(
         registered: keys.registered.address.toLowerCase(),
         walletless: keys.walletless.address.toLowerCase(),
       },
-      runId: process.env.ESCROW_ACCEPTANCE_RUN_ID,
+      runId: acceptanceRunId(process.env.ESCROW_ACCEPTANCE_RUN_ID),
     });
     await persist();
   } else if (
