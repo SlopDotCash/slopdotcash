@@ -65,6 +65,15 @@ const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/u;
 const SYMBOL = /^[A-Za-z0-9]{1,12}$/u;
 const EVM_TX = /^0x[0-9a-f]{64}$/u;
 const DIGITS = /^\d{1,40}$/u;
+const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/u;
+
+function exactInstant(value: unknown): value is string {
+  if (typeof value !== "string" || !INSTANT.test(value)) return false;
+  const millis = Date.parse(value);
+  if (!Number.isFinite(millis) || millis <= 0) return false;
+  const canonical = value.includes(".") ? value : `${value.slice(0, -1)}.000Z`;
+  return new Date(millis).toISOString() === canonical;
+}
 
 interface RawRecord {
   readonly [key: string]: unknown;
@@ -127,7 +136,7 @@ export function payment(input: unknown): VaultPayment | null {
   if (typeof p.transactionId !== "string") return null;
   if (typeof dec !== "number" || !Number.isInteger(dec) || dec < 0 || dec > 36) return null;
   if (net === null || net <= 0n) return null;
-  if (typeof p.indexedAt !== "string" || Number.isNaN(Date.parse(p.indexedAt))) return null;
+  if (!exactInstant(p.indexedAt)) return null;
   const month = p.contributionMonth ?? null;
   if (month !== null && !(typeof month === "string" && MONTH.test(month))) return null;
   return {
