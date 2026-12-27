@@ -2,9 +2,10 @@
 import { type TaxRead, taxGuard, taxOf } from "@repo/backend/payees/tax"
 import { isoAt, nowSeconds } from "@repo/platform/clock"
 import { D1, first, rows, sql } from "@repo/platform/d1"
-import { type Check, type PayeeState, type PayoutFacts, type PayoutGate, adminCheck, nameCheck, nameListSeconds, payeeSettled, payoutGate } from "../../gen/cards__payouts.effect.vibe"
+import { type Check, type PayeeState, type PayoutFacts, type PayoutGate, adminCheck, nameCheck, nameListSeconds, namesToDecide, payeeSettled, payoutGate, wholeNameCleared } from "../../gen/cards__payouts.effect.vibe"
 import { pauseDisputes } from "../../gen/cards__shares.effect.vibe"
 import { secondsOf } from "../charges.vibe"
+import { wholeName } from "../client/payouts.schema.vibe"
 import type { PaidMode } from "../config.vibe"
 import { pausing } from "../shares.vibe"
 import { comparableName, possibleMatches } from "./names.ts"
@@ -30,7 +31,7 @@ schema ProjectRow {
   readonly still_admin: number | null
   readonly admin_read_at: string | null
 }
-schema DecisionRow { readonly entry_id: string; readonly decision: "another-person" | "listed" }
+schema DecisionRow { readonly entry_id: string; readonly decision: "another-person" | "listed"; readonly decided_at: string }
 
 const payeeStates: Readonly<Record<StoredPayeeState, PayeeState>> = { missing: "DetailsMissing", checking: "DetailsChecking", ready: "PayeeReady", barred: "PayeeBarred" }
 const checks: Readonly<Record<typeof StoredCheck.Type, Check>> = { clear: "CheckClear", held: "CheckHeld", unread: "CheckUnread" }
@@ -66,11 +67,19 @@ export effect function nameOn(name: string | null) {
   const age = list === undefined ? 0 : now - secondsOf(list.readAt)
   const comparable = name !== null && comparableName(name)
   const matches = list === undefined || name === null ? [] : possibleMatches(name, list.entries)
-  const latest = new Map<string, "another-person" | "listed">()
-  if (name !== null) for (const row of try rows(DecisionRow, sql`SELECT entry_id, decision FROM card_name_decisions WHERE name = ${name} ORDER BY decision_id`)) latest.set(row.entry_id, row.decision)
-  const undecided = matches.filter((entry) => !latest.has(entry.id))
-  const listed = [...latest.values()].includes("listed")
-  return { check: nameCheck(name !== null && list !== undefined && Number.isFinite(age), age, comparable, undecided.length, listed), undecided, matches }
+  const latest = new Map<string, typeof DecisionRow.Type>()
+  if (name !== null) for (const row of try rows(DecisionRow, sql`SELECT entry_id, decision, decided_at FROM card_name_decisions WHERE name = ${name} ORDER BY decision_id`)) latest.set(row.entry_id, row)
+  const listed = [...latest.values()].some(({ decision }) => decision === "listed")
+  const said = latest.get(wholeName)
+  const cleared = wholeNameCleared(said?.decision === "another-person", said === undefined ? 0 : now - secondsOf(said.decided_at))
+  const whole = name === null || comparable ? [] : [{ id: wholeName, names: [] }]
+  const unmatched = matches.filter((entry) => !latest.has(entry.id))
+  const toDecide = name === null ? 0 : namesToDecide(unmatched.length, comparable, cleared, listed)
+  return {
+    check: nameCheck(name !== null && list !== undefined && Number.isFinite(age), age, comparable || cleared, toDecide, listed),
+    undecided: toDecide > unmatched.length ? [...unmatched, ...whole] : unmatched,
+    open: [...matches, ...whole],
+  }
 }
 
 export effect function checkName(githubId: number, name: string | null, mode: PaidMode) {

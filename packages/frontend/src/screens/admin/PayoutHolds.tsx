@@ -1,12 +1,13 @@
 // spec/backend/payoutHolds.md, "A new copy replaces the old one only when it is whole and plausible"; spec/backend/payoutHolds.md, "A hold is placed by an administrator, by a refused place or by a listed wallet, once for each cause"; spec/backend/payoutHolds.md, "Only an owner who is a current administrator releases a hold, with a written reason, and never while its listed wallet is still the account's"; spec/frontend/navigation.md, "Administration sections and project selection are parameters of the one Administration page"
 import type { PayoutHoldsAnswer, PayoutHoldView } from "@repo/backend/client";
 import { Alert, Button, Field, Input, Skeleton, Textarea } from "@repo/ui";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import type { PageRuntime } from "../../app/runtime.vibe";
-import { isAdminActionAccessLoss } from "../../session/adminAccess.vibe";
 import { useRun } from "../setup/proposal/run.ts";
 import { acceptList, adminReadMessages, payoutHoldsRead, placeHold, releaseHold } from "./actions.vibe";
-import { act, Fact, Facts, LoadFailure } from "./parts.tsx";
+import { PayeeNames } from "./PayeeNames.tsx";
+import { Fact, Facts, LoadFailure } from "./parts.tsx";
+import { reasonLength, useChange } from "./useChange.ts";
 
 export type PayoutHoldsProps = {
   runtime: PageRuntime;
@@ -16,32 +17,7 @@ export type PayoutHoldsProps = {
 
 const sources: Readonly<Record<PayoutHoldView["source"], string>> = { administrator: "Placed by an administrator", blocked_place: "Asked from a place that cannot be paid", listed_wallet: "Wallet on the Treasury list" };
 
-const reasonLength = { minLength: 10, maxLength: 500 } as const;
-
 type Change = PayoutHoldsProps & { onChanged: (holds: PayoutHoldsAnswer) => void };
-
-function useChange({ runtime, onAccessLost, onChanged }: Change) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const inFlightRef = useRef(false);
-  const run = async (work: ReturnType<typeof placeHold>, done: () => void) => {
-    if (inFlightRef.current) return;
-    inFlightRef.current = true;
-    setBusy(true);
-    setError(null);
-    const acted = await act(runtime, work, isAdminActionAccessLoss, "The change could not be confirmed.");
-    inFlightRef.current = false;
-    setBusy(false);
-    if (acted.ok) {
-      done();
-      onChanged(acted.value);
-      return;
-    }
-    setError(acted.message);
-    if (acted.accessLost) onAccessLost();
-  };
-  return { busy, error, run };
-}
 
 function PlaceHold(context: Change) {
   const { busy, error, run } = useChange(context);
@@ -183,6 +159,7 @@ export function PayoutHolds(props: PayoutHoldsProps) {
       ) : (
         <Skeleton shape="table" count={3} label="Loading payout holds" />
       )}
+      <PayeeNames {...props} />
     </section>
   );
 }

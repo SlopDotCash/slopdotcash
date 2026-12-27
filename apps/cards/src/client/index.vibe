@@ -2,8 +2,8 @@
 import type { Fetcher } from "@repo/platform/bindings"
 import { type ServiceClient, serviceClient } from "@repo/platform/binding"
 import type { Route } from "@repo/platform/route"
-import { type AskQuery, type ClearInput, type PersonQuery, type StartInput, askRoute, cardsOrigin, changePayeeRoute, clearRoute, openPayeeRoute, payeeListRoute, payeeRecordRoute, payoutViewRoute, readRoute, refundRoute, removeRoute, startRoute } from "./contract.schema.vibe"
-import type { ChangePayeeInput, OpenPayeeInput, PayeeRecordInput, PayoutQuery } from "./payouts.schema.vibe"
+import { type AskQuery, type ClearInput, type PersonQuery, type StartInput, askRoute, cardsOrigin, changePayeeRoute, clearRoute, openPayeeRoute, payeeListRoute, payeeNameRoute, payeeRecordRoute, payoutViewRoute, readRoute, refundRoute, removeRoute, startRoute } from "./contract.schema.vibe"
+import type { ChangePayeeInput, OpenPayeeInput, PayeeNameDecision, PayeeRecordInput, PayoutQuery } from "./payouts.schema.vibe"
 
 export * from "./contract.schema.vibe"
 export * from "./payouts.schema.vibe"
@@ -29,6 +29,7 @@ export function cardService(fetcher: Fetcher) {
     openPayee: calling<typeof OpenPayeeInput.Type, typeof openPayeeRoute.answer.Type>(client, openPayeeRoute),
     payees: () => client.call(payeeListRoute.method, payeeListRoute.path, undefined, payeeListRoute.answer, listBytes),
     recordPayee: calling<typeof PayeeRecordInput.Type, typeof payeeRecordRoute.answer.Type>(client, payeeRecordRoute),
+    decideName: calling<typeof PayeeNameDecision.Type, typeof payeeNameRoute.answer.Type>(client, payeeNameRoute),
   }
 }
 

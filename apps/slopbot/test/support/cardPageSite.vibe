@@ -6,12 +6,14 @@ import { signature, stripeFake } from "@repo/cards/testing/stripe"
 import { FetchHttpClient } from "effect/http"
 import type { D1Database } from "@repo/platform/bindings"
 import { Caller, Unauthenticated } from "@repo/platform/http"
+import { Roles } from "@repo/platform/roles"
 import { worker } from "@repo/platform/worker"
 import { cardErrandRoutes, cardErrands } from "../../src/cards/jobsRoute.vibe"
 import { payeeRoutes } from "../../src/cards/payeeRoute.vibe"
 import { payeeStanding } from "../../src/fee/payee.vibe"
 import { cardServiceVia } from "../../src/cards/service.vibe"
 import { cardOperatorRoutes } from "../../src/cards/operator.vibe"
+import { payeeNameRoutes } from "../../src/cards/payeeNames.vibe"
 import { cardRoutes } from "../../src/cards/site.vibe"
 import { valueQueueAccess } from "../../src/value/requests/operator.vibe"
 import { cardNoticePath, cardPayoutNoticePath } from "../../src/client/cards.vibe"
@@ -30,6 +32,16 @@ const session = Layer.succeed(Caller, {
     if (login === "") throw new Unauthenticated()
     return { githubId, login, actorId: `github:${githubId}` }
   },
+})
+
+export const nameOwner = "18633264:lalalune"
+export const nameReader = "7001:reader"
+const administrators: ReadonlySet<string> = new Set(["18633264", "7001"])
+const roles = Layer.succeed(Roles, {
+  has: (githubId, role) => Effect.succeed(role === "administrator" && administrators.has(githubId)),
+  isTeam: (githubId) => Effect.succeed(administrators.has(githubId)),
+  snapshot: () => Effect.succeed([...administrators]),
+  ownerSession: () => Effect.succeed(undefined),
 })
 
 type Mode = "off" | "record" | "test" | "live" | "missing"
@@ -60,7 +72,7 @@ function siteOf(world: Effect.Success<typeof CardWorld>, mode: Mode, slopbotAnsw
   })
   const binding = slopbotAnswers ? bindingOf((request) => slopbot.fetch(request, {}, context)) : statusOf(500)
   const errands = cardErrands(binding)
-  const site = worker({ services: () => Layer.mergeAll(world.services, session, cardServiceVia(cards), errands, payees, valueQueueAccess(operatorToken)), routes: Layer.mergeAll(cardRoutes, cardOperatorRoutes) })
+  const site = worker({ services: () => Layer.mergeAll(world.services, session, roles, cardServiceVia(cards), errands, payees, valueQueueAccess(operatorToken)), routes: Layer.mergeAll(cardRoutes, payeeNameRoutes, cardOperatorRoutes) })
 
   effect function sent(request: Request) {
     return try orDie(tryPromise(async () => await answerOf(await site.fetch(request, {}, context))))

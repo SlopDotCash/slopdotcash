@@ -31,7 +31,7 @@ BEGIN SELECT RAISE(ABORT, 'payout hold releases are permanent'); END;
 
 -- spec/backend/payoutHolds.md, "An administrator is told by email of each new automatic hold, of an ageing list and of a payment sender that stopped reading the holds, and never which account"
 CREATE TABLE payout_hold_alerts (
-  kind TEXT NOT NULL CHECK (kind IN ('holds-placed', 'list-old', 'holds-unread')),
+  kind TEXT NOT NULL CHECK (kind IN ('holds-placed', 'list-old', 'holds-unread', 'withdrawal-stuck')),
   sent_at TEXT NOT NULL,
   through_hold INTEGER NOT NULL CHECK (through_hold >= 0),
   PRIMARY KEY (kind, sent_at)
@@ -39,7 +39,8 @@ CREATE TABLE payout_hold_alerts (
 
 CREATE TABLE payout_hold_reads (
   network TEXT PRIMARY KEY CHECK (length(network) BETWEEN 1 AND 40),
-  read_at TEXT NOT NULL
+  read_at TEXT NOT NULL,
+  stuck INTEGER NOT NULL DEFAULT 0 CHECK (stuck >= 0)
 ) STRICT, WITHOUT ROWID;
 
 -- spec/settlement/payoutHoldGate.md, "A signed month is published with a held account's part closed"

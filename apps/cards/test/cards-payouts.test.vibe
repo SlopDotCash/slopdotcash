@@ -10,8 +10,8 @@ import { chargeRun, cardWorld, compareRun, day, hour, minute } from "./support/w
 
 const repo = 9001
 const [owner, admin, payee] = [700, 500, 42]
-const list: { held: Check; names: NameList | undefined } = { held: "CheckClear", names: undefined }
-const reads = { hold: () => Effect.sync(() => list.held), names: () => Effect.sync(() => list.names) }
+const list: { held: Check; names: NameList | undefined; heldPerson: number | undefined } = { held: "CheckClear", names: undefined, heldPerson: undefined }
+const reads = { hold: (people: ReadonlyArray<number>) => Effect.sync(() => list.heldPerson !== undefined && people.includes(list.heldPerson) ? "CheckHeld" as const : list.held), names: () => Effect.sync(() => list.names) }
 const totalTable = "CREATE TABLE test_totals (payment TEXT NOT NULL, returned INTEGER NOT NULL, person INTEGER, repository INTEGER, micro INTEGER, at TEXT NOT NULL, PRIMARY KEY (payment, returned))"
 const total: { meanwhile: (() => void) | undefined } = { meanwhile: undefined }
 
@@ -30,6 +30,7 @@ type World = ReturnType<typeof cardWorld>
 
 effect function freshList(world: World) {
   list.held = "CheckClear"
+  list.heldPerson = undefined
   try world.put("INSERT INTO card_payee_admins (repository_id, github_id, still_admin, read_at) SELECT repository_id, set_by, 1, ? FROM card_payees WHERE true ON CONFLICT(repository_id, github_id) DO UPDATE SET read_at = excluded.read_at", new Date(world.clock.now()).toISOString())
   list.names = { readAt: new Date(world.clock.now()).toISOString(), entries: listed }
 }
@@ -603,13 +604,109 @@ describe("payouts by bank transfer", () => {
     assert.deepStrictEqual([sends(world).length, world.alerts], [0, [{ kind: "payee-name", mode: "live", day: "2027-02-01", count: 1 }]])
     const [person] = (try world.cards.payees()).payees
     assert.deepStrictEqual([person?.name, person?.repositories, person?.taxForm, person?.possibleMatches], ["Jane Doe", ["ada/tool"], "on-file", [{ entryId: "sdn-7", names: ["DOE, Jane Mary"] }]])
-    const decision = { record: "name" as const, githubId: payee, entryId: "sdn-7", decision: "another-person" as const, recordedBy: "drew" }
-    assert.strictEqual((try world.cards.recordPayee({ ...decision, entryId: "sdn-1" })).status, "not-a-match")
-    try world.cards.recordPayee(decision)
+    const decision = { githubId: payee, name: "Jane Doe", entryId: "sdn-7", decision: "another-person" as const, reason: "Another birthday and another country", decidedBy: 18633264 }
+    assert.deepStrictEqual([(try world.cards.decideName({ ...decision, entryId: "sdn-1" })).status, (try world.cards.decideName({ ...decision, name: "Jane Smith" })).status, (try world.all("SELECT 1 FROM card_name_decisions")).length], ["not-a-match", "name-changed", 0])
+    try world.cards.decideName(decision)
+    assert.deepStrictEqual((try world.all("SELECT name, reason, decided_by FROM card_name_decisions")).map((row) => ({ ...row })), [{ name: "Jane Doe", reason: decision.reason, decided_by: 18633264 }])
     try month(world)
     assert.strictEqual(sends(world).length, 1)
-    try world.cards.recordPayee({ ...decision, decision: "listed" })
+    try world.cards.decideName({ ...decision, decision: "listed" })
     assert.strictEqual((try world.cards.payouts({ repositoryId: repo, githubId: payee })).waitsFor, "check")
+  })
+
+  it.effect(`A name with no Latin letters waits, is told, goes on for 90 days once an owner cleared it by hand, and never when it is the one on the list (spec/cards/payouts.md, "A payee's name is compared with the US Treasury's list, and a possible match waits for an administrator")`, () => effect {
+    const world = try ready()
+    const [account] = world.payouts.accounts
+    if (account === undefined) return assert.fail("no account")
+    account.name = "Иван Петров"
+    try to(world, "2027-02-09T06:23:00.000Z")
+    try month(world)
+    try to(world, "2027-02-17T06:23:00.000Z")
+    try month(world)
+    const alert = { kind: "payee-name", mode: "live", day: "2027-02-17", count: 1 }
+    const waiting = async () => (await Effect.runPromise(world.cards.payees())).payees.map((person) => [person.name, person.possibleMatches])
+    assert.deepStrictEqual([sends(world).length, world.alerts.at(-1), try promise(waiting)], [0, alert, [["Иван Петров", [{ entryId: "whole-name", names: [] }]]]])
+    const decision = { githubId: payee, name: "Иван Петров", entryId: "whole-name", decision: "another-person" as const, reason: "Compared by hand with the Treasury's list", decidedBy: 18633264 }
+    assert.strictEqual((try world.cards.decideName(decision)).status, "recorded")
+    try month(world)
+    assert.deepStrictEqual([sends(world).length, try promise(waiting)], [1, [["Иван Петров", []]]])
+    try to(world, "2027-05-18T06:22:00.000Z")
+    try world.run(chargeRun)
+    const kept = try promise(waiting)
+    try to(world, "2027-05-19T06:24:00.000Z")
+    try world.run(chargeRun)
+    const again = try promise(waiting)
+    try world.cards.decideName({ ...decision, decision: "listed" })
+    assert.deepStrictEqual([kept, again, try promise(waiting), (try world.cards.payouts({ repositoryId: repo, githubId: payee })).waitsFor], [[["Иван Петров", []]], [["Иван Петров", [{ entryId: "whole-name", names: [] }]]], [["Иван Петров", []]], "check"])
+    try share(world, 7, 3000, "2027-04-01T00:00:00.000Z")
+    try month(world)
+    assert.deepStrictEqual([sends(world).length, (try world.cards.payouts({ repositoryId: repo, githubId: payee })).waitsFor], [1, "check"])
+  })
+
+  it.effect(`A hold on the admin who turned the share on stops the project only until another admin has it in their name (spec/cards/payouts.md, "Money leaves only when every check is clear, and a check that was not read is not clear"; spec/cards/shares.md, "Only a repository's admin opts in, and an opt-in ends with the owner")`, () => effect {
+    const world = try ready()
+    try world.put("UPDATE card_payees SET set_by = 501")
+    try freshList(world)
+    list.heldPerson = admin
+    try month(world)
+    const held = sends(world).length
+    try world.put("UPDATE card_earnings SET opted_in_by = 501")
+    try month(world)
+    assert.deepStrictEqual([held, sends(world).length], [0, 1])
+  })
+
+  it.effect('A payment counts on the day Stripe posted it, and on ours only when that cannot be read (spec/cards/payouts.md, "What a person was paid is added to their total in the same write")', () => effect {
+    const cases = [["2027-12-31T23:40:00.000Z", "2027-12-31T23:40:00.000Z"], [null, "2028-01-01T00:23:00.000Z"], ["soon", "2028-01-01T00:23:00.000Z"], ["2028-06-01T00:00:00.000Z", "2028-01-01T00:23:00.000Z"]] as const
+    for (const [posted, counted] of cases) {
+      const world = try ready()
+      try month(world)
+      const [made] = world.payouts.made
+      if (made === undefined) return assert.fail("nothing was sent")
+      world.payouts.move(made, "posted", undefined, posted)
+      try to(world, "2028-01-01T00:23:00.000Z")
+      try world.run(chargeRun)
+      assert.deepStrictEqual([(try world.all("SELECT at FROM test_totals")).map((row) => row.at), (try world.all("SELECT posted_at AS at FROM card_payouts")).map((row) => row.at)], [[counted], [counted]])
+    }
+  })
+
+  it.effect('An email that cannot be sent stops no payment already on its way (spec/cards/payouts.md, "Nothing is sent when the account holds too little, and the month stays open")', () => effect {
+    const world = try ready()
+    try month(world)
+    const [made] = world.payouts.made
+    if (made === undefined) return assert.fail("nothing was sent")
+    try project(world, 9002, "second")
+    try share(world, 1, 3000, "2027-01-25T00:00:00.000Z", 9002)
+    try world.cards.changePayee({ repositoryId: 9002, ownerId: owner, by: admin, payee: { githubId: payee, login: "jane" } })
+    try to(world, "2027-02-10T06:23:00.000Z")
+    try world.run(compareRun)
+    world.payouts.move(made, "posted")
+    world.payouts.state.funds = 1
+    world.mail.works = false
+    try world.run(chargeRun)
+    const stopped = [(try rowsOf(world)).map((row) => row.state), toldOf(world)]
+    world.mail.works = true
+    try to(world, "2027-02-11T07:23:00.000Z")
+    try world.run(chargeRun)
+    assert.deepStrictEqual([stopped, toldOf(world).at(-1)], [[["posted", "written"], []], "payout-short"])
+  })
+
+  it.effect('Too little for all is counted again without the payments that may no longer go out (spec/cards/payouts.md, "Nothing is sent when the account holds too little, and the month stays open")', () => effect {
+    const world = try ready()
+    const other = 43
+    try project(world, 9002, "second")
+    try share(world, 1, 4000, "2027-01-25T00:00:00.000Z", 9002)
+    try world.cards.changePayee({ repositoryId: 9002, ownerId: owner, by: admin, payee: { githubId: other, login: "hal" } })
+    try world.cards.openPayee({ repositoryId: 9002, githubId: other, country: "US", entity: "person", email: "hal@example.com", placeBlocked: false })
+    world.payouts.finish(world.payouts.accounts.at(-1)?.id ?? "", { name: "Hal Moss" })
+    world.clock.advance(11 * minute)
+    try world.run(chargeRun)
+    try to(world, "2027-02-10T06:23:00.000Z")
+    try world.run(compareRun)
+    const written = (try rowsOf(world)).map((row) => [row.state, row.amount])
+    list.heldPerson = other
+    world.payouts.state.funds = 3000
+    try world.run(chargeRun)
+    assert.deepStrictEqual([written, (try rowsOf(world)).map((row) => [row.state, row.amount]), sends(world).length, toldOf(world)], [[["written", 3000], ["written", 4000]], [["on-its-way", 3000], ["dropped", 4000]], 1, []])
   })
 
   it.effect('Too little in the payout account sends nothing, keeps the month open and says how much is missing (spec/cards/payouts.md, "Nothing is sent when the account holds too little, and the month stays open")', () => effect {

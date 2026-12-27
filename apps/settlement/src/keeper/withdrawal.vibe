@@ -106,7 +106,7 @@ export effect function withdrawHeld(scope: KeeperScope, key: string) {
   if (attempt === undefined || attempt === null || (try beingWithdrawn(scope.config, attempt))) return
   const { nonce } = (try parsedAttempt(attempt.rawTransaction, scope.config.signer)).request
   if ((try (try EvmRpc).nonce(scope.config.signer, "latest")) > widen(nonce)) return
-  const entry = { key, transactionId: attempt.transactionId, nonce, sent: [] } satisfies Withdrawing
+  const entry = { key, transactionId: attempt.transactionId, nonce, openedAt: Math.floor((try Clock.currentTimeMillis) / 1000), sent: [] } satisfies Withdrawing
   try inTransaction((tx) => keepOpen(tx, scope, (open) => [...open, entry]))
   try advanceWithdrawal(scope, entry)
 }

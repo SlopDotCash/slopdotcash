@@ -89,7 +89,8 @@ CREATE TABLE card_name_decisions (
   name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 500),
   entry_id TEXT NOT NULL CHECK (length(entry_id) BETWEEN 1 AND 100),
   decision TEXT NOT NULL CHECK (decision IN ('another-person', 'listed')),
-  decided_by TEXT NOT NULL CHECK (length(decided_by) BETWEEN 1 AND 100),
+  reason TEXT NOT NULL CHECK (length(reason) BETWEEN 10 AND 500),
+  decided_by INTEGER NOT NULL CHECK (decided_by > 0),
   decided_at TEXT NOT NULL
 ) STRICT;
 CREATE INDEX card_name_decisions_name ON card_name_decisions (name, decision_id);

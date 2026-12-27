@@ -633,6 +633,28 @@ describe("Run the card gate on a repository", () => {
     expect(await site.sql("SELECT github_id, country, entity, state FROM card_payee_accounts")).toEqual([{ github_id: ada.id, country: "GB", entity: "company", state: "missing" }]);
   });
 
+  // spec/cards/payouts.md, "A payee's name is compared with the US Treasury's list, and a possible match waits for an administrator"
+  it("lets an owner clear a payee's name on the Administration page with a reason", async () => {
+    const owner = { id: 18633264, login: "octo-owner" } as const;
+    await site.cards("paying");
+    await site.deploy({ ADMIN_GITHUB_IDS: String(owner.id), PROJECT_MODERATOR_GITHUB_IDS: "", OPERATOR_GITHUB_IDS: "" });
+    await site.user(owner.id, owner.login);
+    await gate();
+    await facts(400, 3);
+    await optedIn();
+    await site.sql("INSERT INTO card_payees (repository_id, mode, owner_id, github_id, login, set_by, set_at) VALUES (?, 'live', ?, ?, ?, ?, ?)", repositoryId, mona.id, ada.id, ada.login, mona.id, from(-day));
+    await site.sql("INSERT INTO card_payee_accounts (github_id, mode, account_ref, method_ref, country, entity, name, state, name_check, name_undecided, name_checked_at, changed_at, opened_at, looked_at) VALUES (?, 'live', 'acct_0', 'pm_0', 'US', 'person', 'Иван Петров', 'ready', 'held', 1, ?, ?, ?, ?)", ada.id, from(-hour), from(-9 * day), from(-9 * day), from(0));
+    await signIn(owner.login, "/admin?section=holds");
+    await shown({ text: "Иван Петров", exact: true }).toMatchObject({ visible: true });
+    await accessible();
+    await picture("admin-payee-names");
+    await phone("admin-payee-names");
+    await site.fill(named("textbox", "Reason for the decision"), "Compared by hand with the Treasury's list.");
+    await site.click(named("button", "Another person"));
+    await shown({ text: "No names wait", exact: true }).toMatchObject({ visible: true });
+    expect(await site.sql("SELECT entry_id, decision, reason, decided_by FROM card_name_decisions")).toEqual([{ entry_id: "whole-name", decision: "another-person", reason: "Compared by hand with the Treasury's list.", decided_by: owner.id }]);
+  });
+
   // spec/cards/payouts.md, "Payouts have their own switch, and recording sends nothing"
   it("says payouts have not started while the switch only records", async () => {
     await site.cards("recording");

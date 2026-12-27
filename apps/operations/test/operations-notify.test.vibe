@@ -438,15 +438,16 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       const request = try orDie(Effect.try(() => new WebRequest("https://notify.internal/v1/payout-hold-alert", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(notice) })))
       return (try promise(() => blogApp.fetch(request as unknown as globalThis.Request, env, context))).status
     }
-    const answers = [try told({ kind: "holds-placed", count: 2 }), try told({ kind: "list-old", count: 3 }), try told({ kind: "list-missing", count: 1 }), try told({ kind: "holds-unread", count: 4 }), try told({ kind: "holds-placed", count: 1, githubId: "5" }), try told({ kind: "holds-placed", count: 0 })]
+    const answers = [try told({ kind: "holds-placed", count: 2 }), try told({ kind: "list-old", count: 3 }), try told({ kind: "list-missing", count: 1 }), try told({ kind: "holds-unread", count: 4 }), try told({ kind: "withdrawal-stuck", count: 1 }), try told({ kind: "holds-placed", count: 1, githubId: "5" }), try told({ kind: "holds-placed", count: 0 })]
     const letters = blogMail.messages().slice(before).filter((_, index) => index % 2 === 0).map((mail) => [mail.headers.subject, textOf(mail.raw).split("\r\n")[0]])
     try Effect.try(() => assert.deepStrictEqual([answers, letters], [
-      [202, 202, 202, 202, 400, 400],
+      [202, 202, 202, 202, 202, 400, 400],
       [
         ["Slop payouts: new account holds", "New payout holds placed automatically since the last email: 2."],
         ["Slop payouts: the Treasury list is out of date", "Our copy of the Treasury list was last checked 3 days ago. It is checked every hour until a check works."],
         ["Slop payouts: there is no copy of the Treasury list", "No copy of the Treasury list has been stored yet, so no new payout wallet is approved now. Wallets approved earlier are still paid."],
         ["Slop payouts: the payment sender is not reading the holds", "One of the payment senders has not read the payout holds for 4 hours or more."],
+        ["Slop payouts: a payment to a held account could not be withdrawn yet", "Payments signed before a hold and still not replaced after an hour: 1."],
       ],
     ]))
   })
@@ -467,7 +468,7 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
         ["Slopbot cards: a card from a blocked country was not charged", "A saved card turned out to be issued in a blocked country on 2027-01-11 (UTC), in live mode.", "Charges not sent: 2.", "First one: repository 9001, pull request 7."],
         ["Slopbot cards: a project's payment needs a look", "A payment to a project did not go through by itself on 2027-01-11 (UTC), in live mode.", "Payments waiting: 2.", "Nothing is sent twice. Search the card service log for card_payout, and find the payment in the Stripe dashboard. Its metadata has the number the log gives. If Stripe asks someone to confirm it, a person has to do that there. Do not change the Stripe account while a payment is open. To stop new payments, set CARD_PAYOUT_MODE to record in the card service and release."],
         ["Slopbot cards: payments at Stripe and our records could not be matched", "The daily comparison found a payment to a project that does not match our records, or could not read Stripe's full list, on 2027-01-11 (UTC), in live mode.", "To look at: 2.", "First one: repository 9001, pull request 7."],
-        ["Slopbot cards: a payee's name may be on the US sanctions list", "A payee's name is close to one on the US Treasury's list on 2027-01-11 (UTC), in live mode.", "Projects waiting: 2.", "First one: repository 9001, pull request 7."],
+        ["Slopbot cards: a payee's name has to be checked by hand", "On 2027-01-11 (UTC), in live mode a payee's name was close to one on the US Treasury's list, or has no Latin letters and could not be compared.", "Projects waiting: 2.", "First one: repository 9001, pull request 7."],
         ["Slopbot cards: a project's payment did not go through", "A payment to a project failed, came back or was cancelled, as we saw on 2027-01-11 (UTC), in live mode.", "Payments: 2.", "Its shares go into the next payment. The card_payouts table has Stripe's reason in failure_reason. If the bank details are wrong, the payee can correct them on the setup page."],
         ["Slopbot cards: the payout account holds too little", "The Stripe payout account did not hold enough for the payments to projects on 2027-01-11 (UTC), in live mode.", "Payments waiting: 2.", "Missing: US$123.45."],
         ["Slopbot cards: payments to projects are stopped by a setting", "The settings for payments to projects were missing or wrong on 2027-01-11 (UTC), in live mode.", "Services: 1.", "First one: repository 9001, pull request 7."],
@@ -484,7 +485,7 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       const request = try orDie(Effect.try(() => new WebRequest("https://notify.internal/v1/card-alert", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(alert) })))
       return (try promise(() => blogApp.fetch(request as unknown as globalThis.Request, env, context))).status
     }
-    const answers = [try told("payment-mismatch"), try told("payment-held"), try told("payment-failed"), try told("payment-waiting"), try told("tax-form"), try told("payment-held", { network: "ethereum" }), try told("payment-lost")]
+    const answers = [try told("payment-mismatch"), try told("payment-held"), try told("payment-failed"), try told("payment-waiting"), try told("tax-form", { count: 3, network: undefined, paymentId: undefined, repositoryId: undefined }), try told("payment-held", { network: "ethereum" }), try told("payment-lost")]
     const letters = blogMail.messages().slice(before).map((mail) => ({ subject: mail.headers.subject, lines: textOf(mail.raw).split("\r\n") })).filter((_, index) => index % 2 === 0)
     const stop = "To stop new payments, set PROJECT_PAYMENT_MODE to record in the fee converter and release. A signed payment is still followed."
     try Effect.try(() => assert.deepStrictEqual([answers, letters.map((letter) => [letter.subject, letter.lines[2], letter.lines[3]?.includes("Decide a payment"), letter.lines[4] === stop])], [
@@ -494,7 +495,7 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
         ["Slopbot payments: a payment to a project is held", "First one: payment 12 on Robinhood Chain, repository 9001.", true, true],
         ["Slopbot payments: a payment to a project failed", "First one: payment 12 on Robinhood Chain, repository 9001.", false, true],
         ["Slopbot payments: payments to projects have waited a month", "First one: payment 12 on Robinhood Chain, repository 9001.", false, true],
-        ["Slopbot payments: a payment to a project waits for a tax form", "First one: payment 12 on Robinhood Chain, repository 9001.", false, true],
+        ["Slopbot payments: a payment to a project waits for a tax form", "This is the only email today for both ways of paying. For bank transfers, read /api/v1/operator/card-payees with the operator key. For stablecoins, read person_id and reason in project_payments. Send the person the right form, keep the signed one outside our systems, and record it on the same operator address. The payment then goes out by itself. Nobody below that amount needs a form.", false, false],
       ],
     ]))
   })

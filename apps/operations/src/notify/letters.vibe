@@ -142,9 +142,9 @@ const cardLetters: Readonly<Record<CardNotice["kind"], CardLetter>> = {
   },
   "tax-form": {
     subject: "a payment to a project waits for a tax form",
-    what: (when) => `A payment to a project waited on ${when}, because it would bring the person who is paid to US$2,000 or more this year and no tax form is on file for them.`,
-    counted: "At least",
-    next: "Read /api/v1/operator/card-payees with the operator key, and the reason column of project_payments for stablecoin payments. Send the person the right form, keep the signed one outside our systems, and record it on the same operator address. The payment then goes out by itself. Nobody below that amount needs a form.",
+    what: (when) => `Payments to projects waited on ${when} for a tax form. What waits would bring the person who is paid to US$2,000 or more this year, over bank transfers and stablecoins together, and no form is on file for them.`,
+    counted: "People whose form is missing",
+    next: "This is the only email today for both ways of paying. For bank transfers, read /api/v1/operator/card-payees with the operator key. For stablecoins, read person_id and reason in project_payments. Send the person the right form, keep the signed one outside our systems, and record it on the same operator address. The payment then goes out by itself. Nobody below that amount needs a form.",
   },
   "payout-waits": {
     subject: "a project's payment needs a look",
@@ -183,15 +183,16 @@ const cardLetters: Readonly<Record<CardNotice["kind"], CardLetter>> = {
     next: "Nothing was changed. If the card service log says compare-payouts failed, the list was not read. Otherwise compare the payments in the Stripe dashboard with the card_payouts table.",
   },
   "payee-name": {
-    subject: "a payee's name may be on the US sanctions list",
-    what: (when) => `A payee's name is close to one on the US Treasury's list on ${when}.`,
+    subject: "a payee's name has to be checked by hand",
+    what: (when) => `On ${when} a payee's name was close to one on the US Treasury's list, or has no Latin letters and could not be compared.`,
     counted: "Projects waiting",
-    next: "Their payment waits. Read /api/v1/operator/card-payees with the operator key, compare the person with the entry on the Treasury's site, and record whether it is another person.",
+    next: "Their payment waits. Open Payout holds on the Administration page and look under Names to check. Compare the person with the Treasury's site. An owner records the decision there with a reason.",
   },
 }
 
 const networkNames = { base: "Base", robinhood: "Robinhood Chain" } as const
 const cardStop = "To stop new cards and charges, set CARD_MODE to paused in Slopbot, the card service and the site and release. Refunds go on."
+const bothStop = "To stop new payments, set CARD_PAYOUT_MODE to record in the card service and PROJECT_PAYMENT_MODE to record in the fee converter, and release."
 const paymentStop = "To stop new payments, set PROJECT_PAYMENT_MODE to record in the fee converter and release. A signed payment is still followed."
 
 export type AdminNotice =
@@ -235,6 +236,14 @@ const payoutHoldLetters: { readonly [K in PayoutHoldNotice["kind"]]: { readonly 
       "Check that the sender runs, that its key for the holds is right and that it is the current version. The page below shows the last read for each network.",
     ],
   },
+  "withdrawal-stuck": {
+    subject: "Slop payouts: a payment to a held account could not be withdrawn yet",
+    lines: (count) => [
+      `Payments signed before a hold and still not replaced after an hour: ${count}.`,
+      "Until the empty replacement is mined, later payments on that network may wait behind it. No money is lost, and the held account gets nothing new.",
+      "Read the payment sender's log: the withdrawal line that says waiting gives the reason. A gas limit or a high network fee is the usual cause: raise the sender's gas limits, or wait for the fee to fall. The runbook in docs/split-deposits-deploy-runbook.md has the steps.",
+    ],
+  },
 }
 
 function adminSubject(admin: AdminNotice): string {
@@ -242,7 +251,7 @@ function adminSubject(admin: AdminNotice): string {
     case "failure": return "Slopbot: Surplus request failed"
     case "spend": return `Slopbot API cost: ${admin.notice.month} crossed ${spendDollars(admin.notice.thresholdMicroUsd)}`
     case "application": return `New Slop project application: ${stripHeaderControls(admin.notice.projectName)}`
-    case "card": return `Slopbot ${admin.notice.paymentId === undefined ? "cards" : "payments"}: ${cardLetters[admin.notice.kind].subject}`
+    case "card": return `Slopbot ${admin.notice.paymentId === undefined && admin.notice.kind !== "tax-form" ? "cards" : "payments"}: ${cardLetters[admin.notice.kind].subject}`
     case "payoutHold": return payoutHoldLetters[admin.notice.kind].subject
     case "blogPost": return `New Slop blog post: ${stripHeaderControls(admin.notice.title)}`
     default: {
@@ -294,7 +303,7 @@ function adminText(admin: AdminNotice): string {
       ...repositoryId === undefined || pullNumber === undefined ? [] : [`First one: repository ${repositoryId}, pull request ${pullNumber}.`],
       ...paymentId === undefined || network === undefined ? [] : [`First one: payment ${paymentId} on ${networkNames[network]}, repository ${repositoryId ?? "unknown"}.`],
       letter.next,
-      paymentId === undefined ? cardStop : paymentStop,
+      kind === "tax-form" ? bothStop : paymentId === undefined ? cardStop : paymentStop,
       "",
     ].join("\n")
   }

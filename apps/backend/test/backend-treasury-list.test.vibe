@@ -177,12 +177,18 @@ layer(Identity, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     try hour()
     try hour()
     const silent = [...alerts]
-    try Effect.try(() => assert.deepStrictEqual({ stillRegistered, replaced, refused, accepted, silent }, {
+    alerts.length = 0
+    try area.sql("UPDATE payout_hold_reads SET read_at = ?, stuck = 1", new Date().toISOString())
+    try hour()
+    try hour()
+    const stuck = [...alerts]
+    try Effect.try(() => assert.deepStrictEqual({ stillRegistered, replaced, refused, accepted, silent, stuck }, {
       stillRegistered: [{ holds: 2 }],
       replaced: [{ holds: 2 }],
       refused: [[{ names: 701, aliases: 700, wallets: 602, strays: 0, unread_wallets: 0, accepted_at: null }], [{ names: 10_061 }]],
       accepted: [[{ waiting: 0 }], [{ names: 701 }]],
       silent: [["/v1/payout-hold-alert", { kind: "holds-unread", count: 4 }]],
+      stuck: [["/v1/payout-hold-alert", { kind: "withdrawal-stuck", count: 2 }]],
     }))
   })
 })

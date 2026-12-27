@@ -13,7 +13,7 @@ import { type Period, parsePeriod } from "../src/kernels/calendar.ts"
 import { type SendContext, parsedAttempt, readAttempt, reasonOf, signNewAttempt } from "../src/keeper/attempts.vibe"
 import { journalRegistry, keeperConfig, modelConfiguration } from "../src/keeper/config.vibe"
 import type { KeeperResult } from "../src/keeper/diagnostics.vibe"
-import { type HeldAccounts, KeeperHolds, readHolds } from "../src/keeper/holds.vibe"
+import { type HeldAccounts, KeeperHolds, readHolds, stuckWithdrawals } from "../src/keeper/holds.vibe"
 import { configuredStart, keeperCore } from "../src/keeper/lifecycle.vibe"
 import { type MonthlySubmission, Authorization, submitEvmMonthly } from "../src/keeper/monthly.vibe"
 import { operatorKey } from "../src/keeper/signer.vibe"
@@ -314,8 +314,10 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
       const attempt = try inTransaction((tx) => readAttempt(tx, key))
       if (attempt === undefined || attempt === null) return try die(new Error("the payment is not in the journal"))
       const kept = submitSigned(scope, key, attempt) catch effect (error) => reasonOf(error)
-      try same({ held: found.held.map((award) => award.id), open: found.open.map((award) => award.id), sent, kept, next: try recordOf(`nonce:${CHAIN}:${operator}`) }, {
-        held: ["a1", "a2"], open: ["a3"], sent: [[0, "self", true]], kept: "This payment is being withdrawn", next: 2,
+      const now = try Clock.currentTimeMillis
+      const stuck = [try stuckWithdrawals(scope.config, now), try stuckWithdrawals(scope.config, now + 3_590_000), try stuckWithdrawals(scope.config, now + 3_660_000)]
+      try same({ held: found.held.map((award) => award.id), open: found.open.map((award) => award.id), sent, kept, stuck, next: try recordOf(`nonce:${CHAIN}:${operator}`) }, {
+        held: ["a1", "a2"], open: ["a3"], sent: [[0, "self", true]], kept: "This payment is being withdrawn", stuck: [0, 0, 1], next: 2,
       })
     }
   })

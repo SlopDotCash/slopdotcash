@@ -250,12 +250,23 @@ letters, no accents or punctuation, no word order, and no company endings such a
 LLC. It is a possible match when all the words of the shorter name are in the
 longer one, where one letter may differ in a longer word, and the shorter name
 has at least two words. A name of one word is a possible match only for the same
-one word. A name with no Latin letters cannot be compared, so it waits as well.
+one word. A name with no Latin letters cannot be compared, so it waits as a
+whole until an administrator decides about it.
 
-This finds too many rather than too few. An administrator is told once a day,
-and records for that exact name and that entry whether it is another person or
-the one on the list. A new entry or a changed name starts again. A list that was
-not read, or that is more than 2 days old, is never clear.
+This finds too many rather than too few. An administrator is told once a day
+that a name waits, and the email names nobody. The Administration page shows the
+name with each possible entry. Only an owner who is an administrator now
+decides, signed in, for that exact name and that entry: another person, or the
+one on the list, with a written reason. The decision is kept under the owner's
+own account, like the release of a [hold](../backend/payoutHolds.md), and a name
+that changed meanwhile is not decided. The operator key can read the list of
+payees but decides nothing about a name. A
+new entry or a changed name starts again. A list that was not read, or that is
+more than 2 days old, is never clear.
+
+For a name that cannot be compared the owner compares it with the list by hand,
+and decides about the whole name. No later entry can start that again, so such a
+decision counts for 90 days and is then asked for once more.
 
 The comparison runs when Stripe gives us a payee's details, once a day after
 that, when an administrator decides about a name, and right before each payment.
@@ -265,6 +276,17 @@ name is compared only with the entries that share a word with it.
 
 ```quint
 pure val nameListSeconds = 172800
+pure val wholeNameSeconds = 7776000
+pure def wholeNameCleared(said: bool, sinceSaid: int): bool = said and sinceSaid >= 0 and sinceSaid <= wholeNameSeconds
+pure def namesToDecide(matches: int, comparable: bool, cleared: bool, listed: bool): int =
+  matches + (if (comparable or cleared or listed) 0 else 1)
+pure def decidesName(administrator: bool, owner: bool, reasonLength: int, sameName: bool): bool =
+  administrator and owner and sameName and reasonLength >= 10 and reasonLength <= 500
+pure def lawOnlyAnOwnerDecidesAName(administrator: bool, owner: bool, reasonLength: int, sameName: bool): bool =
+  decidesName(administrator, owner, reasonLength, sameName) implies (administrator and owner and reasonLength >= 10)
+pure def lawANameWeCannotCompareIsTold(matches: int, listed: bool): bool =
+  (matches >= 0 and not(listed)) implies namesToDecide(matches, false, false, listed) > 0
+pure def lawAnOldWholeNameDecisionIsNotClear(said: bool, sinceSaid: int): bool = sinceSaid > 7776000 implies not(wholeNameCleared(said, sinceSaid))
 pure def nameCheck(listRead: bool, listAge: int, comparable: bool, undecided: int, listed: bool): Check =
   if (not(listRead) or listAge < 0 or listAge > nameListSeconds) CheckUnread
   else if (not(comparable) or listed or undecided > 0) CheckHeld
@@ -310,9 +332,13 @@ pure def lawOnePaymentAMonth(amount: int): bool = planStep(amount, true) == Alre
 
 Before anything is sent, the service adds up the payments that are written and
 not sent, and reads what Stripe says the payout account has available. If it is
-too little for all of them, none is sent. They stay written with their shares,
+too little for all of them, it first checks each one that was never tried again,
+and drops those that would no longer be sent, for example because an account is
+held. If the rest is still too much, none is sent. They stay written with their shares,
 the service looks again a day later, and an administrator is told how much is
-missing. A balance that could not be read sends nothing either.
+missing. A balance that could not be read sends nothing either. An email that
+does not go out is tried again on the next run and stops nothing else: payments
+already on their way are still followed.
 
 ```quint
 pure def missingFunds(needed: int, available: int): int = if (needed > available) needed - available else 0
@@ -441,8 +467,10 @@ and stablecoin, because tax rules count by person. There is one list of it and
 one function that writes to it, and both belong to the stablecoin payments. The
 card service adds a payment to the list in the same write that marks it posted,
 and takes it off again in the same write that marks it come back. So the two can
-never disagree, and a run that comes late changes neither. Test money is not
-added.
+never disagree, and a run that comes late changes neither. The payment counts on
+the day Stripe says it was posted, so one posted on 31 December counts in that
+year even when we read it in January. Our own time is used only when Stripe
+gives none that can be read. Test money is not added.
 
 Without that function no live payment can start. One that is
 already at Stripe stays as it was, and an administrator is told.
@@ -504,6 +532,9 @@ pure val factsValues = tuples(Set(true, false), Set(true, false), everyPayee, ev
 pure val kindValues = Set("W-9", "W-8BEN", "W-8BEN-E", "other", "w-9", "")
 pure val listAgeValues = Set(-1, 0, 172800, 172801)
 pure val undecidedValues = Set(0, 1)
+pure val matchesValues = Set(0, 1, 3)
+pure val sinceSaidValues = Set(-1, 0, 7776000, 7776001)
+pure val reasonLengthValues = Set(0, 9, 10, 500, 501)
 pure val countryValues = Set("", "US", "GB", "CH", "IS", "DE", "CU", "IR", "KP", "SY", "BR")
 pure val changedAtValues = Set(1000000)
 pure val sinceOpenedValues = Set(0, 86399, 86400)

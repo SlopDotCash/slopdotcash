@@ -3,7 +3,7 @@ import { hasTaxForm } from "@repo/backend/payees/tax"
 import { isoNow } from "@repo/platform/clock"
 import { D1, rows, sql } from "@repo/platform/d1"
 import { taxFormExpires, taxFormKnown, taxFormLastYear } from "../../gen/cards__payouts.effect.vibe"
-import type { PayeeListAnswer, PayeeRecordInput } from "../client/payouts.schema.vibe"
+import type { PayeeListAnswer, PayeeNameDecision, PayeeRecordInput } from "../client/payouts.schema.vibe"
 import { StoredPayeeState, checkName, nameOn } from "./facts.vibe"
 import { accountOf } from "./payees.vibe"
 import { PayoutSettings } from "./settings.vibe"
@@ -21,20 +21,24 @@ schema NamedPayee {
   readonly name_undecided: number | null
 }
 
-export effect function recordAboutPayee(input: typeof PayeeRecordInput.Type) {
+export effect function recordTaxForm(input: typeof PayeeRecordInput.Type) {
   const { mode } = try PayoutSettings
-  const name = (try accountOf(input.githubId, mode))?.name ?? (input.record === "tax-form" ? input.forName : undefined) ?? null
+  const name = (try accountOf(input.githubId, mode))?.name ?? input.forName ?? null
   if (name === null) return { status: "no-name" as const }
   const at = try isoNow()
-  if (input.record === "tax-form") {
-    if (!taxFormKnown(input.kind)) return { status: "unknown-kind" as const }
-    const latest = taxFormExpires(input.kind) ? `${taxFormLastYear(Number(input.signedOn.slice(0, 4)))}-12-31` : null
-    const expiresOn = latest !== null && (input.expiresOn === null || input.expiresOn > latest) ? latest : input.expiresOn
-    try (try D1).run(sql`INSERT INTO card_tax_forms (github_id, kind, for_name, signed_on, expires_on, recorded_by, recorded_at) VALUES (${input.githubId}, ${input.kind}, ${name}, ${input.signedOn}, ${expiresOn}, ${input.recordedBy}, ${at})`)
-    return { status: "recorded" as const }
-  }
-  if (!(try nameOn(name)).matches.some((entry) => entry.id === input.entryId)) return { status: "not-a-match" as const }
-  try (try D1).run(sql`INSERT INTO card_name_decisions (name, entry_id, decision, decided_by, decided_at) VALUES (${name}, ${input.entryId}, ${input.decision}, ${input.recordedBy}, ${at})`)
+  if (!taxFormKnown(input.kind)) return { status: "unknown-kind" as const }
+  const latest = taxFormExpires(input.kind) ? `${taxFormLastYear(Number(input.signedOn.slice(0, 4)))}-12-31` : null
+  const expiresOn = latest !== null && (input.expiresOn === null || input.expiresOn > latest) ? latest : input.expiresOn
+  try (try D1).run(sql`INSERT INTO card_tax_forms (github_id, kind, for_name, signed_on, expires_on, recorded_by, recorded_at) VALUES (${input.githubId}, ${input.kind}, ${name}, ${input.signedOn}, ${expiresOn}, ${input.recordedBy}, ${at})`)
+  return { status: "recorded" as const }
+}
+
+export effect function decideName(input: typeof PayeeNameDecision.Type) {
+  const { mode } = try PayoutSettings
+  const { name } = input
+  if ((try accountOf(input.githubId, mode))?.name !== name) return { status: "name-changed" as const }
+  if (!(try nameOn(name)).open.some((entry) => entry.id === input.entryId)) return { status: "not-a-match" as const }
+  try (try D1).run(sql`INSERT INTO card_name_decisions (name, entry_id, decision, reason, decided_by, decided_at) VALUES (${name}, ${input.entryId}, ${input.decision}, ${input.reason}, ${input.decidedBy}, ${try isoNow()})`)
   try checkName(input.githubId, name, mode)
   return { status: "recorded" as const }
 }

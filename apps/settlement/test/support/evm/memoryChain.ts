@@ -1,5 +1,6 @@
 // spec/settlement/payoutHoldGate.md, "An approval already signed for a held account is withdrawn, and nobody else waits for it"
 import type { Handler } from "@repo/platform/testing";
+import { Response } from "miniflare";
 import { privateKeyToAccount } from "viem/accounts";
 import { encodeAbiParameters, keccak256, toHex } from "viem";
 import { type Bytes32, type EvmAddress, type Hex, IMPLEMENTATION_SLOT, awardCall, bindingCall, escrowGetter, evmAddress, factoryGetter } from "../../../src/chain/evm/abi.ts";

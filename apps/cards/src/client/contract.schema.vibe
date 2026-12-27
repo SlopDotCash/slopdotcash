@@ -1,6 +1,6 @@
 // spec/cards/charges.md, "Consent is written before Stripe is asked, and only the author of a standing ask may save a card"; spec/cards/charges.md, "Waived and landed work is refunded whatever the repository does now, and a first charge on request"; spec/cards/charges.md, "A person can remove their card at any time, and records are compared with Stripe every day"
 import { type Route, route } from "@repo/platform/route"
-import { ChangePayeeAnswer, ChangePayeeInput, OpenPayeeAnswer, OpenPayeeInput, PayeeListAnswer, PayeeRecordAnswer, PayeeRecordInput, PayoutQuery, PayoutView } from "./payouts.schema.vibe"
+import { ChangePayeeAnswer, ChangePayeeInput, OpenPayeeAnswer, OpenPayeeInput, PayeeListAnswer, PayeeNameAnswer, PayeeNameDecision, PayeeRecordAnswer, PayeeRecordInput, PayoutQuery, PayoutView } from "./payouts.schema.vibe"
 
 export const cardsOrigin = "https://cards.internal"
 
@@ -58,4 +58,5 @@ export const changePayeeRoute = post("/v1/cards/payouts/payee", ChangePayeeInput
 export const openPayeeRoute = post("/v1/cards/payouts/open", OpenPayeeInput, OpenPayeeAnswer, 4)
 export const payeeListRoute = post("/v1/cards/payouts/payees", undefined, PayeeListAnswer, 1)
 export const payeeRecordRoute = post("/v1/cards/payouts/record", PayeeRecordInput, PayeeRecordAnswer, 4)
+export const payeeNameRoute = post("/v1/cards/payouts/name", PayeeNameDecision, PayeeNameAnswer, 8)
 export const payoutNoticeRoute = post("/v1/cards/payouts/stripe", undefined, NoticeAnswer, 256)

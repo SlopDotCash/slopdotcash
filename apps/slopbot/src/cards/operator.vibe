@@ -1,4 +1,4 @@
-// spec/cards/payouts.md, "A tax form counts once an administrator recorded it, under the same name and before it expires"; spec/cards/payouts.md, "A payee's name is compared with the US Treasury's list, and a possible match waits for an administrator"; spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/cards/charges.md, "A failed charge, or a card removed during a notice, locks the account until Slop Cash clears it"
+// spec/cards/payouts.md, "A tax form counts once an administrator recorded it, under the same name and before it expires"; spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/cards/charges.md, "A failed charge, or a card removed during a notice, locks the account until Slop Cash clears it"
 import { ClearInput, PayeeRecordInput } from "@repo/cards/client"
 import { isoNow } from "@repo/platform/clock"
 import { rows, sql } from "@repo/platform/d1"

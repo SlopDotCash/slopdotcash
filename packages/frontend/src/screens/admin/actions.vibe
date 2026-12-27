@@ -1,6 +1,7 @@
 // spec/backend/payoutHolds.md, "Only an owner who is a current administrator releases a hold, with a written reason, and never while its listed wallet is still the account's"; spec/backend/projects.md, "Administrators hold, delist, change the steward or place a project"; spec/fees/feeReport.md, "Only an administrator reads the fee report, and it never contains a signed transaction or secret"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/security/enforcement.md, "Assessments are queued by setup, owner rescan, administrator investigation or flag recovery"; spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery"
 import { acceptTreasuryList, payoutHolds, placePayoutHold, releasePayoutHold } from "@repo/backend/client"
 import { feeConversions } from "@repo/fees/client"
+import { type CardPayeeNameBody, cardPayeeNameDecide, cardPayeeNames } from "@repo/slopbot/client"
 import { adminAction, adminListLimitBytes, adminProjectList, adminRead } from "../../flows/projects/admin.vibe"
 import { type EvidenceObject, type EvidenceRun, evidenceRunsFor, readEvidenceObject, vettingOverviewFor } from "../../flows/projects/vetting.vibe"
 import { call } from "../../platform/api.vibe"
@@ -16,6 +17,7 @@ export const adminReadMessages = {
   invalidReport: "The fee conversion report is invalid.",
   vetting: "Security vetting could not load.",
   holds: "Payout holds could not load.",
+  payeeNames: "Payee names could not load.",
 } as const
 
 export error InvalidAdminRead { message: string }
@@ -54,6 +56,14 @@ export effect function releaseHold(actorGithubId: string, holdId: number, reason
 
 export effect function acceptList(actorGithubId: string, sha256: string) {
   return try adminAction(actorGithubId, call(acceptTreasuryList, { body: { sha256 } }, { limitBytes: adminListLimitBytes, expectedActor: actorGithubId }))
+}
+
+export effect function payeeNamesRead(actorGithubId: string) {
+  return try adminRead(actorGithubId, call(cardPayeeNames, {}, { limitBytes: adminListLimitBytes, expectedActor: actorGithubId }))
+}
+
+export effect function decidePayeeName(actorGithubId: string, body: typeof CardPayeeNameBody.Type) {
+  return try adminAction(actorGithubId, call(cardPayeeNameDecide, { body }, { limitBytes: adminListLimitBytes, expectedActor: actorGithubId }))
 }
 
 export effect function vettingRead(actorGithubId: string) {

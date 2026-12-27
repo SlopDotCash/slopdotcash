@@ -2,7 +2,7 @@
 import { isoNow } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
 import { D1, type Statement, first, sql } from "@repo/platform/d1"
-import { acceptedByOwner, checksList, copyAccepted, listWarnSeconds, tellsOfHolds, warnsOfList, warnsOfSender } from "../../gen/backend__payoutHolds.effect.vibe"
+import { acceptedByOwner, checksList, copyAccepted, listWarnSeconds, tellsOfHolds, tellsOfStuck, warnsOfList, warnsOfSender } from "../../gen/backend__payoutHolds.effect.vibe"
 import { listAge, openHold } from "./holds.vibe"
 import { parseTreasuryList } from "./treasury.ts"
 
@@ -11,8 +11,8 @@ const fileNames = { names: "SDN.CSV", aliases: "ALT.CSV", places: "ADD.CSV", rem
 const fileBytes = 12 * 1024 * 1024
 const rowsPerWrite = 4000
 
-export type AlertKind = "holds-placed" | "list-old" | "list-missing" | "holds-unread"
-type AlertRecord = "holds-placed" | "list-old" | "holds-unread"
+export type AlertKind = "holds-placed" | "list-old" | "list-missing" | "holds-unread" | "withdrawal-stuck"
+type AlertRecord = "holds-placed" | "list-old" | "holds-unread" | "withdrawal-stuck"
 
 export service PayoutHoldMail {
   tell(alert: { readonly kind: AlertKind; readonly count: number }): boolean!!
@@ -32,6 +32,7 @@ schema ListRow {
 schema UntoldRow { readonly untold: number; readonly newest: number }
 schema LastRow { readonly sent_at: string }
 schema AcceptedRow { readonly accepted: number }
+schema StuckRow { readonly stuck: number }
 schema SenderRow { readonly read_at: string | null; readonly open: number }
 
 effect function refusedList(reason: string): never!TreasuryListRefused {
@@ -145,6 +146,12 @@ export effect function tellOfUnreadHolds() {
   const age = row.read_at === null ? 0 : try listAge(row.read_at)
   if (!warnsOfSender(row.read_at !== null, row.open === 1, age) || (try toldToday("holds-unread"))) return
   try told("holds-unread", "holds-unread", Math.max(1, Math.floor(age / 3600)), 0)
+}
+
+export effect function tellOfStuckWithdrawals() {
+  const stuck = (try first(StuckRow, sql`SELECT coalesce(sum(r.stuck), 0) AS stuck FROM payout_hold_reads r`))?.stuck ?? 0
+  if (!tellsOfStuck(stuck, try toldToday("withdrawal-stuck"))) return
+  try told("withdrawal-stuck", "withdrawal-stuck", stuck, 0)
 }
 
 export effect function tellOfOldList() {

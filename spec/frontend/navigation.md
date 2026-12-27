@@ -147,7 +147,7 @@ pure def lawPrivateDestinationWaitsForAccount(destination: Page): bool =
 `security`, `settings` or `skills` of that project; any other value, `overview`
 included, shows the overview, and the `#admin-vetting` fragment opens the
 security section. Without a selected project, `?section=fees` shows the fee
-conversions and `?section=holds` the payout holds. Links in sent emails to `/admin/applications/<id>` open the
+conversions and `?section=holds` the payout holds and the payee names to check. Links in sent emails to `/admin/applications/<id>` open the
 overview. None of these is a page of its own: each is the private
 Administration page, and the backend checks administrator authority for every
 read.

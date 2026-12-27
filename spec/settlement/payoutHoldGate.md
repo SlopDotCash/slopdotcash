@@ -82,7 +82,9 @@ The closed part's amount and place stay public, because the proofs of the
 other parts need them. Every other recipient's award names its account on the
 chain. So a part that stays closed can still be matched to an account by
 elimination, from the amount or from who else worked on the project that
-month. The page and the chain give no reason for it.
+month. A month that was already public before the hold can be read exactly, on a
+project of any size: whoever kept a copy of it sees which part has closed. The
+page and the chain give no reason for it.
 
 ```quint
 type MonthPart = { actor: int, amount: int, print: int }
@@ -158,6 +160,11 @@ transfer won, the payment is forgotten, and a later release signs a new one.
 If the payment itself won, it stands, and nothing is sent a second time. A Solana payment that is not mined
 expires by itself.
 
+A gas limit or a high network fee can keep the empty transfer from being signed,
+and then later payments may wait behind the same number. The keeper tells the
+site how many withdrawals have been open for more than an hour, and an
+administrator gets an [email](../backend/payoutHolds.md), at most one a day.
+
 ```quint
 type WithdrawalFacts = { used: bool, final: bool, emptyWon: bool, paymentWon: bool, signed: bool, raise: bool }
 type WithdrawalStep = WithdrawalSign | WithdrawalResend | WithdrawalWait | WithdrawalForget | WithdrawalStand
@@ -168,6 +175,8 @@ pure def withdrawalStep(facts: WithdrawalFacts): WithdrawalStep =
   else if (facts.emptyWon) WithdrawalForget
   else WithdrawalWait
 pure def signsPayment(accountHeld: bool, ownWithdrawalOpen: bool, otherWithdrawalsOpen: int): bool = not(accountHeld) and not(ownWithdrawalOpen)
+pure def withdrawalStuck(openFor: int): bool = openFor > 3600
+pure def lawAnHourIsTold(openFor: int): bool = openFor > 3600 implies withdrawalStuck(openFor)
 pure def lawAPaymentThatWonIsNeverSignedAgain(facts: WithdrawalFacts): bool =
   facts.paymentWon implies withdrawalStep(facts) != WithdrawalForget
 pure def lawAPaymentIsForgottenOnlyWhenFinal(facts: WithdrawalFacts): bool =
@@ -188,6 +197,7 @@ pure val approvalsValues: Set[List[ApprovalFacts]] = Set(List(),
 pure val partValues = Set({ actor: 7, amount: 100, print: 1 }, { actor: 8, amount: 5, print: 2 })
 pure val leftOutValues = Set(0, 1, 3)
 pure val copyAgeValues = Set(-1, 0, 21600, 21601)
+pure val openForValues = Set(-1, 0, 3600, 3601)
 pure val otherWithdrawalsOpenValues = Set(0, 1, 2)
 pure val factsValues = tuples(Set(true, false), Set(true, false), Set(true, false), Set(true, false), Set(true, false), Set(true, false))
   .map(((used, final, emptyWon, paymentWon, signed, raise)) =>

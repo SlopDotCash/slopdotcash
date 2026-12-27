@@ -7,7 +7,7 @@ import { D1, sql } from "@repo/platform/d1"
 import { type Refused, outboundVia } from "@repo/platform/http"
 import type { CronJobs } from "@repo/platform/worker"
 import { Rejected, identityCron } from "../../gen/backend__identity.effect.vibe"
-import { holdListedWallets, PayoutHoldMail, refreshTreasuryList, tellOfHolds, tellOfOldList, tellOfUnreadHolds } from "../payoutHolds/jobs.vibe"
+import { holdListedWallets, PayoutHoldMail, refreshTreasuryList, tellOfHolds, tellOfOldList, tellOfStuckWithdrawals, tellOfUnreadHolds } from "../payoutHolds/jobs.vibe"
 import { IdentitySettings } from "./config.vibe"
 import { purge } from "./store.vibe"
 
@@ -114,5 +114,6 @@ export const identityJobs: CronJobs<D1 | Experimental.Crypto.Crypto | HttpClient
     { name: "payout hold notice", run: () => tellOfHolds() },
     { name: "Treasury list notice", run: () => tellOfOldList() },
     { name: "payment sender notice", run: () => tellOfUnreadHolds() },
+    { name: "stuck withdrawal notice", run: () => tellOfStuckWithdrawals() },
   ],
 }

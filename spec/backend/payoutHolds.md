@@ -99,8 +99,14 @@ that is down, a wrong key and a wrong version alike. The email says that the
 sender uses its last copy for up to six hours and then sends nothing. A sender that
 never read the holds is told of too, once there is a hold to miss.
 
+With each read the sender also says how many payments to held accounts it could
+not withdraw within an hour, because a gas limit or the network fee is in the
+way. Administrators get an email with that number, at most one a day.
+
 ```quint
 pure def tellsOfHolds(untold: int): bool = untold > 0
+pure def tellsOfStuck(withdrawalsStuck: int, toldToday: bool): bool = withdrawalsStuck > 0 and not(toldToday)
+pure def lawAStuckWithdrawalIsToldOnceADay(withdrawalsStuck: int): bool = withdrawalsStuck > 0 implies (tellsOfStuck(withdrawalsStuck, false) and not(tellsOfStuck(withdrawalsStuck, true)))
 pure val senderWarnSeconds = 10800
 pure def warnsOfSender(readBefore: bool, holdOpen: bool, readAge: int): bool =
   if (readBefore) readAge < 0 or readAge > senderWarnSeconds else holdOpen
@@ -262,6 +268,7 @@ pure val walletValues = tuples(Set(true, false), Set(true, false), Set(true, fal
 pure val readAgeValues = Set(-1, 0, 10800, 10801, 21601)
 pure val namesReadValues = Set(0, 10000, 39880)
 pure val untoldValues = Set(0, 1, 5)
+pure val withdrawalsStuckValues = Set(0, 1, 4)
 pure val lastSizeValues = Set({ names: 0, aliases: 0, wallets: 0 }, { names: 19635, aliases: 20245, wallets: 1065 },
   { names: 12000, aliases: 20245, wallets: 1065 })
 pure val listFileValues = tuples(Set(true, false), Set(0, 1), Set(0, 1), lastSizeValues).map(((ended, strays, unreadWallets, held)) =>

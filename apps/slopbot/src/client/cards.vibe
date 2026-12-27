@@ -6,6 +6,7 @@ const root = "/api/v1/slopbot-cards"
 export const CARD_ACCOUNTS_PATH = "/api/v1/operator/card-accounts"
 export const CARD_TOTALS_PATH = "/api/v1/operator/card-totals"
 export const CARD_PAYEES_PATH = "/api/v1/operator/card-payees"
+export const CARD_PAYEE_NAMES_PATH = "/api/v1/admin/card-payee-names"
 export const cardNoticePath = `${root}/stripe` as const
 export const cardPayoutNoticePath = `${root}/payouts/stripe` as const
 
@@ -121,6 +122,22 @@ export schema CardPayoutsView {
   readonly waitsFor: "share" | "disputes" | "admin" | "payee" | "change" | "check" | "hold" | "tax-form" | null
 }
 
+export schema CardPayeeNameView {
+  readonly githubId: number
+  readonly login: string
+  readonly repositories: ReadonlyArray<string>
+  readonly name: string
+  readonly country: string | null
+  readonly entity: "person" | "company" | null
+  readonly entries: ReadonlyArray<{ readonly entryId: string; readonly names: ReadonlyArray<string>; readonly whole: boolean }>
+}
+
+export schema CardPayeeNamesView {
+  readonly on: true
+  readonly mayDecide: boolean
+  readonly names: ReadonlyArray<CardPayeeNameView>
+}
+
 export schema CardPayeeOnlyView {
   readonly on: true
   readonly payeeOnly: true
@@ -160,6 +177,7 @@ export schema CardWaiveBody { readonly repository: string; readonly number: numb
 export schema CardEarnBody { readonly repository: string; readonly termsVersion: string }
 export schema CardWalletBody { readonly repository: string; readonly address: string | null }
 export schema CardPayeeBody { readonly repository: string; readonly login: string | null; readonly termsVersion?: string; readonly confirm?: boolean }
+export schema CardPayeeNameBody { readonly githubId: number; readonly name: string; readonly entryId: string; readonly decision: "another-person" | "listed"; readonly reason: string }
 export schema CardPayeeOpenBody { readonly repository: string; readonly country: string; readonly entity: "person" | "company"; readonly email: string }
 schema CardNoticeTaken { readonly received: true }
 
@@ -179,6 +197,8 @@ export const cardEarnOptIn = route({ method: "POST", path: `${root}/repositories
 export const cardWallet = route({ method: "PUT", path: `${root}/repositories/wallet`, access: "sessionWrite", limitKib: 2, request: CardWalletBody, answer: CardRepositoryView, ...privately })
 export const cardPayee = route({ method: "PUT", path: `${root}/repositories/payee`, access: "sessionWrite", limitKib: 2, request: CardPayeeBody, answer: CardRepositoryView, ...privately })
 export const cardPayeeOpen = route({ method: "POST", path: `${root}/repositories/payee/open`, access: "sessionWrite", limitKib: 2, request: CardPayeeOpenBody, answer: CardStartView, ...privately })
+export const cardPayeeNames = route({ method: "GET", path: CARD_PAYEE_NAMES_PATH, access: "session", limitKib: 1, request: undefined, answer: Schema.Union([CardsAreNotOn, CardPayeeNamesView]), ...privately })
+export const cardPayeeNameDecide = route({ method: "POST", path: CARD_PAYEE_NAMES_PATH, access: "sessionWrite", limitKib: 8, request: CardPayeeNameBody, answer: CardPayeeNamesView, ...privately })
 export const cardPayoutNotice = route({ method: "POST", path: cardPayoutNoticePath, access: "public", limitKib: 256, request: undefined, answer: CardNoticeTaken, rejected: "cards_unavailable", cache: "no-store" })
 export const cardNotice = route({ method: "POST", path: cardNoticePath, access: "public", limitKib: 256, request: undefined, answer: CardNoticeTaken, rejected: "cards_unavailable", cache: "no-store" })
 
@@ -197,6 +217,8 @@ export const cardsApi: ReadonlyArray<AnyRoute> = [
   cardWallet,
   cardPayee,
   cardPayeeOpen,
+  cardPayeeNames,
+  cardPayeeNameDecide,
   cardNotice,
   cardPayoutNotice,
 ]

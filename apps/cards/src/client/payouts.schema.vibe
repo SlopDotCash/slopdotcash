@@ -29,10 +29,11 @@ export const PayoutView = Schema.Struct({
   waitsFor: Schema.NullOr(Schema.Literals(["share", "disputes", "admin", "payee", "change", "check", "hold", "tax-form"])),
 })
 
-export const RecordTaxForm = Schema.Struct({ record: Schema.Literal("tax-form"), githubId: Id, kind: Short, signedOn: Day, expiresOn: Schema.NullOr(Day), forName: Schema.optionalKey(Short), recordedBy: Short })
-export const RecordNameDecision = Schema.Struct({ record: Schema.Literal("name"), githubId: Id, entryId: Short, decision: Schema.Literals(["another-person", "listed"]), recordedBy: Short })
-export const PayeeRecordInput = Schema.Union([RecordTaxForm, RecordNameDecision])
-export const PayeeRecordAnswer = Schema.Struct({ status: Schema.Literals(["recorded", "no-name", "unknown-kind", "not-a-match"]) })
+export const PayeeRecordInput = Schema.Struct({ record: Schema.Literal("tax-form"), githubId: Id, kind: Short, signedOn: Day, expiresOn: Schema.NullOr(Day), forName: Schema.optionalKey(Short), recordedBy: Short })
+export const PayeeRecordAnswer = Schema.Struct({ status: Schema.Literals(["recorded", "no-name", "unknown-kind"]) })
+export const wholeName = "whole-name"
+export const PayeeNameDecision = Schema.Struct({ githubId: Id, name: Schema.String.check(Schema.isBetweenLength(1, 500)), entryId: Short, decision: Schema.Literals(["another-person", "listed"]), reason: Schema.String.check(Schema.isBetweenLength(10, 500)), decidedBy: Id })
+export const PayeeNameAnswer = Schema.Struct({ status: Schema.Literals(["recorded", "name-changed", "not-a-match"]) })
 export const PayeeListAnswer = Schema.Struct({ payees: Schema.Array(Schema.Struct({
   githubId: Id,
   login: Schema.String,

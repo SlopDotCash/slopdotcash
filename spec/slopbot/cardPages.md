@@ -211,8 +211,15 @@ card and no pull request, and it changes nothing.
 
 It also reads `GET /api/v1/operator/card-payees`, which lists the people named
 to be paid with the name Stripe gives, and `POST` there records a tax form that
-is on file or a decision about a name ([payouts](../cards/payouts.md)). The
-secret does not say who holds it, so each record carries the name they type.
+is on file ([payouts](../cards/payouts.md)). The secret does not say who holds
+it, so each record carries the name they type. That is not enough for a decision
+about a name on the sanctions list, so the secret cannot make one.
+
+An administrator reads the names that wait for a decision on the Administration
+page, `GET /api/v1/admin/card-payee-names`. An owner decides there with a
+written reason, `POST` on the same address, and the card service keeps the
+decision with the owner's account number from the session. Other members are
+refused.
 
 A stale-pull-request job that runs on a person's own token looks like that
 person to GitHub, so the page tells maintainers to run it as a bot.

@@ -11,8 +11,10 @@ effect function answer() {
   if (!(try (try ReservedAwardFeedAccess).authorized(request.headers.authorization))) return notFound()
   if (request.method !== "GET") return json({ error: "method_not_allowed" }, 405, { allow: "GET" })
   const held = [...try heldAccounts()].sort()
-  const network = new URL(request.url, "https://site.internal").searchParams.get("network")
-  if (network !== null && isNetworkKey(network)) try holdsWereRead(network)
+  const asked = new URL(request.url, "https://site.internal").searchParams
+  const network = asked.get("network")
+  const stuck = asked.get("stuck") ?? "0"
+  if (network !== null && isNetworkKey(network)) try holdsWereRead(network, /^\d{1,4}$/u.test(stuck) ? Number(stuck) : 0)
   return json({ held }, 200, { "cache-control": cacheControl(payoutHoldsRoute.cache) })
 }
 

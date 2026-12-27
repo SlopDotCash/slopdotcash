@@ -57,9 +57,9 @@ export effect function payoutHoldOfAll(githubUserIds: ReadonlyArray<string | num
   return answer
 }
 
-export effect function holdsWereRead(network: string) {
+export effect function holdsWereRead(network: string, stuck: number) {
   const write = effect {
-    return try (try D1).run(sql`INSERT INTO payout_hold_reads (network, read_at) VALUES (${network}, ${try isoNow()}) ON CONFLICT(network) DO UPDATE SET read_at = excluded.read_at`)
+    return try (try D1).run(sql`INSERT INTO payout_hold_reads (network, read_at, stuck) VALUES (${network}, ${try isoNow()}, ${stuck}) ON CONFLICT(network) DO UPDATE SET read_at = excluded.read_at, stuck = excluded.stuck`)
   }
   write catch effect (error) => { try Effect.logError("the read of the holds could not be recorded", { kind: error._tag }) }
 }

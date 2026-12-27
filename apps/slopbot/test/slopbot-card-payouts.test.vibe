@@ -1,10 +1,10 @@
 // spec/cards/payouts.md, "An admin picks who is paid, and only that person gives bank details"; spec/cards/payouts.md, "The setup page names the payee, and says what waits, what is on its way and what was paid"
 import { layer } from "@effect/vitest"
 import { maintainerTermsVersion } from "../gen/cards__shares.effect.vibe"
-import { CARD_PAYEES_PATH, type CardPayoutsView } from "../src/client/cards.vibe"
-import { type Site, maintainer, operatorToken, payoutSecret, siteWith } from "./support/cardPageSite.vibe"
+import { CARD_PAYEE_NAMES_PATH, CARD_PAYEES_PATH, type CardPayeeNamesView, type CardPayoutsView } from "../src/client/cards.vibe"
+import { type Site, maintainer, nameOwner, nameReader, operatorToken, payoutSecret, siteWith } from "./support/cardPageSite.vibe"
 import { lookAtPayeeAdmins } from "../src/cards/payeeAdmins.vibe"
-import { operatorRequest } from "./support/cardSite.ts"
+import { operatorRequest, siteRequest } from "./support/cardSite.ts"
 import type { CardRepo } from "./support/cardWorld.ts"
 import { CardWorld, cardWorld, earning, inWorld, maintainerId, minute, newRepo, newUser, ownerId, read, same, wait, write } from "./support/cards.vibe"
 
@@ -172,7 +172,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try same((try open(site, repo, `${id}:payton`)).status, 200)
     const send = (body: unknown, token?: string, method = "POST") => site.sent(operatorRequest(CARD_PAYEES_PATH, body, token, method))
     const form = { record: "tax-form", githubId: id, kind: "W-9", signedOn: "2027-01-10", expiresOn: null, recordedBy: "drew" }
-    try same([(try send(form)).status, (try send(form, "wrong")).status, (try send(undefined, operatorToken, "PUT")).status, (try send({ record: "tax-form" }, operatorToken)).status], [404, 404, 405, 400])
+    try same([(try send(form)).status, (try send(form, "wrong")).status, (try send(undefined, operatorToken, "PUT")).status, (try send({ record: "tax-form" }, operatorToken)).status, (try send({ record: "name", githubId: id, entryId: "whole-name", decision: "another-person", recordedBy: "drew" }, operatorToken)).status], [404, 404, 405, 400, 400])
     try same(try send(form, operatorToken), { status: 409, body: { status: "no-name" } })
     site.payouts.finish(site.payouts.accounts.at(-1)?.id ?? "", { name: "Payton Payee" })
     try wait(11 * minute)
@@ -181,6 +181,45 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     const listed = try send(undefined, operatorToken, "GET")
     const mine = (listed.body.payees as ReadonlyArray<{ readonly githubId: number }>).find((payee) => payee.githubId === id)
     try same([listed.status, mine], [200, { githubId: id, login: "payton", repositories: [repo.path], details: "ready", name: "Payton Payee", country: "US", entity: "person", taxForm: "on-file", possibleMatches: [] }])
+  }))
+
+  it.effect(`Only an owner who is signed in clears a name, with a reason and under their own account, and the operator key cannot (spec/cards/payouts.md, "A payee's name is compared with the US Treasury's list, and a possible match waits for an administrator")`, () => inWorld(effect {
+    const world = try admin()
+    const site = try siteWith("live", true, live)
+    const repo = try newRepo("checks-a-name")
+    const id = try newUser("ivan")
+    try earning(repo)
+    try name(site, repo, "ivan")
+    try write("DELETE FROM card_payee_accounts")
+    try open(site, repo, `${id}:ivan`)
+    site.payouts.finish(site.payouts.accounts.at(-1)?.id ?? "", { name: "Иван Петров" })
+    const at = new Date(world.clock.now()).toISOString()
+    try write(`INSERT INTO treasury_list (id, copy_id, sha256, published_at, names, aliases, wallets, copied_at, checked_at) VALUES (1, 1, '${"a".repeat(64)}', 'x', 1, 0, 0, 'x', '${at}') ON CONFLICT(id) DO UPDATE SET checked_at = excluded.checked_at`)
+    try write("INSERT INTO treasury_list_names (copy_id, position, entry, alias, party, name, countries) SELECT copy_id, 900, 5, 0, 'person', 'PETROV, Ivan', '' FROM treasury_list")
+    try wait(11 * minute)
+    try site.charge()
+    const asked = (member: string | undefined, body?: object) => site.sent(siteRequest(CARD_PAYEE_NAMES_PATH, { ...(body === undefined ? {} : { method: "POST", body }), ...(member === undefined ? {} : { member }) }))
+    const mine = (view: typeof CardPayeeNamesView.Type) => view.names.filter((person) => person.githubId === id)
+    const decision = { githubId: id, name: "Иван Петров", entryId: "whole-name", decision: "another-person", reason: "Compared by hand with the list" }
+    const refused = [
+      try asked(undefined), try asked(`${id}:ivan`), try asked(`${id}:ivan`, decision), try asked(nameReader, decision),
+      try asked(nameOwner, { ...decision, reason: "  short   " }), try asked(nameOwner, { ...decision, name: "Ivan Petrov" }), try asked(nameOwner, { ...decision, entryId: "5" }),
+    ]
+    const reader = (try asked(nameReader)).body as unknown as typeof CardPayeeNamesView.Type
+    const before = (try read("SELECT 1 AS one FROM card_name_decisions")).length
+    const cleared = try asked(nameOwner, decision)
+    try same({
+      refused: refused.map(({ status, body }) => [status, body.error]), reader: [reader.mayDecide, mine(reader)], before,
+      cleared: [cleared.status, cleared.body.mayDecide, mine(cleared.body as unknown as typeof CardPayeeNamesView.Type)],
+      kept: try read("SELECT name, entry_id, decision, reason, decided_by FROM card_name_decisions"),
+      off: (try (try siteWith("missing")).sent(siteRequest(CARD_PAYEE_NAMES_PATH, { member: nameOwner }))).body,
+    }, {
+      refused: [[401, "unauthorized"], [403, "forbidden"], [403, "forbidden"], [403, "owner_required"], [422, "reason_required"], [409, "name_changed"], [409, "name_changed"]],
+      reader: [false, [{ githubId: id, login: "ivan", repositories: [repo.path], name: "Иван Петров", country: "US", entity: "person", entries: [{ entryId: "whole-name", names: [], whole: true }] }]], before: 0,
+      cleared: [200, true, []],
+      kept: [{ name: "Иван Петров", entry_id: "whole-name", decision: "another-person", reason: "Compared by hand with the list", decided_by: 18_633_264 }],
+      off: { on: false },
+    })
   }))
 
   it.effect(`The page is unchanged without payouts, says they have not started while the switch records, and a dead card service changes nothing (spec/cards/payouts.md, "The setup page names the payee, and says what waits, what is on its way and what was paid")`, () => inWorld(effect {
