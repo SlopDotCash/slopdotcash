@@ -284,7 +284,7 @@ export function aggregateLeaderboard(lbInput: unknown) {
     substantiveReviews: cats.get("substantive-review") ?? 0,
     evaluatedContributions: cats.get("evaluated-contribution") ?? 0,
     invalidMarkers: asArray(lb.invalidAttributionMarkers).length,
-    receiptCoverage: eligibleSourceCount > 0 ? { valid: validSourceCount, eligible: eligibleSourceCount } : null,
+    receiptCoverage: Number.isSafeInteger(eligibleSourceCount) && eligibleSourceCount > 0 && Number.isSafeInteger(validSourceCount) && validSourceCount >= 0 && validSourceCount <= eligibleSourceCount ? { valid: validSourceCount, eligible: eligibleSourceCount } : null,
     openPullRequests,
   };
 }
