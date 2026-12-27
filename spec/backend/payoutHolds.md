@@ -188,6 +188,11 @@ approvals: a wallet approved earlier goes on being paid unless its account is
 held. An EVM address is compared without regard to letter case, and any other
 address exactly.
 
+A wallet is refused, and not only waiting, when its account is held or the
+wallet is listed. An answer that could not be read refuses nothing. The
+[signing service](../settlement/payoutHoldGate.md) withdraws an approval it
+already signed only for a refused wallet.
+
 A payment that goes to a wallet somebody else typed in, such as a [project's
 part of kept deposits](../fees/projectPayments.md), asks about the wallet each
 time. It is on hold when it is listed, or when a held account proved with a
@@ -204,6 +209,11 @@ pure def lawAnUnreadListApprovesNoWallet(answer: HoldAnswer, listed: bool): bool
 pure def lawAListedWalletIsNeverApproved(answer: HoldAnswer, readable: bool): bool = not(mayApproveWallet(answer, readable, true))
 pure def lawAHeldAccountApprovesNoWallet(readable: bool, listed: bool): bool =
   not(mayApproveWallet(HoldHeld, readable, listed)) and not(mayApproveWallet(HoldUnread, readable, listed))
+pure def refusesWallet(answer: HoldAnswer, listed: bool): bool = answer == HoldHeld or listed
+pure def lawAnUnreadAnswerRefusesNoWallet(readable: bool): bool =
+  not(refusesWallet(HoldUnread, false)) and not(mayApproveWallet(HoldUnread, readable, false))
+pure def lawARefusedWalletIsNotApproved(answer: HoldAnswer, readable: bool, listed: bool): bool =
+  refusesWallet(answer, listed) implies not(mayApproveWallet(answer, readable, listed))
 pure def walletHold(listing: WalletAnswer, ownerRead: bool, ownerHeld: bool): HoldAnswer =
   if (listing == WalletListed or (ownerRead and ownerHeld)) HoldHeld
   else if (listing == WalletUnread or not(ownerRead)) HoldUnread

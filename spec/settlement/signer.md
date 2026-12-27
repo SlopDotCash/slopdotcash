@@ -127,7 +127,9 @@ pure val reviewedCodeValues = Set(true, false)
 The account records each binding intent with an increasing number; the
 newest intent makes every earlier pending intent obsolete. The wallet
 signature evidence names the wallet that signed, recovered by the
-verification adapter.
+verification adapter. A [payout hold](./payoutHoldGate.md) on the account or
+its wallet also makes the pending intent obsolete, and is recorded as a newer
+number. It can authorize nothing.
 
 ```quint
 type BindingPhase = Unbound | Authorized | BindingPending | CancellationPending | Bound | Cancelled | Retired
@@ -139,7 +141,7 @@ type Binding = { phase: BindingPhase, actor: int, wallet: str, authority: int, i
 pure val initial: Binding = { phase: Unbound, actor: 1, wallet: "wallet", authority: 1, intent: 0, latestIntent: 0,
   signedAuthority: 0, nonce: 0, bindingAttempt: 0, cancellationAttempt: 0,
   canonical: 0, finalizedHeight: 0, retired: List(), consentExpiry: 0, finalizedTime: 0 }
-pure def canRecordIntent(b: Binding, intent: int, by: str): bool = by == "account" and intent > b.latestIntent
+pure def canRecordIntent(b: Binding, intent: int, by: str): bool = (by == "account" or by == "hold") and intent > b.latestIntent
 pure def recordIntent(b: Binding, intent: int, by: str): Binding = { ...b, latestIntent: intent }
 pure def canAuthorize(b: Binding, actor: int, signature: WalletSignature, expiresAt: int, by: str): bool =
   (b.phase == Unbound or b.phase == Retired) and actor == b.actor and signature.wallet == b.wallet
@@ -159,7 +161,7 @@ pure def canSignBinding(b: Binding, nonce: int, attempt: int, authority: int, by
     and b.intent == b.latestIntent and not(b.retired.includes(attempt))
 pure def signBinding(b: Binding, nonce: int, attempt: int, authority: int, by: str): Binding =
   { ...b, phase: BindingPending, nonce: nonce, bindingAttempt: attempt, signedAuthority: authority }
-pure val byValues = Set("account", "attester", "operator", "wrong")
+pure val byValues = Set("account", "hold", "attester", "operator", "wrong")
 pure val destinationValues = Set("attester", "wrong")
 pure val dataValues = Set("", "payload")
 ```
@@ -190,7 +192,9 @@ pure def finalizeCancellation(b: Binding, attempt: int, height: int): Binding =
 
 ### A pending binding is obsolete only when a newer intent or a successor claim replaced it, or finalized chain time passed its consent expiry
 
-The account's newer intent stands for a successor wallet claim. The consent
+The account's newer intent stands for a successor wallet claim, or for a
+[payout hold](./payoutHoldGate.md) that was read as held (operator decision,
+26 December 2026; an unread hold is not one). The consent
 expiry is the `expiresAt` the wallet signed, passed to `authorize` beside the
 signature; the contract refuses the binding
 after it, so the pending transaction can no longer bind. Only a finalized
@@ -526,24 +530,29 @@ and native-cost ceiling exactly; any other second signature is refused. The
 reservation reads at most 1,000 retained binding records and refuses when the
 history reaches that bound, so the check never runs on an incomplete history.
 A retained admission stays authoritative even if a later deployment turns
-the limit off. Development `workers/payment-executor/core.ts`
+the limit off. One case frees a consent: its approval was withdrawn for a
+[payout hold](./payoutHoldGate.md), and the empty transfer at its nonce is
+final. That approval can never land, so the consent may reserve one new nonce
+after the hold is released. The withdrawn reservation is kept (operator
+decision, 26 December 2026). Development `workers/payment-executor/core.ts`
 (`reserveBindingConsentBudget`) and `binding-shared.ts`
 (`assertBindingConsentBudget`).
 
 ```quint
-type ConsentBudget = { vault: str, actor: int, consent: str, nonce: int, transaction: str }
+type ConsentBudget = { vault: str, actor: int, consent: str, nonce: int, transaction: str, withdrawn: bool }
 pure val consentHistoryBound = 1000
 pure def sameConsent(left: ConsentBudget, right: ConsentBudget): bool =
   left.vault == right.vault and left.actor == right.actor and left.consent == right.consent
 pure def consentNonceReservable(history: List[ConsentBudget], budget: ConsentBudget): bool =
   history.length() < consentHistoryBound and budget.vault != "" and budget.actor > 0 and budget.consent != ""
-    and budget.nonce >= 0 and budget.transaction != "" and not(history.some(old => sameConsent(old, budget)))
+    and budget.nonce >= 0 and budget.transaction != "" and not(budget.withdrawn)
+    and not(history.some(old => sameConsent(old, budget) and not(old.withdrawn)))
 pure def consentBudgetMatches(history: List[ConsentBudget], budget: ConsentBudget): bool = history.includes(budget)
 pure def lawConsentReservedOnce(history: List[ConsentBudget], budget: ConsentBudget): bool =
-  consentNonceReservable(history, budget) implies not(history.some(old => sameConsent(old, budget)))
-pure val consentSample: ConsentBudget = { vault: "vault", actor: 1, consent: "consent", nonce: 0, transaction: "0xsigned" }
+  consentNonceReservable(history, budget) implies not(history.some(old => sameConsent(old, budget) and not(old.withdrawn)))
+pure val consentSample: ConsentBudget = { vault: "vault", actor: 1, consent: "consent", nonce: 0, transaction: "0xsigned", withdrawn: false }
 pure val historyValues = Set(List(), List(consentSample), List({ ...consentSample, actor: 2 }),
-  List({ ...consentSample, nonce: 1, transaction: "0xother" }))
+  List({ ...consentSample, nonce: 1, transaction: "0xother" }), List({ ...consentSample, nonce: 1, transaction: "0xother", withdrawn: true }))
 pure val budgetValues = Set(consentSample, { ...consentSample, nonce: 1, transaction: "0xother" },
   { ...consentSample, actor: 2 }, { ...consentSample, vault: "" })
 ```

@@ -33,6 +33,32 @@ pure def lawOneWaitingApprovalStopsNoOther(approval: ApprovalFacts, approvals: L
   approvalsSigned(approvals.append(approval)) == approvalsSigned(approvals).append(approvalStep(approval))
 ```
 
+### An approval already signed for a held account is withdrawn, and nobody else waits for it
+
+The signing service may have signed an approval that was never mined before
+the account was held. On EVM its transaction number would then hold up the
+approval of everyone behind it. So for a held account or a listed wallet the
+service [cancels](./signer.md) it with one empty transfer at the same number,
+and goes on approving the others in the same run. Once that is started it is
+finished, also when the hold is released meanwhile. If the approval itself was
+mined first, it stands, and the hold still stops the payments. After a release
+a fresh approval is signed. An answer that could not be read withdraws nothing:
+the approval waits, unsent. A Solana approval that is not mined expires by
+itself.
+
+```quint
+type SignedApprovalStep = ApprovalResend | ApprovalWithdraw | ApprovalKeep
+pure def signedApprovalStep(approval: ApprovalFacts, withdrawing: bool): SignedApprovalStep =
+  if (withdrawing or PH::refusesWallet(approval.answer, approval.listed)) ApprovalWithdraw
+  else if (PH::mayApproveWallet(approval.answer, approval.readable, approval.listed)) ApprovalResend
+  else ApprovalKeep
+pure def lawAnUnreadAnswerWithdrawsNoApproval(approval: ApprovalFacts): bool =
+  (approval.answer != PH::HoldHeld and not(approval.listed)) implies signedApprovalStep(approval, false) != ApprovalWithdraw
+pure def lawAHeldApprovalIsNeverSentAgain(approval: ApprovalFacts, withdrawing: bool): bool =
+  approval.answer != PH::HoldClear implies signedApprovalStep(approval, withdrawing) != ApprovalResend
+pure def lawAStartedWithdrawalIsFinished(approval: ApprovalFacts): bool = signedApprovalStep(approval, true) == ApprovalWithdraw
+```
+
 ### A signed month is published with a held account's part closed
 
 Anyone may carry out a signed month once it is published, and pay any part of
