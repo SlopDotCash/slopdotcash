@@ -27,6 +27,7 @@ describe("prize draft repositories", () => {
 
   it('keeps real owner and repository names accepted (spec/settlement/prizePots.md, "Story: Create a prize pot")', () => {
     assert.strictEqual(problem(good.repositories), null);
+    assert.strictEqual(problem(["SlopDotCash/slopdotcash", "slopdotcash/SLOPDOTCASH"]), "repositories");
     assert.strictEqual(problem(["o/r0", "a-b/c_d.e-f", `${"o".repeat(39)}/${"r".repeat(100)}`]), null);
   });
 });
