@@ -167,6 +167,10 @@ test("a token name Tailwind's utilities already give another meaning is refused,
   expect(() => parseTokens({ ...add("color", "focus"), focus: { width: "3px" } })).toThrow("color.light.focus: also the focus ring width")
   expect(() => parseTokens({ ...add("color", "glow"), shadow: { glow: "0 0 8px oklch(0 0 0)" } })).toThrow("shadow.glow: also a color, so shadow-glow would set the color; rename one")
   expect(parseTokens({ ...add("color", "brand"), text: { "2xl": "1.5rem" }, z: { 50: "50" } }).color.light.brand).toBeDefined()
+  // The sized scales Tailwind names from a digit (shadow-2xl, rounded-2xl, the 2xl breakpoint …) are
+  // declarable too, as text-2xl already was; each becomes its theme variable.
+  const sized = parseTokens({ ...tokens, shadow: { "2xl": "0 25px 50px oklch(0 0 0)" }, dropShadow: { "2xl": "0 25px 25px oklch(0 0 0)" }, breakpoint: { "2xl": "96rem" }, rounded: { "2xl": "1rem" }, blur: { "2xl": "40px" } })
+  for (const line of ["--shadow-2xl: 0 25px 50px oklch(0 0 0);", "--drop-shadow-2xl: 0 25px 25px oklch(0 0 0);", "--breakpoint-2xl: 96rem;", "--radius-2xl: 1rem;", "--blur-2xl: 40px;"]) expect(themeCss(sized)).toContain(line)
   // Every value Tailwind's own utilities give these groups' classes, outside the group's namespace, is refused.
   const tailwind = project.resolve("tailwindcss/index.css")
   const { __unstable__loadDesignSystem } = await load("tailwindcss")
