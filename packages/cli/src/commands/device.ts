@@ -113,7 +113,8 @@ function canonicalIpv6Bracketed(bare: string): string | undefined {
 
 function isWildcardHost(host: string): boolean {
   const bare = unbracketHost(host);
-  return bare === "0.0.0.0" || canonicalIpv6Bracketed(bare) === "[::]";
+  const ipv6 = canonicalIpv6Bracketed(bare);
+  return bare === "0.0.0.0" || ipv6 === "[::]" || ipv6 === "[::ffff:0:0]";
 }
 
 function isLoopbackHost(host: string): boolean {
