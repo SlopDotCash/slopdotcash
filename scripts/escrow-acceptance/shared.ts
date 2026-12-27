@@ -290,7 +290,12 @@ export async function loadEvidence(
   const path = evidencePath(directory);
   if (!existsSync(path)) return null;
   const evidence = (await Bun.file(path).json()) as Evidence;
-  if (evidence.schema !== EVIDENCE_SCHEMA)
+  if (
+    !evidence ||
+    typeof evidence !== "object" ||
+    Array.isArray(evidence) ||
+    evidence.schema !== EVIDENCE_SCHEMA
+  )
     throw new Error(`${path} is not ${EVIDENCE_SCHEMA} evidence`);
   if (evidence.sourceCommit !== sourceCommit())
     throw new Error(

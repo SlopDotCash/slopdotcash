@@ -1,12 +1,17 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { decodeFunctionData, encodeFunctionResult, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { ERC20, FACTORY, openEvmRun, runEvm } from "./evm";
-import { amountsText, type Evidence, scenarioAmounts } from "./shared";
+import {
+  amountsText,
+  type Evidence,
+  loadEvidence,
+  scenarioAmounts,
+} from "./shared";
 
 // Public synthetic scalars and a closed RPC fixture. The runner never signs or
 // broadcasts here; any transaction RPC fails the fixture.
@@ -172,4 +177,15 @@ test("a resumed run with a shorter asset list does not pass an unfinished asset"
   ]);
   expect(readFileSync(join(directory, "evidence.json"))).toEqual(before);
   expect(methods).not.toContain("eth_sendRawTransaction");
+});
+
+test("evidence that is not an object is refused, not crashed on", async () => {
+  // A truncated or hand-edited evidence file can hold valid JSON that is not
+  // an evidence object; resume must name the file, not dereference null.
+  for (const raw of ["null\n", "[]\n"]) {
+    writeFileSync(join(directory, "evidence.json"), raw);
+    await expect(loadEvidence(directory)).rejects.toThrow(
+      "is not slop-escrow-acceptance:v1 evidence",
+    );
+  }
 });
