@@ -19,8 +19,11 @@ const environments = Object.fromEntries(
 const contributorSite = join(import.meta.dirname, ".cache/contributor-site");
 
 function namesAnAddress(host: string | undefined): boolean {
-  const name = URL.parse(`http://${host ?? ""}`)?.hostname.replace(/^\[(.*)\]$/u, "$1") ?? "";
-  return name === "localhost" || net.isIP(name) !== 0;
+  const parsed = URL.parse(`http://${host ?? ""}`)?.hostname.replace(/^\[(.*)\]$/u, "$1") ?? "";
+  // One trailing dot still names the same host, and every name under
+  // .localhost is loopback (RFC 6761), so neither can be a rebinding domain.
+  const name = parsed.replace(/\.$/u, "");
+  return name === "localhost" || /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.localhost$/u.test(name) || net.isIP(name) !== 0;
 }
 
 function fromThisComputer(address: string | undefined): boolean {
