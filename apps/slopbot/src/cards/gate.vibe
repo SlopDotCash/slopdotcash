@@ -389,8 +389,13 @@ effect function giveNotice(session: Session, close: CloseRead, amountMinor: numb
     }
   }
   const after = Math.ceil((try Clock.currentTimeMillis) / 1000)
-  try noticeGiven(pull, close.closedAt, close.closerId, try isoAt(noticeEnd(after, deposited) * 1000))
-  return "card:notice"
+  if (try noticeGiven(pull, close.closedAt, close.closerId, try isoAt(noticeEnd(after, deposited) * 1000))) return "card:notice"
+  const fresh = try rejectionRow(pull)
+  if (fresh === undefined) return "card:notice"
+  const end: NoticeEnd | undefined = fresh.outcome === "waived" || fresh.outcome === "reopened" || fresh.outcome === "landed" || fresh.outcome === "unclear" || fresh.outcome === "expired" ? fresh.outcome : undefined
+  if (end === undefined && fresh.closed_at === close.closedAt) return "card:notice"
+  if (session.made) try rewriteNotice(session, pull.number, close.closedAt, end ?? "reopened", amountMinor, fresh.charge_state === null ? (try heldDeposit(pull)).paid : "NotPaid")
+  return end === undefined ? "card:notice" : `card:${end}`
 }
 
 effect function closeFactsOf(session: Session, close: CloseRead, waived: boolean, standing: Standing) {

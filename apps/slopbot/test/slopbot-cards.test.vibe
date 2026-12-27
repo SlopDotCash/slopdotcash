@@ -415,6 +415,24 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try same([free.state, free.labels], ["open", []])
   }))
 
+  it.effect(`A waive or trust that lands while the notice comment is being written still rewrites it (spec/slopbot/cardGate.md, "A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it"; spec/slopbot/cardGate.md, "Waive and trust work only for someone with write access")`, () => inWorld(effect {
+    for (const way of ["waived", "unclear"] as const) {
+      const { repo, number } = try carded(`notice-race-${way}`, `racer-${way}`)
+      try setState(repo, number, "mona", "closed")
+      const { world, database } = try CardWorld
+      world.before = (text) => {
+        if (!text.includes("closed_by_id IS NULL")) return
+        world.before = undefined
+        void database.prepare(`UPDATE card_rejections SET outcome = '${way}' WHERE repository_id = ${repo.repositoryId} AND pull_number = ${number}`).run()
+      }
+      try same([try check(repo, number, maintainerId), world.before, try outcome(repo, number)], [`card:${way}`, undefined, way])
+      const notices = (try onGithub(repo, number)).comments.filter((body) => body.includes("slopbot:card-notice"))
+      try same(notices.length, 1)
+      try same(notices[0]?.includes("charge will be made on"), false)
+      try same(notices[0]?.includes(way === "waived" ? "A maintainer waived the $5 for this pull request." : "Nothing is charged for this pull request."), true)
+    }
+  }))
+
   it.effect(`Trust adds the account by permanent ID, takes back its standing ask, and needs write access (spec/slopbot/cardGate.md, "Waive and trust work only for someone with write access")`, () => inWorld(effect {
     const repo = try newRepo("trusting")
     const id = try newUser("Tom-Tom")
