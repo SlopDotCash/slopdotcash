@@ -26,7 +26,8 @@ export type AccountIssue =
   | "wrongMint"
   | "wrongAuthority"
   | "nativeVaultData"
-  | "tokenAccountLayout";
+  | "tokenAccountLayout"
+  | "monthlyOutstandingExceedsReserved";
 
 /** @throws {never} */
 export function accountDiscriminator(name: string): Uint8Array {
@@ -143,6 +144,7 @@ function purposeAt(data: Uint8Array, at: number): Purpose {
 export function decodeProject(account: Account | undefined, program: Address): Decoded<ProjectAccount, AccountIssue> {
   return decodedBy(() => {
     const data = anchored(account, program, PROJECT_SIZES, "Project");
+    if (readU64(data, 324) > readU64(data, 200)) throw new Refused("monthlyOutstandingExceedsReserved");
     const pending = key(data, 257);
     return {
       owner: key(data, 8),
