@@ -245,8 +245,18 @@ export async function checkReferralFiles(options: {
     );
     const ids = new Set<string>();
     const leaves: Leaf[] = [];
+    let previousReferrerId: bigint | null = null;
     for (const referrer of file.referrers) {
       accountId(referrer.githubId);
+      // referrersOf (apps/settlement/src/referrals/accrual.vibe) sorts the
+      // referrer totals by numeric github id, so a filed month lists them
+      // in strictly ascending id order.
+      requireEvidence(
+        previousReferrerId === null ||
+          BigInt(referrer.githubId) > previousReferrerId,
+        "referral_referrer_order",
+      );
+      previousReferrerId = BigInt(referrer.githubId);
       const amount = units(referrer.cumulativeBase);
       requireEvidence(
         !ids.has(referrer.githubId) && totals.get(referrer.githubId) === amount,
