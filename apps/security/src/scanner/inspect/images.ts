@@ -125,6 +125,44 @@ function wellFormedGif(bytes: Uint8Array): boolean {
       if (size === 0) return offset <= bytes.length;
     }
   };
+
+  // The image data must decode to the descriptor's pixel count: walk the LZW
+  // code stream (counting dictionary string lengths, not pixels) and refuse
+  // streams that end, hit end-of-information, or name an undefined code
+  // before width * height pixels have been produced.
+  const lzwDecodes = (data: Uint8Array, minCode: number, needed: number): boolean => {
+    const clear = 1 << minCode;
+    const end = clear + 1;
+    const lengths = new Array<number>(4096).fill(1);
+    let width = minCode + 1;
+    let dictionary = end + 1;
+    let previous = -1;
+    let pixels = 0;
+    let bit = 0;
+    while (bit + width <= data.length * 8) {
+      let code = 0;
+      for (let i = 0; i < width; i += 1) code |= ((at(data, (bit + i) >> 3) >> ((bit + i) & 7)) & 1) << i;
+      bit += width;
+      if (code === clear) {
+        width = minCode + 1;
+        dictionary = end + 1;
+        previous = -1;
+        continue;
+      }
+      if (code === end) break;
+      const length = code < dictionary ? (lengths[code] ?? 1) : code === dictionary && previous >= 0 ? previous + 1 : -1;
+      if (length < 0) return false;
+      pixels += length;
+      if (pixels >= needed) return true;
+      if (previous >= 0 && dictionary < 4096) {
+        lengths[dictionary] = previous + 1;
+        dictionary += 1;
+        if (dictionary === 1 << width && width < 12) width += 1;
+      }
+      previous = length;
+    }
+    return pixels >= needed;
+  };
   let hasGraphic = false;
   while (offset < bytes.length) {
     const block = bytes[offset];
@@ -139,14 +177,33 @@ function wellFormedGif(bytes: Uint8Array): boolean {
       if (!subBlocks()) return false;
     } else if (block === 0x2c) {
       if (offset + 10 > bytes.length) return false;
-      if (at(bytes, offset + 5) + (at(bytes, offset + 6) << 8) === 0 || at(bytes, offset + 7) + (at(bytes, offset + 8) << 8) === 0) return false;
+      const width = at(bytes, offset + 5) + (at(bytes, offset + 6) << 8);
+      const height = at(bytes, offset + 7) + (at(bytes, offset + 8) << 8);
+      if (width === 0 || height === 0) return false;
       hasGraphic = true;
       const packed = at(bytes, offset + 9);
       offset += 10;
       if (packed & 0x80) offset += 3 * 2 ** ((packed & 0x07) + 1);
       if (offset >= bytes.length || at(bytes, offset) < 2 || at(bytes, offset) > 8) return false;
+      const minCode = at(bytes, offset);
       offset += 1;
-      if (!subBlocks()) return false;
+      const chunks: Uint8Array[] = [];
+      for (;;) {
+        if (offset >= bytes.length) return false;
+        const size = at(bytes, offset);
+        offset += 1;
+        if (size === 0) break;
+        if (offset + size > bytes.length) return false;
+        chunks.push(bytes.subarray(offset, offset + size));
+        offset += size;
+      }
+      const data = new Uint8Array(chunks.reduce((total, chunk) => total + chunk.length, 0));
+      let filled = 0;
+      for (const chunk of chunks) {
+        data.set(chunk, filled);
+        filled += chunk.length;
+      }
+      if (!lzwDecodes(data, minCode, width * height)) return false;
     } else return false;
   }
   return false;
