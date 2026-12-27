@@ -20,6 +20,7 @@ const chunk = (type: string, data: ReadonlyArray<number>): number[] => {
 const ihdr = chunk("IHDR", [...u32(1), ...u32(1), 8, 6, 0, 0, 0]);
 const idat = chunk("IDAT", [0x78, 0x9c, 0x63, 0x00, 0x00, 0x00, 0x02, 0x00, 0x01]);
 const iend = chunk("IEND", []);
+const plte = chunk("PLTE", [0, 0, 0]);
 const actl = (frames: number, plays = 0): number[] => chunk("acTL", [...u32(frames), ...u32(plays)]);
 const png = (...chunks: ReadonlyArray<ReadonlyArray<number>>): Uint8Array =>
   new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...chunks.flat()]);
@@ -29,6 +30,8 @@ describe('scanner PNG APNG acTL (spec/security/admission.md, "Every reviewed bat
     expect(wellFormedImage("a.png", png(ihdr, idat, iend))).toBe("png");
     expect(wellFormedImage("a.png", png(ihdr, actl(2), idat, iend))).toBe("png");
     expect(wellFormedImage("a.png", png(ihdr, actl(1, 3), idat, iend))).toBe("png");
+    expect(wellFormedImage("a.png", png(ihdr, actl(2), plte, idat, iend))).toBe("png");
+    expect(wellFormedImage("a.png", png(ihdr, plte, actl(2), idat, iend))).toBeNull();
     expect(wellFormedImage("a.png", png(ihdr, actl(0), idat, iend))).toBeNull();
     expect(wellFormedImage("a.png", png(ihdr, idat, actl(2), iend))).toBeNull();
     expect(wellFormedImage("a.png", png(ihdr, actl(2), actl(2), idat, iend))).toBeNull();
