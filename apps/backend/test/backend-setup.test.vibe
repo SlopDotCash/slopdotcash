@@ -16,6 +16,7 @@ const fundedId = 9004
 const renamedId = 9005
 const mintedId = 9006
 const websiteId = 9007
+const bountyId = 9008
 const rpcUrl = "https://rpc.base.test"
 const solanaUrl = "https://rpc.solana.test"
 const token = "0x1111111111111111111111111111111111111111"
@@ -111,6 +112,7 @@ const Built = Layer.effect(World, effect {
     github.world.addRepo({ id: fundedId, nodeId: `R_${fundedId}`, owner: `member-${stewardId}`, name: "funded", defaultBranch: "main", license: { spdx: "MIT" } })
     github.world.addRepo({ id: mintedId, nodeId: `R_${mintedId}`, owner: `member-${stewardId}`, name: "minted", defaultBranch: "main", license: { spdx: "MIT" } })
     github.world.addRepo({ id: websiteId, nodeId: `R_${websiteId}`, owner: `member-${stewardId}`, name: "site", defaultBranch: "main", license: { spdx: "MIT" } })
+    github.world.addRepo({ id: bountyId, nodeId: `R_${bountyId}`, owner: `member-${stewardId}`, name: "bounty", defaultBranch: "main", license: { spdx: "MIT" } })
   }))
   const access: AccessScript = { permission: "admin", missing: [] }
   const slopbot = (request: Request) => new Response(JSON.stringify(repositoryAnswer(new URL(request.url), access)), { headers: { "content-type": "application/json" } })
@@ -405,6 +407,30 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     const text = JSON.stringify(manifest(pending, { contribution: { ...contribution, approvedScope: "🔧".repeat(6), maintainerNotes: "📝".repeat(2000) } }))
     try seedApplication(application, pending.id, `member-${stewardId}/other`, text, null)
     const published = try area.request(`/api/v1/project-applications/${application}/publish`, { json: {}, as: steward })
+    const bountyPending = try listed("pending-bounty", "bounty", bountyId)
+    const bountyRepository = `member-${stewardId}/bounty`
+    const contact = { githubId: String(stewardId), githubLogin: `member-${stewardId}` }
+    const bountyText = JSON.stringify(manifest(bountyPending, {
+      reward: { ...manifest(bountyPending).reward, feeBasisPoints: 200 },
+      escrow: { schemaVersion: "1", effectiveCycle: "2026-12", chain: "ethereum", feeBasisPoints: 200, withdrawalFeeBasisPoints: 200, feeMode: "deduct-from-gross", deployments: [] },
+      securityBounty: {
+        version: "1", status: "paused", rewardMode: "separate", eligibility: "in-scope-security",
+        amount: { currency: "USDC", decimals: 6, grossMinor: "250000000", network: "base" },
+        split: { researcherBasisPoints: 10000, slopBasisPoints: 1500 },
+        sponsor: { name: "Slop", githubId: null },
+        funding: { state: "pledged" },
+        capacity: { awards: 3, closesAt: null, exhaustionRule: "Each qualifying finding is decided on its own." },
+        scope: { sourceRevisions: [{ repository: bountyRepository, commit: "0".repeat(40) }], deployments: [], includedAssets: [bountyRepository], excludedDependencies: [], testingPermission: "Use local tests with synthetic funds only.", severityRubric: "Critical findings lose funds.", lossDefinition: "Any loss of user funds." },
+        intake: { kind: "github-private-vulnerability-reporting", repository: bountyRepository },
+        responseTargets: { acknowledgeHours: 24, triageBusinessDays: 3, updateIntervalDays: 7 },
+        approvers: { technical: [contact], financial: [contact], dispute: [contact] },
+        dispute: { authority: "advisory", process: "Request a review through the private case appeal." },
+        disclosure: "Keep reports private until the owner approves disclosure.",
+        safeHarbor: "Report in good faith and follow the published testing rules.",
+      },
+    }))
+    try seedApplication("app_creation0002", bountyPending.id, bountyRepository, bountyText, null)
+    const bountyPublished = try area.request("/api/v1/project-applications/app_creation0002/publish", { json: {}, as: steward })
     const publication = try area.sql("SELECT p.revision, p.status, p.source_application_id, a.status AS application FROM projects p JOIN project_applications a ON a.id = p.source_application_id WHERE p.id = ?", pending.id)
     const funded = try listed("funded-tool", "funded", fundedId)
     const route = { network: "base", asset: "USDC", address: "0x2222222222222222222222222222222222222222", effectiveAt: "2026-11-01T00:00:00.000Z", replacedAt: null }
@@ -423,12 +449,14 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     const renamedNext = String(field(nextActionOf(renamedSetup), "message") ?? "")
     try same({
       published: [published.status, ...project(published)],
+      bountyPublished: [bountyPublished.status, ...project(bountyPublished), refused(bountyPublished)[2]],
       publication,
       kept: refused(kept),
       incomplete: refused(incomplete),
       renamedSetup: [renamedSetup.status, renamedAuthority.includes(`member-${stewardId}/new-name`), !renamedAuthority.includes(`member-${stewardId}/old-name`), renamedNext.includes(`member-${stewardId}/new-name`), !renamedNext.includes(`member-${stewardId}/old-name`)],
     }, {
       published: [201, 1, "paused", "community"],
+      bountyPublished: [201, 1, "paused", "community", null],
       publication: [{ revision: 1, status: "paused", source_application_id: application, application: "approved" }],
       kept: [422, "financial_change_restricted", "A funded project keeps its network, asset and vault"],
       incomplete: [422, "invalid_manifest", "project.contribution.approvedScope is invalid"],

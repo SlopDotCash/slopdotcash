@@ -630,9 +630,10 @@ effect function publishStored(application: StoredApplication, actor: Actor) {
     const reason = application.change_reason === null || application.change_reason === "" ? undefined : application.change_reason.slice(0, 500)
     return answer(try revise(application.project_id, actor, { manifest, expectedRevision: application.expected_revision, ...(reason === undefined ? {} : { reason }) }, { applicationId: application.id }))
   }
-  try decodedManifest(manifest, {})
+  const decoded = try decodedManifest(manifest, { escrow: newProjectEscrow(manifest.escrow), securityBounty: manifest.securityBounty })
   const refused = try newProjectRefusal(manifest, { githubId: actor.githubId, githubLogin: actor.login }, true, try isoNow())
   if (refused !== undefined) throw refused
+  if (manifest.securityBounty !== undefined) try publishedProgram({ projectId: decoded.id, actor, previous: undefined, next: manifest, status: undefined, canManageContacts: false })
   try registryFits(manifest, false)
   const checked = try authorized(manifest, accessActor(actor))
   const by = idOf(actor.githubId)
