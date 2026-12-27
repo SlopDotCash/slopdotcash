@@ -20,6 +20,15 @@ describe("usd-invoice --funder-url", () => {
       "https://[fe80::1]/acme",
       "https://[::ffff:7f00:1]/acme",
       "https://intranet.local/acme",
+      "https://[::7f00:1]/acme",
+      "https://[64:ff9b::7f00:1]/acme",
+      "https://[64:ff9b:1::7f00:1]/acme",
+      "https://[::ffff:0:7f00:1]/acme",
+      "https://[ff02::1]/acme",
+      "https://[2001:db8::1]/acme",
+      "https://[100::1]/acme",
+      "https://metadata.internal/acme",
+      "https://router.home.arpa/acme",
     ]) {
       const rec = recorder();
       const code = await runCli({

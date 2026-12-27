@@ -110,20 +110,69 @@ function isNonPublicIpv4(host: string): boolean {
   );
 }
 
+function ipv6Groups(bare: string): readonly number[] | null {
+  const halves = bare.split("::");
+  if (halves.length > 2) return null;
+  const parseSide = (side: string): number[] | null => {
+    if (side === "") return [];
+    const groups: number[] = [];
+    for (const part of side.split(":")) {
+      if (!/^[0-9a-f]{1,4}$/u.test(part)) return null;
+      groups.push(Number.parseInt(part, 16));
+    }
+    return groups;
+  };
+  const head = parseSide(halves[0] ?? "");
+  const tail = halves.length === 2 ? parseSide(halves[1] ?? "") : [];
+  if (head === null || tail === null) return null;
+  if (halves.length === 1) return head.length === 8 ? head : null;
+  if (head.length + tail.length > 7) return null;
+  return [...head, ...Array.from({ length: 8 - head.length - tail.length }, () => 0), ...tail];
+}
+
+function embeddedIpv4IsNonPublic(high: number, low: number): boolean {
+  return isNonPublicIpv4(`${String(high >> 8)}.${String(high & 0xff)}.${String(low >> 8)}.${String(low & 0xff)}`);
+}
+
 function isNonPublicHost(hostname: string): boolean {
   const host = hostname.toLowerCase().replace(/\.$/u, "");
-  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local")) return true;
+  if (
+    host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
+    host === "internal" || host.endsWith(".internal") ||
+    host === "home.arpa" || host.endsWith(".home.arpa")
+  ) return true;
   const bare = host.startsWith("[") && host.endsWith("]") ? host.slice(1, -1) : host;
   if (net.isIPv4(bare)) return isNonPublicIpv4(bare);
   if (!net.isIPv6(bare)) return false;
-  const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/u.exec(bare);
-  if (mapped !== null) {
-    const high = Number.parseInt(mapped[1] ?? "0", 16);
-    const low = Number.parseInt(mapped[2] ?? "0", 16);
-    return isNonPublicIpv4(`${String(high >> 8)}.${String(high & 0xff)}.${String(low >> 8)}.${String(low & 0xff)}`);
+  const g = ipv6Groups(bare);
+  if (g === null) return true;
+  const [g0 = 0, g1 = 0, g2 = 0, g3 = 0, g4 = 0, g5 = 0, g6 = 0, g7 = 0] = g;
+  // Embedded IPv4 in a known translation/tunnelling prefix is only as
+  // public as the IPv4 it carries: IPv4-mapped ::ffff:0:0/96,
+  // IPv4-compatible ::/96, IPv4-translated ::ffff:0:0:0/96, NAT64
+  // well-known 64:ff9b::/96 and local-use 64:ff9b:1::/48, 6to4
+  // 2002::/16, and the Teredo server address in 2001::/32.
+  if (g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0 && (g5 === 0 || g5 === 0xffff)) {
+    return embeddedIpv4IsNonPublic(g6, g7);
   }
-  const first = Number.parseInt(bare.split(":")[0] || "0", 16);
-  return bare === "::" || bare === "::1" || (first >= 0xfe80 && first <= 0xfebf) || (first >= 0xfc00 && first <= 0xfdff);
+  if (g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0xffff && g5 === 0) {
+    return embeddedIpv4IsNonPublic(g6, g7);
+  }
+  if (g0 === 0x0064 && g1 === 0xff9b && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0) {
+    return embeddedIpv4IsNonPublic(g6, g7);
+  }
+  if (g0 === 0x0064 && g1 === 0xff9b && g2 === 0x0001) {
+    return embeddedIpv4IsNonPublic(g3, g4) || embeddedIpv4IsNonPublic(g6, g7);
+  }
+  if (g0 === 0x2002) return embeddedIpv4IsNonPublic(g1, g2);
+  if (g0 === 0x2001 && g1 === 0) return embeddedIpv4IsNonPublic(g2, g3);
+  return (
+    (g0 >= 0xfe80 && g0 <= 0xfebf) || // link-local fe80::/10
+    (g0 >= 0xfc00 && g0 <= 0xfdff) || // unique-local fc00::/7
+    g0 >= 0xff00 || // multicast ff00::/8
+    (g0 === 0x2001 && g1 === 0x0db8) || // documentation 2001:db8::/32
+    (g0 === 0x0100 && g1 === 0 && g2 === 0 && g3 === 0) // discard 100::/64
+  );
 }
 
 function isLoopbackOrigin(origin: string): boolean {
