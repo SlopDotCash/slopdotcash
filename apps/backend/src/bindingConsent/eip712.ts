@@ -7,8 +7,9 @@ export function isDigitCode(code: number): boolean {
 }
 
 export function isUint64Decimal(value: string): boolean {
-  //@ ensures \result <==> 1 <= value.length && value.length <= 19 && (value.length == 1 || value.charCodeAt(0) != 48) && forall(i, 0 <= i && i < value.length ==> isDigitCode(value.charCodeAt(i)))
-  if (value.length < 1 || value.length > 19) return false;
+  //@ ensures \result <==> 1 <= value.length && value.length <= 20 && (value.length < 20 || value <= "18446744073709551615") && (value.length == 1 || value.charCodeAt(0) != 48) && forall(i, 0 <= i && i < value.length ==> isDigitCode(value.charCodeAt(i)))
+  if (value.length < 1 || value.length > 20) return false;
+  if (value.length === 20 && value > "18446744073709551615") return false;
   if (value.length > 1 && value.charCodeAt(0) === 48) return false;
   let i = 0;
   while (i < value.length) {
