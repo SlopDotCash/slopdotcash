@@ -23,6 +23,8 @@ function wellFormedPng(bytes: Uint8Array): boolean {
   let offset = 8;
   let first = true;
   let data = false;
+  let width = 0;
+  let height = 0;
   while (offset + 12 <= bytes.length) {
     const length = uint32(bytes, offset);
     const end = offset + 12 + length;
@@ -43,7 +45,20 @@ function wellFormedPng(bytes: Uint8Array): boolean {
         at(bytes, offset + 20) > 1
       )
         return false;
+      width = uint32(bytes, offset + 8);
+      height = uint32(bytes, offset + 12);
     }
+    if (
+      type === "fcTL" &&
+      (length !== 26 ||
+        uint32(bytes, offset + 12) === 0 ||
+        uint32(bytes, offset + 16) === 0 ||
+        uint32(bytes, offset + 20) + uint32(bytes, offset + 12) > width ||
+        uint32(bytes, offset + 24) + uint32(bytes, offset + 16) > height ||
+        at(bytes, offset + 32) > 2 ||
+        at(bytes, offset + 33) > 1)
+    )
+      return false;
     first = false;
     if (crc32(bytes.subarray(offset + 4, offset + 8 + length)) !== uint32(bytes, offset + 8 + length)) return false;
     offset = end;
