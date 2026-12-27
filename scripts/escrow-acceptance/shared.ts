@@ -99,6 +99,15 @@ export function testActor(role: ActorRole, assetIndex: number): TestActor {
 export function isAcceptanceNetwork(value: string): value is AcceptanceNetwork {
   return (ACCEPTANCE_NETWORKS as readonly string[]).includes(value);
 }
+/** A repeated local network would rerun one proof and overwrite its summary entry. */
+export function assertNoRepeatedLocalNetwork(networks: readonly string[]) {
+  const seen = new Set<string>();
+  for (const network of networks) {
+    if (seen.has(network))
+      throw new Error(`Local network ${network} is repeated`);
+    seen.add(network);
+  }
+}
 export function isLoopbackRpc(rpcUrl: string): boolean {
   const { hostname } = new URL(rpcUrl);
   return ["127.0.0.1", "localhost", "[::1]"].includes(hostname);

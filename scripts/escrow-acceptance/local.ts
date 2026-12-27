@@ -27,6 +27,7 @@ import { solanaBase58 } from "../../contracts/solana/adapter";
 import { ESCROW_NETWORKS } from "../../src/lib/escrow-policy.mjs";
 import { startLocalSolanaValidator } from "../local-solana-validator.mjs";
 import {
+  assertNoRepeatedLocalNetwork,
   type Evidence,
   jsonRpc,
   loadEvidence,
@@ -65,6 +66,7 @@ const MONTHLY_WINDOW_TIME = Date.UTC(2026, 11, 5) / 1000;
 const networks = requested.length
   ? requested
   : [...Object.keys(FORKS), "solana-localnet"];
+assertNoRepeatedLocalNetwork(networks);
 const out = resolve(
   process.env.ESCROW_ACCEPTANCE_LOCAL_OUT ??
     join(root, "evidence", "escrow-acceptance-local"),
