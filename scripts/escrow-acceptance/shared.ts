@@ -406,8 +406,17 @@ export async function jsonRpc(
   if (!response.ok) throw new Error(`${method}: RPC HTTP ${response.status}`);
   const body = (await response.json()) as {
     result?: unknown;
-    error?: { message?: string; data?: unknown };
-  };
+    error?: { message?: string; data?: unknown } | null;
+  } | null;
+  // A JSON-RPC response carries a result (possibly null) or an error; a body
+  // with neither is malformed, not an undefined result for callers to cast.
+  if (
+    !body ||
+    typeof body !== "object" ||
+    Array.isArray(body) ||
+    (!body.error && !Object.hasOwn(body, "result"))
+  )
+    throw new Error(`${method}: malformed RPC response`);
   if (body.error)
     throw new RpcError(
       `${method}: ${body.error.message ?? "RPC error"}`,
