@@ -231,7 +231,21 @@ export function treasuryReport(input: { readonly registry: Registry; readonly mo
     const last = pages.at(-1);
     if (last === undefined || nextBefore(read.projectId, last, from) !== undefined) throw new RangeError(`the deposits of ${read.projectId} were cut short`);
     if (pages.some((page) => page.total !== last.total)) throw new RangeError(`the deposits of ${read.projectId} changed while they were being read`);
-    const listed = new Map(pages.flatMap((page) => page.deposits).map((deposit) => [deposit.id, deposit]));
+    const listed = new Map<string, DepositPage["deposits"][number]>();
+    for (const deposit of pages.flatMap((page) => page.deposits)) {
+      const existing = listed.get(deposit.id);
+      if (
+        existing !== undefined &&
+        (existing.network !== deposit.network ||
+          walletKey(existing.depositor) !== walletKey(deposit.depositor) ||
+          existing.amountBase !== deposit.amountBase ||
+          walletKey(existing.assetAddress) !== walletKey(deposit.assetAddress) ||
+          existing.assetDecimals !== deposit.assetDecimals ||
+          existing.depositedAt !== deposit.depositedAt)
+      )
+        throw new RangeError(`the deposits of ${read.projectId} name ${deposit.id} with conflicting records while they were being read`);
+      listed.set(deposit.id, deposit);
+    }
     if (last.deposits.length < fundersPage && listed.size !== last.total) throw new RangeError(`the deposits of ${read.projectId} were cut short`);
     for (const deposit of listed.values()) {
       const amount = pricedMicro(deposit);
