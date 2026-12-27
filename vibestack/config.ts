@@ -1184,6 +1184,115 @@ function registerYamlFlowAnchors(
   }
 }
 
+type PendingYamlAnchor = { name: string; indent: number; items: string[] };
+type PendingYamlFlowAnchor = {
+  name: string;
+  buffer: string;
+  quote: "'" | '"' | undefined;
+  scalarStart: boolean;
+};
+
+function collectPrePackagesAnchors(
+  line: string,
+  anchors: Map<string, readonly string[]>,
+  stripped: ReturnType<typeof stripYamlComment>,
+): { pendingAnchor?: PendingYamlAnchor; pendingFlowAnchor?: PendingYamlFlowAnchor } {
+  let pendingAnchor: PendingYamlAnchor | undefined;
+  let pendingFlowAnchor: PendingYamlFlowAnchor | undefined;
+  // An anchor can also be defined on a sequence item of some other
+  // top-level list before `packages:` (`shared: [- &one libs/one]`
+  // written as a block sequence): register it so a later alias in
+  // `packages:` resolves instead of leaking the literal `*one`.
+  const seqItem = /^(\s*)-(?:\s+(.*)|\s*)$/u.exec(line);
+  if (seqItem) {
+    const { anchor, rest } = extractYamlAnchor((seqItem[2] ?? "").trim());
+    if (anchor) {
+      if (!rest) {
+        // Anchored block sequence: its items follow, indented past
+        // this item (pendingAnchor collects them like a key's).
+        pendingAnchor = { name: anchor, indent: seqItem[1]!.length + 1, items: [] };
+      } else if (rest.startsWith("[")) {
+        const endIdx = findFlowClose(rest);
+        if (endIdx >= 0) {
+          anchors.set(anchor, splitYamlFlowItems(rest.slice(1, endIdx), anchors));
+        } else {
+          pendingFlowAnchor = {
+            name: anchor,
+            buffer: rest,
+            quote: stripped.quote,
+            scalarStart: stripped.scalarStart,
+          };
+        }
+      } else if (!/^[^'"][^:]*:(?:\s|$)/u.test(rest)) {
+        // Anchored scalar (an anchored mapping item is not a package
+        // list, so `key: value` items are left unregistered).
+        const resolved = resolveYamlAlias(rest, anchors);
+        anchors.set(anchor, resolved ?? [unquoteYamlScalar(rest)].filter(Boolean));
+      }
+    }
+    if (!anchor && (rest.startsWith("[") || rest.startsWith("{"))) {
+      // Anchors inside an unanchored flow item of another list
+      // (`- [&one libs/one]`) still resolve in `packages:`.
+      const endIdx = findFlowClose(rest);
+      if (endIdx >= 0) {
+        registerYamlFlowAnchors(rest.slice(1, endIdx), anchors);
+      } else {
+        pendingFlowAnchor = {
+          name: "",
+          buffer: rest,
+          quote: stripped.quote,
+          scalarStart: stripped.scalarStart,
+        };
+      }
+    }
+    // Fall through: an anchored mapping value on the item
+    // (`- foo: &a libs/one`) is still registered by keyLine below.
+  }
+  const keyLine = new RegExp(
+    `^(\\s*)(?:${yamlPropertyPattern}\\s+)?(?:"[^"]+"|'[^']+'|[^:\\s][^:]*?)\\s*:(.*)$`,
+    "u",
+  ).exec(line);
+  if (keyLine) {
+    const { anchor, rest } = extractYamlAnchor(keyLine[2]!.trim());
+    if (anchor) {
+      if (!rest) {
+        pendingAnchor = { name: anchor, indent: keyLine[1]!.length, items: [] };
+      } else if (rest.startsWith("[")) {
+        const endIdx = findFlowClose(rest);
+        if (endIdx >= 0) {
+          anchors.set(anchor, splitYamlFlowItems(rest.slice(1, endIdx), anchors));
+        } else {
+          pendingFlowAnchor = {
+            name: anchor,
+            buffer: rest,
+            quote: stripped.quote,
+            scalarStart: stripped.scalarStart,
+          };
+        }
+      } else {
+        const resolved = resolveYamlAlias(rest, anchors);
+        anchors.set(anchor, resolved ?? [unquoteYamlScalar(rest)].filter(Boolean));
+      }
+    } else if (rest.startsWith("[") || rest.startsWith("{")) {
+      // Anchors inside an unanchored flow value of a preceding key
+      // (`defs: [&one apps/*]` / `defs: {one: &one apps/*}`) still
+      // resolve in `packages:`; the value itself is not a pattern.
+      const endIdx = findFlowClose(rest);
+      if (endIdx >= 0) {
+        registerYamlFlowAnchors(rest.slice(1, endIdx), anchors);
+      } else {
+        pendingFlowAnchor = {
+          name: "",
+          buffer: rest,
+          quote: stripped.quote,
+          scalarStart: stripped.scalarStart,
+        };
+      }
+    }
+  }
+  return { pendingAnchor, pendingFlowAnchor };
+}
+
 export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefined {
   const lines = yamlText.replace(/^\uFEFF/, "").split(/\r?\n/);
   const patterns: string[] = [];
@@ -1341,97 +1450,9 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
         }
         continue;
       }
-      // An anchor can also be defined on a sequence item of some other
-      // top-level list before `packages:` (`shared: [- &one libs/one]`
-      // written as a block sequence): register it so a later alias in
-      // `packages:` resolves instead of leaking the literal `*one`.
-      const seqItem = /^(\s*)-(?:\s+(.*)|\s*)$/u.exec(line);
-      if (seqItem) {
-        const { anchor, rest } = extractYamlAnchor((seqItem[2] ?? "").trim());
-        if (anchor) {
-          if (!rest) {
-            // Anchored block sequence: its items follow, indented past
-            // this item (pendingAnchor collects them like a key's).
-            pendingAnchor = { name: anchor, indent: seqItem[1]!.length + 1, items: [] };
-          } else if (rest.startsWith("[")) {
-            const endIdx = findFlowClose(rest);
-            if (endIdx >= 0) {
-              anchors.set(anchor, splitYamlFlowItems(rest.slice(1, endIdx), anchors));
-            } else {
-              pendingFlowAnchor = {
-                name: anchor,
-                buffer: rest,
-                quote: stripped.quote,
-                scalarStart: stripped.scalarStart,
-              };
-            }
-          } else if (!/^[^'"][^:]*:(?:\s|$)/u.test(rest)) {
-            // Anchored scalar (an anchored mapping item is not a package
-            // list, so `key: value` items are left unregistered).
-            const resolved = resolveYamlAlias(rest, anchors);
-            anchors.set(anchor, resolved ?? [unquoteYamlScalar(rest)].filter(Boolean));
-          }
-        }
-        if (!anchor && (rest.startsWith("[") || rest.startsWith("{"))) {
-          // Anchors inside an unanchored flow item of another list
-          // (`- [&one libs/one]`) still resolve in `packages:`.
-          const endIdx = findFlowClose(rest);
-          if (endIdx >= 0) {
-            registerYamlFlowAnchors(rest.slice(1, endIdx), anchors);
-          } else {
-            pendingFlowAnchor = {
-              name: "",
-              buffer: rest,
-              quote: stripped.quote,
-              scalarStart: stripped.scalarStart,
-            };
-          }
-        }
-        // Fall through: an anchored mapping value on the item
-        // (`- foo: &a libs/one`) is still registered by keyLine below.
-      }
-      const keyLine = new RegExp(
-        `^(\\s*)(?:${yamlPropertyPattern}\\s+)?(?:"[^"]+"|'[^']+'|[^:\\s][^:]*?)\\s*:(.*)$`,
-        "u",
-      ).exec(line);
-      if (keyLine) {
-        const { anchor, rest } = extractYamlAnchor(keyLine[2]!.trim());
-        if (anchor) {
-          if (!rest) {
-            pendingAnchor = { name: anchor, indent: keyLine[1]!.length, items: [] };
-          } else if (rest.startsWith("[")) {
-            const endIdx = findFlowClose(rest);
-            if (endIdx >= 0) {
-              anchors.set(anchor, splitYamlFlowItems(rest.slice(1, endIdx), anchors));
-            } else {
-              pendingFlowAnchor = {
-                name: anchor,
-                buffer: rest,
-                quote: stripped.quote,
-                scalarStart: stripped.scalarStart,
-              };
-            }
-          } else {
-            const resolved = resolveYamlAlias(rest, anchors);
-            anchors.set(anchor, resolved ?? [unquoteYamlScalar(rest)].filter(Boolean));
-          }
-        } else if (rest.startsWith("[") || rest.startsWith("{")) {
-          // Anchors inside an unanchored flow value of a preceding key
-          // (`defs: [&one apps/*]` / `defs: {one: &one apps/*}`) still
-          // resolve in `packages:`; the value itself is not a pattern.
-          const endIdx = findFlowClose(rest);
-          if (endIdx >= 0) {
-            registerYamlFlowAnchors(rest.slice(1, endIdx), anchors);
-          } else {
-            pendingFlowAnchor = {
-              name: "",
-              buffer: rest,
-              quote: stripped.quote,
-              scalarStart: stripped.scalarStart,
-            };
-          }
-        }
-      }
+      const collected = collectPrePackagesAnchors(line, anchors, stripped);
+      if (collected.pendingAnchor) pendingAnchor = collected.pendingAnchor;
+      if (collected.pendingFlowAnchor) pendingFlowAnchor = collected.pendingFlowAnchor;
       continue;
     }
 
