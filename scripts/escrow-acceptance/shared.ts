@@ -339,6 +339,22 @@ export function newEvidence(input: {
   };
 }
 
+/**
+ * An explicitly supplied run id, or undefined to mint a fresh one. An empty
+ * or whitespace-bearing ESCROW_ACCEPTANCE_RUN_ID must not slip through: the
+ * empty string is not nullish, so it would become the run id itself and make
+ * every derived onchain project id deterministic across runs (the same vault
+ * key for the same owner and asset), instead of unique to this run.
+ */
+export function acceptanceRunId(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  if (!value || /\s/.test(value))
+    throw new Error(
+      "ESCROW_ACCEPTANCE_RUN_ID must be a non-empty id without whitespace, or unset",
+    );
+  return value;
+}
+
 export function requireEnv(name: string): string {
   const value = process.env[name];
   if (!value) throw new Error(`${name} is required`);
