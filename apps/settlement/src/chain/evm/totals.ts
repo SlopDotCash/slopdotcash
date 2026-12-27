@@ -93,6 +93,6 @@ export function conservedTotals(read: VaultTotalsRead, observed: { readonly pend
   const pending = needsPendingMonthly(counters) ? (observed.pendingMonthly === undefined ? undefined : decodeUint(observed.pendingMonthly, U256_MAX)) : 0n;
   if (pending === undefined) return refused("NotConserved");
   const held = counters.free + counters.reservedPrincipal + counters.reservedFees + pending;
-  if (counters.deposited !== accountedGross(counters) + pending || pending > U128_MAX || counters.balance < held + counters.accruedFees) return refused("NotConserved");
+  if (counters.withdrawalFees > counters.grossWithdrawn || counters.deposited !== accountedGross(counters) + pending || pending > U128_MAX || counters.balance < held + counters.accruedFees) return refused("NotConserved");
   return { kind: "Totals", totals: { ...read, pendingMonthly: pending, reserved: pending > 0n ? counters.reservedPrincipal + counters.reservedFees + pending : undefined } };
 }
