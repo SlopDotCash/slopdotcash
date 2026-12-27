@@ -108,8 +108,10 @@ export effect function submitPicks(actor: string, id: string, batch: number, pic
 
 export effect function existingPicks(actor: string, id: string, batch: number | undefined) {
   if (batch === undefined) return false
-  const list = call(prizePicksList, { params: { id, batch: String(batch) } }, { limitBytes: prizeLimitBytes, expectedActor: actor }) catch () => undefined
-  return list?.status === "ready" || list?.status === "signed"
+  const list = call(prizePicksList, { params: { id, batch: String(batch) } }, { limitBytes: prizeLimitBytes, expectedActor: actor }) catch (failure) => ({ failure })
+  if (!("failure" in list)) return list.status === "ready" || list.status === "signed"
+  if (list.failure._tag === "Refused" && list.failure.status === 404) return false
+  throw list.failure
 }
 
 export type PicksOutcome =

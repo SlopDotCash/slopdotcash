@@ -99,7 +99,12 @@ function SignatureWait({ section, pot, actor, batch, followMs, stepWaitMs, walle
 }
 
 function PicksForm(props: Controls) {
-  const { section, pot, actor, busy, act, reload, symbol } = props;
+  const [probe, setProbe] = useState(0);
+  return <PicksFormBody key={probe} {...props} onRetry={() => setProbe(probe + 1)} />;
+}
+
+function PicksFormBody(props: Controls & { readonly onRetry: () => void }) {
+  const { section, pot, actor, busy, act, reload, symbol, onRetry } = props;
   const [rows, setRows] = useState<ReadonlyArray<Row>>(() => [emptyRow(0)]);
   const [problem, setProblem] = useState("");
   const [submitted, setSubmitted] = useState<{ readonly batch: number; readonly attempt: number }>();
@@ -147,6 +152,7 @@ function PicksForm(props: Controls) {
     </section>
   );
   if (submitted !== undefined) return <SignatureWait key={submitted.attempt} {...props} batch={submitted.batch} onDone={() => setSubmitted(undefined)} form={form} />;
+  if (existing.status === "failed") return <Alert variant="destructive" action={<Button variant="secondary" onClick={onRetry}>Retry</Button>}>Your earlier picks list could not be checked.</Alert>;
   if (followed && batch !== undefined && existing.status === "done" && existing.value) return <SignatureWait key="existing" {...props} batch={batch} onDone={() => setFollowed(false)} form={form} />;
   return form();
 }
