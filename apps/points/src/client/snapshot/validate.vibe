@@ -890,7 +890,7 @@ function traceDoublingProblem(registry: Registry, snapshot: LeaderboardSnapshot)
       paired.occurredAt !== event.occurredAt || paired.repository !== event.repository || paired.source.id !== event.source.id || millis(event.occurredAt) < millis(traceDoublingEffectiveAt)) {
       return about([event], `snapshot.ledger trace doubling ${event.id} does not double its author's merged share`)
     }
-    const unit = `${event.actor.id}\0${event.workUnitId ?? ""}`
+    const unit = `${event.actor.id}\0${findRepository(registry, event.repository)?.projectId ?? event.repository}\0${event.workUnitId ?? ""}`
     if (units.has(unit)) return about([event], `snapshot.ledger trace doubling ${event.id} repeats a work unit`)
     const run = runs.get(event.traceRunId ?? "")
     if (run === undefined || run.githubUserId !== String(githubUserIdFromNodeId(event.actor.id)) || millis(run.finalizedAt) > millis(event.occurredAt) ||
