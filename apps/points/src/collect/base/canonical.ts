@@ -23,6 +23,10 @@ function isItem(value: unknown): value is Fields {
   return isRecord(value) && typeof value["id"] === "string" && isPlain(value);
 }
 
+function setOwn(copy: Record<string, unknown>, key: string, value: unknown): void {
+  Object.defineProperty(copy, key, { value, enumerable: true, writable: true, configurable: true });
+}
+
 function byText(left: readonly [string, unknown], right: readonly [string, unknown]): number {
   return left[0] < right[0] ? -1 : left[0] > right[0] ? 1 : 0;
 }
@@ -90,7 +94,7 @@ export function writtenInParts(root: unknown, emit: (part: string) => void): str
     const copy: Record<string, unknown> = {};
     for (const key of keys) {
       const item = value[key];
-      if (item !== undefined) copy[key] = field(key, item);
+      if (item !== undefined) setOwn(copy, key, field(key, item));
     }
     return copy;
   }
@@ -175,7 +179,7 @@ export function revivedFromParts(root: unknown, parts: Iterable<unknown>): unkno
       }));
     }
     const copy: Record<string, unknown> = {};
-    for (const key of keys) copy[key] = revived(value[key]);
+    for (const key of keys) setOwn(copy, key, revived(value[key]));
     return copy;
   }
 
