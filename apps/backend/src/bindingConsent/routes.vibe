@@ -266,6 +266,7 @@ effect function solanaBind(actor: Actor, step: SolanaStep) {
   const attesters = try SolanaAttesters
   if (attesters.ordinary === undefined && attesters.privateScope === undefined && attesters.prize === undefined) throw refused(rows.identityAttesterUnavailable)
   const listed = try optionalDeployments()
+  if (step === "complete" && listed === undefined) throw refused(rows.paymentsUnavailable)
   const served = step === "prepare" ? listed : []
   const now = try Clock.currentTimeMillis
   const by = actor.githubId

@@ -396,17 +396,23 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     const escrowCalls = attested.length
     const prepare = try pay(member, "solana-bind/prepare", { obligationId: obligation })
     const signed = try bindingTransaction(true, prizeWallet)
+    try area.sql(`INSERT INTO prize_pots (id, request_key, sponsor_github_id, sponsor_login, title, description, repositories, network, token, rule, stated_amount, window_start, window_end, payout_deadline, prize_id, creation_tx, vault, owner, deployment, status, created_at, registered_at)
+      VALUES ('p_solana_dup', 'binding-prize-0004', 9, 'sponsor', 'A prize', 'A prize for contributors in the window.', '[]', 'solana-mainnet', 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', 'picks', '500000000', 1, 2, 3, ?, ?, ?, ?, ?, 'registered', '2026-12-11T00:00:00.000Z', '2026-12-11T00:00:00.000Z')`, prizeId, "6".repeat(88), attesterAddress, attesterAddress, deployment)
+    const unreadable = try pay(member, "solana-bind/complete", { obligationId: obligation, transaction: signed })
+    try area.sql("DELETE FROM prize_pots WHERE id = 'p_solana_dup'")
     const completed = try pay(member, "solana-bind/complete", { obligationId: obligation, transaction: signed })
     const payment = { obligationId: obligation, network: "solana-mainnet", vault: solanaPrize, githubUserId: "307", claimId: wallet.claimId, claimDigest, destination: prizeWallet.address, idempotencyKey: "prize-attempt-1" }
     try same({
       wallet: wallet.authorized,
       prepare: [prepare.status, prepare.body],
+      unreadable: outcome(unreadable),
       completed: [completed.status, completed.body],
       prizeAttested: prizeAttested.map((call) => [call.path, call.key, call.body]),
       escrowCalls: attested.length - escrowCalls,
     }, {
       wallet: [200, null],
       prepare: [200, { transactionId: "prize-binding-1", transaction: prepared.transaction, attesterSignature: "c2lnbmF0dXJl", bindingContext: { vault: solanaPrize, programId, projectPda: solanaPrize, networkDomain, kind: "prize", githubUserId: "307", destination: prizeWallet.address, claimDigest } }],
+      unreadable: [503, "payments_unavailable"],
       completed: [200, { transactionId: "prize-binding-1" }],
       prizeAttested: [
         ["/v1/prize/bind", "prize-attempt-1", payment],
