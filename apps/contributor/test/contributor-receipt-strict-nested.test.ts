@@ -6,8 +6,8 @@ import { TRACE_AUTHORITY } from "../src/client/receipts/receipt.schema.ts";
 const SHA_A = "a".repeat(64);
 const SHA_B = "b".repeat(64);
 const SHA_C = "c".repeat(64);
-const PUBKEY = "A".repeat(54);
-const SIG = "B".repeat(86);
+const PUBKEY = "A".repeat(59);
+const SIG = `${"B".repeat(85)}A`;
 
 const REGISTRY: ReceiptRegistry = [
   {
@@ -114,6 +114,23 @@ describe("parseRunReceipt strict nested object validation", () => {
     for (const bad of [null, "bogus", 42, []]) {
       const v1WithBadAck = parseRunReceipt(validV1Receipt({ policyAcknowledgement: bad }), REGISTRY);
       expect(v1WithBadAck.kind).toBe("invalid");
+    }
+  });
+});
+
+describe("parseRunReceipt device key and signature spelling", () => {
+  it("refuses non-canonical device public key spellings while keeping the DER SPKI form", () => {
+    // 44-byte DER SPKI Ed25519 key: exactly 59 unpadded base64url chars.
+    expect(parseRunReceipt(validV1Receipt(), REGISTRY).kind).toBe("valid");
+    for (const bad of ["A".repeat(43), "A".repeat(54), "A".repeat(58), "A".repeat(60), `${"A".repeat(58)}B`, "A".repeat(4096)]) {
+      expect(parseRunReceipt(validV1Receipt({ devicePublicKey: bad }), REGISTRY).kind).toBe("invalid");
+    }
+  });
+
+  it("refuses non-canonical device signature spellings while keeping the 64-byte form", () => {
+    // 64-byte Ed25519 signature: exactly 86 unpadded base64url chars.
+    for (const bad of ["B".repeat(64), "B".repeat(85), "B".repeat(87), "B".repeat(86), "B".repeat(4096)]) {
+      expect(parseRunReceipt(validV1Receipt({ deviceSignature: bad }), REGISTRY).kind).toBe("invalid");
     }
   });
 });
