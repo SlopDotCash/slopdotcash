@@ -205,7 +205,7 @@ function automaticSection(section: string, resolution: Automatic, counted: Reado
   let newEnd = 0;
   let hunks = 0;
   for (const line of lines.slice(1)) {
-    const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(?:.*)$/u.exec(line);
+    const hunk = /^@@ -(0|[1-9]\d*)(?:,(0|[1-9]\d*))? \+(0|[1-9]\d*)(?:,(0|[1-9]\d*))? @@(?:.*)$/u.exec(line);
     if (hunk) {
       if (oldRemaining || newRemaining) return null;
       const oldStart = Number(hunk[1]);
@@ -280,7 +280,7 @@ function combinedRanges(line: string, parents: number): Range[] | null {
   if (fields.length !== parents + 1) return null;
   const ranges: Range[] = [];
   for (const [index, field] of fields.entries()) {
-    const match = (index < parents ? /^-(\d+)(?:,(\d+))?$/u : /^\+(\d+)(?:,(\d+))?$/u).exec(field);
+    const match = (index < parents ? /^-(0|[1-9]\d*)(?:,(0|[1-9]\d*))?$/u : /^\+(0|[1-9]\d*)(?:,(0|[1-9]\d*))?$/u).exec(field);
     if (!match) return null;
     ranges.push({ start: Number(match[1]), count: Number(match[2] ?? 1) });
   }
