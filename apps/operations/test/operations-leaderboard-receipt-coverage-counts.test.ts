@@ -27,4 +27,18 @@ describe(`leaderboard receipt coverage counts (${citation})`, () => {
     expect(coverageOf("7", "10")).toBeNull();
     expect(coverageOf(0, 0)).toBeNull();
   });
+
+  it("does not default a malformed count to a measured zero", () => {
+    expect(coverageOf(undefined, 10)).toBeNull();
+    expect(coverageOf("7", 10)).toBeNull();
+    expect(coverageOf(null, 10)).toBeNull();
+    expect(coverageOf(Number.POSITIVE_INFINITY, 10)).toBeNull();
+    expect(coverageOf(7, "10")).toBeNull();
+    expect(coverageOf(0, 10)).toEqual({ valid: 0, eligible: 10 });
+    expect(coverageOf(Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER)).toEqual({
+      valid: Number.MAX_SAFE_INTEGER,
+      eligible: Number.MAX_SAFE_INTEGER,
+    });
+    expect(coverageOf(1, Number.MAX_SAFE_INTEGER + 1)).toBeNull();
+  });
 });

@@ -261,8 +261,8 @@ export function aggregateLeaderboard(lbInput: unknown) {
   }
   cats.set("merged-pull-request", merged.size);
   const cov = asRecord(lb.attributionCoverage) ?? {};
-  const eligibleSourceCount = asNumber(cov.eligibleSourceCount);
-  const validSourceCount = asNumber(cov.validSourceCount);
+  const eligibleSourceCount = typeof cov.eligibleSourceCount === "number" ? cov.eligibleSourceCount : null;
+  const validSourceCount = typeof cov.validSourceCount === "number" ? cov.validSourceCount : null;
   const counts = asRecord(asRecord(lb.source)?.counts);
   const openPullRequests = typeof counts?.openPullRequests === "number" ? counts.openPullRequests : null;
   return {
