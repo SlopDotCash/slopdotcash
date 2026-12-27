@@ -98,6 +98,11 @@ function wellFormedJpeg(bytes: Uint8Array): boolean {
     if (offset + 4 > n) return false;
     const length = (at(bytes, offset + 2) << 8) | at(bytes, offset + 3);
     if (length < 2 || offset + 2 + length > n) return false;
+    if (marker === 0xe2 && length >= 14 && ascii(bytes, offset + 4, 12) === "ICC_PROFILE\0") {
+      const sequence = at(bytes, offset + 16);
+      const total = at(bytes, offset + 17);
+      if (length < 16 || sequence === 0 || total === 0 || sequence > total) return false;
+    }
     if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) hasSof = true;
     offset += 2 + length;
     if (marker === 0xda) {
