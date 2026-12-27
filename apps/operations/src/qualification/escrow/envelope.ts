@@ -166,6 +166,7 @@ function legacy(items: ReadonlyArray<Item>): Envelope {
   if (items.length !== 9 || v === undefined) return { kind: "malformed", issue: "a legacy transaction has nine fields" };
   if (v < 35n) return { kind: "malformed", issue: "a legacy transaction without a chain id (EIP-155) is refused" };
   const chainId = (v - 35n) / 2n;
+  if (chainId > (1n << 64n) - 1n) return { kind: "malformed", issue: "a legacy transaction chain id exceeds 64 bits" };
   const unsigned = items.slice(0, 6).map((item) => item.encoded);
   return decoded({
     chainId,
