@@ -265,7 +265,22 @@ function wellFormedIco(bytes: Uint8Array): boolean {
     if (!png && !wellFormedBitmap(body)) return false;
     const channels: Record<number, number> = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
     const depth = png ? at(body, 24) * (channels[at(body, 25)] ?? 0) : at(body, 14);
-    if (depth >= 8 && colorCount !== 0) return false;
+    // bColorCount is the palette size when it is under 256, and 0 at 256 or more
+    // colours; an exactly-8-bit palette image may still have a smaller palette
+    // (bitmap biClrUsed, PNG PLTE), while 8-bit greyscale has none.
+    let palette = 256;
+    if (png && at(body, 25) === 3) {
+      palette = 2 ** at(body, 24);
+      for (let offset = 8; offset + 12 <= body.length; offset += 12 + uint32(body, offset)) {
+        if (ascii(body, offset + 4, 4) === "PLTE") {
+          palette = uint32(body, offset) / 3;
+          break;
+        }
+      }
+    } else if (!png && depth <= 8) {
+      palette = ((at(body, 32) | (at(body, 33) << 8) | (at(body, 34) << 16) | (at(body, 35) << 24)) >>> 0) || 2 ** depth;
+    }
+    if (colorCount !== 0 && (depth > 8 || palette >= 256 || colorCount !== palette)) return false;
     end = offset + size;
   }
   return end === bytes.length;

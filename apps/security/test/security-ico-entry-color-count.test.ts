@@ -2,8 +2,8 @@
 import { describe, expect, it } from "vitest";
 import { wellFormedImage } from "../src/scanner/inspect/images.ts";
 
-const bitmap = (depth: number): Uint8Array => {
-  const palette = depth > 8 ? 0 : 4 * 2 ** depth;
+const bitmap = (depth: number, colors = 0): Uint8Array => {
+  const palette = depth > 8 ? 0 : 4 * (colors || 2 ** depth);
   const pixels = 40 + palette + 4;
   const bytes = new Uint8Array(depth === 32 ? pixels : pixels + 4);
   const view = new DataView(bytes.buffer);
@@ -12,6 +12,7 @@ const bitmap = (depth: number): Uint8Array => {
   view.setInt32(8, 2, true);
   view.setUint16(12, 1, true);
   view.setUint16(14, depth, true);
+  view.setUint32(32, colors, true);
   return bytes;
 };
 const crcTable = Uint32Array.from({ length: 256 }, (_, n) => {
@@ -30,16 +31,17 @@ const chunk = (type: string, data: Uint8Array): Uint8Array => {
   view.setUint32(8 + data.length, (crc ^ 0xffffffff) >>> 0);
   return out;
 };
-const png32 = (): Uint8Array => {
+const png = (colorType: number, palette = 0): Uint8Array => {
   const ihdr = new Uint8Array(13);
   const view = new DataView(ihdr.buffer);
   view.setUint32(0, 1);
   view.setUint32(4, 1);
   ihdr[8] = 8;
-  ihdr[9] = 6;
+  ihdr[9] = colorType;
   return new Uint8Array([
     0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
     ...chunk("IHDR", ihdr),
+    ...(palette ? chunk("PLTE", new Uint8Array(palette * 3)) : []),
     ...chunk("IDAT", new Uint8Array([0x78, 0x9c, 0x63, 0, 0, 0, 1, 0, 1])),
     ...chunk("IEND", new Uint8Array(0)),
   ]);
@@ -80,14 +82,21 @@ const twoEntries = (): Uint8Array => {
 };
 
 describe('scanner ICO entry structure (spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries")', () => {
-  it("lists an ICO as media only when an entry with at least 8-bit colour declares a zero colour count", () => {
+  it("lists an ICO as media only when an entry colour count matches its palette, or is zero for 256 or more colours", () => {
     expect(wellFormedImage("a.ico", ico(0))).toBe("ico");
     expect(wellFormedImage("a.ico", ico(1))).toBeNull();
     expect(wellFormedImage("a.ico", ico(16))).toBeNull();
     expect(wellFormedImage("a.ico", ico(255))).toBeNull();
-    expect(wellFormedImage("a.ico", ico(0, png32()))).toBe("ico");
-    expect(wellFormedImage("a.ico", ico(16, png32()))).toBeNull();
+    expect(wellFormedImage("a.ico", ico(0, png(6)))).toBe("ico");
+    expect(wellFormedImage("a.ico", ico(16, png(6)))).toBeNull();
     expect(wellFormedImage("a.ico", ico(16, bitmap(4), 4))).toBe("ico");
+    expect(wellFormedImage("a.ico", ico(16, bitmap(8, 16), 8))).toBe("ico");
+    expect(wellFormedImage("a.ico", ico(16, bitmap(8), 8))).toBeNull();
+    expect(wellFormedImage("a.ico", ico(8, bitmap(8, 16), 8))).toBeNull();
+    expect(wellFormedImage("a.ico", ico(16, png(3, 16), 8))).toBe("ico");
+    expect(wellFormedImage("a.ico", ico(16, png(3, 256), 8))).toBeNull();
+    expect(wellFormedImage("a.ico", ico(16, png(0), 8))).toBeNull();
+    expect(wellFormedImage("a.ico", ico(0, png(0), 8))).toBe("ico");
     expect(wellFormedImage("a.ico", twoEntries())).toBeNull();
   });
 });
