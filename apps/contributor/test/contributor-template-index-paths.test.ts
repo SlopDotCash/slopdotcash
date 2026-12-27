@@ -12,7 +12,7 @@ import {
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
-function buildRawIndex(contributorPaths: ReadonlyArray<string>) {
+function buildRawIndex(contributorPaths: ReadonlyArray<string>, rendererPaths: ReadonlyArray<string> = rendererSourcePaths) {
   const contributor = {
     sourcePath: "skills/project-contributor-template",
     files: contributorPaths.map((path) => ({ path, sha256: sha256Hex(bytes(path)) })),
@@ -30,7 +30,7 @@ function buildRawIndex(contributorPaths: ReadonlyArray<string>) {
     revisionStatus: "committed",
     contributor,
     reviewer,
-    renderer: { paths: [...rendererSourcePaths], sources: rendererSources, revisionStatus: "committed" },
+    renderer: { paths: [...rendererPaths], sources: rendererSources, revisionStatus: "committed" },
     acceptedRevisions: [...acceptedRevisions],
   });
 }
@@ -102,6 +102,15 @@ describe("templateIndex path validation", () => {
     expect(templateGroup("contributor", files)).toEqual({ kind: "unboundedTree" });
     const sortedPaths = ["SKILL.md", badPath].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
     expect(decodeTemplateIndex(buildRawIndex(sortedPaths))).toEqual({ kind: "unboundedTree", role: "contributor" });
+  });
+
+  it("rejects renderer paths that are not the digested renderer sources", () => {
+    expect(decodeTemplateIndex(buildRawIndex(["SKILL.md"], ["evil/unbound-renderer.mjs"]))).toEqual({
+      kind: "wrongRendererSources",
+    });
+    expect(decodeTemplateIndex(buildRawIndex(["SKILL.md"], [...rendererSourcePaths].reverse()))).toEqual({
+      kind: "wrongRendererSources",
+    });
   });
 
   it("continues to accept valid sorted relative template paths", () => {
