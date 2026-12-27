@@ -280,7 +280,7 @@ export async function runCli(options: RunCliOptions): Promise<number> {
   const { json, help, rest } = extractGlobalFlags(options.argv, byName);
   const [first, ...tail] = rest;
 
-  if (first === undefined || (first === "help" && (help || tail[0] === undefined))) {
+  if (first === undefined || (first === "help" && tail[0] === undefined)) {
     if (json) {
       emitJson(options.io, { ok: true, command: "help", data: { commands: options.commands.map(commandManifest) } });
     } else {
