@@ -208,6 +208,7 @@ export async function checkReferralFiles(options: {
         "referral_obligation_repeated",
       );
       obligations.add(accrual.obligationId);
+      const gross = units(accrual.grossBase);
       const accrued = units(accrual.accruedBase);
       const computed = units(accrual.computedBase);
       if (!COUNTED.has(accrual.outcome)) {
@@ -221,7 +222,7 @@ export async function checkReferralFiles(options: {
       requireEvidence(
         asset !== null &&
           asset.symbol === accrual.assetSymbol &&
-          computed === units(accrual.grossBase) * rate,
+          computed === gross * rate,
         "referral_accrual_arithmetic_mismatch",
       );
       const used = projects.get(accrual.projectId) ?? 0n;
