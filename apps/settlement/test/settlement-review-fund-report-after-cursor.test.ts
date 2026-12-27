@@ -4,7 +4,7 @@ import { reviewFundReportPath } from "../src/kernels/reviewFundReport.ts";
 
 describe("review fund report after cursor", () => {
   it("refuses a cursor that is not a whole receipt sequence", () => {
-    for (const after of [1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+    for (const after of [1.5, -1, -42, Number.NaN, Number.POSITIVE_INFINITY]) {
       assert.throws(() => reviewFundReportPath("demo", "pilot-fund", "2027-01", after), RangeError);
     }
   });
