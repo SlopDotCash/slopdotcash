@@ -2595,7 +2595,7 @@
     },
     {
       "path": "spec/backend/mergeActivity.md",
-      "sha256": "12948dca7181fa41d9d6725b9ba70e526229511ae9f2160545a2f197975d3a77",
+      "sha256": "fb6b82a6b85d9b5c0e4582f136895632617e243b1d35dfdac02031d11f9b79e4",
       "module": "backend__mergeActivity",
       "stories": [
         {
@@ -2690,7 +2690,7 @@
         },
         {
           "heading": "Story: Read each repository once a day and keep the last values on failure / Wanted issues are read with the activity and their label is created once",
-          "line": 216,
+          "line": 224,
           "definitions": [
             "LabelAttempt",
             "wantedLabelName",
@@ -2712,7 +2712,7 @@
         },
         {
           "heading": "Story: Read each repository once a day and keep the last values on failure / A path the project no longer lists is never read again and the next run deletes its row",
-          "line": 274,
+          "line": 282,
           "definitions": [
             "canUnlistPath",
             "unlistPath",
@@ -2727,11 +2727,12 @@
         },
         {
           "heading": "Story: Read each repository once a day and keep the last values on failure / Rules",
-          "line": 304,
+          "line": 312,
           "definitions": [
             "stepWritesOnlyMergeRows",
             "stepFailureKeepsLastValues",
             "stepObservedNeverGoesBack",
+            "stepLastMergeNeverGoesBack",
             "alwaysRunBounded",
             "alwaysUnobservedHasNoValues",
             "alwaysTimesOrdered",
