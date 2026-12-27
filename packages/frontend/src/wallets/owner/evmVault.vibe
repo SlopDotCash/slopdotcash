@@ -385,10 +385,11 @@ effect function depositEvidence(connection: EvmConnection, vault: EvmVault, depo
   if (read.receipt === undefined || read.status === "pending") return "pending" satisfies TransferCheck
   if (read.status === "failed") return "failed" satisfies TransferCheck
   const events = vaultEvents(vault.vault, read.receipt, "Deposited").filter(({ event }) => event.name === "Deposited" && same(event.depositor, depositor))
-  if (read.status === "included") return (events.length === 1 ? "received" : "pending") satisfies TransferCheck
-  if (events.length === 0 && (try vaultAbsent(connection, vault, read.receipt))) return "noVault" satisfies TransferCheck
   const [found] = events
-  if (events.length !== 1 || found === undefined || found.event.name !== "Deposited" || found.event.amount !== gross) throw refused(evmVaultMessages.notRequest)
+  const exact = events.length === 1 && found !== undefined && found.event.name === "Deposited" && found.event.amount === gross
+  if (read.status === "included") return (exact ? "received" : "pending") satisfies TransferCheck
+  if (events.length === 0 && (try vaultAbsent(connection, vault, read.receipt))) return "noVault" satisfies TransferCheck
+  if (!exact) throw refused(evmVaultMessages.notRequest)
   return "finalized" satisfies TransferCheck
 }
 
@@ -414,11 +415,12 @@ export effect function checkTransfer(connection: EvmConnection, vault: EvmVault,
   if (read.receipt === undefined || read.status === "pending") return "pending" satisfies TransferCheck
   if (read.status === "failed") return "failed" satisfies TransferCheck
   const events = vaultEvents(vault.vault, read.receipt, "UnusedWithdrawn")
-  if (read.status === "included") return (events.length === 1 ? "received" : "pending") satisfies TransferCheck
-  if (events.length === 0 && (try vaultAbsent(connection, vault, read.receipt))) return "noVault" satisfies TransferCheck
   const [found] = events
-  if (events.length !== 1 || found === undefined || found.event.name !== "UnusedWithdrawn" || found.event.gross !== gross || !same(found.event.destination, vault.owner)
-    || !payoutFeeAccepted(gross, found.event.fee, false) || found.event.net !== gross - found.event.fee) throw refused(evmVaultMessages.notRequest)
+  const exact = events.length === 1 && found !== undefined && found.event.name === "UnusedWithdrawn" && found.event.gross === gross && same(found.event.destination, vault.owner)
+    && payoutFeeAccepted(gross, found.event.fee, false) && found.event.net === gross - found.event.fee
+  if (read.status === "included") return (exact ? "received" : "pending") satisfies TransferCheck
+  if (events.length === 0 && (try vaultAbsent(connection, vault, read.receipt))) return "noVault" satisfies TransferCheck
+  if (!exact) throw refused(evmVaultMessages.notRequest)
   return "finalized" satisfies TransferCheck
 }
 
