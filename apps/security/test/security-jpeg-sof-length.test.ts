@@ -36,5 +36,9 @@ describe("jpeg start-of-frame length", () => {
     expect(wellFormedImage("a.jpg", jpeg(sof(0xc0, 2, 3), sos))).toBeNull();
     expect(wellFormedImage("a.jpg", jpeg(sof(0xc0, 1, 1, 6), sos))).toBeNull();
     expect(wellFormedImage("a.jpg", jpeg(sof(0xc0, 0, 0), sos))).toBeNull();
+    expect(wellFormedImage("a.jpg", jpeg(segment(0xc0, [8, 0, 1]), sos))).toBeNull();
+    expect(wellFormedImage("a.jpg", jpeg(segment(0xc0, [8, 0, 1, 0, 1]), sos))).toBeNull();
+    expect(wellFormedImage("a.jpg", jpeg(segment(0xc0, [8, 0, 1]), sos))).toBeNull();
+    expect(wellFormedImage("a.jpg", jpeg(segment(0xc0, [8, 0, 1, 0, 1]), sos))).toBeNull();
   });
 });
