@@ -219,13 +219,13 @@ function flagTokenShape(command: RegisteredCommand | undefined): FlagTokenShape 
   return { valueTokens, booleanShorts, stringShorts };
 }
 
-// A combined short cluster whose last letter is a string flag (e.g. "-up" for
+// A combined short cluster whose last short is a string flag (e.g. "-up" for
 // boolean -u plus string -p) takes the next token as that flag's value, just
 // like "-p" alone. Without this, a following --json/--help is extracted as a
 // global flag and the next positional is silently swallowed as the value.
 function expectsFlagValue(token: string, shape: FlagTokenShape): boolean {
   if (shape.valueTokens.has(token)) return true;
-  if (!/^-[A-Za-z]{2,}$/.test(token)) return false;
+  if (!token.startsWith("-") || token.length < 3) return false;
   const shorts = [...token.slice(1)];
   const last = shorts[shorts.length - 1] ?? "";
   return shape.stringShorts.has(last) && shorts.slice(0, -1).every((short) => shape.booleanShorts.has(short));
