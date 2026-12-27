@@ -111,6 +111,7 @@ interface PublicFile {
     referrerGithubId: string;
     grossBase: string;
     network: string;
+    paidTransaction: string;
     assetAddress: string;
     assetSymbol: string;
     computedBase: string;
@@ -208,6 +209,11 @@ export async function checkReferralFiles(options: {
         "referral_obligation_repeated",
       );
       obligations.add(accrual.obligationId);
+      requireEvidence(
+        typeof accrual.paidTransaction === "string" &&
+          /^\S+$/u.test(accrual.paidTransaction),
+        "referral_paid_transaction_invalid",
+      );
       const accrued = units(accrual.accruedBase);
       const computed = units(accrual.computedBase);
       if (!COUNTED.has(accrual.outcome)) {
