@@ -8,6 +8,7 @@ import { archivedState, authorityExplained, authorityLabel, authorityNoteShown, 
 import type { ListedProject } from "../home/listing.ts";
 import { type PublicRecord, RECORD_DATA_PATH, type RecordCyclePool, type RecordMonth, type RecordProject } from "../../reads/record.vibe";
 import { usePublicRecord } from "./usePublicRecord.ts";
+import { reviewStillOpen } from "./recordReview.ts";
 
 const ARCHIVE = "https://github.com/SlopDotCash/slopdotcash/tree/109c7640298f9e0652eed9056e78705b776f79a6/";
 const ARCHIVE_BLOB = "https://github.com/SlopDotCash/slopdotcash/blob/109c7640298f9e0652eed9056e78705b776f79a6/";
@@ -47,7 +48,7 @@ function poolState(c: RecordCyclePool, now: number): string {
     scheduled: f.has("execution-plan.json"),
     approved: f.has("allocation.json") || c.approvedAt !== null,
     cap: c.capUsdc === null ? "CapUnknown" : c.capUsdc > 0 ? "CapAbove" : "CapZero",
-    reviewOpen: c.reviewEndsAt !== null && Date.parse(c.reviewEndsAt) > now,
+    reviewOpen: reviewStillOpen(c.reviewEndsAt, now),
   });
   switch (state) {
     case "ArchivedPaid":
