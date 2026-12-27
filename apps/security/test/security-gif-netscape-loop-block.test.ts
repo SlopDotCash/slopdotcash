@@ -22,5 +22,8 @@ describe('scanner GIF Netscape loop block (spec/security/admission.md, "Every re
     expect(wellFormedImage("a.gif", gif("NETSCAPE2.0", [1, 0]))).toBeNull();
     expect(wellFormedImage("a.gif", gif("NETSCAPE2.0", [1, 0, 0, 0]))).toBeNull();
     expect(wellFormedImage("a.gif", gif("NETSCAPE2.0", [2, 0, 0]))).toBeNull();
+    const extra = [...gif("NETSCAPE2.0", [1, 0, 0])];
+    extra.splice(37, 0, 2, 0xaa, 0xbb);
+    expect(wellFormedImage("a.gif", new Uint8Array(extra))).toBeNull();
   });
 });
