@@ -41542,7 +41542,7 @@
     },
     {
       "path": "spec/slopbot/appeals.md",
-      "sha256": "168242988fc6c05aeaf75d34ab5b08aef1d4b0bb2d6f094d37c6aa809690c044",
+      "sha256": "f3231e20602b87a9ffd6898e0323a0dd2a71ab2528cf8a9e7845b709e5882aa6",
       "module": "slopbot__appeals",
       "stories": [
         {
@@ -41551,11 +41551,11 @@
         },
         {
           "heading": "Story: The draft is accepted or rejected, and escalated appeals go to a moderator",
-          "line": 177
+          "line": 178
         },
         {
           "heading": "Story: Unresolved appeals reach a moderator after seven days and stages are posted once",
-          "line": 278
+          "line": 279
         }
       ],
       "rules": [
@@ -41593,7 +41593,7 @@
         },
         {
           "heading": "Story: The author appeals and Slopbot triages first / Slopbot stores one draft, and the published criteria escalate it to a moderator",
-          "line": 90,
+          "line": 91,
           "definitions": [
             "canObserveTime",
             "observeTime",
@@ -41630,7 +41630,7 @@
         },
         {
           "heading": "Story: The draft is accepted or rejected, and escalated appeals go to a moderator / Only the appellant or a current maintainer answers a draft; rejection escalates",
-          "line": 179,
+          "line": 180,
           "definitions": [
             "ActorRole",
             "AuthorityCheck",
@@ -41654,7 +41654,7 @@
         },
         {
           "heading": "Story: The draft is accepted or rejected, and escalated appeals go to a moderator / Only a moderator other than the appellant decides an escalated appeal",
-          "line": 225,
+          "line": 226,
           "definitions": [
             "canModeratorDecide",
             "moderatorDecide",
@@ -41667,7 +41667,7 @@
         },
         {
           "heading": "Story: The draft is accepted or rejected, and escalated appeals go to a moderator / A verified maintainer reopen of the revision resolves the appeal as upheld, even after escalation",
-          "line": 252,
+          "line": 253,
           "definitions": [
             "ReopenRecord",
             "canMaintainerReopen",
@@ -41680,7 +41680,7 @@
         },
         {
           "heading": "Story: Unresolved appeals reach a moderator after seven days and stages are posted once / The scheduled dispatcher escalates an appeal still unresolved seven days after it opened",
-          "line": 280,
+          "line": 281,
           "definitions": [
             "due",
             "canDispatchDue",
@@ -41698,7 +41698,7 @@
         },
         {
           "heading": "Story: Unresolved appeals reach a moderator after seven days and stages are posted once / Each stage comment is posted once and a resolution retry resumes its recorded writes",
-          "line": 303,
+          "line": 304,
           "definitions": [
             "canPostDraft",
             "postDraft",
@@ -41715,7 +41715,7 @@
         },
         {
           "heading": "Story: Unresolved appeals reach a moderator after seven days and stages are posted once / Simulation samples cover authors and others, high and low stakes, bans and moderators",
-          "line": 333,
+          "line": 334,
           "definitions": [
             "spamSubject",
             "subjectValues",
@@ -41771,7 +41771,7 @@
         },
         {
           "target": "./closure.md",
-          "line": 114
+          "line": 115
         }
       ]
     },
@@ -42202,7 +42202,7 @@
     },
     {
       "path": "spec/slopbot/cardGate.md",
-      "sha256": "62bd42c73e03b8ab118ec915c089c9c044edf5ff4013d0e21c8dffb139899601",
+      "sha256": "5d45a8e1826f046d57261b59f97ca329292ce26857fe1a947f78d7d4aa215038",
       "module": "slopbot__cardGate",
       "stories": [
         {
@@ -42341,7 +42341,7 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / Waive and trust work only for someone with write access",
-          "line": 453,
+          "line": 455,
           "definitions": [
             "CommandStep",
             "RejectionMark",
@@ -42358,7 +42358,7 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / A charged rejection is read for a lost waive once a day for a week",
-          "line": 488,
+          "line": 490,
           "definitions": [
             "waiveLookSeconds",
             "lastWaiveLook",
@@ -42370,7 +42370,7 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / Samples cover each mode, ask and answer",
-          "line": 514,
+          "line": 516,
           "definitions": [
             "viewBase",
             "viewValues",
