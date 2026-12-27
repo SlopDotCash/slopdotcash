@@ -615,8 +615,12 @@ describe("payouts by bank transfer", () => {
     const marked = try waits
     list.names = { readAt: new Date(world.clock.now()).toISOString(), entries: listed }
     const gone = try waits
+    list.names = undefined
+    try world.run(chargeRun)
+    const unread = (try world.cards.payees()).payees[0]?.possibleMatches
+    list.names = { readAt: new Date(world.clock.now()).toISOString(), entries: listed }
     const undone = (try world.cards.decideName({ ...decision, reason: "The passport shows another person" })).status
-    assert.deepStrictEqual([marked, gone, undone, try waits], [["check", [{ entryId: "sdn-7", names: ["DOE, Jane Mary"], listed: true }]], ["check", [{ entryId: "sdn-7", names: [], listed: true }]], "recorded", [null, []]])
+    assert.deepStrictEqual([marked, gone, unread, undone, try waits], [["check", [{ entryId: "sdn-7", names: ["DOE, Jane Mary"], listed: true }]], ["check", [{ entryId: "sdn-7", names: [], listed: true }]], [{ entryId: "sdn-7", names: [], listed: true }], "recorded", [null, []]])
     assert.deepStrictEqual((try world.all("SELECT decision FROM card_name_decisions ORDER BY decision_id")).map((row) => row.decision), ["another-person", "listed", "another-person"])
   })
 

@@ -634,7 +634,7 @@ describe("Run the card gate on a repository", () => {
   });
 
   // spec/cards/payouts.md, "A payee's name is compared with the US Treasury's list, and a possible match waits for an administrator"
-  it("lets an owner decide about a payee's name on the Administration page with a reason, and change it later", async () => {
+  it("lets an owner decide about a payee's name with a reason and change it later", async () => {
     const owner = { id: 18633264, login: "octo-owner" } as const;
     await site.cards("paying");
     await site.deploy({ ADMIN_GITHUB_IDS: String(owner.id), PROJECT_MODERATOR_GITHUB_IDS: "", OPERATOR_GITHUB_IDS: "" });
