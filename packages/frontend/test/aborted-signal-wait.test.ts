@@ -22,4 +22,12 @@ describe("waiting on an already-aborted signal", () => {
     await nextRevalidation(AbortSignal.abort());
     expect(addEventListener).not.toHaveBeenCalled();
   }, 1000);
+
+  it("nextAddressChange settles when aborted after it starts waiting", async () => {
+    vi.stubGlobal("window", { addEventListener: vi.fn(), removeEventListener: vi.fn() });
+    const controller = new AbortController();
+    const waiting = nextAddressChange(controller.signal);
+    controller.abort();
+    await waiting;
+  }, 1000);
 });
