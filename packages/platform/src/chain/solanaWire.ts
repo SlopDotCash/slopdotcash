@@ -815,6 +815,28 @@ function addresses(list: ReadonlyArray<string>): ReadonlyArray<Address> {
   return list.map((text) => must(address(text), "loaded address is not an address"));
 }
 
+function innerInstructions(groups: ReadonlyArray<typeof RpcInner.Type>, instructionCount: number, accountCount: number): ReadonlyArray<InnerInstructions> {
+  return groups.map((inner) => {
+    const index = count(inner.index, "inner instruction index is not an exact integer");
+    if (index >= instructionCount) throw new Unreadable("inner instruction index is outside the transaction instructions");
+    return {
+      index,
+      instructions: inner.instructions.map((instruction) => {
+        const programIndex = count(instruction.programIdIndex, "inner program index is not an exact integer");
+        const accounts = instruction.accounts.map((accountIndex) => count(accountIndex, "inner account index is not an exact integer"));
+        if (programIndex >= accountCount || accounts.some((accountIndex) => accountIndex >= accountCount))
+          throw new Unreadable("inner instruction account index is outside the transaction accounts");
+        return {
+          programIndex,
+          accounts,
+          data: must(base58Decode(instruction.data), "inner instruction data is not base58"),
+          stackHeight: optionalCount(instruction.stackHeight, "stack height is not an exact integer"),
+        };
+      }),
+    };
+  });
+}
+
 /** @throws {never} */
 export function transactionFromRpc(reply: typeof RpcTransaction.Type, signature: Signature): Decoded<FetchedTransaction | undefined, string> {
   return readable(() => {
@@ -842,15 +864,11 @@ export function transactionFromRpc(reply: typeof RpcTransaction.Type, signature:
         postTokenBalances: tokenBalances(meta.postTokenBalances),
         loadedWritable: addresses(loaded?.writable ?? []),
         loadedReadonly: addresses(loaded?.readonly ?? []),
-        innerInstructions: (meta.innerInstructions ?? []).map((inner) => ({
-          index: count(inner.index, "inner instruction index is not an exact integer"),
-          instructions: inner.instructions.map((instruction) => ({
-            programIndex: count(instruction.programIdIndex, "inner program index is not an exact integer"),
-            accounts: instruction.accounts.map((index) => count(index, "inner account index is not an exact integer")),
-            data: must(base58Decode(instruction.data), "inner instruction data is not base58"),
-            stackHeight: optionalCount(instruction.stackHeight, "stack height is not an exact integer"),
-          })),
-        })),
+        innerInstructions: innerInstructions(
+          meta.innerInstructions ?? [],
+          decoded.value.message.instructions.length,
+          decoded.value.message.accountKeys.length + (loaded?.writable.length ?? 0) + (loaded?.readonly.length ?? 0),
+        ),
       },
     };
   });
