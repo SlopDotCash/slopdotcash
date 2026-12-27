@@ -25,7 +25,7 @@ describe('publish heading soundness (spec/outline.md, "Every story and rule need
     S.specs = [{ file, base: "stale", orig, was: outlineOf(file, orig), outline, deleted: false }];
     S.publishing = false;
     S.overwrite = [file];
-    const fetchStub = vi.fn(async () => ({ ok: true, json: async () => ({}) }));
+    const fetchStub = vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({}) }));
     vi.stubGlobal("fetch", fetchStub);
     try {
       await publish(true);
