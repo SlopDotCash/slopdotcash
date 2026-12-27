@@ -962,6 +962,230 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function swiftStringEnd(text: string, start: number, depth = 0): number {
+  let i = start;
+  let hashes = 0;
+  while (text[i] === "#" && hashes <= 16) { hashes++; i++; }
+  if (hashes > 16 || text[i] !== '"') return -1;
+  const multiline = text.startsWith('"""', i);
+  i += multiline ? 3 : 1;
+  const firstNewline = text.indexOf("\n", i);
+  while (i < text.length) {
+    if (multiline ? text.startsWith('"""', i) : text[i] === '"') {
+      let j = i + (multiline ? 3 : 1);
+      let closing = 0;
+      while (text[j] === "#") { closing++; j++; }
+      if (closing >= hashes) return i + (multiline ? 3 : 1) + hashes;
+      i = j;
+      continue;
+    }
+    if (text[i] === "\\") {
+      let j = i + 1;
+      let esc = 0;
+      while (text[j] === "#") { esc++; j++; }
+      if (esc === hashes && text[j] === "(") {
+        let parenDepth = 1;
+        j++;
+        while (j < text.length && parenDepth > 0) {
+          const inner = depth < 32 ? swiftStringEnd(text, j, depth + 1) : -1;
+          if (inner > j) { j = inner; continue; }
+          if (text[j] === "(") parenDepth++;
+          else if (text[j] === ")") parenDepth--;
+          j++;
+        }
+        i = j;
+        continue;
+      }
+      if (esc === hashes) { i = j + 1; continue; }
+    }
+    if (!multiline && text[i] === "\n") return i;
+    i++;
+  }
+  return multiline && firstNewline >= 0 ? firstNewline : text.length;
+}
+
+function swiftStringValue(text: string, start: number, end: number): string | null {
+  let i = start;
+  let hashes = 0;
+  while (text[i] === "#") { hashes++; i++; }
+  let raw: string;
+  if (text.startsWith('"""', i)) {
+    let body = text.slice(i + 3, Math.max(i + 3, end - hashes - 3));
+    if (body.startsWith("\r\n")) body = body.slice(2);
+    else if (body.startsWith("\n")) body = body.slice(1);
+    const lines = body.split("\n");
+    const indent = lines.length > 1 ? (/^[ \t]*/.exec(lines[lines.length - 1]!)?.[0] ?? "") : "";
+    raw = lines.map((line, idx) => idx === lines.length - 1 && /^[ \t]*$/.test(line) ? "" : line.startsWith(indent) ? line.slice(indent.length) : line).join("\n");
+  } else {
+    raw = text.slice(i + 1, end - hashes - 1);
+  }
+  if (raw.includes("\\" + "#".repeat(hashes) + "(")) return null;
+  if (hashes > 0) {
+    let rawInvalid = false;
+    const marker = "\\" + "#".repeat(hashes);
+    const markerRe = marker.replace(/[\\#]/g, "\\$&");
+    const decodedRaw = raw.replace(new RegExp(markerRe + "[ \\t]*\\r?\\n[ \\t]*|" + markerRe + "(u\\{[0-9A-Fa-f]+\\}|.)", "g"), (_match, esc: string | undefined) => {
+      if (esc === undefined) return "";
+      if (esc.startsWith("u{")) {
+        const cp = Number.parseInt(esc.slice(2, -1), 16);
+        if (cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) { rawInvalid = true; return ""; }
+        return String.fromCodePoint(cp);
+      }
+      if (esc === "n") return "\n";
+      if (esc === "r") return "\r";
+      if (esc === "t") return "\t";
+      if (esc === "0") return "\0";
+      if (esc === "\\" || esc === '"' || esc === "'") return esc;
+      rawInvalid = true;
+      return "";
+    });
+    return rawInvalid ? null : decodedRaw;
+  }
+  let invalid = false;
+  const value = raw.replace(/\\[ \t]*\r?\n[ \t]*|\\(u\{[0-9A-Fa-f]+\}|.)/g, (_match, esc: string | undefined) => {
+    if (esc === undefined) return "";
+    if (esc.startsWith("u{")) {
+      const cp = Number.parseInt(esc.slice(2, -1), 16);
+      if (cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) { invalid = true; return ""; }
+      return String.fromCodePoint(cp);
+    }
+    if (esc === "n") return "\n";
+    if (esc === "r") return "\r";
+    if (esc === "t") return "\t";
+    if (esc === "0") return "\0";
+    if (esc === "\\" || esc === '"' || esc === "'") return esc;
+    invalid = true;
+    return "";
+  });
+  return invalid ? null : value;
+}
+
+function stripSwiftComments(text: string): string {
+  let out = "";
+  let i = 0;
+  while (i < text.length) {
+    const strEnd = swiftStringEnd(text, i);
+    if (strEnd > i) { out += text.slice(i, strEnd); i = strEnd; continue; }
+    if (text.startsWith("//", i)) {
+      while (i < text.length && text[i] !== "\n") { out += " "; i++; }
+      continue;
+    }
+    if (text.startsWith("/*", i)) {
+      let depth = 0;
+      while (i < text.length) {
+        if (text.startsWith("/*", i)) { depth++; out += "  "; i += 2; }
+        else if (text.startsWith("*/", i)) {
+          depth--; out += "  "; i += 2;
+          if (depth === 0) break;
+        } else { out += text[i] === "\n" ? "\n" : " "; i++; }
+      }
+      continue;
+    }
+    out += text[i];
+    i++;
+  }
+  return out;
+}
+
+function insideRootReal(root: string, rel: string): boolean {
+  try {
+    const rootReal = fs.realpathSync(root);
+    const real = fs.realpathSync(path.join(root, rel));
+    return real === rootReal || real.startsWith(rootReal.endsWith(path.sep) ? rootReal : `${rootReal}${path.sep}`);
+  } catch {
+    return false;
+  }
+}
+
+function parseSwiftPackageTargetDirs(root: string): string[] {
+  const pkgPath = path.join(root, "Package.swift");
+  if (!fs.existsSync(pkgPath) || !insideRootReal(root, "Package.swift")) return [];
+  try {
+    if (fs.statSync(pkgPath).size > 1048576) return [];
+    const text = stripSwiftComments(fs.readFileSync(pkgPath, "utf8"));
+    const dirs: string[] = [];
+    const callRe = /\.(executableTarget|testTarget|binaryTarget|systemLibrary|plugin|macro|target)\s*\(/y;
+    let i = 0;
+    while (i < text.length) {
+      const strEnd = swiftStringEnd(text, i);
+      if (strEnd > i) { i = strEnd; continue; }
+      if (text[i] !== ".") { i++; continue; }
+      callRe.lastIndex = i;
+      const match = callRe.exec(text);
+      if (!match) { i++; continue; }
+      const kind = match[1]!;
+      let j = i + match[0].length;
+      let paren = 1;
+      let bracket = 0;
+      let brace = 0;
+      let dir: string | null = null;
+      let name: string | null = null;
+      let pathSeen = false;
+      let pathNil = false;
+      let nameSeen = false;
+      let packageSeen = false;
+      let duplicateLabel = false;
+      while (j < text.length && paren > 0) {
+        const innerEnd = swiftStringEnd(text, j);
+        if (innerEnd > j) { j = innerEnd; continue; }
+        const ch = text[j]!;
+        if (ch === "(") paren++;
+        else if (ch === ")") paren--;
+        else if (ch === "[") bracket++;
+        else if (ch === "]") bracket--;
+        else if (ch === "{") brace++;
+        else if (ch === "}") brace--;
+        else if (paren === 1 && bracket === 0 && brace === 0
+          && (text.startsWith("path", j) || text.startsWith("name", j) || text.startsWith("package", j))
+          && !/[A-Za-z0-9_]/.test(text[j - 1] ?? " ")
+          && !/[A-Za-z0-9_]/.test(text[j + (text.startsWith("package", j) ? 7 : 4)] ?? " ")
+          && (() => { let p = j - 1; while (p >= 0 && /\s/.test(text[p]!)) p--; return text[p] === "(" || text[p] === ","; })()) {
+          const label = text.startsWith("package", j) ? "package" : text.slice(j, j + 4);
+          let k = j + label.length;
+          while (/\s/.test(text[k] ?? "")) k++;
+          if (text[k] === ":") {
+            k++;
+            while (/\s/.test(text[k] ?? "")) k++;
+            const valueEnd = swiftStringEnd(text, k);
+            if (label === "path") {
+              if (pathSeen) duplicateLabel = true;
+              pathSeen = true;
+              if (valueEnd <= k && ((text.startsWith("nil", k) && !/[A-Za-z0-9_]/.test(text[k + 3] ?? " ")) || (text.startsWith(".none", k) && !/[A-Za-z0-9_]/.test(text[k + 5] ?? " ")))) {
+                let afterNil = k + (text.startsWith(".none", k) ? 5 : 3);
+                while (/\s/.test(text[afterNil] ?? "")) afterNil++;
+                if (text[afterNil] === "," || text[afterNil] === ")") pathNil = true;
+              }
+            }
+            else if (label === "package") packageSeen = true;
+            else { if (nameSeen) duplicateLabel = true; nameSeen = true; }
+            if (valueEnd > k) {
+              let after = valueEnd;
+              while (text[after] === "#") after++;
+              while (/\s/.test(text[after] ?? "")) after++;
+              if (text[after] === "," || text[after] === ")") {
+                if (label === "path") dir = swiftStringValue(text, k, valueEnd);
+                else name = swiftStringValue(text, k, valueEnd);
+              }
+            }
+          }
+        }
+        j++;
+      }
+      i = j;
+      if (duplicateLabel || packageSeen || kind === "binaryTarget") continue;
+      if (!dir && (!pathSeen || pathNil) && name) dir = kind === "testTarget" ? `Tests/${name}` : kind === "plugin" ? `Plugins/${name}` : `Sources/${name}`;
+      if (!dir) continue;
+      const trimmed = dir.trim();
+      if (!trimmed || trimmed.startsWith("/") || /^[A-Za-z]:[\\/]/.test(trimmed)) continue;
+      const rel = normalizeRelPosix(trimmed) || ".";
+      if (!rel.split("/").includes("..")) dirs.push(rel);
+    }
+    return [...new Set(dirs)];
+  } catch {
+    return [];
+  }
+}
+
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -977,7 +1201,7 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
     const norm = normalizeRelPosix(rel);
     if (!norm || isIgnoredDir(norm, ignoreDirs)) return;
     const full = path.join(root, norm);
-    if (fs.statSync(full, { throwIfNoEntry: false })?.isDirectory()) dirs.add(norm);
+    if (fs.statSync(full, { throwIfNoEntry: false })?.isDirectory() && insideRootReal(root, norm)) dirs.add(norm);
   };
   const addPolyglotDirCandidates = (baseRel: string): void => {
     const prefix = baseRel ? `${normalizeRelPosix(baseRel)}/` : "";
@@ -1049,6 +1273,10 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
 
   for (const gradleMod of parseGradleIncludedModules(root)) {
     candidate(`${gradleMod}/src/main`);
+  }
+
+  for (const swiftDir of parseSwiftPackageTargetDirs(root)) {
+    candidate(swiftDir);
   }
 
   const wsDirs = readPnpmWorkspaceDirs(root);
