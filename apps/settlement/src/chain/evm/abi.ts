@@ -225,7 +225,7 @@ export function decodeAward(data: string): AwardState | undefined {
   const words = answerWords(data, 6);
   if (words === undefined) return undefined;
   const [actor, gross, fee, committedAt, paid] = [wordUint(words[0], U64_MAX), wordUint(words[1], U128_MAX), wordUint(words[2], U128_MAX), wordUint(words[4], U64_MAX), wordBool(words[5])];
-  if (actor === undefined || gross === undefined || fee === undefined || committedAt === undefined || paid === undefined) return undefined;
+  if (actor === undefined || gross === undefined || fee === undefined || fee > gross || committedAt === undefined || paid === undefined) return undefined;
   return { actor, gross, fee, sourceDigest: wordBytes32(words[3]), committedAt, paid };
 }
 
