@@ -413,6 +413,8 @@ export function stillDue(fresh: ShownRecord, reviewed: FeeWay): boolean {
 export function stillDueSolana(fresh: ShownRecord, reviewed: SolanaFeeWay): boolean {
   return fresh.solana !== null
     && fresh.solana.network === reviewed.network
+    && fresh.solana.programId === reviewed.programId
     && fresh.solana.token === reviewed.token
-    && fresh.solana.amount === reviewed.amount;
+    && fresh.solana.amount === reviewed.amount
+    && fresh.solana.keptTo === reviewed.keptTo;
 }
