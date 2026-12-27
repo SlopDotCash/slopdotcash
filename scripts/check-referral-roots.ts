@@ -80,6 +80,23 @@ function accountId(value: unknown): asserts value is string {
   );
 }
 
+/** The producer files only payouts observed in the filed period, as exact UTC instants. */
+function exactUtc(value: unknown): value is string {
+  if (
+    typeof value !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/u.test(value)
+  )
+    return false;
+  const millis = Date.parse(value);
+  if (!Number.isFinite(millis)) return false;
+  const dot = value.indexOf(".");
+  const canonical =
+    dot < 0
+      ? `${value.slice(0, -1)}.000Z`
+      : `${value.slice(0, dot)}.${value.slice(dot + 1, -1).padEnd(3, "0")}Z`;
+  return new Date(millis).toISOString() === canonical;
+}
+
 interface FiledMonth {
   period: string;
   epoch: number;
@@ -111,6 +128,7 @@ interface PublicFile {
     referrerGithubId: string;
     grossBase: string;
     network: string;
+    paidObservedAt: string;
     assetAddress: string;
     assetSymbol: string;
     computedBase: string;
@@ -200,8 +218,21 @@ export async function checkReferralFiles(options: {
     const rate = units(file.parameters.rateBasePerMicro);
     const projectCap = units(file.parameters.projectCapBase);
     const poolCap = units(file.parameters.poolBase);
+    const bounds = periodBounds(period);
+    let previous: { paidObservedAt: string; obligationId: string } | undefined;
     for (const accrual of file.accruals) {
       accountId(accrual.referrerGithubId);
+      requireEvidence(
+        exactUtc(accrual.paidObservedAt) &&
+          accrual.paidObservedAt >= bounds.start &&
+          accrual.paidObservedAt < bounds.end &&
+          (previous === undefined ||
+            previous.paidObservedAt < accrual.paidObservedAt ||
+            (previous.paidObservedAt === accrual.paidObservedAt &&
+              previous.obligationId < accrual.obligationId)),
+        "referral_paid_observed_mismatch",
+      );
+      previous = accrual;
       requireEvidence(
         typeof accrual.obligationId === "string" &&
           !obligations.has(accrual.obligationId),
