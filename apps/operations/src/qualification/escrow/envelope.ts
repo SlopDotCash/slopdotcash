@@ -131,6 +131,20 @@ interface Fields {
   readonly signingPayload: Uint8Array;
 }
 
+function accessListWellFormed(item: Item | undefined): boolean {
+  if (item === undefined) return true;
+  if (item.kind !== "list") return false;
+  return item.items.every(
+    (entry) =>
+      entry.kind === "list" &&
+      entry.items.length === 2 &&
+      entry.items[0]?.kind === "bytes" &&
+      entry.items[0].value.length === 20 &&
+      entry.items[1]?.kind === "list" &&
+      entry.items[1].items.every((key) => key.kind === "bytes" && key.value.length === 32),
+  );
+}
+
 function decoded(fields: Fields): Envelope {
   const nonce = integer(fields.nonce, 8);
   const fee = integer(fields.fee);
@@ -143,6 +157,7 @@ function decoded(fields: Fields): Envelope {
   if (nonce === undefined || fee === undefined || gas === undefined || value === undefined) return { kind: "malformed", issue: "a nonce, fee, gas or value field is not a canonical integer" };
   if (to === undefined) return { kind: "malformed", issue: "the transaction has no 20-byte recipient" };
   if (fields.input?.kind !== "bytes") return { kind: "malformed", issue: "the transaction input is not a byte string" };
+  if (!accessListWellFormed(fields.accessList)) return { kind: "malformed", issue: "the access list is not a list of address and storage-key entries" };
   if (r === undefined || s === undefined || r === 0n || r >= SECP256K1_ORDER || s === 0n || s > HALF_ORDER || parity === undefined || parity > 1n) return { kind: "malformed", issue: "the signature is not a canonical secp256k1 signature" };
   return {
     kind: "decoded",
