@@ -37,6 +37,7 @@ import { PaymentSignerJournal } from "../../workers/payment-executor/index";
 import type { PaymentDeployment } from "../../workers/payments/deployment-types";
 import type { PaymentsWorkerEnvironment } from "../../workers/payments/index";
 import {
+  acceptanceAssets,
   type AcceptanceNetwork,
   AcceptanceRegistry,
   type AssetEvidence,
@@ -705,11 +706,7 @@ export async function runEvm(
   const ctx = await openEvmRun(network, directory, "section-21");
   const { policy, rpcUrl, factory, keys, identity, chainId, chain, run } = ctx;
   const { persist, feeRecipient, bindingDelay } = ctx;
-  const assets = requireEnv("ESCROW_ACCEPTANCE_ASSETS")
-    .split(",")
-    .map((value) => value.trim().toLowerCase());
-  if (!assets.length || assets.some((asset) => !/^0x[0-9a-f]{40}$/.test(asset)))
-    throw new Error("Factory and asset addresses must be EVM addresses");
+  const assets = acceptanceAssets(requireEnv("ESCROW_ACCEPTANCE_ASSETS"));
   // A resume must keep every recorded asset. Otherwise an omitted asset stays
   // unfinished while the run reports passed.
   if (assets.length < run.assets.length)
