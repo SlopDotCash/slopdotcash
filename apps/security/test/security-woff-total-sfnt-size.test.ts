@@ -43,5 +43,6 @@ describe('scanner woff totalSfntSize (spec/security/admission.md, "Every reviewe
     expect(wellFormedImage("a.woff", woff([["head", 8], ["name", 3]], 56))).toBe("woff");
     expect(wellFormedImage("a.woff", woff([["head", 8], ["name", 3]], 55))).toBeNull();
     expect(wellFormedImage("a.woff", woff([["head", 8], ["name", 3]], 57))).toBeNull();
+    expect(wellFormedImage("a.woff", woff([["head", 8], ["head", 3]], 56))).toBeNull();
   });
 });
