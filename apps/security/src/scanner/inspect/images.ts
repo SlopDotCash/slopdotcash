@@ -82,6 +82,7 @@ function wellFormedJpeg(bytes: Uint8Array): boolean {
   let offset = 2;
   let hasSof = false;
   let hasSos = false;
+  let frameComponents: ReadonlySet<number> | null = null;
   while (offset + 2 <= n) {
     if (bytes[offset] !== 0xff) return false;
     const marker = at(bytes, offset + 1);
@@ -98,7 +99,19 @@ function wellFormedJpeg(bytes: Uint8Array): boolean {
     if (offset + 4 > n) return false;
     const length = (at(bytes, offset + 2) << 8) | at(bytes, offset + 3);
     if (length < 2 || offset + 2 + length > n) return false;
-    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) hasSof = true;
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      hasSof = true;
+      const components = at(bytes, offset + 9);
+      if (components >= 1 && length === 8 + 3 * components)
+        frameComponents = new Set(Array.from({ length: components }, (_, index) => at(bytes, offset + 10 + 3 * index)));
+    }
+    if (marker === 0xda && frameComponents !== null) {
+      const components = at(bytes, offset + 4);
+      if (components >= 1 && components <= 4 && length === 6 + 2 * components) {
+        const scanComponents = Array.from({ length: components }, (_, index) => at(bytes, offset + 5 + 2 * index));
+        if (new Set(scanComponents).size !== components || scanComponents.some((component) => !frameComponents.has(component))) return false;
+      }
+    }
     offset += 2 + length;
     if (marker === 0xda) {
       if (!hasSof) return false;
