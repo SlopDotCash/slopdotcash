@@ -16,6 +16,14 @@ export const SIGN = { added: "+", deleted: "-", changed: "~" } as const;
 
 /** A story, or a rule with its story's id, of an outline in one spec, with its ledger key and node id. */
 export interface OutlineNode { id: string; key: string; story: Story; rule?: Rule; parent?: string }
+export const trimmedHeadings = (o: Outline): Outline => ({
+  ...o,
+  stories: o.stories.map((story) => ({
+    ...story,
+    title: story.title.trim(),
+    rules: story.rules.map((rule) => ({ ...rule, title: rule.title.trim() })),
+  })),
+});
 export const nodesOfOutline = (file: string, o: Outline): OutlineNode[] => o.stories.flatMap((story) => {
   const parent = nodeId(file, storyKey(story.title));
   return [{ id: parent, key: storyKey(story.title), story }, ...story.rules.map((rule) => {
