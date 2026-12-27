@@ -284,7 +284,7 @@ function defaultStartServer(options: {
     const onChunk = (chunk: Buffer) => {
       output = (output + chunk.toString("utf8")).slice(-MAX_OUTPUT_CHARS);
       const clean = stripAnsi(output);
-      const match = /https?:\/\/[^\s/]+:(\d+)/u.exec(clean);
+      const match = /https?:\/\/[^\s/]+:(\d+)(?=[/\s])/u.exec(clean);
       if (match?.[1] !== undefined) {
         finish({ ok: true, port: Number(match[1]), stop: stopChild });
       }
