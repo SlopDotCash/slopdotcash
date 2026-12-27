@@ -29,5 +29,9 @@ describe('scanner JPEG EXP expand values (spec/security/admission.md, "Every rev
     expect(wellFormedImage("a.jpg", jpeg(0x02))).toBeNull();
     expect(wellFormedImage("a.jpg", jpeg(0x12))).toBeNull();
     expect(wellFormedImage("a.jpg", jpeg(0xff))).toBeNull();
+    const raw = (exp: number[]): Uint8Array =>
+      new Uint8Array([0xff, 0xd8, ...segment(0xdf, exp), ...sof, ...sos, 0x7f, 0xff, 0xd9]);
+    expect(wellFormedImage("a.jpg", raw([0xff, 0x00]))).toBeNull();
+    expect(wellFormedImage("a.jpg", raw([]))).toBeNull();
   });
 });
