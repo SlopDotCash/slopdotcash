@@ -583,6 +583,20 @@ async function submitSkill(
   return { ok: true, receipt };
 }
 
+function outInsideSkillsSource(rootDir: string, outDir: string): boolean {
+  const skillsDir = path.join(rootDir, "skills");
+  const canonical = (dir: string): string => {
+    try {
+      return fs.realpathSync(dir);
+    } catch {
+      return path.resolve(dir);
+    }
+  };
+  const skills = canonical(skillsDir);
+  const out = canonical(outDir);
+  return out === skills || out.startsWith(`${skills}${path.sep}`);
+}
+
 export const publishSkillCommand = defineCommand({
   name: "publish-skill",
   summary: "Validate, package, and publish Slop global skills to external agent-skill registries",
@@ -662,6 +676,14 @@ export const publishSkillCommand = defineCommand({
 
     if (flags.out !== undefined && flags.out.trim() === "") {
       return { ok: false, message: "--out must not be empty.", exitCode: 2 };
+    }
+
+    if (flags.out && !flags["dry-run"] && outInsideSkillsSource(ctx.rootDir, path.resolve(ctx.cwd, flags.out))) {
+      return {
+        ok: false,
+        message: "--out must not be the skills/ source directory or inside it; packaging there breaks the source invariant validate enforces.",
+        exitCode: 2,
+      };
     }
 
     if (rawAction === "package") {
