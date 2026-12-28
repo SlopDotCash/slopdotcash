@@ -22,7 +22,7 @@ import { installQuintEvaluator } from "../../doctor.ts";
 import { machineRules, vibestackConfig, withWorkspaceBarrels } from "../../eslint.ts";
 import { explored, isFreshDist } from "../../explore.ts";
 import { prove } from "../../machine.ts";
-import { findSecrets, redactHeaders, redactPayload, redactStringSecrets, redactUrl } from "../../redact.ts";
+import { findSecrets, isSecretKeyName, isShapeNodeLike, redactHeaders, redactPayload, redactStringSecrets, redactUrl } from "../../redact.ts";
 import remoteCache, { resolvePrefix } from "../../remote-cache.ts";
 import { upgradeProject, MANIFEST_PATH } from "../../upgrade.ts";
 import { filesUnder, pruneSidecars, servedAt, tokenize } from "../../util.ts";
@@ -143,6 +143,56 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(inline).toContain("page=2");
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
+  });
+
+  it("redacts secret params at string start and after semicolons (form and cookie strings)", () => {
+    const value = "abc123secret";
+    for (const text of [
+      `password=${value}&user=alice`,
+      `session=${value}; Path=/`,
+      `theme=dark; session=${value}`,
+      `x=1;token=${value}`,
+    ]) {
+      const scrubbed = redactStringSecrets(text);
+      expect(scrubbed).not.toContain(value);
+      expect(findSecrets(text).length).toBeGreaterThan(0);
+      expect(findSecrets(scrubbed)).toEqual([]);
+    }
+    expect(redactStringSecrets(`session=${value}; Path=/`)).toContain("Path=/");
+    expect(redactStringSecrets(`cb?token=${value};page=2`)).toContain("page=2");
+    expect(redactUrl(`https://example.com/cb?a=1;token=${value}`)).not.toContain(value);
+  });
+
+  it("does not stack-overflow on cyclic shape-like descriptors", () => {
+    const cyclicArray: Record<string, unknown> = { kind: "array" };
+    cyclicArray.item = cyclicArray;
+    expect(isShapeNodeLike(cyclicArray)).toBe(true);
+    expect(findSecrets(cyclicArray)).toEqual([]);
+    const cyclicObject: { kind: string; fields: Record<string, unknown> } = { kind: "object", fields: {} };
+    cyclicObject.fields.self = cyclicObject;
+    expect(isShapeNodeLike(cyclicObject)).toBe(true);
+    expect(findSecrets(cyclicObject)).toEqual([]);
+    const invalid: { kind: string; fields: Record<string, unknown> } = { kind: "object", fields: { bad: { kind: "bogus" } } };
+    invalid.fields.self = invalid;
+    expect(isShapeNodeLike(invalid)).toBe(false);
+  });
+
+  it("redacts and flags numeric values under secret headers", () => {
+    expect(redactPayload({ headers: { "x-api-key": 123456 } })).toEqual({ headers: { "x-api-key": "[REDACTED]" } });
+    expect(findSecrets({ headers: { "x-api-key": 123456 } }).length).toBeGreaterThan(0);
+    expect(findSecrets({ headers: { "x-api-key": [123456] } }).length).toBeGreaterThan(0);
+    expect(redactPayload({ headers: { "x-request-id": 42 } })).toEqual({ headers: { "x-request-id": 42 } });
+    expect(findSecrets({ headers: { "x-request-id": 42 } })).toEqual([]);
+  });
+
+  it("treats private-key names with representation suffixes as secret keys", () => {
+    for (const key of ["privateKeyHex", "private_key_bytes", "privateKeyString"]) {
+      expect(isSecretKeyName(key)).toBe(true);
+    }
+    for (const key of ["publicKeyHex", "primary_key", "token_count"]) {
+      expect(isSecretKeyName(key)).toBe(false);
+    }
+    expect(JSON.stringify(redactPayload({ privateKeyHex: "opaque-secret-value" }))).not.toContain("opaque-secret-value");
   });
 });
 

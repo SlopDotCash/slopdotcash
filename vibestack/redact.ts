@@ -127,7 +127,7 @@ const SOLANA_KEYPAIR_CONTEXT_RE = /(?:keypair|secret|private)/i;
 
 const INLINE_ABSOLUTE_URL_RE = /\b(?:https?|wss?|postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|ftps?|sftp|ldaps?|smtps?):\/\/[^\s"'`<>()]+/gi;
 const INLINE_SECRET_PARAM_RE =
-  /([?&#])(key|api[_-]?key|apikey|token|access[_-]?token|refresh[_-]?token|id[_-]?token|auth[_-]?token|secret|client[_-]?secret|sig|signature|password|passwd|auth|credential|jwt|private[_-]?key|session[_-]?id|session|sid|x-amz-signature|x-amz-credential|x-amz-security-token|code)=([^&#\s"'`<>]+)/gi;
+  /(^|[?&#;]\s*)(key|api[_-]?key|apikey|token|access[_-]?token|refresh[_-]?token|id[_-]?token|auth[_-]?token|secret|client[_-]?secret|sig|signature|password|passwd|auth|credential|jwt|private[_-]?key|session[_-]?id|session|sid|x-amz-signature|x-amz-credential|x-amz-security-token|code)=([^&#;\s"'`<>]+)/gim;
 
 const VALID_VOLATILE_KINDS = new Set<string>([
   "uuid",
@@ -163,7 +163,21 @@ function hasOnlyKeys(rec: Record<string, unknown>, allowed: readonly string[]): 
 
 /** Structural runtime check for `ShapeNode` descriptors (holds only type tags, never raw secret values). */
 export function isShapeNodeLike(value: unknown): boolean {
+  return isShapeNodeLikeInner(value, new WeakSet<object>());
+}
+
+function isShapeNodeLikeInner(value: unknown, ancestors: WeakSet<object>): boolean {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  if (ancestors.has(value)) return true;
+  ancestors.add(value);
+  try {
+    return isShapeNodeLikeFields(value, ancestors);
+  } finally {
+    ancestors.delete(value);
+  }
+}
+
+function isShapeNodeLikeFields(value: object, ancestors: WeakSet<object>): boolean {
   const rec = value as Record<string, unknown>;
   const kind = rec.kind;
   if (typeof kind !== "string") return false;
@@ -186,19 +200,19 @@ export function isShapeNodeLike(value: unknown): boolean {
     case "array":
       return (
         hasOnlyKeys(rec, ["kind", "item", "empty"]) &&
-        isShapeNodeLike(rec.item) &&
+        isShapeNodeLikeInner(rec.item, ancestors) &&
         (rec.empty === undefined || typeof rec.empty === "boolean")
       );
     case "object": {
       if (!hasOnlyKeys(rec, ["kind", "fields"])) return false;
       if (typeof rec.fields !== "object" || rec.fields === null || Array.isArray(rec.fields)) return false;
-      return Object.values(rec.fields as Record<string, unknown>).every((v) => isShapeNodeLike(v));
+      return Object.values(rec.fields as Record<string, unknown>).every((v) => isShapeNodeLikeInner(v, ancestors));
     }
     case "union":
       return (
         hasOnlyKeys(rec, ["kind", "variants"]) &&
         Array.isArray(rec.variants) &&
-        rec.variants.every((v) => isShapeNodeLike(v))
+        rec.variants.every((v) => isShapeNodeLikeInner(v, ancestors))
       );
     default:
       return false;
@@ -265,6 +279,9 @@ export function isSecretKeyName(key: string): boolean {
   if (words.at(-1) === "phrase" && words.some((word) => word === "seed" || word === "recovery" || word === "backup")) {
     return true;
   }
+  if (words.some((word, index) => word === "private" && (words[index + 1] === "key" || words[index + 1] === "keys"))) {
+    return true;
+  }
   const last = words.at(-1);
   if (
     last === "key" ||
@@ -321,7 +338,7 @@ function redactParamString(raw: string): string {
     if (isSecretParamName(k)) {
       next.append(k, v === "" ? "" : REDACTED);
     } else {
-      next.append(k, redactPatternMatches(v));
+      next.append(k, redactInlineParamsAndPatterns(v));
     }
   }
   return next.toString().replaceAll("%5BREDACTED%5D", REDACTED);
@@ -389,7 +406,7 @@ function redactParsedUrl(rawUrl: string): string | undefined {
         if (isSecretParamName(key)) {
           nextParams.append(key, value === "" ? "" : REDACTED);
         } else {
-          nextParams.append(key, redactPatternMatches(value));
+          nextParams.append(key, redactInlineParamsAndPatterns(value));
         }
       }
       const serialized = nextParams.toString().replaceAll("%5BREDACTED%5D", REDACTED);
@@ -474,6 +491,8 @@ function redactHeadersObject(
         out[rawKey] = entry.length === 0 ? "" : REDACTED;
       } else if (entry !== null && typeof entry === "object") {
         out[rawKey] = redactValueInner(entry, seen, rawKey, rawKey);
+      } else if (typeof entry === "number" || typeof entry === "bigint") {
+        out[rawKey] = REDACTED;
       } else {
         out[rawKey] = entry;
       }
@@ -630,6 +649,12 @@ function scanHeaderValue(headerName: string, headerVal: unknown, childPath: stri
   if (Array.isArray(headerVal)) {
     for (let i = 0; i < headerVal.length; i += 1) {
       scanHeaderValue(headerName, headerVal[i], `${childPath}[${i}]`, out);
+    }
+    return;
+  }
+  if (typeof headerVal === "number" || typeof headerVal === "bigint") {
+    if (isSecretHeaderName(headerName)) {
+      out.push({ path: childPath, reason: `unredacted-secret-header:${headerName}` });
     }
     return;
   }
