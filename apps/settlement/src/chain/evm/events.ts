@@ -157,7 +157,7 @@ const layouts: ReadonlyArray<Layout> = [
   {
     signature: "IdentityAuthorityRotated(address,address)", indexed: 2, data: 0,
     read: (t) => ({ name: "IdentityAuthorityRotated", previous: t.address(), current: t.address() }),
-    valid: (e) => e.name === "IdentityAuthorityRotated" && !isZero(e.current),
+    valid: (e) => e.name === "IdentityAuthorityRotated" && !isZero(e.previous) && !isZero(e.current) && e.previous !== e.current,
   },
 ];
 
