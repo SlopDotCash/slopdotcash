@@ -584,3 +584,18 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("skips mock and fixture files", () => {
+    const root = makeTempDir("vs-emu-mock-files-");
+    writeFiles(root, {
+      "src/pay.mock.ts": 'import Stripe from "stripe";\n',
+      "src/chat.fixture.ts": 'import OpenAI from "openai";\n',
+      "src/sms.stub.ts": 'import twilio from "twilio";\n',
+      "src/app.ts": 'import { Resend } from "resend";\n',
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service)).toEqual(["resend"]);
+  });
+});
