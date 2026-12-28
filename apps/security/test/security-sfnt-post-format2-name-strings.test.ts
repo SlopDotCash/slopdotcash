@@ -42,7 +42,11 @@ describe('scanner sfnt post format 2.0 name strings (spec/security/admission.md,
     expect(wellFormedImage("a.ttf", font(post2([258])))).toBeNull();
     expect(wellFormedImage("a.ttf", font(post2([259], [1, 0x41])))).toBeNull();
     expect(wellFormedImage("a.ttf", font(post2([258], [2, 0x41])))).toBeNull();
-    expect(wellFormedImage("a.ttf", font(post2([258], [0])))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(post2([258], [0])))).toBe("sfnt"); // empty custom name
+    // Sparse indices: index 260 names the third stored string, so the gap
+    // string must be stored too (here empty) or names would misalign.
+    expect(wellFormedImage("a.ttf", font(post2([258, 260], [1, 0x41, 0, 1, 0x43])))).toBe("sfnt");
+    expect(wellFormedImage("a.ttf", font(post2([258, 260], [1, 0x41, 1, 0x43])))).toBeNull();
     expect(wellFormedImage("a.ttf", font(post2([300], [1, 0x41])))).toBeNull();
   });
 });

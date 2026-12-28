@@ -236,7 +236,7 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
       for (let i = 0; i < glyphs; i += 1) strings = Math.max(strings, uint16(bytes, table.offset + 34 + 2 * i) - 257);
       let cursor = arrayEnd;
       for (let i = 0; i < strings; i += 1) {
-        if (cursor >= table.length || at(bytes, table.offset + cursor) === 0) return false;
+        if (cursor >= table.length) return false; // a zero length is an empty custom name
         cursor += 1 + at(bytes, table.offset + cursor);
         if (cursor > table.length) return false;
       }
