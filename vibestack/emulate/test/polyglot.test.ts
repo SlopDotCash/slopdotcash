@@ -584,3 +584,18 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees AWS credential env vars", () => {
+    const root = makeTempDir("vs-emu-aws-env-");
+    writeFiles(root, {
+      "src/env.ts": [
+        "export const a = process.env.AWS_ACCESS_KEY_ID;",
+        "export const b = process.env.AWS_SECRET_ACCESS_KEY;",
+        "export const c = process.env.STRIPE_API_KEY;",
+      ].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["aws", "stripe"]);
+  });
+});
