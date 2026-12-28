@@ -116,7 +116,7 @@ describe("device host binding, loopback classification, and IPv6 probeAppDir", (
         expect(result.data).not.toHaveProperty("exposureWarning");
       }
 
-      for (const loopbackHost of ["LOCALHOST", "127.0.0.2"]) {
+      for (const loopbackHost of ["LOCALHOST", "127.0.0.2", "localhost."]) {
         const result = await runDeviceWith(
           {
             flags: {
@@ -135,6 +135,7 @@ describe("device host binding, loopback classification, and IPv6 probeAppDir", (
         );
         expect(result.ok).toBe(true);
         expect(result.data).toMatchObject({
+          host: loopbackHost === "localhost." ? "localhost" : loopbackHost,
           networkUrls: [],
         });
         expect(result.data).not.toHaveProperty("exposureWarning");
@@ -179,7 +180,30 @@ describe("device host binding, loopback classification, and IPv6 probeAppDir", (
         reused: true,
       });
 
-      for (const badHost of [":::", "[:::]", "[::1", "::1]", "::ffff:999.0.0.1", "[127.0.0.1]", ".1", "1..2"]) {
+      const fqdn = await runDeviceWith(
+        {
+          flags: {
+            app: undefined,
+            host: "my-mac.local.",
+            port: "5173",
+            https: false,
+            ios: false,
+            android: false,
+            target: undefined,
+            "dry-run": true,
+          },
+        },
+        ctx,
+        makeOps(),
+      );
+      expect(fqdn.ok).toBe(true);
+      expect(fqdn.data).toMatchObject({
+        host: "my-mac.local",
+        localUrl: "http://my-mac.local:5173/",
+        networkUrls: ["http://my-mac.local:5173/"],
+      });
+
+      for (const badHost of [":::", "[:::]", "[::1", "::1]", "::ffff:999.0.0.1", "[127.0.0.1]", ".1", "1..2", "example..", ".example."]) {
         const bad = await runDeviceWith(
           {
             flags: {
