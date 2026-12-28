@@ -16,6 +16,7 @@ import { type FeeCheck, type FeeReview, checkFeeBatch, checkFeeDeposit, depositM
 import { type Deposited, type FeeTerms, type FeeWay, type SavedDeposit, type SavedStep, type SolanaFeeWay, depositedOf, feeDepositKey, keepDeposited, planText, publishedTerms, savedDepositOf, termsOf, wayKey } from "../../wallets/fee/feeCalls.ts"
 import { compareAndWrite, readText } from "../../wallets/owner/flowSlots.ts"
 import { type SlotKeeper, keptOrChanged, sameSlot, slotChangedMessage, slotKeeper, storageBlockedMessage } from "../../wallets/owner/slotKeeper.vibe"
+import { enteredTransactionHash } from "./enteredHash.ts"
 import { type FeeRepository, type FeeSubject, type ShownRecord, cardSubject, checkedRecord, feeRatesOf, feeRepository, feeRoute, listsSlop, pullRequestSubject, reportCase, reportSubject, standingSubject, stillDue, stillDueSolana } from "./record.ts"
 import { signedIn } from "../../sender.auth.vibe"
 
@@ -553,8 +554,9 @@ export effect function feeDesk(address: PayAddress, storage: SlotStorage | undef
     },
     confirmSolanaDue,
     check: effect (candidate: string) => {
-      const trimmed = candidate.trim()
-      if (trimmed !== "" && canEnterHash(try machine.get(), trimmed, payer)) try sent({ type: "enterHash", candidate: trimmed }, payer)
+      const entered = enteredTransactionHash(candidate)
+      if (candidate.trim() !== "" && entered === undefined) throw new PayRefused({ message: depositMessages.enterHash })
+      if (entered !== undefined && canEnterHash(try machine.get(), entered, payer)) try sent({ type: "enterHash", candidate: entered }, payer)
       return try checked("PayerCheck")
     },
     tabHidden: effect (hidden: boolean) => {
