@@ -823,6 +823,8 @@ function isIgnoredDir(relPath: string, ignoreDirs: readonly string[]): boolean {
   return false;
 }
 
+const SECOND_LEVEL_DOMAIN_LABELS = new Set(["ac", "co", "com", "edu", "gov", "net", "org", "or", "ne", "go"]);
+
 function inferServiceFromHost(hostname: string, pathname: string, ignoreHosts: readonly string[]): string | undefined {
   const lower = hostname.toLowerCase();
   if (IGNORED_URL_HOSTS.has(lower) || isReservedRfc2606Host(lower) || isIgnoredHost(lower, ignoreHosts)) return undefined;
@@ -833,6 +835,13 @@ function inferServiceFromHost(hostname: string, pathname: string, ignoreHosts: r
     if (regex.test(lower)) return service;
   }
   const labels = lower.split(".").filter(Boolean);
+  if (
+    labels.length >= 3 &&
+    labels[labels.length - 1]!.length === 2 &&
+    SECOND_LEVEL_DOMAIN_LABELS.has(labels[labels.length - 2]!)
+  ) {
+    return normalizeServiceSlug(labels[labels.length - 3]!);
+  }
   if (labels.length >= 2) {
     const core = labels[labels.length - 2]!;
     if (core && core !== "co" && core !== "com") return normalizeServiceSlug(core);

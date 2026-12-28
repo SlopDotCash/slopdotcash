@@ -584,3 +584,18 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulate/country-code second-level domains", () => {
+  it("names the registrable domain under a ccSLD host", () => {
+    const root = makeTempDir("vs-emu-ccsld-");
+    writeFiles(root, {
+      "src/api.ts": [
+        'export const a = "https://api.acme.co.uk/v1";',
+        'export const b = "https://api.beta.com.au/v1";',
+        'export const c = "https://api.gamma.co.jp/v1";',
+      ].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["acme", "beta", "gamma"]);
+  });
+});
