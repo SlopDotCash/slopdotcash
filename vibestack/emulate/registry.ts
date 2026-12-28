@@ -683,6 +683,9 @@ const RUST_SDK_TO_SERVICE: Readonly<Record<string, string>> = {
   octocrab: "github",
   slack_morphism: "slack",
   teloxide: "telegram",
+  airtable_api: "airtable",
+  paddle_rust: "paddle",
+  clerk_rs: "clerk",
 };
 
 const PYTHON_SDK_TO_SERVICE: Readonly<Record<string, string>> = {
