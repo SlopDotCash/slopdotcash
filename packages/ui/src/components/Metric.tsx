@@ -8,7 +8,7 @@ export type MetricProps = Omit<ComponentProps<"div">, "children"> & {
   label: string;
   /** The value, already formatted. */
   value: ReactNode;
-  /** The tone of a value that is a state; it colors the icon, which says the same thing. */
+  /** The tone of a value that is a state; it colors the icon, or the value itself when there is no icon. */
   tone?: Tone;
   /** A picture of what the value counts; decorative. */
   icon?: ReactNode;
@@ -25,7 +25,7 @@ export function Metric({ label, value, tone = "Neutral", icon, detail, className
   return (
     <div className={cn("flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-card p-4", className)} {...props}>
       <dt className="text-xs leading-summary font-bold text-muted-foreground">{label}</dt>
-      <dd className="flex items-center gap-2 font-mono text-lg leading-snug font-bold wrap-anywhere tabular-nums lg:text-metric">
+      <dd className={cn("flex items-center gap-2 font-mono text-lg leading-snug font-bold wrap-anywhere tabular-nums lg:text-metric", !icon && tone !== "Neutral" && tones[tone].text)}>
         {icon ? <span aria-hidden className={cn("[&_svg]:size-5", tones[tone].text)}>{icon}</span> : null}
         {value}
       </dd>
