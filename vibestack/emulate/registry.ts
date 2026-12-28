@@ -1083,7 +1083,7 @@ function walkSourceFiles(root: string, relDir: string, ignoreDirs: readonly stri
     } else if (
       entry.isFile() &&
       SOURCE_FILE_RE.test(entry.name) &&
-      !entry.name.endsWith(".d.ts") &&
+      !/\.d\.[mc]?ts$/.test(entry.name) &&
       !SKIP_FIXTURE_FILE_RE.test(entry.name)
     ) {
       out.push(childRel);
