@@ -218,23 +218,25 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
   const tables = directory(bytes, 12, count, 16, (index) => ({ tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 8), length: uint32(bytes, index + 12) }));
   const end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
   const head = tables?.findLast((table) => table.tag === "head" || table.tag === "bhed");
-  const silf = tables?.find((table) => table.tag === "Silf");
-  const silfMajor = silf === undefined ? 0 : uint16(bytes, silf.offset);
-  const silfCountAt = silf === undefined ? 0 : silf.offset + (silfMajor >= 3 ? 8 : 4);
-  const silfSubtables = silf === undefined ? 0 : uint16(bytes, silfCountAt);
-  const silfHeader = (silfMajor >= 3 ? 8 : 4) + (silfMajor >= 2 ? 4 : 2) + 4 * silfSubtables;
-  const silfOffsets =
-    silf === undefined ? [] : Array.from({ length: silfSubtables }, (_, index) => uint32(bytes, silfCountAt + (silfMajor >= 2 ? 4 : 2) + 4 * index));
-  const silfOk =
-    silf === undefined ||
-    (silfMajor >= 1 &&
-      silfMajor <= 5 &&
-      (silfMajor === 5
-        ? silf.length > 8
-        : silfSubtables >= 1 &&
-          silf.length > silfHeader &&
-          (silfMajor < 2 || uint16(bytes, silfCountAt + 2) === 0) &&
-          silfOffsets.every((offset, index) => offset >= silfHeader && offset < silf.length && (index === 0 || offset >= (silfOffsets[index - 1] ?? 0)))));
+  const silfOk = (tables ?? [])
+    .filter((table) => table.tag === "Silf")
+    .every((silf) => {
+      const silfMajor = uint16(bytes, silf.offset);
+      const silfCountAt = silf.offset + (silfMajor >= 3 ? 8 : 4);
+      const silfSubtables = uint16(bytes, silfCountAt);
+      const silfHeader = (silfMajor >= 3 ? 8 : 4) + (silfMajor >= 2 ? 4 : 2) + 4 * silfSubtables;
+      const silfOffsets = Array.from({ length: silfSubtables }, (_, index) => uint32(bytes, silfCountAt + (silfMajor >= 2 ? 4 : 2) + 4 * index));
+      return (
+        silfMajor >= 1 &&
+        silfMajor <= 5 &&
+        (silfMajor === 5
+          ? silf.length > 8
+          : silfSubtables >= 1 &&
+            silf.length > silfHeader &&
+            (silfMajor < 2 || uint16(bytes, silfCountAt + 2) === 0) &&
+            silfOffsets.every((offset, index) => offset >= silfHeader && offset < silf.length && (index === 0 || offset >= (silfOffsets[index - 1] ?? 0))))
+      );
+    });
   return end !== null && head !== undefined && head.length >= 12 && silfOk && bytes.length <= align4(end);
 }
 
