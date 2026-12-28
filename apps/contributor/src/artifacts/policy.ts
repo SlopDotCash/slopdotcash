@@ -197,16 +197,25 @@ function urlReferences(text: string): ReadonlyArray<UrlReference> {
   return references;
 }
 
+/** Percent-encoded unreserved characters name the same asset as the character itself; other escapes stay, hex uppercased. */
+function identityPath(pathname: string): string {
+  return pathname.replace(/%([0-9a-f]{2})/gi, (escape, hex: string) => {
+    const character = String.fromCharCode(Number.parseInt(hex, 16));
+    return /[A-Za-z0-9\-._~]/u.test(character) ? character : `%${hex.toUpperCase()}`;
+  });
+}
+
 function trustedArtifact(reference: UrlReference, paths: RepositoryPaths): TrustedArtifact | null {
   const url = URL.parse(reference.url);
   if (url === null || url.protocol !== "https:" || url.username || url.password || url.port || url.hash) return null;
   const hostname = url.hostname.toLowerCase();
   const extension = extensionFromPath(url.pathname);
   if (extension === null || extension === ".zip") return null;
-  const normalized = { presentation: reference.presentation, url: url.href, identity: `${url.origin}${url.pathname}`, extension };
+  const path = identityPath(url.pathname);
+  const normalized = { presentation: reference.presentation, url: url.href, identity: `${url.origin}${path}`, extension };
   if (hostname === githubAuthorityHost) {
     if (userAttachmentPath.test(url.pathname) || paths.asset?.test(url.pathname) === true) {
-      return { ...normalized, identity: `${url.origin}${url.pathname.toLowerCase()}`, kind: "opaque-upload" };
+      return { ...normalized, identity: `${url.origin}${path.toLowerCase()}`, kind: "opaque-upload" };
     }
     if (paths.release?.test(url.pathname) === true) return { ...normalized, kind: "release-upload" };
     return null;

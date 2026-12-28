@@ -1,6 +1,6 @@
 // spec/contributor/artifactTransport.md, "Each request carries a credential only at the GitHub authority"
 import { expect, test } from "vitest";
-import { planArtifacts, planCounts } from "../src/artifacts/policy.ts";
+import { planArtifacts, planCounts, trustedArtifacts } from "../src/artifacts/policy.ts";
 
 const logUrl = "https://github.com/user-attachments/assets/12345678-1234-1234-1234-123456789abc";
 const bulletUrl = "https://github.com/user-attachments/assets/abcdef01-2345-6789-abcd-ef0123456789";
@@ -47,4 +47,33 @@ test("planArtifacts still stops at a blank line after a single-line closed <deta
   });
 
   expect(planned.references.map((ref) => ref.url)).toEqual([logUrl]);
+});
+
+test("trustedArtifacts counts percent-encoded spellings of one release asset once", () => {
+  const release = "https://github.com/acme/widget/releases/download/pr-evidence/report.json";
+  const text = [release, release.replace("report", "%72eport"), release.replace("report.json", "report%2Ejson")].join("\n");
+  const artifacts = trustedArtifacts(text, ["acme/widget"]);
+  expect(artifacts).toHaveLength(1);
+  expect(artifacts[0]?.identity).toBe(release);
+});
+
+test("planArtifacts refuses one release asset reused across rows under a percent-encoded spelling", () => {
+  const release = "https://github.com/acme/widget/releases/download/pr-evidence/report.json";
+  const body = [
+    "<!-- evidence-row:before-screenshots -->",
+    `- [before](${release})`,
+    "<!-- evidence-row:after-screenshots -->",
+    `- [after](${release.replace("report", "%72eport")})`,
+  ].join("\n");
+  const planned = planArtifacts({
+    body,
+    rows: [
+      { id: "before-screenshots", label: "Before screenshots" },
+      { id: "after-screenshots", label: "After screenshots" },
+    ],
+    uploadsOnly: false,
+    repositories: ["acme/widget"],
+  });
+  expect(planned.artifacts).toHaveLength(1);
+  expect(planned.limits.map((limit) => limit.status)).toEqual(["artifact-conflict", "artifact-conflict"]);
 });
