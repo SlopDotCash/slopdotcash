@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees voyage-perplexity-runway SDK imports", () => {
+    const root = makeTempDir("vs-emu-voyage-perplexity-runway-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "voyageai";',
+        'import x1 from "@perplexity-ai/perplexity_ai";',
+        'import x2 from "@runwayml/sdk";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["perplexity", "runway", "voyageai"]);
+  });
+});
