@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees wordpress-keycloak-logto SDK imports", () => {
+    const root = makeTempDir("vs-emu-wordpress-keycloak-logto-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "@wordpress/api-fetch";',
+        'import x1 from "keycloak-js";',
+        'import x2 from "@logto/node";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["keycloak", "logto", "wordpress"]);
+  });
+});
