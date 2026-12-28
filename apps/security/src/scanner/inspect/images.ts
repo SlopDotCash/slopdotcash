@@ -218,7 +218,16 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
   const tables = directory(bytes, 12, count, 16, (index) => ({ tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 8), length: uint32(bytes, index + 12) }));
   const end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
   const head = tables?.findLast((table) => table.tag === "head" || table.tag === "bhed");
-  return end !== null && head !== undefined && head.length >= 12 && bytes.length <= align4(end);
+  const gsubOk = (tables ?? []).filter((table) => table.tag === "GSUB").every((table) => {
+    if (table.length < 10 || uint16(bytes, table.offset) !== 1 || uint16(bytes, table.offset + 2) > 1) return false;
+    const header = uint16(bytes, table.offset + 2) === 1 ? 14 : 10;
+    if (table.length < header) return false;
+    const inside = (offset: number) => offset >= header && offset + 2 <= table.length;
+    if (![4, 6, 8].every((at) => inside(uint16(bytes, table.offset + at)))) return false;
+    const variations = header === 14 ? uint32(bytes, table.offset + 10) : 0;
+    return variations === 0 || inside(variations);
+  });
+  return end !== null && head !== undefined && head.length >= 12 && gsubOk && bytes.length <= align4(end);
 }
 
 function wellFormedWoff(bytes: Uint8Array): boolean {
