@@ -8,7 +8,7 @@ import { wellFormedImage } from "../src/scanner/inspect/images.ts";
 // glyphVariationDataArrayOffset), followed by glyphCount + 1 glyph offsets
 // (uint16 each, or uint32 when flags bit 0 is set) and the shared tuples
 // (sharedTupleCount * axisCount int16 coordinates at sharedTuplesOffset).
-const font = (gvarLength: number, glyphCount = 1, flags = 0, dataOffset = gvarLength, axisCount = 1, sharedCount = 0, sharedOffset = 0): Uint8Array => {
+const font = (gvarLength: number, glyphCount = 1, flags = 0, dataOffset = gvarLength, axisCount = 1, sharedCount = 0, sharedOffset = 0, version = 1): Uint8Array => {
   const bytes = new Uint8Array(56 + Math.ceil(gvarLength / 4) * 4);
   const view = new DataView(bytes.buffer);
   const tag = (offset: number, text: string) => bytes.set(new TextEncoder().encode(text), offset);
@@ -21,6 +21,7 @@ const font = (gvarLength: number, glyphCount = 1, flags = 0, dataOffset = gvarLe
   view.setUint32(36, 56);
   view.setUint32(40, gvarLength);
   if (gvarLength >= 20) {
+    view.setUint16(56, version);
     view.setUint16(56 + 4, axisCount);
     view.setUint16(56 + 6, sharedCount);
     view.setUint32(56 + 8, sharedOffset);
@@ -41,5 +42,7 @@ describe('scanner sfnt gvar table (spec/security/admission.md, "Every reviewed b
     expect(wellFormedImage("a.ttf", font(24, 1, 0, 100))).toBeNull();
     expect(wellFormedImage("a.ttf", font(24, 1, 0, 24, 2, 1, 24))).toBeNull();
     expect(wellFormedImage("a.ttf", font(0))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(24, 1, 0, 24, 1, 0, 0, 2))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(24, 1, 0, 24, 1, 0, 0, 0))).toBeNull();
   });
 });
