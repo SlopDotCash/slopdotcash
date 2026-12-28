@@ -259,6 +259,12 @@ describe("Wave 1C TypeScript & VibeLang faces", () => {
       expect(decoded.balances.constructor).toBe(7);
       expect(Object.getPrototypeOf(decoded.roleCounts)).toBeNull();
 
+      // Int map keys use the full safe-integer range, as parseState accepts
+      const bigKey = Schema.decodeUnknownSync(mod.Schemas.Ledger)({ ...rawLedger, byId: { "1000000000000000": "y", "-9007199254740991": "z" } });
+      expect(bigKey.byId["1000000000000000"]).toBe("y");
+      expect(bigKey.byId["-9007199254740991"]).toBe("z");
+      expect(() => Schema.decodeUnknownSync(mod.Schemas.Ledger)({ ...rawLedger, byId: { "9007199254740993": "y" } })).toThrow();
+
       // Out-of-range U256 rejected
       expect(() => Schema.decodeUnknownSync(mod.Schemas.Amount)("-1")).toThrow();
 
