@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees slack socket-mode SDK imports", () => {
+    const root = makeTempDir("vs-emu-slack-sdk-prefix-");
+    writeFiles(root, {
+      "src/app.ts": ['import { SocketModeClient } from "@slack/socket-mode";',
+        'import { RTMClient } from "@slack/rtm-api";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["slack"]);
+  });
+});
