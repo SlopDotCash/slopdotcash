@@ -25,6 +25,7 @@ const chunk = (type: string, data: Uint8Array): Uint8Array => {
 // specification's chunk-ordering table requires sTER (the stereo mode)
 // to appear before PLTE and before IDAT.
 const ster = chunk("sTER", new Uint8Array([0]));
+const ster1 = chunk("sTER", new Uint8Array([1]));
 const plte = chunk("PLTE", new Uint8Array([0, 0, 0]));
 const text = chunk("tEXt", new TextEncoder().encode("k\0v"));
 const png = (before: ReadonlyArray<Uint8Array>, after: ReadonlyArray<Uint8Array> = []): Uint8Array => {
@@ -54,5 +55,11 @@ describe('scanner PNG sTER ordering (spec/security/admission.md, "Every reviewed
     expect(wellFormedImage("a.png", png([plte, ster]))).toBeNull();
     expect(wellFormedImage("a.png", png([], [ster]))).toBeNull();
     expect(wellFormedImage("a.png", png([plte], [ster]))).toBeNull();
+    // sTER is Multiple: No — a second sTER is not well-formed, even
+    // before PLTE/IDAT and even with a contradictory stereo mode.
+    expect(wellFormedImage("a.png", png([ster, ster]))).toBeNull();
+    expect(wellFormedImage("a.png", png([ster, ster1, plte]))).toBeNull();
+    expect(wellFormedImage("a.png", png([ster, ster, plte]))).toBeNull();
+    expect(wellFormedImage("a.png", png([ster, text, ster]))).toBeNull();
   });
 });
