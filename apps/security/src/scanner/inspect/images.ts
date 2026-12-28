@@ -219,7 +219,24 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
   const end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
   const head = tables?.findLast((table) => table.tag === "head" || table.tag === "bhed");
   const varc = tables?.filter((table) => table.tag === "VARC");
-  const varcOk = varc === undefined || varc.every((table) => table.length >= 24 && uint16(bytes, table.offset) === 1 && uint16(bytes, table.offset + 2) === 0);
+  const varcOk =
+    varc === undefined ||
+    varc.every((table) => {
+      // Header: version 1.0, then Offset32 coverage, multiVarStore,
+      // conditionList, axisIndicesList, varCompositeGlyphs. Coverage and
+      // varCompositeGlyphs are non-nullable; the middle three may be 0.
+      // Every non-zero offset must land inside the table, past the header.
+      const offsets = [4, 8, 12, 16, 20].map((at) => uint32(bytes, table.offset + at));
+      const inTable = (offset: number) => offset >= 24 && offset < table.length;
+      return (
+        table.length >= 24 &&
+        uint16(bytes, table.offset) === 1 &&
+        uint16(bytes, table.offset + 2) === 0 &&
+        inTable(offsets[0] ?? 0) &&
+        inTable(offsets[4] ?? 0) &&
+        offsets.slice(1, 4).every((offset) => offset === 0 || inTable(offset))
+      );
+    });
   return end !== null && head !== undefined && head.length >= 12 && varcOk && bytes.length <= align4(end);
 }
 
