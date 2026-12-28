@@ -4,6 +4,7 @@ import { type FormEvent, useState } from "react";
 import { formatDateTime } from "../../app/format.ts";
 import { run, useMounted } from "../../app/hooks.ts";
 import { disputeStateLabel } from "../../flows/account/disputes.vibe";
+import { disputeAddress } from "./disputeAddress.ts";
 import type { AwardList, Dispute } from "./fixtures.ts";
 import { type InboxRuntime, answerReview, pointsReview, requestReview } from "./runtime.vibe";
 
@@ -230,6 +231,7 @@ export function PointsReview({ section, actor }: { section: InboxRuntime; actor:
   };
   const act = (work: Sent) => {
     if (busy) return;
+    const startedPathname = location.pathname;
     setBusy(true);
     setError(undefined);
     void run(section, work).then((done) => {
@@ -245,10 +247,8 @@ export function PointsReview({ section, actor }: { section: InboxRuntime; actor:
       }
       setSelected(outcome.value.id);
       setFiling(null);
-      const query = new URLSearchParams(location.search);
-      query.delete("points");
-      query.set("pointsDispute", outcome.value.id);
-      history.replaceState(history.state, "", `${location.pathname}?${query}${location.hash}`);
+      const address = disputeAddress(startedPathname, location, outcome.value.id);
+      if (address !== undefined) history.replaceState(history.state, "", address);
       reread();
     });
   };
