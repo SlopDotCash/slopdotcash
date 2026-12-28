@@ -218,7 +218,8 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
   const tables = directory(bytes, 12, count, 16, (index) => ({ tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 8), length: uint32(bytes, index + 12) }));
   const end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
   const head = tables?.findLast((table) => table.tag === "head" || table.tag === "bhed");
-  return end !== null && head !== undefined && head.length >= 12 && bytes.length <= align4(end);
+  const statOk = tables === null || tables.filter((table) => table.tag === "STAT").every((stat) => stat.length >= 18 && (uint16(bytes, stat.offset + 6) === 0 || (uint16(bytes, stat.offset + 4) >= 8 && uint32(bytes, stat.offset + 8) >= 18 && uint32(bytes, stat.offset + 8) + uint16(bytes, stat.offset + 4) * uint16(bytes, stat.offset + 6) <= stat.length)) && (uint16(bytes, stat.offset + 12) === 0 || (uint32(bytes, stat.offset + 14) >= 18 && uint32(bytes, stat.offset + 14) + 2 * uint16(bytes, stat.offset + 12) <= stat.length && Array.from({ length: uint16(bytes, stat.offset + 12) }, (_, index) => uint16(bytes, stat.offset + uint32(bytes, stat.offset + 14) + 2 * index)).every((offset) => offset >= 18 && offset < stat.length))));
+  return end !== null && head !== undefined && head.length >= 12 && statOk && bytes.length <= align4(end);
 }
 
 function wellFormedWoff(bytes: Uint8Array): boolean {
