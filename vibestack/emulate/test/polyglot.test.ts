@@ -584,3 +584,17 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees PRIVATE_KEY env vars", () => {
+    const root = makeTempDir("vs-emu-env-private-key-");
+    writeFiles(root, {
+      "src/env.ts": [
+        "export const a = process.env.FIREBASE_PRIVATE_KEY;",
+        "export const b = process.env.ACME_PRIVATE_KEY;",
+      ].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["acme", "firebase"]);
+  });
+});
