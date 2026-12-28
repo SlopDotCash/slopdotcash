@@ -132,6 +132,7 @@ function casefoldPath(path: string): string {
 function safeTemplatePath(path: string): string | undefined {
   if (path.length === 0) return undefined;
   const normalized = path.replaceAll("\\", "/");
+  if (/[\u0000-\u001f\u007f]/u.test(normalized)) return undefined;
   if (normalized.normalize("NFC") !== normalized) return undefined;
   const segments = normalized.split("/");
   if (segments.some((segment) => segment === "" || segment === "." || segment === "..")) return undefined;
