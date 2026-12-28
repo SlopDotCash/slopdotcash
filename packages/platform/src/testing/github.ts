@@ -122,13 +122,15 @@ export function githubFake(options: GitHubFakeOptions = {}): GitHubFake {
   const alterations: Array<{ readonly match: string | RegExp; readonly alter: (response: Response) => Response | Promise<Response> }> = [];
   const buckets = new Map<string, Bucket>();
 
+  const limitOf = (resource: Resource, credential: Credential): number =>
+    resource === "search" ? (credential.kind === "anonymous" ? 10 : 30) : credential.kind === "anonymous" ? 60 : 5000;
+
   const bucket = (resource: Resource, credential: Credential): Bucket => {
     const key = `${resource}:${label(credential)}`;
     const window = resource === "search" ? 60_000 : 3_600_000;
     const found = buckets.get(key);
     if (found !== undefined && found.resetAt > now()) return found;
-    const anonymous = credential.kind === "anonymous";
-    const made = { limit: resource === "search" ? (anonymous ? 10 : 30) : anonymous ? 60 : 5000, used: 0, resetAt: now() + window };
+    const made = { limit: limitOf(resource, credential), used: 0, resetAt: now() + window };
     buckets.set(key, made);
     return made;
   };
@@ -142,7 +144,8 @@ export function githubFake(options: GitHubFakeOptions = {}): GitHubFake {
   });
 
   const exhausted = (resource: Resource, credential: Credential, resetAt: number): Response => {
-    const headers = { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "0", "x-ratelimit-used": "5000", "x-ratelimit-reset": String(Math.ceil(resetAt / 1000)), "x-ratelimit-resource": resource };
+    const limit = String(limitOf(resource, credential));
+    const headers = { "x-ratelimit-limit": limit, "x-ratelimit-remaining": "0", "x-ratelimit-used": limit, "x-ratelimit-reset": String(Math.ceil(resetAt / 1000)), "x-ratelimit-resource": resource };
     const message = `API rate limit exceeded for ${label(credential)}.`;
     return resource === "graphql"
       ? reply(200, { errors: [{ type: "RATE_LIMITED", message: `API rate limit already exceeded for ${label(credential)}.` }] }, headers)
