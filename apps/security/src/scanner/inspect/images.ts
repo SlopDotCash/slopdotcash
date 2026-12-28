@@ -218,7 +218,22 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
   const tables = directory(bytes, 12, count, 16, (index) => ({ tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 8), length: uint32(bytes, index + 12) }));
   const end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
   const head = tables?.findLast((table) => table.tag === "head" || table.tag === "bhed");
-  return end !== null && head !== undefined && head.length >= 12 && bytes.length <= align4(end);
+  const gdef =
+    tables
+      ?.filter((table) => table.tag === "GDEF")
+      .every((table) => {
+        if (table.length < 12 || uint16(bytes, table.offset) !== 1) return false;
+        const minor = uint16(bytes, table.offset + 2);
+        const header = minor === 0 ? 12 : minor === 2 ? 14 : minor === 3 ? 18 : 0;
+        if (header === 0 || table.length < header) return false;
+        const offsets = [4, 6, 8, 10, ...(minor >= 2 ? [12] : [])].map((at) => uint16(bytes, table.offset + at));
+        if (minor === 3) {
+          const store = uint32(bytes, table.offset + 14);
+          if (store !== 0 && (store < header || store >= table.length)) return false;
+        }
+        return offsets.every((offset) => offset === 0 || (offset >= header && offset < table.length));
+      }) ?? true;
+  return end !== null && head !== undefined && head.length >= 12 && bytes.length <= align4(end) && gdef;
 }
 
 function wellFormedWoff(bytes: Uint8Array): boolean {
