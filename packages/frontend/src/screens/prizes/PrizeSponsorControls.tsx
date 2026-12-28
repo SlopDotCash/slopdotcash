@@ -6,6 +6,7 @@ import type { Effect } from "effect";
 import { type ReactNode, useState } from "react";
 import { useMounted } from "../../app/hooks.ts";
 import { prizeReviewed } from "./gate.ts";
+import { pickProblem } from "./pickBounds.ts";
 import { onSolana } from "./solanaReads.vibe";
 import { commitPicks, createVault, followRegistration, objectSplit, type PrizeRuntime, type PrizeServices, registerVault, submitPicks, waitPicks, withdrawUnused } from "./reads.vibe";
 import { amountOf, decimalsOf, inReview, prizeText, refusedText, withdrawable } from "./text.ts";
@@ -110,6 +111,8 @@ function PicksForm(props: Controls) {
     if (batch === undefined) return;
     const picks: PrizePick[] = [];
     for (const row of rows) {
+      const problem = pickProblem(row.login, row.reason);
+      if (problem !== undefined) return setProblem(problem);
       const parsed = parseDecimalAmount({ text: row.amount.trim(), decimals: decimalsOf(pot) });
       if (parsed.kind === "Refused") return setProblem("Enter each amount as a positive number.");
       picks.push({ login: row.login.trim(), amount: parsed.amount.toString(), reason: row.reason.trim() });
@@ -120,7 +123,7 @@ function PicksForm(props: Controls) {
   const form = (refused?: string) => (
     <section aria-label="Pick the winners" className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4">
       <h2 className={heading}>Pick the winners</h2>
-      <p className="text-sm text-muted-foreground">Name each GitHub account, the amount and a public reason. Your own accounts and Slop's team accounts cannot receive an award.</p>
+      <p className="text-sm text-muted-foreground">Name each GitHub account, the amount and a public reason of 20 to 500 characters. Your own accounts and Slop's team accounts cannot receive an award.</p>
       {refused === undefined ? null : <Alert variant="destructive">{refusedText(refused)}</Alert>}
       {rows.map((row, index) => (
         <fieldset key={row.key} className="grid min-w-0 gap-3 md:grid-cols-[1fr_1fr_2fr]">
