@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names hf-space-repl-co-csb-app hosts", () => {
+    const root = makeTempDir("vs-emu-hf-space-repl-co-csb-app-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://user-model.hf.space";',
+        'export const u1 = "https://myapp.user.repl.co";',
+        'export const u2 = "https://abc123.csb.app";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["codesandbox", "huggingface", "replit"]);
+  });
+});
