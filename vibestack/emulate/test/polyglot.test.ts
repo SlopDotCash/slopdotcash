@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift linear-tawk-gorgias SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-linear-tawk-gorgias-");
+    writeFiles(root, {
+      "src/App.swift": ["import Linear", "import Tawk", "import Gorgias"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["gorgias", "linear", "tawk"]);
+  });
+});
