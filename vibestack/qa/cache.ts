@@ -89,6 +89,8 @@ interface QaCachedFileEntry {
   workspaceSig?: string;
   directImports?: string[];
   hasUnresolvedImport?: boolean;
+  /** Higher-priority import candidates that were absent when directImports resolved; creating one changes resolution. */
+  absentCandidates?: string[];
 }
 
 interface QaCachedStoryFp {
@@ -154,6 +156,8 @@ export interface QaFingerprintMemo {
   cargoPackageNames?: Map<string, string | null>;
   cargoWorkspaceCrates?: Map<string, string>;
   targetModuleFiles?: Map<string, readonly string[]>;
+  /** Transient: absent candidates probed by the extractDirectImports call in flight. */
+  absentProbes?: Set<string>;
   lockFile?: string | null;
   disk?: QaDiskIndexState;
   visitMarks?: Uint32Array;
@@ -819,9 +823,14 @@ function directImportIdsOf(root: string, id: number, memo: QaFingerprintMemo): r
   return ids;
 }
 
+function recordAbsentCandidate(root: string, candidate: string, memo: QaFingerprintMemo): void {
+  memo.absentProbes?.add(toPosix(path.relative(root, candidate)));
+}
+
 function resolveLocalCandidate(root: string, candidateBase: string, memo: QaFingerprintMemo): string | undefined {
   const tryCandidates: string[] = [];
 
+  if (!isFileMemo(candidateBase, memo)) recordAbsentCandidate(root, candidateBase, memo);
   if (isFileMemo(candidateBase, memo)) {
     tryCandidates.push(candidateBase);
   } else {
@@ -846,7 +855,10 @@ function resolveLocalCandidate(root: string, candidateBase: string, memo: QaFing
   }
 
   for (const candidate of tryCandidates) {
-    if (!isFileMemo(candidate, memo)) continue;
+    if (!isFileMemo(candidate, memo)) {
+      recordAbsentCandidate(root, candidate, memo);
+      continue;
+    }
     const real = realPathMemo(candidate, memo);
     if (real === null) continue;
     const rel = toPosix(path.relative(root, real));
@@ -974,7 +986,10 @@ function resolveWorkspaceImport(
 }
 
 function resolveExactWithinRoot(root: string, candidate: string, memo: QaFingerprintMemo): string | undefined {
-  if (!isFileMemo(candidate, memo)) return undefined;
+  if (!isFileMemo(candidate, memo)) {
+    recordAbsentCandidate(root, candidate, memo);
+    return undefined;
+  }
   const real = realPathMemo(candidate, memo);
   if (real === null) return undefined;
   const rel = toPosix(path.relative(root, real));
@@ -1430,11 +1445,13 @@ export function extractDirectImports(
   absFile: string,
   text: string,
   memo?: QaFingerprintMemo,
-): { files: string[]; hasUnresolvedImport: boolean } {
+): { files: string[]; hasUnresolvedImport: boolean; absentCandidates: string[] } {
   const resolvedRoot = memo?.root ?? fs.realpathSync(path.resolve(root));
   const activeMemo = memo ?? createQaFingerprintMemo(undefined, resolvedRoot);
   const found = new Set<string>();
   let hasUnresolvedImport = false;
+  const outerProbes = activeMemo.absentProbes;
+  activeMemo.absentProbes = new Set<string>();
   const ext = path.extname(absFile).toLowerCase();
 
   if (ext === ".rs") {
@@ -1444,6 +1461,9 @@ export function extractDirectImports(
   } else if (ext === ".sol") {
     extractSolidityImports(resolvedRoot, absFile, text, activeMemo, found);
   } else if (ext === ".swift" || ext === ".kt") {
+    // Directory-listing closure: a newly created source file cannot be
+    // enumerated as an absent candidate, so never serve this from disk cache.
+    hasUnresolvedImport = true;
     extractTargetModuleClosure(resolvedRoot, absFile, ext, activeMemo, found);
   } else {
     const { map: workspaceMap } = getWorkspaceMap(resolvedRoot, activeMemo);
@@ -1463,7 +1483,9 @@ export function extractDirectImports(
     }
   }
 
-  return { files: [...found].sort(), hasUnresolvedImport };
+  const absentCandidates = [...activeMemo.absentProbes].sort();
+  activeMemo.absentProbes = outerProbes;
+  return { files: [...found].sort(), hasUnresolvedImport, absentCandidates };
 }
 
 function directImportsOf(root: string, file: string, memo: QaFingerprintMemo): readonly string[] {
@@ -1492,6 +1514,8 @@ function directImportsOf(root: string, file: string, memo: QaFingerprintMemo): r
       && existing.workspaceSig === workspaceSig
       && existing.directImports !== undefined
       && !existing.hasUnresolvedImport
+      && existing.absentCandidates !== undefined
+      && existing.absentCandidates.every((candidate) => !isFileMemo(path.join(root, candidate), memo))
       && existing.directImports.every((target) => isFileMemo(path.join(root, target), memo))
     ) {
       memo.fileDigests.set(abs, existing.sha256);
@@ -1511,7 +1535,7 @@ function directImportsOf(root: string, file: string, memo: QaFingerprintMemo): r
   memo.fileDigests.set(abs, sha256);
 
   const text = buf.toString("utf8");
-  const { files: result, hasUnresolvedImport } = extractDirectImports(root, abs, text, memo);
+  const { files: result, hasUnresolvedImport, absentCandidates } = extractDirectImports(root, abs, text, memo);
   memo.directImports.set(file, result);
 
   if (disk) {
@@ -1525,6 +1549,9 @@ function directImportsOf(root: string, file: string, memo: QaFingerprintMemo): r
         && existing.sha256 === sha256
         && existing.workspaceSig === workspaceSig
         && Boolean(existing.hasUnresolvedImport) === hasUnresolvedImport
+        && existing.absentCandidates !== undefined
+        && existing.absentCandidates.length === absentCandidates.length
+        && existing.absentCandidates.every((v, idx) => v === absentCandidates[idx])
         && existing.directImports !== undefined
         && existing.directImports.length === result.length
         && existing.directImports.every((v, idx) => v === result[idx]);
@@ -1536,6 +1563,7 @@ function directImportsOf(root: string, file: string, memo: QaFingerprintMemo): r
           sha256,
           workspaceSig,
           directImports: result,
+          absentCandidates,
           ...(hasUnresolvedImport ? { hasUnresolvedImport: true } : {}),
         };
         if (!hasUnresolvedImport) delete next.hasUnresolvedImport;
@@ -1854,7 +1882,9 @@ function isCleanSettledClosureFile(
     memo.cleanSettledFiles.set(file, false);
     return false;
   }
-  if (SCANNABLE_CODE_FILE.test(file) && (entry.workspaceSig !== workspaceSig || entry.directImports === undefined)) {
+  if (SCANNABLE_CODE_FILE.test(file) && (entry.workspaceSig !== workspaceSig || entry.directImports === undefined
+    || entry.absentCandidates === undefined
+    || entry.absentCandidates.some((candidate) => isFileMemo(path.join(root, candidate), memo)))) {
     memo.cleanSettledFiles.set(file, false);
     return false;
   }

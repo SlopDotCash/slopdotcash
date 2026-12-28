@@ -897,6 +897,53 @@ describe("qa disk index, branch detection, workspace imports, and evidence edge 
     expect(afterEdit.stories.find((e) => e.story.title === "Story: Delete item")!.status).toBe("cached");
   });
 
+  it("invalidates settled disk cache when a new file shadows or completes an import", () => {
+    const root = makeTwoStoryProject();
+    // src/create.ts imports ./helpers/format.js, resolved to format.ts while
+    // format.js is absent.
+    const firstPlan = planQa(root, { changed: true });
+
+    const indexFile = path.join(root, QA_INDEX_FILE);
+    const rawIndex = JSON.parse(fs.readFileSync(indexFile, "utf8")) as {
+      specIndex?: { configStamps: Record<string, string>; specStamps: Record<string, string> };
+      files: Record<string, { settled: boolean }>;
+    };
+    for (const entry of Object.values(rawIndex.files)) entry.settled = true;
+    if (rawIndex.specIndex) {
+      for (const [k, v] of Object.entries(rawIndex.specIndex.configStamps)) {
+        rawIndex.specIndex.configStamps[k] = v.replace(/^unsettled:/, "");
+      }
+      for (const [k, v] of Object.entries(rawIndex.specIndex.specStamps)) {
+        rawIndex.specIndex.specStamps[k] = v.replace(/^unsettled:/, "");
+      }
+    }
+    fs.writeFileSync(indexFile, JSON.stringify(rawIndex));
+
+    const settledPlan = planQa(root, { changed: true });
+    expect(settledPlan.stories.map((s) => [s.story.id, s.fingerprint])).toEqual(
+      firstPlan.stories.map((s) => [s.story.id, s.fingerprint]),
+    );
+    recordQaReceipts(
+      root,
+      settledPlan.selectedStories.map((e) => ({
+        storyId: e.story.id,
+        fingerprint: e.fingerprint,
+        status: "pass" as const,
+        testFiles: e.story.testFiles,
+      })),
+    );
+    expect(planQa(root, { changed: true }).selectedStories).toEqual([]);
+
+    // Creating format.js changes what ./helpers/format.js resolves to, even
+    // though no cached file changed: the story must go stale, not stay cached.
+    writeFile(root, "src/helpers/format.js", "export const normalizeTitle = (s) => s.trim().toUpperCase();\n");
+    const afterShadow = planQa(root, { changed: true });
+    const createEntry = afterShadow.stories.find((e) => e.story.title === "Story: Create item")!;
+    expect(createEntry.status).toBe("stale");
+    expect(createEntry.closureFiles).toContain("src/helpers/format.js");
+    expect(afterShadow.stories.find((e) => e.story.title === "Story: Delete item")!.status).toBe("cached");
+  });
+
   it("detects develop as defaultBranch, auto-detects GITHUB_BASE_REF, and warns on missing --base ref", () => {
     const root = makeTwoStoryProject();
     const run = (args: string[]) => {
