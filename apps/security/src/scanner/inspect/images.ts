@@ -218,7 +218,25 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
   const tables = directory(bytes, 12, count, 16, (index) => ({ tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 8), length: uint32(bytes, index + 12) }));
   const end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
   const head = tables?.findLast((table) => table.tag === "head" || table.tag === "bhed");
-  return end !== null && head !== undefined && head.length >= 12 && bytes.length <= align4(end);
+  const cmapOk = (tables ?? []).filter((table) => table.tag === "cmap").every((table) => {
+    if (table.length < 4 || uint16(bytes, table.offset) !== 0) return false;
+    const records = uint16(bytes, table.offset + 2);
+    if (records === 0 || table.length < 4 + 8 * records) return false;
+    for (let i = 0; i < records; i += 1) {
+      const sub = uint32(bytes, table.offset + 8 + 8 * i);
+      if (sub < 4 + 8 * records || sub + 2 > table.length) return false;
+      const format = uint16(bytes, table.offset + sub);
+      if (![0, 2, 4, 6, 8, 10, 12, 13, 14].includes(format)) return false;
+      const wide = format >= 8 && format !== 14;
+      const header = format === 14 ? 10 : wide ? 12 : 6;
+      if (sub + header > table.length) return false;
+      const declared = format === 14 ? uint32(bytes, table.offset + sub + 2) : wide ? uint32(bytes, table.offset + sub + 4) : uint16(bytes, table.offset + sub + 2);
+      if (declared < header || sub + declared > table.length) return false;
+      if (format === 14 && declared < 10 + 11 * uint32(bytes, table.offset + sub + 6)) return false;
+    }
+    return true;
+  });
+  return end !== null && head !== undefined && head.length >= 12 && cmapOk && bytes.length <= align4(end);
 }
 
 function wellFormedWoff(bytes: Uint8Array): boolean {
