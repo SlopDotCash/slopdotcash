@@ -23,6 +23,13 @@ it('invisible-only blog text is blank (spec/backend/blog.md, "A post is publishe
     expect(fieldsProblem({ ...fields(), authorName: invisible })).toMatch(/author name/);
     expect(fieldsProblem({ ...fields(), body: [{ kind: "paragraph" as const, text: invisible }] })).toMatch(/paragraph/);
   }
+  // Control-only text (C0/DEL) shows nothing either.
+  for (const control of ["\u0001\u0002", "\u007f", "\u0005\u001f"]) {
+    expect(titled({ title: control, summary: "A real summary" })).toBe(false);
+    expect(titled({ title: "A real title", summary: control })).toBe(false);
+    expect(fieldsProblem({ ...fields(), authorName: control })).toMatch(/author name/);
+    expect(fieldsProblem({ ...fields(), body: [{ kind: "paragraph" as const, text: control }] })).toMatch(/paragraph/);
+  }
   // Real text carrying joiners or marks still counts.
   expect(titled({ title: "Cafe\u0301 \u200d notes", summary: "A real summary" })).toBe(true);
   expect(fieldsProblem({ ...fields(), authorName: "  Real Author  " })).toBeUndefined();

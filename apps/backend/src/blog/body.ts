@@ -16,7 +16,7 @@ export function validSlug(slug: string): boolean {
 
 /** @throws {never} */
 function textOf(text: string): BlogText {
-  return { units: text.length, blank: showsNothing(text.replace(/[\p{Cf}\p{Co}\p{Cs}]/gu, "")), nul: text.includes("\u0000") };
+  return { units: text.length, blank: showsNothing(text.replace(/[\p{Cc}\p{Cf}\p{Co}\p{Cs}]/gu, "")), nul: text.includes("\u0000") };
 }
 
 /** @throws {never} */
