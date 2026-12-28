@@ -1667,27 +1667,29 @@ export function auditExternalServices(root: string, options?: AuditExternalServi
           }
         }
       } else if (ext === ".py") {
-        const fromMatch = PY_FROM_IMPORT_RE.exec(line);
-        if (fromMatch) {
-          const modPath = fromMatch[1]!;
-          const imported = fromMatch[2]!;
-          let service = inferServiceFromPythonModule(modPath);
-          if (!service && modPath === "google" && /\bgenai\b/.test(imported)) {
-            service = "google-ai";
-          }
-          if (service) record({ kind: "sdk", service, value: modPath, file: relFile, line: lineNo });
-          const pyClient = inferPythonOutboundClient(modPath, imported);
-          if (pyClient) recordHttpClient(pyClient, modPath, relFile, lineNo);
-        } else {
-          const impMatch = PY_IMPORT_RE.exec(line);
-          if (impMatch) {
-            for (const rawPart of impMatch[1]!.split(",")) {
-              const modPath = rawPart.trim().split(/\s+as\s+/i, 1)[0]?.trim();
-              if (!modPath) continue;
-              const service = inferServiceFromPythonModule(modPath);
-              if (service) record({ kind: "sdk", service, value: modPath, file: relFile, line: lineNo });
-              const pyClient = inferPythonOutboundClient(modPath);
-              if (pyClient) recordHttpClient(pyClient, modPath, relFile, lineNo);
+        for (const statement of line.split(/;\s*(?=(?:from|import)\s)/)) {
+          const fromMatch = PY_FROM_IMPORT_RE.exec(statement);
+          if (fromMatch) {
+            const modPath = fromMatch[1]!;
+            const imported = fromMatch[2]!;
+            let service = inferServiceFromPythonModule(modPath);
+            if (!service && modPath === "google" && /\bgenai\b/.test(imported)) {
+              service = "google-ai";
+            }
+            if (service) record({ kind: "sdk", service, value: modPath, file: relFile, line: lineNo });
+            const pyClient = inferPythonOutboundClient(modPath, imported);
+            if (pyClient) recordHttpClient(pyClient, modPath, relFile, lineNo);
+          } else {
+            const impMatch = PY_IMPORT_RE.exec(statement);
+            if (impMatch) {
+              for (const rawPart of impMatch[1]!.split(",")) {
+                const modPath = rawPart.trim().split(/\s+as\s+/i, 1)[0]?.trim();
+                if (!modPath) continue;
+                const service = inferServiceFromPythonModule(modPath);
+                if (service) record({ kind: "sdk", service, value: modPath, file: relFile, line: lineNo });
+                const pyClient = inferPythonOutboundClient(modPath);
+                if (pyClient) recordHttpClient(pyClient, modPath, relFile, lineNo);
+              }
             }
           }
         }
