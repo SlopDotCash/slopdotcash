@@ -608,11 +608,13 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
           const parsedOptions = shellOptions(words, offset);
           if (parsedOptions.gap) missing(source.path);
           else if (!parsedOptions.halt && !parsedOptions.noexec) {
-            const target = words[parsedOptions.offset];
+            const redirected = words[parsedOptions.offset];
+            const target = !parsedOptions.commandString && redirected?.value === "<" && !redirected.dynamic ? words[parsedOptions.offset + 1] : redirected;
             if (parsedOptions.commandString) {
               if (target && !target.dynamic && directory !== null) queue.push({ ...source, directory, text: target.value });
               else missing(source.path);
             } else if (target) include(target, true);
+            else if (redirected?.value === "<" && !redirected.dynamic) missing(source.path);
             else if (stdinWords) missing(source.path);
           }
           continue;
@@ -637,14 +639,16 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
           inline = true;
           break;
         }
-        const script = words[offset];
+        const redirected = words[offset];
+        const script = redirected?.value === "<" && !redirected.dynamic && !sourcing ? words[offset + 1] : redirected;
         if (!inline && script) {
           include(script, sourcing);
           if (sourcing) {
             missing(source.path);
             directory = null;
           }
-        } else if (!inline && stdinWords) missing(source.path);
+        } else if (!inline && redirected?.value === "<" && !redirected.dynamic && !sourcing) missing(source.path);
+        else if (!inline && stdinWords) missing(source.path);
       } else if (command.dynamic || command.value.includes("/")) include(command, "direct");
       else if (!NON_EXECUTING.has(name) && words.slice(offset).some((word) => launches(directory, word))) missing(source.path);
     }
