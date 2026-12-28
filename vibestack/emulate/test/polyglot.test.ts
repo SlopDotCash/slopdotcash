@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees session-jwt-cookie-secret env vars", () => {
+    const root = makeTempDir("vs-emu-session-jwt-cookie-secret-env-");
+    writeFiles(root, {
+      "src/env.ts": ["export const v0 = process.env.FRONTEGG_SESSION_SECRET;",
+        "export const v1 = process.env.PROPELAUTH_JWT_SECRET;",
+        "export const v2 = process.env.HANKO_COOKIE_SECRET;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["frontegg", "hanko", "propelauth"]);
+  });
+});
