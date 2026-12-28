@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("reads .env.example templates for declared services", () => {
+    const root = makeTempDir("vs-emu-env-example-");
+    writeFiles(root, {
+      ".env.example": ["# TWILIO_API_KEY=", "STRIPE_API_KEY=", "OPENAI_BASE_URL=https://api.openai.com/v1"].join("\n"),
+      "src/app.ts": "export {};\n",
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(2);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["openai", "stripe"]);
+  });
+});

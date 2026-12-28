@@ -1368,6 +1368,9 @@ const REGEX_PRECEDING_KEYWORDS = new Set([
 /** Strip line and block comments (and Python docstrings) while preserving 1-to-1 line numbers. */
 export function stripCommentsPreservingLines(content: string, ext = ".ts"): string[] {
   const lowerExt = ext.toLowerCase();
+  if (lowerExt === ".env") {
+    return content.split(/\r?\n/).map((line) => (/^\s*#/.test(line) ? "" : line));
+  }
   if (lowerExt === ".py") return stripPythonCommentsPreservingLines(content);
   if (lowerExt === ".rs" || lowerExt === ".swift" || lowerExt === ".kt") {
     return stripNestedCStyleCommentsPreservingLines(content, lowerExt);
@@ -1606,7 +1609,10 @@ export function auditExternalServices(root: string, options?: AuditExternalServi
   const scanDirs = options?.scanDirs ? [...options.scanDirs] : discoverSrcDirs(resolvedRoot, ignoreDirs);
   const rawFiles: string[] = [];
   for (const dir of scanDirs) walkSourceFiles(resolvedRoot, dir, ignoreDirs, rawFiles);
-  const files = [...new Set(rawFiles)].sort();
+  const envTemplateFiles = [".env.example", ".env.sample", ".env.template"].filter((name) =>
+    fs.statSync(path.join(resolvedRoot, name), { throwIfNoEntry: false })?.isFile(),
+  );
+  const files = [...new Set([...rawFiles, ...envTemplateFiles])].sort();
 
   const byService = new Map<string, ExternalServiceReference[]>();
   const httpClients: ExternalServiceReference[] = [];
@@ -1641,7 +1647,7 @@ export function auditExternalServices(root: string, options?: AuditExternalServi
   };
 
   for (const relFile of files) {
-    const ext = path.extname(relFile).toLowerCase();
+    const ext = relFile.startsWith(".env.") ? ".env" : path.extname(relFile).toLowerCase();
     const content = fs.readFileSync(path.join(resolvedRoot, relFile), "utf8");
     const lines = stripCommentsPreservingLines(content, ext);
     for (let i = 0; i < lines.length; i += 1) {
