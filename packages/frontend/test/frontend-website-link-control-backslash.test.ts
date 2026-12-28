@@ -7,6 +7,8 @@ describe("website link characters", () => {
     expect(normalizeWebsiteInput("https://example.org/\\@evil.example/").ok).toBe(false);
     expect(normalizeWebsiteInput("https://example.org/\u0001x").ok).toBe(false);
     expect(normalizeWebsiteInput("https://example.org/docs?lang=en\u007f").ok).toBe(false);
+    expect(normalizeWebsiteInput("https://example.org/\u0085x").ok).toBe(false);
+    expect(normalizeWebsiteInput("https://example.org/docs?lang=en\u009f").ok).toBe(false);
     expect(normalizeWebsiteInput("https://example.org/docs?lang=en")).toEqual({ ok: true, value: "https://example.org/docs?lang=en" });
     expect(normalizeWebsiteInput("example.org:8443/docs")).toEqual({ ok: true, value: "https://example.org:8443/docs" });
   });
