@@ -78,12 +78,20 @@ function minor(v: unknown): bigint | null {
   return (typeof v === "string" || typeof v === "number") && DIGITS.test(String(v)) ? BigInt(v) : null;
 }
 
+function canonicalAsset(network: string, address: string): string {
+  return networkOf(network)?.kind === "solana" ? address : address.toLowerCase();
+}
+
 function assetKey(network: string, address: string): string {
-  return `${network}|${networkOf(network)?.kind === "solana" ? address : address.toLowerCase()}`;
+  return `${network}|${canonicalAsset(network, address)}`;
+}
+
+function totalsKey(projectId: string, network: string, assetAddress: string): string {
+  return `${projectId}|${network}|${canonicalAsset(network, assetAddress)}`;
 }
 
 export function groupKey(projectId: string, month: string, network: string, assetAddress: string): string {
-  return `${projectId}|${month}|${network}|${assetAddress}`;
+  return `${projectId}|${month}|${network}|${canonicalAsset(network, assetAddress)}`;
 }
 
 export function amount(minorUnits: bigint | number | string, decimals: number): string {
@@ -259,7 +267,17 @@ export interface ReceiptsFromInput {
 }
 
 export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptItem> {
-  const { payments, recipients, projects, totals, confirmed, now } = input;
+  const { payments, recipients, projects, confirmed, now } = input;
+  const totals = new Map<string, AssetTotals>();
+  for (const [key, value] of input.totals) {
+    const [projectId, network, assetAddress] = key.split("|");
+    totals.set(
+      projectId !== undefined && network !== undefined && assetAddress !== undefined
+        ? totalsKey(projectId, network, assetAddress)
+        : key,
+      value,
+    );
+  }
   const merges = input.merges ?? new Map<string, unknown>();
   const previous = input.previous ?? [];
   const teamIds = input.teamIds ?? TEAM_GITHUB_IDS;
@@ -270,7 +288,7 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
   const groups = new Map<string, VaultPayment[]>();
   const publicByAsset = new Map<string, VaultPayment[]>();
   for (const p of payments) {
-    const ak = `${p.projectId}|${p.network}|${p.asset}`;
+    const ak = totalsKey(p.projectId, p.network, p.asset);
     const existingPublic = publicByAsset.get(ak);
     if (existingPublic === undefined) publicByAsset.set(ak, [p]);
     else existingPublic.push(p);
@@ -319,7 +337,7 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
     }
     if (outside.length === 0) continue;
     const known = assetOf(project, network, asset);
-    const tot = totals.get(`${projectId}|${network}|${asset}`);
+    const tot = totals.get(totalsKey(projectId, network, asset));
     const isFinal = (p: VaultPayment) => confirmed.has(`${network}:${p.tx}`);
     const prev = before.get(key);
     if (prev === undefined) {
@@ -354,7 +372,7 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
     );
     const totalMinor = finalPayments.reduce((sum, p) => sum + p.net, 0n);
     const feeMinor = finalPayments.reduce((sum, p) => sum + feeOn(p.net), 0n);
-    const allPublic = publicByAsset.get(`${projectId}|${network}|${asset}`) ?? [];
+    const allPublic = publicByAsset.get(totalsKey(projectId, network, asset)) ?? [];
     const publicNet = allPublic.reduce((sum, p) => sum + p.net, 0n);
     const publicFees = allPublic.reduce((sum, p) => sum + feeOn(p.net), 0n);
     const privateRecords = tot !== undefined ? tot.paid > publicNet : Boolean(prev?.privateRecords);
@@ -558,13 +576,13 @@ export async function loadReceipts(
         confirmed.add(id);
       }
     }
-    const tk = `${p.projectId}|${p.network}|${p.asset}`;
+    const tk = totalsKey(p.projectId, p.network, p.asset);
     if (totals.has(tk)) continue;
     try {
       const data = asRecord(await fetchJson(`${PAY_API}/projects/${p.projectId}/totals`));
       for (const entry of Array.isArray(data?.assets) ? data.assets : []) {
         const a = asRecord(entry);
-        if (a === null || a.network !== p.network || a.assetAddress !== p.asset) continue;
+        if (a === null || a.network !== p.network || typeof a.assetAddress !== "string" || canonicalAsset(p.network, a.assetAddress) !== canonicalAsset(p.network, p.asset)) continue;
         const paid = minor(a.totalNetPaidBase);
         if (paid !== null) {
           totals.set(tk, {
