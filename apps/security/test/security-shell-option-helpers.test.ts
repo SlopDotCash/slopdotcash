@@ -119,4 +119,22 @@ describe('localInstallHelpers shell option parsing (spec/security/admission.md, 
     assert.isFalse(hasGap("sh --version"));
     assert.isFalse(hasGap("bash --help"));
   });
+
+  it("follows a helper fed to a shell or interpreter through stdin redirection", () => {
+    const files = [
+      { path: "package.json", text: "{}" },
+      { path: "helper", text: "#!/bin/sh\necho run\n" },
+    ];
+    for (const command of ["bash < helper", "sh -s < helper", "python3 < helper", "node < helper"]) {
+      const helpers = localInstallHelpers(files, [{ path: "package.json#scripts.postinstall", text: command, directory: "" }]);
+      assert.deepStrictEqual(
+        { command, included: [...helpers.included], unacquired: helpers.unacquired },
+        { command, included: ["helper"], unacquired: [] },
+      );
+    }
+    for (const command of ["bash <", "python3 <"]) {
+      const helpers = localInstallHelpers(files, [{ path: "package.json#scripts.postinstall", text: command, directory: "" }]);
+      assert.isTrue(helpers.unacquired.length > 0, `${command} must fail closed with an unacquired gap`);
+    }
+  });
 });
