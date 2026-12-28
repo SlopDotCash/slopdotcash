@@ -224,7 +224,7 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
     (zapf.length >= 8 &&
       [1, 2].includes(uint16(bytes, zapf.offset)) &&
       uint16(bytes, zapf.offset + 2) === 0 &&
-      (uint32(bytes, zapf.offset + 4) === 0 || (uint32(bytes, zapf.offset + 4) >= 8 && uint32(bytes, zapf.offset + 4) <= zapf.length)) &&
+      (uint32(bytes, zapf.offset + 4) === 0 || (uint32(bytes, zapf.offset + 4) >= 8 && uint32(bytes, zapf.offset + 4) < zapf.length)) &&
       (uint16(bytes, zapf.offset) === 1 ? zapf.length >= 12 : zapf.length >= 10 && [0, 2, 4, 6, 8, 10].includes(uint16(bytes, zapf.offset + 8))));
   return end !== null && head !== undefined && head.length >= 12 && zapfOk && bytes.length <= align4(end);
 }

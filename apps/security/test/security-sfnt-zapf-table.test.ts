@@ -49,5 +49,6 @@ describe('scanner sfnt Zapf table (spec/security/admission.md, "Every reviewed b
     expect(wellFormedImage("a.ttf", font({ length: 10, lookup: 3 }))).toBeNull();
     expect(wellFormedImage("a.ttf", font({ length: 10, extraInfo: 4 }))).toBeNull();
     expect(wellFormedImage("a.ttf", font({ length: 10, extraInfo: 99 }))).toBeNull();
+    expect(wellFormedImage("a.ttf", font({ length: 12, extraInfo: 12 }))).toBeNull();
   });
 });
