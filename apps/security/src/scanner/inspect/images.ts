@@ -170,6 +170,11 @@ function wellFormedWebp(bytes: Uint8Array): boolean {
     if (tag === "VP8 " || tag === "VP8L") hasImage = true;
     if (tag === "ANMF") {
       if (first !== "VP8X") return false;
+      if (size >= 16 && offset + 24 <= bytes.length) {
+        const u24 = (index: number) => at(bytes, index) | (at(bytes, index + 1) << 8) | (at(bytes, index + 2) << 16);
+        if (2 * u24(offset + 8) + u24(offset + 14) + 1 > u24(24) + 1) return false;
+        if (2 * u24(offset + 11) + u24(offset + 17) + 1 > u24(27) + 1) return false;
+      }
       hasImage = true;
     }
     offset += 8 + size + (size % 2);
