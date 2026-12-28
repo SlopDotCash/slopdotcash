@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees gorgias-front-helpscout SDK imports", () => {
+    const root = makeTempDir("vs-emu-gorgias-front-helpscout-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "@gorgias/chat";',
+        'import x1 from "@frontapp/plugin-sdk";',
+        'import x2 from "@helpscout/beacon";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["front", "gorgias", "helpscout"]);
+  });
+});
