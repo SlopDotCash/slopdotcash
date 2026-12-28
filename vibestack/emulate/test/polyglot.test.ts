@@ -224,6 +224,20 @@ describe("emulate/polyglot audit & comment stripping", () => {
     expect(audit.warnings).toHaveLength(4);
   });
 
+  it("audits a template-literal dynamic SDK import like a quoted one", () => {
+    const root = makeTempDir("vs-emu-template-import-");
+    writeFiles(root, {
+      "src/sdk.ts": [
+        'export const loadStripe = () => import(`stripe`);',
+        'export const loadAnthropic = () => require(`@anthropic-ai/sdk`);',
+        'export const loadDynamic = (name: string) => import(`resend-${name}`);',
+      ].join("\n"),
+    });
+
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service)).toEqual(["anthropic", "stripe"]);
+  });
+
   it("rejects symlinks escaping project root in computeContractHash", () => {
     const outside = makeTempDir("vs-emu-outside-");
     const secretFile = path.join(outside, "secret.txt");
