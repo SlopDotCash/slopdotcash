@@ -218,7 +218,29 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
   const tables = directory(bytes, 12, count, 16, (index) => ({ tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 8), length: uint32(bytes, index + 12) }));
   const end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
   const head = tables?.findLast((table) => table.tag === "head" || table.tag === "bhed");
-  const statOk = tables === null || tables.filter((table) => table.tag === "STAT").every((stat) => stat.length >= 18 && (uint16(bytes, stat.offset + 6) === 0 || (uint16(bytes, stat.offset + 4) >= 8 && uint32(bytes, stat.offset + 8) >= 18 && uint32(bytes, stat.offset + 8) + uint16(bytes, stat.offset + 4) * uint16(bytes, stat.offset + 6) <= stat.length)) && (uint16(bytes, stat.offset + 12) === 0 || (uint32(bytes, stat.offset + 14) >= 18 && uint32(bytes, stat.offset + 14) + 2 * uint16(bytes, stat.offset + 12) <= stat.length && Array.from({ length: uint16(bytes, stat.offset + 12) }, (_, index) => uint16(bytes, stat.offset + uint32(bytes, stat.offset + 14) + 2 * index)).every((offset) => offset >= 18 && offset < stat.length))));
+  const statOk = tables === null || tables.filter((table) => table.tag === "STAT").every((stat) => {
+    if (stat.length < 18 || uint16(bytes, stat.offset) !== 1) return false;
+    const axisSize = uint16(bytes, stat.offset + 4);
+    const axisCount = uint16(bytes, stat.offset + 6);
+    const axesOffset = uint32(bytes, stat.offset + 8);
+    if (axisCount !== 0 && (axisSize < 8 || axesOffset < 18 || axesOffset + axisSize * axisCount > stat.length)) return false;
+    const valueCount = uint16(bytes, stat.offset + 12);
+    const valuesOffset = uint32(bytes, stat.offset + 14);
+    if (valueCount === 0) return true;
+    if (valuesOffset < 18 || valuesOffset + 2 * valueCount > stat.length) return false;
+    return Array.from({ length: valueCount }, (_, index) => uint16(bytes, stat.offset + valuesOffset + 2 * index)).every((offset) => {
+      if (offset < 18 || offset + 8 > stat.length) return false;
+      const format = uint16(bytes, stat.offset + offset);
+      if (format === 1) return true;
+      if (format === 2) return offset + 16 <= stat.length;
+      if (format === 3) return offset + 12 <= stat.length;
+      if (format === 4) {
+        const count = uint16(bytes, stat.offset + offset + 2);
+        return count !== 0 && offset + 6 + 6 * count <= stat.length;
+      }
+      return false;
+    });
+  });
   return end !== null && head !== undefined && head.length >= 12 && statOk && bytes.length <= align4(end);
 }
 
