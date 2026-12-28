@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin drift-livechat-helpscout SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-drift-livechat-helpscout-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.drift.Client", "import com.livechat.Client", "import com.helpscout.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["drift", "helpscout", "livechat"]);
+  });
+});
