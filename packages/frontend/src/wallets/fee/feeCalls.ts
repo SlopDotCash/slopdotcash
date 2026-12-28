@@ -319,7 +319,7 @@ function addressWord(address: string): string {
 
 /** @throws {never} */
 export function depositEvents(way: FeeWay, item: string, payer: string, receipt: WalletReceipt): ReadonlyArray<WalletReceipt["logs"][number]> {
-  return receipt.logs.filter((log) => same(log.address, way.contract) && same(log.topics[0] ?? "", depositedTopic) && same(log.topics[2] ?? "", item) && same(log.topics[3] ?? "", addressWord(payer)));
+  return receipt.logs.filter((log) => !log.removed && log.blockNumber === receipt.blockNumber && same(log.blockHash, receipt.blockHash) && same(log.transactionHash, receipt.transactionHash) && same(log.address, way.contract) && same(log.topics[0] ?? "", depositedTopic) && same(log.topics[2] ?? "", item) && same(log.topics[3] ?? "", addressWord(payer)));
 }
 
 /** @throws {never} */
