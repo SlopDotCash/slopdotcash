@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees datadog SDK imports", () => {
+    const root = makeTempDir("vs-emu-datadog-js-sdk-");
+    writeFiles(root, {
+      "src/app.ts": ['import tracer from "dd-trace";',
+        'import { datadogRum } from "@datadog/browser-rum";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["datadog"]);
+  });
+});
