@@ -1229,6 +1229,27 @@ function parsePyImportList(raw: string): string[] {
     .filter((s): s is string => Boolean(s && s !== "*"));
 }
 
+function pythonLogicalLines(text: string): string[] {
+  const lines: string[] = [];
+  let pending = "";
+  for (const rawLine of text.split(/\r?\n/)) {
+    const stripped = rawLine.replace(/#.*$/, "");
+    pending = pending ? `${pending} ${stripped.trim()}` : stripped;
+    const isImport = /^\s*(?:from\s+\S+\s+import\b|import\b)/.test(pending);
+    const opens = (pending.match(/\(/g) ?? []).length;
+    const closes = (pending.match(/\)/g) ?? []).length;
+    if (isImport && opens > closes) continue;
+    if (isImport && /\\\s*$/.test(pending)) {
+      pending = pending.replace(/\\\s*$/, "");
+      continue;
+    }
+    lines.push(pending);
+    pending = "";
+  }
+  if (pending) lines.push(pending);
+  return lines;
+}
+
 function extractPythonImports(
   root: string,
   absFile: string,
@@ -1244,8 +1265,8 @@ function extractPythonImports(
     root,
   ])];
 
-  for (const rawLine of text.split(/\r?\n/)) {
-    const line = rawLine.replace(/#.*$/, "").trim();
+  for (const rawLine of pythonLogicalLines(text)) {
+    const line = rawLine.trim();
     if (!line) continue;
 
     const relFrom = /^from\s+(\.+)([A-Za-z0-9_.]*)\s+import\s+(.+)$/.exec(line);

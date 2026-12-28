@@ -330,6 +330,10 @@ describe("qa/stories & qa/cache polyglot discovery and import closures", () => {
     expect(pyCore.files).toEqual(["pyapp/src/pkg/helper.py"]);
     const pyTest = extractDirectImports(realRoot, path.join(realRoot, "pyapp/tests/test_core.py"), "from pkg.core import inc\n");
     expect(pyTest.files).toEqual(["pyapp/src/pkg/core.py"]);
+    const pyMultiline = extractDirectImports(realRoot, path.join(realRoot, "pyapp/tests/test_core.py"), "from pkg import (\n    core,\n    helper,\n)\n");
+    expect(pyMultiline.files).toEqual(["pyapp/src/pkg/__init__.py", "pyapp/src/pkg/core.py", "pyapp/src/pkg/helper.py"]);
+    const pyRelMultiline = extractDirectImports(realRoot, path.join(realRoot, "pyapp/src/pkg/core.py"), "from . import (\n    helper,\n)\n");
+    expect(pyRelMultiline.files).toEqual(["pyapp/src/pkg/helper.py"]);
 
     const solTest = extractDirectImports(realRoot, path.join(realRoot, "evm/test/Vault.t.sol"), 'import {Vault} from "@vault/Vault.sol";\n');
     expect(solTest.files).toEqual(["evm/src/Vault.sol"]);
