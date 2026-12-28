@@ -246,6 +246,9 @@ describe("Swift and Kotlin TargetBackends", () => {
     expect(emittedMod.bridgeContent).toContain("object CounterSpec");
     expect(emittedMod.bridgeContent).toContain("fun parseState(json: String)");
     expect(emittedMod.bridgeContent).toContain("fun parseEvent(json: String)");
+    expect(emittedMod.bridgeContent).toContain("'\\b' -> sb.append(\"\\\\b\")");
+    expect(emittedMod.bridgeContent).toContain("'f' -> sb.append('\\u000C')");
+    expect(emittedMod.bridgeContent).toContain("hex.toInt(16).toChar()");
     expect(emittedMod.bridgeContent).toContain("interface CounterBridge");
     expect(emittedMod.bridgeContent).toContain("class ReferenceCounterBridge");
 
