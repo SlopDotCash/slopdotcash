@@ -996,6 +996,18 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
     candidate(`${prefix}src/main/kotlin`);
     candidate(`${prefix}src/main/java`);
     candidate(`${prefix}src/main`);
+    for (const sourceSetBase of [`${prefix}app/src`, `${prefix}src`]) {
+      try {
+        for (const entry of fs.readdirSync(path.join(root, sourceSetBase), { withFileTypes: true })) {
+          if (!entry.isDirectory()) continue;
+          if (entry.name === "main" || entry.name.startsWith("test") || entry.name.startsWith("androidTest")) {
+            continue;
+          }
+          candidate(`${sourceSetBase}/${entry.name}/kotlin`);
+          candidate(`${sourceSetBase}/${entry.name}/java`);
+        }
+      } catch { /* no Android source sets under this base */ }
+    }
 
     if (fs.existsSync(path.join(absBase, "pyproject.toml"))) {
       try {

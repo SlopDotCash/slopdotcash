@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulate/Android flavor source sets", () => {
+  it("discovers SDK imports in Android flavor source sets", () => {
+    const root = makeTempDir("vs-emu-android-flavor-");
+    writeFiles(root, {
+      "app/src/free/kotlin/com/acme/Pay.kt": "import com.stripe.android.PaymentConfiguration\n",
+      "app/src/androidTest/kotlin/com/acme/PayTest.kt": "import com.openai.client.OpenAIClient\n",
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service)).toEqual(["stripe"]);
+  });
+});
