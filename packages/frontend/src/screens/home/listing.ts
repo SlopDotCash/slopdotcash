@@ -134,8 +134,8 @@ function vaultedDisplay(project: ListedProject, amount: bigint): string {
 export function cardReward(project: ListedProject): CardReward {
   const bounty = hasProjectCardBounty(project, fromAmount(project.funding.amount)) ? project.securityBounty : undefined;
   const month = shownMonth(project);
-  if (month.tag === "Vaulted") return { amount: bounty ? securityBountyAmountLabel(bounty) : vaultedDisplay(project, month.amount), unit: "/mo", tag: month.tag };
   if (bounty) return { amount: securityBountyAmountLabel(bounty), unit: `/ ${eligibilityWord(bounty)}` };
+  if (month.tag === "Vaulted") return { amount: vaultedDisplay(project, month.amount), unit: "/mo", tag: month.tag };
   if (project.reward.kind === "external-prize-share") return { amount: "Points", unit: "+ external prize" };
   return { amount: fundingUnverified(project.funding) ? fundingUnverifiedText : "Points only" };
 }
