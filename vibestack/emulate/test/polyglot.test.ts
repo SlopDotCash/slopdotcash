@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift googlemaps-tomtom-paypal SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-googlemaps-tomtom-paypal-");
+    writeFiles(root, {
+      "src/App.swift": ["import GoogleMaps", "import TomTomSDKMapDisplay", "import PayPalCheckout"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["google-maps", "paypal", "tomtom"]);
+  });
+});
