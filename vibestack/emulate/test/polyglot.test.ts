@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees JS AI SDK imports", () => {
+    const root = makeTempDir("vs-emu-js-ai-sdks-");
+    writeFiles(root, {
+      "src/app.ts": ['import { Mistral } from "@mistralai/mistralai";',
+        'import Groq from "groq-sdk";',
+        'import Together from "together-ai";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["groq", "mistral", "together"]);
+  });
+});
