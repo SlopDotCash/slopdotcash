@@ -51,5 +51,14 @@ describe('scanner sfnt Graphite Feat feature records (spec/security/admission.md
     expect(wellFormedImage("a.ttf", font(feat(0x00010000, 1, [[1, 12]], 32)))).toBeNull();
     expect(wellFormedImage("a.ttf", font(feat(0x00010000, 1, [[3, 24]], 32)))).toBeNull();
     expect(wellFormedImage("a.ttf", font(feat(0x00010000, 1, [[1, 64]], 32)))).toBeNull();
+    // Duplicate feature ids and non-zero reserved fields are structural
+    // defects; setting ranges may overlap (shared entries are harmless).
+    const dup = feat(0x00010000, 2, [[1, 36], [1, 40]], 44);
+    new DataView(dup.buffer).setUint32(24, 0x66656131);
+    expect(wellFormedImage("a.ttf", font(dup))).toBeNull();
+    const reserved = feat(0x00010000, 1, [[1, 24]], 32);
+    new DataView(reserved.buffer).setUint16(18, 1);
+    expect(wellFormedImage("a.ttf", font(reserved))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(feat(0x00010000, 2, [[2, 36], [2, 36]], 44)))).toBe("sfnt");
   });
 });

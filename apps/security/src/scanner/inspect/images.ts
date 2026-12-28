@@ -226,11 +226,14 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
       // (id, uint16 numSettings, reserved, uint32 offset). Each offset
       // points past the records at numSettings 4-byte setting entries.
       if (table.length < 12 || ![0x00010000, 0x00020000].includes(uint32(bytes, table.offset))) return false;
+      if (uint16(bytes, table.offset + 6) !== 0 || uint32(bytes, table.offset + 8) !== 0) return false;
       const features = uint16(bytes, table.offset + 4);
       const recordsEnd = 12 + 12 * features;
       if (table.length < recordsEnd) return false;
       for (let i = 0; i < features; i += 1) {
         const record = table.offset + 12 + 12 * i;
+        if (uint16(bytes, record + 6) !== 0) return false;
+        for (let j = 0; j < i; j += 1) if (uint32(bytes, table.offset + 12 + 12 * j) === uint32(bytes, record)) return false;
         const settings = uint16(bytes, record + 4);
         const offset = uint32(bytes, record + 8);
         if (offset < recordsEnd || offset + 4 * settings > table.length) return false;
