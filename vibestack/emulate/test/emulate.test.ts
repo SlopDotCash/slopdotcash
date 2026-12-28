@@ -569,6 +569,14 @@ describe("emulate/fixtures", () => {
     const entry = voiceMap.register("book a table for two");
     expect(voiceMap.transcribe(entry.pcm)).toBe("book a table for two");
     expect(voiceMap.transcribe(entry.wav)).toBe("book a table for two");
+
+    const colliding = createVoiceTranscriptMap();
+    const first = colliding.register("first phrase", { frequencyHz: 440 });
+    const second = colliding.register("second phrase", { frequencyHz: 440 });
+    expect(first.pcmHash).toBe(second.pcmHash);
+    expect(colliding.transcribe(first.pcm)).toBeUndefined();
+    expect(colliding.transcribe(first.wav)).toBe("first phrase");
+    expect(colliding.transcribe(second.wav)).toBe("second phrase");
   });
 });
 

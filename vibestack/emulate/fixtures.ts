@@ -597,7 +597,7 @@ function deterministicFrequency(transcript: string): number {
 /** Create a deterministic STT/TTS voice transcript map backed by WAV/PCM16 hashes and RIFF `ICMT` tags. */
 export function createVoiceTranscriptMap(initialTranscripts?: readonly string[]): VoiceTranscriptMap {
   const byTranscript = new Map<string, VoiceTranscriptEntry>();
-  const byHash = new Map<string, string>();
+  const byHash = new Map<string, string | null>();
 
   const register = (transcript: string, options?: Omit<WavFixtureOptions, "transcriptTag">): VoiceTranscriptEntry => {
     const toneOpts: WavFixtureOptions = {
@@ -614,8 +614,10 @@ export function createVoiceTranscriptMap(initialTranscripts?: readonly string[])
     const pcmHash = sha256Hex(pcm);
     const entry: VoiceTranscriptEntry = { transcript, wav, pcm, wavHash, pcmHash };
     byTranscript.set(transcript, entry);
-    byHash.set(wavHash, transcript);
-    byHash.set(pcmHash, transcript);
+    for (const hash of [wavHash, pcmHash]) {
+      const known = byHash.get(hash);
+      byHash.set(hash, known === undefined || known === transcript ? transcript : null);
+    }
     return entry;
   };
 
@@ -631,7 +633,7 @@ export function createVoiceTranscriptMap(initialTranscripts?: readonly string[])
       return Buffer.from(register(transcript, options).wav);
     },
     transcribe(audio: Uint8Array): string | undefined {
-      const hit = byHash.get(sha256Hex(audio));
+      const hit = byHash.get(sha256Hex(audio)) ?? undefined;
       if (hit !== undefined) return hit;
       return extractWavTranscriptTag(audio);
     },
