@@ -584,3 +584,17 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees publishable key env vars", () => {
+    const root = makeTempDir("vs-emu-publishable-key-");
+    writeFiles(root, {
+      "src/env.ts": [
+        "export const a = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;",
+        "export const b = process.env.OPENAI_API_KEY;",
+      ].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["openai", "stripe"]);
+  });
+});
