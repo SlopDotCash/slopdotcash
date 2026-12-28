@@ -605,6 +605,7 @@ const KNOWN_SDK_TO_SERVICE: Readonly<Record<string, string>> = {
   algoliasearch: "algolia",
   "@upstash/redis": "upstash",
   "firebase-admin": "firebase",
+  firebase: "firebase",
 };
 
 const KNOWN_HOST_TO_SERVICE: readonly [RegExp, string][] = [
@@ -749,6 +750,7 @@ function inferServiceFromSdk(specifier: string): string | undefined {
   if (Object.hasOwn(KNOWN_SDK_TO_SERVICE, pkgName)) return KNOWN_SDK_TO_SERVICE[pkgName];
   if (pkgName.startsWith("@aws-sdk/")) return "aws";
   if (pkgName.startsWith("@octokit/")) return "github";
+  if (pkgName.startsWith("@firebase/")) return "firebase";
   return undefined;
 }
 

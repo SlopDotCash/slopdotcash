@@ -584,3 +584,17 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees firebase client SDK imports", () => {
+    const root = makeTempDir("vs-emu-firebase-client-");
+    writeFiles(root, {
+      "src/app.ts": [
+        'import { initializeApp } from "firebase/app";',
+        'import { getAuth } from "@firebase/auth";',
+      ].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service)).toEqual(["firebase"]);
+  });
+});
