@@ -584,3 +584,18 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulate/platform subdomain hosts", () => {
+  it("names the tenant under a platform subdomain host", () => {
+    const root = makeTempDir("vs-emu-platform-host-");
+    writeFiles(root, {
+      "src/api.ts": [
+        'export const a = "https://myapp.github.io/api";',
+        'export const b = "https://shop.vercel.app/api";',
+        'export const c = "https://blog.netlify.app/api";',
+      ].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["blog", "myapp", "shop"]);
+  });
+});

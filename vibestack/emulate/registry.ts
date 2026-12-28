@@ -823,6 +823,18 @@ function isIgnoredDir(relPath: string, ignoreDirs: readonly string[]): boolean {
   return false;
 }
 
+const PLATFORM_HOST_SUFFIXES = [
+  "github.io",
+  "vercel.app",
+  "netlify.app",
+  "herokuapp.com",
+  "appspot.com",
+  "firebaseapp.com",
+  "web.app",
+  "pages.dev",
+  "workers.dev",
+];
+
 function inferServiceFromHost(hostname: string, pathname: string, ignoreHosts: readonly string[]): string | undefined {
   const lower = hostname.toLowerCase();
   if (IGNORED_URL_HOSTS.has(lower) || isReservedRfc2606Host(lower) || isIgnoredHost(lower, ignoreHosts)) return undefined;
@@ -833,6 +845,12 @@ function inferServiceFromHost(hostname: string, pathname: string, ignoreHosts: r
     if (regex.test(lower)) return service;
   }
   const labels = lower.split(".").filter(Boolean);
+  for (const suffix of PLATFORM_HOST_SUFFIXES) {
+    if (lower.endsWith(`.${suffix}`)) {
+      const tenant = labels[labels.length - suffix.split(".").length - 1];
+      if (tenant) return normalizeServiceSlug(tenant);
+    }
+  }
   if (labels.length >= 2) {
     const core = labels[labels.length - 2]!;
     if (core && core !== "co" && core !== "com") return normalizeServiceSlug(core);
