@@ -218,7 +218,25 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
   const tables = directory(bytes, 12, count, 16, (index) => ({ tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 8), length: uint32(bytes, index + 12) }));
   const end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
   const head = tables?.findLast((table) => table.tag === "head" || table.tag === "bhed");
-  return end !== null && head !== undefined && head.length >= 12 && bytes.length <= align4(end);
+  const svgOk = (tables ?? []).filter((table) => table.tag === "SVG ").every((table) => {
+    if (table.length < 10 || uint16(bytes, table.offset) !== 0 || uint32(bytes, table.offset + 6) !== 0) return false;
+    const index = uint32(bytes, table.offset + 2);
+    if (index < 10 || index + 2 > table.length) return false;
+    const entries = uint16(bytes, table.offset + index);
+    if (index + 2 + 12 * entries > table.length) return false;
+    let previousEnd = -1;
+    for (let entry = 0; entry < entries; entry += 1) {
+      const entryAt = table.offset + index + 2 + 12 * entry;
+      const startGlyph = uint16(bytes, entryAt);
+      const endGlyph = uint16(bytes, entryAt + 2);
+      const docOffset = uint32(bytes, entryAt + 4);
+      const docLength = uint32(bytes, entryAt + 8);
+      if (startGlyph > endGlyph || startGlyph <= previousEnd || docLength === 0 || docOffset < 2 + 12 * entries || index + docOffset + docLength > table.length) return false;
+      previousEnd = endGlyph;
+    }
+    return true;
+  });
+  return end !== null && head !== undefined && head.length >= 12 && svgOk && bytes.length <= align4(end);
 }
 
 function wellFormedWoff(bytes: Uint8Array): boolean {
