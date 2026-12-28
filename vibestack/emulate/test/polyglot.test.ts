@@ -584,3 +584,17 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees workspace-channel-guild-id env vars", () => {
+    const root = makeTempDir("vs-emu-workspace-channel-guild-id-env-");
+    writeFiles(root, {
+      "src/env.ts": ["export const v0 = process.env.SLACK_WORKSPACE_ID;",
+        "export const v1 = process.env.DISCORD_CHANNEL_ID;",
+        "export const v2 = process.env.DISCORD_GUILD_ID;",
+        "export const v3 = process.env.TELEGRAM_CHANNEL_ID;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["discord", "slack", "telegram"]);
+  });
+});
