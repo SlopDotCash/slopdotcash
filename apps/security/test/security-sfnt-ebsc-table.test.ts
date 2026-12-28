@@ -31,5 +31,21 @@ describe('scanner sfnt EBSC table (spec/security/admission.md, "Every reviewed b
     expect(wellFormedImage("a.ttf", font(8, 0x00020000, 1))).toBeNull();
     expect(wellFormedImage("a.ttf", font(4, 0x00020000, 0))).toBeNull();
     expect(wellFormedImage("a.ttf", font(0, 0x00020000, 0))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(8, 0x00020000, 0xffffffff))).toBeNull();
+    // A duplicate EBSC entry (malformed first table, well-formed last) is
+    // refused by tablesEnd's duplicate-tag check, not hidden by findLast.
+    const dup = new Uint8Array(88);
+    const dupView = new DataView(dup.buffer);
+    const dupTag = (offset: number, text: string) => dup.set(new TextEncoder().encode(text), offset);
+    dupView.setUint32(0, 0x00010000);
+    dupView.setUint16(4, 3);
+    dupTag(12, "head"); dupView.setUint32(20, 76); dupView.setUint32(24, 12);
+    dupTag(28, "EBSC"); dupView.setUint32(36, 60); dupView.setUint32(40, 8);
+    dupTag(44, "EBSC"); dupView.setUint32(52, 68); dupView.setUint32(56, 8);
+    dupView.setUint32(68, 0x00020000); dupView.setUint32(72, 0);
+    expect(wellFormedImage("a.ttf", dup)).toBeNull();
+    // An EBSC table extending past EOF is refused by tablesEnd's bound.
+    const pastEof = font(8, 0x00020000, 0).slice(0, 104);
+    expect(wellFormedImage("a.ttf", pastEof)).toBeNull();
   });
 });
