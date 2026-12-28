@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees bugsnag and rollbar SDK imports", () => {
+    const root = makeTempDir("vs-emu-bugsnag-rollbar-js-sdk-");
+    writeFiles(root, {
+      "src/app.ts": ['import Bugsnag from "@bugsnag/js";',
+        'import Rollbar from "rollbar";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bugsnag", "rollbar"]);
+  });
+});
