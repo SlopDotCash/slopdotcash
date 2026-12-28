@@ -186,7 +186,8 @@ function Editor({ runtime, base, actorId, onAccessLost, onReload, loadError, sto
     const exit = await runtime.runPromiseExit(lookupRepository(name));
     if (lookup !== lookupsRef.current) return;
     if (Exit.isFailure(exit)) return setAddition({ state: "error", message: failureMessage(exit.cause, "Repository could not load.") });
-    const refusal = additionRefusal(exit.value, listedNames(manifest, pendingRepositories(store.get().edit.fields?.repositories ?? "")));
+    const pending = pendingRepositories(store.get().edit.fields?.repositories ?? "");
+    const refusal = additionRefusal(exit.value, listedNames(manifest, pending), manifest.repositories.length + pending.length);
     if (refusal !== undefined) return setAddition({ state: "error", message: refusal });
     changePending((list) => [...list, addedRepository(exit.value)]);
     setRepository("");

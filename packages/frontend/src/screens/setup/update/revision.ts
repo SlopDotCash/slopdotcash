@@ -206,7 +206,8 @@ export function listedNames(manifest: ManagedManifest, added: ReadonlyArray<Pend
 }
 
 /** @throws {never} */
-export function additionRefusal(facts: RepositoryLookup, listed: ReadonlyArray<string>): string | undefined {
+export function additionRefusal(facts: RepositoryLookup, listed: ReadonlyArray<string>, listedCount: number): string | undefined {
+  if (listedCount >= 20) return "A project lists at most 20 repositories.";
   if (facts.fork) return `${facts.repository} is a fork. Add the original repository instead.`;
   if (facts.archived) return `${facts.repository} is archived on GitHub.`;
   return listed.includes(facts.repository.toLowerCase()) ? `${facts.repository} is already listed.` : undefined;
