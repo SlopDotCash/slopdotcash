@@ -240,6 +240,7 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
         };
         return (
           trak.length >= 12 &&
+          uint32(bytes, trak.offset) === 0x00010000 &&
           uint16(bytes, trak.offset + 4) === 0 &&
           uint16(bytes, trak.offset + 10) === 0 &&
           (uint16(bytes, trak.offset + 6) !== 0 || uint16(bytes, trak.offset + 8) !== 0) &&

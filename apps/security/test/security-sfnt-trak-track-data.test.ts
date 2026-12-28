@@ -63,5 +63,6 @@ describe('scanner sfnt trak track data (spec/security/admission.md, "Every revie
     expect(wellFormedImage("a.ttf", font((view, trak) => view.setUint32(trak + 16, 36)))).toBeNull();
     expect(wellFormedImage("a.ttf", font((view, trak) => view.setUint16(trak + 26, 100)))).toBeNull();
     expect(wellFormedImage("a.ttf", font((view, trak) => view.setUint16(trak + 26, 38)))).toBeNull();
+    expect(wellFormedImage("a.ttf", font((view, trak) => view.setUint32(trak, 0x00020000)))).toBeNull();
   });
 });
