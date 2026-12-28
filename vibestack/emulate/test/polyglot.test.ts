@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift auth0-clerk-stytch SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-auth0-clerk-stytch-");
+    writeFiles(root, {
+      "src/App.swift": ["import Auth0", "import Clerk", "import Stytch"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["auth0", "clerk", "stytch"]);
+  });
+});
