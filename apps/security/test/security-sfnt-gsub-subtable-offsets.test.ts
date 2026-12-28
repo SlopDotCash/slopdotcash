@@ -44,13 +44,49 @@ describe('scanner sfnt GSUB subtable offsets (spec/security/admission.md, "Every
     expect(
       wellFormedImage(
         "a.ttf",
-        font(22, (view, offset) => {
+        font(28, (view, offset) => {
           view.setUint16(offset + 2, 1);
           lists(view, offset, 14, 16, 18);
           view.setUint32(offset + 10, 20);
         }),
       ),
     ).toBe("sfnt");
+    expect(
+      wellFormedImage(
+        "a.ttf",
+        font(24, (view, offset) => {
+          lists(view, offset, 10, 18, 20);
+          view.setUint16(offset + 10, 1);
+        }),
+      ),
+    ).toBe("sfnt");
+    expect(
+      wellFormedImage(
+        "a.ttf",
+        font(16, (view, offset) => {
+          lists(view, offset, 10, 12, 14);
+          view.setUint16(offset + 14, 0xffff);
+        }),
+      ),
+    ).toBeNull();
+    expect(
+      wellFormedImage(
+        "a.ttf",
+        font(16, (view, offset) => {
+          lists(view, offset, 10, 12, 14);
+          view.setUint16(offset + 10, 1);
+        }),
+      ),
+    ).toBeNull();
+    expect(
+      wellFormedImage(
+        "a.ttf",
+        font(16, (view, offset) => {
+          lists(view, offset, 10, 12, 14);
+          view.setUint16(offset + 12, 1);
+        }),
+      ),
+    ).toBeNull();
     expect(wellFormedImage("a.ttf", font(8))).toBeNull();
     expect(wellFormedImage("a.ttf", font(16, (view, offset) => view.setUint16(offset, 2)))).toBeNull();
     expect(wellFormedImage("a.ttf", font(16, (view, offset) => view.setUint16(offset + 2, 2)))).toBeNull();

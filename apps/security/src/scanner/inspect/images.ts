@@ -223,9 +223,17 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
     const header = uint16(bytes, table.offset + 2) === 1 ? 14 : 10;
     if (table.length < header) return false;
     const inside = (offset: number) => offset >= header && offset + 2 <= table.length;
-    if (![4, 6, 8].every((at) => inside(uint16(bytes, table.offset + at)))) return false;
+    // Each list must also hold the records its count declares: script and
+    // feature records are 6 bytes, lookup offsets 2.
+    const listOk = (at: number, recordSize: number) => {
+      const offset = uint16(bytes, table.offset + at);
+      return inside(offset) && offset + 2 + recordSize * uint16(bytes, table.offset + offset) <= table.length;
+    };
+    if (!listOk(4, 6) || !listOk(6, 6) || !listOk(8, 2)) return false;
     const variations = header === 14 ? uint32(bytes, table.offset + 10) : 0;
-    return variations === 0 || inside(variations);
+    if (variations === 0) return true;
+    // FeatureVariations: version + count + 8-byte records must fit too.
+    return variations >= header && variations + 8 <= table.length && variations + 8 + 8 * uint32(bytes, table.offset + variations + 4) <= table.length;
   });
   return end !== null && head !== undefined && head.length >= 12 && gsubOk && bytes.length <= align4(end);
 }
