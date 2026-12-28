@@ -4,7 +4,7 @@ import { paymentFacts } from "../src/screens/payouts/status.ts";
 
 describe("a paid payment is finalized only with a present transaction id", () => {
   it("does not treat control characters alone as a transaction id", () => {
-    for (const transactionId of ["\u0001\u0002\u007f", "\u200b\ufeff", "   ", null]) {
+    for (const transactionId of ["\u0001\u0002\u007f", "\u200b\ufeff", "\u0301\u034f", "\ufe0f", "   ", null]) {
       const facts = paymentFacts({ deliveryState: "paid", state: "paid", transactionId });
       expect(facts.exactFinality).toBe(false);
       expect(facts.submitted).toBe(true);
