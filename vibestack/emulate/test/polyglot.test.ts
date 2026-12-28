@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees asana-jira-gitlab SDK imports", () => {
+    const root = makeTempDir("vs-emu-asana-jira-gitlab-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "asana";',
+        'import x1 from "jira.js";',
+        'import x2 from "@gitbeaker/rest";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["asana", "gitlab", "jira"]);
+  });
+});
