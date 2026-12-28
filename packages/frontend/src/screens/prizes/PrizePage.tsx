@@ -1,4 +1,4 @@
-// spec/frontend/wallets.md, "A prize offers only wallets of its network's family"; spec/settlement/prizePots.md, "Story: List funded prize pots"; spec/settlement/prizePots.md, "Standings are labelled not final, and a written list is shown as it is"; spec/settlement/prizePots.md, "A pot is funded when it holds its stated amount"; spec/contracts/evmPrize.md, "Story: Create and fund a prize pot"; spec/contracts/evmPrize.md, "Anyone deposits the exact amount until the window ends, and a deposit gives no refund right"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"
+// spec/frontend/wallets.md, "A prize offers only wallets of its network's family"; spec/settlement/prizePots.md, "Story: List funded prize pots"; spec/settlement/prizePots.md, "Standings are labelled not final, and a written list is shown as it is"; spec/settlement/prizePots.md, "A pot is funded when it holds its stated amount"; spec/contracts/evmPrize.md, "Story: Create and fund a prize pot"; spec/contracts/evmPrize.md, "Anyone deposits the exact amount until the window ends, and a deposit gives no refund right"; spec/settlement/prizePots.md, "A record moves from draft to sent to registered, and only while prizes are open"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"
 import type { PrizePot, PrizeStandings } from "@repo/settlement/client";
 import { parseDecimalAmount } from "@repo/settlement/kernels/amounts";
 import { NETWORKS } from "@repo/settlement/kernels/networks";
@@ -22,13 +22,18 @@ export { symbolOf };
 
 const heading = "text-xl font-semibold text-foreground";
 
-function usePot(runtime: PageRuntime, id: string) {
+function actorOf(shown: ReturnType<typeof useSession>): string {
+  if (shown === undefined || shown.view.status === "checking") return "checking";
+  return shown.view.status === "signedIn" ? shown.view.session.githubId : "signed-out";
+}
+
+function usePot(runtime: PageRuntime, id: string, actor: string) {
   const section = prizeRuntime(runtime);
-  return { section, read: useOnce(section, potKey(id), () => loadPot(id)) };
+  return { section, read: useOnce(section, potKey(id, actor), () => loadPot(id)) };
 }
 
 export function PrizeHeadOf({ runtime, id, children }: { runtime: PageRuntime; id: string; children: (pot: { readonly title: string; readonly status: PrizePot["status"] } | null) => ReactNode }) {
-  const { read } = usePot(runtime, id);
+  const { read } = usePot(runtime, id, actorOf(useSession(runtime)));
   return read.status === "done" ? children(read.value) : read.status === "failed" ? children(null) : null;
 }
 
@@ -79,8 +84,9 @@ function Settled({ runtime, pot }: { runtime: PageRuntime; pot: PrizePot }) {
 
 export function PrizeView({ runtime, route, followMs, stepWaitMs }: PageProps & { followMs: number; stepWaitMs: number }) {
   const id = route.prizeId;
-  const { section, read } = usePot(runtime, id);
   const shown = useSession(runtime);
+  const actor = actorOf(shown);
+  const { section, read } = usePot(runtime, id, actor);
   const now = Math.floor(useNow() / 1000);
   const offers = useView(section, watchOffers) ?? [];
   const { busy, error, notice, setNotice, act } = useAction(section);
@@ -88,7 +94,7 @@ export function PrizeView({ runtime, route, followMs, stepWaitMs }: PageProps & 
   const [amount, setAmount] = useState("");
   const [problem, setProblem] = useState("");
   const [registrationRefusal, setRegistrationRefusal] = useState("");
-  const reload = () => retryOnce(section, potKey(id));
+  const reload = () => retryOnce(section, potKey(id, actor));
   if (read.status === "running")
     return (
       <PageShell>

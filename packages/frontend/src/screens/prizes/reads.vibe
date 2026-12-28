@@ -13,7 +13,7 @@ export const prizeLimitBytes = 64 * 1024
 export const prizeFollowMs = 15_000
 export const prizeStepWaitMs = 3_000
 
-export const potKey = (id: string) => `prize:${id}`
+export const potKey = (id: string, actor: string) => `prize:${id}:${actor}`
 export const eventPoolsKey = (projectId: string) => `event-pools:${projectId}`
 export const standingsKey = (id: string) => `prize-standings:${id}`
 
