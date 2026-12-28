@@ -584,3 +584,19 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust SDK crates used by fully-qualified path without a use statement", () => {
+    const root = makeTempDir("vs-emu-rust-qualified-");
+    writeFiles(root, {
+      "Cargo.toml": '[workspace]\nmembers = ["crates/svc"]\n',
+      "crates/svc/src/lib.rs": [
+        'pub fn pay(key: &str) { let _ = async_stripe::Client::new(key); }',
+        "pub fn store(cfg: &Cfg) { let _ = aws_sdk_s3::Client::new(cfg); }",
+      ].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["aws", "stripe"]);
+  });
+});

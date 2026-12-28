@@ -727,6 +727,7 @@ function inferPythonOutboundClient(modPath: string, imported?: string): string |
 
 const RUST_USE_OR_EXTERN_RE = /\b(?:use|extern\s+crate)\s+([A-Za-z_][A-Za-z0-9_]*)/g;
 const RUST_QUALIFIED_HTTP_RE = /\b(reqwest|ureq|hyper|hyper_util|tonic|tokio_tungstenite|isahc|surf)::/g;
+const RUST_QUALIFIED_SDK_RE = /\b(async_openai|anthropic_sdk|async_stripe|octocrab|slack_morphism|teloxide|aws_sdk_[a-z0-9_]+)::/g;
 const PY_FROM_IMPORT_RE = /^\s*from\s+([A-Za-z_][A-Za-z0-9_.]*)\s+import\s+(.+)$/;
 const PY_IMPORT_RE = /^\s*import\s+(.+)$/;
 const SWIFT_IMPORT_RE = /^\s*(?:@testable\s+)?import\s+(?:(?:typealias|struct|class|enum|protocol|let|var|func)\s+)?([A-Za-z_][A-Za-z0-9_]*)/;
@@ -1664,6 +1665,12 @@ export function auditExternalServices(root: string, options?: AuditExternalServi
           for (const match of line.matchAll(RUST_QUALIFIED_HTTP_RE)) {
             const client = match[1]!;
             recordHttpClient(client, `${client}::`, relFile, lineNo);
+          }
+          RUST_QUALIFIED_SDK_RE.lastIndex = 0;
+          for (const match of line.matchAll(RUST_QUALIFIED_SDK_RE)) {
+            const crateName = match[1]!;
+            const service = inferServiceFromRustCrate(crateName);
+            if (service) record({ kind: "sdk", service, value: crateName, file: relFile, line: lineNo });
           }
         }
       } else if (ext === ".py") {
