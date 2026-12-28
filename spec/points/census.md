@@ -689,6 +689,51 @@ pure val currentBandPointsValues = Set(10, 20)
 
 ## Story: Delta collection
 
+### A tolerant collection counts an unmerged pull request it cannot credit and reads it in full only when something can depend on it
+
+Operator decision, 28 December 2026. Slopbot sizes only merged pull requests,
+so a pull request closed without a merge earns review credit only when an
+assessment of it, alone or in a joint group, already exists. In `full` and
+`delta` collections an unmerged pull request is therefore counted first: its
+number, title, text, author, labels, head and times are asked 100 to a query,
+and its reviews, comments, files, line counts and linked issues are not. A
+counted pull request keeps its row in the census, the outcome list, the value
+coverage and the work queue, and a penalty on it still counts. It is read in
+full when any of these hold:
+
+- it is one of the 500 most recently updated open pull requests of its
+  repository;
+- it was opened before the payment review policy instant, so one of its
+  reviews could be older than that instant;
+- once the value decisions of the run are known, it is closed and any single
+  or joint decision other than a missing one names it. It is read then, before
+  assembly. One whose update time or head moved in between is read again by the
+  next run.
+
+A closed pull request that carries a decision and could not be read in full
+is held at assembly by name, like any other item that stops it, so its
+reviewers' credit waits and is never dropped. Run evidence is verified for
+open pull requests read in full. Reviews of a counted pull request are not in
+the activity counts or in the list of reviews that did not score. A closed list
+is searched by id alone, because asking for line counts on every result makes
+GitHub give up on the page. A `strict` collection counts none and reads every
+one in full.
+
+```quint
+pure val openReadWhole = 500
+type UnmergedRead = ReadWhole | ReadCounted
+pure def unmergedRead(tolerant: bool, openPull: bool, place: int, reviewedBeforePolicy: bool, decided: bool): UnmergedRead =
+  if (not(tolerant) or decided or reviewedBeforePolicy or (openPull and place < openReadWhole)) ReadWhole else ReadCounted
+pure def lawStrictCountsNone(openPull: bool, place: int, reviewedBeforePolicy: bool, decided: bool): bool =
+  unmergedRead(false, openPull, place, reviewedBeforePolicy, decided) == ReadWhole
+pure def lawDecidedIsReadWhole(tolerant: bool, openPull: bool, place: int, reviewedBeforePolicy: bool): bool =
+  unmergedRead(tolerant, openPull, place, reviewedBeforePolicy, true) == ReadWhole
+pure def lawOlderThanThePolicyIsReadWhole(tolerant: bool, openPull: bool, place: int, decided: bool): bool =
+  unmergedRead(tolerant, openPull, place, true, decided) == ReadWhole
+pure def lawUndecidedClosedIsCounted(place: int): bool = unmergedRead(true, false, place, false, false) == ReadCounted
+pure val placeValues = Set(0, 499, 500)
+```
+
 ### A base is used only when its digests match and its last full read is under 8 days old
 
 Operator decision, 12 December 2026. A successful collection may save what it
@@ -868,7 +913,11 @@ holds. Each
 later round reads only the items newly reached, and those read earlier whose
 kind of record changed, and adds them to what was already read. A delta reads
 at most six rounds and at most 80,000 items again; past either limit it stops
-and the run reads everything instead (operator decision, 16 December 2026: the
+and the run reads everything instead. Only items read in full count toward the
+limit: an identifier that is a review, a comment or an item outside the window
+is only looked up, and a counted pull request is only counted, 100 to a query
+each (operator decision, 28 December 2026: a flood of unmerged pull requests
+put 91,598 changed identifiers in one delta) (operator decision, 16 December 2026: the
 limit was 5,000, and one six-hour delta now meets about 18,000 identifiers,
 4,490 of them new pull requests; 17 December 2026: it was
 40,000, and a delta ten hours after its base met 32,731). Which pull requests get full detail is
@@ -1001,7 +1050,9 @@ still counts as changed when the base does not hold it, when it was left out,
 failed or arrived malformed, when it is on the base's dirty list, the reread
 list or this run's dirty list, when the event log was not read to its end, and
 when an event logged since the base names it with a kind whose fields its
-record does not hold, such as an inline review comment. It also counts as
+record does not hold, such as an inline review comment. A counted pull request
+is compared by the fields a count reads, and an event about its reviews or
+comments makes it changed. It also counts as
 changed when any collected item mentions it, or it mentions one, that the base
 did not relate to it, and when a pull request the base did not hold with that
 commit now shares one of its commits. A new Slopbot record for it or its group,

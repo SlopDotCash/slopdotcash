@@ -1,14 +1,17 @@
 // spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"; spec/points/authorship.md, "Commit identity, observations and line evidence remain bound together"; spec/points/reviews.md, "A pull request closed by its own author credits no review"; spec/points/authorship.md, "A branch its merger rewrote keeps the pull request author's credit"
 import { OpenSetChanged } from "../../census/collect.vibe"
+import { openReadWhole, unmergedRead } from "../../../gen/points__census.effect.vibe"
 import { currentHeadReviewDecision } from "../../census/reviews.vibe"
 import { Graphql, detailBatchSize, executeNodeBatch, reviewDetailBatchSize } from "../../ingestion/graphql.vibe"
+import { millisOf } from "@repo/platform/clock"
+import { paymentReviewPolicyAt } from "../../kernels/scoring/legacyV2.ts"
 import type { Actor } from "../../score/facts.vibe"
 import type { Rereads } from "../delta/dirty.vibe"
 import { type FileTarget, recoverPullRequestFiles } from "./files.vibe"
 import {
   ActorNode, AssigneeConnection, ClosingPullRequestConnection, CommentConnection, FileConnection, IdConnection, IssueReferenceConnection, type Label, LabelConnection,
   MergedRecordInvalid, type NodeReference, type Page, type PageState, type PendingReview, type PullRequestFile, type Review, ReviewConnection, type TextSource,
-  actorOf, arrayAt, assigneesOf, chunks, commentsOf, commitSha, decoded, eachItem, issueDetailsQuery, labelsOf, mergedPullRequestReviewsQuery, moreClosingIssuesQuery,
+  actorOf, arrayAt, assigneesOf, chunks, commentsOf, commitSha, countedPullRequestsQuery, decoded, eachItem, issueDetailsQuery, labelsOf, mergedPullRequestReviewsQuery, moreClosingIssuesQuery,
   moreClosingPullRequestsQuery, moreFilesQuery, moreFormalReviewsQuery, moreIssueCommentsQuery, moreIssueReferencesQuery, morePullRequestCommentsQuery,
   moreReviewInlineCommentsQuery, moreReviewsQuery, pageState, pullRequestDetailsQuery, recordAt, reviewInlineCommentsQuery, reviewsOf, uniqueById,
 } from "./wire.vibe"
@@ -48,6 +51,7 @@ export interface PullRequestRecord {
   readonly deletions: number
   readonly changedFiles: number
   readonly commitCount: number
+  readonly counted?: true
 }
 
 export type ReviewRecord = Pick<PullRequestRecord, "id" | "number" | "title" | "url" | "body" | "createdAt" | "updatedAt" | "lastEditedAt" | "editor" | "mergedAt" | "mergedBy" | "forcePushedBy" | "headRefOid" | "author" | "comments" | "reviews"> & { readonly closedAt?: string | null }
@@ -132,6 +136,26 @@ schema PullRequestNode {
   readonly mergedBy?: ActorNode | null
   readonly forcePushes?: { readonly nodes: ReadonlyArray<{ readonly actor?: ActorNode | null } | null> }
   readonly closingIssuesReferences: IdConnection
+}
+
+schema CountedPullNode {
+  readonly __typename: string
+  readonly id: string
+  readonly state: string
+  readonly number: number
+  readonly title: string
+  readonly url: string
+  readonly body: string
+  readonly createdAt: string
+  readonly updatedAt: string
+  readonly lastEditedAt: string | null
+  readonly editor: ActorNode | null
+  readonly mergedAt: string | null
+  readonly closedAt: string | null
+  readonly isDraft: boolean
+  readonly headRefOid: string
+  readonly author: ActorNode | null
+  readonly labels: LabelConnection
 }
 
 schema ReviewedPullNode {
@@ -433,6 +457,65 @@ effect function pullRequestsOnce(references: ReadonlyArray<NodeReference>, state
     comments,
     reviews,
   }) satisfies PullRequestRecord)
+}
+
+type UnmergedState = "closed" | "open"
+
+effect function countedOnce(references: ReadonlyArray<NodeReference>, state: UnmergedState) {
+  const counted: PullRequestRecord[] = []
+  for (const batch of chunks(references, reviewDetailBatchSize)) {
+    const ids = batch.map((reference) => reference.id)
+    const nodes = try detailNodes(try executeNodeBatch(countedPullRequestsQuery, ids), ids)
+    for (const [index, value] of nodes.entries()) {
+      const path = `data.nodes[${index}]`
+      const node = try expected(try decoded(CountedPullNode, value, path), path, "PullRequest", ids[index] ?? "")
+      if (state === "open" && node.state !== "OPEN") continue
+      try stateHolds(node.id, node.mergedAt, node.closedAt, state)
+      counted.push({
+        id: node.id,
+        number: node.number,
+        title: node.title,
+        url: node.url,
+        body: node.body,
+        createdAt: node.createdAt,
+        updatedAt: node.updatedAt,
+        lastEditedAt: node.lastEditedAt,
+        editor: try actorOf(node.editor, `${path}.editor`),
+        mergedAt: node.mergedAt,
+        closedAt: node.closedAt,
+        headRefOid: try commitSha(node.headRefOid, `${path}.headRefOid`),
+        isDraft: node.isDraft,
+        reviewDecision: null,
+        activeReviewRequestCount: 0,
+        author: try actorOf(node.author, `${path}.author`),
+        assignees: [],
+        labels: try labelsOf(node.labels, `${path}.labels`),
+        files: null,
+        comments: [],
+        reviews: [],
+        closingIssueIds: [],
+        additions: 0,
+        deletions: 0,
+        changedFiles: 0,
+        commitCount: 0,
+        counted: true,
+      })
+    }
+  }
+  return counted
+}
+
+export effect function readUnmergedPullRequests(references: ReadonlyArray<NodeReference>, state: UnmergedState, target: FileTarget, repositoryId: string, rereads: Rereads | undefined, placeOf: (id: string, index: number) => number = () => openReadWhole) {
+  if (rereads === undefined) return try hydratePullRequests(references, state, target, repositoryId)
+  const open = state === "open"
+  const places = new Map(references.map(({ id }, index) => [id, placeOf(id, index)] as const))
+  const reading = (id: string, reviewedBefore: boolean) => unmergedRead(true, open, places.get(id) ?? 0, reviewedBefore, false)
+  const summaries = try eachItem(references.filter(({ id }) => reading(id, false) === "ReadCounted"), (reference) => reference.id, (part) => countedOnce(part, state), rereads, `pull request changed while it was counted as ${state}`)
+  const records = new Map(summaries.filter((pull) => reading(pull.id, millisOf(pull.createdAt) < paymentReviewPolicyAt) === "ReadCounted").map((pull) => [pull.id, pull] as const))
+  const old = new Set(summaries.filter(({ id }) => !records.has(id)).map(({ id }) => id))
+  const whole = references.filter(({ id }) => old.has(id) || reading(id, false) === "ReadWhole")
+  for (const pull of try hydratePullRequests(whole, state, target, repositoryId, rereads)) records.set(pull.id, pull)
+  return references.flatMap(({ id }) => records.get(id) ?? [])
 }
 
 export effect function hydrateReviewedPullRequests(references: ReadonlyArray<NodeReference>, allReviews = false, state: "merged" | "closed" = "merged", rereads?: Rereads) {
