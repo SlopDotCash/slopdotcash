@@ -9,6 +9,10 @@ import { wellFormedImage } from "../src/scanner/inspect/images.ts";
 // (uint16 each), ppemX, ppemY, bitDepth (1, 2, 4, or 8 for EBLC), and
 // flags (only bit 0 horizontal / bit 1 vertical are defined).
 interface Strike {
+  indexOffset?: number;
+  indexSize?: number;
+  indexCount?: number;
+  indexBytes?: number;
   start?: number;
   end?: number;
   ppemX?: number;
@@ -21,7 +25,7 @@ const font = (strikes?: ReadonlyArray<Strike>, version = 0x00020000, extra = 0):
   const directoryEnd = 12 + 16 * count;
   const headOffset = directoryEnd;
   const eblcOffset = headOffset + 12;
-  const eblcLength = strikes === undefined ? 0 : 8 + 48 * strikes.length + extra;
+  const eblcLength = strikes === undefined ? 0 : 8 + 48 * strikes.length + strikes.reduce((sum, s) => sum + (s.indexBytes ?? 8), 0) + extra;
   const total = strikes === undefined ? headOffset + 12 : eblcOffset + Math.ceil(eblcLength / 4) * 4;
   const bytes = new Uint8Array(total);
   const view = new DataView(bytes.buffer);
@@ -37,8 +41,13 @@ const font = (strikes?: ReadonlyArray<Strike>, version = 0x00020000, extra = 0):
     view.setUint32(40, eblcLength);
     view.setUint32(eblcOffset, version);
     view.setUint32(eblcOffset + 4, strikes.length);
+    let indexAt = 8 + 48 * strikes.length;
     strikes.forEach((strike, index) => {
       const record = eblcOffset + 8 + 48 * index;
+      view.setUint32(record, strike.indexOffset ?? indexAt);
+      view.setUint32(record + 4, strike.indexSize ?? (strike.indexBytes ?? 8));
+      view.setUint32(record + 8, strike.indexCount ?? 1);
+      indexAt += strike.indexBytes ?? 8;
       view.setUint16(record + 40, strike.start ?? 0);
       view.setUint16(record + 42, strike.end ?? 0xff);
       bytes[record + 44] = strike.ppemX ?? 16;
@@ -67,6 +76,14 @@ describe('scanner sfnt EBLC table (spec/security/admission.md, "Every reviewed b
     expect(wellFormedImage("a.ttf", font([{}, { start: 9, end: 8 }]))).toBeNull();
     expect(wellFormedImage("a.ttf", font([]))).toBeNull();
     expect(wellFormedImage("a.ttf", font([{}], 0x00010000))).toBeNull();
-    expect(wellFormedImage("a.ttf", font([{}], 0x00020000, 4))).toBeNull();
+    // A realistic strike carries its index area after the records
+    // (8 + 48 + 16 = 72 bytes); dangling index fields are refused.
+    expect(wellFormedImage("a.ttf", font([{ indexBytes: 16 }]))).toBe("sfnt");
+    expect(wellFormedImage("a.ttf", font([{ indexOffset: 0 }]))).toBeNull();
+    expect(wellFormedImage("a.ttf", font([{ indexOffset: 8 }]))).toBeNull();
+    expect(wellFormedImage("a.ttf", font([{ indexCount: 0 }]))).toBeNull();
+    expect(wellFormedImage("a.ttf", font([{ indexCount: 2 }]))).toBeNull();
+    expect(wellFormedImage("a.ttf", font([{ indexSize: 4096 }]))).toBeNull();
+    expect(wellFormedImage("a.ttf", font([{ indexOffset: 0, indexSize: 0, indexCount: 0 }], 0x00020000, 4))).toBeNull();
   });
 });

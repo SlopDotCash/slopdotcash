@@ -218,7 +218,24 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
   const tables = directory(bytes, 12, count, 16, (index) => ({ tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 8), length: uint32(bytes, index + 12) }));
   const end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
   const head = tables?.findLast((table) => table.tag === "head" || table.tag === "bhed");
-  const eblcOk = (tables ?? []).filter((table) => table.tag === "EBLC").every((table) => table.length >= 8 && uint32(bytes, table.offset) === 0x00020000 && uint32(bytes, table.offset + 4) > 0 && table.length === 8 + 48 * uint32(bytes, table.offset + 4) && Array.from({ length: uint32(bytes, table.offset + 4) }, (_, index) => table.offset + 8 + 48 * index).every((record) => uint16(bytes, record + 40) <= uint16(bytes, record + 42) && at(bytes, record + 44) > 0 && at(bytes, record + 45) > 0 && [1, 2, 4, 8].includes(at(bytes, record + 46)) && (at(bytes, record + 47) & ~3) === 0));
+  // EBLC index data follows the 48-byte BitmapSizeTable records, so the
+  // table is at least 8 + 48*numSizes; each strike's index-subtable array
+  // must sit past the records, inside the table, and hold its entries.
+  const eblcOk = (tables ?? []).filter((table) => table.tag === "EBLC").every((table) => {
+    if (table.length < 8 || uint32(bytes, table.offset) !== 0x00020000) return false;
+    const numSizes = uint32(bytes, table.offset + 4);
+    const recordsEnd = 8 + 48 * numSizes;
+    if (numSizes === 0 || table.length < recordsEnd) return false;
+    for (let index = 0; index < numSizes; index += 1) {
+      const record = table.offset + 8 + 48 * index;
+      const arrayOffset = uint32(bytes, record);
+      const arraySize = uint32(bytes, record + 4);
+      const subTables = uint32(bytes, record + 8);
+      if (subTables === 0 || arrayOffset < recordsEnd || arraySize < 8 * subTables || arrayOffset + arraySize > table.length) return false;
+      if (uint16(bytes, record + 40) > uint16(bytes, record + 42) || at(bytes, record + 44) === 0 || at(bytes, record + 45) === 0 || ![1, 2, 4, 8].includes(at(bytes, record + 46)) || (at(bytes, record + 47) & ~3) !== 0) return false;
+    }
+    return true;
+  });
   return end !== null && head !== undefined && head.length >= 12 && eblcOk && bytes.length <= align4(end);
 }
 
