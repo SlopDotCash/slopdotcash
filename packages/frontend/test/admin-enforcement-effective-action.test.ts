@@ -11,4 +11,8 @@ describe("admin enforcement effective action", () => {
     expect(effectiveAction(["ban", "request_reinstatement"], "quarantine")).toBe("ban");
     expect(effectiveAction(["request_reinstatement"], "ban")).toBe("request_reinstatement");
   });
+
+  it("previews nothing when no action is available", () => {
+    expect(effectiveAction([], "quarantine")).toBeNull();
+  });
 });

@@ -80,6 +80,6 @@ export function isWebLink(reference: string): boolean {
 }
 
 /** @throws {never} */
-export function effectiveAction(actions: ReadonlyArray<EnforcementAction>, chosen: EnforcementAction): EnforcementAction {
-  return actions.includes(chosen) ? chosen : (actions[0] ?? chosen);
+export function effectiveAction(actions: ReadonlyArray<EnforcementAction>, chosen: EnforcementAction): EnforcementAction | null {
+  return actions.includes(chosen) ? chosen : (actions[0] ?? null);
 }

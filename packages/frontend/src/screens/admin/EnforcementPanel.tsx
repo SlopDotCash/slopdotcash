@@ -26,7 +26,7 @@ export function EnforcementPanel({ runtime, project, actorId, onAccessLost, onDo
   const enforcement = project.enforcement;
   const actions = availableActions(enforcement);
   const headingId = useId();
-  const [chosenAction, setAction] = useState<EnforcementAction>(actions[0] ?? "quarantine");
+  const [chosenAction, setChosenAction] = useState<EnforcementAction>(actions[0] ?? "quarantine");
   const action = effectiveAction(actions, chosenAction);
   const [reason, setReason] = useState("");
   const [evidence, setEvidence] = useState("");
@@ -35,7 +35,7 @@ export function EnforcementPanel({ runtime, project, actorId, onAccessLost, onDo
   const [busy, setBusy] = useState<"preview" | "apply" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const inFlightRef = useRef(false);
-  const request = enforcementRequest({ action, reason, evidence, revision: project.revision, nextSequence: enforcement.nextSequence, decisionRequired: enforcement.decisionRequired, responsible });
+  const request = enforcementRequest({ action: action ?? chosenAction, reason, evidence, revision: project.revision, nextSequence: enforcement.nextSequence, decisionRequired: enforcement.decisionRequired, responsible });
   const requestKey = JSON.stringify({ actorId, projectId: project.id, request });
   const latestKeyRef = useRef(requestKey);
   const syncLatestKey = (node: HTMLElement | null) => {
@@ -106,10 +106,14 @@ export function EnforcementPanel({ runtime, project, actorId, onAccessLost, onDo
         <p>
           <Chip icon={<Lock aria-hidden />}>Moderators only</Chip>
         </p>
+      ) : action === null ? (
+        <p>
+          <Chip>No action available</Chip>
+        </p>
       ) : (
         <form className="flex flex-col gap-4" onSubmit={(event) => void showPreview(event)}>
           <Field label="Action">
-            <Select disabled={locked} value={action} onChange={(event) => isEnforcementAction(event.target.value) && setAction(event.target.value)}>
+            <Select disabled={locked} value={action} onChange={(event) => isEnforcementAction(event.target.value) && setChosenAction(event.target.value)}>
               {actions.map((value) => (
                 <option key={value} value={value}>
                   {actionLabel(value, enforcement.decisionRequired)}
