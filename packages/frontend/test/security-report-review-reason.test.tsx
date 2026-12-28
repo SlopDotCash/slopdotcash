@@ -43,9 +43,18 @@ describe("security report review reason", () => {
         return Promise.resolve();
       });
       const button = [...host.querySelectorAll("button")].find((entry) => entry.textContent?.includes("Forward to owner"));
-      await act(async () => button?.click());
+      await act(() => { button?.click(); return Promise.resolve(); });
       expect(sent).toEqual([["forward", "Reproduced on a fork."]]);
       expect(field?.value).toBe("Reproduced on a fork.");
+      const landed = { ...submissions.reviewing, intake: { ...submissions.reviewing.intake, reviewedAt: "2026-11-16T15:00:00.000Z" } };
+      await act(() =>
+        Promise.resolve(
+          root.render(
+            <ReportDetail submission={landed} headings={headings} open onOpenChange={() => {}} detail={{ status: "ready", report: reportText }} onRetry={() => {}} busy={false} onRevise={() => {}} onReview={(decision, reason) => sent.push([decision, reason])} />,
+          ),
+        ),
+      );
+      expect(host.querySelector<HTMLTextAreaElement>("textarea")?.value).toBe("");
     } finally {
       await act(() => Promise.resolve(root.unmount()));
       host.remove();

@@ -109,7 +109,7 @@ function Loaded({ submission, headings, detail, busy, onRetry, onRevise, onRevie
       </pre>
       {detail.report.proofOfConcept ? <ProofFileView labelledBy={headings.card} proof={detail.report.proofOfConcept} /> : null}
       {intake?.canRevise ? <Revise key={intake.revision} report={detail.report} busy={busy} onRevise={onRevise} /> : null}
-      {intake?.canReview ? <Review busy={busy} onReview={onReview} /> : null}
+      {intake?.canReview ? <Review key={`${submission.id}:${intake.state}:${intake.reviewedAt ?? ""}:${intake.revision}`} busy={busy} onReview={onReview} /> : null}
     </>
   );
 }
