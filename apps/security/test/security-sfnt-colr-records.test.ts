@@ -6,7 +6,7 @@ import { wellFormedImage } from "../src/scanner/inspect/images.ts";
 // declared length and header fields are given. The COLR header is 14 bytes:
 // version, numBaseGlyphRecords, baseGlyphRecordsOffset, layerRecordsOffset,
 // numLayerRecords; a base glyph record is 6 bytes and a layer record 4.
-const font = (colrLength: number, numBase = 0, baseOffset = 14, numLayer = 0, layerOffset = 14): Uint8Array => {
+const font = (colrLength: number, numBase = 0, baseOffset = 14, numLayer = 0, layerOffset = 14, version = 0): Uint8Array => {
   const bytes = new Uint8Array(56 + Math.ceil(colrLength / 4) * 4);
   const view = new DataView(bytes.buffer);
   const tag = (offset: number, text: string) => bytes.set(new TextEncoder().encode(text), offset);
@@ -19,6 +19,7 @@ const font = (colrLength: number, numBase = 0, baseOffset = 14, numLayer = 0, la
   view.setUint32(36, 56);
   view.setUint32(40, colrLength);
   if (colrLength >= 14) {
+    view.setUint16(56, version);
     view.setUint16(56 + 2, numBase);
     view.setUint32(56 + 4, baseOffset);
     view.setUint32(56 + 8, layerOffset);
@@ -37,5 +38,9 @@ describe('scanner sfnt COLR records (spec/security/admission.md, "Every reviewed
     expect(wellFormedImage("a.ttf", font(24, 0, 14, 2, 20))).toBeNull();
     expect(wellFormedImage("a.ttf", font(20, 1, 16))).toBeNull();
     expect(wellFormedImage("a.ttf", font(0))).toBeNull();
+    // Version 1 has a 34-byte header; unknown versions are rejected.
+    expect(wellFormedImage("a.ttf", font(34, 0, 14, 0, 14, 1))).toBe("sfnt");
+    expect(wellFormedImage("a.ttf", font(20, 0, 14, 0, 14, 1))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(34, 0, 14, 0, 14, 2))).toBeNull();
   });
 });
