@@ -584,3 +584,22 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("scans Go sources", () => {
+    const root = makeTempDir("vs-emu-go-");
+    writeFiles(root, {
+      "src/pay.go": [
+        "package main",
+        "import (",
+        '  "github.com/stripe/stripe-go/v82"',
+        '  "github.com/twilio/twilio-go"',
+        '  "github.com/slack-go/slack"',
+        ")",
+      ].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["slack", "stripe", "twilio"]);
+  });
+});
