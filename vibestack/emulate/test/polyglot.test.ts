@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees talkjs-cometchat-sendbird-uikit SDK imports", () => {
+    const root = makeTempDir("vs-emu-talkjs-cometchat-sendbird-uikit-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "talkjs";',
+        'import x1 from "@cometchat/chat-sdk-javascript";',
+        'import x2 from "@sendbird/uikit-react";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["cometchat", "sendbird", "talkjs"]);
+  });
+});
