@@ -450,4 +450,30 @@ describe("deploy URL extraction and destroy flag handling", () => {
       fs.rmSync(scratch, { recursive: true, force: true });
     }
   });
+
+  test("does not execute an alchemy binary from a parent directory of the root", async () => {
+    const parent = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-deploy-parent-bin-"));
+    const root = path.join(parent, "checkout");
+    const marker = path.join(parent, "parent-alchemy-ran");
+    try {
+      fs.mkdirSync(root);
+      fs.writeFileSync(path.join(root, "alchemy.run.ts"), "export default {};\n");
+      writeFakeAlchemy(parent, `import fs from "node:fs"; fs.writeFileSync(${JSON.stringify(marker)}, "ran");`);
+      const recorder = createRecorder();
+      const code = await runCli({
+        argv: ["deploy", "--stage", "dev_parent_bin", "--json"],
+        commands,
+        rootDir: root,
+        cwd: root,
+        io: recorder.io,
+      });
+      expect(code).toBe(1);
+      const parsed = JSON.parse(recorder.out()) as DeployPayload;
+      expect(parsed.ok).toBe(false);
+      expect(parsed.error).toContain("Run pnpm install");
+      expect(fs.existsSync(marker)).toBe(false);
+    } finally {
+      fs.rmSync(parent, { recursive: true, force: true });
+    }
+  });
 });

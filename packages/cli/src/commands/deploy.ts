@@ -19,13 +19,8 @@ interface DeploySummary {
 
 function findAlchemyBin(rootDir: string): string | undefined {
   const name = process.platform === "win32" ? "alchemy.cmd" : "alchemy";
-  for (let dir = path.resolve(rootDir); ; ) {
-    const candidate = path.join(dir, "node_modules", ".bin", name);
-    if (fs.existsSync(candidate)) return candidate;
-    const parent = path.dirname(dir);
-    if (parent === dir) return undefined;
-    dir = parent;
-  }
+  const candidate = path.join(path.resolve(rootDir), "node_modules", ".bin", name);
+  return fs.existsSync(candidate) ? candidate : undefined;
 }
 
 const ESC = String.fromCodePoint(0x1b);
