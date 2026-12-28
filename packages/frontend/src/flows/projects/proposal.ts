@@ -152,7 +152,9 @@ export function safeProposalHttpsUrl(value: string): boolean {
   const parsed = parsedUrl(value);
   if (parsed === undefined || parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.port === "0") return false;
   const hostname = parsed.hostname.replace(/\.$/u, "");
-  return hostname.includes(".") && !hostname.split(".").some((label) => label === "") && !nonPublicIpv4(hostname);
+  const labels = hostname.split(".");
+  const topLabel = labels[labels.length - 1] ?? "";
+  return hostname.length <= 253 && labels.length > 1 && topLabel !== "localhost" && topLabel !== "local" && labels.every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/iu.test(label)) && !nonPublicIpv4(hostname);
 }
 
 /** @throws {never} */

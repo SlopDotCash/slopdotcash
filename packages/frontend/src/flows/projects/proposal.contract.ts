@@ -72,6 +72,13 @@ export const proposalLinksNameAPublicHost = vectors<string, boolean>([
   ["https://example.org:0/rules", false],
   ["https://example.org/rules#", false],
   ["https://example.org/a b", false],
+  ["https://foo.localhost/rules", false],
+  ["https://foo.local/rules", false],
+  ["https://foo_bar.example.org/rules", false],
+  ["https://-foo.example.org/rules", false],
+  ["https://foo-.example.org/rules", false],
+  [`https://${"a".repeat(64)}.example.org/rules`, false],
+  [`https://${"a".repeat(63)}.example.org/rules`, true],
 ], safeProposalHttpsUrl);
 
 interface Pool {
