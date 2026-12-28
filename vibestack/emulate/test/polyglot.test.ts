@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees paystack-streamchat-snowplow SDK imports", () => {
+    const root = makeTempDir("vs-emu-paystack-streamchat-snowplow-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "paystack";',
+        'import x1 from "stream-chat";',
+        'import x2 from "@snowplow/node-tracker";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["paystack", "snowplow", "stream"]);
+  });
+});
