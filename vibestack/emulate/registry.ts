@@ -1698,6 +1698,7 @@ export function auditExternalServices(root: string, options?: AuditExternalServi
           if (Object.hasOwn(SWIFT_SDK_TO_SERVICE, mod)) {
             record({ kind: "sdk", service: SWIFT_SDK_TO_SERVICE[mod]!, value: mod, file: relFile, line: lineNo });
           }
+          if (mod === "Alamofire") recordHttpClient("Alamofire", mod, relFile, lineNo);
         }
         if (line.includes("URLSession")) {
           SWIFT_HTTP_RE.lastIndex = 0;

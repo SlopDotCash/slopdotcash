@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("warns on Swift Alamofire imports", () => {
+    const root = makeTempDir("vs-emu-alamofire-");
+    writeFiles(root, {
+      "Sources/App/Net.swift": "import Alamofire\n",
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.httpClients.map((c) => c.service)).toEqual(["Alamofire"]);
+    expect(audit.warnings).toHaveLength(1);
+  });
+});
