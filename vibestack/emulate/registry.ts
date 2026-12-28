@@ -605,6 +605,9 @@ const KNOWN_SDK_TO_SERVICE: Readonly<Record<string, string>> = {
   algoliasearch: "algolia",
   "@upstash/redis": "upstash",
   "firebase-admin": "firebase",
+  "alchemy-sdk": "alchemy",
+  "@coinbase/coinbase-sdk": "coinbase",
+  "@alpacahq/alpaca-trade-api": "alpaca",
 };
 
 const KNOWN_HOST_TO_SERVICE: readonly [RegExp, string][] = [

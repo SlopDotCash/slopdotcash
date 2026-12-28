@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees alchemy-coinbase-alpaca SDK imports", () => {
+    const root = makeTempDir("vs-emu-alchemy-coinbase-alpaca-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "alchemy-sdk";',
+        'import x1 from "@coinbase/coinbase-sdk";',
+        'import x2 from "@alpacahq/alpaca-trade-api";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["alchemy", "alpaca", "coinbase"]);
+  });
+});
