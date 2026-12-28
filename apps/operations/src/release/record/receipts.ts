@@ -83,7 +83,11 @@ function assetKey(network: string, address: string): string {
 }
 
 export function groupKey(projectId: string, month: string, network: string, assetAddress: string): string {
-  return `${projectId}|${month}|${network}|${assetAddress}`;
+  return `${projectId}|${month}|${assetKey(network, assetAddress)}`;
+}
+
+function assetTotalsKey(projectId: string, network: string, assetAddress: string): string {
+  return `${projectId}|${assetKey(network, assetAddress)}`;
 }
 
 export function amount(minorUnits: bigint | number | string, decimals: number): string {
@@ -267,10 +271,19 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
   const before = new Map<string, ReceiptItem>(
     previous.map((r) => [groupKey(r.projectId, r.month, r.network, r.assetAddress), r]),
   );
+  const totalsByAsset = new Map<string, AssetTotals>();
+  for (const [key, value] of totals) {
+    const [projectId, network, ...asset] = key.split("|");
+    const normalized =
+      projectId !== undefined && network !== undefined && asset.length > 0
+        ? assetTotalsKey(projectId, network, asset.join("|"))
+        : key;
+    if (!totalsByAsset.has(normalized)) totalsByAsset.set(normalized, value);
+  }
   const groups = new Map<string, VaultPayment[]>();
   const publicByAsset = new Map<string, VaultPayment[]>();
   for (const p of payments) {
-    const ak = `${p.projectId}|${p.network}|${p.asset}`;
+    const ak = assetTotalsKey(p.projectId, p.network, p.asset);
     const existingPublic = publicByAsset.get(ak);
     if (existingPublic === undefined) publicByAsset.set(ak, [p]);
     else existingPublic.push(p);
@@ -319,7 +332,7 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
     }
     if (outside.length === 0) continue;
     const known = assetOf(project, network, asset);
-    const tot = totals.get(`${projectId}|${network}|${asset}`);
+    const tot = totalsByAsset.get(assetTotalsKey(projectId, network, asset));
     const isFinal = (p: VaultPayment) => confirmed.has(`${network}:${p.tx}`);
     const prev = before.get(key);
     if (prev === undefined) {
@@ -354,7 +367,7 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
     );
     const totalMinor = finalPayments.reduce((sum, p) => sum + p.net, 0n);
     const feeMinor = finalPayments.reduce((sum, p) => sum + feeOn(p.net), 0n);
-    const allPublic = publicByAsset.get(`${projectId}|${network}|${asset}`) ?? [];
+    const allPublic = publicByAsset.get(assetTotalsKey(projectId, network, asset)) ?? [];
     const publicNet = allPublic.reduce((sum, p) => sum + p.net, 0n);
     const publicFees = allPublic.reduce((sum, p) => sum + feeOn(p.net), 0n);
     const privateRecords = tot !== undefined ? tot.paid > publicNet : Boolean(prev?.privateRecords);
@@ -558,13 +571,13 @@ export async function loadReceipts(
         confirmed.add(id);
       }
     }
-    const tk = `${p.projectId}|${p.network}|${p.asset}`;
+    const tk = assetTotalsKey(p.projectId, p.network, p.asset);
     if (totals.has(tk)) continue;
     try {
       const data = asRecord(await fetchJson(`${PAY_API}/projects/${p.projectId}/totals`));
       for (const entry of Array.isArray(data?.assets) ? data.assets : []) {
         const a = asRecord(entry);
-        if (a === null || a.network !== p.network || a.assetAddress !== p.asset) continue;
+        if (a === null || a.network !== p.network || typeof a.assetAddress !== "string" || assetKey(a.network, a.assetAddress) !== assetKey(p.network, p.asset)) continue;
         const paid = minor(a.totalNetPaidBase);
         if (paid !== null) {
           totals.set(tk, {

@@ -1,7 +1,7 @@
 // spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt"
 import { describe, expect, it } from "vitest";
 import { keepPublished } from "../src/release/record/build.vibe";
-import { receiptsFrom, type ReceiptItem, type VaultPayment } from "../src/release/record/receipts.ts";
+import { feeOn, receiptsFrom, type ReceiptItem, type VaultPayment } from "../src/release/record/receipts.ts";
 
 const citation = 'spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt"';
 const USDC_SOL = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
@@ -77,6 +77,35 @@ describe("Release receipt reserved amount", () => {
     expect(items.map((r) => [r.month, r.total, r.reserved])).toEqual([
       ["2026-10", "107.56", null],
       ["2026-11", "375.84", "102.33"],
+    ]);
+  });
+
+  it(`groups checksummed and lowercase EVM asset payments from one month into one receipt (${citation})`, () => {
+    const lower = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913";
+    const checksummed = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
+    const evmPay = (id: string, asset: string, net: bigint, tx: string, at: string): VaultPayment => ({
+      id, projectId: "feed", network: "base-mainnet", month: "2026-10", asset, decimals: 6, net, tx, indexedAt: at,
+    });
+    const payments = [
+      evmPay("p-checksummed", checksummed, 100_000_000n, `0x${"a".repeat(64)}`, "2026-11-18T04:10:16.706Z"),
+      evmPay("p-lower", lower, 50_000_000n, `0x${"b".repeat(64)}`, "2026-11-19T04:10:16.706Z"),
+    ];
+    const items = receiptsFrom({
+      payments,
+      recipients: new Map([
+        ["p-checksummed", { actor: "111", login: "alice" }],
+        ["p-lower", { actor: "222", login: "bob" }],
+      ]),
+      projects: new Map([["feed", { name: "Feed" }]]),
+      totals: new Map([
+        [`feed|base-mainnet|${lower}`, { paid: 150_000_000n, fees: feeOn(100_000_000n) + feeOn(50_000_000n), reserved: 0n }],
+      ]),
+      confirmed: new Set(payments.map((p) => `${p.network}:${p.tx}`)),
+      now: new Date("2026-12-07T01:48:02.661Z"),
+      teamIds: [],
+    });
+    expect(items.map((r) => [r.month, r.total, r.contributors, r.privateRecords, r.feeExact])).toEqual([
+      ["2026-10", "150", 2, false, true],
     ]);
   });
 
