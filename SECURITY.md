@@ -25,7 +25,12 @@ privately. A report does not establish reward eligibility or payment approval.
 Only owners and maintainers open issues. For an ordinary bug, open a pull
 request that fixes and proves the defect.
 
-## Slop security program
+## Slop security program (closed)
+
+**This program closed on 28 December 2026.** Both of its awards have been
+approved, so new reports about Slop's own code carry no paid award. Reports are
+still welcome: send them privately as described above. The terms below are kept
+as the record of the program while it was open.
 
 Operator decision, 20 November 2026: Slop's own security program is funded by
 its holders. The Slop Cash decision market of 24 November 2026 passed the
