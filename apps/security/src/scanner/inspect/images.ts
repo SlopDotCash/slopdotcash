@@ -218,7 +218,26 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
   const tables = directory(bytes, 12, count, 16, (index) => ({ tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 8), length: uint32(bytes, index + 12) }));
   const end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
   const head = tables?.findLast((table) => table.tag === "head" || table.tag === "bhed");
-  return end !== null && head !== undefined && head.length >= 12 && bytes.length <= align4(end);
+  const featOk = (tables ?? [])
+    .filter((table) => table.tag === "Feat")
+    .every((table) => {
+      // Graphite Feat (distinct from AAT "feat"): a 12-byte header (version
+      // 1.0 or 2.0, uint16 numFeat), then numFeat 12-byte feature records
+      // (id, uint16 numSettings, reserved, uint32 offset). Each offset
+      // points past the records at numSettings 4-byte setting entries.
+      if (table.length < 12 || ![0x00010000, 0x00020000].includes(uint32(bytes, table.offset))) return false;
+      const features = uint16(bytes, table.offset + 4);
+      const recordsEnd = 12 + 12 * features;
+      if (table.length < recordsEnd) return false;
+      for (let i = 0; i < features; i += 1) {
+        const record = table.offset + 12 + 12 * i;
+        const settings = uint16(bytes, record + 4);
+        const offset = uint32(bytes, record + 8);
+        if (offset < recordsEnd || offset + 4 * settings > table.length) return false;
+      }
+      return true;
+    });
+  return end !== null && head !== undefined && head.length >= 12 && featOk && bytes.length <= align4(end);
 }
 
 function wellFormedWoff(bytes: Uint8Array): boolean {
