@@ -79,7 +79,9 @@ const VALID_PROVIDERS = new Set<string>(["emulate-builtin", "vibestack-custom", 
 const VALID_STATUSES = new Set<string>(["verified", "unverified", "stale"]);
 
 function normalizeRelPosix(file: string): string {
-  return file.replaceAll("\\", "/").replace(/^\.\//, "").replace(/\/+$/, "");
+  const posix = file.replaceAll("\\", "/");
+  const joined = posix.split("/").filter((seg) => seg.length > 0 && seg !== ".").join("/");
+  return posix.startsWith("/") && joined ? `/${joined}` : joined;
 }
 
 function hasControlOrWhitespace(value: string): boolean {

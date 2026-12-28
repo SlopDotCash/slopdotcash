@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("normalizes ignoreDirs spellings with duplicate or dot segments", () => {
+    const root = makeTempDir("vs-emu-ignore-dirs-");
+    writeFiles(root, {
+      "src/legacy/old.ts": 'import Stripe from "stripe";\n',
+      "src/app.ts": 'import OpenAI from "openai";\n',
+    });
+    const audit = auditExternalServices(root, { ignoreDirs: ["./src//legacy/"] });
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service)).toEqual(["openai"]);
+  });
+});
