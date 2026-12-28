@@ -584,3 +584,17 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees clerk frontend SDK imports", () => {
+    const root = makeTempDir("vs-emu-clerk-fe-");
+    writeFiles(root, {
+      "src/auth.ts": [
+        'import { ClerkProvider } from "@clerk/nextjs";',
+        'import { SignIn } from "@clerk/clerk-react";',
+      ].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service)).toEqual(["clerk"]);
+  });
+});
