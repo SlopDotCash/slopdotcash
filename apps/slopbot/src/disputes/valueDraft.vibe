@@ -197,13 +197,13 @@ effect function reviewerOf(session: AppealSession, retained: Retained, actorNode
   const github = try GitHub
   const { job } = session
   const credited = new Set(retained.reviewIds)
-  for (let page = 1; page <= reviewPages; page++) {
+  for (let page = 1; page <= reviewPages + 1; page++) {
     const rows = github.json(`/repos/${job.owner}/${job.repo}/pulls/${job.number}/reviews?per_page=${pageSize}&page=${page}`, reviewPage) catch effect () => {
       throw new ValueEvidenceUnavailable({ reason: "Value actor evidence is unavailable" })
     }
     if (rows.some((row) => row.user?.node_id === actorNode && credited.has(row.node_id ?? ""))) return true
     if (rows.length < pageSize) return false
-    if (page === reviewPages) throw new ValueEvidenceUnavailable({ reason: "Value actor evidence is incomplete" })
+    if (page > reviewPages) throw new ValueEvidenceUnavailable({ reason: "Value actor evidence is incomplete" })
   }
   return false
 }
