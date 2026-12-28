@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("warns on Rust minreq, attohttpc and curl clients", () => {
+    const root = makeTempDir("vs-emu-rust-http-");
+    writeFiles(root, {
+      "src/main.rs": ["use minreq;", "use attohttpc;", "let easy = curl::easy::Easy::new();"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect([...new Set(audit.httpClients.map((c) => c.service))].sort()).toEqual(["attohttpc", "curl", "minreq"]);
+    expect(audit.warnings).toHaveLength(1);
+  });
+});
