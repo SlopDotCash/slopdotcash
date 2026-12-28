@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees liveblocks-partysocket-triplit SDK imports", () => {
+    const root = makeTempDir("vs-emu-liveblocks-partysocket-triplit-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "@liveblocks/client";',
+        'import x1 from "partysocket";',
+        'import x2 from "@triplit/client";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["liveblocks", "partykit", "triplit"]);
+  });
+});
