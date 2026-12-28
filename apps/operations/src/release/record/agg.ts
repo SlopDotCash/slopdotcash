@@ -363,7 +363,11 @@ export function aggregateCycle(
   const actors = allocations
     .map((entry) => {
       const actor = asRecord(asRecord(entry)?.actor);
-      return asNullableString(actor?.id) ?? asNullableString(actor?.login);
+      const name = (value: unknown): string | null => {
+        const trimmed = asNullableString(value)?.trim();
+        return trimmed === undefined || trimmed === "" ? null : trimmed;
+      };
+      return name(actor?.id) ?? name(actor?.login);
     })
     .filter((id): id is string => id !== null);
   let settlement: CycleSettlementSummary | null = null;
