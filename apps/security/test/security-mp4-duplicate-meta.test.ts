@@ -18,6 +18,15 @@ const mp4 = (...boxes: Uint8Array[]): Uint8Array => {
   return bytes;
 };
 
+const fullBox = (type: string, ...children: Uint8Array[]): Uint8Array => {
+  const inner = mp4(...children);
+  const bytes = new Uint8Array(12 + inner.length);
+  new DataView(bytes.buffer).setUint32(0, bytes.length);
+  bytes.set(new TextEncoder().encode(type), 4);
+  bytes.set(inner, 12);
+  return bytes;
+};
+
 const nested = (type: string, ...children: Uint8Array[]): Uint8Array => {
   const inner = mp4(...children);
   const bytes = new Uint8Array(8 + inner.length);
@@ -41,5 +50,11 @@ describe('scanner mp4 meta box (spec/security/admission.md, "Every reviewed batc
     expect(wellFormedMp4(mp4(box("ftyp", 8), nested("moov", box("meta", 4), box("meta", 4)), box("mdat", 4)))).toBe(false);
     expect(wellFormedMp4(mp4(box("ftyp", 8), box("meta", 4), nested("moov", box("meta", 4)), box("mdat", 4)))).toBe(false);
     expect(wellFormedMp4(mp4(box("ftyp", 8), nested("moov", nested("trak", box("meta", 4)), nested("udta", box("meta", 4))), box("mdat", 4)))).toBe(false);
+  });
+  it("counts meta boxes inside moof and inside another meta too", () => {
+    expect(wellFormedMp4(mp4(box("ftyp", 8), nested("moof", box("meta", 4)), box("moov"), box("mdat", 4)))).toBe(true);
+    expect(wellFormedMp4(mp4(box("ftyp", 8), nested("moof", box("meta", 4), box("meta", 4)), box("moov"), box("mdat", 4)))).toBe(false);
+    expect(wellFormedMp4(mp4(box("ftyp", 8), nested("moof", nested("traf", box("meta", 4))), box("meta", 4), box("moov"), box("mdat", 4)))).toBe(false);
+    expect(wellFormedMp4(mp4(box("ftyp", 8), fullBox("meta", box("meta", 4)), box("moov"), box("mdat", 4)))).toBe(false);
   });
 });
