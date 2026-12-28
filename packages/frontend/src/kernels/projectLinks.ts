@@ -58,6 +58,23 @@ function nonPublicIpv4(hostname: string): boolean {
   );
 }
 
+/** @throws {never} */
+export function nonPublicHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/\.$/u, "");
+  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local")) return true;
+  if (nonPublicIpv4(host)) return true;
+  if (!host.startsWith("[") || !host.endsWith("]")) return false;
+  const inner = host.slice(1, -1);
+  if (inner === "::" || inner === "::1") return true;
+  const first = inner.split(":")[0] ?? "";
+  if (/^fe[89ab][0-9a-f]$/u.test(first) || /^f[cd][0-9a-f]{2}$/u.test(first)) return true;
+  const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/u.exec(inner);
+  if (mapped === null) return false;
+  const high = Number.parseInt(mapped[1] ?? "0", 16);
+  const low = Number.parseInt(mapped[2] ?? "0", 16);
+  return nonPublicIpv4(`${high >> 8}.${high & 255}.${low >> 8}.${low & 255}`);
+}
+
 const withScheme = (text: string) => (hostPortPattern.test(text) || !schemePattern.test(text) ? `https://${text}` : text);
 
 /** @throws {never} */
