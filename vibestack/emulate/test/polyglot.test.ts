@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust sentry, mongodb and redis crates", () => {
+    const root = makeTempDir("vs-emu-rust-more-crates-");
+    writeFiles(root, {
+      "src/main.rs": ["use sentry::ClientInitGuard;", "use mongodb::Client;", "use redis::Client as RedisClient;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["mongodb", "redis", "sentry"]);
+  });
+});
