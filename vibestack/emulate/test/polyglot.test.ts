@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees xrpl-stellar-aptos SDK imports", () => {
+    const root = makeTempDir("vs-emu-xrpl-stellar-aptos-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "xrpl";',
+        'import x1 from "@stellar/stellar-sdk";',
+        'import x2 from "@aptos-labs/ts-sdk";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["aptos", "stellar", "xrpl"]);
+  });
+});
