@@ -1410,7 +1410,8 @@ function resolveCheckFilter(
     const areaHit = byArea.get(token);
     if (areaHit !== undefined) return areaHit;
     const cleaned = token.replaceAll("\\", "/").replace(/^(?:\.\/)+/, "").replace(/\/+$/, "");
-    const withSlash = cleaned ? `${cleaned}/` : "";
+    if (!cleaned) return token.startsWith(".") && dirSet.has("") ? "" : undefined;
+    const withSlash = `${cleaned}/`;
     if (dirSet.has(withSlash)) return withSlash;
     const baseHits = byBasename.get(cleaned);
     if (baseHits?.length === 1) return baseHits[0];
