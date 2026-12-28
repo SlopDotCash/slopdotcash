@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("warns on Python http.client imports", () => {
+    const root = makeTempDir("vs-emu-py-http-client-");
+    writeFiles(root, {
+      "pyproject.toml": '[project]\nname = "svc"\n',
+      "src/net.py": ["import http.client", "from http import client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.httpClients.map((c) => c.service)).toContain("http.client");
+    expect(audit.warnings).toHaveLength(1);
+  });
+});

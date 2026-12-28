@@ -718,6 +718,8 @@ const RUST_HTTP_CLIENTS = new Set(["reqwest", "ureq", "hyper", "hyper_util", "to
 const PYTHON_HTTP_CLIENTS = new Set(["httpx", "aiohttp", "requests", "urllib3", "websockets", "grpc", "grpcio"]);
 
 function inferPythonOutboundClient(modPath: string, imported?: string): string | undefined {
+  if (modPath === "http.client" || modPath.startsWith("http.client.")) return "http.client";
+  if (modPath === "http" && imported && /\bclient\b/.test(imported)) return "http.client";
   if (modPath === "urllib.request" || modPath.startsWith("urllib.request.")) return "urllib.request";
   if (modPath === "urllib" && imported && /\brequest\b/.test(imported)) return "urllib.request";
   const top = modPath.split(".")[0]!;
