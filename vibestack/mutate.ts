@@ -321,6 +321,16 @@ export async function mutateSpec(specPath: string, opts: MutateOptions = {}): Pr
     const baseFiles = harnessFiles(spec, specs, model);
     const lib = fs.readFileSync(LIB_FILE, "utf8");
 
+    if (jobs.some((job) => job.kind === "guard")) {
+      const baselineRoot = path.join(scratch, "job-baseline");
+      fs.mkdirSync(baselineRoot, { recursive: true });
+      const baselineMemory: Memory = { root: baselineRoot, fresh: true, used: new Set() };
+      const baseline = await simulate({ memory: baselineMemory, model, files: baseFiles }, "inv", 1, samples, "step", false, steps);
+      if (baseline.broken) {
+        throw new Error(`mutate ${specPath}: the spec already breaks its invariant before any conjunct is dropped, so no guard mutant can be told killed from survived; fix the spec first`);
+      }
+    }
+
     const outcomes = await runWithConcurrency(jobs, concurrency, async (job): Promise<MutantOutcome> => {
       const mutatedQnt = `${spec.qnt.slice(0, job.span.start)}true${spec.qnt.slice(job.span.end)}`;
       const jobRoot = path.join(scratch, `job-${job.kind}-${job.def}-${job.conjunctIndex}`);

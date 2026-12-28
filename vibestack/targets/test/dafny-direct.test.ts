@@ -410,6 +410,11 @@ describe("direct Quint IR -> Dafny 4.11 proof spine", () => {
       const redundantGuard = guardMutants.find((m) => m.expr.includes("w.balance >= 0"));
       expect(redundantGuard?.status).toBe("survived");
 
+      const brokenFile = path.join(scratch, "broken.md");
+      fs.writeFileSync(brokenFile, fs.readFileSync(specFile, "utf8").replace("balance: 10", "balance: -5"));
+      await expect(mutateSpec(brokenFile, { samples: 100, steps: 5, checkInvariants: false }))
+        .rejects.toThrow(/already breaks its invariant/);
+
       const invMutants = res.mutants.filter((m) => m.kind === "invariant" && m.def === "alwaysNonNeg");
       expect(invMutants.length).toBe(2);
       expect(invMutants.find((m) => m.expr.includes("w.balance >= 0"))?.status).toBe("killed");
