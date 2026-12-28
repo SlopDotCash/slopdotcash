@@ -50,6 +50,8 @@ export const aStoredXLinkShowsAsItsHandle = vectors<string | undefined, readonly
 export const aWebsiteIsAnHttpsAddressAndABareDomainGainsHttps = vectors<string, LinkInput>([
   ["https://ntwrk.party", { ok: true, value: "https://ntwrk.party" }],
   ["https://1.1.1.1", { ok: true, value: "https://1.1.1.1" }],
+  ["https://my-site.example.co.uk", { ok: true, value: "https://my-site.example.co.uk" }],
+  ["https://xn--nxasmq6b.example", { ok: true, value: "https://xn--nxasmq6b.example" }],
   [" example.org/docs?lang=en ", { ok: true, value: "https://example.org/docs?lang=en" }],
   ["example.org:8443/docs", { ok: true, value: "https://example.org:8443/docs" }],
   ["", none],
@@ -82,6 +84,12 @@ export const otherSchemesCredentialsSectionsAndLongAddressesAreRefused = vectors
   ["https://.example.org/docs", false],
   [`https://example.org/${"a".repeat(500)}`, false],
   ["not a site", false],
+  ["https://my_site.example.com", false],
+  ["https://-bad.example.com", false],
+  ["https://bad-.example.com", false],
+  [`https://${"a".repeat(64)}.com`, false],
+  ["https://example.c", false],
+  ["https://example.1a", false],
 ], (input) => normalizeWebsiteInput(input).ok);
 
 export const aWebsiteShowsAsHostAndPathWithoutScheme = vectors<string, string>([
