@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("scans Kotlin script sources", () => {
+    const root = makeTempDir("vs-emu-kts-");
+    writeFiles(root, {
+      "src/main/kotlin/Deps.kts": ["import com.stripe.Stripe", "import okhttp3.OkHttpClient"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service)).toEqual(["stripe"]);
+    expect(audit.httpClients.map((c) => c.service)).toEqual(["okhttp3"]);
+  });
+});
