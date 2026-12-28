@@ -34,6 +34,7 @@ export interface CodamaTypeNode {
   readonly format?: string;
   readonly name?: string;
   readonly item?: CodamaTypeNode;
+  readonly count?: number;
   readonly type?: CodamaTypeNode;
   readonly fields?: readonly CodamaStructFieldNode[];
   readonly variants?: readonly CodamaEnumVariantNode[];
@@ -210,8 +211,11 @@ function normalizeAnchorType(raw: unknown): CodamaTypeNode {
     return { kind: "optionTypeNode", item: normalizeAnchorType(raw.option ?? raw.coption) };
   }
   if ("array" in raw && Array.isArray(raw.array)) {
-    const [elem] = raw.array;
-    return elem === "u8" ? { kind: "bytesTypeNode" } : { kind: "arrayTypeNode", item: normalizeAnchorType(elem) };
+    const [elem, count] = raw.array;
+    const size = typeof count === "number" ? { count } : {};
+    return elem === "u8"
+      ? { kind: "bytesTypeNode", ...size }
+      : { kind: "arrayTypeNode", item: normalizeAnchorType(elem), ...size };
   }
   if ("defined" in raw) {
     const def = raw.defined;

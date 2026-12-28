@@ -252,6 +252,15 @@ describe("Solana Codama IDL parity and TargetBackend", () => {
     expect(normalized.kind).toBe("rootNode");
     expect(normalized.program.accounts[0]?.data.kind).toBe("structTypeNode");
     expect(validateCodamaParity(model.ir, anchorIdl)).toEqual([]);
+
+    const anchorArrayIdl = (len: number) => ({
+      address: "11111111111111111111111111111111",
+      metadata: { name: "vault", version: "0.1.0", spec: "0.1.0" },
+      instructions: [{ name: "deposit", accounts: [], args: [{ name: "hash", type: { array: ["u8", len] } }] }],
+    });
+    expect(normalizeToCodama(anchorArrayIdl(32)).program.instructions[0]?.arguments[0]?.type)
+      .toEqual({ kind: "bytesTypeNode", count: 32 });
+    expect(computeIdlHash(anchorArrayIdl(32))).not.toBe(computeIdlHash(anchorArrayIdl(64)));
   });
 
   it("enforces all 6 failure modes: instruction, width/unbounded int, P0 signer, account fields, errors, SDK hash", async () => {
