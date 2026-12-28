@@ -59,7 +59,7 @@ const QUOTED = /(["'`])([^"'`\s$?#]+)(?:[?#][^"'`\s]*)?\1/g;
 /** The package a bare module specifier names. */
 const BARE = /^((?:@[\w.-]+\/)?[\w.-]+)(?:\/|$)/;
 /** How a module path may leave out its extension, or name a directory by its index. */
-const SUFFIXES = ["", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".vibe", ".vibex", ".css", ".json", "/index.ts", "/index.tsx", "/index.js"];
+const SUFFIXES = ["", ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".vibe", ".vibex", ".css", ".json", "/index.ts", "/index.tsx", "/index.js"];
 
 const isFile = (file: string) => { try { return fs.statSync(file).isFile(); } catch { return false; } };
 
