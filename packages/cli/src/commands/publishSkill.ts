@@ -105,6 +105,7 @@ const DISCOVERY_INDEX_URL = `${PUBLIC_SITE_ORIGIN}/.well-known/agent-skills/inde
 const MAX_SKILL_NAME_LENGTH = 64;
 const MAX_DESCRIPTION_LENGTH = 1024;
 const MAX_SKILL_FILE_BYTES = 1024 * 1024;
+const MAX_REGISTRY_RESPONSE_BYTES = 1024 * 1024;
 const ALLOWED_FRONTMATTER_KEYS: ReadonlySet<string> = new Set(["name", "description", "license", "allowed-tools", "metadata"]);
 const COMMIT_PATTERN = /^[0-9a-f]{40}$/u;
 const ENV_NAME_PATTERN = /^[A-Z][A-Z0-9_]*$/u;
@@ -554,12 +555,43 @@ async function submitSkill(
     },
     body: JSON.stringify(payload),
   });
-  const text = await response.text();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  let truncated = false;
+  if (response.body !== null) {
+    const reader = response.body.getReader();
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        totalBytes += value.byteLength;
+        if (totalBytes > MAX_REGISTRY_RESPONSE_BYTES) {
+          truncated = true;
+          await reader.cancel().catch(() => undefined);
+          break;
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+  }
+  const joined = new Uint8Array(chunks.reduce((total, chunk) => total + chunk.byteLength, 0));
+  let offset = 0;
+  for (const chunk of chunks) {
+    joined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  const text = new TextDecoder("utf-8").decode(joined);
   let parsed: unknown;
-  try {
-    parsed = text.length > 0 ? (JSON.parse(text) as unknown) : null;
-  } catch {
-    parsed = text.slice(0, 500);
+  if (truncated) {
+    parsed = `Registry response exceeded ${String(MAX_REGISTRY_RESPONSE_BYTES)} bytes; truncated.`;
+  } else {
+    try {
+      parsed = text.length > 0 ? (JSON.parse(text) as unknown) : null;
+    } catch {
+      parsed = text.slice(0, 500);
+    }
   }
   const receipt: PublishReceipt = {
     name: skill.name,
