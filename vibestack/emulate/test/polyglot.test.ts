@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees dropbox-box-docusign SDK imports", () => {
+    const root = makeTempDir("vs-emu-dropbox-box-docusign-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "dropbox";',
+        'import x1 from "@box/sdk-gen";',
+        'import x2 from "docusign-esign";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["box", "docusign", "dropbox"]);
+  });
+});
