@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift cloudinary-mux-imagekit SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-cloudinary-mux-imagekit-");
+    writeFiles(root, {
+      "src/App.swift": ["import Cloudinary", "import MuxPlayerSwift", "import ImageKitIO"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["cloudinary", "imagekit", "mux"]);
+  });
+});
