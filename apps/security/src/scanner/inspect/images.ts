@@ -218,7 +218,36 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
   const tables = directory(bytes, 12, count, 16, (index) => ({ tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 8), length: uint32(bytes, index + 12) }));
   const end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
   const head = tables?.findLast((table) => table.tag === "head" || table.tag === "bhed");
-  return end !== null && head !== undefined && head.length >= 12 && bytes.length <= align4(end);
+  const trakOk =
+    tables
+      ?.filter((table) => table.tag === "trak")
+      .every((trak) => {
+        const dataOk = (data: number): boolean => {
+          if (data === 0) return true;
+          if (data < 12 || data + 8 > trak.length) return false;
+          const tracks = uint16(bytes, trak.offset + data);
+          const sizes = uint16(bytes, trak.offset + data + 2);
+          const sizeTable = uint32(bytes, trak.offset + data + 4);
+          return (
+            data + 8 + 8 * tracks <= trak.length &&
+            (sizes === 0 ||
+              (sizeTable >= 12 &&
+                sizeTable + 4 * sizes <= trak.length &&
+                Array.from({ length: tracks }, (_, i) => uint16(bytes, trak.offset + data + 8 + 8 * i + 6)).every(
+                  (values) => values >= 12 && values + 2 * sizes <= trak.length,
+                )))
+          );
+        };
+        return (
+          trak.length >= 12 &&
+          uint16(bytes, trak.offset + 4) === 0 &&
+          uint16(bytes, trak.offset + 10) === 0 &&
+          (uint16(bytes, trak.offset + 6) !== 0 || uint16(bytes, trak.offset + 8) !== 0) &&
+          dataOk(uint16(bytes, trak.offset + 6)) &&
+          dataOk(uint16(bytes, trak.offset + 8))
+        );
+      }) ?? false;
+  return end !== null && head !== undefined && head.length >= 12 && trakOk && bytes.length <= align4(end);
 }
 
 function wellFormedWoff(bytes: Uint8Array): boolean {
