@@ -584,3 +584,18 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names supabase, upstash and turso hosts", () => {
+    const root = makeTempDir("vs-emu-dbaas-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": [
+        'export const a = "https://abcdef.supabase.co/rest/v1";',
+        'export const b = "https://us1-abc-12345.upstash.io";',
+        'export const c = "https://mydb-org.turso.io";',
+      ].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["supabase", "turso", "upstash"]);
+  });
+});
