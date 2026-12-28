@@ -105,7 +105,7 @@ export const reviewFundCommand = defineCommand({
         ];
         if (!verified.ok) {
           if (!ctx.json) ctx.io.writeErr(`${lines.join("\n")}\n`);
-        return { ok: false, message: `Giving report verification failed (${String(verified.violations.length)} violation(s)).`, data: verified, exitCode: 1 };
+          return { ok: false, message: `Giving report verification failed (${String(verified.violations.length)} violation(s)).`, data: verified, exitCode: 1 };
         }
         return { ok: true, data: verified, lines };
       }
@@ -125,7 +125,7 @@ export const reviewFundCommand = defineCommand({
       ];
       if (!verified.ok) {
         if (!ctx.json) ctx.io.writeErr(`${lines.join("\n")}\n`);
-      return { ok: false, message: `Receipt verification failed (${String(verified.violations.length)} violation(s)).`, data: verified, exitCode: 1 };
+        return { ok: false, message: `Receipt verification failed (${String(verified.violations.length)} violation(s)).`, data: verified, exitCode: 1 };
       }
       return { ok: true, data: verified, lines };
     } catch (error) {
