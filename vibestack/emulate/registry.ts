@@ -781,6 +781,8 @@ function inferHttpClientFromKotlinImport(importPath: string): string | undefined
   if (importPath === "okhttp3" || importPath.startsWith("okhttp3.")) return "okhttp3";
   if (importPath === "io.ktor.client" || importPath.startsWith("io.ktor.client.")) return "ktor";
   if (importPath === "retrofit2" || importPath.startsWith("retrofit2.")) return "retrofit2";
+  if (importPath === "java.net.http" || importPath.startsWith("java.net.http.")) return "java.net.http";
+  if (importPath === "java.net.HttpURLConnection") return "HttpURLConnection";
   return undefined;
 }
 
