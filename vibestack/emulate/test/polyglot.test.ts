@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees optimizely-hotjar-clarity SDK imports", () => {
+    const root = makeTempDir("vs-emu-optimizely-hotjar-clarity-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "@optimizely/optimizely-sdk";',
+        'import x1 from "@hotjar/browser";',
+        'import x2 from "@microsoft/clarity";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["clarity", "hotjar", "optimizely"]);
+  });
+});
