@@ -323,6 +323,54 @@ describe("direct Quint IR -> Dafny 4.11 proof spine", () => {
     }
   }, 180_000);
 
+  it.concurrent("compareSpecs simulation samples List parameters instead of vacuously passing, and rejects unsamplable parameters", async () => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "vibestack-compare-list-test-"));
+    try {
+      const spec = (title: string, lines: string[]) => [
+        `# ${title}`,
+        "",
+        "## Ops",
+        "",
+        "### Apply an operation",
+        "",
+        "```quint",
+        "type Counter = { n: int }",
+        "pure val initial: Counter = { n: 0 }",
+        ...lines,
+        "pure def alwaysNonNeg(c: Counter): bool = c.n >= 0",
+        "```",
+        "",
+      ].join("\n");
+      const v1 = path.join(scratch, "v1.md");
+      const v2Eq = path.join(scratch, "v2-eq.md");
+      const v2Div = path.join(scratch, "v2-div.md");
+      const vRec = path.join(scratch, "v-rec.md");
+      const vRec2 = path.join(scratch, "v-rec2.md");
+      fs.writeFileSync(v1, spec("Counter V1", ["pure def add(c: Counter, xs: List[int]): Counter = { n: c.n + xs.length() }"]));
+      fs.writeFileSync(v2Eq, spec("Counter V2 (Equivalent)", ["pure def add(c: Counter, xs: List[int]): Counter = { n: c.n + 0 + xs.length() }"]));
+      fs.writeFileSync(v2Div, spec("Counter V2 (Divergent)", ["pure def add(c: Counter, xs: List[int]): Counter = { n: c.n }"]));
+      const recSpec = spec("Counter With Point", [
+        "type Point = { x: int }",
+        "pure def move(c: Counter, p: Point): Counter = { n: c.n + p.x }",
+      ]);
+      fs.writeFileSync(vRec, recSpec);
+      fs.writeFileSync(vRec2, recSpec);
+
+      const [eqRes, divRes] = await Promise.all([
+        compareSpecs(v1, v2Eq, { prove: false, samples: 200, steps: 10 }),
+        compareSpecs(v1, v2Div, { prove: false, samples: 200, steps: 10 }),
+      ]);
+      expect(eqRes.equivalent).toBe(true);
+      expect(eqRes.simulation?.ok).toBe(true);
+      expect(divRes.equivalent).toBe(false);
+      expect(divRes.simulation?.ok).toBe(false);
+      await expect(compareSpecs(vRec, vRec2, { prove: false, samples: 200, steps: 10 }))
+        .rejects.toThrow("parameter p: the simulator has no values to try for type rec");
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  }, 180_000);
+
   it.concurrent("expands collection type aliases in lemma headers and disambiguates colliding Event parameter destructors", async () => {
     const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "vibestack-dafny-alias-event-"));
     try {

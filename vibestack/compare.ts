@@ -190,14 +190,34 @@ function paramCompatible(modelA: Model, pA: Param, modelB: Model, pB: Param): bo
   return pA.name === pB.name && modelA.ir.types.shape(pA.type) === modelB.ir.types.shape(pB.type);
 }
 
-function quintSampleFor(model: Model, alias: string, p: Param): string {
-  const sample = model.exports.samples.find((s) => s.name === `${p.name}Values`);
-  if (sample) return `${alias}::${sample.name}`;
-  const t = model.ir.types.resolve(p.type);
+function quintSampleExpr(model: Model, alias: string, p: Param, t0: Json): string {
+  const t = model.ir.types.resolve(t0);
   if (t.kind === "sum" && !model.ir.types.tagged(t)) {
     return `Set(${model.ir.types.fields(t).map((f) => `${alias}::${f.fieldName}`).join(", ")})`;
   }
-  return TRIED_QUINT[t.kind] ?? `Set()`;
+  if (t.kind === "set") return `${quintSampleExpr(model, alias, p, t.elem)}.powerset()`;
+  if (t.kind === "list") {
+    const of = quintSampleExpr(model, alias, p, t.elem);
+    return `Set(List()).union(${of}.map(x => List(x))).union(tuples(${of}, ${of}).map(p => List(p._1, p._2)))`;
+  }
+  const tried = TRIED_QUINT[t.kind];
+  if (tried) return tried;
+  throw new Error(`parameter ${p.name}: the simulator has no values to try for type ${t.kind}; define \`pure val ${p.name}Values = Set(...)\` in the spec`);
+}
+
+function quintSampleFor(model: Model, alias: string, p: Param): string {
+  const sample = model.exports.samples.find((s) => s.name === `${p.name}Values`);
+  if (sample) return `${alias}::${sample.name}`;
+  return quintSampleExpr(model, alias, p, p.type);
+}
+
+function quintPicksFor(model: Model, alias: string, p: Param): string {
+  const sample = model.exports.samples.find((s) => s.name === `${p.name}Values`);
+  const t = model.ir.types.resolve(p.type);
+  if (sample || t.kind !== "list") return `nondet ${p.name} = ${quintSampleFor(model, alias, p)}.oneOf() `;
+  const [x0, x1] = [`${p.name}__0`, `${p.name}__1`];
+  const each = quintSampleExpr(model, alias, p, t.elem);
+  return `nondet ${x0} = ${each}.oneOf() nondet ${x1} = ${each}.oneOf() nondet ${p.name} = Set(List(), List(${x0}), List(${x0}, ${x1})).oneOf() `;
 }
 
 export async function compileScratchSpecs(scratch: string): Promise<{ specs: ReturnType<typeof readSpecs>; models: Map<string, Model>; memory: Memory }> {
@@ -271,7 +291,7 @@ function buildProductQuintHarness(
     const next1 = a.emits ? `${call1}.state` : call1;
     const next2 = b.emits ? `${call2}.state` : call2;
     const outEq = outputEquivExpr("quint", modelA, modelB, a, b, call1, call2);
-    const picks = a.params.map((p) => `nondet ${p.name} = ${quintSampleFor(modelA, "V1", p)}.oneOf() `).join("");
+    const picks = a.params.map((p) => quintPicksFor(modelA, "V1", p)).join("");
     const guardCond = a.guard || b.guard ? `(${g1}) or (${g2}), ` : "";
     const frame = `all { ${guardCond}v1' = ${next1}, v2' = ${next2}, ok' = (ok and ((${g1}) == (${g2})) and (${outEq})) }`;
     actions.push(`  action ${a.name} = ${picks ? `{ ${picks}${frame} }` : frame}`);
