@@ -596,6 +596,7 @@ const KNOWN_SDK_TO_SERVICE: Readonly<Record<string, string>> = {
   cloudflare: "cloudflare",
   "@linear/sdk": "linear",
   octokit: "github",
+  "discord.js": "discord",
   grammy: "telegram",
   telegraf: "telegram",
   "node-telegram-bot-api": "telegram",

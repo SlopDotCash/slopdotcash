@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees discord.js SDK imports", () => {
+    const root = makeTempDir("vs-emu-discord-js-");
+    writeFiles(root, {
+      "src/bot.ts": ['import { Client } from "discord.js";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service)).toEqual(["discord"]);
+  });
+});
