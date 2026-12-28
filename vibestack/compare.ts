@@ -193,11 +193,23 @@ function paramCompatible(modelA: Model, pA: Param, modelB: Model, pB: Param): bo
 function quintSampleFor(model: Model, alias: string, p: Param): string {
   const sample = model.exports.samples.find((s) => s.name === `${p.name}Values`);
   if (sample) return `${alias}::${sample.name}`;
-  const t = model.ir.types.resolve(p.type);
-  if (t.kind === "sum" && !model.ir.types.tagged(t)) {
-    return `Set(${model.ir.types.fields(t).map((f) => `${alias}::${f.fieldName}`).join(", ")})`;
-  }
-  return TRIED_QUINT[t.kind] ?? `Set()`;
+  const sampleFor = (t0: Json): string => {
+    const t = model.ir.types.resolve(t0);
+    if (t.kind === "sum" && !model.ir.types.tagged(t)) {
+      return `Set(${model.ir.types.fields(t).map((f) => `${alias}::${f.fieldName}`).join(", ")})`;
+    }
+    if (t.kind === "set" && !["set", "list"].includes(model.ir.types.resolve(t.elem).kind)) {
+      return `${sampleFor(t.elem)}.powerset()`;
+    }
+    if (t.kind === "list" && model.ir.types.resolve(t.elem).kind !== "set") {
+      const of = sampleFor(t.elem);
+      return `Set(List()).union(${of}.map(x => List(x))).union(tuples(${of}, ${of}).map(p => List(p._1, p._2)))`;
+    }
+    const tried = TRIED_QUINT[t.kind];
+    if (tried) return tried;
+    throw new Error(`parameter ${p.name}: compare simulation has no values to try for type ${t.kind}; define \`pure val ${p.name}Values = Set(...)\` in the spec, or run compare with --no-sim`);
+  };
+  return sampleFor(p.type);
 }
 
 export async function compileScratchSpecs(scratch: string): Promise<{ specs: ReturnType<typeof readSpecs>; models: Map<string, Model>; memory: Memory }> {

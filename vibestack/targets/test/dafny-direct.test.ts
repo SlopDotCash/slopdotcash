@@ -318,6 +318,22 @@ describe("direct Quint IR -> Dafny 4.11 proof spine", () => {
       expect(divRes.equivalent).toBe(false);
       expect(divRes.simulation?.ok).toBe(false);
       expect(divRes.proof?.ok).toBe(false);
+
+      const listV1 = path.join(scratch, "list-v1.md");
+      const listV2 = path.join(scratch, "list-v2.md");
+      const listSpec = (body: string) => [
+        "# List counter", "", "## Ops", "", "### Add a list", "", "```quint",
+        "type Counter = { n: int }",
+        "pure val initial: Counter = { n: 0 }",
+        `pure def add(c: Counter, xs: List[int]): Counter = { n: ${body} }`,
+        "pure def alwaysNonNeg(c: Counter): bool = c.n >= 0",
+        "```", "",
+      ].join("\n");
+      fs.writeFileSync(listV1, listSpec("c.n + xs.length()"));
+      fs.writeFileSync(listV2, listSpec("c.n"));
+      const listRes = await compareSpecs(listV1, listV2, { samples: 200, steps: 5, prove: false });
+      expect(listRes.simulation?.ok).toBe(false);
+      expect(listRes.equivalent).toBe(false);
     } finally {
       fs.rmSync(scratch, { recursive: true, force: true });
     }
