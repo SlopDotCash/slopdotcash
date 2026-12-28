@@ -229,9 +229,11 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
         const offsets = [4, 6, 8, 10, ...(minor >= 2 ? [12] : [])].map((at) => uint16(bytes, table.offset + at));
         if (minor === 3) {
           const store = uint32(bytes, table.offset + 14);
-          if (store !== 0 && (store < header || store >= table.length)) return false;
+          if (store !== 0 && (store < header || store + 2 > table.length)) return false;
         }
-        return offsets.every((offset) => offset === 0 || (offset >= header && offset < table.length));
+        // Every subtable begins with a uint16 format/count, so a nonzero
+        // offset must leave at least those 2 bytes inside the table.
+        return offsets.every((offset) => offset === 0 || (offset >= header && offset + 2 <= table.length));
       }) ?? true;
   return end !== null && head !== undefined && head.length >= 12 && bytes.length <= align4(end) && gdef;
 }

@@ -47,5 +47,11 @@ describe('scanner sfnt GDEF subtable offsets (spec/security/admission.md, "Every
     expect(wellFormedImage("a.ttf", font(12, 2))).toBeNull();
     expect(wellFormedImage("a.ttf", font(14, 3))).toBeNull();
     expect(wellFormedImage("a.ttf", font(8))).toBeNull();
+    // A nonzero offset on the last byte leaves no room for the subtable's
+    // uint16 format/count, including the 1.3 item variation store.
+    expect(wellFormedImage("a.ttf", font(13, 0, [12]))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(16, 0, [15]))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(24, 3, [18], 23))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(14, 0, [12]))).toBe("sfnt");
   });
 });
