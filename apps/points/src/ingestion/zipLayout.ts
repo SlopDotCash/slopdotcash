@@ -29,6 +29,7 @@ export const centralSignature = 33639248;
 export const localSignature = 67324752;
 export const maximumUint16 = 65535;
 export const maximumUint32 = 4294967295;
+export const zip64LocatorSignature = 117853008;
 
 //@ pure
 export function recordWithin(record: ZipRecord, length: number): boolean {
@@ -83,6 +84,7 @@ export function directoryRecords(bytes: Uint8Array, end: number): ZipDirectory {
   const directorySize = uint32At(bytes, end + 12);
   let at = uint32At(bytes, end + 16);
   if (uint16At(bytes, end + 4) !== 0 || uint16At(bytes, end + 6) !== 0 || uint16At(bytes, end + 8) !== count) return { error: 1, records };
+  if (end >= 20 && uint32At(bytes, end - 20) === zip64LocatorSignature && (uint32At(bytes, end - 16) !== 0 || uint32At(bytes, end - 4) > 1)) return { error: 1, records };
   if (count === maximumUint16 || directorySize === maximumUint32 || at === maximumUint32 || at + directorySize > end) return { error: 1, records };
   const directoryEnd = at + directorySize;
   let i = 0;

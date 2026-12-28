@@ -93,6 +93,24 @@ describe("zip central directory", () => {
     }
   });
 
+  it("refuses a ZIP64 locator that names more than one disk, even with classic fields unsentineled", () => {
+    const withLocator = (disk: number, totalDisks: number): Uint8Array => {
+      const plain = centralDirectory();
+      const bytes = new Uint8Array(plain.length + 20);
+      bytes.set(plain.subarray(0, plain.length - 22), 0);
+      put32(bytes, plain.length - 22, 0x07064b50);
+      put32(bytes, plain.length - 18, disk);
+      put32(bytes, plain.length - 6, totalDisks);
+      bytes.set(plain.subarray(plain.length - 22), plain.length - 2);
+      return bytes;
+    };
+    for (const bytes of [withLocator(1, 2), withLocator(0, 2)]) {
+      expect(directoryRecords(bytes, bytes.length - 22).error).not.toBe(0);
+    }
+    const single = withLocator(0, 1);
+    expect(directoryRecords(single, single.length - 22).error).toBe(0);
+  });
+
   it("refuses a record whose extra field or comment crosses the declared directory end", () => {
     for (const bytes of [
       centralDirectory({ extraLength: 100 }),
