@@ -1,15 +1,35 @@
 // spec/backend/recruitingOptIn.md, "Story: Manage recruiting opt-in on account settings"; spec/backend/recruitingOptIn.md, "Recruiting opt-in starts off by default and never exposes a member's email"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"
+import { maxLanguages, maxProjects } from "@repo/backend/client";
 import { Alert, Button, Field, Input, Skeleton } from "@repo/ui";
 import { type FormEvent, useState } from "react";
 import { retryOnce, useAction, usePrivateOnce } from "../../app/hooks.ts";
 import type { PageRuntime } from "../../app/runtime.vibe";
 import { type RecruitingOptInState, readRecruitingOptIn, saveRecruitingOptIn } from "./recruitingApi.vibe";
 
+const languagePattern = /^[A-Za-z0-9][A-Za-z0-9 .+#/-]{0,31}$/u;
+const projectPattern = /^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/u;
+
 function parseList(raw: string): ReadonlyArray<string> {
-  return raw
-    .split(",")
-    .map((entry) => entry.trim())
-    .filter((entry) => entry !== "");
+  const seen = new Set<string>();
+  const entries: string[] = [];
+  for (const entry of raw.split(",").map((part) => part.trim())) {
+    if (entry === "" || seen.has(entry.toLowerCase())) continue;
+    seen.add(entry.toLowerCase());
+    entries.push(entry);
+  }
+  return entries;
+}
+
+/** @throws {never} */
+export function recruitingListsReady(languages: string, projects: string): boolean {
+  const languageEntries = parseList(languages);
+  const projectEntries = parseList(projects).map((entry) => entry.toLowerCase());
+  return (
+    languageEntries.length <= maxLanguages &&
+    languageEntries.every((entry) => languagePattern.test(entry)) &&
+    projectEntries.length <= maxProjects &&
+    projectEntries.every((entry) => projectPattern.test(entry))
+  );
 }
 
 function RecruitingForm({
@@ -29,8 +49,10 @@ function RecruitingForm({
   const [projects, setProjects] = useState(() => state.projects.join(", "));
   const [note, setNote] = useState(() => state.note);
 
+  const ready = recruitingListsReady(languages, projects);
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    if (!ready) return;
     onSave({ optedIn: true, languages: parseList(languages), projects: parseList(projects), note: note.trim() });
   };
 
@@ -47,13 +69,14 @@ function RecruitingForm({
       <Field label="Projects" className="w-full max-w-md">
         <Input value={projects} placeholder="slop, vibestack" onChange={(event) => setProjects(event.target.value)} />
       </Field>
+      <p className="text-sm text-muted-foreground">At most {maxLanguages} languages and {maxProjects} project slugs, comma-separated; duplicates count once.</p>
       <Field label="Short note" className="w-full max-w-md">
         <Input value={note} maxLength={160} placeholder="Open to compiler or protocol roles" onChange={(event) => setNote(event.target.value)} />
       </Field>
       {notice ? <p role="status" className="text-sm text-foreground">{notice}</p> : null}
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       <div className="flex flex-wrap gap-3">
-        <Button type="submit" size="sm" loading={busy}>
+        <Button type="submit" size="sm" loading={busy} disabled={!ready}>
           {state.optedIn ? "Save recruiting profile" : "Opt in to recruiting"}
         </Button>
         {state.optedIn ? (
