@@ -43,11 +43,18 @@ function eventProjectOf(boot: RegistryBoot, projectId: string | undefined): (Sho
 const daySeconds = 86400;
 const secondsOf = (date: string) => Date.parse(`${date}T00:00:00Z`) / 1000;
 
+/** @throws {never} */
+export function pickerRows(names: ReadonlyArray<string>, picked: ReadonlyArray<string>, search: string): { rows: ReadonlyArray<string>; hidden: number } {
+  const wanted = search.trim().toLowerCase();
+  const chosen = names.filter((name) => picked.includes(name));
+  const matches = wanted === "" ? [] : names.filter((name) => !picked.includes(name) && name.toLowerCase().includes(wanted));
+  return { rows: [...chosen, ...matches.slice(0, shownMatches)], hidden: Math.max(0, matches.length - shownMatches) };
+}
+
 function RepositoryPicker({ names, picked, onChange }: { names: ReadonlyArray<string>; picked: ReadonlyArray<string>; onChange: (picked: ReadonlyArray<string>) => void }) {
   const id = useId();
   const [search, setSearch] = useState("");
-  const wanted = search.trim().toLowerCase();
-  const matches = names.filter((name) => picked.includes(name) || (wanted !== "" && name.toLowerCase().includes(wanted))).slice(0, shownMatches);
+  const { rows: matches, hidden } = pickerRows(names, picked, search);
   return (
     <fieldset className="flex min-w-0 flex-col gap-3">
       <legend className="mb-2 text-sm font-medium text-foreground">Repos</legend>
@@ -68,6 +75,7 @@ function RepositoryPicker({ names, picked, onChange }: { names: ReadonlyArray<st
           </li>
         ))}
       </ul>
+      {hidden > 0 ? <p className="text-sm text-muted-foreground">{hidden} more matching {hidden === 1 ? "repo" : "repos"} — refine the search to see {hidden === 1 ? "it" : "them"}.</p> : null}
     </fieldset>
   );
 }
