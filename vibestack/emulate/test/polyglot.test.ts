@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin adyen-checkout-paypal SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-adyen-checkout-paypal-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.adyen.Client", "import com.checkout.Client", "import com.paypal.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["adyen", "checkout", "paypal"]);
+  });
+});
