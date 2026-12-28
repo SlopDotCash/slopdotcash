@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees plaid, paypal and square SDK imports", () => {
+    const root = makeTempDir("vs-emu-plaid-paypal-square-sdk-");
+    writeFiles(root, {
+      "src/app.ts": ['import { PlaidApi } from "plaid";',
+        'import paypal from "@paypal/checkout-server-sdk";',
+        'import { SquareClient } from "square";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["paypal", "plaid", "square"]);
+  });
+});
