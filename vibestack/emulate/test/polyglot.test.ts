@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift liveblocks-raygun-trackjs SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-liveblocks-raygun-trackjs-");
+    writeFiles(root, {
+      "src/App.swift": ["import Liveblocks", "import Raygun4iOS", "import TrackJS"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["liveblocks", "raygun", "trackjs"]);
+  });
+});
