@@ -218,7 +218,29 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
   const tables = directory(bytes, 12, count, 16, (index) => ({ tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 8), length: uint32(bytes, index + 12) }));
   const end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
   const head = tables?.findLast((table) => table.tag === "head" || table.tag === "bhed");
-  return end !== null && head !== undefined && head.length >= 12 && bytes.length <= align4(end);
+  const jstfOk = (tables ?? []).filter((table) => table.tag === "JSTF" && table.length >= 2 && uint16(bytes, table.offset) === 1).every((table) => {
+    if (table.length < 6) return false;
+    const scripts = uint16(bytes, table.offset + 4);
+    if (6 + 6 * scripts > table.length) return false;
+    for (let i = 0; i < scripts; i++) {
+      if (i > 0 && uint32(bytes, table.offset + 6 * i) >= uint32(bytes, table.offset + 6 + 6 * i)) return false;
+      const script = uint16(bytes, table.offset + 10 + 6 * i);
+      if (script < 6 + 6 * scripts || script + 6 > table.length) return false;
+      const at = table.offset + script;
+      const langs = uint16(bytes, at + 4);
+      if (script + 6 + 6 * langs > table.length) return false;
+      for (const inner of [uint16(bytes, at), uint16(bytes, at + 2)]) {
+        if (inner !== 0 && (inner < 6 + 6 * langs || script + inner + 2 > table.length)) return false;
+      }
+      for (let j = 0; j < langs; j++) {
+        if (j > 0 && uint32(bytes, at + 6 * j) >= uint32(bytes, at + 6 + 6 * j)) return false;
+        const lang = uint16(bytes, at + 10 + 6 * j);
+        if (lang < 6 + 6 * langs || script + lang + 2 > table.length) return false;
+      }
+    }
+    return true;
+  });
+  return end !== null && head !== undefined && head.length >= 12 && jstfOk && bytes.length <= align4(end);
 }
 
 function wellFormedWoff(bytes: Uint8Array): boolean {
