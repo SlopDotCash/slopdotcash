@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees liveblocks-dapr-restate env vars", () => {
+    const root = makeTempDir("vs-emu-liveblocks-dapr-restate-env-");
+    writeFiles(root, {
+      "src/env.ts": ["export const v0 = process.env.LIVEBLOCKS_ROOM_ID;",
+        "export const v1 = process.env.DAPR_APP_ID;",
+        "export const v2 = process.env.RESTATE_SERVICE_ID;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["dapr", "liveblocks", "restate"]);
+  });
+});
