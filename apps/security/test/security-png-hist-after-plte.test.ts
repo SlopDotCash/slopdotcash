@@ -54,5 +54,6 @@ describe('scanner PNG hIST ordering (spec/security/admission.md, "Every reviewed
     expect(wellFormedImage("a.png", png([hist]))).toBeNull();
     expect(wellFormedImage("a.png", png([hist, plte]))).toBeNull();
     expect(wellFormedImage("a.png", png([], [hist]))).toBeNull();
+    expect(wellFormedImage("a.png", png([plte], [hist]))).toBeNull();
   });
 });

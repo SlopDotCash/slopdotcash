@@ -46,7 +46,7 @@ function wellFormedPng(bytes: Uint8Array): boolean {
         return false;
     }
     first = false;
-    if (type === "hIST" && !palette) return false;
+    if (type === "hIST" && (!palette || data)) return false;
     if (type === "PLTE") palette = true;
     if (crc32(bytes.subarray(offset + 4, offset + 8 + length)) !== uint32(bytes, offset + 8 + length)) return false;
     offset = end;
