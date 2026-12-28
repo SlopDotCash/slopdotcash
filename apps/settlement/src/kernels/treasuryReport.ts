@@ -247,7 +247,10 @@ export function treasuryReport(input: { readonly registry: Registry; readonly mo
     const key = `${cycle.projectId}\0${cycle.cycleId}`;
     if (seenCycles.has(key)) throw new RangeError(`the cycle index names the ${cycle.cycleId} cycle of ${cycle.projectId} twice`);
     seenCycles.add(key);
-    return [{ project: cycle.projectId, month: period, awardedMicro: micro(cycle.reward.approvedMinor, `${cycle.projectId} ${cycle.cycleId} approvedMinor`), claimedMicro: micro(cycle.reward.paidMinor, `${cycle.projectId} ${cycle.cycleId} paidMinor`) }];
+    const awardedMicro = micro(cycle.reward.approvedMinor, `${cycle.projectId} ${cycle.cycleId} approvedMinor`);
+    const claimedMicro = micro(cycle.reward.paidMinor, `${cycle.projectId} ${cycle.cycleId} paidMinor`);
+    if (claimedMicro > awardedMicro) throw new RangeError(`the cycle index claims more than the ${cycle.cycleId} cycle of ${cycle.projectId} awarded`);
+    return [{ project: cycle.projectId, month: period, awardedMicro, claimedMicro }];
   });
   return {
     ...monthlyReport(registry, deposits, awards, input.month),
