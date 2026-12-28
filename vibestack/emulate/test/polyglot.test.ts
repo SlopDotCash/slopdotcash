@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin kontent-buttercms-cosmic SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-kontent-buttercms-cosmic-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import ai.kontent.Client", "import com.buttercms.Client", "import com.cosmicjs.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["buttercms", "cosmic", "kontent"]);
+  });
+});
