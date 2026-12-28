@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees apollo-urql-trpc SDK imports", () => {
+    const root = makeTempDir("vs-emu-apollo-urql-trpc-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "@apollo/client";',
+        'import x1 from "urql";',
+        'import x2 from "@trpc/client";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["apollo", "trpc", "urql"]);
+  });
+});
