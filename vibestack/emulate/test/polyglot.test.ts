@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin segment-braze-revenuecat SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-segment-braze-revenuecat-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.segment.analytics.Client", "import com.braze.Client", "import com.revenuecat.purchases.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["braze", "revenuecat", "segment"]);
+  });
+});
