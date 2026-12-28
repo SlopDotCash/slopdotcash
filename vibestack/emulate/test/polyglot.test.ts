@@ -584,3 +584,17 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees supabase anon and service role key env vars", () => {
+    const root = makeTempDir("vs-emu-supabase-key-");
+    writeFiles(root, {
+      "src/env.ts": [
+        "export const a = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;",
+        "export const b = process.env.SUPABASE_SERVICE_ROLE_KEY;",
+      ].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service)).toEqual(["supabase"]);
+  });
+});
