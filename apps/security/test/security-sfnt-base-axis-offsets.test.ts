@@ -33,7 +33,13 @@ describe("sfnt BASE axis offsets", () => {
     expect(wellFormedImage("a.ttf", font(20, (v, o) => { v.setUint16(o + 2, 1); v.setUint16(o + 4, 12); v.setUint32(o + 8, 16); }))).toBe("sfnt");
   });
   it("rejects truncated headers and offsets that do not resolve inside the table", () => {
+    expect(wellFormedImage("a.ttf", font(0))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(1))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(2))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(3))).toBeNull();
     expect(wellFormedImage("a.ttf", font(6))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(8, (v, o) => v.setUint16(o, 2)))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(8, (v, o) => v.setUint16(o + 2, 2)))).toBeNull();
     expect(wellFormedImage("a.ttf", font(8, (v, o) => v.setUint16(o + 2, 1)))).toBeNull();
     expect(wellFormedImage("a.ttf", font(16, (v, o) => v.setUint16(o + 4, 4)))).toBeNull();
     expect(wellFormedImage("a.ttf", font(16, (v, o) => v.setUint16(o + 6, 16)))).toBeNull();
