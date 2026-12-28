@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees auth0 and okta SDK imports", () => {
+    const root = makeTempDir("vs-emu-auth0-okta-js-sdk-");
+    writeFiles(root, {
+      "src/app.ts": ['import { ManagementClient } from "auth0";',
+        'import { Auth0Provider } from "@auth0/auth0-react";',
+        'import { OktaAuth } from "@okta/okta-auth-js";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["auth0", "okta"]);
+  });
+});
