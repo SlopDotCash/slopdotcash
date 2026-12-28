@@ -1,7 +1,7 @@
 // spec/backend/sponsorProgrammes.md, "Story: Set up and fund a sponsor programme under recorded rules"; spec/backend/sponsorProgrammes.md, "A programme binds its sponsor, project, months, fee rate, rules digest, and signed terms"; spec/frontend/composition.md, "Account changes erase drafts and preserve every child invariant"
 import { Alert, Button, Checkbox, Disclosure, Field, Input, Label, Select, Textarea } from "@repo/ui";
 import { FileSignature } from "lucide-react";
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, useId, useRef, useState } from "react";
 import { useAction, useNow, useOnce } from "../../app/hooks.ts";
 import type { PageRuntime } from "../../app/runtime.vibe";
 import { loginHrefFor, useSession } from "../../app/useSession.ts";
@@ -16,6 +16,7 @@ import {
 } from "../../reads/sponsorProgrammes.vibe";
 import { defaultStartMonth, parseStableDisplayToMinor } from "./sponsorProgrammeAmounts.ts";
 import { parseProgrammeMonths } from "./sponsorProgrammeMonths.ts";
+import { type ComputedRulesDigest, computedDigestStillApplies, digestAfterRulesTextEdit } from "./sponsorRulesDigest.ts";
 
 const link = "text-primary underline underline-offset-4";
 const networks: ReadonlyArray<{ readonly value: SponsorNetwork; readonly label: string }> = [
@@ -54,6 +55,8 @@ function SponsorProgrammeSetupForm({
   const [rulesUrl, setRulesUrl] = useState("");
   const [rulesSha256, setRulesSha256] = useState("");
   const [rulesText, setRulesText] = useState("");
+  const [computedDigest, setComputedDigest] = useState<ComputedRulesDigest | undefined>(undefined);
+  const rulesTextRef = useRef("");
   const [slug, setSlug] = useState("");
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [validationError, setValidationError] = useState("");
@@ -68,7 +71,13 @@ function SponsorProgrammeSetupForm({
       return;
     }
     setValidationError("");
-    act(hashRulesText(rulesText), (digest) => {
+    const hashedText = rulesText;
+    act(hashRulesText(hashedText), (digest) => {
+      if (!computedDigestStillApplies(hashedText, rulesTextRef.current)) {
+        setValidationError("The rules text changed while its digest was computing. Compute it again.");
+        return;
+      }
+      setComputedDigest({ text: hashedText, digest });
       setRulesSha256(digest);
       setNotice("Computed rules SHA-256 digest.");
     });
@@ -221,7 +230,16 @@ function SponsorProgrammeSetupForm({
           <Disclosure summary="Compute SHA-256 from rules text">
             <div className="flex flex-col gap-3 pt-2">
               <Field label="Rules text">
-                <Textarea value={rulesText} rows={4} placeholder="Paste the exact rules document to compute its SHA-256 digest" onChange={(event) => setRulesText(event.target.value)} />
+                <Textarea value={rulesText} rows={4} placeholder="Paste the exact rules document to compute its SHA-256 digest" onChange={(event) => {
+                  const nextText = event.target.value;
+                  rulesTextRef.current = nextText;
+                  setRulesText(nextText);
+                  const nextDigest = digestAfterRulesTextEdit(computedDigest, rulesSha256, nextText);
+                  if (nextDigest !== rulesSha256) {
+                    setRulesSha256(nextDigest);
+                    setNotice("");
+                  }
+                }} />
               </Field>
               <div>
                 <Button type="button" variant="outline" size="sm" loading={busy} onClick={computeRulesHash}>
