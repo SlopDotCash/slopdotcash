@@ -1751,6 +1751,7 @@ export function auditExternalServices(root: string, options?: AuditExternalServi
       }
 
       if (line.includes("_")) {
+        if (/\b(?:BASE_URL|API_URL)\b/.test(line)) fileHasBaseUrlEnv.add(relFile);
         ENV_PATTERN_RE.lastIndex = 0;
         for (const match of line.matchAll(ENV_PATTERN_RE)) {
           const envName = match[1]!;

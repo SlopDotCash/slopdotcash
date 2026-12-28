@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("a bare BASE_URL env var suppresses the generic HTTP client warning", () => {
+    const root = makeTempDir("vs-emu-bare-base-url-");
+    writeFiles(root, {
+      "pyproject.toml": '[project]\nname = "svc"\n',
+      "src/net.py": ["import httpx", "import os", 'BASE_URL = os.environ["BASE_URL"]'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.httpClients.map((c) => c.service)).toContain("httpx");
+    expect(audit.warnings).toEqual([]);
+  });
+});
