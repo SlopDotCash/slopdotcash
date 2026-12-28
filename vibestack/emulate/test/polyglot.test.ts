@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust rspotify-twitch-roux crates", () => {
+    const root = makeTempDir("vs-emu-rust-rspotify-twitch-roux-");
+    writeFiles(root, {
+      "src/main.rs": ["use rspotify::Client;", "use twitch_api::Client;", "use roux::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["reddit", "spotify", "twitch"]);
+  });
+});
