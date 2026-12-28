@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees datocms-storyblok-prismic SDK imports", () => {
+    const root = makeTempDir("vs-emu-datocms-storyblok-prismic-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "@datocms/cma-client-node";',
+        'import x1 from "@storyblok/js";',
+        'import x2 from "@prismicio/client";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["datocms", "prismic", "storyblok"]);
+  });
+});
