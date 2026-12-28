@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulate/swift access-level imports", () => {
+  it("sees Swift SDK imports behind an access-level modifier", () => {
+    const root = makeTempDir("vs-emu-swift-access-");
+    writeFiles(root, {
+      "Sources/App/Pay.swift": "public import Stripe\nprivate import OpenAI\n",
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["openai", "stripe"]);
+  });
+});
