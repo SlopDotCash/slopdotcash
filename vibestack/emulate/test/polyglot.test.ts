@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees kinde-descope-supertokens SDK imports", () => {
+    const root = makeTempDir("vs-emu-kinde-descope-supertokens-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "@kinde-oss/kinde-node-express";',
+        'import x1 from "@descope/node-sdk";',
+        'import x2 from "supertokens-node";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["descope", "kinde", "supertokens"]);
+  });
+});
