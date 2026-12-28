@@ -221,6 +221,6 @@ export function standingRows(history: StandingHistory, period: Period, nowMs: nu
 
 /** @throws {never} */
 export function matching<T>(rows: ReadonlyArray<T>, query: string, loginOf: (row: T) => string): ReadonlyArray<T> {
-  const wanted = query.toLowerCase();
+  const wanted = query.trim().toLowerCase();
   return rows.filter((row) => loginOf(row).toLowerCase().includes(wanted));
 }

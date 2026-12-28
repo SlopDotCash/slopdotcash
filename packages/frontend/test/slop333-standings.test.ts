@@ -1,6 +1,6 @@
 // spec/points/journal.md, "Public totals are views of the latest revisions, with penalties bounded by the month's credit"; spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/frontend/projections.md, "A public ranking leaves out the owner accounts and ranks everyone else among themselves"
 import { describe, expect, it } from "vitest";
-import { type JournalRow, standingHistory, standingRows } from "../src/screens/points/standings.ts";
+import { type JournalRow, matching, standingHistory, standingRows } from "../src/screens/points/standings.ts";
 
 const alice = { id: "U_alice", login: "alice" };
 const bob = { id: "U_bob", login: "bob" };
@@ -116,5 +116,10 @@ describe("slop333 standings counted totals", () => {
       row("k-ev", "evidence", 30, { sourceId: "ev-1", workUnitId: "wu-ev" }),
       row("k-pay", "payout-received", 25, { sourceId: "payout-1", workUnitId: "wu-pay" }),
     ], at)).toEqual([["alice", 10]]);
+  });
+  it("a standings search ignores surrounding whitespace (spec/frontend/projections.md, \"Monthly and lifetime standings sum the same accepted-work history\")", () => {
+    const rows = [{ login: "alice" }, { login: "bob" }];
+    expect(matching(rows, " alice ", (row) => row.login)).toEqual([{ login: "alice" }]);
+    expect(matching(rows, "  ", (row) => row.login)).toEqual(rows);
   });
 });
