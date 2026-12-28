@@ -875,6 +875,12 @@ function buildTargetProbes(
       if (requirePyright) {
         add({ name: "pyright", bin: "pyright", versionArgs: ["--version"], extraDirs: pythonDirs, missingStatus: "fail", missingDetail: "pyright not found (install via `uv tool install pyright`)" });
       }
+      if (ctx.pythonTypesModes.has("basedpyright")) {
+        add({ name: "basedpyright", bin: "basedpyright", versionArgs: ["--version"], extraDirs: pythonDirs, missingStatus: "fail", missingDetail: "basedpyright not found (required when stages.types=\"basedpyright\"; install via `uv tool install basedpyright`)" });
+      }
+      if (ctx.pythonTypesModes.has("mypy")) {
+        add({ name: "mypy", bin: "mypy", versionArgs: ["--version"], extraDirs: pythonDirs, missingStatus: "fail", missingDetail: "mypy not found (required when stages.types=\"mypy\"; install via `uv tool install mypy`)" });
+      }
       add({ name: "pytest", bin: "pytest", versionArgs: ["--version"], extraDirs: pythonDirs, missingStatus: ctx.pythonNeedsTests ? "fail" : "warn", missingDetail: "pytest not found (install via `uv add --dev pytest` or `uv sync`)" });
       if (ctx.verifyModesByTarget.get("python")?.has("crosshair")) {
         add({ name: "crosshair", bin: "crosshair", versionArgs: ["--version"], extraDirs: pythonDirs, missingStatus: "fail", missingDetail: 'crosshair not found (required when verify is "crosshair"; install via `uv add --dev crosshair-tool`)' });
