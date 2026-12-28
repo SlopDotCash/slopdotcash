@@ -584,3 +584,17 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees consumer key env vars", () => {
+    const root = makeTempDir("vs-emu-consumer-key-");
+    writeFiles(root, {
+      "src/env.ts": [
+        "export const a = process.env.TWITTER_CONSUMER_KEY;",
+        "export const b = process.env.TWITTER_CONSUMER_SECRET;",
+      ].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service)).toEqual(["twitter"]);
+  });
+});
