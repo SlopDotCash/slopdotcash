@@ -219,6 +219,7 @@ const SEGMENT = 0x18538067;
 const TRACKS = 0x1654ae6b;
 const DOCTYPE = 0x4282;
 const SEGMENT_PARTS: ReadonlySet<number> = new Set([0x114d9b74, 0x1549a966, TRACKS, 0x1f43b675, 0x1c53bb6b, 0x1254c367, 0x1043a770, 0xec, 0xbf]);
+const REQUIRED_CHILD: ReadonlyMap<number, number> = new Map([[0x1c53bb6b, 0xbb], [0x1043a770, 0x45b9], [0x1254c367, 0x7373]]);
 
 /** @throws {never} */
 function elements(bytes: Uint8Array, from: number, to: number): Element[] | null {
@@ -256,5 +257,8 @@ export function wellFormedWebm(bytes: Uint8Array): boolean {
   if (doctype === undefined || String.fromCharCode(...bytes.subarray(doctype.start, doctype.end)).replace(/\0+$/u, "") !== "webm") return false;
   const parts = elements(bytes, segment.start, segment.end);
   if (parts === null || !parts.some((part) => part.id === TRACKS)) return false;
-  return parts.every((part) => SEGMENT_PARTS.has(part.id) && (part.id !== 0xec || part.end - part.start <= MAX_PADDING_TEXT || bytes.subarray(part.start, part.end).every((byte) => byte === 0)));
+  return parts.every((part) => {
+    const child = REQUIRED_CHILD.get(part.id);
+    return SEGMENT_PARTS.has(part.id) && (child === undefined || (elements(bytes, part.start, part.end)?.some((element) => element.id === child) ?? false)) && (part.id !== 0xec || part.end - part.start <= MAX_PADDING_TEXT || bytes.subarray(part.start, part.end).every((byte) => byte === 0));
+  });
 }
