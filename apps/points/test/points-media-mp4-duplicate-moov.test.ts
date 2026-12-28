@@ -17,11 +17,11 @@ function joined(parts: ReadonlyArray<Uint8Array>): Uint8Array {
   return bytes;
 }
 
-function trak(handler: string): Uint8Array {
+function trak(handler: string, codec = "avc1"): Uint8Array {
   const entry = new Uint8Array(86);
   const view = new DataView(entry.buffer);
   view.setUint32(0, entry.length);
-  entry.set(new TextEncoder().encode("avc1"), 4);
+  entry.set(new TextEncoder().encode(codec), 4);
   view.setUint16(32, 640);
   view.setUint16(34, 360);
   const stsdPayload = new Uint8Array(8 + entry.length);
