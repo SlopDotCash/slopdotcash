@@ -197,7 +197,9 @@ function quintSampleFor(model: Model, alias: string, p: Param): string {
   if (t.kind === "sum" && !model.ir.types.tagged(t)) {
     return `Set(${model.ir.types.fields(t).map((f) => `${alias}::${f.fieldName}`).join(", ")})`;
   }
-  return TRIED_QUINT[t.kind] ?? `Set()`;
+  const tried = TRIED_QUINT[t.kind];
+  if (tried) return tried;
+  throw new Error(`compare: cannot sample parameter ${p.name} of a ${t.kind} type; define pure val ${p.name}Values = Set(...) in the first spec`);
 }
 
 export async function compileScratchSpecs(scratch: string): Promise<{ specs: ReturnType<typeof readSpecs>; models: Map<string, Model>; memory: Memory }> {
