@@ -161,12 +161,15 @@ function wellFormedWebp(bytes: Uint8Array): boolean {
   let offset = 12;
   let chunks = 0;
   let hasImage = false;
+  let alphaFlag = false;
   while (offset < bytes.length) {
     if (offset + 8 > bytes.length) return false;
     const tag = ascii(bytes, offset, 4);
     if (!/^[A-Z0-9 ]{4}$/u.test(tag)) return false;
     const size = le(offset + 4);
     if (tag === "VP8X" && (chunks !== 0 || size !== 10)) return false;
+    if (tag === "VP8X") alphaFlag = (at(bytes, offset + 8) & 0x10) !== 0;
+    if (tag === "ALPH" && first === "VP8X" && !alphaFlag) return false;
     if (tag === "VP8 " || tag === "VP8L") hasImage = true;
     if (tag === "ANMF") {
       if (first !== "VP8X") return false;
