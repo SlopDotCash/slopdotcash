@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees xata-lancedb-milvus SDK imports", () => {
+    const root = makeTempDir("vs-emu-xata-lancedb-milvus-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "@xata.io/client";',
+        'import x1 from "@lancedb/lancedb";',
+        'import x2 from "@milvus-io/milvus2-sdk-node";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["lancedb", "milvus", "xata"]);
+  });
+});
