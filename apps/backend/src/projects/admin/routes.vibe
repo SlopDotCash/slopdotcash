@@ -2,6 +2,7 @@
 import { isoNow } from "@repo/platform/clock"
 import { rows, sql } from "@repo/platform/d1"
 import { type Actor, Refused, handleRaw, json, sameOriginWrite, strictBody } from "@repo/platform/http"
+import { Conflict } from "@repo/platform/stored"
 import { ProgramRefused, SecurityProgramPublication } from "@repo/ports/security"
 import type { Exception, RepositoryStart } from "../../../gen/backend__projects.ts"
 import { type Event, type Registry, type RegistryRead, Rejected, clearanceOf, withExceptionAppends } from "../../../gen/backend__projectComposition.effect.vibe"
@@ -133,11 +134,14 @@ function exceptionRefusal(rejected: Rejected) {
   const state = rejected.state
   const event = rejected.event
   if (state.security.restriction !== "Clear") return refused(manifestRows.projectRestrictedNoStore, `The project is ${restrictionText(state.security.restriction)}; a revision must keep it paused and retired until reinstatement`)
-  if (event.type !== "adminRevise") return rejected
+  if (event.type !== "adminRevise") return refused(manifestRows.staleRevision)
   if (event.appendReads.some((read) => read.restricted)) return refused(manifestRows.repositoryRestricted, "This repository belongs to a restricted project; only reinstatement can list it again")
   if (event.appendReads.some((read) => read.listedBy > 0)) return refused(manifestRows.registryConflictAnotherProjectListsA)
   if (event.exception.status === "Active" && !event.exception.fieldsComplete) return refused(manifestRows.skillContentIncomplete)
-  return rejected
+  if (event.exception.status === "Active" && (state.project.status !== "Active" || event.exception.executable) && event.exception.clearance !== "ClearanceRetained") return refused(manifestRows.vettingRequired, "Security vetting is missing. A successful retained admission scan of this repository is required before activation; reinstatement requires fresh evidence.")
+  if (state.project.funded && (event.exception.network !== state.project.network || event.exception.asset !== state.project.asset)) return invalid("A funded project keeps its network and asset")
+  if (event.exception.expectedRevision !== state.project.revision) return refused(manifestRows.staleRevision)
+  return refused(manifestRows.staleRevision)
 }
 
 effect function keptFeeMode(projectId: string, previous: Json, next: Json) {
@@ -180,6 +184,7 @@ effect function revise(actor: Actor, projectId: string) {
   const by = Number(actor.githubId)
   send({ projectId, event, by, revision: { manifestText: text, reason, actor: { githubId: actor.githubId, login: actor.login } } }) catch effect (error) => match (error) {
     when Rejected: throw exceptionRefusal(error);
+    when Conflict: throw refused(manifestRows.staleRevision);
     default: throw error;
   }
   const updated = try projectRow(projectId)

@@ -226,6 +226,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
     const escrow = { schemaVersion: "1", effectiveCycle: "2026-11", chain: "ethereum", feeBasisPoints: 200, withdrawalFeeBasisPoints: 200, feeMode: "deduct-from-gross", deployments: [] }
     const vaultPolicy = { ...base, name: "Vault target", reward: { ...base.reward, chain: "ethereum", feeBasisPoints: 200 }, escrow }
     const replaced = try exception(admin, "vault-target", 1, vaultPolicy)
+    const uncleared = try exception(admin, "vault-target", 2, { ...vaultPolicy, status: "active" })
     const unchanged = try exception(admin, "vault-target", 2, vaultPolicy)
     const stale = try exception(admin, "vault-target", 1, { ...vaultPolicy, name: "Vault target again" })
     const stored = try area.sql("SELECT revision, json_extract(manifest, '$.reward.feeBasisPoints') AS fee, json_extract(manifest, '$.escrow.chain') AS chain, json_extract(manifest, '$.name') AS name FROM projects WHERE id = 'vault-target'")
@@ -244,7 +245,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
     const plain = try area.sql("SELECT revision FROM projects WHERE id = 'plain-target'")
     try same({
       replaced: [outcome(replaced), field(replaced.body, "project", "revision")],
-      refused: [outcome(unchanged), outcome(stale), outcome(relisted)],
+      refused: [outcome(uncleared), outcome(unchanged), outcome(stale), outcome(relisted)],
       stored,
       kinds,
       quarantine: [outcome(quarantined), String(restricted[0]?.reason ?? "").startsWith("Quarantined by a project moderator (enf_"), String(restricted[0]?.reason ?? "").includes(String(record[0]?.id ?? "-"))],
@@ -252,7 +253,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
       noTerms: [outcome(noTerms), field(noTerms.body, "message"), plain],
     }, {
       replaced: [[200, null], 2],
-      refused: [[422, "no_change"], [409, "stale_revision"], [409, "project_restricted"]],
+      refused: [[422, "vetting_required"], [422, "no_change"], [409, "stale_revision"], [409, "project_restricted"]],
       stored: [{ revision: 2, fee: 200, chain: "ethereum", name: "Vault target" }],
       kinds: [{ revision: 2, kind: "AdminException" }],
       quarantine: [[200, null], true, true],
