@@ -165,6 +165,20 @@ describe("qa/runners parsers and selection", () => {
     expect(vault!.messages[0]).toContain("balance=0");
   });
 
+  it("does not pass a polyglot file whose assertions are all skipped", () => {
+    const parsed = parseFoundryTestJson(JSON.stringify({
+      "test/Vault.t.sol:VaultTest": {
+        duration: { secs: 0, nanos: 1_000_000 },
+        test_results: {
+          "testDeposit()": { status: "Skipped", reason: null, duration: { secs: 0, nanos: 0 }, decoded_logs: [] },
+        },
+      },
+    }));
+    const vault = parsed.get("test/Vault.t.sol");
+    expect(vault!.passed).toBe(false);
+    expect(vault!.messages[0]).toContain("skipped");
+  });
+
   it("selects the right QaRunner for every language extension and ownerLang", () => {
     expect(selectQaRunner("test/app.test.ts")).toBe(vitestRunner);
     expect(selectQaRunner("crates/api/tests/auth.rs")).toBe(cargoRunner);

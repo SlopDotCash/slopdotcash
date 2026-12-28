@@ -513,7 +513,9 @@ function summarizeAssertions(
       messages.push(detail ? `${a.fullName}: ${detail}` : a.fullName);
     }
   }
-  const passed = !hasFailed && fallbackPassed;
+  const allSkipped = assertions.length > 0 && assertions.every((a) => a.status === "skipped");
+  if (allSkipped) messages.push(`all ${assertions.length} test(s) were skipped or not executed`);
+  const passed = !hasFailed && !allSkipped && fallbackPassed;
   if (!passed && messages.length === 0 && fallbackMessage) messages.push(fallbackMessage);
   return {
     passed,
