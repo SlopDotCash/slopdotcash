@@ -1644,6 +1644,21 @@ export function auditExternalServices(root: string, options?: AuditExternalServi
     const ext = path.extname(relFile).toLowerCase();
     const content = fs.readFileSync(path.join(resolvedRoot, relFile), "utf8");
     const lines = stripCommentsPreservingLines(content, ext);
+    if (ext !== ".rs" && ext !== ".py" && ext !== ".swift" && ext !== ".kt") {
+      // Import specifiers may sit on the line after `from` / `import(` /
+      // `require(` (or a bare `import`); the per-line scan below cannot see
+      // those, so rescan the joined lines and keep only cross-line matches.
+      const joined = lines.join("\n");
+      const multilineImportRe = /(?:from\s+|import\s*\(\s*|import\s+|require\s*\(\s*)["']([^"'\n]+)["']/g;
+      for (const match of joined.matchAll(multilineImportRe)) {
+        if (!match[0].includes("\n")) continue;
+        const service = inferServiceFromSdk(match[1]!);
+        if (service) {
+          const lineNo = joined.slice(0, match.index).split("\n").length;
+          record({ kind: "sdk", service, value: match[1]!, file: relFile, line: lineNo });
+        }
+      }
+    }
     for (let i = 0; i < lines.length; i += 1) {
       const line = lines[i]!;
       if (!line.trim()) continue;
