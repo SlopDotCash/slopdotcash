@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees redirect-uri env vars", () => {
+    const root = makeTempDir("vs-emu-redirect-uri-env-");
+    writeFiles(root, {
+      "src/env.ts": ["export const v0 = process.env.GOOGLE_REDIRECT_URI;",
+        "export const v1 = process.env.SPOTIFY_REDIRECT_URI;",
+        "export const v2 = process.env.FACEBOOK_REDIRECT_URI;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["facebook", "google", "spotify"]);
+  });
+});
