@@ -266,7 +266,9 @@ function validChapters(bytes: Uint8Array, chapters: Element): boolean {
       if (child.id !== 0xb6) return true;
       const fields = elements(bytes, child.start, child.end);
       return fields !== null && fields.every((field) => ATOM_CHILDREN.has(field.id))
+        && fields.filter((field) => field.id === 0x73c4).length === 1
         && fields.some((field) => field.id === 0x73c4 && field.end > field.start)
+        && fields.filter((field) => field.id === 0x91).length === 1
         && fields.some((field) => field.id === 0x91 && field.end > field.start);
     });
   });

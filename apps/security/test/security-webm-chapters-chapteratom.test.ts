@@ -27,5 +27,7 @@ describe('scanner WebM Chapters entries (spec/security/admission.md, "Every revi
     expect(wellFormedImage("a.webm", webm(...chapters(...edition(...atom(...element([0x73, 0xc4]), ...timeStart)))))).toBeNull();
     expect(wellFormedImage("a.webm", webm(...chapters(...edition(...atom(...uid, ...element([0x91]))))))).toBeNull();
     expect(wellFormedImage("a.webm", webm(...chapters(...edition(...atom(...uid, ...timeStart), ...element([0x4d, 0x80], 0)))))).toBeNull();
+    expect(wellFormedImage("a.webm", webm(...chapters(...edition(...atom(...uid, ...element([0x73, 0xc4], 2), ...timeStart)))))).toBeNull();
+    expect(wellFormedImage("a.webm", webm(...chapters(...edition(...atom(...uid, ...timeStart, ...element([0x91], 1))))))).toBeNull();
   });
 });
