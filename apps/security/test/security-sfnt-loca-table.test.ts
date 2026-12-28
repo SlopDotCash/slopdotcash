@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { wellFormedImage } from "../src/scanner/inspect/images.ts";
 
-const font = (locaLength: number, format: number, entries: ReadonlyArray<number>): Uint8Array => {
+const font = (locaLength: number, format: number, entries: ReadonlyArray<number>, headLength = 54): Uint8Array => {
   const bytes = new Uint8Array(100 + locaLength);
   const view = new DataView(bytes.buffer);
   const tag = (offset: number, text: string) => bytes.set(new TextEncoder().encode(text), offset);
@@ -10,7 +10,7 @@ const font = (locaLength: number, format: number, entries: ReadonlyArray<number>
   view.setUint16(4, 2);
   tag(12, "head");
   view.setUint32(20, 44);
-  view.setUint32(24, 54);
+  view.setUint32(24, headLength);
   view.setUint16(94, format);
   tag(28, "loca");
   view.setUint32(36, 100);
@@ -34,5 +34,7 @@ describe('scanner sfnt loca table (spec/security/admission.md, "Every reviewed b
     expect(wellFormedImage("a.ttf", font(0, 0, []))).toBeNull();
     expect(wellFormedImage("a.ttf", font(10, 1, [0, 10]))).toBeNull();
     expect(wellFormedImage("a.ttf", font(12, 1, [0, 20, 10]))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(6, 2, [0, 5, 10]))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(6, 0, [0, 5, 10], 12))).toBeNull();
   });
 });

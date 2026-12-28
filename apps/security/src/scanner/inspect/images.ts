@@ -227,8 +227,7 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
       : Array.from({ length: loca.length / locaEntry }, (_, i) => (locaEntry === 4 ? uint32(bytes, loca.offset + 4 * i) : uint16(bytes, loca.offset + 2 * i)));
   const locaOk =
     loca === undefined ||
-    locaEntry === 0 ||
-    (loca.length >= 2 * locaEntry && loca.length % locaEntry === 0 && locaOffsets[0] === 0 && locaOffsets.every((value, i) => i === 0 || value >= (locaOffsets[i - 1] ?? 0)));
+    (locaEntry !== 0 && loca.length >= 2 * locaEntry && loca.length % locaEntry === 0 && locaOffsets[0] === 0 && locaOffsets.every((value, i) => i === 0 || value >= (locaOffsets[i - 1] ?? 0)));
   return end !== null && head !== undefined && head.length >= 12 && locaOk && bytes.length <= align4(end);
 }
 
