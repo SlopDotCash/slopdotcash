@@ -555,7 +555,10 @@ export effect function feeDesk(address: PayAddress, storage: SlotStorage | undef
     confirmSolanaDue,
     check: effect (candidate: string) => {
       const entered = enteredTransactionHash(candidate)
-      if (candidate.trim() !== "" && entered === undefined) throw new PayRefused({ message: depositMessages.enterHash })
+      if (candidate.trim() !== "" && entered === undefined) {
+        try update((current) => ({ ...current, error: depositMessages.enterHash }))
+        return try machine.get()
+      }
       if (entered !== undefined && canEnterHash(try machine.get(), entered, payer)) try sent({ type: "enterHash", candidate: entered }, payer)
       return try checked("PayerCheck")
     },
