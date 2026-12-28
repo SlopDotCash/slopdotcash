@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust solana-ethers-near crates", () => {
+    const root = makeTempDir("vs-emu-rust-solana-ethers-near-");
+    writeFiles(root, {
+      "src/main.rs": ["use solana_sdk::Client;", "use ethers::Client;", "use near_sdk::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["ethereum", "near", "solana"]);
+  });
+});
