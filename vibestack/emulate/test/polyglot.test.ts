@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulate/src/lib scanning", () => {
+  it("scans SDK imports under src/lib", () => {
+    const root = makeTempDir("vs-emu-src-lib-");
+    writeFiles(root, {
+      "src/lib/pay.ts": 'import Stripe from "stripe";\n',
+      "src/app.ts": 'import OpenAI from "openai";\n',
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(2);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["openai", "stripe"]);
+  });
+});

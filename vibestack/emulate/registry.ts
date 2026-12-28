@@ -664,7 +664,6 @@ const SKIP_DIR_NAMES = new Set([
   "out",
   "cache",
   "broadcast",
-  "lib",
   ".build",
   "DerivedData",
   ".gradle",
