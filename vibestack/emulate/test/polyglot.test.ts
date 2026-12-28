@@ -242,6 +242,19 @@ describe("emulate/polyglot audit & comment stripping", () => {
     fs.symlinkSync(path.join(root, "emulators", "real.ts"), path.join(root, "emulators", "alias.ts"));
     expect(computeContractHash(root, ["emulators/alias.ts"])).toMatch(/^[0-9a-f]{64}$/);
   });
+
+  it("skips .d.mts and .d.cts declaration files like .d.ts", () => {
+    const root = makeTempDir("vs-emu-decl-files-");
+    writeFiles(root, {
+      "src/types.d.mts": 'import type Stripe from "stripe";\nexport type { Stripe };\n',
+      "src/types.d.cts": 'import type OpenAI from "openai";\nexport type { OpenAI };\n',
+      "src/client.ts": 'import Twilio from "twilio";\nexport { Twilio };\n',
+    });
+
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service)).toEqual(["twilio"]);
+  });
 });
 
 describe("redact/polyglot & web3 secret redaction", () => {
