@@ -9,6 +9,7 @@ import { emitRustOwner } from "../../gen/rust.ts";
 import { readSpecs, type Spec } from "../../parse.ts";
 import type { Step } from "../../simulate.ts";
 import { ensureClippyConfDir, replayRustBatch, rustTarget } from "../rust.ts";
+import { parseCargoRunCommand } from "../shared.ts";
 import {
   compileSpecsWithQuint,
   createTempTracker,
@@ -974,4 +975,12 @@ fn parity_runtime_and_conformance() {
       process.env.PATH = origPath;
     }
   }, 90_000);
+});
+
+describe("parseCargoRunCommand", () => {
+  it("keeps a quoted empty argument, for the binary and for a flag", () => {
+    expect(parseCargoRunCommand('cargo run --bin app -- "" x')?.binArgs).toEqual(["", "x"]);
+    expect(parseCargoRunCommand("cargo run --bin app -- ''")?.binArgs).toEqual([""]);
+    expect(parseCargoRunCommand('cargo run --bin app --features ""')?.buildArgs).toEqual(["--bin", "app", "--features", ""]);
+  });
 });

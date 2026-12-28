@@ -358,6 +358,7 @@ function tokenizeSimpleCommand(command: string): string[] | undefined {
   if (!trimmed || /[;&|<>()$`\r\n]/.test(trimmed)) return undefined;
   const tokens: string[] = [];
   let cur = "";
+  let started = false;
   let quote: '"' | "'" | undefined;
   for (let i = 0; i < trimmed.length; i++) {
     const ch = trimmed[i];
@@ -367,14 +368,16 @@ function tokenizeSimpleCommand(command: string): string[] | undefined {
       else cur += ch;
     } else if (ch === '"' || ch === "'") {
       quote = ch;
+      started = true;
     } else if (/\s/.test(ch)) {
-      if (cur) { tokens.push(cur); cur = ""; }
+      if (started) { tokens.push(cur); cur = ""; started = false; }
     } else {
       cur += ch;
+      started = true;
     }
   }
   if (quote) return undefined;
-  if (cur) tokens.push(cur);
+  if (started) tokens.push(cur);
   return tokens;
 }
 
@@ -404,7 +407,7 @@ export function parseCargoRunCommand(command: string): ParsedCargoRunCommand | u
     const flag = eq >= 0 ? tok.slice(0, eq) : tok;
     if (!CARGO_VALUE_FLAGS.has(flag)) return undefined;
     const value = eq >= 0 ? tok.slice(eq + 1) : cargoFlags[++i];
-    if (!value) return undefined;
+    if (value === undefined) return undefined;
     if (flag === "--bin") binName = value;
     else if (flag === "--profile") profile = value;
     else if (flag === "--target") target = value;
@@ -446,9 +449,9 @@ export function resolveCargoTargetExecutable(
 
 function shellQuoteArg(arg: string): string {
   if (process.platform === "win32") {
-    return /[\s"]/.test(arg) ? `"${arg.replaceAll('"', '\\"')}"` : arg;
+    return arg === "" || /[\s"]/.test(arg) ? `"${arg.replaceAll('"', '\\"')}"` : arg;
   }
-  return /[^A-Za-z0-9_@%+=:,./-]/.test(arg) ? `'${arg.replaceAll("'", "'\\''")}'` : arg;
+  return arg === "" || /[^A-Za-z0-9_@%+=:,./-]/.test(arg) ? `'${arg.replaceAll("'", "'\\''")}'` : arg;
 }
 
 export async function resolveDirectCargoCommand(
