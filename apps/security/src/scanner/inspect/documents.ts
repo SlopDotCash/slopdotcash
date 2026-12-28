@@ -186,7 +186,7 @@ const at = (bytes: Uint8Array, index: number): number => bytes[index] ?? 0;
 const uint32 = (bytes: Uint8Array, index: number) => at(bytes, index) * 0x1000000 + ((at(bytes, index + 1) << 16) | (at(bytes, index + 2) << 8) | at(bytes, index + 3));
 const VIDEO_BOXES: ReadonlySet<string> = new Set(["ftyp", "moov", "mdat", "free", "skip", "wide", "udta", "uuid", "moof", "mfra", "sidx", "styp", "meta", "pdin", "emsg", "prft"]);
 const PADDING_BOXES: ReadonlySet<string> = new Set(["free", "skip", "wide", "uuid"]);
-const CONTAINER_BOXES: ReadonlySet<string> = new Set(["moov", "udta", "trak"]);
+const CONTAINER_BOXES: ReadonlySet<string> = new Set(["moov", "udta", "trak", "moof", "traf", "mvex", "edts", "mdia", "minf", "stbl"]);
 const MAX_PADDING_TEXT = 256;
 
 /** @throws {never} */
@@ -200,7 +200,7 @@ function nestedMetaCount(bytes: Uint8Array, from: number, to: number, depth: num
     const header = wide ? 16 : 8;
     const size = wide ? uint32(bytes, offset + 8) * 0x100000000 + uint32(bytes, offset + 12) : short;
     if (size < header || offset + size > to) break;
-    if (type === "meta") count += 1;
+    if (type === "meta") count += 1 + nestedMetaCount(bytes, offset + header + 4, offset + size, depth + 1);
     else if (CONTAINER_BOXES.has(type)) count += nestedMetaCount(bytes, offset + header, offset + size, depth + 1);
     offset += size;
   }
@@ -222,7 +222,7 @@ export function wellFormedMp4(bytes: Uint8Array): boolean {
     if (size < header || offset + size > bytes.length) return false;
     const body = bytes.subarray(offset + header, offset + size);
     if (PADDING_BOXES.has(type) && body.length > MAX_PADDING_TEXT && body.some((byte) => byte !== 0)) return false;
-    metaCount += (type === "meta" ? 1 : 0) + (CONTAINER_BOXES.has(type) ? nestedMetaCount(bytes, offset + header, offset + size, 0) : 0);
+    metaCount += (type === "meta" ? 1 + nestedMetaCount(bytes, offset + header + 4, offset + size, 0) : 0) + (CONTAINER_BOXES.has(type) ? nestedMetaCount(bytes, offset + header, offset + size, 0) : 0);
     if (metaCount > 1) return false;
     seen.add(type);
     offset += size;
