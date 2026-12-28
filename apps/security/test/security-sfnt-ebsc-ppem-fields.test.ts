@@ -40,7 +40,8 @@ const font = (ebsc?: { records: ReadonlyArray<ReadonlyArray<number>>; version?: 
 describe('scanner sfnt EBSC table (spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries")', () => {
   it("lists a font as media only when every EBSC scale record names real strike sizes", () => {
     expect(wellFormedImage("a.ttf", font())).toBe("sfnt");
-    expect(wellFormedImage("a.ttf", font({ records: [] }))).toBe("sfnt");
+    // An EBSC naming no strike sizes at all is refused, not vacuous.
+    expect(wellFormedImage("a.ttf", font({ records: [] }))).toBeNull();
     expect(wellFormedImage("a.ttf", font({ records: [[16, 16, 12, 12]] }))).toBe("sfnt");
     expect(wellFormedImage("a.ttf", font({ records: [[16, 16, 12, 12], [255, 1, 1, 255]] }))).toBe("sfnt");
     expect(wellFormedImage("a.ttf", font({ records: [[0, 16, 12, 12]] }))).toBeNull();

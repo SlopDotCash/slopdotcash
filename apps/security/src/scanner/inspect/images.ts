@@ -223,7 +223,7 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
     .every((table) => {
       if (table.length < 8 || uint32(bytes, table.offset) !== 0x00020000) return false;
       const numSizes = uint32(bytes, table.offset + 4);
-      if (table.length !== 8 + 28 * numSizes) return false;
+      if (numSizes === 0 || table.length !== 8 + 28 * numSizes) return false;
       for (let i = 0; i < numSizes; i += 1) {
         const ppemAt = table.offset + 8 + 28 * i + 24;
         if (at(bytes, ppemAt) === 0 || at(bytes, ppemAt + 1) === 0 || at(bytes, ppemAt + 2) === 0 || at(bytes, ppemAt + 3) === 0) return false;
