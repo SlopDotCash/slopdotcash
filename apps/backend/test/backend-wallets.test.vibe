@@ -332,6 +332,23 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       ],
     })
   })
+  it.effect(`Concurrent legacy possession challenges use their declared refusal (spec/backend/wallets.md, "The legacy possession verifier issues single-use challenges and keeps one attestation per claim")`, () => effect {
+    const contributor = try bearer("142", ["contributor"])
+    const registered = try trace("wallet-claims", contributor, { address: alpha.address })
+    const path = `wallet-claims/${text(registered, "claimId")}/possession-challenge`
+    const answers = try Effect.all(Array.from({ length: 12 }, () => trace(path, contributor)), { concurrency: "unbounded" })
+    try same({
+      registered: outcome(registered),
+      answered: answers.filter((answer) => answer.status === 201 || answer.status === 200 || answer.status === 409).length,
+      issued: answers.some((answer) => answer.status === 201),
+      refusals: answers.filter((answer) => answer.status >= 400 && field(answer, "error") !== "possession_challenge_unavailable").map(outcome),
+    }, {
+      registered: [201, null],
+      answered: 12,
+      issued: true,
+      refusals: [],
+    })
+  })
 })
 
 const local = "http://localhost:8787"
@@ -436,23 +453,6 @@ layer(Layer.merge(areaLayer({ ...backendArea, origin: local, vars: { ...backendA
       answered: 12,
       issued: true,
       refusals: answers.filter((answer) => answer.status === 409).map(() => "claim_not_current"),
-    })
-  })
-  it.effect(`Concurrent legacy possession challenges use their declared refusal (spec/backend/wallets.md, "The legacy possession verifier issues single-use challenges and keeps one attestation per claim")`, () => effect {
-    const contributor = try bearer("142", ["contributor"])
-    const registered = try pay(try signIn("142"), "register", { chain: "solana", address: alpha.address })
-    const path = `wallet-claims/${text(registered, "claimId")}/possession-challenge`
-    const answers = try Effect.all(Array.from({ length: 12 }, () => trace(path, contributor)), { concurrency: "unbounded" })
-    try same({
-      registered: outcome(registered),
-      answered: answers.filter((answer) => answer.status === 201 || answer.status === 200 || answer.status === 409).length,
-      issued: answers.some((answer) => answer.status === 201),
-      refusals: answers.filter((answer) => answer.status >= 400 && field(answer, "error") !== "possession_challenge_unavailable").map(outcome),
-    }, {
-      registered: [200, null],
-      answered: 12,
-      issued: true,
-      refusals: [],
     })
   })
 })
