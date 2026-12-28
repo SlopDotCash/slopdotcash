@@ -126,6 +126,45 @@ describe("review fund giving report verification", () => {
     assert.deepStrictEqual(twice.violations, ["Duplicate receipt for acme/demo#1"]);
   });
 
+  it('refuses receipts from an inactive zero-fee fund (spec/settlement/reviewFund.md, "Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer's payouts")', () => {
+    const zeroReceiptEntry = { ...receipt(1, "101"), amountBase: "0" };
+    const zeroReceipt = { ...zeroReceiptEntry, receiptSha256: computeReceiptSha256(fund, period, zeroReceiptEntry) };
+    const base = report([zeroReceipt], [["101", 1, "0"]]);
+    const inactive = {
+      ...base,
+      feePerDecisionBase: "0",
+      maintainerCapBase: "0",
+      monthlyBudgetBase: "0",
+      totalPaidBase: "0",
+      counts: { counted: 1, paid: 1, stoppedAtMaintainerCap: 0, stoppedAtFundBudget: 0, excluded: 0 },
+    };
+    const withHash = { ...inactive, reportSha256: computeReportSha256(inactive) };
+    const payouts = withHash.payouts.map((row) => ({
+      ...row,
+      sourceDigest: computePayoutSourceDigest(fund.fundId, period, row.githubUserId, row.grossBase, withHash.reportSha256),
+    }));
+    const result = verifyGivingReport({ ...withHash, payouts });
+    assert.strictEqual(result.ok, false);
+    assert.deepStrictEqual(result.violations, ["Inactive review fund (zero fee) must not emit receipts"]);
+  });
+
+  it('refuses terms whose cap cannot cover one fee (spec/settlement/reviewFund.md, "Every qualifying outside pull request decision earns the same fixed flat fee regardless of verdict")', () => {
+    const cappedEntry = { ...receipt(1, "101"), status: "stopped_at_maintainer_cap" as const, amountBase: "0" };
+    const cappedReceipt = { ...cappedEntry, receiptSha256: computeReceiptSha256(fund, period, cappedEntry) };
+    const base = report([cappedReceipt], []);
+    const invalid = {
+      ...base,
+      maintainerCapBase: "10000000",
+      totalPaidBase: "0",
+      counts: { counted: 1, paid: 0, stoppedAtMaintainerCap: 1, stoppedAtFundBudget: 0, excluded: 0 },
+    };
+    const result = verifyGivingReport({ ...invalid, reportSha256: computeReportSha256(invalid) });
+    assert.strictEqual(result.ok, false);
+    assert.deepStrictEqual(result.violations, [
+      "Report terms are invalid: maintainer cap and monthly budget must each cover at least one decision fee",
+    ]);
+  });
+
   it('refuses a receipt decided outside the report month (spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision")', () => {
     const outOfMonth = verifyGivingReport(
       report(

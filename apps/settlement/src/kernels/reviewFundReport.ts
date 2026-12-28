@@ -416,6 +416,16 @@ export function verifyGivingReport(
     violations.push("Report contains invalid base-unit amounts");
     conservation = false;
   }
+  if (fee !== undefined && cap !== undefined && budget !== undefined) {
+    if (fee > 0n && (cap < fee || budget < fee)) {
+      violations.push("Report terms are invalid: maintainer cap and monthly budget must each cover at least one decision fee");
+      conservation = false;
+    }
+    if (fee === 0n && report.receipts.length > 0) {
+      violations.push("Inactive review fund (zero fee) must not emit receipts");
+      conservation = false;
+    }
+  }
 
   if (report.nextAfter !== null) {
     violations.push("Report is incomplete (nextAfter is non-null)");
