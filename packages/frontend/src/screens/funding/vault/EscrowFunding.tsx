@@ -15,6 +15,7 @@ import { viewActor } from "../../../session/session.vibe";
 import { CHAIN_NAMES, formatRewardMinor, type NamedRewardAsset } from "../../../kernels/assetText.ts";
 import type { FundingVault } from "../../../kernels/poolFunding.ts";
 import { AutomaticMonthlyPayment } from "./AutomaticMonthlyPayment.tsx";
+import { automaticPaymentKey } from "./automaticPaymentKey.ts";
 import { type Connection, fundersRuntime, type ProjectMoved, savedFundingOf, savedRequestHeld, showFunders, type TotalsRuntime, type VaultTotals as TotalsRead, totalsRuntime } from "./funding.vibe";
 import { reloadTotalsOf, useSettled, useTotals } from "./hooks.ts";
 import { deploymentsOf, type FundingDeployment, type FundingProject, monthlyCapAt, sameVault } from "./project.schema.ts";
@@ -133,7 +134,7 @@ function DeploymentFunding({ project, deployment, period, now, account, githubId
           onLocked={onLocked}
         />
       ) : null}
-      {monthlyPool ? <AutomaticMonthlyPayment project={project} deployment={deployment} period={period} account={account} githubId={githubId} onFinalized={onFinalized} /> : null}
+      {monthlyPool ? <AutomaticMonthlyPayment key={automaticPaymentKey(account)} project={project} deployment={deployment} period={period} account={account} githubId={githubId} onFinalized={onFinalized} /> : null}
     </div>
   );
 }
