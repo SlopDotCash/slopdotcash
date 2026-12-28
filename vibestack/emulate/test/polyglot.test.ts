@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names azure-blob-cloud-run-firebase-web hosts", () => {
+    const root = makeTempDir("vs-emu-azure-blob-cloud-run-firebase-web-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://acct.blob.core.windows.net/c";',
+        'export const u1 = "https://svc-abc-uc.a.run.app";',
+        'export const u2 = "https://myapp.web.app";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["azure", "firebase", "google-cloud-run"]);
+  });
+});
