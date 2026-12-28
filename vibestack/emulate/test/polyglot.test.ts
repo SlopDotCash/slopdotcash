@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees messagebird-statsig-devcycle SDK imports", () => {
+    const root = makeTempDir("vs-emu-messagebird-statsig-devcycle-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "messagebird";',
+        'import x1 from "@statsig/js-client";',
+        'import x2 from "@devcycle/nodejs-server-sdk";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["devcycle", "messagebird", "statsig"]);
+  });
+});
