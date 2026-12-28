@@ -389,6 +389,14 @@ export function parseEvent(event) {
     const found = shelled(root);
     expect([...found].sort()).toEqual(["alpha", "beta", "gamma"]);
   });
+
+  it("shelled() reads a parenthesized Python gen import across lines", () => {
+    const root = makeTempDir("vibestack-shelled-py-");
+    writeTree(root, {
+      "src/app.py": "from gen import (\n    order,\n    payment as pay,\n)\n",
+    });
+    expect([...shelled(root)].sort()).toEqual(["order", "payment"]);
+  });
 });
 
 describe("Ephemeral .spec-cache/oracle/", () => {
