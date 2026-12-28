@@ -1349,6 +1349,32 @@ describe("qa audit hardening regressions", () => {
     expect(OVERFLOW_CHECK_SCRIPT).toContain("new WeakMap()");
   });
 
+  it("does not report pass when a requested evidence check could not run", async () => {
+    const throwingPage: QaPageLike = {
+      on() {},
+      evaluate() { return Promise.reject(new Error("page closed")); },
+    };
+    const bundle = await attachQaProbes(throwingPage).collect({ checkOverflow: true });
+    expect(bundle.status).toBe("fail");
+    expect(bundle.notes?.join(" ")).toContain("overflow check failed");
+
+    const barePage: QaPageLike = { on() {} };
+    const missing = await attachQaProbes(barePage).collect({
+      checkOverflow: true,
+      captureAriaSnapshot: true,
+      screenshotPath: "/tmp/never.png",
+    });
+    expect(missing.status).toBe("fail");
+    expect(missing.screenshotPath).toBeUndefined();
+
+    const okPage: QaPageLike = {
+      on() {},
+      evaluate<R>() { return Promise.resolve([] as R); },
+    };
+    const clean = await attachQaProbes(okPage).collect({ checkOverflow: true });
+    expect(clean.status).toBe("pass");
+  });
+
   it("discovers nearest subdirectory vitest.config.ts (e.g. deploy/vitest.config.ts) and batches it with -c", async () => {
     const root = makeProject({
       "package.json": JSON.stringify({ name: "qa-subdir-cfg", type: "module" }, null, 2),
