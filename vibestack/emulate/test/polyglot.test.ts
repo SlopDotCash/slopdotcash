@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names ctfassets-graphassets-datocms hosts", () => {
+    const root = makeTempDir("vs-emu-ctfassets-graphassets-datocms-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://images.ctfassets.net/space/asset/photo.jpg";',
+        'export const u1 = "https://media.graphassets.com/photo.jpg";',
+        'export const u2 = "https://www.datocms-assets.com/123/photo.jpg";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["contentful", "datocms", "hygraph"]);
+  });
+});
