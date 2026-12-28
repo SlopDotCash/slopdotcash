@@ -61,18 +61,21 @@ function nonPublicIpv4(hostname: string): boolean {
 /** @throws {never} */
 export function nonPublicHost(hostname: string): boolean {
   const host = hostname.toLowerCase().replace(/\.$/u, "");
-  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local")) return true;
+  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host === "internal" || host.endsWith(".internal")) return true;
   if (nonPublicIpv4(host)) return true;
   if (!host.startsWith("[") || !host.endsWith("]")) return false;
   const inner = host.slice(1, -1);
-  if (inner === "::" || inner === "::1") return true;
-  const first = inner.split(":")[0] ?? "";
-  if (/^fe[89ab][0-9a-f]$/u.test(first) || /^f[cd][0-9a-f]{2}$/u.test(first)) return true;
-  const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/u.exec(inner);
-  if (mapped === null) return false;
-  const high = Number.parseInt(mapped[1] ?? "0", 16);
-  const low = Number.parseInt(mapped[2] ?? "0", 16);
-  return nonPublicIpv4(`${high >> 8}.${high & 255}.${low >> 8}.${low & 255}`);
+  const halves = inner.split("::");
+  const head = halves[0] === "" || halves[0] === undefined ? [] : halves[0].split(":");
+  const tail = halves.length < 2 || halves[1] === "" || halves[1] === undefined ? [] : halves[1].split(":");
+  const groups = [...head, ...Array.from({ length: 8 - head.length - tail.length }, () => "0"), ...tail].map((group) => Number.parseInt(group, 16));
+  const [g0 = 0, g1 = 0, g2 = 0, g3 = 0, g4 = 0, g5 = 0, g6 = 0, g7 = 0] = groups;
+  if (groups.every((group) => group === 0) || (groups.slice(0, 7).every((group) => group === 0) && g7 === 1)) return true;
+  if ((g0 & 0xffc0) === 0xfe80 || (g0 & 0xfe00) === 0xfc00 || (g0 & 0xffc0) === 0xfec0) return true;
+  if (g0 === 0x2001 && g1 === 0x0db8) return true;
+  if (g0 === 0x0064 && g1 === 0xff9b && g2 === 0x0001) return true;
+  const embedded = (g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0xffff) || (g0 === 0x0064 && g1 === 0xff9b && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0);
+  return embedded && nonPublicIpv4(`${g6 >> 8}.${g6 & 255}.${g7 >> 8}.${g7 & 255}`);
 }
 
 const withScheme = (text: string) => (hostPortPattern.test(text) || !schemePattern.test(text) ? `https://${text}` : text);

@@ -16,12 +16,18 @@ describe("proposal https url", () => {
       "https://[fe80::1]/rules",
       "https://[fd00::1]/rules",
       "https://[::ffff:127.0.0.1]/rules",
+      "https://[64:ff9b::7f00:1]/rules",
+      "https://[64:ff9b:1::7f00:1]/rules",
+      "https://[2001:db8::1]/rules",
+      "https://[fec0::1]/rules",
+      "https://example.internal/rules",
     ]) expect(safeProposalHttpsUrl(url), url).toBe(false);
     for (const url of [
       "https://example.com/rules",
       "https://rules.example.com/prize",
       "https://8.8.8.8/rules",
       "https://[2606:4700:4700::1111]/rules",
+      "https://[64:ff9b::808:808]/rules",
     ]) expect(safeProposalHttpsUrl(url), url).toBe(true);
   });
 });
