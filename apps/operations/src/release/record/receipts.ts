@@ -375,7 +375,9 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
     }
     anchors.add(anchor);
     const projectName = asRecord(project)?.name;
-    const resolvedName = (typeof projectName === "string" && projectName !== "" ? projectName : prev?.project ?? projectId).trim().slice(0, 80);
+    const rawName = typeof projectName === "string" ? projectName.trim() : "";
+    const candidate = rawName !== "" ? rawName : (prev?.project ?? "").trim();
+    const resolvedName = (candidate !== "" ? candidate : projectId).slice(0, 80);
     const sortedTimes = finalPayments.map((p) => p.indexedAt).sort();
     out.push({
       anchor,
