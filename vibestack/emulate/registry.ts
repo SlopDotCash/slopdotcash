@@ -808,7 +808,7 @@ function isReservedRfc2606Host(lowerHost: string): boolean {
 
 function isIgnoredHost(lowerHost: string, ignoreHosts: readonly string[]): boolean {
   for (const pattern of ignoreHosts) {
-    const clean = pattern.startsWith("*.") ? pattern.slice(2) : pattern;
+    const clean = (pattern.startsWith("*.") ? pattern.slice(2) : pattern).replace(/\.$/, "");
     if (!clean) continue;
     if (lowerHost === clean || lowerHost.endsWith(`.${clean}`)) return true;
   }
@@ -824,7 +824,9 @@ function isIgnoredDir(relPath: string, ignoreDirs: readonly string[]): boolean {
 }
 
 function inferServiceFromHost(hostname: string, pathname: string, ignoreHosts: readonly string[]): string | undefined {
-  const lower = hostname.toLowerCase();
+  // A trailing dot is the same host (`api.stripe.com.` == `api.stripe.com`);
+  // strip it so reserved/ignored/known-host checks cannot be bypassed.
+  const lower = hostname.toLowerCase().replace(/\.$/, "");
   if (IGNORED_URL_HOSTS.has(lower) || isReservedRfc2606Host(lower) || isIgnoredHost(lower, ignoreHosts)) return undefined;
   if (lower === "maps.googleapis.com" || (lower.endsWith("googleapis.com") && pathname.includes("/maps"))) {
     return "google-maps";
