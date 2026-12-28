@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees OPENAI_API_BASE env vars", () => {
+    const root = makeTempDir("vs-emu-api-base-");
+    writeFiles(root, {
+      "src/net.py": ["import httpx", "import os", 'BASE = os.environ["OPENAI_API_BASE"]'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service)).toEqual(["openai"]);
+    expect(audit.httpClients.map((c) => c.service)).toContain("httpx");
+    expect(audit.warnings).toEqual([]);
+  });
+});
