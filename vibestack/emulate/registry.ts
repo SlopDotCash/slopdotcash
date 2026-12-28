@@ -1720,6 +1720,9 @@ export function auditExternalServices(root: string, options?: AuditExternalServi
             recordHttpClient("okhttp3", match[1]!, relFile, lineNo);
           }
         }
+        if (line.includes("HttpURLConnection")) {
+          recordHttpClient("HttpURLConnection", "HttpURLConnection", relFile, lineNo);
+        }
       } else if (line.includes("from") || line.includes("import") || line.includes("require")) {
         IMPORT_SPECIFIER_RE.lastIndex = 0;
         for (const match of line.matchAll(IMPORT_SPECIFIER_RE)) {

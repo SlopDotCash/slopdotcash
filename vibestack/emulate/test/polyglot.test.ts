@@ -584,3 +584,19 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("warns on Kotlin HttpURLConnection usage", () => {
+    const root = makeTempDir("vs-emu-httpurlconnection-");
+    writeFiles(root, {
+      "app/src/main/kotlin/Net.kt": [
+        "import java.net.HttpURLConnection",
+        "val conn = url.openConnection() as HttpURLConnection",
+      ].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect([...new Set(audit.httpClients.map((c) => c.service))]).toEqual(["HttpURLConnection"]);
+    expect(audit.warnings).toHaveLength(1);
+  });
+});
