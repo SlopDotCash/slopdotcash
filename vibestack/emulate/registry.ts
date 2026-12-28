@@ -643,6 +643,12 @@ const IGNORED_URL_HOSTS = new Set([
   "spdx.org",
   "developer.mozilla.org",
   "schemas.xmlsoap.org",
+  "www.apache.org",
+  "apache.org",
+  "purl.org",
+  "creativecommons.org",
+  "opensource.org",
+  "schemas.openxmlformats.org",
 ]);
 
 const SKIP_DIR_NAMES = new Set([

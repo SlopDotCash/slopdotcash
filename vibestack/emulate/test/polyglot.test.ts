@@ -584,3 +584,19 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("does not report license and schema URLs", () => {
+    const root = makeTempDir("vs-emu-license-hosts-");
+    writeFiles(root, {
+      "src/app.ts": [
+        'export const license = "https://www.apache.org/licenses/LICENSE-2.0";',
+        'export const dc = "https://purl.org/dc/elements/1.1/";',
+        'export const cc = "https://creativecommons.org/licenses/by/4.0/";',
+        'export const pay = "https://api.stripe.com/v1";',
+      ].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service)).toEqual(["stripe"]);
+  });
+});
