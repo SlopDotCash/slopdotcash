@@ -1959,6 +1959,7 @@ ${route("flipRoute", "Post", at, "flip", "senderName(Owner)")}`, "A desk");
       [[taking, route("peekRoute", "Post", "/peek", "peek", "senderName(Clerk)")], "peekRoute", [": peekRoute names the step peek, whose guard canPeek says something of `by` together with the state or another parameter, so who it admits cannot be listed and no rule can be checked against it: write what depends on `by` alone as a conjunct of its own"]],
       [[route("dropRoute", "Delete", "/take", "", '""')], "dropRoute", [`: dropRoute breaks wfDrives, "${drives}" ${rule(drives)}: ""`, `: dropRoute breaks wfSenderAdmitted, "${admitted}" ${rule(admitted)}: ("", "")`]],
       [[route("takeRoute", "Head", "/take", "take", "senderName(Clerk)")], "takeRoute", ["  [QNT404] Name 'Head' not found"]],
+      [[taking, route("TakeRoute", "Get", "/other", "", '""')], "TakeRoute", [": TakeRoute: `TakeRoute` is taken, by a field of the instance, a name of the spec or one the generated code uses, where gen writes the instance: name one of them otherwise"]],
     ];
     // `gen` stops at the first spec that is not valid: of two specs whose routes share a path, that is the desk's.
     await Promise.all(broken.map(async ([routes, named, said]) => {

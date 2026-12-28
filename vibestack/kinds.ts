@@ -94,8 +94,9 @@ export async function holding(memory: Memory, spec: Spec, specs: Spec[], model: 
       found.push(`${spec.file}:${instance.line}: ${instance.name} names the step ${step.name}, whose guard ${guard} says something of \`by\` together with the state or another parameter, so who it admits cannot be listed and no rule can be checked against it: write what depends on \`by\` alone as a conjunct of its own`);
     }
     const clash = Object.keys(derived).find((field) => Object.hasOwn(answer, field))
-      ?? [instance.name, instanceType(instance.name)].find((name) => taken(name) || (name !== instance.name && typed.has(name)));
+      ?? [instance.name, instanceType(instance.name)].find((name) => taken(name) || typed.has(name));
     if (clash) found.push(`${spec.file}:${instance.line}: ${instance.name}: \`${clash}\` is taken, by a field of the instance, a name of the spec or one the generated code uses, where gen writes the instance: name one of them otherwise`);
+    typed.add(instance.name);
     typed.add(instanceType(instance.name));
     const origin = spec.rules.find((r) => r.defs.includes(instance.name));
     ts.push(...instanceTs(instance.name, value, origin ? `/** ${heading(origin).replace(/\*\//g, "* /")} (${spec.file}) */\n` : ""));
