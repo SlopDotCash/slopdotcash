@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees from-email-from-address-sender-email env vars", () => {
+    const root = makeTempDir("vs-emu-from-email-from-address-sender-email-env-");
+    writeFiles(root, {
+      "src/env.ts": ["export const v0 = process.env.SENDGRID_FROM_EMAIL;",
+        "export const v1 = process.env.MAILGUN_FROM_ADDRESS;",
+        "export const v2 = process.env.POSTMARK_SENDER_EMAIL;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["mailgun", "postmark", "sendgrid"]);
+  });
+});
