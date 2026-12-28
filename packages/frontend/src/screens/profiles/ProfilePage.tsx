@@ -294,7 +294,7 @@ function useProfileWork(runtime: ProjectRuntime, repositoryRegistry: RepositoryR
 
 type Board = {
   runtime: PageRuntime;
-  signedIn: boolean;
+  viewerGithubId: string | undefined;
   login: string;
   boot: RegistryBoot;
   snapshot: LeaderboardSnapshot;
@@ -410,7 +410,7 @@ function Penalties({ boot, snapshot, applied, actor }: Pick<Board, "boot" | "sna
   );
 }
 
-function RecruitingCard({ runtime, login, signedIn, isOwn }: { runtime: PageRuntime; login: string; signedIn: boolean; isOwn: boolean }) {
+function RecruitingCard({ runtime, login, viewerGithubId, isOwn }: { runtime: PageRuntime; login: string; viewerGithubId: string | undefined; isOwn: boolean }) {
   const read = useOnce(runtime, `recruiting-profile:${login.toLowerCase()}`, () => readRecruitingProfile(login));
   const [company, setCompany] = useState("");
   const [roleTitle, setRoleTitle] = useState("");
@@ -423,7 +423,8 @@ function RecruitingCard({ runtime, login, signedIn, isOwn }: { runtime: PageRunt
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    act(requestRecruitingIntro({ targetLogin: status.login, company, roleTitle, message, ...(projectId === "" ? {} : { projectId }) }), () => {
+    if (viewerGithubId === undefined) return;
+    act(requestRecruitingIntro({ targetLogin: status.login, company, roleTitle, message, ...(projectId === "" ? {} : { projectId }) }, viewerGithubId), () => {
       setCompany("");
       setRoleTitle("");
       setProjectId("");
@@ -458,7 +459,7 @@ function RecruitingCard({ runtime, login, signedIn, isOwn }: { runtime: PageRunt
           <a href="/account#recruiting" className={linkClass}>
             Manage recruiting opt-in
           </a>
-        ) : signedIn ? (
+        ) : viewerGithubId !== undefined ? (
           <Disclosure summary="Request introduction via Slop Inbox">
             <form className="flex flex-col gap-3 pt-2" onSubmit={submit}>
               <Field label="Company">
@@ -499,7 +500,7 @@ function RecruitingCard({ runtime, login, signedIn, isOwn }: { runtime: PageRunt
 }
 
 function Recorded({ board, actor, history, applied, census, own, joined, joinStatus }: { board: Board; actor: ProfileActor; history: Shown<StandingHistory>; applied: ReadonlyMap<string, number> | undefined } & Pick<Parameters<typeof ProfilePoints>[0], "census" | "own" | "joined" | "joinStatus">) {
-  const { runtime, signedIn, login, boot, snapshot, standings, cycles, reads, product, tier, nowMs } = board;
+  const { runtime, viewerGithubId, login, boot, snapshot, standings, cycles, reads, product, tier, nowMs } = board;
   const githubId = githubIdOf(actor);
   const x = useShownRead(reads.x, actor.id);
   const shares = cycleShares(cycles.value?.cycles ?? [], actor.id);
@@ -512,7 +513,7 @@ function Recorded({ board, actor, history, applied, census, own, joined, joinSta
       <Payments board={board} githubId={githubId} shares={shares} cycles={cycles.value !== undefined} />
     );
   const shared = { login, actorId: actor.id, census, history, own, joined, joinStatus, x: product ? x : undefined, payments };
-  const recruiting = <RecruitingCard runtime={runtime} login={actor.login} signedIn={signedIn} isOwn={own !== undefined} />;
+  const recruiting = <RecruitingCard runtime={runtime} login={actor.login} viewerGithubId={viewerGithubId} isOwn={own !== undefined} />;
   if (!matched && shares.length === 0 && global === undefined) {
     return (
       <main className={pageClass}>
@@ -603,7 +604,7 @@ function Sections({ props, section, contributor }: { props: ProfilePageProps; se
   if (bootFailed) return <Unverified login={login} status="Failed" onRetry={retryBoot} />;
   if (!bootLoading && work.status === "failed") return <Unverified login={login} status="Failed" onRetry={retryWork} />;
   if (snapshot !== undefined && actor !== undefined && boot !== undefined && sectionReads.status === "done" && reads.status === "done" && site.status === "done") {
-    const board: Board = { runtime: props.runtime, signedIn: me.value !== null && me.value !== undefined, login, boot, snapshot, standings, cycles, section: sectionReads.value, reads: reads.value, product: site.value.product, tier: site.value.tier, nowMs };
+    const board: Board = { runtime: props.runtime, viewerGithubId: me.value ? githubIdOf({ id: me.value.actor.id, avatarUrl: "" }) : undefined, login, boot, snapshot, standings, cycles, section: sectionReads.value, reads: reads.value, product: site.value.product, tier: site.value.tier, nowMs };
     return (
       <>
         {standings === undefined ? <DataState status="Invalid" onRetry={retryWork} className={cn(shell, "mb-1 pt-9")} /> : null}

@@ -37,8 +37,8 @@ export effect function readRecruitingProfile(login: string) {
   }
 }
 
-export effect function requestRecruitingIntro(body: RecruitingIntroBody) {
-  return call(sendRecruitingIntroduction, { body }, { limitBytes }) catch effect (failure) => {
+export effect function requestRecruitingIntro(body: RecruitingIntroBody, expectedActor: string) {
+  return call(sendRecruitingIntroduction, { body }, { limitBytes, expectedActor }) catch effect (failure) => {
     const message = failure._tag === "Refused" && failure.message !== "" ? failure.message : "Introduction request could not be sent. Try again."
     throw new RecruitingUiError({ message })
   }
