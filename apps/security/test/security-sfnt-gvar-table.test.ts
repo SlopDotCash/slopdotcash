@@ -37,6 +37,9 @@ describe('scanner sfnt gvar table (spec/security/admission.md, "Every reviewed b
     expect(wellFormedImage("a.ttf", font(24))).toBe("sfnt");
     expect(wellFormedImage("a.ttf", font(32, 2, 1))).toBe("sfnt");
     expect(wellFormedImage("a.ttf", font(28, 1, 0, 28, 2, 1, 24))).toBe("sfnt");
+    // With no shared tuples nothing is read at sharedTuplesOffset, so a
+    // garbage offset beyond the table does not fail the check.
+    expect(wellFormedImage("a.ttf", font(24, 1, 0, 24, 1, 0, 1000))).toBe("sfnt");
     expect(wellFormedImage("a.ttf", font(22))).toBeNull();
     expect(wellFormedImage("a.ttf", font(28, 2, 1))).toBeNull();
     expect(wellFormedImage("a.ttf", font(24, 1, 0, 100))).toBeNull();
