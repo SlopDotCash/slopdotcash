@@ -21,7 +21,7 @@ export function validRepoPath(value: unknown): value is string {
 export function parseRepoInput(value: string): string | undefined {
   const text = value.trim()
   const link = githubLink.exec(text)
-  const path = link === null ? text.replace(/\/+$/u, "") : `${link[1]}/${(link[2] ?? "").replace(/\.git$/iu, "")}`
+  const path = link === null ? text.replace(/\/+$/u, "").replace(/\.git$/iu, "") : `${link[1]}/${(link[2] ?? "").replace(/\.git$/iu, "")}`
   return validRepoPath(path) ? path : undefined
 }
 
