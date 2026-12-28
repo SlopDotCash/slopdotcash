@@ -4,7 +4,7 @@ import { sessionSlots } from "../../../wallets/core/slots.ts";
 import { readText } from "../../../wallets/owner/flowSlots.ts";
 import type { SettledVault } from "../vault/VaultSetup.tsx";
 
-const keyOf = ({ network, vault }: SettledVault) => `${storageKeys.poolDeposit.key}${network}:${vault.startsWith("0x") ? vault.toLowerCase() : vault}`;
+const keyOf = ({ network, vault }: SettledVault) => `${storageKeys.poolDeposit.key}${network}:${/^0x[0-9a-f]+$/iu.test(vault) ? vault.toLowerCase() : vault}`;
 
 const savedPattern = /^(sent|final):(\d{1,39}|-):(\d{1,39}|-):(\d{1,16})(?::([0-9A-Za-z]{1,100}))?$/u;
 
