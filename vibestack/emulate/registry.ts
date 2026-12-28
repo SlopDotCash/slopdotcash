@@ -784,7 +784,7 @@ function inferHttpClientFromKotlinImport(importPath: string): string | undefined
   return undefined;
 }
 
-const SKIP_FIXTURE_FILE_RE = /\.(?:meta|stories)\.[mc]?[tj]sx?$/i;
+const SKIP_FIXTURE_FILE_RE = /\.(?:meta|stories|min|bundle)\.[mc]?[tj]sx?$/i;
 
 function isReservedRfc2606Host(lowerHost: string): boolean {
   return (
