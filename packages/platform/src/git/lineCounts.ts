@@ -183,10 +183,48 @@ function exactPath(value: string | undefined, path: string): boolean {
   return decoded === path && gitQuotedPath(decoded) === value;
 }
 
+function zeroLineSection(section: string, resolution: Automatic, counted: ReadonlyArray<LineCount>): LineCount | null {
+  const lines = section.split("\n");
+  const body = lines.at(-1) === "" ? lines.slice(0, -1) : lines;
+  const path = resolution.paths.find(
+    (candidate) =>
+      !counted.some((file) => file.path === candidate) &&
+      body[0] === `${gitQuotedPath(`a/${candidate}`)} ${gitQuotedPath(`b/${candidate}`)}`,
+  );
+  if (path === undefined) return null;
+  let binary = false;
+  let inBinary = false;
+  let oldMode = false;
+  let newMode = false;
+  let fileMode = false;
+  let index = false;
+  for (const line of body.slice(1)) {
+    if (line === "") {
+      if (!inBinary) return null;
+      continue;
+    }
+    if (inBinary) {
+      if (!/^(?:literal|delta) \d+$/u.test(line) && !/^[!-~]+$/u.test(line)) return null;
+      continue;
+    }
+    if (line === "GIT binary patch") {
+      binary = true;
+      inBinary = true;
+    } else if (/^old mode (?:100644|100755|120000|160000)$/u.test(line)) oldMode = true;
+    else if (/^new mode (?:100644|100755|120000|160000)$/u.test(line)) newMode = true;
+    else if (/^(?:new file mode|deleted file mode) (?:100644|100755|120000|160000)$/u.test(line)) fileMode = true;
+    else if (/^index [0-9a-f]{7,64}\.{2}[0-9a-f]{7,64}(?: (?:100644|100755|120000|160000))?$/u.test(line)) index = true;
+    else return null;
+  }
+  if (oldMode !== newMode || !(binary || oldMode || (fileMode && index))) return null;
+  return { path, additions: 0, deletions: 0 };
+}
+
 function automaticSection(section: string, resolution: Automatic, counted: ReadonlyArray<LineCount>): LineCount | null {
   const lines = section.split("\n");
   const oldPath = headerPath(lines.find((line) => line.startsWith("--- ")), "---", "a", true);
   const newPath = headerPath(lines.find((line) => line.startsWith("+++ ")), "+++", "b", true);
+  if (oldPath === null && newPath === null) return zeroLineSection(section, resolution, counted);
   const path = newPath === "/dev/null" ? oldPath : newPath;
   if (
     !path ||

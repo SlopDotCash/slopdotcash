@@ -6,6 +6,23 @@ import { mergeResolutionLineCounts } from "../src/git/lineCounts.ts";
 const oid = (character: string) => character.repeat(40);
 const commit = { sha: oid("a"), parents: [{ sha: oid("b") }, { sha: oid("c") }] };
 
+function countedPatch(patch: string, paths: ReadonlyArray<string>) {
+  return mergeResolutionLineCounts(
+    {
+      commitSha: oid("a"),
+      parents: [oid("b"), oid("c")],
+      gitVersion: "git version 2.56.0",
+      automaticTree: oid("d"),
+      resolvedTree: oid("e"),
+      hadConflicts: false,
+      patch,
+      patchSha256: sha256Of(patch),
+      paths,
+    },
+    commit,
+  );
+}
+
 function counted(hunk: string) {
   const patch = `diff --git a/witness.txt b/witness.txt\nindex ${oid("1")}..${oid("2")} 100644\n--- a/witness.txt\n+++ b/witness.txt\n${hunk}`;
   return mergeResolutionLineCounts(
@@ -38,5 +55,39 @@ describe("mergeResolutionLineCounts", () => {
         changed: [{ path: "witness.txt", additions: 1, deletions: 1 }],
       },
     );
+  });
+  it('counts a binary, mode-only and empty-file section as zero lines instead of dropping every file in the resolution (spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier")', () => {
+    const patch = [
+      "diff --git a/witness.txt b/witness.txt",
+      `index ${oid("1")}..${oid("2")} 100644`,
+      "--- a/witness.txt",
+      "+++ b/witness.txt",
+      "@@ -1 +1 @@",
+      "-old",
+      "+new",
+      "diff --git a/bin.dat b/bin.dat",
+      `index ${oid("3")}..${oid("4")} 100644`,
+      "GIT binary patch",
+      "literal 4",
+      "LcmZQzW?=;Y02%-d",
+      "",
+      "literal 3",
+      "KcmZQzWC8#H2LJ>B",
+      "",
+      "diff --git a/script.sh b/script.sh",
+      "old mode 100644",
+      "new mode 100755",
+      "diff --git a/empty.txt b/empty.txt",
+      "new file mode 100644",
+      `index ${oid("0")}..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391`,
+      "",
+    ].join("\n");
+    assert.deepStrictEqual(countedPatch(patch, ["witness.txt", "bin.dat", "script.sh", "empty.txt"]), [
+      { path: "witness.txt", additions: 1, deletions: 1 },
+      { path: "bin.dat", additions: 0, deletions: 0 },
+      { path: "script.sh", additions: 0, deletions: 0 },
+      { path: "empty.txt", additions: 0, deletions: 0 },
+    ]);
+    assert.deepStrictEqual(countedPatch(patch.replace("a/bin.dat b/bin.dat", "a/other.dat b/other.dat"), ["witness.txt", "bin.dat", "script.sh", "empty.txt"]), null);
   });
 });
