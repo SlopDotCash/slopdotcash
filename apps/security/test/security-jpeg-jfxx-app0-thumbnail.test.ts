@@ -37,6 +37,8 @@ describe('scanner JPEG JFXX APP0 thumbnail (spec/security/admission.md, "Every r
     expect(wellFormedImage("a.jpg", jpeg(segment(0xe0, [1, 2, 3, 4, 5, 6])))).toBe("jpeg");
     expect(wellFormedImage("a.jpg", jpeg(jfxx(0x12, [1, 1, 1, 2, 3])))).toBeNull();
     expect(wellFormedImage("a.jpg", jpeg(segment(0xe0, [0x4a, 0x46, 0x58, 0x58, 0])))).toBeNull();
+    expect(wellFormedImage("a.jpg", jpeg(segment(0xe0, [0x4a, 0x46, 0x58, 0x58])))).toBeNull();
+    expect(wellFormedImage("a.jpg", jpeg(segment(0xe0, [0x4a, 0x46, 0x58, 0x58, 0x58, 1, 2])))).toBe("jpeg");
     expect(wellFormedImage("a.jpg", jpeg(jfxx(0x10, [0x2a, 0xff, 0xd9])))).toBeNull();
     expect(wellFormedImage("a.jpg", jpeg(jfxx(0x10, [0xff, 0xd8, 0x2a])))).toBeNull();
     expect(wellFormedImage("a.jpg", jpeg(jfxx(0x11, [2, 1, ...palette, 3])))).toBeNull();
