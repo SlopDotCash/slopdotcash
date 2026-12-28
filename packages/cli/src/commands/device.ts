@@ -476,11 +476,28 @@ export async function runDeviceWith(
   };
 
   const localUrl = `${protocol}://${localHost}:${String(activePort)}/`;
-  const networkUrls = isLoopback
+  const claimedNetworkUrls = isLoopback
     ? []
     : isWildcard
       ? addresses.map((addr) => `${protocol}://${addr}:${String(activePort)}/`)
-      : [`${protocol}://${localHost}:${String(activePort)}/`];
+      : [localUrl];
+  let networkUrls = claimedNetworkUrls;
+  if (reused && (isLoopback || isWildcard)) {
+    const probed = await Promise.all(
+      addresses.map(async (addr) => {
+        const url = `${protocol}://${addr}:${String(activePort)}/`;
+        const dir = await ops.probeAppDir(url);
+        return dir !== undefined && path.resolve(dir) === app.abs ? url : undefined;
+      }),
+    );
+    networkUrls = probed.filter((url): url is string => url !== undefined);
+    if (isWildcard && addresses.length > 0 && networkUrls.length === 0) {
+      return fail(
+        `An existing server for this app on port ${String(activePort)} answers on loopback only, so it is not reachable from the network. Stop it or choose another port.`,
+        1,
+      );
+    }
+  }
 
   const adbReversed: string[] = [];
   let openedOn: "ios" | "android" | undefined;
