@@ -962,6 +962,15 @@ function parseGradleIncludedModules(root: string): string[] {
   return [...new Set(modules)];
 }
 
+function hasDirectSourceFiles(dirPath: string): boolean {
+  try {
+    for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
+      if (entry.isFile() && SOURCE_FILE_RE.test(entry.name) && !entry.name.endsWith(".d.ts") && !SKIP_FIXTURE_FILE_RE.test(entry.name)) return true;
+    }
+  } catch { /* ignore */ }
+  return false;
+}
+
 function hasDirectPythonFiles(dirPath: string): boolean {
   try {
     for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
@@ -1025,6 +1034,7 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
   };
 
   addPolyglotDirCandidates("");
+  if (hasDirectSourceFiles(root)) dirs.add("");
 
   try {
     const cfg = loadConfig(root);
@@ -1077,6 +1087,7 @@ function walkSourceFiles(root: string, relDir: string, ignoreDirs: readonly stri
     if (SKIP_DIR_NAMES.has(entry.name)) continue;
     const childRel = normalizeRelPosix(path.posix.join(normDir, entry.name));
     if (entry.isDirectory()) {
+      if (normDir === "") continue;
       if (entry.name === "test" || entry.name === "tests" || entry.name === "__tests__") continue;
       if (isIgnoredDir(childRel, ignoreDirs)) continue;
       walkSourceFiles(root, childRel, ignoreDirs, out);
