@@ -37,7 +37,7 @@ const hostPortPattern = /^[a-z0-9-]+(?:\.[a-z0-9-]+)+:\d+(?:[/?#]|$)/iu;
 
 const ipv4Pattern = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/u;
 
-function nonPublicIpv4(hostname: string): boolean {
+export function nonPublicIpv4(hostname: string): boolean {
   const match = ipv4Pattern.exec(hostname);
   if (match === null) return false;
   const [first = 0, second = 0, third = 0] = match.slice(1).map(Number);
