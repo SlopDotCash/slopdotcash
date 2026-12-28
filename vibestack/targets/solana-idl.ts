@@ -621,14 +621,39 @@ function checkTypeParity(
       });
       return;
     }
-    const idlVariants = new Set((actual.variants ?? []).map((v) => normalizeName(v.name)));
+    const idlVariants = new Map((actual.variants ?? []).map((v) => [normalizeName(v.name), v]));
     for (const qv of ir.types.fields(resolved)) {
-      if (!idlVariants.has(normalizeName(qv.fieldName))) {
+      const variant = idlVariants.get(normalizeName(qv.fieldName));
+      if (!variant) {
         issues.push({
           code: mismatchCode,
           severity: "error",
           subject: `${subject}::${qv.fieldName}`,
           message: `${subject}: missing enum variant "${qv.fieldName}" in Codama IDL`,
+        });
+        continue;
+      }
+      // A variant that carries a record must carry the same fields in the IDL;
+      // the name alone does not make the two layouts agree.
+      const carried = ir.types.payload(qv);
+      const struct = variant.struct ? unwrapCodamaType(variant.struct, definedTypes) : undefined;
+      if (carried) {
+        if (!struct) {
+          issues.push({
+            code: mismatchCode,
+            severity: "error",
+            subject: `${subject}::${qv.fieldName}`,
+            message: `${subject}: enum variant "${qv.fieldName}" carries fields in Quint, but the Codama IDL variant carries none`,
+          });
+        } else {
+          checkTypeParity(ir, carried, struct, definedTypes, `${subject}::${qv.fieldName}`, unboundedCode, mismatchCode, issues);
+        }
+      } else if (struct && (struct.fields?.length ?? 0) > 0) {
+        issues.push({
+          code: mismatchCode,
+          severity: "error",
+          subject: `${subject}::${qv.fieldName}`,
+          message: `${subject}: enum variant "${qv.fieldName}" carries no fields in Quint, but the Codama IDL variant carries some`,
         });
       }
     }
