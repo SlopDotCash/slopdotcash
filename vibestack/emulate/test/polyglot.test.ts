@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names cloudfront-azureedge-akamaized hosts", () => {
+    const root = makeTempDir("vs-emu-cloudfront-azureedge-akamaized-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://d111111abcdef8.cloudfront.net";',
+        'export const u1 = "https://myendpoint.azureedge.net";',
+        'export const u2 = "https://example.akamaized.net";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["akamai", "aws", "azure"]);
+  });
+});
