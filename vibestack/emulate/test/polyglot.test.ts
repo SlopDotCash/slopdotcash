@@ -584,3 +584,17 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees tenant id env vars", () => {
+    const root = makeTempDir("vs-emu-tenant-id-");
+    writeFiles(root, {
+      "src/env.ts": [
+        "export const a = process.env.AZURE_TENANT_ID;",
+        "export const b = process.env.MICROSOFT_TENANT_ID;",
+      ].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["azure", "microsoft"]);
+  });
+});
