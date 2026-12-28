@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees paddle-lemonsqueezy-chargebee SDK imports", () => {
+    const root = makeTempDir("vs-emu-paddle-lemonsqueezy-chargebee-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "@paddle/paddle-node-sdk";',
+        'import x1 from "@lemonsqueezy/lemonsqueezy.js";',
+        'import x2 from "chargebee";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["chargebee", "lemonsqueezy", "paddle"]);
+  });
+});
