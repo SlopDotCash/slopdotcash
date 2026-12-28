@@ -134,14 +134,14 @@ function exceptionRefusal(rejected: Rejected) {
   const state = rejected.state
   const event = rejected.event
   if (state.security.restriction !== "Clear") return refused(manifestRows.projectRestrictedNoStore, `The project is ${restrictionText(state.security.restriction)}; a revision must keep it paused and retired until reinstatement`)
-  if (event.type !== "adminRevise") return refused(manifestRows.staleRevision)
+  if (event.type !== "adminRevise") return rejected
   if (event.appendReads.some((read) => read.restricted)) return refused(manifestRows.repositoryRestricted, "This repository belongs to a restricted project; only reinstatement can list it again")
   if (event.appendReads.some((read) => read.listedBy > 0)) return refused(manifestRows.registryConflictAnotherProjectListsA)
   if (event.exception.status === "Active" && !event.exception.fieldsComplete) return refused(manifestRows.skillContentIncomplete)
   if (event.exception.status === "Active" && (state.project.status !== "Active" || event.exception.executable) && event.exception.clearance !== "ClearanceRetained") return refused(manifestRows.vettingRequired, "Security vetting is missing. A successful retained admission scan of this repository is required before activation; reinstatement requires fresh evidence.")
   if (state.project.funded && (event.exception.network !== state.project.network || event.exception.asset !== state.project.asset)) return invalid("A funded project keeps its network and asset")
   if (event.exception.expectedRevision !== state.project.revision) return refused(manifestRows.staleRevision)
-  return refused(manifestRows.staleRevision)
+  return rejected
 }
 
 effect function keptFeeMode(projectId: string, previous: Json, next: Json) {
