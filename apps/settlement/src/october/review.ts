@@ -134,7 +134,7 @@ export function decodeOctoberReviewedPacket(bytes: Uint8Array, reviewedDigest: s
   requireReview(row.schemaVersion === "1" && row.kind === "reconciled-october-accepted-work" && row.period === octoberPeriod &&
     row.through === octoberThrough && row.approvedTermsSha256 === octoberApprovedTermsDigest, "October packet does not bind approved terms and the complete month.");
   const { producerGithubId, reviewerGithubId, reviewedAt, enforcementGeneration } = row;
-  requireReview(isActor(producerGithubId) && isActor(reviewerGithubId) && isDate(reviewedAt) && reviewedAt >= "2026-11-14" &&
+  requireReview(isActor(producerGithubId) && isActor(reviewerGithubId) && producerGithubId !== reviewerGithubId && isDate(reviewedAt) && reviewedAt >= "2026-11-14" &&
     isCount(enforcementGeneration), "October packet review identity or checkpoint is invalid.");
   const evidence = exactRow(row.evidence, evidenceKeys, "October packet lacks the reviewed evidence bindings.");
   requireReview(Object.values(evidence).every(isDigest), "October packet has an invalid evidence digest.");
