@@ -197,24 +197,6 @@ describe("slopdotcash Alchemy catalog and stage invariants", () => {
     expect(
       resolveSlopStatePrefix(prodTarget, { SLOP_GITHUB_ENVIRONMENT: "eliza-army-production" }),
     ).toBe("alchemy/eliza-army-production/");
-    expect(
-      resolveSlopStatePrefix(stagingTarget, { R2_STATE_PREFIX: "alchemy/slop-staging" }),
-    ).toBe("alchemy/slop-staging/");
-    expect(() =>
-      resolveSlopStatePrefix(stagingTarget, { SLOP_GITHUB_ENVIRONMENT: "slop-production" }),
-    ).toThrow(/overlaps the production state prefix/u);
-    expect(() =>
-      resolveSlopStatePrefix(prodTarget, { SLOP_GITHUB_ENVIRONMENT: "slop-staging" }),
-    ).toThrow(/overlaps the staging state prefix/u);
-    expect(() =>
-      resolveSlopStatePrefix(stagingTarget, { R2_STATE_PREFIX: "alchemy/slop-production" }),
-    ).toThrow(/overlaps the production state prefix/u);
-    expect(() =>
-      resolveSlopStatePrefix(devTarget, { R2_STATE_PREFIX: "alchemy/slop-production/" }),
-    ).toThrow(/overlaps the production state prefix/u);
-    expect(() =>
-      resolveSlopStatePrefix(stagingTarget, { R2_STATE_PREFIX: "alchemy/" }),
-    ).toThrow(/overlaps the production state prefix/u);
 
     const r2Env = {
       CLOUDFLARE_ACCOUNT_ID: "acct-test",
@@ -317,6 +299,27 @@ describe("slopdotcash Alchemy catalog and stage invariants", () => {
       const solanaExecutor = findServiceBinding(payments, "SOLANA_PAYMENT_EXECUTOR");
       expect(evmExecutor && attesterNames.has(evmExecutor.service)).toBe(true);
       expect(solanaExecutor && attesterNames.has(solanaExecutor.service)).toBe(true);
+    }
+  });
+});
+
+describe("cross-tier Alchemy state prefixes", () => {
+  it("refuses a prefix that overlaps another tier", () => {
+    const prod = resolveStage({ stage: "production", cwd: rootDir, env: {} });
+    const staging = resolveStage({ stage: "staging", cwd: rootDir, env: {} });
+    const dev = resolveStage({ mode: "dev", cwd: rootDir, env: {} });
+    expect(resolveSlopStatePrefix(staging, { R2_STATE_PREFIX: "alchemy/slop-staging" })).toBe(
+      "alchemy/slop-staging/",
+    );
+    const cases: Array<[typeof prod, Record<string, string>, RegExp]> = [
+      [staging, { SLOP_GITHUB_ENVIRONMENT: "slop-production" }, /production state prefix/u],
+      [prod, { SLOP_GITHUB_ENVIRONMENT: "slop-staging" }, /staging state prefix/u],
+      [staging, { R2_STATE_PREFIX: "alchemy/slop-production" }, /production state prefix/u],
+      [dev, { R2_STATE_PREFIX: "alchemy/slop-production/" }, /production state prefix/u],
+      [staging, { R2_STATE_PREFIX: "alchemy/" }, /production state prefix/u],
+    ];
+    for (const [target, env, pattern] of cases) {
+      expect(() => resolveSlopStatePrefix(target, env)).toThrow(pattern);
     }
   });
 });
