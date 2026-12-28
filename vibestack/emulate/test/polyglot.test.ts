@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin split-growthbook-unleash SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-split-growthbook-unleash-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import io.split.Client", "import com.growthbook.Client", "import io.getunleash.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["growthbook", "split", "unleash"]);
+  });
+});
