@@ -24,6 +24,7 @@ import {
 } from "../../wallets/fee/solanaDeposit.vibe";
 import { useView } from "../account/useView.ts";
 import type { PayRefused } from "./payFlow.vibe";
+import { solanaFeeOffers } from "./solanaFeeOffers.ts";
 import { type FeeRuntime, type FeeServices, watchOffers } from "./runtime.vibe";
 
 const lamportsText = (lamports: string) => `${formatTokenUnits(lamports, 9)} SOL`;
@@ -40,7 +41,7 @@ export interface SubmissionFeePaySolanaProps {
 
 export function SubmissionFeePaySolana({ runtime, subject, way, reclaim, defaultDepositAddress = "", confirmDue, onDeposit }: SubmissionFeePaySolanaProps) {
   const offers = useView(runtime, watchOffers) ?? [];
-  const solanaOffers = offers.filter((offer) => offer.family === "solana");
+  const solanaOffers = solanaFeeOffers(offers);
   const { busy, error, notice, setNotice, act } = useAction<FeeServices>(runtime);
   const [connection, setConnection] = useState<SolanaConnection | null>(null);
   const [feePlan, setFeePlan] = useState<SolanaFeePlan | null>(null);
