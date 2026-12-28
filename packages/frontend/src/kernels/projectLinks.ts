@@ -58,6 +58,40 @@ function nonPublicIpv4(hostname: string): boolean {
   );
 }
 
+function publicIpv6(hostname: string): boolean {
+  const inner = hostname.slice(1, -1).toLowerCase();
+  const halves = inner.split("::");
+  if (halves.length > 2) return false;
+  const parse = (part: string): number[] | null => {
+    if (part === "") return [];
+    const groups: number[] = [];
+    for (const piece of part.split(":")) {
+      if (piece.includes(".")) {
+        const octets = piece.split(".").map(Number);
+        if (octets.length !== 4 || octets.some((octet) => !Number.isInteger(octet) || octet < 0 || octet > 255)) return null;
+        groups.push(((octets[0] ?? 0) << 8) | (octets[1] ?? 0), ((octets[2] ?? 0) << 8) | (octets[3] ?? 0));
+      } else {
+        if (!/^[0-9a-f]{1,4}$/u.test(piece)) return null;
+        groups.push(Number.parseInt(piece, 16));
+      }
+    }
+    return groups;
+  };
+  const head = parse(halves[0] ?? "");
+  const tail = halves.length === 2 ? parse(halves[1] ?? "") : [];
+  if (head === null || tail === null || head.length + tail.length > 8) return false;
+  const groups = halves.length === 2 ? [...head, ...Array.from({ length: 8 - head.length - tail.length }, () => 0), ...tail] : head;
+  if (groups.length !== 8) return false;
+  const [first = 0, second = 0] = groups;
+  if (groups.slice(0, 5).every((group) => group === 0) && groups[5] === 0xffff) {
+    return !nonPublicIpv4(`${(groups[6] ?? 0) >> 8}.${(groups[6] ?? 0) & 0xff}.${(groups[7] ?? 0) >> 8}.${(groups[7] ?? 0) & 0xff}`);
+  }
+  if ((first & 0xe000) !== 0x2000) return false;
+  if (first === 0x2001 && (second === 0x0db8 || second === 0x0002 || second === 0x0000 || (second & 0xfff0) === 0x0010 || (second & 0xfff0) === 0x0020)) return false;
+  if (first === 0x3fff && (second & 0xf000) === 0) return false;
+  return true;
+}
+
 const withScheme = (text: string) => (hostPortPattern.test(text) || !schemePattern.test(text) ? `https://${text}` : text);
 
 /** @throws {never} */
@@ -90,7 +124,8 @@ export function normalizeWebsiteInput(input: string): LinkInput {
   if (parsed === null) return { ok: false, error: "Enter a website address." };
   if (parsed.protocol !== "https:") return { ok: false, error: "Use an https:// address." };
   const hostname = parsed.hostname.replace(/\.$/u, "");
-  const refused = !httpsAddressPattern.test(value) || value.length > maxLinkLength || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "" || !hostname.includes(".") || hostname.split(".").some((label) => label === "") || nonPublicIpv4(hostname) || /\s/u.test(value);
+  const ipv6 = hostname.startsWith("[");
+  const refused = !httpsAddressPattern.test(value) || value.length > maxLinkLength || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "" || (ipv6 ? !publicIpv6(hostname) : !hostname.includes(".") || hostname.split(".").some((label) => label === "") || nonPublicIpv4(hostname)) || /\s/u.test(value);
   return refused ? { ok: false, error: `Enter an https:// address of at most ${maxLinkLength} characters, without a #section.` } : { ok: true, value };
 }
 
