@@ -242,6 +242,22 @@ describe("emulate/polyglot audit & comment stripping", () => {
     fs.symlinkSync(path.join(root, "emulators", "real.ts"), path.join(root, "emulators", "alias.ts"));
     expect(computeContractHash(root, ["emulators/alias.ts"])).toMatch(/^[0-9a-f]{64}$/);
   });
+
+  it("does not report private or loopback IP literals as external services", () => {
+    const root = makeTempDir("vs-emu-private-ip-");
+    writeFiles(root, {
+      "src/net.ts": [
+        'export const LAN = "https://192.168.1.10:8443/v1";',
+        'export const LOOPBACK = "http://127.0.0.2:3000/health";',
+        'export const CGNAT = "http://100.64.0.5:8080/";',
+        'export const V6_ULA = "http://[fd00::1]:9000/";',
+        'export const STRIPE = "https://api.stripe.com/v1";',
+      ].join("\n"),
+    });
+
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service)).toEqual(["stripe"]);
+  });
 });
 
 describe("redact/polyglot & web3 secret redaction", () => {
