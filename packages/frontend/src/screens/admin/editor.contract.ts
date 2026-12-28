@@ -33,6 +33,7 @@ export const theEditorChangesOnlyWhatTheAdministratorChanged = vectors<string, u
   [
     ["untouched", []],
     ["status", ["status"]],
+    ["reordered", []],
     ["featured", ["listingTier"]],
     ["controlled", editorMessages.controlledKeys],
     ["broken", editorMessages.notObject],
@@ -49,6 +50,8 @@ export const theEditorChangesOnlyWhatTheAdministratorChanged = vectors<string, u
       switch (name) {
         case "status":
           return { ...draft, status: "paused" };
+        case "reordered":
+          return { ...draft, text: JSON.stringify({ ...fields, reward: Object.fromEntries(Object.entries(fields.reward as Record<string, unknown>).reverse()) }) };
         case "featured":
         case "external prize featured":
           return { ...draft, text: withProjectField(fields, "listingTier", "featured") };
