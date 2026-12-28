@@ -96,6 +96,7 @@ export function statements(source: string): string[] {
     if (c === "/" && next === "*") {
       const end = source.indexOf("*/", i + 2);
       i = end === -1 ? source.length : end + 2;
+      current += " ";
       continue;
     }
     if (c === "'" || c === '"' || c === "`" || c === "[") {
