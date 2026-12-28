@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees client-email-private-key-id-service-account env vars", () => {
+    const root = makeTempDir("vs-emu-client-email-private-key-id-service-account-env-");
+    writeFiles(root, {
+      "src/env.ts": ["export const v0 = process.env.GOOGLE_CLIENT_EMAIL;",
+        "export const v1 = process.env.GOOGLE_PRIVATE_KEY_ID;",
+        "export const v2 = process.env.FIREBASE_SERVICE_ACCOUNT;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["firebase", "google"]);
+  });
+});
