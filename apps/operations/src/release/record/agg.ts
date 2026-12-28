@@ -426,7 +426,13 @@ export function aggregateProject(pInput: unknown) {
     kind: asNullableString(r.kind),
     capDisplay: asNullableString(r.monthlyCapDisplay),
     chain: asNullableString(r.chain),
-    feeBasisPoints: r.feeBasisPoints ?? null,
+    feeBasisPoints:
+      typeof r.feeBasisPoints === "number" &&
+      Number.isInteger(r.feeBasisPoints) &&
+      r.feeBasisPoints >= 0 &&
+      r.feeBasisPoints <= 10_000
+        ? r.feeBasisPoints
+        : null,
     authority: asNullableString(authority?.state),
     repository: asNullableString(links?.repository),
     prize: asNullableString(links?.prize),
