@@ -25,6 +25,16 @@ interface Alignment {
 const readerInputs = ["keydown", "pointerdown", "touchstart", "wheel"] as const
 const positionPrefix = "slop:hash-scroll:"
 
+let entryCounter = 0
+
+/** @throws {never} */
+export function entryKeyOf(): string {
+  // crypto.randomUUID exists only in secure contexts; the device preview serves the app over plain LAN http.
+  return typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `hash-${Date.now().toString(36)}-${(entryCounter += 1).toString(36)}-${Math.random().toString(36).slice(2)}`
+}
+
 /** @throws {never} */
 export function targetIdOf(hash: string): string {
   if (hash === "") return ""
@@ -144,7 +154,7 @@ export function listenForFragments(decide: (alignment: HashAlignment) => AlignTo
     const targetId = parsed === null ? "" : targetIdOf(parsed.hash)
     if (targetId === "") return
     const earlier = entryOf(history.state)
-    const entry = { key: earlier?.href === href ? earlier.key : crypto.randomUUID(), href }
+    const entry = { key: earlier?.href === href ? earlier.key : entryKeyOf(), href }
     const state: unknown = history.state
     const currentState = typeof state === "object" && state !== null && !Array.isArray(state) ? Object.fromEntries(Object.entries(state)) : {}
     history.replaceState({ ...currentState, __slopHashScroll: entry }, "")
