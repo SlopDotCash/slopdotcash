@@ -106,6 +106,7 @@ export function prizePrecheck(row: PrizeListRow, view: PrizeTimingView): PrizePr
   const parsed = parsedAwards(row.entries);
   const excluded = excludedIds(row.excludedActorIds);
   if (parsed === undefined || excluded === undefined) return refused("bad_entries");
+  if (new Set(parsed.awards.map((award) => award.sourceDigest.toLowerCase())).size !== parsed.awards.length) return refused("bad_entries");
   if (row.kind === "picks") {
     if (parsed.reasons.some((reason) => reason === undefined || !reasonLengthOk(trimmedCharacters(reason)))) return refused("reason_missing");
     if (parsed.awards.length > PRIZE_CHUNK_MAX) return refused("too_many");
