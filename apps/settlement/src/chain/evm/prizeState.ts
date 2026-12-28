@@ -1,7 +1,7 @@
 // spec/settlement/prizeSigner.md, "Story: Sign a ready prize award list once"; spec/settlement/prizePots.md, "A pot is funded when it holds its stated amount"
 import { decodeFunctionResult, encodeFunctionData, parseAbi } from "viem";
 import { type Bytes32, type EvmAddress, type Hex, U64_MAX, U128_MAX, bytes32 } from "./abi.ts";
-import { type PrizeAward, PRIZE_CHUNK_MAX, prizeAwardRoot, prizeChunks, prizePicksDigest, prizeSplitDigest, prizeSplitRoot } from "./prizeTypedData.ts";
+import { type PrizeAward, PRIZE_CHUNK_MAX, PRIZE_CHUNKS_MAX, prizeAwardRoot, prizeChunks, prizePicksDigest, prizeSplitDigest, prizeSplitRoot } from "./prizeTypedData.ts";
 
 const stateAbi = parseAbi([
   "function split() view returns (bytes32 root, uint128 total, uint32 count, uint32 round, uint64 proposedAt, bool objected, bool committed)",
@@ -52,6 +52,7 @@ export function decodePrizeSplit(split: Hex, chunks: Hex): PrizeSplitState | und
   try {
     const [, , , round, proposedAt, objected, committed] = decodeFunctionResult({ abi: stateAbi, functionName: "split", data: split });
     const [count, committedChunks, voided] = decodeFunctionResult({ abi: stateAbi, functionName: "splitChunks", data: chunks });
+    if (count > PRIZE_CHUNKS_MAX || committedChunks > 2 ** count - 1) return undefined;
     return { round, proposedAt, chunks: count, objected, committed, committedChunks, voided };
   } catch {
     return undefined;
