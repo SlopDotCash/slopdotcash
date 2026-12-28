@@ -224,6 +224,19 @@ describe("emulate/polyglot audit & comment stripping", () => {
     expect(audit.warnings).toHaveLength(4);
   });
 
+  it("audits an SDK imported through an npm: specifier with a version", () => {
+    const root = makeTempDir("vs-emu-npm-specifier-");
+    writeFiles(root, {
+      "src/sdk.ts": [
+        'import Stripe from "npm:stripe@^17";',
+        'import Anthropic from "npm:@anthropic-ai/sdk@^0.30.0";',
+      ].join("\n"),
+    });
+
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service)).toEqual(["anthropic", "stripe"]);
+  });
+
   it("rejects symlinks escaping project root in computeContractHash", () => {
     const outside = makeTempDir("vs-emu-outside-");
     const secretFile = path.join(outside, "secret.txt");
