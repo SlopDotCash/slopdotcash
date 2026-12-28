@@ -53,10 +53,12 @@ export function WantedWork({ runtime, manifest, actorId, onAccessLost }: WantedW
   };
 
   const add = async () => {
-    const added = await send("add", { action: "add", repository, title: title.trim(), description: description.trim() }, (item, list) => [item, ...list]);
+    const submittedTitle = title;
+    const submittedDescription = description;
+    const added = await send("add", { action: "add", repository, title: submittedTitle.trim(), description: submittedDescription.trim() }, (item, list) => [item, ...list]);
     if (!added) return;
-    setTitle("");
-    setDescription("");
+    setTitle((current) => (current === submittedTitle ? "" : current));
+    setDescription((current) => (current === submittedDescription ? "" : current));
   };
 
   const finish = (item: WantedItem, action: "done" | "withdraw") => void send(`${action}:${item.number}`, { action, number: item.number }, (_, list) => list.filter((entry) => entry.number !== item.number));

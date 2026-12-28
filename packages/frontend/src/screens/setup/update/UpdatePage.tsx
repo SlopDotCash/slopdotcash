@@ -189,7 +189,7 @@ function Editor({ runtime, base, actorId, onAccessLost, onReload, loadError, sto
     const refusal = additionRefusal(exit.value, listedNames(manifest, pendingRepositories(store.get().edit.fields?.repositories ?? "")));
     if (refusal !== undefined) return setAddition({ state: "error", message: refusal });
     changePending((list) => [...list, addedRepository(exit.value)]);
-    setRepository("");
+    setRepository((current) => (normalizeRepositoryInput(current) === name ? "" : current));
     setAddition({ state: "idle" });
   };
 
