@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Python redis, pymongo and elasticsearch imports", () => {
+    const root = makeTempDir("vs-emu-py-data-");
+    writeFiles(root, {
+      "src/data.py": ["import redis", "import pymongo", "import elasticsearch"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["elasticsearch", "mongodb", "redis"]);
+  });
+});
