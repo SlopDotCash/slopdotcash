@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees topic-stream-table env vars", () => {
+    const root = makeTempDir("vs-emu-topic-stream-table-env-");
+    writeFiles(root, {
+      "src/env.ts": ["export const v0 = process.env.SNS_TOPIC_NAME;",
+        "export const v1 = process.env.KINESIS_STREAM_NAME;",
+        "export const v2 = process.env.DYNAMODB_TABLE_NAME;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["dynamodb", "kinesis", "sns"]);
+  });
+});
