@@ -231,6 +231,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       unsafe: try refusedMethod("/referral/own-login", "POST"),
       slopbot: try follow("/referral/own-login/slopbot"),
       slopbotSlash: try follow("/referral/OWN-LOGIN/slopbot/"),
+      slopbotCapital: try follow("/referral/OWN-LOGIN/Slopbot"),
       slopbotUnknown: try follow("/referral/nobody-here/slopbot"),
       bare: try follow("/referral"),
       bareSlash: try follow("/referral/"),
@@ -320,6 +321,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
         unsafe: [405, "Method not allowed", "no-store", "GET, HEAD"],
         slopbot: [302, `${site}/slopbot?src=ref-41`, "no-store"],
         slopbotSlash: [302, `${site}/slopbot?src=ref-41`, "no-store"],
+        slopbotCapital: [302, `${site}/slopbot?src=ref-41`, "no-store"],
         slopbotUnknown: [302, `${site}/slopbot`, "no-store"],
         bare: [302, `${site}/account#referral`, "no-store"],
         bareSlash: [302, `${site}/account#referral`, "no-store"],
@@ -351,6 +353,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       ],
       racedLookups: ["GET /users/alpha1 user:slop-reader 404", "GET /users/bravo1 user:slop-reader 404"],
       followLookups: [
+        "GET /user/41 user:slop-reader 200",
         "GET /user/41 user:slop-reader 200",
         "GET /user/41 user:slop-reader 200",
         "GET /user/41 user:slop-reader 200",

@@ -133,11 +133,12 @@ methods return 405. A route that does not match the referral prefix is
 outside this contract. The shell must percent-encode the returned login and
 must derive syntax and membership from verified route and database data.
 
-A named link that ends in `/slopbot` follows the same policy and opens
-`/slopbot` in place of the project form (operator decision, 27 December
-2026). Where the form would carry the member's login, the page carries
-`src=ref-<GitHub ID>`: the permanent ID, so a rename keeps the credit. Slopbot
-stores that tag when a repository turns it on, and the reward it stands for
+A named link that ends in `/slopbot`, in any capitalisation, follows the
+same policy and opens `/slopbot` in place of the project form (operator
+decision, 27 December 2026). Where the form would carry the member's login,
+the page carries `src=ref-<GitHub ID>`: the permanent ID, so a rename keeps
+the credit. Slopbot stores that tag when a repository turns it on, and the
+reward it stands for
 is paid by hand under the terms on `/referrals`.
 
 ```quint

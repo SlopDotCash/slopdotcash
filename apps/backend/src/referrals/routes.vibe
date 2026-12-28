@@ -19,7 +19,7 @@ const linkPrefix = `${linkRoot}/` as const
 const projectForm = "/projects/new"
 const referralSettings = "/account#referral"
 const slopbotPage = "/slopbot"
-const slopbotSuffix = /\/slopbot$/u
+const slopbotSuffix = /\/slopbot$/iu
 
 function parity(row: { readonly status: number; readonly error: string; readonly message: string }): Refusal {
   return { status: row.status, code: row.error, message: row.message }
