@@ -429,10 +429,15 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     const before = attested.length
     const refused = try pay(member, "solana-bind/prepare", { obligationId: obligation })
     const stranger = try pay(try signIn("304"), "solana-bind/prepare", { obligationId: obligation })
+    const malformed = try pay(member, "solana-bind/complete", { obligationId: obligation, transaction: "not base64!" })
+    const strangerMalformed = try pay(try signIn("304"), "solana-bind/complete", { obligationId: obligation, transaction: "not base64!" })
     const logged = try area.sql("SELECT case_id, actor_github_id, actor_role, action FROM security_case_access_log WHERE case_id = ? ORDER BY id", caseId)
-    try same({ refused: [outcome(refused), outcome(stranger)], logged, attested: attested.length - before }, {
-      refused: [[409, "binding_not_ready"], [409, "binding_not_ready"]],
-      logged: [{ case_id: caseId, actor_github_id: "303", actor_role: "reporter", action: "write" }],
+    try same({ refused: [outcome(refused), outcome(stranger), outcome(malformed), outcome(strangerMalformed)], logged, attested: attested.length - before }, {
+      refused: [[409, "binding_not_ready"], [409, "binding_not_ready"], [400, "invalid_request"], [400, "invalid_request"]],
+      logged: [
+        { case_id: caseId, actor_github_id: "303", actor_role: "reporter", action: "write" },
+        { case_id: caseId, actor_github_id: "303", actor_role: "reporter", action: "write" },
+      ],
       attested: 0,
     })
   })

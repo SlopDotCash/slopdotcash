@@ -262,9 +262,7 @@ effect function solanaBind(actor: Actor, step: SolanaStep) {
   const { obligationId, transaction } = try fieldsOf(SolanaBindFields, rows)
   if (typeof obligationId !== "string" || !obligationPattern.test(obligationId)) throw refused(rows.invalidRequestS400)
   const signed = typeof transaction === "string" && transaction.length <= transactionLimit && transactionPattern.test(transaction) ? transaction : undefined
-  if (step === "complete" && signed === undefined) throw refused(rows.invalidRequestS400)
   const attesters = try SolanaAttesters
-  if (attesters.ordinary === undefined && attesters.privateScope === undefined && attesters.prize === undefined) throw refused(rows.identityAttesterUnavailable)
   const listed = try optionalDeployments()
   const served = step === "prepare" ? listed : []
   const now = try Clock.currentTimeMillis
@@ -278,6 +276,18 @@ effect function solanaBind(actor: Actor, step: SolanaStep) {
     outside: (solana) => effect { return readinessOf(try ledgerOf(by, obligationId), by, obligationId, solana, step === "complete") },
   }
   const loaded = try loadBinding(scope)
+  const earlyRefusal = step === "complete" && signed === undefined
+    ? rows.invalidRequestS400
+    : attesters.ordinary === undefined && attesters.privateScope === undefined && attesters.prize === undefined
+      ? rows.identityAttesterUnavailable
+      : undefined
+  if (earlyRefusal !== undefined) {
+    const refusedCase = caseOf(loaded.found.ledger)
+    if (refusedCase !== undefined) {
+      try sendBinding(scope, () => [{ event: { type: "solanaRefused", obligation: modelObligation }, by, facts: { kind: "access", caseId: refusedCase } }])
+    }
+    throw refused(earlyRefusal)
+  }
   const payment = loaded.found.payment
   const event: Event = step === "prepare"
     ? { type: "solanaPrepare", obligation: modelObligation }
