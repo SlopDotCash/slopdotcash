@@ -51,7 +51,9 @@ describe('scanner sfnt avar table (spec/security/admission.md, "Every reviewed b
   it("lists a font as media only when its avar table names a defined 1.0 or 2.0 version at full header length", () => {
     expect(wellFormedImage("a.ttf", font(8, 1, 0))).toBe("sfnt");
     expect(wellFormedImage("a.ttf", font(8, 1, 1))).toBeNull();
-    expect(wellFormedImage("a.ttf", font(8, 2, 0))).toBe("sfnt");
+    expect(wellFormedImage("a.ttf", font(8, 2, 0))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(15, 2, 0))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(16, 2, 0))).toBe("sfnt");
     expect(wellFormedImage("a.ttf", font(8, 0, 0))).toBeNull();
     expect(wellFormedImage("a.ttf", font(7, 1, 0))).toBeNull();
     expect(wellFormedImage("a.ttf", font(4, 1, 0))).toBeNull();
