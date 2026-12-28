@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees imagekit-filestack-uploadcare SDK imports", () => {
+    const root = makeTempDir("vs-emu-imagekit-filestack-uploadcare-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "imagekit";',
+        'import x1 from "filestack-js";',
+        'import x2 from "@uploadcare/upload-client";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["filestack", "imagekit", "uploadcare"]);
+  });
+});
