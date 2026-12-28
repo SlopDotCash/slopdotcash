@@ -584,3 +584,18 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees aws-sdk and aws-amplify imports", () => {
+    const root = makeTempDir("vs-emu-aws-sdk-v2-");
+    writeFiles(root, {
+      "src/cloud.ts": [
+        'import AWS from "aws-sdk";',
+        'import { Amplify } from "aws-amplify";',
+        'import { getCurrentUser } from "@aws-amplify/auth";',
+      ].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service)).toEqual(["aws"]);
+  });
+});

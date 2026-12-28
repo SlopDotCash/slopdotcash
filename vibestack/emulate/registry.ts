@@ -593,6 +593,8 @@ const KNOWN_SDK_TO_SERVICE: Readonly<Record<string, string>> = {
   "@deepgram/sdk": "deepgram",
   "livekit-server-sdk": "livekit",
   "livekit-client": "livekit",
+  "aws-sdk": "aws",
+  "aws-amplify": "aws",
   cloudflare: "cloudflare",
   "@linear/sdk": "linear",
   octokit: "github",
@@ -749,6 +751,7 @@ function inferServiceFromSdk(specifier: string): string | undefined {
   if (Object.hasOwn(KNOWN_SDK_TO_SERVICE, pkgName)) return KNOWN_SDK_TO_SERVICE[pkgName];
   if (pkgName.startsWith("@aws-sdk/")) return "aws";
   if (pkgName.startsWith("@octokit/")) return "github";
+  if (pkgName.startsWith("@aws-amplify/")) return "aws";
   return undefined;
 }
 
