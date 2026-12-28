@@ -584,3 +584,17 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("skips androidTest and testFixtures directories", () => {
+    const root = makeTempDir("vs-emu-android-test-dirs-");
+    writeFiles(root, {
+      "src/androidTest/Pay.kt": "import com.stripe.Stripe\n",
+      "src/testFixtures/Chat.kt": "import com.openai.OpenAI\n",
+      "src/app.ts": 'import { Resend } from "resend";\n',
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service)).toEqual(["resend"]);
+  });
+});
