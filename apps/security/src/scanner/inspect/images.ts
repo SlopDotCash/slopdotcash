@@ -218,7 +218,9 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
   const tables = directory(bytes, 12, count, 16, (index) => ({ tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 8), length: uint32(bytes, index + 12) }));
   const end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
   const head = tables?.findLast((table) => table.tag === "head" || table.tag === "bhed");
-  return end !== null && head !== undefined && head.length >= 12 && bytes.length <= align4(end);
+  const gdef = tables?.find((table) => table.tag === "GDEF");
+  const gdefLength = gdef === undefined ? undefined : ({ "1.0": 12, "1.2": 14, "1.3": 18 } as Record<string, number>)[`${uint16(bytes, gdef.offset)}.${uint16(bytes, gdef.offset + 2)}`];
+  return end !== null && head !== undefined && head.length >= 12 && (gdef === undefined || (gdefLength !== undefined && gdef.length >= gdefLength)) && bytes.length <= align4(end);
 }
 
 function wellFormedWoff(bytes: Uint8Array): boolean {
