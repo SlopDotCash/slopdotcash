@@ -34,4 +34,23 @@ describe('scanner sfnt VORG table (spec/security/admission.md, "Every reviewed b
     expect(wellFormedImage("a.ttf", font(11, 1, 0, 1))).toBeNull();
     expect(wellFormedImage("a.ttf", font(7, 1, 0, 0))).toBeNull();
   });
+
+  it("validates every VORG entry when the directory repeats the tag", () => {
+    const dup = (secondMajor: number): Uint8Array => {
+      const bytes = new Uint8Array(148);
+      const view = new DataView(bytes.buffer);
+      const tag = (offset: number, text: string) => bytes.set(new TextEncoder().encode(text), offset);
+      view.setUint32(0, 0x00010000);
+      view.setUint16(4, 3);
+      tag(12, "head"); view.setUint32(20, 76); view.setUint32(24, 54);
+      tag(28, "VORG"); view.setUint32(36, 132); view.setUint32(40, 8);
+      tag(44, "VORG"); view.setUint32(52, 140); view.setUint32(56, 8);
+      view.setUint32(76, 0x00010000); view.setUint32(88, 0x5f0f3cf5); view.setUint16(94, 1000);
+      view.setUint16(132, 1);
+      view.setUint16(140, secondMajor);
+      return bytes;
+    };
+    expect(wellFormedImage("a.ttf", dup(1))).toBe("sfnt");
+    expect(wellFormedImage("a.ttf", dup(2))).toBeNull();
+  });
 });
