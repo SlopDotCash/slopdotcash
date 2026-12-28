@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin heap-pendo-smartlook SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-heap-pendo-smartlook-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.heapanalytics.Client", "import com.pendo.Client", "import com.smartlook.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["heap", "pendo", "smartlook"]);
+  });
+});
