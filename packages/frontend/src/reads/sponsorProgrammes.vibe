@@ -161,32 +161,32 @@ function uiMessage(failure: { readonly _tag: string; readonly message?: string }
   return failure._tag === "Refused" && typeof failure.message === "string" && failure.message !== "" ? failure.message : fallback
 }
 
-export effect function submitSponsorProgramme(body: CreateSponsorProgrammeBody) {
-  return call(createSponsorProgramme, { body }, { limitBytes: writeLimitBytes }) catch effect (failure) => {
+export effect function submitSponsorProgramme(body: CreateSponsorProgrammeBody, expectedActor: string) {
+  return call(createSponsorProgramme, { body }, { limitBytes: writeLimitBytes, expectedActor }) catch effect (failure) => {
     throw new SponsorProgrammeUiError({ message: uiMessage(failure, "Could not create sponsor programme. Try again.") })
   }
 }
 
-export effect function submitSponsorDeposit(id: string, body: RecordSponsorDepositBody) {
-  return call(recordSponsorDeposit, { params: { id }, body }, { limitBytes: writeLimitBytes }) catch effect (failure) => {
+export effect function submitSponsorDeposit(id: string, body: RecordSponsorDepositBody, expectedActor: string) {
+  return call(recordSponsorDeposit, { params: { id }, body }, { limitBytes: writeLimitBytes, expectedActor }) catch effect (failure) => {
     throw new SponsorProgrammeUiError({ message: uiMessage(failure, "Could not record deposit. Try again.") })
   }
 }
 
-export effect function submitSponsorIntent(id: string, body: CreateSponsorIntentBody) {
-  return call(createSponsorIntent, { params: { id }, body }, { limitBytes: writeLimitBytes }) catch effect (failure) => {
+export effect function submitSponsorIntent(id: string, body: CreateSponsorIntentBody, expectedActor: string) {
+  return call(createSponsorIntent, { params: { id }, body }, { limitBytes: writeLimitBytes, expectedActor }) catch effect (failure) => {
     throw new SponsorProgrammeUiError({ message: uiMessage(failure, "Could not submit balance intent. Try again.") })
   }
 }
 
-export effect function submitCancelSponsorIntent(id: string, intentId: string) {
-  return call(cancelSponsorIntent, { params: { id, intentId }, body: {} }, { limitBytes: writeLimitBytes }) catch effect (failure) => {
+export effect function submitCancelSponsorIntent(id: string, intentId: string, expectedActor: string) {
+  return call(cancelSponsorIntent, { params: { id, intentId }, body: {} }, { limitBytes: writeLimitBytes, expectedActor }) catch effect (failure) => {
     throw new SponsorProgrammeUiError({ message: uiMessage(failure, "Could not cancel pending intent. Try again.") })
   }
 }
 
-export effect function submitExecuteSponsorIntent(id: string, intentId: string) {
-  return call(executeSponsorIntent, { params: { id, intentId }, body: {} }, { limitBytes: writeLimitBytes }) catch effect (failure) => {
+export effect function submitExecuteSponsorIntent(id: string, intentId: string, expectedActor: string) {
+  return call(executeSponsorIntent, { params: { id, intentId }, body: {} }, { limitBytes: writeLimitBytes, expectedActor }) catch effect (failure) => {
     throw new SponsorProgrammeUiError({ message: uiMessage(failure, "Could not execute pending intent. Try again.") })
   }
 }

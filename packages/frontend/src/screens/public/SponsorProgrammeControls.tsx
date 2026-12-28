@@ -17,12 +17,14 @@ import { formatMinorAsset, formatMinorInput, parseStableDisplayToMinor } from ".
 
 function SponsorControlsPanel({
   runtime,
+  sponsorGithubId,
   detail,
   onUpdated,
   statusNotice,
   onNotice,
 }: {
   runtime: PageRuntime;
+  sponsorGithubId: string;
   detail: SponsorProgrammeDetail;
   onUpdated: () => void;
   statusNotice: string;
@@ -67,7 +69,7 @@ function SponsorControlsPanel({
         month: depositMonth.trim() === "" ? null : depositMonth.trim(),
         txHash: depositTxHash.trim() === "" ? null : depositTxHash.trim(),
         note: depositNote.trim(),
-      }),
+      }, sponsorGithubId),
       () => {
         setDepositAmount("");
         setDepositTxHash("");
@@ -98,7 +100,7 @@ function SponsorControlsPanel({
         amountMinor,
         ...(intentKind === "reallocate" ? { targetProjectId: chosenTarget } : {}),
         note: intentNote.trim(),
-      }),
+      }, sponsorGithubId),
       () => {
         setIntentNote("");
         onNotice(intentKind === "reallocate" ? "Reallocation intent recorded." : "Refund intent recorded.");
@@ -157,7 +159,7 @@ function SponsorControlsPanel({
                 loading={intentAction.busy}
                 onClick={() => {
                   onNotice("");
-                  intentAction.act(submitExecuteSponsorIntent(programme.id, pendingIntent.id), () => {
+                  intentAction.act(submitExecuteSponsorIntent(programme.id, pendingIntent.id, sponsorGithubId), () => {
                     onNotice("Intent executed.");
                     onUpdated();
                   });
@@ -172,7 +174,7 @@ function SponsorControlsPanel({
                 loading={intentAction.busy}
                 onClick={() => {
                   onNotice("");
-                  intentAction.act(submitCancelSponsorIntent(programme.id, pendingIntent.id), () => {
+                  intentAction.act(submitCancelSponsorIntent(programme.id, pendingIntent.id, sponsorGithubId), () => {
                     onNotice("Pending intent cancelled.");
                     onUpdated();
                   });
@@ -265,6 +267,7 @@ export function SponsorProgrammeControls({
     <SponsorControlsPanel
       key={`${detail.programme.id}:${detail.programme.availableMinor}:${pendingId}`}
       runtime={runtime}
+      sponsorGithubId={detail.programme.sponsorGithubId}
       detail={detail}
       onUpdated={onUpdated}
       statusNotice={statusNotice}

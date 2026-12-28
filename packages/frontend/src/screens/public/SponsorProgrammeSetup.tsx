@@ -77,6 +77,7 @@ function SponsorProgrammeSetupForm({
   const submit = (event: FormEvent) => {
     event.preventDefault();
     setValidationError("");
+    if (signedIn === undefined) return;
     if (!termsAccepted) {
       setValidationError("Accept the sponsor programme terms before creating a programme.");
       return;
@@ -110,7 +111,7 @@ function SponsorProgrammeSetupForm({
         rulesSha256: rulesSha256.trim().toLowerCase(),
         termsVersion: SPONSOR_PROGRAMME_TERMS.version,
         termsSha256: SPONSOR_PROGRAMME_TERMS.sha256,
-      }),
+      }, signedIn.githubId),
       (answer) => {
         setCreatedId(answer.programme.id);
         setNotice(`Sponsor programme ${answer.programme.id} created with signed terms.`);
