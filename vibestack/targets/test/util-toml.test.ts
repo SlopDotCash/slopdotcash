@@ -12,6 +12,11 @@ describe("parseTomlStringArray", () => {
     expect(parseTomlStringArray('[workspace]\nmembers = ["crates/a", "crates/b"] # comment', workspace, "members")).toEqual(["crates/a", "crates/b"]);
   });
 
+  it("reads a spaced section header and a quoted key", () => {
+    expect(parseTomlStringArray('[ workspace ]\n"members" = ["crates/a"]', workspace, "members")).toEqual(["crates/a"]);
+    expect(parseTomlStringArray("[workspace]\n'members' = ['crates/b']", workspace, "members")).toEqual(["crates/b"]);
+  });
+
   it("does not swallow the next key's array when the value is not an array", () => {
     expect(parseTomlStringArray('[workspace]\nmembers = "crates/a"\nexclude = ["crates/b"]', workspace, "members")).toEqual([]);
     expect(parseTomlStringArray("[workspace]\nmembers = 3\nexclude = ['crates/b']", workspace, "members")).toEqual([]);

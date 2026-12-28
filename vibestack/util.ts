@@ -555,12 +555,12 @@ export function parseTomlStringArray(content: string, sectionHeaderRe: RegExp, k
     if (!line) continue;
     if (line.startsWith("[")) {
       if (collecting) break;
-      inSection = sectionHeaderRe.test(line);
+      inSection = sectionHeaderRe.test(line.replace(/^\[\s+/, "[").replace(/\s+\]$/, "]"));
       continue;
     }
     if (!inSection) continue;
     if (!collecting) {
-      const m = new RegExp(`^${keyName}\\s*=\\s*(.*)$`).exec(line);
+      const m = new RegExp(`^["']?${keyName}["']?\\s*=\\s*(.*)$`).exec(line);
       if (!m) continue;
       if (m[1]!.trim() && !m[1]!.trimStart().startsWith("[")) continue;
       collecting = true;
