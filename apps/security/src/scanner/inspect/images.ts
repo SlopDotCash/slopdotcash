@@ -218,7 +218,18 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
   const tables = directory(bytes, 12, count, 16, (index) => ({ tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 8), length: uint32(bytes, index + 12) }));
   const end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
   const head = tables?.findLast((table) => table.tag === "head" || table.tag === "bhed");
-  return end !== null && head !== undefined && head.length >= 12 && bytes.length <= align4(end);
+  const loca = tables?.find((table) => table.tag === "loca");
+  const locaFormat = head !== undefined && head.length >= 52 ? uint16(bytes, head.offset + 50) : -1;
+  const locaEntry = locaFormat === 0 ? 2 : locaFormat === 1 ? 4 : 0;
+  const locaOffsets =
+    loca === undefined || locaEntry === 0
+      ? []
+      : Array.from({ length: loca.length / locaEntry }, (_, i) => (locaEntry === 4 ? uint32(bytes, loca.offset + 4 * i) : uint16(bytes, loca.offset + 2 * i)));
+  const locaOk =
+    loca === undefined ||
+    locaEntry === 0 ||
+    (loca.length >= 2 * locaEntry && loca.length % locaEntry === 0 && locaOffsets[0] === 0 && locaOffsets.every((value, i) => i === 0 || value >= (locaOffsets[i - 1] ?? 0)));
+  return end !== null && head !== undefined && head.length >= 12 && locaOk && bytes.length <= align4(end);
 }
 
 function wellFormedWoff(bytes: Uint8Array): boolean {
