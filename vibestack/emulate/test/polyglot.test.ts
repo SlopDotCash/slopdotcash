@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees pipedrive-directus-tomtom SDK imports", () => {
+    const root = makeTempDir("vs-emu-pipedrive-directus-tomtom-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "pipedrive";',
+        'import x1 from "@directus/sdk";',
+        'import x2 from "@tomtom-international/web-sdk-maps";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["directus", "pipedrive", "tomtom"]);
+  });
+});
