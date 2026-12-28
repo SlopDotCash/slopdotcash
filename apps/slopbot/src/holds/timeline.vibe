@@ -100,12 +100,13 @@ export effect function maintainerActedSince(job: MaintainerHoldJob, owner: typeo
     if (!Number.isFinite(atMillis) || passiveEvents.has(entry.event ?? "") || atMillis < start || actor == null || String(actor.id) === appUserId) continue
     actors.set(actor.id, actor)
   }
+  let unknown = false
   for (const actor of actors.values()) {
     const exemption = try maintainerPermissionOf(job.repositoryId, owner, actor)
-    if (exemption === "ExemptionUnknown") return "TimelineUnknown" satisfies MaintainerTimeline
+    if (exemption === "ExemptionUnknown") unknown = true
     if (exemption === "Exempt") return "MaintainerAction" satisfies MaintainerTimeline
   }
-  return "NoMaintainerAction" satisfies MaintainerTimeline
+  return (unknown ? "TimelineUnknown" : "NoMaintainerAction") satisfies MaintainerTimeline
 }
 
 function gateOf(source: SourceObservation): GateObservation {
