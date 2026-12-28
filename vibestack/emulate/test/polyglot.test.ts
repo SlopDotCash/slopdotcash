@@ -584,3 +584,17 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulate/JSX apostrophe comments", () => {
+  it("does not let a JSX text apostrophe swallow a trailing comment", () => {
+    const root = makeTempDir("vs-emu-jsx-apostrophe-");
+    writeFiles(root, {
+      "src/page.tsx": [
+        'import OpenAI from "openai";',
+        "export const el = <p>don't panic</p>; // https://api.stripe.com/v1",
+      ].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service)).toEqual(["openai"]);
+  });
+});

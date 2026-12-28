@@ -1500,6 +1500,15 @@ export function stripCommentsPreservingLines(content: string, ext = ".ts"): stri
       out += ch;
       continue;
     }
+    if (
+      ch === "'" &&
+      (lowerExt === ".tsx" || lowerExt === ".jsx") &&
+      /[A-Za-z]/.test(content[i - 1] ?? "") &&
+      /[A-Za-z]/.test(next ?? "")
+    ) {
+      out += ch;
+      continue;
+    }
     if (ch === "'") {
       state = "single";
       out += ch;
