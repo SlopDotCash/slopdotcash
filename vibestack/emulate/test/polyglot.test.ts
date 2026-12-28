@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees fauna-surreal-neo4j SDK imports", () => {
+    const root = makeTempDir("vs-emu-fauna-surreal-neo4j-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "faunadb";',
+        'import x1 from "surrealdb";',
+        'import x2 from "neo4j-driver";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["fauna", "neo4j", "surrealdb"]);
+  });
+});
