@@ -29,6 +29,8 @@ describe('scanner sfnt GPOS table (spec/security/admission.md, "Every reviewed b
     expect(wellFormedImage("a.ttf", font(1, 2, 14))).toBeNull();
     expect(wellFormedImage("a.ttf", font(2, 0, 14))).toBeNull();
     expect(wellFormedImage("a.ttf", font(0, 0, 10))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(0, 10, 10))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(0, 11, 14))).toBeNull();
     expect(wellFormedImage("a.ttf", font(1, 0, 9))).toBeNull();
     expect(wellFormedImage("a.ttf", font(1, 1, 13))).toBeNull();
     expect(wellFormedImage("a.ttf", font(1, 1, 10))).toBeNull();
