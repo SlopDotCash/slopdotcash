@@ -224,6 +224,20 @@ describe("emulate/polyglot audit & comment stripping", () => {
     expect(audit.warnings).toHaveLength(4);
   });
 
+  it("does not classify a lookalike host that merely ends with a known domain as that service", () => {
+    const root = makeTempDir("vs-emu-host-boundary-");
+    writeFiles(root, {
+      "src/urls.ts": [
+        'export const a = "https://notopenai.com/v1/models";',
+        'export const b = "https://evil-stripe.com/v1/charges";',
+        'export const c = "https://api.openai.com/v1/models";',
+      ].join("\n"),
+    });
+
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service)).toEqual(["evil-stripe", "notopenai", "openai"]);
+  });
+
   it("rejects symlinks escaping project root in computeContractHash", () => {
     const outside = makeTempDir("vs-emu-outside-");
     const secretFile = path.join(outside, "secret.txt");
