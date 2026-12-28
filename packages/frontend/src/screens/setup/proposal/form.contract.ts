@@ -342,3 +342,26 @@ export const legalTermsAreCarriedTrimmedIntoTheManifest = vectors<Proposal, read
     return [terms.copyright.claimedLegalHolder, terms.inbound.termsUrl, terms.inbound.version, terms.inbound.acceptance, terms.assignment?.assignee, terms.assignment?.instrumentUrl, terms.assignment?.version] as const;
   },
 );
+
+export const legalHexIsCarriedTrimmedAndLowercaseIntoTheManifest = vectors<Proposal, readonly [unknown, unknown, unknown, unknown, unknown, unknown]>(
+  [
+    [legalTermsProposal, [undefined, undefined, undefined, legalTermsProposal.inboundCommit, "a".repeat(64), "b".repeat(64)]],
+    [
+      {
+        ...legalTermsProposal,
+        inboundCommit: ` ${legalTermsProposal.inboundCommit.toUpperCase()}\n`,
+        inboundDigest: `${"A".repeat(64)} `,
+        assignmentDigest: ` ${"B".repeat(64)}`,
+      },
+      [undefined, undefined, undefined, legalTermsProposal.inboundCommit, "a".repeat(64), "b".repeat(64)],
+    ],
+  ],
+  (proposal) => {
+    const errors = proposalErrors(proposal);
+    const terms = draftManifest({ proposal, actor: undefined, valid: true, now }).manifest.terms as {
+      inbound: { commitSha: unknown; fileSha256: unknown };
+      assignment: { fileSha256: unknown } | null;
+    };
+    return [errors.inboundCommit, errors.inboundDigest, errors.assignmentDigest, terms.inbound.commitSha, terms.inbound.fileSha256, terms.assignment?.fileSha256] as const;
+  },
+);
