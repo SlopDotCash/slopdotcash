@@ -335,11 +335,12 @@ effect function issuePossessionChallenge(bearer: Bearer, claimId: string) {
   const position = positionOf(loaded, claim.id)
   const sent = send(partition, () => [{ event: { type: "issuePossessionChallenge", claim: position }, by: bearer.githubId, facts: { kind: "possessionChallenge", id: challengeId } }], freshContext(loaded.state.clock)) catch effect (error) => match (error) {
     when Rejected: undefined;
+    when Conflict: undefined;
     default: throw error;
   }
   if (sent === undefined) {
     const raced = try attestationOf(claim.id)
-    if (raced === undefined) return try die(new Error("a possession challenge was refused without an attestation"))
+    if (raced === undefined) throw refused(postWalletClaimsByIdPossession.possessionChallengeUnavailable)
     return traced(possessionView(claim.wallet_address, raced), 200, "no-store")
   }
   return traced({ schemaVersion: 1, challenge, message: possessionMessage(challenge) }, 201, "no-store")
