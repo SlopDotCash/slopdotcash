@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees brevo-sparkpost-klaviyo SDK imports", () => {
+    const root = makeTempDir("vs-emu-brevo-sparkpost-klaviyo-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "@getbrevo/brevo";',
+        'import x1 from "sparkpost";',
+        'import x2 from "klaviyo-api";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["brevo", "klaviyo", "sparkpost"]);
+  });
+});
