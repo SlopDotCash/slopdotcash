@@ -198,17 +198,81 @@ effect function driftingSplitSearch(reconcileOnRetry: boolean, tolerant = false)
   return { collected: typeof collected === "string" ? collected : collected.map((node) => node.id), parentStarts, slices: stats.searchSliceCount, queries: queries.length, left }
 }
 
+effect function unsplittableSearch(tolerant: boolean, totalCount: number, returned: number) {
+  const stats = { searchSliceCount: 0 }
+  const left: { readonly ids: number; readonly range: string }[] = []
+  const churn = (ids: ReadonlyArray<string>, range: string) => {
+    left.push({ ids: ids.length, range })
+  }
+  function read(_range: string, after: string | null): SearchPage<Reference> {
+    const offset = Number(after ?? 0)
+    const nodes = Array.from({ length: Math.max(0, Math.min(100, returned - offset)) }, (_, index) => ({ id: `I_${offset + index}` }))
+    const end = offset + nodes.length
+    return { totalCount, nodes, hasNextPage: end < returned, endCursor: end < returned ? String(end) : null }
+  }
+  const collected = collectSearch({ read: (range, after) => Effect.sync(() => read(range, after)), id: (node: Reference) => node.id, stats, ...(tolerant ? { churn } : {}) }, from, from + 1_000) catch (error) => `${error._tag}: ${error.message}`
+  return { collected: typeof collected === "string" ? collected : collected.map((node) => node.id), left }
+}
+
+effect function minimumSliceWithinRetry(reconciles: boolean, rightCount = 947) {
+  const stats = { searchSliceCount: 0 }
+  const parent = try searchRange(from, from + 2_000)
+  const left = try searchRange(from, from + 1_000)
+  const markers: string[] = []
+  let parentReads = 0
+  function read(range: string): SearchPage<Reference> {
+    if (range === parent) {
+      parentReads += 1
+      return { totalCount: 950, nodes: [], hasNextPage: false, endCursor: null }
+    }
+    const ids = range === left
+      ? ["A", "B", reconciles && parentReads === 2 ? "C" : "A"]
+      : Array.from({ length: rightCount }, (_, index) => `R_${index}`)
+    return { totalCount: ids.length, nodes: ids.map((id) => ({ id })), hasNextPage: false, endCursor: null }
+  }
+  const result = try collectSearch({
+    read: (range) => Effect.sync(() => read(range)),
+    id: (node: Reference) => node.id,
+    stats,
+    churn: (_ids, range) => { markers.push(range) },
+  }, from, from + 2_000)
+  return { count: result.length, parentReads, markers }
+}
+
 it.effect('A split Search range whose children disagree with the parent is repeated once and a second disagreement refuses the snapshot (spec/points/census.md, "A split Search range whose children disagree with the parent count is repeated once"; spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass")', () => effect {
   const reconciled = try driftingSplitSearch(true)
   const drifting = try driftingSplitSearch(false)
   const kept = try driftingSplitSearch(false, true)
   const parentRange = try searchRange(from, to)
+  const secondRange = try searchRange(from, from + 1_000)
+  const unsplittable = `SearchIncomplete: GitHub Search cannot reconcile 3 results in a minimum-size range (${secondRange}); refusing a snapshot with incomplete or capped results`
+  const capped = `SearchIncomplete: GitHub Search cannot reconcile 1001 results in a minimum-size range (${secondRange}); refusing a snapshot with incomplete or capped results`
   try same(
-    { reconciled, drifting, kept },
+    {
+      reconciled,
+      drifting,
+      kept,
+      secondKept: try unsplittableSearch(true, 3, 2),
+      secondStrict: try unsplittableSearch(false, 3, 2),
+      cappedKept: try unsplittableSearch(true, 1001, 1000),
+      cappedStrict: try unsplittableSearch(false, 1001, 1000),
+      cappedComplete: try unsplittableSearch(true, 960, 960),
+      nestedReconciled: try minimumSliceWithinRetry(true),
+      nestedKept: try minimumSliceWithinRetry(false),
+      nestedFirstAttempt: try minimumSliceWithinRetry(false, 948),
+    },
     {
       reconciled: { collected: Array.from({ length: 587 }, (_, index) => `I_${index}`), parentStarts: 2, slices: 4, queries: 19, left: [] },
       drifting: { collected: `SearchIncomplete: Split GitHub Search returned 587 unique references but parent reported 592 for ${parentRange}`, parentStarts: 2, slices: 6, queries: 26, left: [] },
       kept: { collected: Array.from({ length: 587 }, (_, index) => `I_${index}`), parentStarts: 2, slices: 6, queries: 26, left: [{ ids: 0, range: parentRange }] },
+      secondKept: { collected: ["I_0", "I_1"], left: [{ ids: 0, range: secondRange }] },
+      secondStrict: { collected: unsplittable, left: [] },
+      cappedKept: { collected: Array.from({ length: 1000 }, (_, index) => `I_${index}`), left: [{ ids: 0, range: secondRange }] },
+      cappedStrict: { collected: capped, left: [] },
+      cappedComplete: { collected: Array.from({ length: 960 }, (_, index) => `I_${index}`), left: [] },
+      nestedReconciled: { count: 950, parentReads: 2, markers: [] },
+      nestedKept: { count: 949, parentReads: 2, markers: [secondRange, try searchRange(from, from + 2_000)] },
+      nestedFirstAttempt: { count: 950, parentReads: 1, markers: [secondRange] },
     },
   )
 })
