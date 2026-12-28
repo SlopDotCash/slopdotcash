@@ -437,12 +437,12 @@ export async function walk(fetchJson: JsonFetcher, url: string): Promise<Readonl
   try {
     for (let i = 0; i < MAX_PAGES; i += 1) {
       const data = asRecord(await fetchJson(url + query));
-      if (data === null || !Array.isArray(data.payments) || typeof data.through !== "number" || !Number.isInteger(data.through)) {
+      if (data === null || !Array.isArray(data.payments) || typeof data.through !== "number" || !Number.isSafeInteger(data.through) || data.through < 0) {
         return null;
       }
       for (const item of data.payments as ReadonlyArray<unknown>) out.push(item);
       if (data.next === null || data.next === undefined) return out;
-      if (typeof data.next !== "number" || !Number.isInteger(data.next)) return null;
+      if (typeof data.next !== "number" || !Number.isSafeInteger(data.next) || data.next < 0) return null;
       query = `?after=${data.next}&through=${data.through}`;
     }
   } catch {
