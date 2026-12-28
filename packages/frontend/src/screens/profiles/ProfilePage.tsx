@@ -1,5 +1,5 @@
 // spec/frontend/views.md, "Story: Read a contributor's profile"; spec/frontend/views.md, "A profile login resolves through membership, current actors, directory and journal in that order, and any current source vetoes a stale login"; spec/frontend/rankedSnapshot.md, "A candidate check records score and payment results separately"; spec/frontend/requests.md, "Only the current request may publish its validated result"; spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"; spec/backend/recruitingOptIn.md, "Story: Request an employer introduction strictly via Slop Inbox"
-import type { PublicMember } from "@repo/backend/client";
+import { maxMessageLength, minMessageLength, type PublicMember } from "@repo/backend/client";
 import { journalPenaltyAppliedThirds, type LeaderboardSnapshot } from "@repo/points/client";
 import type { CycleIndex } from "@repo/settlement/client";
 import { Alert, Button, cn, DataState, Disclosure, ExternalLink, Field, focusRing, Input, NotFound, Select, shell, Skeleton, Status, target, Textarea } from "@repo/ui";
@@ -410,6 +410,14 @@ function Penalties({ boot, snapshot, applied, actor }: Pick<Board, "boot" | "sna
   );
 }
 
+/** @throws {never} */
+export function introductionReady(company: string, roleTitle: string, message: string): boolean {
+  const companyLength = [...company.trim()].length;
+  const roleLength = [...roleTitle.trim()].length;
+  const messageLength = [...message.trim()].length;
+  return companyLength >= 2 && companyLength <= 100 && roleLength >= 2 && roleLength <= 100 && messageLength >= minMessageLength && messageLength <= maxMessageLength;
+}
+
 function RecruitingCard({ runtime, login, signedIn, isOwn }: { runtime: PageRuntime; login: string; signedIn: boolean; isOwn: boolean }) {
   const read = useOnce(runtime, `recruiting-profile:${login.toLowerCase()}`, () => readRecruitingProfile(login));
   const [company, setCompany] = useState("");
@@ -421,8 +429,10 @@ function RecruitingCard({ runtime, login, signedIn, isOwn }: { runtime: PageRunt
   if (read.status !== "done" || !read.value.optedIn) return null;
   const status = read.value;
 
+  const ready = introductionReady(company, roleTitle, message);
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    if (!ready) return;
     act(requestRecruitingIntro({ targetLogin: status.login, company, roleTitle, message, ...(projectId === "" ? {} : { projectId }) }), () => {
       setCompany("");
       setRoleTitle("");
@@ -478,11 +488,12 @@ function RecruitingCard({ runtime, login, signedIn, isOwn }: { runtime: PageRunt
                 </Field>
               ) : null}
               <Field label="Message">
-                <Textarea value={message} maxLength={1000} rows={3} placeholder="Introduce your team and role. Delivered strictly to their Slop Inbox." onChange={(event) => setMessage(event.target.value)} />
+                <Textarea value={message} maxLength={maxMessageLength} rows={3} placeholder="Introduce your team and role. Delivered strictly to their Slop Inbox." onChange={(event) => setMessage(event.target.value)} />
               </Field>
+              <p className="text-sm text-muted-foreground">Company and role need 2 to 100 characters; the message needs {minMessageLength} to {maxMessageLength} characters.</p>
               {notice ? <p role="status" className="text-sm text-foreground">{notice}</p> : null}
               {error ? <Alert variant="destructive">{error}</Alert> : null}
-              <Button type="submit" size="sm" className="self-start" loading={busy}>
+              <Button type="submit" size="sm" className="self-start" loading={busy} disabled={!ready}>
                 <Mail aria-hidden className="size-4" />
                 Send via Slop Inbox
               </Button>
