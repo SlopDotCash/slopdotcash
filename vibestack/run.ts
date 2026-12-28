@@ -1169,8 +1169,9 @@ export function parseCommandString(command: string): ParsedCommand | undefined {
   for (let i = 0; i < command.length; i += 1) {
     const ch = command[i]!;
     if (quote) {
-      if (ch === "\\" && quote === '"' && i + 1 < command.length) {
-        current += command[++i];
+      if (ch === "\\" && quote === '"' && i + 1 < command.length && '"\\$`\n'.includes(command[i + 1]!)) {
+        const next = command[++i]!;
+        if (next !== "\n") current += next;
       } else if (ch === quote) {
         quote = null;
       } else {
