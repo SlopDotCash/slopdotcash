@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names r2dev-trycloudflare-windowsnet hosts", () => {
+    const root = makeTempDir("vs-emu-r2dev-trycloudflare-windowsnet-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://pub-abc.r2.dev/photo.jpg";',
+        'export const u1 = "https://random-words.trycloudflare.com";',
+        'export const u2 = "https://myaccount.blob.core.windows.net/container/photo.jpg";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["azure", "cloudflare"]);
+  });
+});
