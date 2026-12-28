@@ -555,14 +555,18 @@ export function parseSseStream(text: string): readonly ParsedSseFrame[] {
   let dataLines: string[] = [];
 
   const flush = (): void => {
-    if (dataLines.length === 0 && currentEvent === undefined && currentId === undefined) return;
+    // A block with no data dispatches nothing; its `id` is the last event ID
+    // and stays on the frames that follow until another `id` replaces it.
+    if (dataLines.length === 0) {
+      currentEvent = undefined;
+      return;
+    }
     const rawData = dataLines.join("\n");
     frames.push({
       ...(currentId !== undefined ? { id: currentId } : {}),
       ...(currentEvent !== undefined ? { event: currentEvent } : {}),
       data: parseSseDataValue(rawData),
     });
-    currentId = undefined;
     currentEvent = undefined;
     dataLines = [];
   };

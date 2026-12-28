@@ -27,6 +27,7 @@ import {
   loadManifest,
   matchesPathGlob,
   paginateSlice,
+  parseSseStream,
   pcm16Tone,
   REDACTED,
   redactHeaders,
@@ -577,6 +578,13 @@ describe("emulate/fixtures", () => {
 // ---------------------------------------------------------------------------
 
 describe("emulate/verify", () => {
+  it("keeps an SSE id on the frames after its block and dispatches no frame for a data-less block", () => {
+    expect(parseSseStream("id: 5\n\ndata: hello\n\ndata: world\n\n")).toEqual([
+      { id: "5", data: "hello" },
+      { id: "5", data: "world" },
+    ]);
+  });
+
   it("redacts headers, URLs, secret JSON keys, and token patterns, and refuses unredacted secrets", () => {
     const fakeJwt = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c";
     const fakeSk = "sk_live_9999999999999999";
