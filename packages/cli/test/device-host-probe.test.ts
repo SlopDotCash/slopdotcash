@@ -203,4 +203,35 @@ describe("device host binding, loopback classification, and IPv6 probeAppDir", (
       ws.cleanup();
     }
   });
+
+  test("does not treat a short-group IPv4-mapped host as loopback, so the exposure warning still shows", async () => {
+    const ws = makeWorkspace();
+    try {
+      const ctx = makeCtx(ws.rootDir);
+      for (const host of ["::ffff:7.240.0.1", "::ffff:0.127.0.0", "[::ffff:7f0:1]"]) {
+        const result = await runDeviceWith(
+          {
+            flags: {
+              app: undefined,
+              host,
+              port: "5173",
+              https: false,
+              ios: false,
+              android: false,
+              target: undefined,
+              "dry-run": true,
+            },
+          },
+          ctx,
+          makeOps(),
+        );
+        expect(result.ok).toBe(true);
+        const data = result.data as { networkUrls: readonly string[]; exposureWarning?: string };
+        expect(data.networkUrls).toHaveLength(1);
+        expect(data.exposureWarning).toBeDefined();
+      }
+    } finally {
+      ws.cleanup();
+    }
+  });
 });

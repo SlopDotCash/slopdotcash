@@ -121,7 +121,9 @@ function isLoopbackHost(host: string): boolean {
   if (bare === "localhost" || bare === "localhost.") return true;
   if (net.isIPv4(bare)) return bare.startsWith("127.");
   const ipv6 = canonicalIpv6Bracketed(bare);
-  return ipv6 === "[::1]" || (ipv6 !== undefined && ipv6.startsWith("[::ffff:7f"));
+  if (ipv6 === "[::1]") return true;
+  const mapped = ipv6 === undefined ? null : /^\[::ffff:([0-9a-f]{1,4}):[0-9a-f]{1,4}\]$/u.exec(ipv6);
+  return mapped !== null && (Number.parseInt(mapped[1] ?? "", 16) >> 8) === 127;
 }
 
 async function probeAppDir(baseUrl: string): Promise<string | undefined> {
