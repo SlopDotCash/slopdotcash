@@ -375,7 +375,7 @@ export function BlogEditor({ view, onSave, onAct, onUpload, onRetry }: EditorPro
             <span className="text-sm">
               Uploading {page.sentParts} of {page.totalParts} parts
             </span>
-            <Progress value={page.sentParts} max={page.totalParts} />
+            <Progress value={page.sentParts} max={page.totalParts} aria-label="Upload progress" />
           </div>
         ) : null}
         <div role="toolbar" aria-label="Formatting" className="flex gap-1 rounded-lg border border-border p-1">

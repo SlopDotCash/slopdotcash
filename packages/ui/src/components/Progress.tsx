@@ -3,6 +3,8 @@ import * as ProgressPrimitive from "@radix-ui/react-progress";
 import { cn } from "../lib/cn.ts";
 
 export type ProgressProps = Omit<ComponentProps<typeof ProgressPrimitive.Root>, "children"> & {
+  /** What is progressing, the bar's accessible name: a progressbar without one is announced as a bare percentage. */
+  "aria-label": string;
   /** How much is done, from 0 to `max`; leave out while the amount is unknown. */
   value?: number | null;
   /** The value that means done. */
