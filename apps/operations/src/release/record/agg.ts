@@ -65,6 +65,10 @@ function asNumber(value: unknown, fallback = 0): number {
   return typeof value === "number" && Number.isFinite(value) ? value : fallback;
 }
 
+function asCount(value: unknown): number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : 0;
+}
+
 function usdc(minor: unknown): number {
   if (typeof minor === "bigint") return Number(minor) / 1e6;
   if (typeof minor === "number" && Number.isSafeInteger(minor)) return Number(BigInt(minor)) / 1e6;
@@ -313,14 +317,14 @@ export function aggregateDisclosure(dInput: unknown) {
     capUsdc: usdc(basis.capMinor),
     allocatedUsdc: usdc(totals.allocatedMinor),
     paidUsdc: usdc(totals.observedAmountMinor),
-    transfers: asNumber(totals.observedTransfers),
-    rows: asNumber(totals.rows),
-    paidRows: asNumber(paidDirect?.rows),
-    unclaimedRows: asNumber(unclaimed?.rows),
+    transfers: asCount(totals.observedTransfers),
+    rows: asCount(totals.rows),
+    paidRows: asCount(paidDirect?.rows),
+    unclaimedRows: asCount(unclaimed?.rows),
     unclaimedUsdc: unclaimed !== null ? usdc(unclaimed.amountMinor) : 0,
-    heldRows: asNumber(held?.rows),
+    heldRows: asCount(held?.rows),
     heldUsdc: held !== null ? usdc(held.amountMinor) : 0,
-    unmatched: asNumber(totals.unmatchedObservedTransfers),
+    unmatched: asCount(totals.unmatchedObservedTransfers),
     platformFee: Boolean(totals.platformFeeTransfer),
     firstAt: times[0] ?? null,
     lastAt: times.at(-1) ?? null,
