@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin qdrant-weaviate-mistral SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-qdrant-weaviate-mistral-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import io.qdrant.Client", "import io.weaviate.Client", "import ai.mistral.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["mistral", "qdrant", "weaviate"]);
+  });
+});
