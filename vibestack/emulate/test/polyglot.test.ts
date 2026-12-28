@@ -584,3 +584,18 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("scans Vue, Svelte, Astro and MDX sources", () => {
+    const root = makeTempDir("vs-emu-sfc-");
+    writeFiles(root, {
+      "src/App.vue": '<script setup>\nimport Stripe from "stripe";\n</script>\n',
+      "src/Widget.svelte": '<script>\nimport OpenAI from "openai";\n</script>\n',
+      "src/Page.astro": '---\nimport twilio from "twilio";\n---\n',
+      "src/Post.mdx": 'import { Resend } from "resend";\n',
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(4);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["openai", "resend", "stripe", "twilio"]);
+  });
+});
