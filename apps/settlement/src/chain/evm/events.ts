@@ -151,7 +151,7 @@ const layouts: ReadonlyArray<Layout> = [
   {
     signature: "IdentityAuthorityRotationProposed(address,address,uint64)", indexed: 2, data: 1,
     read: (t, d) => ({ name: "IdentityAuthorityRotationProposed", current: t.address(), proposed: t.address(), effectiveAt: d.uint(U64_MAX) }),
-    valid: (e) => e.name === "IdentityAuthorityRotationProposed" && !isZero(e.proposed),
+    valid: (e) => e.name === "IdentityAuthorityRotationProposed" && !isZero(e.proposed) && e.proposed !== e.current,
   },
   { signature: "IdentityAuthorityRotationCancelled(address)", indexed: 1, data: 0, read: (t) => ({ name: "IdentityAuthorityRotationCancelled", proposed: t.address() }), valid: always },
   {
