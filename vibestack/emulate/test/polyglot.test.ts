@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees supabase-auth-helpers-postgrest-storage SDK imports", () => {
+    const root = makeTempDir("vs-emu-supabase-auth-helpers-postgrest-storage-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "@supabase/auth-helpers-nextjs";',
+        'import x1 from "@supabase/postgrest-js";',
+        'import x2 from "@supabase/storage-js";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["supabase"]);
+  });
+});
