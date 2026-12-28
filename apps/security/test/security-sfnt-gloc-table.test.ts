@@ -22,6 +22,28 @@ const font = (glocLength: number, version: number): Uint8Array => {
   return bytes;
 };
 
+// Two Gloc entries: a valid first table, then a second Gloc carrying the
+// given version. Every Gloc entry must be validated, not just the first.
+const fontDupGloc = (secondVersion: number): Uint8Array => {
+  const bytes = new Uint8Array(88);
+  const view = new DataView(bytes.buffer);
+  const tag = (offset: number, text: string) => bytes.set(new TextEncoder().encode(text), offset);
+  view.setUint32(0, 0x00010000);
+  view.setUint16(4, 3);
+  tag(12, "head");
+  view.setUint32(20, 60);
+  view.setUint32(24, 12);
+  tag(28, "Gloc");
+  view.setUint32(36, 72);
+  view.setUint32(40, 8);
+  tag(44, "Gloc");
+  view.setUint32(52, 80);
+  view.setUint32(56, 8);
+  view.setUint32(72, 0x00010000);
+  view.setUint32(80, secondVersion);
+  return bytes;
+};
+
 describe('scanner sfnt Gloc table (spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries")', () => {
   it("lists a font as media only when its Gloc table carries a real Graphite version and header", () => {
     expect(wellFormedImage("a.ttf", font(8, 0x00010000))).toBe("sfnt");
@@ -32,5 +54,7 @@ describe('scanner sfnt Gloc table (spec/security/admission.md, "Every reviewed b
     expect(wellFormedImage("a.ttf", font(4, 0x00010000))).toBeNull();
     expect(wellFormedImage("a.ttf", font(7, 0x00010000))).toBeNull();
     expect(wellFormedImage("a.ttf", font(0, 0x00010000))).toBeNull();
+    expect(wellFormedImage("a.ttf", fontDupGloc(0x00020000))).toBeNull();
+    expect(wellFormedImage("a.ttf", fontDupGloc(0x00010000))).toBeNull();
   });
 });
