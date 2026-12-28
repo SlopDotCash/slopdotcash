@@ -219,6 +219,7 @@ const SEGMENT = 0x18538067;
 const TRACKS = 0x1654ae6b;
 const DOCTYPE = 0x4282;
 const SEGMENT_PARTS: ReadonlySet<number> = new Set([0x114d9b74, 0x1549a966, TRACKS, 0x1f43b675, 0x1c53bb6b, 0x1254c367, 0x1043a770, 0xec, 0xbf]);
+const EBML_PARTS: ReadonlySet<number> = new Set([0x4286, 0x42f7, 0x42f2, 0x42f3, DOCTYPE, 0x4287, 0x4285, 0xec, 0xbf]);
 
 /** @throws {never} */
 function elements(bytes: Uint8Array, from: number, to: number): Element[] | null {
@@ -252,7 +253,9 @@ function elements(bytes: Uint8Array, from: number, to: number): Element[] | null
 export function wellFormedWebm(bytes: Uint8Array): boolean {
   const [head, segment, ...rest] = elements(bytes, 0, bytes.length) ?? [];
   if (head?.id !== EBML || segment?.id !== SEGMENT || rest.length > 0) return false;
-  const doctype = elements(bytes, head.start, head.end)?.find((element) => element.id === DOCTYPE);
+  const header = elements(bytes, head.start, head.end);
+  if (header === null || !header.every((element) => EBML_PARTS.has(element.id))) return false;
+  const doctype = header.find((element) => element.id === DOCTYPE);
   if (doctype === undefined || String.fromCharCode(...bytes.subarray(doctype.start, doctype.end)).replace(/\0+$/u, "") !== "webm") return false;
   const parts = elements(bytes, segment.start, segment.end);
   if (parts === null || !parts.some((part) => part.id === TRACKS)) return false;
