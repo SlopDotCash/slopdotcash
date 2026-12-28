@@ -584,3 +584,29 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("a padded baseUrlEnv still covers its service", () => {
+    const root = makeTempDir("vs-emu-base-url-env-trim-");
+    writeFiles(root, {
+      "src/env.ts": "export const a = process.env.STRIPE_API_KEY;\n",
+    });
+    saveManifest(root, {
+      version: 1,
+      entries: [
+        {
+          service: "payments",
+          kind: "http",
+          provider: "vibestack-custom",
+          baseUrlEnv: " STRIPE_BASE_URL ",
+          files: [],
+          status: "unverified",
+          contractHash: "",
+        },
+      ],
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.covered.map((s) => s.service)).toEqual(["stripe"]);
+    expect(audit.uncovered).toEqual([]);
+  });
+});

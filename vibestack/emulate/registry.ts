@@ -221,7 +221,7 @@ function validateEntry(raw: unknown, index: number, source: string): EmulatorEnt
     service: rec.service.trim(),
     kind: rec.kind as EmulatorKind,
     provider: rec.provider as EmulatorProvider,
-    baseUrlEnv: rec.baseUrlEnv,
+    baseUrlEnv: rec.baseUrlEnv.trim(),
     ...(typeof rec.docsUrl === "string" ? { docsUrl: rec.docsUrl } : {}),
     files: (rec.files as string[]).map((f) => normalizeContractFileEntry(f, source, index)),
     status: rec.status as EmulatorVerificationStatus,
