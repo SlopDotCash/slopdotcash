@@ -224,6 +224,21 @@ describe("emulate/polyglot audit & comment stripping", () => {
     expect(audit.warnings).toHaveLength(4);
   });
 
+  it("warns on Kotlin java.net.http and HttpURLConnection imports", () => {
+    const root = makeTempDir("vs-emu-kt-javanet-");
+    writeFiles(root, {
+      "src/main/kotlin/Net.kt": [
+        "import java.net.http.HttpClient",
+        "import java.net.HttpURLConnection",
+        "val client = HttpClient.newHttpClient()",
+      ].join("\n"),
+    });
+
+    const audit = auditExternalServices(root);
+    expect(audit.httpClients.map((h) => h.service).sort()).toEqual(["HttpURLConnection", "java.net.http"]);
+    expect(audit.warnings).toHaveLength(1);
+  });
+
   it("rejects symlinks escaping project root in computeContractHash", () => {
     const outside = makeTempDir("vs-emu-outside-");
     const secretFile = path.join(outside, "secret.txt");
