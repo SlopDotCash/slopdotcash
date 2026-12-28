@@ -1742,7 +1742,7 @@ export function auditExternalServices(root: string, options?: AuditExternalServi
             const parsed = new URL(rawUrl.replace(/\$\{[^}]+\}|\{[^}]*\}/g, "placeholder"));
             const service = inferServiceFromHost(parsed.hostname, parsed.pathname, ignoreHosts);
             if (service) {
-              record({ kind: "url", service, value: rawUrl, file: relFile, line: lineNo });
+              record({ kind: "url", service, value: rawUrl.replace(/[?#].*$/, ""), file: relFile, line: lineNo });
             }
           } catch {
             // Skip invalid URL literals

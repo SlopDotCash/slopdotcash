@@ -584,3 +584,20 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("does not record URL query strings or fragments", () => {
+    const root = makeTempDir("vs-emu-url-query-");
+    writeFiles(root, {
+      "src/pay.ts": [
+        'export const a = "https://api.stripe.com/v1/charges?api_key=querysecretvalue";',
+        'export const b = "https://api.twilio.com/2010-04-01#token=fragmentsecretvalue";',
+      ].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["stripe", "twilio"]);
+    expect(JSON.stringify(audit.uncovered)).not.toContain("querysecretvalue");
+    expect(JSON.stringify(audit.uncovered)).not.toContain("fragmentsecretvalue");
+    expect(audit.uncovered.find((s) => s.service === "stripe")?.references[0]?.value).toBe("https://api.stripe.com/v1/charges");
+  });
+});
