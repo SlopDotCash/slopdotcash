@@ -127,21 +127,19 @@ export interface CardEnrollment {
   readonly repo: string
   readonly by: number
   readonly depositsOff?: boolean | undefined
+  readonly source?: string | undefined
 }
 
 export effect function enableRepository(input: CardEnrollment, at: string) {
   const depositsOff = input.depositsOff === undefined ? null : Number(input.depositsOff)
-  try (try D1).run(sql`INSERT INTO card_repositories (repository_id, installation_id, owner, repo, enabled, enabled_since, enabled_by, updated_at, deposits_off)
-    VALUES (${input.repositoryId}, ${input.installationId}, ${input.owner}, ${input.repo}, 1, ${at}, ${input.by}, ${at}, coalesce(${depositsOff}, 0))
+  try (try D1).run(sql`INSERT INTO card_repositories (repository_id, installation_id, owner, repo, enabled, enabled_since, enabled_by, updated_at, deposits_off, source)
+    VALUES (${input.repositoryId}, ${input.installationId}, ${input.owner}, ${input.repo}, 1, ${at}, ${input.by}, ${at}, coalesce(${depositsOff}, 0), ${input.source ?? null})
     ON CONFLICT(repository_id) DO UPDATE SET
       installation_id = excluded.installation_id, owner = excluded.owner, repo = excluded.repo, enabled = 1,
       enabled_since = CASE WHEN card_repositories.enabled = 0 THEN excluded.enabled_since ELSE card_repositories.enabled_since END,
       enabled_by = CASE WHEN card_repositories.enabled = 0 THEN excluded.enabled_by ELSE card_repositories.enabled_by END,
-      updated_at = excluded.updated_at, deposits_off = coalesce(${depositsOff}, card_repositories.deposits_off)`)
-}
-
-export effect function noteSource(repositoryId: number, source: string) {
-  try (try D1).run(sql`UPDATE card_repositories SET source = ${source} WHERE repository_id = ${repositoryId} AND source IS NULL`)
+      updated_at = excluded.updated_at, deposits_off = coalesce(${depositsOff}, card_repositories.deposits_off),
+      source = CASE WHEN card_repositories.enabled = 0 THEN coalesce(card_repositories.source, excluded.source) ELSE card_repositories.source END`)
 }
 
 export effect function disableRepository(repositoryId: number, at: string) {

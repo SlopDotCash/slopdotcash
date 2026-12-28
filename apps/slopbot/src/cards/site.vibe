@@ -34,7 +34,7 @@ import { CardErrands } from "./jobsRoute.vibe"
 import { setTrusted, turnOffCards, turnOnCards } from "./repositories.vibe"
 import { CardService } from "./service.vibe"
 import { cardRepositoryNamed, mergeRecord, ownNotices, setupPull, setupPulls, trustedPeople } from "./siteStore.vibe"
-import { askRow, cardRepository, noteSource, noticesOf, standingAsksOf, waiveRejection } from "./store.vibe"
+import { askRow, cardRepository, noticesOf, standingAsksOf, waiveRejection } from "./store.vibe"
 import { changeWallet, depositsView } from "./wallet.vibe"
 
 schema NamedRepository { readonly id: number; readonly full_name: string }
@@ -244,8 +244,7 @@ effect function walletChanged(actor: Actor, repository: string, address: string 
 effect function switched(actor: Actor, { repository, enabled, source, depositsOff }: typeof CardSwitchBody.Type) {
   const held = try maintained(actor, repository)
   if (enabled) {
-    try turnOnCards(actor, held.request, depositsOff)
-    if (typeof source === "string" && arrivalPattern.test(source)) noteSource(held.canonical.repositoryId, source) catch () => undefined
+    try turnOnCards(actor, held.request, depositsOff, typeof source === "string" && arrivalPattern.test(source) ? source : undefined)
   } else try turnOffCards(actor, held.request)
   return try settled(held, true)
 }
