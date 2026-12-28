@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names helpscout-livechatinc-tawk hosts", () => {
+    const root = makeTempDir("vs-emu-helpscout-livechatinc-tawk-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://beacon-v2.helpscout.net/widget.js";',
+        'export const u1 = "https://cdn.livechatinc.com/tracking.js";',
+        'export const u2 = "https://embed.tawk.to/abc/default";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["helpscout", "livechat", "tawk"]);
+  });
+});
