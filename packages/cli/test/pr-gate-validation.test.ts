@@ -258,4 +258,23 @@ describe("pr-gate positional, --base, and git --end-of-options validation", () =
       fs.rmSync(outside, { recursive: true, force: true });
     }
   });
+
+  test("skips a dangling node_modules symlink in the base tree instead of throwing EEXIST", async () => {
+    const repo = createPrGateRepo();
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: repo, stdio: "ignore" });
+    try {
+      fs.symlinkSync(path.join(os.tmpdir(), "slop-cli-pr-gate-missing-target"), path.join(repo, "node_modules"));
+      git("add", "-A");
+      git("commit", "-q", "-m", "base with dangling node_modules symlink");
+      git("update-ref", "refs/remotes/origin/develop", "HEAD");
+      fs.rmSync(path.join(repo, "node_modules"));
+      fs.mkdirSync(path.join(repo, "node_modules"));
+      const rec = createRecorder();
+      const code = await runCli({ argv: ["pr-gate", "--json"], commands, rootDir: repo, cwd: repo, io: rec.io });
+      expect(typeof code).toBe("number");
+      expect(rec.err()).not.toContain("EEXIST");
+    } finally {
+      fs.rmSync(repo, { recursive: true, force: true });
+    }
+  });
 });

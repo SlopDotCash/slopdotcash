@@ -126,7 +126,7 @@ function linkInstalls(head: string, tree: string): void {
   for (const dir of [".", ...workspaceDirs(head, workspaceGlobs(head))]) {
     const installed = path.join(head, dir, "node_modules");
     const link = path.join(tree, dir, "node_modules");
-    if (!fs.existsSync(installed) || !fs.existsSync(path.dirname(link)) || fs.existsSync(link)) continue;
+    if (!fs.existsSync(installed) || !fs.existsSync(path.dirname(link)) || fs.lstatSync(link, { throwIfNoEntry: false }) !== undefined) continue;
     const parent = fs.realpathSync(path.dirname(link));
     if (parent !== treeRoot && !parent.startsWith(`${treeRoot}${path.sep}`)) continue;
     fs.symlinkSync(installed, link);
