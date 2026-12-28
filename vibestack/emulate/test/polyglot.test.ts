@@ -584,3 +584,18 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names heroku, azure and pages.dev hosts", () => {
+    const root = makeTempDir("vs-emu-platform-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": [
+        'export const a = "https://myapp.herokuapp.com/api";',
+        'export const b = "https://myapp.azurewebsites.net/api";',
+        'export const c = "https://myapp.pages.dev/api";',
+      ].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["azure", "cloudflare", "heroku"]);
+  });
+});
