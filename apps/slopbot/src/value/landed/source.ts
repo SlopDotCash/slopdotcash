@@ -38,13 +38,49 @@ export function packed<T extends Sized>(items: ReadonlyArray<T>, characters: num
   return current.length > 0 ? [...parts, current] : parts
 }
 
+const cQuotedEscapes: Readonly<Record<string, number>> = { a: 7, b: 8, f: 12, n: 10, r: 13, t: 9, v: 11, '"': 34, "\\": 92 }
+
+function decodeCQuotedPath(text: string): string | undefined {
+  const bytes: number[] = []
+  const encoder = new TextEncoder()
+  for (let index = 0; index < text.length; index += 1) {
+    const character = text[index] ?? ""
+    if (character !== "\\") {
+      const whole = String.fromCodePoint(text.codePointAt(index) ?? 0)
+      bytes.push(...encoder.encode(whole))
+      index += whole.length - 1
+      continue
+    }
+    const escaped = text[index + 1] ?? ""
+    if (escaped >= "0" && escaped <= "7") {
+      const octal = text.slice(index + 1, index + 4)
+      if (!/^[0-7]{3}$/u.test(octal)) return undefined
+      bytes.push(Number.parseInt(octal, 8))
+      index += 3
+      continue
+    }
+    const byte = cQuotedEscapes[escaped]
+    if (byte === undefined) return undefined
+    bytes.push(byte)
+    index += 1
+  }
+  return new TextDecoder().decode(new Uint8Array(bytes))
+}
+
+function namedPath(header: string, marker: "+++" | "---"): string | undefined {
+  const plain = (marker === "+++" ? /\n\+\+\+ b\/([^\t\n]*)/u : /\n--- a\/([^\t\n]*)/u).exec(header)?.[1]
+  if (plain !== undefined) return plain
+  const quoted = (marker === "+++" ? /\n\+\+\+ "b\/((?:\\.|[^"\\])*)"/u : /\n--- "a\/((?:\\.|[^"\\])*)"/u).exec(header)?.[1]
+  return quoted === undefined ? undefined : decodeCQuotedPath(quoted)
+}
+
 export function patchesByPath(diff: string): ReadonlyMap<string, string> {
   const found = new Map<string, string>()
   for (const section of `\n${diff}`.split("\ndiff --git ").slice(1)) {
     const start = section.indexOf("\n@@ ")
     if (start < 0) continue
     const header = section.slice(0, start)
-    const named = /\n\+\+\+ b\/([^\t\n]*)/u.exec(header)?.[1] ?? /\n--- a\/([^\t\n]*)/u.exec(header)?.[1]
+    const named = namedPath(header, "+++") ?? namedPath(header, "---")
     if (named === undefined) continue
     const earlier = found.get(named)
     found.set(named, earlier === undefined ? section.slice(start + 1) : `${earlier}\n${section.slice(start + 1)}`)
