@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { wellFormedImage } from "../src/scanner/inspect/images.ts";
 
-// PNG chunk ordering: sBIT records the significant bits of the source
+// PNG chunk ordering/multiplicity: sBIT (a singleton, "Multiple: No") records the significant bits of the source
 // data, so it must precede PLTE (when a palette is present) and IDAT,
 // like the other chunks that describe how the image data is presented.
 const crcTable = Uint32Array.from({ length: 256 }, (_, n) => {
@@ -23,6 +23,7 @@ const chunk = (type: string, data: ReadonlyArray<number>): Uint8Array => {
 };
 const ihdr = (color: number) => chunk("IHDR", [0, 0, 0, 1, 0, 0, 0, 1, 8, color, 0, 0, 0]);
 const sbit = chunk("sBIT", [8, 8, 8]);
+const sbit4 = chunk("sBIT", [4, 4, 4]);
 const plte = chunk("PLTE", [0, 0, 0, 255, 255, 255]);
 const idat = chunk("IDAT", [0x78, 0x9c, 0x63, 0, 0, 0, 2, 0, 1]);
 const iend = chunk("IEND", []);
@@ -50,5 +51,10 @@ describe('scanner PNG sBIT ordering (spec/security/admission.md, "Every reviewed
     expect(wellFormedImage("a.png", png(ihdr(3), plte, idat, sbit, iend))).toBeNull();
     expect(wellFormedImage("a.png", png(ihdr(2), idat, sbit, iend))).toBeNull();
     expect(wellFormedImage("a.png", png(ihdr(2), idat, idat, sbit, iend))).toBeNull();
+    // sBIT is a singleton ("Multiple: No"): a second sBIT, even before
+    // PLTE/IDAT and with conflicting counts, is not well-formed.
+    expect(wellFormedImage("a.png", png(ihdr(3), sbit, sbit4, plte, idat, iend))).toBeNull();
+    expect(wellFormedImage("a.png", png(ihdr(2), sbit, sbit4, idat, iend))).toBeNull();
+    expect(wellFormedImage("a.png", png(ihdr(2), sbit, chunk("tEXt", [0x6b, 0, 0x76]), sbit, idat, iend))).toBeNull();
   });
 });
