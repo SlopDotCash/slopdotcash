@@ -152,6 +152,7 @@ effect function challengeForPayments(actor: Actor) {
     facts: { kind: "challenge", id: nonce, message },
   }], freshContext(loaded.state.clock)) catch effect (error) => match (error) {
     when Rejected: throw notCurrent;
+    when Conflict: throw notCurrent;
     default: throw error;
   }
   return paid({ challengeId: nonce, message, address: claim.wallet_address, chain: claim.chain, expiresAt })
@@ -182,12 +183,14 @@ effect function authorizeForPayments(actor: Actor) {
     { event: { type: "consume", requestId: proof.requestId }, by: actor.githubId, facts: noFacts },
   ], freshContext(loaded.state.clock)) catch effect (error) => match (error) {
     when Rejected: throw refused(postPaymentsWalletsAuthorize.challengeConsumed);
+    when Conflict: throw refused(postPaymentsWalletsAuthorize.challengeConsumed);
     default: throw error;
   }
   const committed = writePaymentWallets(partition, () => [
     { event: { type: "commitAuthorization", requestId: proof.requestId, storageSucceeded: true }, by: actor.githubId, facts: { kind: "authorization", signature } },
   ], contextOf(consumed.state), claimAddress, notCurrent) catch effect (error) => match (error) {
     when Rejected: throw notCurrent;
+    when Conflict: throw notCurrent;
     default: throw error;
   }
   if (!authorizationReadback(committed.state, proof.claim, actor.githubId)) throw notCurrent
@@ -380,6 +383,7 @@ effect function attestPossession(bearer: Bearer, claimId: string) {
   const event = { type: "attestPossession", claim: positionOf(loaded, claim.id), challengeId: challengePosition, recoveredSigner: proven ? claim.wallet_address : "" } as const
   const sent = send(partition, () => [{ event, by: bearer.githubId, facts }], freshContext(loaded.state.clock)) catch effect (error) => match (error) {
     when Rejected: undefined;
+    when Conflict: undefined;
     default: throw error;
   }
   if (sent === undefined) {
