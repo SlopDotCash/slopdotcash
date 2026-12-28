@@ -5,7 +5,7 @@ import { Schema } from "effect";
 import { formatBaseUnits, parseBaseUnits } from "./amounts.ts";
 import { parsePeriod, periodEndSeconds, periodStartSeconds } from "./calendar.ts";
 import { ordinaryFeeBase } from "./fees.ts";
-import { isChain, isNetworkKey, maxBaseUnitsForChain } from "./networks.ts";
+import { isChain, isNetworkKey, maxBaseUnitsForChain, NETWORKS } from "./networks.ts";
 
 const encoder = new TextEncoder();
 const maxReceiptPages = 1000;
@@ -403,7 +403,8 @@ export function verifyGivingReport(
     violations.push(`Invalid report period "${report.period}"`);
     sequenceAndUniqueness = false;
   }
-  if (!isNetworkKey(report.fund.network) || !isChain(report.fund.chain)) {
+  const fundNetwork = isNetworkKey(report.fund.network) ? NETWORKS[report.fund.network] : undefined;
+  if (fundNetwork === undefined || !isChain(report.fund.chain) || fundNetwork.chain !== report.fund.chain) {
     violations.push(`Unsupported network/chain ${report.fund.network}/${report.fund.chain}`);
     conservation = false;
   }

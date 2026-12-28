@@ -112,6 +112,17 @@ describe("review fund giving report verification", () => {
     assert.deepStrictEqual(canonical.violations, []);
   });
 
+  it('refuses a giving report whose chain is not its network chain (spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision")', () => {
+    const canonical = report([receipt(1, "101"), receipt(2, "101"), receipt(3, "102")], [
+      ["101", 2, "50000000"],
+      ["102", 1, "25000000"],
+    ]);
+    const mismatched = verifyGivingReport({ ...canonical, fund: { ...fund, chain: "solana" } });
+    assert.strictEqual(mismatched.ok, false);
+    assert.strictEqual(mismatched.checks.conservation, false);
+    assert.deepStrictEqual(mismatched.violations, ["Unsupported network/chain base-sepolia/solana"]);
+  });
+
   it('refuses one pull request paid twice under a case-variant repository name (spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision")', () => {
     const duplicateEntry = { ...receipt(2, "101"), repository: "Acme/Demo", pullNumber: 1 };
     const duplicate = { ...duplicateEntry, receiptSha256: computeReceiptSha256(fund, period, duplicateEntry) };
