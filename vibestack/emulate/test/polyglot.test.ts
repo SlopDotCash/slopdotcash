@@ -242,6 +242,27 @@ describe("emulate/polyglot audit & comment stripping", () => {
     fs.symlinkSync(path.join(root, "emulators", "real.ts"), path.join(root, "emulators", "alias.ts"));
     expect(computeContractHash(root, ["emulators/alias.ts"])).toMatch(/^[0-9a-f]{64}$/);
   });
+
+  it("sees an SDK import whose specifier is on the next line", () => {
+    const root = makeTempDir("vs-emu-multiline-import-");
+    writeFiles(root, {
+      "src/client.ts": [
+        "export async function load() {",
+        "  const stripe = await import(",
+        '    "stripe"',
+        "  );",
+        "  return stripe;",
+        "}",
+      ].join("\n"),
+      "src/reexport.ts": ["import OpenAI from", '  "openai";', "export { OpenAI };"].join("\n"),
+    });
+
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["openai", "stripe"]);
+    const stripeRef = audit.uncovered.find((s) => s.service === "stripe")!.references[0]!;
+    expect(stripeRef.file).toBe("src/client.ts");
+    expect(stripeRef.line).toBe(2);
+  });
 });
 
 describe("redact/polyglot & web3 secret redaction", () => {
