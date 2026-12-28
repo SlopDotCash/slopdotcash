@@ -264,6 +264,16 @@ describe("U5: weighted proof sharding", () => {
     expect(seen.sort()).toEqual(["alpha", "beta", "delta", "epsilon", "gamma"]);
   });
 
+  it("spreads zero-weight specs across shards instead of piling them on the first", () => {
+    const dir = makeTempDir();
+    const specs = ["alpha", "beta", "gamma"].map((name) => ({
+      name, file: `spec/${name}.md`, stories: [], rules: [], imports: [], kinds: [], instances: [], qnt: "module m {}", prose: "",
+    })) as unknown as Spec[];
+    const assigned = [1, 2, 3].map((shard) => assignProofShard(specs, dir, shard, 3).modules);
+    expect(assigned.map((modules) => modules.length)).toEqual([1, 1, 1]);
+    expect(assigned.flat().sort()).toEqual(["alpha", "beta", "gamma"]);
+  });
+
   it("does not read the prototype as the weight of a spec named constructor", () => {
     const dir = makeTempDir();
     const specs: Spec[] = ["constructor", "alpha"].map((name) => ({
