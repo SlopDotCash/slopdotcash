@@ -515,6 +515,27 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
     expect(plugin.name).toBe("vibestack:vibelang-hmr-guard");
   });
 
+  it("vibelangHmrGuard follows a default-plus-named import from a vibe file", () => {
+    const dir = makeTempDir("vibestack-vite-dep-");
+    const entry = path.join(dir, "entry.vibe");
+    const dep = path.join(dir, "dep.ts");
+    fs.writeFileSync(dep, "export const d = 1;\nexport default d;\n");
+    fs.writeFileSync(entry, 'import dep, { d } from "./dep";\nexport const a = d;\n');
+    const watched: string[] = [];
+    const vibePlugin = {
+      name: "vibelang",
+      watchChange(id: string, _change?: unknown) { watched.push(id); },
+    };
+    const guard = vibelangHmrGuard() as unknown as {
+      configResolved(config: unknown): void;
+      configureServer(server: unknown): void;
+    };
+    guard.configureServer({ moduleGraph: { idToModuleMap: new Map([["entry", { file: entry, importers: new Set() }]]) } });
+    guard.configResolved({ plugins: [vibePlugin] });
+    vibePlugin.watchChange(dep, { event: "update" });
+    expect(watched).toEqual([dep]);
+  });
+
   it("canonicalizes Map/Set injectively, rejects cycles, detects .effect.ts in shelled, and clones Map/Set/Date in prove", () => {
     const mapStr = canonical(new Map([["a", 1]]), "scalar");
     const setStr = canonical(new Set(["a"]), "scalar");
