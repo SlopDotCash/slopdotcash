@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin shopify-woocommerce-pinecone SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-shopify-woocommerce-pinecone-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.shopify.Client", "import com.woocommerce.Client", "import io.pinecone.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["pinecone", "shopify", "woocommerce"]);
+  });
+});
