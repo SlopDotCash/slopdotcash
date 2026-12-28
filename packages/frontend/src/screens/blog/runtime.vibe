@@ -65,14 +65,14 @@ export effect function retryBlog() {
   try (try BlogSection).retry()
 }
 
-export effect function saveBlog(fields: BlogPostFields, publishing: Publishing | undefined) {
-  return try (try BlogSection).save(fields, publishing)
+export effect function saveBlog(fields: BlogPostFields, publishing: Publishing | undefined, expectedActor: string) {
+  return try (try BlogSection).save(fields, publishing, expectedActor)
 }
 
-export effect function actOnBlog(action: BlogPostAction) {
-  try (try BlogSection).act(action)
+export effect function actOnBlog(action: BlogPostAction, expectedActor: string) {
+  try (try BlogSection).act(action, expectedActor)
 }
 
-export effect function uploadBlogMedia(file: File, use: MediaUse) {
-  return try (try BlogSection).upload(file, use)
+export effect function uploadBlogMedia(file: File, use: MediaUse, expectedActor: string) {
+  return try (try BlogSection).upload(file, use, expectedActor)
 }

@@ -20,6 +20,7 @@ import { actOnBlog, announceBlog, blogRuntime, retryBlog, saveBlog, uploadBlogMe
 function Section({ runtime, target }: { runtime: PageRuntime; target: BlogTarget }) {
   const session = useSession(runtime)?.view;
   const admin = session?.status === "signedIn" && session.session.admin;
+  const actor = session?.status === "signedIn" ? session.session.githubId : "";
   const section = blogRuntime(runtime, target);
   const live = useView(section, watchBlog);
   const [before] = useState(live?.page.lifetime);
@@ -34,14 +35,14 @@ function Section({ runtime, target }: { runtime: PageRuntime; target: BlogTarget
       return <BlogManageView view={view} onRetry={onRetry} />;
     case "BlogEditor": {
       const onSave = (fields: BlogPostFields, publishing: Publishing | undefined) => {
-        void section.runPromise(saveBlog(fields, publishing)).then(async (saved) => {
+        void section.runPromise(saveBlog(fields, publishing, actor)).then(async (saved) => {
           if (target.id !== undefined || saved === undefined) return;
           await blogRuntime(runtime, { view: "BlogEditor", id: saved.id }).runPromise(announceBlog(saved.done));
           navigateWithin(`/blog/manage/${saved.id}`);
         });
       };
-      const onUpload = (file: File, use: MediaUse): Promise<BlogMedia | undefined> => section.runPromise(uploadBlogMedia(file, use));
-      return <BlogEditor key={target.id === undefined ? "new" : (view.post?.id ?? "loading")} view={view} onSave={onSave} onAct={(action) => void section.runPromiseExit(actOnBlog(action))} onUpload={onUpload} onRetry={onRetry} />;
+      const onUpload = (file: File, use: MediaUse): Promise<BlogMedia | undefined> => section.runPromise(uploadBlogMedia(file, use, actor));
+      return <BlogEditor key={`${actor}:${target.id === undefined ? "new" : (view.post?.id ?? "loading")}`} view={view} onSave={onSave} onAct={(action) => void section.runPromiseExit(actOnBlog(action, actor))} onUpload={onUpload} onRetry={onRetry} />;
     }
     default: {
       const _exhaustive: never = target;
