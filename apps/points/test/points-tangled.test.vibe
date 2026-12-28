@@ -12,6 +12,8 @@ import { repositoriesOf } from "../src/journal/build.vibe"
 import type { TangledChange } from "../src/client/tangledChange.vibe"
 import { tangled } from "../src/programs/tangled.vibe"
 import { repositoryRegistry, SnapshotProject } from "../src/programs/registry.vibe"
+import { changeOf } from "../src/tangled/change.vibe"
+import { tangledCopies } from "../src/tangled/read.vibe"
 import { type TangledWorld, captureStamp, servedRecord, charterProject, fetcherOf, linkOf, ownerDid, pullPage, recordUrl, slopProject } from "./support/tangled.ts"
 import { userNodeId } from "./support/u10/actors.ts"
 
@@ -325,6 +327,37 @@ it.live(`Prepare Slop awards from Slop's Tangled copy and refuse a project with 
         admitted: ["evaluations/slopdotcash/award-tangled-1.json"],
         saves: [url],
       })
+    })
+  }
+})
+
+it.live(`State when a Tangled change supplies only its latest commits (spec/points/tangledAwards.md, "An award carries the size Slopbot gave the merge, from 1 to 8 Points")`, () => effect {
+  provide NodeServices.layer, systemGit {
+    const fs = try FileSystem.FileSystem
+    try scoped(effect {
+      const root = try fs.makeTempDirectoryScoped()
+      const source = `${root}/source`
+      try fs.makeDirectory(source)
+      try git(source, ["init", "-q", "-b", "main"])
+      try commit(source, "base", "2026-12-01T00:00:00Z")
+      try git(source, ["checkout", "-q", "-b", "feature"])
+      for (let index = 1; index <= 101; index++) {
+        try fs.writeFileString(`${source}/feature`, `${index}\n`)
+        try git(source, ["add", "-A"])
+        try git(source, ["commit", "-q", "-m", `commit-${String(index).padStart(3, "0")}`])
+      }
+      const head = try git(source, ["rev-parse", "HEAD"])
+      try git(source, ["checkout", "-q", "main"])
+      const parent = try commit(source, "main-work", "2026-12-06T00:00:00Z")
+      try git(source, ["merge", "-q", "--no-ff", "-m", "merge feature", "feature"], "2026-12-10T12:00:00Z")
+      const merge = try git(source, ["rev-parse", "HEAD"])
+      const copy = tangledCopies[0]
+      if (copy === undefined) throw new Error("no Tangled copy")
+      const change = try changeOf(copy, source, { ticket: 1, author: "did:plc:ada", title: "Many commits", body: "", branch: "feature", head }, head, { at: "2026-12-10T12:00:00.000Z", commit: merge, parent })
+      try same(
+        { count: change.commits.length, first: change.commits[0]?.message, last: change.commits.at(-1)?.message, limitations: change.limitations },
+        { count: 100, first: "commit-002", last: "commit-101", limitations: ["Only the latest 100 commits are listed; earlier commits in this change are not supplied."] },
+      )
     })
   }
 })
