@@ -584,3 +584,17 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees stripe-js SDK imports", () => {
+    const root = makeTempDir("vs-emu-stripe-js-");
+    writeFiles(root, {
+      "src/pay.ts": [
+        'import { loadStripe } from "@stripe/stripe-js";',
+        'import { Elements } from "@stripe/react-stripe-js";',
+      ].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service)).toEqual(["stripe"]);
+  });
+});

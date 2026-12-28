@@ -578,6 +578,8 @@ const KNOWN_SDK_TO_SERVICE: Readonly<Record<string, string>> = {
   "@google/genai": "google-ai",
   "@google/generative-ai": "google-ai",
   stripe: "stripe",
+  "@stripe/stripe-js": "stripe",
+  "@stripe/react-stripe-js": "stripe",
   "@slack/web-api": "slack",
   "@slack/bolt": "slack",
   cartesia: "cartesia",
