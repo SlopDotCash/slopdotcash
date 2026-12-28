@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees launchdarkly SDK imports", () => {
+    const root = makeTempDir("vs-emu-launchdarkly-js-sdk-");
+    writeFiles(root, {
+      "src/app.ts": ['import * as LaunchDarkly from "@launchdarkly/node-server-sdk";',
+        'import { withLDProvider } from "launchdarkly-react-client-sdk";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["launchdarkly"]);
+  });
+});
