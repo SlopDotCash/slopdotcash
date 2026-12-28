@@ -49,6 +49,7 @@ import {
   wrapEmulateService,
   type RunningEmulator,
 } from "../index.ts";
+import { parseSseStream } from "../verify.ts";
 
 const cleanupDirs: string[] = [];
 const runningServers: RunningEmulator<any>[] = [];
@@ -696,6 +697,15 @@ describe("emulate/verify", () => {
     expect(kinds).toContain("nullability-mismatch");
     expect(kinds).toContain("type-mismatch");
     expect(kinds).toContain("extra-key");
+  });
+
+  it("parses SSE streams with a leading BOM or CR-only line endings", () => {
+    expect(parseSseStream("\uFEFFdata: {\"a\":1}\n\n")).toEqual([{ data: { a: 1 } }]);
+    expect(parseSseStream("data: one\r\revent: ping\rdata: two\r\r")).toEqual([
+      { data: "one" },
+      { event: "ping", data: "two" },
+    ]);
+    expect(parseSseStream("data: x\r\n\r\n")).toEqual([{ data: "x" }]);
   });
 
   it("captures redacted real-API exchange and verifies emulator parity end-to-end", async () => {
