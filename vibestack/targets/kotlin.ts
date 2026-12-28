@@ -133,11 +133,18 @@ function ktDecodeExpr(t: NativeType, expr: string): string {
     case "set":
       return `((${expr} as? List<*>)?.map { _it -> ${ktDecodeExpr(t.elem, "_it")} }?.toSet() ?: return null)`;
     case "map":
-      return `((${expr} as? Map<*, *>)?.entries?.associate { (_k, _v) -> (${ktDecodeExpr(t.key, "_k")}) to (${ktDecodeExpr(t.value, "_v")}) } ?: return null)`;
+      return `((${expr} as? Map<*, *>)?.entries?.associate { (_k, _v) -> (${ktDecodeKeyExpr(t.key, "_k")}) to (${ktDecodeExpr(t.value, "_v")}) } ?: return null)`;
     case "named":
       if (t.target === "enum") return `((${expr} as? String)?.let { _s -> ${t.name}.entries.firstOrNull { it.name == _s } } ?: return null)`;
       return `(_decode_${t.name}(${expr}) ?: return null)`;
   }
+}
+
+/** A map key as JSON holds it: an object key is always a string, so a Boolean key arrives as `"true"`/`"false"`. */
+function ktDecodeKeyExpr(t: NativeType, expr: string): string {
+  return t.kind === "bool"
+    ? `(when (${expr}) { "true" -> true; "false" -> false; else -> return null })`
+    : ktDecodeExpr(t, expr);
 }
 
 const KT_JOIN_PAIR = 'joinToString(",", "{", "}") { (_k, _v) -> "${_jsonStr(_k)}:$_v" }';
