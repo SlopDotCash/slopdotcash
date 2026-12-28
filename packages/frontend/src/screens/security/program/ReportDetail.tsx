@@ -60,12 +60,11 @@ function Review({ busy, onReview }: { busy: boolean; onReview: (decision: Review
   const short = reason.trim().length < 8;
   const decide = (decision: ReviewDecision) => {
     onReview(decision, reason);
-    setReason("");
   };
   return (
     <div className="flex flex-col gap-3">
       <Field label="Review reason">
-        <Textarea required minLength={8} rows={3} value={reason} onChange={(event) => setReason(event.target.value)} />
+        <Textarea required minLength={8} maxLength={2000} rows={3} disabled={busy} value={reason} onChange={(event) => setReason(event.target.value)} />
       </Field>
       <div className="flex flex-wrap gap-2">
         <Button disabled={busy || short} onClick={() => decide("forward")}>
