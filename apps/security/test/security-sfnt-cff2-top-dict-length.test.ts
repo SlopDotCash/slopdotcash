@@ -8,7 +8,7 @@ import { wellFormedImage } from "../src/scanner/inspect/images.ts";
 // topDictLength bytes, so headerSize + topDictLength must land inside
 // the table and the Top DICT must not be empty.
 type Setup = (view: DataView, offset: number) => void;
-const font = (cff2Length: number, setup?: Setup): Uint8Array => {
+const font = (cff2Length: number, setup?: Setup, extra?: Setup): Uint8Array => {
   const bytes = new Uint8Array(100 + Math.ceil(cff2Length / 4) * 4);
   const view = new DataView(bytes.buffer);
   const tag = (offset: number, text: string) => bytes.set(new TextEncoder().encode(text), offset);
@@ -21,7 +21,11 @@ const font = (cff2Length: number, setup?: Setup): Uint8Array => {
   view.setUint32(36, 100);
   view.setUint32(40, cff2Length);
   if (cff2Length >= 5) bytes.set([2, 0, 5, 0, 1], 100);
+  // FontDICT INDEX after a 1-byte Top DICT at +6: count 1, offSize 1,
+  // offsets 1 and 2, one data byte.
+  if (cff2Length >= 14) bytes.set([0, 0, 0, 1, 1, 1, 2, 0x0e], 106);
   setup?.(view, 100);
+  extra?.(view, 100);
   return bytes;
 };
 const header = (headerSize: number, topDictLength: number): Setup => (view, offset) => {
@@ -31,10 +35,13 @@ const header = (headerSize: number, topDictLength: number): Setup => (view, offs
 
 describe("sfnt CFF2 top dict length", () => {
   it("accepts valid CFF2 tables", () => {
-    expect(wellFormedImage("a.otf", font(6, header(5, 1)))).toBe("sfnt");
-    expect(wellFormedImage("a.otf", font(16, header(5, 11)))).toBe("sfnt");
-    expect(wellFormedImage("a.otf", font(16, header(5, 4)))).toBe("sfnt");
-    expect(wellFormedImage("a.otf", font(16, header(8, 8)))).toBe("sfnt");
+    expect(wellFormedImage("a.otf", font(14, header(5, 1)))).toBe("sfnt");
+    // A table ending exactly at the Top DICT, with no FontDICT INDEX, fails.
+    expect(wellFormedImage("a.otf", font(6, header(5, 1)))).toBeNull();
+    expect(wellFormedImage("a.otf", font(16, header(5, 11)))).toBeNull();
+    expect(wellFormedImage("a.otf", font(14, header(5, 1), (v, o) => v.setUint32(o + 6, 0)))).toBeNull();
+    expect(wellFormedImage("a.otf", font(14, header(5, 1), (v, o) => v.setUint8(o + 10, 5)))).toBeNull();
+    expect(wellFormedImage("a.otf", font(14, header(5, 1), (v, o) => v.setUint8(o + 12, 9)))).toBeNull();
   });
   it("rejects truncated headers and a Top DICT that does not fit", () => {
     expect(wellFormedImage("a.otf", font(0))).toBeNull();

@@ -218,18 +218,32 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
   const tables = directory(bytes, 12, count, 16, (index) => ({ tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 8), length: uint32(bytes, index + 12) }));
   const end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
   const head = tables?.findLast((table) => table.tag === "head" || table.tag === "bhed");
-  const cff2Ok =
-    tables
-      ?.filter((table) => table.tag === "CFF2")
-      .every(
-        (table) =>
-          table.length >= 5 &&
-          bytes[table.offset] === 2 &&
-          bytes[table.offset + 1] === 0 &&
-          at(bytes, table.offset + 2) >= 5 &&
-          uint16(bytes, table.offset + 3) > 0 &&
-          at(bytes, table.offset + 2) + uint16(bytes, table.offset + 3) <= table.length,
-      ) ?? true;
+  const cff2Ok = (tables ?? [])
+    .filter((table) => table.tag === "CFF2")
+    .every((table) => {
+      if (table.length < 5 || bytes[table.offset] !== 2 || bytes[table.offset + 1] !== 0) return false;
+      const headerSize = at(bytes, table.offset + 2);
+      const topDict = uint16(bytes, table.offset + 3);
+      const indexAt = headerSize + topDict;
+      if (headerSize < 5 || topDict === 0 || indexAt + 5 > table.length) return false;
+      // The FontDICT INDEX must follow the Top DICT: a uint32 count (>= 1),
+      // an offSize byte, count + 1 offsets (first exactly 1, non-decreasing),
+      // then the Font DICT data, all inside the table.
+      const dicts = uint32(bytes, table.offset + indexAt);
+      const offSize = at(bytes, table.offset + indexAt + 4);
+      if (dicts === 0 || offSize < 1 || offSize > 4) return false;
+      const offsetsAt = indexAt + 5;
+      const dataAt = offsetsAt + (dicts + 1) * offSize;
+      if (dataAt > table.length) return false;
+      const readOffset = (i: number): number => {
+        let value = 0;
+        for (let j = 0; j < offSize; j += 1) value = value * 256 + at(bytes, table.offset + offsetsAt + i * offSize + j);
+        return value;
+      };
+      if (readOffset(0) !== 1) return false;
+      for (let i = 1; i <= dicts; i += 1) if (readOffset(i) < readOffset(i - 1)) return false;
+      return dataAt + readOffset(dicts) - 1 <= table.length;
+    });
   return end !== null && head !== undefined && head.length >= 12 && cff2Ok && bytes.length <= align4(end);
 }
 
