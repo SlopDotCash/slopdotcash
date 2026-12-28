@@ -1,22 +1,21 @@
-// spec/contributor/agentKey.md, "Story: Connect an agent with a personal read key"; spec/contributor/agentKey.md, "An account holds at most one agent key in use, and creating one revokes the previous"; spec/frontend/presentation.md, "Settings keeps wallet and email controls expanded without account navigation tabs"
+// spec/contributor/agentKey.md, "Story: Connect an agent with a personal read key"; spec/contributor/agentKey.md, "An account holds at most one agent key in use, and creating one revokes the previous"; spec/frontend/presentation.md, "Settings keeps wallet and email controls expanded without account navigation tabs"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"
 import { Alert, Button, CopyButton, Skeleton } from "@repo/ui";
 import { useState } from "react";
 import { formatDateTime } from "../../app/format.ts";
-import { useAction } from "../../app/hooks.ts";
+import { useAction, usePrivateOnce } from "../../app/hooks.ts";
 import type { PageRuntime } from "../../app/runtime.vibe";
-import { AGENT_KEY_NOTICE, type AgentKeyInfo, agentSetupLines, createAgentKey, revokeAgentKey, watchAgentKey } from "../../flows/account/agentKey.vibe";
+import { AGENT_KEY_NOTICE, type AgentKeyInfo, agentSetupLines, agentKeyReadKey, createAgentKey, loadAgentKeyStatus, revokeAgentKey } from "../../flows/account/agentKey.vibe";
 import { pageOrigin } from "../../platform/environment.ts";
-import { useView } from "./useView.ts";
 
 export function AgentAccess({ runtime, githubId }: { runtime: PageRuntime; githubId: string }) {
-  const loaded = useView(runtime, watchAgentKey);
+  const read = usePrivateOnce(runtime, agentKeyReadKey(githubId), () => loadAgentKeyStatus(githubId));
   const [changed, setChanged] = useState<AgentKeyInfo | null | undefined>(undefined);
   const [secret, setSecret] = useState<string | null>(null);
   const { busy, error, notice, setNotice, act } = useAction(runtime);
   const lines = agentSetupLines(pageOrigin(), secret ?? "<key>");
-  if (loaded === undefined) return <Skeleton shape="lines" count={2} label="Checking your agent key" />;
-  if (loaded === null) return <Alert variant="destructive">Your agent key status could not load. Reload the page.</Alert>;
-  const key = changed === undefined ? loaded.key : changed;
+  if (read.status === "running") return <Skeleton shape="lines" count={2} label="Checking your agent key" />;
+  if (read.status === "failed" || read.value === null) return <Alert variant="destructive">Your agent key status could not load. Reload the page.</Alert>;
+  const key = changed === undefined ? read.value.key : changed;
 
   return (
     <div className="flex flex-col gap-4 rounded-lg border border-border bg-card p-4">

@@ -1,5 +1,5 @@
-// spec/contributor/agentKey.md, "An account holds at most one agent key in use, and creating one revokes the previous"
-import { type AgentKeyInfo, type AgentKeyStatus, readAgentKey } from "@repo/contributor/client"
+// spec/contributor/agentKey.md, "An account holds at most one agent key in use, and creating one revokes the previous"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"
+import { type AgentKeyInfo, readAgentKey } from "@repo/contributor/client"
 import { call } from "../../platform/api.vibe"
 import { boundedJson } from "../../platform/bounded.vibe"
 
@@ -32,9 +32,12 @@ export function agentSetupLines(origin: string, key: string): ReadonlyArray<stri
   ]
 }
 
-export effect function watchAgentKey(show: (state: AgentKeyStatus | null) => void!!) {
-  const state = call(readAgentKey, {}, { limitBytes: 1024 }) catch effect () => null
-  try show(state)
+export function agentKeyReadKey(githubId: string): string {
+  return `agent-key:${githubId}`
+}
+
+export effect function loadAgentKeyStatus(githubId: string) {
+  return call(readAgentKey, {}, { limitBytes: 1024, expectedActor: githubId }) catch effect () => null
 }
 
 export effect function createAgentKey(githubId: string) {
