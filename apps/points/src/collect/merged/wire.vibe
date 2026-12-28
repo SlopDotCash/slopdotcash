@@ -398,7 +398,9 @@ export const moreOutcomeCommitsQuery = `
   ${actorFragment}
 `
 
-export const countedPullRequestsQuery = `
+export const mentionTextLimit = 20
+
+export const countedPullRequestsQuery = (mentions: boolean) => `
   query LeaderboardCountedPullRequests($ids: [ID!]!) {
     nodes(ids: $ids) {
       __typename
@@ -418,7 +420,9 @@ export const countedPullRequestsQuery = `
         isDraft
         headRefOid
         author { ...LeaderboardActor }
-        labels(first: 100) { ${labelFields} }
+        labels(first: 100) { ${labelFields} }${mentions ? `
+        comments(first: ${mentionTextLimit}) { totalCount nodes { body } }
+        reviews(first: ${mentionTextLimit}) { totalCount nodes { body } }` : ""}
       }
     }
     rateLimit { cost limit remaining resetAt }

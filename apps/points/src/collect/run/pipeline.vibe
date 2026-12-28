@@ -290,11 +290,12 @@ effect function decidedIds(value: ValueInputsRead) {
     const { status } = decodeDecisionStatus(row.decision) catch () => ({ status: "malformed" })
     if (status !== "missing") decided.add(row.sourceId)
   }
+  for (const hold of value.attributionHolds) decided.add(hold.sourceId)
   for (const row of value.jointValueDecisions) for (const id of [row.sourceId, ...(JSON.stringify(row.decision) ?? "").match(pullRequestIds) ?? []]) decided.add(id)
   return decided as ReadonlySet<string>
 }
 
-export effect function decidedReadWhole(work: MergedWork<OpenCollection>, value: ValueInputsRead, dirty: DirtyList | undefined) {
+effect function decidedReadWhole(work: MergedWork<OpenCollection>, value: ValueInputsRead, dirty: DirtyList | undefined) {
   const counted = work.closedUnmergedPullRequests.filter((pull) => pull.counted === true)
   if (counted.length === 0) return work
   const decided = try decidedIds(value)
@@ -307,8 +308,8 @@ export effect function decidedReadWhole(work: MergedWork<OpenCollection>, value:
     const read = stillClosedUnmerged(try hydratePullRequests(missed.map(({ id }) => ({ id, kind: "PullRequest", outcome: null, commitPage: null })), "closed", target, preflight.id, rereads), dirty) ?? []
     const before = new Map(missed.map((pull) => [pull.id, pull] as const))
     for (const pull of read) {
-      whole.set(pull.id, pull)
       const prior = before.get(pull.id)
+      if (prior?.closedAt === pull.closedAt) whole.set(pull.id, pull)
       if (prior?.updatedAt !== pull.updatedAt || prior.headRefOid !== pull.headRefOid) dirty?.add(pull.id, "closed pull request changed between its count and its full read")
     }
   }

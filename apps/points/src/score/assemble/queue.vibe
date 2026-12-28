@@ -58,7 +58,7 @@ effect function workItem(entry: CensusEntry, record: IssueRecord | PullRequestRe
   const labels = [...new Set(record.labels.map((label) => label.name))].sort(compareCodeUnits)
   const pull = "isDraft" in record ? record : undefined
   const attribution = try assessModelAttribution("isDraft" in record ? pullRequestTextSources(record) : issueTextSources(record), context)
-  const filesAvailable = pull === undefined || pull.files !== null
+  const filesAvailable = pull === undefined || pull.files !== null || pull.counted === true
   const actionability = pull?.isDraft === true ? "draft" : !filesAvailable || hasBlockedLabel(record.labels.map((label) => label.name)) ? "blocked" : "actionable"
   return {
     id: record.id,

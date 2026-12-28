@@ -13,6 +13,8 @@ const createdAt = "2026-11-01T00:00:00.000Z";
 export function closedFlood(world: Seeded, count: number, closedAt: string): ReadonlyArray<string> {
   return Array.from({ length: count }, (_, index) => {
     const number = world.fake.world.addPull({ repo: repository, author: "linus", title: `Flood ${index}`, state: "closed", createdAt, closedAt, commits: [world.commits.linus], headSha: world.commits.linus, headRef: `flood-${index}` });
+    if (index % 3 === 0) world.fake.world.addReview(repository, number, { author: "ada", state: "CHANGES_REQUESTED", body: `The submitted change ${index} does not build on the current branch.`, submittedAt: new Date(Date.parse(closedAt) - 3_600_000).toISOString() });
+    if (index % 5 === 0) world.fake.world.addComment(repository, number, { author: "grace", body: `Closing number ${index}, nothing to merge here.` });
     return world.fake.world.pull(repository, number).nodeId;
   });
 }
@@ -27,11 +29,11 @@ export function openFlood(world: Seeded, count: number, updatedAt: (index: numbe
 }
 
 /** @throws {Error} */
-export function reviewedClosed(world: Seeded, closedAt: string): { readonly id: string; readonly reviewId: string; readonly closedAt: string } {
+export function reviewedClosed(world: Seeded, closedAt: string): { readonly id: string; readonly number: number; readonly reviewId: string; readonly closedAt: string } {
   const number = world.fake.world.addPull({ repo: repository, author: "linus", title: "Reviewed and closed", state: "closed", createdAt, closedAt, commits: [world.commits.linus], headSha: world.commits.linus, headRef: "reviewed" });
   const review = world.fake.world.addReview(repository, number, { author: "ada", state: "APPROVED", body: "Verified the review evidence against the submitted change.", submittedAt: new Date(Date.parse(closedAt) - 3_600_000).toISOString() });
   world.fake.world.addTimelineEvent(repository, number, { event: "closed", actor: "grace", createdAt: closedAt });
-  return { id: world.fake.world.pull(repository, number).nodeId, reviewId: `PRR_kwDO${review.toString(36)}`, closedAt };
+  return { id: world.fake.world.pull(repository, number).nodeId, number, reviewId: `PRR_kwDO${review.toString(36)}`, closedAt };
 }
 
 /** @throws {never} */
@@ -67,6 +69,21 @@ export function withoutDetails(inner: Fetcher, hidden: string): Fetcher {
       const payload = (await response.json()) as { readonly data: { readonly nodes: ReadonlyArray<unknown> } };
       const nodes = ids.map((id) => (id === hidden ? null : payload.data.nodes[others.indexOf(id)]));
       return Response.json({ ...payload, data: { ...payload.data, nodes }, errors: [{ type: "NOT_FOUND", path: ["nodes", ids.indexOf(hidden)], message: `Could not resolve to a node with the global id of '${hidden}'.` }] });
+    },
+  };
+}
+
+/** @throws {never} */
+export function reclosed(inner: Fetcher, id: string, closedAt: string): Fetcher {
+  return {
+    fetch: async (request) => {
+      const response = await inner.fetch(request.clone());
+      if (request.method !== "POST" || !new URL(request.url).pathname.endsWith("/graphql")) return response;
+      const body = (await request.json()) as IdsBody;
+      const ids = body.variables?.ids ?? [];
+      if (!body.query.includes("LeaderboardPullRequestDetails") || !ids.includes(id)) return response;
+      const payload = (await response.json()) as { readonly data: { readonly nodes: ReadonlyArray<object> } };
+      return Response.json({ ...payload, data: { ...payload.data, nodes: payload.data.nodes.map((node, index) => (ids[index] === id ? { ...node, closedAt, updatedAt: closedAt } : node)) } });
     },
   };
 }
