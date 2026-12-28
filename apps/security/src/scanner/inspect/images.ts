@@ -218,7 +218,27 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
   const tables = directory(bytes, 12, count, 16, (index) => ({ tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 8), length: uint32(bytes, index + 12) }));
   const end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
   const head = tables?.findLast((table) => table.tag === "head" || table.tag === "bhed");
-  return end !== null && head !== undefined && head.length >= 12 && bytes.length <= align4(end);
+  const mortOk = (tables ?? []).filter((table) => table.tag === "mort").every((table) => {
+    if (table.length < 8 || uint32(bytes, table.offset) !== 0x00010000) return false;
+    let cursor = 8;
+    for (let chain = 0; chain < uint32(bytes, table.offset + 4); chain++) {
+      if (cursor + 12 > table.length) return false;
+      const at = table.offset + cursor;
+      const chainLength = uint32(bytes, at + 4);
+      const features = uint16(bytes, at + 8);
+      if (chainLength < 12 + 12 * features || cursor + chainLength > table.length) return false;
+      let sub = cursor + 12 + 12 * features;
+      for (let i = 0; i < uint16(bytes, at + 10); i++) {
+        if (sub + 8 > cursor + chainLength) return false;
+        const subLength = uint16(bytes, table.offset + sub);
+        if (subLength < 8 || sub + subLength > cursor + chainLength) return false;
+        sub += subLength;
+      }
+      cursor += chainLength;
+    }
+    return true;
+  });
+  return end !== null && head !== undefined && head.length >= 12 && mortOk && bytes.length <= align4(end);
 }
 
 function wellFormedWoff(bytes: Uint8Array): boolean {
