@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names snowflakecomputing-confluent-cloudamqp hosts", () => {
+    const root = makeTempDir("vs-emu-snowflakecomputing-confluent-cloudamqp-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://myaccount.snowflakecomputing.com";',
+        'export const u1 = "https://pkc-abc123.confluent.cloud";',
+        'export const u2 = "https://myinstance.cloudamqp.com";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["confluent", "rabbitmq", "snowflake"]);
+  });
+});
