@@ -33,6 +33,7 @@ export const cardsTagAPositiveMonthAndNameAnOpenOfferAPrizeOrPointsOnly = vector
   [{ ...pool, funding: withdrawn(5_000_000_000n) }, { amount: "Points only" }],
   [{ ...pool, funding: pointsOnly }, { amount: "Points only" }],
   [bounty, { amount: "$50k", unit: "/ Critical" }],
+  [{ ...bounty, funding: funded(5_000_000_000n), reward: pool.reward }, { amount: "$50k", unit: "/ Critical" }],
   [separateBounty("open"), { amount: "$50k", unit: "/ Finding" }],
   [separateBounty("closed"), { amount: "Points only" }],
   [prize, { amount: "Points", unit: "+ external prize" }],
