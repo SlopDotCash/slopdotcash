@@ -157,6 +157,26 @@ describe("usd-invoice operator redirect, transport, and cookie secret hardening"
     expect(rec.err()).not.toContain(secretWire);
   });
 
+  test("rejects short-group IPv4-mapped IPv6 http:// origins that are not loopback", async () => {
+    const fetchMock = vi.fn(() => Promise.resolve(new Response("{}", { status: 200 })));
+    vi.stubGlobal("fetch", fetchMock);
+    const scratch = os.tmpdir();
+    for (const url of ["http://[::ffff:7.240.0.1]", "http://[::ffff:0.127.0.0]"]) {
+      const rec = createRecorder();
+      expect(
+        await runCli({
+          argv: ["usd-invoice", "list", "--url", url, "--cookie", "slop_session=mapped-host-secret", "--json"],
+          commands,
+          rootDir: scratch,
+          cwd: scratch,
+          io: rec.io,
+        }),
+      ).toBe(2);
+      expect(rec.out()).not.toContain("mapped-host-secret");
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   test("rejects malformed operator cookies containing control or non-ByteString characters without echoing cookie secrets", async () => {
     let serverHits = 0;
     const server = createServer((req, res) => {
