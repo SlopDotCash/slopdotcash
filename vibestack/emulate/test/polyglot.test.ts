@@ -584,3 +584,17 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees project and org id env vars", () => {
+    const root = makeTempDir("vs-emu-project-org-id-");
+    writeFiles(root, {
+      "src/env.ts": [
+        "export const a = process.env.FIREBASE_PROJECT_ID;",
+        "export const b = process.env.OPENAI_ORG_ID;",
+      ].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["firebase", "openai"]);
+  });
+});
