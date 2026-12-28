@@ -584,3 +584,17 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulate/CDN SDK imports", () => {
+  it("classifies an SDK imported from a package CDN URL by package", () => {
+    const root = makeTempDir("vs-emu-cdn-import-");
+    writeFiles(root, {
+      "src/client.ts": [
+        'import Stripe from "https://esm.sh/stripe@17";',
+        'import Anthropic from "https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@0.30.0/+esm";',
+      ].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["anthropic", "stripe"]);
+  });
+});

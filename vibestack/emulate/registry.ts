@@ -744,6 +744,14 @@ function normalizeServiceSlug(raw: string): string {
 
 function inferServiceFromSdk(specifier: string): string | undefined {
   if (specifier.startsWith(".") || specifier.startsWith("/") || specifier.startsWith("node:")) return undefined;
+  if (specifier.startsWith("https://") || specifier.startsWith("http://")) {
+    try {
+      const parsed = new URL(specifier);
+      return inferServiceFromCdnUrl(parsed.hostname.toLowerCase(), parsed.pathname);
+    } catch {
+      return undefined;
+    }
+  }
   const parts = specifier.split("/");
   const pkgName = specifier.startsWith("@") && parts.length >= 2 ? `${parts[0]}/${parts[1]}` : parts[0]!;
   if (Object.hasOwn(KNOWN_SDK_TO_SERVICE, pkgName)) return KNOWN_SDK_TO_SERVICE[pkgName];
@@ -823,9 +831,27 @@ function isIgnoredDir(relPath: string, ignoreDirs: readonly string[]): boolean {
   return false;
 }
 
+function inferServiceFromCdnUrl(hostname: string, pathname: string): string | undefined {
+  let rest: string | undefined;
+  if (hostname === "esm.sh" || hostname === "cdn.skypack.dev" || hostname === "unpkg.com") {
+    rest = pathname.replace(/^\//, "");
+  } else if (hostname === "cdn.jsdelivr.net" && pathname.startsWith("/npm/")) {
+    rest = pathname.slice("/npm/".length);
+  }
+  if (!rest) return undefined;
+  const segments = rest.split("/");
+  const pkg = (segments[0]!.startsWith("@") && segments.length >= 2
+    ? `${segments[0]}/${segments[1]}`
+    : segments[0]!
+  ).replace(/@[^/]*$/, "");
+  return inferServiceFromSdk(pkg);
+}
+
 function inferServiceFromHost(hostname: string, pathname: string, ignoreHosts: readonly string[]): string | undefined {
   const lower = hostname.toLowerCase();
   if (IGNORED_URL_HOSTS.has(lower) || isReservedRfc2606Host(lower) || isIgnoredHost(lower, ignoreHosts)) return undefined;
+  const cdnService = inferServiceFromCdnUrl(lower, pathname);
+  if (cdnService) return cdnService;
   if (lower === "maps.googleapis.com" || (lower.endsWith("googleapis.com") && pathname.includes("/maps"))) {
     return "google-maps";
   }
