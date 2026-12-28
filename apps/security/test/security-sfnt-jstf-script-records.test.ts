@@ -45,7 +45,10 @@ describe('scanner sfnt JSTF script records (spec/security/admission.md, "Every r
         view.setUint16(script + 10, 12);
       })),
     ).toBe("sfnt");
+    expect(wellFormedImage("a.ttf", font(0))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(1))).toBeNull();
     expect(wellFormedImage("a.ttf", font(4))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(6, (view, offset) => view.setUint16(offset, 2)))).toBeNull();
     expect(wellFormedImage("a.ttf", font(6, (view, offset) => view.setUint16(offset + 4, 1)))).toBeNull();
     expect(wellFormedImage("a.ttf", oneScript(12, 0))).toBeNull();
     expect(wellFormedImage("a.ttf", oneScript(18, 6))).toBeNull();
