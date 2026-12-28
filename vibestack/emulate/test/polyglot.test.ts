@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees appsignal-honeybadger-airbrake SDK imports", () => {
+    const root = makeTempDir("vs-emu-appsignal-honeybadger-airbrake-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "@appsignal/nodejs";',
+        'import x1 from "@honeybadger-io/js";',
+        'import x2 from "@airbrake/node";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["airbrake", "appsignal", "honeybadger"]);
+  });
+});
