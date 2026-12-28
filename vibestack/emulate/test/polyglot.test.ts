@@ -242,6 +242,24 @@ describe("emulate/polyglot audit & comment stripping", () => {
     fs.symlinkSync(path.join(root, "emulators", "real.ts"), path.join(root, "emulators", "alias.ts"));
     expect(computeContractHash(root, ["emulators/alias.ts"])).toMatch(/^[0-9a-f]{64}$/);
   });
+
+  it("sees a parenthesized multiline Python from-import", () => {
+    const root = makeTempDir("vs-emu-py-paren-import-");
+    writeFiles(root, {
+      "src/worker.py": [
+        "from google import (",
+        "    genai,",
+        ")",
+        "from urllib import (",
+        "    request,",
+        ")",
+      ].join("\n"),
+    });
+
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service)).toEqual(["google-ai"]);
+    expect(audit.httpClients.map((h) => h.service)).toEqual(["urllib.request"]);
+  });
 });
 
 describe("redact/polyglot & web3 secret redaction", () => {
