@@ -8,6 +8,7 @@ import path from "node:path";
 import { text } from "node:stream/consumers";
 import { scheduler } from "node:timers/promises";
 import { defineCommand, type CliContext, type CommandResult } from "../runner.ts";
+import { binSpawn } from "../spawnBin.ts";
 
 const DEFAULT_APP = "apps/app";
 const DEFAULT_PORT = 5173;
@@ -229,9 +230,11 @@ function defaultStartServer(options: {
     return Promise.resolve({ ok: false, port: options.port, error: "vite binary not found in node_modules/.bin. Run pnpm install." });
   }
   const args = ["--host", options.host, "--port", String(options.port), "--strictPort"];
+  const plan = binSpawn(viteBin, args);
   return new Promise((resolve) => {
-    const child = spawn(viteBin, args, {
+    const child = spawn(plan.command, plan.args, {
       cwd: options.appDir,
+      shell: plan.shell,
       detached: true,
       stdio: ["ignore", "pipe", "pipe"],
       env: { ...process.env, ...(options.https ? { VIBESTACK_DEVICE_HTTPS: "1" } : {}) },

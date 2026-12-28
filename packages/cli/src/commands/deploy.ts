@@ -4,6 +4,7 @@ import path from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import type { DeploymentReceipt, StageTarget } from "vibestack/alchemy";
 import { defineCommand } from "../runner.ts";
+import { binSpawn } from "../spawnBin.ts";
 import { normalizeOrigin } from "./verifyLive.ts";
 
 interface DeploySummary {
@@ -241,8 +242,10 @@ export const deployCommand = defineCommand({
     if (ctx.json) args.push("--log-format", "json");
 
     const captureOutput = ctx.json || (flags.verify && !flags.url && action === "deploy");
-    const result = spawnSync(alchemyBin, args, {
+    const plan = binSpawn(alchemyBin, args);
+    const result = spawnSync(plan.command, plan.args, {
       cwd: ctx.rootDir,
+      shell: plan.shell,
       encoding: "utf8",
       maxBuffer: 64 * 1024 * 1024,
       env: { ...process.env, ALCHEMY_FAST_DISTILLED: "1", ALCHEMY_STAGE: target.stage },
