@@ -9,6 +9,11 @@ describe("changedPathsOf", () => {
     expect(affectedOf(files).browserUI).toBe(true);
   });
 
+  it("selects both browser lanes for the shared platform and ports dependencies", () => {
+    expect(affectedOf(["packages/platform/src/http.vibe"])).toMatchObject({ browserUI: true, browserAPI: true });
+    expect(affectedOf(["packages/ports/src/backend.vibe"])).toMatchObject({ browserUI: true, browserAPI: true });
+  });
+
   it("keeps both sides of a copy and the single path of other changes", () => {
     expect(changedPathsOf("C75\0spec/foo.md\0spec/bar.md\0M\0README.md\0D\0spec/old.md\0A\0docs/new.md\0")).toEqual([
       "spec/foo.md",

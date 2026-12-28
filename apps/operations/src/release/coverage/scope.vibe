@@ -8,8 +8,8 @@ export error ScopeUnavailable { message: string }
 const workflowInputs = /^(\.github\/workflows\/|\.github\/actions\/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|turbo\.json$|tsconfig[^/]*\.json$)/u
 
 const affectedBy: Readonly<Record<keyof Affected, RegExp>> = {
-  browserUI: /^(packages\/(frontend|ui|design-system)\/|apps\/app\/)/u,
-  browserAPI: /^(apps\/(backend|operations|security|contributor|points|slopbot|settlement|fees)\/(src|wrangler)\/|migrations\/)/u,
+  browserUI: /^(packages\/(frontend|ui|design-system|platform|ports)\/|apps\/app\/)/u,
+  browserAPI: /^(apps\/(backend|operations|security|contributor|points|slopbot|settlement|fees)\/(src|wrangler)\/|packages\/(platform|ports)\/|migrations\/)/u,
   rootSkill: /^skills\/slop(?:-contributor|-maintainer)?\//u,
   sandbox: /^apps\/security\/src\/(sandbox|scanner|evidence)\//u,
   installer: /^(skills\/|apps\/contributor\/src\/(render|site|artifacts)\/|package\.json$|pnpm-lock\.yaml$)/u,
