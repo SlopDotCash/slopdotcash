@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift crisp-zendesk-freshchat SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-crisp-zendesk-freshchat-");
+    writeFiles(root, {
+      "src/App.swift": ["import Crisp", "import ZendeskSDK", "import FreshchatSDK"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["crisp", "freshchat", "zendesk"]);
+  });
+});
