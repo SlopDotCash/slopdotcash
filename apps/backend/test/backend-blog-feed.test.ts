@@ -1,4 +1,4 @@
-// spec/backend/blog.md, "Story: Read the blog"
+// spec/backend/blog.md, "A scheduled post is public only from its live time, and a post keeps the time it first went live"
 import { describe, expect, it } from "vitest";
 import { feedXml } from "../src/blog/feed.ts";
 
