@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees measurement-tracking-pixel env vars", () => {
+    const root = makeTempDir("vs-emu-measurement-tracking-pixel-env-");
+    writeFiles(root, {
+      "src/env.ts": ["export const v0 = process.env.GA_MEASUREMENT_ID;",
+        "export const v1 = process.env.GOOGLE_TRACKING_ID;",
+        "export const v2 = process.env.FACEBOOK_PIXEL_ID;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["facebook", "ga", "google"]);
+  });
+});
