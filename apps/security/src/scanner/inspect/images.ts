@@ -24,6 +24,7 @@ function wellFormedPng(bytes: Uint8Array): boolean {
   let first = true;
   let data = false;
   let pendingFrame = false;
+  let frameAfterData = false;
   while (offset + 12 <= bytes.length) {
     const length = uint32(bytes, offset);
     const end = offset + 12 + length;
@@ -49,11 +50,16 @@ function wellFormedPng(bytes: Uint8Array): boolean {
     if (type === "fcTL") {
       if (pendingFrame) return false;
       pendingFrame = true;
+      frameAfterData = data;
     }
-    if (type === "IDAT" || type === "fdAT") pendingFrame = false;
+    // Only a data chunk that actually carries image data satisfies the
+    // frame: an fdAT is a 4-byte sequence number plus frame data, and a
+    // frame declared after IDAT must be fed by fdAT, not another IDAT.
+    if (type === "IDAT" && pendingFrame && frameAfterData) return false;
+    if ((type === "IDAT" && length > 0) || (type === "fdAT" && length > 4)) pendingFrame = false;
     if (crc32(bytes.subarray(offset + 4, offset + 8 + length)) !== uint32(bytes, offset + 8 + length)) return false;
     offset = end;
-    if (type === "IDAT") data = true;
+    if (type === "IDAT" && length > 0) data = true;
     if (type === "IEND") return data && !pendingFrame && length === 0 && offset === bytes.length;
   }
   return false;

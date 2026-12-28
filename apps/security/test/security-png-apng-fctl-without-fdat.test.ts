@@ -78,5 +78,10 @@ describe("PNG APNG fcTL frame data", () => {
     // First frame declared, second fcTL before IDAT: the first frame's data
     // never arrives before the next frame starts.
     expect(wellFormedImage("a.png", png([actl, fctl(0), fctl(1)]))).toBeNull();
+    // A sequence-number-only fdAT carries no image data for its frame.
+    expect(wellFormedImage("a.png", png([actl], [fctl(0), chunk("fdAT", new Uint8Array(u32(1)))]))).toBeNull();
+    expect(wellFormedImage("a.png", png([actl], [fctl(0), chunk("fdAT", new Uint8Array(0))]))).toBeNull();
+    // A frame declared after IDAT fed by another IDAT instead of fdAT.
+    expect(wellFormedImage("a.png", png([actl], [fctl(0), chunk("IDAT", new Uint8Array([0x78, 0x9c, 0x63, 0, 0, 0, 1, 0, 1])), fdat(1)]))).toBeNull();
   });
 });
