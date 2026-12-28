@@ -46,6 +46,34 @@ const mutated = (offset: number, value: number[]): number[] => {
   return bytes;
 };
 
+// Two bhed entries: a valid first header, then a second bhed carrying the
+// given bytes. Every bhed entry must be validated, not just the first.
+const fontDupBhed = (second: number[]): Uint8Array =>
+  new Uint8Array([
+    ...u32(0x00010000),
+    ...u16(3),
+    ...u16(0),
+    ...u16(0),
+    ...u16(0),
+    ...tag("head"),
+    ...u32(0),
+    ...u32(60),
+    ...u32(12),
+    ...tag("bhed"),
+    ...u32(0),
+    ...u32(72),
+    ...u32(54),
+    ...tag("bhed"),
+    ...u32(0),
+    ...u32(128),
+    ...u32(54),
+    ...new Array<number>(12).fill(0),
+    ...valid(),
+    0,
+    0,
+    ...second,
+  ]);
+
 describe('scanner sfnt bhed table (spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries")', () => {
   it("lists an sfnt font as media only when its bhed table is a full version 1.0 bitmap header with the head magic number", () => {
     expect(wellFormedImage("a.ttf", font())).toBe("sfnt");
@@ -72,5 +100,7 @@ describe('scanner sfnt bhed table (spec/security/admission.md, "Every reviewed b
     expect(wellFormedImage("a.ttf", font({ bytes: mutated(48, u16(3)) }))).toBeNull();
     expect(wellFormedImage("a.ttf", font({ bytes: mutated(50, u16(2)) }))).toBeNull();
     expect(wellFormedImage("a.ttf", font({ bytes: mutated(52, u16(1)) }))).toBeNull();
+    expect(wellFormedImage("a.ttf", fontDupBhed(mutated(0, u32(0x00020000))))).toBeNull();
+    expect(wellFormedImage("a.ttf", fontDupBhed(valid()))).toBeNull();
   });
 });
