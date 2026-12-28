@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees linode-vultr-netlify SDK imports", () => {
+    const root = makeTempDir("vs-emu-linode-vultr-netlify-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "@linode/api-v4";',
+        'import x1 from "@vultr/vultr-node";',
+        'import x2 from "@netlify/blobs";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["linode", "netlify", "vultr"]);
+  });
+});
