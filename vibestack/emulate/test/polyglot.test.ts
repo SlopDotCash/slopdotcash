@@ -224,6 +224,22 @@ describe("emulate/polyglot audit & comment stripping", () => {
     expect(audit.warnings).toHaveLength(4);
   });
 
+  it("warns on a JS generic HTTP client import without a base-url override", () => {
+    const root = makeTempDir("vs-emu-js-http-");
+    writeFiles(root, {
+      "src/http.ts": [
+        'import axios from "axios";',
+        'export const loadFetch = () => import("node-fetch");',
+        "export const client = axios;",
+      ].join("\n"),
+    });
+
+    const audit = auditExternalServices(root);
+    expect(audit.httpClients.map((h) => h.service).sort()).toEqual(["axios", "node-fetch"]);
+    expect(audit.warnings).toHaveLength(1);
+    expect(audit.warnings[0]).toContain("axios");
+  });
+
   it("rejects symlinks escaping project root in computeContractHash", () => {
     const outside = makeTempDir("vs-emu-outside-");
     const secretFile = path.join(outside, "secret.txt");
