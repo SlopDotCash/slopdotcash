@@ -62,6 +62,6 @@ export interface ConsentChange {
 export function editedConsent(previous: Json, submitted: Json): ConsentChange {
   const checked = checkedIn(submitted)
   const saved = savedEdit(savedConsentOf(previous), checked)
-  const scope = savedClosureScope(saved, savedClosureScopeOf(submitted))
+  const scope = fundingChoiceOf(submitted) === "BountyOnly" ? "SlopOnly" : savedClosureScope(saved, savedClosureScopeOf(submitted))
   return { checked, saved, scope, manifest: withClosureScope(withConsent(submitted, saved), scope) }
 }
