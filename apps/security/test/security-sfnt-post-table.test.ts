@@ -34,5 +34,7 @@ describe('scanner sfnt post table (spec/security/admission.md, "Every reviewed b
     expect(wellFormedImage("a.ttf", font(36, 0x00020000, 3))).toBeNull();
     expect(wellFormedImage("a.ttf", font(35, 0x00028000, 2))).toBeNull();
     expect(wellFormedImage("a.ttf", font(0))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(32, 0x00010000))).toBe("sfnt");
+    expect(wellFormedImage("a.ttf", font(32, 0x00040000))).toBeNull();
   });
 });
