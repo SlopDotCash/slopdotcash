@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust liveblocks-dapr-restate crates", () => {
+    const root = makeTempDir("vs-emu-rust-liveblocks-dapr-restate-");
+    writeFiles(root, {
+      "src/main.rs": ["use liveblocks::Client;", "use dapr::Client;", "use restate_sdk::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["dapr", "liveblocks", "restate"]);
+  });
+});
