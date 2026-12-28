@@ -249,6 +249,19 @@ function elements(bytes: Uint8Array, from: number, to: number): Element[] | null
 }
 
 /** @throws {never} */
+function validCues(bytes: Uint8Array, part: Element): boolean {
+  const points = elements(bytes, part.start, part.end)?.filter((element) => element.id === 0xbb) ?? [];
+  return points.length > 0 && points.every((point) => {
+    const fields = elements(bytes, point.start, point.end) ?? [];
+    const positions = fields.filter((field) => field.id === 0xb7);
+    return fields.some((field) => field.id === 0xb3) && positions.length > 0 && positions.every((position) => {
+      const targets = elements(bytes, position.start, position.end) ?? [];
+      return targets.some((target) => target.id === 0xf7) && targets.some((target) => target.id === 0xf1);
+    });
+  });
+}
+
+/** @throws {never} */
 export function wellFormedWebm(bytes: Uint8Array): boolean {
   const [head, segment, ...rest] = elements(bytes, 0, bytes.length) ?? [];
   if (head?.id !== EBML || segment?.id !== SEGMENT || rest.length > 0) return false;
@@ -256,5 +269,5 @@ export function wellFormedWebm(bytes: Uint8Array): boolean {
   if (doctype === undefined || String.fromCharCode(...bytes.subarray(doctype.start, doctype.end)).replace(/\0+$/u, "") !== "webm") return false;
   const parts = elements(bytes, segment.start, segment.end);
   if (parts === null || !parts.some((part) => part.id === TRACKS)) return false;
-  return parts.every((part) => SEGMENT_PARTS.has(part.id) && (part.id !== 0xec || part.end - part.start <= MAX_PADDING_TEXT || bytes.subarray(part.start, part.end).every((byte) => byte === 0)));
+  return parts.every((part) => SEGMENT_PARTS.has(part.id) && (part.id !== 0x1c53bb6b || validCues(bytes, part)) && (part.id !== 0xec || part.end - part.start <= MAX_PADDING_TEXT || bytes.subarray(part.start, part.end).every((byte) => byte === 0)));
 }
