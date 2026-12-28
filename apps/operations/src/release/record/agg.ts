@@ -136,8 +136,10 @@ export function aggregateModels(lbInput: unknown) {
     declarations += 1;
     const key = modelKey(a.provider, a.model);
     keyOf.set(a, key);
-    if (typeof a.sourceId === "string") push(bySource, a.sourceId, a);
-    if (typeof a.artifactId === "string") push(byArtifact, a.artifactId, a);
+    if (typeof a.sourceId === "string" && a.sourceId.trim() !== "") push(bySource, a.sourceId.trim(), a);
+    if (typeof a.artifactId === "string" && a.artifactId.trim() !== "") {
+      push(byArtifact, a.artifactId.trim(), a);
+    }
     let bucket = models.get(key);
     if (bucket === undefined) {
       bucket = {
@@ -152,7 +154,7 @@ export function aggregateModels(lbInput: unknown) {
       models.set(key, bucket);
     }
     bucket.declarations += 1;
-    const actor = asNullableString(asRecord(a.actor)?.id);
+    const actor = asNullableString(asRecord(a.actor)?.id)?.trim() || null;
     if (actor !== null) {
       bucket.contributors.add(actor);
       declaring.add(actor);
@@ -170,13 +172,13 @@ export function aggregateModels(lbInput: unknown) {
     const e = asRecord(entry);
     if (e === null) continue;
     const isPr = e.category === "merged-pull-request";
-    const sourceId = asString(asRecord(e.source)?.id);
-    const actorId = asString(asRecord(e.actor)?.id);
+    const sourceId = asString(asRecord(e.source)?.id).trim();
+    const actorId = asString(asRecord(e.actor)?.id).trim();
     if (isPr) mergedIds.add(sourceId);
     else if (e.category === "substantive-review") acceptedReviews += 1;
     else continue;
     const own = ((isPr ? byArtifact : bySource).get(sourceId) ?? []).filter(
-      (a) => asRecord(a.actor)?.id === actorId,
+      (a) => actorId !== "" && asString(asRecord(a.actor)?.id).trim() === actorId,
     );
     const keys = [...new Set(own.map((a) => keyOf.get(a)))].filter(
       (k): k is string => typeof k === "string",
