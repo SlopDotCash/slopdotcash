@@ -242,6 +242,19 @@ describe("emulate/polyglot audit & comment stripping", () => {
     fs.symlinkSync(path.join(root, "emulators", "real.ts"), path.join(root, "emulators", "alias.ts"));
     expect(computeContractHash(root, ["emulators/alias.ts"])).toMatch(/^[0-9a-f]{64}$/);
   });
+
+  it("sees external URLs written with an uppercase scheme", () => {
+    const root = makeTempDir("vs-emu-upper-scheme-");
+    writeFiles(root, {
+      "src/net.ts": [
+        'export const STRIPE = "HTTPS://api.stripe.com/v1";',
+        'export const SOCKET = "Wss://api.openai.com/v1/realtime";',
+      ].join("\n"),
+    });
+
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["openai", "stripe"]);
+  });
 });
 
 describe("redact/polyglot & web3 secret redaction", () => {
