@@ -224,6 +224,22 @@ describe("emulate/polyglot audit & comment stripping", () => {
     expect(audit.warnings).toHaveLength(4);
   });
 
+  it("audits Python dynamic SDK imports via importlib and __import__", () => {
+    const root = makeTempDir("vs-emu-py-dynamic-");
+    writeFiles(root, {
+      "src/worker.py": [
+        "import importlib",
+        'stripe = importlib.import_module("stripe")',
+        'http = __import__("requests")',
+      ].join("\n"),
+    });
+
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service)).toEqual(["stripe"]);
+    expect(audit.httpClients.map((h) => h.service)).toEqual(["requests"]);
+    expect(audit.warnings).toHaveLength(1);
+  });
+
   it("rejects symlinks escaping project root in computeContractHash", () => {
     const outside = makeTempDir("vs-emu-outside-");
     const secretFile = path.join(outside, "secret.txt");
