@@ -1,0 +1,27 @@
+// spec/points/census.md, "A delta replaces every item it read again by node id, carries the rest of the base and drops what left the window"
+import { assert, describe, it } from "@effect/vitest"
+import { unmergedWholeCount } from "../src/collect/delta/merge.vibe"
+import { paymentReviewPolicyAt } from "../src/kernels/scoring/legacyV2.ts"
+
+const iso = (millis: number) => new Date(millis).toISOString()
+const beforePolicy = iso(paymentReviewPolicyAt - 1)
+const atPolicy = iso(paymentReviewPolicyAt)
+
+describe("unmergedWholeCount", () => {
+  it.live("counts a tolerant delta's pre-policy unmerged pull requests as read in full, and only those", () => effect {
+    try Effect.try(() => {
+      assert.strictEqual(unmergedWholeCount(true, [
+        { open: false, place: 0, createdAt: beforePolicy },
+        { open: false, place: 0, createdAt: atPolicy },
+        { open: true, place: 500, createdAt: beforePolicy },
+        { open: true, place: 500, createdAt: atPolicy },
+        { open: true, place: 499, createdAt: atPolicy },
+        { open: false, place: 0, createdAt: undefined },
+      ]), 4)
+      assert.strictEqual(unmergedWholeCount(false, [
+        { open: false, place: 0, createdAt: atPolicy },
+        { open: true, place: 500, createdAt: atPolicy },
+      ]), 2)
+    })
+  })
+})
