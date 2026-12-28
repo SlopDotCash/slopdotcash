@@ -223,6 +223,17 @@ describe("Wave 1C TypeScript & VibeLang faces", () => {
     expect(ADAPTER).toContain("Machine");
   });
 
+  it.concurrent("rejects spec names that collide with generated adapter internals", () => {
+    const withFreeze = `${LEDGER_TS}\nexport function freeze(x: number): number { return x; }\n`;
+    expect(() => plainStoreTs("ledger", "spec/ledger.md", withFreeze)).toThrow(/`freeze` is a name of the generated plain store/);
+    const withM = `${LEDGER_TS}\nexport const M: number = 1;\n`;
+    expect(() => effectAdapterTs("ledger", "spec/ledger.md", withM, "pkg-ts")).toThrow(/`M` is a name of the generated Effect adapter/);
+    expect(() => effectAdapterVibe("ledger", "spec/ledger.md", withM, "pkg-ts")).toThrow(/`M` is a name of the generated Effect adapter/);
+    const withT = `${LEDGER_TS}\nexport type T = number;\n`;
+    expect(() => effectAdapterTs("ledger", "spec/ledger.md", withT, "pkg-ts")).toThrow(/`T` is a name of the generated Effect adapter/);
+    expect(() => plainStoreTs("ledger", "spec/ledger.md", withT)).toThrow(/`T` is a name of the generated plain store/);
+  });
+
   it.concurrent("emits canonical gen/<m>.effect.ts that compiles under tsc --noEmit and passes runtime checks (null-proto maps, bigint, StandardSchemas, stored)", async () => {
     const dir = makeWorkspace("vibestack-effect-ts-", true);
     try {

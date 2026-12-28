@@ -17,6 +17,14 @@ const STORE_OWN = [
   "createMachine",
   "createStoredMachine",
   "StandardSchemas",
+  "M",
+  "T",
+  "frozen",
+  "freeze",
+  "capture",
+  "parseStored",
+  "standardWrapper",
+  "StandardSchemaV1",
 ];
 
 export function plainStoreTs(name: string, source: string, text: string): string {

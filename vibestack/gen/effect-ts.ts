@@ -721,7 +721,9 @@ function buildTemplate(name: string, source: string, text: string, options: Effe
   const step = funs.find((f) => f.name === "step");
 
   const reserved = (step ? [...OWN, SCHEMAS, STANDARD_SCHEMAS, STANDARD_JSON_SCHEMAS] : types.length ? [SCHEMAS, STANDARD_SCHEMAS, STANDARD_JSON_SCHEMAS] : [])
-    .find((n) => names.includes(n) || types.includes(n)) ?? (types.length && names.includes("T") ? "T" : undefined);
+    .find((n) => names.includes(n) || types.includes(n))
+    ?? ((names.length || instances.length) && (names.includes("M") || types.includes("M")) ? "M" : undefined)
+    ?? (types.length && (names.includes("T") || types.includes("T")) ? "T" : undefined);
   if (reserved) fail(`${source}: \`${reserved}\` is a name of the generated Effect adapter (gen/${name}.effect.ts); name the definition otherwise`);
 
   const schemas = schemaLines(name, declared, foreignTypes, options);
