@@ -224,13 +224,22 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
       .every((table) => {
         const count = table.length >= 6 ? uint16(bytes, table.offset + 2) : 0;
         const storage = table.length >= 6 ? uint16(bytes, table.offset + 4) : 0;
+        const format = table.length >= 6 ? uint16(bytes, table.offset) : -1;
+        // Format 1 adds a langTagCount and 4-byte language-tag records
+        // (length, offset into string storage) after the name records.
+        const langTagAt = table.offset + 6 + 12 * count;
+        const langTags = format === 1 && 6 + 12 * count + 2 <= table.length ? uint16(bytes, langTagAt) : 0;
+        const recordsEnd = 6 + 12 * count + (format === 1 ? 2 + 4 * langTags : 0);
         return (
           table.length >= 6 &&
-          [0, 1].includes(uint16(bytes, table.offset)) &&
-          6 + 12 * count <= storage &&
+          [0, 1].includes(format) &&
+          recordsEnd <= storage &&
           storage <= table.length &&
           Array.from({ length: count }, (_, i) => table.offset + 6 + 12 * i).every(
             (record) => storage + uint16(bytes, record + 10) + uint16(bytes, record + 8) <= table.length,
+          ) &&
+          Array.from({ length: langTags }, (_, i) => langTagAt + 2 + 4 * i).every(
+            (record) => storage + uint16(bytes, record + 2) + uint16(bytes, record) <= table.length,
           )
         );
       }) ?? true;

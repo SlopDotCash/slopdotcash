@@ -7,7 +7,7 @@ import { wellFormedImage } from "../src/scanner/inspect/images.ts";
 // name records; each record's string length and offset (from the start of
 // the string storage at stringOffset) must land inside the table.
 const font = (
-  name: { format: number; storage: number; length: number; records: ReadonlyArray<readonly [number, number]> } | null,
+  name: { format: number; storage: number; length: number; records: ReadonlyArray<readonly [number, number]>; langTags?: ReadonlyArray<readonly [number, number]> } | null,
 ): Uint8Array => {
   const length = name?.length ?? 0;
   const bytes = new Uint8Array(56 + Math.ceil(length / 4) * 4);
@@ -33,6 +33,16 @@ const font = (
         view.setUint16(56 + 6 + 12 * i + 10, stringOffset);
       }
     });
+    if (name.format === 1 && name.langTags !== undefined) {
+      const langTagAt = 56 + 6 + 12 * name.records.length;
+      if (langTagAt + 2 <= 56 + length) view.setUint16(langTagAt, name.langTags.length);
+      name.langTags.forEach(([stringLength, stringOffset], i) => {
+        if (langTagAt + 2 + 4 * i + 4 <= 56 + length) {
+          view.setUint16(langTagAt + 2 + 4 * i, stringLength);
+          view.setUint16(langTagAt + 2 + 4 * i + 2, stringOffset);
+        }
+      });
+    }
   }
   return bytes;
 };
@@ -51,5 +61,10 @@ describe('scanner sfnt name record strings (spec/security/admission.md, "Every r
     expect(wellFormedImage("a.ttf", font({ format: 2, storage: 18, length: 22, records: [[4, 0]] }))).toBeNull();
     expect(wellFormedImage("a.ttf", font({ format: 0, storage: 30, length: 22, records: [[0, 0]] }))).toBeNull();
     expect(wellFormedImage("a.ttf", font({ format: 0, storage: 18, length: 34, records: [[4, 0], [4, 4]] }))).toBeNull();
+    // Format 1: the langTagCount and its records sit between the name
+    // records and string storage, and langTag strings are bounds-checked.
+    expect(wellFormedImage("a.ttf", font({ format: 1, storage: 28, length: 32, records: [[4, 0]], langTags: [[4, 0]] }))).toBe("sfnt");
+    expect(wellFormedImage("a.ttf", font({ format: 1, storage: 20, length: 28, records: [[4, 0]], langTags: [[4, 0]] }))).toBeNull();
+    expect(wellFormedImage("a.ttf", font({ format: 1, storage: 28, length: 32, records: [[4, 0]], langTags: [[8, 0]] }))).toBeNull();
   });
 });
