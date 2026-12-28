@@ -584,3 +584,19 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("scans Dart sources", () => {
+    const root = makeTempDir("vs-emu-dart-");
+    writeFiles(root, {
+      "src/pay.dart": [
+        "import 'package:flutter_stripe/flutter_stripe.dart';",
+        "import 'package:firebase_core/firebase_core.dart';",
+        "import 'package:supabase_flutter/supabase_flutter.dart';",
+      ].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["firebase", "stripe", "supabase"]);
+  });
+});

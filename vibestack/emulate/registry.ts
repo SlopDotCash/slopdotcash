@@ -670,7 +670,7 @@ const SKIP_DIR_NAMES = new Set([
   ".gradle",
   "build",
 ]);
-const SOURCE_FILE_RE = /\.(?:[mc]?ts|tsx|[mc]?jsx?|vibex?|rs|py|sol|swift|kt)$/;
+const SOURCE_FILE_RE = /\.(?:[mc]?ts|tsx|[mc]?jsx?|vibex?|rs|py|sol|swift|kt|dart)$/;
 const IMPORT_SPECIFIER_RE = /(?:from\s+|import\s*\(\s*|require\s*\(\s*)["']([^"']+)["']/g;
 const URL_LITERAL_RE = /["'`]((?:https?|wss?|grpcs?):\/\/[^\s"'`<>)]+)["'`]/g;
 const ENV_PATTERN_RE = /\b([A-Z][A-Z0-9_]{1,40}_(?:API_KEY|BASE_URL|API_URL|SECRET_KEY|WEBHOOK_SECRET|ACCESS_TOKEN|BOT_TOKEN))\b/g;
@@ -1719,6 +1719,12 @@ export function auditExternalServices(root: string, options?: AuditExternalServi
           for (const match of line.matchAll(KOTLIN_HTTP_RE)) {
             recordHttpClient("okhttp3", match[1]!, relFile, lineNo);
           }
+        }
+      } else if (ext === ".dart") {
+        const dartMatch = /^\s*import\s+['"]package:([a-z0-9_]+)\//.exec(line);
+        if (dartMatch) {
+          const dartService = ({ flutter_stripe: "stripe", firebase_core: "firebase", supabase_flutter: "supabase" } as Record<string, string>)[dartMatch[1]!];
+          if (dartService) record({ kind: "sdk", service: dartService, value: dartMatch[1]!, file: relFile, line: lineNo });
         }
       } else if (line.includes("from") || line.includes("import") || line.includes("require")) {
         IMPORT_SPECIFIER_RE.lastIndex = 0;
