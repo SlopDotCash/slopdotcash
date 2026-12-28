@@ -18,13 +18,19 @@ export function staleFrom(generatedAt: string): number {
   return Date.parse(generatedAt) + snapshotStaleAfterMs + 1;
 }
 
+/** @throws {never} */
+export function boundaryReached(at: number, nowMs: number): number {
+  return Math.max(at, nowMs);
+}
+
 export function useBoundaryTime<R>(runtime: ManagedRuntime.ManagedRuntime<R, unknown>, candidates: ReadonlyArray<number | undefined>): number {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const at = nextBoundary(nowMs, candidates);
   const reached = useOnce(runtime, `boundary:${at}`, () => untilTime(at));
   if (reached.status === "done" && nowMs < at) {
-    setNowMs(at);
-    return at;
+    const reachedAt = boundaryReached(at, Date.now());
+    setNowMs(reachedAt);
+    return reachedAt;
   }
   return nowMs;
 }
