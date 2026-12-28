@@ -1,6 +1,7 @@
 // spec/backend/blog.md, "A post is published only with a title, a summary and a body, and stays complete while it is live"; spec/backend/blog.md, "A post's address never changes once it has been published"; spec/backend/blog.md, "An upload is reserved for its size, sent in numbered parts by the holder of its upload address, and completes only with every part"
 import { type BlockFacts, type BlogText, type RangeBound, byteRange, fieldsVerdict, slugAllowed, titledText } from "../../gen/backend__blog.ts";
 import type { BlogBlock, BlogPostFields } from "../client/blog.vibe";
+import { showsNothing } from "../client/visibleText.ts";
 
 export const slugPattern = /^[a-z0-9](?:[a-z0-9-]{1,78})[a-z0-9]$/u;
 export const mediaIdPattern = /^[0-9a-f]{32}$/u;
@@ -15,7 +16,7 @@ export function validSlug(slug: string): boolean {
 
 /** @throws {never} */
 function textOf(text: string): BlogText {
-  return { units: text.length, blank: text.trim() === "", nul: text.includes("\u0000") };
+  return { units: text.length, blank: showsNothing(text.replace(/[\p{Cf}\p{Co}\p{Cs}]/gu, "")), nul: text.includes("\u0000") };
 }
 
 /** @throws {never} */
