@@ -21,5 +21,7 @@ describe('scanner WebM SeekHead entries (spec/security/admission.md, "Every revi
     expect(wellFormedImage("a.webm", webm(...seekHead(...seek())))).toBeNull();
     expect(wellFormedImage("a.webm", webm(...seekHead(...seek(...seekId))))).toBeNull();
     expect(wellFormedImage("a.webm", webm(...seekHead(...seek(...seekPosition))))).toBeNull();
+    expect(wellFormedImage("a.webm", webm(...seekHead(...seek(...element([0x53, 0xab]), ...seekPosition))))).toBeNull();
+    expect(wellFormedImage("a.webm", webm(...seekHead(...seek(...seekId, ...element([0x53, 0xac])))))).toBeNull();
   });
 });

@@ -249,12 +249,11 @@ function elements(bytes: Uint8Array, from: number, to: number): Element[] | null
 }
 
 /** @throws {never} */
-/** @throws {never} */
 function validSeekHead(bytes: Uint8Array, part: Element): boolean {
   const seeks = elements(bytes, part.start, part.end)?.filter((element) => element.id === 0x4dbb) ?? [];
   return seeks.length > 0 && seeks.every((seek) => {
     const fields = elements(bytes, seek.start, seek.end) ?? [];
-    return fields.some((field) => field.id === 0x53ab) && fields.some((field) => field.id === 0x53ac);
+    return fields.some((field) => field.id === 0x53ab && field.end > field.start) && fields.some((field) => field.id === 0x53ac && field.end > field.start);
   });
 }
 
