@@ -216,7 +216,7 @@ export const RULE_POLICY_SHA256 = sha256Of(
   JSON.stringify({
     schemaVersion: "slop-deterministic-rules-v1",
     xmlAttributeWhitespace: "msbuild-and-ant-build-xml-literal-cr-lf-to-space",
-    xmlAttributeCharacterReferences: "decimal-hex-and-predefined-entities",
+    xmlAttributeCharacterReferences: "decimal-hex-predefined-and-dtd-internal-entities",
     xmlElementCharacterReferences:
       "msbuild-element-text-except-exec-comments-and-cdata",
     compressedInputs:
@@ -266,11 +266,45 @@ function xmlScalar(code: number): boolean {
   );
 }
 
+interface XmlInternalEntities {
+  readonly values: ReadonlyMap<string, string>;
+  remaining: number;
+}
+
 /** @throws {never} */
+function xmlInternalEntities(text: string): XmlInternalEntities {
+  const values = new Map<string, string>();
+  const doctype = text.indexOf("<!DOCTYPE");
+  const open = doctype < 0 ? -1 : text.indexOf("[", doctype);
+  const close = open < 0 ? -1 : text.indexOf("]>", open);
+  if (close > open) {
+    const subset = text.slice(open + 1, close);
+    for (const match of subset.matchAll(
+      /<!ENTITY\s+([A-Za-z_][\w.-]*)\s+(?:"([^"]*)"|'([^']*)')\s*>/gu,
+    )) {
+      const name = match[1] ?? "";
+      const raw = match[2] ?? match[3] ?? "";
+      if (values.has(name) || values.size >= 64 || raw.length > 4096) continue;
+      values.set(
+        name,
+        raw.replace(/&#(x[0-9A-Fa-f]+|\d+);/gu, (whole, digits: string) => {
+          const code = Number.parseInt(
+            digits.startsWith("x") ? digits.slice(1) : digits,
+            digits.startsWith("x") ? 16 : 10,
+          );
+          return xmlScalar(code) ? String.fromCodePoint(code) : whole;
+        }),
+      );
+    }
+  }
+  return { values, remaining: 65536 };
+}
+
 function xmlCharacterReference(
   text: string,
   index: number,
   quote: string,
+  entities?: XmlInternalEntities,
 ): { value: string; length: number } | null {
   if (text[index] !== "&") return null;
   let cursor = index + 1;
@@ -301,8 +335,12 @@ function xmlCharacterReference(
     return { value: String.fromCodePoint(code), length: semi - index + 1 };
   }
   const named = Object.hasOwn(NAMED_XML_ENTITIES, body) ? NAMED_XML_ENTITIES[body] : undefined;
-  if (named === undefined) return null;
-  return { value: named, length: semi - index + 1 };
+  if (named !== undefined) return { value: named, length: semi - index + 1 };
+  const internal = entities?.values.get(body);
+  if (internal === undefined || entities === undefined) return null;
+  if (internal.length > entities.remaining) return null;
+  entities.remaining -= internal.length;
+  return { value: internal, length: semi - index + 1 };
 }
 
 /** @throws {never} */
@@ -313,6 +351,7 @@ export function xmlAttributeRuleText(
   text: string;
   origin: (index: number) => number;
 } {
+  const entities = xmlInternalEntities(text);
   let result = "";
   let index = 0;
   let mode: "text" | "tag" | "comment" | "cdata" | "value" = "text";
@@ -377,7 +416,7 @@ export function xmlAttributeRuleText(
       }
       const open = stack[stack.length - 1];
       if (elementText && open !== undefined && open !== "Exec") {
-        const reference = xmlCharacterReference(text, index, "");
+        const reference = xmlCharacterReference(text, index, "", entities);
         if (reference !== null) {
           emit(reference.value, reference.length);
           index += reference.length;
@@ -417,7 +456,7 @@ export function xmlAttributeRuleText(
         index += 1;
         continue;
       }
-      const reference = xmlCharacterReference(text, index, quote);
+      const reference = xmlCharacterReference(text, index, quote, entities);
       if (reference !== null) {
         emit(reference.value, reference.length);
         index += reference.length;
