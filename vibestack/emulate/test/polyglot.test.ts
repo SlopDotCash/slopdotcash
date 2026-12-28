@@ -224,6 +224,24 @@ describe("emulate/polyglot audit & comment stripping", () => {
     expect(audit.warnings).toHaveLength(4);
   });
 
+  it("audits Java sources under src/main/java like Kotlin sources", () => {
+    const root = makeTempDir("vs-emu-java-");
+    writeFiles(root, {
+      "src/main/java/com/app/Net.java": [
+        "package com.app;",
+        "import com.stripe.Stripe;",
+        "import static com.openai.OpenAI.apiKey;",
+        "import okhttp3.OkHttpClient;",
+        "class Net { OkHttpClient client; }",
+      ].join("\n"),
+    });
+
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service)).toEqual(["openai", "stripe"]);
+    expect(audit.httpClients.map((h) => h.service)).toEqual(["okhttp3"]);
+  });
+
   it("rejects symlinks escaping project root in computeContractHash", () => {
     const outside = makeTempDir("vs-emu-outside-");
     const secretFile = path.join(outside, "secret.txt");
