@@ -67,14 +67,22 @@ const cardAddressPattern = /^\/slopbot\/(card|deposit)\/([A-Za-z0-9_.-]{1,100})\
 const sponsorProgrammeIdPattern = /^[A-Za-z0-9_-]{1,80}$/u;
 
 export function extraRouteOf(pathname: string): ExtraRoute | undefined {
-  const normalized = pathname.replace(/\/+$/u, "") || "/";
-  const blog = blogTargetOf(normalized.split("/").filter((segment) => segment !== ""));
+  // Like the shell (apps/app/src/address.ts), match percent-decoded segments, so /%62log names the blog;
+  // a segment decoding to one containing "/" stays one segment and matches no multi-segment route below.
+  let segments: string[];
+  try {
+    segments = pathname.split("/").filter((segment) => segment !== "").map(decodeURIComponent);
+  } catch {
+    return undefined;
+  }
+  const blog = blogTargetOf(segments);
   if (blog !== undefined) return { kind: "Blog", target: blog };
-  if (normalized.startsWith("/sponsor-programmes/")) {
-    const id = normalized.slice("/sponsor-programmes/".length);
+  if (segments[0] === "sponsor-programmes" && segments.length === 2) {
+    const id = segments[1]!;
     if (sponsorProgrammeIdPattern.test(id)) return { kind: "SponsorProgrammes", programmeId: id };
     return undefined;
   }
+  const normalized = segments.some((segment) => segment.includes("/")) ? "" : `/${segments.join("/")}`;
   const [, page, owner, repo, number] = cardAddressPattern.exec(normalized) ?? [];
   if (owner !== undefined && repo !== undefined && number !== undefined) return { kind: page === "deposit" ? "CardDeposit" : "Card", owner, repo, number };
   switch (normalized) {
