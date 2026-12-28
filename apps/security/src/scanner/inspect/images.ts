@@ -218,7 +218,31 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
   const tables = directory(bytes, 12, count, 16, (index) => ({ tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 8), length: uint32(bytes, index + 12) }));
   const end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
   const head = tables?.findLast((table) => table.tag === "head" || table.tag === "bhed");
-  return end !== null && head !== undefined && head.length >= 12 && bytes.length <= align4(end);
+  const cffOk = (tables ?? [])
+    .filter((table) => table.tag === "CFF ")
+    .every((table) => {
+      const start = table.offset;
+      if (table.length < 4 || at(bytes, start) !== 1 || at(bytes, start + 1) !== 0) return false;
+      const headerSize = at(bytes, start + 2);
+      const offSize = at(bytes, start + 3);
+      if (headerSize < 4 || offSize < 1 || offSize > 4 || headerSize + 3 > table.length) return false;
+      const index = start + headerSize;
+      const count = uint16(bytes, index);
+      const indexOffSize = at(bytes, index + 2);
+      if (count === 0 || indexOffSize < 1 || indexOffSize > 4) return false;
+      const offsetsAt = index + 3;
+      const dataAt = offsetsAt + (count + 1) * indexOffSize;
+      if (dataAt > start + table.length) return false;
+      let previous = 0;
+      for (let i = 0; i <= count; i += 1) {
+        let value = 0;
+        for (let k = 0; k < indexOffSize; k += 1) value = value * 256 + at(bytes, offsetsAt + i * indexOffSize + k);
+        if (value < previous || (i === 0 && value !== 1)) return false;
+        previous = value;
+      }
+      return dataAt + previous - 1 <= start + table.length;
+    });
+  return end !== null && head !== undefined && head.length >= 12 && cffOk && bytes.length <= align4(end);
 }
 
 function wellFormedWoff(bytes: Uint8Array): boolean {
