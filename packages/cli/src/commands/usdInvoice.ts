@@ -232,7 +232,13 @@ async function callOperatorApi(options: {
 }
 
 function terminalSafe(text: string): string {
-  return stripVTControlCharacters(text).replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/gu, "");
+  return [...stripVTControlCharacters(text)]
+    .map((char) => {
+      const code = char.codePointAt(0) ?? 0;
+      if (char === "\r" || char === "\n" || code === 0x2028 || code === 0x2029) return " ";
+      return code === 0x09 || (code >= 0x20 && !(code >= 0x7f && code <= 0x9f)) ? char : "";
+    })
+    .join("");
 }
 
 function errorResultFromCall(call: OperatorCallResult, pathname: string): CommandResult {

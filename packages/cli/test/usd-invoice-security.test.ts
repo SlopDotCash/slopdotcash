@@ -205,7 +205,7 @@ describe("usd-invoice operator redirect, transport, and cookie secret hardening"
           id: 9,
           invoiceNumber: `INV-9${esc}[2J`,
           projectId: "demo",
-          funderName: `Funder ${esc}[31mred${esc}[0m ${esc}]8;;https://evil.example.invalid${esc}\\link${esc}]8;;${esc}\\`,
+          funderName: `Funder ${esc}[31mred${esc}[0m ${esc}]8;;https://evil.example.invalid${esc}\\link${esc}]8;;${esc}\\nINV-999  demo  Attacker  $999999.00  paid`,
           amountCents: 500,
           status: "issued",
         }],
@@ -225,6 +225,8 @@ describe("usd-invoice operator redirect, transport, and cookie secret hardening"
       expect(code).toBe(0);
       expect(rec.out()).not.toContain(esc);
       expect(rec.out()).toContain("Funder red");
+      expect(rec.out()).not.toContain("\nINV-999");
+      expect(rec.out()).toContain("INV-999  demo  Attacker");
       expect(rec.out()).toContain("INV-9");
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
