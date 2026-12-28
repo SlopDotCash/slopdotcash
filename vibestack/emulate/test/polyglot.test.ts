@@ -584,3 +584,19 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("warns on Kotlin Ktor and Retrofit used by fully-qualified name", () => {
+    const root = makeTempDir("vs-emu-kt-qualified-http-");
+    writeFiles(root, {
+      "app/src/main/kotlin/Main.kt": [
+        "val client = io.ktor.client.HttpClient()",
+        "val retrofit = retrofit2.Retrofit.Builder().build()",
+      ].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.httpClients.map((c) => c.service).sort()).toEqual(["ktor", "retrofit2"]);
+    expect(audit.warnings).toHaveLength(1);
+  });
+});

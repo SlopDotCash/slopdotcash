@@ -1714,6 +1714,8 @@ export function auditExternalServices(root: string, options?: AuditExternalServi
           const httpClient = inferHttpClientFromKotlinImport(impPath);
           if (httpClient) recordHttpClient(httpClient, impPath, relFile, lineNo);
         }
+        if (line.includes("io.ktor.client")) recordHttpClient("ktor", "io.ktor.client", relFile, lineNo);
+        if (line.includes("retrofit2.")) recordHttpClient("retrofit2", "retrofit2", relFile, lineNo);
         if (line.includes("OkHttpClient")) {
           KOTLIN_HTTP_RE.lastIndex = 0;
           for (const match of line.matchAll(KOTLIN_HTTP_RE)) {
