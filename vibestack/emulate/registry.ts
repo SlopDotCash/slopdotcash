@@ -700,6 +700,9 @@ const PYTHON_SDK_TO_SERVICE: Readonly<Record<string, string>> = {
   elevenlabs: "elevenlabs",
   deepgram: "deepgram",
   sendgrid: "sendgrid",
+  clickhouse_connect: "clickhouse",
+  "snowflake.connector": "snowflake",
+  neo4j: "neo4j",
 };
 
 const SWIFT_SDK_TO_SERVICE: Readonly<Record<string, string>> = {
