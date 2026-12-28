@@ -31,6 +31,7 @@ function wellFormedPng(bytes: Uint8Array): boolean {
     if (!/^[A-Za-z]{4}$/u.test(type)) return false;
     if (first && (type !== "IHDR" || length !== 13)) return false;
     if (!first && type === "IHDR") return false;
+    if (type === "pHYs" && (length !== 9 || uint32(bytes, offset + 8) === 0 || uint32(bytes, offset + 12) === 0 || at(bytes, offset + 16) > 1)) return false;
     if (first) {
       const depths: Record<number, ReadonlyArray<number>> = { 0: [1, 2, 4, 8, 16], 2: [8, 16], 3: [1, 2, 4, 8], 4: [8, 16], 6: [8, 16] };
       const color = at(bytes, offset + 17);
