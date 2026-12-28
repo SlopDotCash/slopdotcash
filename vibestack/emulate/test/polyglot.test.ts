@@ -584,3 +584,19 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulate/internal hosts", () => {
+  it("does not report single-label or internal-suffix hosts", () => {
+    const root = makeTempDir("vs-emu-internal-host-");
+    writeFiles(root, {
+      "src/api.ts": [
+        'export const a = "http://intranet/admin";',
+        'export const b = "https://db.internal:8443/health";',
+        'export const c = "http://printer.lan/status";',
+        'export const d = "https://api.acme.com/v1";',
+      ].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service)).toEqual(["acme"]);
+  });
+});

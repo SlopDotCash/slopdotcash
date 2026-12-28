@@ -826,6 +826,7 @@ function isIgnoredDir(relPath: string, ignoreDirs: readonly string[]): boolean {
 function inferServiceFromHost(hostname: string, pathname: string, ignoreHosts: readonly string[]): string | undefined {
   const lower = hostname.toLowerCase();
   if (IGNORED_URL_HOSTS.has(lower) || isReservedRfc2606Host(lower) || isIgnoredHost(lower, ignoreHosts)) return undefined;
+  if (!lower.includes(".") || /\.(?:internal|lan|home|corp|intranet|home\.arpa)$/.test(lower)) return undefined;
   if (lower === "maps.googleapis.com" || (lower.endsWith("googleapis.com") && pathname.includes("/maps"))) {
     return "google-maps";
   }
