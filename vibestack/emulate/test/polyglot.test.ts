@@ -584,3 +584,17 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("skips e2e and cypress directories like test directories", () => {
+    const root = makeTempDir("vs-emu-e2e-");
+    writeFiles(root, {
+      "src/app.ts": 'import OpenAI from "openai";\n',
+      "src/e2e/login.ts": 'export const u = "https://api.stripe.com/v1";\n',
+      "src/cypress/support.ts": 'export const u = "https://api.twilio.com/2010";\n',
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service)).toEqual(["openai"]);
+  });
+});
