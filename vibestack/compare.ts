@@ -145,6 +145,11 @@ function buildEquiv(
   if (sameExternalType(modelA, tA0, modelB, tB0)) return `(${aExpr} == ${bExpr})`;
   if (tA.kind === tB.kind && ["int", "bool", "str"].includes(tA.kind)) return `(${aExpr} == ${bExpr})`;
   if (tA.kind === "set" && tB.kind === "set") {
+    const eA = resA(tA.elem);
+    const eB = resB(tB.elem);
+    if (!((eA.kind === eB.kind && ["int", "bool", "str"].includes(eA.kind)) || sameExternalType(modelA, tA.elem, modelB, tB.elem))) {
+      throw new Error(`cannot automatically compare state types of V1 and V2; pass --equiv "<predicate over v1 and v2>"`);
+    }
     if (lang === "quint") return `(${aExpr}.subseteq(${bExpr}) and ${bExpr}.subseteq(${aExpr}))`;
     return `((forall x :: x in ${aExpr} ==> x in ${bExpr}) && (forall x :: x in ${bExpr} ==> x in ${aExpr}))`;
   }
