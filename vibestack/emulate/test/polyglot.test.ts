@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust mem0-e2b-temporal crates", () => {
+    const root = makeTempDir("vs-emu-rust-mem0-e2b-temporal-");
+    writeFiles(root, {
+      "src/main.rs": ["use mem0::Client;", "use e2b::Client;", "use temporal_sdk::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["e2b", "mem0", "temporal"]);
+  });
+});
