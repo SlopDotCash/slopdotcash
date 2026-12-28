@@ -15,7 +15,7 @@ import type { NetworkPays } from "../../public/funding.ts";
 import { deploymentsOf, type FundingProject, NetworkName } from "../vault/index.ts";
 import { awardsRuntime, type Checked, finalizeAwards, refreshAwards, saveAllocation, setAutomatic } from "./awards.vibe";
 import { useAwardAction, useFollowedMonth, useMonthView } from "./hooks.ts";
-import { monthBounds, monthsBetween, monthText, savedCommitmentMonths, shiftMonth } from "./month.ts";
+import { awardMonthKey, monthBounds, monthsBetween, monthText, savedCommitmentMonths, shiftMonth } from "./month.ts";
 import { MonthPanel } from "./MonthPanel.tsx";
 import { CommitmentResult, OwnerCommitment } from "./OwnerCommitment.tsx";
 import { OwnerReserveRelease } from "./ReserveRelease.tsx";
@@ -179,7 +179,7 @@ export function OwnerAwards({ runtime, project, awardMonths, networkPays }: Owne
               <ChevronRight aria-hidden="true" />
             </Button>
           </nav>
-          <AwardMonth key={period} project={project} period={period} account={account} githubId={githubId} loginHref={loginHref} networkPays={networkPays} />
+          <AwardMonth key={awardMonthKey(period, account)} project={project} period={period} account={account} githubId={githubId} loginHref={loginHref} networkPays={networkPays} />
         </>
       )}
     </section>

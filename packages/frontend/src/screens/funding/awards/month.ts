@@ -1,4 +1,4 @@
-// spec/settlement/monthly.md, "Only a current owner, steward or repository administrator changes another recipient's amount"; spec/settlement/monthly.md, "The owner may finalize early; the coordinator freezes at the cutoff unless the default is off"; spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/settlement/ownerTransactions.md, "The pending request is saved before the wallet call and recovered without resubmission"; spec/frontend/projections.md, "Payment states keep award, funding and settlement apart"
+// spec/frontend/ownerMonthly.md, "Only a current manager edits, and the editor closes at the cutoff"; spec/settlement/monthly.md, "Only a current owner, steward or repository administrator changes another recipient's amount"; spec/settlement/monthly.md, "The owner may finalize early; the coordinator freezes at the cutoff unless the default is off"; spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/settlement/ownerTransactions.md, "The pending request is saved before the wallet call and recovered without resubmission"; spec/frontend/projections.md, "Payment states keep award, funding and settlement apart"
 import { decodeBytes32, escrowAbi } from "@repo/settlement/chain/evm/abi";
 import { commitAwardCalldata } from "@repo/settlement/chain/evm/actions";
 import type { MonthlyAsset, MonthlyAwardState } from "@repo/settlement/client";
@@ -37,6 +37,11 @@ const wholeBaseUnits = /^[1-9][0-9]{0,19}$/u;
 const elizaOctober = "2026-10";
 
 /** @throws {never} */
+/** @throws {never} */
+export function awardMonthKey(period: string, account: number): string {
+  return `${period}:${account}`;
+}
+
 export function monthText(period: string): string {
   const parsed = parsePeriod(period);
   return parsed === undefined ? period : monthFormat.format(new Date(Date.UTC(Math.trunc(parsed / 100), (parsed % 100) - 1, 1)));
