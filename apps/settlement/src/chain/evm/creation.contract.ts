@@ -34,8 +34,14 @@ export const onlyTheExactMinedCreationIsAccepted = contract({
     const block = { hash: receipt.blockHash, number: 7n };
     const check = (changed: { readonly receipt?: MinedReceipt; readonly transaction?: MinedTransaction; readonly block?: { hash: string; number: bigint } }) =>
       plan === undefined ? "noPlan" : minedCreationIssue({ transactionId, receipt: changed.receipt ?? receipt, transaction: changed.transaction ?? transaction, block: changed.block ?? block, plan });
+    const mixedBlockHash = `0x${"ab".repeat(32)}`;
     return {
       exact: check({}),
+      mixedCaseBlock: check({
+        receipt: { ...receipt, blockHash: mixedBlockHash.toUpperCase().replace("0X", "0x") },
+        transaction: { ...transaction, blockHash: mixedBlockHash },
+        block: { hash: mixedBlockHash, number: 7n },
+      }),
       otherBlock: check({ block: { ...block, number: 8n } }),
       otherSender: check({ transaction: { ...transaction, from: `0x${"1".repeat(40)}` } }),
       paid: check({ transaction: { ...transaction, value: 1n } }),
@@ -46,6 +52,7 @@ export const onlyTheExactMinedCreationIsAccepted = contract({
   },
   invariant: (input, outcome) =>
     outcome.exact === undefined
+    && outcome.mixedCaseBlock === undefined
     && outcome.otherBlock === "receiptMismatch"
     && outcome.otherSender === "transactionMismatch"
     && outcome.paid === "transactionMismatch"
