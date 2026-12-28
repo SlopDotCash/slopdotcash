@@ -62,7 +62,7 @@ function recordsOf(work: MergedWork<OpenCollection>, wanted: ReadonlySet<string>
 }
 
 function countedForm(record: Fields): Fields {
-  const { reviewDecision: _decision, activeReviewRequestCount: _requests, assignees: _assignees, files: _files, comments: _comments, reviews: _reviews, closingIssueIds: _issues, additions: _additions, deletions: _deletions, changedFiles: _changed, commitCount: _commits, closedBy: _closer, mergedBy: _merger, forcePushedBy: _pushers, counted: _counted, ...summary } = record
+  const { reviewDecision: _decision, activeReviewRequestCount: _requests, assignees: _assignees, files: _files, comments: _comments, reviews: _reviews, closingIssueIds: _issues, additions: _additions, deletions: _deletions, changedFiles: _changed, commitCount: _commits, closedBy: _closer, mergedBy: _merger, forcePushedBy: _pushers, counted: _counted, mentions: _mentions, ...summary } = record
   return summary
 }
 

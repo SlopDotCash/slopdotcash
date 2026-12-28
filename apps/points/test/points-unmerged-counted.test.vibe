@@ -9,14 +9,15 @@ import { outboundVia } from "@repo/platform/http"
 import { type ValueCensus, ValueInputs } from "@repo/ports/points"
 import { openReadWhole } from "../gen/points__census.effect.vibe"
 import { decodeBase, encodeBase } from "../src/collect/base/base.vibe"
+import type { SavedRead } from "../src/collect/base/savepoint.vibe"
 import { dirtyList } from "../src/collect/delta/dirty.vibe"
 import { type Collection, type CollectRequest, SnapshotAssembly, collectSnapshot, openPullRequestsOf } from "../src/collect/run/pipeline.vibe"
 import { graphqlClient } from "../src/ingestion/graphql.vibe"
 import { snapshotAssembly } from "../src/score/assemble/assemble.vibe"
 import { acceptedReviewHistoryJson, repositoryRegistry } from "./support/catchup3-e1/world.ts"
 import { scoringInputs } from "./support/catchup3-e1/scoring.vibe"
-import { deltaWorld, nodeIdOf, touch } from "./support/delta/world.ts"
-import { closedFlood, detailsAsked, openFlood, reviewedClosed, withoutDetails } from "./support/delta/flood.ts"
+import { deltaWorld, nodeIdOf, recordingProbes, touch } from "./support/delta/world.ts"
+import { closedFlood, detailsAsked, openFlood, reviewedClosed, reclosed, withoutDetails } from "./support/delta/flood.ts"
 import { type Seeded, day, repository, seeded, start } from "./support/u5/github.ts"
 
 error NoCollection { message: string }
@@ -32,7 +33,7 @@ interface Run {
 
 type Decisions = ReadonlyMap<string, unknown>
 
-function collectionLayers(world: Seeded, fetcher: Fetcher, runs: Array<Run>, decisions: Decisions) {
+function collectionLayers(world: Seeded, fetcher: Fetcher, runs: Array<Run>, decisions: Decisions, joint: ReadonlyArray<string>) {
   const via = outboundVia(fetcher)
   return Layer.mergeAll(
     via,
@@ -41,7 +42,7 @@ function collectionLayers(world: Seeded, fetcher: Fetcher, runs: Array<Run>, dec
     Layer.succeed(ValueInputs, {
       load: (census: ValueCensus) => Effect.succeed({
         valueDecisions: census.value.map((outcome) => ({ sourceId: outcome.id, decision: decisions.get(outcome.id) ?? missing })),
-        jointValueDecisions: [],
+        jointValueDecisions: joint.map((sourceId) => ({ sourceId, decision: { ...missing, status: "incomplete" } })),
         valueActors: [],
         retainedCommitCredits: [],
         attributionHolds: [],
@@ -59,7 +60,7 @@ function collectionLayers(world: Seeded, fetcher: Fetcher, runs: Array<Run>, dec
   )
 }
 
-effect function collected(world: Seeded, cutoffMs: number, extra: Partial<CollectRequest> = {}, decisions: Decisions = new Map(), wrap: (fetcher: Fetcher) => Fetcher = (fetcher) => fetcher) {
+effect function collected(world: Seeded, cutoffMs: number, extra: Partial<CollectRequest> = {}, decisions: Decisions = new Map(), wrap: (fetcher: Fetcher) => Fetcher = (fetcher) => fetcher, joint: ReadonlyArray<string> = []) {
   const fs = try FileSystem.FileSystem
   const directory = try fs.makeTempDirectoryScoped()
   try fs.makeDirectory(`${directory}/data`, { recursive: true })
@@ -67,7 +68,7 @@ effect function collected(world: Seeded, cutoffMs: number, extra: Partial<Collec
   try fs.writeFileString(`${directory}/registry.json`, JSON.stringify(repositoryRegistry(world)))
   const runs: Run[] = []
   const request: CollectRequest = { registryPath: `${directory}/registry.json`, cutoffMs, dataRoot: directory, output: `${directory}/leaderboard.json`, ...extra }
-  provide collectionLayers(world, wrap(deltaWorld(world).fetcher), runs, decisions) {
+  provide collectionLayers(world, wrap(deltaWorld(world).fetcher), runs, decisions, joint) {
     try collectSnapshot(request)
   }
   const run = runs.at(-1)
@@ -82,12 +83,12 @@ function layers(world: Seeded) {
 const tolerant = () => ({ mode: "full", dirty: dirtyList() }) as const
 
 interface Published {
-  readonly leaders: unknown
+  readonly leaders: ReadonlyArray<{ readonly rawActivity: { readonly reviews: number } }>
   readonly ledger: ReadonlyArray<{ readonly category: string; readonly source: { readonly id: string } }>
   readonly valueAssessmentCoverage: ReadonlyArray<unknown>
   readonly pullRequestOutcomes: ReadonlyArray<unknown>
   readonly penalties: unknown
-  readonly assemblyHolds?: ReadonlyArray<{ readonly pullRequestId: string }>
+  readonly assemblyHolds?: ReadonlyArray<{ readonly pullRequestId: string; readonly repository: string; readonly occurredAt: string }>
 }
 
 const published = (run: Run) => run.raw as Published
@@ -95,12 +96,18 @@ const published = (run: Run) => run.raw as Published
 function credit(run: Run) {
   const { leaders, ledger, valueAssessmentCoverage, pullRequestOutcomes, penalties } = published(run)
   const rows = (list: ReadonlyArray<unknown>) => list.map((row) => JSON.stringify(row)).sort()
-  return { leaders, ledger, penalties, coverage: rows(valueAssessmentCoverage), outcomes: rows(pullRequestOutcomes) }
+  return { leaders: leaders.map((leader) => ({ ...leader, rawActivity: { ...leader.rawActivity, reviews: 0 } })), ledger, penalties, coverage: rows(valueAssessmentCoverage), outcomes: rows(pullRequestOutcomes) }
 }
 
 const closedOf = (run: Run) => run.collection.work.closedUnmergedPullRequests
 const openOf = (run: Run) => run.collection.work.collections.flatMap((entry) => openPullRequestsOf(entry))
 const countedIds = (pulls: ReadonlyArray<{ readonly id: string; readonly counted?: true }>) => new Set(pulls.filter((pull) => pull.counted === true).map(({ id }) => id))
+
+effect function savedBase(collection: Collection) {
+  return try decodeBase(try encodeBase(collection, {
+    producedAt: iso(start), cutoffAt: iso(start), lastFullAt: iso(start), mode: "full", codeDigest: "code", rulesDigest: "rules", registryDigest: "registry", eventLogSeq: 0, dirty: [],
+  }))
+}
 
 effect function assessed(world: Seeded, target: { readonly id: string; readonly reviewId: string; readonly closedAt: string }) {
   const record = {
@@ -190,9 +197,7 @@ describe(`Count a flood of unmerged pull requests (${rule})`, () => {
     provide layers(world) {
       try scoped(effect {
         const before = try collected(world, start, tolerant())
-        const base = try decodeBase(try encodeBase(before.collection, {
-          producedAt: iso(start), cutoffAt: iso(start), lastFullAt: iso(start), mode: "full", codeDigest: "code", rulesDigest: "rules", registryDigest: "registry", eventLogSeq: 0, dirty: [],
-        }))
+        const base = try savedBase(before.collection)
         const flood = try Effect.try(() => {
           const added = closedFlood(world, 130, iso(start + 60_000))
           touch(world, world.pulls.stacked, iso(start + 120_000))
@@ -213,5 +218,68 @@ describe(`Count a flood of unmerged pull requests (${rule})`, () => {
         })
       })
     }
+  })
+
+  it.live("an assessed pull request closed again after its count is held with the time it was counted at and the run finishes", () => effect {
+    const world = try Effect.try(() => seeded())
+    const target = try Effect.try(() => reviewedClosed(world, iso(start - day)))
+    provide layers(world) {
+      try scoped(effect {
+        const decisions = new Map([[target.id, try assessed(world, target)]])
+        const full = try collected(world, start, tolerant(), decisions, (fetcher) => reclosed(fetcher, target.id, iso(start + 60_000)))
+        try Effect.try(() => {
+          assert.deepStrictEqual(published(full).assemblyHolds, [{ pullRequestId: target.id, repository, occurredAt: target.closedAt }])
+          assert.deepStrictEqual(published(full).ledger.filter((event) => event.source.id === target.reviewId), [])
+        })
+      })
+    }
+  })
+
+  it.live("a closed pull request any joint decision names is read in full, and so is one a run finishes from a saved read", () => effect {
+    const world = try Effect.try(() => seeded())
+    const target = try Effect.try(() => reviewedClosed(world, iso(start - day)))
+    provide layers(world) {
+      try scoped(effect {
+        const joined = detailsAsked()
+        const joint = try collected(world, start, tolerant(), new Map(), joined.wrap, [target.id])
+        const saved: SavedRead[] = []
+        const decisions = new Map([[target.id, try assessed(world, target)]])
+        const full = try collected(world, start, { ...tolerant(), onSaved: (read) => Effect.sync(() => { saved.push(read) }) }, decisions)
+        const listed = saved.find((read) => read.stage === "evidence")
+        if (listed === undefined) throw new NoCollection({ message: "the run saved no listing" })
+        const resumed = try collected(world, start, { ...tolerant(), resume: listed }, decisions)
+        try Effect.try(() => {
+          assert.isTrue(joined.details.has(target.id))
+          assert.isFalse(countedIds(closedOf(joint)).has(target.id))
+          assert.deepStrictEqual(credit(resumed), credit(full))
+          assert.strictEqual(published(resumed).ledger.filter((event) => event.source.id === target.reviewId).length, 1)
+        })
+      })
+    }
+  })
+
+  it.live("a delta reads again the merged pull request a comment or review on a counted one names", () => effect {
+    const reads = (mention: boolean) => effect {
+      const world = try Effect.try(() => seeded())
+      const target = try Effect.try(() => reviewedClosed(world, iso(start - day)))
+      return try Effect.provide(scoped(effect {
+        const before = try collected(world, start, tolerant())
+        const base = try savedBase(before.collection)
+        try Effect.try(() => {
+          world.fake.world.addReview(repository, target.number, { author: "ada", state: "COMMENTED", body: mention ? `This landed in #${world.pulls.paired}.` : "This landed elsewhere.", submittedAt: iso(start + 60_000) })
+          touch(world, target.number, iso(start + 60_000))
+        })
+        const recording: { probes: ReadonlyArray<ReadonlyArray<string>> } = { probes: [] }
+        const delta = try collected(world, start + 3_600_000, { mode: "delta", base, dirty: dirtyList() }, new Map(), (fetcher) => {
+          const recorded = recordingProbes(fetcher)
+          recording.probes = recorded.probes
+          return recorded.fetcher
+        })
+        return { counted: countedIds(closedOf(delta)).has(target.id), paired: recording.probes.flat().includes(world.ids.paired) }
+      }), layers(world))
+    }
+    const named = try reads(true)
+    const unnamed = try reads(false)
+    try Effect.try(() => assert.deepStrictEqual([named, unnamed], [{ counted: true, paired: true }, { counted: true, paired: false }]))
   })
 })

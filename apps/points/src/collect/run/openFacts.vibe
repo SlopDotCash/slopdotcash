@@ -35,7 +35,7 @@ function pullRequestFacts(record: PullRequestRecord): GitHubFacts {
     kind: "PullRequestItem",
     linkedPullRequests: 0,
     draft: record.isDraft,
-    filesAvailable: record.files !== null,
+    filesAvailable: record.files !== null || record.counted === true,
     reviewDecision: record.reviewDecision ?? "",
     activeReviewRequests: record.activeReviewRequestCount,
   }
@@ -65,7 +65,7 @@ export function openHydration(target: FileTarget, repositoryId: string, records:
   return (references: ReadonlyArray<OpenReference>) => effect {
     const issues = try hydrateIssues(references.filter((reference) => reference.kind === "IssueItem").map(nodeReference), "open", rereads)
     const listed = records.pullRequests.size
-    const pulls = try readUnmergedPullRequests(references.filter((reference) => reference.kind === "PullRequestItem").map(nodeReference), "open", target, repositoryId, rereads, (_id, index) => listed + index)
+    const pulls = try readUnmergedPullRequests(references.filter((reference) => reference.kind === "PullRequestItem").map(nodeReference), "open", target, repositoryId, rereads, { placeOf: (_id, index) => listed + index })
     for (const issue of issues) records.issues.set(issue.id, issue)
     for (const pull of pulls) records.pullRequests.set(pull.id, pull)
     const facts = new Map<string, GitHubFacts>([...issues.map((issue) => [issue.id, issueFacts(issue)] as const), ...pulls.map((pull) => [pull.id, pullRequestFacts(pull)] as const)])

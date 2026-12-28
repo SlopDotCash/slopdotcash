@@ -401,12 +401,12 @@ effect function readRound<E, R>(input: DeltaInput<E, R>, state: FreshState, newI
     for (const record of detailed) fresh.detailed.set(record.id, record)
     for (const record of reviewed) fresh.reviewed.set(record.id, record)
     state.counts = try reconcileReviewCensus(state.counts, [...detailed, ...reviewed], input.rereads)
-    const closedUnmerged = stillClosedUnmerged(try readUnmergedPullRequests(references(states.closedPulls, "PullRequest"), "closed", target, preflight.id, input.rereads), input.rereads?.dirty)
+    const closedUnmerged = stillClosedUnmerged(try readUnmergedPullRequests(references(states.closedPulls, "PullRequest"), "closed", target, preflight.id, input.rereads, { mentions: true }), input.rereads?.dirty)
     if (closedUnmerged === undefined) throw new MergedRecordInvalid({ message: "Closed unmerged pull requests changed during hydration" })
     for (const pull of closedUnmerged) fresh.closedUnmerged.set(pull.id, pull)
     for (const issue of try hydrateIssues(references(states.closedIssues, "Issue"), "closed", input.rereads)) fresh.closedIssues.set(issue.id, issue)
     for (const issue of try hydrateIssues(references(states.openIssues, "Issue"), "open", input.rereads)) fresh.open.issues.set(issue.id, issue)
-    for (const pull of try readUnmergedPullRequests(references(states.openPulls, "PullRequest"), "open", target, preflight.id, input.rereads, (id) => places.get(id) ?? 0)) fresh.open.pullRequests.set(pull.id, pull)
+    for (const pull of try readUnmergedPullRequests(references(states.openPulls, "PullRequest"), "open", target, preflight.id, input.rereads, { placeOf: (id) => places.get(id) ?? 0, mentions: true })) fresh.open.pullRequests.set(pull.id, pull)
   }
 }
 

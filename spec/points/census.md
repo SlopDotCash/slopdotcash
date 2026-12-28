@@ -691,8 +691,8 @@ pure val currentBandPointsValues = Set(10, 20)
 
 ### A tolerant collection counts an unmerged pull request it cannot credit and reads it in full only when something can depend on it
 
-Operator decision, 28 December 2026. Slopbot sizes only merged pull requests,
-so a pull request closed without a merge earns review credit only when an
+Proposed 28 December 2026; the operator's merge approves it. Slopbot sizes only
+merged pull requests, so a pull request closed without a merge earns review credit only when an
 assessment of it, alone or in a joint group, already exists. In `full` and
 `delta` collections an unmerged pull request is therefore counted first: its
 number, title, text, author, labels, head and times are asked 100 to a query,
@@ -708,12 +708,16 @@ full when any of these hold:
 - once the value decisions of the run are known, it is closed and any single
   or joint decision other than a missing one names it. It is read then, before
   assembly. One whose update time or head moved in between is read again by the
-  next run.
+  next run, and one closed at another time keeps its count and is held;
+- a delta counted it and it has more than 20 comments or 20 reviews. A delta
+  also asks for the text of its comments and reviews and keeps what names
+  another item, so a merged pull request named there is read again.
 
 A closed pull request that carries a decision and could not be read in full
-is held at assembly by name, like any other item that stops it, so its
-reviewers' credit waits and is never dropped. Run evidence is verified for
-open pull requests read in full. Reviews of a counted pull request are not in
+is held at assembly by name, like any other item that stops it, in every month
+from its opening to its closing, so its reviewers' credit waits and is never
+dropped. A decision set aside by the value stage counts as a decision. Run
+evidence is verified for open pull requests read in full. Reviews of a counted pull request are not in
 the activity counts or in the list of reviews that did not score. A closed list
 is searched by id alone, because asking for line counts on every result makes
 GitHub give up on the page. A `strict` collection counts none and reads every
@@ -916,8 +920,8 @@ at most six rounds and at most 80,000 items again; past either limit it stops
 and the run reads everything instead. Only items read in full count toward the
 limit: an identifier that is a review, a comment or an item outside the window
 is only looked up, and a counted pull request is only counted, 100 to a query
-each (operator decision, 28 December 2026: a flood of unmerged pull requests
-put 91,598 changed identifiers in one delta) (operator decision, 16 December 2026: the
+each (28 December 2026: a flood of unmerged pull requests put 91,598 changed
+identifiers in one delta) (operator decision, 16 December 2026: the
 limit was 5,000, and one six-hour delta now meets about 18,000 identifiers,
 4,490 of them new pull requests; 17 December 2026: it was
 40,000, and a delta ten hours after its base met 32,731). Which pull requests get full detail is
