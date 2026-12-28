@@ -584,3 +584,18 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("normalizes ignoreHosts entries written as URLs", () => {
+    const root = makeTempDir("vs-emu-ignore-hosts-");
+    writeFiles(root, {
+      "src/app.ts": [
+        'export const a = "https://api.stripe.com/v1";',
+        'export const b = "https://api.twilio.com/2010-04-01";',
+        'export const c = "https://api.openai.com/v1";',
+      ].join("\n"),
+    });
+    const audit = auditExternalServices(root, { ignoreHosts: ["https://api.stripe.com:443/", "*.twilio.com."] });
+    expect(audit.uncovered.map((s) => s.service)).toEqual(["openai"]);
+  });
+});

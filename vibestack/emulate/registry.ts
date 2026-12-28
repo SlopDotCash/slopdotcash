@@ -808,7 +808,9 @@ function isReservedRfc2606Host(lowerHost: string): boolean {
 
 function isIgnoredHost(lowerHost: string, ignoreHosts: readonly string[]): boolean {
   for (const pattern of ignoreHosts) {
-    const clean = pattern.startsWith("*.") ? pattern.slice(2) : pattern;
+    let clean = pattern.trim().toLowerCase().replace(/^[a-z][a-z0-9+.-]*:\/\//, "");
+    clean = (clean.split(/[/?#]/, 1)[0] ?? "").replace(/^[^@]+@/, "").replace(/:\d+$/, "").replace(/\.$/, "");
+    if (clean.startsWith("*.")) clean = clean.slice(2).replace(/\.$/, "");
     if (!clean) continue;
     if (lowerHost === clean || lowerHost.endsWith(`.${clean}`)) return true;
   }
