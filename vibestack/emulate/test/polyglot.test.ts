@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names ckpage-listmanage-postmarkapp hosts", () => {
+    const root = makeTempDir("vs-emu-ckpage-listmanage-postmarkapp-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://mysite.ck.page/abc";',
+        'export const u1 = "https://mylist.list-manage.com/subscribe";',
+        'export const u2 = "https://api.postmarkapp.com/email";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["convertkit", "mailchimp", "postmark"]);
+  });
+});
