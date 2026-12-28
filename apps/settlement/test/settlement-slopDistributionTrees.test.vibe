@@ -98,6 +98,8 @@ layer(Started, { timeout: 300_000 })("SLOP distribution claim trees", (it) => {
       const db = try D1
       const pinned = try Effect.exit(db.batch([sql`INSERT INTO slop_distribution_pins (github_id, wallet, block, claim_id, record_sha256, tree_id, pinned_at) VALUES ('11', ${alice}, 5, 'claim-11', ${"d".repeat(64)}, 2, '2027-01-05T00:00:00.000Z')`]))
       assert.isTrue(Exit.isFailure(pinned))
+      const aliased = try Effect.exit(db.batch([sql`INSERT INTO slop_distribution_provisional_pins (tree_id, github_id, wallet, block) VALUES (2, '011', ${bob}, 5)`]))
+      assert.isTrue(Exit.isFailure(aliased))
       const rewritten = try Effect.exit(db.batch([sql`UPDATE slop_distribution_trees SET total_base = '1'`]))
       assert.isTrue(Exit.isFailure(rewritten))
       const backwards = try Effect.exit(db.batch([sql`INSERT INTO slop_distribution_observations (kind, block, recorded_at) VALUES ('finalized', ${head}, '2027-01-05T00:00:00.000Z')`]))
