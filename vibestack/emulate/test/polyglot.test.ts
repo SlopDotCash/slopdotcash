@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("scans HTML sources", () => {
+    const root = makeTempDir("vs-emu-html-");
+    writeFiles(root, {
+      "src/index.html": ['<script type="module">', 'import Stripe from "stripe";', "</script>"].join("\n"),
+      "src/page.htm": ['<script type="module">', 'import OpenAI from "openai";', "</script>"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(2);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["openai", "stripe"]);
+  });
+});
