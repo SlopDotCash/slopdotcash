@@ -584,3 +584,17 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees single-letter service env vars like X_API_KEY", () => {
+    const root = makeTempDir("vs-emu-env-single-letter-");
+    writeFiles(root, {
+      "src/env.ts": [
+        "export const a = process.env.X_API_KEY;",
+        "export const b = process.env.STRIPE_API_KEY;",
+      ].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["stripe", "x"]);
+  });
+});
