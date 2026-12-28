@@ -1,0 +1,21 @@
+// spec/backend/closureConsent.md, "Automatic closure covers slop.cash pull requests by default unless the maintainer opts into closing all pull requests"
+import { assert, describe, it } from "@effect/vitest"
+import { editedConsent } from "../src/closureConsent/form.vibe"
+
+describe("closure consent edit", () => {
+  it("forces slop.cash-only scope when an edit chooses a bounty-only setup (spec/backend/closureConsent.md, \"Automatic closure covers slop.cash pull requests by default unless the maintainer opts into closing all pull requests\")", () => {
+    const previous = { slopbot: { automaticClosure: true, closureScope: "all_prs" } }
+    const submitted = { securityBounty: { rewardMode: "bounty-only" }, slopbot: { automaticClosure: true, closureScope: "all_prs" } }
+    const edited = editedConsent(previous, submitted)
+    assert.strictEqual(edited.scope, "SlopOnly")
+    assert.deepStrictEqual(edited.manifest, { securityBounty: { rewardMode: "bounty-only" }, slopbot: { automaticClosure: true } })
+  })
+
+  it("keeps all-pull-requests scope on an ordinary edit that keeps consent (spec/backend/closureConsent.md, \"Automatic closure covers slop.cash pull requests by default unless the maintainer opts into closing all pull requests\")", () => {
+    const previous = { slopbot: { automaticClosure: true, closureScope: "all_prs" } }
+    const submitted = { securityBounty: { rewardMode: "separate" }, slopbot: { automaticClosure: true, closureScope: "all_prs" } }
+    const edited = editedConsent(previous, submitted)
+    assert.strictEqual(edited.scope, "AllPullRequests")
+    assert.deepStrictEqual(edited.manifest, submitted)
+  })
+})
