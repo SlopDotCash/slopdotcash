@@ -584,3 +584,20 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin Twilio, SendGrid, Slack and Firebase SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-sdks-");
+    writeFiles(root, {
+      "app/src/main/kotlin/Net.kt": [
+        "import com.twilio.Twilio",
+        "import com.sendgrid.SendGrid",
+        "import com.slack.api.Slack",
+        "import com.google.firebase.FirebaseApp",
+      ].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["firebase", "sendgrid", "slack", "twilio"]);
+  });
+});
