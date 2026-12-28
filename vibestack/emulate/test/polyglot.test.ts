@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees paypal-react-braintree-web-adyen-web SDK imports", () => {
+    const root = makeTempDir("vs-emu-paypal-react-braintree-web-adyen-web-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "@paypal/react-paypal-js";',
+        'import x1 from "@braintree/web";',
+        'import x2 from "@adyen/adyen-web";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["adyen", "braintree", "paypal"]);
+  });
+});
