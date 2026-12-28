@@ -259,6 +259,9 @@ async function startSingleEmulator(
   }
   const pidPath = pidFileFor(resolvedRoot, entry.service);
   const existing = readProcessRecord(pidPath);
+  if (existing && existing.service !== entry.service) {
+    throw new Error(`Emulator state file "${sanitizeServiceSlug(entry.service)}.json" belongs to "${existing.service}", not "${entry.service}"; rename one service`);
+  }
   if (existing && isPidAlive(existing.pid)) {
     const healthy = await probeReadiness(existing.port, existing.healthPath, fetchImpl);
     return { ...existing, running: true, healthy, alreadyRunning: true };
@@ -394,6 +397,16 @@ export async function startEmulators(
     }
   }
 
+  const bySlug = new Map<string, string>();
+  for (const entry of targets) {
+    const slug = sanitizeServiceSlug(entry.service);
+    const other = bySlug.get(slug);
+    if (other !== undefined) {
+      throw new Error(`Emulators "${other}" and "${entry.service}" share the state file "${slug}.json"; rename one service`);
+    }
+    bySlug.set(slug, entry.service);
+  }
+
   const started: StartedEmulatorProcess[] = [];
   for (const entry of targets) {
     started.push(await startSingleEmulator(resolvedRoot, entry, timeoutMs, fetchImpl));
@@ -414,6 +427,9 @@ export async function stopEmulators(
     const record = readProcessRecord(pidPath);
     if (!record) {
       return [{ service: options.service, stopped: false, wasRunning: false }];
+    }
+    if (record.service !== options.service) {
+      throw new Error(`Emulator state file "${sanitizeServiceSlug(options.service)}.json" belongs to "${record.service}", not "${options.service}"; rename one service`);
     }
     const alive = isPidAlive(record.pid);
     if (alive) await terminatePid(record.pid, timeoutMs);
