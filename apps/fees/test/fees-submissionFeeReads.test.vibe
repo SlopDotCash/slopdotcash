@@ -280,6 +280,7 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "180 seconds" })((it) =
     const checkSig = "4".repeat(87)
     ledger.statuses.set(checkSig, { slot: ledger.slot, confirmationStatus: "finalized", err: null })
     const check = try postSolana({ step: "check", repositoryId: 5150, pullNumber: 1, wallet: payer, nonce: "1", blockhash: ledger.blockhash, transactionId: checkSig }, { RPC_URL_SUBMISSION_FEE_SOLANA: server.url })
+    const oversized = try postSolana({ step: "review", repositoryId: 5150, pullNumber: 9, wallet: payer, nonce: "1", pad: "é".repeat(1200) }, { RPC_URL_SUBMISSION_FEE_SOLANA: server.url }, undefined, { "cf-connecting-ip": "203.0.113.9" })
     const reviewPlan = typeof review.body === "object" && review.body !== null && "plan" in review.body ? (review.body as { readonly plan: { readonly amount: string; readonly wallet: string; readonly nonce: string } }).plan : null
     try same(
       {
@@ -289,6 +290,7 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "180 seconds" })((it) =
         alreadyPaid: [alreadyPaid.status, typeof alreadyPaid.body === "object" && alreadyPaid.body !== null && "error" in alreadyPaid.body ? (alreadyPaid.body as { readonly error: string }).error : null],
         review: [review.status, reviewPlan?.amount, reviewPlan?.wallet, reviewPlan?.nonce],
         check: [check.status, check.body],
+        oversized: [oversized.status, oversized.body],
       },
       {
         switchedOn: true,
@@ -297,6 +299,7 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "180 seconds" })((it) =
         alreadyPaid: [422, "fee_already_paid"],
         review: [200, "2000000", payer, "1"],
         check: [200, { status: "finalized" }],
+        oversized: [400, { error: "invalid_request", message: "Request body is too large." }],
       },
     )
     interface Refusal {
