@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin sanity-ghost-tawk SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-sanity-ghost-tawk-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import io.sanity.Client", "import org.ghost.Client", "import to.tawk.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["ghost", "sanity", "tawk"]);
+  });
+});
