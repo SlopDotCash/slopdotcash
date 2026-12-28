@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees pusher and ably SDK imports", () => {
+    const root = makeTempDir("vs-emu-pusher-ably-sdk-");
+    writeFiles(root, {
+      "src/app.ts": ['import Pusher from "pusher";',
+        'import PusherJs from "pusher-js";',
+        'import Ably from "ably";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["ably", "pusher"]);
+  });
+});
