@@ -22,6 +22,7 @@ import { act, ANSWERS, violated } from "./action.ts";
 import { answeringCode, cacheCredentials, collectGarbage, entry, isActionEntry, recall, store, USE_TOUCH_MS, withFormalCache, type installedProgram as lookupTool } from "./cache.ts";
 import { createBatchAuditor, LIB_FILE, isolatedCopies, parseProofFile, readVerdict, splice } from "./prove.ts";
 import { heading, isStd } from "./parse.ts";
+import { specImportTargets } from "./compare.ts";
 import { precomputeSimulations, prepareSimulationReceipts } from "./formal.ts";
 import { exec, run as tool, toolCpuSeconds } from "./run.ts";
 import { admitsNow, estimateFor, learnedAfter, limitedLevels, marginAt, PRIOR_BYTES, taskKey, treeMemory, withoutPreload, withPreload, workingSet } from "./memory.ts";
@@ -5512,6 +5513,8 @@ pure def sometimesLate(n: int): bool = n == 38`);
     // A fold marked by hand would otherwise be printed as the list helper the mark names.
     assert.throws(() => parseSpec(forged, "spec/forged.md", ruleSpec("pure def anyPositive(xs: List[int]): bool = xs.foldl(false, (std_some_0, x) => x > 0)")), /forged\.md:8: a name beginning std_/);
     assert.doesNotThrow(() => parseSpec(forged, "spec/forged.md", ruleSpec('// std_some_0\npure val standard = "std_some_0"')));
+    // Compare and mutate copy a spec's imports into scratch: a comment between an import's tokens hides none of them.
+    assert.deepEqual(specImportTargets('import /* from "wrong" */ lamp\n  from\n  "./light"\nimport m /* c */ . /* c */ x from "./x"\nimport plain.* from "./plain"'), ["./light", "./x", "./plain"]);
     const root = oneRule("collections", "Collections", `type Item = { n: int }
 pure def same(a: Item, b: Item): bool = a == b
 pure def itemAt(xs: List[int], i: int): int = xs.nthOr(i, 7)

@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { act, type Input } from "./action.ts";
 import type { Memory } from "./cache.ts";
-import { compileScratchSpecs, copyLocalImports } from "./compare.ts";
+import { compileScratchSpecs, copyLocalImports, specImportTargets } from "./compare.ts";
 import { loadConfig } from "./config.ts";
 import { emitDafnyBundle, escapeDafny } from "./gen/dafny.ts";
 import { generated } from "./units.ts";
@@ -247,8 +247,7 @@ function resolveScratchRelPath(resolvedSpec: string, cwd: string, specText: stri
   }
 
   let maxParentDepth = 0;
-  for (const m of specText.matchAll(/\bimport\s+[\w.*]+(?:\s+as\s+\w+)?\s+from\s+"([^"]+)"/g)) {
-    const target = m[1];
+  for (const target of specImportTargets(specText)) {
     if (isStd(target) || target.startsWith("std/")) continue;
     let depth = 0;
     for (const seg of target.split("/")) {

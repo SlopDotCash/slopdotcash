@@ -66,6 +66,13 @@ function loadSpecSource(specRef: string, cwd: string): { text: string; dir?: str
   throw new Error(`spec not found: ${specRef}`);
 }
 
+/** The `from` paths of a spec's imports, whose tokens comments may split as they may in Quint (parse.ts, `importsOf`). */
+export function specImportTargets(specText: string): string[] {
+  const sep = String.raw`(?:\s|\/\/[^\n]*|\/\*[\s\S]*?\*\/)`;
+  const pattern = new RegExp(String.raw`\bimport${sep}+\w+(?:${sep}*\.(?:${sep})*(?:\w+|\*))?(?:${sep}+as${sep}+\w+)?${sep}+from${sep}+"([^"]+)"`, "g");
+  return [...specText.matchAll(pattern)].map((m) => m[1]!);
+}
+
 export function copyLocalImports(
   specText: string,
   srcDir: string | undefined,
@@ -75,8 +82,7 @@ export function copyLocalImports(
 ): void {
   if (!srcDir) return;
   const resolvedBound = path.resolve(specRootBound);
-  for (const m of specText.matchAll(/\bimport\s+[\w.*]+(?:\s+as\s+\w+)?\s+from\s+"([^"]+)"/g)) {
-    const target = m[1];
+  for (const target of specImportTargets(specText)) {
     if (isStd(target) || target.startsWith("std/")) continue;
     const candidates = target.endsWith(".md") ? [target] : [`${target}.md`, `${target}/index.md`];
     const matchedRel = candidates.find((rel) => {
