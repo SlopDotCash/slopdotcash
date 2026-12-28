@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin adapty-qonversion-purchasely SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-adapty-qonversion-purchasely-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.adapty.Client", "import com.qonversion.Client", "import com.purchasely.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["adapty", "purchasely", "qonversion"]);
+  });
+});
