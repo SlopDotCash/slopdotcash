@@ -1667,7 +1667,9 @@ export function auditExternalServices(root: string, options?: AuditExternalServi
           }
         }
       } else if (ext === ".py") {
-        const fromMatch = PY_FROM_IMPORT_RE.exec(line);
+        const statements = /^\s*(?:from\s|import\s)/.test(line) ? line.split(";") : [line];
+        for (const statement of statements) {
+        const fromMatch = PY_FROM_IMPORT_RE.exec(statement);
         if (fromMatch) {
           const modPath = fromMatch[1]!;
           const imported = fromMatch[2]!;
@@ -1679,7 +1681,7 @@ export function auditExternalServices(root: string, options?: AuditExternalServi
           const pyClient = inferPythonOutboundClient(modPath, imported);
           if (pyClient) recordHttpClient(pyClient, modPath, relFile, lineNo);
         } else {
-          const impMatch = PY_IMPORT_RE.exec(line);
+          const impMatch = PY_IMPORT_RE.exec(statement);
           if (impMatch) {
             for (const rawPart of impMatch[1]!.split(",")) {
               const modPath = rawPart.trim().split(/\s+as\s+/i, 1)[0]?.trim();
@@ -1690,6 +1692,7 @@ export function auditExternalServices(root: string, options?: AuditExternalServi
               if (pyClient) recordHttpClient(pyClient, modPath, relFile, lineNo);
             }
           }
+        }
         }
       } else if (ext === ".swift") {
         const swiftMatch = SWIFT_IMPORT_RE.exec(line);
