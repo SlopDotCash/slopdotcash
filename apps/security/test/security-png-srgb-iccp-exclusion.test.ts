@@ -57,5 +57,7 @@ describe('scanner PNG sRGB/iCCP chunks (spec/security/admission.md, "Every revie
     expect(wellFormedImage("a.png", png([ICCP]))).toBe("png");
     expect(wellFormedImage("a.png", png([SRGB, ICCP]))).toBeNull();
     expect(wellFormedImage("a.png", png([ICCP, SRGB]))).toBeNull();
+    expect(wellFormedImage("a.png", png([SRGB, SRGB]))).toBeNull();
+    expect(wellFormedImage("a.png", png([ICCP, ICCP]))).toBeNull();
   });
 });

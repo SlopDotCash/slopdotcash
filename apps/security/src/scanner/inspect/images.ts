@@ -46,7 +46,8 @@ function wellFormedPng(bytes: Uint8Array): boolean {
         return false;
     }
     first = false;
-    if ((type === "sRGB" || type === "iCCP") && profile !== "" && profile !== type) return false;
+    // PNG allows at most one sRGB and at most one iCCP, and never both.
+    if ((type === "sRGB" || type === "iCCP") && profile !== "") return false;
     if (type === "sRGB" || type === "iCCP") profile = type;
     if (crc32(bytes.subarray(offset + 4, offset + 8 + length)) !== uint32(bytes, offset + 8 + length)) return false;
     offset = end;
