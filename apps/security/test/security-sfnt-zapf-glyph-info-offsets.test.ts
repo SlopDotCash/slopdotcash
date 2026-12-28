@@ -36,5 +36,18 @@ describe('scanner sfnt Zapf glyph info offsets (spec/security/admission.md, "Eve
     expect(wellFormedImage("a.ttf", font(zapf1([10])))).toBeNull();
     expect(wellFormedImage("a.ttf", font(zapf1([100])))).toBeNull();
     expect(wellFormedImage("a.ttf", font(zapf1([14], 1)))).toBeNull();
+    // Version 2 carries a lookup format at +8, not the v1 glyph offset
+    // array, so it is admitted on header shape: known format only.
+    const zapf2 = (format: number): Uint8Array => {
+      const bytes = new Uint8Array(10);
+      const view = new DataView(bytes.buffer);
+      view.setUint16(0, 2);
+      view.setUint16(8, format);
+      return bytes;
+    };
+    expect(wellFormedImage("a.ttf", font(zapf2(0)))).toBe("sfnt");
+    expect(wellFormedImage("a.ttf", font(zapf2(8)))).toBe("sfnt");
+    expect(wellFormedImage("a.ttf", font(zapf2(1)))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(zapf2(0).slice(0, 9)))).toBeNull();
   });
 });
