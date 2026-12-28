@@ -325,6 +325,10 @@ describe("qa/stories & qa/cache polyglot discovery and import closures", () => {
     expect(rsLib.files).toEqual(["src/math.rs"]);
     const rsTest = extractDirectImports(realRoot, path.join(realRoot, "tests/calc.rs"), "use my_crate::math::add;\n");
     expect(rsTest.files).toEqual(["src/lib.rs", "src/math.rs"]);
+    const rsBrace = extractDirectImports(realRoot, path.join(realRoot, "src/lib.rs"), "use crate::{math};\n");
+    expect(rsBrace.files).toEqual(["src/math.rs"]);
+    const rsBraceExternal = extractDirectImports(realRoot, path.join(realRoot, "tests/calc.rs"), "use my_crate::{math::add};\n");
+    expect(rsBraceExternal.files).toEqual(["src/lib.rs", "src/math.rs"]);
 
     const pyCore = extractDirectImports(realRoot, path.join(realRoot, "pyapp/src/pkg/core.py"), "from .helper import inc\n");
     expect(pyCore.files).toEqual(["pyapp/src/pkg/helper.py"]);

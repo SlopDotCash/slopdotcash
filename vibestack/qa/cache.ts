@@ -1140,8 +1140,9 @@ function extractRustImports(
 
   const resolveUsePath = (origin: string, rawPath: string) => {
     const cleaned = rawPath.replace(/\s+as\s+[A-Za-z0-9_]+$/g, "").trim();
-    const braceIdx = cleaned.indexOf("::{");
-    const prefixStr = braceIdx >= 0 ? cleaned.slice(0, braceIdx) : cleaned;
+    const braceAtRoot = cleaned.startsWith("{");
+    const braceIdx = braceAtRoot ? 0 : cleaned.indexOf("::{");
+    const prefixStr = braceAtRoot ? "" : braceIdx >= 0 ? cleaned.slice(0, braceIdx) : cleaned;
     const prefixSegs = prefixStr.split("::").map((s) => s.trim()).filter((s) => s && s !== "*");
 
     const resolveExternalCrate = (segs: string[]) => {
@@ -1173,7 +1174,7 @@ function extractRustImports(
 
     if (braceIdx >= 0) {
       const closeBrace = cleaned.lastIndexOf("}");
-      const inner = closeBrace > braceIdx ? cleaned.slice(braceIdx + 3, closeBrace) : "";
+      const inner = closeBrace > braceIdx ? cleaned.slice(braceIdx + (braceAtRoot ? 1 : 3), closeBrace) : "";
       const items = inner.split(",").map((s) => s.trim().replace(/\s+as\s+[A-Za-z0-9_]+$/, "")).filter(Boolean);
       if (prefixSegs.length) resolveOrigin(prefixSegs);
       for (const item of items) {
