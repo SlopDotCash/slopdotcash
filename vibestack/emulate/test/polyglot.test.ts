@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees mixpanel and amplitude SDK imports", () => {
+    const root = makeTempDir("vs-emu-mixpanel-amplitude-sdk-");
+    writeFiles(root, {
+      "src/app.ts": ['import Mixpanel from "mixpanel";',
+        'import mixpanel from "mixpanel-browser";',
+        'import * as amplitude from "@amplitude/analytics-browser";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["amplitude", "mixpanel"]);
+  });
+});
