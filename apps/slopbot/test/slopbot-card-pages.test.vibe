@@ -362,6 +362,12 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
       const tagged = try site.ask("/repositories", { method: "PUT", member: maintainer, body: { repository: repo.path, enabled: true, source } })
       try same([tagged.status, tagged.body.enabled], [200, true])
     }
+    // Already on: a later switch (the deposit choice sends enabled: true too) is not a
+    // turn-on, so its tag must not claim the referral (spec/backend/referralCodes.md).
+    try same(try rows(SourceRow, sql`SELECT source FROM card_repositories WHERE repository_id = ${repo.repositoryId}`), [{ source: null }])
+    try site.ask("/repositories", { method: "PUT", member: maintainer, body: { repository: repo.path, enabled: false } })
+    const retagged = try site.ask("/repositories", { method: "PUT", member: maintainer, body: { repository: repo.path, enabled: true, source: "x-slopbot" } })
+    try same([retagged.status, retagged.body.enabled], [200, true])
     try same(try rows(SourceRow, sql`SELECT source FROM card_repositories WHERE repository_id = ${repo.repositoryId}`), [{ source: "x-slopbot" }])
   }))
 
