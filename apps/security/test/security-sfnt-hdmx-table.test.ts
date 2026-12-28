@@ -31,5 +31,7 @@ describe('scanner sfnt hdmx table (spec/security/admission.md, "Every reviewed b
     expect(wellFormedImage("a.ttf", font(8, 0, 1, 0))).toBeNull();
     expect(wellFormedImage("a.ttf", font(4, 0, 1, 4))).toBeNull();
     expect(wellFormedImage("a.ttf", font(0, 0, 1, 4))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(131078, 0, 0xffff, 2))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(65544, 0, 0x8000, 2))).toBeNull();
   });
 });
