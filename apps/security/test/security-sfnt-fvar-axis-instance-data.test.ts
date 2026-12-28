@@ -38,5 +38,10 @@ describe('scanner sfnt fvar axis/instance data (spec/security/admission.md, "Eve
     expect(wellFormedImage("a.ttf", font(36, 8, 1, 20, 0, 0))).toBeNull();
     expect(wellFormedImage("a.ttf", font(15, 16, 0, 20, 0, 0))).toBeNull();
     expect(wellFormedImage("a.ttf", font(0, 16, 0, 20, 0, 0))).toBeNull();
+    // Record sizes must hold an actual record: an axis record is 20 bytes
+    // and an instance record at least 4 + 4 * axisCount bytes.
+    expect(wellFormedImage("a.ttf", font(16, 16, 1, 0, 1, 0))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(36, 16, 1, 19, 0, 0))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(44, 16, 1, 20, 1, 7))).toBeNull();
   });
 });

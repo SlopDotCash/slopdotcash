@@ -224,6 +224,8 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
       .every(
         (table) =>
           table.length >= 16 &&
+          (uint16(bytes, table.offset + 8) === 0 || uint16(bytes, table.offset + 10) >= 20) &&
+          (uint16(bytes, table.offset + 12) === 0 || uint16(bytes, table.offset + 14) >= 4 + 4 * uint16(bytes, table.offset + 8)) &&
           uint16(bytes, table.offset + 4) >= 16 &&
           uint16(bytes, table.offset + 4) + uint16(bytes, table.offset + 8) * uint16(bytes, table.offset + 10) + uint16(bytes, table.offset + 12) * uint16(bytes, table.offset + 14) <= table.length,
       ) ?? false;
