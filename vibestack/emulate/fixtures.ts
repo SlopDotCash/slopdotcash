@@ -628,7 +628,9 @@ export function createVoiceTranscriptMap(initialTranscripts?: readonly string[])
     synthesize(transcript: string, options?: Omit<WavFixtureOptions, "transcriptTag">): Buffer {
       const existing = byTranscript.get(transcript);
       if (existing && !options) return Buffer.from(existing.wav);
-      return Buffer.from(register(transcript, options).wav);
+      if (!options) return Buffer.from(register(transcript).wav);
+      const toneOpts: WavFixtureOptions = { durationMs: options.durationMs ?? 200, sampleRate: options.sampleRate ?? 16_000, frequencyHz: options.frequencyHz ?? deterministicFrequency(transcript), amplitude: options.amplitude ?? 0.25, channels: options.channels ?? 1, transcriptTag: transcript };
+      return Buffer.from(buildWavFromMonoPcm(pcm16Tone(toneOpts), toneOpts));
     },
     transcribe(audio: Uint8Array): string | undefined {
       const hit = byHash.get(sha256Hex(audio));
