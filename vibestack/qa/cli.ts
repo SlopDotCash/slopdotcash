@@ -443,6 +443,15 @@ export function resolveSurgicalTestFilter(
   const hasUnselectedBlock = blocks.some((b) => !isCoveredBySelected(b));
   if (!hasUnselectedBlock) return undefined;
 
+  // A -t pattern matches by name alone: an unselected block whose full name
+  // also matches a selected block's anchor (a duplicate test name, or a
+  // sibling starting with a selected describe's name) would run too, and its
+  // failure would be attributed to the selected story. Run the whole file.
+  const selectedMatchers = [...selectedBlocks].map((b) => ({ kind: b.kind, fullName: b.fullName }));
+  const ambiguous = blocks.some((b) => !isCoveredBySelected(b)
+    && selectedMatchers.some((matcher) => matchesSurgicalBlock({ fullName: b.fullName } as QaAssertionResult, matcher)));
+  if (ambiguous) return undefined;
+
   const uniquePatterns = [...new Set([...selectedBlocks].map((b) => formatSurgicalAnchor(b)))].sort();
   if (!uniquePatterns.length) return undefined;
 

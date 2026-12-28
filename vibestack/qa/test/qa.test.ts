@@ -831,6 +831,19 @@ describe("qa CLI commands", () => {
     const filter = resolveSurgicalTestFilter(path.join(root, "test/flows.test.ts"), [alpha]);
     expect(filter?.pattern).toBe("^alpha flow(?:\\s|$)");
 
+    // A duplicate test name outside the selected block would also match the
+    // -t pattern, so surgical filtering must fall back to the whole file.
+    writeFile(root, "test/dup.test.ts", [
+      'import { expect, it } from "vitest";',
+      "",
+      `// ${cite("spec/index.md", "Story: Alpha flow")}`,
+      'it("works", () => { expect(1).toBe(1); });',
+      'it("works", () => { expect(1).toBe(2); });',
+      'it("other", () => { expect(1).toBe(1); });',
+      "",
+    ].join("\n"));
+    expect(resolveSurgicalTestFilter(path.join(root, "test/dup.test.ts"), [alpha])).toBeUndefined();
+
     // Running ONLY Alpha flow passes even though Beta flow in the same file fails!
     const alphaRun = await invoke(["run", "--story", "Alpha flow", "--json"], root);
     expect(alphaRun.code).toBe(0);
