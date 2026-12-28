@@ -5,8 +5,8 @@ import { wellFormedImage } from "../src/scanner/inspect/images.ts";
 // Minimal sfnt: a 12-byte head table at 44, plus a Debg table at 56 holding
 // the given bytes. The private Debg table is a reverse-DNS namespaced JSON
 // dict: its whole contents are one JSON object, nothing else.
-const font = (debg: string | null): Uint8Array => {
-  const body = debg === null ? new Uint8Array(0) : new TextEncoder().encode(debg);
+const font = (debg: string | Uint8Array | null): Uint8Array => {
+  const body = debg === null ? new Uint8Array(0) : debg instanceof Uint8Array ? debg : new TextEncoder().encode(debg);
   const bytes = new Uint8Array(debg === null ? 56 : 56 + Math.ceil(body.length / 4) * 4);
   const view = new DataView(bytes.buffer);
   const tag = (offset: number, text: string) => bytes.set(new TextEncoder().encode(text), offset);
@@ -36,5 +36,12 @@ describe('scanner sfnt Debg table (spec/security/admission.md, "Every reviewed b
     expect(wellFormedImage("a.ttf", font("{"))).toBeNull();
     expect(wellFormedImage("a.ttf", font("{}x"))).toBeNull();
     expect(wellFormedImage("a.ttf", font("\x00\x01\x02\x03"))).toBeNull();
+    // Invalid UTF-8 inside a JSON string is not a JSON text: fatal decoding
+    // must reject it instead of substituting U+FFFD and parsing on.
+    expect(wellFormedImage("a.ttf", font(new Uint8Array([0x7b, 0x22, 0x61, 0x22, 0x3a, 0x22, 0xff, 0x22, 0x7d])))).toBeNull();
+    // The table is the JSON object and nothing else: no surrounding whitespace.
+    expect(wellFormedImage("a.ttf", font("{} \n"))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(" {}"))).toBeNull();
+    expect(wellFormedImage("a.ttf", font("\t{}"))).toBeNull();
   });
 });
