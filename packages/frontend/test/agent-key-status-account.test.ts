@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // spec/contributor/agentKey.md, "An account holds at most one agent key in use, and creating one revokes the previous"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"
-import { Effect, Layer, ManagedRuntime } from "effect";
+import { Layer, ManagedRuntime } from "effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import { describe, expect, it } from "vitest";
 import type { Route } from "../gen/app.ts";
