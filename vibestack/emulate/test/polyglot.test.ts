@@ -584,3 +584,20 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Python SDKs loaded with __import__ or importlib.import_module", () => {
+    const root = makeTempDir("vs-emu-py-dynamic-");
+    writeFiles(root, {
+      "pyproject.toml": '[project]\nname = "svc"\n',
+      "src/dyn.py": [
+        "import importlib",
+        'stripe = importlib.import_module("stripe")',
+        'openai = __import__("openai")',
+      ].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["openai", "stripe"]);
+  });
+});
