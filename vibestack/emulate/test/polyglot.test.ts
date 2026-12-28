@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees huggingface, assemblyai and fal SDK imports", () => {
+    const root = makeTempDir("vs-emu-huggingface-assemblyai-fal-sdk-");
+    writeFiles(root, {
+      "src/app.ts": ['import { HfInference } from "@huggingface/inference";',
+        'import { AssemblyAI } from "assemblyai";',
+        'import { fal } from "@fal-ai/client";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["assemblyai", "fal", "huggingface"]);
+  });
+});
