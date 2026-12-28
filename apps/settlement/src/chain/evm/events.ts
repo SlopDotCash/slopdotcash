@@ -118,7 +118,7 @@ const layouts: ReadonlyArray<Layout> = [
   {
     signature: "UnusedWithdrawn(address,uint128,uint128,uint128)", indexed: 1, data: 3,
     read: (t, d) => ({ name: "UnusedWithdrawn", destination: t.address(), gross: d.uint(U128_MAX), net: d.uint(U128_MAX), fee: d.uint(U128_MAX) }),
-    valid: (e) => e.name === "UnusedWithdrawn" && positive(e.gross) && e.net + e.fee === e.gross,
+    valid: (e) => e.name === "UnusedWithdrawn" && !isZero(e.destination) && positive(e.gross) && e.net + e.fee === e.gross,
   },
   {
     signature: "MonthlyCommitmentSet(uint128,bool)", indexed: 0, data: 2,
