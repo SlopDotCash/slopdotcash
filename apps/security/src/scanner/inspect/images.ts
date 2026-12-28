@@ -223,7 +223,10 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
     if (table.length < 10) return false;
     const fsType = uint16(bytes, table.offset + 8);
     const embedding = fsType & 0x000e;
-    return (fsType & ~0x030e) === 0 && (embedding === 0 || embedding === 2 || embedding === 4 || embedding === 8);
+    // Legacy OS/2 versions (<3) may combine embedding bits (e.g. 0x000c
+    // Preview & Print + Editable); from version 3 they are exclusive.
+    const exclusive = uint16(bytes, table.offset) < 3 || embedding === 0 || embedding === 2 || embedding === 4 || embedding === 8;
+    return (fsType & ~0x030e) === 0 && exclusive;
   });
   return end !== null && head !== undefined && head.length >= 12 && fsTypeOk && bytes.length <= align4(end);
 }

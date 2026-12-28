@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { wellFormedImage } from "../src/scanner/inspect/images.ts";
 
-const font = (fsType: number, os2Length = 96): Uint8Array => {
+const font = (fsType: number, os2Length = 96, version = 4): Uint8Array => {
   const bytes = new Uint8Array(56 + os2Length);
   const view = new DataView(bytes.buffer);
   const tag = (offset: number, text: string) => bytes.set(new TextEncoder().encode(text), offset);
@@ -14,7 +14,7 @@ const font = (fsType: number, os2Length = 96): Uint8Array => {
   tag(28, "OS/2");
   view.setUint32(36, 56);
   view.setUint32(40, os2Length);
-  view.setUint16(56, 4);
+  view.setUint16(56, version);
   if (os2Length >= 10) view.setUint16(56 + 8, fsType);
   return bytes;
 };
@@ -32,6 +32,10 @@ describe('scanner sfnt OS/2 fsType reserved bits (spec/security/admission.md, "E
     expect(wellFormedImage("a.ttf", font(0x0400))).toBeNull();
     expect(wellFormedImage("a.ttf", font(0x8000))).toBeNull();
     expect(wellFormedImage("a.ttf", font(0x0006))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(0x000c, 96, 2))).toBe("sfnt");
+    expect(wellFormedImage("a.ttf", font(0x000c, 96, 0))).toBe("sfnt");
+    expect(wellFormedImage("a.ttf", font(0x000c, 96, 3))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(0x0000).subarray(0, 60))).toBeNull();
     expect(wellFormedImage("a.ttf", font(0x0000, 9))).toBeNull();
   });
 });
