@@ -14,7 +14,7 @@ const link = "text-primary underline underline-offset-4";
 export const recruitingDirectoryLimit = 200;
 
 /** @throws {never} */
-export function recruitingDirectoryTruncated(memberCount: number): boolean {
+export function recruitingDirectoryAtLimit(memberCount: number): boolean {
   return memberCount >= recruitingDirectoryLimit;
 }
 
@@ -80,8 +80,8 @@ export function RecruitingDirectoryPage({ runtime }: { runtime: PageRuntime }) {
               </Select>
             </div>
           </div>
-          {recruitingDirectoryTruncated(state.value.members.length) ? (
-            <Alert>Showing the {recruitingDirectoryLimit} most recently opted-in contributors. Filter by language or project to narrow the list.</Alert>
+          {recruitingDirectoryAtLimit(state.value.members.length) ? (
+            <Alert>Showing at most the {recruitingDirectoryLimit} most recently opted-in contributors; earlier contributors may not be listed. Filtering searches only the contributors shown here.</Alert>
           ) : null}
           {filtered.length === 0 ? (
             <p className="text-sm text-muted-foreground">No opted-in contributors match the selected filters.</p>
