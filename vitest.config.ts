@@ -1,4 +1,4 @@
-// The tools' own tests: vibestack/{testing,stories,design,remote,emulate,qa}/test.
+// The tools' own tests: vibestack/{testing,stories,design,remote,emulate,qa}/test and targets/test/num-and-maps.
 import { project } from "./vibestack/testing/vitest.ts";
 
 export default project({
@@ -10,5 +10,6 @@ export default project({
     "vibestack/remote/test/*.test.ts",
     "vibestack/emulate/test/*.test.ts",
     "vibestack/qa/test/*.test.ts",
+    "vibestack/targets/test/num-and-maps.test.ts",
   ],
 });
