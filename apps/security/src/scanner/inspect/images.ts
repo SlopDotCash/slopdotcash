@@ -238,9 +238,42 @@ function wellFormedWoff(bytes: Uint8Array): boolean {
 }
 
 function wellFormedWoff2(bytes: Uint8Array): boolean {
-  // Each table directory entry is at least a flags byte plus a UIntBase128
-  // origLength, so the directory after the 48-byte header needs 2 bytes/table.
-  return bytes.length >= 48 + 2 * uint16(bytes, 12) && uint32(bytes, 0) === 0x774f4632 && uint32(bytes, 8) === bytes.length && uint16(bytes, 12) > 0 && uint16(bytes, 14) === 0;
+  if (bytes.length < 48 || uint32(bytes, 0) !== 0x774f4632 || uint32(bytes, 8) !== bytes.length || uint16(bytes, 12) === 0 || uint16(bytes, 14) !== 0) return false;
+  // Walk the table directory after the 48-byte header: each entry is a flags
+  // byte, a 4-byte tag when the low 6 flag bits are 63, a UIntBase128
+  // origLength, and a UIntBase128 transformLength for transformed tables
+  // (glyf/loca at transform version 0, other tables at any other version).
+  let offset = 48;
+  const base128 = (): boolean => {
+    let value = 0;
+    for (let index = 0; index < 5; index += 1) {
+      if (offset >= bytes.length) return false;
+      const byte = bytes[offset] ?? 0;
+      offset += 1;
+      if (index === 0 && byte === 0x80) return false;
+      value = value * 128 + (byte & 0x7f);
+      if (value > 0xffffffff) return false;
+      if ((byte & 0x80) === 0) return true;
+    }
+    return false;
+  };
+  for (let table = 0; table < uint16(bytes, 12); table += 1) {
+    if (offset >= bytes.length) return false;
+    const flags = bytes[offset] ?? 0;
+    offset += 1;
+    const tagIndex = flags & 0x3f;
+    let glyfOrLoca = tagIndex === 10 || tagIndex === 11;
+    if (tagIndex === 63) {
+      if (offset + 4 > bytes.length) return false;
+      const tag = ascii(bytes, offset, 4);
+      glyfOrLoca = tag === "glyf" || tag === "loca";
+      offset += 4;
+    }
+    if (!base128()) return false;
+    const transformed = glyfOrLoca ? flags >> 6 === 0 : flags >> 6 !== 0;
+    if (transformed && !base128()) return false;
+  }
+  return true;
 }
 
 function wellFormedBitmap(bytes: Uint8Array): boolean {
