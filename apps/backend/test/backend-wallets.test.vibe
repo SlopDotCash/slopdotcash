@@ -368,6 +368,12 @@ layer(Layer.merge(areaLayer({ ...backendArea, origin: local, vars: { ...backendA
     const midwaySessions = try area.sql("SELECT token_hash FROM wallet_sessions")
     try area.sql("DROP TRIGGER turned_off_midway")
     try points("wallet-sign-in/setting", { json: { enabled: true }, as: member })
+    try area.sql("INSERT INTO wallet_sessions (token_hash, actor_id, address, challenge_id, expires_at) SELECT ?, actor_id, ?, 'expired', '2020-01-01T00:00:00.000Z' FROM points_members WHERE github_id = '301'", "1".repeat(64), alpha.address)
+    try area.sql("CREATE TRIGGER revoked_midway AFTER DELETE ON wallet_sessions WHEN OLD.challenge_id = 'expired' BEGIN DELETE FROM payment_wallet_authorizations WHERE github_user_id = '301'; END")
+    const revoked = try walletSignIn(alpha)
+    const revokedSessions = try area.sql("SELECT token_hash FROM wallet_sessions")
+    try area.sql("DROP TRIGGER revoked_midway")
+    try authorized(member, alpha)
     const third = walletCookie((try walletSignIn(alpha)).answer, member)
     const admin = try signIn("7")
     const notAdmin = try points("wallet-sign-in/turn-off", { json: { githubId: "301" }, as: member })
@@ -396,6 +402,7 @@ layer(Layer.merge(areaLayer({ ...backendArea, origin: local, vars: { ...backendA
       signedOut: [signedOut.status, field(afterSignOut, "session")],
       turnedOff: [field(turnedOff, "enabled"), field(afterOff, "session"), outcome(whileOff.answer), field(turnOnWithGitHub, "enabled")],
       midway: [outcome(midway.answer), midway.answer.headers["set-cookie"] ?? null, midwaySessions],
+      revoked: [outcome(revoked.answer), revoked.answer.headers["set-cookie"] ?? null, revokedSessions],
       administrator: [outcome(notAdmin), adminOff.status, field(afterAdminOff, "session"), field(setting, "enabled")],
       team: outcome(team.answer),
       shared: outcome(shared.answer),
@@ -413,6 +420,7 @@ layer(Layer.merge(areaLayer({ ...backendArea, origin: local, vars: { ...backendA
       signedOut: [200, null],
       turnedOff: [false, null, [403, "wallet_cannot_sign_in"], true],
       midway: [[403, "wallet_cannot_sign_in"], null, []],
+      revoked: [[403, "wallet_cannot_sign_in"], null, []],
       administrator: [[403, "administrator_required"], 200, null, false],
       team: [403, "wallet_cannot_sign_in"],
       shared: [403, "wallet_cannot_sign_in"],

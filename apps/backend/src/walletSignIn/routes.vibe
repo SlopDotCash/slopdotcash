@@ -89,9 +89,12 @@ effect function completeSignIn() {
   if (member === undefined || actor !== member.actor_id) return bare(walletRefusals.cannotSignIn, { message: cannotSignInMessage })
   const token = base64url(try randomBytes(32))
   const db = try D1
+  const family = challenge.family === "solana" ? "solana" : "evm"
+  const chains = family === "evm" ? sql`('base', 'ethereum', 'robinhood')` : sql`('solana')`
+  const matched = family === "evm" ? sql`lower(w.wallet_address) = ${challenge.address}` : sql`w.wallet_address = ${challenge.address}`
   const results = try db.batch([
     sql`DELETE FROM wallet_sessions WHERE expires_at <= ${at}`,
-    sql`INSERT INTO wallet_sessions (token_hash, actor_id, address, challenge_id, expires_at) SELECT ${try sha256Hex(token)}, ${member.actor_id}, ${signer}, ${value.challengeId}, ${try isoAt((now + walletSessionLifetime) * 1000)} WHERE NOT EXISTS (SELECT 1 FROM wallet_sign_in_off WHERE actor_id = ${member.actor_id}) AND EXISTS (SELECT 1 FROM points_members WHERE actor_id = ${member.actor_id} AND closed_at IS NULL)`,
+    sql`INSERT INTO wallet_sessions (token_hash, actor_id, address, challenge_id, expires_at) SELECT ${try sha256Hex(token)}, ${member.actor_id}, ${signer}, ${value.challengeId}, ${try isoAt((now + walletSessionLifetime) * 1000)} WHERE NOT EXISTS (SELECT 1 FROM wallet_sign_in_off WHERE actor_id = ${member.actor_id}) AND EXISTS (SELECT 1 FROM points_members WHERE actor_id = ${member.actor_id} AND closed_at IS NULL) AND (SELECT count(DISTINCT w.github_user_id) FROM effective_payment_wallet_claims w JOIN payment_wallet_authorizations a ON a.claim_id = w.id AND a.github_user_id = w.github_user_id WHERE w.source = 'd1_registry' AND w.chain IN ${chains} AND ${matched}) = 1 AND EXISTS (SELECT 1 FROM effective_payment_wallet_claims w JOIN payment_wallet_authorizations a ON a.claim_id = w.id AND a.github_user_id = w.github_user_id WHERE w.source = 'd1_registry' AND w.chain IN ${chains} AND ${matched} AND w.github_user_id = ${member.github_id})`,
   ])
   if (results[1]?.changes !== 1) return bare(walletRefusals.cannotSignIn, { message: cannotSignInMessage })
   return pointsJson({ signedIn: true, githubLogin: member.login }, sessionCookieHeader(token, walletSessionLifetime))
