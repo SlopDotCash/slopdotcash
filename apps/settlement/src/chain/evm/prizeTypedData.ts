@@ -71,7 +71,7 @@ export function prizeDomain(chainId: bigint, vault: EvmAddress) {
 
 /** @throws {RangeError} */
 export function prizeBindingTypedData(chainId: bigint, vault: EvmAddress, binding: PrizeBinding) {
-  if (binding.actorId === 0n || isZero(binding.destination) || /^0x0*$/u.test(binding.claimDigest)) throw new RangeError("Invalid binding input");
+  if (binding.actorId === 0n || isZero(binding.destination) || !BYTES32.test(binding.claimDigest) || /^0x0*$/u.test(binding.claimDigest)) throw new RangeError("Invalid binding input");
   for (const value of [binding.actorId, binding.expectedVersion, binding.expiresAt]) checked(value, U64_MAX, "Invalid uint64 input");
   return {
     domain: prizeDomain(chainId, vault),
@@ -147,6 +147,7 @@ export function prizeSplitRoot(chunks: ReadonlyArray<ReadonlyArray<PrizeAward>>)
 
 /** @throws {RangeError} */
 export function prizeSplitDigest(chainId: bigint, vault: EvmAddress, split: PrizeSplit): Hex {
+  if (!BYTES32.test(split.root) || /^0x0*$/u.test(split.root)) throw new RangeError("Invalid prize split");
   checked(split.total, U128_MAX, "Invalid prize split");
   checked(BigInt(split.count), U32_MAX, "Invalid prize split");
   checked(BigInt(split.round), U32_MAX, "Invalid prize split");
@@ -155,6 +156,7 @@ export function prizeSplitDigest(chainId: bigint, vault: EvmAddress, split: Priz
 
 /** @throws {RangeError} */
 export function prizePicksDigest(chainId: bigint, vault: EvmAddress, picks: PrizePicks): Hex {
+  if (!BYTES32.test(picks.root) || /^0x0*$/u.test(picks.root)) throw new RangeError("Invalid prize picks");
   checked(picks.total, U128_MAX, "Invalid prize picks");
   checked(BigInt(picks.count), U32_MAX, "Invalid prize picks");
   checked(BigInt(picks.batch), U32_MAX, "Invalid prize picks");
