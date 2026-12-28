@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees posthog-js SDK imports", () => {
+    const root = makeTempDir("vs-emu-posthog-js-");
+    writeFiles(root, {
+      "src/analytics.ts": ['import posthog from "posthog-js";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service)).toEqual(["posthog"]);
+  });
+});

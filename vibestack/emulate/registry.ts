@@ -601,6 +601,7 @@ const KNOWN_SDK_TO_SERVICE: Readonly<Record<string, string>> = {
   "node-telegram-bot-api": "telegram",
   "@clerk/backend": "clerk",
   "posthog-node": "posthog",
+  "posthog-js": "posthog",
   "@sentry/node": "sentry",
   algoliasearch: "algolia",
   "@upstash/redis": "upstash",
