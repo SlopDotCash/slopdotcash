@@ -218,7 +218,22 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
   const tables = directory(bytes, 12, count, 16, (index) => ({ tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 8), length: uint32(bytes, index + 12) }));
   const end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
   const head = tables?.findLast((table) => table.tag === "head" || table.tag === "bhed");
-  return end !== null && head !== undefined && head.length >= 12 && bytes.length <= align4(end);
+  const mergOk = (tables ?? []).filter((table) => table.tag === "merg").every((table) => {
+    if (table.length < 10 || uint16(bytes, table.offset) !== 0) return false;
+    const mergeClasses = uint16(bytes, table.offset + 2);
+    const mergeData = uint16(bytes, table.offset + 4);
+    if (mergeClasses > 0 && (mergeData < 10 || mergeData + mergeClasses ** 2 > table.length)) return false;
+    const classDefs = uint16(bytes, table.offset + 6);
+    const arrayAt = uint16(bytes, table.offset + 8);
+    if (classDefs === 0) return true;
+    if (arrayAt < 10 || arrayAt + 2 * classDefs > table.length) return false;
+    for (let i = 0; i < classDefs; i += 1) {
+      const entry = uint16(bytes, table.offset + arrayAt + 2 * i);
+      if (entry !== 0 && (entry < 10 || entry + 2 > table.length || ![1, 2].includes(uint16(bytes, table.offset + entry)))) return false;
+    }
+    return true;
+  });
+  return end !== null && head !== undefined && head.length >= 12 && mergOk && bytes.length <= align4(end);
 }
 
 function wellFormedWoff(bytes: Uint8Array): boolean {
