@@ -23,6 +23,9 @@ function wellFormedPng(bytes: Uint8Array): boolean {
   let offset = 8;
   let first = true;
   let data = false;
+  let depth = 0;
+  let colorType = -1;
+  let paletteEntries = 0;
   while (offset + 12 <= bytes.length) {
     const length = uint32(bytes, offset);
     const end = offset + 12 + length;
@@ -34,6 +37,8 @@ function wellFormedPng(bytes: Uint8Array): boolean {
     if (first) {
       const depths: Record<number, ReadonlyArray<number>> = { 0: [1, 2, 4, 8, 16], 2: [8, 16], 3: [1, 2, 4, 8], 4: [8, 16], 6: [8, 16] };
       const color = at(bytes, offset + 17);
+      depth = at(bytes, offset + 16);
+      colorType = color;
       if (
         uint32(bytes, offset + 8) === 0 ||
         uint32(bytes, offset + 12) === 0 ||
@@ -45,6 +50,20 @@ function wellFormedPng(bytes: Uint8Array): boolean {
         return false;
     }
     first = false;
+    if (type === "PLTE") paletteEntries = Math.floor(length / 3);
+    if (type === "bKGD") {
+      // The bKGD background value must name a real colour: a palette index
+      // inside PLTE for colour type 3, and grey/RGB samples no larger than
+      // the IHDR bit depth allows for the other colour types.
+      const sample = (index: number) => (at(bytes, offset + 8 + index) << 8) | at(bytes, offset + 9 + index);
+      const max = 2 ** depth - 1;
+      if (
+        (colorType === 3 && length === 1 && at(bytes, offset + 8) >= paletteEntries) ||
+        ((colorType === 0 || colorType === 4) && length === 2 && sample(0) > max) ||
+        ((colorType === 2 || colorType === 6) && length === 6 && [0, 2, 4].some((index) => sample(index) > max))
+      )
+        return false;
+    }
     if (crc32(bytes.subarray(offset + 4, offset + 8 + length)) !== uint32(bytes, offset + 8 + length)) return false;
     offset = end;
     if (type === "IDAT") data = true;
