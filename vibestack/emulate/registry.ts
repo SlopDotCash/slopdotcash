@@ -1012,7 +1012,7 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
         for (const entry of fs.readdirSync(absBase, { withFileTypes: true })) {
           if (!entry.isDirectory() || SKIP_DIR_NAMES.has(entry.name)) continue;
           if (entry.name === "test" || entry.name === "tests" || entry.name === "spec" || entry.name === "emulators") continue;
-          if (fs.existsSync(path.join(absBase, entry.name, "__init__.py"))) {
+          if (fs.existsSync(path.join(absBase, entry.name, "__init__.py")) || hasDirectPythonFiles(path.join(absBase, entry.name))) {
             candidate(`${prefix}${entry.name}`);
           }
         }
