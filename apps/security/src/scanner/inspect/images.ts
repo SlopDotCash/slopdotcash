@@ -23,6 +23,7 @@ function wellFormedPng(bytes: Uint8Array): boolean {
   let offset = 8;
   let first = true;
   let data = false;
+  const spltNames = new Set<string>();
   while (offset + 12 <= bytes.length) {
     const length = uint32(bytes, offset);
     const end = offset + 12 + length;
@@ -45,6 +46,15 @@ function wellFormedPng(bytes: Uint8Array): boolean {
         return false;
     }
     first = false;
+    if (type === "sPLT") {
+      const spltData = bytes.subarray(offset + 8, offset + 8 + length);
+      const nul = spltData.indexOf(0);
+      if (nul >= 0) {
+        const name = ascii(spltData, 0, nul);
+        if (spltNames.has(name)) return false;
+        spltNames.add(name);
+      }
+    }
     if (crc32(bytes.subarray(offset + 4, offset + 8 + length)) !== uint32(bytes, offset + 8 + length)) return false;
     offset = end;
     if (type === "IDAT") data = true;
