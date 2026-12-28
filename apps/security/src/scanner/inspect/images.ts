@@ -218,7 +218,23 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
   const tables = directory(bytes, 12, count, 16, (index) => ({ tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 8), length: uint32(bytes, index + 12) }));
   const end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
   const head = tables?.findLast((table) => table.tag === "head" || table.tag === "bhed");
-  return end !== null && head !== undefined && head.length >= 12 && bytes.length <= align4(end);
+  const bhed = tables?.find((table) => table.tag === "bhed");
+  const bhedAt = bhed?.offset ?? 0;
+  const int16 = (index: number) => (uint16(bytes, index) << 16) >> 16;
+  const bhedOk =
+    bhed === undefined ||
+    (bhed.length >= 54 &&
+      uint32(bytes, bhedAt) === 0x00010000 &&
+      uint32(bytes, bhedAt + 12) === 0x5f0f3cf5 &&
+      uint16(bytes, bhedAt + 18) >= 16 &&
+      uint16(bytes, bhedAt + 18) <= 16384 &&
+      int16(bhedAt + 36) <= int16(bhedAt + 40) &&
+      int16(bhedAt + 38) <= int16(bhedAt + 42) &&
+      (uint16(bytes, bhedAt + 44) & 0xff80) === 0 &&
+      [-2, -1, 0, 1, 2].includes(int16(bhedAt + 48)) &&
+      [0, 1].includes(int16(bhedAt + 50)) &&
+      int16(bhedAt + 52) === 0);
+  return end !== null && head !== undefined && head.length >= 12 && bhedOk && bytes.length <= align4(end);
 }
 
 function wellFormedWoff(bytes: Uint8Array): boolean {
