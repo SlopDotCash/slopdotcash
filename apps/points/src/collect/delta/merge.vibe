@@ -6,7 +6,7 @@ import type { CollectedTarget } from "../../census/projects.vibe"
 import { type Recollection, type ReviewCensus, type ReviewCensusEntry, collectReviewCensus, reconcileReviewCensus } from "../../census/reviews.vibe"
 import { ensureEstimatedBudget, estimateFirstPageDetailCost, estimateReviewFirstPageDetailCost, executeNodeBatch, graphqlPageSize, reviewDetailBatchSize } from "../../ingestion/graphql.vibe"
 import type { SearchStats } from "../../ingestion/search.vibe"
-import { valuePolicyAt } from "../../kernels/scoring/legacyV2.ts"
+import { paymentReviewPolicyAt, valuePolicyAt } from "../../kernels/scoring/legacyV2.ts"
 import type { WindowBounds } from "../../window/window.vibe"
 import { type HydrationCandidate, type Preflight, countSearchResults, hydrationPlanOf, mergedReferencesByIds, preflightRepository } from "../merged/census.vibe"
 import { type MergedWork, type RepositoryCollection, confirmReviewCensus, stillClosedUnmerged, withoutItems } from "../merged/collection.vibe"
@@ -345,6 +345,10 @@ function sightStates<E, R>(states: ReadonlyMap<string, DeltaNodeState>, input: D
   }
 }
 
+export function unmergedWholeCount(tolerant: boolean, pulls: ReadonlyArray<{ readonly open: boolean; readonly place: number; readonly createdAt: string | undefined }>) {
+  return pulls.filter((pull) => unmergedRead(tolerant, pull.open, pull.place, pull.createdAt === undefined || millisOf(pull.createdAt) < paymentReviewPolicyAt, false) === "ReadWhole").length
+}
+
 effect function readRound<E, R>(input: DeltaInput<E, R>, state: FreshState, newIds: ReadonlyArray<string>, reread: ReadonlySet<string>, round: number) {
   const { window } = input
   const { places } = state
@@ -359,8 +363,8 @@ effect function readRound<E, R>(input: DeltaInput<E, R>, state: FreshState, newI
     for (const kind of ["merged", "openPulls", "closedPulls", "openIssues", "closedIssues"] as const) counts[kind] += states[kind].length
   }
   const tolerant = input.rereads !== undefined
-  const openWhole = [...sorted.values()].flatMap(({ openPulls }) => openPulls).filter((id) => unmergedRead(tolerant, true, places.get(id) ?? 0, false, false) === "ReadWhole").length
-  state.readWhole += counts.merged + counts.openIssues + counts.closedIssues + openWhole + (tolerant ? 0 : counts.closedPulls)
+  const unmerged = [...sorted.values()].flatMap(({ openPulls, closedPulls }) => [...openPulls.map((id) => ({ open: true, place: places.get(id) ?? 0, createdAt: states.get(id)?.createdAt })), ...closedPulls.map((id) => ({ open: false, place: 0, createdAt: states.get(id)?.createdAt }))])
+  state.readWhole += counts.merged + counts.openIssues + counts.closedIssues + unmergedWholeCount(tolerant, unmerged)
   try withinLimits(input, round, state.readWhole)
   const newlyMerged: { readonly id: string }[] = []
   for (const { target, preflight } of state.repositories) {
