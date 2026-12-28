@@ -218,9 +218,21 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
   const tables = directory(bytes, 12, count, 16, (index) => ({ tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 8), length: uint32(bytes, index + 12) }));
   const end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
   const head = tables?.findLast((table) => table.tag === "head" || table.tag === "bhed");
-  const maxpZonesOk = (tables ?? []).every(
-    (table) => table.tag !== "maxp" || uint32(bytes, table.offset) !== 0x00010000 || table.length < 16 || [1, 2].includes(uint16(bytes, table.offset + 14)),
-  );
+  // A bitmap-only font (bhed/bdat/bloc, no glyf outlines) legitimately
+  // declares zero zones in its 32-byte version 1.0 maxp; outline fonts
+  // must declare one or two. A version 1.0 maxp is 32 bytes, so a
+  // shorter one is truncated rather than exempt.
+  const bitmapOnly =
+    ["bhed", "bdat", "bloc"].every((tag) => (tables ?? []).some((table) => table.tag === tag)) &&
+    !(tables ?? []).some((table) => table.tag === "glyf");
+  const maxpZonesOk = (tables ?? []).every((table) => {
+    if (table.tag !== "maxp") return true;
+    if (table.length < 6) return false;
+    if (uint32(bytes, table.offset) !== 0x00010000) return true;
+    if (table.length < 32) return false;
+    const zones = uint16(bytes, table.offset + 14);
+    return [1, 2].includes(zones) || (bitmapOnly && zones === 0);
+  });
   return end !== null && head !== undefined && head.length >= 12 && maxpZonesOk && bytes.length <= align4(end);
 }
 
