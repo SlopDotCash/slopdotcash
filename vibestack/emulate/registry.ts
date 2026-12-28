@@ -1077,7 +1077,7 @@ function walkSourceFiles(root: string, relDir: string, ignoreDirs: readonly stri
     if (SKIP_DIR_NAMES.has(entry.name)) continue;
     const childRel = normalizeRelPosix(path.posix.join(normDir, entry.name));
     if (entry.isDirectory()) {
-      if (entry.name === "test" || entry.name === "tests" || entry.name === "__tests__") continue;
+      if (entry.name === "test" || entry.name === "tests" || entry.name === "__tests__" || entry.name === "examples" || entry.name === "example" || entry.name === "demo" || entry.name === "demos" || entry.name === "playground") continue;
       if (isIgnoredDir(childRel, ignoreDirs)) continue;
       walkSourceFiles(root, childRel, ignoreDirs, out);
     } else if (
