@@ -23,6 +23,9 @@ function wellFormedPng(bytes: Uint8Array): boolean {
   let offset = 8;
   let first = true;
   let data = false;
+  let seen = 0;
+  let dsigIntro = 0;
+  let dsigTerm = 0;
   while (offset + 12 <= bytes.length) {
     const length = uint32(bytes, offset);
     const end = offset + 12 + length;
@@ -47,8 +50,13 @@ function wellFormedPng(bytes: Uint8Array): boolean {
     first = false;
     if (crc32(bytes.subarray(offset + 4, offset + 8 + length)) !== uint32(bytes, offset + 8 + length)) return false;
     offset = end;
+    if (type === "dSIG") {
+      if (dsigTerm === 0 && dsigIntro === seen - 1) dsigIntro += 1;
+      else dsigTerm += 1;
+    } else if (dsigTerm > 0 && type !== "IEND") return false;
+    seen += 1;
     if (type === "IDAT") data = true;
-    if (type === "IEND") return data && length === 0 && offset === bytes.length;
+    if (type === "IEND") return data && length === 0 && offset === bytes.length && dsigIntro === dsigTerm;
   }
   return false;
 }
