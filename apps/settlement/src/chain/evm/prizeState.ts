@@ -90,6 +90,7 @@ export function payableBindingCall(actorId: bigint): Hex {
 export function decodePayableBinding(data: Hex): PayableBinding | undefined {
   try {
     const [destination, version] = decodeFunctionResult({ abi: stateAbi, functionName: "payableBinding", data });
+    if (version > 0n && /^0x0{40}$/u.test(destination)) return undefined;
     return { destination: destination.toLowerCase() as EvmAddress, version };
   } catch {
     return undefined;
