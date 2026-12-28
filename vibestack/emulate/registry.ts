@@ -927,7 +927,113 @@ export function readPnpmWorkspaceDirs(root: string): string[] | undefined {
       if (!isExcluded(pkgDir)) dirs.add(pkgDir);
     }
   }
+
+  const denoDirs = readDenoWorkspaceDirs(root);
+  if (denoDirs) {
+    for (const memberDir of denoDirs) {
+      if (isIgnoredDir(memberDir, ignoreDirs)) continue;
+      // Deno members commonly keep mod.ts at the member root, not under src/,
+      // so scan the member root itself (walkSourceFiles recurses into src/ too).
+      candidate(memberDir);
+    }
+  }
   return [...dirs].sort();
+}
+
+const MAX_DENO_WORKSPACE_MEMBERS = 512;
+
+function stripJsoncComments(text: string): string {
+  let out = "";
+  let inString = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (inString) {
+      out += ch;
+      if (ch === "\\") {
+        if (i + 1 < text.length) out += text[++i]!;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      out += ch;
+      continue;
+    }
+    if (ch === "/" && text[i + 1] === "/") {
+      while (i < text.length && text[i] !== "\n" && text[i] !== "\r") i++;
+      out += "\n";
+      continue;
+    }
+    if (ch === "/" && text[i + 1] === "*") {
+      i += 2;
+      while (i < text.length && !(text[i] === "*" && text[i + 1] === "/")) i++;
+      i++;
+      continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
+function parseDenoWorkspacePatterns(root: string, baseRel = ""): string[] | undefined {
+  for (const name of ["deno.json", "deno.jsonc"]) {
+    const rel = baseRel ? `${baseRel}/${name}` : name;
+    const filePath = path.join(root, rel);
+    if (!fs.existsSync(filePath)) continue;
+    try {
+      if (fs.statSync(filePath).size > 1048576) return undefined;
+      const cleaned = stripJsoncComments(
+        fs.readFileSync(filePath, "utf8").replace(/^\uFEFF/, ""),
+      ).replace(/,\s*([}\]])/g, "$1");
+      const parsed = JSON.parse(cleaned) as unknown;
+      if (typeof parsed !== "object" || parsed === null) return undefined;
+      const ws = (parsed as { workspace?: unknown }).workspace;
+      if (ws === undefined) return undefined;
+      if (!Array.isArray(ws)) return undefined;
+      return ws.filter((v): v is string => typeof v === "string" && v.trim().length > 0);
+    } catch {
+      return undefined;
+    }
+  }
+  return undefined;
+}
+
+function hasDenoConfig(root: string, memberDir: string): boolean {
+  return (
+    fs.existsSync(path.join(root, memberDir, "deno.json")) ||
+    fs.existsSync(path.join(root, memberDir, "deno.jsonc"))
+  );
+}
+
+export function readDenoWorkspaceDirs(root: string): string[] | undefined {
+  const dirs = new Set<string>();
+  const queue: { base: string; depth: number }[] = [{ base: "", depth: 0 }];
+  const seen = new Set<string>([""]);
+  let foundAny = false;
+  while (queue.length > 0) {
+    const { base, depth } = queue.shift()!;
+    if (depth > 3) continue;
+    const patterns = parseDenoWorkspacePatterns(root, base);
+    if (!patterns) continue;
+    foundAny = true;
+    for (const pat of patterns) {
+      const full = base ? `${base}/${pat}` : pat;
+      for (const member of expandWorkspacePattern(root, full)) {
+        const norm = normalizeRelPosix(member);
+        if (!norm || norm.startsWith("..") || norm.split("/").some((seg) => SKIP_DIR_NAMES.has(seg))) continue;
+        if (!hasDenoConfig(root, norm)) continue;
+        if (dirs.size >= MAX_DENO_WORKSPACE_MEMBERS) break;
+        dirs.add(norm);
+        if (!seen.has(norm)) {
+          seen.add(norm);
+          queue.push({ base: norm, depth: depth + 1 });
+        }
+      }
+    }
+  }
+  return foundAny ? [...dirs].sort() : undefined;
 }
 
 function parseFoundrySrcDir(root: string): string {
