@@ -81,6 +81,65 @@ export function normalizeXInput(input: string): LinkInput {
   return profile ? { ok: true, value: `https://x.com/${name}` } : { ok: false, error: xError };
 }
 
+/** Parses a bracketed IPv6 hostname into its eight 16-bit groups, or null when malformed. @throws {never} */
+function parseIpv6(host: string): readonly number[] | null {
+  if (!host.startsWith("[") || !host.endsWith("]")) return null;
+  const inner = host.slice(1, -1);
+  const doubleColon = inner.indexOf("::");
+  if (doubleColon !== -1 && inner.indexOf("::", doubleColon + 2) !== -1) return null;
+  const headText = doubleColon === -1 ? inner : inner.slice(0, doubleColon);
+  const tailText = doubleColon === -1 ? "" : inner.slice(doubleColon + 2);
+  const parsePart = (part: string): readonly number[] | null => {
+    if (part === "") return [];
+    const segments = part.split(":");
+    const groups: number[] = [];
+    for (let index = 0; index < segments.length; index += 1) {
+      const segment = segments[index] ?? "";
+      if (segment.includes(".")) {
+        if (index !== segments.length - 1) return null;
+        const match = ipv4Pattern.exec(segment);
+        if (match === null) return null;
+        const [first = 0, second = 0, third = 0, fourth = 0] = match.slice(1).map(Number);
+        if (first > 255 || second > 255 || third > 255 || fourth > 255) return null;
+        groups.push((first << 8) | second, (third << 8) | fourth);
+      } else {
+        if (!/^[0-9a-fA-F]{1,4}$/u.test(segment)) return null;
+        groups.push(Number.parseInt(segment, 16));
+      }
+    }
+    return groups;
+  };
+  const head = parsePart(headText);
+  const tail = parsePart(tailText);
+  if (head === null || tail === null) return null;
+  if (doubleColon === -1) return head.length === 8 ? head : null;
+  const missing = 8 - (head.length + tail.length);
+  if (missing < 0) return null;
+  return [...head, ...Array<number>(missing).fill(0), ...tail];
+}
+
+/** A bracketed IPv6 hostname is public when it is a global unicast address outside the documentation, benchmarking and ORCHID ranges, or an IPv4-mapped address whose embedded IPv4 is public. @throws {never} */
+function isPublicIpv6(hostname: string): boolean {
+  const groups = parseIpv6(hostname);
+  if (groups === null) return false;
+  if (groups.every((group) => group === 0)) return false;
+  if (groups[7] === 1 && groups.slice(0, 7).every((group) => group === 0)) return false;
+  if (((groups[0] ?? 0) & 0xffc0) === 0xfe80) return false;
+  if (((groups[0] ?? 0) & 0xfe00) === 0xfc00) return false;
+  if (((groups[0] ?? 0) & 0xff00) === 0xff00) return false;
+  if (groups[0] === 0x2001 && groups[1] === 0x0db8) return false;
+  if (groups[0] === 0x2001 && groups[1] === 0x0002 && groups[2] === 0x0000) return false;
+  if (groups[0] === 0x2001 && ((groups[1] ?? 0) & 0xfff0) === 0x0020) return false;
+  if (groups.slice(0, 5).every((group) => group === 0) && groups[5] === 0xffff) {
+    const first = (groups[6] ?? 0) >> 8;
+    const second = (groups[6] ?? 0) & 0xff;
+    const third = (groups[7] ?? 0) >> 8;
+    const fourth = (groups[7] ?? 0) & 0xff;
+    return !nonPublicIpv4(`${first}.${second}.${third}.${fourth}`);
+  }
+  return true;
+}
+
 /** @throws {never} */
 export function normalizeWebsiteInput(input: string): LinkInput {
   const text = input.trim();
@@ -90,7 +149,7 @@ export function normalizeWebsiteInput(input: string): LinkInput {
   if (parsed === null) return { ok: false, error: "Enter a website address." };
   if (parsed.protocol !== "https:") return { ok: false, error: "Use an https:// address." };
   const hostname = parsed.hostname.replace(/\.$/u, "");
-  const refused = !httpsAddressPattern.test(value) || value.length > maxLinkLength || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "" || !hostname.includes(".") || hostname.split(".").some((label) => label === "") || nonPublicIpv4(hostname) || /\s/u.test(value);
+  const refused = !httpsAddressPattern.test(value) || value.length > maxLinkLength || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "" || (!hostname.includes(".") && !isPublicIpv6(hostname)) || hostname.split(".").some((label) => label === "") || nonPublicIpv4(hostname) || /\s/u.test(value);
   return refused ? { ok: false, error: `Enter an https:// address of at most ${maxLinkLength} characters, without a #section.` } : { ok: true, value };
 }
 
