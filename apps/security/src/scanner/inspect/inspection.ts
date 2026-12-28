@@ -236,7 +236,7 @@ export function inspectRepository(input: { readonly files: ReadonlyArray<ScanInp
       continue;
     }
     const msbuild = MSBUILD_RECIPE.test(file.path);
-    const attributes = msbuild || ANT_BUILD_XML.test(file.path) ? xmlAttributeRuleText(text, msbuild) : undefined;
+    const attributes = msbuild || ANT_BUILD_XML.test(file.path) ? xmlAttributeRuleText(text, true) : undefined;
     const ruleText = attributes?.text ?? (file.templateInput ? withoutReviewedTemplateLines(file.path, text) : text);
     const provenNonMatches = new Set<RegExp>();
     const found = checkText(file.path, ruleText, surfaces, text, attributes?.origin, provenNonMatches);
