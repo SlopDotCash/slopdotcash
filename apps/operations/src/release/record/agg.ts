@@ -309,7 +309,7 @@ export function aggregateDisclosure(dInput: unknown) {
       const canonical = time.includes(".") ? time : `${time.slice(0, -1)}.000Z`;
       return new Date(millis).toISOString() === canonical;
     })
-    .sort();
+    .sort((a, b) => Date.parse(a) - Date.parse(b));
   return {
     projectId: asString(d.projectId),
     month: asString(d.contributionMonth),

@@ -14,6 +14,14 @@ describe("disclosure observed times aggregate", () => {
     expect(r.lastAt).toBe("2026-11-02T00:00:00.000Z");
   });
 
+  it(`orders same-second stamps with and without millis by instant (${citation})`, () => {
+    const r = aggregateDisclosure({
+      rows: [paid("2026-11-01T00:00:00.500Z"), paid("2026-11-01T00:00:00Z")],
+    });
+    expect(r.firstAt).toBe("2026-11-01T00:00:00Z");
+    expect(r.lastAt).toBe("2026-11-01T00:00:00.500Z");
+  });
+
   it(`does not publish observed stamps no clock can carry (${citation})`, () => {
     const r = aggregateDisclosure({
       rows: [
