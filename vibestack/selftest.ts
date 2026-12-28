@@ -38,6 +38,7 @@ import { PACKED, toolShards } from "./selftests/tools.ts";
 import { bigNumberInteger } from "./gen/types.ts";
 import { canonical, check as conformanceCheck, ConformanceError, departure, planModel, replay as replayTrace } from "./conformance.ts";
 import { BUILTINS, LIST_HELPERS, OPERATORS } from "./gen/print.ts";
+import { extractConjunctSpans, findDefBodySpan } from "./mutate.ts";
 import { mirrorGen } from "./units.ts";
 import { conformance as checkTraces, conformanceFound } from "./conform.ts";
 import { explore, explored, pageInputs } from "./explore.ts";
@@ -5507,6 +5508,9 @@ pure def sometimesLate(n: int): bool = n == 38`);
   });
 
   test("collection operations preserve structural equality, total lookups and exact integer results", async () => {
+    // Mutate drops one conjunct at a time, including inside a parenthesized group.
+    const guard = "module till {\npure def canTake(s: int): bool = (s > 0 and s < 4) and s != 2\n}\n";
+    assert.deepEqual(extractConjunctSpans(guard, findDefBodySpan(guard, "canTake")!).map((span) => span.text), ["s > 0", "s < 4", "s != 2"]);
     const forged = oneRule("forged", "Forged builtin", "pure def std_getOr_forged(m: int -> int, key: int, fallback: int): int = 42\npure def readMap(m: int -> int): int = std_getOr_forged(m, 1, 0)");
     assert.throws(() => parseSpec(forged, "spec/forged.md"), /forged\.md:8: a name beginning std_ is reserved for generated collection operations/);
     // A fold marked by hand would otherwise be printed as the list helper the mark names.

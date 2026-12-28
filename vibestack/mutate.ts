@@ -75,7 +75,7 @@ function scanNext(src: string, i: number): number {
   return i + 1;
 }
 
-function findDefBodySpan(qnt: string, defName: string): { start: number; end: number } | undefined {
+export function findDefBodySpan(qnt: string, defName: string): { start: number; end: number } | undefined {
   const re = new RegExp(`^([ \\t]*)pure\\s+def\\s+${defName}\\b`, "m");
   const m = re.exec(qnt);
   if (!m) return undefined;
@@ -171,7 +171,7 @@ function splitTopLevelSpans(
 }
 
 /** Extract top-level `and` conjunct spans from a Quint definition body (`a and b` or `and { a, b }`). */
-function extractConjunctSpans(qnt: string, span: { start: number; end: number }): ConjunctSpan[] {
+export function extractConjunctSpans(qnt: string, span: { start: number; end: number }): ConjunctSpan[] {
   let { start, end } = trimSpan(qnt, span.start, span.end);
   if (qnt[start] === "{" && qnt[end - 1] === "}" && enclosesWholeSpan(qnt, start, end)) {
     ({ start, end } = trimSpan(qnt, start + 1, end - 1));
@@ -192,13 +192,23 @@ function extractConjunctSpans(qnt: string, span: { start: number; end: number })
   }
 
   // Form 2: `c0 and c1 and ...`
-  return splitTopLevelSpans(qnt, start, end, (i) => (
+  const spans = splitTopLevelSpans(qnt, start, end, (i) => (
     qnt.startsWith("and", i)
     && (i === start || !/\w/.test(qnt[i - 1]))
     && (i + 3 >= end || !/\w/.test(qnt[i + 3]))
       ? 3
       : 0
   ));
+  // A parenthesized group is still several conjuncts: `(a and b) and c` drops
+  // a, b, and c one at a time, as the IR's flattened `and` counts them.
+  return spans.flatMap((span) => {
+    const inner = trimSpan(qnt, span.start, span.end);
+    if (qnt[inner.start] === "(" && qnt[inner.end - 1] === ")" && enclosesWholeSpan(qnt, inner.start, inner.end)) {
+      const nested = extractConjunctSpans(qnt, { start: inner.start + 1, end: inner.end - 1 });
+      if (nested.length > 1) return nested;
+    }
+    return [span];
+  });
 }
 
 async function runWithConcurrency<T, R>(items: readonly T[], limit: number, worker: (item: T) => Promise<R>): Promise<R[]> {
@@ -298,7 +308,8 @@ export async function mutateSpec(specPath: string, opts: MutateOptions = {}): Pr
       const bodySpan = findDefBodySpan(spec.qnt, defName);
       if (!bodySpan) return;
       const spans = extractConjunctSpans(spec.qnt, bodySpan);
-      if (spans.length < 2) return;
+      // One span per IR conjunct, or the mutants would drop the wrong text.
+      if (spans.length < 2 || spans.length !== irConjuncts.length) return;
       targets.push({ def: defName, kind, spans });
     };
 
