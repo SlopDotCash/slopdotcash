@@ -13,8 +13,8 @@ import { parseTokens } from "./vibestack/design/tokens.ts"
 
 const stack = 'AGENTS.md, "The stack"'
 const monorepo = 'CONTRIBUTING.md, "The monorepo"'
-const banned = ["redux", "react-redux", "zustand", "mobx", "jotai", "recoil", "valtio", "xstate", "vue", "svelte", "jest"]
-const scopes = ["reduxjs", "angular", "xstate", "vue", "sveltejs", "jest"]
+const banned = ["redux", "react-redux", "zustand", "mobx", "jotai", "recoil", "valtio", "xstate", "vue", "svelte", "preact", "solid-js", "lit", "jest", "mocha", "ava"]
+const scopes = ["reduxjs", "angular", "xstate", "vue", "sveltejs", "preact", "jest", "pulumi"]
 // Each workspace package's `exports` beyond its root: "@repo/design-system/theme.css", "@repo/backend/live". A directory
 // without a package.json is no workspace package (pnpm-workspace.yaml). A subpath pattern such as "./chain/*" matches
 // one or more non-traversal path segments, as Node package exports do.
@@ -37,13 +37,17 @@ const signs = curves.flatMap((object) => ["sign", "keygen", "getPublicKey"].map(
 // The attester, keeper and fee-wallet keys, and the referral root poster, each with its own entry.
 const keys = ["apps/settlement/src/signer/**", "apps/fees/src/signer/**", "apps/settlement/src/workers/{attester,keeper,prizeSigner}.*", "apps/settlement/src/keeper/{signer,solana}.*", "apps/fees/src/workers/feeConverter.*", "apps/fees/src/workers/submissionFee.*"]
 const poster = ["apps/settlement/src/signer/rootPoster*", "apps/settlement/src/programs/referralRoots.*", "apps/settlement/src/workers/referralAccrual.*"]
+const nodeTest = { regex: "^node:test$", message: `Tests run on Vitest, not node:test: ${stack}.` }
 const imports = {
   patterns: [
     // A package, its subpaths and its family: zustand/middleware, redux-saga, @angular/core.
     { regex: `^(?:@(?:${scopes.join("|")})/|(?:${banned.join("|")})(?:[/-]|$))`, message: `Not part of the stack: ${stack}.` },
+    { regex: "^@cloudflare/vite-plugin$", message: `Not part of the stack: deploy and run Workers locally with Alchemy: ${stack}.` },
+    nodeTest,
     { regex: `^(?!(?:${exported.join("|")})$)@repo/[^/]+/`, message: `Import a workspace package by a path its "exports" names: ${monorepo}.` },
   ],
 }
+const withoutNodeTest = (patterns) => patterns.filter((pattern) => pattern !== nodeTest)
 const noReact = { patterns: [...imports.patterns, { regex: "^react(?:-dom)?(?:/|$)", message: `Tool and domain code does not import React: ${monorepo}.` }] }
 // What no tsconfig.json includes, so the type-aware rules cannot see it.
 const untyped = ["*.{js,ts}", "deploy/**", "**/*.mjs", "**/.storybook/**", "packages/design-system/**", "vibestack/design/test/**", "vibestack/stories/test/**"]
@@ -129,7 +133,33 @@ const casing = {
     },
   }),
 }
-const code = { rules: { casing, comments, effects, warnings } }
+const staticSpecifier = (node) => {
+  if (node?.type === "Literal" && typeof node.value === "string") return node.value
+  if (node?.type === "TemplateLiteral" && node.expressions.length === 0) return node.quasis[0]?.value.cooked
+  if (node?.type === "BinaryExpression" && node.operator === "+") {
+    const left = staticSpecifier(node.left)
+    const right = staticSpecifier(node.right)
+    if (left !== undefined && right !== undefined) return left + right
+  }
+  return undefined
+}
+// no-restricted-imports never sees import(), so the same patterns run again on a dynamic import's static specifier.
+const dynamicImports = {
+  meta: { type: "problem", schema: [{ type: "array", items: { type: "object", properties: { regex: { type: "string" }, message: { type: "string" } }, required: ["regex", "message"], additionalProperties: false } }] },
+  create: (context) => {
+    const patterns = (context.options[0] ?? []).map((pattern) => ({ regex: new RegExp(pattern.regex), message: pattern.message }))
+    return {
+      ImportExpression: (node) => {
+        const specifier = staticSpecifier(node.source)
+        if (specifier === undefined) return
+        for (const pattern of patterns) {
+          if (pattern.regex.test(specifier)) context.report({ node: node.source, message: `'${specifier}' import is restricted from being used by a pattern. ${pattern.message}` })
+        }
+      },
+    }
+  },
+}
+const code = { rules: { casing, comments, effects, warnings, "dynamic-imports": dynamicImports } }
 const own = ["apps/**", "packages/**"]
 const commented = {}
 const scheduled = {}
@@ -156,6 +186,7 @@ export default defineConfig(
     },
     rules: {
       "no-restricted-imports": ["error", imports],
+      "code/dynamic-imports": ["error", imports.patterns],
       // Signer custody is its own rule, so the stack rule's per-file variants above and below leave it in place.
       "@typescript-eslint/no-restricted-imports": ["error", signing],
       "no-restricted-properties": ["error", ...signs],
@@ -212,8 +243,10 @@ export default defineConfig(
   {
     files: ["vibestack/**", "**/*.{schema,contract}.ts", "**/test/drivers/**", "**/*.vibe"],
     ignores: ["vibestack/studio/src/page/**", "packages/ui/test/drivers/**"],
-    rules: { "no-restricted-imports": ["error", noReact] },
+    rules: { "no-restricted-imports": ["error", noReact], "code/dynamic-imports": ["error", noReact.patterns] },
   },
+  // The tool's own selftests run on node:test; everything else runs its tests on Vitest.
+  { files: ["vibestack/selftest.ts", "vibestack/selftests/**"], rules: { "no-restricted-imports": ["error", { patterns: withoutNodeTest(noReact.patterns) }], "code/dynamic-imports": ["error", withoutNodeTest(noReact.patterns)] } },
   // A key's own files may sign, but never reach the root poster's module; the poster's files are its own; tests and the
   // local-chain fakes sign as the wallets they play and never ship in a Worker bundle.
   { files: keys, ignores: poster, rules: { "@typescript-eslint/no-restricted-imports": ["error", { patterns: [{ regex: "(?:^|/)rootPoster", message: custody }] }], "no-restricted-properties": "off" } },
