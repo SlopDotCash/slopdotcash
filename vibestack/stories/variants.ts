@@ -77,21 +77,26 @@ export function plan(c: Found, cap: number): Plan {
   if (c.part && !meta && !c.manual) return { ...result, usesFn: false, stories: [], catalog: [], diagnostics: [] };
   if (diagnostics.length) return { ...result, usesFn: false, stories: [], catalog: [], diagnostics };
 
-  const all: { name: string; kind: Story["kind"]; code: string; shown: Record<string, unknown>; refuses: boolean; usesFn: boolean }[] = [];
-  const add = (label: string, kind: Story["kind"], set: Record<string, unknown>, from = ["base"], shown: Record<string, unknown> = { ...plain, ...set }) => {
+  const all: { name: string; kind: Story["kind"]; code: string; shown: Record<string, unknown>; refuses: boolean; usesFn: boolean; author: boolean }[] = [];
+  const add = (label: string, kind: Story["kind"], set: Record<string, unknown>, from = ["base"], shown: Record<string, unknown> = { ...plain, ...set }, author = false) => {
     // A disabled or loading story gets a spy for the click every element can take, unless the type or metadata gave one already.
     const refuses = shown.disabled === true || shown.loading === true;
     const hasClick = (from.includes("base") && (base.onClick instanceof Code || "onClick" in args)) || "onClick" in shown;
     const addSpy = refuses && !hasClick;
     const spied = addSpy ? { ...set, onClick: new Code("fn()") } : set;
     const code = `{ ${[...from.map((f) => `...${f}`), ...fields(spied)].join(", ")} }`;
-    if (!all.some((s) => s.name === pascal(label))) all.push({ name: pascal(label), kind, code, shown, refuses, usesFn: addSpy });
+    const name = pascal(label);
+    const taken = all.find((s) => s.name === name);
+    // A generated story an example or state already names is the author's to replace, but two of the author's own
+    // names running together ("Half full" and "Half-full") would silently lose the second story.
+    if (taken && author && taken.author) diagnostics.push(`${c.name}: \`${kind}s\` names "${label}", which is also ${name}; rename one so both stories are written`);
+    if (!taken) all.push({ name, kind, code, shown, refuses, usesFn: addSpy, author });
   };
   const prop = (...names: string[]) => c.props.find((p) => names.includes(p.name));
 
   add("Default", "default", {});
-  for (const [name, values] of Object.entries(meta?.examples ?? {})) add(name, "example", {}, ["base", `given.examples[${JSON.stringify(name)}]`], { ...plain, ...values });
-  for (const [name, values] of Object.entries(meta?.states ?? {})) add(name, "state", {}, [`given.states[${JSON.stringify(name)}]`], values);
+  for (const [name, values] of Object.entries(meta?.examples ?? {})) add(name, "example", {}, ["base", `given.examples[${JSON.stringify(name)}]`], { ...plain, ...values }, true);
+  for (const [name, values] of Object.entries(meta?.states ?? {})) add(name, "state", {}, [`given.states[${JSON.stringify(name)}]`], values, true);
   for (const [name, bound] of Object.entries(meta?.bounds ?? {})) {
     const [least, greatest] = pair(bound) ?? [];
     if (least === undefined) diagnostics.push(`${c.name}: \`bounds\` of "${name}" must be written out as two numbers, \`[least, greatest]\`, in ${basename(meta!.file)}`);

@@ -498,3 +498,16 @@ it("resolves per-component @model tags, single boolean literals, meta onClick in
   expect(fnTextStory).toContain('const base = { sample: "x: fn()" };');
   expect(fnTextStory).not.toContain("storybook/test");
 });
+
+it("reports two metadata names that run together into one story name", () => {
+  const workspace = join(root, "name-collision");
+  writeFiles(workspace, {
+    "package.json": '{"name":"@fixture/collision"}',
+    "tsconfig.json": readFileSync(join(root, "tsconfig.json"), "utf8"),
+    "src/Gauge.tsx": "export function Gauge({ value }: { value: number }) { return <output>{value}</output>; }\n",
+    "src/Gauge.meta.ts": 'export const meta = { examples: { "Half full": { value: 50 }, "Half-full": { value: 51 } } };\n',
+  });
+  const result = generator({ root: workspace })();
+  expect(result.diagnostics).toEqual(['Gauge: `examples` names "Half-full", which is also HalfFull; rename one so both stories are written']);
+  expect(component("Gauge", result).stories.map((s) => s.name)).toEqual(["Default", "Half Full"]);
+});
