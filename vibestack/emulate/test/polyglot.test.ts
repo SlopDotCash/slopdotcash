@@ -242,6 +242,21 @@ describe("emulate/polyglot audit & comment stripping", () => {
     fs.symlinkSync(path.join(root, "emulators", "real.ts"), path.join(root, "emulators", "alias.ts"));
     expect(computeContractHash(root, ["emulators/alias.ts"])).toMatch(/^[0-9a-f]{64}$/);
   });
+
+  it("treats a trailing-dot hostname as the same host", () => {
+    const root = makeTempDir("vs-emu-trailing-dot-");
+    writeFiles(root, {
+      "src/net.ts": [
+        'export const LOCAL = "http://localhost.:3000/health";',
+        'export const EXAMPLE = "https://example.com./docs";',
+        'export const MAPS = "https://maps.googleapis.com./maps/api/geocode";',
+        'export const STRIPE = "https://api.stripe.com./v1";',
+      ].join("\n"),
+    });
+
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["google-maps", "stripe"]);
+  });
 });
 
 describe("redact/polyglot & web3 secret redaction", () => {
