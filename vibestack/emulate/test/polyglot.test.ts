@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees azure-subscription-resource-storage env vars", () => {
+    const root = makeTempDir("vs-emu-azure-subscription-resource-storage-env-");
+    writeFiles(root, {
+      "src/env.ts": ["export const v0 = process.env.AZURE_SUBSCRIPTION_ID;",
+        "export const v1 = process.env.AZURE_RESOURCE_GROUP;",
+        "export const v2 = process.env.AZURE_STORAGE_ACCOUNT;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["azure"]);
+  });
+});
