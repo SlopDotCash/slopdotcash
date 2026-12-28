@@ -229,7 +229,17 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
     if (arrayAt < 10 || arrayAt + 2 * classDefs > table.length) return false;
     for (let i = 0; i < classDefs; i += 1) {
       const entry = uint16(bytes, table.offset + arrayAt + 2 * i);
-      if (entry !== 0 && (entry < 10 || entry + 2 > table.length || ![1, 2].includes(uint16(bytes, table.offset + entry)))) return false;
+      if (entry === 0) continue;
+      if (entry < 10 || entry + 2 > table.length) return false;
+      // The whole class definition must fit, not just its format word:
+      // format 1 is format + startGlyphID + glyphCount + glyphCount class
+      // values, format 2 is format + classRangeCount + 6-byte range records.
+      const format = uint16(bytes, table.offset + entry);
+      if (format === 1) {
+        if (entry + 6 > table.length || entry + 6 + 2 * uint16(bytes, table.offset + entry + 4) > table.length) return false;
+      } else if (format === 2) {
+        if (entry + 4 > table.length || entry + 4 + 6 * uint16(bytes, table.offset + entry + 2) > table.length) return false;
+      } else return false;
     }
     return true;
   });

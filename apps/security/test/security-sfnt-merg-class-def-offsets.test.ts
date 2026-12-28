@@ -45,7 +45,7 @@ describe('scanner sfnt merg class def offsets (spec/security/admission.md, "Ever
     expect(
       wellFormedImage(
         "a.ttf",
-        merg(16, 0, 0, 1, 10, (view, offset) => {
+        merg(18, 0, 0, 1, 10, (view, offset) => {
           view.setUint16(offset + 10, 12);
           view.setUint16(offset + 12, 1);
         }),
@@ -84,6 +84,38 @@ describe('scanner sfnt merg class def offsets (spec/security/admission.md, "Ever
           view.setUint16(offset + 10, 14);
           view.setUint16(offset + 12, 18);
           view.setUint16(offset + 14, 1);
+        }),
+      ),
+    ).toBeNull();
+    // A class definition whose body runs past the table is truncated even
+    // when its format word fits: format 1 needs 6 + 2 * glyphCount bytes,
+    // format 2 needs 4 + 6 * classRangeCount.
+    expect(
+      wellFormedImage(
+        "a.ttf",
+        merg(16, 0, 0, 1, 10, (view, offset) => {
+          view.setUint16(offset + 10, 12);
+          view.setUint16(offset + 12, 1);
+        }),
+      ),
+    ).toBeNull();
+    expect(
+      wellFormedImage(
+        "a.ttf",
+        merg(18, 0, 0, 1, 10, (view, offset) => {
+          view.setUint16(offset + 10, 12);
+          view.setUint16(offset + 12, 1);
+          view.setUint16(offset + 16, 1);
+        }),
+      ),
+    ).toBeNull();
+    expect(
+      wellFormedImage(
+        "a.ttf",
+        merg(18, 0, 0, 2, 10, (view, offset) => {
+          view.setUint16(offset + 12, 14);
+          view.setUint16(offset + 14, 2);
+          view.setUint16(offset + 16, 1);
         }),
       ),
     ).toBeNull();
