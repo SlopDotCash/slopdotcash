@@ -497,6 +497,13 @@ function assignWeightedShard(
 }
 
 function parseShardCli(root: string, args: string[]): { shard: number; shards: number; weights?: Record<string, number>; listOnly: boolean; outParent: string; githubOutput?: string } {
+  const valueFlags = ["--shard", "--shards", "--weights", "--out", "--github-output"];
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!;
+    if (arg === "--list" || valueFlags.some((flag) => arg.startsWith(`${flag}=`))) continue;
+    if (valueFlags.includes(arg)) { i++; continue; }
+    throw new Error(`unknown option for ci shard: ${arg}`);
+  }
   const shard = Number(readFlag(args, "--shard") ?? process.env.SHARD ?? "1");
   const shards = Number(readFlag(args, "--shards") ?? process.env.SHARDS ?? "1");
   if (!Number.isInteger(shard) || !Number.isInteger(shards) || shard < 1 || shards < 1 || shard > shards) {
