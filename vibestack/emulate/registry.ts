@@ -605,6 +605,9 @@ const KNOWN_SDK_TO_SERVICE: Readonly<Record<string, string>> = {
   algoliasearch: "algolia",
   "@upstash/redis": "upstash",
   "firebase-admin": "firebase",
+  "@datocms/cda-client": "datocms",
+  "@shopify/storefront-api-client": "shopify",
+  "@woocommerce/woocommerce-rest-api": "woocommerce",
 };
 
 const KNOWN_HOST_TO_SERVICE: readonly [RegExp, string][] = [

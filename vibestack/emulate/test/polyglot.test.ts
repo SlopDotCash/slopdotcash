@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees datocms-shopify-woocommerce SDK imports", () => {
+    const root = makeTempDir("vs-emu-datocms-shopify-woocommerce-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "@datocms/cda-client";',
+        'import x1 from "@shopify/storefront-api-client";',
+        'import x2 from "@woocommerce/woocommerce-rest-api";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["datocms", "shopify", "woocommerce"]);
+  });
+});
