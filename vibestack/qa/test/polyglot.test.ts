@@ -94,6 +94,27 @@ describe("qa/runners parsers and selection", () => {
     expect(cases[3]!.status).toBe("skipped");
   });
 
+  it("parses JUnit XML attribute values containing > and out-of-range character references", () => {
+    const xml = `<testsuite>
+    <testcase classname="tests.test_math" name="a > b" time="0.010">
+      <failure message="x > y">boom</failure>
+    </testcase>
+    <testcase classname="tests.test_math" name="bad &#x110000; ref &#999999999;" time="0.001" />
+  </testsuite>`;
+
+    const cases = parseJunitXml(xml);
+    expect(cases).toHaveLength(2);
+    expect(cases[0]).toEqual({
+      classname: "tests.test_math",
+      name: "a > b",
+      status: "failed",
+      durationMs: 10,
+      failureMessages: ["x > y\nboom"],
+    });
+    expect(cases[1]!.name).toBe("bad  ref ");
+    expect(cases[1]!.status).toBe("passed");
+  });
+
   it("parses cargo-nextest libtest-json-plus and standard cargo test output", () => {
     const nextest = [
       JSON.stringify({ type: "suite", event: "started", test_count: 3 }),
