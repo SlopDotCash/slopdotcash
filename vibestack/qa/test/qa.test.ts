@@ -839,6 +839,41 @@ describe("qa CLI commands", () => {
     expect(alphaJson.recorded).toHaveLength(1);
     expect(alphaJson.recorded[0].status).toBe("pass");
 
+    // A selected describe that is a word-prefix of an unselected sibling
+    // ("login" vs "login error") cannot be filtered by name without also
+    // running and attributing the sibling: fall back to the whole file.
+    const prefixRoot = makeProject({
+      "package.json": JSON.stringify({ name: "surgical-prefix-fixture", type: "module" }, null, 2),
+      "spec/index.md": [
+        "# Login file",
+        "",
+        "## Story: Login",
+        "",
+        "Login works.",
+        "",
+        "## Story: Login error",
+        "",
+        "Login errors are shown.",
+        "",
+      ].join("\n"),
+      "test/login.test.ts": [
+        'import { describe, expect, it } from "vitest";',
+        "",
+        `// ${cite("spec/index.md", "Story: Login")}`,
+        'describe("login", () => {',
+        '  it("works", () => { expect(1).toBe(1); });',
+        "});",
+        "",
+        `// ${cite("spec/index.md", "Story: Login error")}`,
+        'describe("login error", () => {',
+        '  it("shows message", () => { expect(1).toBe(1); });',
+        "});",
+        "",
+      ].join("\n"),
+    });
+    const login = discoverStories(prefixRoot).find((s) => s.title === "Story: Login")!;
+    expect(resolveSurgicalTestFilter(path.join(prefixRoot, "test/login.test.ts"), [login])).toBeUndefined();
+
     // Adding a file-level citation above imports disables surgical filtering safely.
     const fileLevelRoot = makeTwoStoryProject();
     const createStory = discoverStories(fileLevelRoot).find((s) => s.title === "Story: Create item")!;

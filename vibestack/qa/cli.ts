@@ -24,7 +24,6 @@ import {
   matchAssertionToTestName,
   resolvePolyglotStoryTests,
   selectQaRunner,
-  type QaAssertionResult,
   type QaBatchOutcome,
   type QaFileOutcome,
   type QaRunner,
@@ -331,8 +330,8 @@ function formatSurgicalAnchor(block: SurgicalBlockMatcher): string {
     : `^${escapeRegex(block.fullName)}$`;
 }
 
-function matchesSurgicalBlock(assertion: QaAssertionResult, block: SurgicalBlockMatcher): boolean {
-  const name = assertion.fullName.trim();
+function matchesSurgicalBlock(fullName: string, block: SurgicalBlockMatcher): boolean {
+  const name = fullName.trim();
   if (block.kind === "test") {
     return name === block.fullName;
   }
@@ -442,6 +441,14 @@ export function resolveSurgicalTestFilter(
   };
   const hasUnselectedBlock = blocks.some((b) => !isCoveredBySelected(b));
   if (!hasUnselectedBlock) return undefined;
+
+  // Name-based filtering cannot tell apart an unselected block whose full name
+  // also matches a selected matcher (a describe that is a word-prefix of a
+  // sibling, or a duplicate test name): its assertions would run and be
+  // attributed to the selected story. Fall back to running the whole file.
+  const selectedMatchers = [...selectedBlocks].map((b) => ({ kind: b.kind, fullName: b.fullName }));
+  if (blocks.some((b) => !isCoveredBySelected(b)
+    && selectedMatchers.some((matcher) => matchesSurgicalBlock(b.fullName, matcher)))) return undefined;
 
   const uniquePatterns = [...new Set([...selectedBlocks].map((b) => formatSurgicalAnchor(b)))].sort();
   if (!uniquePatterns.length) return undefined;
@@ -569,7 +576,7 @@ function attributeStoryFileOutcome(
     const matchedAssertions = fileRes.assertions.filter((assertion) =>
       assertion.status !== "skipped"
       && (mappedMatchers
-        ? mappedMatchers.some((block) => matchesSurgicalBlock(assertion, block))
+        ? mappedMatchers.some((block) => matchesSurgicalBlock(assertion.fullName, block))
         : mappedPolyglotTests?.some((name) => matchAssertionToTestName(assertion, name))),
     );
     if (matchedAssertions.length === 0) {
