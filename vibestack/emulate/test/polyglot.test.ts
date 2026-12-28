@@ -224,6 +224,17 @@ describe("emulate/polyglot audit & comment stripping", () => {
     expect(audit.warnings).toHaveLength(4);
   });
 
+  it("audits Swift @_exported and @_implementationOnly SDK imports like plain imports", () => {
+    const root = makeTempDir("vs-emu-swift-exported-");
+    writeFiles(root, {
+      "Package.swift": "// swift-tools-version: 5.9\n",
+      "Sources/App/Exports.swift": ["@_exported import Stripe", "@_implementationOnly import OpenAI"].join("\n"),
+    });
+
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service)).toEqual(["openai", "stripe"]);
+  });
+
   it("rejects symlinks escaping project root in computeContractHash", () => {
     const outside = makeTempDir("vs-emu-outside-");
     const secretFile = path.join(outside, "secret.txt");
