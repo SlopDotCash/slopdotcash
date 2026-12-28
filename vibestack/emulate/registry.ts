@@ -749,6 +749,8 @@ function inferServiceFromSdk(specifier: string): string | undefined {
   if (Object.hasOwn(KNOWN_SDK_TO_SERVICE, pkgName)) return KNOWN_SDK_TO_SERVICE[pkgName];
   if (pkgName.startsWith("@aws-sdk/")) return "aws";
   if (pkgName.startsWith("@octokit/")) return "github";
+  if (pkgName.startsWith("@azure/")) return "azure";
+  if (pkgName.startsWith("@google-cloud/")) return "google";
   return undefined;
 }
 
