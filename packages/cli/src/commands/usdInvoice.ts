@@ -1,4 +1,5 @@
 import net from "node:net";
+import { stripVTControlCharacters } from "node:util";
 import { defineCommand, type CommandResult } from "../runner.ts";
 import { readJson } from "./publicRead.ts";
 import { normalizeOrigin } from "./verifyLive.ts";
@@ -230,12 +231,16 @@ async function callOperatorApi(options: {
   return { ok: response.ok, status: response.status, payload };
 }
 
+function terminalSafe(text: string): string {
+  return stripVTControlCharacters(text).replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/gu, "");
+}
+
 function errorResultFromCall(call: OperatorCallResult, pathname: string): CommandResult {
-  const detail = isRecord(call.payload) && typeof call.payload.message === "string"
+  const detail = terminalSafe(isRecord(call.payload) && typeof call.payload.message === "string"
     ? call.payload.message
     : isRecord(call.payload) && typeof call.payload.error === "string"
       ? call.payload.error
-      : `HTTP ${String(call.status)}`;
+      : `HTTP ${String(call.status)}`);
   return {
     ok: false,
     message: `${pathname} answered ${String(call.status)}: ${detail}`,
@@ -245,7 +250,7 @@ function errorResultFromCall(call: OperatorCallResult, pathname: string): Comman
 }
 
 function strOf(value: unknown, fallback = "?"): string {
-  if (typeof value === "string") return value;
+  if (typeof value === "string") return terminalSafe(value);
   if (typeof value === "number" || typeof value === "boolean") return String(value);
   return fallback;
 }

@@ -194,4 +194,40 @@ describe("usd-invoice operator redirect, transport, and cookie secret hardening"
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   });
+
+  test("strips terminal escapes from server strings in human invoice lines", async () => {
+    const esc = String.fromCodePoint(0x1b);
+    const server = createServer((req, res) => {
+      req.resume();
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({
+        invoices: [{
+          id: 9,
+          invoiceNumber: `INV-9${esc}[2J`,
+          projectId: "demo",
+          funderName: `Funder ${esc}[31mred${esc}[0m ${esc}]8;;https://evil.example.invalid${esc}\\link${esc}]8;;${esc}\\`,
+          amountCents: 500,
+          status: "issued",
+        }],
+      }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+    const address = server.address() as AddressInfo;
+    try {
+      const rec = createRecorder();
+      const code = await runCli({
+        argv: ["usd-invoice", "list", "--url", `http://127.0.0.1:${String(address.port)}`, "--cookie", "slop_session=operator"],
+        commands,
+        rootDir: os.tmpdir(),
+        cwd: os.tmpdir(),
+        io: rec.io,
+      });
+      expect(code).toBe(0);
+      expect(rec.out()).not.toContain(esc);
+      expect(rec.out()).toContain("Funder red");
+      expect(rec.out()).toContain("INV-9");
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
 });
