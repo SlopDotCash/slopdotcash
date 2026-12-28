@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names appspot-webapp-cloudfunctions hosts", () => {
+    const root = makeTempDir("vs-emu-appspot-webapp-cloudfunctions-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://myapp.appspot.com";',
+        'export const u1 = "https://myapp.web.app";',
+        'export const u2 = "https://us-central1-myproj.cloudfunctions.net/fn";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["firebase", "google"]);
+  });
+});
