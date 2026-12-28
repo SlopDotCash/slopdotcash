@@ -31,9 +31,9 @@ export interface Freeze {
 }
 
 
-function referenceStablecoin(network: string, address: string, decimals: number) {
+export function referenceStablecoin(network: string, address: string, decimals: number) {
   if (!isNetworkKey(network)) return false
-  const evm = address.startsWith("0x")
+  const evm = /^0x/iu.test(address)
   return decimals === 6 && NETWORKS[network].assets.some((asset) => asset.decimals === 6 && (evm ? asset.address.toLowerCase() === address.toLowerCase() : asset.address === address))
 }
 

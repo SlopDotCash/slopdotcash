@@ -150,8 +150,8 @@ effect function amountOf(value: bigint) {
   return try orDie(Effect.try(() => toAmount(value)))
 }
 
-function referenceStablecoin(network: NetworkKey, address: string, decimals: number) {
-  const evm = address.startsWith("0x")
+export function referenceStablecoin(network: NetworkKey, address: string, decimals: number) {
+  const evm = /^0x/iu.test(address)
   return NETWORKS[network].assets.some((asset) => asset.decimals === 6 && decimals === 6 && (evm ? asset.address.toLowerCase() === address.toLowerCase() : asset.address === address))
 }
 
