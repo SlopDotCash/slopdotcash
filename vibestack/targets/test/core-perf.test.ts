@@ -146,6 +146,26 @@ describe("codeDirs auxiliary owners and servedAt punctuation stripping", () => {
   });
 });
 
+describe("publishGen rollback", () => {
+  it("restores same-basename files in different directories when a later write fails", () => {
+    const root = makeProject({
+      "gen/package.json": "{\"type\":\"module\"}\n",
+      "apps/a/gen/order.ts": "export const from = \"a-old\";\n",
+      "apps/b/gen/order.ts": "export const from = \"b-old\";\n",
+    });
+    fs.mkdirSync(path.join(root, "gen/blocked"), { recursive: true });
+    const staged = new Map<string, string>([
+      [path.join(root, "gen/package.json"), "{\"type\":\"module\"}\n"],
+      [path.join(root, "apps/a/gen/order.ts"), "export const from = \"a-new\";\n"],
+      [path.join(root, "apps/b/gen/order.ts"), "export const from = \"b-new\";\n"],
+      [path.join(root, "gen/blocked"), "unwritable\n"],
+    ]);
+    expect(() => publishGen(root, staged, false)).toThrow();
+    expect(fs.readFileSync(path.join(root, "apps/a/gen/order.ts"), "utf8")).toContain("a-old");
+    expect(fs.readFileSync(path.join(root, "apps/b/gen/order.ts"), "utf8")).toContain("b-old");
+  });
+});
+
 describe("single emitOwner pass, clean non-TS root gen/, held plumbing, ownerRoot, and multi-target", () => {
   it("keeps pure Rust/Python root gen/ free of TS/package.json while writing .spec-cache/oracle/", () => {
     const root = makeProject({

@@ -144,7 +144,7 @@ export function publishGen(root: string, staged: ReadonlyMap<string, string>, cl
       let saved: string | undefined;
       if (previous !== undefined) {
         undo ??= fs.mkdtempSync(path.join(dir, ".undo-"));
-        saved = path.join(undo, path.basename(file));
+        saved = path.join(undo, `${changed.size}-${path.basename(file)}`);
         try { fs.linkSync(file, saved); } catch { fs.renameSync(file, saved); }
       }
       changed.set(file, saved);
