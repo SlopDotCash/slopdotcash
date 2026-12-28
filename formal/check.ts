@@ -89,15 +89,19 @@ const definedIn = (spec: string) => {
   if (known) return known
   const names = new Set<string>()
   let sum = false
+  let open = false
   for (const line of read(spec).toString("utf8").split("\n")) {
     const type = /^\s*type\s+(\w+)\s*=(.*)$/.exec(line)
     const def = /^\s*(?:pure\s+def|pure\s+val|def|val|action|var|const|temporal|run|nondet)\s+(\w+)/.exec(line)
     if (type) {
       names.add(type[1])
       sum = !type[2].trim().startsWith("{")
+      open = sum && type[2].trim().endsWith("|")
       if (sum) for (const word of type[2].match(/\b[A-Z]\w*/g) ?? []) names.add(word)
-    } else if (sum && /^\s*\|/.test(line)) for (const word of line.match(/\b[A-Z]\w*/g) ?? []) names.add(word)
-    else sum = false
+    } else if (sum && (/^\s*\|/.test(line) || open)) {
+      for (const word of line.match(/\b[A-Z]\w*/g) ?? []) names.add(word)
+      open = line.trim().endsWith("|")
+    } else { sum = false; open = false }
     if (def) names.add(def[1])
   }
   definitions.set(spec, names)
