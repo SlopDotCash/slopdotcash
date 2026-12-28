@@ -584,3 +584,17 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("scans source files with uppercase extensions but still skips declarations", () => {
+    const root = makeTempDir("vs-emu-uppercase-ext-");
+    writeFiles(root, {
+      "src/App.TS": 'import Stripe from "stripe";\n',
+      "src/worker.PY": "import openai\n",
+      "src/types.D.TS": 'import twilio from "twilio";\n',
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(2);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["openai", "stripe"]);
+  });
+});
