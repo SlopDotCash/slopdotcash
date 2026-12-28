@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names runapp-firebasedatabase-xatash hosts", () => {
+    const root = makeTempDir("vs-emu-runapp-firebasedatabase-xatash-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://myservice-abc-uc.a.run.app";',
+        'export const u1 = "https://myproj-default-rtdb.firebasedatabase.app";',
+        'export const u2 = "https://myworkspace.xata.sh/db/main";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["firebase", "google", "xata"]);
+  });
+});
