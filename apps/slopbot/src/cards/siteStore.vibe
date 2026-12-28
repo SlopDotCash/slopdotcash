@@ -1,8 +1,8 @@
 // spec/cards/shares.md, "A contributor sees how often the project merges, from five decided pull requests on"; spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/slopbot/cardPages.md, "Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out"
-import { first, list, rows, sql } from "@repo/platform/d1"
+import { D1, first, list, rows, sql } from "@repo/platform/d1"
 import { recordEntry, recordPulls, recordShown } from "../../gen/cards__shares.effect.vibe"
 import { type AskState, type CardMode, oldRejectionCents } from "../../gen/slopbot__cardGate.effect.vibe"
-import { type Money, type Outcome, mayWaive, pullShown } from "../../gen/slopbot__cardPages.effect.vibe"
+import { type Money, type Outcome, mayWaive, pullShown, setupPerWindow, setupWindowSeconds } from "../../gen/slopbot__cardPages.effect.vibe"
 import { barredByDeposit } from "./depositRead.vibe"
 import { type PullKey, StoredAsk, StoredMark, askMode, askStates, marks, storedMarks } from "./store.vibe"
 
@@ -102,4 +102,14 @@ export effect function ownNotices(githubId: number) {
       AND NOT ${barredByDeposit(sql`r`)}
     ORDER BY r.due_at LIMIT 50`)
   return found.map((row) => ({ repository: `${row.owner}/${row.repo}`, pullNumber: row.pull_number, amountMinor: row.amount_minor, chargesAfter: row.noticed === 1 ? row.due_at : null }))
+}
+
+schema AdmittedRow { readonly admitted: number }
+
+export effect function admitSetupAction(member: number, now: number) {
+  try (try D1).run(sql`DELETE FROM card_setup_actions WHERE github_id = ${member} AND acted_at <= ${now - setupWindowSeconds}`)
+  const admitted = try first(AdmittedRow, sql`INSERT INTO card_setup_actions (github_id, acted_at) SELECT ${member}, ${now}
+    WHERE (SELECT COUNT(*) FROM card_setup_actions WHERE github_id = ${member} AND acted_at > ${now - setupWindowSeconds}) < ${setupPerWindow}
+    RETURNING 1 AS admitted`)
+  return admitted !== undefined
 }

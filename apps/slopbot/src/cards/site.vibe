@@ -6,7 +6,7 @@ import { requestPlace } from "@repo/platform/place"
 import { termsVersion } from "../../gen/cards__charges.effect.vibe"
 import { placeBlocked } from "../../gen/cards__places.effect.vibe"
 import { earningAgeSeconds, earningPeople, maintainerTermsVersion, mayTurnOnFrom, optInAnswer } from "../../gen/cards__shares.effect.vibe"
-import { type HolderState, type OptInStep, cardHeld, optInStep, setupAdmitted, setupWindowSeconds, siteCards, stripeStep } from "../../gen/slopbot__cardPages.effect.vibe"
+import { type HolderState, type OptInStep, cardHeld, optInStep, siteCards, stripeStep } from "../../gen/slopbot__cardPages.effect.vibe"
 import type { WalletStep } from "../../gen/slopbot__cardDeposits.effect.vibe"
 import { type CardMode, rejectionCents } from "../../gen/slopbot__cardGate.effect.vibe"
 import {
@@ -33,7 +33,7 @@ import { heldDeposit } from "./depositRead.vibe"
 import { CardErrands } from "./jobsRoute.vibe"
 import { setTrusted, turnOffCards, turnOnCards } from "./repositories.vibe"
 import { CardService } from "./service.vibe"
-import { cardRepositoryNamed, mergeRecord, ownNotices, setupPull, setupPulls, trustedPeople } from "./siteStore.vibe"
+import { admitSetupAction, cardRepositoryNamed, mergeRecord, ownNotices, setupPull, setupPulls, trustedPeople } from "./siteStore.vibe"
 import { askRow, cardRepository, noteSource, noticesOf, standingAsksOf, waiveRejection } from "./store.vibe"
 import { changeWallet, depositsView } from "./wallet.vibe"
 
@@ -45,8 +45,6 @@ const holders = { active: "HolderActive", failed: "HolderFailed", blocked: "Hold
 const loginPattern = /^@?([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))$/u
 const arrivalPattern = /^[a-z0-9][a-z0-9-]{0,31}$/u
 const returnable = /^[A-Za-z0-9_-][A-Za-z0-9._-]*$/u
-const trackedMembers = 10_000
-const setupReads = new Map<number, ReadonlyArray<number>>()
 const hidingCodes: ReadonlySet<string> = new Set(["forbidden", "installation_missing", "installation_suspended"])
 
 const notOn = { on: false } as const
@@ -145,12 +143,7 @@ effect function repositoryRequest(repository: string) {
 }
 
 effect function admitSetup(actor: Actor) {
-  const member = Number(actor.githubId)
-  const now = try nowSeconds()
-  const recent = (setupReads.get(member) ?? []).filter((at) => at > now - setupWindowSeconds)
-  if (!setupAdmitted(recent.length)) throw refused(429, "too_many_requests", "Too many tries. Wait a few minutes.")
-  if (setupReads.size >= trackedMembers) setupReads.clear()
-  setupReads.set(member, [...recent, now])
+  if (!(try admitSetupAction(Number(actor.githubId), try nowSeconds()))) throw refused(429, "too_many_requests", "Too many tries. Wait a few minutes.")
 }
 
 const placeRefusal = [403, "share_place_blocked", "US sanctions law stops us from making payments where you are, so your project can't get a part from here."] as const
