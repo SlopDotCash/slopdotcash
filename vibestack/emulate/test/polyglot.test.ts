@@ -584,3 +584,18 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("skips test and build directories regardless of name casing", () => {
+    const root = makeTempDir("vs-emu-skip-case-");
+    writeFiles(root, {
+      "src/Tests/pay.ts": 'import Stripe from "stripe";\n',
+      "src/__Tests__/chat.ts": 'import OpenAI from "openai";\n',
+      "src/Node_Modules/dep.ts": 'import twilio from "twilio";\n',
+      "src/app.ts": 'import { Resend } from "resend";\n',
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service)).toEqual(["resend"]);
+  });
+});

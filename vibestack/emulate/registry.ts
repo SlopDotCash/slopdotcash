@@ -1074,10 +1074,11 @@ function walkSourceFiles(root: string, relDir: string, ignoreDirs: readonly stri
   const fullDir = path.resolve(root, normDir);
   if (!fs.existsSync(fullDir)) return;
   for (const entry of fs.readdirSync(fullDir, { withFileTypes: true })) {
-    if (SKIP_DIR_NAMES.has(entry.name)) continue;
+    const lowerEntryName = entry.name.toLowerCase();
+    if (SKIP_DIR_NAMES.has(entry.name) || SKIP_DIR_NAMES.has(lowerEntryName) || lowerEntryName === "deriveddata") continue;
     const childRel = normalizeRelPosix(path.posix.join(normDir, entry.name));
     if (entry.isDirectory()) {
-      if (entry.name === "test" || entry.name === "tests" || entry.name === "__tests__") continue;
+      if (lowerEntryName === "test" || lowerEntryName === "tests" || lowerEntryName === "__tests__") continue;
       if (isIgnoredDir(childRel, ignoreDirs)) continue;
       walkSourceFiles(root, childRel, ignoreDirs, out);
     } else if (
