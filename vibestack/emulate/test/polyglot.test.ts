@@ -584,3 +584,17 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees public key env vars", () => {
+    const root = makeTempDir("vs-emu-public-key-");
+    writeFiles(root, {
+      "src/env.ts": [
+        "export const a = process.env.STRIPE_PUBLIC_KEY;",
+        "export const b = process.env.VAPID_PUBLIC_KEY;",
+      ].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["stripe", "vapid"]);
+  });
+});
