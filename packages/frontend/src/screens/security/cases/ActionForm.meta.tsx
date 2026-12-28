@@ -20,7 +20,7 @@ export const meta: ComponentMeta<ActionFormProps> = {
       onSend.mockClear();
       await userEvent.type(screen.getByLabelText("What you need"), "A transaction that shows the loss.");
       await userEvent.click(screen.getByRole("button", { name: "Ask for information" }));
-      await expect(onSend).toHaveBeenCalledWith({ reason: "A transaction that shows the loss." }, null);
+      await expect(onSend).toHaveBeenCalledWith({ reason: "A transaction that shows the loss." }, expect.any(String));
     },
     // spec/security/cases.md, "A technical decision records the finding, duplicate identity and relatedness"
     Decide: async () => {

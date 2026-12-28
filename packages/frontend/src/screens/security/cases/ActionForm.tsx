@@ -123,7 +123,7 @@ function FormField({ field, record, values, set }: { field: FieldSpec; record: S
 export function ActionForm({ action, record, onSend }: ActionFormProps) {
   const spec = actionSpec(action, record);
   const [values, setValues] = useState<FieldValues>(() => (spec ? initialValues(spec) : {}));
-  const [key, setKey] = useState<string | null>(null);
+  const [key, setKey] = useState<string>(() => crypto.randomUUID());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const titleId = useId();
@@ -136,7 +136,7 @@ export function ActionForm({ action, record, onSend }: ActionFormProps) {
     setBusy(true);
     setError(null);
     void onSend(built.fields, key).then((sent) => {
-      setKey(sent.key);
+      if (sent.key !== null) setKey(sent.key);
       setBusy(false);
       setError(sent.error);
     });
@@ -146,11 +146,22 @@ export function ActionForm({ action, record, onSend }: ActionFormProps) {
       <h4 id={titleId} className="font-semibold text-foreground">
         {spec.title}
       </h4>
-      {spec.fields
-        .filter((field) => fieldShown(field, values))
-        .map((field) => (
-          <FormField key={field.name} field={field} record={record} values={values} set={(value) => setValues((current) => ({ ...current, [field.name]: value }))} />
-        ))}
+      <fieldset disabled={busy} className="contents">
+        {spec.fields
+          .filter((field) => fieldShown(field, values))
+          .map((field) => (
+            <FormField
+              key={field.name}
+              field={field}
+              record={record}
+              values={values}
+              set={(value) => {
+                if (error !== null) setKey(crypto.randomUUID());
+                setValues((current) => ({ ...current, [field.name]: value }));
+              }}
+            />
+          ))}
+      </fieldset>
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       <Button type="submit" variant="outline" className="self-start" loading={busy}>
         {busy ? "Saving…" : spec.submit}
