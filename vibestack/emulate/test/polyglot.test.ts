@@ -584,3 +584,18 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulate/framework env prefixes", () => {
+  it("strips REACT_APP, EXPO_PUBLIC and GATSBY env prefixes", () => {
+    const root = makeTempDir("vs-emu-env-prefix-");
+    writeFiles(root, {
+      "src/config.ts": [
+        "export const a = process.env.REACT_APP_OPENAI_API_KEY;",
+        "export const b = process.env.EXPO_PUBLIC_STRIPE_API_KEY;",
+        "export const c = process.env.GATSBY_TWILIO_API_KEY;",
+      ].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["openai", "stripe", "twilio"]);
+  });
+});
