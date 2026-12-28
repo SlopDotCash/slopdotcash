@@ -30,8 +30,16 @@ const font = (mathLength: number, minor = 0, offsets: readonly number[] = []): U
 describe('scanner sfnt MATH subtable offsets (spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries")', () => {
   it("lists a font as media only when every MATH subtable offset is NULL or lands inside the table", () => {
     expect(wellFormedImage("a.ttf", font(10))).toBe("sfnt");
-    expect(wellFormedImage("a.ttf", font(16, 0, [10]))).toBe("sfnt");
-    expect(wellFormedImage("a.ttf", font(20, 0, [10, 0, 18]))).toBe("sfnt");
+    expect(wellFormedImage("a.ttf", font(224, 0, [10]))).toBe("sfnt");
+    expect(wellFormedImage("a.ttf", font(18, 0, [0, 10, 0]))).toBe("sfnt");
+    expect(wellFormedImage("a.ttf", font(20, 0, [0, 0, 10]))).toBe("sfnt");
+    expect(wellFormedImage("a.ttf", font(234, 0, [10, 0, 224]))).toBe("sfnt");
+    expect(wellFormedImage("a.ttf", font(16, 0, [15]))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(16, 0, [0, 15]))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(16, 0, [0, 0, 15]))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(223, 0, [10]))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(17, 0, [0, 10]))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(19, 0, [0, 0, 10]))).toBeNull();
     expect(wellFormedImage("a.ttf", font(16, 0, [16]))).toBeNull();
     expect(wellFormedImage("a.ttf", font(16, 0, [10, 4096]))).toBeNull();
     expect(wellFormedImage("a.ttf", font(16, 0, [10, 0, 4]))).toBeNull();

@@ -223,10 +223,19 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
       ?.filter((table) => table.tag === "MATH")
       .every((table) => {
         if (table.length < 10 || uint16(bytes, table.offset) !== 1 || uint16(bytes, table.offset + 2) !== 0) return false;
-        return [4, 6, 8].every((at) => {
-          const offset = uint16(bytes, table.offset + at);
-          return offset === 0 || (offset >= 10 && offset < table.length);
-        });
+        // Each non-NULL offset must hold the whole fixed subtable header:
+        // MathConstants is 214 bytes (4 shorts, 51 MathValueRecords, 1
+        // short), MathGlyphInfo 8 (4 Offset16s), MathVariants 10 plus
+        // 2 bytes per declared glyph-construction offset.
+        const constants = uint16(bytes, table.offset + 4);
+        const glyphInfo = uint16(bytes, table.offset + 6);
+        const variants = uint16(bytes, table.offset + 8);
+        if (constants !== 0 && (constants < 10 || constants + 214 > table.length)) return false;
+        if (glyphInfo !== 0 && (glyphInfo < 10 || glyphInfo + 8 > table.length)) return false;
+        if (variants === 0) return true;
+        if (variants < 10 || variants + 10 > table.length) return false;
+        const constructions = uint16(bytes, table.offset + variants + 6) + uint16(bytes, table.offset + variants + 8);
+        return variants + 10 + 2 * constructions <= table.length;
       }) ?? true;
   return end !== null && head !== undefined && head.length >= 12 && bytes.length <= align4(end) && math;
 }
