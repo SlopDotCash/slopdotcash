@@ -450,4 +450,32 @@ describe("deploy URL extraction and destroy flag handling", () => {
       fs.rmSync(scratch, { recursive: true, force: true });
     }
   });
+
+  test("refuses to guess between two distinct keyed root urls during --verify", async () => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-deploy-ambiguous-url-"));
+    try {
+      writeFakeAlchemy(
+        scratch,
+        [
+          `process.stdout.write(${JSON.stringify("url: https://site-a.example.invalid/\n")});`,
+          `process.stdout.write(${JSON.stringify("url: https://site-b.example.invalid/\n")});`,
+        ].join("\n"),
+      );
+      const recorder = createRecorder();
+      const code = await runCli({
+        argv: ["deploy", "--stage", "dev_ambiguous_url", "--verify", "--json"],
+        commands,
+        rootDir: scratch,
+        cwd: scratch,
+        io: recorder.io,
+      });
+      expect(code).toBe(1);
+      const parsed = JSON.parse(recorder.out()) as DeployPayload;
+      expect(parsed.ok).toBe(false);
+      expect(parsed.error).toContain("Pass --url <url> explicitly");
+      expect(parsed.data?.url).toBeUndefined();
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  });
 });

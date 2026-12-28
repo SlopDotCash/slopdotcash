@@ -101,22 +101,21 @@ function extractDeployedUrl(output: string): string | undefined {
       /(?:^|[^A-Za-z0-9_$-])["']?url["']?\s*[:=]\s*["']?(https?:\/\/[^\s"'<>`\\]+)["']?(\s*,\s*["']?method["']?\s*:)?/gu,
     ),
   ];
-  const matches = sanitized.match(/https?:\/\/[^\s"'<>`\\]+/gu);
+  const matches = sanitized.match(/https?:\/\/[^\s"'<>`\\]+/gu) ?? [];
   for (const allowNonRootPath of [false, true]) {
-    for (const match of keyed.toReversed()) {
-      if (match[2] !== undefined) continue;
-      const origin = match[1] ? cleanOriginCandidate(match[1], allowNonRootPath) : undefined;
-      if (origin) return origin;
-    }
-    for (const match of keyed.toReversed()) {
-      const origin = match[1] ? cleanOriginCandidate(match[1], allowNonRootPath) : undefined;
-      if (origin) return origin;
-    }
-    if (matches) {
-      for (const candidate of matches.toReversed()) {
-        const origin = cleanOriginCandidate(candidate, allowNonRootPath);
-        if (origin) return origin;
+    const tiers = [
+      keyed.filter((match) => match[2] === undefined).map((match) => match[1]),
+      keyed.map((match) => match[1]),
+      matches,
+    ];
+    for (const tier of tiers) {
+      const origins = new Set<string>();
+      for (const candidate of tier) {
+        const origin = candidate ? cleanOriginCandidate(candidate, allowNonRootPath) : undefined;
+        if (origin) origins.add(origin);
       }
+      if (origins.size > 1) return undefined;
+      if (origins.size === 1) return [...origins][0];
     }
   }
   return undefined;
