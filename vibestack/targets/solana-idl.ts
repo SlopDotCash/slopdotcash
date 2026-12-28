@@ -35,6 +35,8 @@ export interface CodamaTypeNode {
   readonly name?: string;
   readonly item?: CodamaTypeNode;
   readonly type?: CodamaTypeNode;
+  readonly key?: CodamaTypeNode;
+  readonly value?: CodamaTypeNode;
   readonly fields?: readonly CodamaStructFieldNode[];
   readonly variants?: readonly CodamaEnumVariantNode[];
 }
@@ -206,6 +208,13 @@ function normalizeAnchorType(raw: unknown): CodamaTypeNode {
   if (!isObject(raw)) return { kind: "unknownTypeNode" };
   if (typeof raw.kind === "string") return raw as unknown as CodamaTypeNode;
   if ("vec" in raw) return { kind: "arrayTypeNode", item: normalizeAnchorType(raw.vec) };
+  if (("hashMap" in raw || "bTreeMap" in raw)) {
+    const pair = "hashMap" in raw ? raw.hashMap : raw.bTreeMap;
+    if (Array.isArray(pair) && pair.length === 2) {
+      return { kind: "mapTypeNode", key: normalizeAnchorType(pair[0]), value: normalizeAnchorType(pair[1]) };
+    }
+    return { kind: "unknownTypeNode" };
+  }
   if ("option" in raw || "coption" in raw) {
     return { kind: "optionTypeNode", item: normalizeAnchorType(raw.option ?? raw.coption) };
   }
@@ -456,6 +465,7 @@ export function describeCodamaType(node: CodamaTypeNode): string {
   if (node.kind === "stringTypeNode") return "string";
   if (node.kind === "bytesTypeNode") return "bytes";
   if (node.kind === "arrayTypeNode") return `array<${node.item ? describeCodamaType(node.item) : "unknown"}>`;
+  if (node.kind === "mapTypeNode") return `map<${node.key ? describeCodamaType(node.key) : "unknown"}, ${node.value ? describeCodamaType(node.value) : "unknown"}>`;
   if (node.kind === "definedTypeLinkNode") return node.name ?? "defined";
   return node.kind;
 }
@@ -580,6 +590,20 @@ function checkTypeParity(
   }
   if (resolved.kind === "bool") return checkScalarCodamaParity({ kind: "bool" }, actual, subject, unboundedCode, mismatchCode, issues);
   if (resolved.kind === "str") return checkScalarCodamaParity({ kind: "str" }, actual, subject, unboundedCode, mismatchCode, issues);
+  if (resolved.kind === "fun") {
+    if (actual.kind !== "mapTypeNode" || !actual.key || !actual.value) {
+      issues.push({
+        code: mismatchCode,
+        severity: "error",
+        subject,
+        message: `${subject}: Quint expects map (mapTypeNode), but Codama IDL declares ${describeCodamaType(actual)}`,
+      });
+      return;
+    }
+    checkTypeParity(ir, resolved.arg, actual.key, definedTypes, `${subject}{key}`, unboundedCode, mismatchCode, issues);
+    checkTypeParity(ir, resolved.res, actual.value, definedTypes, `${subject}{value}`, unboundedCode, mismatchCode, issues);
+    return;
+  }
   if (resolved.kind === "list" || resolved.kind === "set") {
     const item = checkCodamaArrayNode(actual, subject, mismatchCode, issues);
     if (item) checkTypeParity(ir, resolved.elem, item, definedTypes, `${subject}[]`, unboundedCode, mismatchCode, issues);

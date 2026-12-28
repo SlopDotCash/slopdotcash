@@ -254,6 +254,25 @@ describe("Solana Codama IDL parity and TargetBackend", () => {
     expect(validateCodamaParity(model.ir, anchorIdl)).toEqual([]);
   });
 
+  it("checks map-typed account fields against the IDL instead of passing any type", async () => {
+    const spec = SOLANA_VAULT_SPEC.replace(
+      "  bump: U8\n}",
+      "  bump: U8,\n  limits: Pubkey -> U64\n}",
+    );
+    const { model } = await compileSpecMd("vault", spec);
+
+    const wrong = structuredClone(validCodamaIdl()) as any;
+    wrong.program.accounts[0].data.fields.push({
+      kind: "structFieldTypeNode", name: "limits", type: { kind: "booleanTypeNode" },
+    });
+    expect(validateCodamaParity(model.ir, wrong)
+      .some((i) => i.code === "account-field-type-mismatch" && i.subject === "VaultAccount.limits")).toBe(true);
+
+    const anchor = validAnchor030Idl() as any;
+    anchor.types[0].type.fields.push({ name: "limits", type: { hashMap: ["pubkey", "u64"] } });
+    expect(validateCodamaParity(model.ir, anchor)).toEqual([]);
+  });
+
   it("enforces all 6 failure modes: instruction, width/unbounded int, P0 signer, account fields, errors, SDK hash", async () => {
     const { model } = await compileSpecMd("vault", SOLANA_VAULT_SPEC);
 
