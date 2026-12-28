@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names hubspotusercontent-intercomcdn-zdassets hosts", () => {
+    const root = makeTempDir("vs-emu-hubspotusercontent-intercomcdn-zdassets-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://f.hubspotusercontent.net/hubfs/123/photo.jpg";',
+        'export const u1 = "https://js.intercomcdn.com/shim.latest.js";',
+        'export const u2 = "https://static.zdassets.com/ekr/snippet.js";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["hubspot", "intercom", "zendesk"]);
+  });
+});
