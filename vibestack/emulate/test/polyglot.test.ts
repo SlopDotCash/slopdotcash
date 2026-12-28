@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees rpc-queue-bucket env vars", () => {
+    const root = makeTempDir("vs-emu-rpc-queue-bucket-env-");
+    writeFiles(root, {
+      "src/env.ts": ["export const v0 = process.env.SOLANA_RPC_URL;",
+        "export const v1 = process.env.SQS_QUEUE_URL;",
+        "export const v2 = process.env.S3_BUCKET_NAME;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["s3", "solana", "sqs"]);
+  });
+});
