@@ -24,6 +24,7 @@ import { explored, isFreshDist } from "../../explore.ts";
 import { prove } from "../../machine.ts";
 import { findSecrets, redactHeaders, redactPayload, redactStringSecrets, redactUrl } from "../../redact.ts";
 import remoteCache, { resolvePrefix } from "../../remote-cache.ts";
+import { linkProjectAgents } from "../../skill-links.ts";
 import { upgradeProject, MANIFEST_PATH } from "../../upgrade.ts";
 import { filesUnder, pruneSidecars, servedAt, tokenize } from "../../util.ts";
 import { vibelangHmrGuard } from "../../vite.ts";
@@ -58,6 +59,20 @@ afterEach(() => {
   while (tempDirs.length > 0) {
     fs.rmSync(tempDirs.pop()!, { recursive: true, force: true });
   }
+});
+
+describe("skill-links symlinked canonical skills", () => {
+  it("links agent skills when .agents/skills and a skill entry are symlinks to directories", () => {
+    const root = makeTempDir();
+    writeTree(root, { "shared/alpha/SKILL.md": "# Alpha\n", "elsewhere/beta/SKILL.md": "# Beta\n" });
+    fs.symlinkSync(path.join(root, "elsewhere/beta"), path.join(root, "shared/beta"), "dir");
+    fs.mkdirSync(path.join(root, ".agents"), { recursive: true });
+    fs.symlinkSync(path.join(root, "shared"), path.join(root, ".agents/skills"), "dir");
+    const linked = linkProjectAgents(root);
+    expect(linked).toContain(".claude/skills");
+    expect(fs.readFileSync(path.join(root, ".claude/skills/alpha/SKILL.md"), "utf8")).toContain("Alpha");
+    expect(fs.readFileSync(path.join(root, ".claude/skills/beta/SKILL.md"), "utf8")).toContain("Beta");
+  });
 });
 
 describe("redact.ts secret leak and DAG fixes", () => {
