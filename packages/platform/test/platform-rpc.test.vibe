@@ -155,3 +155,35 @@ it.effect('jsonRpc scrubs query secrets, standalone paths, userinfo credentials,
     },
   ))
 })
+
+it.effect('jsonRpc fails over when an endpoint answers the wrong chain, and still refuses when every endpoint does (spec/settlement/evmScan.md, "A run first authenticates the RPC chain, including for an empty page")', () => scoped(effect {
+  const hits: string[] = []
+  const server = try acquireRelease(
+    promise(() =>
+      serve(async (request) => {
+        const path = new URL(request.url).pathname
+        hits.push(path)
+        const backupAnswer = hits.filter((hit) => hit === "/backup").length === 1 ? "0x2105" : "0x10"
+        const result = path === "/backup" ? backupAnswer : "0x1"
+        return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })
+      }),
+    ),
+    (started) => promise(() => started.close()),
+  )
+  const identity = { method: "eth_chainId", expected: "8453", read: (answer: unknown) => typeof answer === "string" ? Number.parseInt(answer, 16).toString() : undefined }
+  let recovered = ""
+  let refused = ""
+  provide outbound {
+    const rpc = try jsonRpc({ urls: Redacted.make([`${server.url}/primary`, `${server.url}/backup`]), timeoutMs: 5_000, maxBytes: 1024 * 1024, identity })
+    recovered = try rpc.call("eth_blockNumber", [], Schema.String)
+    const wrong = try jsonRpc({ urls: Redacted.make([`${server.url}/primary`, `${server.url}/other`]), timeoutMs: 5_000, maxBytes: 1024 * 1024, identity })
+    refused = wrong.call("eth_blockNumber", [], Schema.String) catch (error) => error._tag
+  }
+  try Effect.try(() => assert.deepStrictEqual(
+    { recovered, refused, hits },
+    { recovered: "0x10", refused: "WrongChain", hits: ["/primary", "/backup", "/backup", "/primary", "/other"] },
+  ))
+}))
