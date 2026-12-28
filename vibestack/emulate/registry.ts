@@ -847,6 +847,7 @@ function inferServiceFromEnv(envVar: string): string {
       /_(?:API_KEY|BASE_URL|API_URL|SECRET_KEY|WEBHOOK_SECRET|ACCESS_TOKEN|BOT_TOKEN)$/,
       "",
     );
+  if (/^(?:API_KEY|BASE_URL|API_URL|SECRET_KEY|WEBHOOK_SECRET|ACCESS_TOKEN|BOT_TOKEN)$/.test(stripped)) return "";
   return normalizeServiceSlug(stripped);
 }
 
