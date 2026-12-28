@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees cloudinary, mux and uploadthing SDK imports", () => {
+    const root = makeTempDir("vs-emu-cloudinary-mux-uploadthing-sdk-");
+    writeFiles(root, {
+      "src/app.ts": ['import { v2 as cloudinary } from "cloudinary";',
+        'import Mux from "@mux/mux-node";',
+        'import { UTApi } from "uploadthing/server";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["cloudinary", "mux", "uploadthing"]);
+  });
+});
