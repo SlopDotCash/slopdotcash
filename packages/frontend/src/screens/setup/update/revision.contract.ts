@@ -158,10 +158,31 @@ export const anInvalidLinkShowsItsErrorAndKeepsThePublishedOne = vectors<Partial
       { website: "http://example.org", x: "@not a handle" },
       [{ repository: "https://github.com/octo-org/engine", issues: "https://github.com/octo-org/engine/issues", website: "https://ntwrk.party" }, "Use an https:// address.", "Enter an X handle such as @slopcash, or its x.com link."],
     ],
+    [
+      { website: `https://${"a".repeat(63)}.${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(61)}.org/docs`, x: "" },
+      [{ repository: "https://github.com/octo-org/engine", issues: "https://github.com/octo-org/engine/issues", website: "https://ntwrk.party" }, "Enter an https:// address of at most 500 characters, without a #section.", undefined],
+    ],
   ],
   (fields) => {
     const review = edited(fields);
     return [review?.next.links, review?.errors.website, review?.errors.x] as const;
+  },
+);
+
+export const aWebsiteHostnameAtMost253CharactersIsSavedThroughTheUpdate = vectors<Partial<Record<UpdateField, string>>, readonly [string | undefined, unknown, unknown]>(
+  [
+    [
+      { website: `https://${"a".repeat(63)}.${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(57)}.org` },
+      [undefined, `https://${"a".repeat(63)}.${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(57)}.org`, { field: "website", label: "Website", current: "https://ntwrk.party", proposed: `https://${"a".repeat(63)}.${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(57)}.org` }],
+    ],
+    [
+      { website: `https://${"a".repeat(63)}.${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(61)}.org` },
+      ["Enter an https:// address of at most 500 characters, without a #section.", "https://ntwrk.party", undefined],
+    ],
+  ],
+  (fields) => {
+    const review = edited(fields);
+    return [review?.errors.website, (review?.next.links as { website?: unknown } | undefined)?.website, review?.rows.find((row) => row.field === "website")] as const;
   },
 );
 
