@@ -156,7 +156,7 @@ export effect function jsonRpc(options: JsonRpcOptions) {
       return Schema.decodeUnknownEffect(schema)(result) catch effect () => { throw new RpcMalformed({ method, issue: "result does not match the expected shape" }) }
     }
     return answered catch effect (error) => {
-      if ((error._tag === "RpcUnavailable" || error._tag === "RpcMalformed") && endpoint + 1 < urls.length) return try attempt(endpoint + 1, method, params, schema, bounds)
+      if ((error._tag === "RpcUnavailable" || error._tag === "RpcMalformed" || error._tag === "WrongChain") && endpoint + 1 < urls.length) return try attempt(endpoint + 1, method, params, schema, bounds)
       throw error
     }
   }
