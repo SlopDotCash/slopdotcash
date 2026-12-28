@@ -32,7 +32,7 @@ const mdcv = (maxLuminance: number): Uint8Array => {
   view.setUint32(20, 50);
   return chunk("mDCV", data);
 };
-const png = (parts: ReadonlyArray<Uint8Array>): Uint8Array => {
+const png = (parts: ReadonlyArray<Uint8Array>, after: ReadonlyArray<Uint8Array> = []): Uint8Array => {
   const ihdr = new Uint8Array(13);
   const view = new DataView(ihdr.buffer);
   view.setUint32(0, 1);
@@ -44,6 +44,7 @@ const png = (parts: ReadonlyArray<Uint8Array>): Uint8Array => {
     chunk("IHDR", ihdr),
     ...parts,
     chunk("IDAT", new Uint8Array([0x78, 0x9c, 0x63, 0, 0, 0, 1, 0, 1])),
+    ...after,
     chunk("IEND", new Uint8Array(0)),
   ];
   return new Uint8Array(all.flatMap((part) => [...part]));
@@ -57,5 +58,11 @@ describe('scanner PNG mDCV chunks (spec/security/admission.md, "Every reviewed b
     expect(wellFormedImage("a.png", png([text, mdcv(10_000_000)]))).toBe("png");
     expect(wellFormedImage("a.png", png([mdcv(10_000_000), mdcv(10_000_000)]))).toBeNull();
     expect(wellFormedImage("a.png", png([mdcv(10_000_000), text, mdcv(4_000_000)]))).toBeNull();
+    // mDCV is exactly 24 bytes and must precede PLTE and IDAT.
+    const plte = chunk("PLTE", new Uint8Array([0, 0, 0, 255, 255, 255]));
+    expect(wellFormedImage("a.png", png([plte, mdcv(10_000_000)]))).toBeNull();
+    expect(wellFormedImage("a.png", png([], [mdcv(10_000_000)]))).toBeNull();
+    expect(wellFormedImage("a.png", png([chunk("mDCV", new Uint8Array(23))]))).toBeNull();
+    expect(wellFormedImage("a.png", png([chunk("mDCV", new Uint8Array(25))]))).toBeNull();
   });
 });

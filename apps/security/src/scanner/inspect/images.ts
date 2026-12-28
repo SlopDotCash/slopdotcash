@@ -24,6 +24,7 @@ function wellFormedPng(bytes: Uint8Array): boolean {
   let first = true;
   let data = false;
   let mdcv = false;
+  let palette = false;
   while (offset + 12 <= bytes.length) {
     const length = uint32(bytes, offset);
     const end = offset + 12 + length;
@@ -32,8 +33,10 @@ function wellFormedPng(bytes: Uint8Array): boolean {
     if (!/^[A-Za-z]{4}$/u.test(type)) return false;
     if (first && (type !== "IHDR" || length !== 13)) return false;
     if (!first && type === "IHDR") return false;
-    if (type === "mDCV" && mdcv) return false;
+    // At most one mDCV, exactly 24 bytes, before PLTE and IDAT.
+    if (type === "mDCV" && (mdcv || data || palette || length !== 24)) return false;
     if (type === "mDCV") mdcv = true;
+    if (type === "PLTE") palette = true;
     if (first) {
       const depths: Record<number, ReadonlyArray<number>> = { 0: [1, 2, 4, 8, 16], 2: [8, 16], 3: [1, 2, 4, 8], 4: [8, 16], 6: [8, 16] };
       const color = at(bytes, offset + 17);
