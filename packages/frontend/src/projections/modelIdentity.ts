@@ -42,5 +42,5 @@ export function exactModelKey(identifier: string): string | null {
 /** @throws {never} */
 export function clientKey(value: string | null | undefined): string | null {
   const trimmed = value?.trim().toLowerCase() ?? "";
-  return trimmed === "" ? null : trimmed;
+  return /[^\s\p{Cc}\p{Cf}]/u.test(trimmed) ? trimmed : null;
 }
