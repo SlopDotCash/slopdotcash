@@ -996,6 +996,13 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
     candidate(`${prefix}src/main/kotlin`);
     candidate(`${prefix}src/main/java`);
     candidate(`${prefix}src/main`);
+    try {
+      const pkgPath = path.join(absBase, "package.json");
+      if (fs.existsSync(pkgPath) && /"(?:next|@remix-run\/[^"]+)"/.test(fs.readFileSync(pkgPath, "utf8"))) {
+        candidate(`${prefix}app`);
+        candidate(`${prefix}pages`);
+      }
+    } catch { /* ignore unreadable package.json */ }
 
     if (fs.existsSync(path.join(absBase, "pyproject.toml"))) {
       try {

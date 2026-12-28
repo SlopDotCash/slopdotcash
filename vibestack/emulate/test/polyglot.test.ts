@@ -584,3 +584,17 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("discovers Next.js app and pages directories at the project root", () => {
+    const root = makeTempDir("vs-emu-next-app-pages-");
+    writeFiles(root, {
+      "package.json": '{ "dependencies": { "next": "15.0.0" } }',
+      "app/page.tsx": 'import Stripe from "stripe";\n',
+      "pages/api.ts": 'import OpenAI from "openai";\n',
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(2);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["openai", "stripe"]);
+  });
+});
