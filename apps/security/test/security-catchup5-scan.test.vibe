@@ -32,7 +32,7 @@ function chunk(type: string, data: ReadonlyArray<number>): number[] {
 }
 
 function sfnt(trailing: ReadonlyArray<number> = []): Uint8Array {
-  const tables = [["head", 54], ["name", 8]] as const
+  const tables = [["head", 54], ["maxp", 32], ["name", 8]] as const
   const directory = new Uint8Array(12 + 16 * tables.length)
   const view = new DataView(directory.buffer)
   view.setUint32(0, 0x00010000)
@@ -44,7 +44,11 @@ function sfnt(trailing: ReadonlyArray<number> = []): Uint8Array {
     view.setUint32(12 + 16 * index + 12, length)
     offset += Math.ceil(length / 4) * 4
   })
-  return Uint8Array.from([...directory, ...new Uint8Array(56), ...new Uint8Array(8), ...trailing])
+  const maxp = new Uint8Array(32)
+  const maxpView = new DataView(maxp.buffer)
+  maxpView.setUint32(0, 0x00010000)
+  maxpView.setUint16(4, 1)
+  return Uint8Array.from([...directory, ...new Uint8Array(56), ...maxp, ...new Uint8Array(8), ...trailing])
 }
 
 function woff(length: number, signature: number): Uint8Array {
