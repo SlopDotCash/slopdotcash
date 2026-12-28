@@ -15,6 +15,7 @@ import { findProject, listedProjects, loadRegistry, type RegistryBoot } from "..
 import { projectOf, type ShownProject } from "../projects/project.schema.ts";
 import { projectRuntime } from "../projects/reads.vibe";
 import { openPrizeNetworks, type PrizeNetwork } from "./gate.ts";
+import { prizeDraftProblem } from "./draftBounds.ts";
 import { createPot, prizeRuntime } from "./reads.vibe";
 import { prizeText } from "./text.ts";
 
@@ -124,6 +125,21 @@ export function NewPrize({ runtime, open, projectId, onCreated }: { runtime: Pag
       if (parsed.kind === "Refused") return setProblem("Enter the amount as a positive number.");
       if (!Number.isFinite(windowStart) || !Number.isFinite(windowEnd)) return setProblem("Enter the start and end dates of the window.");
       if (repositories.length === 0) return setProblem("Pick at least one repo.");
+      const excludedLogins = others.split(/[\s,]+/u).filter((login) => login !== "");
+      const boundsProblem = prizeDraftProblem({
+        title,
+        description,
+        amountMinor: parsed.amount,
+        decimals: token.decimals,
+        windowStart,
+        windowEnd,
+        nowSeconds: Math.floor(Date.now() / 1000),
+        ownWindow: eventProject === undefined,
+        payoutDays: Number(payoutDays),
+        minPayoutDays,
+        excludedCount: excludedLogins.length,
+      });
+      if (boundsProblem !== undefined) return setProblem(boundsProblem);
       setProblem("");
       act(
         createPot(actor, {
@@ -137,7 +153,7 @@ export function NewPrize({ runtime, open, projectId, onCreated }: { runtime: Pag
           windowStart,
           windowEnd,
           payoutDays: Number(payoutDays),
-          excludedLogins: others.split(/[\s,]+/u).filter((login) => login !== ""),
+          excludedLogins,
           requestKey,
         }),
         (pot) => onCreated(pot.id),
