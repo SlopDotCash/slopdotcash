@@ -823,9 +823,29 @@ function isIgnoredDir(relPath: string, ignoreDirs: readonly string[]): boolean {
   return false;
 }
 
+function isNonPublicIpHost(lowerHost: string): boolean {
+  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(lowerHost);
+  if (v4) {
+    const [a, b] = [Number(v4[1]), Number(v4[2])];
+    if ([v4[1], v4[2], v4[3], v4[4]].some((part) => Number(part) > 255)) return false;
+    return (
+      a === 0 ||
+      a === 10 ||
+      a === 127 ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      (a === 100 && b >= 64 && b <= 127)
+    );
+  }
+  const v6 = lowerHost.startsWith("[") && lowerHost.endsWith("]") ? lowerHost.slice(1, -1) : lowerHost;
+  return v6 === "::" || v6 === "::1" || /^fe[89ab]/.test(v6) || /^f[cd]/.test(v6);
+}
+
 function inferServiceFromHost(hostname: string, pathname: string, ignoreHosts: readonly string[]): string | undefined {
   const lower = hostname.toLowerCase();
   if (IGNORED_URL_HOSTS.has(lower) || isReservedRfc2606Host(lower) || isIgnoredHost(lower, ignoreHosts)) return undefined;
+  if (isNonPublicIpHost(lower)) return undefined;
   if (lower === "maps.googleapis.com" || (lower.endsWith("googleapis.com") && pathname.includes("/maps"))) {
     return "google-maps";
   }
