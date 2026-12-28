@@ -24,8 +24,8 @@ export function LoginView({ session, wallet, ...join }: LoginViewProps) {
   return (
     <main className={loginClass} data-ui-reveal="">
       <PageHeader title={session === "signedIn" ? "Signed in" : "Log in"} icon={<LogIn />} />
-      {session === "signedIn" ? <p role="status">Redirecting…</p> : <JoinPoints session={session} {...join} />}
-      {session !== "signedIn" && join.elsewhere === undefined && wallet !== undefined ? <WalletSignIn {...wallet} /> : null}
+      {session === "signedIn" ? <p role="status">Redirecting…</p> : <JoinPoints session={session} {...join} disabled={wallet?.busy !== undefined} />}
+      {session !== "signedIn" && join.elsewhere === undefined && wallet !== undefined ? <WalletSignIn {...wallet} disabled={join.attempt.waiting} /> : null}
     </main>
   );
 }
@@ -69,12 +69,13 @@ export function LoginPage({ runtime }: PageProps) {
       session={shown.view.status}
       attempt={attempt}
       elsewhere={elsewhereOf(shown)}
-      onStart={(reopen) => void login.runPromiseExit(startSignIn(reopen, openSignInWindow(local)))}
+      onStart={(reopen) => { if (busy === undefined) void login.runPromiseExit(startSignIn(reopen, openSignInWindow(local))); }}
       wallet={{
         offers: offers.map((offer) => ({ id: offer.id, name: offer.name, family: offer.family })),
         busy,
         message,
         onSign: (offer) => {
+          if (attempt.waiting || busy !== undefined) return;
           setBusy(offer.id);
           setMessage("");
           void login.runPromise(signInWithWallet(offer.id, offer.family)).then((problem) => {

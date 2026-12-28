@@ -8,9 +8,10 @@ export type JoinPointsProps = {
   attempt: SignInState;
   elsewhere?: { readonly href: string; readonly host: string };
   onStart: (reopen: boolean) => void;
+  disabled?: boolean;
 };
 
-export function JoinPoints({ session, attempt, elsewhere, onStart }: JoinPointsProps) {
+export function JoinPoints({ session, attempt, elsewhere, onStart, disabled }: JoinPointsProps) {
   if (elsewhere) {
     return (
       <Button asChild className="w-full">
@@ -27,7 +28,7 @@ export function JoinPoints({ session, attempt, elsewhere, onStart }: JoinPointsP
       <p className="mb-4">
         <Eye aria-hidden className="inline size-4" /> Membership and X link are public
       </p>
-      <Button className="w-full" loading={attempt.waiting} disabled={session === "checking"} onClick={() => onStart(attempt.closedAccount)}>
+      <Button className="w-full" loading={attempt.waiting} disabled={session === "checking" || disabled} onClick={() => onStart(attempt.closedAccount)}>
         {attempt.waiting ? null : <LogIn aria-hidden className="size-4.5" />}
         {attempt.waiting ? "Waiting for GitHub…" : attempt.closedAccount ? "Reopen account" : "Continue with GitHub"}
       </Button>
