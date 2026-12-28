@@ -261,8 +261,8 @@ export function aggregateLeaderboard(lbInput: unknown) {
   }
   cats.set("merged-pull-request", merged.size);
   const cov = asRecord(lb.attributionCoverage) ?? {};
-  const eligibleSourceCount = asNumber(cov.eligibleSourceCount);
-  const validSourceCount = asNumber(cov.validSourceCount);
+  const eligibleSourceCount = typeof cov.eligibleSourceCount === "number" ? cov.eligibleSourceCount : null;
+  const validSourceCount = typeof cov.validSourceCount === "number" ? cov.validSourceCount : null;
   const counts = asRecord(asRecord(lb.source)?.counts);
   const openPullRequests = typeof counts?.openPullRequests === "number" ? counts.openPullRequests : null;
   return {
@@ -284,7 +284,7 @@ export function aggregateLeaderboard(lbInput: unknown) {
     substantiveReviews: cats.get("substantive-review") ?? 0,
     evaluatedContributions: cats.get("evaluated-contribution") ?? 0,
     invalidMarkers: asArray(lb.invalidAttributionMarkers).length,
-    receiptCoverage: eligibleSourceCount > 0 ? { valid: validSourceCount, eligible: eligibleSourceCount } : null,
+    receiptCoverage: Number.isSafeInteger(eligibleSourceCount) && eligibleSourceCount > 0 && Number.isSafeInteger(validSourceCount) && validSourceCount >= 0 && validSourceCount <= eligibleSourceCount ? { valid: validSourceCount, eligible: eligibleSourceCount } : null,
     openPullRequests,
   };
 }
