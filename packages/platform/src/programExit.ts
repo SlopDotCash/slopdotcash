@@ -10,9 +10,18 @@ const printableFields: Readonly<Record<string, ReadonlyArray<string>>> = {
   ValueFeedUnavailable: ["feed", "reason"],
 };
 
+function oneLine(text: string): string {
+  return text.replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, " ");
+}
+
 function tagOf(error: unknown): string {
-  if (typeof error === "object" && error !== null && "_tag" in error && typeof error._tag === "string") return error._tag;
-  return error instanceof Error ? error.name : "Defect";
+  const tag =
+    typeof error === "object" && error !== null && "_tag" in error && typeof error._tag === "string"
+      ? error._tag
+      : error instanceof Error
+        ? error.name
+        : "Defect";
+  return oneLine(tag).trim() || "Defect";
 }
 
 function messageOf(tag: string, error: unknown): string {
@@ -33,7 +42,7 @@ function messageOf(tag: string, error: unknown): string {
 export function failureLine(cause: Cause.Cause<unknown>): string {
   const error = Cause.squash(cause);
   const tag = tagOf(error);
-  const capped = (messageOf(tag, error) || (stepRefusal(error) ?? "")).slice(0, messageLimit);
+  const capped = oneLine(messageOf(tag, error) || (stepRefusal(error) ?? "")).trim().slice(0, messageLimit);
   const last = capped.charCodeAt(capped.length - 1);
   const message = last >= 0xd800 && last <= 0xdbff ? capped.slice(0, -1) : capped;
   return message === "" ? tag : `${tag}: ${message}`;
