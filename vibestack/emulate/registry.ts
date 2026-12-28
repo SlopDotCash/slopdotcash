@@ -715,7 +715,7 @@ const KOTLIN_SDK_PREFIX_TO_SERVICE: readonly [string, string][] = [
 ];
 
 const RUST_HTTP_CLIENTS = new Set(["reqwest", "ureq", "hyper", "hyper_util", "tonic", "tokio_tungstenite", "isahc", "surf"]);
-const PYTHON_HTTP_CLIENTS = new Set(["httpx", "aiohttp", "requests", "urllib3", "websockets", "grpc", "grpcio"]);
+const PYTHON_HTTP_CLIENTS = new Set(["httpx", "aiohttp", "requests", "urllib3", "websockets", "grpc", "grpcio", "httpcore", "curl_cffi"]);
 
 function inferPythonOutboundClient(modPath: string, imported?: string): string | undefined {
   if (modPath === "urllib.request" || modPath.startsWith("urllib.request.")) return "urllib.request";

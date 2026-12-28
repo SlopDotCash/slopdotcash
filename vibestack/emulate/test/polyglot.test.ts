@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("warns on Python httpcore and curl_cffi imports", () => {
+    const root = makeTempDir("vs-emu-py-http-");
+    writeFiles(root, {
+      "src/net.py": ["import httpcore", "from curl_cffi import requests as curl_requests"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect([...new Set(audit.httpClients.map((c) => c.service))].sort()).toEqual(["curl_cffi", "httpcore"]);
+    expect(audit.warnings).toHaveLength(1);
+  });
+});
