@@ -584,3 +584,17 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names amazonaws and firebaseio hosts", () => {
+    const root = makeTempDir("vs-emu-aws-firebase-hosts-");
+    writeFiles(root, {
+      "src/app.ts": [
+        'export const s3 = "https://my-bucket.s3.amazonaws.com/key";',
+        'export const db = "https://my-app.firebaseio.com/data.json";',
+      ].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["aws", "firebase"]);
+  });
+});
