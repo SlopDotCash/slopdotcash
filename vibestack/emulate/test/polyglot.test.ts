@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees shopify SDK imports", () => {
+    const root = makeTempDir("vs-emu-shopify-js-sdk-");
+    writeFiles(root, {
+      "src/app.ts": ['import { shopifyApi } from "@shopify/shopify-api";',
+        'import { createStorefrontApiClient } from "@shopify/storefront-api-client";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["shopify"]);
+  });
+});
