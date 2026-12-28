@@ -229,11 +229,18 @@ function defaultStartServer(options: {
     return Promise.resolve({ ok: false, port: options.port, error: "vite binary not found in node_modules/.bin. Run pnpm install." });
   }
   const args = ["--host", options.host, "--port", String(options.port), "--strictPort"];
+  const logPath = path.join(os.tmpdir(), `vibestack-device-${String(options.port)}.log`);
+  let logFd: number;
+  try {
+    logFd = fs.openSync(logPath, "w");
+  } catch (error) {
+    return Promise.resolve({ ok: false, port: options.port, error: `could not open vite log ${logPath}: ${error instanceof Error ? error.message : String(error)}` });
+  }
   return new Promise((resolve) => {
     const child = spawn(viteBin, args, {
       cwd: options.appDir,
       detached: true,
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: ["ignore", logFd, logFd],
       env: { ...process.env, ...(options.https ? { VIBESTACK_DEVICE_HTTPS: "1" } : {}) },
     });
     const timeoutController = new AbortController();
@@ -261,14 +268,17 @@ function defaultStartServer(options: {
       }
     };
 
+    let poll: ReturnType<typeof setInterval>;
     const cleanupListeners = () => {
       timeoutController.abort();
-      child.stdout?.off("data", onChunk);
-      child.stderr?.off("data", onChunk);
+      clearInterval(poll);
       child.off("error", onError);
       child.off("exit", onExit);
-      child.stdout?.destroy();
-      child.stderr?.destroy();
+      try {
+        fs.closeSync(logFd);
+      } catch (_closeError) {
+        return;
+      }
     };
 
     const finish = (outcome: { readonly ok: boolean; readonly port: number; readonly error?: string; readonly stop?: () => void }) => {
@@ -281,8 +291,12 @@ function defaultStartServer(options: {
       resolve(outcome);
     };
 
-    const onChunk = (chunk: Buffer) => {
-      output = (output + chunk.toString("utf8")).slice(-MAX_OUTPUT_CHARS);
+    const readLog = () => {
+      try {
+        output = fs.readFileSync(logPath, "utf8").slice(-MAX_OUTPUT_CHARS);
+      } catch (_readError) {
+        return;
+      }
       const clean = stripAnsi(output);
       const match = /https?:\/\/[^\s/]+:(\d+)/u.exec(clean);
       if (match?.[1] !== undefined) {
@@ -295,11 +309,13 @@ function defaultStartServer(options: {
     };
 
     const onExit = (code: number | null) => {
-      finish({ ok: false, port: options.port, error: stripAnsi(output).trim() || `vite exited with code ${String(code ?? 1)}` });
+      readLog();
+      if (!settled) {
+        finish({ ok: false, port: options.port, error: stripAnsi(output).trim() || `vite exited with code ${String(code ?? 1)}` });
+      }
     };
 
-    child.stdout?.on("data", onChunk);
-    child.stderr?.on("data", onChunk);
+    poll = setInterval(readLog, 100);
     child.once("error", onError);
     child.once("exit", onExit);
 
