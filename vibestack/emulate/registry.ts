@@ -1583,6 +1583,53 @@ function entryCoversService(entry: ResolvedEmulatorEntry, service: string, refs:
   return false;
 }
 
+function pythonStatementSegments(line: string): string[] {
+  const splitTopLevel = (text: string, separator: string): string[] => {
+    const parts: string[] = [];
+    let start = 0;
+    let depth = 0;
+    let quote: string | undefined;
+    for (let i = 0; i < text.length; i += 1) {
+      const ch = text[i]!;
+      if (quote) {
+        if (ch === "\\") {
+          i += 1;
+        } else if (text.startsWith(quote, i)) {
+          i += quote.length - 1;
+          quote = undefined;
+        }
+        continue;
+      }
+      if (ch === '"' || ch === "'") {
+        quote = text.startsWith(ch.repeat(3), i) ? ch.repeat(3) : ch;
+        i += quote.length - 1;
+        continue;
+      }
+      if (ch === "(" || ch === "[" || ch === "{") depth += 1;
+      else if (ch === ")" || ch === "]" || ch === "}") depth = Math.max(0, depth - 1);
+      else if (ch === separator && depth === 0) {
+        parts.push(text.slice(start, i));
+        start = i + 1;
+        if (separator === ":") break;
+      }
+    }
+    parts.push(text.slice(start));
+    return parts;
+  };
+  const suiteHead = /^\s*(?:async\s+)?(?:if|elif|else|try|except|finally|for|while|with|def|class|match|case)\b/;
+  const segments: string[] = [];
+  for (const part of splitTopLevel(line, ";")) {
+    let segment = part;
+    while (suiteHead.test(segment)) {
+      const colonParts = splitTopLevel(segment, ":");
+      if (colonParts.length < 2) break;
+      segment = colonParts.slice(1).join(":");
+    }
+    segments.push(segment);
+  }
+  return segments;
+}
+
 /**
  * Scan workspace source files across TS/JS/VibeLang/Rust/Python/Solidity/Swift/Kotlin for external URLs,
  * `*_API_KEY`/`*_BASE_URL` env patterns, external SDK imports, and generic HTTP clients,
@@ -1667,27 +1714,29 @@ export function auditExternalServices(root: string, options?: AuditExternalServi
           }
         }
       } else if (ext === ".py") {
-        const fromMatch = PY_FROM_IMPORT_RE.exec(line);
-        if (fromMatch) {
-          const modPath = fromMatch[1]!;
-          const imported = fromMatch[2]!;
-          let service = inferServiceFromPythonModule(modPath);
-          if (!service && modPath === "google" && /\bgenai\b/.test(imported)) {
-            service = "google-ai";
-          }
-          if (service) record({ kind: "sdk", service, value: modPath, file: relFile, line: lineNo });
-          const pyClient = inferPythonOutboundClient(modPath, imported);
-          if (pyClient) recordHttpClient(pyClient, modPath, relFile, lineNo);
-        } else {
-          const impMatch = PY_IMPORT_RE.exec(line);
-          if (impMatch) {
-            for (const rawPart of impMatch[1]!.split(",")) {
-              const modPath = rawPart.trim().split(/\s+as\s+/i, 1)[0]?.trim();
-              if (!modPath) continue;
-              const service = inferServiceFromPythonModule(modPath);
-              if (service) record({ kind: "sdk", service, value: modPath, file: relFile, line: lineNo });
-              const pyClient = inferPythonOutboundClient(modPath);
-              if (pyClient) recordHttpClient(pyClient, modPath, relFile, lineNo);
+        for (const segment of pythonStatementSegments(line)) {
+          const fromMatch = PY_FROM_IMPORT_RE.exec(segment);
+          if (fromMatch) {
+            const modPath = fromMatch[1]!;
+            const imported = fromMatch[2]!;
+            let service = inferServiceFromPythonModule(modPath);
+            if (!service && modPath === "google" && /\bgenai\b/.test(imported)) {
+              service = "google-ai";
+            }
+            if (service) record({ kind: "sdk", service, value: modPath, file: relFile, line: lineNo });
+            const pyClient = inferPythonOutboundClient(modPath, imported);
+            if (pyClient) recordHttpClient(pyClient, modPath, relFile, lineNo);
+          } else {
+            const impMatch = PY_IMPORT_RE.exec(segment);
+            if (impMatch) {
+              for (const rawPart of impMatch[1]!.split(",")) {
+                const modPath = rawPart.trim().split(/\s+as\s+/i, 1)[0]?.trim();
+                if (!modPath) continue;
+                const service = inferServiceFromPythonModule(modPath);
+                if (service) record({ kind: "sdk", service, value: modPath, file: relFile, line: lineNo });
+                const pyClient = inferPythonOutboundClient(modPath);
+                if (pyClient) recordHttpClient(pyClient, modPath, relFile, lineNo);
+              }
             }
           }
         }

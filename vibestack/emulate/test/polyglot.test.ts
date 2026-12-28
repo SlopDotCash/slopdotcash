@@ -244,6 +244,39 @@ describe("emulate/polyglot audit & comment stripping", () => {
   });
 });
 
+describe('emulate/python compound imports (spec/governance.md, "Story: Complete the approved MVP with auditable evidence")', () => {
+  it("sees a Python SDK import after a semicolon or a one-line suite colon", () => {
+    const root = makeTempDir("vs-emu-py-compound-");
+    writeFiles(root, {
+      "src/worker.py": [
+        "import os; import stripe",
+        "from twilio.rest import Client; from google import genai",
+        "if TYPE_CHECKING: import openai",
+        "try: import anthropic",
+        "except ImportError: import resend",
+        "def load(): import httpx",
+        "match kind:",
+        "    case 1: import cartesia",
+        "label = '; import sendgrid'",
+        "note = 'if ready: import elevenlabs'",
+        "pair = {'a': 1}; marker = 'x;y'",
+      ].join("\n"),
+    });
+
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual([
+      "anthropic",
+      "cartesia",
+      "google-ai",
+      "openai",
+      "resend",
+      "stripe",
+      "twilio",
+    ]);
+    expect(audit.httpClients.map((h) => h.service)).toEqual(["httpx"]);
+  });
+});
+
 describe("redact/polyglot & web3 secret redaction", () => {
   const pypiToken = `pypi-AgEI${"test".repeat(8)}`;
   const cratesToken = `cio${"test".repeat(8)}`;
