@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import { Effect, Layer, Redacted } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import { SYSTEM_PROGRAM, SolanaRpc, address, base64Encode, solanaRpc } from "../src/chain/solana.vibe";
-import { blockFromRpc, simulationFromRpc, statusesFromRpc } from "../src/chain/solanaWire.ts";
+import { type Blockhash, type Message, addressOf, blockFromRpc, decodeMessage, encodeMessage, simulationFromRpc, statusesFromRpc } from "../src/chain/solanaWire.ts";
 import { outbound } from "../src/http.vibe";
 
 const mainnetGenesis = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
@@ -278,5 +278,31 @@ describe("optional Solana RPC counts", () => {
         0,
       ).kind,
     ).toBe("decoded");
+  });
+});
+
+describe("Solana message signer header", () => {
+  it('refuses a message with no signer or a readonly fee payer instead of decoding or encoding it (spec/settlement/solanaScan.md, "Stale or partial work leaves the authoritative prefix intact")', () => {
+    const key = (fill: number) => {
+      const found = addressOf(new Uint8Array(32).fill(fill));
+      if (found === undefined) throw new Error("expected a valid address");
+      return found;
+    };
+    const message = (header: Message["header"]): Message => ({
+      version: "legacy",
+      header,
+      accountKeys: [key(1), key(2), key(3)],
+      recentBlockhash: key(9) as Blockhash,
+      instructions: [{ programIndex: 2, accounts: [0, 1], data: Uint8Array.of(1) }],
+    });
+    expect(encodeMessage(message({ requiredSignatures: 0, readonlySigned: 0, readonlyUnsigned: 1 }))).toBeUndefined();
+    expect(encodeMessage(message({ requiredSignatures: 1, readonlySigned: 1, readonlyUnsigned: 1 }))).toBeUndefined();
+    expect(encodeMessage(message({ requiredSignatures: 1, readonlySigned: 0, readonlyUnsigned: 1 }))).toBeDefined();
+    const raw = new Uint8Array([0, 0, 1, 3, ...new Uint8Array(96).fill(7), ...new Uint8Array(32).fill(9), 1, 2, 2, 0, 1, 1, 1]);
+    expect(decodeMessage(raw)).toEqual({ kind: "malformed", issue: "invalidSignerHeader" });
+    const readonlyPayer = Uint8Array.from(raw);
+    readonlyPayer[0] = 1;
+    readonlyPayer[1] = 1;
+    expect(decodeMessage(readonlyPayer)).toEqual({ kind: "malformed", issue: "invalidSignerHeader" });
   });
 });
