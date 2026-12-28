@@ -661,7 +661,8 @@ pure val cardsValues = tuples(Set(true, false), Set(true, false), Set(true, fals
 PRD section 5, "Paid human checks" (owner decision, 11 December 2026):
 `HUMAN_CHECKS_MODE` is `off`, `dry_run` or `live` and is `off` in production,
 and on staging unless a Base Sepolia test deployment is recorded. Before
-publishing Slopbot, the release reads the mode of the reviewed Slopbot, site
+publishing Slopbot in production, or the same Worker as RepositoryAccess in
+staging, the release reads the mode of the reviewed Slopbot, site
 and, where the environment has one, submission-fee configurations; an absent
 value reads `off`, any other unknown value is `ChecksUnknown`. It refuses
 unless all three agree, so the browser routes, the indexer and the resolver

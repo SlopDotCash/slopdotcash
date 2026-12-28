@@ -313,6 +313,10 @@ function onlyConfig(found: ReadonlyArray<Reviewed> | string) {
   return only ?? "no reviewed configuration"
 }
 
+export function publishesHumanChecks(service: Service) {
+  return service === "Slopbot" || service === "RepositoryAccess"
+}
+
 effect function humanChecksIssue(resolvers: ReadonlyArray<Reviewed> | string, environment: Environment, slopbot: Reviewed, site: Reviewed) {
   const resolver = onlyConfig(resolvers)
   const resolverConfig = typeof resolver === "string" ? undefined : resolver
@@ -451,7 +455,7 @@ export function publisher(options: PublisherOptions) {
         }
         return identity.tag
       }
-      if (service === "Slopbot") {
+      if (publishesHumanChecks(service)) {
         const checksIssue = try humanChecksIssue(configsFor(ready.reviewed, "SubmissionFee", target.environment), target.environment, reviewed, ready.site)
         if (checksIssue !== undefined) throw refused(checksIssue)
       }
