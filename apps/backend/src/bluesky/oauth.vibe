@@ -170,7 +170,10 @@ effect function read(address: string, accept: string) {
 
 effect function dnsDid(handle: string) {
   const answer = try read(`${dnsOverHttps}?${new URLSearchParams({ name: `_atproto.${handle}`, type: "TXT" }).toString()}`, "application/dns-json")
-  const records: ReadonlyArray<unknown> = answer?.status === 200 && isRecord(answer.value) && Array.isArray(answer.value.Answer) ? answer.value.Answer : []
+  if (answer === undefined || answer.status !== 200) return failed("handle_dns", answer)
+  const status = isRecord(answer.value) && typeof answer.value.Status === "number" ? answer.value.Status : undefined
+  if (status !== undefined && status !== 0 && status !== 3) return failed("handle_dns", answer)
+  const records: ReadonlyArray<unknown> = isRecord(answer.value) && Array.isArray(answer.value.Answer) ? answer.value.Answer : []
   const dids = records.flatMap((record) => isRecord(record) && record.type === 16 && typeof record.data === "string" ? [record.data.replaceAll("\"", "")] : [])
     .filter((text) => text.startsWith("did=")).map((text) => text.slice("did=".length))
   const [only] = dids
@@ -179,13 +182,18 @@ effect function dnsDid(handle: string) {
 
 effect function wellKnownDid(handle: string) {
   const answer = try read(`https://${handle}/.well-known/atproto-did`, "text/plain")
-  const did = answer?.status === 200 ? answer.text.trim() : ""
-  return didAccepted(did) ? did : undefined
+  if (answer === undefined || transientFailure(answer.status)) return failed("handle_well_known", answer)
+  const did = answer.status === 200 ? answer.text.trim() : ""
+  if (didAccepted(did)) return did
+  return answer.status === 200 || answer.status === 404 || answer.status === 410 || (answer.status >= 300 && answer.status <= 399) ? undefined : failed("handle_well_known", answer)
 }
 
 export effect function didOfHandle(handle: string) {
   if (handleOf(handle) !== handle || localName(handle)) return undefined
-  return (try dnsDid(handle)) ?? (try wellKnownDid(handle))
+  const fromDns = try dnsDid(handle)
+  if (typeof fromDns === "string") return fromDns
+  const fromWellKnown = try wellKnownDid(handle)
+  return typeof fromWellKnown === "string" ? fromWellKnown : fromDns ?? fromWellKnown
 }
 
 function documentAddress(did: string) {
@@ -228,6 +236,7 @@ export effect function accountOf(input: string) {
   const typedHandle = typed.startsWith("did:") ? undefined : typed
   const did = typedHandle === undefined ? typed : try didOfHandle(typedHandle)
   if (did === undefined) return notFound
+  if (typeof did !== "string") return did
   const identity = try identityOf(did)
   if (identity.kind !== "identity") return identity
   const named = identity.named
