@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees honeycomb-grafana-highlight SDK imports", () => {
+    const root = makeTempDir("vs-emu-honeycomb-grafana-highlight-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "@honeycombio/opentelemetry-node";',
+        'import x1 from "@grafana/faro-web-sdk";',
+        'import x2 from "@highlight-run/node";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["grafana", "highlight", "honeycomb"]);
+  });
+});
