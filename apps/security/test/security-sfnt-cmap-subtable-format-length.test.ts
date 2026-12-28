@@ -72,6 +72,22 @@ describe('scanner sfnt cmap subtable format length (spec/security/admission.md, 
     expect(wellFormedImage("a.ttf", cmap(28, 12, 12, 20))).toBeNull();
     expect(wellFormedImage("a.ttf", cmap(22, 12, 14, 9))).toBeNull();
     expect(wellFormedImage("a.ttf", cmap(22, 12, 14, 10, 1))).toBeNull();
+    // Format 14 selector records: non-zero UVS offsets must fit the declared
+    // subtable with room for the uint32 count opening a UVS table.
+    const uvs = (declared: number, def: number, nonDef: number): Uint8Array =>
+      font(12 + declared, (view, offset) => {
+        view.setUint16(offset + 2, 1);
+        view.setUint32(offset + 8, 12);
+        view.setUint16(offset + 12, 14);
+        view.setUint32(offset + 14, declared);
+        view.setUint32(offset + 18, 1);
+        view.setUint32(offset + 25, def);
+        view.setUint32(offset + 29, nonDef);
+      });
+    expect(wellFormedImage("a.ttf", uvs(21, 9999, 8888))).toBeNull();
+    expect(wellFormedImage("a.ttf", uvs(25, 21, 0))).toBe("sfnt");
+    expect(wellFormedImage("a.ttf", uvs(25, 0, 22))).toBeNull();
+    expect(wellFormedImage("a.ttf", uvs(21, 0, 0))).toBe("sfnt");
     expect(
       wellFormedImage(
         "a.ttf",

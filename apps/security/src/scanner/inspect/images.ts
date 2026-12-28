@@ -232,7 +232,19 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
       if (sub + header > table.length) return false;
       const declared = format === 14 ? uint32(bytes, table.offset + sub + 2) : wide ? uint32(bytes, table.offset + sub + 4) : uint16(bytes, table.offset + sub + 2);
       if (declared < header || sub + declared > table.length) return false;
-      if (format === 14 && declared < 10 + 11 * uint32(bytes, table.offset + sub + 6)) return false;
+      if (format === 14) {
+        const selectors = uint32(bytes, table.offset + sub + 6);
+        if (declared < 10 + 11 * selectors) return false;
+        // Each selector record names default/non-default UVS tables by
+        // uint32 offsets from the subtable start (0 = absent); a present
+        // offset must hold at least the uint32 count opening a UVS table.
+        for (let j = 0; j < selectors; j += 1) {
+          for (const at of [3, 7]) {
+            const uvs = uint32(bytes, table.offset + sub + 10 + 11 * j + at);
+            if (uvs !== 0 && uvs + 4 > declared) return false;
+          }
+        }
+      }
     }
     return true;
   });
