@@ -765,6 +765,7 @@ function inferServiceFromPythonModule(modPath: string): string | undefined {
     const two = `${segments[0]}.${segments[1]}`;
     if (Object.hasOwn(PYTHON_SDK_TO_SERVICE, two)) return PYTHON_SDK_TO_SERVICE[two];
   }
+  if (modPath === "azure" || modPath.startsWith("azure.")) return "azure";
   const top = segments[0]!;
   if (Object.hasOwn(PYTHON_SDK_TO_SERVICE, top)) return PYTHON_SDK_TO_SERVICE[top];
   return undefined;
