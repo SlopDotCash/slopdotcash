@@ -126,6 +126,21 @@ describe("review fund giving report verification", () => {
     assert.deepStrictEqual(twice.violations, ["Duplicate receipt for acme/demo#1"]);
   });
 
+  it('refuses a fund whose chain is not its network\'s chain (spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision")', () => {
+    const mismatched = verifyGivingReport({
+      ...report([receipt(1, "101"), receipt(2, "101"), receipt(3, "102")], [
+        ["101", 2, "50000000"],
+        ["102", 1, "25000000"],
+      ]),
+      fund: { ...fund, chain: "solana" },
+    });
+    assert.strictEqual(mismatched.ok, false);
+    assert.strictEqual(mismatched.checks.conservation, false);
+    assert.deepStrictEqual(mismatched.violations, [
+      'Fund chain "solana" is not the chain of network "base-sepolia"',
+    ]);
+  });
+
   it('refuses a receipt decided outside the report month (spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision")', () => {
     const outOfMonth = verifyGivingReport(
       report(

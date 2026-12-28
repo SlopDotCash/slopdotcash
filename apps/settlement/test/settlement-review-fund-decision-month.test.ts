@@ -98,6 +98,23 @@ describe("review fund decision month verification", () => {
     }
   });
 
+  it(`refuses a single receipt whose fund chain is not its network's chain (${citation})`, () => {
+    const report = reportWith("2027-01-05T10:00:00.000Z");
+    const receipt = report.receipts[0];
+    assert.isDefined(receipt);
+    const verified = verifyDecisionReceipt({
+      schemaVersion: "1",
+      fund: { ...fund, chain: "solana" },
+      period: "2027-01",
+      reportSha256: report.reportSha256,
+      receipt,
+    });
+    assert.strictEqual(verified.ok, false);
+    assert.deepStrictEqual(verified.violations, [
+      'Fund chain "solana" is not the chain of network "base-mainnet"',
+    ]);
+  });
+
   it(`accepts a single receipt decided at both edges of its stated month (${citation})`, () => {
     for (const decidedAt of ["2027-01-01T00:00:00.000Z", "2027-01-31T23:59:59.999Z"]) {
       const report = reportWith(decidedAt);
