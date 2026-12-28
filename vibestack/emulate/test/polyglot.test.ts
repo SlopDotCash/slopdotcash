@@ -224,6 +224,20 @@ describe("emulate/polyglot audit & comment stripping", () => {
     expect(audit.warnings).toHaveLength(4);
   });
 
+  it("audits every Python import on a semicolon-separated line", () => {
+    const root = makeTempDir("vs-emu-py-semicolon-");
+    writeFiles(root, {
+      "src/worker.py": [
+        "import os; import stripe",
+        "from anthropic import Anthropic; import requests",
+      ].join("\n"),
+    });
+
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service)).toEqual(["anthropic", "stripe"]);
+    expect(audit.httpClients.map((h) => h.service)).toEqual(["requests"]);
+  });
+
   it("rejects symlinks escaping project root in computeContractHash", () => {
     const outside = makeTempDir("vs-emu-outside-");
     const secretFile = path.join(outside, "secret.txt");
