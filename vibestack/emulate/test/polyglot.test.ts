@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names digitalocean-backblaze hosts", () => {
+    const root = makeTempDir("vs-emu-digitalocean-backblaze-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://mybucket.nyc3.digitaloceanspaces.com";',
+        'export const u1 = "https://myapp-abc.ondigitalocean.app";',
+        'export const u2 = "https://f000.backblazeb2.com";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["backblaze", "digitalocean"]);
+  });
+});
