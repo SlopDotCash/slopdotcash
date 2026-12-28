@@ -1670,7 +1670,15 @@ export function auditExternalServices(root: string, options?: AuditExternalServi
         const fromMatch = PY_FROM_IMPORT_RE.exec(line);
         if (fromMatch) {
           const modPath = fromMatch[1]!;
-          const imported = fromMatch[2]!;
+          let imported = fromMatch[2]!;
+          if (imported.trimStart().startsWith("(") && !imported.includes(")")) {
+            // Parenthesized import list wrapped by a formatter: the imported
+            // names (e.g. `genai`, `request`) sit on the following lines.
+            for (let j = i + 1; j < lines.length; j += 1) {
+              imported += `\n${lines[j]!}`;
+              if (lines[j]!.includes(")")) break;
+            }
+          }
           let service = inferServiceFromPythonModule(modPath);
           if (!service && modPath === "google" && /\bgenai\b/.test(imported)) {
             service = "google-ai";
