@@ -17,5 +17,7 @@ describe("settled deposit vault key", () => {
     expect(finalDepositOf({ network: "base-mainnet", vault: "0XABC0000000000000000000000000000000000001" })).toMatchObject({ sentFree: 10n, liveFree: 25n });
     depositFinal({ network: "solana-mainnet", vault: "AbC111111111111111111111111111111111111111" }, 1n, 2n);
     expect(finalDepositOf({ network: "solana-mainnet", vault: "abc111111111111111111111111111111111111111" })).toBeUndefined();
+    depositFinal({ network: "base-mainnet", vault: "0XNonHexVault" }, 3n, 4n);
+    expect(finalDepositOf({ network: "base-mainnet", vault: "0xnonhexvault" })).toBeUndefined();
   });
 });
