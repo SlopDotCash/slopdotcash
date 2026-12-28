@@ -419,8 +419,10 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try same(try read(`SELECT COUNT(*) AS actions FROM card_setup_actions WHERE github_id = 9001`), [{ actions: 60 }])
     for (let time = 0; time < 60; time++) try write(`INSERT INTO card_setup_actions (github_id, acted_at) VALUES (9003, 9999999999)`)
     try same((try site.ask(path, { member: "9003:mona" })).status, 429)
+    try write(`INSERT INTO card_setup_actions (github_id, acted_at) SELECT 9004, acted_at FROM card_setup_actions WHERE github_id = 9001`)
     try wait(hour)
     try same((try site.ask(path, { member: eager })).status, 200)
+    try same(try read(`SELECT COUNT(*) AS actions FROM card_setup_actions WHERE github_id = 9004`), [{ actions: 0 }])
   }))
 
   it.effect('An operator with the key clears a locked account with a written reason, and nobody else can see the route (spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub")', () => inWorld(effect {

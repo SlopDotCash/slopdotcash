@@ -5,3 +5,5 @@ CREATE TABLE card_setup_actions (
 ) STRICT;
 
 CREATE INDEX card_setup_actions_member ON card_setup_actions (github_id, acted_at);
+
+CREATE INDEX card_setup_actions_acted_at ON card_setup_actions (acted_at);

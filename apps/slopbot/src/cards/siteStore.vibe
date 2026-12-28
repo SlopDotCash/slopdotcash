@@ -107,7 +107,7 @@ export effect function ownNotices(githubId: number) {
 schema AdmittedRow { readonly admitted: number }
 
 export effect function admitSetupAction(member: number, now: number) {
-  try (try D1).run(sql`DELETE FROM card_setup_actions WHERE github_id = ${member} AND acted_at <= ${now - setupWindowSeconds}`)
+  try (try D1).run(sql`DELETE FROM card_setup_actions WHERE acted_at <= ${now - setupWindowSeconds}`)
   const admitted = try first(AdmittedRow, sql`INSERT INTO card_setup_actions (github_id, acted_at) SELECT ${member}, ${now}
     WHERE (SELECT COUNT(*) FROM card_setup_actions WHERE github_id = ${member} AND acted_at > ${now - setupWindowSeconds}) < ${setupPerWindow}
     RETURNING 1 AS admitted`)
