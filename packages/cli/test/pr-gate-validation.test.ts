@@ -235,4 +235,27 @@ describe("pr-gate positional, --base, and git --end-of-options validation", () =
       fs.rmSync(repo, { recursive: true, force: true });
     }
   });
+
+  test("does not link installs through a base workspace symlink that escapes the scratch tree", async () => {
+    const repo = createPrGateRepo();
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-pr-gate-outside-"));
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: repo, stdio: "ignore" });
+    try {
+      fs.writeFileSync(path.join(repo, "pnpm-workspace.yaml"), "packages:\n  - 'packages/*'\n");
+      fs.mkdirSync(path.join(repo, "packages"));
+      fs.symlinkSync(outside, path.join(repo, "packages", "foo"));
+      git("add", "-A");
+      git("commit", "-q", "-m", "base with escaping workspace symlink");
+      git("update-ref", "refs/remotes/origin/develop", "HEAD");
+      fs.rmSync(path.join(repo, "packages", "foo"));
+      fs.mkdirSync(path.join(repo, "packages", "foo", "node_modules"), { recursive: true });
+      fs.writeFileSync(path.join(repo, "packages", "foo", "package.json"), JSON.stringify({ name: "foo", private: true }));
+      const rec = createRecorder();
+      await runCli({ argv: ["pr-gate", "--json"], commands, rootDir: repo, cwd: repo, io: rec.io });
+      expect(fs.existsSync(path.join(outside, "node_modules"))).toBe(false);
+    } finally {
+      fs.rmSync(repo, { recursive: true, force: true });
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
 });
