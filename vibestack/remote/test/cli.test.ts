@@ -100,6 +100,11 @@ describe("withAgentBlock", () => {
     expect([once.startsWith("# my rules\n<!-- >>> vibestack remote >>> -->"), withAgentBlock(once), withAgentBlock(older), once.includes("Never set `VIBESTACK_REMOTE=off`")])
       .toEqual([true, once, once, true]);
   });
+
+  it("leaves one block when the file already holds it twice", () => {
+    const once = withAgentBlock("# my rules\n");
+    expect(withAgentBlock(once + AGENT_GUIDANCE + "\n")).toBe(once);
+  });
 });
 
 describe("withShellBlock", () => {

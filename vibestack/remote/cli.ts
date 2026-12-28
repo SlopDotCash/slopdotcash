@@ -156,12 +156,25 @@ const SHELL_BLOCK_END = "# <<< vibestack remote <<<";
  * an enabled repository a shim runs the next program of its name on PATH, so nothing else changes. Replaces an
  * earlier block, so running it again changes nothing.
  */
-/** `text` with `block`, which starts with `start` and ends with `end`, in place of the one it holds, or after it. */
+/** `text` with `block`, which starts with `start` and ends with `end`, in place of every one it holds, or after it. */
 function withBlock(text: string, start: string, end: string, block: string): string {
-  const at = text.indexOf(start);
-  const until = text.indexOf(end, at);
-  if (at >= 0 && until > at) return text.slice(0, at) + block + text.slice(until + end.length);
-  return `${text}${text && !text.endsWith("\n") ? "\n" : ""}${block}\n`;
+  let out = text;
+  let placedAt = -1;
+  for (;;) {
+    const at = out.indexOf(start, placedAt < 0 ? 0 : placedAt + block.length);
+    const until = at >= 0 ? out.indexOf(end, at) : -1;
+    if (at < 0 || until <= at) break;
+    if (placedAt < 0) {
+      out = out.slice(0, at) + block + out.slice(until + end.length);
+      placedAt = at;
+    } else {
+      let stop = until + end.length;
+      if (out[stop] === "\n") stop++;
+      out = out.slice(0, at) + out.slice(stop);
+    }
+  }
+  if (placedAt >= 0) return out;
+  return `${out}${out && !out.endsWith("\n") ? "\n" : ""}${block}\n`;
 }
 
 export function withShellBlock(text: string, bin: string): string {
