@@ -729,6 +729,7 @@ const RUST_USE_OR_EXTERN_RE = /\b(?:use|extern\s+crate)\s+([A-Za-z_][A-Za-z0-9_]
 const RUST_QUALIFIED_HTTP_RE = /\b(reqwest|ureq|hyper|hyper_util|tonic|tokio_tungstenite|isahc|surf)::/g;
 const PY_FROM_IMPORT_RE = /^\s*from\s+([A-Za-z_][A-Za-z0-9_.]*)\s+import\s+(.+)$/;
 const PY_IMPORT_RE = /^\s*import\s+(.+)$/;
+const PY_DYNAMIC_IMPORT_RE = /\b(?:__import__|import_module)\s*\(\s*["']([A-Za-z_][A-Za-z0-9_.]*)["']/g;
 const SWIFT_IMPORT_RE = /^\s*(?:@testable\s+)?import\s+(?:(?:typealias|struct|class|enum|protocol|let|var|func)\s+)?([A-Za-z_][A-Za-z0-9_]*)/;
 const SWIFT_HTTP_RE = /\b(URLSession)\b/g;
 const KOTLIN_IMPORT_RE = /^\s*import\s+([A-Za-z_][A-Za-z0-9_.*]*)/;
@@ -1689,6 +1690,16 @@ export function auditExternalServices(root: string, options?: AuditExternalServi
               const pyClient = inferPythonOutboundClient(modPath);
               if (pyClient) recordHttpClient(pyClient, modPath, relFile, lineNo);
             }
+          }
+        }
+        if (line.includes("__import__") || line.includes("import_module")) {
+          PY_DYNAMIC_IMPORT_RE.lastIndex = 0;
+          for (const match of line.matchAll(PY_DYNAMIC_IMPORT_RE)) {
+            const modPath = match[1]!;
+            const service = inferServiceFromPythonModule(modPath);
+            if (service) record({ kind: "sdk", service, value: modPath, file: relFile, line: lineNo });
+            const pyClient = inferPythonOutboundClient(modPath);
+            if (pyClient) recordHttpClient(pyClient, modPath, relFile, lineNo);
           }
         }
       } else if (ext === ".swift") {
