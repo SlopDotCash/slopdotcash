@@ -1,5 +1,6 @@
 // spec/backend/blog.md, "A scheduled post is public only from its live time, and a post keeps the time it first went live"; spec/backend/blog.md, "A video post shares its video, and any other post shares its title"; spec/frontend/blog.md, "Story: Read the blog"
 import type { BlogBlock, BlogPost, BlogPostSummary } from "../client/blog.vibe";
+import { escapedHtml } from "./body.ts";
 
 export const siteOrigin = "https://slop.cash";
 export const siteImage = { url: `${siteOrigin}/og-slop-cash.png`, width: 1200, height: 630 } as const;
@@ -90,7 +91,7 @@ function feedItem(post: LivePost): string {
     `<guid isPermaLink="true">${escapedXml(address)}</guid>`,
     element("pubDate", new Date(post.publishedAt).toUTCString()),
     element("dc:creator", post.authorName),
-    element("description", post.summary),
+    element("description", escapedHtml(post.summary)),
     enclosure,
   ];
   return `    <item>${parts.join("")}</item>`;
