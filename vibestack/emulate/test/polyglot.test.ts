@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees SDK imports whose from specifier has no preceding space", () => {
+    const root = makeTempDir("vs-emu-from-no-space-");
+    writeFiles(root, {
+      "src/pay.ts": ['import Stripe from"stripe";', 'export { OpenAI } from"openai";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["openai", "stripe"]);
+  });
+});
