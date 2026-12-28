@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees bucket-container-queue env vars", () => {
+    const root = makeTempDir("vs-emu-bucket-container-queue-env-");
+    writeFiles(root, {
+      "src/env.ts": ["export const v0 = process.env.S3_BUCKET;",
+        "export const v1 = process.env.AZURE_CONTAINER_NAME;",
+        "export const v2 = process.env.SQS_QUEUE_NAME;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["azure", "s3", "sqs"]);
+  });
+});
