@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees raygun-trackjs-windmill SDK imports", () => {
+    const root = makeTempDir("vs-emu-raygun-trackjs-windmill-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "raygun4js";',
+        'import x1 from "trackjs";',
+        'import x2 from "windmill-client";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["raygun", "trackjs", "windmill"]);
+  });
+});
