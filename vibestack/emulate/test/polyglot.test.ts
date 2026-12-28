@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("skips singular .story. files like .stories. files", () => {
+    const root = makeTempDir("vs-emu-story-");
+    writeFiles(root, {
+      "src/app.ts": 'import OpenAI from "openai";\n',
+      "src/Button.story.tsx": 'export const u = "https://api.stripe.com/v1";\n',
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service)).toEqual(["openai"]);
+  });
+});
