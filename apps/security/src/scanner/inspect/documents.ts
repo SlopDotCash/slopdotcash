@@ -250,13 +250,14 @@ function elements(bytes: Uint8Array, from: number, to: number): Element[] | null
 
 /** @throws {never} */
 function validCues(bytes: Uint8Array, part: Element): boolean {
-  const points = elements(bytes, part.start, part.end)?.filter((element) => element.id === 0xbb) ?? [];
-  return points.length > 0 && points.every((point) => {
+  const children = elements(bytes, part.start, part.end) ?? [];
+  const points = children.filter((element) => element.id === 0xbb);
+  return children.every((element) => element.id === 0xbb || element.id === 0xec || element.id === 0xbf) && points.length > 0 && points.every((point) => {
     const fields = elements(bytes, point.start, point.end) ?? [];
     const positions = fields.filter((field) => field.id === 0xb7);
-    return fields.some((field) => field.id === 0xb3) && positions.length > 0 && positions.every((position) => {
+    return fields.some((field) => field.id === 0xb3 && field.end > field.start) && positions.length > 0 && positions.every((position) => {
       const targets = elements(bytes, position.start, position.end) ?? [];
-      return targets.some((target) => target.id === 0xf7) && targets.some((target) => target.id === 0xf1);
+      return targets.some((target) => target.id === 0xf7 && target.end > target.start) && targets.some((target) => target.id === 0xf1 && target.end > target.start);
     });
   });
 }

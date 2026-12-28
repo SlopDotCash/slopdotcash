@@ -25,5 +25,11 @@ describe('scanner WebM Cues entries (spec/security/admission.md, "Every reviewed
     expect(wellFormedImage("a.webm", webm(...cues(...point(...positions(...cueTrack, ...cueClusterPosition)))))).toBeNull();
     expect(wellFormedImage("a.webm", webm(...cues(...point(...cueTime, ...positions(...cueTrack)))))).toBeNull();
     expect(wellFormedImage("a.webm", webm(...cues(...point(...cueTime, ...positions(...cueClusterPosition)))))).toBeNull();
+    expect(wellFormedImage("a.webm", webm(...cues(...point(...element([0xb3]), ...positions(...cueTrack, ...cueClusterPosition)))))).toBeNull();
+    expect(wellFormedImage("a.webm", webm(...cues(...point(...cueTime, ...positions(...element([0xf7]), ...cueClusterPosition)))))).toBeNull();
+    expect(wellFormedImage("a.webm", webm(...cues(...point(...cueTime, ...positions(...cueTrack, ...element([0xf1]))))))).toBeNull();
+    expect(wellFormedImage("a.webm", webm(...cues(...point(...element([0xb3]), ...positions(...element([0xf7]), ...element([0xf1]))))))).toBeNull();
+    expect(wellFormedImage("a.webm", webm(...cues(...point(...cueTime, ...positions(...cueTrack, ...cueClusterPosition)), ...element([0xec], 0, 0))))).toBe("webm");
+    expect(wellFormedImage("a.webm", webm(...cues(...point(...cueTime, ...positions(...cueTrack, ...cueClusterPosition)), ...element([0x4d, 0x80], 0))))).toBeNull();
   });
 });
