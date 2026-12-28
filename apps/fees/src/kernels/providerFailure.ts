@@ -135,7 +135,12 @@ export function carryProviderFailure<T extends object>(from: unknown, to: T, rpc
 export function providerErrorLog(error: unknown, rpc: RpcProvider, fallback: string): ProviderErrorLog {
   const failure = providerFailureOf(error, rpc);
   if (failure === undefined) return { error: fallback };
-  const label = failure.stage === "response-json" && failure.provider !== "kyberswap"
+  // "response-json" covers both an unparseable 2xx body and a noted
+  // 408/429 refusal (Jupiter, KyberSwap): only the former, or a malformed
+  // RPC answer with no status, is an unparseable response. Labelling by
+  // provider instead called a Jupiter rate limit unparseable and a Kyber
+  // unparseable body "HTTP 200".
+  const label = failure.stage === "response-json" && (failure.httpStatus === undefined || (failure.httpStatus >= 200 && failure.httpStatus <= 299))
     ? "unparseable response"
     : failure.httpStatus === undefined
       ? "provider request failed"

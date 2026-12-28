@@ -6,6 +6,7 @@ import { type RouteBinding, type RouteExpectedKeys, routeBindingError, routeValu
 import { type NativeFeeEarning, type NativeLiabilityEntry, nativeDailyLiability, nativeFeeEarnings, nativeFeeRemainder } from "../src/kernels/nativeLiability.ts"
 import { type RouteTokenBalance, firstDebitedHolding, routeTokenCredit } from "../src/kernels/routeCredit.ts"
 import { parseSolanaWire, readCompact } from "../src/kernels/solanaWire.ts"
+import { noteProviderFailure, providerErrorLog } from "../src/kernels/providerFailure.ts"
 
 const amount = (maximum: bigint) => Arbitrary.schema(Schema.BigInt.check(Schema.isBetweenBigInt({ minimum: 0n, maximum })))
 const whole = (minimum: number, maximum: number) => Arbitrary.schema(Schema.Int.check(Schema.isBetween({ minimum, maximum })))
@@ -223,5 +224,23 @@ it.effect('Compact lengths are canonical compact-u16 values (spec/fees/conversio
     assert.deepStrictEqual(parseSolanaWire(Uint8Array.from([0, 0, 0, 0, 0, ...globalThis.Array.from({ length: 32 }, () => 5), 0])), { kind: "failure", error: 5 })
     assert.deepStrictEqual(parseSolanaWire(Uint8Array.from([1, ...globalThis.Array.from({ length: 64 }, () => 7), 1, 1, 0, 1, ...globalThis.Array.from({ length: 32 }, () => 9), ...globalThis.Array.from({ length: 32 }, () => 5), 0])), { kind: "failure", error: 5 })
     assert.deepStrictEqual(parseSolanaWire(Uint8Array.from([0x81, 0, ...tail])), { kind: "failure", error: 2 })
+  })
+})
+
+it.effect('A provider error log names a rate limit by its status and an unparseable body as unparseable, for every provider (spec/fees/conversion.md, "Each evaluation records one outcome from the pinned order of checks")', () => effect {
+  try Effect.try(() => {
+    const label = (failure) => providerErrorLog(noteProviderFailure(new Error("x"), failure), "solana-rpc", "fallback").error
+    // Jupiter notes 408/429 at stage "response-json" with the status; the
+    // body parsed, so the log must not call it unparseable.
+    assert.strictEqual(label({ provider: "jupiter", stage: "response-json", method: "quote", httpStatus: 429 }), "HTTP 429")
+    assert.strictEqual(label({ provider: "jupiter", stage: "response-json", method: "quote", httpStatus: 408 }), "HTTP 408")
+    assert.strictEqual(label({ provider: "jupiter", stage: "response-json", method: "quote", httpStatus: 200 }), "unparseable response")
+    // KyberSwap notes an unparseable 200 body at the same stage; the log
+    // must not call it "HTTP 200".
+    assert.strictEqual(label({ provider: "kyberswap", stage: "response-json", method: "routes", httpStatus: 200 }), "unparseable response")
+    assert.strictEqual(label({ provider: "kyberswap", stage: "response-json", method: "routes", httpStatus: 429 }), "HTTP 429")
+    // A malformed Solana RPC answer carries no status and stays unparseable.
+    assert.strictEqual(label({ provider: "solana-rpc", stage: "response-json", method: "getAccountInfo" }), "unparseable response")
+    assert.strictEqual(label({ provider: "evm-rpc", stage: "rpc-response", method: "eth_call", httpStatus: 403 }), "HTTP 403")
   })
 })
