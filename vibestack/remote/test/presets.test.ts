@@ -257,6 +257,10 @@ describe("detectTargetPresets & remote layering", () => {
     expect(route("vsr", ["vibestack", "device", "--ios"], needs)).toEqual({ where: "local" });
     expect(route("pnpm", ["exec", "vibestack", "device", "--capacitor", "--android"], needs)).toEqual({ where: "local" });
     expect(route("pnpm", ["cli", "device", "--ios"], needs)).toEqual({ where: "local" });
+    // The package `-p`/`--package` names is not the program whose overrides apply.
+    expect(route("npx", ["-p", "typescript", "tsc", "--version"], needs)).toEqual({ where: "remote", argv: ["npx", "-p", "typescript", "tsc", "--version"], script: "tsc" });
+    expect(route("pnpx", ["--package", "typescript", "tsc"], needs)).toEqual({ where: "remote", argv: ["pnpm", "dlx", "--package", "typescript", "tsc"], script: "tsc" });
+    expect(route("pnpm", ["dlx", "--package=typescript", "tsc"], needs)).toEqual({ where: "remote", argv: ["pnpm", "dlx", "--package=typescript", "tsc"], script: "tsc" });
   });
 
   it("merges empty preset layers cleanly", () => {

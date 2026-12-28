@@ -350,14 +350,27 @@ function programScript(argv: readonly string[]): string | null {
   return SHIMMED.some((tool) => tool === name) ? scriptOf(name as Tool, argv.slice(1)) : name ?? null;
 }
 
+/** Where the program an `npx`-style line runs starts: past the packages `-p`/`--package` name for it, which are not it. */
+function afterPackages(args: readonly string[]): number {
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!;
+    if (arg === "-p" || arg === "--package") i++;
+    else if (!arg.startsWith("-")) return i;
+  }
+  return -1;
+}
+
 /** The name `commands` overrides are looked up by. */
 export function scriptOf(tool: Tool, args: readonly string[]): string | null {
   if (tool === "vsr") return programScript(args);
-  if (tool !== "pnpm") return args.find((arg) => !arg.startsWith("-")) ?? null;
+  if (tool !== "pnpm") {
+    const program = afterPackages(args);
+    return program < 0 ? null : programScript(args.slice(program));
+  }
   const { name, index } = pnpmSubcommand(args);
   if (name === "exec" || name === "dlx") {
     const rest = args.slice(index + 1);
-    const program = rest.findIndex((arg) => !arg.startsWith("-"));
+    const program = afterPackages(rest);
     return program < 0 ? null : programScript(rest.slice(program));
   }
   return pnpmScript(args).name;
