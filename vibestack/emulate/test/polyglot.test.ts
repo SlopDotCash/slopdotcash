@@ -584,3 +584,17 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees app and signing secret env vars", () => {
+    const root = makeTempDir("vs-emu-app-signing-secret-");
+    writeFiles(root, {
+      "src/env.ts": [
+        "export const a = process.env.SLACK_SIGNING_SECRET;",
+        "export const b = process.env.FACEBOOK_APP_SECRET;",
+      ].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["facebook", "slack"]);
+  });
+});
