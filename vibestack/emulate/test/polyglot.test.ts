@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("scans C# sources", () => {
+    const root = makeTempDir("vs-emu-csharp-");
+    writeFiles(root, {
+      "src/Pay.cs": ["using Stripe;", "using Twilio;", "using Azure.Storage.Blobs;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["azure", "stripe", "twilio"]);
+  });
+});
