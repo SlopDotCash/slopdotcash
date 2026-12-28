@@ -64,6 +64,7 @@ const slopbotPreview = {
 } as const;
 
 const cardAddressPattern = /^\/slopbot\/(card|deposit)\/([A-Za-z0-9_.-]{1,100})\/([A-Za-z0-9_.-]{1,100})\/([1-9][0-9]{0,8})$/u;
+const githubLoginPattern = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/u;
 const sponsorProgrammeIdPattern = /^[A-Za-z0-9_-]{1,80}$/u;
 
 export function extraRouteOf(pathname: string): ExtraRoute | undefined {
@@ -76,7 +77,7 @@ export function extraRouteOf(pathname: string): ExtraRoute | undefined {
     return undefined;
   }
   const [, page, owner, repo, number] = cardAddressPattern.exec(normalized) ?? [];
-  if (owner !== undefined && repo !== undefined && number !== undefined) return { kind: page === "deposit" ? "CardDeposit" : "Card", owner, repo, number };
+  if (owner !== undefined && repo !== undefined && number !== undefined && githubLoginPattern.test(owner) && repo !== "." && repo !== "..") return { kind: page === "deposit" ? "CardDeposit" : "Card", owner, repo, number };
   switch (normalized) {
     case "/deposit":
       return { kind: "Deposit" };
