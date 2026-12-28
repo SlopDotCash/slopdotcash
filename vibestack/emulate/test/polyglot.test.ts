@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees medusa-commercetools-pinecone SDK imports", () => {
+    const root = makeTempDir("vs-emu-medusa-commercetools-pinecone-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "@medusajs/medusa-js";',
+        'import x1 from "@commercetools/platform-sdk";',
+        'import x2 from "@pinecone-database/pinecone";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["commercetools", "medusa", "pinecone"]);
+  });
+});
