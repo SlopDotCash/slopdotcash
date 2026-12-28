@@ -244,6 +244,39 @@ describe("emulate/polyglot audit & comment stripping", () => {
   });
 });
 
+describe('emulate/rust grouped imports (spec/governance.md, "Story: Complete the approved MVP with auditable evidence")', () => {
+  it("sees a Rust SDK crate in a grouped, leading-colon, or fully qualified path", () => {
+    const root = makeTempDir("vs-emu-rs-grouped-");
+    writeFiles(root, {
+      "src/client.rs": [
+        "use {async_openai::Client, reqwest::Client as Http};",
+        "use {",
+        "    async_stripe::Client as StripeClient,",
+        "    std::io,",
+        "};",
+        "use ::octocrab::Octocrab;",
+        "fn build() -> aws_sdk_s3::Client { todo!() }",
+        "let bot = teloxide :: Bot::new(token);",
+        "use crate::async_openai::LocalClient;",
+      ].join("\n"),
+      "src/local.rs": [
+        "use crate::anthropic_sdk::LocalClient;",
+        "let client = self::slack_morphism::LocalClient::new();",
+      ].join("\n"),
+    });
+
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual([
+      "aws",
+      "github",
+      "openai",
+      "stripe",
+      "telegram",
+    ]);
+    expect(audit.httpClients.map((h) => h.service)).toEqual(["reqwest"]);
+  });
+});
+
 describe("redact/polyglot & web3 secret redaction", () => {
   const pypiToken = `pypi-AgEI${"test".repeat(8)}`;
   const cratesToken = `cio${"test".repeat(8)}`;
