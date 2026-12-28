@@ -669,6 +669,12 @@ const SKIP_DIR_NAMES = new Set([
   "DerivedData",
   ".gradle",
   "build",
+  ".next",
+  ".nuxt",
+  ".svelte-kit",
+  ".turbo",
+  "vendor",
+  "Pods",
 ]);
 const SOURCE_FILE_RE = /\.(?:[mc]?ts|tsx|[mc]?jsx?|vibex?|rs|py|sol|swift|kt)$/;
 const IMPORT_SPECIFIER_RE = /(?:from\s+|import\s*\(\s*|require\s*\(\s*)["']([^"']+)["']/g;

@@ -584,3 +584,18 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("skips framework build output and vendored dependency directories", () => {
+    const root = makeTempDir("vs-emu-generated-dirs-");
+    writeFiles(root, {
+      "src/app.ts": 'import OpenAI from "openai";\n',
+      "src/.next/static/chunk.ts": 'export const u = "https://api.stripe.com/v1";\n',
+      "src/vendor/pkg/index.ts": 'export const u = "https://api.twilio.com/2010";\n',
+      "src/Pods/Stripe/index.ts": 'export const u = "https://api.slack.com/api";\n',
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service)).toEqual(["openai"]);
+  });
+});
