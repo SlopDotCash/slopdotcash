@@ -57,7 +57,7 @@ effect function createdKey(actor: Actor) {
     sql`UPDATE agent_keys SET revoked_at = ${at} WHERE github_id = ${actor.githubId} AND revoked_at IS NULL`,
     sql`INSERT INTO agent_keys (key_sha256, github_id, created_at) VALUES (${hash}, ${actor.githubId}, ${at})`,
   ])
-  return { ...(try keyStatus(actor.githubId)), secret } satisfies AgentKeyCreated
+  return { key: { createdAt: at, lastUsedAt: null }, secret } satisfies AgentKeyCreated
 }
 
 effect function revokedKey(actor: Actor) {

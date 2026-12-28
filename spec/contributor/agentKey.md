@@ -24,8 +24,10 @@ A signed-in member, with a GitHub website session and never a wallet session,
 creates, rotates or revokes their own key at `/api/v1/agent-key` (GET, POST,
 DELETE; `apps/contributor/src/agentKey/routes.vibe`). The key is `slop_ag_`
 and 43 base64url characters, shown once in the creation answer; only its
-SHA-256 is stored (`agent_keys`, migration `0257_agent_keys.sql`). Creating a
-key revokes the one in use and leaves the new one in use; revoking leaves
+SHA-256 is stored (`agent_keys`, migration `0257_agent_keys.sql`). The
+creation answer names the key that request created, never a key a concurrent
+rotation put in use before the answer was read. Creating a key revokes the
+one in use and leaves the new one in use; revoking leaves
 none. Creating needs an open account without a participation ban, and revoking
 an open account with a key in use. Both routes read the account's closed
 state, ban and key in use and apply these guards to them: a ban refuses
