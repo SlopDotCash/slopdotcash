@@ -18,7 +18,7 @@ const font = (zapf: Uint8Array): Uint8Array => {
   return bytes;
 };
 
-const zapf1 = (offsets: number[], extraLength = 4): Uint8Array => {
+const zapf1 = (offsets: number[], extraLength = 16): Uint8Array => {
   const bytes = new Uint8Array(10 + 4 * offsets.length + extraLength);
   const view = new DataView(bytes.buffer);
   view.setUint16(0, 1);
@@ -36,6 +36,7 @@ describe('scanner sfnt Zapf glyph info offsets (spec/security/admission.md, "Eve
     expect(wellFormedImage("a.ttf", font(zapf1([10])))).toBeNull();
     expect(wellFormedImage("a.ttf", font(zapf1([100])))).toBeNull();
     expect(wellFormedImage("a.ttf", font(zapf1([14], 1)))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(zapf1([14], 8)))).toBeNull(); // truncated info record
     // Version 2 carries a lookup format at +8, not the v1 glyph offset
     // array, so it is admitted on header shape: known format only.
     const zapf2 = (format: number): Uint8Array => {

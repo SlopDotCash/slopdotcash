@@ -234,7 +234,10 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
       if (table.length < arrayEnd) return false;
       for (let i = 0; i < glyphs; i += 1) {
         const info = uint32(bytes, table.offset + 10 + 4 * i);
-        if (info !== 0 && (info < arrayEnd || info + 2 > table.length)) return false;
+        // A glyph info record opens with group/feat offsets, flags and a
+        // text length, and closes its header with an identifier count:
+        // at least 12 bytes must fit, not just a 2-byte count.
+        if (info !== 0 && (info < arrayEnd || info + 12 > table.length)) return false;
       }
       return true;
     });
