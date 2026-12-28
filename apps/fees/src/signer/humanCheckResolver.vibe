@@ -159,7 +159,7 @@ effect function recordOnChain(depositId: string, contract: string) {
 effect function spentToday(nowMs: number) {
   const day = (try isoAt(nowMs)).slice(0, 10)
   const row = try first(Spent, sql`SELECT coalesce(sum(CAST(maximum_native_wei AS INTEGER)), 0) AS spent FROM human_check_resolver_sends
-    WHERE substr(signed_at, 1, 10) = ${day} AND status IN ('signed', 'finalized')`)
+    WHERE substr(signed_at, 1, 10) = ${day}`)
   return row?.spent ?? 0
 }
 
