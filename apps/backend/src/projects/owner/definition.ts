@@ -647,11 +647,12 @@ function validateMaintainerShare(reward: Json, field: string): void {
 
 interface RewardOptions {
   readonly allowLegacyExternalPrizeFee: boolean;
+  readonly historical?: boolean;
   readonly escrow: Json | undefined;
   readonly rewardAsset: Json | undefined;
 }
 
-function validateReward(value: unknown, field: string, { allowLegacyExternalPrizeFee, escrow, rewardAsset }: RewardOptions): Json {
+function validateReward(value: unknown, field: string, { allowLegacyExternalPrizeFee, historical, escrow, rewardAsset }: RewardOptions): Json {
   const reward = record(value, field);
   const optional = ["externalOpportunity", "externalEvaluations", "cycleCaps", "honorSystem", "maintainerShare", "maintainerShareHistory", "payoutExclusions", "reviewBudget"].filter((key) => Object.hasOwn(reward, key));
   exactKeys(reward, ["chain", "committedMinor", "currency", "cycle", "feeBasisPoints", "fundingState", "kind", "monthlyCapDisplay", "monthlyCapMinor", "paymentMode", "rewardStartAt", "unusedFunds", ...optional], field);
@@ -667,7 +668,8 @@ function validateReward(value: unknown, field: string, { allowLegacyExternalPriz
   validateMaintainerShare(reward, field);
   if (reward.paymentMode !== "disabled" && reward.paymentMode !== "enabled") fail(`${field}.paymentMode is invalid`);
   text(reward.monthlyCapDisplay, `${field}.monthlyCapDisplay`, { max: 80 });
-  timestamp(reward.rewardStartAt, `${field}.rewardStartAt`);
+  const rewardStartAt = timestamp(reward.rewardStartAt, `${field}.rewardStartAt`);
+  if (historical !== true && rewardStartAt < "2020-01-01T00:00:00.000Z") fail(`${field}.rewardStartAt must not predate 2020`);
   const expectedFeeBasisPoints = railFeeBasisPoints(reward.kind === "external-prize-share" ? "PrizeShareRail" : escrow === undefined ? "UnvaultedPoolRail" : "VaultPoolRail");
   const legacyExternalPrizeFee = allowLegacyExternalPrizeFee && reward.kind === "external-prize-share" && reward.feeBasisPoints === 100;
   if (reward.cycle !== "calendar-month-utc" || (reward.feeBasisPoints !== expectedFeeBasisPoints && !legacyExternalPrizeFee)) fail(`${field} cycle or fee policy is invalid`);
@@ -689,7 +691,7 @@ function validateReward(value: unknown, field: string, { allowLegacyExternalPriz
     )
       fail(`${field} monthly pool policy is inconsistent`);
     if (Object.hasOwn(reward, "cycleCaps")) {
-      if (!Array.isArray(reward.cycleCaps) || reward.cycleCaps.length === 0) fail(`${field}.cycleCaps must be a nonempty array`);
+      if (!Array.isArray(reward.cycleCaps) || reward.cycleCaps.length === 0 || (historical !== true && reward.cycleCaps.length > 240)) fail(`${field}.cycleCaps must be a nonempty array of at most 240 months`);
       let previousCycle = "";
       for (const entry of reward.cycleCaps) {
         const cap = record(entry, `${field}.cycleCaps entry`);
@@ -861,7 +863,7 @@ function validateProjectDefinition(value: unknown, { trusted, historical }: Defi
   if (rewardAsset !== undefined && reward?.kind !== "monthly-pool") fail("project.rewardAsset requires a monthly pool");
   const generated = skill.sourcePath === contributorTemplate;
   if (generated !== (reviewSkill.sourcePath === reviewerTemplate) || (generated && project.contribution === undefined)) fail("generated project skills need both templates and project.contribution");
-  const validReward = validateReward(project.reward, "project.reward", { allowLegacyExternalPrizeFee: historical, escrow, rewardAsset });
+  const validReward = validateReward(project.reward, "project.reward", { allowLegacyExternalPrizeFee: historical, historical, escrow, rewardAsset });
   validateFunding(project.funding, id);
   const bounty = isRecord(project.securityBounty) ? project.securityBounty : undefined;
   const privateVaults = list(isRecord(bounty?.settlement) ? bounty.settlement.deployments : undefined).filter(isRecord);

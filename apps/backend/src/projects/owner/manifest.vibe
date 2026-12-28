@@ -164,7 +164,9 @@ export function shiftPeriod(period: string, delta: number): string {
 
 function monthsThrough(rewardStartAt: string, last: string): ReadonlyArray<string> {
   const months: string[] = []
-  for (let id = rewardStartAt.slice(0, 7); id <= last; id = shiftPeriod(id, 1)) months.push(id)
+  const earliest = shiftPeriod(last, -239)
+  const start = rewardStartAt.slice(0, 7)
+  for (let id = start < earliest ? earliest : start; id <= last; id = shiftPeriod(id, 1)) months.push(id)
   return months
 }
 

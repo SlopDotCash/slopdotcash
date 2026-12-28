@@ -121,3 +121,19 @@ it('refuses an empty host label in the steward website too (spec/backend/project
   expect(definitionProblem(withWebsite("https://.example.org/"), {})).toMatch(/project\.steward\.website is not an allowed HTTPS URL/);
   expect(definitionProblem(withWebsite("https://example..org/"), {})).toMatch(/project\.steward\.website is not an allowed HTTPS URL/);
 });
+
+it('refuses a reward start before 2020, whose generated cycle caps would outgrow the revision limit (spec/backend/projects.md, "Owner revisions publish at once against the expected revision")', () => {
+  const project = projectWithAlias(undefined);
+  project.reward = { ...project.reward, rewardStartAt: "0001-01-01T00:00:00.000Z" };
+  expect(definitionProblem(project, {})).toContain("rewardStartAt must not predate 2020");
+});
+
+it('refuses more than 240 cycle caps (spec/backend/projects.md, "Owner revisions publish at once against the expected revision")', () => {
+  const project = projectWithAlias(undefined);
+  const caps = Array.from({ length: 241 }, (_, index) => {
+    const total = 2020 * 12 + index;
+    return { cycleId: `${String(Math.floor(total / 12))}-${String((total % 12) + 1).padStart(2, "0")}`, monthlyCapMinor: "1000000000" };
+  });
+  project.reward = { ...project.reward, cycleCaps: caps };
+  expect(definitionProblem(project, {})).toContain("cycleCaps must be a nonempty array of at most 240 months");
+});
