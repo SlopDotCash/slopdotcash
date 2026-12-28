@@ -593,6 +593,8 @@ const KNOWN_SDK_TO_SERVICE: Readonly<Record<string, string>> = {
   "@deepgram/sdk": "deepgram",
   "livekit-server-sdk": "livekit",
   "livekit-client": "livekit",
+  mongodb: "mongodb",
+  mongoose: "mongodb",
   cloudflare: "cloudflare",
   "@linear/sdk": "linear",
   octokit: "github",
