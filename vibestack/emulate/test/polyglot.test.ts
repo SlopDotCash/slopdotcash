@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees inngest and trigger SDK imports", () => {
+    const root = makeTempDir("vs-emu-inngest-trigger-sdk-");
+    writeFiles(root, {
+      "src/app.ts": ['import { Inngest } from "inngest";',
+        'import { task } from "@trigger.dev/sdk";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["inngest", "trigger"]);
+  });
+});
