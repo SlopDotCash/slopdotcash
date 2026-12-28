@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulate/contract path canonicalization", () => {
+  it("hashes equivalent contract file spellings identically", () => {
+    const root = makeTempDir("vs-emu-contract-path-");
+    writeFiles(root, { "a/b.ts": "export const x = 1;\n" });
+    const canonical = computeContractHash(root, ["a/b.ts"]);
+    expect(computeContractHash(root, ["a//b.ts"])).toBe(canonical);
+    expect(computeContractHash(root, ["a/./b.ts"])).toBe(canonical);
+    expect(computeContractHash(root, ["x/../a/b.ts"])).toBe(canonical);
+  });
+});

@@ -106,7 +106,7 @@ function normalizeContractFileEntry(file: string, source?: string, index?: numbe
   if (lexNorm === ".." || lexNorm.startsWith("../")) {
     throw new Error(`${prefix}Emulator contract file escapes project root: ${file}`);
   }
-  return relPosix;
+  return lexNorm;
 }
 
 function resolveManifestFilePath(root: string, manifestPath: string): string {
