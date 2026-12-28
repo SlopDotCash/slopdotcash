@@ -70,6 +70,8 @@ effect function fresh() {
   try area.sql("DELETE FROM tangled_links")
   try area.sql("DELETE FROM tangled_link_flows")
   try area.sql("DELETE FROM identity_rate_limits")
+  world.dnsStatus = undefined
+  world.wellKnownStatus = undefined
   world.calls.splice(0)
 }
 
@@ -134,6 +136,24 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       own: { did: tangledAlice, handle: "alice.tngl.sh" },
       cache: "public, max-age=300",
       links: [listed(alice)],
+    })
+  })
+
+  it.effect(`handleLookupDownIsUnavailable: a handle whose DNS and well-known lookups fail transiently is unavailable, not missing (${story}; spec/backend/blueskyReply.md, "An account is found from its handle, and only one whose data server names a single authorization server is signed in")`, () => effect {
+    try fresh()
+    const area = try Area
+    const alice = try member("101", "alice-gh")
+    world.wellKnownStatus = 500
+    const wellKnownDown = shown(try started(alice.cookie))
+    world.dnsStatus = 2
+    world.wellKnownStatus = 404
+    const dnsDown = shown(try started(alice.cookie))
+    world.dnsStatus = undefined
+    world.wellKnownStatus = undefined
+    try same({ wellKnownDown, dnsDown, flows: try area.sql("SELECT state_hash FROM tangled_link_flows") }, {
+      wellKnownDown: [503, "temporarily_unavailable"],
+      dnsDown: [503, "temporarily_unavailable"],
+      flows: [],
     })
   })
 

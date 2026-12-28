@@ -18,6 +18,8 @@ export interface World {
   scope: string
   readonly refused: Set<string>
   tangledIssuer: string
+  dnsStatus?: number
+  wellKnownStatus?: number
 }
 
 export const issuer = "https://bsky.social"
@@ -67,13 +69,15 @@ function document(did: string, handle: string, server: string) {
 const dnsRecords: Readonly<Record<string, string>> = { "_atproto.alice.bsky.social": alice, "_atproto.bob.example.com": bob, "_atproto.dave.example.com": dave }
 const wellKnown: Readonly<Record<string, string>> = { "alice.tngl.sh": tangledAlice, "carol.tngl.sh": carol, "erin.example.com": erin }
 
-function dns(url: URL) {
+function dns(world: World, url: URL) {
+  if (world.dnsStatus !== undefined) return answer(200, { Status: world.dnsStatus })
   const did = dnsRecords[url.searchParams.get("name") ?? ""]
   return answer(200, did === undefined ? { Status: 0 } : { Status: 0, Answer: [{ name: url.searchParams.get("name"), type: 16, data: `"did=${did}"` }] })
 }
 
-function handleHost(url: URL) {
+function handleHost(world: World, url: URL) {
   if (url.pathname === "/.well-known/did.json" && url.host === "erin.example.com") return answer(200, document(erin, "erin.example.com", "tngl.sh"))
+  if (url.pathname === "/.well-known/atproto-did" && world.wellKnownStatus !== undefined) return answer(world.wellKnownStatus, {})
   const did = wellKnown[url.host]
   return url.pathname === "/.well-known/atproto-did" && did !== undefined ? new WebResponse(`${did}\n`, { status: 200, headers: { "content-type": "text/plain" } }) : answer(404, {})
 }
@@ -153,8 +157,8 @@ export function blueskyFake(world: World): Handler {
     const response = url.host === "bsky.social" || tangledServer ? authorizationServer(world, url, form, nonce)
       : url.host === "plc.directory" ? directory(url.pathname)
       : url.host === "public.api.bsky.app" ? publicApi(url)
-      : url.host === "cloudflare-dns.com" ? dns(url)
-      : url.host.endsWith(".tngl.sh") || url.host === "erin.example.com" ? handleHost(url)
+      : url.host === "cloudflare-dns.com" ? dns(world, url)
+      : url.host.endsWith(".tngl.sh") || url.host === "erin.example.com" ? handleHost(world, url)
       : dataServer(world, url, authorization, nonce, json)
     world.calls.push({ at: `${request.method} ${url.host}${url.pathname}`, status: response.status, dpop, authorization, form, json })
     return response
