@@ -78,3 +78,8 @@ export function namesAccounts(action: EnforcementAction, decisionRequired: boole
 export function isWebLink(reference: string): boolean {
   return /^https?:\/\//iu.test(reference);
 }
+
+/** @throws {never} */
+export function effectiveAction(actions: ReadonlyArray<EnforcementAction>, chosen: EnforcementAction): EnforcementAction {
+  return actions.includes(chosen) ? chosen : (actions[0] ?? chosen);
+}

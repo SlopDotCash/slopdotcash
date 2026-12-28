@@ -5,7 +5,7 @@ import { type FormEvent, useId, useRef, useState } from "react";
 import type { PageRuntime } from "../../app/runtime.vibe";
 import { decideEnforcement, enforcementRequest, previewEnforcement, type Reviewed } from "../../flows/projects/admin.vibe";
 import { isAdminActionAccessLoss } from "../../session/adminAccess.vibe";
-import { actionLabel, availableActions, type EnforcementAction, isEnforcementAction, namesAccounts, restrictionPresentation } from "./enforcement.ts";
+import { actionLabel, availableActions, effectiveAction, type EnforcementAction, isEnforcementAction, namesAccounts, restrictionPresentation } from "./enforcement.ts";
 import { EnforcementPreviewFacts, EnforcementSummary } from "./EnforcementSummary.tsx";
 import { act, Chip } from "./parts.tsx";
 import type { AdminProject } from "./projects.ts";
@@ -26,7 +26,8 @@ export function EnforcementPanel({ runtime, project, actorId, onAccessLost, onDo
   const enforcement = project.enforcement;
   const actions = availableActions(enforcement);
   const headingId = useId();
-  const [action, setAction] = useState<EnforcementAction>(actions[0] ?? "quarantine");
+  const [chosenAction, setAction] = useState<EnforcementAction>(actions[0] ?? "quarantine");
+  const action = effectiveAction(actions, chosenAction);
   const [reason, setReason] = useState("");
   const [evidence, setEvidence] = useState("");
   const [responsible, setResponsible] = useState("");
@@ -79,6 +80,10 @@ export function EnforcementPanel({ runtime, project, actorId, onAccessLost, onDo
       return;
     }
     if (latestKeyRef.current !== submitted.key) return;
+    setReview(null);
+    setReason("");
+    setEvidence("");
+    setResponsible("");
     onDone("Recorded.");
   };
 
