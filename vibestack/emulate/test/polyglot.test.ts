@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift shopifybuy-deepgram-elevenlabs SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-shopifybuy-deepgram-elevenlabs-");
+    writeFiles(root, {
+      "src/App.swift": ["import ShopifyBuy", "import Deepgram", "import ElevenLabs"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["deepgram", "elevenlabs", "shopify"]);
+  });
+});
