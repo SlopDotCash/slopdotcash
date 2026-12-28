@@ -99,6 +99,56 @@ describe("publish-skill redirect and credential hardening", () => {
     }
   });
 
+  test("bounds an oversized registry response instead of echoing it whole in the receipt", async () => {
+    const scratch = makeCommittedSkillRepo();
+    const prevToken = process.env.SLOP_TEST_PUBLISH_BIG_TOKEN;
+    const server = createServer((req, res) => {
+      req.resume();
+      req.on("end", () => {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ id: "published", pad: "a".repeat(2 * 1024 * 1024) }));
+      });
+    });
+    await new Promise<void>((resolve) => {
+      server.listen(0, "127.0.0.1", () => resolve());
+    });
+    const address = server.address() as AddressInfo;
+
+    try {
+      process.env.SLOP_TEST_PUBLISH_BIG_TOKEN = "test-big-secret";
+      const rec = createRecorder();
+      expect(
+        await runCli({
+          argv: [
+            "publish-skill",
+            "publish",
+            "--skill",
+            "slop-contributor",
+            "--registry",
+            `http://127.0.0.1:${String(address.port)}/v1/skills`,
+            "--token-env",
+            "SLOP_TEST_PUBLISH_BIG_TOKEN",
+            "--json",
+          ],
+          commands,
+          rootDir: scratch,
+          cwd: scratch,
+          io: rec.io,
+        }),
+      ).toBe(0);
+      expect(rec.out()).toContain('"published": true');
+      expect(rec.out()).toContain("truncated");
+      expect(rec.out().length).toBeLessThan(20_000);
+    } finally {
+      if (prevToken === undefined) delete process.env.SLOP_TEST_PUBLISH_BIG_TOKEN;
+      else process.env.SLOP_TEST_PUBLISH_BIG_TOKEN = prevToken;
+      await new Promise<void>((resolve) => {
+        server.close(() => resolve());
+      });
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
   test("rejects registry URLs with embedded credentials without echoing secrets", async () => {
     const scratch = makeCommittedSkillRepo();
     const prevBase = process.env.CLAWHUB_BASE_URL;
