@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees database-redis-mongo env vars", () => {
+    const root = makeTempDir("vs-emu-database-redis-mongo-env-");
+    writeFiles(root, {
+      "src/env.ts": ["export const v0 = process.env.SUPABASE_DATABASE_URL;",
+        "export const v1 = process.env.UPSTASH_REDIS_URL;",
+        "export const v2 = process.env.MONGODB_URI;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["mongodb", "supabase", "upstash"]);
+  });
+});
