@@ -584,3 +584,17 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees the legacy google.generativeai Python SDK", () => {
+    const root = makeTempDir("vs-emu-py-generativeai-");
+    writeFiles(root, {
+      "pyproject.toml": '[project]\nname = "svc"\n',
+      "src/ai.py": "import google.generativeai as genai\n",
+      "src/ai2.py": "from google import generativeai\n",
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(2);
+    expect(audit.uncovered.map((s) => s.service)).toEqual(["google-ai"]);
+  });
+});

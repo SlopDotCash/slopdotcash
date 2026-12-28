@@ -689,6 +689,7 @@ const PYTHON_SDK_TO_SERVICE: Readonly<Record<string, string>> = {
   openai: "openai",
   anthropic: "anthropic",
   "google.genai": "google-ai",
+  "google.generativeai": "google-ai",
   stripe: "stripe",
   slack_sdk: "slack",
   twilio: "twilio",
@@ -1672,7 +1673,7 @@ export function auditExternalServices(root: string, options?: AuditExternalServi
           const modPath = fromMatch[1]!;
           const imported = fromMatch[2]!;
           let service = inferServiceFromPythonModule(modPath);
-          if (!service && modPath === "google" && /\bgenai\b/.test(imported)) {
+          if (!service && modPath === "google" && /\b(?:genai|generativeai)\b/.test(imported)) {
             service = "google-ai";
           }
           if (service) record({ kind: "sdk", service, value: modPath, file: relFile, line: lineNo });
