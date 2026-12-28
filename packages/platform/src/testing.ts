@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, utimesSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { dirname, join } from "node:path";
 import { Effect, Schema } from "effect";
@@ -182,6 +182,15 @@ export async function bundle(root: string, { config = "vite.config.ts", entry }:
   const lockKey = `${config}:${entry ?? "default"}`.replace(/[^A-Za-z0-9._-]+/gu, "_");
   const lockDir = join(outDir, `.lock-${lockKey}`);
   await acquireBundleLock(lockDir);
+  const heartbeat = setInterval(() => {
+    try {
+      const now = new Date();
+      utimesSync(lockDir, now, now);
+    } catch {
+      void 0;
+    }
+  }, 30_000);
+  heartbeat.unref();
   try {
     const probe = await createBuilder({ root, configFile, logLevel: "error" });
     const built = Object.entries(probe.environments).flatMap(([name, environment]) => {
@@ -215,6 +224,7 @@ export async function bundle(root: string, { config = "vite.config.ts", entry }:
       rmSync(stageDir, { recursive: true, force: true });
     }
   } finally {
+    clearInterval(heartbeat);
     rmSync(lockDir, { recursive: true, force: true });
   }
 }
