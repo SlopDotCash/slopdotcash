@@ -50,6 +50,20 @@ layer(NodeServices.layer)((it) => {
     }, { shipped: undefined, same: undefined, paused: undefined, slopbotAhead: disagreement, serviceAhead: disagreement, otherList: disagreement, siteBehind: disagreement, unknown: disagreement })
   })
 
+  it.effect("A reviewed route on the card service or the notice Worker stops the release before it can publish a public address (spec/operations/release.md, \"Workers publish before the static site, each only when its own release variable is enabled\")", () => effect {
+    const reviewed = try readReviewed(repoRoot)
+    const routed = (name: string, raw: Readonly<Record<string, unknown>>) => reviewed.map((entry): Reviewed => entry.file.name === name ? { ...entry, file: { ...entry.file, routes: [{ pattern: "cards.slop.cash", custom_domain: true }] }, raw: { ...entry.raw, ...raw } } : entry)
+    assert.deepStrictEqual([
+      isolationIssue(routed("slop-cards", { routes: [{ pattern: "cards.slop.cash", custom_domain: true }] })),
+      isolationIssue(routed("slop-notify", { route: "notify.slop.cash/*" })),
+      isolationIssue(routed("slop-notify-staging", { routes: [{ pattern: "notify-staging.slop.cash", custom_domain: true }] })),
+    ], [
+      "apps/cards/wrangler/cards.production.jsonc must name no route: the card service and the notice Worker have no public address",
+      "apps/operations/wrangler/notify.production.jsonc must name no route: the card service and the notice Worker have no public address",
+      "apps/operations/wrangler/notify.staging.jsonc must name no route: the card service and the notice Worker have no public address",
+    ])
+  })
+
   it.effect("The site reaches the card service only after a production release published it", () => effect {
     const reviewed = try readReviewed(repoRoot)
     const site = try fromNullishOr(reviewed.find((entry) => entry.path.endsWith("pages.production.jsonc")))

@@ -343,7 +343,9 @@ export function isolationIssue(reviewed: ReadonlyArray<Reviewed>) {
     }
   }
   const exposed = deployable.find((entry) => !isPages(entry) && (entry.file.workers_dev !== false || entry.file.preview_urls !== false))
-  return exposed === undefined ? undefined : `${exposed.path} must disable workers.dev and preview URLs`
+  if (exposed !== undefined) return `${exposed.path} must disable workers.dev and preview URLs`
+  const routed = deployable.find((entry) => ((entry.app === "cards" && entry.worker === "cards") || (entry.app === "operations" && entry.worker === "notify")) && ((entry.file.routes ?? []).length > 0 || entry.raw.route !== undefined))
+  return routed === undefined ? undefined : `${routed.path} must name no route: the card service and the notice Worker have no public address`
 }
 
 export function pagesOf(reviewed: ReadonlyArray<Reviewed>, environment: Environment) {
