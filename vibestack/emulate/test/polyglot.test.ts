@@ -584,3 +584,18 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("skips generated sources like other build output", () => {
+    const root = makeTempDir("vs-emu-generated-");
+    writeFiles(root, {
+      "src/__generated__/client.ts": 'import Stripe from "stripe";\n',
+      "src/generated/api.ts": 'import OpenAI from "openai";\n',
+      "src/schema.generated.ts": 'import { Resend } from "resend";\n',
+      "src/app.ts": 'import twilio from "twilio";\n',
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service)).toEqual(["twilio"]);
+  });
+});

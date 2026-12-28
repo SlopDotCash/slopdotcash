@@ -1077,14 +1077,15 @@ function walkSourceFiles(root: string, relDir: string, ignoreDirs: readonly stri
     if (SKIP_DIR_NAMES.has(entry.name)) continue;
     const childRel = normalizeRelPosix(path.posix.join(normDir, entry.name));
     if (entry.isDirectory()) {
-      if (entry.name === "test" || entry.name === "tests" || entry.name === "__tests__") continue;
+      if (entry.name === "test" || entry.name === "tests" || entry.name === "__tests__" || entry.name === "__generated__" || entry.name === "generated") continue;
       if (isIgnoredDir(childRel, ignoreDirs)) continue;
       walkSourceFiles(root, childRel, ignoreDirs, out);
     } else if (
       entry.isFile() &&
       SOURCE_FILE_RE.test(entry.name) &&
       !entry.name.endsWith(".d.ts") &&
-      !SKIP_FIXTURE_FILE_RE.test(entry.name)
+      !SKIP_FIXTURE_FILE_RE.test(entry.name) &&
+      !/\.(?:generated|gen)\.[mc]?[tj]sx?$/i.test(entry.name)
     ) {
       out.push(childRel);
     }
