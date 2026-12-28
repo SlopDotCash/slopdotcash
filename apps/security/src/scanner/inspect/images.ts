@@ -218,7 +218,27 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
   const tables = directory(bytes, 12, count, 16, (index) => ({ tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 8), length: uint32(bytes, index + 12) }));
   const end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
   const head = tables?.findLast((table) => table.tag === "head" || table.tag === "bhed");
-  return end !== null && head !== undefined && head.length >= 12 && bytes.length <= align4(end);
+  const zapfOk = (tables ?? [])
+    .filter((table) => table.tag === "Zapf")
+    .every((table) => {
+      if (table.length < 8 || ![1, 2].includes(uint16(bytes, table.offset)) || uint16(bytes, table.offset + 2) !== 0) return false;
+      const extra = uint32(bytes, table.offset + 4);
+      if (extra !== 0 && (extra < 8 || extra >= table.length)) return false;
+      if (uint16(bytes, table.offset) === 2) return table.length >= 10 && [0, 2, 4, 6, 8, 10].includes(uint16(bytes, table.offset + 8));
+      // Version 1 counts its glyphs, then stores one uint32 offset per glyph
+      // to that glyph's info record (0 for none), so the table must hold the
+      // whole offset array and every record it points at.
+      if (table.length < 10) return false;
+      const glyphs = uint16(bytes, table.offset + 8);
+      const arrayEnd = 10 + 4 * glyphs;
+      if (table.length < arrayEnd) return false;
+      for (let i = 0; i < glyphs; i += 1) {
+        const info = uint32(bytes, table.offset + 10 + 4 * i);
+        if (info !== 0 && (info < arrayEnd || info + 2 > table.length)) return false;
+      }
+      return true;
+    });
+  return end !== null && head !== undefined && head.length >= 12 && zapfOk && bytes.length <= align4(end);
 }
 
 function wellFormedWoff(bytes: Uint8Array): boolean {
