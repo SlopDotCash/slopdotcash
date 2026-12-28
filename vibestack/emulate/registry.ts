@@ -744,8 +744,12 @@ function normalizeServiceSlug(raw: string): string {
 
 function inferServiceFromSdk(specifier: string): string | undefined {
   if (specifier.startsWith(".") || specifier.startsWith("/") || specifier.startsWith("node:")) return undefined;
-  const parts = specifier.split("/");
-  const pkgName = specifier.startsWith("@") && parts.length >= 2 ? `${parts[0]}/${parts[1]}` : parts[0]!;
+  const bare = specifier.startsWith("npm:") ? specifier.slice("npm:".length) : specifier;
+  const parts = bare.split("/");
+  const pkgName =
+    bare.startsWith("@") && parts.length >= 2
+      ? `${parts[0]}/${parts[1]!.split("@")[0]}`
+      : parts[0]!.split("@")[0]!;
   if (Object.hasOwn(KNOWN_SDK_TO_SERVICE, pkgName)) return KNOWN_SDK_TO_SERVICE[pkgName];
   if (pkgName.startsWith("@aws-sdk/")) return "aws";
   if (pkgName.startsWith("@octokit/")) return "github";
