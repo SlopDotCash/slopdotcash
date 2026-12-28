@@ -185,8 +185,8 @@ function resolveTaskNeeds(root: string, args: readonly string[], tasks: readonly
     && config.globalDependencies.some((dep) => typeof dep === "string" && isFormalToolchainRef(dep));
   const globalRuntimeToolchain = Array.isArray(config.globalDependencies)
     && config.globalDependencies.some((dep) => typeof dep === "string" && isRuntimeToolchainRef(dep));
-  const globalEvaluator = Array.isArray(config.globalEnv)
-    && config.globalEnv.includes("VIBESTACK_QUINT_EVALUATOR");
+  const globalEvaluator = [config.globalEnv, config.globalPassThroughEnv]
+    .some((env) => Array.isArray(env) && env.includes("VIBESTACK_QUINT_EVALUATOR"));
   let toolchainFormal = globalFormalToolchain;
   let toolchainRuntime = globalRuntimeToolchain;
   let evaluator = globalEvaluator;
@@ -220,7 +220,7 @@ function resolveTaskNeeds(root: string, args: readonly string[], tasks: readonly
         toolchainRuntime = true;
       }
     }
-    if (!evaluator && Array.isArray(def.env) && def.env.includes("VIBESTACK_QUINT_EVALUATOR")) {
+    if (!evaluator && [def.env, def.passThroughEnv].some((env) => Array.isArray(env) && env.includes("VIBESTACK_QUINT_EVALUATOR"))) {
       evaluator = true;
     }
     if (only || !Array.isArray(def.dependsOn)) continue;
