@@ -91,6 +91,7 @@ interface MergeSummary {
   readonly capped: boolean;
   readonly observed: string;
   readonly busiest: MergeActivityRow;
+  readonly merged: number;
   readonly stale: boolean;
 }
 
@@ -104,8 +105,9 @@ function summary(rows: ReadonlyArray<ReadRow>): MergeSummary | undefined {
     capped: found.capped || row.waitingCapped,
     observed: row.observedAt < found.observed ? row.observedAt : found.observed,
     busiest: row.mergedOutsideLast30Days > found.busiest.mergedOutsideLast30Days ? row : found.busiest,
+    merged: found.merged + row.mergedOutsideLast30Days,
     stale: found.stale || stale,
-  }), { last: first.row.lastMergedAt, waiting: first.row.waitingOutside, capped: first.row.waitingCapped, observed: first.row.observedAt, busiest: first.row, stale: first.stale });
+  }), { last: first.row.lastMergedAt, waiting: first.row.waitingOutside, capped: first.row.waitingCapped, observed: first.row.observedAt, busiest: first.row, merged: first.row.mergedOutsideLast30Days, stale: first.stale });
 }
 
 /** @throws {never} */
@@ -124,7 +126,11 @@ export function mergeActivityLine(rows: ReadonlyArray<MergeActivityRow> | undefi
     found.waiting === 0
       ? "no outside pull request waiting 7+ days"
       : `${found.waiting}${found.capped ? "+" : ""} outside pull ${found.waiting === 1 && !found.capped ? "request" : "requests"} waiting 7+ days for a maintainer`,
-    hours === undefined ? "no outside pull request merged in 30 days" : `outside pull requests merged in a median ${duration(hours)} (30 days)`,
+    hours !== undefined
+      ? `outside pull requests merged in a median ${duration(hours)} (30 days)`
+      : found.merged === 0
+        ? "no outside pull request merged in 30 days"
+        : `${found.merged} outside pull ${found.merged === 1 ? "request" : "requests"} merged in 30 days`,
     `checked ${shortDate(found.observed)}`,
   ];
   return `Merging: ${parts.join(" · ")}`;
