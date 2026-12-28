@@ -1068,20 +1068,49 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
   return [...dirs].sort();
 }
 
-function walkSourceFiles(root: string, relDir: string, ignoreDirs: readonly string[], out: string[]): void {
+function walkSourceFiles(
+  root: string,
+  relDir: string,
+  ignoreDirs: readonly string[],
+  out: string[],
+  visitedDirs: Set<string> = new Set(),
+): void {
   const normDir = normalizeRelPosix(relDir);
   if (isIgnoredDir(normDir, ignoreDirs)) return;
   const fullDir = path.resolve(root, normDir);
   if (!fs.existsSync(fullDir)) return;
+  let realDir: string;
+  try {
+    realDir = fs.realpathSync(fullDir);
+  } catch {
+    return;
+  }
+  if (visitedDirs.has(realDir)) return;
+  visitedDirs.add(realDir);
+  const realRoot = fs.existsSync(root) ? fs.realpathSync(root) : path.resolve(root);
   for (const entry of fs.readdirSync(fullDir, { withFileTypes: true })) {
     if (SKIP_DIR_NAMES.has(entry.name)) continue;
     const childRel = normalizeRelPosix(path.posix.join(normDir, entry.name));
-    if (entry.isDirectory()) {
+    let isDirectory = entry.isDirectory();
+    let isFile = entry.isFile();
+    if (entry.isSymbolicLink()) {
+      try {
+        const targetPath = path.join(fullDir, entry.name);
+        const realTarget = fs.realpathSync(targetPath);
+        if (realTarget !== realRoot && !realTarget.startsWith(`${realRoot}${path.sep}`)) continue;
+        const target = fs.statSync(targetPath);
+        isDirectory = target.isDirectory();
+        isFile = target.isFile();
+      } catch {
+        continue;
+      }
+    }
+    if (isDirectory) {
       if (entry.name === "test" || entry.name === "tests" || entry.name === "__tests__") continue;
       if (isIgnoredDir(childRel, ignoreDirs)) continue;
-      walkSourceFiles(root, childRel, ignoreDirs, out);
+      walkSourceFiles(root, childRel, ignoreDirs, out, visitedDirs);
     } else if (
-      entry.isFile() &&
+      isFile &&
       SOURCE_FILE_RE.test(entry.name) &&
       !entry.name.endsWith(".d.ts") &&
       !SKIP_FIXTURE_FILE_RE.test(entry.name)

@@ -584,3 +584,18 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("follows in-repo symlinked source files without looping", () => {
+    const root = makeTempDir("vs-emu-symlink-src-");
+    writeFiles(root, {
+      "src/app.ts": 'import OpenAI from "openai";\n',
+      "shared/client.ts": 'import Stripe from "stripe";\n',
+    });
+    fs.symlinkSync(path.join(root, "shared", "client.ts"), path.join(root, "src", "linked.ts"));
+    fs.symlinkSync(path.join(root, "src"), path.join(root, "src", "loop"), "dir");
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(2);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["openai", "stripe"]);
+  });
+});
