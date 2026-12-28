@@ -86,6 +86,11 @@ function publicIpv6(hostname: string): boolean {
   if (groups.slice(0, 5).every((group) => group === 0) && groups[5] === 0xffff) {
     return !nonPublicIpv4(`${(groups[6] ?? 0) >> 8}.${(groups[6] ?? 0) & 0xff}.${(groups[7] ?? 0) >> 8}.${(groups[7] ?? 0) & 0xff}`);
   }
+  if (first === 0x2002) {
+    // 6to4 embeds its IPv4 relay in groups 2-3; judge that address, as ::ffff: does.
+    const relay = groups[2] ?? 0;
+    return !nonPublicIpv4(`${second >> 8}.${second & 0xff}.${relay >> 8}.${relay & 0xff}`);
+  }
   if ((first & 0xe000) !== 0x2000) return false;
   if (first === 0x2001 && (second === 0x0db8 || second === 0x0002 || second === 0x0000 || (second & 0xfff0) === 0x0010 || (second & 0xfff0) === 0x0020)) return false;
   if (first === 0x3fff && (second & 0xf000) === 0) return false;
