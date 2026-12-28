@@ -526,6 +526,9 @@ function validateProbeResponse(
   bodyText: string,
   defaultCommitSha: string | undefined,
 ): string | undefined {
+  if (method === "HEAD" && (check.expectJson !== undefined || (check.bodyIncludes?.length ?? 0) > 0)) {
+    return "HEAD probe cannot check a response body: drop expectJson/bodyIncludes or use GET";
+  }
   if (!matchesStatus(status, check.expectedStatus)) {
     return `expected HTTP ${String(check.expectedStatus ?? 200)}, got ${String(status)}`;
   }
