@@ -48,7 +48,7 @@ export function sha256Of(data: string | Uint8Array): string {
 
 /** @throws {RangeError} */
 export function gitObjectId(kind: "blob" | "tree" | "commit", body: Uint8Array): string {
-  if (kind !== "blob" && kind !== "tree" && kind !== "commit") throw new RangeError(`unknown git object kind: ${kind}`);
+  if (kind !== "blob" && kind !== "tree" && kind !== "commit") throw new RangeError(`unsupported git object kind for this API: ${kind}`);
   return bytesToHex(sha1.create().update(utf8ToBytes(`${kind} ${body.length}\0`)).update(body).digest());
 }
 
