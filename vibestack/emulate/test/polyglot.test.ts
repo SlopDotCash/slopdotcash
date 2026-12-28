@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin pusher-ably-cometchat SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-pusher-ably-cometchat-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.pusher.Client", "import io.ably.Client", "import com.cometchat.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["ably", "cometchat", "pusher"]);
+  });
+});
