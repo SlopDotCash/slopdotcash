@@ -43,14 +43,14 @@ const programme = {
 describe("sponsor programme writes expected actor", () => {
   it("names the account that signed the terms, so an account switch cannot bind another sponsor (spec/backend/sponsorProgrammes.md, \"A programme binds its sponsor, project, months, fee rate, rules digest, and signed terms\")", async () => {
     const seen: Array<{ path: string; expected: string | null }> = [];
-    const fetcher: typeof globalThis.fetch = async (input, init) => {
+    const fetcher: typeof globalThis.fetch = (input, init) => {
       const request = new Request(input, init);
       const path = new URL(request.url, "https://slop.cash").pathname;
-      if (path === "/api/v1/project-session") return json(200, { session: { githubId: "7", githubLogin: "octo", admin: false } });
+      if (path === "/api/v1/project-session") return Promise.resolve(json(200, { session: { githubId: "7", githubLogin: "octo", admin: false } }));
       seen.push({ path, expected: request.headers.get("x-slop-expected-github-id") });
-      if (path === "/api/v1/sponsor-programmes") return json(200, { programme });
+      if (path === "/api/v1/sponsor-programmes") return Promise.resolve(json(200, { programme }));
       if (path === "/api/v1/sponsor-programmes/acme-alpha/intents/intent-1/execute") {
-        return json(200, {
+        return Promise.resolve(json(200, {
           programme,
           intent: {
             id: "intent-1",
@@ -64,9 +64,9 @@ describe("sponsor programme writes expected actor", () => {
             resolvedAt: "2026-12-29T02:31:00.000Z",
           },
           receipt: null,
-        });
+        }));
       }
-      return json(404, { error: "not_found" });
+      return Promise.resolve(json(404, { error: "not_found" }));
     };
     const runtime: PageRuntime = ManagedRuntime.make(
       Layer.provideMerge(pageServices(route), Layer.succeed(FetchHttpClient.Fetch, fetcher)),
