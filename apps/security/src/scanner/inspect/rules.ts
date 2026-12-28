@@ -88,7 +88,7 @@ const RULES: Rule[] = [
     threat: "unsafe-execution",
     severity: "high",
     pattern: new RegExp(
-      String.raw`(?:^|[\s;|&()'"])(?:(?:${SUDO_COMMAND}\s+)?(?:${ENV_COMMAND}\s+)?(?:${SHELL_COMMAND}|${INTERPRETER_COMMAND}|${commandToken(String.raw`python(?:3(?:\.\d+)?)?`)}\s+-u)\s+|source\s+|\.\s+)<\(\s*(?:curl|wget)\b`,
+      String.raw`(?:^|[\s;|&()'"])(?:(?:${SUDO_COMMAND}\s+)?(?:${ENV_COMMAND}(?:\s+[A-Za-z_][A-Za-z0-9_]*=[^\s<>()'"]+)*\s+)?(?:${SHELL_COMMAND}|${INTERPRETER_COMMAND})(?:\s+--?[A-Za-z][\w-]*(?:=[^\s<>()'"]+)?)*\s+|source\s+|\.\s+)<\(\s*(?:curl|wget)\b`,
       "iu",
     ),
     summary: "Runs a remote download in a shell via process substitution",
