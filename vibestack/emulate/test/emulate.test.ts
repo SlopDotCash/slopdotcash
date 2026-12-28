@@ -388,6 +388,8 @@ describe("emulate/server", () => {
     expect(verifyPkceS256("wrong-verifier", challenge)).toBe(false);
 
     // paginateSlice
+    expect(paginateSlice(["a", "b"], undefined, Number.NaN)).toEqual({ items: ["a", "b"], nextCursor: "", hasMore: false });
+    expect(paginateSlice(["a", "b"], Buffer.from("0x1", "utf8").toString("base64url"), 1).items).toEqual(["a"]);
     const p1 = paginateSlice(["a", "b", "c", "d", "e"], undefined, 2);
     expect(p1.items).toEqual(["a", "b"]);
     expect(p1.hasMore).toBe(true);

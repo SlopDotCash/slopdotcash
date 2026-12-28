@@ -291,11 +291,12 @@ export function paginateSlice<T>(
   cursor: string | undefined,
   limit: number,
 ): { readonly items: readonly T[]; readonly nextCursor: string; readonly hasMore: boolean } {
-  const safeLimit = Math.max(1, Math.min(limit, 200));
+  const safeLimit = Number.isFinite(limit) ? Math.max(1, Math.min(Math.floor(limit), 200)) : 200;
   let offset = 0;
   if (cursor && cursor.length > 0) {
-    const decoded = Number(Buffer.from(cursor, "base64url").toString("utf8"));
-    if (Number.isInteger(decoded) && decoded >= 0) offset = decoded;
+    const decodedText = Buffer.from(cursor, "base64url").toString("utf8");
+    const decoded = /^\d+$/.test(decodedText) ? Number(decodedText) : Number.NaN;
+    if (Number.isSafeInteger(decoded) && decoded >= 0) offset = decoded;
   }
   const page = items.slice(offset, offset + safeLimit);
   const nextOffset = offset + page.length;
