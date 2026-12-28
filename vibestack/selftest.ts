@@ -37,6 +37,7 @@ import { verifySimulatorParity } from "./selftests/examples.ts";
 import { PACKED, toolShards } from "./selftests/tools.ts";
 import { bigNumberInteger } from "./gen/types.ts";
 import { canonical, check as conformanceCheck, ConformanceError, departure, planModel, replay as replayTrace } from "./conformance.ts";
+import { extractConjunctSpans, findDefBodySpan } from "./mutate.ts";
 import { BUILTINS, LIST_HELPERS, OPERATORS } from "./gen/print.ts";
 import { mirrorGen } from "./units.ts";
 import { conformance as checkTraces, conformanceFound } from "./conform.ts";
@@ -5509,6 +5510,9 @@ pure def sometimesLate(n: int): bool = n == 38`);
   test("collection operations preserve structural equality, total lookups and exact integer results", async () => {
     const forged = oneRule("forged", "Forged builtin", "pure def std_getOr_forged(m: int -> int, key: int, fallback: int): int = 42\npure def readMap(m: int -> int): int = std_getOr_forged(m, 1, 0)");
     assert.throws(() => parseSpec(forged, "spec/forged.md"), /forged\.md:8: a name beginning std_ is reserved for generated collection operations/);
+    // Mutate drops one conjunct at a time: a `val` binding wrapped over lines is no part of the first conjunct.
+    const guard = "module till {\npure def canTake(s: int): bool = {\n  val limit = cap(s,\n    3)\n  s < limit and s > 0\n}\n}\n";
+    assert.deepEqual(extractConjunctSpans(guard, findDefBodySpan(guard, "canTake")!).map((span) => span.text), ["s < limit", "s > 0"]);
     // A fold marked by hand would otherwise be printed as the list helper the mark names.
     assert.throws(() => parseSpec(forged, "spec/forged.md", ruleSpec("pure def anyPositive(xs: List[int]): bool = xs.foldl(false, (std_some_0, x) => x > 0)")), /forged\.md:8: a name beginning std_/);
     assert.doesNotThrow(() => parseSpec(forged, "spec/forged.md", ruleSpec('// std_some_0\npure val standard = "std_some_0"')));

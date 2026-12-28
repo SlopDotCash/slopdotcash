@@ -75,7 +75,7 @@ function scanNext(src: string, i: number): number {
   return i + 1;
 }
 
-function findDefBodySpan(qnt: string, defName: string): { start: number; end: number } | undefined {
+export function findDefBodySpan(qnt: string, defName: string): { start: number; end: number } | undefined {
   const re = new RegExp(`^([ \\t]*)pure\\s+def\\s+${defName}\\b`, "m");
   const m = re.exec(qnt);
   if (!m) return undefined;
@@ -170,17 +170,59 @@ function splitTopLevelSpans(
   return parts;
 }
 
+/**
+ * Where the body after a definition's leading `val` bindings starts, or undefined where a binding's end cannot be
+ * told: a binding may wrap over lines inside brackets or after an operator, and only its last line is followed by
+ * the body. Guessing would put a conjunct span inside the binding, and its mutant would not parse.
+ */
+function afterValBindings(qnt: string, start: number, end: number): number | undefined {
+  let at = start;
+  while (at < end && /^val\s+\w+(?:\s*:\s*[^=\n]+)?\s*=/.test(qnt.slice(at, end))) {
+    let depth = 0;
+    let lineStart = at;
+    let wrapped = false;
+    for (;;) {
+      const nl = qnt.indexOf("\n", lineStart);
+      const lineEnd = nl < 0 || nl >= end ? end : nl;
+      if (wrapped && qnt.slice(lineStart, lineEnd).trimStart().startsWith("//")) {
+        if (lineEnd >= end) return undefined;
+        lineStart = lineEnd + 1;
+        continue;
+      }
+      for (let i = lineStart; i < lineEnd; i++) {
+        const next = scanNext(qnt, i);
+        if (next > i + 1) { i = Math.min(next, lineEnd) - 1; continue; }
+        if ("([{".includes(qnt[i])) depth++;
+        else if (")]}".includes(qnt[i])) depth--;
+      }
+      if (lineEnd >= end) return undefined;
+      const line = qnt.slice(lineStart, lineEnd).trimEnd();
+      const rest = qnt.slice(lineEnd + 1, end);
+      const nextLine = rest.split("\n").find((entry) => entry.trim());
+      if (nextLine === undefined) return undefined;
+      const continues = depth > 0
+        || /(?:[+\-*/%<>=!&|,:.]+|\b(?:and|or|implies|iff|then|else|in))$/.test(line)
+        || /^\s*(?:\.|\+|-|\*|\/|%|==|!=|<=|>=|<|>|\b(?:and|or|implies|iff|else)\b)/.test(nextLine);
+      if (!continues) {
+        at = trimSpan(qnt, lineEnd + 1, end).start;
+        break;
+      }
+      wrapped = true;
+      lineStart = lineEnd + 1;
+    }
+  }
+  return at;
+}
+
 /** Extract top-level `and` conjunct spans from a Quint definition body (`a and b` or `and { a, b }`). */
-function extractConjunctSpans(qnt: string, span: { start: number; end: number }): ConjunctSpan[] {
+export function extractConjunctSpans(qnt: string, span: { start: number; end: number }): ConjunctSpan[] {
   let { start, end } = trimSpan(qnt, span.start, span.end);
   if (qnt[start] === "{" && qnt[end - 1] === "}" && enclosesWholeSpan(qnt, start, end)) {
     ({ start, end } = trimSpan(qnt, start + 1, end - 1));
   }
-  while (start < end && /^val\s+\w+\s*=/.test(qnt.slice(start, end))) {
-    const nl = qnt.indexOf("\n", start);
-    if (nl < 0 || nl >= end) break;
-    ({ start, end } = trimSpan(qnt, nl + 1, end));
-  }
+  const body = afterValBindings(qnt, start, end);
+  if (body === undefined) return [];
+  start = body;
   while (qnt[start] === "(" && qnt[end - 1] === ")" && enclosesWholeSpan(qnt, start, end)) {
     ({ start, end } = trimSpan(qnt, start + 1, end - 1));
   }
