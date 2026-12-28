@@ -45,4 +45,8 @@ describe('MP4 movie box (spec/points/scoringPolicy.md, "A scored source records 
     expect(mediaOf(joined([ftyp, box("moov", trak("soun")), mdat, box("moov", trak("vide"))]), true).kind).toBe(noKind);
     expect(mediaOf(joined([ftyp, box("moov", trak("vide")), mdat, box("moov", trak("vide"))]), true).kind).toBe(noKind);
   });
+
+  it("counts an avc3 sample entry as a video track, like the contributor artifact validator", () => {
+    expect(mediaOf(joined([ftyp, box("moov", trak("vide", "avc3")), mdat]), true).kind).toBe(videoKind);
+  });
 });
