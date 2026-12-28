@@ -490,14 +490,45 @@ function resolveRegistry(
   };
 }
 
+function assertNotSymlink(target: string): void {
+  let stat: fs.Stats;
+  try {
+    stat = fs.lstatSync(target);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+    throw error;
+  }
+  if (stat.isSymbolicLink()) {
+    throw new Error(`Refusing to write through symlinked package path: ${target}`);
+  }
+}
+
+function writePackageFile(filePath: string, data: string | Buffer): void {
+  const noFollow = (fs.constants as { readonly O_NOFOLLOW?: number }).O_NOFOLLOW ?? 0;
+  const fd = fs.openSync(filePath, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC | noFollow);
+  try {
+    fs.writeFileSync(fd, data);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 function writePackages(outDir: string, skills: readonly ValidatedSkill[]): readonly string[] {
   const written: string[] = [];
+  for (const skill of skills) {
+    const skillDir = path.join(outDir, skill.name);
+    assertNotSymlink(skillDir);
+    assertNotSymlink(path.join(skillDir, "SKILL.md"));
+    assertNotSymlink(path.join(skillDir, "PROVENANCE.json"));
+    assertNotSymlink(path.join(outDir, `${skill.name}.skill.json`));
+  }
+  assertNotSymlink(path.join(outDir, "index.json"));
   fs.mkdirSync(outDir, { recursive: true });
   for (const skill of skills) {
     const skillDir = path.join(outDir, skill.name);
     fs.mkdirSync(skillDir, { recursive: true });
     const skillFile = path.join(skillDir, "SKILL.md");
-    fs.writeFileSync(skillFile, skill.rawBytes);
+    writePackageFile(skillFile, skill.rawBytes);
     written.push(path.relative(outDir, skillFile).split(path.sep).join("/"));
 
     const provenanceFile = path.join(skillDir, "PROVENANCE.json");
@@ -512,11 +543,11 @@ function writePackages(outDir: string, skills: readonly ValidatedSkill[]): reado
       author: skill.author,
       version: skill.version,
     };
-    fs.writeFileSync(provenanceFile, `${JSON.stringify(provenance, null, 2)}\n`, "utf8");
+    writePackageFile(provenanceFile, `${JSON.stringify(provenance, null, 2)}\n`);
     written.push(path.relative(outDir, provenanceFile).split(path.sep).join("/"));
 
     const payloadFile = path.join(outDir, `${skill.name}.skill.json`);
-    fs.writeFileSync(payloadFile, `${JSON.stringify(payloadFor(skill), null, 2)}\n`, "utf8");
+    writePackageFile(payloadFile, `${JSON.stringify(payloadFor(skill), null, 2)}\n`);
     written.push(path.relative(outDir, payloadFile).split(path.sep).join("/"));
   }
 
@@ -531,7 +562,7 @@ function writePackages(outDir: string, skills: readonly ValidatedSkill[]): reado
       digest: skill.digest,
     })),
   };
-  fs.writeFileSync(indexFile, `${JSON.stringify(index, null, 2)}\n`, "utf8");
+  writePackageFile(indexFile, `${JSON.stringify(index, null, 2)}\n`);
   written.push(path.relative(outDir, indexFile).split(path.sep).join("/"));
   return written.sort();
 }
