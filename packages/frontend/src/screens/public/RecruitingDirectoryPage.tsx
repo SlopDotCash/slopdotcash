@@ -11,6 +11,13 @@ import { formatDate } from "../projects/summary.ts";
 
 const link = "text-primary underline underline-offset-4";
 
+export const recruitingDirectoryLimit = 200;
+
+/** @throws {never} */
+export function recruitingDirectoryTruncated(memberCount: number): boolean {
+  return memberCount >= recruitingDirectoryLimit;
+}
+
 function matchesFilter(member: RecruitingMember, language: string, project: string): boolean {
   const languageOk = language === "" || member.languages.some((entry) => entry.toLowerCase() === language.toLowerCase());
   const projectOk = project === "" || member.projects.some((entry) => entry.toLowerCase() === project.toLowerCase());
@@ -73,6 +80,9 @@ export function RecruitingDirectoryPage({ runtime }: { runtime: PageRuntime }) {
               </Select>
             </div>
           </div>
+          {recruitingDirectoryTruncated(state.value.members.length) ? (
+            <Alert>Showing the {recruitingDirectoryLimit} most recently opted-in contributors. Filter by language or project to narrow the list.</Alert>
+          ) : null}
           {filtered.length === 0 ? (
             <p className="text-sm text-muted-foreground">No opted-in contributors match the selected filters.</p>
           ) : (
