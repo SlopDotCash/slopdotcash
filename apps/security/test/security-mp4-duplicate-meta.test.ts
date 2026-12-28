@@ -18,6 +18,15 @@ const mp4 = (...boxes: Uint8Array[]): Uint8Array => {
   return bytes;
 };
 
+const nested = (type: string, ...children: Uint8Array[]): Uint8Array => {
+  const inner = mp4(...children);
+  const bytes = new Uint8Array(8 + inner.length);
+  new DataView(bytes.buffer).setUint32(0, bytes.length);
+  bytes.set(new TextEncoder().encode(type), 4);
+  bytes.set(inner, 8);
+  return bytes;
+};
+
 describe('scanner mp4 meta box (spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries")', () => {
   it("lists an mp4 as media only when it carries at most one meta box", () => {
     expect(wellFormedMp4(mp4(box("ftyp", 8), box("moov"), box("mdat", 4)))).toBe(true);
@@ -25,5 +34,12 @@ describe('scanner mp4 meta box (spec/security/admission.md, "Every reviewed batc
     expect(wellFormedMp4(mp4(box("ftyp", 8), box("meta", 4), box("meta", 4), box("moov"), box("mdat", 4)))).toBe(false);
     expect(wellFormedMp4(mp4(box("ftyp", 8), box("meta", 4), box("moov"), box("mdat", 4), box("meta", 4)))).toBe(false);
     expect(wellFormedMp4(mp4(box("ftyp", 8), box("moov"), box("mdat", 4), box("meta", 4), box("meta", 4), box("meta", 4)))).toBe(false);
+  });
+
+  it("counts meta boxes nested inside container boxes too", () => {
+    expect(wellFormedMp4(mp4(box("ftyp", 8), nested("moov", box("meta", 4)), box("mdat", 4)))).toBe(true);
+    expect(wellFormedMp4(mp4(box("ftyp", 8), nested("moov", box("meta", 4), box("meta", 4)), box("mdat", 4)))).toBe(false);
+    expect(wellFormedMp4(mp4(box("ftyp", 8), box("meta", 4), nested("moov", box("meta", 4)), box("mdat", 4)))).toBe(false);
+    expect(wellFormedMp4(mp4(box("ftyp", 8), nested("moov", nested("trak", box("meta", 4)), nested("udta", box("meta", 4))), box("mdat", 4)))).toBe(false);
   });
 });
