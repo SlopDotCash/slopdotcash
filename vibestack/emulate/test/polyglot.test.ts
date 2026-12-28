@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names linodeobjects-vultrusercontent-hetzner hosts", () => {
+    const root = makeTempDir("vs-emu-linodeobjects-vultrusercontent-hetzner-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://mybucket.us-east-1.linodeobjects.com";',
+        'export const u1 = "https://mybucket.ewr1.vultrusercontent.com";',
+        'export const u2 = "https://mybucket.nbg1.your-objectstorage.com";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["hetzner", "linode", "vultr"]);
+  });
+});
