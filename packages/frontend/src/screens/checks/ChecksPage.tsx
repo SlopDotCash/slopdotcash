@@ -32,7 +32,7 @@ import {
   sendAction,
   sendDeposit,
 } from "./checks.vibe";
-import { checkKinds, deadlineLabel, kindLabel, noticeText, phaseLabel, sharePercent, usdc, utcTime, verdictLabel, verdicts } from "./text.ts";
+import { checkFeeInRange, checkKinds, deadlineLabel, environmentNamed, evidenceSizeInRange, kindLabel, noticeText, phaseLabel, sharePercent, usdc, utcTime, verdictLabel, verdicts } from "./text.ts";
 
 export const CHECKS_PAGE = "/checks";
 
@@ -153,7 +153,7 @@ function DeliverForm({ shared, check }: { shared: Shared; check: CheckView }) {
     event.preventDefault();
     const size = bytes.trim() === "" ? 0 : Number(bytes.trim());
     if (verdict === "" || notes.trim() === "") return setProblem("Choose a verdict and add your notes.");
-    if ((required || evidence.trim() !== "") && (!/^[0-9a-f]{64}$/u.test(evidence.trim()) || !Number.isSafeInteger(size) || size <= 0))
+    if ((required || evidence.trim() !== "") && (!/^[0-9a-f]{64}$/u.test(evidence.trim()) || !evidenceSizeInRange(size)))
       return setProblem("Give the evidence SHA-256 in lowercase hexadecimal and its size in bytes.");
     if (shared.wallet === undefined) return setProblem("Connect your Base wallet first.");
     setProblem("");
@@ -327,7 +327,8 @@ function RequestForm({ shared, shareBps }: { shared: Shared; shareBps: number })
     const amount = parseDecimalAmount({ text: fee.trim(), decimals: 6 });
     const repository = Number(repositoryId.trim());
     const size = Number(packageBytes.trim());
-    if (amount.kind === "Refused") return setProblem("Enter the fee in USDC, from 1.00 to 500.00.");
+    if (amount.kind === "Refused" || !checkFeeInRange(amount.amount)) return setProblem("Enter the fee in USDC, from 1.00 to 500.00.");
+    if (!environmentNamed(kind, environment)) return setProblem("Name the device, browser and system for a device test.");
     if (!Number.isSafeInteger(repository) || repository <= 0 || !Number.isSafeInteger(size) || size <= 0) return setProblem("Enter the repository ID and the package size as whole numbers.");
     if (handsOn(kind as Parameters<typeof handsOn>[0]) && steps.trim() === "") return setProblem("Write the steps the checker follows.");
     if (!redacted) return setProblem("Confirm the package holds no credentials, keys or secrets.");

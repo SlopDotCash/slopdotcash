@@ -1,4 +1,4 @@
-// spec/slopbot/humanChecks.md, "A request fixes its kind, its written steps or question, and the named environment of a device test"; spec/slopbot/humanChecks.md, "A claim waits 24 hours for the requester to assign the claimer's wallet on chain, and the record follows only the chain"; spec/slopbot/humanChecks.md, "The fee follows only finalized contract events: revoke and expiry refund it whole, release and collection pay the split"
+// spec/slopbot/humanChecks.md, "A request fixes its kind, its written steps or question, and the named environment of a device test"; spec/slopbot/humanChecks.md, "A hands-on check is delivered only with a bounded evidence digest beside the verdict and notes"; spec/slopbot/humanChecks.md, "A request binds the requester's wallet and opens only when that wallet's exact deposit is finalized"; spec/slopbot/humanChecks.md, "A claim waits 24 hours for the requester to assign the claimer's wallet on chain, and the record follows only the chain"; spec/slopbot/humanChecks.md, "The fee follows only finalized contract events: revoke and expiry refund it whole, release and collection pay the split"
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
 
 export const checkKinds = [
@@ -49,6 +49,21 @@ const noticeTexts: Readonly<Record<string, string>> = {
 };
 
 const timeFormat = new Intl.DateTimeFormat("en-US", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" });
+
+/** @throws {never} */
+export function checkFeeInRange(feeMinor: bigint): boolean {
+  return feeMinor >= 1_000_000n && feeMinor <= 500_000_000n;
+}
+
+/** @throws {never} */
+export function evidenceSizeInRange(sizeBytes: number): boolean {
+  return Number.isSafeInteger(sizeBytes) && sizeBytes > 0 && sizeBytes <= 2_147_483_648;
+}
+
+/** @throws {never} */
+export function environmentNamed(kind: string, environment: string): boolean {
+  return kind !== "DeviceTest" || environment.trim() !== "";
+}
 
 /** @throws {never} */
 export function kindLabel(kind: string): string {
