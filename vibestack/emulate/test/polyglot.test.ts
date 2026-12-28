@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift zep-mem0-e2b SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-zep-mem0-e2b-");
+    writeFiles(root, {
+      "src/App.swift": ["import Zep", "import Mem0", "import E2B"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["e2b", "mem0", "zep"]);
+  });
+});
