@@ -979,7 +979,14 @@ export function workspacePackages(root: string, observe?: (directory: string) =>
     const pkg = manifest(from);
     for (const [dependency, version] of Object.entries<unknown>(Object.assign({}, ...fields.map((field) => pkg[field]))).sort(([a], [b]) => a.localeCompare(b))) {
       const at = path.join(from, "node_modules", dependency);
-      if (String(version).startsWith("workspace:") && fs.existsSync(at)) pending.push({ directory: at, name: dependency });
+      if (!fs.existsSync(at)) continue;
+      if (String(version).startsWith("workspace:")) {
+        pending.push({ directory: at, name: dependency });
+      } else if (String(version).startsWith("catalog:")) {
+        try {
+          if (!fs.realpathSync(at).split(path.sep).includes("node_modules")) pending.push({ directory: at, name: dependency });
+        } catch { /* not installed */ }
+      }
     }
   }
   return [...found].map(([directory, name]) => ({ directory, name }));
