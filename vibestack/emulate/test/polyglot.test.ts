@@ -584,3 +584,21 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("scans Java sources under app/src/main/java", () => {
+    const root = makeTempDir("vs-emu-java-");
+    writeFiles(root, {
+      "settings.gradle.kts": 'include(":app")\n',
+      "app/src/main/java/Net.java": [
+        "import com.stripe.Stripe;",
+        "import okhttp3.OkHttpClient;",
+        "class Net { OkHttpClient client = new OkHttpClient(); }",
+      ].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service)).toEqual(["stripe"]);
+    expect(audit.httpClients.map((c) => c.service)).toContain("okhttp3");
+  });
+});
