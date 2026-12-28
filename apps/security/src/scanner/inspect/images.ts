@@ -218,14 +218,15 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
   const tables = directory(bytes, 12, count, 16, (index) => ({ tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 8), length: uint32(bytes, index + 12) }));
   const end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
   const head = tables?.findLast((table) => table.tag === "head" || table.tag === "bhed");
-  const fpgm = tables?.findLast((table) => table.tag === "fpgm");
-  let fpgmAt = fpgm?.offset ?? 0;
-  const fpgmEnd = fpgmAt + (fpgm?.length ?? 0);
-  while (fpgmAt < fpgmEnd) {
-    const op = at(bytes, fpgmAt);
-    fpgmAt += op === 0x40 ? 2 + at(bytes, fpgmAt + 1) : op === 0x41 ? 2 + 2 * at(bytes, fpgmAt + 1) : op >= 0xb0 && op <= 0xb7 ? op - 0xae : op >= 0xb8 && op <= 0xbf ? 2 * (op - 0xb7) + 1 : 1;
-  }
-  const fpgmOk = fpgm === undefined || (fpgm.length > 0 && fpgmAt === fpgmEnd);
+  const fpgmOk = (tables ?? []).filter((table) => table.tag === "fpgm").every((fpgm) => {
+    let fpgmAt = fpgm.offset;
+    const fpgmEnd = fpgmAt + fpgm.length;
+    while (fpgmAt < fpgmEnd) {
+      const op = at(bytes, fpgmAt);
+      fpgmAt += op === 0x40 ? 2 + at(bytes, fpgmAt + 1) : op === 0x41 ? 2 + 2 * at(bytes, fpgmAt + 1) : op >= 0xb0 && op <= 0xb7 ? op - 0xae : op >= 0xb8 && op <= 0xbf ? 2 * (op - 0xb7) + 1 : 1;
+    }
+    return fpgm.length > 0 && fpgmAt === fpgmEnd;
+  });
   return end !== null && head !== undefined && head.length >= 12 && fpgmOk && bytes.length <= align4(end);
 }
 

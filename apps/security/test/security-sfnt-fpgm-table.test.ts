@@ -27,6 +27,28 @@ const font = (program: ReadonlyArray<number> | null): Uint8Array => {
   return bytes;
 };
 
+// Two fpgm entries: a valid first program, then a second fpgm holding the
+// given stream. Every fpgm entry must be validated, not just one of them.
+const fontDupFpgm = (second: ReadonlyArray<number>): Uint8Array => {
+  const bytes = new Uint8Array(76 + Math.ceil(second.length / 4) * 4);
+  const view = new DataView(bytes.buffer);
+  const tag = (offset: number, text: string) => bytes.set(new TextEncoder().encode(text), offset);
+  view.setUint32(0, 0x00010000);
+  view.setUint16(4, 3);
+  tag(12, "head");
+  view.setUint32(20, 60);
+  view.setUint32(24, 12);
+  tag(28, "fpgm");
+  view.setUint32(36, 72);
+  view.setUint32(40, 2);
+  tag(44, "fpgm");
+  view.setUint32(52, 76);
+  view.setUint32(56, second.length);
+  bytes.set([0xb0, 42], 72);
+  bytes.set(second, 76);
+  return bytes;
+};
+
 describe('scanner sfnt fpgm table (spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries")', () => {
   it("lists a font as media only when its fpgm instruction stream parses exactly", () => {
     expect(wellFormedImage("a.ttf", font(null))).toBe("sfnt");
@@ -41,5 +63,7 @@ describe('scanner sfnt fpgm table (spec/security/admission.md, "Every reviewed b
     expect(wellFormedImage("a.ttf", font([0x40, 3, 1, 2]))).toBeNull();
     expect(wellFormedImage("a.ttf", font([0x41, 2, 0, 1]))).toBeNull();
     expect(wellFormedImage("a.ttf", font([0xb7, 1, 2, 3]))).toBeNull();
+    expect(wellFormedImage("a.ttf", fontDupFpgm([0xb0]))).toBeNull();
+    expect(wellFormedImage("a.ttf", fontDupFpgm([0xb0, 42]))).toBeNull();
   });
 });
