@@ -60,7 +60,7 @@ describe("wanted work add keeps newer typing", () => {
     await runtime.runPromise(Effect.flatMap(BrowserSession, (session) => session.observe("load")));
     const host = document.body.appendChild(document.createElement("div"));
     const root = createRoot(host);
-    const manifest = { id: "demo", slug: "demo", repositories: [{ id: "octo/demo", githubUrl: "https://github.com/octo/demo" }] } as ManagedManifest;
+    const manifest = { id: "demo", slug: "demo", repositories: [{ id: "octo/demo", githubUrl: "https://github.com/octo/demo" }] } as unknown as ManagedManifest;
     try {
       await act(() => Promise.resolve(root.render(<WantedWork runtime={runtime} manifest={manifest} actorId="7" onAccessLost={() => {}} />)));
       await flush();
