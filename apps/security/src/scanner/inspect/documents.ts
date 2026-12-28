@@ -248,6 +248,30 @@ function elements(bytes: Uint8Array, from: number, to: number): Element[] | null
   return offset === to ? found : null;
 }
 
+const CHAPTERS = 0x1043a770;
+const EDITION_CHILDREN: ReadonlySet<number> = new Set([0x45bc, 0x45bd, 0x45db, 0x45dd, 0xb6, 0xec, 0xbf]);
+const ATOM_CHILDREN: ReadonlySet<number> = new Set([0x73c4, 0x5654, 0x91, 0x92, 0x98, 0x4598, 0x6e67, 0x6ebc, 0x63c3, 0x8f, 0x80, 0x6944, 0xec, 0xbf]);
+
+/** @throws {never} */
+function validChapters(bytes: Uint8Array, chapters: Element): boolean {
+  const editions = elements(bytes, chapters.start, chapters.end);
+  if (editions === null || !editions.some((edition) => edition.id === 0x45b9)) return false;
+  return editions.every((edition) => {
+    if (edition.id === 0xec || edition.id === 0xbf) return true;
+    if (edition.id !== 0x45b9) return false;
+    const children = elements(bytes, edition.start, edition.end);
+    if (children === null || !children.some((child) => child.id === 0xb6)) return false;
+    return children.every((child) => {
+      if (!EDITION_CHILDREN.has(child.id)) return false;
+      if (child.id !== 0xb6) return true;
+      const fields = elements(bytes, child.start, child.end);
+      return fields !== null && fields.every((field) => ATOM_CHILDREN.has(field.id))
+        && fields.some((field) => field.id === 0x73c4 && field.end > field.start)
+        && fields.some((field) => field.id === 0x91 && field.end > field.start);
+    });
+  });
+}
+
 /** @throws {never} */
 export function wellFormedWebm(bytes: Uint8Array): boolean {
   const [head, segment, ...rest] = elements(bytes, 0, bytes.length) ?? [];
@@ -256,5 +280,5 @@ export function wellFormedWebm(bytes: Uint8Array): boolean {
   if (doctype === undefined || String.fromCharCode(...bytes.subarray(doctype.start, doctype.end)).replace(/\0+$/u, "") !== "webm") return false;
   const parts = elements(bytes, segment.start, segment.end);
   if (parts === null || !parts.some((part) => part.id === TRACKS)) return false;
-  return parts.every((part) => SEGMENT_PARTS.has(part.id) && (part.id !== 0xec || part.end - part.start <= MAX_PADDING_TEXT || bytes.subarray(part.start, part.end).every((byte) => byte === 0)));
+  return parts.every((part) => SEGMENT_PARTS.has(part.id) && (part.id !== CHAPTERS || validChapters(bytes, part)) && (part.id !== 0xec || part.end - part.start <= MAX_PADDING_TEXT || bytes.subarray(part.start, part.end).every((byte) => byte === 0)));
 }
