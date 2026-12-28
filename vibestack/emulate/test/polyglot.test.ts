@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees instantdb-powersync-ghost-admin SDK imports", () => {
+    const root = makeTempDir("vs-emu-instantdb-powersync-ghost-admin-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "@instantdb/react";',
+        'import x1 from "@powersync/web";',
+        'import x2 from "ghost-admin-api";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["ghost", "instantdb", "powersync"]);
+  });
+});
