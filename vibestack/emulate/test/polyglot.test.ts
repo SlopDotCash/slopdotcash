@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names twimg-licdn-pinimg hosts", () => {
+    const root = makeTempDir("vs-emu-twimg-licdn-pinimg-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://pbs.twimg.com/media/photo.jpg";',
+        'export const u1 = "https://media.licdn.com/dms/photo.jpg";',
+        'export const u2 = "https://i.pinimg.com/originals/photo.jpg";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["linkedin", "pinterest", "twitter"]);
+  });
+});
