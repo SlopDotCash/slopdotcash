@@ -62,5 +62,13 @@ describe('scanner PNG bKGD value range (spec/security/admission.md, "Every revie
     expect(wellFormedImage("a.png", png(8, 0, [bkgdSamples(256)]))).toBeNull();
     expect(wellFormedImage("a.png", png(8, 2, [bkgdSamples(0, 256, 0)]))).toBeNull();
     expect(wellFormedImage("a.png", png(8, 6, [bkgdSamples(0, 0, 65535)]))).toBeNull();
+    // Wrong-length bKGD for the colour type is malformed, not unchecked:
+    // greyscale form under truecolour, empty, overlong, RGB form under
+    // greyscale, and a two-byte palette index.
+    expect(wellFormedImage("a.png", png(8, 2, [bkgdSamples(256)]))).toBeNull();
+    expect(wellFormedImage("a.png", png(8, 2, [chunk("bKGD", new Uint8Array(0))]))).toBeNull();
+    expect(wellFormedImage("a.png", png(8, 2, [chunk("bKGD", new Uint8Array(7))]))).toBeNull();
+    expect(wellFormedImage("a.png", png(8, 0, [bkgdSamples(0, 0, 0)]))).toBeNull();
+    expect(wellFormedImage("a.png", png(8, 3, [plte2, chunk("bKGD", new Uint8Array([0, 1]))]))).toBeNull();
   });
 });

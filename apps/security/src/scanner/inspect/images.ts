@@ -55,6 +55,10 @@ function wellFormedPng(bytes: Uint8Array): boolean {
       // The bKGD background value must name a real colour: a palette index
       // inside PLTE for colour type 3, and grey/RGB samples no larger than
       // the IHDR bit depth allows for the other colour types.
+      // A bKGD of any other length for the colour type is malformed and
+      // must not skip the value check below.
+      const expected = colorType === 3 ? 1 : colorType === 0 || colorType === 4 ? 2 : 6;
+      if (length !== expected) return false;
       const sample = (index: number) => (at(bytes, offset + 8 + index) << 8) | at(bytes, offset + 9 + index);
       const max = 2 ** depth - 1;
       if (
