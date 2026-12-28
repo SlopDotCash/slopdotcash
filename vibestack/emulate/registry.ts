@@ -605,6 +605,10 @@ const KNOWN_SDK_TO_SERVICE: Readonly<Record<string, string>> = {
   algoliasearch: "algolia",
   "@upstash/redis": "upstash",
   "firebase-admin": "firebase",
+  "cohere-ai": "cohere",
+  replicate: "replicate",
+  "@supabase/supabase-js": "supabase",
+  "@pinecone-database/pinecone": "pinecone",
 };
 
 const KNOWN_HOST_TO_SERVICE: readonly [RegExp, string][] = [
