@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees DBaaS SDK imports", () => {
+    const root = makeTempDir("vs-emu-dbaas-js-sdk-");
+    writeFiles(root, {
+      "src/app.ts": ['import { createClient } from "@libsql/client";',
+        'import { connect } from "@planetscale/database";',
+        'import { neon } from "@neondatabase/serverless";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["libsql", "neon", "planetscale"]);
+  });
+});
