@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin mapbox-daily-agora SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-mapbox-daily-agora-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.mapbox.maps.Client", "import co.daily.Client", "import io.agora.rtc2.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["agora", "daily", "mapbox"]);
+  });
+});
