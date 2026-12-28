@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees milvus-e2b-daytona SDK imports", () => {
+    const root = makeTempDir("vs-emu-milvus-e2b-daytona-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "@zilliz/milvus2-sdk-node";',
+        'import x1 from "@e2b/code-interpreter";',
+        'import x2 from "@daytonaio/sdk";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["daytona", "e2b", "milvus"]);
+  });
+});
