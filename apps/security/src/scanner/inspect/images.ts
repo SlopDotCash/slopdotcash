@@ -228,6 +228,7 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
         const entry = table.offset + 12 + 12 * i;
         const settings = uint16(bytes, entry + 2);
         const settingTable = uint32(bytes, entry + 4);
+        if (settings > 0 && settingTable < 12 + 12 * count) return false;
         if (settingTable + 4 * settings > table.length) return false;
       }
       return true;

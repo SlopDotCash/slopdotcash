@@ -34,6 +34,9 @@ describe('scanner sfnt feat setting tables (spec/security/admission.md, "Every r
     expect(wellFormedImage("a.ttf", font(12, []))).toBe("sfnt");
     expect(wellFormedImage("a.ttf", font(28, [[1, 24]]))).toBe("sfnt");
     expect(wellFormedImage("a.ttf", font(44, [[2, 36], [0, 0]]))).toBe("sfnt");
+    expect(wellFormedImage("a.ttf", font(28, [[1, 12]]))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(28, [[1, 0]]))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(44, [[0, 0], [1, 24]]))).toBeNull();
     expect(wellFormedImage("a.ttf", font(24, [[1, 24]]))).toBeNull();
     expect(wellFormedImage("a.ttf", font(28, [[2, 24]]))).toBeNull();
     expect(wellFormedImage("a.ttf", font(28, [[1, 100]]))).toBeNull();
