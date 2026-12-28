@@ -6,7 +6,7 @@ import { wellFormedImage } from "../src/scanner/inspect/images.ts";
 // 56. The avar header is 8 bytes (major, minor, reserved, axisCount); each
 // axis then carries a uint16 positionMapCount and that many 4-byte
 // from/to coordinate pairs.
-const font = (avarLength: number, axes: readonly number[] = []): Uint8Array => {
+const font = (avarLength: number, axes: readonly number[] = [], version = 1): Uint8Array => {
   const bytes = new Uint8Array(56 + Math.ceil(avarLength / 4) * 4);
   const view = new DataView(bytes.buffer);
   const tag = (offset: number, text: string) => bytes.set(new TextEncoder().encode(text), offset);
@@ -18,7 +18,7 @@ const font = (avarLength: number, axes: readonly number[] = []): Uint8Array => {
   tag(28, "avar");
   view.setUint32(36, 56);
   view.setUint32(40, avarLength);
-  if (avarLength >= 2) view.setUint16(56, 1);
+  if (avarLength >= 2) view.setUint16(56, version);
   if (avarLength >= 8) view.setUint16(62, axes.length);
   let cursor = 64;
   for (const count of axes) {
@@ -34,6 +34,13 @@ describe('scanner sfnt avar segment maps (spec/security/admission.md, "Every rev
     expect(wellFormedImage("a.ttf", font(18, [2]))).toBe("sfnt");
     expect(wellFormedImage("a.ttf", font(22, [1, 1]))).toBe("sfnt");
     expect(wellFormedImage("a.ttf", font(6))).toBeNull();
+    // Truncated below the 8-byte header: rejected whatever the version bytes say.
+    expect(wellFormedImage("a.ttf", font(0))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(1))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(7))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(1, [], 2))).toBeNull();
+    // A full-header version 2 table keeps its own layout and is not walked as v1.
+    expect(wellFormedImage("a.ttf", font(8, [], 2))).toBe("sfnt");
     expect(wellFormedImage("a.ttf", font(8, [0]))).toBeNull();
     expect(wellFormedImage("a.ttf", font(14, [3]))).toBeNull();
     expect(wellFormedImage("a.ttf", font(14, [1, 1]))).toBeNull();
