@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin dropbox-box-docusign SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-dropbox-box-docusign-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.dropbox.core.Client", "import com.box.sdk.Client", "import com.docusign.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["box", "docusign", "dropbox"]);
+  });
+});
