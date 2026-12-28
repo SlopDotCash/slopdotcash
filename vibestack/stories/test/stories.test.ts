@@ -498,3 +498,15 @@ it("resolves per-component @model tags, single boolean literals, meta onClick in
   expect(fnTextStory).toContain('const base = { sample: "x: fn()" };');
   expect(fnTextStory).not.toContain("storybook/test");
 });
+
+it("reports bounds that are not a least-to-greatest pair of finite numbers, instead of naming their ends min and max", () => {
+  for (const bound of ["[100, 0]", "[0, 1e999]"]) {
+    edit("src/Meter.meta.ts", (text) => text.replace(/bounds: \{ value: [^}]+\}/, `bounds: { value: ${bound} }`));
+    const result = run();
+    expect(result.diagnostics).toContain(
+      'Meter: `bounds` of "value" must be written out as two numbers, `[least, greatest]`, in Meter.meta.ts',
+    );
+    expect(component("Meter", result).stories.map((story) => story.id)).not.toContain("kit-meter--value-min");
+    expect(component("Meter", result).stories.map((story) => story.id)).not.toContain("kit-meter--value-max");
+  }
+});
