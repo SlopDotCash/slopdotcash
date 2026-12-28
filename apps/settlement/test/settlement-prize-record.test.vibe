@@ -151,6 +151,9 @@ layer(Layer.empty, { excludeTestServices: true })((it) => {
     assert.strictEqual(problem({ excludedLogins: Array.from({ length: 11 }, (_, i) => `user${i}`) }), "excluded")
     assert.strictEqual(problem({ excludedLogins: Array.from({ length: 10 }, (_, i) => `user${i}`) }), null)
     assert.strictEqual(problem({ excludedLogins: ["bad login"] }), "excluded")
+    assert.strictEqual(problem({ excludedLogins: ["a-"] }), "excluded")
+    assert.strictEqual(problem({ excludedLogins: ["a--b"] }), "excluded")
+    assert.strictEqual(problem({ excludedLogins: ["a-b"] }), null)
     })
   })
   it.effect("computes the payout deadline from the window end", () => effect {
