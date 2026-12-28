@@ -474,7 +474,7 @@ export interface CountedReads {
   readonly mentions?: boolean
 }
 
-const namesAnItem = /#\d|\/(?:pull|issues)\/\d/u
+const namesAnItem = /#\d|\/(?:pull|issues)\/\d/iu
 
 function mentionsOf(node: CountedPullNode) {
   const connections = [node.comments, node.reviews].flatMap((connection) => connection ?? [])

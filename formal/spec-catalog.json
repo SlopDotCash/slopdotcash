@@ -23653,7 +23653,7 @@
     },
     {
       "path": "spec/points/census.md",
-      "sha256": "d296a31fb75342e51bb278685629235d3e932c187b807f0299c99f3d54dec6b0",
+      "sha256": "dc43c77a272cafcdbe3d16eb9be309601093cdcc30e50ed41f5b22ba8dda43be",
       "module": "points__census",
       "stories": [
         {
@@ -23926,7 +23926,7 @@
         },
         {
           "heading": "Story: Delta collection / A base is used only when its digests match and its last full read is under 8 days old",
-          "line": 741,
+          "line": 745,
           "definitions": [
             "baseMaxAgeMs",
             "RegistryRelation",
@@ -23943,7 +23943,7 @@
         },
         {
           "heading": "Story: Delta collection / A delta reads every item that search, the event log, the open list or the dirty list names as changed since the base, and every item a base record relates to one",
-          "line": 808,
+          "line": 812,
           "definitions": [
             "deltaLookbackMs",
             "changedSinceMs",
@@ -23963,7 +23963,7 @@
         },
         {
           "heading": "Story: Delta collection / A delta replaces every item it read again by node id, carries the rest of the base and drops what left the window",
-          "line": 886,
+          "line": 890,
           "definitions": [
             "inDeltaWindow",
             "baseKept",
@@ -23984,7 +23984,7 @@
         },
         {
           "heading": "Story: Delta collection / A delta reuses an unchanged item's saved answers and reads its journals, registry and feeds fresh",
-          "line": 963,
+          "line": 967,
           "definitions": [
             "reusesSaved",
             "lawStrictAndFullNeverReuse",
@@ -24004,7 +24004,7 @@
         },
         {
           "heading": "Story: Delta collection / A pull request read again whose record is the base's keeps its saved value decision",
-          "line": 1043,
+          "line": 1047,
           "definitions": [
             "recordUnchanged",
             "readDifferently",
@@ -24017,7 +24017,7 @@
         },
         {
           "heading": "Story: Delta collection / A collection reads a base only for a delta, reads everything when the base cannot serve it, and saves a base only after it succeeded",
-          "line": 1094,
+          "line": 1098,
           "definitions": [
             "RequestedMode",
             "BaseStatus",
@@ -24031,7 +24031,7 @@
         },
         {
           "heading": "Story: Delta collection / A full read is saved before its last steps, and a later run finishes from it",
-          "line": 1162,
+          "line": 1166,
           "definitions": [
             "savedReadMaxAgeMs",
             "ResumeVerdict",
@@ -24043,7 +24043,7 @@
         },
         {
           "heading": "Story: Delta collection / A verify run compares a delta with a full read at the same cutoff and publishes the full read",
-          "line": 1211,
+          "line": 1215,
           "definitions": [
             "DifferenceVerdict",
             "differenceVerdict",
@@ -24056,7 +24056,7 @@
         },
         {
           "heading": "Story: Delta collection / A delta reads one in fifty unchanged merged pull requests live, and the next delta reads again what scored differently",
-          "line": 1250,
+          "line": 1254,
           "definitions": [
             "deltaAuditOneIn",
             "auditSampled",
@@ -24103,15 +24103,15 @@
         },
         {
           "target": "./collectionMemo.md",
-          "line": 1099
+          "line": 1103
         },
         {
           "target": "./keptNodeAnswers.md",
-          "line": 1100
+          "line": 1104
         },
         {
           "target": "../slopbot/historyReadAhead.md",
-          "line": 1271
+          "line": 1275
         }
       ]
     },
