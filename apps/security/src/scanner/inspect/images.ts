@@ -219,7 +219,9 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
   const end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
   const head = tables?.findLast((table) => table.tag === "head" || table.tag === "bhed");
   const lcar = tables?.find((table) => table.tag === "lcar");
-  const lcarOk = lcar === undefined || (lcar.length >= 8 && uint32(bytes, lcar.offset) === 0x00010000 && uint16(bytes, lcar.offset + 4) <= 1 && [0, 2, 4, 6, 8, 10].includes(uint16(bytes, lcar.offset + 6)));
+  const lcarLookupFormat = lcar === undefined ? 0 : uint16(bytes, lcar.offset + 6);
+  const lcarLookupBytes = lcar === undefined ? 0 : lcarLookupFormat === 0 ? 6 + uint16(bytes, lcar.offset + 8) * uint16(bytes, lcar.offset + 10) : [2, 4, 6].includes(lcarLookupFormat) ? 12 : 6;
+  const lcarOk = lcar === undefined || (lcar.length >= 12 && uint32(bytes, lcar.offset) === 0x00010000 && uint16(bytes, lcar.offset + 4) <= 1 && [0, 2, 4, 6, 8, 10].includes(lcarLookupFormat) && 6 + lcarLookupBytes <= lcar.length);
   return end !== null && head !== undefined && head.length >= 12 && lcarOk && bytes.length <= align4(end);
 }
 
