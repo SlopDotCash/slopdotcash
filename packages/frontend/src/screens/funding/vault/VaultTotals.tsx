@@ -30,8 +30,8 @@ export function VaultTotals({ snapshot, asset }: VaultTotalsProps) {
           label="Free and reserved funds"
           legend={false}
           segments={[
-            { label: "Available", value: freeShare, tone: "Emphasis" },
-            { label: "Reserved", value: Number(share) - freeShare, tone: "Notice" },
+            { label: "Available", value: freeShare, text: amount(snapshot.freeBalance), tone: "Emphasis" },
+            { label: "Reserved", value: Number(share) - freeShare, text: amount(reserved), tone: "Notice" },
           ]}
         />
       )}

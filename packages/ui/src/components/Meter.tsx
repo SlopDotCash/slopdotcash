@@ -8,6 +8,8 @@ export interface MeterSegment {
   label: string;
   /** Its share of the bar, as a count; zero leaves it out of the bar but keeps it in the legend. */
   value: number;
+  /** What the legend reads for this part, when `value` is a share (e.g. basis points) rather than the count itself. */
+  text?: string;
   tone: Tone;
 }
 
@@ -33,11 +35,11 @@ export function Meter({ label, segments, legend = true, className, ...props }: M
         {segments.map(({ label: part, value, tone }) => value > 0 && <div key={part} className={tones[tone].fill} style={{ flexGrow: value }} />)}
       </div>
       <ul className={cn("flex flex-wrap gap-x-4 gap-y-1 text-sm", !legend && "sr-only")}>
-        {segments.map(({ label: part, value, tone }) => (
+        {segments.map(({ label: part, value, text, tone }) => (
           <li key={part} className="flex items-center gap-1.5 text-muted-foreground">
             <span aria-hidden className={cn("size-2 rounded-sm", tones[tone].fill)} />
             {part}
-            <span className="font-mono text-foreground tabular-nums">{value}</span>
+            <span className="font-mono text-foreground tabular-nums">{text ?? value}</span>
           </li>
         ))}
       </ul>
