@@ -44,6 +44,7 @@ import {
   type FormGroup,
   groupOf,
   listedNames,
+  loadedForSegment,
   managedOf,
   pendingRepositories,
   pendingText,
@@ -389,10 +390,10 @@ function MaintainerGate({ runtime, base, actorId, onReload, loadError }: Omit<Ed
 export function UpdatePage({ runtime, route }: PageProps) {
   const segment = route.projectId;
   const [reloads, setReloads] = useState(0);
-  const [loaded, setLoaded] = useState<CurrentRevision>();
+  const [loaded, setLoaded] = useState<{ readonly segment: string; readonly value: CurrentRevision }>();
   const read = useRun(runtime, `revision:${segment}:${reloads}`, () => currentRevision(segment), revisionUnreadable, {
     settle: (value) => {
-      if (value !== undefined) setLoaded(value);
+      if (value !== undefined) setLoaded({ segment, value });
     },
   });
   const shown = useSession(runtime);
@@ -408,7 +409,7 @@ export function UpdatePage({ runtime, route }: PageProps) {
         <SignInPanel view={shown.view} href={loginHrefFor(shown, `/projects/${segment}/manage`)} purpose={signInPurposes.ManageProject} />
       </Frame>
     );
-  const base = loaded ?? (read?.status === "done" ? read.value : undefined);
+  const base = loadedForSegment(segment, loaded) ?? (read?.status === "done" ? read.value : undefined);
   if (base === undefined) {
     if (read?.status === "done") return (
       <NotFound title="Project not found" className={page}>

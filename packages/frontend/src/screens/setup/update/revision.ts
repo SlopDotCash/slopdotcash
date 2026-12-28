@@ -201,6 +201,11 @@ export function pendingText(list: ReadonlyArray<PendingRepository>): string {
 }
 
 /** @throws {never} */
+export function loadedForSegment<T>(segment: string, loaded: { readonly segment: string; readonly value: T } | undefined): T | undefined {
+  return loaded?.segment === segment ? loaded.value : undefined;
+}
+
+/** @throws {never} */
 export function listedNames(manifest: ManagedManifest, added: ReadonlyArray<PendingRepository>): ReadonlyArray<string> {
   return [...manifest.repositories.flatMap((entry) => [entry.id, ...(entry.aliases ?? [])]), ...added.map(({ entry }) => entry.id)].map((name) => name.toLowerCase());
 }
