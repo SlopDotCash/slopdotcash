@@ -584,3 +584,17 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names firebaseapp and workers.dev hosts", () => {
+    const root = makeTempDir("vs-emu-host-names-");
+    writeFiles(root, {
+      "src/urls.ts": [
+        'export const a = "https://myapp.firebaseapp.com/auth";',
+        'export const b = "https://api.myworker.workers.dev/v1";',
+      ].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["cloudflare", "firebase"]);
+  });
+});
