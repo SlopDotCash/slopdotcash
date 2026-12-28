@@ -267,8 +267,20 @@ function catalogs(workspace: string): Map<string, Map<string, string>> {
     const entry = /^\s*["']?([^"'\s:]+(?:\/[^"'\s:]+)?)["']?\s*:\s*(?:"([^"]*)"|'([^']*)'|([^"'\s]*))\s*$/.exec(line);
     const value = entry && (entry[2] ?? entry[3] ?? entry[4]);
     if (indent === 0) {
-      block = line.startsWith("catalog:") ? "catalog" : line.startsWith("catalogs:") ? "catalogs" : undefined;
+      const head = /^["']?(catalogs?)["']?\s*:\s*(.*)$/.exec(line);
+      block = head?.[1] as "catalog" | "catalogs" | undefined;
       current = block === "catalog" ? found.set("", found.get("") ?? new Map()).get("") : undefined;
+      const flow = head?.[2]?.trim();
+      if (block && flow?.startsWith("{")) {
+        const pairs = (text: string) => [...text.matchAll(/["']?([^"'\s:,{}]+(?:\/[^"'\s:,{}]+)?)["']?\s*:\s*(?:"([^"]*)"|'([^']*)'|([^,\s}]+))/g)]
+          .map((pair) => [pair[1]!, pair[2] ?? pair[3] ?? pair[4]!] as const);
+        if (block === "catalog") for (const [name, version] of pairs(flow)) current!.set(name, version);
+        else for (const [, name, body] of flow.matchAll(/["']?([^"'\s:,{}]+)["']?\s*:\s*\{([^}]*)\}/g)) {
+          const map = found.get(name === "default" ? "" : name!) ?? new Map<string, string>();
+          for (const [dep, version] of pairs(body!)) map.set(dep, version);
+          found.set(name === "default" ? "" : name!, map);
+        }
+      }
       continue;
     }
     if (block === "catalogs" && entry && !value) { depth = indent; const name = entry[1] === "default" ? "" : entry[1]!; current = found.get(name) ?? new Map(); found.set(name, current); continue; }
