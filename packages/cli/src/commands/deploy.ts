@@ -148,7 +148,7 @@ export const deployCommand = defineCommand({
     },
     destroy: {
       kind: "boolean",
-      description: "Destroy non-retained resources for the target stage",
+      description: "Destroy non-retained resources for the target stage (requires an explicit --stage)",
     },
     adopt: {
       kind: "boolean",
@@ -183,6 +183,9 @@ export const deployCommand = defineCommand({
     }
     if (flags.url !== undefined && !flags.verify) {
       return { ok: false, message: "--url only takes effect with --verify.", exitCode: 2 };
+    }
+    if (flags.destroy && flags.stage === undefined) {
+      return { ok: false, message: "--destroy requires an explicit --stage <name>; the destroyed stage is never taken from the environment or the dev default.", exitCode: 2 };
     }
 
     const verifyUrl = flags.url === undefined ? undefined : normalizeOrigin(flags.url);

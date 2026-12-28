@@ -385,6 +385,40 @@ describe("deploy URL extraction and destroy flag handling", () => {
     }
   });
 
+  test("refuses --destroy without an explicit --stage even when ALCHEMY_STAGE names production", async () => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-deploy-destroy-stage-"));
+    const previousStage = process.env["ALCHEMY_STAGE"];
+    try {
+      const argsLog = path.join(scratch, "alchemy-args.json");
+      writeFakeAlchemy(
+        scratch,
+        `import fs from "node:fs"; fs.writeFileSync(${JSON.stringify(argsLog)}, JSON.stringify(process.argv.slice(2)));`,
+      );
+      process.env["ALCHEMY_STAGE"] = "production";
+
+      const recorder = createRecorder();
+      const code = await runCli({
+        argv: ["deploy", "--destroy", "--json"],
+        commands,
+        rootDir: scratch,
+        cwd: scratch,
+        io: recorder.io,
+      });
+
+      expect(code).toBe(2);
+      expect(JSON.parse(recorder.out()) as DeployPayload).toEqual({
+        ok: false,
+        command: "deploy",
+        error: "--destroy requires an explicit --stage <name>; the destroyed stage is never taken from the environment or the dev default.",
+      });
+      expect(fs.existsSync(argsLog)).toBe(false);
+    } finally {
+      if (previousStage === undefined) delete process.env["ALCHEMY_STAGE"];
+      else process.env["ALCHEMY_STAGE"] = previousStage;
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
   test("omits adopt and deployed url from destroy summaries even on staging and production stages", async () => {
     const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-deploy-destroy-summary-"));
     try {
