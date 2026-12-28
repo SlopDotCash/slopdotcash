@@ -23,7 +23,7 @@ const view = (change: Record<string, unknown>) =>
 
 describe("burn ledger invisible ids", () => {
   it("does not let an invisible landed id shadow the submitted transaction", () => {
-    for (const landedTxId of ["\u200b\ufeff", "\u0001\u0002\u007f", " \u200b "]) {
+    for (const landedTxId of ["\u200b\uufeff", "\u0001\u0002\u007f", " \u200b ", "\ufe0f", "\u034f"]) {
       expect(view({ landedTxId })?.entries[0]?.transaction?.id).toBe("0xsubmitted");
     }
   });

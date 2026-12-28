@@ -72,7 +72,7 @@ function resultOf(line: BurnLedgerLine, output: bigint): LedgerResult {
 function presentId(id: string | null): string | undefined {
   if (id === null) return undefined;
   const trimmed = id.trim();
-  return trimmed.replace(/[\s\p{Cf}\p{Cc}]/gu, "") === "" ? undefined : trimmed;
+  return trimmed.replace(/[\s\p{Cf}\p{Cc}\p{Mn}]/gu, "") === "" ? undefined : trimmed;
 }
 
 /** @throws {RangeError} */
