@@ -2,7 +2,7 @@
 import { boundedJson } from "../../platform/bounded.vibe"
 import { type SolanaConnection, solanaSignAndSend } from "../core/solana.vibe"
 import type { SolanaFeeWay } from "./feeCalls.ts"
-import { decodeBase64Bytes, encodeBase58Bytes, randomUint64String } from "./solanaFeeHelpers.ts"
+import { decodeBase64Bytes, encodeBase58Bytes, randomUint64String, rebuiltSolanaFeeDepositMessage, rebuiltSolanaFeeReclaimMessage, sameMessageBytes } from "./solanaFeeHelpers.ts"
 
 export type { SolanaFeeWay }
 
@@ -117,6 +117,10 @@ export effect function reviewSolanaFee(subject: SolanaFeeSubject, way: SolanaFee
     })
     if (reply.nonceUsed) continue
     const plan = try decodePlan(reply.value)
+    const rebuilt = rebuiltSolanaFeeDepositMessage(way, subject.item, wallet, nonce, plan.blockhash)
+    if (!sameMessageBytes(decodeBase64Bytes(plan.transaction), rebuilt)) {
+      throw new SolanaFeeError({ message: "The prepared Solana deposit does not match the published terms. Do not sign it." })
+    }
     return {
       wallet,
       nonce,
@@ -165,6 +169,10 @@ export effect function reviewSolanaReclaim(subject: SolanaFeeSubject, way: Solan
   })
   if (reply.nonceUsed) throw new SolanaFeeError({ message: "The reclaim review response is invalid." })
   const plan = try decodePlan(reply.value)
+  const rebuilt = rebuiltSolanaFeeReclaimMessage(way, wallet, plan.deposit ?? deposit ?? "", plan.blockhash)
+  if (!sameMessageBytes(decodeBase64Bytes(plan.transaction), rebuilt)) {
+    throw new SolanaFeeError({ message: "The prepared Solana reclaim does not match the published terms. Do not sign it." })
+  }
   return {
     wallet,
     deposit: plan.deposit ?? deposit ?? "",
