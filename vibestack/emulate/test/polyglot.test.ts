@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees license-encryption-signing env vars", () => {
+    const root = makeTempDir("vs-emu-license-encryption-signing-env-");
+    writeFiles(root, {
+      "src/env.ts": ["export const v0 = process.env.SHOPIFY_LICENSE_KEY;",
+        "export const v1 = process.env.KLARNA_ENCRYPTION_KEY;",
+        "export const v2 = process.env.GOCARDLESS_SIGNING_KEY;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["gocardless", "klarna", "shopify"]);
+  });
+});
