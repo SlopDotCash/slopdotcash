@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees mailgun, postmark and mailchimp SDK imports", () => {
+    const root = makeTempDir("vs-emu-mailgun-postmark-mailchimp-sdk-");
+    writeFiles(root, {
+      "src/app.ts": ['import Mailgun from "mailgun.js";',
+        'import { ServerClient } from "postmark";',
+        'import mailchimp from "@mailchimp/mailchimp_marketing";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["mailchimp", "mailgun", "postmark"]);
+  });
+});
