@@ -1,4 +1,4 @@
-// spec/settlement/prizePots.md, "Story: Create a prize pot"; spec/settlement/prizePots.md, "A pot's repositories are all listed projects when it is created"; spec/settlement/prizePots.md, "A record moves from draft to sent to registered, and only while prizes are open"; spec/frontend/navigation.md, "Every existing product route is one Page and only private destinations need an account"; spec/settlement/prizePots.md, "A pot is an external prize's contributor pool when it splits that project's work over its event"
+// spec/settlement/prizePots.md, "Story: Create a prize pot"; spec/settlement/prizePots.md, "A pot's repositories are all listed projects when it is created"; spec/settlement/prizePots.md, "A record moves from draft to sent to registered, and only while prizes are open"; spec/frontend/navigation.md, "Every existing product route is one Page and only private destinations need an account"; spec/frontend/composition.md, "Account changes erase drafts and preserve every child invariant"; spec/settlement/prizePots.md, "A pot is an external prize's contributor pool when it splits that project's work over its event"
 import { parseDecimalAmount } from "@repo/settlement/kernels/amounts";
 import { prizeTokensOf } from "@repo/settlement/kernels/prizeTokens";
 import { ANY_SPLIT_WINDOW_DAYS, minPayoutDaysOf, splitWindowDaysLimit } from "@repo/settlement/prizes/record";
@@ -72,7 +72,11 @@ function RepositoryPicker({ names, picked, onChange }: { names: ReadonlyArray<st
   );
 }
 
-export function NewPrize({ runtime, open, projectId, onCreated }: { runtime: PageRuntime; open: ReadonlyArray<PrizeNetwork>; projectId?: string; onCreated: (id: string) => void }) {
+export function newPrizeFormKey(actor: string): string {
+  return `new-prize:${actor}`;
+}
+
+function NewPrizeForm({ runtime, open, projectId, onCreated }: { runtime: PageRuntime; open: ReadonlyArray<PrizeNetwork>; projectId?: string; onCreated: (id: string) => void }) {
   const shown = useSession(runtime);
   const boot = useOnce(projectRuntime(runtime), "registry", () => loadRegistry());
   const { busy, error, act } = useAction(prizeRuntime(runtime));
@@ -192,6 +196,12 @@ export function NewPrize({ runtime, open, projectId, onCreated }: { runtime: Pag
       {content()}
     </PageShell>
   );
+}
+
+export function NewPrize(props: { runtime: PageRuntime; open: ReadonlyArray<PrizeNetwork>; projectId?: string; onCreated: (id: string) => void }) {
+  const shown = useSession(props.runtime);
+  const actor = shown === undefined || shown.view.status === "checking" ? "checking" : shown.view.status === "signedIn" ? shown.view.session.githubId : "signed-out";
+  return <NewPrizeForm key={newPrizeFormKey(actor)} {...props} />;
 }
 
 export function NewPrizePage({ runtime }: PageProps) {
