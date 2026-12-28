@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees crisp-betterstack-axiom SDK imports", () => {
+    const root = makeTempDir("vs-emu-crisp-betterstack-axiom-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "crisp-sdk-web";',
+        'import x1 from "@logtail/node";',
+        'import x2 from "@axiomhq/js";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["axiom", "betterstack", "crisp"]);
+  });
+});
