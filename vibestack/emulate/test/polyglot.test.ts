@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust aws-google-azure-storage crates", () => {
+    const root = makeTempDir("vs-emu-rust-aws-google-azure-storage-");
+    writeFiles(root, {
+      "src/main.rs": ["use aws_sdk_s3::Client;", "use google_cloud_storage::Client;", "use azure_storage_blobs::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["aws", "azure", "google"]);
+  });
+});

@@ -683,6 +683,9 @@ const RUST_SDK_TO_SERVICE: Readonly<Record<string, string>> = {
   octocrab: "github",
   slack_morphism: "slack",
   teloxide: "telegram",
+  aws_sdk_s3: "aws",
+  google_cloud_storage: "google",
+  azure_storage_blobs: "azure",
 };
 
 const PYTHON_SDK_TO_SERVICE: Readonly<Record<string, string>> = {
