@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust lapin-rdkafka-async-nats crates", () => {
+    const root = makeTempDir("vs-emu-rust-lapin-rdkafka-async-nats-");
+    writeFiles(root, {
+      "src/main.rs": ["use lapin::Client;", "use rdkafka::Client;", "use async_nats::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["kafka", "nats", "rabbitmq"]);
+  });
+});
