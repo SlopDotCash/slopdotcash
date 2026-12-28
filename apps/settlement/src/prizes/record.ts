@@ -51,7 +51,11 @@ export const MAX_REPOSITORIES = 20;
 export const MAX_EXCLUDED = 10;
 
 const DAY = 86_400;
-const repositoryName = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const repositoryName = /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*\/[A-Za-z0-9_.-]+$/;
+function validRepositoryName(name: string): boolean {
+  const [owner = "", repository = ""] = name.split("/");
+  return repositoryName.test(name) && owner.length <= 39 && repository.length <= 100 && repository !== "." && repository !== "..";
+}
 const login = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 function hasControl(text: string): boolean {
   for (const character of text) {
@@ -88,7 +92,7 @@ export function prizeDraftProblem(draft: PrizeDraft, now: number, eventWindow = 
   if (!plain(draft.title, 4, 80, false)) return "title";
   if (!plain(draft.description, 20, 2000, true)) return "description";
   const names = draft.repositories.map((name) => name.toLowerCase());
-  if (names.length < 1 || names.length > MAX_REPOSITORIES || names.some((name) => !repositoryName.test(name)) || new Set(names).size !== names.length) return "repositories";
+  if (names.length < 1 || names.length > MAX_REPOSITORIES || names.some((name) => !validRepositoryName(name)) || new Set(names).size !== names.length) return "repositories";
   if (!PRIZE_NETWORKS.includes(draft.network)) return "network";
   if (draft.rule !== "split" && draft.rule !== "picks") return "rule";
   const token = prizeTokenOf(draft.network, draft.token);
