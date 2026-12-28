@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees stream-100ms-web3auth SDK imports", () => {
+    const root = makeTempDir("vs-emu-stream-100ms-web3auth-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "getstream";',
+        'import x1 from "@100mslive/server-sdk";',
+        'import x2 from "@web3auth/modal";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["100ms", "stream", "web3auth"]);
+  });
+});
