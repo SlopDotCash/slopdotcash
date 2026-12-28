@@ -235,8 +235,15 @@ export function specOfModule(module: string, workspace: Workspace): string | und
 /** @throws {never} */
 export function resolveSpecImport(from: string, specifier: string, workspace: Workspace): string | undefined {
   const base = posix.normalize(posix.join(posix.dirname(from), specifier));
-  for (const candidate of [`${base}.md`, `${base}/index.md`]) if (workspace.tracked.has(candidate)) return candidate;
-  const std = `vibestack/std/${posix.basename(specifier)}.md`;
+  const candidates = base.endsWith(".md") ? [base] : [`${base}.md`, `${base}/index.md`];
+  for (const candidate of candidates) if (workspace.tracked.has(candidate)) return candidate;
+  // Mirror vibestack/parse.ts: only a bare sibling, or a kind named from the
+  // spec root, falls back to the bundled library in vibestack/std/.
+  const below = base.startsWith("spec/") ? base.slice("spec/".length).replace(/\.md$/u, "") : "";
+  const sibling = /^(?:\.\/)?([a-z][A-Za-z0-9]*)(?:\.md)?$/u.exec(specifier)?.[1];
+  const bundled = sibling ?? (below.startsWith("kinds/") || below === "everything/plugin" || below === "machine" ? below : undefined);
+  if (bundled === undefined) return undefined;
+  const std = `vibestack/std/${bundled}.md`;
   return workspace.tracked.has(std) ? std : undefined;
 }
 

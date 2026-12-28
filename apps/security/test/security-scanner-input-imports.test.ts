@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { codeImports, resolveImport } from "../src/scanner/inputs/paths.ts";
+import { codeImports, resolveImport, resolveSpecImport } from "../src/scanner/inputs/paths.ts";
 
 const workspace = { tracked: new Set(["apps/security/src/target.ts"]), packages: [] };
 
@@ -28,5 +28,14 @@ describe('Scanner input imports (spec/security/scanController.md, "A deployed re
     assert.strictEqual(resolveImport("apps/security/src/a.ts", "effect", workspace).kind, "external");
     assert.strictEqual(resolveImport("apps/security/src/a.ts", "node:fs", workspace).kind, "external");
     assert.strictEqual(resolveImport("apps/security/src/a.ts", "cloudflare:workers", workspace).kind, "external");
+  });
+
+  it("resolves a bundled kind import to its nested std spec, not its basename", () => {
+    const std = { tracked: new Set(["vibestack/std/kinds/endpoint.md", "vibestack/std/everything/plugin.md", "vibestack/std/net.md", "spec/net.md"]), packages: [] };
+    assert.strictEqual(resolveSpecImport("spec/admission.md", "./kinds/endpoint", std), "vibestack/std/kinds/endpoint.md");
+    assert.strictEqual(resolveSpecImport("spec/admission.md", "./everything/plugin", std), "vibestack/std/everything/plugin.md");
+    assert.strictEqual(resolveSpecImport("spec/security/admission.md", "./net", std), "vibestack/std/net.md");
+    assert.strictEqual(resolveSpecImport("spec/admission.md", "./net", std), "spec/net.md");
+    assert.strictEqual(resolveSpecImport("spec/security/admission.md", "./missing/net", std), undefined);
   });
 });
