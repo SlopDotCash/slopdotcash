@@ -224,6 +224,20 @@ describe("emulate/polyglot audit & comment stripping", () => {
     expect(audit.warnings).toHaveLength(4);
   });
 
+  it("audits a side-effect SDK import like a named or dynamic import", () => {
+    const root = makeTempDir("vs-emu-side-effect-");
+    writeFiles(root, {
+      "src/sdk.ts": [
+        'import "stripe";',
+        'import "@anthropic-ai/sdk";',
+        'export const load = () => import("resend");',
+      ].join("\n"),
+    });
+
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service)).toEqual(["anthropic", "resend", "stripe"]);
+  });
+
   it("rejects symlinks escaping project root in computeContractHash", () => {
     const outside = makeTempDir("vs-emu-outside-");
     const secretFile = path.join(outside, "secret.txt");
