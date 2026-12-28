@@ -38,5 +38,9 @@ describe('scanner sfnt gcid table (spec/security/admission.md, "Every reviewed b
     expect(wellFormedImage("a.ttf", font(140))).toBeNull();
     expect(wellFormedImage("a.ttf", font(144, 0, 0, 144, 2))).toBeNull();
     expect(wellFormedImage("a.ttf", font(0))).toBeNull();
+    // No trailing bytes past the declared CID array either.
+    expect(wellFormedImage("a.ttf", font(146, 0, 0, 146, 1))).toBe("sfnt");
+    expect(wellFormedImage("a.ttf", font(148, 0, 0, 148, 0))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(150, 0, 0, 150, 2))).toBeNull();
   });
 });
