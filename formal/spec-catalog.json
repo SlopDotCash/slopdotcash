@@ -22114,7 +22114,7 @@
     },
     {
       "path": "spec/operations/release.md",
-      "sha256": "5a504eddf271186190261973a4a33305de443ac7f013be78fb4ed91abb6bf093",
+      "sha256": "b4f7774856e9ad179e3aac63ba9f9caec8d96bbd84010f981ef49995e4b9b558",
       "module": "operations__release",
       "stories": [
         {
@@ -22368,7 +22368,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / A production fee-converter release keeps the RPC rotation of every active version",
-          "line": 735,
+          "line": 736,
           "definitions": [
             "FeeVersion",
             "FeeVersions",
@@ -22383,7 +22383,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / The static site publishes last and a lost response is reconciled from the provider",
-          "line": 777,
+          "line": 778,
           "definitions": [
             "ListedDeployment",
             "DeploymentListing",
@@ -22403,7 +22403,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Served bytes are verified against the deployment's own source",
-          "line": 812,
+          "line": 813,
           "definitions": [
             "ServedObservation",
             "canVerifyServed",
@@ -22418,7 +22418,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Simulation samples exercise admitted and refused runs and conflicting evidence",
-          "line": 842,
+          "line": 843,
           "definitions": [
             "goodRef",
             "refValues",
@@ -22528,7 +22528,7 @@
         },
         {
           "target": "../points/retainedFreshness.md",
-          "line": 820
+          "line": 821
         }
       ]
     },
