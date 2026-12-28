@@ -584,3 +584,20 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees connection-string URLs and does not record their credentials", () => {
+    const root = makeTempDir("vs-emu-conn-string-");
+    writeFiles(root, {
+      "src/db.ts": [
+        'export const DB = "postgres://app:p4ssw0rd-value@db.acme.io:5432/app";',
+        'export const CACHE = "redis://cache.beta.io:6379";',
+        'export const DOCS = "mongodb+srv://cluster.gamma.io/app";',
+      ].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["acme", "beta", "gamma"]);
+    const values = audit.services.flatMap((s) => s.references.map((r) => r.value)).join(" ");
+    expect(values).not.toContain("p4ssw0rd-value");
+  });
+});

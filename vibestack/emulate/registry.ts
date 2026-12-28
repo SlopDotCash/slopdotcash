@@ -672,7 +672,7 @@ const SKIP_DIR_NAMES = new Set([
 ]);
 const SOURCE_FILE_RE = /\.(?:[mc]?ts|tsx|[mc]?jsx?|vibex?|rs|py|sol|swift|kt)$/;
 const IMPORT_SPECIFIER_RE = /(?:from\s+|import\s*\(\s*|require\s*\(\s*)["']([^"']+)["']/g;
-const URL_LITERAL_RE = /["'`]((?:https?|wss?|grpcs?):\/\/[^\s"'`<>)]+)["'`]/g;
+const URL_LITERAL_RE = /["'`]((?:https?|wss?|grpcs?|postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|rediss|amqp|amqps):\/\/[^\s"'`<>)]+)["'`]/g;
 const ENV_PATTERN_RE = /\b([A-Z][A-Z0-9_]{1,40}_(?:API_KEY|BASE_URL|API_URL|SECRET_KEY|WEBHOOK_SECRET|ACCESS_TOKEN|BOT_TOKEN))\b/g;
 const BASE_URL_ENV_RE = /_(?:BASE_URL|API_URL)$/;
 
@@ -1742,7 +1742,7 @@ export function auditExternalServices(root: string, options?: AuditExternalServi
             const parsed = new URL(rawUrl.replace(/\$\{[^}]+\}|\{[^}]*\}/g, "placeholder"));
             const service = inferServiceFromHost(parsed.hostname, parsed.pathname, ignoreHosts);
             if (service) {
-              record({ kind: "url", service, value: rawUrl, file: relFile, line: lineNo });
+              record({ kind: "url", service, value: rawUrl.replace(/^([a-zA-Z][a-zA-Z0-9+.-]*:\/\/)[^/@\s]+@/, "$1"), file: relFile, line: lineNo });
             }
           } catch {
             // Skip invalid URL literals
