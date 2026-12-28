@@ -7,6 +7,9 @@ describe("client key", () => {
     expect(clientKey("\u0001\u0002\u007f")).toBeNull();
     expect(clientKey("\u200b\ufeff")).toBeNull();
     expect(clientKey(" \u200b ")).toBeNull();
+    expect(clientKey("\u034f")).toBeNull();
+    expect(clientKey("\ufe00")).toBeNull();
+    expect(clientKey("\u180b")).toBeNull();
     expect(clientKey("   ")).toBeNull();
     expect(clientKey(undefined)).toBeNull();
     expect(clientKey(" Muse ")).toBe("muse");
