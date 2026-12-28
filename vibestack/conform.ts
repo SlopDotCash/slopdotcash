@@ -687,7 +687,7 @@ export function shelled(root: string): Set<string> {
         const norm = normalizeShellModuleName(m[1]!);
         if (norm) out.push(norm);
       }
-      for (const m of clean.matchAll(/^\s*from\s+gen\s+import\s+([^\n]+)/gm)) {
+      for (const m of clean.matchAll(/^\s*from\s+gen\s+import\s+(\([^)]*\)|[^\n]+)/gm)) {
         for (const part of m[1]!.replace(/[()]/g, "").split(",")) {
           const item = part.trim().split(/\s+as\s+/i, 1)[0]?.trim();
           const norm = item ? normalizeShellModuleName(item) : undefined;
