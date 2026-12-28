@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees betterauth-privy-wagmi SDK imports", () => {
+    const root = makeTempDir("vs-emu-betterauth-privy-wagmi-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "better-auth";',
+        'import x1 from "@privy-io/react-auth";',
+        'import x2 from "wagmi";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["better-auth", "privy", "wagmi"]);
+  });
+});
