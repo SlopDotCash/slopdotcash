@@ -584,3 +584,19 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees AUTH_TOKEN, API_TOKEN, CLIENT_SECRET and DSN env vars", () => {
+    const root = makeTempDir("vs-emu-env-suffix-");
+    writeFiles(root, {
+      "src/env.ts": [
+        "export const a = process.env.TWILIO_AUTH_TOKEN;",
+        "export const b = process.env.CLOUDFLARE_API_TOKEN;",
+        "export const c = process.env.ACME_CLIENT_SECRET;",
+        "export const d = process.env.SENTRY_DSN;",
+      ].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["acme", "cloudflare", "sentry", "twilio"]);
+  });
+});
