@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees adyen-checkout-razorpay SDK imports", () => {
+    const root = makeTempDir("vs-emu-adyen-checkout-razorpay-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "@adyen/api-library";',
+        'import x1 from "checkout-sdk-node";',
+        'import x2 from "razorpay";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["adyen", "checkout", "razorpay"]);
+  });
+});
