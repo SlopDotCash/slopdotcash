@@ -457,4 +457,5 @@ if (
     await new Promise((resolve) => fixture.process.once("exit", resolve));
   await fixture.close();
   if (fixture.process.exitCode) process.exitCode = fixture.process.exitCode;
+  else if (fixture.process.signalCode) process.exitCode = 1;
 }
