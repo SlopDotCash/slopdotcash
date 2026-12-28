@@ -1,5 +1,6 @@
 // spec/points/census.md, "A tolerant collection counts an unmerged pull request it cannot credit and reads it in full only when something can depend on it"
 import type { Fetcher } from "@repo/platform/bindings";
+import { touch } from "./world.ts";
 import { type Seeded, repository } from "../u5/github.ts";
 
 interface IdsBody {
@@ -84,6 +85,25 @@ export function reclosed(inner: Fetcher, id: string, closedAt: string): Fetcher 
       if (!body.query.includes("LeaderboardPullRequestDetails") || !ids.includes(id)) return response;
       const payload = (await response.json()) as { readonly data: { readonly nodes: ReadonlyArray<object> } };
       return Response.json({ ...payload, data: { ...payload.data, nodes: payload.data.nodes.map((node, index) => (ids[index] === id ? { ...node, closedAt, updatedAt: closedAt } : node)) } });
+    },
+  };
+}
+
+/** @throws {never} */
+export function answeredLate(inner: Fetcher, world: Seeded, target: { readonly id: string; readonly number: number }, at: string): Fetcher {
+  let acted = false;
+  return {
+    fetch: async (request) => {
+      if (!acted && request.method === "POST" && new URL(request.url).pathname.endsWith("/graphql")) {
+        const body = (await request.clone().json()) as IdsBody;
+        if (body.query.includes("LeaderboardPullRequestDetails") && (body.variables?.ids ?? []).includes(target.id)) {
+          acted = true;
+          world.fake.world.addComment(repository, target.number, { author: "grace", body: "A late remark.", createdAt: at });
+          world.fake.world.addReview(repository, target.number, { author: "ada", state: "COMMENTED", body: "A late review.", submittedAt: at });
+          touch(world, target.number, at);
+        }
+      }
+      return inner.fetch(request);
     },
   };
 }

@@ -295,6 +295,20 @@ effect function decidedIds(value: ValueInputsRead) {
   return decided as ReadonlySet<string>
 }
 
+function asCounted(pull: PullRequestRecord, prior: PullRequestRecord): PullRequestRecord {
+  if (prior.updatedAt === pull.updatedAt || prior.headRefOid !== pull.headRefOid) return pull
+  const counted = millisOf(prior.updatedAt)
+  return {
+    ...pull,
+    title: prior.title,
+    body: prior.body,
+    labels: prior.labels,
+    updatedAt: prior.updatedAt,
+    comments: pull.comments.filter((comment) => millisOf(comment.createdAt) <= counted),
+    reviews: pull.reviews.filter((review) => review.submittedAt === null || millisOf(review.submittedAt) <= counted),
+  }
+}
+
 effect function decidedReadWhole(work: MergedWork<OpenCollection>, value: ValueInputsRead, dirty: DirtyList | undefined) {
   const counted = work.closedUnmergedPullRequests.filter((pull) => pull.counted === true)
   if (counted.length === 0) return work
@@ -309,7 +323,7 @@ effect function decidedReadWhole(work: MergedWork<OpenCollection>, value: ValueI
     const before = new Map(missed.map((pull) => [pull.id, pull] as const))
     for (const pull of read) {
       const prior = before.get(pull.id)
-      if (prior?.closedAt === pull.closedAt) whole.set(pull.id, pull)
+      if (prior !== undefined && prior.closedAt === pull.closedAt) whole.set(pull.id, asCounted(pull, prior))
       if (prior?.updatedAt !== pull.updatedAt || prior.headRefOid !== pull.headRefOid) dirty?.add(pull.id, "closed pull request changed between its count and its full read")
     }
   }

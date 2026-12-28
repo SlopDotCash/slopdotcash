@@ -17,7 +17,7 @@ import { snapshotAssembly } from "../src/score/assemble/assemble.vibe"
 import { acceptedReviewHistoryJson, repositoryRegistry } from "./support/catchup3-e1/world.ts"
 import { scoringInputs } from "./support/catchup3-e1/scoring.vibe"
 import { deltaWorld, nodeIdOf, recordingProbes, touch } from "./support/delta/world.ts"
-import { closedFlood, detailsAsked, openFlood, reviewedClosed, reclosed, withoutDetails } from "./support/delta/flood.ts"
+import { answeredLate, closedFlood, detailsAsked, openFlood, reviewedClosed, reclosed, withoutDetails } from "./support/delta/flood.ts"
 import { type Seeded, day, repository, seeded, start } from "./support/u5/github.ts"
 
 error NoCollection { message: string }
@@ -230,6 +230,25 @@ describe(`Count a flood of unmerged pull requests (${rule})`, () => {
         try Effect.try(() => {
           assert.deepStrictEqual(published(full).assemblyHolds, [{ pullRequestId: target.id, repository, occurredAt: target.closedAt }])
           assert.deepStrictEqual(published(full).ledger.filter((event) => event.source.id === target.reviewId), [])
+        })
+      })
+    }
+  })
+
+  it.live("an assessed pull request commented on and reviewed between its count and its full read is scored as counted and read again next time", () => effect {
+    const world = try Effect.try(() => seeded())
+    const target = try Effect.try(() => reviewedClosed(world, iso(start - day)))
+    provide layers(world) {
+      try scoped(effect {
+        const decisions = new Map([[target.id, try assessed(world, target)]])
+        const undisturbed = try collected(world, start, tolerant(), decisions)
+        const mode = tolerant()
+        const disturbed = try collected(world, start, mode, decisions, (fetcher) => answeredLate(fetcher, world, target, iso(start + 60_000)))
+        const record = (run: Run) => closedOf(run).find((pull) => pull.id === target.id)
+        try Effect.try(() => {
+          assert.deepStrictEqual(record(disturbed), record(undisturbed))
+          assert.deepStrictEqual(credit(disturbed), credit(undisturbed))
+          assert.include(mode.dirty.ids(), target.id)
         })
       })
     }

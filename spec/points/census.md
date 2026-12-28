@@ -692,8 +692,8 @@ pure val currentBandPointsValues = Set(10, 20)
 ### A tolerant collection counts an unmerged pull request it cannot credit and reads it in full only when something can depend on it
 
 Proposed 28 December 2026; the operator's merge approves it. Slopbot sizes only
-merged pull requests, so a pull request closed without a merge earns review credit only when an
-assessment of it, alone or in a joint group, already exists. In `full` and
+merged pull requests, so a pull request closed without a merge earns review
+credit only when an assessment of it, alone or in a joint group, already exists. In `full` and
 `delta` collections an unmerged pull request is therefore counted first: its
 number, title, text, author, labels, head and times are asked 100 to a query,
 and its reviews, comments, files, line counts and linked issues are not. A
@@ -707,18 +707,22 @@ full when any of these hold:
   reviews could be older than that instant;
 - once the value decisions of the run are known, it is closed and any single
   or joint decision other than a missing one names it. It is read then, before
-  assembly. One whose update time or head moved in between is read again by the
-  next run, and one closed at another time keeps its count and is held;
+  assembly. One whose update time moved in between is scored as it was when it
+  was counted, without the comments and reviews made since, and one whose
+  update time or head moved is read again by the next run. One closed at another
+  time keeps its count and is held;
 - a delta counted it and it has more than 20 comments or 20 reviews. A delta
-  also asks for the text of its comments and reviews and keeps what names
-  another item, so a merged pull request named there is read again.
+  also asks for the text of its comments and of its reviews and keeps what names
+  another item, so a merged pull request named there is read again. A comment on
+  a line of code is not asked for: a merged pull request named only there waits
+  for the next full read, unless a search or the event log finds it first.
 
 A closed pull request that carries a decision and could not be read in full
 is held at assembly by name, like any other item that stops it, in every month
-from its opening to its closing, so its reviewers' credit waits and is never
+from its opening to its closing that its reviews could count in, so its reviewers' credit waits and is never
 dropped. A decision set aside by the value stage counts as a decision. Run
-evidence is verified for open pull requests read in full. Reviews of a counted pull request are not in
-the activity counts or in the list of reviews that did not score. A closed list
+evidence is verified for open pull requests read in full. Reviews of a counted
+pull request are not in the activity counts or in the list of reviews that did not score. A closed list
 is searched by id alone, because asking for line counts on every result makes
 GitHub give up on the page. A `strict` collection counts none and reads every
 one in full.
