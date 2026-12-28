@@ -210,6 +210,21 @@ function directory(bytes: Uint8Array, start: number, count: number, size: number
   return tables;
 }
 
+function wellFormedGasp(bytes: Uint8Array, table: FontTable): boolean {
+  if (table.length < 8) return false;
+  const version = uint16(bytes, table.offset);
+  const ranges = uint16(bytes, table.offset + 2);
+  if (version > 1 || ranges === 0 || table.length !== 4 + 4 * ranges) return false;
+  const behaviors = version === 0 ? 0x0003 : 0x000f;
+  let previous = -1;
+  for (let i = 0; i < ranges; i += 1) {
+    const ppem = uint16(bytes, table.offset + 4 + 4 * i);
+    if (ppem <= previous || (uint16(bytes, table.offset + 6 + 4 * i) & ~behaviors) !== 0) return false;
+    previous = ppem;
+  }
+  return true;
+}
+
 function wellFormedSfnt(bytes: Uint8Array): boolean {
   if (bytes.length < 12 || ![0x00010000, 0x4f54544f, 0x74727565].includes(uint32(bytes, 0))) return false;
   const count = uint16(bytes, 4);
@@ -218,7 +233,8 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
   const tables = directory(bytes, 12, count, 16, (index) => ({ tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 8), length: uint32(bytes, index + 12) }));
   const end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
   const head = tables?.findLast((table) => table.tag === "head" || table.tag === "bhed");
-  return end !== null && head !== undefined && head.length >= 12 && bytes.length <= align4(end);
+  const gasp = tables?.find((table) => table.tag === "gasp");
+  return end !== null && head !== undefined && head.length >= 12 && (gasp === undefined || wellFormedGasp(bytes, gasp)) && bytes.length <= align4(end);
 }
 
 function wellFormedWoff(bytes: Uint8Array): boolean {
