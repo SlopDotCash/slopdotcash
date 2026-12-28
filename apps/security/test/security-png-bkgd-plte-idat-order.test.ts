@@ -50,5 +50,8 @@ describe('scanner PNG bKGD ordering (spec/security/admission.md, "Every reviewed
     expect(wellFormedImage("a.png", png(ihdr(3), plte, idat, chunk("bKGD", [1]), iend))).toBeNull();
     expect(wellFormedImage("a.png", png(ihdr(2), idat, chunk("bKGD", [0, 0, 0, 0, 0, 0]), iend))).toBeNull();
     expect(wellFormedImage("a.png", png(ihdr(3), plte, idat, idat, chunk("bKGD", [1]), iend))).toBeNull();
+    // At most one bKGD: two conflicting backgrounds are not well-formed.
+    expect(wellFormedImage("a.png", png(ihdr(2), chunk("bKGD", [0, 0, 0, 0, 0, 0]), chunk("bKGD", [0, 255, 0, 0, 0, 0]), idat, iend))).toBeNull();
+    expect(wellFormedImage("a.png", png(ihdr(3), plte, chunk("bKGD", [0]), chunk("bKGD", [1]), idat, iend))).toBeNull();
   });
 });

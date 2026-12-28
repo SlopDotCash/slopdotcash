@@ -46,8 +46,8 @@ function wellFormedPng(bytes: Uint8Array): boolean {
         return false;
     }
     first = false;
-    // bKGD follows PLTE (when present) and precedes IDAT.
-    if ((type === "bKGD" && data) || (type === "PLTE" && background)) return false;
+    // At most one bKGD; it follows PLTE (when present) and precedes IDAT.
+    if ((type === "bKGD" && (data || background)) || (type === "PLTE" && background)) return false;
     if (type === "bKGD") background = true;
     if (crc32(bytes.subarray(offset + 4, offset + 8 + length)) !== uint32(bytes, offset + 8 + length)) return false;
     offset = end;
