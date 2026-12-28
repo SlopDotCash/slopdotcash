@@ -398,6 +398,38 @@ export const moreOutcomeCommitsQuery = `
   ${actorFragment}
 `
 
+export const mentionTextLimit = 20
+
+export const countedPullRequestsQuery = (mentions: boolean) => `
+  query LeaderboardCountedPullRequests($ids: [ID!]!) {
+    nodes(ids: $ids) {
+      __typename
+      ... on PullRequest {
+        id
+        state
+        number
+        title
+        url
+        body
+        createdAt
+        updatedAt
+        lastEditedAt
+        editor { ...LeaderboardActor }
+        mergedAt
+        closedAt
+        isDraft
+        headRefOid
+        author { ...LeaderboardActor }
+        labels(first: 100) { ${labelFields} }${mentions ? `
+        comments(first: ${mentionTextLimit}) { totalCount nodes { body } }
+        reviews(first: ${mentionTextLimit}) { totalCount nodes { body } }` : ""}
+      }
+    }
+    rateLimit { cost limit remaining resetAt }
+  }
+  ${actorFragment}
+`
+
 export const pullRequestDetailsQuery = `
   query LeaderboardPullRequestDetails($ids: [ID!]!) {
     nodes(ids: $ids) {
