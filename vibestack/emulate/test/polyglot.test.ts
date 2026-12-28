@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees rudderstack-mparticle-eppo SDK imports", () => {
+    const root = makeTempDir("vs-emu-rudderstack-mparticle-eppo-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "@rudderstack/rudder-sdk-node";',
+        'import x1 from "@mparticle/node-sdk";',
+        'import x2 from "@eppo/node-server-sdk";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["eppo", "mparticle", "rudderstack"]);
+  });
+});
