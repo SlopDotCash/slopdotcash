@@ -169,10 +169,22 @@ function wellFormedWebp(bytes: Uint8Array): boolean {
     const size = le(offset + 4);
     if (tag === "VP8X" && (chunks !== 0 || size !== 10)) return false;
     if (tag === "VP8X") alphaFlag = (at(bytes, offset + 8) & 0x10) !== 0;
-    if (tag === "ALPH" && first === "VP8X" && !alphaFlag) return false;
+    // ALPH exists only in the extended format, before the bitstream,
+    // and only when the VP8X alpha flag is set.
+    if (tag === "ALPH" && (first !== "VP8X" || !alphaFlag || hasImage)) return false;
     if (tag === "VP8 " || tag === "VP8L") hasImage = true;
     if (tag === "ANMF") {
       if (first !== "VP8X") return false;
+      // Frame alpha lives in an ALPH subchunk after the 16-byte frame
+      // header; it too requires the VP8X alpha flag.
+      let sub = offset + 8 + 16;
+      const frameEnd = offset + 8 + size;
+      while (sub + 8 <= frameEnd) {
+        const subSize = le(sub + 4);
+        if (sub + 8 + subSize > frameEnd) break;
+        if (ascii(bytes, sub, 4) === "ALPH" && !alphaFlag) return false;
+        sub += 8 + subSize + (subSize % 2);
+      }
       hasImage = true;
     }
     offset += 8 + size + (size % 2);

@@ -29,5 +29,13 @@ describe('scanner WebP VP8X alpha flag (spec/security/admission.md, "Every revie
   it("rejects an ALPH chunk under a VP8X header with the alpha flag clear", () => {
     expect(wellFormedImage("a.webp", webp(vp8x(0x00), alph, vp8))).toBeNull();
     expect(wellFormedImage("a.webp", webp(vp8x(0x20), alph, vp8))).toBeNull();
+    // ALPH outside the extended format, or trailing the bitstream.
+    expect(wellFormedImage("a.webp", webp(vp8, alph))).toBeNull();
+    expect(wellFormedImage("a.webp", webp(vp8x(0x10), vp8, alph))).toBeNull();
+    // Animated frame carrying ALPH while the alpha flag is clear;
+    // the same frame with the flag set is admitted.
+    const anmfAlph = chunk("ANMF", [...new Array(16).fill(0), ...alph, ...vp8]);
+    expect(wellFormedImage("a.webp", webp(vp8x(0x02), anmfAlph))).toBeNull();
+    expect(wellFormedImage("a.webp", webp(vp8x(0x12), anmfAlph))).toBe("webp");
   });
 });
