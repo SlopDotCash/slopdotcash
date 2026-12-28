@@ -287,7 +287,9 @@ export function decodeBinding(data: Uint8Array): BindingAccount | undefined {
 }
 
 /** @throws {never} */
+const ZERO_ADDRESS = "11111111111111111111111111111111" as Address;
+
 export function payableBinding(binding: BindingAccount, now: bigint): { readonly destination: Address; readonly version: bigint } | undefined {
   const slot = now < binding.latest.activatesAt ? binding.prior : binding.latest;
-  return slot.version !== 0n && !slot.cancelled ? { destination: slot.destination, version: slot.version } : undefined;
+  return slot.version !== 0n && !slot.cancelled && slot.destination !== ZERO_ADDRESS ? { destination: slot.destination, version: slot.version } : undefined;
 }
