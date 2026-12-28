@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees temporal and vonage SDK imports", () => {
+    const root = makeTempDir("vs-emu-temporal-vonage-js-sdk-");
+    writeFiles(root, {
+      "src/app.ts": ['import { Client } from "@temporalio/client";',
+        'import { Vonage } from "@vonage/server-sdk";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["temporal", "vonage"]);
+  });
+});
