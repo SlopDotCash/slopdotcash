@@ -19,6 +19,10 @@ import { type LockReview, connectCard, readCard, releaseCard, reviewCard, sendCa
 import type { FundingDeployment, FundingProject } from "./project.schema.ts";
 import { ArrivingDeposit, useFollowed } from "./VaultActions.tsx";
 
+export function lockReviewKey(readKey: string, monthlyMinor: bigint, walletAddress: string | undefined): string {
+  return `${readKey}|${monthlyMinor}|${walletAddress ?? ""}`;
+}
+
 export type VaultMonthLockProps = {
   project: FundingProject;
   deployment: FundingDeployment;
@@ -81,9 +85,11 @@ export function VaultMonthLock({ project, deployment, period, row, free, decimal
   const [count, setCount] = useState(1);
   const [amount, setAmount] = useState(() => formatBaseUnits({ value: highest, decimals, grouping: false }));
   const [deposit, setDeposit] = useState("");
-  const [review, setReview] = useState<LockReview>();
+  const [taggedReview, setTaggedReview] = useState<{ readonly key: string; readonly review: LockReview }>();
   const [releasing, setReleasing] = useState<number>();
   const state = lock.state;
+  const reviewKey = lockReviewKey(readKey, monthlyMinor, wallet?.address);
+  const review = taggedReview !== undefined && taggedReview.key === reviewKey ? taggedReview.review : undefined;
   if (state === undefined || state.phase === "LockHidden") return null;
   const solana = familyOf(deployment) === "solana";
   const network = networkLabel(deployment.network);
@@ -96,11 +102,11 @@ export function VaultMonthLock({ project, deployment, period, row, free, decimal
   const edited = (change: () => void) => {
     change();
     setArriving("");
-    setReview(undefined);
+    setTaggedReview(undefined);
   };
   const askReview = (connection: Connection) => {
     void act(guardedSend(reviewCard(connection, count, amount, solana ? "" : deposit, monthlyMinor)), (answer) => {
-      setReview(answer.rose ? undefined : answer.value);
+      setTaggedReview(answer.rose ? undefined : { key: reviewKey, review: answer.value });
       if (answer.rose) setArriving(answer.message);
     });
   };
@@ -210,7 +216,7 @@ export function VaultMonthLock({ project, deployment, period, row, free, decimal
                     loading={busy}
                     onClick={() =>
                       act(sendCard(wallet), (sent) => {
-                        setReview(undefined);
+                        setTaggedReview(undefined);
                         if (sent.rose && sent.arriving) setArriving(sent.message);
                         else if (sent.rose) setRose(sent.message);
                         else if (sent.value.phase === "LockChecking") watch(wallet);
