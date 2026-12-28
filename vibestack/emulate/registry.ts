@@ -733,6 +733,7 @@ const SWIFT_IMPORT_RE = /^\s*(?:@testable\s+)?import\s+(?:(?:typealias|struct|cl
 const SWIFT_HTTP_RE = /\b(URLSession)\b/g;
 const KOTLIN_IMPORT_RE = /^\s*import\s+([A-Za-z_][A-Za-z0-9_.*]*)/;
 const KOTLIN_HTTP_RE = /\b(OkHttpClient)\b/g;
+const KOTLIN_QUALIFIED_RE = /\b(com\.stripe|com\.openai|software\.amazon\.awssdk|okhttp3)(?:\.[A-Za-z_][A-Za-z0-9_]*)+/g;
 
 function normalizeServiceSlug(raw: string): string {
   return raw
@@ -1713,6 +1714,18 @@ export function auditExternalServices(root: string, options?: AuditExternalServi
           if (service) record({ kind: "sdk", service, value: impPath, file: relFile, line: lineNo });
           const httpClient = inferHttpClientFromKotlinImport(impPath);
           if (httpClient) recordHttpClient(httpClient, impPath, relFile, lineNo);
+        }
+        if (!ktMatch) {
+          KOTLIN_QUALIFIED_RE.lastIndex = 0;
+          for (const match of line.matchAll(KOTLIN_QUALIFIED_RE)) {
+            const prefix = match[1]!;
+            if (prefix === "okhttp3") {
+              recordHttpClient("okhttp3", match[0], relFile, lineNo);
+            } else {
+              const service = inferServiceFromKotlinImport(match[0]);
+              if (service) record({ kind: "sdk", service, value: match[0], file: relFile, line: lineNo });
+            }
+          }
         }
         if (line.includes("OkHttpClient")) {
           KOTLIN_HTTP_RE.lastIndex = 0;
