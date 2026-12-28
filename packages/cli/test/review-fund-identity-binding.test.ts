@@ -299,4 +299,62 @@ describe('review-fund response identity binding (spec/settlement/reviewFund.md, 
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   });
+
+  test("review-fund human output prints FAILED and VIOLATION lines to stderr on verification failure, without duplicating them in --json mode", async () => {
+    const { validReport, validReceiptPayload } = await buildFixture();
+    const tamperedReport = { ...validReport, totalPaidBase: "50000001" };
+    const tamperedReceiptPayload = {
+      ...validReceiptPayload,
+      receipt: { ...validReceiptPayload.receipt, amountBase: "25000001" },
+    };
+    const server = createServer((req, res) => {
+      const url = new URL(req.url ?? "/", "http://127.0.0.1");
+      res.setHeader("content-type", "application/json");
+      if (url.pathname.includes("/receipts/")) {
+        res.end(JSON.stringify(tamperedReceiptPayload));
+        return;
+      }
+      if (url.pathname.startsWith("/api/v1/payments/projects/") && url.pathname.includes("/months/")) {
+        res.end(JSON.stringify(tamperedReport));
+        return;
+      }
+      res.statusCode = 404;
+      res.end(JSON.stringify({ error: "not_found" }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+    const originUrl = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+    const scratch = os.tmpdir();
+    const reportArgs = ["review-fund", "report", "--project", "demo", "--fund", "pilot-fund", "--month", "2027-01", "--url", originUrl];
+    const receiptArgs = ["review-fund", "receipt", "--project", "demo", "--fund", "pilot-fund", "--month", "2027-01", "--sequence", "2", "--url", originUrl];
+
+    try {
+      const humanReport = createRecorder();
+      expect(await runCli({ argv: reportArgs, commands, rootDir: scratch, cwd: scratch, io: humanReport.io })).toBe(1);
+      expect(humanReport.err()).toContain("FAILED");
+      expect(humanReport.err()).toContain("VIOLATION:");
+
+      const humanReceipt = createRecorder();
+      expect(await runCli({ argv: receiptArgs, commands, rootDir: scratch, cwd: scratch, io: humanReceipt.io })).toBe(1);
+      expect(humanReceipt.err()).toContain("FAILED");
+      expect(humanReceipt.err()).toContain("VIOLATION:");
+
+      for (const args of [reportArgs, receiptArgs]) {
+        const jsonRun = createRecorder();
+        expect(
+          await runCli({ argv: [...args, "--json"], commands, rootDir: scratch, cwd: scratch, io: jsonRun.io }),
+        ).toBe(1);
+        expect(jsonRun.err()).not.toContain("FAILED");
+        expect(jsonRun.err()).not.toContain("VIOLATION:");
+        const parsed = JSON.parse(jsonRun.out()) as {
+          readonly ok: boolean;
+          readonly data: { readonly ok: boolean; readonly violations: readonly string[] };
+        };
+        expect(parsed.ok).toBe(false);
+        expect(parsed.data.ok).toBe(false);
+        expect(parsed.data.violations.length).toBeGreaterThan(0);
+      }
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
 });
