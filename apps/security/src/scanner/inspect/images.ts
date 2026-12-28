@@ -218,7 +218,31 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
   const tables = directory(bytes, 12, count, 16, (index) => ({ tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 8), length: uint32(bytes, index + 12) }));
   const end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
   const head = tables?.findLast((table) => table.tag === "head" || table.tag === "bhed");
-  return end !== null && head !== undefined && head.length >= 12 && bytes.length <= align4(end);
+  const postOk = (tables ?? [])
+    .filter((table) => table.tag === "post")
+    .every((table) => {
+      const format = table.length >= 4 ? uint32(bytes, table.offset) : 0;
+      if (table.length < 32 || ![0x00010000, 0x00020000, 0x00028000, 0x00030000, 0x00040000].includes(format)) return false;
+      if (format !== 0x00020000 && format !== 0x00028000) return true;
+      if (table.length < 34) return false;
+      const glyphs = uint16(bytes, table.offset + 32);
+      const arrayEnd = 34 + (format === 0x00020000 ? 2 : 1) * glyphs;
+      if (table.length < arrayEnd) return false;
+      if (format !== 0x00020000) return true;
+      // Format 2.0 glyphNameIndex values below 258 name standard Macintosh
+      // glyphs; every index from 258 up names a Pascal string stored after
+      // the index array, in order, so the table must hold each such string.
+      let strings = 0;
+      for (let i = 0; i < glyphs; i += 1) strings = Math.max(strings, uint16(bytes, table.offset + 34 + 2 * i) - 257);
+      let cursor = arrayEnd;
+      for (let i = 0; i < strings; i += 1) {
+        if (cursor >= table.length || at(bytes, table.offset + cursor) === 0) return false;
+        cursor += 1 + at(bytes, table.offset + cursor);
+        if (cursor > table.length) return false;
+      }
+      return true;
+    });
+  return end !== null && head !== undefined && head.length >= 12 && postOk && bytes.length <= align4(end);
 }
 
 function wellFormedWoff(bytes: Uint8Array): boolean {
