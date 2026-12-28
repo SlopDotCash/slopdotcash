@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees novu and knock SDK imports", () => {
+    const root = makeTempDir("vs-emu-novu-knock-js-sdk-");
+    writeFiles(root, {
+      "src/app.ts": ['import { Novu } from "@novu/node";',
+        'import Knock from "@knocklabs/node";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["knock", "novu"]);
+  });
+});
