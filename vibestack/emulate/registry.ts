@@ -765,6 +765,7 @@ function inferServiceFromPythonModule(modPath: string): string | undefined {
     const two = `${segments[0]}.${segments[1]}`;
     if (Object.hasOwn(PYTHON_SDK_TO_SERVICE, two)) return PYTHON_SDK_TO_SERVICE[two];
   }
+  if (modPath === "google.cloud" || modPath.startsWith("google.cloud.")) return "google";
   const top = segments[0]!;
   if (Object.hasOwn(PYTHON_SDK_TO_SERVICE, top)) return PYTHON_SDK_TO_SERVICE[top];
   return undefined;
