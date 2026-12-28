@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees endpoint env vars", () => {
+    const root = makeTempDir("vs-emu-endpoint-");
+    writeFiles(root, {
+      "src/net.py": ["import httpx", "import os", 'ENDPOINT = os.environ["AZURE_OPENAI_ENDPOINT"]'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service)).toEqual(["azure-openai"]);
+    expect(audit.httpClients.map((c) => c.service)).toContain("httpx");
+    expect(audit.warnings).toEqual([]);
+  });
+});
