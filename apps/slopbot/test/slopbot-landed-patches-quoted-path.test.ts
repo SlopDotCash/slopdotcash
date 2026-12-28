@@ -35,4 +35,23 @@ describe("patchesByPath with git C-quoted paths", () => {
     expect(patches.get("a\tb.ts")).toContain("+two");
     expect(patches.get("gone\nname.ts")).toContain("-one");
   });
+
+  it("refuses octal escapes above a byte and invalid UTF-8 instead of keying a wrapped path", () => {
+    const diff = [
+      'diff --git "a/bad\\400name.ts" "b/bad\\400name.ts"',
+      '--- "a/bad\\400name.ts"',
+      '+++ "b/bad\\400name.ts"',
+      "@@ -1 +1 @@",
+      "-one",
+      "+two",
+      'diff --git "a/bad\\377name.ts" "b/bad\\377name.ts"',
+      '--- "a/bad\\377name.ts"',
+      '+++ "b/bad\\377name.ts"',
+      "@@ -1 +1 @@",
+      "-one",
+      "+two",
+      "",
+    ].join("\n");
+    expect([...patchesByPath(diff).keys()]).toEqual([]);
+  });
 });

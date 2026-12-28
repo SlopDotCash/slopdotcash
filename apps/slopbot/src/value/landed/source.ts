@@ -55,7 +55,9 @@ function decodeCQuotedPath(text: string): string | undefined {
     if (escaped >= "0" && escaped <= "7") {
       const octal = text.slice(index + 1, index + 4)
       if (!/^[0-7]{3}$/u.test(octal)) return undefined
-      bytes.push(Number.parseInt(octal, 8))
+      const value = Number.parseInt(octal, 8)
+      if (value > 0o377) return undefined
+      bytes.push(value)
       index += 3
       continue
     }
@@ -64,7 +66,11 @@ function decodeCQuotedPath(text: string): string | undefined {
     bytes.push(byte)
     index += 1
   }
-  return new TextDecoder().decode(new Uint8Array(bytes))
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(new Uint8Array(bytes))
+  } catch {
+    return undefined
+  }
 }
 
 function namedPath(header: string, marker: "+++" | "---"): string | undefined {
