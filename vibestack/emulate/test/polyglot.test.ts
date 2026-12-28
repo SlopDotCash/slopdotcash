@@ -584,3 +584,17 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulate/escaped-slash URLs", () => {
+  it("sees an external URL written with escaped slashes", () => {
+    const root = makeTempDir("vs-emu-escaped-url-");
+    writeFiles(root, {
+      "src/client.ts": [
+        String.raw`export const a = "https:\/\/api.stripe.com/v1";`,
+        'export const b = "https://api.openai.com/v1";',
+      ].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["openai", "stripe"]);
+  });
+});

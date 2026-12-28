@@ -672,7 +672,7 @@ const SKIP_DIR_NAMES = new Set([
 ]);
 const SOURCE_FILE_RE = /\.(?:[mc]?ts|tsx|[mc]?jsx?|vibex?|rs|py|sol|swift|kt)$/;
 const IMPORT_SPECIFIER_RE = /(?:from\s+|import\s*\(\s*|require\s*\(\s*)["']([^"']+)["']/g;
-const URL_LITERAL_RE = /["'`]((?:https?|wss?|grpcs?):\/\/[^\s"'`<>)]+)["'`]/g;
+const URL_LITERAL_RE = /["'`]((?:https?|wss?|grpcs?):(?:\\?\/){2}[^\s"'`<>)]+)["'`]/g;
 const ENV_PATTERN_RE = /\b([A-Z][A-Z0-9_]{1,40}_(?:API_KEY|BASE_URL|API_URL|SECRET_KEY|WEBHOOK_SECRET|ACCESS_TOKEN|BOT_TOKEN))\b/g;
 const BASE_URL_ENV_RE = /_(?:BASE_URL|API_URL)$/;
 
@@ -1731,10 +1731,10 @@ export function auditExternalServices(root: string, options?: AuditExternalServi
         }
       }
 
-      if (line.includes("://")) {
+      if (line.includes("://") || line.includes(":\\/\\/")) {
         URL_LITERAL_RE.lastIndex = 0;
         for (const match of line.matchAll(URL_LITERAL_RE)) {
-          const rawUrl = match[1]!;
+          const rawUrl = match[1]!.replaceAll("\\/", "/");
           const schemeEnd = rawUrl.indexOf("://");
           const authority = schemeEnd >= 0 ? rawUrl.slice(schemeEnd + 3).split(/[/?#]/, 1)[0] ?? "" : "";
           if (!authority || /[{}$\\]/.test(authority)) continue;
