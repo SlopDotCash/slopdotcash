@@ -13,6 +13,7 @@ import {
   securityHeaders,
   verifyDeploymentEndpoints,
 } from "../../alchemy.ts";
+import { prunePrograms } from "../../cache.ts";
 import { chromiumVerificationFiles } from "../../chromium.ts";
 import { loadConfig, parsePnpmWorkspacePackages, workspaceGlobs, workspaceMemberDirs } from "../../config.ts";
 import { shelled } from "../../conform.ts";
@@ -656,5 +657,31 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
       "dist/index.html": "<html></html>\n",
     });
     expect(isFreshDist(root)).toBe(false);
+  });
+});
+
+describe("cache.ts prunePrograms building-stage safety", () => {
+  it("does not delete a staged build while its builder lock pid is alive", () => {
+    const cacheDir = makeTempDir("vibestack-programs-");
+    const programsDir = path.join(cacheDir, "programs", "1");
+    const staged = path.join(programsDir, ".building-slowcopy");
+    fs.mkdirSync(path.join(staged, "packages", "0"), { recursive: true });
+    fs.writeFileSync(path.join(staged, "packages", "0", "index.js"), "export {};\n");
+    const old = new Date(Date.now() - 10 * 60 * 1000);
+    fs.utimesSync(staged, old, old);
+
+    const locks = path.join(cacheDir, "programs", ".locks");
+    fs.mkdirSync(locks, { recursive: true });
+    const lock = path.join(locks, "build-someview.lock");
+    fs.writeFileSync(lock, String(process.pid));
+    fs.utimesSync(lock, old, old);
+
+    prunePrograms(programsDir, new Set(), cacheDir);
+    expect(fs.existsSync(staged)).toBe(true);
+
+    // Once no live builder holds a lock, the abandoned stage is pruned.
+    fs.rmSync(lock, { force: true });
+    prunePrograms(programsDir, new Set(), cacheDir);
+    expect(fs.existsSync(staged)).toBe(false);
   });
 });

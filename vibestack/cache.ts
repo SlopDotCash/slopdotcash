@@ -1006,7 +1006,20 @@ function pruneOrphanedIsoIndices(installationsDir: string) {
   }
 }
 
-function prunePrograms(programsDir: string, keepViews: ReadonlySet<string>, cacheDir: string) {
+function buildLockAlive(lockRoot: string): boolean {
+  try {
+    for (const entry of fs.readdirSync(lockRoot)) {
+      if (!entry.startsWith("build-") || !entry.endsWith(".lock")) continue;
+      try {
+        const pid = Number.parseInt(fs.readFileSync(path.join(lockRoot, entry), "utf8"), 10);
+        if (isPidAlive(pid)) return true;
+      } catch { /* unreadable lock: not proof of a live builder */ }
+    }
+  } catch { /* no locks directory */ }
+  return false;
+}
+
+export function prunePrograms(programsDir: string, keepViews: ReadonlySet<string>, cacheDir: string) {
   let release: (() => void) | number | undefined;
   try {
     const lockRoot = locksDir(cacheDir);
@@ -1047,7 +1060,10 @@ function prunePrograms(programsDir: string, keepViews: ReadonlySet<string>, cach
         const stat = fs.lstatSync(full, { throwIfNoEntry: false });
         if (!stat) continue;
         if (entry.name.startsWith(".building-")) {
-          if (stat.mtimeMs < recentGrace) fs.rmSync(full, { recursive: true, force: true });
+          // A staged build's root mtime stops moving while files copy into
+          // subdirectories, so age alone cannot tell a slow live build from
+          // an abandoned one: the builder holds a build-*.lock with its pid.
+          if (stat.mtimeMs < recentGrace && !buildLockAlive(lockRoot)) fs.rmSync(full, { recursive: true, force: true });
         } else if (entry.isDirectory()) {
           views.push({ path: full, mtimeMs: stat.mtimeMs, keep: keepViews.has(entry.name) || leased.has(entry.name), bytes: 0 });
         } else {
