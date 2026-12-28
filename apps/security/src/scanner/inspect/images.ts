@@ -46,6 +46,15 @@ function wellFormedPng(bytes: Uint8Array): boolean {
     }
     first = false;
     if (crc32(bytes.subarray(offset + 4, offset + 8 + length)) !== uint32(bytes, offset + 8 + length)) return false;
+    // A gIFt text grid is laid out in character cells: the grid width and
+    // height (4-byte fields at data offsets 8 and 12) and the character
+    // cell width and height (bytes at data offsets 16 and 17) are pixel
+    // dimensions, so a zero in any of them leaves no grid to render text in.
+    if (
+      type === "gIFt" &&
+      (length < 24 || uint32(bytes, offset + 16) === 0 || uint32(bytes, offset + 20) === 0 || at(bytes, offset + 24) === 0 || at(bytes, offset + 25) === 0)
+    )
+      return false;
     offset = end;
     if (type === "IDAT") data = true;
     if (type === "IEND") return data && length === 0 && offset === bytes.length;
