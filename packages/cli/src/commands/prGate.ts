@@ -132,13 +132,37 @@ function linkInstalls(head: string, tree: string): void {
 function renamesSince(rootDir: string, base: string): Map<string, string> {
   const fields = git(rootDir, ["diff", "-M", "--name-status", "-z", "--end-of-options", base]).split("\0");
   const renames = new Map<string, string>();
+  const deleted: string[] = [];
   for (let i = 0; i < fields.length; i++) {
     const status = fields[i] ?? "";
     if (/^[RC]/.test(status)) {
       const [from, to] = [fields[i + 1], fields[i + 2]];
       if (status.startsWith("R") && from !== undefined && to !== undefined) renames.set(from, to);
       i += 2;
-    } else if (status) i += 1;
+    } else if (status) {
+      if (status.startsWith("D") && fields[i + 1] !== undefined) deleted.push(fields[i + 1]!);
+      i += 1;
+    }
+  }
+  // `git diff <base>` cannot see an untracked file, so a plain `mv` in the worktree (not yet `git add`ed)
+  // looks like a deletion plus a brand-new file. Pair a deleted path with an untracked file of identical
+  // content, which is exactly the rename the head snapshot already reflects.
+  if (deleted.length) {
+    const untracked = git(rootDir, ["ls-files", "--others", "--exclude-standard", "-z"]).split("\0").filter(Boolean);
+    const byHash = new Map<string, string[]>();
+    for (const file of untracked) {
+      try {
+        if (!fs.statSync(path.join(rootDir, file)).isFile()) continue;
+        const hash = git(rootDir, ["hash-object", "--", file]).trim();
+        byHash.set(hash, [...(byHash.get(hash) ?? []), file]);
+      } catch { continue; }
+    }
+    for (const from of deleted) {
+      const entry = git(rootDir, ["ls-tree", "-z", base, "--", from]).split("\0")[0] ?? "";
+      const blob = /^\d+ blob ([0-9a-f]+)\t/.exec(entry)?.[1];
+      const to = blob === undefined ? undefined : byHash.get(blob)?.shift();
+      if (to !== undefined) renames.set(from, to);
+    }
   }
   return renames;
 }
