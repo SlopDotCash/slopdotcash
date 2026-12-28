@@ -33,8 +33,8 @@ describe("security case action retry key", () => {
         if (field) setValue(field, "A transaction that shows the loss.");
         return Promise.resolve();
       });
-      await act(async () => button?.click());
-      await act(async () => button?.click());
+      await act(() => { button?.click(); return Promise.resolve(); });
+      await act(() => { button?.click(); return Promise.resolve(); });
       expect(keys).toHaveLength(2);
       expect(keys[0]).toBeTypeOf("string");
       expect(keys[1]).toBe(keys[0]);
@@ -42,7 +42,7 @@ describe("security case action retry key", () => {
         if (field) setValue(field, "A different request.");
         return Promise.resolve();
       });
-      await act(async () => button?.click());
+      await act(() => { button?.click(); return Promise.resolve(); });
       expect(keys).toHaveLength(3);
       expect(keys[2]).toBeTypeOf("string");
       expect(keys[2]).not.toBe(keys[0]);
