@@ -42,6 +42,7 @@ export interface DeviceSummary {
   readonly localUrl: string;
   readonly networkUrls: readonly string[];
   readonly reused: boolean;
+  readonly dryRun: boolean;
   readonly exposureWarning?: string;
   readonly openedOn?: "ios" | "android";
   readonly target?: string;
@@ -387,7 +388,7 @@ function buildCommands(appRel: string, port: number, platform: NodeJS.Platform):
 
 function formatLines(summary: DeviceSummary): readonly string[] {
   const lines = [
-    `app: ${summary.app} (${summary.reused ? "reused" : "served"})`,
+    `app: ${summary.app} (${summary.dryRun ? (summary.reused ? "reused, dry run" : "dry run") : summary.reused ? "reused" : "served"})`,
     `local: ${summary.localUrl}`,
     ...summary.networkUrls.map((url) => `network: ${url}`),
   ];
@@ -544,6 +545,7 @@ export async function runDeviceWith(
     localUrl,
     networkUrls,
     reused,
+    dryRun: flags["dry-run"],
     ...(networkUrls.length > 0 ? { exposureWarning: EXPOSURE } : {}),
     ...(openedOn ? { openedOn } : {}),
     ...(chosenTarget ? { target: chosenTarget } : {}),
