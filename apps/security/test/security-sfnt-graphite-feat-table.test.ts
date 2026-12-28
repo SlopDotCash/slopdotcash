@@ -23,6 +23,28 @@ const font = (featLength: number, version: number): Uint8Array => {
   return bytes;
 };
 
+// Two Feat entries: a valid first table, then a second Feat carrying the
+// given version. Every Feat entry must be validated, not just one of them.
+const fontDupFeat = (secondVersion: number): Uint8Array => {
+  const bytes = new Uint8Array(96);
+  const view = new DataView(bytes.buffer);
+  const tag = (offset: number, text: string) => bytes.set(new TextEncoder().encode(text), offset);
+  view.setUint32(0, 0x00010000);
+  view.setUint16(4, 3);
+  tag(12, "head");
+  view.setUint32(20, 60);
+  view.setUint32(24, 12);
+  tag(28, "Feat");
+  view.setUint32(36, 72);
+  view.setUint32(40, 12);
+  tag(44, "Feat");
+  view.setUint32(52, 84);
+  view.setUint32(56, 12);
+  view.setUint32(72, 0x00010000);
+  view.setUint32(84, secondVersion);
+  return bytes;
+};
+
 describe('scanner sfnt Graphite Feat table (spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries")', () => {
   it("lists a font as media only when its Feat table carries a real Graphite version and header", () => {
     expect(wellFormedImage("a.ttf", font(12, 0x00010000))).toBe("sfnt");
@@ -33,5 +55,7 @@ describe('scanner sfnt Graphite Feat table (spec/security/admission.md, "Every r
     expect(wellFormedImage("a.ttf", font(8, 0x00020000))).toBeNull();
     expect(wellFormedImage("a.ttf", font(11, 0x00010000))).toBeNull();
     expect(wellFormedImage("a.ttf", font(0, 0x00010000))).toBeNull();
+    expect(wellFormedImage("a.ttf", fontDupFeat(0x00030000))).toBeNull();
+    expect(wellFormedImage("a.ttf", fontDupFeat(0x00010000))).toBeNull();
   });
 });
