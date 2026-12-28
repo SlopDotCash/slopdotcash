@@ -785,6 +785,7 @@ function inferHttpClientFromKotlinImport(importPath: string): string | undefined
 }
 
 const SKIP_FIXTURE_FILE_RE = /\.(?:meta|stories)\.[mc]?[tj]sx?$/i;
+const SKIP_TEST_FILE_RE = /(?:\.(?:test|spec)\.[mc]?[tj]sx?|^(?:test_.*|.*_test)\.py)$/i;
 
 function isReservedRfc2606Host(lowerHost: string): boolean {
   return (
@@ -1077,14 +1078,23 @@ function walkSourceFiles(root: string, relDir: string, ignoreDirs: readonly stri
     if (SKIP_DIR_NAMES.has(entry.name)) continue;
     const childRel = normalizeRelPosix(path.posix.join(normDir, entry.name));
     if (entry.isDirectory()) {
-      if (entry.name === "test" || entry.name === "tests" || entry.name === "__tests__") continue;
+      if (
+        entry.name === "test" ||
+        entry.name === "tests" ||
+        entry.name === "__tests__" ||
+        entry.name === "__mocks__" ||
+        entry.name === "fixtures"
+      ) {
+        continue;
+      }
       if (isIgnoredDir(childRel, ignoreDirs)) continue;
       walkSourceFiles(root, childRel, ignoreDirs, out);
     } else if (
       entry.isFile() &&
       SOURCE_FILE_RE.test(entry.name) &&
       !entry.name.endsWith(".d.ts") &&
-      !SKIP_FIXTURE_FILE_RE.test(entry.name)
+      !SKIP_FIXTURE_FILE_RE.test(entry.name) &&
+      !SKIP_TEST_FILE_RE.test(entry.name)
     ) {
       out.push(childRel);
     }

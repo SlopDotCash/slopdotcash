@@ -584,3 +584,20 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulate/colocated test files", () => {
+  it("skips colocated test files, mocks and fixtures", () => {
+    const root = makeTempDir("vs-emu-test-files-");
+    writeFiles(root, {
+      "src/pay.test.ts": 'import Stripe from "stripe";\n',
+      "src/pay.spec.tsx": 'import OpenAI from "openai";\n',
+      "src/test_pay.py": "import stripe\n",
+      "src/__mocks__/twilio.ts": 'import twilio from "twilio";\n',
+      "src/fixtures/data.ts": 'export const u = "https://api.resend.com/emails";\n',
+      "src/pay.ts": 'import Anthropic from "@anthropic-ai/sdk";\n',
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service)).toEqual(["anthropic"]);
+  });
+});
