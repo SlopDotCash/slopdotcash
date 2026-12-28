@@ -197,6 +197,24 @@ describe("slopdotcash Alchemy catalog and stage invariants", () => {
     expect(
       resolveSlopStatePrefix(prodTarget, { SLOP_GITHUB_ENVIRONMENT: "eliza-army-production" }),
     ).toBe("alchemy/eliza-army-production/");
+    expect(
+      resolveSlopStatePrefix(stagingTarget, { R2_STATE_PREFIX: "alchemy/slop-staging" }),
+    ).toBe("alchemy/slop-staging/");
+    expect(() =>
+      resolveSlopStatePrefix(stagingTarget, { SLOP_GITHUB_ENVIRONMENT: "slop-production" }),
+    ).toThrow(/overlaps the production state prefix/u);
+    expect(() =>
+      resolveSlopStatePrefix(prodTarget, { SLOP_GITHUB_ENVIRONMENT: "slop-staging" }),
+    ).toThrow(/overlaps the staging state prefix/u);
+    expect(() =>
+      resolveSlopStatePrefix(stagingTarget, { R2_STATE_PREFIX: "alchemy/slop-production" }),
+    ).toThrow(/overlaps the production state prefix/u);
+    expect(() =>
+      resolveSlopStatePrefix(devTarget, { R2_STATE_PREFIX: "alchemy/slop-production/" }),
+    ).toThrow(/overlaps the production state prefix/u);
+    expect(() =>
+      resolveSlopStatePrefix(stagingTarget, { R2_STATE_PREFIX: "alchemy/" }),
+    ).toThrow(/overlaps the production state prefix/u);
 
     const r2Env = {
       CLOUDFLARE_ACCOUNT_ID: "acct-test",

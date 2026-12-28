@@ -696,25 +696,44 @@ export function resolveSlopStatePrefix(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): string {
   const explicitPrefix = env.R2_STATE_PREFIX?.trim();
-  if (explicitPrefix) {
-    return explicitPrefix.endsWith("/") ? explicitPrefix : `${explicitPrefix}/`;
-  }
   const ghEnv = env.SLOP_GITHUB_ENVIRONMENT?.trim();
-  if (ghEnv && /^[a-z0-9-]+$/u.test(ghEnv)) {
-    return `alchemy/${ghEnv}/`;
-  }
-  switch (stageTarget.kind) {
-    case "production":
-      return "alchemy/slop-production/";
-    case "staging":
-      return "alchemy/slop-staging/";
-    case "preview":
-    case "dev":
-    case "test":
-      return `alchemy/${stageTarget.stage}/`;
-    default: {
-      const _exhaustive: never = stageTarget;
-      throw new Error(`Unsupported stage target: ${String(_exhaustive)}`);
+  let prefix: string;
+  if (explicitPrefix) {
+    prefix = explicitPrefix.endsWith("/") ? explicitPrefix : `${explicitPrefix}/`;
+  } else if (ghEnv && /^[a-z0-9-]+$/u.test(ghEnv)) {
+    prefix = `alchemy/${ghEnv}/`;
+  } else {
+    switch (stageTarget.kind) {
+      case "production":
+        prefix = "alchemy/slop-production/";
+        break;
+      case "staging":
+        prefix = "alchemy/slop-staging/";
+        break;
+      case "preview":
+      case "dev":
+      case "test":
+        prefix = `alchemy/${stageTarget.stage}/`;
+        break;
+      default: {
+        const _exhaustive: never = stageTarget;
+        throw new Error(`Unsupported stage target: ${String(_exhaustive)}`);
+      }
     }
   }
+  const reserved = [
+    ["production", "alchemy/slop-production/"],
+    ["staging", "alchemy/slop-staging/"],
+  ] as const;
+  for (const [kind, tierPrefix] of reserved) {
+    if (
+      kind !== stageTarget.kind &&
+      (prefix.startsWith(tierPrefix) || tierPrefix.startsWith(prefix))
+    ) {
+      throw new Error(
+        `Alchemy state prefix "${prefix}" overlaps the ${kind} state prefix "${tierPrefix}" for a ${stageTarget.kind} stage`,
+      );
+    }
+  }
+  return prefix;
 }
