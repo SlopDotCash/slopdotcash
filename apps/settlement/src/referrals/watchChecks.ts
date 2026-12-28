@@ -400,6 +400,8 @@ export function canonicalEvent(log: ChainLog, receipt: ChainReceipt | undefined,
     block.number === receipt.blockNumber &&
     Number.isSafeInteger(receipt.transactionIndex) &&
     receipt.transactionIndex >= 0 &&
+    Number.isSafeInteger(log.logIndex) &&
+    log.logIndex >= 0 &&
     block.transactions[receipt.transactionIndex] === log.transactionHash &&
     receipt.status === "success" &&
     receipt.to?.toLowerCase() === distributor &&
