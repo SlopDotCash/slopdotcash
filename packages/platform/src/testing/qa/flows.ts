@@ -181,18 +181,22 @@ export async function runQaStoryFlow<TContext extends { readonly page: QaBrowser
     } catch (error) {
       thrown = error;
     }
-    const bundle = await probe.collect({
-      storyId: flow.stories[0],
-      checkOverflow: true,
-      captureAriaSnapshot: options.captureAriaSnapshot ?? false,
-      emulatorOrigins: options.emulatorOrigins,
-      notes: [
-        `flow=${flow.id}`,
-        `viewport=${viewport.name}(${viewport.width}x${viewport.height})`,
-        ...(thrown !== undefined ? [`error=${errorText(thrown)}`] : []),
-      ],
-    });
-    probe.detach();
+    let bundle: QaEvidenceBundle;
+    try {
+      bundle = await probe.collect({
+        storyId: flow.stories[0],
+        checkOverflow: true,
+        captureAriaSnapshot: options.captureAriaSnapshot ?? false,
+        emulatorOrigins: options.emulatorOrigins,
+        notes: [
+          `flow=${flow.id}`,
+          `viewport=${viewport.name}(${viewport.width}x${viewport.height})`,
+          ...(thrown !== undefined ? [`error=${errorText(thrown)}`] : []),
+        ],
+      });
+    } finally {
+      probe.detach();
+    }
     bundles.push({ viewport: viewport.name, bundle });
 
     const issues = summarizeFailures(bundle, options);
