@@ -68,5 +68,7 @@ describe('scanner APNG fdAT chunks (spec/security/admission.md, "Every reviewed 
     expect(wellFormedImage("a.png", png([fdat(0)], []))).toBeNull();
     expect(wellFormedImage("a.png", png([actl], [fdat(0)]))).toBeNull();
     expect(wellFormedImage("a.png", png([actl, text], [text, fdat(0)]))).toBeNull();
+    expect(wellFormedImage("a.png", png([actl, fctl(0)], [fdat(1)]))).toBeNull();
+    expect(wellFormedImage("a.png", png([actl, fctl(0)], [fctl(1), fdat(2), fdat(3)]))).toBe("png");
   });
 });

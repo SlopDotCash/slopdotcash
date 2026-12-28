@@ -50,7 +50,12 @@ function wellFormedPng(bytes: Uint8Array): boolean {
     offset = end;
     if (type === "fcTL") frameControl = true;
     if (type === "fdAT" && !frameControl) return false;
-    if (type === "IDAT") data = true;
+    if (type === "IDAT") {
+      data = true;
+      // The default image consumes its fcTL: a later fdAT frame needs
+      // an fcTL of its own, not the one that preceded IDAT.
+      frameControl = false;
+    }
     if (type === "IEND") return data && length === 0 && offset === bytes.length;
   }
   return false;
