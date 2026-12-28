@@ -227,7 +227,8 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
     // feature records are 6 bytes, lookup offsets 2.
     const listOk = (at: number, recordSize: number) => {
       const offset = uint16(bytes, table.offset + at);
-      return inside(offset) && offset + 2 + recordSize * uint16(bytes, table.offset + offset) <= table.length;
+      // A NULL list offset is how real fonts declare an empty list.
+      return offset === 0 || (inside(offset) && offset + 2 + recordSize * uint16(bytes, table.offset + offset) <= table.length);
     };
     if (!listOk(4, 6) || !listOk(6, 6) || !listOk(8, 2)) return false;
     const variations = header === 14 ? uint32(bytes, table.offset + 10) : 0;

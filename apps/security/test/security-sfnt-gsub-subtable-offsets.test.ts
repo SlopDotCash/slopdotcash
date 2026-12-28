@@ -90,7 +90,11 @@ describe('scanner sfnt GSUB subtable offsets (spec/security/admission.md, "Every
     expect(wellFormedImage("a.ttf", font(8))).toBeNull();
     expect(wellFormedImage("a.ttf", font(16, (view, offset) => view.setUint16(offset, 2)))).toBeNull();
     expect(wellFormedImage("a.ttf", font(16, (view, offset) => view.setUint16(offset + 2, 2)))).toBeNull();
-    expect(wellFormedImage("a.ttf", font(16, (view, offset) => lists(view, offset, 0, 12, 14)))).toBeNull();
+    // NULL list offsets declare empty lists in real fonts.
+    expect(wellFormedImage("a.ttf", font(16, (view, offset) => lists(view, offset, 0, 12, 14)))).toBe("sfnt");
+    expect(wellFormedImage("a.ttf", font(16, (view, offset) => lists(view, offset, 10, 0, 14)))).toBe("sfnt");
+    expect(wellFormedImage("a.ttf", font(16, (view, offset) => lists(view, offset, 10, 12, 0)))).toBe("sfnt");
+    expect(wellFormedImage("a.ttf", font(10, (view, offset) => lists(view, offset, 0, 0, 0)))).toBe("sfnt");
     expect(wellFormedImage("a.ttf", font(16, (view, offset) => lists(view, offset, 10, 8, 14)))).toBeNull();
     expect(wellFormedImage("a.ttf", font(16, (view, offset) => lists(view, offset, 10, 12, 16)))).toBeNull();
     expect(wellFormedImage("a.ttf", font(16, (view, offset) => lists(view, offset, 10, 12, 15)))).toBeNull();
