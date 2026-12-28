@@ -38,6 +38,17 @@ describe("sfnt cvar tuple data offset", () => {
     expect(wellFormedImage("a.ttf", font(24, header(2, 16, 8)))).toBe("sfnt");
     expect(wellFormedImage("a.ttf", font(16, header(0x8001, 12, 4)))).toBe("sfnt");
     expect(wellFormedImage("a.ttf", font(20, header(1, 16, 4)))).toBe("sfnt");
+    expect(
+      wellFormedImage(
+        "a.ttf",
+        font(24, (view, offset) => {
+          view.setUint16(offset + 4, 2);
+          view.setUint16(offset + 6, 16);
+          view.setUint16(offset + 8, 4);
+          view.setUint16(offset + 12, 4);
+        }),
+      ),
+    ).toBe("sfnt");
   });
   it("rejects truncated headers and tuple data that does not fit", () => {
     expect(wellFormedImage("a.ttf", font(0))).toBeNull();
@@ -51,5 +62,27 @@ describe("sfnt cvar tuple data offset", () => {
     expect(wellFormedImage("a.ttf", font(16, header(1, 20, 4)))).toBeNull();
     expect(wellFormedImage("a.ttf", font(16, header(1, 12, 5)))).toBeNull();
     expect(wellFormedImage("a.ttf", font(16, header(0x0fff, 12, 4)))).toBeNull();
+    // Later tuples count too: the sum of all variation sizes must fit.
+    expect(
+      wellFormedImage(
+        "a.ttf",
+        font(20, (view, offset) => {
+          view.setUint16(offset + 4, 2);
+          view.setUint16(offset + 6, 16);
+          view.setUint16(offset + 12, 100);
+        }),
+      ),
+    ).toBeNull();
+    expect(
+      wellFormedImage(
+        "a.ttf",
+        font(24, (view, offset) => {
+          view.setUint16(offset + 4, 2);
+          view.setUint16(offset + 6, 16);
+          view.setUint16(offset + 8, 5);
+          view.setUint16(offset + 12, 4);
+        }),
+      ),
+    ).toBeNull();
   });
 });

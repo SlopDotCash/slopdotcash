@@ -223,7 +223,11 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
     const tuples = uint16(bytes, table.offset + 4) & 0x0fff;
     const dataOffset = uint16(bytes, table.offset + 6);
     if (dataOffset < 8 + 4 * tuples || dataOffset > table.length) return false;
-    return tuples === 0 || uint16(bytes, table.offset + 8) <= table.length - dataOffset;
+    // Every tuple's variation data is serialized from dataOffset, so the
+    // sum of all tuple variation sizes must fit, not just the first tuple's.
+    let variationData = 0;
+    for (let i = 0; i < tuples; i += 1) variationData += uint16(bytes, table.offset + 8 + 4 * i);
+    return variationData <= table.length - dataOffset;
   });
   return end !== null && head !== undefined && head.length >= 12 && cvarOk && bytes.length <= align4(end);
 }
