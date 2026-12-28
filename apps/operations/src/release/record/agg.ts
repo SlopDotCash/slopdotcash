@@ -302,7 +302,13 @@ export function aggregateDisclosure(dInput: unknown) {
     .filter((row): row is RawRecord => row !== null && row.state === "paid-direct" && asRecord(row.observed) !== null);
   const times = paidRows
     .map((row) => asString(asRecord(row.observed)?.blockTime))
-    .filter((time) => time !== "")
+    .filter((time) => {
+      if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/u.test(time)) return false;
+      const millis = Date.parse(time);
+      if (!Number.isFinite(millis)) return false;
+      const canonical = time.includes(".") ? time : `${time.slice(0, -1)}.000Z`;
+      return new Date(millis).toISOString() === canonical;
+    })
     .sort();
   return {
     projectId: asString(d.projectId),
