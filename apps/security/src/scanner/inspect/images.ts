@@ -170,6 +170,10 @@ function wellFormedWebp(bytes: Uint8Array): boolean {
     if (tag === "VP8 " || tag === "VP8L") hasImage = true;
     if (tag === "ANMF") {
       if (first !== "VP8X") return false;
+      // The ANMF frame header ends in a flags byte: the low two bits are
+      // the disposal and blending methods, the upper six are reserved
+      // and must be zero.
+      if (size >= 16 && (at(bytes, offset + 8 + 15) & 0xfc) !== 0) return false;
       hasImage = true;
     }
     offset += 8 + size + (size % 2);
