@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { gitObjectId } from "../src/git/bytes.ts";
 
 describe("gitObjectId", () => {
-  it("refuses a kind that is not a git object kind instead of minting an id for it", () => {
+  it("refuses a kind outside the supported blob/tree/commit set instead of minting an id for it", () => {
     expect(() => gitObjectId("tag" as never, new Uint8Array())).toThrow(RangeError);
     expect(() => gitObjectId("note" as never, new Uint8Array())).toThrow(RangeError);
   });
