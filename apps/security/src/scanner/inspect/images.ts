@@ -219,9 +219,13 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
   const end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
   const head = tables?.findLast((table) => table.tag === "head" || table.tag === "bhed");
   const ankr = tables?.find((table) => table.tag === "ankr");
+  const ankrLookup = ankr === undefined ? 0 : uint32(bytes, ankr.offset + 4);
+  const ankrGlyphData = ankr === undefined ? 0 : uint32(bytes, ankr.offset + 8);
+  const ankrLookupFormat = ankr === undefined || ankrLookup + 2 > ankr.length ? -1 : uint16(bytes, ankr.offset + ankrLookup);
+  const ankrLookupBytes = ankr === undefined ? 0 : ankrLookupFormat === 0 ? 6 + uint16(bytes, ankr.offset + ankrLookup + 2) * uint16(bytes, ankr.offset + ankrLookup + 4) : [2, 4, 6].includes(ankrLookupFormat) ? 12 : 6;
   const ankrOk =
     ankr === undefined ||
-    (ankr.length >= 12 && uint16(bytes, ankr.offset) === 0 && uint16(bytes, ankr.offset + 2) === 0 && uint32(bytes, ankr.offset + 4) >= 12 && uint32(bytes, ankr.offset + 4) < ankr.length && uint32(bytes, ankr.offset + 8) >= 12 && uint32(bytes, ankr.offset + 8) < ankr.length);
+    (ankr.length >= 12 && uint16(bytes, ankr.offset) === 0 && uint16(bytes, ankr.offset + 2) === 0 && ankrLookup >= 12 && [0, 2, 4, 6, 8, 10].includes(ankrLookupFormat) && ankrLookup + ankrLookupBytes <= ankr.length && ankrGlyphData >= 12 && ankrGlyphData + 4 <= ankr.length);
   return end !== null && head !== undefined && head.length >= 12 && ankrOk && bytes.length <= align4(end);
 }
 

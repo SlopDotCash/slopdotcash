@@ -24,7 +24,9 @@ const font = (ankrLength: number, version: number, flags: number, lookup: number
 describe('scanner sfnt ankr table (spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries")', () => {
   it("lists a font as media only when its ankr table is version 0 with zero flags and in-table data offsets", () => {
     expect(wellFormedImage("a.ttf", font(20, 0, 0, 12, 16))).toBe("sfnt");
-    expect(wellFormedImage("a.ttf", font(13, 0, 0, 12, 12))).toBe("sfnt");
+    expect(wellFormedImage("a.ttf", font(13, 0, 0, 12, 12))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(17, 0, 0, 12, 13))).toBeNull();
+    expect(wellFormedImage("a.ttf", font(18, 0, 0, 12, 14))).toBe("sfnt");
     expect(wellFormedImage("a.ttf", font(20, 1, 0, 12, 16))).toBeNull();
     expect(wellFormedImage("a.ttf", font(20, 0, 1, 12, 16))).toBeNull();
     expect(wellFormedImage("a.ttf", font(11, 0, 0, 12, 16))).toBeNull();
