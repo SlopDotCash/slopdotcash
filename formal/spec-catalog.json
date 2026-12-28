@@ -7767,7 +7767,7 @@
     },
     {
       "path": "spec/contributor/agentKey.md",
-      "sha256": "5772fc7be7dfd9eee2e02a03b217a277b02e2e0a4329b7612c1980125fa795c0",
+      "sha256": "82bcaf0399ab073ab10abb4987c24b0bdbbe8f43a596ab4c7352f89232739ad2",
       "module": "contributor__agentKey",
       "stories": [
         {
@@ -7798,7 +7798,7 @@
         },
         {
           "heading": "Story: Connect an agent with a personal read key / A key is accepted only on an MCP read tool, only while in use, and only for an open, unrestricted account",
-          "line": 60,
+          "line": 62,
           "definitions": [
             "agentKeyAccepted",
             "canPresent",
@@ -7820,7 +7820,7 @@
         },
         {
           "heading": "Story: Connect an agent with a personal read key / An agent key that fails never falls back to the session cookie, and the refusal says where to get one",
-          "line": 110,
+          "line": 112,
           "definitions": [
             "presentedHeader",
             "lawRefusedKeyNeverFallsBackToCookie",
@@ -7829,7 +7829,7 @@
         },
         {
           "heading": "Story: Connect an agent with a personal read key / Simulation samples",
-          "line": 130,
+          "line": 132,
           "definitions": [
             "presentedValues",
             "routeValues",
