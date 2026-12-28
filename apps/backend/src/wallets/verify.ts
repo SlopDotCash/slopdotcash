@@ -40,7 +40,7 @@ export function isEvmAccount(value: string): boolean {
 }
 
 export function isSolanaAddressText(value: string): boolean {
-  //@ ensures \result <==> 32 <= value.length && value.length <= 44 && forall(i, 0 <= i && i < value.length ==> isBase58Code(value.charCodeAt(i)))
+  //@ ensures \result ==> 32 <= value.length && value.length <= 44 && forall(i, 0 <= i && i < value.length ==> isBase58Code(value.charCodeAt(i)))
   if (value.length < 32 || value.length > 44) return false;
   let i = 0;
   while (i < value.length) {
@@ -50,7 +50,25 @@ export function isSolanaAddressText(value: string): boolean {
     if (!isBase58Code(value.charCodeAt(i))) return false;
     i += 1;
   }
-  return true;
+  // Base58 text of this length can still decode to fewer or more than the
+  // 32 bytes of a Solana address (leading "1"s are zero bytes).
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let leadingZeroBytes = 0;
+  while (leadingZeroBytes < value.length && value.charCodeAt(leadingZeroBytes) === 49) leadingZeroBytes += 1;
+  const bytes: number[] = [];
+  for (let at = leadingZeroBytes; at < value.length; at += 1) {
+    let carry = alphabet.indexOf(value.charAt(at));
+    for (let byteAt = bytes.length - 1; byteAt >= 0; byteAt -= 1) {
+      carry += 58 * (bytes[byteAt] ?? 0);
+      bytes[byteAt] = carry % 256;
+      carry = Math.floor(carry / 256);
+    }
+    while (carry > 0) {
+      bytes.unshift(carry % 256);
+      carry = Math.floor(carry / 256);
+    }
+  }
+  return leadingZeroBytes + bytes.length === 32;
 }
 
 export function isCanonicalSignatureText(value: string): boolean {
