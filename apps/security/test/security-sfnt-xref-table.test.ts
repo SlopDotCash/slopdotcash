@@ -32,6 +32,23 @@ const font = (xref?: { length: number; version?: number; flags?: number; entries
   ]);
 };
 
+// head + a valid first xref + a second xref with the given version.
+const fontWithDuplicateXref = (secondVersion: number): Uint8Array => {
+  const headOffset = 12 + 16 * 3;
+  const firstXrefOffset = headOffset + 12;
+  const secondXrefOffset = firstXrefOffset + 16;
+  const xref = (version: number): number[] => [...u32(version), ...u32(0), ...u32(0), ...u32(16)];
+  return new Uint8Array([
+    ...u32(0x00010000), ...u16(3), ...u16(0), ...u16(0), ...u16(0),
+    ...tag("head"), ...u32(0), ...u32(headOffset), ...u32(12),
+    ...tag("xref"), ...u32(0), ...u32(firstXrefOffset), ...u32(16),
+    ...tag("xref"), ...u32(0), ...u32(secondXrefOffset), ...u32(16),
+    ...new Array<number>(12).fill(0),
+    ...xref(1),
+    ...xref(secondVersion),
+  ]);
+};
+
 describe('scanner sfnt xref table (spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries")', () => {
   it("lists an sfnt font as media only when its xref table is a version 1 header whose entries and strings fit", () => {
     expect(wellFormedImage("a.ttf", font())).toBe("sfnt");
@@ -45,5 +62,7 @@ describe('scanner sfnt xref table (spec/security/admission.md, "Every reviewed b
     expect(wellFormedImage("a.ttf", font({ length: 16, entries: 1 }))).toBeNull();
     expect(wellFormedImage("a.ttf", font({ length: 32, entries: 1, strings: 16 }))).toBeNull();
     expect(wellFormedImage("a.ttf", font({ length: 16, strings: 20 }))).toBeNull();
+    expect(wellFormedImage("a.ttf", fontWithDuplicateXref(2))).toBeNull();
+    expect(wellFormedImage("a.ttf", fontWithDuplicateXref(1))).toBeNull();
   });
 });
