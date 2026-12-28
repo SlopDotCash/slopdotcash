@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees keystone-payload-contentstack SDK imports", () => {
+    const root = makeTempDir("vs-emu-keystone-payload-contentstack-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "@keystone-6/core";',
+        'import x1 from "payload";',
+        'import x2 from "contentstack";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["contentstack", "keystone", "payload"]);
+  });
+});
