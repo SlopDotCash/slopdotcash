@@ -218,7 +218,26 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
   const tables = directory(bytes, 12, count, 16, (index) => ({ tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 8), length: uint32(bytes, index + 12) }));
   const end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
   const head = tables?.findLast((table) => table.tag === "head" || table.tag === "bhed");
-  return end !== null && head !== undefined && head.length >= 12 && bytes.length <= align4(end);
+  const vdmxOk =
+    tables
+      ?.filter((table) => table.tag === "VDMX")
+      .every((vdmx) => {
+        if (vdmx.length < 6 || uint16(bytes, vdmx.offset) > 1) return false;
+        const groups = uint16(bytes, vdmx.offset + 2);
+        const ratios = uint16(bytes, vdmx.offset + 4);
+        const headerEnd = 6 + 6 * ratios;
+        if (groups === 0 || ratios === 0 || headerEnd > vdmx.length) return false;
+        const offsets = Array.from({ length: ratios }, (_, i) => uint16(bytes, vdmx.offset + 6 + 4 * ratios + 2 * i));
+        return (
+          new Set(offsets).size <= groups &&
+          offsets.every((group) => {
+            if (group < headerEnd || group + 4 > vdmx.length) return false;
+            const records = uint16(bytes, vdmx.offset + group);
+            return records > 0 && at(bytes, vdmx.offset + group + 2) <= at(bytes, vdmx.offset + group + 3) && group + 4 + 6 * records <= vdmx.length;
+          })
+        );
+      }) ?? false;
+  return end !== null && head !== undefined && head.length >= 12 && vdmxOk && bytes.length <= align4(end);
 }
 
 function wellFormedWoff(bytes: Uint8Array): boolean {
