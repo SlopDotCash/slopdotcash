@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees daily-agora-zoom SDK imports", () => {
+    const root = makeTempDir("vs-emu-daily-agora-zoom-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "@daily-co/daily-js";',
+        'import x1 from "agora-rtc-sdk-ng";',
+        'import x2 from "@zoom/videosdk";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["agora", "daily", "zoom"]);
+  });
+});
