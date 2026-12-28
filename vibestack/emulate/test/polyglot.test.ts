@@ -584,3 +584,19 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin Amplitude, Mixpanel and Auth0 SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-more-sdks-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": [
+        "import com.amplitude.android.Amplitude",
+        "import com.mixpanel.android.mpmetrics.MixpanelAPI",
+        "import com.auth0.android.Auth0",
+      ].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["amplitude", "auth0", "mixpanel"]);
+  });
+});
