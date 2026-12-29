@@ -44,7 +44,7 @@ const enabled = () =>
   });
 
 it("keeps an enabled referral section when a refresh fails", async () => {
-  const runtime = pageRuntime({ kind: "Payouts", projectId: "", cycleId: "", login: "", owner: "", repo: "", number: "", caseId: "", prizeId: "" });
+  const runtime = pageRuntime({ kind: "Earnings", projectId: "", cycleId: "", login: "", owner: "", repo: "", number: "", caseId: "", prizeId: "" });
   await runtime.runPromise(Effect.flatMap(BrowserSession, (session) => session.observe("load")));
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
