@@ -133,14 +133,14 @@ effect function refreshed(advanceMillis: number) {
 }
 
 function alphaAt(repository: string, observedAt: string, lastAttemptFailed: boolean) {
-  return { repository, observedAt, lastAttemptFailed, lastMergedAt: latestMerge, waitingOutside: 1, waitingCapped: true, mergedOutsideLast30Days: 2, medianHoursToMerge: 36, openOutside: 5, openOutsideCapped: false }
+  return { repository, observedAt, lastAttemptFailed, lastMergedAt: latestMerge, waitingOutside: 1, waitingCapped: true, mergedOutsideLast30Days: 2, medianHoursToMerge: 36, openOutside: 5, openOutsideCapped: false, mergedCapped: false }
 }
 
 function emptyAt(repository: string, observedAt: string) {
-  return { repository, observedAt, lastAttemptFailed: false, lastMergedAt: null, waitingOutside: 0, waitingCapped: false, mergedOutsideLast30Days: 0, medianHoursToMerge: null, openOutside: 0, openOutsideCapped: false }
+  return { repository, observedAt, lastAttemptFailed: false, lastMergedAt: null, waitingOutside: 0, waitingCapped: false, mergedOutsideLast30Days: 0, medianHoursToMerge: null, openOutside: 0, openOutsideCapped: false, mergedCapped: false }
 }
 
-const gone = { repository: "gone-org/gone", observedAt: "2026-11-10T00:00:00.000Z", lastAttemptFailed: false, lastMergedAt: "2026-11-09T00:00:00.000Z", waitingOutside: 3, waitingCapped: false, mergedOutsideLast30Days: 4, medianHoursToMerge: 12.5, openOutside: null, openOutsideCapped: false }
+const gone = { repository: "gone-org/gone", observedAt: "2026-11-10T00:00:00.000Z", lastAttemptFailed: false, lastMergedAt: "2026-11-09T00:00:00.000Z", waitingOutside: 3, waitingCapped: false, mergedOutsideLast30Days: 4, medianHoursToMerge: 12.5, openOutside: null, openOutsideCapped: false, mergedCapped: true }
 
 function answerOf(projects: ReadonlyArray<{ readonly projectId: string; readonly repositories: ReadonlyArray<unknown> }>) {
   return { schema: "slop-merge-activity-v1", waitingDays: 7, medianWindowDays: 30, projects }
@@ -153,7 +153,7 @@ layer(Layer.provideMerge(Shell, Started), { excludeTestServices: true, timeout: 
     try project("alpha", "active", [`${owner}/alpha`])
     try project("beta", "active", [`${owner}/beta`])
     try project("noapp", "active", ["elsewhere/noapp"])
-    try db.run(sql`INSERT INTO repository_merge_activity (project_id, repository, observed_at, attempted_at, failure, last_merged_at, waiting_outside, waiting_capped, merged_outside_30d, median_merge_hours) VALUES ('gone', 'gone-org/gone', '2026-11-10T00:00:00.000Z', '2026-11-10T00:00:00.000Z', NULL, '2026-11-09T00:00:00.000Z', 3, 0, 4, 12.5)`)
+    try db.run(sql`INSERT INTO repository_merge_activity (project_id, repository, observed_at, attempted_at, failure, last_merged_at, waiting_outside, waiting_capped, merged_outside_30d, median_merge_hours, merged_capped) VALUES ('gone', 'gone-org/gone', '2026-11-10T00:00:00.000Z', '2026-11-10T00:00:00.000Z', NULL, '2026-11-09T00:00:00.000Z', 3, 0, 4, 12.5, 1)`)
 
     const first = try refreshed(0)
     const firstServed = try mergeActivityAnswer()

@@ -3,7 +3,7 @@ import { isoAt, millisOf } from "@repo/platform/clock"
 import { GitHub, type GitHubFailure } from "@repo/platform/github"
 import { GitHubApp, type Scope } from "@repo/platform/github/app"
 import type { Association, MergedPull, OpenPull } from "../../../gen/backend__mergeActivity.ts"
-import { countPageSize, countPages, countReadCapped, medianWindowHours, mergedPageSize, mergedPages, openPageSize, openPages, openReadCapped, outsideAuthor, responsePages, responseReadCapped, waitingHours, wantedIssuesStored, wantedTitleLength, waitingResponseExcluded } from "../../../gen/backend__mergeActivity.effect.vibe"
+import { countPageSize, countPages, countReadCapped, medianWindowHours, mergedPageSize, mergedPages, mergedReadCapped, openPageSize, openPages, openReadCapped, outsideAuthor, responsePages, responseReadCapped, waitingHours, wantedIssuesStored, wantedTitleLength, waitingResponseExcluded } from "../../../gen/backend__mergeActivity.effect.vibe"
 import type { WantedIssue } from "../../client/projects.vibe"
 
 export const hourMillis = 3_600_000
@@ -102,6 +102,7 @@ export interface Pulls {
   readonly mergedAt: ReadonlyArray<string>
   readonly countedBeyond: number
   readonly countCapped: boolean
+  readonly mergedCapped: boolean
   readonly wanted: ReadonlyArray<WantedIssue>
 }
 
@@ -268,28 +269,34 @@ effect function wantedIssues(repository: string, owner: string, name: string, la
   return issues.slice(0, wantedIssuesStored)
 }
 
+export function mergedCappedOnPage(page: number, hasNextPage: boolean) {
+  return mergedReadCapped(page, hasNextPage)
+}
+
 effect function searchedMerges(repository: string, nowMillis: number) {
   const since = (try isoAt(nowMillis - medianWindowHours * hourMillis)).slice(0, 10)
   const q = `repo:${repository} is:pr is:merged merged:>=${since} sort:updated-desc`
   const found: MergedNode[] = []
   let after: string | null = null
+  let mergedCapped = false
   const cursors = new Set<string>()
-  for (let page = 0; page < mergedPages; page++) {
+  for (let page = 1; page <= mergedPages; page++) {
     const data: MergedData = try asked(mergedQuery, { q, after }, MergedData)
     found.push(...data.search.nodes)
+    if (mergedCappedOnPage(page, data.search.pageInfo.hasNextPage)) mergedCapped = true
     const next = mergeActivityNextCursor(data.search.pageInfo, cursors)
     if (next === "refused") throw new ReadFailed({ failure: "github-page-cursor-invalid" })
     if (next === null) break
     cursors.add(next)
     after = next
   }
-  return found
+  return { found, mergedCapped }
 }
 
 effect function pullsOf(repository: string, owner: string, name: string, nowMillis: number, label: string) {
   const { open, capped, latest, countAfter } = try openPulls(owner, name, nowMillis)
   const { countedBeyond, countCapped } = try countedPulls(owner, name, countAfter)
-  const searched = try searchedMerges(repository, nowMillis)
+  const { found: searched, mergedCapped } = try searchedMerges(repository, nowMillis)
   const windowStart = hourOf(nowMillis) - medianWindowHours
   const olderLatest = latest.filter((node) => typeof node.mergedAt === "string" && hourOf(millisOf(node.mergedAt)) < windowStart)
   const merged: MergedPull[] = []
@@ -300,7 +307,7 @@ effect function pullsOf(repository: string, owner: string, name: string, nowMill
     mergedAt.push(node.mergedAt)
   }
   const wanted = try wantedIssues(repository, owner, name, label)
-  return { kind: "read", pulls: { open, capped, merged, mergedAt, countedBeyond, countCapped, wanted } } satisfies Read
+  return { kind: "read", pulls: { open, capped, merged, mergedAt, countedBeyond, countCapped, mergedCapped, wanted } } satisfies Read
 }
 
 effect function installation(owner: string, name: string) {

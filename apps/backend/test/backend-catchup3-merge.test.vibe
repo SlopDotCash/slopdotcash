@@ -122,7 +122,7 @@ layer(Layer.provideMerge(Shell, Started), { excludeTestServices: true, timeout: 
         medianWindowDays: 30,
         projects: [{
           projectId: "gamma",
-          repositories: [{ repository: gamma, observedAt: t0, lastAttemptFailed: false, lastMergedAt: iso(-20), waitingOutside: 300, waitingCapped: true, mergedOutsideLast30Days: 2, medianHoursToMerge: 48, openOutside: waitingPulls, openOutsideCapped: false }],
+          repositories: [{ repository: gamma, observedAt: t0, lastAttemptFailed: false, lastMergedAt: iso(-20), waitingOutside: 300, waitingCapped: true, mergedOutsideLast30Days: 2, medianHoursToMerge: 48, openOutside: waitingPulls, openOutsideCapped: false, mergedCapped: false }],
         }],
       },
     }))

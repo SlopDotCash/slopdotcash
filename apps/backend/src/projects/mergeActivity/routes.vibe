@@ -18,6 +18,7 @@ schema ServedRow {
   median_merge_hours: number | null
   open_outside: number | null
   open_outside_capped: number | null
+  merged_capped: number | null
   wanted_label: string | null
   wanted_issues: string | null
 }
@@ -58,12 +59,13 @@ effect function repositoryOf(row: ServedRow) {
     medianHoursToMerge: row.median_merge_hours,
     openOutside: row.open_outside,
     openOutsideCapped: row.open_outside_capped === 1,
+    mergedCapped: row.merged_capped === 1,
     ...wanted,
   } satisfies MergeRepository
 }
 
 export effect function mergeActivityAnswer() {
-  const found = try rows(ServedRow, sql`SELECT project_id, repository, observed_at, failure, last_merged_at, waiting_outside, waiting_capped, merged_outside_30d, median_merge_hours, open_outside, open_outside_capped, wanted_label, wanted_issues FROM repository_merge_activity WHERE observed_at IS NOT NULL ORDER BY project_id, repository`)
+  const found = try rows(ServedRow, sql`SELECT project_id, repository, observed_at, failure, last_merged_at, waiting_outside, waiting_capped, merged_outside_30d, median_merge_hours, open_outside, open_outside_capped, merged_capped, wanted_label, wanted_issues FROM repository_merge_activity WHERE observed_at IS NOT NULL ORDER BY project_id, repository`)
   const projects = new Map<string, MergeRepository[]>()
   for (const row of found) projects.set(row.project_id, [...projects.get(row.project_id) ?? [], try repositoryOf(row)])
   return {

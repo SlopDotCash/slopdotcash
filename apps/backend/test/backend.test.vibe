@@ -1410,7 +1410,7 @@ effect function intakeCounts() {
 }
 
 function readRow(repository: string, waitingOutside: number, openOutside: number | null, openOutsideCapped: boolean) {
-  return { repository, observedAt: t0, lastAttemptFailed: false, lastMergedAt: null, waitingOutside, waitingCapped: false, mergedOutsideLast30Days: 0, medianHoursToMerge: null, openOutside, openOutsideCapped }
+  return { repository, observedAt: t0, lastAttemptFailed: false, lastMergedAt: null, waitingOutside, waitingCapped: false, mergedOutsideLast30Days: 0, medianHoursToMerge: null, openOutside, openOutsideCapped, mergedCapped: false }
 }
 
 layer(activityStarted("merge-activity-catchup5-counts", countsWorld), { excludeTestServices: true, timeout: "240 seconds" })((it) => {

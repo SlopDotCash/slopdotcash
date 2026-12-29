@@ -22,21 +22,21 @@ lemma lawCappedResponseKeepsWaitingMinimum_ensures(page: int, hasNextPage: bool)
   ProofLib.FilterCons((p: OpenPull) => (outsideAuthor(p.association, p.bot) && !(p.draft)), [pull]);
 }
 
-lemma readSucceeded_ensures(m: Merges, open: seq<OpenPull>, capped: bool, merged: seq<MergedPull>, countedBeyond: int, countCapped: bool, wanted: seq<WantedIssue>, by_: string)
-  ensures (inv(m) ==> canReadSucceeded(m, open, capped, merged, countedBeyond, countCapped, wanted, by_) ==> alwaysNoWantedWithoutLabel(readSucceeded(m, open, capped, merged, countedBeyond, countCapped, wanted, by_).state))
-  ensures (inv(m) ==> canReadSucceeded(m, open, capped, merged, countedBeyond, countCapped, wanted, by_) ==> alwaysRunBounded(readSucceeded(m, open, capped, merged, countedBeyond, countCapped, wanted, by_).state))
-  ensures (inv(m) ==> canReadSucceeded(m, open, capped, merged, countedBeyond, countCapped, wanted, by_) ==> alwaysUnobservedHasNoValues(readSucceeded(m, open, capped, merged, countedBeyond, countCapped, wanted, by_).state))
-  ensures (inv(m) ==> canReadSucceeded(m, open, capped, merged, countedBeyond, countCapped, wanted, by_) ==> alwaysTimesOrdered(readSucceeded(m, open, capped, merged, countedBeyond, countCapped, wanted, by_).state))
-  ensures (inv(m) ==> canReadSucceeded(m, open, capped, merged, countedBeyond, countCapped, wanted, by_) ==> alwaysOpenCountCoversWaiting(readSucceeded(m, open, capped, merged, countedBeyond, countCapped, wanted, by_).state))
-  ensures (inv(m) ==> canReadSucceeded(m, open, capped, merged, countedBeyond, countCapped, wanted, by_) ==> stepLabelCreatedOnlyWhenNotReady(m, "readSucceeded", readSucceeded(m, open, capped, merged, countedBeyond, countCapped, wanted, by_).state, readSucceeded(m, open, capped, merged, countedBeyond, countCapped, wanted, by_).out))
-  ensures (inv(m) ==> canReadSucceeded(m, open, capped, merged, countedBeyond, countCapped, wanted, by_) ==> stepUnlistedStaysUnlisted(m, readSucceeded(m, open, capped, merged, countedBeyond, countCapped, wanted, by_).state))
-  ensures (inv(m) ==> canReadSucceeded(m, open, capped, merged, countedBeyond, countCapped, wanted, by_) ==> stepOnlyUnlistedRowsDeleted(m, "readSucceeded", readSucceeded(m, open, capped, merged, countedBeyond, countCapped, wanted, by_).state))
-  ensures (inv(m) ==> canReadSucceeded(m, open, capped, merged, countedBeyond, countCapped, wanted, by_) ==> stepUnlistedPathNotRead(m, "readSucceeded", readSucceeded(m, open, capped, merged, countedBeyond, countCapped, wanted, by_).state))
-  ensures (inv(m) ==> canReadSucceeded(m, open, capped, merged, countedBeyond, countCapped, wanted, by_) ==> stepWritesOnlyMergeRows(m, "readSucceeded", readSucceeded(m, open, capped, merged, countedBeyond, countCapped, wanted, by_).state, readSucceeded(m, open, capped, merged, countedBeyond, countCapped, wanted, by_).out))
-  ensures (inv(m) ==> canReadSucceeded(m, open, capped, merged, countedBeyond, countCapped, wanted, by_) ==> stepFailureKeepsLastValues(m, "readSucceeded", readSucceeded(m, open, capped, merged, countedBeyond, countCapped, wanted, by_).state))
-  ensures (inv(m) ==> canReadSucceeded(m, open, capped, merged, countedBeyond, countCapped, wanted, by_) ==> stepObservedNeverGoesBack(m, readSucceeded(m, open, capped, merged, countedBeyond, countCapped, wanted, by_).state))
+lemma readSucceeded_ensures(m: Merges, open: seq<OpenPull>, capped: bool, merged: seq<MergedPull>, countedBeyond: int, countCapped: bool, mergedCapped: bool, wanted: seq<WantedIssue>, by_: string)
+  ensures (inv(m) ==> canReadSucceeded(m, open, capped, merged, countedBeyond, countCapped, mergedCapped, wanted, by_) ==> alwaysNoWantedWithoutLabel(readSucceeded(m, open, capped, merged, countedBeyond, countCapped, mergedCapped, wanted, by_).state))
+  ensures (inv(m) ==> canReadSucceeded(m, open, capped, merged, countedBeyond, countCapped, mergedCapped, wanted, by_) ==> alwaysRunBounded(readSucceeded(m, open, capped, merged, countedBeyond, countCapped, mergedCapped, wanted, by_).state))
+  ensures (inv(m) ==> canReadSucceeded(m, open, capped, merged, countedBeyond, countCapped, mergedCapped, wanted, by_) ==> alwaysUnobservedHasNoValues(readSucceeded(m, open, capped, merged, countedBeyond, countCapped, mergedCapped, wanted, by_).state))
+  ensures (inv(m) ==> canReadSucceeded(m, open, capped, merged, countedBeyond, countCapped, mergedCapped, wanted, by_) ==> alwaysTimesOrdered(readSucceeded(m, open, capped, merged, countedBeyond, countCapped, mergedCapped, wanted, by_).state))
+  ensures (inv(m) ==> canReadSucceeded(m, open, capped, merged, countedBeyond, countCapped, mergedCapped, wanted, by_) ==> alwaysOpenCountCoversWaiting(readSucceeded(m, open, capped, merged, countedBeyond, countCapped, mergedCapped, wanted, by_).state))
+  ensures (inv(m) ==> canReadSucceeded(m, open, capped, merged, countedBeyond, countCapped, mergedCapped, wanted, by_) ==> stepLabelCreatedOnlyWhenNotReady(m, "readSucceeded", readSucceeded(m, open, capped, merged, countedBeyond, countCapped, mergedCapped, wanted, by_).state, readSucceeded(m, open, capped, merged, countedBeyond, countCapped, mergedCapped, wanted, by_).out))
+  ensures (inv(m) ==> canReadSucceeded(m, open, capped, merged, countedBeyond, countCapped, mergedCapped, wanted, by_) ==> stepUnlistedStaysUnlisted(m, readSucceeded(m, open, capped, merged, countedBeyond, countCapped, mergedCapped, wanted, by_).state))
+  ensures (inv(m) ==> canReadSucceeded(m, open, capped, merged, countedBeyond, countCapped, mergedCapped, wanted, by_) ==> stepOnlyUnlistedRowsDeleted(m, "readSucceeded", readSucceeded(m, open, capped, merged, countedBeyond, countCapped, mergedCapped, wanted, by_).state))
+  ensures (inv(m) ==> canReadSucceeded(m, open, capped, merged, countedBeyond, countCapped, mergedCapped, wanted, by_) ==> stepUnlistedPathNotRead(m, "readSucceeded", readSucceeded(m, open, capped, merged, countedBeyond, countCapped, mergedCapped, wanted, by_).state))
+  ensures (inv(m) ==> canReadSucceeded(m, open, capped, merged, countedBeyond, countCapped, mergedCapped, wanted, by_) ==> stepWritesOnlyMergeRows(m, "readSucceeded", readSucceeded(m, open, capped, merged, countedBeyond, countCapped, mergedCapped, wanted, by_).state, readSucceeded(m, open, capped, merged, countedBeyond, countCapped, mergedCapped, wanted, by_).out))
+  ensures (inv(m) ==> canReadSucceeded(m, open, capped, merged, countedBeyond, countCapped, mergedCapped, wanted, by_) ==> stepFailureKeepsLastValues(m, "readSucceeded", readSucceeded(m, open, capped, merged, countedBeyond, countCapped, mergedCapped, wanted, by_).state))
+  ensures (inv(m) ==> canReadSucceeded(m, open, capped, merged, countedBeyond, countCapped, mergedCapped, wanted, by_) ==> stepObservedNeverGoesBack(m, readSucceeded(m, open, capped, merged, countedBeyond, countCapped, mergedCapped, wanted, by_).state))
 {
-  if inv(m) && canReadSucceeded(m, open, capped, merged, countedBeyond, countCapped, wanted, by_) {
+  if inv(m) && canReadSucceeded(m, open, capped, merged, countedBeyond, countCapped, mergedCapped, wanted, by_) {
     lawOpenCountCoversWaiting_ensures(open, m.now);
   }
 }

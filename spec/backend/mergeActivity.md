@@ -35,7 +35,9 @@ An outside pull request's author is not an owner, member or collaborator
 and is not a bot. The waiting count takes open outside pull requests that
 are not drafts, were opened seven days or more ago and have no review or
 comment from a maintainer. The 30-day count takes every outside pull request
-merged in the last 30 days. The median takes their merge durations that are
+merged in the last 30 days; it is capped (`mergedCapped`, a floor, and the
+median is over the merges read) when the merged pages end with more pages
+left. The median takes their merge durations that are
 not negative (a merge time before the opening time counts but has no
 duration) and is kept doubled, so an even count stays exact; with no such
 duration it is absent (`-1`), never zero. The open count for the intake cap
@@ -49,7 +51,7 @@ type Association = Owner | Member | Collaborator | Contributor | FirstTimer | No
 type OpenPull = { association: Association, bot: bool, draft: bool, openedAt: int, maintainerResponded: bool }
 type MergedPull = { association: Association, bot: bool, openedAt: int, mergedAt: int }
 type Summary = { lastMergedAt: int, waitingOutside: int, waitingCapped: bool, mergedOutside30d: int, medianDoubled: int,
-  openOutside: int, openOutsideCapped: bool }
+  openOutside: int, openOutsideCapped: bool, mergedCapped: bool }
 pure val waitingHours = 168
 pure val medianWindowHours = 720
 pure def outsideAuthor(association: Association, bot: bool): bool =
@@ -68,21 +70,23 @@ pure def medianDoubled(xs: List[int]): int =
 pure def outsideOpen(open: List[OpenPull], countedBeyond: int): int =
   open.select(p => outsideAuthor(p.association, p.bot) and not(p.draft)).length() + countedBeyond
 pure def summarize(open: List[OpenPull], capped: bool, merged: List[MergedPull], now: int, countedBeyond: int,
-  countCapped: bool): Summary =
+  countCapped: bool, mergedCapped: bool): Summary =
   val durations = recentDurations(merged, now)
   { lastMergedAt: merged.foldl(0, (latest, p) => if (p.mergedAt > latest) p.mergedAt else latest),
     waitingOutside: waitingOutside(open, now), waitingCapped: capped,
     mergedOutside30d: recentMerges(merged, now).length(), medianDoubled: medianDoubled(durations),
-    openOutside: outsideOpen(open, countedBeyond), openOutsideCapped: countCapped }
+    openOutside: outsideOpen(open, countedBeyond), openOutsideCapped: countCapped, mergedCapped: mergedCapped }
 pure def lawMaintainersAndBotsAreNotOutside(association: Association, bot: bool): bool =
   (bot or association == Owner or association == Member or association == Collaborator) implies not(outsideAuthor(association, bot))
 pure def lawNoMergesNoMedian(merged: List[MergedPull], now: int): bool =
-  summarize(List(), false, merged, now, 0, false).mergedOutside30d == 0 implies
-    summarize(List(), false, merged, now, 0, false).medianDoubled == -1
+  summarize(List(), false, merged, now, 0, false, false).mergedOutside30d == 0 implies
+    summarize(List(), false, merged, now, 0, false, false).medianDoubled == -1
 pure def lawCountKeepsMergesWithoutDuration(merged: List[MergedPull], now: int): bool =
-  summarize(List(), false, merged, now, 0, false).mergedOutside30d >= recentDurations(merged, now).length()
+  summarize(List(), false, merged, now, 0, false, false).mergedOutside30d >= recentDurations(merged, now).length()
 pure def lawOpenCountCoversWaiting(open: List[OpenPull], now: int): bool =
   outsideOpen(open, 0) >= waitingOutside(open, now)
+pure def lawMergedCappedKept(merged: List[MergedPull], now: int): bool =
+  summarize(List(), false, merged, now, 0, false, true).mergedCapped
 ```
 
 ### A bounded daily run reads due repositories of active projects
@@ -105,7 +109,8 @@ with more pages left. When the waiting walk stops with a next page, the rest
 of the open list is only counted, from that cursor, 100 a page and at most 7
 pages; the open count is capped when the seventh count page still has a next
 page (`COUNT_PAGE`, `COUNT_PAGES`). Merged pull requests are read from 30
-days back, at most 3 pages of 100 (Slop development
+days back, at most 3 pages of 100; the merged count is capped when the
+third merged page still has a next page (Slop development
 `backend/projects/merge-activity.ts`, `OPEN_PAGE`, `OPEN_PAGES`,
 `MERGED_PAGE`, `MERGED_PAGES`). Each waiting-eligible open pull request's
 reviews and comments are read to find a maintainer reply: the first page of
@@ -148,12 +153,15 @@ pure def lawCappedResponseKeepsWaitingMinimum(page: int, hasNextPage: bool): boo
   val capped = responseReadCapped(page, hasNextPage)
   val pull: OpenPull = { association: Contributor, bot: false, draft: false, openedAt: 0,
     maintainerResponded: waitingResponseExcluded(false, capped) }
-  val summary = summarize(List(pull), capped, List(), waitingHours, 0, false)
+  val summary = summarize(List(pull), capped, List(), waitingHours, 0, false, false)
   capped implies (summary.waitingCapped and summary.waitingOutside == 0 and summary.openOutside == 1)
 pure def countReadCapped(page: int, hasNextPage: bool): bool = page == countPages and hasNextPage
+pure def mergedReadCapped(page: int, hasNextPage: bool): bool = page == mergedPages and hasNextPage
+pure def lawMergedCapNeedsTheLastMergedPage(page: int, hasNextPage: bool): bool =
+  mergedReadCapped(page, hasNextPage) implies (page == mergedPages and hasNextPage)
 pure val maxCountedBeyond = countPageSize * countPages
 pure val noSummary: Summary = { lastMergedAt: 0, waitingOutside: 0, waitingCapped: false, mergedOutside30d: 0, medianDoubled: -1,
-  openOutside: 0, openOutsideCapped: false }
+  openOutside: 0, openOutsideCapped: false, mergedCapped: false }
 pure val noRow: Row = { stored: false, observedAt: 0, attemptedAt: 0, failed: false, summary: noSummary, label: "",
   wanted: List(), labelReady: "" }
 pure val initial: Merges = { repository: 1, now: 1, measured: false, listed: true, row: noRow, running: false, reads: 0,
@@ -194,16 +202,16 @@ pure def canReadOther(m: Merges, by: str): bool = readable(m, by)
 pure def readOther(m: Merges, by: str): Outcome =
   { state: { ...m, reads: m.reads + 1 }, out: List({ table: MergeActivityRows, repository: 0 }) }
 pure def canReadSucceeded(m: Merges, open: List[OpenPull], capped: bool, merged: List[MergedPull], countedBeyond: int,
-  countCapped: bool, wanted: List[WantedIssue], by: str): bool =
+  countCapped: bool, mergedCapped: bool, wanted: List[WantedIssue], by: str): bool =
   readable(m, by) and m.measured and m.listed and due(m) and countedBeyond >= 0 and countedBeyond <= maxCountedBeyond
     and (m.label == "" or wantedValid(wanted))
 pure def readSucceeded(m: Merges, open: List[OpenPull], capped: bool, merged: List[MergedPull], countedBeyond: int,
-  countCapped: bool, wanted: List[WantedIssue], by: str): Outcome =
+  countCapped: bool, mergedCapped: bool, wanted: List[WantedIssue], by: str): Outcome =
   val on = m.label != ""
   val ready = if (on) m.row.labelReady else ""
   { state: { ...m, reads: m.reads + 1, labelPending: on and ready != m.label,
       row: { stored: true, observedAt: m.now, attemptedAt: m.now, failed: false,
-        summary: summarize(open, capped, merged, m.now, countedBeyond, countCapped), label: m.label,
+        summary: summarize(open, capped, merged, m.now, countedBeyond, countCapped, mergedCapped), label: m.label,
         wanted: if (on) wanted else List(), labelReady: ready } },
     out: List({ table: MergeActivityRows, repository: m.repository }) }
 pure def canReadFailed(m: Merges, by: str): bool = readable(m, by) and m.measured and m.listed and due(m)
@@ -315,6 +323,7 @@ pure def alwaysUnobservedHasNoValues(m: Merges): bool = m.row.observedAt == 0 im
 pure def alwaysTimesOrdered(m: Merges): bool = m.row.observedAt <= m.row.attemptedAt and m.row.attemptedAt <= m.now and m.now >= 1
 pure def alwaysOpenCountCoversWaiting(m: Merges): bool = m.row.summary.openOutside >= m.row.summary.waitingOutside
 pure def sometimesStaleServed(m: Merges): bool = served(m) and m.row.failed and m.row.summary.mergedOutside30d > 0
+pure def sometimesMergedCapped(m: Merges): bool = served(m) and m.row.summary.mergedCapped
 pure def sometimesHiddenAfterFailure(m: Merges): bool = m.row.stored and not(served(m))
 pure def sometimesCurrent(m: Merges): bool = served(m) and not(m.row.failed) and m.row.summary.waitingOutside > 0
 pure def sometimesSeveralReadsInOneRun(m: Merges): bool = m.reads >= 2 and m.running and served(m)

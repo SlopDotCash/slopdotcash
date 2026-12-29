@@ -109,6 +109,7 @@ const mergeRow: MergeRepository = {
   medianHoursToMerge: 20,
   openOutside: 6,
   openOutsideCapped: false,
+  mergedCapped: false,
   wantedLabel: "slop-wanted",
   wantedIssues: [
     { number: 7, title: "Explain the payout check on the cycle page", url: "https://github.com/slopdotcash/slop/issues/7", openPullRequests: 1 },

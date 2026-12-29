@@ -78,6 +78,7 @@ export schema MergeRepository {
   readonly medianHoursToMerge: number | null
   readonly openOutside: number | null
   readonly openOutsideCapped: boolean
+  readonly mergedCapped: boolean
   readonly wantedLabel?: string
   readonly wantedIssues?: ReadonlyArray<WantedIssue>
 }

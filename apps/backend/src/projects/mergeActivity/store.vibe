@@ -21,6 +21,7 @@ export schema StoredRow {
   median_merge_hours: number | null
   open_outside: number | null
   open_outside_capped: number | null
+  merged_capped: number | null
   wanted_label: string | null
   wanted_issues: string | null
   wanted_label_ready: string | null
@@ -53,7 +54,7 @@ export interface Step {
   readonly by: string
 }
 
-export const columns = sql`project_id, repository, observed_at, attempted_at, failure, last_merged_at, waiting_outside, waiting_capped, merged_outside_30d, median_merge_hours, open_outside, open_outside_capped, wanted_label, wanted_issues, wanted_label_ready`
+export const columns = sql`project_id, repository, observed_at, attempted_at, failure, last_merged_at, waiting_outside, waiting_capped, merged_outside_30d, median_merge_hours, open_outside, open_outside_capped, merged_capped, wanted_label, wanted_issues, wanted_label_ready`
 
 export const noEvidence: Evidence = { failure: "read-failed", mergedAt: [], wanted: [] }
 
@@ -74,6 +75,7 @@ function summaryOf(stored: StoredRow): Summary {
     medianDoubled: stored.median_merge_hours === null ? -1 : Math.round(stored.median_merge_hours * 2),
     openOutside: stored.open_outside ?? waitingOutside,
     openOutsideCapped: stored.open_outside_capped === 1,
+    mergedCapped: stored.merged_capped === 1,
   }
 }
 
@@ -136,9 +138,9 @@ effect function writeOf(key: Key, at: number, event: Event, after: Row, evidence
       const label = after.label === "" ? null : after.label
       const wanted = label === null ? null : JSON.stringify(evidence.wanted)
       const ready = after.labelReady === "" ? null : after.labelReady
-      return sql`INSERT INTO repository_merge_activity (project_id, repository, observed_at, attempted_at, failure, last_merged_at, waiting_outside, waiting_capped, merged_outside_30d, median_merge_hours, open_outside, open_outside_capped, wanted_label, wanted_issues, wanted_label_ready)
-        VALUES (${key.projectId}, ${key.repository}, ${now}, ${now}, NULL, ${try lastMerged(summary.lastMergedAt, evidence.mergedAt)}, ${summary.waitingOutside}, ${summary.waitingCapped ? 1 : 0}, ${summary.mergedOutside30d}, ${summary.medianDoubled === -1 ? null : summary.medianDoubled / 2}, ${summary.openOutside}, ${summary.openOutsideCapped ? 1 : 0}, ${label}, ${wanted}, ${ready})
-        ON CONFLICT (project_id, repository) DO UPDATE SET observed_at = excluded.observed_at, attempted_at = excluded.attempted_at, failure = NULL, last_merged_at = excluded.last_merged_at, waiting_outside = excluded.waiting_outside, waiting_capped = excluded.waiting_capped, merged_outside_30d = excluded.merged_outside_30d, median_merge_hours = excluded.median_merge_hours, open_outside = excluded.open_outside, open_outside_capped = excluded.open_outside_capped, wanted_label = excluded.wanted_label, wanted_issues = excluded.wanted_issues, wanted_label_ready = excluded.wanted_label_ready`
+      return sql`INSERT INTO repository_merge_activity (project_id, repository, observed_at, attempted_at, failure, last_merged_at, waiting_outside, waiting_capped, merged_outside_30d, median_merge_hours, open_outside, open_outside_capped, merged_capped, wanted_label, wanted_issues, wanted_label_ready)
+        VALUES (${key.projectId}, ${key.repository}, ${now}, ${now}, NULL, ${try lastMerged(summary.lastMergedAt, evidence.mergedAt)}, ${summary.waitingOutside}, ${summary.waitingCapped ? 1 : 0}, ${summary.mergedOutside30d}, ${summary.medianDoubled === -1 ? null : summary.medianDoubled / 2}, ${summary.openOutside}, ${summary.openOutsideCapped ? 1 : 0}, ${summary.mergedCapped ? 1 : 0}, ${label}, ${wanted}, ${ready})
+        ON CONFLICT (project_id, repository) DO UPDATE SET observed_at = excluded.observed_at, attempted_at = excluded.attempted_at, failure = NULL, last_merged_at = excluded.last_merged_at, waiting_outside = excluded.waiting_outside, waiting_capped = excluded.waiting_capped, merged_outside_30d = excluded.merged_outside_30d, median_merge_hours = excluded.median_merge_hours, open_outside = excluded.open_outside, open_outside_capped = excluded.open_outside_capped, merged_capped = excluded.merged_capped, wanted_label = excluded.wanted_label, wanted_issues = excluded.wanted_issues, wanted_label_ready = excluded.wanted_label_ready`
     }
     case "ensureLabel":
       return sql`UPDATE repository_merge_activity SET wanted_label_ready = ${after.labelReady === "" ? null : after.labelReady} WHERE ${scope(key)}`

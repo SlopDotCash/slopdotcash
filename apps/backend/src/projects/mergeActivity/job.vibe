@@ -114,9 +114,9 @@ interface Outcome {
 
 effect function readEvent(repository: string, read: Read) {
   if (read.kind === "failed") return { event: { type: "readFailed" }, evidence: { ...noEvidence, failure: read.failure } } satisfies Outcome
-  const { open, capped, merged, mergedAt, countedBeyond, countCapped, wanted } = read.pulls
+  const { open, capped, merged, mergedAt, countedBeyond, countCapped, mergedCapped, wanted } = read.pulls
   const issues = wanted.map((issue) => ({ number: issue.number, ownRepository: ownIssue(repository, issue.number, issue.url), openPulls: issue.openPullRequests }))
-  const event = decodeEvent({ type: "readSucceeded", open, capped, merged, countedBeyond, countCapped, wanted: issues }) catch () => undefined
+  const event = decodeEvent({ type: "readSucceeded", open, capped, merged, countedBeyond, countCapped, mergedCapped, wanted: issues }) catch () => undefined
   if (event === undefined) return { event: { type: "readFailed" }, evidence: noEvidence } satisfies Outcome
   return { event, evidence: { failure: "read-failed", mergedAt, wanted } } satisfies Outcome
 }

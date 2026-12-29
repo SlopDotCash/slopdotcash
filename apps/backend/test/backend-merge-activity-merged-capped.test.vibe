@@ -1,0 +1,12 @@
+// spec/backend/mergeActivity.md, "A bounded daily run reads due repositories of active projects"
+import { assert, describe, it } from "@effect/vitest"
+import { mergedCappedOnPage } from "../src/projects/mergeActivity/github.vibe"
+
+describe("merge activity merged cap", () => {
+  it("is capped only when the third merged page still has a next page", () => {
+    assert.strictEqual(mergedCappedOnPage(1, true), false)
+    assert.strictEqual(mergedCappedOnPage(2, true), false)
+    assert.strictEqual(mergedCappedOnPage(3, true), true)
+    assert.strictEqual(mergedCappedOnPage(3, false), false)
+  })
+})
