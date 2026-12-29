@@ -1056,16 +1056,23 @@ export function testInputs(root: string, mode: TestProfile = "normal", read: Inp
 }
 
 /** What a package whose manifest lists `files` ships to a dependent: those, its top-level files, and the directories its `exports` point into. */
-function shippedFiles(pkg: Record<string, unknown>): ((file: string) => boolean) | undefined {
+export function shippedFiles(pkg: Record<string, unknown>): ((file: string) => boolean) | undefined {
   if (!Array.isArray(pkg.files)) return undefined;
   const prefixes = new Set<string>();
   for (const entry of pkg.files) if (typeof entry === "string") {
-    const literal = path.posix.normalize(entry.split(/[*?[{]/)[0]);
-    if ((literal === "." || literal === "./") && entry !== ".") prefixes.add("");
-    else prefixes.add(literal === entry ? `${literal.replace(/\/+$/, "")}/` : literal);
+    const globAt = entry.search(/[*?[{]/);
+    const head = globAt < 0 ? entry : entry.slice(0, globAt);
+    const literal = path.posix.normalize(head).replace(/^\.\//, "");
+    if (literal === "." || literal === "./") {
+      if (globAt < 0) prefixes.add("");
+    } else if (globAt < 0 || head.endsWith("/")) {
+      prefixes.add(`${literal.replace(/\/+$/, "")}/`);
+    } else {
+      prefixes.add(literal);
+    }
   }
   const collect = (target: unknown): void => {
-    if (typeof target === "string") prefixes.add(`${path.posix.dirname(path.posix.normalize(target))}/`);
+    if (typeof target === "string") prefixes.add(`${path.posix.dirname(path.posix.normalize(target)).replace(/^\.\//, "")}/`);
     else if (target && typeof target === "object") Object.values(target).forEach(collect);
   };
   collect(pkg.exports);

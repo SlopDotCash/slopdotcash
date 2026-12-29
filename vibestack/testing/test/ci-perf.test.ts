@@ -15,6 +15,7 @@ import {
   hasCompleteTestReceipt,
   packageRunsFormalTools,
   pool,
+  shippedFiles,
   readValidTypecheckReceipt,
   testInputs,
   testReceipt,
@@ -370,5 +371,15 @@ describe("bounded package concurrency for the tests stage", () => {
     await expect(pool([0, 1, 2, 3], work, 2)).rejects.toThrow("first failed");
     expect(running).toBe(0);
     expect(finished).toEqual([1, 2, 3]);
+  });
+});
+
+describe("shippedFiles files entries", () => {
+  it("reads dot, dot-slash directory, and top-level glob entries as npm does", () => {
+    expect(shippedFiles({ files: ["."] })!("src/index.ts")).toBe(true);
+    expect(shippedFiles({ files: ["./dist"] })!("dist/index.js")).toBe(true);
+    expect(shippedFiles({ files: ["./dist"] })!("dist2/index.js")).toBe(false);
+    expect(shippedFiles({ files: ["*.js"] })!("nested/index.js")).toBe(false);
+    expect(shippedFiles({ files: ["dist/*.js"] })!("dist/nested/index.js")).toBe(true);
   });
 });
