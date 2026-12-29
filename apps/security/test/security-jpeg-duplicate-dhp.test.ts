@@ -18,6 +18,14 @@ describe('scanner JPEG duplicate DHP (spec/security/admission.md, "Every reviewe
     expect(wellFormedImage("a.jpg", jpeg(dhp))).toBe("jpeg");
     expect(wellFormedImage("a.jpg", jpeg(app0, dhp))).toBe("jpeg");
   });
+  it("rejects a DHP whose header is absent or self-contradictory", () => {
+    const emptyDhp = [0xff, 0xde, 0x00, 0x02];
+    const nfMismatch = [0xff, 0xde, 0x00, 0x0b, 8, 0, 1, 0, 1, 3, 1, 0x11, 0];
+    const zeroDims = [0xff, 0xde, 0x00, 0x0b, 8, 0, 0, 0, 0, 1, 1, 0x11, 0];
+    expect(wellFormedImage("a.jpg", jpeg(emptyDhp))).toBeNull();
+    expect(wellFormedImage("a.jpg", jpeg(nfMismatch))).toBeNull();
+    expect(wellFormedImage("a.jpg", jpeg(zeroDims))).toBeNull();
+  });
   it("rejects a JPEG carrying two DHP segments", () => {
     expect(wellFormedImage("a.jpg", jpeg(dhp, dhp))).toBeNull();
     expect(wellFormedImage("a.jpg", jpeg(dhp, app0, dhp))).toBeNull();

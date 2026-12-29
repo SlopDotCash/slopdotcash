@@ -101,7 +101,16 @@ function wellFormedJpeg(bytes: Uint8Array): boolean {
     if (length < 2 || offset + 2 + length > n) return false;
     if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) hasSof = true;
     if (marker === 0xde) {
+      // DHP (ITU T.81) is declared once per file, not per frame, with the
+      // frame-header syntax Ld = 8 + 3 * Nf: P, Y, X, Nf, then one 3-byte
+      // entry per reference component. An empty or self-contradictory DHP
+      // declares reference dimensions that cannot be read as stated.
       if (hasDhp) return false;
+      if (length < 11) return false;
+      const nf = at(bytes, offset + 9);
+      if (nf === 0 || length !== 8 + 3 * nf) return false;
+      if (((at(bytes, offset + 5) << 8) | at(bytes, offset + 6)) === 0) return false;
+      if (((at(bytes, offset + 7) << 8) | at(bytes, offset + 8)) === 0) return false;
       hasDhp = true;
     }
     offset += 2 + length;
