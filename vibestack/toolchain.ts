@@ -404,16 +404,16 @@ export function solverCandidates(knownDafny?: string | null): string[] {
   let real: string;
   try { real = fs.realpathSync(dafny); } catch { return fromPath ? [fromPath] : []; }
   const preferred = (name: string) => name.includes("4.12.1") ? 0 : name.includes("4.8.5") ? 1 : 2;
+  const executable = (file: string) => {
+    if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) return false;
+    if (process.platform === "win32") return true;
+    try { fs.accessSync(file, fs.constants.X_OK); return true; } catch { return false; }
+  };
   const bundled = [path.dirname(real), path.join(path.dirname(real), "..", "libexec")].map((dir) => path.join(dir, "z3", "bin")).filter((dir) => fs.existsSync(dir))
     .flatMap((dir) => fs.readdirSync(dir).filter((name) => /^z3(-\d+(\.\d+)*)?(\.exe)?$/.test(name))
-      .sort((a, b) => preferred(a) - preferred(b) || a.localeCompare(b)).map((name) => path.join(dir, name)));
+      .sort((a, b) => preferred(a) - preferred(b) || a.localeCompare(b)).map((name) => path.join(dir, name)).filter(executable));
   const beside = path.join(path.dirname(dafny), process.platform === "win32" ? "z3.exe" : "z3");
-  const besideOk = (() => {
-    if (!fs.statSync(beside, { throwIfNoEntry: false })?.isFile()) return false;
-    if (process.platform === "win32") return true;
-    try { fs.accessSync(beside, fs.constants.X_OK); return true; } catch { return false; }
-  })();
-  return [...bundled, ...(besideOk ? [beside] : []), ...fromPath ? [fromPath] : []];
+  return [...bundled, ...(executable(beside) ? [beside] : []), ...fromPath ? [fromPath] : []];
 }
 
 export const solverStamp = (candidates: string[]) => JSON.stringify(candidates.map((file) => [file, fileStamp(file), fileStamp(file, false)]));

@@ -10,7 +10,7 @@ import { isFreshDist, resolveViteServeCommand } from "../../explore.ts";
 import { stampsMatchRestored } from "../../installed.ts";
 import type { Spec } from "../../parse.ts";
 import { resolvePrefix } from "../../remote-cache.ts";
-import { parseStamps, runtimeToolchainFrom, sameParsed } from "../../toolchain.ts";
+import { parseStamps, runtimeToolchainFrom, sameParsed, solverCandidates } from "../../toolchain.ts";
 import {
   hasCompleteTestReceipt,
   packageRunsFormalTools,
@@ -370,5 +370,18 @@ describe("bounded package concurrency for the tests stage", () => {
     await expect(pool([0, 1, 2, 3], work, 2)).rejects.toThrow("first failed");
     expect(running).toBe(0);
     expect(finished).toEqual([1, 2, 3]);
+  });
+});
+
+describe("solver candidates", () => {
+  it("does not take a bundled z3 entry that is not an executable file", () => {
+    const root = makeTempDir();
+    const dafny = path.join(root, "dafny");
+    fs.writeFileSync(dafny, "");
+    fs.mkdirSync(path.join(root, "z3", "bin", "z3-4.12.1"), { recursive: true });
+    const bundled = path.join(root, "z3", "bin", "z3-4.8.5");
+    fs.writeFileSync(bundled, "");
+    fs.chmodSync(bundled, 0o755);
+    expect(solverCandidates(dafny)[0]).toBe(bundled);
   });
 });
