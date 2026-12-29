@@ -392,6 +392,18 @@ it("rewrites only what a change touches, and removes what a deleted component le
     "Tag: @model spec/views.md has no state to show: views.ts exports no `initial`; name the spec whose model holds what it shows",
   ]);
 
+  // A reversed bound, and a bound on a prop that is not numeric, are reported instead of making min/max stories.
+  edit("src/Meter.meta.ts", (text) => text.replace("bounds: { value: full },", "bounds: { value: [100, 0], unit: [0, 1] },"));
+  const badBounds = run();
+  expect(badBounds.diagnostics).toEqual([
+    'Meter: `bounds` of "value" must be written `[least, greatest]`, but 100 is greater than 0, in Meter.meta.ts',
+    'Meter: `bounds` of "unit" names no numeric prop of Meter, in Meter.meta.ts',
+    "Meter: `snapshot` is no field of ComponentMeta (vibestack/stories/meta.ts) and is not read; remove it from Meter.meta.ts",
+    "Tag: @model spec/views.md has no state to show: views.ts exports no `initial`; name the spec whose model holds what it shows",
+  ]);
+  expect(stories("Meter", badBounds)).not.toContain("prop kit-meter--value-min");
+  expect(stories("Meter", badBounds)).not.toContain("prop kit-meter--unit-min");
+
   rmSync(join(root, "src/Chip.tsx"));
   const gone = run();
   expect(gone).toMatchObject({ removed: ["kit-chip.stories.tsx"], analyzed: 0 });
