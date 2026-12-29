@@ -202,7 +202,12 @@ told there is nothing there.
 The same secret reads `GET /api/v1/operator/card-totals`: which repositories
 have the gate, and how many pull requests were asked, cards saved and charges
 made, counted by day, repository, mode and state. It names no contributor, no
-card and no pull request, and it changes nothing.
+card and no pull request, and it changes nothing. `GET
+/api/v1/operator/fee-totals` answers the same secret with the pull requests
+that listed projects asked to pay the submission fee, the deposits kept, and
+what kept Slopbot fees left for their projects, counted by day and repository.
+It names no contributor, wallet, transaction or pull request, and it changes
+nothing.
 
 A stale-pull-request job that runs on a person's own token looks like that
 person to GitHub, so the page tells maintainers to run it as a bot.
