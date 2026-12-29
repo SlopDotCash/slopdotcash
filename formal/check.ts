@@ -83,6 +83,23 @@ for (const model of models) {
 // successor abstracts it away, or the gap still open in the spec that should own it.
 const reconciliation = json<{ models: Record<string, { actions: Record<string, Reconciled>; scenarios: Record<string, Reconciled> }> }>("formal/legacy-reconciliation.json").models
 const definitions = new Map<string, Set<string>>()
+/** The constructors a sum type line defines: the capitalized name opening each top-level `|` segment, never a payload type inside its parentheses. */
+const constructors = (text: string) => {
+  const names: string[] = []
+  let depth = 0
+  let start = 0
+  const segment = (end: number) => {
+    const match = /^\s*([A-Z]\w*)/.exec(text.slice(start, end))
+    if (match && !/^\s*(?:\[|::)/.test(text.slice(start + match[0].length, end))) names.push(match[1])
+  }
+  for (let i = 0; i < text.length; i++) {
+    if ("([{".includes(text[i])) depth++
+    else if (")]}".includes(text[i])) depth--
+    else if (text[i] === "|" && depth === 0) { segment(i); start = i + 1 }
+  }
+  segment(text.length)
+  return names
+}
 /** The names a spec's Quint defines: definitions, and each sum type with its constructors (also on continued `|` lines). */
 const definedIn = (spec: string) => {
   const known = definitions.get(spec)
@@ -95,8 +112,8 @@ const definedIn = (spec: string) => {
     if (type) {
       names.add(type[1])
       sum = !type[2].trim().startsWith("{")
-      if (sum) for (const word of type[2].match(/\b[A-Z]\w*/g) ?? []) names.add(word)
-    } else if (sum && /^\s*\|/.test(line)) for (const word of line.match(/\b[A-Z]\w*/g) ?? []) names.add(word)
+      if (sum) for (const word of constructors(type[2])) names.add(word)
+    } else if (sum && /^\s*\|/.test(line)) for (const word of constructors(line)) names.add(word)
     else sum = false
     if (def) names.add(def[1])
   }
