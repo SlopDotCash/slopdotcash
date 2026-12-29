@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees prometeo-floid-pismo SDK imports", () => {
+    const root = makeTempDir("vs-emu-prometeo-floid-pismo-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "prometeo";',
+        'import x1 from "floid";',
+        'import x2 from "pismo";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["floid", "pismo", "prometeo"]);
+  });
+});
