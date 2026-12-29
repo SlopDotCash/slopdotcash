@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees vespa-turso-cockroach SDK imports", () => {
+    const root = makeTempDir("vs-emu-vespa-turso-cockroach-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "vespa";',
+        'import x1 from "@tursodatabase/api";',
+        'import x2 from "cockroach";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["cockroach", "turso", "vespa"]);
+  });
+});
