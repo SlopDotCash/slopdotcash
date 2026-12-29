@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin shipstation-sendcloud-parcelforce SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-shipstation-sendcloud-parcelforce-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.shipstation.Client", "import com.sendcloud.Client", "import com.parcelforce.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["parcelforce", "sendcloud", "shipstation"]);
+  });
+});
