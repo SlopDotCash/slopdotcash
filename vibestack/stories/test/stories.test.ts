@@ -498,3 +498,16 @@ it("resolves per-component @model tags, single boolean literals, meta onClick in
   expect(fnTextStory).toContain('const base = { sample: "x: fn()" };');
   expect(fnTextStory).not.toContain("storybook/test");
 });
+
+it("reads numeric separators in meta args as the number they spell", () => {
+  const workspace = join(root, "numeric-separators");
+  writeFiles(workspace, {
+    "package.json": '{"name":"@fixture/numeric"}',
+    "tsconfig.json": readFileSync(join(root, "tsconfig.json"), "utf8"),
+    "src/CountPanel.tsx": "export function CountPanel({ count }: { count: number }) { return <div>{count}</div>; }\n",
+    "src/CountPanel.meta.ts": "export const meta = { args: { count: 1_000 } };\n",
+  });
+  const result = generator({ root: workspace })();
+  expect(result.diagnostics).toEqual([]);
+  expect(component("CountPanel", result).stories.find((s) => s.kind === "default")?.args).toEqual({ count: 1000 });
+});
