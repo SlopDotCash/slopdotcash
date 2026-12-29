@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees tencent-huawei-yandex SDK imports", () => {
+    const root = makeTempDir("vs-emu-tencent-huawei-yandex-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "cos-nodejs-sdk-v5";',
+        'import x1 from "esdk-obs-nodejs";',
+        'import x2 from "@yandex-cloud/nodejs-sdk";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["huawei", "tencent", "yandex"]);
+  });
+});
