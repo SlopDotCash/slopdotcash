@@ -43,9 +43,10 @@ export type TextFieldProps = {
   inputMode?: "decimal" | "numeric";
   placeholder?: string;
   type?: "text" | "url" | "datetime-local";
+  disabled?: boolean;
 };
 
-export function TextField({ label, name, value, onChange, error, hint, multiline = false, inputMode, placeholder, type = "text" }: TextFieldProps) {
+export function TextField({ label, name, value, onChange, error, hint, multiline = false, inputMode, placeholder, type = "text", disabled = false }: TextFieldProps) {
   const { control, messages } = description(name, error, hint);
   return (
     <div className="flex flex-col gap-1.5">
@@ -53,9 +54,9 @@ export function TextField({ label, name, value, onChange, error, hint, multiline
         {label}
       </Label>
       {multiline ? (
-        <Textarea {...control} className="h-20 min-h-20 px-3 py-2.5 text-sm" value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />
+        <Textarea {...control} className="h-20 min-h-20 px-3 py-2.5 text-sm" value={value} placeholder={placeholder} disabled={disabled} onChange={(event) => onChange(event.target.value)} />
       ) : (
-        <Input {...control} type={type} inputMode={inputMode} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />
+        <Input {...control} type={type} inputMode={inputMode} value={value} placeholder={placeholder} disabled={disabled} onChange={(event) => onChange(event.target.value)} />
       )}
       {messages}
     </div>
@@ -103,11 +104,12 @@ export type ChoiceFieldProps = {
   options: ReadonlyArray<readonly [value: string, label: ReactNode]>;
   onChange: (value: string) => void;
   error?: string;
+  disabled?: boolean;
 };
 
-export function ChoiceField({ label, name, value, options, onChange, error }: ChoiceFieldProps) {
+export function ChoiceField({ label, name, value, options, onChange, error, disabled = false }: ChoiceFieldProps) {
   const choices: RadioOption[] = options.map(([option, text]) => ({ value: option, label: text }));
-  return <RadioGroup id={fieldId(name)} name={name} legend={label} options={choices} value={value} error={error} onValueChange={onChange} />;
+  return <RadioGroup id={fieldId(name)} name={name} legend={label} options={choices} value={value} error={error} disabled={disabled} onValueChange={onChange} />;
 }
 
 export function focusField(name: string): void {

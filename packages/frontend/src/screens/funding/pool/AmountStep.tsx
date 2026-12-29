@@ -51,11 +51,12 @@ export function AmountStep({ managed, nowMs, saving = false, error, onSave, onCa
         name="monthlyPool"
         inputMode="decimal"
         value={choice.monthlyAmount}
+        disabled={saving}
         error={shown("monthlyAmount")}
         hint={`Starts in ${cycleMonth(review.nextCycle)}.`}
         onChange={(value) => update("monthlyAmount", value)}
       />
-      <RewardAssetFields pool choice={choice} networkFixed={review.assetFixed} error={shown} onChange={update} />
+      <RewardAssetFields pool choice={choice} networkFixed={review.assetFixed} error={shown} disabled={saving} onChange={update} />
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" loading={saving}>

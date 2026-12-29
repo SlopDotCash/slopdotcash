@@ -16,11 +16,12 @@ export type RewardAssetFieldsProps = {
   compact?: boolean;
   networkError?: string;
   namePrefix?: string;
+  disabled?: boolean;
 };
 
 const networkMark = (chain: Chain) => <NetworkMark network={CHAIN_NAMES[chain]} size="sm" />;
 
-export function RewardAssetFields({ choice, onChange, error, networkFixed, pool = false, compact = false, networkError, namePrefix = "" }: RewardAssetFieldsProps) {
+export function RewardAssetFields({ choice, onChange, error, networkFixed, pool = false, compact = false, networkError, namePrefix = "", disabled = false }: RewardAssetFieldsProps) {
   const fieldName = (name: string) => (namePrefix ? `${namePrefix}-${name}` : name);
   const network = rewardNetwork(choice.network);
   const symbol = rewardSymbol(choice);
@@ -38,12 +39,13 @@ export function RewardAssetFields({ choice, onChange, error, networkFixed, pool 
   const chains = pool ? poolChains : rewardChains;
   const offered = chains.some(([chain]) => chain === choice.network);
   const networkField = compact ? (
-    <ChoiceField label="Network" name={fieldName("settlementChain")} error={problem} options={chains.map(([chain]) => [chain, networkMark(chain)] as const)} value={offered ? choice.network : ""} onChange={(value) => onChange("network", value)} />
+    <ChoiceField label="Network" name={fieldName("settlementChain")} error={problem} options={chains.map(([chain]) => [chain, networkMark(chain)] as const)} value={offered ? choice.network : ""} disabled={disabled} onChange={(value) => onChange("network", value)} />
   ) : (
     <SelectField
       label="Network"
       name={fieldName("settlementChain")}
       error={problem}
+      disabled={disabled}
       options={offered ? chains : [["", "Choose a network"], ...chains]}
       value={offered ? choice.network : ""}
       onChange={(value) => {
@@ -62,7 +64,7 @@ export function RewardAssetFields({ choice, onChange, error, networkFixed, pool 
   return (
     <>
       {networkField}
-      <Selection label="Asset" name={fieldName("rewardKind")} options={assets} value={choice.assetKind} onChange={(value) => onChange("assetKind", value)} />
+      <Selection label="Asset" name={fieldName("rewardKind")} options={assets} value={choice.assetKind} disabled={disabled} onChange={(value) => onChange("assetKind", value)} />
       {choice.assetKind === "token" ? (
         <>
           <TextField
@@ -71,9 +73,10 @@ export function RewardAssetFields({ choice, onChange, error, networkFixed, pool 
             error={error("tokenAddress")}
             placeholder={network.family === "evm" ? "0x…" : "Mint address"}
             value={choice.tokenAddress}
+            disabled={disabled}
             onChange={(value) => onChange("tokenAddress", value)}
           />
-          <TextField label="Token symbol" name={fieldName("rewardAssetSymbol")} error={error("tokenSymbol")} value={choice.tokenSymbol} onChange={(value) => onChange("tokenSymbol", value)} />
+          <TextField label="Token symbol" name={fieldName("rewardAssetSymbol")} error={error("tokenSymbol")} value={choice.tokenSymbol} disabled={disabled} onChange={(value) => onChange("tokenSymbol", value)} />
         </>
       ) : compact || choice.assetKind !== "stablecoin" ? null : (
         <ExternalLink href={stablecoinUrl} label={`See the token's address: ${symbol} on the ${network.name} explorer`} className="inline-flex items-center gap-1 self-start text-sm text-muted-foreground underline">
