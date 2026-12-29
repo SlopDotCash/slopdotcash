@@ -206,6 +206,8 @@ card and no pull request, and it changes nothing. `GET
 /api/v1/operator/fee-totals` answers the same secret with the pull requests
 that listed projects asked to pay the submission fee, the deposits kept, and
 what kept Slopbot fees left for their projects, counted by day and repository.
+A kept deposit's amount is summed exactly in base units, as text, by network
+and token, so an 18-decimal token loses nothing to rounding.
 It names no contributor, wallet, transaction or pull request, and it changes
 nothing.
 
