@@ -28,28 +28,31 @@ it("locks the repository and fields while an exemption save is in flight", async
   await runtime.runPromise(Effect.flatMap(BrowserSession, (session) => session.observe("load")));
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
-  act(() => {
-    root.render(
-      <AdmissionExemptions
-        runtime={runtime}
-        actorId="7"
-        project={{
-          id: "engine",
-          name: "Engine",
-          status: "active",
-          revision: 3,
-          repositories: [
-            { id: "octo-org/engine", githubId: "4242" },
-            { id: "octo-org/docs", githubId: "4343" },
-          ],
-          clearance: null,
-        }}
-        exemptions={[]}
-        onAccessLost={() => {}}
-        onSaved={() => {}}
-      />,
-    );
-  });
+  const render = (revision: number) => {
+    act(() => {
+      root.render(
+        <AdmissionExemptions
+          runtime={runtime}
+          actorId="7"
+          project={{
+            id: "engine",
+            name: "Engine",
+            status: "active",
+            revision,
+            repositories: [
+              { id: "octo-org/engine", githubId: "4242" },
+              { id: "octo-org/docs", githubId: "4343" },
+            ],
+            clearance: null,
+          }}
+          exemptions={[]}
+          onAccessLost={() => {}}
+          onSaved={() => {}}
+        />,
+      );
+    });
+  };
+  render(3);
   const reason = host.querySelector("textarea");
   const decision = host.querySelector("input:not([type='checkbox'])");
   const confirm = host.querySelector("[role='checkbox']");
@@ -65,8 +68,15 @@ it("locks the repository and fields while an exemption save is in flight", async
   await vi.waitFor(() => expect(saves).toHaveLength(1));
   expect(select.disabled).toBe(true);
   expect(reason.disabled).toBe(true);
+  render(4);
+  const remountedSelect = host.querySelector("select");
+  const remountedReason = host.querySelector("textarea");
+  if (remountedSelect === null || remountedReason === null) throw new Error("remounted exemption fields missing");
+  expect(remountedSelect.disabled).toBe(true);
+  expect(remountedReason.disabled).toBe(true);
+  expect(saves).toHaveLength(1);
   await act(() => Promise.resolve(saves[0]?.(Response.json({ error: "refused", message: "Refused." }, { status: 409 }))));
-  await vi.waitFor(() => expect(select.disabled).toBe(false));
+  await vi.waitFor(() => expect(remountedSelect.disabled).toBe(false));
   await act(() => Promise.resolve(root.unmount()));
   host.remove();
   await runtime.dispose();
