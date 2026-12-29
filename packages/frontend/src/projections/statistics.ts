@@ -599,6 +599,7 @@ export function summarizeModelOutcomes(snapshot: ModelOutcomeSnapshot, options: 
   const signedContributors = new Set<string>();
   const declaredIdentifiers = new Set<string>();
   let declarationsWithoutExactModel = 0;
+  let signedDeclarations = 0;
 
   for (const attribution of scopedAttributions) {
     const actorId = attribution.actor?.id ?? null;
@@ -622,6 +623,7 @@ export function summarizeModelOutcomes(snapshot: ModelOutcomeSnapshot, options: 
         declaringContributors.add(actorId);
       }
       if (run !== null) {
+        signedDeclarations += 1;
         bucket.signedDeclarations += 1;
         if (actorId) signedContributors.add(actorId);
       }
@@ -642,7 +644,7 @@ export function summarizeModelOutcomes(snapshot: ModelOutcomeSnapshot, options: 
   const totals: ModelOutcomeTotals = {
     declarations: scopedAttributions.length - declarationsWithoutExactModel,
     declarationsWithoutExactModel,
-    signedDeclarations: scopedAttributions.filter((entry) => entry.run !== null).length,
+    signedDeclarations,
     declaringContributors: declaringContributors.size,
     signedContributors: signedContributors.size,
     distinctModels: 0,
