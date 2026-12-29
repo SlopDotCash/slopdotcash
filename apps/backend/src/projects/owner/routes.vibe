@@ -15,6 +15,7 @@ import { type AccessActor, type Checked, type RepositoryIdentity, currentPath, d
 import { checkedIn, editedConsent, fundingChoiceOf, newProjectManifest, savedConsentOf, withConsent } from "../../closureConsent/form.vibe"
 import { CheckRequest, CreateRequest, EmptyRequest, RemoveRequest, type RepositoryLicense, ReviseRequest, cancelApplication, checkSetup, createProject, listSetup, myApplications, ownedRepositories, publishApplication, removeProject, repositoryFacts, reviseProject, setupViewer } from "../../client/projectSetup.vibe"
 import { getProjectGithubOwnedRepositories, getProjectSetupById, postProjectApplicationsByIdCancel, postProjectApplicationsByIdPublish, postProjectSetupByIdCheck, postProjects, postProjectsByIdRemove, putProjectsById } from "../../client/refusals.vibe"
+import { listingAfterReportsOpen } from "../../client/privateReports.vibe"
 import { promotedManifest } from "../../privateReports/manifest.ts"
 import { type HeldRecord, heldProject, recordOf, unlistedRecordNamed } from "../../privateReports/record.vibe"
 import { listedById } from "../../projectRegistry/claims.vibe"
@@ -304,6 +305,7 @@ effect function create(actor: Actor) {
   try notAlreadyListed(manifest, held)
   try registryFits(manifest, false)
   const checked = try authorized(manifest, accessActor(actor))
+  if (held !== undefined && !listingAfterReportsOpen) throw refusal(postProjects.registryConflictListingOpensInJanuary)
   const by = idOf(actor.githubId)
   const creation = try creationOf(manifest, checked, by, referrer === undefined ? 0 : idOf(referrer.githubId), referrer !== undefined)
   const conflict = refusal(postProjects.registryConflictTheProjectIdRepository)

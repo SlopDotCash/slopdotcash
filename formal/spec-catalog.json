@@ -2776,7 +2776,7 @@
     },
     {
       "path": "spec/backend/privateReportSetup.md",
-      "sha256": "152d54e7f73d90e305335d5d026461be03e9f7b7a3daface739a42a404f746c7",
+      "sha256": "b07232f765d315a011a349a78ac32d68a5cc5c41298c35278e2ba1d9895e21a6",
       "module": "backend__privateReportSetup",
       "stories": [
         {
@@ -2799,7 +2799,7 @@
         },
         {
           "heading": "Story: Switch private reports from Slopbot's setup / The report page opens only while a report could be sent",
-          "line": 53,
+          "line": 58,
           "definitions": [
             "PageState",
             "pageState",
@@ -42717,7 +42717,7 @@
     },
     {
       "path": "spec/slopbot/cardPages.md",
-      "sha256": "2a4ab2e63a6f0d0aa5b9e27f91920d8df13aff5a8e142b3e7ff69db1b7850abc",
+      "sha256": "8a3bdfd14c11d021f6142959ab548f9e9c0615a86ff5987c42d46a67f8cc585d",
       "module": "slopbot__cardPages",
       "stories": [
         {
@@ -42821,8 +42821,19 @@
           ]
         },
         {
-          "heading": "Story: Save a card, see what it paid, and run the gate from the site / Samples cover each answer, card and charge",
+          "heading": "Story: Save a card, see what it paid, and run the gate from the site / Setup opens on what the maintainer came for, and ends with what they can fund",
           "line": 339,
+          "definitions": [
+            "SetupPart",
+            "setupOrder",
+            "lawFundingComesLast",
+            "lawEachPartShownOnce",
+            "lawTheirReasonComesFirst"
+          ]
+        },
+        {
+          "heading": "Story: Save a card, see what it paid, and run the gate from the site / Samples cover each answer, card and charge",
+          "line": 362,
           "definitions": [
             "peopleValues",
             "checkedAtValues",
@@ -42885,6 +42896,10 @@
         {
           "target": "../cards/shares.md",
           "line": 254
+        },
+        {
+          "target": "../security/privateReports.md",
+          "line": 342
         }
       ]
     },
