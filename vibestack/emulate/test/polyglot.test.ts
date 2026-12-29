@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift zoominfo-lusha-rocketreach SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-zoominfo-lusha-rocketreach-");
+    writeFiles(root, {
+      "src/App.swift": ["import Zoominfo", "import Lusha", "import Rocketreach"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["lusha", "rocketreach", "zoominfo"]);
+  });
+});
