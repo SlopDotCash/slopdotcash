@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names blogspot-wixsite-mypinata hosts", () => {
+    const root = makeTempDir("vs-emu-blogspot-wixsite-mypinata-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://myblog.blogspot.com";',
+        'export const u1 = "https://mysite.wixsite.com/mysite";',
+        'export const u2 = "https://gateway.mypinata.cloud/ipfs/abc";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["blogger", "pinata", "wix"]);
+  });
+});
