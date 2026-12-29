@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names celcoin-pagarme-asaas hosts", () => {
+    const root = makeTempDir("vs-emu-celcoin-pagarme-asaas-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://api.celcoin.com";',
+        'export const u1 = "https://api.pagarme.com";',
+        'export const u2 = "https://api.asaas.com";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["asaas", "celcoin", "pagarme"]);
+  });
+});
