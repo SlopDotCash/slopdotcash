@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees variant-flag-experiment env vars", () => {
+    const root = makeTempDir("vs-emu-variant-flag-experiment-env-");
+    writeFiles(root, {
+      "src/env.ts": ["export const v0 = process.env.LAUNCHDARKLY_VARIANT_ID;",
+        "export const v1 = process.env.VWO_FLAG_ID;",
+        "export const v2 = process.env.LEANPLUM_EXPERIMENT_ID;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["launchdarkly", "leanplum", "vwo"]);
+  });
+});
