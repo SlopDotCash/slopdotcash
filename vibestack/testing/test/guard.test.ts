@@ -1,5 +1,8 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { decide, shellWrites } from "../../guard.ts";
+import { decide, ownedReason, shellWrites } from "../../guard.ts";
 
 describe("shellWrites", () => {
   it("counts >&file as a write, like &>file and >file", () => {
@@ -49,5 +52,21 @@ describe("shell comments", () => {
     expect(shellWrites("echo a#b > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("echo '# > gen/f'", "/repo")).toEqual([]);
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+  });
+});
+
+describe("ownedReason gen/ owners", () => {
+  it("protects gen/ under a non-Node owner, but not under fixtures", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "vs-guard-gen-"));
+    try {
+      fs.mkdirSync(path.join(root, ".git"));
+      fs.mkdirSync(path.join(root, "gen"), { recursive: true });
+      fs.mkdirSync(path.join(root, "fixtures", "gen"), { recursive: true });
+      fs.writeFileSync(path.join(root, "Cargo.toml"), '[package]\nname = "demo"\n', "utf8");
+      expect(ownedReason(path.join(root, "gen", "model.rs"))).toContain("gen/ is generated");
+      expect(ownedReason(path.join(root, "fixtures", "gen", "model.rs"))).toBeUndefined();
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 });

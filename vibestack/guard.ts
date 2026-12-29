@@ -16,8 +16,9 @@ export type Verdict = { kind: "allow" } | { kind: "deny" | "ask"; reason: string
 const ALLOW: Verdict = { kind: "allow" };
 
 /** The directories and files the tools own: an edit there is undone by the next run, or makes a check pass that should not. */
+const OWNER_MANIFESTS = ["package.json", "Cargo.toml", "pyproject.toml", "foundry.toml", "Anchor.toml", "Package.swift", "build.gradle", "build.gradle.kts"];
 const OWNED = [
-  { test: (parts: string[], at: (i: number) => string) => parts.some((part, i) => part === "gen" && !parts.slice(0, i).includes("fixtures") && fs.existsSync(path.join(at(i), "package.json"))), what: "gen/ is generated from the spec: change the spec or src/ and run pnpm gen" },
+  { test: (parts: string[], at: (i: number) => string) => parts.some((part, i) => part === "gen" && !parts.slice(0, i).includes("fixtures") && OWNER_MANIFESTS.some((manifest) => fs.existsSync(path.join(at(i), manifest)))), what: "gen/ is generated from the spec: change the spec or src/ and run pnpm gen" },
   { test: (parts: string[]) => parts.includes(".spec-cache"), what: ".spec-cache/ is the tools' cache" },
   { test: (parts: string[]) => parts.includes(".studio"), what: ".studio/ is Studio's state" },
   { test: (parts: string[]) => parts.at(-1) === "lock.json" && parts.at(-2) === "spec", what: "spec/lock.json is written by pnpm check and pnpm accept" },
