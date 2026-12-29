@@ -101,7 +101,7 @@ branch. Follow [CONTRIBUTING.md](CONTRIBUTING.md) and
 | `formal/` | Source provenance, coverage mappings and verification records |
 | `reference/slop-main/formal/` | Exact original Quint models and source inventories |
 | `docs/` | Migration and pinned product-policy sources |
-| `apps/` | Slop deployable applications (`app`, `backend`, `contributor`, `fees`, `operations`, `points`, `security`, `settlement`, `slopbot`) |
+| `apps/` | Slop deployable applications (`app`, `backend`, `cards`, `contributor`, `fees`, `operations`, `points`, `security`, `settlement`, `slopbot`) |
 | `packages/` | Shared Slop packages (`frontend`, `ui`, `design-system`, `contracts`, `platform`, `ports`, `cli`) |
 | `vibestack/` | The framework, Studio, examples and toolchain guide |
 
