@@ -23,11 +23,16 @@ const jpg = (app14: number[] | null): Uint8Array =>
   new Uint8Array([0xff, 0xd8, ...(app14 === null ? [] : seg(0xee, app14)), ...sof, ...sos, 0x00, 0xff, 0xd9]);
 
 describe('scanner JPEG Adobe APP14 flags (spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries")', () => {
-  it("lists a JPEG as media only when an Adobe APP14 segment keeps both reserved flag words zero", () => {
+  it("lists a JPEG as media only when an Adobe APP14 segment keeps the reserved flag bits zero", () => {
     expect(wellFormedImage("a.jpg", jpg(null))).toBe("jpeg");
     expect(wellFormedImage("a.jpg", jpg(adobe(0, 0)))).toBe("jpeg");
     expect(wellFormedImage("a.jpg", jpg(adobe(1, 0)))).toBeNull();
-    expect(wellFormedImage("a.jpg", jpg(adobe(0x8000, 0)))).toBeNull();
+    expect(wellFormedImage("a.jpg", jpg(adobe(0x2000, 0)))).toBeNull();
+    expect(wellFormedImage("a.jpg", jpg(adobe(0x8000, 0)))).toBe("jpeg");
+    expect(wellFormedImage("a.jpg", jpg(adobe(0x4000, 0)))).toBe("jpeg");
+    expect(wellFormedImage("a.jpg", jpg(adobe(0xc000, 0)))).toBe("jpeg");
+    expect(wellFormedImage("a.jpg", jpg([...adobe(1, 0), 0]))).toBeNull();
+    expect(wellFormedImage("a.jpg", jpg([...adobe(0xc000, 0), 0]))).toBe("jpeg");
     expect(wellFormedImage("a.jpg", jpg(adobe(0, 1)))).toBeNull();
     expect(wellFormedImage("a.jpg", jpg(adobe(0, 0xffff)))).toBeNull();
     expect(wellFormedImage("a.jpg", jpg([1, 2, 3]))).toBe("jpeg");
