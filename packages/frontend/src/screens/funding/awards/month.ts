@@ -107,7 +107,7 @@ export function parsedGross(text: string, decimals: number | null): ParsedGross 
   if (zeroAmount.test(trimmed) && /\d/u.test(trimmed)) return { kind: "Parsed", base: "0" };
   if (decimals === null) {
     const base = parseBaseUnits(trimmed);
-    return base !== undefined && base > 0n ? { kind: "Parsed", base: base.toString() } : { kind: "Refused", message: "Enter a whole number of token base units." };
+    return base !== undefined ? { kind: "Parsed", base: base.toString() } : { kind: "Refused", message: "Enter a whole number of token base units." };
   }
   const parsed = parseDecimalAmount({ text: trimmed, decimals });
   return parsed.kind === "Parsed" ? { kind: "Parsed", base: parsed.amount.toString() } : { kind: "Refused", message: decimalRefusalMessage[parsed.reason](decimals) };
