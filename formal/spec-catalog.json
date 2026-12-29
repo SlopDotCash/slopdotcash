@@ -43553,7 +43553,7 @@
     },
     {
       "path": "spec/slopbot/cardPages.md",
-      "sha256": "fa9e5294ad46abe59d01e84da7355ae8cf2b2af7f06dd2444e646a5458ae3ec6",
+      "sha256": "c2faef2d885fbe0e7467526196f35cac6ee43aaba47bed28eb87a21bb3389974",
       "module": "slopbot__cardPages",
       "stories": [
         {
@@ -43629,7 +43629,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Setup shows whether a repository earns, and its admin turns the share on",
-          "line": 268,
+          "line": 270,
           "definitions": [
             "earningReadSeconds",
             "earningRetrySeconds",
@@ -43650,7 +43650,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / A named payee opens setup without write access, and sees only their own step",
-          "line": 343,
+          "line": 345,
           "definitions": [
             "SetupView",
             "setupView",
@@ -43660,7 +43660,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Setup offers Sloperator once the gate is on, and says what a close costs",
-          "line": 363,
+          "line": 365,
           "definitions": [
             "offersSloperator",
             "lawNoOfferBeforeTheGate"
@@ -43668,7 +43668,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Samples cover each answer, card and charge",
-          "line": 378,
+          "line": 380,
           "definitions": [
             "peopleValues",
             "checkedAtValues",
@@ -43744,11 +43744,11 @@
         },
         {
           "target": "../cards/payouts.md",
-          "line": 219
+          "line": 221
         },
         {
           "target": "../cards/shares.md",
-          "line": 271
+          "line": 273
         }
       ]
     },
