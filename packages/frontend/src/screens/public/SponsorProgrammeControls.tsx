@@ -15,7 +15,7 @@ import {
 } from "../../reads/sponsorProgrammes.vibe";
 import { formatMinorAsset, formatMinorInput, parseStableDisplayToMinor } from "./sponsorProgrammeAmounts.ts";
 
-function SponsorControlsPanel({
+export function SponsorControlsPanel({
   runtime,
   detail,
   onUpdated,
@@ -118,17 +118,17 @@ function SponsorControlsPanel({
         </div>
         <div className="grid gap-4 sm:grid-cols-3">
           <Field label={`Amount (${programme.asset})`}>
-            <Input value={depositAmount} placeholder="5000" required onChange={(event) => setDepositAmount(event.target.value)} />
+            <Input value={depositAmount} disabled={depositAction.busy} placeholder="5000" required onChange={(event) => setDepositAmount(event.target.value)} />
           </Field>
           <Field label="Month (optional, YYYY-MM)">
-            <Input value={depositMonth} placeholder="2026-12" onChange={(event) => setDepositMonth(event.target.value)} />
+            <Input value={depositMonth} disabled={depositAction.busy} placeholder="2026-12" onChange={(event) => setDepositMonth(event.target.value)} />
           </Field>
           <Field label="Transaction hash (optional)">
-            <Input value={depositTxHash} placeholder="0x…" onChange={(event) => setDepositTxHash(event.target.value)} />
+            <Input value={depositTxHash} disabled={depositAction.busy} placeholder="0x…" onChange={(event) => setDepositTxHash(event.target.value)} />
           </Field>
         </div>
         <Field label="Note (optional)">
-          <Input value={depositNote} maxLength={500} placeholder="Monthly funding tranche" onChange={(event) => setDepositNote(event.target.value)} />
+          <Input value={depositNote} disabled={depositAction.busy} maxLength={500} placeholder="Monthly funding tranche" onChange={(event) => setDepositNote(event.target.value)} />
         </Field>
         {depositError ? <Alert variant="destructive">{depositError}</Alert> : null}
         {depositAction.error ? <Alert variant="destructive">{depositAction.error}</Alert> : null}
@@ -186,20 +186,20 @@ function SponsorControlsPanel({
           <form className="flex flex-col gap-4" onSubmit={submitIntent}>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Action">
-                <Select value={intentKind} onChange={(event) => setIntentKind(event.target.value as "reallocate" | "refund")}>
+                <Select value={intentKind} disabled={intentAction.busy} onChange={(event) => setIntentKind(event.target.value as "reallocate" | "refund")}>
                   <option value="reallocate">Reallocate to another active project</option>
                   <option value="refund">Refund unspent balance</option>
                 </Select>
               </Field>
               <Field label={`Amount (${programme.asset})`}>
-                <Input value={intentAmount} required onChange={(event) => setIntentAmount(event.target.value)} />
+                <Input value={intentAmount} disabled={intentAction.busy} required onChange={(event) => setIntentAmount(event.target.value)} />
               </Field>
             </div>
             {intentKind === "reallocate" ? (
               <div className="grid gap-4 sm:grid-cols-2">
                 {targetChoices.length > 0 ? (
                   <Field label="Target project">
-                    <Select value={targetProjectId} onChange={(event) => setTargetProjectId(event.target.value)}>
+                    <Select value={targetProjectId} disabled={intentAction.busy} onChange={(event) => setTargetProjectId(event.target.value)}>
                       <option value="">Select another active project</option>
                       {targetChoices.map((project) => (
                         <option key={project.id} value={project.id}>
@@ -213,14 +213,14 @@ function SponsorControlsPanel({
                   <Input
                     value={customTargetProjectId}
                     placeholder="other-project"
-                    disabled={targetProjectId !== ""}
+                    disabled={intentAction.busy || targetProjectId !== ""}
                     onChange={(event) => setCustomTargetProjectId(event.target.value)}
                   />
                 </Field>
               </div>
             ) : null}
             <Field label="Note (optional)">
-              <Input value={intentNote} maxLength={500} placeholder="Move unspent balance after out-of-rotation" onChange={(event) => setIntentNote(event.target.value)} />
+              <Input value={intentNote} disabled={intentAction.busy} maxLength={500} placeholder="Move unspent balance after out-of-rotation" onChange={(event) => setIntentNote(event.target.value)} />
             </Field>
             <div>
               <Button type="submit" size="sm" loading={intentAction.busy}>
