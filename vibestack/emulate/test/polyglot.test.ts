@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin phonepe-juspay-billdesk SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-phonepe-juspay-billdesk-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.phonepe.Client", "import com.juspay.Client", "import com.billdesk.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["billdesk", "juspay", "phonepe"]);
+  });
+});
