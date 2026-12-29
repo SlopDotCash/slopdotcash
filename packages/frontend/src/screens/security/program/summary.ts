@@ -38,6 +38,13 @@ export function utc(value: string | null): string {
   return value === null ? "—" : formatDateTime(value);
 }
 
+export function updatesSinceRefresh(
+  snapshot: ReadonlyMap<string, SubmissionView>,
+  prior: ReadonlyMap<string, SubmissionView>,
+): ReadonlyMap<string, SubmissionView> {
+  return new Map([...prior].filter(([id, view]) => snapshot.get(id) !== view));
+}
+
 function terminal(submission: SubmissionView): boolean {
   return terminalFailureCodes.includes(submission.failureCode ?? "");
 }

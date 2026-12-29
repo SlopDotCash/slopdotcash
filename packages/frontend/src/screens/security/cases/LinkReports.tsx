@@ -1,7 +1,7 @@
 // spec/security/cases.md, "A case is received once, from a Slop receipt, a verified GitHub receipt or a confirmed legacy claim"; spec/security/forwarding.md, "A separate exact advisory read links one verified receipt to the saved case"; spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery"; spec/frontend/reportDetails.md, "An individual mount or close changes only its own submission"; spec/frontend/drafts.md, "Submitted report text is kept only while its submission can still be sent and is erased on sign-out"; spec/security/reportDeposit.md, "A deposit is asked only with a new case, at a rate in force, from a reporter who is not exempt"; spec/frontend/routes.md, "A fragment destination opens its section and stays aligned until it settles or the reader takes over"
 import { Alert, Button, Checkbox, Disclosure, Field, Input, Label, Select, Skeleton } from "@repo/ui";
 import { GitBranch } from "lucide-react";
-import { type FormEvent, type ReactNode, useId, useState } from "react";
+import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
 import type { SubmissionView } from "@repo/security/client";
 import type { PageRuntime } from "../../../app/runtime.vibe";
 import { useAddress } from "../../../app/useAddress.ts";
@@ -15,7 +15,7 @@ import { type DetailRead, ReportDetail } from "../program/ReportDetail.tsx";
 import { type ProgramRuntime, type SubmissionRequest, actOnSubmission, programRuntime } from "../program/runtime.vibe";
 import { SubmissionEntry } from "../program/SubmissionCard.tsx";
 import { type SubmissionList, SubmissionsPanel } from "../program/SubmissionsPanel.tsx";
-import { type CaseSummary, knownCaseIds, needsLinkFallback, orderedSubmissions } from "../program/summary.ts";
+import { type CaseSummary, knownCaseIds, needsLinkFallback, orderedSubmissions, updatesSinceRefresh } from "../program/summary.ts";
 import type { Sent } from "./ActionForm.tsx";
 import type { CaseList, SecurityCase } from "./case.schema.ts";
 import { type ReportFilter, awardShort, matchesReport, sectionMessage } from "./labels.ts";
@@ -402,12 +402,18 @@ export function SecurityReports({ runtime, section, owner, list, filter, selecte
   const [latest, setLatest] = useState<SubmissionsRead | null>(null);
   const [updated, setUpdated] = useState<ReadonlyMap<string, SubmissionView>>(() => new Map());
   const read: SubmissionsRead | null = latest ?? (first.status === "done" ? first.value : first.status === "failed" ? { kind: "failed", message: first.message } : null);
-  const refresh = () =>
+  const refreshRound = useRef(0);
+  const refresh = () => {
+    const round = refreshRound.current + 1;
+    refreshRound.current = round;
+    const snapshot = updated;
     void run(program, loadSubmissions(owner, focusId, embedded)).then((done) => {
+      if (refreshRound.current !== round) return;
       const next: SubmissionsRead = done.ok ? done.value : { kind: "failed", message: done.message };
-      setUpdated(new Map());
+      setUpdated((prior) => updatesSinceRefresh(snapshot, prior));
       setLatest(next.kind === "failed" && read?.kind === "ready" ? { ...read, automatic: false, error: next.message } : next);
     });
+  };
   const update = (next: SubmissionView) => setUpdated((prior) => new Map(prior).set(next.id, next));
   const submissions = read?.kind === "ready" ? read.submissions.map((entry) => updated.get(entry.id) ?? entry) : [];
   const shown: SubmissionList =
