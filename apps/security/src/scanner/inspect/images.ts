@@ -115,6 +115,7 @@ function wellFormedGif(bytes: Uint8Array): boolean {
   if (header !== "GIF87a" && header !== "GIF89a") return false;
   if (bytes.length < 14) return false;
   if (at(bytes, 6) + (at(bytes, 7) << 8) === 0 || at(bytes, 8) + (at(bytes, 9) << 8) === 0) return false;
+  if (at(bytes, 10) & 0x80 && at(bytes, 11) >= 2 ** ((at(bytes, 10) & 0x07) + 1)) return false;
   let offset = 13;
   if (at(bytes, 10) & 0x80) offset += 3 * 2 ** ((at(bytes, 10) & 0x07) + 1);
   const subBlocks = () => {
