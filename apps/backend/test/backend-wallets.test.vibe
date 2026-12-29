@@ -112,7 +112,7 @@ effect function walletSignIn(signer: Wallet, address: string = signer.address) {
 }
 
 layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "600 seconds" })((it) => {
-  it.effect(`A blocked place cannot set up a payout wallet and holds nobody while holds are switched off, when an administrator cannot place one either (spec/backend/payoutHolds.md, "While holds are switched off none is placed, and an unread list stops no approval"; spec/backend/wallets.md, "A connection from a blocked place cannot add, confirm or authorize a payout wallet")`, () => effect {
+  it.effect(`A blocked place cannot set up a payout wallet and holds nobody while holds are switched off, when an administrator cannot place one either (spec/backend/payoutHolds.md, "While holds are switched off none is placed, and the Treasury list stops no approval"; spec/backend/wallets.md, "A connection from a blocked place cannot add, confirm or authorize a payout wallet")`, () => effect {
     const area = try Area
     const member = try signIn("140")
     const administrator = try signIn("7")

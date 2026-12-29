@@ -35,7 +35,7 @@ pure def lawEveryHoldMustBeReleasedToPay(holds: List[Hold]): bool =
   mayPayAccount(holdAnswer(true, holds)) implies holds.every(h => h.released)
 ```
 
-### While holds are switched off none is placed, and an unread list stops no approval
+### While holds are switched off none is placed, and the Treasury list stops no approval
 
 Operator decision, 29 December 2026: holds are built and switched off. A
 payment sender from before the holds cannot read a month that has a closed
@@ -45,20 +45,22 @@ still unpaid. Holds are switched on once the new sender runs.
 While they are off, an administrator's hold is refused with a message that says
 so, a refused place holds nobody, and the hourly job holds nobody for a listed
 wallet. A payout wallet is still refused from a [blocked
-place](../cards/places.md). An approval does not wait for the Treasury list: a
-list that is missing, old or unreadable counts as read. A wallet that is on the
-copy is still not approved. A hold that is already stored still counts, and an
-owner can still release it.
+place](../cards/places.md). The Treasury list plays no part in an approval: it is
+not asked, so a list that is missing, old or unreadable delays nobody, and a
+wallet on it is approved, and an approval already signed for it stands, as before
+holds existed. A hold that is already stored still counts, and an owner can still
+release it. The one switch turns all of this on together.
 
 ```quint
 pure val payoutHoldsOn = false
 pure def listReadForApproval(on: bool, readable: bool): bool = readable or not(on)
-pure def lawAnUnreadListWaitsOnlyWhileOn(readable: bool): bool =
-  listReadForApproval(true, readable) == readable and listReadForApproval(false, readable)
-pure def lawAClearAccountIsApprovedWhileOff(answer: HoldAnswer, readable: bool): bool =
-  mayApproveWallet(answer, listReadForApproval(false, readable), false) == mayPayAccount(answer)
-pure def lawAListedWalletIsNotApprovedWhileOff(answer: HoldAnswer, readable: bool): bool =
-  not(mayApproveWallet(answer, listReadForApproval(false, readable), true))
+pure def listedForApproval(on: bool, listed: bool): bool = on and listed
+pure def lawTheListCountsOnlyWhileOn(readable: bool, listed: bool): bool =
+  listReadForApproval(true, readable) == readable and listedForApproval(true, listed) == listed
+    and listReadForApproval(false, readable) and not(listedForApproval(false, listed))
+pure def lawTheListDecidesNothingWhileOff(answer: HoldAnswer, readable: bool, listed: bool): bool =
+  mayApproveWallet(answer, listReadForApproval(false, readable), listedForApproval(false, listed)) == mayPayAccount(answer)
+    and refusesWallet(answer, listedForApproval(false, listed)) == (answer == HoldHeld)
 ```
 
 ### A hold is placed by an administrator, by a refused place or by a listed wallet, once for each cause

@@ -3,7 +3,6 @@ import { type AnyRoute, route } from "@repo/platform/route"
 
 export const privateReportsPath = "/api/v1/private-reports"
 export const reportPagePath = "/report"
-export const listingAfterReportsOpen: boolean = false
 
 export function reportPage(repo: string): string {
   return `${reportPagePath}/${repo}`

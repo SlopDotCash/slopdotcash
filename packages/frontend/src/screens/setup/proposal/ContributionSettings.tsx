@@ -12,7 +12,7 @@ export type ContributionSetting = "submissionFee" | "wantedIssues" | "reportDepo
 
 export const SUBMISSION_FEE_HINT = `Slopbot reviews an outside contributor's pull request once a refundable fee is deposited. A merge sends the fee back, and so does ${refundUndecidedDays} days without a maintainer decision. A pull request closed without a merge keeps it, unless it answers a ${wantedLabelName} issue and you do not add ${keepFeeLabel}. Contributors can pay in SLOP at half the price instead.`;
 
-export const FIXED_FEE_HINT = `A pull request waits for review until its author saves a card or pays a refundable ${depositTerms.price}. Merged, it costs nothing. Rejected, it costs ${depositTerms.price}, and ${depositTerms.percent}% goes to your project once its share is on. With a pool, everyone outside your team is asked; without one, only new contributors are. One closed for a ${wantedLabelName} issue costs nothing unless you add ${keepFeeLabel}.`;
+export const FIXED_FEE_HINT = `A pull request waits for review until its author saves a card or pays a refundable ${depositTerms.price}. Merged, it costs nothing. Rejected, it costs ${depositTerms.price}, and Slop Cash plans to pay your project ${depositTerms.percent}% of it once its share is on. Payouts to projects have not started yet. With a pool, everyone outside your team is asked; without one, only new contributors are. One closed for a ${wantedLabelName} issue costs nothing unless you add ${keepFeeLabel}.`;
 
 export type ContributionSettingsProps = {
   bountyOnly: boolean;

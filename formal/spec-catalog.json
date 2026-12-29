@@ -2780,7 +2780,7 @@
     },
     {
       "path": "spec/backend/payoutHolds.md",
-      "sha256": "921b5b89252287213789f23b5f03b62289f6d9ee37fa74789ea07265b53a0f83",
+      "sha256": "4dc1016e2de45f0d4764d61cd22b5fc41304bd43317843e3e500327780a358d0",
       "module": "backend__payoutHolds",
       "stories": [
         {
@@ -2789,7 +2789,7 @@
         },
         {
           "heading": "Story: Keep one copy of the Treasury list",
-          "line": 150
+          "line": 152
         }
       ],
       "rules": [
@@ -2809,19 +2809,19 @@
           ]
         },
         {
-          "heading": "Story: Hold one account's payouts / While holds are switched off none is placed, and an unread list stops no approval",
+          "heading": "Story: Hold one account's payouts / While holds are switched off none is placed, and the Treasury list stops no approval",
           "line": 38,
           "definitions": [
             "payoutHoldsOn",
             "listReadForApproval",
-            "lawAnUnreadListWaitsOnlyWhileOn",
-            "lawAClearAccountIsApprovedWhileOff",
-            "lawAListedWalletIsNotApprovedWhileOff"
+            "listedForApproval",
+            "lawTheListCountsOnlyWhileOn",
+            "lawTheListDecidesNothingWhileOff"
           ]
         },
         {
           "heading": "Story: Hold one account's payouts / A hold is placed by an administrator, by a refused place or by a listed wallet, once for each cause",
-          "line": 64,
+          "line": 66,
           "definitions": [
             "holdReasonMin",
             "holdReasonMax",
@@ -2838,7 +2838,7 @@
         },
         {
           "heading": "Story: Hold one account's payouts / Only an owner who is a current administrator releases a hold, with a written reason, and never while its listed wallet is still the account's",
-          "line": 95,
+          "line": 97,
           "definitions": [
             "ReleaseRequest",
             "releasesHold",
@@ -2849,7 +2849,7 @@
         },
         {
           "heading": "Story: Hold one account's payouts / An administrator is told by email of each new automatic hold, of an ageing list and of a payment sender that stopped reading the holds, and never which account",
-          "line": 115,
+          "line": 117,
           "definitions": [
             "tellsOfHolds",
             "tellsOfStuck",
@@ -2865,7 +2865,7 @@
         },
         {
           "heading": "Story: Keep one copy of the Treasury list / A new copy replaces the old one only when it is whole and plausible",
-          "line": 155,
+          "line": 157,
           "definitions": [
             "ListSize",
             "ListFile",
@@ -2886,7 +2886,7 @@
         },
         {
           "heading": "Story: Keep one copy of the Treasury list / The list is checked each day and a copy last checked more than seven days ago counts as unread",
-          "line": 200,
+          "line": 202,
           "definitions": [
             "listCheckSeconds",
             "listWarnSeconds",
@@ -2900,7 +2900,7 @@
         },
         {
           "heading": "Story: Keep one copy of the Treasury list / A wallet is approved for new payments only when its account and the wallet itself are both clear",
-          "line": 222,
+          "line": 224,
           "definitions": [
             "WalletAnswer",
             "walletAnswer",
@@ -2917,7 +2917,7 @@
         },
         {
           "heading": "Story: Keep one copy of the Treasury list / A held person sees only that the payout is on hold and whom to write to",
-          "line": 264,
+          "line": 266,
           "definitions": [
             "PayoutNotice",
             "payoutNotice",
@@ -2927,7 +2927,7 @@
         },
         {
           "heading": "Story: Keep one copy of the Treasury list / Samples cover each cause, each answer and each edge of the list",
-          "line": 285,
+          "line": 287,
           "definitions": [
             "sourceValues",
             "evidenceValues",
@@ -2959,25 +2959,25 @@
         },
         {
           "target": "../settlement/payoutHoldGate.md",
-          "line": 121
+          "line": 123
         },
         {
           "target": "../settlement/payoutHoldGate.md",
-          "line": 130
+          "line": 132
         },
         {
           "target": "../settlement/payoutHoldGate.md",
-          "line": 232
+          "line": 234
         },
         {
           "target": "../cards/payouts.md",
-          "line": 268
+          "line": 270
         }
       ]
     },
     {
       "path": "spec/backend/privateReportSetup.md",
-      "sha256": "b07232f765d315a011a349a78ac32d68a5cc5c41298c35278e2ba1d9895e21a6",
+      "sha256": "152d54e7f73d90e305335d5d026461be03e9f7b7a3daface739a42a404f746c7",
       "module": "backend__privateReportSetup",
       "stories": [
         {
@@ -3000,7 +3000,7 @@
         },
         {
           "heading": "Story: Switch private reports from Slopbot's setup / The report page opens only while a report could be sent",
-          "line": 58,
+          "line": 53,
           "definitions": [
             "PageState",
             "pageState",
@@ -4634,7 +4634,7 @@
     },
     {
       "path": "spec/backend/submissionFeeSettings.md",
-      "sha256": "26cb5ab1728946a62224e77eb3e8a7c5e9f360ec14fde079c191961214df41af",
+      "sha256": "31f1a3b2a2f8bd2a85f8553fb13a8a8f197dc4e189785c75a9965879e3d9c847",
       "module": "backend__submissionFeeSettings",
       "stories": [
         {
@@ -4707,7 +4707,7 @@
         },
         {
           "target": "../slopbot/cardGate.md",
-          "line": 108
+          "line": 112
         }
       ]
     },
@@ -34757,7 +34757,7 @@
     },
     {
       "path": "spec/settlement/escrow.md",
-      "sha256": "2c8dd3935745b7368e2e9b54e7da980a0ef71b307fd99780428d19ef577b3251",
+      "sha256": "7f795179572adaa889d2ddd1295ff012a03a457a59496872c147c3ff65ef65ca",
       "module": "settlement__escrow",
       "stories": [
         {
@@ -34774,15 +34774,15 @@
         },
         {
           "heading": "Story: Reserve one attested monthly pool per period",
-          "line": 288
+          "line": 291
         },
         {
           "heading": "Story: Pay each award once to the binding the contract selects",
-          "line": 612
+          "line": 615
         },
         {
           "heading": "Story: Every base unit is accounted for",
-          "line": 667
+          "line": 670
         }
       ],
       "rules": [
@@ -34874,7 +34874,7 @@
         },
         {
           "heading": "Story: Commit awards without double reservation / A sponsored bounty award reserves the accepted award plus the security fee on top",
-          "line": 256,
+          "line": 259,
           "definitions": [
             "canCommitSponsoredAward",
             "commitSponsoredAward",
@@ -34883,7 +34883,7 @@
         },
         {
           "heading": "Story: Reserve one attested monthly pool per period / The owner turns monthly commitments on with a positive cap or off",
-          "line": 290,
+          "line": 293,
           "definitions": [
             "canSetMonthly",
             "setMonthly"
@@ -34891,7 +34891,7 @@
         },
         {
           "heading": "Story: Reserve one attested monthly pool per period / The owner pledges free funds to coming months, raising but never lowering an open pledge",
-          "line": 303,
+          "line": 306,
           "definitions": [
             "noPledge",
             "pledgeOf",
@@ -34909,7 +34909,7 @@
         },
         {
           "heading": "Story: Reserve one attested monthly pool per period / A pledge closes when its period is admitted or its window has closed",
-          "line": 351,
+          "line": 354,
           "definitions": [
             "closesAt",
             "closePledge",
@@ -34919,7 +34919,7 @@
         },
         {
           "heading": "Story: Reserve one attested monthly pool per period / Anyone may admit an attester-signed root once per period inside its window",
-          "line": 373,
+          "line": 376,
           "definitions": [
             "RootAuthorization",
             "validPeriod",
@@ -34940,7 +34940,7 @@
         },
         {
           "heading": "Story: Reserve one attested monthly pool per period / On EVM a legacy V1 root commits every leaf at once and counts an identical existing award once",
-          "line": 449,
+          "line": 452,
           "definitions": [
             "LegacyEntry",
             "LegacyCommitment",
@@ -34956,7 +34956,7 @@
         },
         {
           "heading": "Story: Reserve one attested monthly pool per period / A proven leaf reclassifies pool gross into one award without debiting free funds",
-          "line": 494,
+          "line": 497,
           "definitions": [
             "LeafProof",
             "noMonth",
@@ -34969,7 +34969,7 @@
         },
         {
           "heading": "Story: Reserve one attested monthly pool per period / On Solana an uncommittable leaf returns to free funds and a later hand commit strands it",
-          "line": 528,
+          "line": 531,
           "definitions": [
             "consumedFor",
             "leafReleasable",
@@ -34981,7 +34981,7 @@
         },
         {
           "heading": "Story: Reserve one attested monthly pool per period / Only an owner request co-signed by the current authority releases a month's whole reserve",
-          "line": 561,
+          "line": 564,
           "definitions": [
             "ReleaseAuthorization",
             "canReleaseReserve",
@@ -34995,7 +34995,7 @@
         },
         {
           "heading": "Story: Pay each award once to the binding the contract selects / Anyone may pay a matured award; net goes to the destination and the fee accrues",
-          "line": 614,
+          "line": 617,
           "definitions": [
             "PayableBinding",
             "noAward",
@@ -35009,7 +35009,7 @@
         },
         {
           "heading": "Story: Pay each award once to the binding the contract selects / An identity-authority rotation observed at the factory changes only who signs next",
-          "line": 653,
+          "line": 656,
           "definitions": [
             "canObserveAuthority",
             "observeAuthority"
@@ -35017,7 +35017,7 @@
         },
         {
           "heading": "Story: Every base unit is accounted for / Gross buckets conserve every deposit and the fee buckets conserve every fee",
-          "line": 669,
+          "line": 672,
           "definitions": [
             "alwaysValidCounters",
             "alwaysGrossConserved",
@@ -35028,7 +35028,7 @@
         },
         {
           "heading": "Story: Every base unit is accounted for / Every award and withdrawal keeps its exact fee and immutable identity",
-          "line": 696,
+          "line": 699,
           "definitions": [
             "feeSplits",
             "validAward",
@@ -35043,7 +35043,7 @@
         },
         {
           "heading": "Story: Every base unit is accounted for / Identity, history and cumulative counters never go backwards",
-          "line": 738,
+          "line": 741,
           "definitions": [
             "stepIdentityFixed",
             "sameAwardTerms",
@@ -35066,7 +35066,7 @@
         },
         {
           "heading": "Story: Every base unit is accounted for / Pool deposits, withdrawals, leaves after opt-out, releases, pledges and fee claims are reachable",
-          "line": 800,
+          "line": 803,
           "definitions": [
             "sometimesDepositWhilePoolPending",
             "sometimesWithdrawWhilePoolPending",
@@ -35084,7 +35084,7 @@
         },
         {
           "heading": "Story: Every base unit is accounted for / Simulation samples reach the November 2026 window",
-          "line": 830,
+          "line": 833,
           "definitions": [
             "evValues",
             "solanaAsset",
@@ -35172,15 +35172,15 @@
         },
         {
           "target": "../contracts/ledger.md",
-          "line": 267
+          "line": 270
         },
         {
           "target": "./reserveRelease.md",
-          "line": 571
+          "line": 574
         },
         {
           "target": "./bindingAuthority.md",
-          "line": 658
+          "line": 661
         }
       ]
     },
@@ -43578,7 +43578,7 @@
     },
     {
       "path": "spec/slopbot/cardGate.md",
-      "sha256": "b81cab485b7d3df0ec1e61d02f0abbaf3206518363443ab6b78ecdfd50c7d290",
+      "sha256": "be7272f3c5ab7e6d9ea45bee64ef6c5869e8a4cfd22d48d75f08d3cd1c9c54c7",
       "module": "slopbot__cardGate",
       "stories": [
         {

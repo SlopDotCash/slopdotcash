@@ -333,7 +333,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     })
   })
 
-  it.effect('Complete a Solana binding with the wallet\'s own signature on the attester\'s half-signed transaction (spec/backend/payoutHolds.md, "While holds are switched off none is placed, and an unread list stops no approval"; spec/backend/payoutHolds.md, "A held person sees only that the payout is on hold and whom to write to"; spec/backend/bindingConsent.md, "Story: Consent to bind the authorized payout wallet to a project vault"; spec/backend/bindingConsent.md, "A Solana binding is one half-signed transaction per generation that only the wallet slot completes")', () => effect {
+  it.effect('Complete a Solana binding with the wallet\'s own signature on the attester\'s half-signed transaction (spec/backend/payoutHolds.md, "While holds are switched off none is placed, and the Treasury list stops no approval"; spec/backend/payoutHolds.md, "A held person sees only that the payout is on hold and whom to write to"; spec/backend/bindingConsent.md, "Story: Consent to bind the authorized payout wallet to a project vault"; spec/backend/bindingConsent.md, "A Solana binding is one half-signed transaction per generation that only the wallet slot completes")', () => effect {
     const area = try Area
     const member = try signIn("302")
     const wallet = try solanaWalletClaim(member)

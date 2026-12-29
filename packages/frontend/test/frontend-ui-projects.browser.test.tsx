@@ -650,7 +650,7 @@ describe("Administrators handle exceptions and restrictions", () => {
     await shown(named("link", "Fee conversions")).toMatchObject({ visible: true });
     await shown(text("No conversions", true)).toMatchObject({ visible: true });
 
-    // spec/backend/payoutHolds.md, "While holds are switched off none is placed, and an unread list stops no approval"
+    // spec/backend/payoutHolds.md, "While holds are switched off none is placed, and the Treasury list stops no approval"
     await site.open("/admin?section=holds");
     await shown(text("No holds", true)).toMatchObject({ visible: true });
     await shown(text("Payout holds are not switched on yet, so no account can be put on hold here.", true)).toMatchObject({ visible: true });

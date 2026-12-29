@@ -103,8 +103,12 @@ fee only when a new revision of its manifest adds `flat`. So publishing the
 fixed fee changes no project by itself.
 
 The fixed fee is published switched off
-([terms](./submissionFeeTerms.md)). While it is off, a setting with `flat` asks
-the older 2.00 fee. Once it is on, such a project is asked for through the
+([terms](./submissionFeeTerms.md)). While it is off, no owner or administrator
+can save an enabled setting with `flat`: a revision that carries it is refused
+like any other unknown field, while one that turns it off is accepted, so the fee
+can always be turned off (operator decision, 29 December 2026). One already stored is
+still read back, so a data run or an earlier release never stops at such a
+project, and it asks the older 2.00 fee. Once it is on, such a project is asked for through the
 [card gate](../slopbot/cardGate.md), and the older gate asks nothing new there.
 The settings form offers the fixed fee once it is switched on, to a project whose
 fee is off or already the fixed one. A project with an older fee on keeps its own

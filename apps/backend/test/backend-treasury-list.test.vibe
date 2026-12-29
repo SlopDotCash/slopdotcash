@@ -84,7 +84,7 @@ describe("the Treasury files", () => {
 })
 
 layer(Identity, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
-  it.effect(`The hourly job copies the list whole, keeps the old copy when the new one is cut off, holds nobody while holds are switched off, and mails counts only (spec/backend/payoutHolds.md, "While holds are switched off none is placed, and an unread list stops no approval"; spec/backend/payoutHolds.md, "A new copy replaces the old one only when it is whole and plausible"; spec/backend/payoutHolds.md, "The list is checked each day and a copy last checked more than seven days ago counts as unread"; spec/backend/payoutHolds.md, "An administrator is told by email of each new automatic hold, of an ageing list and of a payment sender that stopped reading the holds, and never which account")`, () => effect {
+  it.effect(`The hourly job copies the list whole, keeps the old copy when the new one is cut off, holds nobody while holds are switched off, and mails counts only (spec/backend/payoutHolds.md, "While holds are switched off none is placed, and the Treasury list stops no approval"; spec/backend/payoutHolds.md, "A new copy replaces the old one only when it is whole and plausible"; spec/backend/payoutHolds.md, "The list is checked each day and a copy last checked more than seven days ago counts as unread"; spec/backend/payoutHolds.md, "An administrator is told by email of each new automatic hold, of an ageing list and of a payment sender that stopped reading the holds, and never which account")`, () => effect {
     const area = try Area
     const claim = (id: string, account: string, address: string, chain: string) => area.sql("INSERT INTO wallet_claims (id, github_user_id, github_login, wallet_address, source, source_body_sha256, observed_at, record_sha256, created_at, chain) VALUES (?, ?, 'someone', ?, 'd1_registry', ?, ?, ?, ?, ?)", id, account, address, "a".repeat(64), "2026-11-01T00:00:00.000Z", id.padEnd(64, "0"), "2026-11-01T00:00:00.000Z", chain)
     try claim("c1", "401", evmMixed.toLowerCase(), "base")
@@ -148,7 +148,7 @@ layer(Identity, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     }))
   })
 
-  it.effect(`While holds are switched off a listed wallet holds nobody, a list the checks refuse waits for an owner, and a silent sender is reported once a day (spec/backend/payoutHolds.md, "While holds are switched off none is placed, and an unread list stops no approval"; spec/backend/payoutHolds.md, "A new copy replaces the old one only when it is whole and plausible"; spec/backend/payoutHolds.md, "An administrator is told by email of each new automatic hold, of an ageing list and of a payment sender that stopped reading the holds, and never which account")`, () => effect {
+  it.effect(`While holds are switched off a listed wallet holds nobody, a list the checks refuse waits for an owner, and a silent sender is reported once a day (spec/backend/payoutHolds.md, "While holds are switched off none is placed, and the Treasury list stops no approval"; spec/backend/payoutHolds.md, "A new copy replaces the old one only when it is whole and plausible"; spec/backend/payoutHolds.md, "An administrator is told by email of each new automatic hold, of an ageing list and of a payment sender that stopped reading the holds, and never which account")`, () => effect {
     const area = try Area
     const hour = () => area.scheduled("17 * * * *")
     treasury.up = true
@@ -195,7 +195,7 @@ layer(Identity, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
 })
 
 describe("holding listed wallets", () => {
-  it.live(`Once holds are on, an account that proved a listed wallet is held once, and a release stands only after the wallet is replaced (spec/backend/payoutHolds.md, "A hold is placed by an administrator, by a refused place or by a listed wallet, once for each cause"; spec/backend/payoutHolds.md, "While holds are switched off none is placed, and an unread list stops no approval")`, () => effect {
+  it.live(`Once holds are on, an account that proved a listed wallet is held once, and a release stands only after the wallet is replaced (spec/backend/payoutHolds.md, "A hold is placed by an administrator, by a refused place or by a listed wallet, once for each cause"; spec/backend/payoutHolds.md, "While holds are switched off none is placed, and the Treasury list stops no approval")`, () => effect {
     const mf = try acquireRelease(sync(() => startWorker({ d1: { SLOP_DB: "listed-wallets" } })), (running) => promise(() => running.dispose()))
     try promise(() => migrate(mf, "SLOP_DB", new URL("../../../migrations", import.meta.url).pathname))
     const db = try promise(() => database(mf, "SLOP_DB"))

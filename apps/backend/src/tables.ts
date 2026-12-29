@@ -19,4 +19,4 @@ import { writes as tangled } from "./tangled/tables.ts";
 import { writes as walletSignIn } from "./walletSignIn/tables.ts";
 import { writes as wallets } from "./wallets/tables.ts";
 
-export const writes = [...accounts, ...projects, ...access, ...wallets, ...binding, ...referrals, ...repoRequests, ...submissionFee, ...identity, ...walletSignIn, ...bluesky, ...tangled, ...sponsors, ...recruiting, ...checkerOptIn, ...slopbotEarlyAccess, ...blog, ...payoutHolds, ...payees, ...privateReports] as const;
+export const writes = [...accounts, ...projects, ...access, ...wallets, ...binding, ...referrals, ...repoRequests, ...submissionFee, ...identity, ...walletSignIn, ...bluesky, ...tangled, ...sponsors, ...recruiting, ...checkerOptIn, ...slopbotEarlyAccess, ...privateReports, ...blog, ...payoutHolds, ...payees] as const;

@@ -1,7 +1,7 @@
-// spec/backend/payoutHolds.md, "An account is held while any of its holds is not released, and an unread hold never pays"; spec/backend/payoutHolds.md, "A hold is placed by an administrator, by a refused place or by a listed wallet, once for each cause"; spec/backend/payoutHolds.md, "A wallet is approved for new payments only when its account and the wallet itself are both clear"; spec/backend/payoutHolds.md, "A new copy replaces the old one only when it is whole and plausible"; spec/backend/payoutHolds.md, "A held person sees only that the payout is on hold and whom to write to"; spec/backend/payoutHolds.md, "An administrator is told by email of each new automatic hold, of an ageing list and of a payment sender that stopped reading the holds, and never which account"; spec/backend/payoutHolds.md, "While holds are switched off none is placed, and an unread list stops no approval"
+// spec/backend/payoutHolds.md, "An account is held while any of its holds is not released, and an unread hold never pays"; spec/backend/payoutHolds.md, "A hold is placed by an administrator, by a refused place or by a listed wallet, once for each cause"; spec/backend/payoutHolds.md, "A wallet is approved for new payments only when its account and the wallet itself are both clear"; spec/backend/payoutHolds.md, "A new copy replaces the old one only when it is whole and plausible"; spec/backend/payoutHolds.md, "A held person sees only that the payout is on hold and whom to write to"; spec/backend/payoutHolds.md, "An administrator is told by email of each new automatic hold, of an ageing list and of a payment sender that stopped reading the holds, and never which account"; spec/backend/payoutHolds.md, "While holds are switched off none is placed, and the Treasury list stops no approval"
 import { isoNow, millisOf } from "@repo/platform/clock"
 import { D1, type Statement, first, rows, sql } from "@repo/platform/d1"
-import { type HoldAnswer, type WalletAnswer, holdAnswer, listReadForApproval, listReadable, mayApproveWallet, mayPayAccount, namesComplete, payoutHoldsOn, payoutNotice, refusesWallet, walletAnswer, walletHold } from "../../gen/backend__payoutHolds.effect.vibe"
+import { type HoldAnswer, type WalletAnswer, holdAnswer, listReadForApproval, listReadable, listedForApproval, mayApproveWallet, mayPayAccount, namesComplete, payoutHoldsOn, payoutNotice, refusesWallet, walletAnswer, walletHold } from "../../gen/backend__payoutHolds.effect.vibe"
 import { comparableWallet } from "./treasury.ts"
 
 export { type HoldAnswer, type WalletAnswer, mayPayAccount }
@@ -114,8 +114,10 @@ export effect function payoutHoldOfWallet(address: string) {
 }
 
 effect function approvalFacts(address: string) {
-  const { readable, listed } = walletFacts(address) catch () => ({ readable: false, listed: false })
-  return { readable: listReadForApproval(try payoutHoldsSwitchedOn(), readable), listed }
+  const on = try payoutHoldsSwitchedOn()
+  const unread = { readable: false, listed: false }
+  const { readable, listed } = on ? walletFacts(address) catch () => unread : unread
+  return { readable: listReadForApproval(on, readable), listed: listedForApproval(on, listed) }
 }
 
 export effect function mayApprovePayoutWallet(githubUserId: string | number, address: string) {
@@ -124,7 +126,7 @@ export effect function mayApprovePayoutWallet(githubUserId: string | number, add
 }
 
 export effect function payoutWalletRefused(githubUserId: string | number, address: string) {
-  const facts = walletFacts(address) catch () => ({ readable: false, listed: false })
+  const facts = try approvalFacts(address)
   return refusesWallet(try payoutHold(githubUserId), facts.listed)
 }
 

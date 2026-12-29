@@ -177,7 +177,7 @@ effect function signedThenHeld(actor: number, baseFee: number) {
 }
 
 layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeout: "300 seconds" })((it) => {
-  it.effect('While holds are switched off a wallet is approved with an old Treasury list and with none, and a listed wallet still waits (spec/backend/payoutHolds.md, "While holds are switched off none is placed, and an unread list stops no approval"; spec/settlement/payoutHoldGate.md, "A payout wallet is approved, or its approval sent again, only for a clear account and a clear wallet")', () => effect {
+  it.effect('While holds are switched off a wallet is approved with an old Treasury list, with none and when it is listed, and a signed approval for a listed wallet stands (spec/backend/payoutHolds.md, "While holds are switched off none is placed, and the Treasury list stops no approval"; spec/settlement/payoutHoldGate.md, "A payout wallet is approved, or its approval sent again, only for a clear account and a clear wallet")', () => effect {
     const { chain, run } = try rig(false, false)
     try written(ageTreasuryList)
     const first = try contributor(chain, 291, false)
@@ -197,7 +197,20 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     const third = try contributor(chain, 293, false)
     try written("INSERT INTO treasury_list_wallets (copy_id, address, ticker, entry) VALUES (1, ?, 'ETH', 6)", third)
     const listed = try run()
-    try same([listed.failed, listed.waiting, listed.submitted.length], [0, 1, 0])
+    try same([listed.failed, listed.waiting, listed.submitted.length], [0, 0, 1])
+    chain.mine()
+    try run()
+    try same(chain.bindings.get(try Effect.try(() => BigInt(293)))?.destination, third)
+    const fourth = try contributor(chain, 294, false)
+    chain.losesNewTransactions = true
+    const signed = try run()
+    chain.losesNewTransactions = false
+    try written("INSERT INTO treasury_list_wallets (copy_id, address, ticker, entry) VALUES (1, ?, 'ETH', 6)", fourth)
+    const resent = try run()
+    try same([signed.submitted.length, resent.failed, shape(chain)], [1, 0, [[3, "approval"]]])
+    chain.mine()
+    const stands = try run()
+    try same([stands.failed, stands.waiting, chain.bindings.get(try Effect.try(() => BigInt(294)))?.destination], [0, 0, fourth])
     try written("DELETE FROM treasury_list_wallets WHERE entry = 6")
     try written("DELETE FROM payment_obligations")
   })
