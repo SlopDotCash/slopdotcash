@@ -358,7 +358,7 @@ export function BlogEditor({ view, onSave, onAct, onUpload, onRetry }: EditorPro
         <div className="flex flex-wrap items-center gap-3">
           <MediaButton label="Upload cover" accept={mediaAccept.image} disabled={!canUpload} onFile={(file) => upload(file, "cover", (media) => { setCover(media); set({ coverMediaId: media.id }); })} />
           {cover === null ? null : (
-            <Button variant="ghost" size="sm" onClick={() => { setCover(null); set({ coverMediaId: null }); }}>
+            <Button variant="ghost" size="sm" disabled={page.uploading} onClick={() => { setCover(null); set({ coverMediaId: null }); }}>
               Remove cover
             </Button>
           )}
@@ -396,7 +396,7 @@ export function BlogEditor({ view, onSave, onAct, onUpload, onRetry }: EditorPro
           {fields.body.map(({ key, block }, index) => (
             <li key={key} className="flex flex-col gap-2 rounded-xl border border-border p-3">
               <div className="flex flex-wrap items-center gap-2">
-                <Select aria-label={`Block ${index + 1} kind`} value={kindOf(block)} onChange={(event) => putBlock(key, blockOf(event.target.value as BlockKind, textOf(block)))}>
+                <Select aria-label={`Block ${index + 1} kind`} disabled={page.uploading} value={kindOf(block)} onChange={(event) => putBlock(key, blockOf(event.target.value as BlockKind, textOf(block)))}>
                   {blockKinds.map((each) => (
                     <option key={each.kind} value={each.kind}>
                       {each.label}
@@ -409,7 +409,7 @@ export function BlogEditor({ view, onSave, onAct, onUpload, onRetry }: EditorPro
                 <Button variant="ghost" size="sm" aria-label="Move down" disabled={index === fields.body.length - 1} onClick={() => move(index, 1)}>
                   <ArrowDown aria-hidden className="size-4" />
                 </Button>
-                <Button variant="ghost" size="sm" aria-label="Remove" disabled={fields.body.length === 1} onClick={() => setBody((body) => body.filter((each) => each.key !== key))}>
+                <Button variant="ghost" size="sm" aria-label="Remove" disabled={page.uploading || fields.body.length === 1} onClick={() => setBody((body) => body.filter((each) => each.key !== key))}>
                   <Trash2 aria-hidden className="size-4" />
                 </Button>
               </div>

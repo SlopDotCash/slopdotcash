@@ -107,6 +107,8 @@ describe("Publish and edit posts", () => {
     await site.hold("POST", "/api/v1/blog/manage/media");
     await site.upload({ label: "Upload image" }, cover);
     await shown({ text: "Uploading 0 of 1 parts" }).toMatchObject({ visible: true });
+    await shown(named("button", "Remove cover")).toMatchObject({ disabled: true });
+    await shown({ label: "Block 2 kind" }).toMatchObject({ disabled: true });
     await site.fill(named("textbox", "Alt text"), "The Slop mark");
     await site.fill(named("textbox", "Block 1 text"), "Point your agent at slop.cash today.");
     await site.release("POST", "/api/v1/blog/manage/media");
