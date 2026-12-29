@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names bitso-ripio-belvo hosts", () => {
+    const root = makeTempDir("vs-emu-bitso-ripio-belvo-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://api.bitso.com";',
+        'export const u1 = "https://api.ripio.com";',
+        'export const u2 = "https://api.belvo.com";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["belvo", "bitso", "ripio"]);
+  });
+});
