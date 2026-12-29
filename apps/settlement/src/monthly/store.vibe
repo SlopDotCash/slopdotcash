@@ -2,7 +2,7 @@
 import { isoAt, millisOf, nowSeconds } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
 import { sha256Of } from "@repo/platform/git/bytes"
-import { D1, type D1Error, RowMismatch, type Statement, decoded, first, sql } from "@repo/platform/d1"
+import { D1, type D1Error, RowMismatch, type Statement, decoded, first, rows, sql } from "@repo/platform/d1"
 import { type Aggregate, type Decision, type Rows, load, update } from "@repo/platform/stored"
 import { type ProjectView, Registry, Restrictions } from "@repo/ports/backend"
 import type { Exclusion, Relationship } from "../../gen/settlement__payoutExclusions.ts"
@@ -315,6 +315,18 @@ export function monthlyFacts(served: ReadonlySet<string>) {
 
 export effect function awardSource(projectId: string, period: Period, actor: number) {
   return try sha256Hex(JSON.stringify(["slop-escrow-origin-v2", projectId, formatPeriod(period), String(actor)]))
+}
+
+schema SourceRow { readonly github_user_id: string; readonly source_secret: string | null }
+
+export effect function storedSources(projectId: string, period: Period) {
+  const kept = try rows(SourceRow, sql`SELECT github_user_id, source_secret FROM monthly_reward_base_rows WHERE project_id = ${projectId} AND period = ${formatPeriod(period)}`)
+  const secrets = new Map(kept.map((row) => [Number(row.github_user_id), row.source_secret]))
+  return (actor: number, source: string) => effect {
+    const secret = secrets.get(actor)
+    if (typeof secret !== "string") return source === (try awardSource(projectId, period, actor))
+    return source === (try sha256Hex(JSON.stringify(["slop-escrow-origin-v3", projectId, formatPeriod(period), String(actor), secret])))
+  }
 }
 
 export schema BaseRow { readonly manifest: string; readonly manifest_sha256: string; readonly source_snapshot_sha256: string; readonly cap_base: string; readonly recipient_count: number; readonly created_at: string; readonly early_close_at: string | null; readonly reviewed_october: 0 | 1; readonly revision: number | null }
