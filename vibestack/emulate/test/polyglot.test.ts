@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees remitly-xoom-worldremit SDK imports", () => {
+    const root = makeTempDir("vs-emu-remitly-xoom-worldremit-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "remitly";',
+        'import x1 from "xoom";',
+        'import x2 from "worldremit";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["remitly", "worldremit", "xoom"]);
+  });
+});
