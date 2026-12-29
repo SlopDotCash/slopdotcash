@@ -197,7 +197,7 @@ function tablesEnd(bytes: Uint8Array, directoryEnd: number, tables: ReadonlyArra
     tags.add(table.tag);
     end = Math.max(end, table.offset + table.length);
   }
-  const post = tables.find((table) => table.tag === "post");
+  const post = tables.findLast((table) => table.tag === "post");
   if (tags.has("hhea") && (post === undefined || (post.origLength ?? post.length) < 32)) return null;
   return end;
 }

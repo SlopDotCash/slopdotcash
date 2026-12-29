@@ -96,4 +96,8 @@ describe('scanner sfnt hhea without post (spec/security/admission.md, "Every rev
     expect(wellFormedImage("a.woff", woffSized([["hhea", body("hhea")], ["post", [0, 0, 0], 31]]))).toBeNull();
     expect(wellFormedImage("a.woff", woffSized([["hhea", body("hhea")], ["post", [0, 0, 0], 32]]))).toBe("woff");
   });
+  it("rejects duplicate post entries in either order", () => {
+    expect(wellFormedImage("a.ttf", sfntSized([["head", header()], ["hhea", body("hhea")], ["post", [0, 0, 0]], ["post", body("post")]]))).toBeNull();
+    expect(wellFormedImage("a.ttf", sfntSized([["head", header()], ["hhea", body("hhea")], ["post", body("post")], ["post", [0, 0, 0]]]))).toBeNull();
+  });
 });
