@@ -257,6 +257,15 @@ effect function claimNotices(world: World, caseId: string) {
   return (try promise(() => rows(world, "SELECT recipient_github_id AS recipient FROM notifications WHERE instr(event_key, ?) > 0 ORDER BY recipient_github_id", `security-case:${caseId}:1`))).map((row) => row.recipient)
 }
 
+effect function caseNotices(world: World, caseId: string) {
+  return (try promise(() => rows(world, "SELECT recipient_github_id AS recipient FROM notifications WHERE instr(event_key, ?) > 0 ORDER BY recipient_github_id", `security-case:${caseId}:`))).map((row) => row.recipient)
+}
+
+effect function analysisCount(world: World, caseId: string) {
+  const [found] = try promise(() => rows(world, "SELECT COUNT(*) AS count FROM security_case_analyses WHERE case_id=?", caseId))
+  return found?.count
+}
+
 effect function claimTry(world: World, caseId: string) {
   const [found] = try promise(() => rows(world, "SELECT claim_notice_at IS NOT NULL AS tried, claim_retry_at IS NOT NULL AS failed FROM security_report_deposits WHERE case_id=?", caseId))
   return found ?? null
@@ -349,7 +358,7 @@ effect function closed(world: World, caseId: string, receipt: string, at: string
 }
 
 layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
-  it.effect(`Hold a private report until its refundable deposit is recorded (spec/security/reportDeposit.md, "Story: Hold a private report until its refundable deposit is recorded"; spec/security/reportDeposit.md, "A deposit is asked only with a new case, at a rate in force, from a reporter who is not exempt"; spec/security/reportDeposit.md, "A report that waits for its deposit belongs to its reporter alone"; spec/security/cases.md, "A report that waits for its deposit is its reporter's alone"; spec/security/reportDeposit.md, "Unpaid asks are released when the switch or the project turns the deposit off")`, () => effect {
+  it.effect(`Hold a private report until its refundable deposit is recorded (spec/security/reportDeposit.md, "Story: Hold a private report until its refundable deposit is recorded"; spec/security/reportDeposit.md, "A deposit is asked only with a new case, at a rate in force, from a reporter who is not exempt"; spec/security/reportDeposit.md, "A report that waits for its deposit belongs to its reporter alone"; spec/security/cases.md, "A report that waits for its deposit is its reporter's alone"; spec/security/reportDeposit.md, "Unpaid asks are released when the switch or the project turns the deposit off"; spec/security/reportNotices.md, "Routing saves one private case notice per eligible technical recipient")`, () => effect {
     const deposits = try Deposits
     const { world, clock } = deposits
     const held = try claim(deposits, deposits.live, "53001")
@@ -546,6 +555,33 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     try same(
       { started: [firstFailure.started, laterFailures.started, oldestFailureFirst.started, others.started], toldInOrder },
       { started: [0, 0, 3, 2], toldInOrder: [[maintainer], [maintainer], [maintainer], [], []] },
+    )
+
+    const linkedRetryReporter = "53206"
+    const linkedRetrySummary = "Oracle update accepts a stale price"
+    let linkedAdvisory = ""
+    try orDie(Effect.try(() => {
+      github.world.addUser({ id: Number(linkedRetryReporter), login: `member-${linkedRetryReporter}` })
+      linkedAdvisory = github.world.addAdvisory("slop-test/intake", { author: `member-${linkedRetryReporter}`, summary: linkedRetrySummary, description: "update() never checks the price age, so a stale price settles withdrawals." }).ghsaId
+    }))
+    fake.reply((call) => call.system === analysisPrompt && said(call).includes(linkedRetrySummary), { text: JSON.stringify({ summary: "update() accepts a stale price.", severity: "high", potentialLoss: "likely", duplicateCaseIds: [], rootCauseKey: null, remediation: "Reject prices older than the heartbeat." }) })
+    const linkedClaim = try exchanged(deposits, deposits.live, "/api/v1/security-cases", linkedRetryReporter, { mode: "claim", projectId: "intake-fixture", advisory: linkedAdvisory, idempotencyKey: "deposit-linked-retry-01" })
+    const linkedRetry = (linkedClaim.body as { readonly case: { readonly id: string } }).case.id
+    const linkedImport = try promise(() => sent(deposits, deposits.live, "/api/v1/security-cases", maintainer, { mode: "import", projectId: "intake-fixture" }))
+    try settled(deposits)
+    const [linkedHeld] = try promise(() => rows(world, "SELECT submission_state AS state, receipt_state AS receipt FROM security_cases WHERE id=?", linkedRetry))
+    const linkedBeforePaid = [try caseNotices(world, linkedRetry), try analysisCount(world, linkedRetry)]
+    try paid(world, linkedRetry, 72, new Date(clock.now()).toISOString())
+    const linkedUnavailable = try sweptWithRegistryOwners(deposits, "unavailable")
+    const linkedAfterUnavailable = [try caseNotices(world, linkedRetry), try analysisCount(world, linkedRetry)]
+    const linkedWriteFailed = try swept(deposits, "live", noticeWriteFails(world.db))
+    const linkedAfterThrow = [try caseNotices(world, linkedRetry), try analysisCount(world, linkedRetry)]
+    const linkedTold = try swept(deposits, "live")
+    const linkedAfterRetry = [try caseNotices(world, linkedRetry), try analysisCount(world, linkedRetry)]
+    const linkedAgain = try swept(deposits, "live")
+    try same(
+      { claimed: linkedClaim.status, imported: [linkedImport.status, linkedImport.body], linkedHeld, linkedBeforePaid, started: [linkedUnavailable.started, linkedWriteFailed.started, linkedTold.started, linkedAgain.started], linkedAfterUnavailable, linkedAfterThrow, linkedAfterRetry },
+      { claimed: 201, imported: [200, { state: "ok", received: 1 }], linkedHeld: { state: "verified", receipt: "received" }, linkedBeforePaid: [[], 0], started: [0, 0, 1, 0], linkedAfterUnavailable: [[], 0], linkedAfterThrow: [[], 0], linkedAfterRetry: [[maintainer], 1] },
     )
   })
 

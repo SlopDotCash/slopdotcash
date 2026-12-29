@@ -146,15 +146,19 @@ effect function startReleasedWork(nowMs: number, at: string) {
       AND c.submission_state = 'claimed' AND d.claim_notice_at IS NULL
     ORDER BY d.claim_retry_at IS NOT NULL, d.claim_retry_at ASC, d.asked_at ASC, d.case_id ASC LIMIT ${releaseLimit}`)
   for (const report of saved) try scheduleScreening(report.submission_id, true)
+  let startedLinked = 0
   for (const report of linked) {
-    ownerNotice(report) catch effect () => {
+    const notice = ownerNotice(report) catch effect () => {
       try Effect.logWarning("security report deposit owner notice failed", { caseId: report.id })
+      return tryFailed
     }
+    if (notice === tryFailed) continue
     try scheduleReceiptAnalysis(report.id)
+    startedLinked += 1
   }
   let told = 0
   for (const report of claimed) told += try claimNotice(report, nowMs, at)
-  return saved.length + linked.length + told
+  return saved.length + startedLinked + told
 }
 
 export effect function runDepositSweep() {
