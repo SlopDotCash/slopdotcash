@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names gitbook-readthedocs-netlifyapp hosts", () => {
+    const root = makeTempDir("vs-emu-gitbook-readthedocs-netlifyapp-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://mydocs.gitbook.io/guide";',
+        'export const u1 = "https://myproject.readthedocs.io/en/latest";',
+        'export const u2 = "https://myapp.netlify.app";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["gitbook", "netlify", "readthedocs"]);
+  });
+});
