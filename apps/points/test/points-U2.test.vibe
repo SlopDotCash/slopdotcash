@@ -147,6 +147,9 @@ it.effect('A review is empty unless it is an approval or a change request with t
     review("APPROVED", "Reproduced the failing export and confirmed the fix.", 0, now),
     review("APPROVED", "Reproduced the failing export and confirmed the fix.", 0, now - day, { id: "U_other", login: "DEV", kind: "User" }),
     review("APPROVED", "Reproduced the failing export and confirmed the fix.", 0, now - day, { id: "B_bot", login: "helper[bot]", kind: "Bot" }),
+    review("APPROVED", "🚀".repeat(10), 0, now - day),
+    review("APPROVED", "🚀".repeat(19), 0, now - day),
+    review("APPROVED", "🚀".repeat(20), 0, now - day),
   ]
   try Effect.try(() => assert.deepStrictEqual(cases.map((value) => [reviewExclusionReason(value, pull), emptyReview(reviewContent(value))]), [
     ["qualifies", false],
@@ -158,5 +161,8 @@ it.effect('A review is empty unless it is an approval or a change request with t
     ["post-merge", false],
     ["self-review", false],
     ["bot-reviewer", false],
+    ["insufficient-substance", true],
+    ["insufficient-substance", true],
+    ["qualifies", false],
   ]))
 })

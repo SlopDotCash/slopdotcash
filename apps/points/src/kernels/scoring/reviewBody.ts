@@ -91,8 +91,18 @@ export function withoutMarkup(text: string): string {
 export function substantiveLength(body: string): number {
   //@ ensures \result >= 0
   const uncommented = withoutHtmlComments(body);
-  const cleaned = withoutMarkup(uncommented);
-  return cleaned.trim().length;
+  const cleaned = withoutMarkup(uncommented).trim();
+  let count = 0;
+  let i = 0;
+  while (i < cleaned.length) {
+    //@ invariant 0 <= i && i <= cleaned.length
+    //@ invariant 0 <= count && count <= i
+    const code = cleaned.charCodeAt(i);
+    const pair = code >= 55296 && code <= 56319 && i + 1 < cleaned.length && cleaned.charCodeAt(i + 1) >= 56320 && cleaned.charCodeAt(i + 1) <= 57343;
+    i = pair ? i + 2 : i + 1;
+    count = count + 1;
+  }
+  return count;
 }
 
 /** @throws {never} */
