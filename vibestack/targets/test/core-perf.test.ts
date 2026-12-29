@@ -856,7 +856,7 @@ console.log("pyright 1.1.400");
         'import shared as Shared from "../shared"',
         "type S = { n: int }",
         "pure val initial: S = { n: 0 }",
-        "pure def canInc(s: S, delta: int): bool = delta > 0 and s.n + delta <= Shared::MAX",
+        "pure def canInc(s: S, delta: int): bool = delta > 0 /* and */ and s.n + delta <= Shared::MAX",
         "pure def inc(s: S, delta: int): S = { n: s.n + delta }",
         "pure def alwaysBounded(s: S): bool = s.n >= 0 and s.n <= Shared::MAX",
         "```",

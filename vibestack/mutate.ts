@@ -58,12 +58,16 @@ function flatAnd(e: Json): Json[] {
   return cur ? [cur] : [];
 }
 
-/** Skip strings and line comments while tracking bracket depth to split top-level expressions in `.qnt`. */
+/** Skip strings and comments while tracking bracket depth to split top-level expressions in `.qnt`. */
 function scanNext(src: string, i: number): number {
   const ch = src[i];
   if (ch === "/" && src[i + 1] === "/") {
     const nl = src.indexOf("\n", i + 2);
     return nl < 0 ? src.length : nl;
+  }
+  if (ch === "/" && src[i + 1] === "*") {
+    const end = src.indexOf("*/", i + 2);
+    return end < 0 ? src.length : end + 2;
   }
   if (ch === '"') {
     for (let j = i + 1; j < src.length; j++) {
