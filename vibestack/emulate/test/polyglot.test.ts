@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names adobesign-dropboxsign-eversign hosts", () => {
+    const root = makeTempDir("vs-emu-adobesign-dropboxsign-eversign-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://api.adobesign.com";',
+        'export const u1 = "https://api.dropboxsign.com";',
+        'export const u2 = "https://api.eversign.com";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["adobesign", "dropboxsign", "eversign"]);
+  });
+});
