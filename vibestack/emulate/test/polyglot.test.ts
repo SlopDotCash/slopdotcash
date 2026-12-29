@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift vagaro-mindbody-wellhub SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-vagaro-mindbody-wellhub-");
+    writeFiles(root, {
+      "src/App.swift": ["import Vagaro", "import Mindbody", "import Wellhub"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["mindbody", "vagaro", "wellhub"]);
+  });
+});
