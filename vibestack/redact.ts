@@ -32,6 +32,10 @@ const SECRET_HEADER_EXACT = new Set([
   "x-alchemy-token",
   "x-session-id",
   "session-id",
+  "x-sessionid",
+  "sessionid",
+  "phpsessid",
+  "jsessionid",
 ]);
 
 const SECRET_HEADER_FRAGMENT = /(?:secret|token|key|password|passwd|credential|auth|cookie|signature)/i;
