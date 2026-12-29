@@ -1,18 +1,11 @@
 // spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import { describe, expect, it } from "vitest";
 import { wellFormedImage } from "../src/scanner/inspect/images.ts";
-// 'cmap' is a required table in every sfnt font (TrueType- and
-// CFF-flavoured alike): its shortest form is the 4-byte header
-// (version, numTables) before the encoding records and subtables.
-// A directory carrying 'trak' tracking data with no 'cmap' declares
-// tracking adjustments with no character-to-glyph mapping at all,
-// and a 'cmap' shorter than 4 bytes is truncated before the end of
-// that header, so neither shape is a complete font.
 const header = (): number[] => {
   const bytes = new Array<number>(54).fill(0);
-  bytes.splice(0, 4, 0, 1, 0, 0); // version 1.0
-  bytes.splice(12, 4, 0x5f, 0x0f, 0x3c, 0xf5); // magicNumber
-  bytes.splice(18, 2, 0x03, 0xe8); // unitsPerEm 1000
+  bytes.splice(0, 4, 0, 1, 0, 0);
+  bytes.splice(12, 4, 0x5f, 0x0f, 0x3c, 0xf5);
+  bytes.splice(18, 2, 0x03, 0xe8);
   return bytes;
 };
 const body = (tag: string): number[] =>
