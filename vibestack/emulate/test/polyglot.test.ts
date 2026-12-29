@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust mastodon-bluesky-farcaster crates", () => {
+    const root = makeTempDir("vs-emu-rust-mastodon-bluesky-farcaster-");
+    writeFiles(root, {
+      "src/main.rs": ["use mastodon_async::Client;", "use atrium_api::Client;", "use farcaster::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bluesky", "farcaster", "mastodon"]);
+  });
+});
