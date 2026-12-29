@@ -152,6 +152,10 @@ interface DriverResponse {
 
 function createBoundedLineReader(stream: NodeJS.ReadableStream, maxLineBytes: number) {
   const queued: string[] = [];
+  // The protocol is one answer per request and the consumer asks
+  // sequentially, so a deep queue means a flooding driver: bound the total
+  // queued lines, not only each line's bytes, or it grows without limit.
+  const MAX_QUEUED_LINES = 1024;
   let pendingBytes = 0;
   let chunks: Buffer[] = [];
   let done = false;
@@ -213,6 +217,10 @@ function createBoundedLineReader(stream: NodeJS.ReadableStream, maxLineBytes: nu
       chunks = [];
       pendingBytes = 0;
       queued.push(line);
+      if (queued.length > MAX_QUEUED_LINES) {
+        failStream(new Error(`the driver sent more than ${MAX_QUEUED_LINES} unanswered lines`));
+        return;
+      }
       flush();
       buf = buf.subarray(nl + 1);
     }
