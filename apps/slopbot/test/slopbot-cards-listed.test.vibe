@@ -112,7 +112,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     const sixth = try newPull(listed, "busy", "Six")
     const sixthWanted = try newPull(listed, "busy", "Six, wanted")
     world.hub.answersWanted(listed, sixthWanted)
-    try same([try check(listed, sixth), try check(listed, sixthWanted)], ["card:refused", "card:open"])
+    try same([try check(listed, sixth), try check(listed, sixthWanted)], ["card:closed", "card:open"])
     try same([(try onGithub(listed, sixth)).state, (try onGithub(listed, sixthWanted)).state, try ask(listed, sixthWanted)], ["closed", "open", undefined])
   }))
 
