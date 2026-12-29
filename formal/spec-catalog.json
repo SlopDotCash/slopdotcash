@@ -31414,7 +31414,7 @@
     },
     {
       "path": "spec/security/reportDeposit.md",
-      "sha256": "5c00f494bcc0ffcba811777d5f574f7d5a04922d1fb2758c362e16699b56819e",
+      "sha256": "cd11dacd0dcc6fb21e0346870c9e51b6e089f4fa393103c265983fb3006b6e9d",
       "module": "security__reportDeposit",
       "stories": [
         {
@@ -31546,7 +31546,7 @@
         },
         {
           "heading": "Story: Hold a private report until its refundable deposit is recorded / Simulation samples",
-          "line": 342,
+          "line": 343,
           "definitions": [
             "byValues",
             "exemptValues",
