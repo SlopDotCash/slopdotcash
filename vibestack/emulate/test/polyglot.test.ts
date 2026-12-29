@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees consul-vault-nomad-addr env vars", () => {
+    const root = makeTempDir("vs-emu-consul-vault-nomad-addr-env-");
+    writeFiles(root, {
+      "src/env.ts": ["export const v0 = process.env.CONSUL_HTTP_ADDR;",
+        "export const v1 = process.env.VAULT_ADDR;",
+        "export const v2 = process.env.NOMAD_ADDR;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["consul", "nomad", "vault"]);
+  });
+});
