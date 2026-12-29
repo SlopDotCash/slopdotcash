@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names uploadcarecdn-jwplatform-jimdosite hosts", () => {
+    const root = makeTempDir("vs-emu-uploadcarecdn-jwplatform-jimdosite-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://ucarecdn.uploadcarecdn.com/abc/photo.jpg";',
+        'export const u1 = "https://cdn.jwplatform.com/videos/abc.mp4";',
+        'export const u2 = "https://mysite.jimdosite.com";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["jimdo", "jwplayer", "uploadcare"]);
+  });
+});
