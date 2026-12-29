@@ -26,13 +26,13 @@ async function flush(rounds = 8): Promise<void> {
 describe("recruiting profile card", () => {
   it("offers a retry when the recruiting read fails instead of vanishing", async () => {
     let failing = true;
-    const fetcher: typeof globalThis.fetch = async (input, init) => {
+    const fetcher: typeof globalThis.fetch = (input, init) => {
       const request = new Request(input, init);
       const path = new URL(request.url, "https://slop.cash").pathname;
       if (path === "/api/v1/recruiting/profiles/octo-dev") {
-        return failing ? json(500, { error: "unavailable" }) : json(200, { login: "octo-dev", optedIn: true, languages: ["TypeScript"], projects: [], note: "" });
+        return Promise.resolve(failing ? json(500, { error: "unavailable" }) : json(200, { login: "octo-dev", optedIn: true, languages: ["TypeScript"], projects: [], note: "" });
       }
-      return json(404, { error: "not_found" });
+      return Promise.resolve(json(404, { error: "not_found" }));
     };
     const runtime: PageRuntime = ManagedRuntime.make(Layer.provideMerge(pageServices(route), Layer.succeed(FetchHttpClient.Fetch, fetcher)));
     const host = document.body.appendChild(document.createElement("div"));
