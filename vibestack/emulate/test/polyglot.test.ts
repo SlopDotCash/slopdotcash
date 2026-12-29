@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift bugsnag-pingidentity-forgerock SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-bugsnag-pingidentity-forgerock-");
+    writeFiles(root, {
+      "src/App.swift": ["import Bugsnag", "import Pingidentity", "import Forgerock"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bugsnag", "forgerock", "pingidentity"]);
+  });
+});
