@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees outreach-salesloft-gong SDK imports", () => {
+    const root = makeTempDir("vs-emu-outreach-salesloft-gong-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "outreach";',
+        'import x1 from "salesloft";',
+        'import x2 from "gong";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["gong", "outreach", "salesloft"]);
+  });
+});
