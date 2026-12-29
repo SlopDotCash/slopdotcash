@@ -144,6 +144,47 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts keypair, pin, otp, and passcode fields like other credentials, not their counters", () => {
+    const value = "opaque123456";
+    const payload = {
+      keypair: value,
+      keyPair: value,
+      key_pair: value,
+      wallet_keypair: value,
+      keypair_bytes: value,
+      pin: value,
+      user_pin: value,
+      pin_code: value,
+      otp: value,
+      otp_code: value,
+      passcode: value,
+      pin_count: 3,
+      otp_count: 2,
+      author_id: "someone",
+    };
+    const scrubbed = redactPayload(payload);
+    for (const key of [
+      "keypair",
+      "keyPair",
+      "key_pair",
+      "wallet_keypair",
+      "keypair_bytes",
+      "pin",
+      "user_pin",
+      "pin_code",
+      "otp",
+      "otp_code",
+      "passcode",
+    ] as const) {
+      expect(scrubbed[key]).toBe("[REDACTED]");
+    }
+    expect(scrubbed.pin_count).toBe(3);
+    expect(scrubbed.otp_count).toBe(2);
+    expect(scrubbed.author_id).toBe("someone");
+    expect(findSecrets(payload).length).toBeGreaterThanOrEqual(11);
+    expect(findSecrets(scrubbed)).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
