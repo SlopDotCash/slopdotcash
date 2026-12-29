@@ -216,7 +216,10 @@ reserved principal. A bounty vault accepts only a gross divisible by four and
 holds exactly one quarter as fee. A source is consumed globally, so the
 same source can never become a second award by hand or by monthly leaf. An
 ordinary source digest is fixed per project, month and actor and does not
-depend on the amount; a bounty source is a random opaque commitment. A
+depend on the amount; a bounty source is a random opaque commitment. A stored
+month may instead keep a secret beside a recipient's row, and that recipient's
+digest is then made from the secret as well. Both forms are read; every month
+is still written in the first (operator decision, 29 December 2026). A
 sponsored bounty vault takes no award by this path. The
 owner cannot commit a manual award while any monthly pool reserve is pending:
 an allocation that cannot settle blocks manual awards on that vault until a
