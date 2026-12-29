@@ -22,7 +22,7 @@ const repositoryId = "6101";
 const epoch = Date.UTC(2031, 0, 1);
 const dayMs = 24 * 60 * 60 * 1000;
 const readable: RepositoryRead = { sameRepository: "ReadYes", publicRepository: "ReadYes", installed: "ReadYes" };
-const unpaid: ReceiptTerms = { revision: 1, publishedAt: 0, receivedAt: 1, paidTerms: false, scoped: false, fundingPolicy: "AfterApproval", eligibility: "InScopeSecurity", offeredGross: [], split: "StandardSplit", asset: "", excludedFindings: [] };
+const unpaid: ReceiptTerms = { revision: 1, publishedAt: 0, receivedAt: 1, paidTerms: false, scoped: false, fundingPolicy: "AfterApproval", eligibility: "InScopeSecurity", offeredGross: [0], split: "StandardSplit", asset: "", excludedFindings: [] };
 
 const memory = openMemoryD1(readMigrations());
 const db = memory.database;
