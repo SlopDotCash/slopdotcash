@@ -238,6 +238,15 @@ export function isSecretKeyName(key: string): boolean {
   const normalized = words.join("_");
   if (SAFE_TELEMETRY_KEYS.has(normalized)) return false;
   if (normalized === "session" || normalized === "session_id" || normalized === "sid") return true;
+  if (
+    normalized === "sessionid" ||
+    normalized === "phpsessid" ||
+    normalized === "jsessionid" ||
+    normalized === "connect_sid" ||
+    words.some((word) => word === "sessionid" || word === "phpsessid" || word === "jsessionid")
+  ) {
+    return true;
+  }
   for (const word of words) {
     if (
       word === "secret" ||
