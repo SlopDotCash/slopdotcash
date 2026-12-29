@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees kaiser-anthem-oscarhealth SDK imports", () => {
+    const root = makeTempDir("vs-emu-kaiser-anthem-oscarhealth-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "kaiser";',
+        'import x1 from "anthem";',
+        'import x2 from "oscarhealth";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["anthem", "kaiser", "oscarhealth"]);
+  });
+});
