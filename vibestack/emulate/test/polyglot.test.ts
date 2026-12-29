@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust infura-quicknode-turnkey crates", () => {
+    const root = makeTempDir("vs-emu-rust-infura-quicknode-turnkey-");
+    writeFiles(root, {
+      "src/main.rs": ["use infura::Client;", "use quicknode::Client;", "use turnkey::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["infura", "quicknode", "turnkey"]);
+  });
+});
