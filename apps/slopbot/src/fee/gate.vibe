@@ -5,8 +5,9 @@ import { D1, first, sql } from "@repo/platform/d1"
 import { GitHub } from "@repo/platform/github"
 import { RegistryManifests, type SlopRate, SubmissionFeeRates, SubmissionFeeSetting } from "@repo/ports/backend"
 import type { FeePull } from "@repo/ports/slopbot"
-import { type StoredFeeSetting, feeSettingAbsent, feeSettingOn } from "../../gen/backend__submissionFeeSettings.effect.vibe"
-import { defaultMinor } from "../../gen/backend__submissionFeeTerms.effect.vibe"
+import { type StoredFeeSetting, enabledDefault, feeSettingAbsent, olderFeeAsks } from "../../gen/backend__submissionFeeSettings.effect.vibe"
+import { defaultMinor, flatFeeSwitchedOn } from "../../gen/backend__submissionFeeTerms.effect.vibe"
+import { cardAsked } from "../cards/store.vibe"
 import { type Visibility } from "../../gen/slopbot__repositoryScope.effect.vibe"
 import { type Event, type FeeExemption, type FeeFacts, type FeeGate, type FeeMode, applies, apply, askInFlight, askStands, feeStep, settingAmount, settingOn, unpaidCloseSeconds } from "../../gen/slopbot__submissionFeeGate.effect.vibe"
 import { absentOn404 } from "../context/load.vibe"
@@ -91,7 +92,17 @@ export function recordOf(value: unknown) {
 
 export function storedSettingOf(manifest: unknown): StoredFeeSetting {
   const setting = submissionFeeSettingOf(recordOf(recordOf(manifest)?.slopbot)?.submissionFee)
-  return setting === null ? feeSettingAbsent : { present: true, exactShape: true, enabled: true, amountGiven: true, amountWellFormed: true, amountMinor: Number(setting.amountMinor) }
+  if (setting === null) return feeSettingAbsent
+  if (setting.flat) return { ...enabledDefault, flat: true, asks: setting.asks === "everyone" ? "AskEveryone" : setting.asks === "new" ? "AskNew" : "AudienceUnset" }
+  return { ...enabledDefault, amountGiven: true, amountWellFormed: true, amountMinor: Number(setting.amountMinor) }
+}
+
+export service FlatFeeSwitch {
+  readonly on: boolean
+}
+
+export effect function flatFeeSwitch() {
+  return Option.getOrUndefined(try Effect.serviceOption(FlatFeeSwitch))?.on ?? flatFeeSwitchedOn
 }
 
 export function parsedManifest(text: string) {
@@ -115,7 +126,8 @@ effect function feeFacts(ask: FeeAsk, mode: FeeMode) {
   const feeSetting = try storedFeeSetting(target.projectId)
   let since: string | null = null
   let opened: string | undefined
-  if (feeSettingOn(feeSetting)) since = try (try SubmissionFeeSetting).since(target.projectId)
+  if (olderFeeAsks(try flatFeeSwitch(), feeSetting)) since = try (try SubmissionFeeSetting).since(target.projectId)
+  if (since !== null && (try cardAsked(target.pull))) since = null
   if (since !== null) opened = (try readFeePull(target.pull))?.created_at
   return { mode, contractPublished: true, feeSetting, settingSince: secondsOf(since), openedAt: secondsOf(opened), exemption: ask.exemption, mayAsk: ask.mayAsk } satisfies FeeFacts
 }

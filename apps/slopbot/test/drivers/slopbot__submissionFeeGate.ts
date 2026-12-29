@@ -88,7 +88,8 @@ function viewOf(state: Held): ProjectView {
 function settingValue(setting: StoredFeeSetting): Record<string, unknown> | undefined {
   if (!setting.present) return undefined;
   const amount = !setting.amountGiven ? {} : { amountMinor: setting.amountWellFormed ? String(setting.amountMinor) : "not-a-number" };
-  return { enabled: setting.enabled, ...amount, ...(setting.exactShape ? {} : { extra: true }) };
+  const asks = { AudienceUnset: {}, AskNew: { asks: "new" }, AskEveryone: { asks: "everyone" } }[setting.asks];
+  return { enabled: setting.enabled, ...amount, ...(setting.flat ? { flat: true } : {}), ...asks, ...(setting.exactShape ? {} : { extra: true }) };
 }
 
 function handlerOf(state: () => Held, fake: GitHubFake) {

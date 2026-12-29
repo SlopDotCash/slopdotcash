@@ -1,4 +1,5 @@
 // spec/slopbot/cardPages.md, "Story: Save a card, see what it paid, and run the gate from the site"; spec/slopbot/cardGate.md, "A close counts as a rejection only when someone with write access closed carded work that did not land"; spec/cards/charges.md, "Waived and landed work is refunded whatever the repository does now, and a first charge on request"; spec/cards/charges.md, "Every charge sends its receipt, and one that has no address for it waits"; spec/cards/places.md, "A payment is refused from a listed country or a listed region of Ukraine, and an unknown place is allowed"
+import { flatFeeSwitchedOn } from "@repo/backend/client";
 import { blockedPlaces, cardTerms, maintainerTerms } from "../../cards/terms.ts";
 import type { TermsPage } from "./terms.ts";
 
@@ -36,7 +37,7 @@ export const slopbotTerms: TermsPage = {
 
       <h2>When you are asked for a card</h2>
       <p>
-        Some public GitHub repositories ask new contributors to save a card
+        Some public GitHub repositories ask new contributors{flatFeeSwitchedOn ? ", or everyone outside their team," : ""} to save a card
         before a maintainer reviews their pull request. You have 24 hours. After
         that, Slopbot closes the pull request. If you save a card within 30 days
         of being asked, Slopbot reopens it, unless a maintainer closed it.

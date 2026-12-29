@@ -7,6 +7,7 @@ import type { ReadyLabelConfig } from "../../gen/backend__readyLabelSettings.ts"
 import { type MergeState, type PullReview, type ReadyFacts, type ReviewDecision, type SlopbotReviewRow, approvesAtHead, changedFilePageLimit, enabledSettings, latestDecisions, permissionLookupLimit, readyLabelOn, requestsChanges, reviewPageLimit, savedSetting, verdictOf, writerApprovals, writerRequestedChanges } from "../../gen/slopbot__readyLabel.effect.vibe"
 import { slopbotScope } from "../../gen/slopbot__repositoryScope.effect.vibe"
 import { reviewCommentMarker } from "../../gen/slopbot__review.effect.vibe"
+import { cardWanted } from "../cards/store.vibe"
 import { feeUnpaid } from "../fee/store.vibe"
 import { findReviewComment } from "../publish/comment.vibe"
 import { type Observed, type RepositoryRef, observe } from "../scope/facts.vibe"
@@ -223,7 +224,7 @@ export effect function factsAt(item: ReadyItem, pull: Pull, settings: ReadyLabel
   const files = reviewable ? try changedFiles(item, pull.changed_files) : undefined
   const reviews = files === undefined ? { approvals: 0, changesRequested: false } : try writerReviews(item, head, pull.user?.id ?? 0)
   const ownerPatterns = settings.protectedPaths.map((path) => path.pattern)
-  const unpaid = try feeUnpaid(item.repositoryId, item.number)
+  const unpaid = (try feeUnpaid(item.repositoryId, item.number)) || (try cardWanted(item))
   const facts: ReadyFacts = {
     open,
     draft: pull.draft === true,
