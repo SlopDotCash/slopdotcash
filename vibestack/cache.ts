@@ -2090,7 +2090,10 @@ function pruneCache(directory: string, inUse: ReadonlySet<string>, owns?: (name:
   const recentGrace = now - VIEW_RECENT_GRACE_MS;
   const retained: { file: string; size: number; touched: number; used: boolean }[] = [];
   for (const name of fs.readdirSync(directory)) {
-    if (name === "lock" || name === "gen-manifest.json" || name === "check-manifest.json" || name === ".pruned") continue;
+    // "emulate" is not a cache entry: it holds the pid/log records of emulators
+    // that may still be running (emulate/runtime.ts, `.spec-cache/emulate/`),
+    // so pruning it would orphan a live emulator from status/stop.
+    if (name === "lock" || name === "gen-manifest.json" || name === "check-manifest.json" || name === ".pruned" || name === "emulate") continue;
     const transient = isTransientCacheTemp(name);
     if (!transient && owns && !owns(name)) continue;
     const file = path.join(directory, name);

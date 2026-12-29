@@ -458,6 +458,11 @@ describe("installed, toolchain, gen-fast, and cache fixes", () => {
       const stray = path.join(cacheDir, "stray.json");
       const staleDoo = path.join(sharedProofDir, "proof-lib-old.doo");
       const freshDoo = path.join(sharedProofDir, "proof-lib-new.doo");
+      // A running emulator's pid record lives under .spec-cache/emulate/;
+      // cache pruning must not orphan it.
+      const emulatePid = path.join(cacheDir, "emulate", "pids", "svc.json");
+      fs.mkdirSync(path.dirname(emulatePid), { recursive: true });
+      fs.writeFileSync(emulatePid, "{}");
 
       for (const f of [freshTmp, freshSeed, staleTmp, stray, staleDoo, freshDoo]) fs.writeFileSync(f, "x");
       const fiveMinAgo = new Date(Date.now() - 5 * 60 * 1000);
@@ -473,6 +478,7 @@ describe("installed, toolchain, gen-fast, and cache fixes", () => {
       expect(fs.existsSync(stray)).toBe(false);
       expect(fs.existsSync(staleDoo)).toBe(false);
       expect(fs.existsSync(freshDoo)).toBe(true);
+      expect(fs.existsSync(emulatePid)).toBe(true);
     });
   });
 
