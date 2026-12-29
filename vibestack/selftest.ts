@@ -44,7 +44,7 @@ import { explore, explored, pageInputs } from "./explore.ts";
 import { harnessFiles, search, simulate, simulation } from "./simulate.ts";
 import { acceptContracts, acceptReviews, NODE, check, checkVerifiedSource, danglingCitations, expandListHelpers, generated, init, parseSpec, pending, pendingContracts, readSpecs, replay, show, typecheckAll, type Result, type Spec } from "./pipeline.ts";
 import { assertStageGuard, createHyperdriveRef, createR2BucketClient, hashAssetDirectory, HYPERDRIVE_LOOKUP_TYPE_ID, makeR2BucketObjects, resolveStage, StageGuardError, verifyDeploymentEndpoints } from "./alchemy.ts";
-import { checkAlchemy, checkPnpm, checkStack, installQuintEvaluator, otherPackageManager, stackProblems } from "./doctor.ts";
+import { checkAlchemy, checkPnpm, checkSkillLinks, checkStack, installQuintEvaluator, otherPackageManager, stackProblems } from "./doctor.ts";
 import { buildTokenProject } from "./design/project.ts";
 import { GITIGNORE_ENTRIES } from "./upgrade.ts";
 import { designTokens, vibelangHmrGuard } from "./vite.ts";
@@ -6859,6 +6859,36 @@ export function signedIn<const By extends Who>(by: By): Sender<By> { return auth
       ["warn", "warn", "fail", "warn", "fail"], "a typescript or specs-only project brings its own tools, so doctor only warns");
     assert.deepEqual(stackProblems(scratch({ "package.json": '{"dependencies":{"tailwindcss":"^3.0.0"},"devDependencies":{"tailwindcss":"^3.0.0"}}\n' })),
       ["package.json depends on tailwindcss ^3.0.0: the stack uses version 4"], "the same range in dependencies and devDependencies is one problem");
+    if (process.platform !== "win32") {
+      const linked = scratch({ ".agents/skills/demo/SKILL.md": "# demo\n", "AGENTS.md": "# agents\n" });
+      for (const rel of harnessSkillPaths) {
+        fs.mkdirSync(path.dirname(path.join(linked, rel)), { recursive: true });
+        fs.symlinkSync(path.join("..", ".agents/skills"), path.join(linked, rel), "dir");
+      }
+      fs.symlinkSync("AGENTS.md", path.join(linked, "CLAUDE.md"), "file");
+      const skillsStatus = () => checkSkillLinks(linked, true);
+      assert.equal(skillsStatus().status, "ok", "doctor accepts the links link makes");
+      const codexSkills = path.join(linked, ".codex/skills");
+      fs.unlinkSync(codexSkills);
+      fs.writeFileSync(codexSkills, "not a link\n");
+      assert.match(skillsStatus().detail, /not links to \.agents\/skills or AGENTS\.md: \.codex\/skills/, "a regular file where a skill link belongs is not a link");
+      fs.unlinkSync(codexSkills);
+      fs.symlinkSync(os.tmpdir(), codexSkills, "dir");
+      assert.equal(skillsStatus().status, "warn", "a skill link pointing elsewhere is not the canonical skills");
+      fs.unlinkSync(codexSkills);
+      fs.mkdirSync(codexSkills);
+      assert.match(skillsStatus().detail, /missing links: \.codex\/skills\/demo/, "a real skills directory missing a per-skill link is named");
+      fs.symlinkSync(os.tmpdir(), path.join(codexSkills, "demo"), "dir");
+      assert.match(skillsStatus().detail, /not links to \.agents\/skills or AGENTS\.md: \.codex\/skills\/demo/, "a per-skill link pointing elsewhere is not the canonical skill");
+      fs.unlinkSync(path.join(codexSkills, "demo"));
+      fs.symlinkSync(path.join(linked, ".agents/skills/demo"), path.join(codexSkills, "demo"), "dir");
+      assert.equal(skillsStatus().status, "ok", "a real skills directory of per-skill links counts");
+      fs.unlinkSync(path.join(linked, "CLAUDE.md"));
+      fs.writeFileSync(path.join(linked, "CLAUDE.md"), "# claude only\n");
+      assert.match(skillsStatus().detail, /not links to \.agents\/skills or AGENTS\.md: CLAUDE\.md/, "a CLAUDE.md that neither links nor imports AGENTS.md is named");
+      fs.writeFileSync(path.join(linked, "CLAUDE.md"), "# claude\n\n@AGENTS.md\n");
+      assert.equal(skillsStatus().status, "ok", "a CLAUDE.md importing AGENTS.md counts");
+    }
     const alchemyRoot = scratch({ "package.json": '{"name":"cf-app","devDependencies":{"alchemy":"2.0.0-beta.85"}}\n', "alchemy.run.ts": "export default {};\n" });
     const alchemyOffline = checkAlchemy(alchemyRoot, {});
     assert.equal(alchemyOffline?.name, "alchemy");

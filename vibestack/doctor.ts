@@ -445,22 +445,52 @@ async function checkChromium(root: string, install: boolean, hasNode: boolean): 
   return { name: "chromium", status: "warn", detail: `Chromium not installed (optional unless running browser tests/explore; run \`${cmdHint(hasNode, "doctor --install")}\`)` };
 }
 
-function checkSkillLinks(root: string, hasNode: boolean): DoctorCheck {
-  const canonical = path.join(root, ".agents/skills");
+export function checkSkillLinks(root: string, hasNode: boolean): DoctorCheck {
+  const canonical = path.resolve(root, ".agents/skills");
   if (!fs.existsSync(canonical)) {
     return { name: "skills", status: "warn", detail: `.agents/skills not present (run \`${cmdHint(hasNode, "init")}\`)` };
   }
+  if (!fs.statSync(canonical).isDirectory()) {
+    return { name: "skills", status: "warn", detail: ".agents/skills is not a directory" };
+  }
+  const pointsTo = (dest: string, source: string): boolean =>
+    fs.lstatSync(dest, { throwIfNoEntry: false })?.isSymbolicLink() === true
+    && path.resolve(path.dirname(dest), fs.readlinkSync(dest)) === source;
+  const skills = fs.readdirSync(canonical, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && !entry.name.startsWith(".")
+      && fs.statSync(path.join(canonical, entry.name, "SKILL.md"), { throwIfNoEntry: false })?.isFile())
+    .map((entry) => entry.name).sort();
   const missing: string[] = [];
+  const broken: string[] = [];
   for (const agent of GENERATED_AGENT_DIRECTORIES) {
     const dest = path.join(root, agent, "skills");
-    if (!fs.lstatSync(dest, { throwIfNoEntry: false })) missing.push(`${agent}/skills`);
+    const stat = fs.lstatSync(dest, { throwIfNoEntry: false });
+    if (!stat) missing.push(`${agent}/skills`);
+    else if (pointsTo(dest, canonical)) continue;
+    else if (stat.isDirectory()) {
+      for (const name of skills) {
+        const link = path.join(dest, name);
+        if (!fs.lstatSync(link, { throwIfNoEntry: false })) missing.push(`${agent}/skills/${name}`);
+        else if (!pointsTo(link, path.join(canonical, name))) broken.push(`${agent}/skills/${name}`);
+      }
+    } else broken.push(`${agent}/skills`);
   }
+  const agentsMd = path.resolve(root, "AGENTS.md");
   const claudeMd = path.join(root, "CLAUDE.md");
-  if (fs.existsSync(path.join(root, "AGENTS.md")) && !fs.lstatSync(claudeMd, { throwIfNoEntry: false })) {
-    missing.push("CLAUDE.md");
+  const claudeStat = fs.lstatSync(claudeMd, { throwIfNoEntry: false });
+  if (fs.existsSync(agentsMd)) {
+    if (!claudeStat) missing.push("CLAUDE.md");
+    else if (!pointsTo(claudeMd, agentsMd)
+      && !(claudeStat.isFile() && /^@AGENTS\.md\s*$/m.test(fs.readFileSync(claudeMd, "utf8")))) {
+      broken.push("CLAUDE.md");
+    }
   }
-  if (missing.length) {
-    return { name: "skills", status: "warn", detail: `missing links: ${missing.join(", ")} (run \`${cmdHint(hasNode, "link")}\`)` };
+  if (missing.length || broken.length) {
+    const parts = [
+      ...(missing.length ? [`missing links: ${missing.join(", ")}`] : []),
+      ...(broken.length ? [`not links to .agents/skills or AGENTS.md: ${broken.join(", ")}`] : []),
+    ];
+    return { name: "skills", status: "warn", detail: `${parts.join("; ")} (run \`${cmdHint(hasNode, "link")}\`${broken.length ? "; remove or repair a path link preserves first" : ""})` };
   }
   return { name: "skills", status: "ok", detail: `all ${GENERATED_AGENT_DIRECTORIES.length} agent skill links present` };
 }
