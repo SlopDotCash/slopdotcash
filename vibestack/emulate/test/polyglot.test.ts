@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin iugu-vindi-zoop SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-iugu-vindi-zoop-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.iugu.Client", "import com.vindi.Client", "import com.zoop.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["iugu", "vindi", "zoop"]);
+  });
+});
