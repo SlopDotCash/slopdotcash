@@ -197,7 +197,12 @@ function quintSampleFor(model: Model, alias: string, p: Param): string {
   if (t.kind === "sum" && !model.ir.types.tagged(t)) {
     return `Set(${model.ir.types.fields(t).map((f) => `${alias}::${f.fieldName}`).join(", ")})`;
   }
-  return TRIED_QUINT[t.kind] ?? `Set()`;
+  const tried = TRIED_QUINT[t.kind];
+  if (tried) return tried;
+  // Set().oneOf() would make the transition action unpickable, so the
+  // equivalence check would pass vacuously for this parameter. Refuse
+  // instead, naming the sample export that makes it checkable.
+  throw new Error(`compare: no sample values for parameter ${p.name} of type ${t.kind}; export ${p.name}Values from the spec so the equivalence check can pick it`);
 }
 
 export async function compileScratchSpecs(scratch: string): Promise<{ specs: ReturnType<typeof readSpecs>; models: Map<string, Model>; memory: Memory }> {
