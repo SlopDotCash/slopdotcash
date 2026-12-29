@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees bitbank-luno-satoshitango SDK imports", () => {
+    const root = makeTempDir("vs-emu-bitbank-luno-satoshitango-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "bitbank";',
+        'import x1 from "luno";',
+        'import x2 from "satoshitango";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bitbank", "luno", "satoshitango"]);
+  });
+});
