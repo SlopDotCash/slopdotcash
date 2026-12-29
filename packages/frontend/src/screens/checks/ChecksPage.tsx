@@ -32,7 +32,7 @@ import {
   sendAction,
   sendDeposit,
 } from "./checks.vibe";
-import { checkKinds, deadlineLabel, kindLabel, noticeText, phaseLabel, sharePercent, usdc, utcTime, verdictLabel, verdicts } from "./text.ts";
+import { checkDisputeReasonMaxLength, checkKinds, checkNotesMaxLength, deadlineLabel, kindLabel, noticeText, phaseLabel, sharePercent, usdc, utcTime, verdictLabel, verdicts } from "./text.ts";
 
 export const CHECKS_PAGE = "/checks";
 
@@ -173,7 +173,7 @@ function DeliverForm({ shared, check }: { shared: Shared; check: CheckView }) {
         </Select>
       </Field>
       <Field label="Notes">
-        <Textarea rows={4} value={notes} onChange={(event) => setNotes(event.target.value)} />
+        <Textarea rows={4} maxLength={checkNotesMaxLength} value={notes} onChange={(event) => setNotes(event.target.value)} />
       </Field>
       <Field label={required ? "Recording or step log SHA-256" : "Recording or step log SHA-256 (optional)"}>
         <Input className="font-mono" value={evidence} onChange={(event) => setEvidence(event.target.value)} />
@@ -201,7 +201,7 @@ function DisputeForm({ shared, check }: { shared: Shared; check: CheckView }) {
   return (
     <form className="flex flex-col gap-3" onSubmit={submit}>
       <Field label="Dispute reason" error={problem || undefined}>
-        <Textarea rows={3} value={reason} onChange={(event) => setReason(event.target.value)} />
+        <Textarea rows={3} maxLength={checkDisputeReasonMaxLength} value={reason} onChange={(event) => setReason(event.target.value)} />
       </Field>
       <div>
         <Button type="submit" variant="outline" loading={shared.busy}>Dispute</Button>
