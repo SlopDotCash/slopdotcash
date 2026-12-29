@@ -126,11 +126,16 @@ function wellFormedGif(bytes: Uint8Array): boolean {
     }
   };
   let hasGraphic = false;
+  let hasAnimextsLoop = false;
   while (offset < bytes.length) {
     const block = bytes[offset];
     if (block === 0x3b) return hasGraphic && offset === bytes.length - 1;
     if (block === 0x21) {
       if (offset + 2 >= bytes.length) return false;
+      if (at(bytes, offset + 1) === 0xff && at(bytes, offset + 2) === 11 && ascii(bytes, offset + 3, 11) === "ANIMEXTS1.0") {
+        if (hasAnimextsLoop) return false;
+        hasAnimextsLoop = true;
+      }
       if (at(bytes, offset + 1) === 0x01) {
         if (at(bytes, offset + 2) !== 0x0c || offset + 15 > bytes.length) return false;
         hasGraphic = true;
