@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust azimo-transfergo-mukuru crates", () => {
+    const root = makeTempDir("vs-emu-rust-azimo-transfergo-mukuru-");
+    writeFiles(root, {
+      "src/main.rs": ["use azimo::Client;", "use transfergo::Client;", "use mukuru::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["azimo", "mukuru", "transfergo"]);
+  });
+});
