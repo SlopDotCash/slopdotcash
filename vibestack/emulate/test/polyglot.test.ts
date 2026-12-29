@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees huggingface-stability-whisper SDK imports", () => {
+    const root = makeTempDir("vs-emu-huggingface-stability-whisper-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "@huggingface/inference";',
+        'import x1 from "stability";',
+        'import x2 from "whisper";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["huggingface", "stability", "whisper"]);
+  });
+});
