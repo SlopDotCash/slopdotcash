@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names clerkaccounts-microsoftonline-ggpht hosts", () => {
+    const root = makeTempDir("vs-emu-clerkaccounts-microsoftonline-ggpht-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://myapp.clerk.accounts.dev";',
+        'export const u1 = "https://login.microsoftonline.com/common";',
+        'export const u2 = "https://yt3.ggpht.com/avatar.jpg";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["clerk", "google", "microsoft"]);
+  });
+});
