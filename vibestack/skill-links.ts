@@ -246,7 +246,11 @@ function git(cwd: string, args: string[]): string | undefined {
 
 const optedOut = (project: string) => git(project, ["config", "--local", "--type=bool", "--get", OPT_OUT]) === "false";
 
-const isOurHook = (hook: unknown) => isObject(hook) && typeof hook.command === "string" && hook.command.includes(LAUNCHER);
+/** A command Vibestack itself wrote: the launcher run through `throughLauncher`, or the direct invocation an older copy wrote. A user line that merely names the launcher is not Vibestack's. */
+const isOurCommand = (line: string) =>
+  new RegExp(`^\\s*(?:f="\\$\\(git rev-parse [^)]*\\)/${LAUNCHER}"; \\[ -x "\\$f" \\] && "\\$f" worktrees hook |"\\$\\(git rev-parse [^)]*\\)/${LAUNCHER}"(?:\\s|$))`).test(line);
+
+const isOurHook = (hook: unknown) => isObject(hook) && typeof hook.command === "string" && isOurCommand(hook.command);
 
 /**
  * Vibestack's command in a host's hook list made current in place, or with `fresh` undefined taken out, touching no other
@@ -387,14 +391,14 @@ function wantedLauncher(place: HookPlace): string | undefined {
   return own && launcherText(own);
 }
 
-const marked = (file: string) => readText(file)?.includes(HOOK_MARKER) === true;
+const marked = (file: string) => readText(file)?.split("\n").some((line) => line.trim() === `# ${HOOK_MARKER}`) === true;
 
 /**
  * A marked hook script with Vibestack's lines, the marker and each one that runs the launcher, replaced by `ours`.
  * Every other line is the user's and stays; nothing when all that is left is a shebang.
  */
 function withOurLines(text: string, ours: string[]): string | undefined {
-  const lines = text.split("\n").flatMap((line) => line.includes(LAUNCHER) ? [] : line.includes(HOOK_MARKER) ? ours : [line]);
+  const lines = text.split("\n").flatMap((line) => isOurCommand(line) ? [] : line.trim() === `# ${HOOK_MARKER}` ? ours : [line]);
   return lines.every((line) => line.trim() === "" || line.startsWith("#!")) ? undefined : lines.join("\n");
 }
 
@@ -475,7 +479,7 @@ export function worktreeHookStatus(project: string): { ok: boolean; detail: stri
   const script = ownScript(place);
   if (script) return readText(script) === scriptText(script) ? registered : absent;
   const theirs = theirScript(place);
-  if (readText(theirs)?.includes(LAUNCHER)) return registered;
+  if (readText(theirs)?.split("\n").some(isOurCommand)) return registered;
   return {
     ok: false,
     detail: `${place.inside ? `${theirs} is another tool's` : `core.hooksPath is ${place.hooks}`} and git before 2.54 runs no hook beside it: upgrade git and run \`${vibestackCommand("link")}\`, or add \`${POST_CHECKOUT_LINE}\` to ${place.inside ? "it" : theirs}`,

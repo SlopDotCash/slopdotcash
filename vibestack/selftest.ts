@@ -4194,7 +4194,7 @@ for (let i = 0; i < actions; i++) console.log("00:00.00" + i + " click");
     assert.deepEqual([hookFiles(), script.includes("# vibestack-worktrees-hook\n")], [["post-checkout"], true], "before git 2.54 the hook is a script, written where there is none");
     assert.match(doctorSays(before254), registered);
     const stale = script.replace(/^f=.*$/m, `"$(git rev-parse --git-common-dir)/vibestack-hook" post-checkout "$@"`);
-    const theirs = "echo mine\n";
+    const theirs = "echo mine\n# vibestack-hook is mine to mention\necho vibestack-hook\n";
     fs.writeFileSync(path.join(hooks, "post-checkout"), stale + theirs);
     assert.deepEqual([link(before254), link(before254), read(".git/hooks/post-checkout", repo)], ["post-checkout (worktree hook)", "", script + theirs], "a line the user adds to Vibestack's script stays when Vibestack's own is made current");
     assert.match(link(from254), /post-checkout \(removed: the config hook runs in its place\)$/);
