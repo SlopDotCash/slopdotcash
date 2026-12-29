@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift boost-promptpay-duitnow SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-boost-promptpay-duitnow-");
+    writeFiles(root, {
+      "src/App.swift": ["import Boost", "import Promptpay", "import Duitnow"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["boost", "duitnow", "promptpay"]);
+  });
+});
