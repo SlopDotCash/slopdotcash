@@ -12,7 +12,7 @@ function parseList(raw: string): ReadonlyArray<string> {
     .filter((entry) => entry !== "");
 }
 
-function RecruitingForm({
+export function RecruitingForm({
   state,
   busy,
   error,
@@ -42,13 +42,13 @@ function RecruitingForm({
       </p>
       <p className="text-sm font-medium text-foreground">{state.optedIn ? "Status: opted in" : "Status: off"}</p>
       <Field label="Languages" className="w-full max-w-md">
-        <Input value={languages} placeholder="TypeScript, Rust" onChange={(event) => setLanguages(event.target.value)} />
+        <Input disabled={busy} value={languages} placeholder="TypeScript, Rust" onChange={(event) => setLanguages(event.target.value)} />
       </Field>
       <Field label="Projects" className="w-full max-w-md">
-        <Input value={projects} placeholder="slop, vibestack" onChange={(event) => setProjects(event.target.value)} />
+        <Input disabled={busy} value={projects} placeholder="slop, vibestack" onChange={(event) => setProjects(event.target.value)} />
       </Field>
       <Field label="Short note" className="w-full max-w-md">
-        <Input value={note} maxLength={160} placeholder="Open to compiler or protocol roles" onChange={(event) => setNote(event.target.value)} />
+        <Input disabled={busy} value={note} maxLength={160} placeholder="Open to compiler or protocol roles" onChange={(event) => setNote(event.target.value)} />
       </Field>
       {notice ? <p role="status" className="text-sm text-foreground">{notice}</p> : null}
       {error ? <Alert variant="destructive">{error}</Alert> : null}

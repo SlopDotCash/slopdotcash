@@ -6,17 +6,17 @@ import type { PageRuntime } from "../../app/runtime.vibe";
 import { type CheckerOptInState, checksRuntime, loadOptIn, optInKey, saveOptIn } from "../checks/checks.vibe";
 import { checkKinds } from "../checks/text.ts";
 
-function KindBox({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
+function KindBox({ label, checked, disabled, onChange }: { label: string; checked: boolean; disabled: boolean; onChange: (checked: boolean) => void }) {
   const boxId = useId();
   return (
     <div className="flex items-start gap-3">
-      <Checkbox id={boxId} checked={checked} onCheckedChange={(next) => onChange(next === true)} />
+      <Checkbox id={boxId} checked={checked} disabled={disabled} onCheckedChange={(next) => onChange(next === true)} />
       <Label htmlFor={boxId}>{label}</Label>
     </div>
   );
 }
 
-function OptInForm({ state, busy, error, notice, onSave }: { state: CheckerOptInState; busy: boolean; error: string; notice: string; onSave: (optedIn: boolean, kinds: ReadonlyArray<string>) => void }) {
+export function OptInForm({ state, busy, error, notice, onSave }: { state: CheckerOptInState; busy: boolean; error: string; notice: string; onSave: (optedIn: boolean, kinds: ReadonlyArray<string>) => void }) {
   const [kinds, setKinds] = useState<ReadonlyArray<string>>(state.kinds);
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -28,7 +28,7 @@ function OptInForm({ state, busy, error, notice, onSave }: { state: CheckerOptIn
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-2 text-muted-foreground">Kinds you take</legend>
         {checkKinds.map(([id, label]) => (
-          <KindBox key={id} label={label} checked={kinds.includes(id)} onChange={(checked) => setKinds(checked ? [...kinds.filter((kind) => kind !== id), id] : kinds.filter((kind) => kind !== id))} />
+          <KindBox key={id} label={label} checked={kinds.includes(id)} disabled={busy} onChange={(checked) => setKinds(checked ? [...kinds.filter((kind) => kind !== id), id] : kinds.filter((kind) => kind !== id))} />
         ))}
       </fieldset>
       <p className="text-muted-foreground">
