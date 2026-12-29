@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names vagaro-mindbody-wellhub hosts", () => {
+    const root = makeTempDir("vs-emu-vagaro-mindbody-wellhub-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://api.vagaro.com";',
+        'export const u1 = "https://api.mindbody.com";',
+        'export const u2 = "https://api.wellhub.com";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["mindbody", "vagaro", "wellhub"]);
+  });
+});
