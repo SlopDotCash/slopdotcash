@@ -14,6 +14,7 @@ import {
   verifyDeploymentEndpoints,
 } from "../../alchemy.ts";
 import { chromiumVerificationFiles } from "../../chromium.ts";
+import { plainText, scanSpec } from "../../scan.ts";
 import { loadConfig, parsePnpmWorkspacePackages, workspaceGlobs, workspaceMemberDirs } from "../../config.ts";
 import { shelled } from "../../conform.ts";
 import { canonical } from "../../conformance.ts";
@@ -656,5 +657,12 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
       "dist/index.html": "<html></html>\n",
     });
     expect(isFreshDist(root)).toBe(false);
+  });
+});
+
+describe("spec text BOM", () => {
+  it("reads a BOM-prefixed spec heading as a story", () => {
+    const kinds = scanSpec(plainText("spec/index.md", "\uFEFF## Story: Hello\r\n### Rule one\r\n")).map((line) => line.kind);
+    expect(kinds).toEqual(["story", "rule", "prose"]);
   });
 });
