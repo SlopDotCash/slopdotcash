@@ -100,7 +100,19 @@ function wellFormedJpeg(bytes: Uint8Array): boolean {
     const length = (at(bytes, offset + 2) << 8) | at(bytes, offset + 3);
     if (length < 2 || offset + 2 + length > n) return false;
     if (marker === 0xe2 && length >= 15 && ascii(bytes, offset + 4, 13) === "MP Extension\u0000") {
+      // CIPA DC-007: after the identifier comes a TIFF header (byte order,
+      // 42, first-IFD offset), so the segment is at least 2 + 13 + 8 long
+      // and the IFD it points at must lie inside the segment.
       if (hasMpExtension) return false;
+      if (length < 23) return false;
+      const tiff = offset + 17;
+      const little = ascii(bytes, tiff, 4) === "II\u002a\u0000";
+      const big = ascii(bytes, tiff, 4) === "MM\u0000\u002a";
+      if (!little && !big) return false;
+      const ifd = little
+        ? (at(bytes, tiff + 4) | (at(bytes, tiff + 5) << 8) | (at(bytes, tiff + 6) << 16) | (at(bytes, tiff + 7) << 24)) >>> 0
+        : ((at(bytes, tiff + 4) << 24) | (at(bytes, tiff + 5) << 16) | (at(bytes, tiff + 6) << 8) | at(bytes, tiff + 7)) >>> 0;
+      if (ifd < 8 || ifd + 2 > length - 15) return false;
       hasMpExtension = true;
     }
     if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) hasSof = true;
