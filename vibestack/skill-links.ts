@@ -394,7 +394,16 @@ const marked = (file: string) => readText(file)?.includes(HOOK_MARKER) === true;
  * Every other line is the user's and stays; nothing when all that is left is a shebang.
  */
 function withOurLines(text: string, ours: string[]): string | undefined {
-  const lines = text.split("\n").flatMap((line) => line.includes(LAUNCHER) ? [] : line.includes(HOOK_MARKER) ? ours : [line]);
+  // Expand only the first marker: a hook that accumulated a second marked
+  // block (a copied block, a merge) must not run the launcher twice.
+  let expanded = false;
+  const lines = text.split("\n").flatMap((line) => {
+    if (line.includes(LAUNCHER)) return [];
+    if (!line.includes(HOOK_MARKER)) return [line];
+    if (expanded) return [];
+    expanded = true;
+    return ours;
+  });
   return lines.every((line) => line.trim() === "" || line.startsWith("#!")) ? undefined : lines.join("\n");
 }
 
