@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin dashlane-keeper-nordpass SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-dashlane-keeper-nordpass-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.dashlane.Client", "import com.keeper.Client", "import com.nordpass.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["dashlane", "keeper", "nordpass"]);
+  });
+});
