@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names persona-onfido-jumio hosts", () => {
+    const root = makeTempDir("vs-emu-persona-onfido-jumio-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://inquiry.withpersona.com";',
+        'export const u1 = "https://api.onfido.com";',
+        'export const u2 = "https://api.jumio.com";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["jumio", "onfido", "persona"]);
+  });
+});
