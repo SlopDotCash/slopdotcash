@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees tavus-clevertap-moengage SDK imports", () => {
+    const root = makeTempDir("vs-emu-tavus-clevertap-moengage-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "@tavus/cvi-ui";',
+        'import x1 from "clevertap-web-sdk";',
+        'import x2 from "@moengage/web-sdk";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["clevertap", "moengage", "tavus"]);
+  });
+});
