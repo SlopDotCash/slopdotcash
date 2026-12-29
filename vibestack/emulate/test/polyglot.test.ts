@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees lemonade-hiscox-chubb SDK imports", () => {
+    const root = makeTempDir("vs-emu-lemonade-hiscox-chubb-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "lemonade";',
+        'import x1 from "hiscox";',
+        'import x2 from "chubb";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["chubb", "hiscox", "lemonade"]);
+  });
+});
