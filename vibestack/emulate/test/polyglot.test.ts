@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin vonage-uploadthing-libsql SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-vonage-uploadthing-libsql-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.vonage.Client", "import com.uploadthing.Client", "import app.turso.libsql.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["libsql", "uploadthing", "vonage"]);
+  });
+});
