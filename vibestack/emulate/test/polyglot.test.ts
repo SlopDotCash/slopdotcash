@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift grubhub-deliveroo-justeat SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-grubhub-deliveroo-justeat-");
+    writeFiles(root, {
+      "src/App.swift": ["import Grubhub", "import Deliveroo", "import Justeat"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["deliveroo", "grubhub", "justeat"]);
+  });
+});
