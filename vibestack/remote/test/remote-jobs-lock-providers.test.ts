@@ -408,5 +408,7 @@ esac`);
     expect(normalizeOrigin("git@github.com:lalalune/vibestack.git")).toEqual({ key: "github.com/lalalune/vibestack", https: "https://github.com/lalalune/vibestack" });
     expect(normalizeOrigin("https://x-access-token:abc@github.com/a/b.git")).toEqual({ key: "github.com/a/b", https: "https://github.com/a/b" });
     expect(normalizeOrigin("ssh://git@github.com/a/b")).toEqual({ key: "github.com/a/b", https: "https://github.com/a/b" });
+    expect(normalizeOrigin("ssh://git@github.com:2222/a/b.git")).toEqual({ key: "github.com/a/b", https: "https://github.com/a/b" });
+    expect(normalizeOrigin("ssh://git@ssh.github.com:443/a/b.git")).toEqual({ key: "github.com/a/b", https: "https://github.com/a/b" });
   });
 });
