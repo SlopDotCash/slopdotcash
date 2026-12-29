@@ -4,7 +4,7 @@ import { GitHub, github } from "@repo/platform/github"
 import type { GitHubEvidence, NameEvidence } from "../../gen/backend__referralCodes.ts"
 
 export const referralCode = /^[A-Za-z0-9][A-Za-z0-9_-]{1,30}[A-Za-z0-9]$/u
-const githubLogin = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u
+const githubLogin = /^(?=.{1,39}$)[A-Za-z0-9](?:-?[A-Za-z0-9])*$/u
 const reservedNames = new Set(["api", "eliza", "elizalabs", "elizaos", "help", "new", "null", "referral", "referrals", "security", "shaw", "shawwalters", "slop", "slopbot", "slopcash", "slopdesk", "slopdotcash", "team", "umia", "umiafinance", "undefined"])
 const reservedParts = ["admin", "moderator", "official", "staff", "support"]
 const lookupBytes = 512 * 1024
