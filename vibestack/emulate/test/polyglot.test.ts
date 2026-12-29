@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift boleto-oxxo-spei SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-boleto-oxxo-spei-");
+    writeFiles(root, {
+      "src/App.swift": ["import Boleto", "import Oxxo", "import Spei"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["boleto", "oxxo", "spei"]);
+  });
+});
