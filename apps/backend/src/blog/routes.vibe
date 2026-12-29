@@ -239,7 +239,7 @@ effect function partStored(capability: string, partText: string) {
   if (bytes.length !== expectedPartBytes(media.size_bytes, partNumber)) throw refused(400, "invalid_part", "The part is not the size its number needs.", { "cache-control": "no-store" })
   const objects = try BlogMedia
   const etag = objects.part(media.object_key, media.upload_id, partNumber, bytes) catch effect () => { throw refused(503, "media_unavailable", "Media storage is unavailable. Try again.", { "cache-control": "no-store" }) }
-  try recordPart(media.id, partNumber, etag, bytes.length, try isoAt(try Clock.currentTimeMillis))
+  if (!(try recordPart(media.id, partNumber, etag, bytes.length, try isoAt(try Clock.currentTimeMillis)))) throw refused(404, "upload_not_found", "This upload address is not open.", { "cache-control": "no-store" })
   return { partNumber, storedParts: try storedPartCount(media.id) }
 }
 

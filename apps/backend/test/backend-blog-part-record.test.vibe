@@ -1,0 +1,36 @@
+// spec/backend/blog.md, "An upload is reserved for its size, sent in numbered parts by the holder of its upload address, and completes only with every part"
+import { assert, it } from "@effect/vitest"
+import { D1, d1, sql } from "@repo/platform/d1"
+import { openMemoryD1 } from "@repo/platform/sqliteD1"
+import { readMigrations } from "@repo/platform/testing/paths"
+import { abandonUploads, markStored, recordPart, storedParts } from "../src/blog/store.vibe"
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+it.effect(`A part that lands after its upload completed or was abandoned is not recorded over the finished upload (spec/backend/blog.md, "An upload is reserved for its size, sent in numbered parts by the holder of its upload address, and completes only with every part")`, () => effect {
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  try ensuring(
+    effect {
+      provide d1(memory.database) {
+        const db = try D1
+        const at = "2026-12-29T00:00:00.000Z"
+        const postId = "a".repeat(32)
+        const storedId = "b".repeat(32)
+        const abandonedId = "c".repeat(32)
+        try db.run(sql`INSERT INTO blog_posts (id, slug, title, summary, author_name, body_json, block_count, status, ever_published, revision, created_by, created_at, updated_at) VALUES (${postId}, 'part-record', 'Part record', 'Summary', 'Slop', '[]', 0, 'draft', 0, 1, '7', ${at}, ${at})`)
+        try db.run(sql`INSERT INTO blog_media (id, kind, content_type, size_bytes, width, height, part_count, object_key, upload_id, capability_sha256, status, post_id, created_by, created_at, stored_at) VALUES (${storedId}, 'video', 'video/mp4', 4096, 1920, 1080, 1, 'blog/part-record-stored', 'upload-stored', ${"d".repeat(64)}, 'uploading', ${postId}, '7', ${at}, NULL)`)
+        try same(try recordPart(storedId, 1, "etag-first", 4096, at), true)
+        try same(try markStored(storedId, at), true)
+        try same(try recordPart(storedId, 1, "etag-late", 4096, at), false)
+        try same(try storedParts(storedId), [{ part_number: 1, etag: "etag-first" }])
+        try db.run(sql`INSERT INTO blog_media (id, kind, content_type, size_bytes, width, height, part_count, object_key, upload_id, capability_sha256, status, post_id, created_by, created_at, stored_at) VALUES (${abandonedId}, 'video', 'video/mp4', 4096, 1920, 1080, 1, 'blog/part-record-abandoned', 'upload-abandoned', ${"e".repeat(64)}, 'uploading', ${postId}, '7', ${at}, NULL)`)
+        try abandonUploads(postId)
+        try same(try recordPart(abandonedId, 1, "etag-late", 4096, at), false)
+        try same(try storedParts(abandonedId), [])
+      }
+    },
+    effect { memory.close() },
+  )
+})

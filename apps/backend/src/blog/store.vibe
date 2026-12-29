@@ -251,8 +251,10 @@ export effect function insertReservation(reservation: Reservation, createdBy: st
 }
 
 export effect function recordPart(mediaId: string, partNumber: number, etag: string, sizeBytes: number, at: string) {
-  try (try D1).run(sql`INSERT INTO blog_media_parts (media_id, part_number, etag, size_bytes, stored_at) VALUES (${mediaId}, ${partNumber}, ${etag}, ${sizeBytes}, ${at})
-    ON CONFLICT (media_id, part_number) DO UPDATE SET etag = excluded.etag, size_bytes = excluded.size_bytes, stored_at = excluded.stored_at`)
+  return (try (try D1).run(sql`INSERT INTO blog_media_parts (media_id, part_number, etag, size_bytes, stored_at)
+    SELECT ${mediaId}, ${partNumber}, ${etag}, ${sizeBytes}, ${at}
+    WHERE EXISTS (SELECT 1 FROM blog_media WHERE id = ${mediaId} AND status = 'uploading')
+    ON CONFLICT (media_id, part_number) DO UPDATE SET etag = excluded.etag, size_bytes = excluded.size_bytes, stored_at = excluded.stored_at`)) === 1
 }
 
 export effect function markStored(mediaId: string, at: string) {
