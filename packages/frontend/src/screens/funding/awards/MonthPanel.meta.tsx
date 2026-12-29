@@ -12,7 +12,7 @@ const closeoutMonth: MonthlyOwnerView = { ...proposedMonth, period: "2026-11", p
 const closingEarly: OwnerMonthly = { ...managing, month: { ...managing.month, fixed: true } };
 
 export const meta: ComponentMeta<MonthPanelProps> = {
-  args: { view: proposedMonth, state: managing, onSave, onFinalize: fn(), onAutomaticChange: fn(), onReserve, manageHref: "/projects/slop/manage#vault-monthly-base-mainnet-0x5e1f0000000000000000000000000000000000aa" },
+  args: { actor: "101", view: proposedMonth, state: managing, onSave, onFinalize: fn(), onAutomaticChange: fn(), onReserve, manageHref: "/projects/slop/manage#vault-monthly-base-mainnet-0x5e1f0000000000000000000000000000000000aa" },
   examples: {
     CutsClosed: { state: cutsClosed },
     ViewOnly: { view: viewOnlyMonth, state: reading },

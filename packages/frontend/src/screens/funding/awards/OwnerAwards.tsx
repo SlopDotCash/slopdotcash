@@ -74,6 +74,7 @@ function AwardMonth({ project, period, account, githubId, loginHref, networkPays
         <>
           {deployment ? <NetworkName network={deployment.network} /> : null}
           <MonthPanel
+            actor={githubId}
             view={view}
             state={state}
             busy={busy || loading}
