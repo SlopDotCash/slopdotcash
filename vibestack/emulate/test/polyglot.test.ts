@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees radar-foursquare-mapquest SDK imports", () => {
+    const root = makeTempDir("vs-emu-radar-foursquare-mapquest-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "radar-sdk-js";',
+        'import x1 from "@foursquare/places-api";',
+        'import x2 from "mapquest";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["foursquare", "mapquest", "radar"]);
+  });
+});
