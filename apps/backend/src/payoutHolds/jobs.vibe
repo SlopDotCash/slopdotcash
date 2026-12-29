@@ -103,6 +103,7 @@ effect function replaceTreasuryList() {
 }
 
 export effect function refreshTreasuryList() {
+  if (!(try payoutHoldsSwitchedOn())) return
   replaceTreasuryList() catch effect (error) => match (error) {
     when TreasuryListRefused: try Effect.logError("the Treasury list was not replaced", { reason: error.reason });
     default: throw error;
@@ -132,6 +133,7 @@ effect function told(kind: AlertKind, record: AlertRecord, count: number, throug
 }
 
 export effect function tellOfHolds() {
+  if (!(try payoutHoldsSwitchedOn())) return
   const row = try first(UntoldRow, sql`SELECT count(*) AS untold, coalesce(max(h.id), 0) AS newest FROM payout_holds h WHERE h.placed_by IS NULL AND h.id > (SELECT coalesce(max(a.through_hold), 0) FROM payout_hold_alerts a WHERE a.kind = 'holds-placed')`)
   if (row !== undefined && tellsOfHolds(row.untold)) try told("holds-placed", "holds-placed", row.untold, row.newest)
 }
@@ -142,6 +144,7 @@ effect function toldToday(record: AlertRecord) {
 }
 
 export effect function tellOfUnreadHolds() {
+  if (!(try payoutHoldsSwitchedOn())) return
   const row = try first(SenderRow, sql`SELECT (SELECT min(r.read_at) FROM payout_hold_reads r) AS read_at, EXISTS (SELECT 1 FROM payout_holds h WHERE ${openHold}) AS open`)
   if (row === undefined) return
   const age = row.read_at === null ? 0 : try listAge(row.read_at)
@@ -150,6 +153,7 @@ export effect function tellOfUnreadHolds() {
 }
 
 export effect function tellOfStuckWithdrawals() {
+  if (!(try payoutHoldsSwitchedOn())) return
   let stuck = 0
   for (const row of try rows(StuckRow, sql`SELECT stuck, counted_at FROM payout_withdrawals_stuck WHERE stuck > 0`)) if (countsStuck(try listAge(row.counted_at))) stuck += row.stuck
   if (!tellsOfStuck(stuck, try toldToday("withdrawal-stuck"))) return
@@ -157,6 +161,7 @@ export effect function tellOfStuckWithdrawals() {
 }
 
 export effect function tellOfOldList() {
+  if (!(try payoutHoldsSwitchedOn())) return
   const list = try first(ListRow, sql`SELECT copy_id, sha256, names, aliases, wallets, checked_at FROM treasury_list WHERE id = 1`)
   const age = list === undefined ? listWarnSeconds + 1 : try listAge(list.checked_at)
   if (!warnsOfList(list !== undefined, age)) return

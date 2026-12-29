@@ -2780,7 +2780,7 @@
     },
     {
       "path": "spec/backend/payoutHolds.md",
-      "sha256": "4dc1016e2de45f0d4764d61cd22b5fc41304bd43317843e3e500327780a358d0",
+      "sha256": "6f3adcf8cd201be37ed7354538a91640deb2e144966d67744f36c7e2feb13950",
       "module": "backend__payoutHolds",
       "stories": [
         {
@@ -2789,7 +2789,7 @@
         },
         {
           "heading": "Story: Keep one copy of the Treasury list",
-          "line": 152
+          "line": 158
         }
       ],
       "rules": [
@@ -2821,7 +2821,7 @@
         },
         {
           "heading": "Story: Hold one account's payouts / A hold is placed by an administrator, by a refused place or by a listed wallet, once for each cause",
-          "line": 66,
+          "line": 72,
           "definitions": [
             "holdReasonMin",
             "holdReasonMax",
@@ -2838,7 +2838,7 @@
         },
         {
           "heading": "Story: Hold one account's payouts / Only an owner who is a current administrator releases a hold, with a written reason, and never while its listed wallet is still the account's",
-          "line": 97,
+          "line": 103,
           "definitions": [
             "ReleaseRequest",
             "releasesHold",
@@ -2849,7 +2849,7 @@
         },
         {
           "heading": "Story: Hold one account's payouts / An administrator is told by email of each new automatic hold, of an ageing list and of a payment sender that stopped reading the holds, and never which account",
-          "line": 117,
+          "line": 123,
           "definitions": [
             "tellsOfHolds",
             "tellsOfStuck",
@@ -2865,7 +2865,7 @@
         },
         {
           "heading": "Story: Keep one copy of the Treasury list / A new copy replaces the old one only when it is whole and plausible",
-          "line": 157,
+          "line": 163,
           "definitions": [
             "ListSize",
             "ListFile",
@@ -2886,7 +2886,7 @@
         },
         {
           "heading": "Story: Keep one copy of the Treasury list / The list is checked each day and a copy last checked more than seven days ago counts as unread",
-          "line": 202,
+          "line": 208,
           "definitions": [
             "listCheckSeconds",
             "listWarnSeconds",
@@ -2900,7 +2900,7 @@
         },
         {
           "heading": "Story: Keep one copy of the Treasury list / A wallet is approved for new payments only when its account and the wallet itself are both clear",
-          "line": 224,
+          "line": 230,
           "definitions": [
             "WalletAnswer",
             "walletAnswer",
@@ -2917,7 +2917,7 @@
         },
         {
           "heading": "Story: Keep one copy of the Treasury list / A held person sees only that the payout is on hold and whom to write to",
-          "line": 266,
+          "line": 272,
           "definitions": [
             "PayoutNotice",
             "payoutNotice",
@@ -2927,7 +2927,7 @@
         },
         {
           "heading": "Story: Keep one copy of the Treasury list / Samples cover each cause, each answer and each edge of the list",
-          "line": 287,
+          "line": 293,
           "definitions": [
             "sourceValues",
             "evidenceValues",
@@ -2958,20 +2958,28 @@
           "line": 8
         },
         {
-          "target": "../settlement/payoutHoldGate.md",
-          "line": 123
-        },
-        {
-          "target": "../settlement/payoutHoldGate.md",
-          "line": 132
-        },
-        {
-          "target": "../settlement/payoutHoldGate.md",
-          "line": 234
+          "target": "../fees/projectPayments.md",
+          "line": 56
         },
         {
           "target": "../cards/payouts.md",
-          "line": 270
+          "line": 57
+        },
+        {
+          "target": "../settlement/payoutHoldGate.md",
+          "line": 129
+        },
+        {
+          "target": "../settlement/payoutHoldGate.md",
+          "line": 138
+        },
+        {
+          "target": "../settlement/payoutHoldGate.md",
+          "line": 240
+        },
+        {
+          "target": "../cards/payouts.md",
+          "line": 276
         }
       ]
     },

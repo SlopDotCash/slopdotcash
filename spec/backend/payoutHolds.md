@@ -49,7 +49,13 @@ place](../cards/places.md). The Treasury list plays no part in an approval: it i
 not asked, so a list that is missing, old or unreadable delays nobody, and a
 wallet on it is approved, and an approval already signed for it stands, as before
 holds existed. A hold that is already stored still counts, and an owner can still
-release it. The one switch turns all of this on together.
+release it.
+
+The hourly job does nothing for holds while they are off: it downloads no list,
+stores nothing and sends no email about holds, the list, the sender or stuck
+withdrawals. So there is no copy of the list yet, and [stablecoin](../fees/projectPayments.md)
+and [bank](../cards/payouts.md) payments to projects, which ask it, wait. The one
+switch turns all of this on together, and the first copy is made within the hour.
 
 ```quint
 pure val payoutHoldsOn = false
