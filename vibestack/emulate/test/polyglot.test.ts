@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees dogecoin-monero-zcash SDK imports", () => {
+    const root = makeTempDir("vs-emu-dogecoin-monero-zcash-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "dogecoin";',
+        'import x1 from "monero";',
+        'import x2 from "zcash";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["dogecoin", "monero", "zcash"]);
+  });
+});
