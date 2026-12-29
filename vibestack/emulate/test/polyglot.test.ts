@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin prudential-metlife-aflac SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-prudential-metlife-aflac-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.prudential.Client", "import com.metlife.Client", "import com.aflac.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["aflac", "metlife", "prudential"]);
+  });
+});
