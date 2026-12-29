@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees endpoint-graphql-ws env vars", () => {
+    const root = makeTempDir("vs-emu-endpoint-graphql-ws-env-");
+    writeFiles(root, {
+      "src/env.ts": ["export const v0 = process.env.HASURA_ENDPOINT_URL;",
+        "export const v1 = process.env.SHOPIFY_GRAPHQL_URL;",
+        "export const v2 = process.env.PUSHER_WS_URL;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["hasura", "pusher", "shopify"]);
+  });
+});
