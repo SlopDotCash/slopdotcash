@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift trustly-sofort-giropay SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-trustly-sofort-giropay-");
+    writeFiles(root, {
+      "src/App.swift": ["import Trustly", "import Sofort", "import Giropay"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["giropay", "sofort", "trustly"]);
+  });
+});
