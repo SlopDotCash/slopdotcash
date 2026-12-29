@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin nequi-yape-pagseguro SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-nequi-yape-pagseguro-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.nequi.Client", "import com.yape.Client", "import com.pagseguro.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["nequi", "pagseguro", "yape"]);
+  });
+});
