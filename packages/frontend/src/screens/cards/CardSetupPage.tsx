@@ -1,4 +1,4 @@
-// spec/slopbot/cardPages.md, "Setup opens on what the maintainer came for, and ends with what they can fund"; spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on"; spec/slopbot/cardPages.md, "Setup offers Sloperator once the gate is on, and says what a close costs"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"
+// spec/slopbot/cardPages.md, "Setup asks for Slopbot only where it is missing"; spec/slopbot/cardPages.md, "Setup opens on what the maintainer came for, and ends with what they can fund"; spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on"; spec/slopbot/cardPages.md, "Setup offers Sloperator once the gate is on, and says what a close costs"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"
 import { parseRepoInput, repoInputRule } from "@repo/backend/client";
 import { Address, Alert, Button, Checkbox, ExternalLink, Field, Input, Label, ListItem, PageHeader, Skeleton } from "@repo/ui";
 import type { Effect } from "effect";
@@ -11,11 +11,11 @@ import { SignInPanel } from "../../app/SignInPanel.tsx";
 import { loginHrefFor, useSession } from "../../app/useSession.ts";
 import type { SessionView } from "../../session/session.vibe";
 import { useQuery, writeQuery } from "../points/query.ts";
-import { slopbotInstallUrl } from "../setup/fields/slopbot.ts";
 import { RepositoryPicker } from "../setup/proposal/RepositoryPicker.tsx";
 import { type CardRepositoryView, acceptShare, loadSetup, setWallet, setupKey, switchCards, trustPerson, untrustPerson, waivePull } from "./cards.vibe";
 import { DepositChoice } from "./DepositChoice.tsx";
 import { PrivateReportSwitch } from "./PrivateReportSwitch.tsx";
+import { InstallSlopbot, SlopbotStatus } from "./SlopbotStatus.tsx";
 import { depositTerms } from "./deposits.ts";
 import { dollars } from "./money.ts";
 import { cardTerms, maintainerTerms } from "./terms.ts";
@@ -421,6 +421,27 @@ function Fund({ repository }: { readonly repository: string }) {
   );
 }
 
+const focusOnMount = (node: HTMLDivElement | null) => node?.focus();
+
+function CardsLater({ children }: { readonly children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  if (open) return <div ref={focusOnMount} tabIndex={-1} className="outline-none">{children}</div>;
+  return (
+    <Section title="Ask new contributors for a card">
+      <div className={panel}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="min-w-0 flex-1 basis-56">
+            Slopbot can also ask a new contributor to save a card. They pay nothing if you merge or use the work, and {cardTerms.amount} if you close it without using it.
+          </p>
+          <Button variant="outline" onClick={() => setOpen(true)}>
+            See card setup
+          </Button>
+        </div>
+      </div>
+    </Section>
+  );
+}
+
 function SignedIn({ runtime, actor, session, loginHref }: { runtime: PageRuntime; actor: string; session: SessionView; loginHref: string }) {
   const { params } = useQuery();
   const open = params.get("repo") ?? "";
@@ -433,7 +454,9 @@ function SignedIn({ runtime, actor, session, loginHref }: { runtime: PageRuntime
     if (path !== undefined) writeQuery({ repo: path });
   };
   const path = parseRepoInput(open);
-  const cards = path === undefined ? null : <Repository key={path.toLowerCase()} runtime={runtime} actor={actor} repository={path} />;
+  const cameForReports = params.get("for") === "reports";
+  const gate = path === undefined ? null : <Repository key={path.toLowerCase()} runtime={runtime} actor={actor} repository={path} />;
+  const cards = path !== undefined && cameForReports ? <CardsLater key={`later:${path.toLowerCase()}`}>{gate}</CardsLater> : gate;
   const reports = path === undefined ? null : <PrivateReportSwitch key={`reports:${path.toLowerCase()}`} runtime={runtime} actor={actor} repository={path} />;
   return (
     <div className="flex flex-col gap-8">
@@ -442,10 +465,11 @@ function SignedIn({ runtime, actor, session, loginHref }: { runtime: PageRuntime
           <RepositoryPicker runtime={runtime} session={session} loginHref={loginHref} selected={selected} onChoose={setSelected} {...(invalid ? { error: repoInputRule } : {})} />
         </div>
         <Button type="submit">Open repository</Button>
+        {path === undefined ? null : <SlopbotStatus key={path.toLowerCase()} runtime={runtime} actor={actor} repository={path} />}
       </form>
       {path === undefined ? null : (
         <>
-          {params.get("for") === "reports" ? [reports, cards] : [cards, reports]}
+          {cameForReports ? [reports, cards] : [cards, reports]}
           <Fund repository={path} />
         </>
       )}
@@ -462,17 +486,13 @@ export function CardSetupPage({ runtime }: { runtime: PageRuntime }) {
     return value === null ? [] : [`${name}=${encodeURIComponent(value)}`];
   });
   const here = kept.length === 0 ? CARD_SETUP_PAGE : `${CARD_SETUP_PAGE}?${kept.join("&")}`;
+  const opened = view?.status === "signedIn" && view.session.wallet !== true && parseRepoInput(params.get("repo") ?? "") !== undefined;
   return (
     <PageShell width="md" gap="8">
       <PageHeader title="Set up your repository" icon={<ShieldCheck className="size-6 text-primary" />} />
       <div className="flex flex-col gap-3">
-        <p>
-          Slopbot has to be on the repository first.{" "}
-          <ExternalLink href={slopbotInstallUrl} className={linkClass}>
-            Install Slopbot on GitHub
-          </ExternalLink>
-        </p>
-        <p>Then pick a public repository and turn on what you want: a card from new contributors, private security reports, or both. It is free for you, and nothing is on until you turn it on.</p>
+        {opened ? null : <p><InstallSlopbot /></p>}
+        <p>Pick a public repository and turn on what you want: a card from new contributors, private security reports, or both. It is free for you, and nothing is on until you turn it on.</p>
       </div>
       {shown === undefined || view === undefined || view.status === "checking" ? (
         <Skeleton label="Checking sign-in" className="h-12 w-52" />

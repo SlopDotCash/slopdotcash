@@ -743,13 +743,24 @@ describe("Switch private reports", () => {
     await site.cards("live");
     await signIn(mona.login, `${setupPath}&for=reports`);
     await reportsOf("Off. This repository takes no new private reports here.").toMatchObject({ visible: true });
-    await shown({ text: "Off. Nobody is asked for a card on this repository." }).toMatchObject({ visible: true });
+    await shown({ text: `Slopbot is on ${repository}.` }).toMatchObject({ visible: true });
+    expect(await site.read(named("link", "Install Slopbot on GitHub"))).toMatchObject({ visible: false });
+    await shown(named("button", "See card setup")).toMatchObject({ visible: true });
+    expect(await site.read({ text: "Off. Nobody is asked for a card on this repository." })).toMatchObject({ visible: false });
+    expect(await site.read(named("heading", "People you trust", { level: 2 }))).toMatchObject({ visible: false });
     expect(await top(reports)).toBeLessThan(await top(cards));
     expect(await top(cards)).toBeLessThan(await top(funding));
     await shown(named("link", "Monthly pool")).toMatchObject({ visible: true, href: `/projects/new?repo=${encodeURIComponent(repository)}` });
     await accessible();
     await picture("setup-for-reports");
     await phone("setup-for-reports");
+    await tabTo("See card setup");
+    await site.press("Enter");
+    await shown({ text: "Off. Nobody is asked for a card on this repository." }).toMatchObject({ visible: true });
+    await shown(named("heading", "People you trust", { level: 2 })).toMatchObject({ visible: true });
+    expect(await site.read(named("button", "See card setup"))).toMatchObject({ visible: false });
+    await tabTo("Turn on");
+    await accessible();
 
     await site.open(setupPath);
     await shown({ text: "Off. Nobody is asked for a card on this repository." }).toMatchObject({ visible: true });
@@ -758,11 +769,25 @@ describe("Switch private reports", () => {
     expect(await site.sql("SELECT id FROM projects")).toEqual([]);
   });
 
+  // spec/slopbot/cardPages.md, "Setup asks for Slopbot only where it is missing"
+  it("asks for the install when Slopbot is missing from the opened repository", async () => {
+    await site.sql("DELETE FROM slopbot_installations");
+    await site.installation({ id: 81, account: mona.login, repositories: [] });
+    await signIn(mona.login, `${setupPath}&for=reports`);
+    await shown({ text: `Slopbot has to be on ${repository} first.` }).toMatchObject({ visible: true });
+    await shown(named("link", "Install Slopbot on GitHub")).toMatchObject({ visible: true });
+    expect(await site.read({ text: `Slopbot is on ${repository}.` })).toMatchObject({ visible: false });
+    expect(await site.read(named("button", "Turn on reports"))).toMatchObject({ visible: false });
+    await accessible();
+    await picture("setup-slopbot-missing");
+  });
+
   // spec/security/privateReports.md, "Only a current administrator turns it on, on a public repository that has Slopbot"
   it("offers no switch to a member who only writes", async () => {
     await site.permission(repository, eve.login, "write");
     await signIn(eve.login, setupPath);
     await reportsOf("Only an administrator of this repository can turn on private reports.").toMatchObject({ visible: true });
+    await shown({ text: `Slopbot is on ${repository}.` }).toMatchObject({ visible: true });
     expect(await site.read(named("button", "Turn on reports"))).toMatchObject({ visible: false });
     expect(await site.sql("SELECT id FROM projects")).toEqual([]);
   });
