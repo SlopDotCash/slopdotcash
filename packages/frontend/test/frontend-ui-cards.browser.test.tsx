@@ -922,6 +922,7 @@ describe("Switch private reports", () => {
     await site.fill(named("textbox", "Your GitHub repo"), repository);
     await site.click(named("button", "Turn on private reports"));
     await at(`/slopbot/setup?for=reports&repo=${encodeURIComponent(repository)}`);
+    await shown({ text: "Sign in with GitHub to set up a repository." }).toMatchObject({ visible: true });
 
     const top = async (title: string) => (await site.box(named("heading", title, { level: 2 })))?.top ?? Number.NaN;
     const [reports, cards, funding] = ["Private security reports", "Ask new contributors for a card", "Want more people? Put up money"] as const;
