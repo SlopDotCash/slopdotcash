@@ -1015,6 +1015,14 @@
           ]
         },
         {
+          "spec": "spec/backend/privateReportSetup.md",
+          "rules": [
+            "Story: Switch private reports from Slopbot's setup",
+            "Story: Switch private reports from Slopbot's setup / The first switch opens one record, and every later one only adds a line",
+            "Story: Switch private reports from Slopbot's setup / The report page opens only while a report could be sent"
+          ]
+        },
+        {
           "spec": "spec/backend/slopbotEarlyAccess.md",
           "rules": [
             "Story: Ask for Slopbot early access",
@@ -2909,6 +2917,12 @@
           "spec": "spec/security/intake.md",
           "rules": [
             "Story: Submit and recover one private report"
+          ]
+        },
+        {
+          "spec": "spec/security/privateReports.md",
+          "rules": [
+            "Story: Take private reports for a repository without listing it"
           ]
         },
         {

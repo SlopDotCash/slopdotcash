@@ -62,7 +62,7 @@ export schema ProjectRow {
 export const projectColumns = sql`id, status, revision, manifest, manifest_sha256, created_at, updated_at, source_application_id, referrer_github_id, referrer_github_login`
 
 export effect function projectRow(projectId: string) {
-  return try first(ProjectRow, sql`SELECT ${projectColumns} FROM projects WHERE id = ${projectId}`)
+  return try first(ProjectRow, sql`SELECT ${projectColumns} FROM projects WHERE id = ${projectId} AND json_extract(manifest, '$.listingTier') IS NOT 'unlisted'`)
 }
 
 export effect function manifestJson(row: ProjectRow) {

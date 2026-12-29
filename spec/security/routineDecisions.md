@@ -35,7 +35,9 @@ a same-digest duplicate of another report. A report version still being
 screened is not read until 15 minutes after the last write to its case
 (`security_cases.updated_at`): a saved version, a person's action and a live
 routine decision each restart that wait. Each case revision
-gets one final decision per mode, also under overlapping passes. A failed
+gets one final decision per mode, also under overlapping passes. Reports to
+[unlisted repositories](./privateReports.md) are read after every listed
+project's, within their own daily share. A failed
 attempt waits six hours before the next one, three at most.
 
 Security API requests and keyed queue posts can trigger a background pass.

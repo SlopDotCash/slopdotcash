@@ -1,0 +1,32 @@
+// spec/security/privateReports.md, "Story: Take private reports for a repository without listing it"
+import { type AnyRoute, route } from "@repo/platform/route"
+
+export const privateReportsPath = "/api/v1/private-reports"
+export const reportPagePath = "/report"
+
+export function reportPage(repo: string): string {
+  return `${reportPagePath}/${repo}`
+}
+
+export schema PrivateReportsBody {
+  readonly repo: string
+  readonly on: boolean
+}
+
+export schema PrivateReportsAnswer {
+  readonly repo: string
+  readonly reader: "administrator" | "not-administrator" | "slopbot-missing" | "not-public"
+  readonly on: boolean
+  readonly listedAs: string | null
+}
+
+export schema ReportPageAnswer {
+  readonly repo: string
+  readonly projectId: string
+}
+
+export const readPrivateReports = route({ method: "GET", path: privateReportsPath, access: "session", limitKib: 1, request: undefined, answer: PrivateReportsAnswer, rejected: "invalid_request", cache: "private" })
+export const switchPrivateReports = route({ method: "POST", path: privateReportsPath, access: "sessionWrite", limitKib: 2, request: PrivateReportsBody, answer: PrivateReportsAnswer, rejected: "invalid_request", cache: "private" })
+export const readReportPage = route({ method: "GET", path: "/api/v1/private-reports/page", access: "public", limitKib: 1, request: undefined, answer: ReportPageAnswer, rejected: "invalid_request", cache: "no-store" })
+
+export const api: ReadonlyArray<AnyRoute> = [readPrivateReports, switchPrivateReports, readReportPage]

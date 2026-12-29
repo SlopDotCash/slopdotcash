@@ -17,11 +17,11 @@ export effect function manifestJson(text: string, label: string) {
 }
 
 export effect function listedProjects() {
-  return try rows(ListedRow, sql`SELECT id, revision, manifest FROM projects ORDER BY id`)
+  return try rows(ListedRow, sql`SELECT id, revision, manifest FROM projects WHERE json_extract(manifest, '$.listingTier') IS NOT 'unlisted' ORDER BY id`)
 }
 
 export effect function listedRevisions() {
-  const found = try rows(RevisionListRow, sql`SELECT project_id, revision, manifest, manifest_sha256, reason, created_at FROM project_revisions ORDER BY project_id, revision`)
+  const found = try rows(RevisionListRow, sql`SELECT project_id, revision, manifest, manifest_sha256, reason, created_at FROM project_revisions WHERE json_extract(manifest, '$.listingTier') IS NOT 'unlisted' ORDER BY project_id, revision`)
   const revisions: Array<{ projectId: string; revision: number; manifest: unknown; manifestSha256: string; reason: string; createdAt: string }> = []
   for (const row of found) {
     revisions.push({
@@ -37,7 +37,7 @@ export effect function listedRevisions() {
 }
 
 export effect function projectRead(projectId: string) {
-  const row = try first(ProjectReadRow, sql`SELECT id, revision, manifest, manifest_sha256, updated_at, json_extract(manifest, '$.listingTier') AS listing_tier, json_extract(manifest, '$.skill.sourcePath') AS skill_source, json_type(manifest, '$.contribution') AS contribution FROM projects WHERE id = ${projectId}`)
+  const row = try first(ProjectReadRow, sql`SELECT id, revision, manifest, manifest_sha256, updated_at, json_extract(manifest, '$.listingTier') AS listing_tier, json_extract(manifest, '$.skill.sourcePath') AS skill_source, json_type(manifest, '$.contribution') AS contribution FROM projects WHERE id = ${projectId} AND json_extract(manifest, '$.listingTier') IS NOT 'unlisted'`)
   if (row === undefined) return undefined
   return {
     id: row.id,
@@ -52,5 +52,5 @@ export effect function projectRead(projectId: string) {
 }
 
 export effect function storedRevision(projectId: string, revision: number) {
-  return try first(ReceiptRow, sql`SELECT manifest, manifest_sha256 FROM project_revisions WHERE project_id = ${projectId} AND revision = ${revision}`)
+  return try first(ReceiptRow, sql`SELECT manifest, manifest_sha256 FROM project_revisions WHERE project_id = ${projectId} AND revision = ${revision} AND json_extract(manifest, '$.listingTier') IS NOT 'unlisted'`)
 }

@@ -2,6 +2,7 @@
 import { Registry } from "@repo/ports/backend"
 import { Rejected, qualified } from "../../gen/security__screening.effect.vibe"
 import { activeTriagers, ownerAudience } from "../caseAuthority/snapshot.vibe"
+import { unlistedAudience } from "../privateReports/record.vibe"
 import { ReportingPrograms } from "../receipt/program.vibe"
 import { type RoutingContext, routed, screeningAt } from "./store.vibe"
 
@@ -13,7 +14,8 @@ const unchecked: OwnerRouting = { checked: false, recipients: [], actingTechnica
 
 effect function technicalApprovers(projectId: string) {
   const project = try (try Registry).project(projectId)
-  if (project === undefined || (project.listingTier === "Retired" && project.retirement !== "RestrictionRetired")) return undefined
+  if (project === undefined) return try unlistedAudience(projectId)
+  if (project.listingTier === "Retired" && project.retirement !== "RestrictionRetired") return undefined
   const program = try (try ReportingPrograms).current(projectId)
   if (program === undefined) return undefined
   return program.approvers === undefined ? try ownerAudience(projectId) : program.approvers.technical

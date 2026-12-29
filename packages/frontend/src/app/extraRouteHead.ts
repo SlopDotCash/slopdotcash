@@ -17,6 +17,7 @@ export type ExtraRoute =
   | { readonly kind: "Recruiting" }
   | { readonly kind: "Checks" }
   | { readonly kind: "CardSetup" }
+  | { readonly kind: "Report"; readonly owner: string; readonly repo: string }
   | { readonly kind: "Card"; readonly owner: string; readonly repo: string; readonly number: string }
   | { readonly kind: "CardDeposit"; readonly owner: string; readonly repo: string; readonly number: string }
   | { readonly kind: "Terms"; readonly name: TermsPageName }
@@ -64,6 +65,7 @@ const slopbotPreview = {
 } as const;
 
 const cardAddressPattern = /^\/slopbot\/(card|deposit)\/([A-Za-z0-9_.-]{1,100})\/([A-Za-z0-9_.-]{1,100})\/([1-9][0-9]{0,8})$/u;
+const reportAddressPattern = /^\/report\/([A-Za-z0-9_.-]{1,100})\/([A-Za-z0-9_.-]{1,100})$/u;
 const sponsorProgrammeIdPattern = /^[A-Za-z0-9_-]{1,80}$/u;
 
 export function extraRouteOf(pathname: string): ExtraRoute | undefined {
@@ -77,6 +79,8 @@ export function extraRouteOf(pathname: string): ExtraRoute | undefined {
   }
   const [, page, owner, repo, number] = cardAddressPattern.exec(normalized) ?? [];
   if (owner !== undefined && repo !== undefined && number !== undefined) return { kind: page === "deposit" ? "CardDeposit" : "Card", owner, repo, number };
+  const [, reportOwner, reportRepo] = reportAddressPattern.exec(normalized) ?? [];
+  if (reportOwner !== undefined && reportRepo !== undefined) return { kind: "Report", owner: reportOwner, repo: reportRepo };
   switch (normalized) {
     case "/deposit":
       return { kind: "Deposit" };
@@ -149,6 +153,8 @@ export function extraRouteHead(route: ExtraRoute): ExtraHead {
       return { title: "Human checks · Slop", canonical: undefined };
     case "CardSetup":
       return { title: "Set up cards for new contributors · Slop", canonical: undefined };
+    case "Report":
+      return { title: "Report a security problem · Slop", canonical: undefined };
     case "Card":
       return { title: "Save a card for your pull request · Slop", canonical: undefined };
     case "CardDeposit":
