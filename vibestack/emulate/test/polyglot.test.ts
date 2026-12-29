@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees ticket-inbox-group env vars", () => {
+    const root = makeTempDir("vs-emu-ticket-inbox-group-env-");
+    writeFiles(root, {
+      "src/env.ts": ["export const v0 = process.env.ZENDESK_TICKET_ID;",
+        "export const v1 = process.env.INTERCOM_INBOX_ID;",
+        "export const v2 = process.env.MAILCHIMP_GROUP_ID;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["intercom", "mailchimp", "zendesk"]);
+  });
+});
