@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust trigger-qstash-replicate crates", () => {
+    const root = makeTempDir("vs-emu-rust-trigger-qstash-replicate-");
+    writeFiles(root, {
+      "src/main.rs": ["use trigger::Client;", "use qstash::Client;", "use replicate::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["qstash", "replicate", "trigger"]);
+  });
+});
