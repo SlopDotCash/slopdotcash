@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names lemonsqueezy-zuora-maxio hosts", () => {
+    const root = makeTempDir("vs-emu-lemonsqueezy-zuora-maxio-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://mystore.lemonsqueezy.com";',
+        'export const u1 = "https://rest.zuora.com";',
+        'export const u2 = "https://app.maxio.com";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["lemon-squeezy", "maxio", "zuora"]);
+  });
+});
