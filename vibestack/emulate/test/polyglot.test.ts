@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees avalanche-cardano-algorand SDK imports", () => {
+    const root = makeTempDir("vs-emu-avalanche-cardano-algorand-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "avalanche";',
+        'import x1 from "cardano";',
+        'import x2 from "algorand";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["algorand", "avalanche", "cardano"]);
+  });
+});
