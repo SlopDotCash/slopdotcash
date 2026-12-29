@@ -21,7 +21,7 @@ const body = (tag: string): number[] =>
     ? header()
     : tag === "head:53"
       ? header().slice(0, 53)
-      : tag === "head:12"
+      : tag === "head:12" || tag === "bhed:12"
         ? header().slice(0, 12)
         : tag === "head:c"
           ? header().slice(0, 32)
@@ -82,5 +82,9 @@ describe("sfnt hhea without head", () => {
     expect(wellFormedImage("font.woff", woff(["hhea"]))).toBeNull();
     expect(wellFormedImage("font.woff", woff(["hhea", "STAT"]))).toBeNull();
     expect(wellFormedImage("font.woff", woff(["hhea", "head:53"]))).toBeNull();
+    // head and bhed are distinct tags, so duplicate-tag refusal does not
+    // fire; tablesEnd must judge the same (last) head/bhed as wellFormedSfnt.
+    expect(wellFormedImage("font.ttf", sfnt(["head", "bhed:12", "hhea"]))).toBeNull();
+    expect(wellFormedImage("font.ttf", sfnt(["bhed:12", "head", "hhea"]))).toBe("sfnt");
   });
 });
