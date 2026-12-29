@@ -51,7 +51,7 @@ export function SubmissionFeePaySolana({ runtime, subject, way, reclaim, default
   const [reclaimDeposit, setReclaimDeposit] = useState(defaultDepositAddress);
   const [reclaimPlan, setReclaimPlan] = useState<SolanaReclaimPlan | null>(null);
   const [signature, setSignature] = useState<string | null>(null);
-  const [status, setStatus] = useState<SolanaFeeStatus | null>(null);
+  const [_status, setStatus] = useState<SolanaFeeStatus | null>(null);
 
   const activeWay = way ?? reclaim;
   if (activeWay === null) return null;
