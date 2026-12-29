@@ -73,7 +73,7 @@ function KeyBody({ runtime, githubId, onRetryCheck }: { runtime: PageRuntime; gi
         <Button
           variant="outline"
           size="sm"
-          disabled={busy}
+          disabled={busy || !hasKey}
           onClick={() =>
             void act(revokeSecurityReadKey(githubId), () => {
               setSecret(null);

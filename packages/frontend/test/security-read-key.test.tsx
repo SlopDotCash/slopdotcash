@@ -254,6 +254,7 @@ describe("security read key create, rotate and revoke", () => {
       expect(statusText(h)).toBe("Security read key revoked.");
       expect(h.container.textContent).not.toContain("Key created Nov 20, 2026");
       expect(buttonByText(h, "Create read key")).toBeTruthy();
+      expect(buttonByText(h, "Revoke key").disabled).toBe(true);
     } finally {
       h.unmount();
     }
@@ -296,6 +297,19 @@ describe("security read key create, rotate and revoke", () => {
       await flush();
       expect(alertText(h)).toBe("The server returned an invalid security read key.");
       expect(secretShown(h)).toBeNull();
+    } finally {
+      h.unmount();
+    }
+  });
+
+  it("revoke is disabled while no key exists, so no empty revoke is sent", async () => {
+    const h = harness("noKey");
+    try {
+      await flush();
+      const revoke = buttonByText(h, "Revoke key");
+      expect(revoke.disabled).toBe(true);
+      expect(h.seen.map((s) => `${s.method} ${s.url}`)).toEqual([`GET ${API}`]);
+      expect(statusText(h)).toBeNull();
     } finally {
       h.unmount();
     }
