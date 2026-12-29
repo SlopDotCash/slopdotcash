@@ -72,13 +72,10 @@ export function EnforcementPanel({ runtime, project, actorId, onAccessLost, onDo
     setBusy(null);
     if (!acted.ok) {
       if (acted.accessLost) return onAccessLost();
-      if (latestKeyRef.current === submitted.key) {
-        setReview(null);
-        setError(acted.message);
-      }
+      setReview(null);
+      setError(acted.message);
       return;
     }
-    if (latestKeyRef.current !== submitted.key) return;
     onDone("Recorded.");
   };
 
