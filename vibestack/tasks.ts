@@ -119,7 +119,7 @@ export function stripJsonc(text: string): string {
   return result;
 }
 
-function readJsonObject(file: string): Record<string, unknown> | undefined {
+export function readJsonObject(file: string): Record<string, unknown> | undefined {
   if (!fs.existsSync(file)) return undefined;
   let text: string;
   try { text = fs.readFileSync(file, "utf8"); } catch { return undefined; }
@@ -127,7 +127,8 @@ function readJsonObject(file: string): Record<string, unknown> | undefined {
     const parsed: unknown = JSON.parse(text);
     return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, unknown> : undefined;
   } catch {
-    if (!file.endsWith(".jsonc")) return undefined;
+    // Turbo reads turbo.json as JSONC too, so comments and trailing commas
+    // are legal there, not only in turbo.jsonc.
     try {
       const parsed: unknown = JSON.parse(stripJsonc(text));
       return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, unknown> : undefined;
