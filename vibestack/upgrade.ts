@@ -780,13 +780,13 @@ function memberDirectories(root: string): string[] {
   return workspaceMemberDirs(root);
 }
 
-function rewriteMemberVibestackSpecs(root: string, targetSpec: string, dryRun: boolean, bumped: string[]) {
+function rewriteMemberVibestackSpecs(root: string, targetSpec: string, dryRun: boolean, bumped: string[], preserveCatalog = false) {
   for (const member of memberDirectories(root)) {
     const pkgFile = path.join(root, member, "package.json");
     const json = JSON.parse(fs.readFileSync(pkgFile, "utf8")) as Record<string, Record<string, string> | undefined>;
     let changed = false;
     for (const field of ["devDependencies", "dependencies"] as const) {
-      if (json[field] && "vibestack" in json[field] && json[field].vibestack !== targetSpec) {
+      if (json[field] && "vibestack" in json[field] && json[field].vibestack !== targetSpec && !(preserveCatalog && json[field].vibestack === "catalog:")) {
         json[field].vibestack = targetSpec;
         changed = true;
         bumped.push(`${member}/package.json ${field}.vibestack -> ${targetSpec}`);
@@ -800,16 +800,15 @@ function bumpVibestackSpec(root: string, targetSpec: string, dryRun: boolean, ad
   const bumped: string[] = [];
   const allowCatalog = isCatalogAllowedVersion(targetSpec);
   const wsFile = path.join(root, "pnpm-workspace.yaml");
+  let catalogFound = false;
   if (fs.existsSync(wsFile)) {
     const raw = fs.readFileSync(wsFile, "utf8");
     if (allowCatalog) {
       const updated = replaceYamlPin(raw, "catalog", "vibestack", targetSpec);
-      if (updated.found) {
-        if (updated.changed) {
-          if (!dryRun) writeWhole(wsFile, updated.text);
-          bumped.push(`pnpm-workspace.yaml catalog.vibestack -> ${targetSpec}`);
-        }
-        return bumped;
+      catalogFound = updated.found;
+      if (updated.found && updated.changed) {
+        if (!dryRun) writeWhole(wsFile, updated.text);
+        bumped.push(`pnpm-workspace.yaml catalog.vibestack -> ${targetSpec}`);
       }
     } else {
       const removed = replaceYamlPin(raw, "catalog", "vibestack", undefined);
@@ -838,14 +837,14 @@ function bumpVibestackSpec(root: string, targetSpec: string, dryRun: boolean, ad
         break;
       }
     }
-    if (!updatedRoot && addIfMissing) {
+    if (!updatedRoot && addIfMissing && !catalogFound) {
       json.devDependencies = { ...(json.devDependencies ?? {}), vibestack: targetSpec };
       if (!dryRun) writeWhole(pkgFile, JSON.stringify(json, null, 2) + "\n");
       bumped.push(`package.json devDependencies.vibestack -> ${targetSpec}`);
     }
   }
-  if (!allowCatalog && fs.existsSync(wsFile)) {
-    rewriteMemberVibestackSpecs(root, targetSpec, dryRun, bumped);
+  if (fs.existsSync(wsFile)) {
+    rewriteMemberVibestackSpecs(root, targetSpec, dryRun, bumped, allowCatalog);
   }
   return bumped;
 }

@@ -8754,6 +8754,18 @@ await win.close();
     assert.equal(repeatUpgrade.status, 0, repeatUpgrade.stdout + repeatUpgrade.stderr);
     assert.doesNotMatch(repeatUpgrade.stdout, /bumped:/, "repeat upgrade at same catalog version does not overwrite catalog: in package.json");
     assert.equal(JSON.parse(read("package.json", catalogWs)).devDependencies.vibestack, "catalog:");
+    const directWs = scratch({
+      "package.json": JSON.stringify({ name: "ws-app", private: true, type: "module", devDependencies: { vibestack: "catalog:" } }, null, 2) + "\n",
+      "pnpm-workspace.yaml": "packages:\n  - apps/*\n\ncatalog:\n  vibestack: ^0.2.0\n",
+      "apps/web/package.json": JSON.stringify({ name: "@ws/web", private: true, devDependencies: { vibestack: "catalog:" } }, null, 2) + "\n",
+      "apps/legacy/package.json": JSON.stringify({ name: "@ws/legacy", private: true, devDependencies: { vibestack: "^0.2.0" } }, null, 2) + "\n",
+    });
+    fs.mkdirSync(path.join(directWs, "node_modules"), { recursive: true });
+    fs.symlinkSync(project, path.join(directWs, "node_modules/vibestack"), "dir");
+    const directUpgrade = await runCli(cli, directWs, "upgrade", "^0.3.0", "--dry-run");
+    assert.equal(directUpgrade.status, 0, directUpgrade.stdout + directUpgrade.stderr);
+    assert.match(directUpgrade.stdout, /bumped: pnpm-workspace\.yaml catalog\.vibestack -> \^0\.3\.0, apps\/legacy\/package\.json devDependencies\.vibestack -> \^0\.3\.0/, "a catalog upgrade also moves a workspace package that pins vibestack directly instead of through the catalog");
+    assert.doesNotMatch(directUpgrade.stdout, /apps\/web\/package\.json/, "a workspace package on catalog: keeps following the catalog");
     const localUpgrade = await runCli(cli, catalogWs, "upgrade", "--dry-run", "--from", project);
     assert.equal(localUpgrade.status, 0, localUpgrade.stdout + localUpgrade.stderr);
     assert.match(localUpgrade.stdout, /catalog\.vibestack removed/, localUpgrade.stdout);
