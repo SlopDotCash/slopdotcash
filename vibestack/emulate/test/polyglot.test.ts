@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees callback-return-site env vars", () => {
+    const root = makeTempDir("vs-emu-callback-return-site-env-");
+    writeFiles(root, {
+      "src/env.ts": ["export const v0 = process.env.AUTH0_CALLBACK_URL;",
+        "export const v1 = process.env.PAYPAL_RETURN_URL;",
+        "export const v2 = process.env.NETLIFY_SITE_ID;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["auth0", "netlify", "paypal"]);
+  });
+});
