@@ -198,7 +198,7 @@ function Share(shared: Shared) {
   );
 }
 
-function ProjectWallet({ actor, view, busy, save, answer }: Shared & { readonly answer: WalletAnswer }) {
+export function ProjectWallet({ actor, view, busy, save, answer }: Shared & { readonly answer: WalletAnswer }) {
   const [address, setAddress] = useState("");
   const deposits = view.deposits;
   if (!deposits?.offered || ((view.earning.status !== "earns" || view.depositsOff === true) && deposits.wallet === null && deposits.totalMinor === 0)) return null;
@@ -242,7 +242,7 @@ function ProjectWallet({ actor, view, busy, save, answer }: Shared & { readonly 
               className="w-full max-w-lg"
               error={answer.refused ? <span role="alert">{answer.refused}</span> : undefined}
             >
-              <Input value={address} autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={64} required onChange={(event) => setAddress(event.currentTarget.value)} />
+              <Input value={address} disabled={busy} autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={64} required onChange={(event) => setAddress(event.currentTarget.value)} />
             </Field>
             <Button type="submit" size="sm" loading={busy}>
               {wallet === null ? "Save wallet" : "Change wallet"}
@@ -282,7 +282,7 @@ function Sloperator({ view }: { readonly view: CardRepositoryView }) {
   );
 }
 
-function Trusted({ actor, view, busy, save }: Shared) {
+export function Trusted({ actor, view, busy, save }: Shared) {
   const [login, setLogin] = useState("");
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -314,7 +314,7 @@ function Trusted({ actor, view, busy, save }: Shared) {
         ) : null}
         <form className="flex flex-col items-start gap-3" onSubmit={submit}>
           <Field label="GitHub login" className="w-full max-w-md">
-            <Input value={login} autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={40} required onChange={(event) => setLogin(event.currentTarget.value)} />
+            <Input value={login} disabled={busy} autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={40} required onChange={(event) => setLogin(event.currentTarget.value)} />
           </Field>
           <Button type="submit" size="sm" loading={busy}>
             Trust this person
