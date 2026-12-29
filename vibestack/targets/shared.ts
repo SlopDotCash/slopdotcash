@@ -252,7 +252,8 @@ export async function probeToolVersion(
   const task = (async () => {
     try {
       const r = await exec(exe, args, cwd);
-      const version = r.status === 0 ? r.stdout.trim().split("\n")[0] : undefined;
+      const output = r.status === 0 ? r.stdout.trim() || r.stderr.trim() : "";
+      const version = output ? output.split("\n")[0].trim() : undefined;
       toolVersionCache.set(memKey, version);
       if (version && cacheFile && diskKey) writeDiskToolVersion(cacheFile, diskKey, version);
       return version;

@@ -533,6 +533,13 @@ console.log("pyright 1.1.400");
     expect(fs.readFileSync(counterPath, "utf8")).toBe("1");
   });
 
+  it("reads a tool version printed to stderr, as java and kotlinc print theirs", async () => {
+    const root = makeProject({ "counter.txt": "0" });
+    const probeScript = path.join(root, "probe.mjs");
+    fs.writeFileSync(probeScript, "console.error('openjdk version \"21.0.5\"');\n");
+    expect(await probeToolVersion(process.execPath, [probeScript], root)).toBe('openjdk version "21.0.5"');
+  });
+
   it("excludes Rust/Python tests and drivers from nonTsExploreInputs while tracking app sources and bombadil spec", () => {
     expect(isExploreExcludedPath("crates/vaultbound/tests/gameplay.rs")).toBe(true);
     expect(isExploreExcludedPath("tests/integration.rs")).toBe(true);
