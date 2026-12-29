@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin designcrowd-crowdspring-surveymonkey SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-designcrowd-crowdspring-surveymonkey-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.designcrowd.Client", "import com.crowdspring.Client", "import com.surveymonkey.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["crowdspring", "designcrowd", "surveymonkey"]);
+  });
+});
