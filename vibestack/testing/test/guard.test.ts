@@ -10,6 +10,14 @@ describe("shellWrites", () => {
     expect(shellWrites("echo x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 
+  it("counts a clobber redirect >| as a write, like >file", () => {
+    expect(shellWrites("echo x >|gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("echo x >| gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("echo x 1>|gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("echo x | tee gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("echo x | cat", "/repo")).toEqual([]);
+  });
+
   it("does not count descriptor duplication or closing as a write", () => {
     expect(shellWrites("echo x 2>&1", "/repo")).toEqual([]);
     expect(shellWrites("echo x >&2", "/repo")).toEqual([]);
