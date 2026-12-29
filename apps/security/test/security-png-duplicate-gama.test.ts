@@ -38,5 +38,8 @@ describe('scanner PNG duplicate gAMA (spec/security/admission.md, "Every reviewe
   it("rejects a PNG carrying two gAMA chunks", () => {
     expect(wellFormedImage("a.png", png(gama(45455), gama(100000)))).toBeNull();
     expect(wellFormedImage("a.png", png(gama(45455), chunk("tEXt", [107, 0, 118]), gama(45455)))).toBeNull();
+    // gAMA data is exactly 4 bytes.
+    expect(wellFormedImage("a.png", png(chunk("gAMA", [0, 0, 0xb1])))).toBeNull();
+    expect(wellFormedImage("a.png", png(chunk("gAMA", [0, 0, 0xb1, 0x8f, 0])))).toBeNull();
   });
 });

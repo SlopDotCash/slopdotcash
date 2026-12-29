@@ -33,7 +33,7 @@ function wellFormedPng(bytes: Uint8Array): boolean {
     if (first && (type !== "IHDR" || length !== 13)) return false;
     if (!first && type === "IHDR") return false;
     if (type === "gAMA") {
-      if (gama) return false;
+      if (gama || length !== 4) return false;
       gama = true;
     }
     if (first) {
