@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees infura-quicknode-turnkey SDK imports", () => {
+    const root = makeTempDir("vs-emu-infura-quicknode-turnkey-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "infura";',
+        'import x1 from "@quicknode/sdk";',
+        'import x2 from "@turnkey/sdk-server";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["infura", "quicknode", "turnkey"]);
+  });
+});
