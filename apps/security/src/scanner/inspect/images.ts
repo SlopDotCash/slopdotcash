@@ -196,6 +196,7 @@ function tablesEnd(bytes: Uint8Array, directoryEnd: number, tables: ReadonlyArra
     tags.add(table.tag);
     end = Math.max(end, table.offset + table.length);
   }
+  if (tags.has("prop") && !tags.has("glyf") && !tags.has("CFF ") && !tags.has("CFF2")) return null;
   return end;
 }
 
