@@ -127,6 +127,20 @@ describe("version-check semver, cache, and project detection", () => {
     writeFile(path.join(bomCatalog, "pnpm-workspace.yaml"), "\uFEFFcatalog:\n  vibestack: 1.2.3\n");
     expect(detectProjectVibestack(bomCatalog).specifier).toBe("1.2.3");
 
+    const namedCatalog = makeTempDir("vs-ver-named-catalog-");
+    writeJson(path.join(namedCatalog, "package.json"), {
+      name: "named-catalog-app",
+      devDependencies: { vibestack: "catalog:pinned" },
+    });
+    writeFile(
+      path.join(namedCatalog, "pnpm-workspace.yaml"),
+      "catalogs:\n  other:\n    vibestack: 9.9.9\n  pinned:\n    vibestack: https://github.com/lalalune/vibestack/releases/latest/download/vibestack.tgz\n",
+    );
+    expect(detectProjectVibestack(namedCatalog)).toMatchObject({
+      specifier: "https://github.com/lalalune/vibestack/releases/latest/download/vibestack.tgz",
+      movingLatestUrl: true,
+    });
+
     const bomPackage = makeTempDir("vs-ver-bom-package-");
     writeFile(
       path.join(bomPackage, "package.json"),
