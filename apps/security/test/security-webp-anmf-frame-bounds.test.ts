@@ -58,6 +58,19 @@ describe("WebP ANMF frame bounds", () => {
     expect(wellFormedImage("a.webp", animated(anmf(0, 0, 10, 9)))).toBeNull();
     // Stored x = 5 is pixel x = 10, already outside the canvas.
     expect(wellFormedImage("a.webp", animated(anmf(5, 0, 1, 1)))).toBeNull();
+    // Truncated ANMF chunks must not skip the check: size 0, a
+    // 12-byte partial header, and a 16-byte header with no
+    // frame-data subchunk are all rejected.
+    expect(wellFormedImage("a.webp", animated(chunk("ANMF", new Uint8Array(0))))).toBeNull();
+    expect(
+      wellFormedImage("a.webp", animated(chunk("ANMF", new Uint8Array([...u24(100), ...u24(0), ...u24(0), ...u24(0)])))),
+    ).toBeNull();
+    expect(
+      wellFormedImage(
+        "a.webp",
+        animated(chunk("ANMF", new Uint8Array([...u24(0), ...u24(0), ...u24(9), ...u24(7), ...u24(100), 0]))),
+      ),
+    ).toBeNull();
     // A later frame is bounded too, even when the first frame fits.
     expect(wellFormedImage("a.webp", animated(anmf(0, 0, 10, 8), anmf(0, 4, 1, 1)))).toBeNull();
   });
