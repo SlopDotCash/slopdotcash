@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees magicbell-iterable-loops SDK imports", () => {
+    const root = makeTempDir("vs-emu-magicbell-iterable-loops-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "@magicbell/core";',
+        'import x1 from "@iterable/api";',
+        'import x2 from "loops";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["iterable", "loops", "magicbell"]);
+  });
+});
