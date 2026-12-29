@@ -183,6 +183,30 @@ function exactPath(value: string | undefined, path: string): boolean {
   return decoded === path && gitQuotedPath(decoded) === value;
 }
 
+/**
+ * A genuine git section with no text lines: an empty file added/deleted, a
+ * binary delta, or a mode-only change. Such a path has no line counts; it
+ * must not void the counts of the text files beside it (the combined-parent
+ * collector already skips no-line sections the same way). Returns the path
+ * when the section is exactly that shape for a path in the resolution.
+ */
+function noLineSectionPath(section: string, resolution: Automatic, seen: ReadonlySet<string>): string | null {
+  const lines = section.split("\n");
+  if (lines.some((line) => line.startsWith("--- ") || line.startsWith("+++ ") || line.startsWith("@@ "))) return null;
+  const body = lines.slice(1).filter((line) => line !== "");
+  const noLine =
+    body.some((line) => line === "GIT binary patch" || /^Binary files .* differ$/u.test(line)) ||
+    (body.some((line) => line.startsWith("new file mode ") || line.startsWith("deleted file mode ")) &&
+      body.every((line) => /^(new file mode|deleted file mode|index) /u.test(line))) ||
+    (body.some((line) => line.startsWith("old mode ")) &&
+      body.every((line) => /^(old mode|new mode|index) /u.test(line)));
+  if (!noLine) return null;
+  const path = resolution.paths.find(
+    (candidate) => !seen.has(candidate) && lines[0] === `${gitQuotedPath(`a/${candidate}`)} ${gitQuotedPath(`b/${candidate}`)}`,
+  );
+  return path ?? null;
+}
+
 function automaticSection(section: string, resolution: Automatic, counted: ReadonlyArray<LineCount>): LineCount | null {
   const lines = section.split("\n");
   const oldPath = headerPath(lines.find((line) => line.startsWith("--- ")), "---", "a", true);
@@ -258,9 +282,16 @@ export function mergeResolutionLineCounts(resolution: Resolution, commit: Resolv
   const sections = resolution.patch.split(/^diff --git /mu).slice(1);
   if (sections.length !== resolution.paths.length) return null;
   const files: LineCount[] = [];
+  const seen = new Set<string>();
   for (const section of sections) {
+    const noLinePath = noLineSectionPath(section, resolution, seen);
+    if (noLinePath !== null) {
+      seen.add(noLinePath);
+      continue;
+    }
     const file = automaticSection(section, resolution, files);
-    if (file === null) return null;
+    if (file === null || seen.has(file.path)) return null;
+    seen.add(file.path);
     files.push(file);
   }
   return files;

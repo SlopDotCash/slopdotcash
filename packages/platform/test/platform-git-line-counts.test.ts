@@ -39,4 +39,27 @@ describe("mergeResolutionLineCounts", () => {
       },
     );
   });
+
+  it("counts the text files beside empty, binary, and mode-only sections instead of voiding the whole merge", () => {
+    const text = `diff --git a/witness.txt b/witness.txt\nindex ${oid("1")}..${oid("2")} 100644\n--- a/witness.txt\n+++ b/witness.txt\n@@ -1 +1 @@\n-old\n+new\n`;
+    const empty = `diff --git a/empty.txt b/empty.txt\nnew file mode 100644\nindex ${oid("0")}..${oid("3")}\n`;
+    const binary = `diff --git a/logo.png b/logo.png\nindex ${oid("4")}..${oid("5")} 100644\nGIT binary patch\nliteral 3\nKcmZQzU|?vv\n\nliteral 0\nHcmV@<O00001\n\n`;
+    const modeOnly = `diff --git a/run.sh b/run.sh\nold mode 100644\nnew mode 100755\n`;
+    const patch = text + empty + binary + modeOnly;
+    const counts = mergeResolutionLineCounts(
+      {
+        commitSha: oid("a"),
+        parents: [oid("b"), oid("c")],
+        gitVersion: "git version 2.56.0",
+        automaticTree: oid("d"),
+        resolvedTree: oid("e"),
+        hadConflicts: false,
+        patch,
+        patchSha256: sha256Of(patch),
+        paths: ["witness.txt", "empty.txt", "logo.png", "run.sh"],
+      },
+      commit,
+    );
+    assert.deepStrictEqual(counts, [{ path: "witness.txt", additions: 1, deletions: 1 }]);
+  });
 });
