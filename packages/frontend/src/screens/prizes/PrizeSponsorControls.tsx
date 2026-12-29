@@ -49,12 +49,12 @@ function RegistrationWait({ section, actor, pot, followMs, reload, setRegistrati
   return <p role="status">{prizeText.waitingVault}</p>;
 }
 
-function CreationHash({ pot, actor, busy, act, reload }: Pick<Controls, "pot" | "actor" | "busy" | "act" | "reload">) {
+export function CreationHash({ pot, actor, busy, act, reload }: Pick<Controls, "pot" | "actor" | "busy" | "act" | "reload">) {
   const [hash, setHash] = useState("");
   return (
     <div className="flex flex-col gap-3">
       <Field label="Creation transaction">
-        <Input value={hash} autoComplete="off" spellCheck={false} onChange={(event) => setHash(event.target.value)} />
+        <Input value={hash} disabled={busy} autoComplete="off" spellCheck={false} onChange={(event) => setHash(event.target.value)} />
       </Field>
       <div>
         <Button variant="secondary" loading={busy} disabled={hash.trim() === ""} onClick={() => act(registerVault(actor, pot.id, hash.trim()), reload)}>Register the vault</Button>
@@ -98,7 +98,7 @@ function SignatureWait({ section, pot, actor, batch, followMs, stepWaitMs, walle
   );
 }
 
-function PicksForm(props: Controls) {
+export function PicksForm(props: Controls) {
   const { pot, actor, busy, act, reload, symbol } = props;
   const [rows, setRows] = useState<ReadonlyArray<Row>>(() => [emptyRow(0)]);
   const [problem, setProblem] = useState("");
@@ -126,13 +126,13 @@ function PicksForm(props: Controls) {
         <fieldset key={row.key} className="grid min-w-0 gap-3 md:grid-cols-[1fr_1fr_2fr]">
           <legend className="sr-only">Pick {index + 1}</legend>
           <Field label={`GitHub login ${index + 1}`}>
-            <Input value={row.login} autoComplete="off" onChange={(event) => edit(index, { login: event.target.value })} />
+            <Input value={row.login} disabled={busy} autoComplete="off" onChange={(event) => edit(index, { login: event.target.value })} />
           </Field>
           <Field label={`Amount ${index + 1} (${symbol})`}>
-            <Input inputMode="decimal" value={row.amount} onChange={(event) => edit(index, { amount: event.target.value })} />
+            <Input inputMode="decimal" value={row.amount} disabled={busy} onChange={(event) => edit(index, { amount: event.target.value })} />
           </Field>
           <Field label={`Reason ${index + 1}`}>
-            <Input value={row.reason} onChange={(event) => edit(index, { reason: event.target.value })} />
+            <Input value={row.reason} disabled={busy} onChange={(event) => edit(index, { reason: event.target.value })} />
           </Field>
         </fieldset>
       ))}
