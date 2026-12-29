@@ -104,8 +104,9 @@ fixed fee changes no project by itself.
 
 The fixed fee is published switched off
 ([terms](./submissionFeeTerms.md)). While it is off, no owner or administrator
-can save a setting with `flat`: a revision that carries it is refused like any
-other unknown field (operator decision, 29 December 2026). One already stored is
+can save an enabled setting with `flat`: a revision that carries it is refused
+like any other unknown field, while one that turns it off is accepted, so the fee
+can always be turned off (operator decision, 29 December 2026). One already stored is
 still read back, so a data run or an earlier release never stops at such a
 project, and it asks the older 2.00 fee. Once it is on, such a project is asked for through the
 [card gate](../slopbot/cardGate.md), and the older gate asks nothing new there.

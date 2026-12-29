@@ -920,7 +920,7 @@ export function definitionProblem(value: unknown, trusted: Trusted): string | un
   return problemOf(() => {
     const project = validateProjectDefinition(value, { trusted, historical: false });
     const fee = isRecord(project.slopbot) ? project.slopbot.submissionFee : undefined;
-    if (!flatFeeSwitchedOn && isRecord(fee) && fee.flat !== undefined) fail("project.slopbot.submissionFee has unexpected or missing fields");
+    if (!flatFeeSwitchedOn && isRecord(fee) && fee.flat !== undefined && fee.enabled === true) fail("project.slopbot.submissionFee has unexpected or missing fields");
   });
 }
 
