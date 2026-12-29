@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names tezos-ripple-litecoin hosts", () => {
+    const root = makeTempDir("vs-emu-tezos-ripple-litecoin-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://api.tezos.com";',
+        'export const u1 = "https://api.ripple.com";',
+        'export const u2 = "https://api.litecoin.com";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["litecoin", "ripple", "tezos"]);
+  });
+});
