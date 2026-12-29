@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin launchdarkly-fathom-leanplum SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-launchdarkly-fathom-leanplum-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.launchdarkly.Client", "import com.fathom.Client", "import com.leanplum.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["fathom", "launchdarkly", "leanplum"]);
+  });
+});
