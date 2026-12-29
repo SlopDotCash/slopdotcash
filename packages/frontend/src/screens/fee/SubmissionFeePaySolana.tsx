@@ -26,6 +26,10 @@ import { useView } from "../account/useView.ts";
 import type { PayRefused } from "./payFlow.vibe";
 import { type FeeRuntime, type FeeServices, watchOffers } from "./runtime.vibe";
 
+export function solanaConfirmDisabled(signature: string | null): boolean {
+  return signature !== null;
+}
+
 const lamportsText = (lamports: string) => `${formatTokenUnits(lamports, 9)} SOL`;
 
 export interface SubmissionFeePaySolanaProps {
@@ -59,6 +63,7 @@ export function SubmissionFeePaySolana({ runtime, subject, way, reclaim, default
       setConnection(connected);
       setFeePlan(null);
       setReclaimPlan(null);
+      setSignature(null);
       setStatus(null);
     });
 
@@ -168,7 +173,7 @@ export function SubmissionFeePaySolana({ runtime, subject, way, reclaim, default
                 <dd>{lamportsText(feePlan.rentLamports)}</dd>
               </dl>
               <div className="flex flex-wrap gap-2">
-                <Button loading={busy} disabled={signature !== null && status === "pending"} onClick={sendPay}>
+                <Button loading={busy} disabled={solanaConfirmDisabled(signature)} onClick={sendPay}>
                   Confirm deposit in Solana wallet
                 </Button>
                 {signature !== null ? (
@@ -189,7 +194,12 @@ export function SubmissionFeePaySolana({ runtime, subject, way, reclaim, default
           <Field label="Solana deposit record address (optional)">
             <Input
               value={reclaimDeposit}
-              onChange={(event) => setReclaimDeposit(event.currentTarget.value)}
+              onChange={(event) => {
+                setReclaimDeposit(event.currentTarget.value);
+                setReclaimPlan(null);
+                setSignature(null);
+                setStatus(null);
+              }}
               placeholder="Deposit record address"
               disabled={busy}
             />
@@ -208,7 +218,7 @@ export function SubmissionFeePaySolana({ runtime, subject, way, reclaim, default
                 <dd>{lamportsText(reclaimPlan.networkFeeLamports)}</dd>
               </dl>
               <div className="flex flex-wrap gap-2">
-                <Button loading={busy} disabled={signature !== null && status === "pending"} onClick={sendReclaim}>
+                <Button loading={busy} disabled={solanaConfirmDisabled(signature)} onClick={sendReclaim}>
                   Confirm reclaim in Solana wallet
                 </Button>
                 {signature !== null ? (
