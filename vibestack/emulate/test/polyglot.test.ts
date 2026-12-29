@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees sequelize-mongoose-jasper SDK imports", () => {
+    const root = makeTempDir("vs-emu-sequelize-mongoose-jasper-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "sequelize";',
+        'import x1 from "mongoose";',
+        'import x2 from "jasper";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["jasper", "mongoose", "sequelize"]);
+  });
+});
