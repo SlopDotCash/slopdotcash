@@ -388,9 +388,11 @@ export function planWebDevice(opts: WebDeviceOptions): WebDevicePlan {
   }
 
   let parsedUrlPort: number | undefined;
+  let parsedServerUrl: URL | undefined;
   if (opts.serverUrl) {
     try {
       const u = new URL(opts.serverUrl);
+      parsedServerUrl = u;
       parsedUrlPort = u.port ? Number(u.port) : (u.protocol === "https:" ? 443 : 80);
     } catch {
       throw new NativeDeviceError("INVALID_OPTION", `Invalid --url value: "${opts.serverUrl}".`);
@@ -402,7 +404,16 @@ export function planWebDevice(opts: WebDeviceOptions): WebDevicePlan {
   const port = opts.port ?? parsedUrlPort ?? (rawCommand ? parsePortFromCommand(rawCommand) : undefined) ?? DEFAULT_WEB_PORT;
   const localUrl = opts.serverUrl ?? `http://127.0.0.1:${String(port)}`;
   const exposed = !isLoopbackHost(host);
-  const networkUrls = exposed ? ips.map((ip) => `http://${ip}:${String(port)}`) : [];
+  // With an explicit --url the LAN address is only a spelling of that same
+  // server when its host is loopback; keep its scheme, path and query then.
+  // A non-loopback --url is already reachable as given, and inventing
+  // http://<lan-ip>:<port> for it points phones at the wrong origin.
+  const networkUrls = !exposed ? []
+    : parsedServerUrl
+      ? (isLoopbackHost(parsedServerUrl.hostname)
+        ? ips.map((ip) => { const u = new URL(parsedServerUrl); u.hostname = ip; return u.toString(); })
+        : [])
+      : ips.map((ip) => `http://${ip}:${String(port)}`);
 
   let serverCommand: NativeCommandStep | undefined;
   if (rawCommand && !opts.reused && !opts.serverUrl) {

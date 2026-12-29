@@ -707,6 +707,13 @@ describe("init --lang, target-aware .gitignore, doctor polyglot --install, devic
     expect(lanPlan.serverCommand?.env?.PYTHONPATH).toBe(".:src");
     expect(lanPlan.serverCommand?.args).toContain("--host");
 
+    const remotePlan = planWebDevice({ appDir: pyWebDir, lanIps: ["192.168.1.50"], serverUrl: "https://example.com:8443/app?x=1" });
+    expect(remotePlan.localUrl).toBe("https://example.com:8443/app?x=1");
+    expect(remotePlan.networkUrls).toEqual([]);
+    expect(remotePlan.qr).toBeUndefined();
+    const loopbackPlan = planWebDevice({ appDir: pyWebDir, lanIps: ["192.168.1.50"], serverUrl: "https://127.0.0.1:8443/app?x=1" });
+    expect(loopbackPlan.networkUrls).toEqual(["https://192.168.1.50:8443/app?x=1"]);
+
     const androidSteps: string[] = [];
     const reusedResult = await runWebDevice({
       appDir: pyWebDir,
