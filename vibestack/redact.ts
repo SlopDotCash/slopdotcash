@@ -306,6 +306,22 @@ export function isSecretKeyName(key: string): boolean {
   ) {
     return true;
   }
+  if (last === "totp" || last === "totps") {
+    return true;
+  }
+  if (
+    (last === "code" || last === "codes") &&
+    (words[0] === "totp" ||
+      words[0] === "mfa" ||
+      words[0] === "2fa" ||
+      words[0] === "recovery" ||
+      words[0] === "backup" ||
+      words[0] === "verification" ||
+      words[0] === "authenticator" ||
+      (words[0] === "two" && words[1] === "factor"))
+  ) {
+    return true;
+  }
   return false;
 }
 
