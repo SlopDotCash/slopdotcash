@@ -197,7 +197,8 @@ function tablesEnd(bytes: Uint8Array, directoryEnd: number, tables: ReadonlyArra
     tags.add(table.tag);
     end = Math.max(end, table.offset + table.length);
   }
-  if (tags.has("vhea") && !tables.some((table) => (table.tag === "head" || table.tag === "bhed") && table.origLength >= 54)) return null;
+  const head = tables.findLast((table) => table.tag === "head" || table.tag === "bhed");
+  if (tags.has("vhea") && (head === undefined || head.origLength < 54)) return null;
   return end;
 }
 

@@ -22,12 +22,12 @@ const body = (tag: string): number[] =>
     ? header()
     : tag === "head:53"
       ? header().slice(0, 53)
-      : tag === "head:12"
+      : tag === "head:12" || tag === "bhed:12"
         ? header().slice(0, 12)
         : tag === "vhea"
           ? [0, 1, 0x10, 0, 0x03, 0x70, 0xff, 0x88, ...new Array<number>(28).fill(0)]
           : [0, 0, 0, 0];
-const name = (tag: string): string => (tag.startsWith("head:") ? "head" : tag);
+const name = (tag: string): string => (tag.startsWith("head:") ? "head" : tag.startsWith("bhed:") ? "bhed" : tag);
 const u16 = (value: number): number[] => [(value >> 8) & 0xff, value & 0xff];
 const u32 = (value: number): number[] => [(value >>> 24) & 0xff, (value >>> 16) & 0xff, (value >>> 8) & 0xff, value & 0xff];
 const ascii = (text: string): number[] => [...text].map((char) => char.charCodeAt(0));
@@ -76,5 +76,10 @@ describe('scanner sfnt vhea without head (spec/security/admission.md, "Every rev
     expect(wellFormedImage("a.ttf", sfnt(["vhea", "STAT", "head:12"]))).toBeNull();
     expect(wellFormedImage("a.woff", woff(["vhea"]))).toBeNull();
     expect(wellFormedImage("a.woff", woff(["head:53", "vhea"]))).toBeNull();
+    // head and bhed are distinct tags and can coexist; selection must
+    // match wellFormedSfnt findLast, so a truncated bhed after a full
+    // head is the head table and cannot be bypassed.
+    expect(wellFormedImage("a.ttf", sfnt(["head", "bhed:12", "vhea"]))).toBeNull();
+    expect(wellFormedImage("a.ttf", sfnt(["bhed:12", "head", "vhea"]))).toBe("sfnt");
   });
 });
