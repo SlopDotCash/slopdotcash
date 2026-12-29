@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names cigna-aetna-humana hosts", () => {
+    const root = makeTempDir("vs-emu-cigna-aetna-humana-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://api.cigna.com";',
+        'export const u1 = "https://api.aetna.com";',
+        'export const u2 = "https://api.humana.com";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["aetna", "cigna", "humana"]);
+  });
+});
