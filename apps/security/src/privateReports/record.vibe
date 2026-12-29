@@ -29,7 +29,7 @@ effect function recordedActors(projectId: string) {
 
 function permissionRead(read: AuthorityRead): Read {
   if (read.permission === "PermissionUnavailable" || read.installation === "InstallationUnavailable") return "ReadUnavailable"
-  return read.installation === "Installed" && read.permission === "PermissionVerified" ? "ReadYes" : "ReadNo"
+  return read.installation === "Installed" && read.repositoryAdmin === true ? "ReadYes" : "ReadNo"
 }
 
 export effect function unlistedAuthority(projectId: string, viewerGithubId: string) {

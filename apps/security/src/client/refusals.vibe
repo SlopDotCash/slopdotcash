@@ -642,7 +642,6 @@ export const postSecuritySubmissions = {
   idempotencyConflictThatRequestKeyWas: { status: 409, error: "idempotency_conflict", message: "That request key was already used.", headers: jsonPrivateNoStoreRobotsTag },
   participationBannedThisAccountCannotSubmit: { status: 403, error: "participation_banned", message: "This account cannot submit a new report.", headers: jsonPrivateNoStoreRobotsTag },
   reportRequired: { status: 400, error: "report_required", message: "Submit the complete private report through Slop.", headers: jsonPrivateNoStoreRobotsTag },
-  privateReportsClosed: { status: 409, error: "private_reports_closed", message: "This repository is not taking private reports.", headers: jsonPrivateNoStoreRobotsTag },
   privateReportsFull: { status: 429, error: "private_reports_full", message: "This repository has taken today's five reports. Send yours again tomorrow (UTC).", headers: jsonPrivateNoStoreRobotsTag },
   privateReportsUnread: { status: 503, error: "github_unavailable", message: "GitHub did not answer, so nothing was sent. Try again.", headers: jsonPrivateNoStoreRobotsTag },
   ...withParticipationBannedThisAccountCannotStart,

@@ -151,8 +151,10 @@ effect function plannedFor(loaded: Loaded, allowModel: boolean, timeoutMs: numbe
   } satisfies Planned
 }
 
+const unlistedCasesPerRun = 5
+
 effect function passed(runId: number, mode: ActiveMode, nowMs: number, limits: RoutineLimits, tally: Tally, unlisted: boolean) {
-  for (const candidate of try candidates(mode, nowMs, limits.casesPerRun - tally.examined, unlisted)) {
+  for (const candidate of try candidates(mode, nowMs, unlisted ? unlistedCasesPerRun : limits.casesPerRun, unlisted)) {
     tally.examined += 1
     const loaded = try routineAt(candidate.id, mode, nowMs)
     if (!readable(loaded.routine)) continue

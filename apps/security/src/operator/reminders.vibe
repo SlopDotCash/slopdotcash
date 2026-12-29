@@ -67,7 +67,7 @@ export effect function sendOwnerReminders(queue: ReadonlyArray<SecurityQueueProj
                 SELECT first.actor_github_id
                   FROM projects lp
                   JOIN project_revisions first
-                    ON first.project_id = lp.id AND first.revision = 1
+                    ON first.project_id = lp.id AND first.revision = COALESCE((SELECT k.revision FROM project_revision_kinds k WHERE k.project_id = lp.id AND k.kind = 'ListingOpened'), 1)
                  WHERE lp.id = ${entry.projectId} AND lp.source_application_id IS NULL
                    AND first.actor_github_id IS NOT NULL
               ) listed
@@ -90,7 +90,7 @@ export effect function sendOwnerReminders(queue: ReadonlyArray<SecurityQueueProj
                       SELECT first.actor_github_id
                         FROM projects lp
                         JOIN project_revisions first
-                          ON first.project_id = lp.id AND first.revision = 1
+                          ON first.project_id = lp.id AND first.revision = COALESCE((SELECT k.revision FROM project_revision_kinds k WHERE k.project_id = lp.id AND k.kind = 'ListingOpened'), 1)
                        WHERE lp.id = ${entry.projectId} AND lp.source_application_id IS NULL
                          AND first.actor_github_id IS NOT NULL
                     ))

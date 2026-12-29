@@ -2776,7 +2776,7 @@
     },
     {
       "path": "spec/backend/privateReportSetup.md",
-      "sha256": "5e75e06cad42d3dc7df7f886f02c09ecf0b8802e600b3ecb4974469fa960ce42",
+      "sha256": "152d54e7f73d90e305335d5d026461be03e9f7b7a3daface739a42a404f746c7",
       "module": "backend__privateReportSetup",
       "stories": [
         {
@@ -2799,7 +2799,7 @@
         },
         {
           "heading": "Story: Switch private reports from Slopbot's setup / The report page opens only while a report could be sent",
-          "line": 52,
+          "line": 53,
           "definitions": [
             "PageState",
             "pageState",
@@ -3328,7 +3328,7 @@
     },
     {
       "path": "spec/backend/projects.md",
-      "sha256": "434b1f4de178f4d8d247b19f55498212aaee44c85c0fa3e7e7e9f23b6a34e4e8",
+      "sha256": "f6e60fa63e2044fe469159c470515373929319d78d93be030a9088a9ae946cc4",
       "module": "backend__projects",
       "stories": [
         {
@@ -3337,11 +3337,11 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority",
-          "line": 405
+          "line": 408
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval",
-          "line": 924
+          "line": 927
         }
       ],
       "rules": [
@@ -3441,7 +3441,7 @@
         },
         {
           "heading": "Story: Create or publish a project without routine approval / An external prize opens through self-service with its rules, its event window and its founder's pledge, before the event starts",
-          "line": 282,
+          "line": 285,
           "definitions": [
             "PrizeTerms",
             "maxPledgeBasisPoints",
@@ -3455,7 +3455,7 @@
         },
         {
           "heading": "Story: Create or publish a project without routine approval / An applicant cancels a pending application or update without GitHub access",
-          "line": 335,
+          "line": 338,
           "definitions": [
             "canCancelApplication",
             "cancelApplication",
@@ -3467,7 +3467,7 @@
         },
         {
           "heading": "Story: Create or publish a project without routine approval / The setup check activates a paused project that passes every check",
-          "line": 356,
+          "line": 359,
           "definitions": [
             "InstallationRead",
             "SetupCheck",
@@ -3480,7 +3480,7 @@
         },
         {
           "heading": "Story: Create or publish a project without routine approval / A revision's reward records the named fee rate of its rail",
-          "line": 388,
+          "line": 391,
           "definitions": [
             "FeeRail",
             "railFeeBasisPoints"
@@ -3488,7 +3488,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / Owner revisions publish at once against the expected revision",
-          "line": 407,
+          "line": 410,
           "definitions": [
             "Clearance",
             "ConsentChoice",
@@ -3516,7 +3516,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / An honor-system promise is the owner's opt-in on a positive monthly pool and changes no amount or payment",
-          "line": 543,
+          "line": 546,
           "definitions": [
             "HonorField",
             "RewardPromise",
@@ -3530,7 +3530,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / The maintainer share is an owner setting whose history only the server writes",
-          "line": 577,
+          "line": 580,
           "definitions": [
             "ShareEntry",
             "maxShareBasisPoints",
@@ -3549,7 +3549,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / An external prize keeps its event window and founder, and its pledge only rises once the event starts",
-          "line": 637,
+          "line": 640,
           "definitions": [
             "prizeRevisionAccepted",
             "ownerPledgeChange",
@@ -3563,7 +3563,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / Appending a repository pauses the project and its work counts from next month",
-          "line": 678,
+          "line": 681,
           "definitions": [
             "appendable",
             "facts2",
@@ -3578,7 +3578,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / Automatic-closure consent changes only by an owner revision or an administrator exception",
-          "line": 715,
+          "line": 718,
           "definitions": [
             "lawConsentOnlySaveRecordsConsentChange",
             "stepConsentChangesOnlyByOwnerOrAdministratorRevision"
@@ -3586,7 +3586,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / A current maintainer removes a project and a lost reply can be retried",
-          "line": 739,
+          "line": 742,
           "definitions": [
             "Removal",
             "canRemove",
@@ -3600,7 +3600,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / A finalized owner vault registration appends one revision for the current maintainer",
-          "line": 781,
+          "line": 784,
           "definitions": [
             "VaultPurpose",
             "VaultRegistration",
@@ -3619,7 +3619,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / A current repository administrator moves the integration branch with a committed declaration",
-          "line": 859,
+          "line": 862,
           "definitions": [
             "BranchChange",
             "canMoveBranch",
@@ -3634,7 +3634,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / Administrators hold, delist, change the steward or place a project",
-          "line": 926,
+          "line": 929,
           "definitions": [
             "Exception",
             "exceptionAppendsValid",
@@ -3653,7 +3653,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / A restriction retires the listing and reinstatement restores only a paused Community listing",
-          "line": 1050,
+          "line": 1053,
           "definitions": [
             "retirableForRestriction",
             "withRestrictionRetirement",
@@ -3666,7 +3666,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / Funding is a fact of the current revision and the clock only advances",
-          "line": 1080,
+          "line": 1083,
           "definitions": [
             "canAdvanceMonth",
             "advanceMonth",
@@ -3677,7 +3677,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / Reachable registry outcomes",
-          "line": 1106,
+          "line": 1109,
           "definitions": [
             "listed",
             "sometimesCreatedPaused",
@@ -3742,83 +3742,83 @@
         },
         {
           "target": "../settlement/prizePots.md",
-          "line": 314
-        },
-        {
-          "target": "../frontend/projections.md",
           "line": 317
         },
         {
+          "target": "../frontend/projections.md",
+          "line": 320
+        },
+        {
           "target": "../settlement/money.md",
-          "line": 393
+          "line": 396
         },
         {
           "target": "../security/reportDeposit.md",
-          "line": 414
-        },
-        {
-          "target": "./readyLabelSettings.md",
           "line": 417
         },
         {
-          "target": "./intakeCap.md",
-          "line": 418
-        },
-        {
-          "target": "./submissionFeeSettings.md",
-          "line": 418
-        },
-        {
-          "target": "./evaluationOptIn.md",
-          "line": 419
-        },
-        {
-          "target": "../points/seasons.md",
+          "target": "./readyLabelSettings.md",
           "line": 420
         },
         {
+          "target": "./intakeCap.md",
+          "line": 421
+        },
+        {
+          "target": "./submissionFeeSettings.md",
+          "line": 421
+        },
+        {
+          "target": "./evaluationOptIn.md",
+          "line": 422
+        },
+        {
+          "target": "../points/seasons.md",
+          "line": 423
+        },
+        {
           "target": "./closureConsent.md",
-          "line": 425
+          "line": 428
         },
         {
           "target": "../frontend/projectLinks.md",
-          "line": 431
+          "line": 434
         },
         {
           "target": "./closureConsent.md",
-          "line": 433
+          "line": 436
         },
         {
           "target": "./projectComposition.md",
-          "line": 461
+          "line": 464
         },
         {
           "target": "../frontend/views.md",
-          "line": 601
-        },
-        {
-          "target": "../settlement/maintainerShare.md",
           "line": 604
         },
         {
+          "target": "../settlement/maintainerShare.md",
+          "line": 607
+        },
+        {
           "target": "./projectComposition.md",
-          "line": 749
+          "line": 752
         },
         {
           "target": "../settlement/money.md",
-          "line": 787
+          "line": 790
         },
         {
           "target": "../settlement/vaultSnapshots.md",
-          "line": 809
+          "line": 812
         },
         {
           "target": "../security/program.md",
-          "line": 813
+          "line": 816
         },
         {
           "target": "./projectComposition.md",
-          "line": 869
+          "line": 872
         }
       ]
     },
@@ -31307,7 +31307,7 @@
     },
     {
       "path": "spec/security/privateReports.md",
-      "sha256": "9dbdf52ff9fbb56d0dc78502bc30845b5b054227bc8f941825803572ff4315b8",
+      "sha256": "69bcbd23460bc40bd2cdb957a22d2129959040a43b16eac22f88c30751a0604d",
       "module": "security__privateReports",
       "stories": [
         {
@@ -31341,7 +31341,7 @@
         },
         {
           "heading": "Story: Take private reports for a repository without listing it / A new report needs the switch on and the same public repository with Slopbot on it now",
-          "line": 68,
+          "line": 71,
           "definitions": [
             "dailyReports",
             "ReportOutcome",
@@ -31364,7 +31364,7 @@
         },
         {
           "heading": "Story: Take private reports for a repository without listing it / Only a live repository permission opens a report, never a recorded owner",
-          "line": 116,
+          "line": 121,
           "definitions": [
             "RecordRole",
             "readsReports",
@@ -31373,7 +31373,7 @@
         },
         {
           "heading": "Story: Take private reports for a repository without listing it / Unlisted reports get their own daily share and never go before a listed project's",
-          "line": 138,
+          "line": 144,
           "definitions": [
             "Lane",
             "Workload",
@@ -31385,7 +31385,7 @@
         },
         {
           "heading": "Story: Take private reports for a repository without listing it / Counts for the operator name no repository",
-          "line": 162,
+          "line": 169,
           "definitions": [
             "byValues",
             "administratorValues",
@@ -31423,27 +31423,27 @@
         },
         {
           "target": "./intake.md",
-          "line": 77
+          "line": 80
         },
         {
           "target": "./reportingReadiness.md",
-          "line": 85
+          "line": 90
         },
         {
           "target": "./continuity.md",
-          "line": 119
+          "line": 126
         },
         {
           "target": "./screening.md",
-          "line": 140
+          "line": 146
         },
         {
           "target": "./assessment.md",
-          "line": 140
+          "line": 146
         },
         {
           "target": "./routineDecisions.md",
-          "line": 141
+          "line": 147
         }
       ]
     },

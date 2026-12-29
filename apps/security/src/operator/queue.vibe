@@ -271,7 +271,7 @@ export effect function runSecurityQueueRetry() {
   const found = try openScreenings()
   const routed = try routeUnrouted(found, nowMs)
   const listed = try laneRetry(found, false, DAILY_ATTEMPT_LIMIT, nowMs, routed)
-  if (listed.ran || listed.reason === "not-started") return listed
+  if (listed.ran) return listed
   const unlisted = try laneRetry(found, true, unlistedDailyShare, nowMs, routed)
   return unlisted.ran ? unlisted : listed
 }

@@ -54,8 +54,8 @@ effect function boundRevisions(revisions: ReadonlyArray<unknown>, definitions: R
     if (manifest === undefined || decoded === undefined || typeof row.projectId !== "string" || typeof row.revision !== "number" || typeof row.manifestSha256 !== "string") {
       throw refuse("project revision has an unexpected shape")
     }
-    const previous = latest.get(row.projectId) ?? 0
-    if (manifest.id !== row.projectId || row.revision !== previous + 1 || (try sha256Hex(encoded(manifest))) !== row.manifestSha256) {
+    const previous = latest.get(row.projectId)
+    if (manifest.id !== row.projectId || (previous === undefined ? row.revision !== 1 && row.revision !== 2 : row.revision !== previous + 1) || (try sha256Hex(encoded(manifest))) !== row.manifestSha256) {
       throw refuse(`project revision ${row.projectId}@${row.revision} is out of order or does not match its digest`)
     }
     latest.set(row.projectId, row.revision)

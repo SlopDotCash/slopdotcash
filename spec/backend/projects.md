@@ -211,7 +211,7 @@ pure def alwaysCreatedFacts(p: Project): bool =
 pure def alwaysPublishedApplicationCreated(p: Project): bool =
   p.application == ApplicationPublished implies p.revision > 0 and p.creator == p.applicant
 pure def stepCreatorFixed(before: Project, via: str, after: Project): bool =
-  before.creator > 0 implies after.creator == before.creator and (after.referrer == before.referrer or via == "listUnlisted")
+  before.creator > 0 implies ((after.creator == before.creator and after.referrer == before.referrer) or via == "listUnlisted")
 pure def lawDecidedLegacyApplicationsRefuse(p: Project, by: int, creation: Creation): bool =
   p.application == ApplicationDecidedLegacy implies not(canPublishApplication(p, by, creation)) and not(canCancelApplication(p, by))
 ```
@@ -237,8 +237,11 @@ so its reports keep their project and their history. Listing it passes every
 check a creation passes and nothing less. It appends a `ListingOpened`
 revision: paused, in Community, with the creation's steward, branch, license,
 consent, promise and share, counting work from the month it is listed, as a
-creation does. The setup check then queues the admission scan. The account that
-opened the record stays its creator. The record had no referrer, so the one the
+creation does. The unlisted revision is never published, so a listed record's
+public history begins at its second revision, and a registry read accepts a
+history that begins at the first or second and refuses any other. The setup check then queues the admission scan. The account that
+lists it becomes its creator, so whoever opened the record holds nothing in the
+project by having done so. The record had no referrer, so the one the
 listing names is recorded then and never changes afterwards.
 
 ```quint
@@ -254,7 +257,7 @@ pure def openUnlisted(p: Project, by: int, opening: Opening): Project =
 pure def canListUnlisted(p: Project, by: int, creation: Creation): bool =
   p.retirement == NeverListed and listingFactsValid(p, by, creation) and referrerValid(by, creation)
 pure def listUnlisted(p: Project, by: int, creation: Creation): Project =
-  { ...listedAs(ListingOpened, by, creation, p), retirement: NotRetired, referrer: creation.referrer }
+  { ...listedAs(ListingOpened, by, creation, p), retirement: NotRetired, creator: by, referrer: creation.referrer }
 pure val opening1: Opening = { authority: owner1, repositoryAdmin: true, facts: facts1 }
 pure val openingValues = Set(opening1, { ...opening1, repositoryAdmin: false }, { ...opening1, facts: { ...facts1, public: false } },
   { ...opening1, authority: { ...owner1, permission: PermissionUnavailable } })

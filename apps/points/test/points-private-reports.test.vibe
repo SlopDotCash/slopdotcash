@@ -28,6 +28,7 @@ interface Access {
   readonly missing: Set<number>
   readonly private: Set<number>
   readonly admins: Set<string>
+  readonly writers: Set<string>
   readonly names: Map<number, string>
   down: boolean
 }
@@ -49,7 +50,7 @@ function accessAnswer(request: Request, access: Access) {
   return Response.json({
     installation: "installed",
     installationId: 77,
-    permission: access.admins.has(query.get("githubId") ?? "") ? "admin" : query.get("githubId") === String(writerId) ? "write" : "none",
+    permission: access.admins.has(query.get("githubId") ?? "") ? "admin" : access.writers.has(query.get("githubId") ?? "") ? "write" : "none",
     roleName: null,
     ...query.get("includeRepository") === "1" ? { repository: { id, node_id: `R_${id}`, full_name: path, private: access.private.has(id), owner } } : {},
   })
@@ -68,6 +69,7 @@ const Built = Layer.effect(World, effect {
     missing: new Set([bareId]),
     private: new Set(),
     admins: new Set([String(ownerId), String(otherAdminId)]),
+    writers: new Set([String(writerId)]),
     names: new Map([[repoId, `member-${ownerId}/tool`], [bareId, `member-${ownerId}/bare`], [listedRepoId, `member-${ownerId}/listed`]]),
     down: false,
   }
@@ -167,6 +169,16 @@ effect function mentions(routes: ReadonlyArray<AnyRoute>, projectId: string, hid
   return { found, read }
 }
 
+effect function registryReads() {
+  const area = try Area
+  const read: unknown[] = []
+  for (const path of ["/api/v1/projects", "/api/v1/project-revisions", "/api/v1/merge-activity"]) {
+    const answer = try area.get(path)
+    read.push([path, answer.status, answer.body])
+  }
+  return read
+}
+
 function listing(id: string, repositoryId: number, name: string, commitSha: string, fileSha256: string) {
   const repository = `member-${ownerId}/${name}`
   return {
@@ -242,7 +254,9 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       noKey: [404, "not_found"],
     })
 
+    const registryBefore = try registryReads()
     const on = try flip(owner, true)
+    const registryAfter = try registryReads()
     const opened = try page()
     const projectId = String(field(opened.body, "projectId"))
     const stored = try area.sql("SELECT id, status, revision, json_extract(manifest, '$.listingTier') AS tier, json_extract(manifest, '$.security.reportDeposit') AS deposit, json_extract(manifest, '$.reward.monthlyCapMinor') AS cap FROM projects")
@@ -258,6 +272,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       opened: [opened.status, opened.body],
       stored,
       scans,
+      collectorRegistry: registryAfter,
       public: publicSweep.found,
       stranger: strangerSweep.found,
       owner: ownerLists.found,
@@ -270,6 +285,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       opened: [200, { repo: tool, projectId: `member-${ownerId}-tool` }],
       stored: [{ id: `member-${ownerId}-tool`, status: "paused", revision: 1, tier: "unlisted", deposit: 0, cap: "0" }],
       scans: [{ n: 0 }],
+      collectorRegistry: registryBefore,
       public: [],
       stranger: [],
       owner: ["/api/v1/project-github/owned-repositories"],
@@ -294,8 +310,11 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     const afterOther = try submissions(otherAdmin)
     access.admins.delete(String(ownerId))
     const ownerRemoved = try submissions(owner)
+    access.writers.add(String(ownerId))
+    const ownerWrites = try submissions(owner)
+    access.writers.delete(String(ownerId))
     access.admins.add(String(ownerId))
-    try same({ first: first.status, state, deposits, beforeOther, notices, joined: joined.status, afterOther, ownerRemoved }, {
+    try same({ first: first.status, state, deposits, beforeOther, notices, joined: joined.status, afterOther, ownerRemoved, ownerWrites }, {
       first: 201,
       state: "legitimate",
       deposits: [{ n: 0 }],
@@ -304,6 +323,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       joined: 200,
       afterOther: [firstCase.id],
       ownerRemoved: [],
+      ownerWrites: [],
     })
 
     access.missing.add(repoId)
@@ -312,12 +332,17 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     access.missing.delete(repoId)
     access.private.add(repoId)
     const privateReport = try report(reporter, projectId, "private-report")
+    try Effect.try(() => Object.assign(github.world.repo(tool), { private: true }))
+    const strangerAsks = try flip(reporter, true)
+    const adminAsks = try flip(owner, true)
+    try Effect.try(() => Object.assign(github.world.repo(tool), { private: false }))
+    try same({ strangerAsks: outcome(strangerAsks), adminAsks: outcome(adminAsks) }, { strangerAsks: [404, "not_found"], adminAsks: [409, "repository_private"] })
     access.private.delete(repoId)
     access.down = true
     const unreadReport = try report(reporter, projectId, "unread-report")
     const unreadPage = try page()
     access.down = false
-    try same([uninstalledReport, uninstalledPage, privateReport, unreadReport, unreadPage].map((answer) => answer.status), [409, 404, 409, 503, 503])
+    try same([uninstalledReport, uninstalledPage, privateReport, unreadReport, unreadPage].map((answer) => answer.status), [404, 404, 404, 503, 503])
 
     const byWriterOff = try flip(writer, false)
     const byWriterRead = try standing(writer)
@@ -332,7 +357,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       byWriterOff: [403, "not_administrator"],
       byWriterRead: { repo: tool, reader: "not-administrator", on: false, listedAs: null },
       off: { repo: tool, reader: "administrator", on: false, listedAs: null },
-      offReport: [409, "private_reports_closed"],
+      offReport: [404, "project_not_found"],
       offPage: 404,
       offRead: [firstCase.id],
       offDetail: description,
