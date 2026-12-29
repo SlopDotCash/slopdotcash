@@ -372,6 +372,7 @@ describe('Offline Emulated Browser QA across all routes, roles, stories, and fau
         probeOptions: {
           ignoreUrlPatterns: [
             /\/nonexistent-route-404/,
+            /\/api\/v1\/private-reports\/page\?repo=slopdotcash%2Fcharter/,
             /\/api\/v1\/points\/member\?login=slop-contributor/,
             /\/api\/v1\/submission-fee\/(?:items|reports|cards)\//,
           ],

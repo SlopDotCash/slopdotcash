@@ -363,7 +363,7 @@ function unlistedFromOpening(repository: number, branch: number, owner: number):
     exclusions: [],
     shareHistory: [],
   });
-  return { ...manifest, listingTier: "unlisted" };
+  return { ...manifest, listingTier: "unlisted", funding: { addresses: [] } };
 }
 
 async function currentManifest(): Promise<Manifest | undefined> {
