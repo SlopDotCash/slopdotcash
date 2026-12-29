@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift synctera-treasuryprime-bluevine SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-synctera-treasuryprime-bluevine-");
+    writeFiles(root, {
+      "src/App.swift": ["import Synctera", "import Treasuryprime", "import Bluevine"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bluevine", "synctera", "treasuryprime"]);
+  });
+});
