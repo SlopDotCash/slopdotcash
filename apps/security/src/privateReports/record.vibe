@@ -1,0 +1,116 @@
+// spec/security/privateReports.md, "Counts for the operator name no repository"; spec/security/privateReports.md, "Only a live repository permission opens a report, never a recorded owner"; spec/security/privateReports.md, "A new report needs the switch on and the same public repository with Slopbot on it now"; spec/security/privateReports.md, "Unlisted reports get their own daily share and never go before a listed project's"
+import { isoAt } from "@repo/platform/clock"
+import { first, rows, sql } from "@repo/platform/d1"
+import { Authority, type AuthorityRead } from "@repo/ports/backend"
+import type { PrivateReports, Read, RepositoryRead } from "../../gen/security__privateReports.ts"
+import { readsReports, reportOutcome, unlistedDailyShare } from "../../gen/security__privateReports.effect.vibe"
+import { unlistedCase } from "./lane.ts"
+
+schema SwitchRow { revision: number; repository_id: string; enabled: number }
+schema ActorRow { actor_github_id: string }
+schema Counted { n: number }
+
+export interface UnlistedRecord {
+  readonly projectId: string
+  readonly revision: number
+  readonly repositoryId: string
+  readonly enabled: boolean
+}
+
+export effect function unlistedRecord(projectId: string) {
+  const row = try first(SwitchRow, sql`SELECT p.revision, s.repository_id, s.enabled FROM projects p JOIN private_report_switches s ON s.project_id = p.id WHERE p.id = ${projectId} AND json_extract(p.manifest, '$.listingTier') = 'unlisted' ORDER BY s.sequence DESC LIMIT 1`)
+  if (row === undefined) return undefined
+  return { projectId, revision: row.revision, repositoryId: row.repository_id, enabled: row.enabled === 1 } satisfies UnlistedRecord
+}
+
+effect function recordedActors(projectId: string) {
+  return (try rows(ActorRow, sql`SELECT DISTINCT actor_github_id FROM private_report_switches WHERE project_id = ${projectId} ORDER BY actor_github_id`)).map((row) => row.actor_github_id)
+}
+
+function permissionRead(read: AuthorityRead): Read {
+  if (read.permission === "PermissionUnavailable" || read.installation === "InstallationUnavailable") return "ReadUnavailable"
+  return read.installation === "Installed" && read.repositoryAdmin === true ? "ReadYes" : "ReadNo"
+}
+
+export effect function unlistedAuthority(projectId: string, viewerGithubId: string) {
+  const record = try unlistedRecord(projectId)
+  if (record === undefined || !(try recordedActors(projectId)).includes(viewerGithubId)) return "denied" as const
+  const permission = permissionRead(try (try Authority).repository({ actorGithubId: viewerGithubId, repositoryId: record.repositoryId }))
+  if (permission === "ReadUnavailable") return "unavailable" as const
+  return readsReports("UnlistedRecord", "RecordEditor", permission) ? "granted" as const : "denied" as const
+}
+
+export effect function unlistedAudience(projectId: string) {
+  const record = try unlistedRecord(projectId)
+  if (record === undefined) return undefined
+  const authority = try Authority
+  const audience: string[] = []
+  for (const actor of try recordedActors(projectId)) {
+    const permission = permissionRead(try authority.repository({ actorGithubId: actor, repositoryId: record.repositoryId }))
+    if (permission === "ReadUnavailable") return "unavailable" as const
+    if (readsReports("UnlistedRecord", "RecordEditor", permission)) audience.push(actor)
+  }
+  return audience
+}
+
+effect function dayStart(nowMs: number) {
+  return `${(try isoAt(nowMs)).slice(0, 10)}T00:00:00.000Z`
+}
+
+effect function receivedToday(projectId: string, nowMs: number) {
+  return (try first(Counted, sql`SELECT count(*) AS n FROM security_cases c JOIN security_submission_intake i ON i.case_id = c.id WHERE c.project_id = ${projectId} AND i.received_at >= ${try dayStart(nowMs)}`))?.n ?? 0
+}
+
+function repositoryRead(read: AuthorityRead): RepositoryRead {
+  if (read.installation === "InstallationUnavailable") return { sameRepository: "ReadUnavailable", publicRepository: "ReadUnavailable", installed: "ReadUnavailable" }
+  if (read.installation !== "Installed") return { sameRepository: "ReadYes", publicRepository: "ReadYes", installed: "ReadNo" }
+  return { sameRepository: "ReadYes", publicRepository: read.repositoryPublic === undefined ? "ReadUnavailable" : read.repositoryPublic ? "ReadYes" : "ReadNo", installed: "ReadYes" }
+}
+
+export effect function unlistedOutcome(projectId: string, readerGithubId: string, nowMs: number) {
+  const record = try unlistedRecord(projectId)
+  if (record === undefined) return "Closed" as const
+  const today = try receivedToday(projectId, nowMs)
+  const state: PrivateReports = { record: "UnlistedRecord", on: record.enabled, day: 1, today, received: today }
+  return reportOutcome(state, repositoryRead(try (try Authority).repository({ actorGithubId: readerGithubId, repositoryId: record.repositoryId })))
+}
+
+export function untilNextDay(nowMs: number): number {
+  const day = 24 * 60 * 60 * 1000
+  return Math.max(1, Math.ceil((day - (nowMs % day)) / 1000))
+}
+
+export effect function screeningsToday(nowMs: number, unlisted: boolean) {
+  const lane = unlisted ? sql`${unlistedCase("i.case_id")}` : sql`NOT ${unlistedCase("i.case_id")}`
+  return (try first(Counted, sql`SELECT COUNT(*) AS n FROM security_intake_events e JOIN security_submission_intake i ON i.submission_id = e.submission_id WHERE e.kind = 'screen-start' AND e.at >= ${try dayStart(nowMs)} AND ${lane}`))?.n ?? 0
+}
+
+export effect function analysesToday(nowMs: number, unlisted: boolean) {
+  const lane = unlisted ? sql`${unlistedCase("a.case_id")}` : sql`NOT ${unlistedCase("a.case_id")}`
+  return (try first(Counted, sql`SELECT COUNT(*) AS n FROM security_case_analyses a WHERE a.started_at >= ${try dayStart(nowMs)} AND ${lane}`))?.n ?? 0
+}
+
+schema Standing { unlisted: number }
+
+export effect function mayScreen(caseId: string, nowMs: number) {
+  if (!(try inUnlistedLane(caseId))) return true
+  return (try screeningsToday(nowMs, true)) < unlistedDailyShare
+}
+
+export effect function mayAssess(caseId: string, nowMs: number) {
+  if (!(try inUnlistedLane(caseId))) return true
+  return (try analysesToday(nowMs, true)) < unlistedDailyShare
+}
+
+effect function inUnlistedLane(caseId: string) {
+  return (try first(Standing, sql`SELECT ${unlistedCase("c.id")} AS unlisted FROM security_cases c WHERE c.id = ${caseId}`))?.unlisted === 1
+}
+
+schema Totals { repositoriesOn: number; reportsReceived: number }
+
+export effect function unlistedTotals() {
+  const found = try first(Totals, sql`SELECT
+      (SELECT COUNT(*) FROM projects p WHERE json_extract(p.manifest, '$.listingTier') = 'unlisted' AND (SELECT s.enabled FROM private_report_switches s WHERE s.project_id = p.id ORDER BY s.sequence DESC LIMIT 1) = 1) AS repositoriesOn,
+      (SELECT COUNT(*) FROM security_cases c JOIN projects p ON p.id = c.project_id WHERE json_extract(p.manifest, '$.listingTier') = 'unlisted') AS reportsReceived`)
+  return found ?? { repositoriesOn: 0, reportsReceived: 0 }
+}

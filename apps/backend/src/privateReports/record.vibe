@@ -1,0 +1,45 @@
+// spec/security/privateReports.md, "Only a current administrator turns it on, on a public repository that has Slopbot"; spec/backend/projects.md, "A repository that takes private reports has an unlisted record, and listing it runs every creation check"
+import { first, sql } from "@repo/platform/d1"
+import { listedById, listedByKeys } from "../projectRegistry/claims.vibe"
+import type { RepositoryRecord } from "../../gen/security__privateReports.ts"
+
+schema TierRow { tier: string | null; repository_id: string; revision: number }
+schema SwitchRow { enabled: number; actor_github_id: string; actor_github_login: string }
+schema TakenRow { taken: number }
+
+export interface HeldRecord {
+  readonly record: RepositoryRecord
+  readonly projectId?: string
+  readonly repositoryId?: string
+  readonly revision?: number
+}
+
+export effect function heldProject(projectId: string) {
+  const row = try first(TierRow, sql`SELECT json_extract(manifest, '$.listingTier') AS tier, CAST(json_extract(manifest, '$.authority.repositoryId') AS TEXT) AS repository_id, revision FROM projects WHERE id = ${projectId}`)
+  if (row === undefined) return { record: "NoRecord" } satisfies HeldRecord
+  return { record: row.tier === "unlisted" ? "UnlistedRecord" : "ListedProject", projectId, repositoryId: row.repository_id, revision: row.revision } satisfies HeldRecord
+}
+
+export effect function recordOf(repositoryId: string) {
+  const [projectId] = try listedById(repositoryId)
+  return projectId === undefined ? { record: "NoRecord" } satisfies HeldRecord : try heldProject(projectId)
+}
+
+export effect function unlistedRecordNamed(path: string) {
+  const [projectId] = try listedByKeys([path.toLowerCase()])
+  if (projectId === undefined) return undefined
+  const held = try heldProject(projectId)
+  return held.record === "UnlistedRecord" ? held : undefined
+}
+
+export effect function latestSwitch(projectId: string) {
+  return try first(SwitchRow, sql`SELECT s.enabled, s.actor_github_id, COALESCE((SELECT m.login FROM points_members m WHERE m.github_id = s.actor_github_id), s.actor_github_login) AS actor_github_login FROM private_report_switches s WHERE s.project_id = ${projectId} ORDER BY s.sequence DESC LIMIT 1`)
+}
+
+export effect function idTaken(projectId: string) {
+  return (try first(TakenRow, sql`SELECT EXISTS (SELECT 1 FROM projects WHERE id = ${projectId}) OR EXISTS (SELECT 1 FROM project_applications WHERE project_id = ${projectId}) AS taken`))?.taken === 1
+}
+
+export function switched(change: { readonly projectId: string; readonly repositoryId: string; readonly on: boolean; readonly githubId: string; readonly login: string; readonly at: string }) {
+  return sql`INSERT INTO private_report_switches (project_id, repository_id, enabled, actor_github_id, actor_github_login, changed_at) VALUES (${change.projectId}, ${change.repositoryId}, ${change.on ? 1 : 0}, ${change.githubId}, ${change.login}, ${change.at})`
+}

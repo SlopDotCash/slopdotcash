@@ -1,8 +1,9 @@
 // spec/security/reportNotices.md, "Story: Remind a program's reviewers of reports left waiting"; spec/security/reportNotices.md, "Each ISO week a project with reports undecided 7+ days sends its reviewers one Inbox notice"; spec/security/reportNotices.md, "Story: Receive the report with its Inbox receipt and route it to the owners"
 import { isoAt } from "@repo/platform/clock"
-import { D1, sql } from "@repo/platform/d1"
+import { D1, first, sql } from "@repo/platform/d1"
 import { type BodyDigest, type Event as ReportNoticesEvent, Machine as ReportNoticesMachine, type ReportNotices, type SecretReportBody, initial as reportNoticesInitial, machineOver as reportNoticesOver, opaque as reportNoticesOpaque } from "../../gen/security__reportNotices.effect.vibe"
 import type { SecurityQueueProject } from "../client/operator.vibe"
+import { unlistedAudience } from "../privateReports/record.vibe"
 import { signedIn } from "../sender.auth.vibe"
 
 export const REMINDER_AFTER_DAYS = 7
@@ -66,7 +67,7 @@ export effect function sendOwnerReminders(queue: ReadonlyArray<SecurityQueueProj
                 SELECT first.actor_github_id
                   FROM projects lp
                   JOIN project_revisions first
-                    ON first.project_id = lp.id AND first.revision = 1
+                    ON first.project_id = lp.id AND first.revision = COALESCE((SELECT k.revision FROM project_revision_kinds k WHERE k.project_id = lp.id AND k.kind = 'ListingOpened'), 1)
                  WHERE lp.id = ${entry.projectId} AND lp.source_application_id IS NULL
                    AND first.actor_github_id IS NOT NULL
               ) listed
@@ -89,7 +90,7 @@ export effect function sendOwnerReminders(queue: ReadonlyArray<SecurityQueueProj
                       SELECT first.actor_github_id
                         FROM projects lp
                         JOIN project_revisions first
-                          ON first.project_id = lp.id AND first.revision = 1
+                          ON first.project_id = lp.id AND first.revision = COALESCE((SELECT k.revision FROM project_revision_kinds k WHERE k.project_id = lp.id AND k.kind = 'ListingOpened'), 1)
                        WHERE lp.id = ${entry.projectId} AND lp.source_application_id IS NULL
                          AND first.actor_github_id IS NOT NULL
                     ))
@@ -108,6 +109,27 @@ export effect function sendOwnerReminders(queue: ReadonlyArray<SecurityQueueProj
   }
   if (failed > 0) try Effect.logError(`security owner reminders: ${failed} could not be written`)
   return { projects, failed }
+}
+
+schema Sent { sent: number }
+
+const unlistedPerPass = 3
+
+export effect function sendUnlistedReminders(queue: ReadonlyArray<SecurityQueueProject>, nowMs: number) {
+  const at = try isoAt(nowMs)
+  let read = 0
+  for (const entry of queue) {
+    const key = ownerReminderKey(entry.projectId, nowMs)
+    if ((try first(Sent, sql`SELECT 1 AS sent FROM notifications WHERE event_key = ${key} LIMIT 1`)) !== undefined) continue
+    if (read >= unlistedPerPass) return
+    read += 1
+    const audience = try unlistedAudience(entry.projectId)
+    if (audience === undefined || audience === "unavailable") continue
+    const detail = ownerReminderDetail(entry.undecidedOver7Days, entry.oldestOpenAt)
+    for (const recipient of audience) {
+      try (try D1).run(sql`INSERT INTO notifications (event_key, recipient_github_id, kind, subject, detail, action_path, source_at, created_at) VALUES (${key}, ${recipient}, 'project_revision', ${entry.projectId}, ${detail}, '/inbox', ${at}, ${at}) ON CONFLICT (event_key, recipient_github_id) DO NOTHING`)
+    }
+  }
 }
 
 export function bindReportBodyDigest(digest: (body: SecretReportBody) => BodyDigest) {

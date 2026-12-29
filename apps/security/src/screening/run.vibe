@@ -10,6 +10,7 @@ import { assessQualified } from "../assessment/routes.vibe"
 import type { ReceiptScope } from "../analysis/scope.vibe"
 import { caseReceipt, exactReport, priorCases } from "../assessment/store.vibe"
 import { depositHeldOn } from "../deposit/hold.ts"
+import { mayScreen } from "../privateReports/record.vibe"
 import { routeQualified } from "./notify.vibe"
 import { claimOf, claimed, finished, screeningAt } from "./store.vibe"
 
@@ -114,7 +115,7 @@ export effect function screenSubmission(submissionId: string, run: ScreeningRun)
     return
   }
   const nowMs = try Clock.currentTimeMillis
-  if (!canClaim(screening, screening.revision, nowMs, run.admitted)) return
+  if (!canClaim(screening, screening.revision, nowMs, run.admitted) || !(try mayScreen(facts.case_id, nowMs))) return
   const receipt = try caseReceipt(facts.case_id)
   const ready = try privateRouteReady()
   const running = try rejectedAsUndefined(claimed(submissionId, { seenRevision: screening.revision, nowMs, admitted: run.admitted }, ready ? { provider: privateProvider, model: privateModel } : undefined))

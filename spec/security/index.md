@@ -10,6 +10,7 @@ current authority and human approval remain separate facts.
 - [Admission results into project clearance](./vettingComposition.md)
 - [Project restrictions](./enforcement.md)
 - [Private intake](./intake.md)
+- [Private reports for a repository that is not listed](./privateReports.md)
 - [Reporter-authorized GitHub forwarding](./forwarding.md)
 - [Repository private-reporting readiness](./reportingReadiness.md)
 - [Private report screening and routing](./screening.md)

@@ -3,7 +3,7 @@
   "specs": [
     {
       "path": "spec/app/index.md",
-      "sha256": "b8d61b6afacde64b6443d8b1a1ded94d41005154d904c8227994952642bd1e33",
+      "sha256": "03ab105e8896af8cce706a40deb24ffc7093ed0c5b43c4c9e3796d218299e4e7",
       "module": "app",
       "stories": [
         {
@@ -73,7 +73,7 @@
         },
         {
           "heading": "Story: Open a page by its address / A counted link forwards to its page and passes its source on",
-          "line": 221,
+          "line": 223,
           "definitions": [
             "CountedLink",
             "Forward",
@@ -84,14 +84,14 @@
         },
         {
           "heading": "Story: Open a page by its address / The blog addresses are unknown to the shell",
-          "line": 251,
+          "line": 253,
           "definitions": [
             "lawBlogAddressesAreUnknownToTheShell"
           ]
         },
         {
           "heading": "Story: Open a page by its address / Every kind of page can be reached",
-          "line": 264,
+          "line": 266,
           "definitions": [
             "sometimesHome",
             "sometimesHowItWorks",
@@ -135,7 +135,7 @@
         },
         {
           "target": "../frontend/blog.md",
-          "line": 256
+          "line": 258
         }
       ]
     },
@@ -2164,7 +2164,7 @@
     },
     {
       "path": "spec/backend/index.md",
-      "sha256": "7e5d78084f8bee92d7656ee498769254f85bab045f06d8904705039c3088bcb3",
+      "sha256": "60b419edd662af559d745f4b86f7caebea4e3890be54087dcd048102c41b1b1c",
       "module": "backend",
       "stories": [],
       "rules": [],
@@ -2315,8 +2315,12 @@
           "line": 42
         },
         {
-          "target": "./blog.md",
+          "target": "./privateReportSetup.md",
           "line": 43
+        },
+        {
+          "target": "./blog.md",
+          "line": 44
         }
       ]
     },
@@ -2961,8 +2965,60 @@
       ]
     },
     {
+      "path": "spec/backend/privateReportSetup.md",
+      "sha256": "b07232f765d315a011a349a78ac32d68a5cc5c41298c35278e2ba1d9895e21a6",
+      "module": "backend__privateReportSetup",
+      "stories": [
+        {
+          "heading": "Story: Switch private reports from Slopbot's setup",
+          "line": 11
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Switch private reports from Slopbot's setup / The first switch opens one record, and every later one only adds a line",
+          "line": 17,
+          "definitions": [
+            "SwitchStep",
+            "onStep",
+            "offStep",
+            "lawAListedProjectIsNeverSwitchedHere",
+            "lawOnlyAnAdministratorTurnsOff",
+            "lawOneRecordPerRepository"
+          ]
+        },
+        {
+          "heading": "Story: Switch private reports from Slopbot's setup / The report page opens only while a report could be sent",
+          "line": 58,
+          "definitions": [
+            "PageState",
+            "pageState",
+            "lawAnOpenPageIsAPublicRepository",
+            "administratorValues",
+            "onValues",
+            "recordValues",
+            "switchingValues",
+            "repositoryValues"
+          ]
+        }
+      ],
+      "imports": [
+        "security__privateReports"
+      ],
+      "references": [
+        {
+          "target": "./projects.md",
+          "line": 8
+        },
+        {
+          "target": "../security/privateReports.md",
+          "line": 19
+        }
+      ]
+    },
+    {
       "path": "spec/backend/projectComposition.md",
-      "sha256": "e567dc847c7fd8e6ff617d780ddcf36e16e2f64b69596f757bbe7ec8e97eb402",
+      "sha256": "bf2b4f0ce2a68d65df0932b042cc4cd2e31dab958751d28b37c66f6098b04545",
       "module": "backend__projectComposition",
       "stories": [
         {
@@ -2971,7 +3027,7 @@
         },
         {
           "heading": "Story: Consumers read one derived view of the project",
-          "line": 423
+          "line": 445
         }
       ],
       "rules": [
@@ -2991,7 +3047,7 @@
         },
         {
           "heading": "Story: Perform every project action on registry and security together / Account bans and registry conflicts refuse new projects and owner writes",
-          "line": 79,
+          "line": 81,
           "definitions": [
             "BanRead",
             "AccountStanding",
@@ -3005,6 +3061,10 @@
             "create",
             "canPublishApplication",
             "publishApplication",
+            "canOpenUnlisted",
+            "openUnlisted",
+            "canListUnlisted",
+            "listUnlisted",
             "canCancelApplication",
             "cancelApplication",
             "canCancelUpdate",
@@ -3013,7 +3073,7 @@
         },
         {
           "heading": "Story: Perform every project action on registry and security together / Payout exclusions change only with a revision and only for later months",
-          "line": 124,
+          "line": 144,
           "definitions": [
             "exclusionsMayBecome",
             "stepExclusionsProspective",
@@ -3025,7 +3085,7 @@
         },
         {
           "heading": "Story: Perform every project action on registry and security together / Scans are queued and recorded against the project's current repositories",
-          "line": 146,
+          "line": 166,
           "definitions": [
             "ManifestPolicy",
             "PolicyCheck",
@@ -3043,7 +3103,7 @@
         },
         {
           "heading": "Story: Perform every project action on registry and security together / Activation needs current clearance and no restriction, and owner writes need a clear project",
-          "line": 185,
+          "line": 207,
           "definitions": [
             "clearanceOf",
             "canReadSetup",
@@ -3078,7 +3138,7 @@
         },
         {
           "heading": "Story: Perform every project action on registry and security together / Flags, restrictions and reinstatement change the registry only through their revisions",
-          "line": 315,
+          "line": 337,
           "definitions": [
             "canFlag",
             "flag",
@@ -3125,7 +3185,7 @@
         },
         {
           "heading": "Story: Consumers read one derived view of the project / Collection and skills need an active, unrestricted, cleared project at the current revision",
-          "line": 425,
+          "line": 447,
           "definitions": [
             "RegistryObservation",
             "Coverage",
@@ -3149,7 +3209,7 @@
         },
         {
           "heading": "Story: Consumers read one derived view of the project / Slopbot scope and monthly eligibility derive from the same state",
-          "line": 482,
+          "line": 504,
           "definitions": [
             "ReviewScope",
             "RetirementEvidence",
@@ -3158,12 +3218,13 @@
             "monthlyEligibility",
             "lawRestrictedProjectSecurityOnly",
             "lawOwnerRetirementEndsReview",
+            "lawNeverListedIsNoProject",
             "lawRestrictedMonthSkipped"
           ]
         },
         {
           "heading": "Story: Consumers read one derived view of the project / The setup status names one next state from the same checks",
-          "line": 524,
+          "line": 554,
           "definitions": [
             "SetupState",
             "setupState",
@@ -3173,7 +3234,7 @@
         },
         {
           "heading": "Story: Consumers read one derived view of the project / A cleared, ready project is activated by the setup refresh",
-          "line": 552,
+          "line": 582,
           "definitions": [
             "readyToActivate",
             "leadsToActivation",
@@ -3182,8 +3243,10 @@
         },
         {
           "heading": "Story: Consumers read one derived view of the project / Reachable composed outcomes",
-          "line": 571,
+          "line": 601,
           "definitions": [
+            "sometimesListedFromPrivateReports",
+            "eval_witness_sometimesListedFromPrivateReports",
             "sometimesCollectable",
             "sometimesFlagPausedActiveManifest",
             "sometimesBannedRetired",
@@ -3199,6 +3262,7 @@
             "repositoryValues",
             "assessmentIdValues",
             "creationValues",
+            "openingValues",
             "accountValues",
             "registryValues",
             "authorityValues",
@@ -3223,6 +3287,7 @@
             "exceptionValues",
             "revokeValues",
             "identityValues",
+            "unlistedRecord",
             "cValues",
             "weight_create",
             "weight_publishApplication",
@@ -3290,24 +3355,28 @@
           "line": 30
         },
         {
+          "target": "../security/privateReports.md",
+          "line": 90
+        },
+        {
           "target": "../settlement/payoutExclusions.md",
-          "line": 128
+          "line": 148
         },
         {
           "target": "./projects.md",
-          "line": 227
+          "line": 249
         },
         {
           "target": "./accessComposition.md",
-          "line": 330
+          "line": 352
         },
         {
           "target": "./access.md",
-          "line": 334
+          "line": 356
         },
         {
           "target": "../contributor/skillRendering.md",
-          "line": 435
+          "line": 457
         }
       ]
     },
@@ -3449,7 +3518,7 @@
     },
     {
       "path": "spec/backend/projects.md",
-      "sha256": "33ccd8ed9415066b10537dae64a1a72d6035bf4efc97718bd29cd54273094e41",
+      "sha256": "6c0927e612cecd873c7835d2e94fbfcff53b0eeb1cd1e7316e62f4edb93802b8",
       "module": "backend__projects",
       "stories": [
         {
@@ -3458,11 +3527,11 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority",
-          "line": 338
+          "line": 409
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval",
-          "line": 857
+          "line": 928
         }
       ],
       "rules": [
@@ -3521,7 +3590,10 @@
             "licenseRecorded",
             "licenseValid",
             "creationValid",
+            "listingFactsValid",
             "created",
+            "listedAs",
+            "referrerValid",
             "canCreate",
             "create",
             "canPublishApplication",
@@ -3537,8 +3609,29 @@
           ]
         },
         {
+          "heading": "Story: Create or publish a project without routine approval / A repository that takes private reports has an unlisted record, and listing it runs every creation check",
+          "line": 219,
+          "definitions": [
+            "Opening",
+            "canOpenUnlisted",
+            "openUnlisted",
+            "canListUnlisted",
+            "listUnlisted",
+            "opening1",
+            "openingValues",
+            "alwaysNeverListedIsBare",
+            "stepNeverListedChangesOnlyByListing",
+            "stepNeverListedOnlyByOpening",
+            "lawListingAnUnlistedRecordNeedsEveryCreationCheck",
+            "lawUnlistedRecordRefusesOwnersAndAdministrators",
+            "sometimesPrivateReportsOnly",
+            "sometimesListedAfterPrivateReports",
+            "eval_witness_sometimesListedAfterPrivateReports"
+          ]
+        },
+        {
           "heading": "Story: Create or publish a project without routine approval / An external prize opens through self-service with its rules, its event window and its founder's pledge, before the event starts",
-          "line": 215,
+          "line": 286,
           "definitions": [
             "PrizeTerms",
             "maxPledgeBasisPoints",
@@ -3552,7 +3645,7 @@
         },
         {
           "heading": "Story: Create or publish a project without routine approval / An applicant cancels a pending application or update without GitHub access",
-          "line": 268,
+          "line": 339,
           "definitions": [
             "canCancelApplication",
             "cancelApplication",
@@ -3564,7 +3657,7 @@
         },
         {
           "heading": "Story: Create or publish a project without routine approval / The setup check activates a paused project that passes every check",
-          "line": 289,
+          "line": 360,
           "definitions": [
             "InstallationRead",
             "SetupCheck",
@@ -3577,7 +3670,7 @@
         },
         {
           "heading": "Story: Create or publish a project without routine approval / A revision's reward records the named fee rate of its rail",
-          "line": 321,
+          "line": 392,
           "definitions": [
             "FeeRail",
             "railFeeBasisPoints"
@@ -3585,7 +3678,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / Owner revisions publish at once against the expected revision",
-          "line": 340,
+          "line": 411,
           "definitions": [
             "Clearance",
             "ConsentChoice",
@@ -3613,7 +3706,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / An honor-system promise is the owner's opt-in on a positive monthly pool and changes no amount or payment",
-          "line": 476,
+          "line": 547,
           "definitions": [
             "HonorField",
             "RewardPromise",
@@ -3627,7 +3720,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / The maintainer share is an owner setting whose history only the server writes",
-          "line": 510,
+          "line": 581,
           "definitions": [
             "ShareEntry",
             "maxShareBasisPoints",
@@ -3646,7 +3739,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / An external prize keeps its event window and founder, and its pledge only rises once the event starts",
-          "line": 570,
+          "line": 641,
           "definitions": [
             "prizeRevisionAccepted",
             "ownerPledgeChange",
@@ -3660,7 +3753,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / Appending a repository pauses the project and its work counts from next month",
-          "line": 611,
+          "line": 682,
           "definitions": [
             "appendable",
             "facts2",
@@ -3675,7 +3768,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / Automatic-closure consent changes only by an owner revision or an administrator exception",
-          "line": 648,
+          "line": 719,
           "definitions": [
             "lawConsentOnlySaveRecordsConsentChange",
             "stepConsentChangesOnlyByOwnerOrAdministratorRevision"
@@ -3683,7 +3776,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / A current maintainer removes a project and a lost reply can be retried",
-          "line": 672,
+          "line": 743,
           "definitions": [
             "Removal",
             "canRemove",
@@ -3697,7 +3790,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / A finalized owner vault registration appends one revision for the current maintainer",
-          "line": 714,
+          "line": 785,
           "definitions": [
             "VaultPurpose",
             "VaultRegistration",
@@ -3716,7 +3809,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / A current repository administrator moves the integration branch with a committed declaration",
-          "line": 792,
+          "line": 863,
           "definitions": [
             "BranchChange",
             "canMoveBranch",
@@ -3731,7 +3824,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / Administrators hold, delist, change the steward or place a project",
-          "line": 859,
+          "line": 930,
           "definitions": [
             "Exception",
             "exceptionAppendsValid",
@@ -3750,7 +3843,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / A restriction retires the listing and reinstatement restores only a paused Community listing",
-          "line": 983,
+          "line": 1054,
           "definitions": [
             "retirableForRestriction",
             "withRestrictionRetirement",
@@ -3763,7 +3856,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / Funding is a fact of the current revision and the clock only advances",
-          "line": 1012,
+          "line": 1084,
           "definitions": [
             "canAdvanceMonth",
             "advanceMonth",
@@ -3774,7 +3867,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / Reachable registry outcomes",
-          "line": 1038,
+          "line": 1110,
           "definitions": [
             "listed",
             "sometimesCreatedPaused",
@@ -3808,6 +3901,8 @@
             "repositoryValues",
             "tierValues",
             "weight_create",
+            "weight_openUnlisted",
+            "weight_listUnlisted",
             "weight_publishApplication",
             "weight_activate",
             "weight_publishOwnerRevision"
@@ -3832,84 +3927,88 @@
           "line": 18
         },
         {
+          "target": "../security/privateReports.md",
+          "line": 223
+        },
+        {
           "target": "../settlement/prizePots.md",
-          "line": 247
+          "line": 318
         },
         {
           "target": "../frontend/projections.md",
-          "line": 250
+          "line": 321
         },
         {
           "target": "../settlement/money.md",
-          "line": 326
+          "line": 397
         },
         {
           "target": "../security/reportDeposit.md",
-          "line": 347
+          "line": 418
         },
         {
           "target": "./readyLabelSettings.md",
-          "line": 350
+          "line": 421
         },
         {
           "target": "./intakeCap.md",
-          "line": 351
+          "line": 422
         },
         {
           "target": "./submissionFeeSettings.md",
-          "line": 351
+          "line": 422
         },
         {
           "target": "./evaluationOptIn.md",
-          "line": 352
+          "line": 423
         },
         {
           "target": "../points/seasons.md",
-          "line": 353
+          "line": 424
         },
         {
           "target": "./closureConsent.md",
-          "line": 358
+          "line": 429
         },
         {
           "target": "../frontend/projectLinks.md",
-          "line": 364
+          "line": 435
         },
         {
           "target": "./closureConsent.md",
-          "line": 366
+          "line": 437
         },
         {
           "target": "./projectComposition.md",
-          "line": 394
+          "line": 465
         },
         {
           "target": "../frontend/views.md",
-          "line": 534
+          "line": 605
         },
         {
           "target": "../settlement/maintainerShare.md",
-          "line": 537
+          "line": 608
         },
         {
           "target": "./projectComposition.md",
-          "line": 682
+          "line": 753
         },
         {
           "target": "../settlement/money.md",
-          "line": 720
+          "line": 791
         },
         {
           "target": "../settlement/vaultSnapshots.md",
-          "line": 742
+          "line": 813
         },
         {
           "target": "../security/program.md",
-          "line": 746
+          "line": 817
         },
         {
           "target": "./projectComposition.md",
-          "line": 802
+          "line": 873
         }
       ]
     },
@@ -30648,7 +30747,7 @@
     },
     {
       "path": "spec/security/enforcement.md",
-      "sha256": "72104456fabc4e86df6aebfd98db2718ac4258b60f891ffacdf4ef8443e4b7fd",
+      "sha256": "80432c31eadaa8159af597a90f3e22381c6bb4d0e7fb07310e8bfc4c1c1d8795",
       "module": "security__enforcement",
       "stories": [
         {
@@ -30657,15 +30756,15 @@
         },
         {
           "heading": "Story: Exempt only by the frozen set or an audited owner-approved grant",
-          "line": 379
+          "line": 380
         },
         {
           "heading": "Story: Two eligible contributors pause a project and a fresh clean scan resumes it",
-          "line": 480
+          "line": 481
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently",
-          "line": 662
+          "line": 663
         }
       ],
       "rules": [
@@ -30796,7 +30895,7 @@
         },
         {
           "heading": "Story: Exempt only by the frozen set or an audited owner-approved grant / The frozen migration-0075 rows cover only original repositories",
-          "line": 381,
+          "line": 382,
           "definitions": [
             "FrozenRow",
             "canRecognizeFrozen",
@@ -30807,7 +30906,7 @@
         },
         {
           "heading": "Story: Exempt only by the frozen set or an audited owner-approved grant / An administrator records an audited exemption only for a current authorized steward",
-          "line": 395,
+          "line": 396,
           "definitions": [
             "Access",
             "StewardCheck",
@@ -30824,7 +30923,7 @@
         },
         {
           "heading": "Story: Exempt only by the frozen set or an audited owner-approved grant / Revocation is its own audited record and restores ordinary admission",
-          "line": 454,
+          "line": 455,
           "definitions": [
             "RevokeRequest",
             "canRevokeExemption",
@@ -30835,7 +30934,7 @@
         },
         {
           "heading": "Story: Two eligible contributors pause a project and a fresh clean scan resumes it / Flagger standing is read at filing time and bound to the current revision",
-          "line": 482,
+          "line": 483,
           "definitions": [
             "StandingRead",
             "FlagStanding",
@@ -30847,7 +30946,7 @@
         },
         {
           "heading": "Story: Two eligible contributors pause a project and a fresh clean scan resumes it / The second distinct active flag quarantines a clear project and later flags only record",
-          "line": 511,
+          "line": 512,
           "definitions": [
             "canFlag",
             "flag",
@@ -30866,7 +30965,7 @@
         },
         {
           "heading": "Story: Two eligible contributors pause a project and a fresh clean scan resumes it / Flag evidence text is readable only by its reporter and administrators, and the public sees only the restriction",
-          "line": 551,
+          "line": 552,
           "definitions": [
             "FlagView",
             "flagView",
@@ -30877,7 +30976,7 @@
         },
         {
           "heading": "Story: Two eligible contributors pause a project and a fresh clean scan resumes it / A fresh clean scan of every repository lifts a flag-only pause",
-          "line": 577,
+          "line": 578,
           "definitions": [
             "PinState",
             "PinRead",
@@ -30901,7 +31000,7 @@
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently / A moderator quarantines a clear project or bans it, and decides a service ban",
-          "line": 664,
+          "line": 665,
           "definitions": [
             "independent",
             "canQuarantine",
@@ -30918,7 +31017,7 @@
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently / The steward, the listing account or a moderator files one open project appeal",
-          "line": 718,
+          "line": 719,
           "definitions": [
             "canRequestAppeal",
             "requestAppeal",
@@ -30928,7 +31027,7 @@
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently / Account entries share the project journal without changing its restriction",
-          "line": 749,
+          "line": 750,
           "definitions": [
             "activeAccountBan",
             "accountAppealOpenFor",
@@ -30948,7 +31047,7 @@
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently / An independent moderator reinstates only after fresh clean scans of every repository",
-          "line": 832,
+          "line": 833,
           "definitions": [
             "canObservePins",
             "observePins",
@@ -30962,7 +31061,7 @@
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently / Restriction state, appeals and findings stay consistent",
-          "line": 864,
+          "line": 865,
           "definitions": [
             "alwaysClearHoldsNoRestrictionState",
             "alwaysRestrictedEpoch",
@@ -30981,7 +31080,7 @@
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently / Journals only append and lifting a human restriction needs its decision",
-          "line": 899,
+          "line": 900,
           "definitions": [
             "keeps",
             "stepJournalsOnlyAppend",
@@ -30993,7 +31092,7 @@
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently / Reachable outcomes",
-          "line": 944,
+          "line": 945,
           "definitions": [
             "sometimesFlagPaused",
             "sometimesFlagPauseLifted",
@@ -31063,12 +31162,16 @@
           "line": 13
         },
         {
-          "target": "../backend/access.md",
-          "line": 676
+          "target": "../backend/projects.md",
+          "line": 347
         },
         {
           "target": "../backend/access.md",
-          "line": 786
+          "line": 677
+        },
+        {
+          "target": "../backend/access.md",
+          "line": 787
         }
       ]
     },
@@ -31533,7 +31636,7 @@
     },
     {
       "path": "spec/security/index.md",
-      "sha256": "a5a1cf999069a0027c0ef0d96302b37581d5e572609aa5d337dd6a5ca45b7309",
+      "sha256": "2c4d12ff7a905af316a6cb567c5bedf1e5b18dc6aa134d4e7a654d37e1895806",
       "module": "security",
       "stories": [],
       "rules": [],
@@ -31564,78 +31667,82 @@
           "line": 12
         },
         {
-          "target": "./forwarding.md",
+          "target": "./privateReports.md",
           "line": 13
         },
         {
-          "target": "./reportingReadiness.md",
+          "target": "./forwarding.md",
           "line": 14
         },
         {
-          "target": "./screening.md",
+          "target": "./reportingReadiness.md",
           "line": 15
         },
         {
-          "target": "./cases.md",
+          "target": "./screening.md",
           "line": 16
         },
         {
-          "target": "./routineDecisions.md",
+          "target": "./cases.md",
           "line": 17
         },
         {
-          "target": "./reportDeposit.md",
+          "target": "./routineDecisions.md",
           "line": 18
         },
         {
-          "target": "./remediation.md",
+          "target": "./reportDeposit.md",
           "line": 19
         },
         {
-          "target": "./bounty.md",
+          "target": "./remediation.md",
           "line": 20
         },
         {
-          "target": "./program.md",
+          "target": "./bounty.md",
           "line": 21
         },
         {
-          "target": "./fixPools.md",
+          "target": "./program.md",
           "line": 22
         },
         {
-          "target": "./terms.md",
+          "target": "./fixPools.md",
           "line": 23
         },
         {
-          "target": "./assessment.md",
+          "target": "./terms.md",
           "line": 24
         },
         {
-          "target": "./journey.md",
+          "target": "./assessment.md",
           "line": 25
         },
         {
-          "target": "./reportNotices.md",
+          "target": "./journey.md",
           "line": 26
         },
         {
-          "target": "./continuity.md",
+          "target": "./reportNotices.md",
           "line": 27
         },
         {
-          "target": "./evidence.md",
+          "target": "./continuity.md",
           "line": 28
         },
         {
-          "target": "./privacy.md",
+          "target": "./evidence.md",
           "line": 29
+        },
+        {
+          "target": "./privacy.md",
+          "line": 30
         }
       ]
     },
     {
       "path": "spec/security/intake.md",
-      "sha256": "6b5d5c767eec3e9484415ef13c541c7be5c83e5d2b9e34278c71ee78dfd2030f",
+      "sha256": "f7a48a5f4e6f03553c22bf5e988ae83cfcfb733166b1010e28a60462113ccd7b",
       "module": "security__intake",
       "stories": [
         {
@@ -31675,7 +31782,7 @@
         },
         {
           "heading": "Story: Submit and recover one private report / A report body holds between 1 and 262,144 bytes and any other size creates nothing",
-          "line": 57,
+          "line": 60,
           "definitions": [
             "maxReportBytes",
             "reportBytesAccepted",
@@ -31686,7 +31793,7 @@
         },
         {
           "heading": "Story: Submit and recover one private report / Only verified exact object bytes permit an atomic case and Inbox receipt",
-          "line": 93,
+          "line": 96,
           "definitions": [
             "canVerifyObject",
             "verifyObject",
@@ -31702,7 +31809,7 @@
         },
         {
           "heading": "Story: Submit and recover one private report / A restricted project's new reports wait for an owner decision",
-          "line": 122,
+          "line": 125,
           "definitions": [
             "lawRestrictedRefusesNewReports",
             "sometimesUnavailable",
@@ -31714,7 +31821,7 @@
         },
         {
           "heading": "Story: Submit and recover one private report / Simulation samples",
-          "line": 154,
+          "line": 157,
           "definitions": [
             "keyValues",
             "digestValues",
@@ -31732,12 +31839,16 @@
       ],
       "references": [
         {
+          "target": "./privateReports.md",
+          "line": 35
+        },
+        {
           "target": "./program.md",
-          "line": 97
+          "line": 100
         },
         {
           "target": "./forwarding.md",
-          "line": 136
+          "line": 139
         }
       ]
     },
@@ -32058,6 +32169,148 @@
         {
           "target": "../operations/backup.md",
           "line": 85
+        }
+      ]
+    },
+    {
+      "path": "spec/security/privateReports.md",
+      "sha256": "69bcbd23460bc40bd2cdb957a22d2129959040a43b16eac22f88c30751a0604d",
+      "module": "security__privateReports",
+      "stories": [
+        {
+          "heading": "Story: Take private reports for a repository without listing it",
+          "line": 18
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Take private reports for a repository without listing it / Only a current administrator turns it on, on a public repository that has Slopbot",
+          "line": 24,
+          "definitions": [
+            "Read",
+            "RepositoryRecord",
+            "RepositoryRead",
+            "SwitchOutcome",
+            "PrivateReports",
+            "initial",
+            "readable",
+            "onOutcome",
+            "canTurnOn",
+            "turnOn",
+            "canTurnOff",
+            "turnOff",
+            "lawUnreadIsNeverANo",
+            "lawOnlyAnAdministratorSwitches",
+            "stepRecordIsKept",
+            "alwaysOnHasAnUnlistedRecord",
+            "sometimesTakingReports"
+          ]
+        },
+        {
+          "heading": "Story: Take private reports for a repository without listing it / A new report needs the switch on and the same public repository with Slopbot on it now",
+          "line": 71,
+          "definitions": [
+            "dailyReports",
+            "ReportOutcome",
+            "reportOutcome",
+            "canReceive",
+            "receive",
+            "canNextDay",
+            "nextDay",
+            "canListProject",
+            "listProject",
+            "alwaysDailyLimit",
+            "stepReportsAreKept",
+            "stepNewReportNeedsTheSwitch",
+            "lawGoneOrPrivateRepositoryIsClosed",
+            "lawUnreadRepositoryCreatesNothing",
+            "sometimesDailyLimitReached",
+            "sometimesOffWithReports",
+            "sometimesListedWithReports"
+          ]
+        },
+        {
+          "heading": "Story: Take private reports for a repository without listing it / Only a live repository permission opens a report, never a recorded owner",
+          "line": 121,
+          "definitions": [
+            "RecordRole",
+            "readsReports",
+            "lawFormerOwnerOfAnUnlistedRepositoryReadsNothing"
+          ]
+        },
+        {
+          "heading": "Story: Take private reports for a repository without listing it / Unlisted reports get their own daily share and never go before a listed project's",
+          "line": 144,
+          "definitions": [
+            "Lane",
+            "Workload",
+            "unlistedDailyShare",
+            "laneOf",
+            "lawListedProjectsAreNeverSlowed",
+            "lawUnlistedShareIsBounded"
+          ]
+        },
+        {
+          "heading": "Story: Take private reports for a repository without listing it / Counts for the operator name no repository",
+          "line": 169,
+          "definitions": [
+            "byValues",
+            "administratorValues",
+            "repositoryValues",
+            "roleValues",
+            "permissionValues",
+            "listedLimitValues",
+            "workValues",
+            "weight_receive",
+            "eval_witness_sometimesDailyLimitReached"
+          ]
+        }
+      ],
+      "imports": [],
+      "references": [
+        {
+          "target": "./screening.md",
+          "line": 5
+        },
+        {
+          "target": "./cases.md",
+          "line": 5
+        },
+        {
+          "target": "./reportDeposit.md",
+          "line": 11
+        },
+        {
+          "target": "../backend/projects.md",
+          "line": 13
+        },
+        {
+          "target": "../slopbot/cardGate.md",
+          "line": 15
+        },
+        {
+          "target": "./intake.md",
+          "line": 80
+        },
+        {
+          "target": "./reportingReadiness.md",
+          "line": 90
+        },
+        {
+          "target": "./continuity.md",
+          "line": 126
+        },
+        {
+          "target": "./screening.md",
+          "line": 146
+        },
+        {
+          "target": "./assessment.md",
+          "line": 146
+        },
+        {
+          "target": "./routineDecisions.md",
+          "line": 147
         }
       ]
     },
@@ -32484,7 +32737,7 @@
     },
     {
       "path": "spec/security/reportNotices.md",
-      "sha256": "31aa74f7a68ef4cf9b3f47654299fdb1cf37248273f0104b7deeef67b802b1bb",
+      "sha256": "96dbdad74cd5ff155c409c44e841c7e9180e3b11bf5eaf7a0c3b9bc676b267e5",
       "module": "security__reportNotices",
       "stories": [
         {
@@ -32870,7 +33123,7 @@
     },
     {
       "path": "spec/security/routineDecisions.md",
-      "sha256": "9af3c65922b6f4727440fc7e4a9aea57d55f6fc0573b9be6fb8a0560085048fd",
+      "sha256": "8838653abb6fdfaeae07134422931dbfa11257c9b5051ff316020bec298f2751",
       "module": "security__routineDecisions",
       "stories": [
         {
@@ -32911,7 +33164,7 @@
         },
         {
           "heading": "Story: Decide routine reports with an audit record and leave the rest to the owner / Two independent calls must agree before a close, and a plausible loss of funds closes nothing",
-          "line": 92,
+          "line": 94,
           "definitions": [
             "Reading",
             "routineSeparateRuleCount",
@@ -32930,7 +33183,7 @@
         },
         {
           "heading": "Story: Decide routine reports with an audit record and leave the rest to the owner / Duplicates, published lines and the proof clock close; a report on GitHub and every hold go to the owner",
-          "line": 153,
+          "line": 155,
           "definitions": [
             "Observation",
             "withoutCalls",
@@ -32963,7 +33216,7 @@
         },
         {
           "heading": "Story: Decide routine reports with an audit record and leave the rest to the owner / The reporter appeals a routine close once, to the owner, and the pass never reads the report again",
-          "line": 237,
+          "line": 239,
           "definitions": [
             "epoch",
             "canRequestInformation",
@@ -32994,7 +33247,7 @@
         },
         {
           "heading": "Story: Decide routine reports with an audit record and leave the rest to the owner / Simulation samples",
-          "line": 295,
+          "line": 297,
           "definitions": [
             "clean",
             "readingValues",
@@ -33063,24 +33316,28 @@
           "line": 30
         },
         {
+          "target": "./privateReports.md",
+          "line": 39
+        },
+        {
           "target": "./intake.md",
-          "line": 107
+          "line": 109
         },
         {
           "target": "./cases.md",
-          "line": 164
+          "line": 166
         },
         {
           "target": "./cases.md",
-          "line": 243
+          "line": 245
         },
         {
           "target": "./screening.md",
-          "line": 244
+          "line": 246
         },
         {
           "target": "./forwarding.md",
-          "line": 246
+          "line": 248
         }
       ]
     },
@@ -33243,7 +33500,7 @@
     },
     {
       "path": "spec/security/screening.md",
-      "sha256": "8aa0b30a3db3554c3f1fec9e3b4fb2e6f1ca7e7b20f071d23653ff5921633a08",
+      "sha256": "486994855b92f5725b47ab8adddd0ce89b49137ef3e92c6fd81ee3c48e890f74",
       "module": "security__screening",
       "stories": [
         {
@@ -33274,7 +33531,7 @@
         },
         {
           "heading": "Story: Screen the exact saved version privately before owner routing / The fixed private route treats missing and partial provider evidence as unavailable",
-          "line": 73,
+          "line": 74,
           "definitions": [
             "ProviderRoute",
             "Observation",
@@ -33296,7 +33553,7 @@
         },
         {
           "heading": "Story: Screen the exact saved version privately before owner routing / A late result cannot replace human review or a newly saved version",
-          "line": 141,
+          "line": 142,
           "definitions": [
             "RevisionEvidence",
             "canReviewReport",
@@ -33311,7 +33568,7 @@
         },
         {
           "heading": "Story: Screen the exact saved version privately before owner routing / Routing writes only private references for the current qualified version",
-          "line": 182,
+          "line": 183,
           "definitions": [
             "Routing",
             "canRoute",
@@ -33324,7 +33581,7 @@
         },
         {
           "heading": "Story: Screen the exact saved version privately before owner routing / Samples exercise missing, stale, duplicate and current screening evidence",
-          "line": 210,
+          "line": 211,
           "definitions": [
             "seenRevisionValues",
             "nowMsValues",
@@ -33359,16 +33616,20 @@
           "line": 8
         },
         {
+          "target": "./privateReports.md",
+          "line": 30
+        },
+        {
           "target": "./reportDeposit.md",
-          "line": 36
+          "line": 37
         },
         {
           "target": "./terms.md",
-          "line": 91
+          "line": 92
         },
         {
           "target": "./journey.md",
-          "line": 144
+          "line": 145
         }
       ]
     },
@@ -43297,7 +43558,7 @@
     },
     {
       "path": "spec/slopbot/cardGate.md",
-      "sha256": "b69f691994188e6bc5f7e9f84b6e97b6033559b1ba35059ad394819fbed1670f",
+      "sha256": "b81cab485b7d3df0ec1e61d02f0abbaf3206518363443ab6b78ecdfd50c7d290",
       "module": "slopbot__cardGate",
       "stories": [
         {
@@ -43331,7 +43592,7 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / Only a new contributor's new pull request is asked, and at most five undecided ones a person",
-          "line": 115,
+          "line": 116,
           "definitions": [
             "Standing",
             "AuthorFacts",
@@ -43367,7 +43628,7 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / An ask without a card closes the pull request once, a day later, and a saved card lifts it",
-          "line": 196,
+          "line": 197,
           "definitions": [
             "olderThanGate",
             "cardedStep",
@@ -43386,7 +43647,7 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / A saved card brings the advisory review, and the review changes nothing else",
-          "line": 263,
+          "line": 264,
           "definitions": [
             "ReviewFacts",
             "reviewsCarded",
@@ -43397,7 +43658,7 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / A close counts as a rejection only when someone with write access closed carded work that did not land",
-          "line": 294,
+          "line": 295,
           "definitions": [
             "Closer",
             "CloserFacts",
@@ -43425,7 +43686,7 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it",
-          "line": 411,
+          "line": 412,
           "definitions": [
             "Rejection",
             "RecheckFacts",
@@ -43449,7 +43710,7 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / Waive and trust work only for someone with write access",
-          "line": 505,
+          "line": 506,
           "definitions": [
             "CommandStep",
             "RejectionMark",
@@ -43466,7 +43727,7 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / A charged rejection is read for a lost waive once a day for a week",
-          "line": 540,
+          "line": 541,
           "definitions": [
             "waiveLookSeconds",
             "lastWaiveLook",
@@ -43478,7 +43739,7 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / Samples cover each mode, ask and answer",
-          "line": 566,
+          "line": 567,
           "definitions": [
             "viewBase",
             "viewValues",
@@ -43539,21 +43800,21 @@
         },
         {
           "target": "../backend/submissionFeeSettings.md",
-          "line": 119
+          "line": 120
         },
         {
           "target": "./submissionFeeGate.md",
-          "line": 212
+          "line": 213
         },
         {
           "target": "./reviewCap.md",
-          "line": 269
+          "line": 270
         }
       ]
     },
     {
       "path": "spec/slopbot/cardPages.md",
-      "sha256": "c2faef2d885fbe0e7467526196f35cac6ee43aaba47bed28eb87a21bb3389974",
+      "sha256": "5b91bb441578cb936817a2f35dd24728a1faa02c03d41d2da5a546be8981d06f",
       "module": "slopbot__cardPages",
       "stories": [
         {
@@ -43667,8 +43928,32 @@
           ]
         },
         {
-          "heading": "Story: Save a card, see what it paid, and run the gate from the site / Samples cover each answer, card and charge",
+          "heading": "Story: Save a card, see what it paid, and run the gate from the site / Setup opens on what the maintainer came for, and ends with what they can fund",
           "line": 380,
+          "definitions": [
+            "SetupPart",
+            "setupOrder",
+            "gateFolded",
+            "lawGateOpenForCards",
+            "lawFoldOpensOnPress",
+            "lawFundingComesLast",
+            "lawEachPartShownOnce",
+            "lawTheirReasonComesFirst"
+          ]
+        },
+        {
+          "heading": "Story: Save a card, see what it paid, and run the gate from the site / Setup asks for Slopbot only where it is missing",
+          "line": 408,
+          "definitions": [
+            "SlopbotRead",
+            "SlopbotLine",
+            "slopbotLine",
+            "lawSaysOnOnlyWhenRead"
+          ]
+        },
+        {
+          "heading": "Story: Save a card, see what it paid, and run the gate from the site / Samples cover each answer, card and charge",
+          "line": 427,
           "definitions": [
             "peopleValues",
             "checkedAtValues",
@@ -43749,6 +44034,10 @@
         {
           "target": "../cards/shares.md",
           "line": 273
+        },
+        {
+          "target": "../security/privateReports.md",
+          "line": 383
         }
       ]
     },
@@ -46998,7 +47287,7 @@
     },
     {
       "path": "spec/slopbot/reportingReadiness.md",
-      "sha256": "64e8e71427393b5606f644681efc9d0f7fa6ca4d997279c0e6244ad1c5323ad8",
+      "sha256": "724388f3da310c8c968606b313fb4075320b64ad484af3e59d43180e7990d51c",
       "module": "slopbot__reportingReadiness",
       "stories": [
         {

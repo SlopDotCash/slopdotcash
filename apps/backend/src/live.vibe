@@ -9,6 +9,7 @@ import { BlueskyRoutes } from "./bluesky/routes.vibe"
 import { CallerLive } from "./caller/live.vibe"
 import { api } from "./client/index.vibe"
 import { EmailConsentLive, EmailEnrollmentLive } from "./email/live.vibe"
+import { PrivateReportRoutes } from "./privateReports/routes.vibe"
 import { EnforcementRoutes } from "./projects/enforcement/routes.vibe"
 import { IntakePauseLive, SubmissionFeeSettingLive } from "./projects/feeGateReads.vibe"
 import { ProjectAudienceLive, RegistryLive, RegistryManifestsLive, RestrictionsLive } from "./projects/live.vibe"
@@ -40,6 +41,6 @@ export { type BackendVars, backendServices } from "./services.vibe"
 export const backend = area({
   name: "backend",
   api,
-  routes: Layer.mergeAll(AccountRoutes, RegistryReadRoutes, OwnerProjectRoutes, EnforcementRoutes, WalletRoutes, BindingRoutes, ReferralRoutes, RepoRequestRoutes, WantedItemRoutes, BlueskyRoutes, TangledLinkRoutes, SponsorProgrammeRoutes, RecruitingRoutes, CheckerOptInRoutes, SlopbotEarlyAccessRoutes, PayoutHoldRoutes, BlogRoutes),
+  routes: Layer.mergeAll(AccountRoutes, RegistryReadRoutes, OwnerProjectRoutes, EnforcementRoutes, WalletRoutes, BindingRoutes, ReferralRoutes, RepoRequestRoutes, WantedItemRoutes, BlueskyRoutes, TangledLinkRoutes, SponsorProgrammeRoutes, RecruitingRoutes, CheckerOptInRoutes, SlopbotEarlyAccessRoutes, PrivateReportRoutes, PayoutHoldRoutes, BlogRoutes),
   provides: Layer.mergeAll(CallerLive, MembersLive, ProjectAudienceLive, RegistryLive, RegistryManifestsLive, RestrictionsLive, WalletsLive, AuthorityLive, EmailConsentLive, EmailEnrollmentLive, ReferralAttributionsLive, Layer.provideMerge(IntakePauseLive, IntakeCountsLive), SubmissionFeeSettingLive, SubmissionFeeRatesLive, ProjectParticipationLive),
 })

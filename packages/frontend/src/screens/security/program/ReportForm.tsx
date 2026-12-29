@@ -18,9 +18,10 @@ export type ReportFormProps = {
   runtime: PageRuntime;
   section: ProgramRuntime;
   project: ProgramProject;
+  here?: string;
 };
 
-export function ReportForm({ runtime, section, project }: ReportFormProps) {
+export function ReportForm({ runtime, section, project, here = `/projects/${project.slug}/security` }: ReportFormProps) {
   const shown = useSession(runtime);
   useOnce(section, `compose:${project.id}`, () => followCompose(project.id));
   const view = useView(section, watchCompose);
@@ -28,7 +29,7 @@ export function ReportForm({ runtime, section, project }: ReportFormProps) {
   const [typed, setTyped] = useState<{ readonly revision: number; readonly draft: ReportDraft } | null>(null);
   if (shown === undefined) return opening;
   if (shown.view.status !== "signedIn")
-    return <SignInPanel view={shown.view} href={loginHrefFor(shown, `/projects/${project.slug}/security`)} purpose="Sign in to report through Slop." />;
+    return <SignInPanel view={shown.view} href={loginHrefFor(shown, here)} purpose="Sign in to report through Slop." />;
   if (view === undefined || view.owner !== shown.view.session.githubId) return opening;
   const act = (work: Parameters<ProgramRuntime["runPromiseExit"]>[0]) => {
     setFailure(null);

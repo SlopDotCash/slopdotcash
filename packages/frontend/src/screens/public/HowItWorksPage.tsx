@@ -218,6 +218,16 @@ function PullRequestFee() {
   );
 }
 
+function PrivateReportsAnswer() {
+  return (
+    <Answer question="Can I get private security reports without listing my project?">
+      <p>
+        Yes. Turn them on for a public GitHub repo at <a className={link} href="/slopbot/setup?for=reports">Slopbot setup</a>. You need admin access. It is free, offers no reward, and takes at most five new reports a day. To offer rewards, list the project. <a className={link} href="/secure-your-repo">How it works</a>.
+      </p>
+    </Answer>
+  );
+}
+
 export function HowItWorksPage() {
   return (
     <main className={cn(shell, "flex-1 pt-12 pb-16 max-md:pt-8 max-md:pb-12")}>
@@ -343,6 +353,7 @@ export function HowItWorksPage() {
               </p>
             </Answer>
             <Answer question="Is there a fee to open a pull request?"><PullRequestFee /></Answer>
+            <PrivateReportsAnswer />
             <Answer question="Is there a deposit to file a security report?">
               <p>
                 {depositAsked} The report is stored at once and screened once the deposit is recorded; your Inbox shows the exact amount and links its pay page. The deposit is kept only if the report is closed as spam, as a duplicate or as out of scope and that close stands for {REPORT_DEPOSIT_KEPT_AFTER_CLOSED_DAYS} days with no open appeal: it is then sent to the burn address, so neither Slop nor the project receives it. It is sent back to the wallet that paid when the report gets its first response that is not one of those closes, or after {REPORT_DEPOSIT_REFUND_SILENT_DAYS} days with no response, or when the owner turns the deposit off. A report is never closed or deleted for an unpaid deposit. The deposit is public on chain and shows the wallet that paid, not the project or the report. Pay only through the page linked in your Inbox.

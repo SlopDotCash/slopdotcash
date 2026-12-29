@@ -97,7 +97,7 @@ effect function rememberedAuthority() {
 }
 
 effect function visibleProjects(actor: Actor) {
-  const programs = try allRows(ProgramRow, sql`SELECT id, json_type(manifest, '$.securityBounty') IS 'object' AS bounty FROM projects WHERE json_type(manifest, '$.securityBounty') = 'object' OR id IN (SELECT project_id FROM security_cases)`)
+  const programs = try allRows(ProgramRow, sql`SELECT id, json_type(manifest, '$.securityBounty') IS 'object' AS bounty FROM projects WHERE (json_type(manifest, '$.securityBounty') = 'object' OR id IN (SELECT project_id FROM security_cases)) AND (json_extract(manifest, '$.listingTier') IS NOT 'unlisted' OR id IN (SELECT project_id FROM private_report_switches WHERE actor_github_id = ${actor.githubId}))`)
   const reporting = try ReportingPrograms
   const roles = new Map<string, Set<string>>()
   const scoped: string[] = []

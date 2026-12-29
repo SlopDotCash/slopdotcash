@@ -1,0 +1,410 @@
+// spec/backend/privateReportSetup.md, "Story: Switch private reports from Slopbot's setup"; spec/security/privateReports.md, "Story: Take private reports for a repository without listing it"; spec/backend/projects.md, "A repository that takes private reports has an unlisted record, and listing it runs every creation check"
+import { assert, layer } from "@effect/vitest"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { type Answer, Area, type Session, areaLayer } from "@repo/platform/testing/area"
+import { type GitHubFake, githubFake } from "@repo/platform/testing/github"
+import { internet } from "@repo/platform/testing/internet"
+import { type ProviderFake, providerFake } from "@repo/platform/testing/providers"
+import { type Request, Response } from "miniflare"
+import { api as backendApi } from "@repo/backend/client"
+import { api as securityApi } from "@repo/security/client"
+import type { AnyRoute } from "@repo/platform/route"
+import { serviceKeys, skillTemplates } from "./support/backendRoutes/world.ts"
+
+const ownerId = 41
+const otherAdminId = 42
+const writerId = 43
+const reporterId = 44
+const secondReporterId = 45
+const siteAdminId = 7
+const repoId = 9001
+const bareId = 9002
+const listedRepoId = 9003
+const feedToken = "operator-feed-token-for-private-reports"
+const switchPath = "/api/v1/private-reports"
+const totalsPath = "/api/v1/operator/private-reports"
+
+interface Access {
+  readonly missing: Set<number>
+  readonly private: Set<number>
+  readonly admins: Set<string>
+  readonly writers: Set<string>
+  readonly names: Map<number, string>
+  down: boolean
+}
+
+service World {
+  readonly github: GitHubFake
+  readonly provider: ProviderFake
+  readonly access: Access
+}
+
+function accessAnswer(request: Request, access: Access) {
+  if (access.down) return Response.json({ error: "unavailable" }, { status: 503 })
+  const query = new URL(request.url).searchParams
+  const id = Number(query.get("repositoryId"))
+  if (access.missing.has(id)) return Response.json({ installation: "missing" })
+  const path = access.names.get(id) ?? ""
+  if (query.get("byId") !== "1" && query.get("repository")?.toLowerCase() !== path.toLowerCase()) return Response.json({ error: "unavailable" }, { status: 503 })
+  const owner = { id: ownerId, node_id: `U_${ownerId}`, login: `member-${ownerId}`, type: "User" }
+  return Response.json({
+    installation: "installed",
+    installationId: 77,
+    permission: access.admins.has(query.get("githubId") ?? "") ? "admin" : access.writers.has(query.get("githubId") ?? "") ? "write" : "none",
+    roleName: null,
+    ...query.get("includeRepository") === "1" ? { repository: { id, node_id: `R_${id}`, full_name: path, private: access.private.has(id), owner } } : {},
+  })
+}
+
+const Built = Layer.effect(World, effect {
+  const github = try orDie(Effect.try(() => githubFake()))
+  try orDie(Effect.try(() => {
+    for (const id of [ownerId, otherAdminId, writerId, reporterId, secondReporterId]) github.world.addUser({ id, login: `member-${id}`, nodeId: `U_${id}` })
+    github.world.addUser({ id: 5000, login: "slop-reader" })
+    for (const [id, name] of [[repoId, "tool"], [bareId, "bare"], [listedRepoId, "listed"]] as const) {
+      github.world.addRepo({ id, nodeId: `R_${id}`, owner: `member-${ownerId}`, name, defaultBranch: "main", license: { spdx: "MIT" } })
+    }
+  }))
+  const access: Access = {
+    missing: new Set([bareId]),
+    private: new Set(),
+    admins: new Set([String(ownerId), String(otherAdminId)]),
+    writers: new Set([String(writerId)]),
+    names: new Map([[repoId, `member-${ownerId}/tool`], [bareId, `member-${ownerId}/bare`], [listedRepoId, `member-${ownerId}/listed`]]),
+    down: false,
+  }
+  return { github, provider: providerFake(), access }
+})
+
+const Backend = Layer.provideMerge(Layer.unwrap(effect {
+  const { github, provider, access } = try World
+  const reader = try orDie(Effect.try(() => github.tokens.user("slop-reader")))
+  return areaLayer({
+    root: new URL("..", import.meta.url).pathname,
+    config: "test/support/backendRoutes/vite.config.ts",
+    entry: "backendRoutes",
+    d1: { SLOP_DB: "slop-private" },
+    r2: ["SECURITY_REPORTS", "VETTING_EVIDENCE"],
+    vars: { ADMIN_GITHUB_IDS: String(siteAdminId), PROJECT_MODERATOR_GITHUB_IDS: "", SLOP_GITHUB_READ_TOKEN: reader, SLOP_PRIVATE_INTAKE_MODE: "on", SURPLUS_API_KEY: "surplus-private-reports-key", OPERATOR_FEED_TOKEN: feedToken, VETTING_RESULT_PUBLIC_KEYS: serviceKeys },
+    services: { SLOPBOT: (request) => accessAnswer(request, access), ASSETS: skillTemplates },
+    internet: internet({ github: github.handler, providers: provider.handler }),
+  })
+}), Built)
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+function field(value: unknown, name: string): unknown {
+  return typeof value === "object" && value !== null ? (value as Record<string, unknown>)[name] : undefined
+}
+
+function outcome(answer: Answer) {
+  return [answer.status, field(answer.body, "error") ?? null]
+}
+
+effect function member(githubId: number) {
+  const area = try Area
+  const token = `reports-session-${githubId}-`.padEnd(48, "x")
+  try area.sql("INSERT INTO points_members (actor_id, github_id, login, joined_at, public, welcome) VALUES (?, ?, ?, ?, 1, 5)", `actor-${githubId}`, String(githubId), `member-${githubId}`, "2026-11-01T00:00:00.000Z")
+  try area.sql("INSERT INTO points_sessions (token_hash, actor_id, expires_at) VALUES (?, ?, ?)", try sha256Hex(token), `actor-${githubId}`, "2099-01-01T00:00:00.000Z")
+  return { cookie: `__Host-slop_points=${token}`, actorId: `actor-${githubId}`, githubId: String(githubId), login: `member-${githubId}` } satisfies Session
+}
+
+const tool = `member-${ownerId}/tool`
+
+effect function flip(as: Session | undefined, on: boolean, repo = tool) {
+  return try (try Area).request(switchPath, { json: { repo, on }, ...as === undefined ? {} : { as } })
+}
+
+effect function standing(as: Session, repo = tool) {
+  return try (try Area).get(`${switchPath}?repo=${encodeURIComponent(repo)}`, { as })
+}
+
+effect function page(repo = tool) {
+  return try (try Area).get(`${switchPath}/page?repo=${encodeURIComponent(repo)}`)
+}
+
+const description = "The export route joins the user's file name onto the data folder, so ../ reads any file. Run node poc.js against a fresh install to see /etc/passwd returned."
+
+effect function report(as: Session, projectId: string, key: string, summary = `Path traversal in export ${key}`) {
+  return try (try Area).request("/api/v1/security-submissions", { json: { projectId, idempotencyKey: key.padEnd(24, "0"), origin: "slop", report: { summary, description, severity: "high" } }, as })
+}
+
+function caseOf(answer: Answer) {
+  const submission = field(answer.body, "submission")
+  return { id: String(field(submission, "id")), caseId: String(field(submission, "caseId")) }
+}
+
+effect function submissions(as: Session) {
+  const answer = try (try Area).get("/api/v1/security-submissions", { as })
+  return (field(answer.body, "submissions") as ReadonlyArray<{ readonly id: string }>).map((entry) => entry.id).sort()
+}
+
+effect function screened(submissionId: string) {
+  const area = try Area
+  const state = area.sql("SELECT screening_state FROM security_submission_intake WHERE submission_id = ?", submissionId)
+  const found = try repeat(state, { until: (rows) => !["queued", "running"].includes(String(rows[0]?.screening_state)), times: 400 })
+  return found[0]?.screening_state
+}
+
+effect function totals() {
+  const answer = try (try Area).request(totalsPath, { method: "GET", headers: { authorization: `Bearer ${feedToken}` } })
+  return [answer.status, field(answer.body, "repositoriesOn"), field(answer.body, "reportsReceived")]
+}
+
+effect function mentions(routes: ReadonlyArray<AnyRoute>, projectId: string, hidden: ReadonlyArray<string>, as?: Session) {
+  const area = try Area
+  const found: string[] = []
+  const read: string[] = []
+  for (const route of routes) {
+    if (route.method !== "GET" || (as === undefined ? route.access !== "public" : route.access !== "session") || route.path.startsWith(switchPath)) continue
+    const path = route.path.replace(":id", projectId)
+    if (path.includes(":")) continue
+    const answer = try area.request(path, { method: "GET", ...as === undefined ? {} : { as } })
+    read.push(route.path)
+    const text = JSON.stringify(answer.body ?? "").toLowerCase()
+    if (hidden.some((word) => text.includes(word.toLowerCase()))) found.push(route.path)
+  }
+  return { found, read }
+}
+
+effect function registryReads() {
+  const area = try Area
+  const read: unknown[] = []
+  for (const path of ["/api/v1/projects", "/api/v1/project-revisions", "/api/v1/merge-activity"]) {
+    const answer = try area.get(path)
+    read.push([path, answer.status, answer.body])
+  }
+  return read
+}
+
+function listing(id: string, repositoryId: number, name: string, commitSha: string, fileSha256: string) {
+  const repository = `member-${ownerId}/${name}`
+  return {
+    schemaVersion: "1",
+    id,
+    slug: id,
+    name: "Export tool",
+    eyebrow: "Open-source project",
+    headline: "Export your data without a server.",
+    description: "A small command line tool that exports data to open formats.",
+    listingTier: "community",
+    status: "paused",
+    steward: { displayName: `member-${ownerId}`, kind: "individual", github: { actorId: String(ownerId), nodeId: `U_${ownerId}`, login: `member-${ownerId}`, type: "User", profileUrl: `https://github.com/member-${ownerId}` }, website: null },
+    authority: { state: "unverified", reason: "missing-repository-proof", role: "project-steward", repositoryId: String(repositoryId), repositoryNodeId: `R_${repositoryId}`, proof: null },
+    terms: {
+      revision: "draft-1",
+      effectiveAt: "2026-11-01T00:00:00.000Z",
+      paymentTransfersIp: false,
+      retroactive: false,
+      receiptPolicy: { state: "pending-authority-activation", activatedAt: null, bindings: [] },
+      copyright: { model: "unknown", claimedLegalHolder: null, notice: null, legalCapacity: null, governanceResolution: null },
+      repositoryLicense: { state: "verified", spdx: "MIT", url: `https://github.com/${repository}/blob/${commitSha}/LICENSE`, commitSha, fileSha256 },
+      inbound: { mode: "unknown", termsUrl: null, commitSha: null, fileSha256: null, version: null, acceptance: null },
+      assignment: null,
+      externalPrize: null,
+    },
+    repositories: [{ id: repository, displayName: repository, githubUrl: `https://github.com/${repository}`, description: "Export tool repository.", integrationBranch: "main" }],
+    skill: { id: `contribute-to-${id}`, publishAtRoot: false, sourcePath: "skills/project-contributor-template", publicPath: `/projects/${id}/skill.md` },
+    reviewSkill: { id: `review-${id}-contributions`, sourcePath: "skills/project-reviewer-template" },
+    contribution: { approvedScope: "Bug fixes and documented features.", contributionGuide: "One change per pull request.", supportedTasks: "Reproduced bugs.", requiredTests: "Run the test suite.", reviewExpectations: "The test fails on the base.", securityContact: "security@example.org", closurePolicy: "Maintainers close duplicates.", maintainerNotes: "" },
+    reward: { kind: "monthly-pool", currency: "USDC", chain: "base", rewardStartAt: "2026-11-01T00:00:00.000Z", cycle: "calendar-month-utc", monthlyCapMinor: "0", monthlyCapDisplay: "$0", committedMinor: "0", paymentMode: "disabled", feeBasisPoints: 100, unusedFunds: "rollover-without-cap-increase", fundingState: "pledged" },
+    funding: { mode: "direct-noncustodial", disclosure: "Funds go directly to the project wallet. Slop does not hold or recover funds.", recordsPath: `funding/${id}`, addresses: [] },
+    modelPolicy: { mode: "open-declared", disclosureRequired: true },
+    links: { repository: `https://github.com/${repository}`, issues: `https://github.com/${repository}/issues` },
+  }
+}
+
+layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "600 seconds" })((it) => {
+  it.effect(`privateReportsJourney: an administrator turns private reports on for an unlisted repository, no public or private list shows it, reports reach the administrators who switched it, and listing keeps the record (spec/backend/privateReportSetup.md, "Story: Switch private reports from Slopbot's setup"; spec/backend/privateReportSetup.md, "The first switch opens one record, and every later one only adds a line"; spec/backend/privateReportSetup.md, "The report page opens only while a report could be sent"; spec/security/privateReports.md, "Story: Take private reports for a repository without listing it"; spec/security/privateReports.md, "A new report needs the switch on and the same public repository with Slopbot on it now"; spec/security/privateReports.md, "Only a live repository permission opens a report, never a recorded owner"; spec/security/privateReports.md, "Counts for the operator name no repository"; spec/backend/projects.md, "A repository that takes private reports has an unlisted record, and listing it runs every creation check")`, () => effect {
+    const area = try Area
+    const { github, provider, access } = try World
+    const owner = try member(ownerId)
+    const otherAdmin = try member(otherAdminId)
+    const writer = try member(writerId)
+    const reporter = try member(reporterId)
+    const secondReporter = try member(secondReporterId)
+    const siteAdmin = try member(siteAdminId)
+    provider.reply((call) => call.route === "surplus-anthropic", { text: JSON.stringify({ decision: "legitimate", reason: "It names the route and carries a runnable proof.", duplicateCaseIds: [] }) })
+
+    const signedOut = try flip(undefined, true)
+    const byWriter = try flip(writer, true)
+    const uninstalled = try flip(owner, true, `member-${ownerId}/bare`)
+    const unknown = try flip(owner, true, `member-${ownerId}/nothing`)
+    access.private.add(repoId)
+    const secret = try flip(owner, true)
+    access.private.delete(repoId)
+    access.down = true
+    const unread = try flip(owner, true)
+    access.down = false
+    const beforeRows = try area.sql("SELECT (SELECT COUNT(*) FROM projects) AS projects, (SELECT COUNT(*) FROM private_report_switches) AS switches")
+    const closedPage = try page()
+    try same({
+      refused: [signedOut, byWriter, uninstalled, unknown, secret, unread].map(outcome),
+      beforeRows,
+      closedPage: outcome(closedPage),
+      totals: try totals(),
+      noKey: outcome(try area.request(totalsPath, { method: "GET" })),
+    }, {
+      refused: [[401, "unauthorized"], [403, "not_administrator"], [409, "slopbot_required"], [404, "not_found"], [409, "repository_private"], [503, "github_unavailable"]],
+      beforeRows: [{ projects: 0, switches: 0 }],
+      closedPage: [404, "private_reports_closed"],
+      totals: [200, 0, 0],
+      noKey: [404, "not_found"],
+    })
+
+    const registryBefore = try registryReads()
+    const on = try flip(owner, true)
+    const registryAfter = try registryReads()
+    const opened = try page()
+    const projectId = String(field(opened.body, "projectId"))
+    const stored = try area.sql("SELECT id, status, revision, json_extract(manifest, '$.listingTier') AS tier, json_extract(manifest, '$.security.reportDeposit') AS deposit, json_extract(manifest, '$.reward.monthlyCapMinor') AS cap FROM projects")
+    const scans = try area.sql("SELECT COUNT(*) AS n FROM vetting_assessments")
+    const hiddenWords = [projectId, tool]
+    const publicSweep = try mentions([...backendApi, ...securityApi], projectId, hiddenWords)
+    const strangerSweep = try mentions([...backendApi, ...securityApi], projectId, hiddenWords, reporter)
+    const ownerLists = try mentions([...backendApi], projectId, hiddenWords, owner)
+    const adminSweep = try mentions([...backendApi], projectId, hiddenWords, siteAdmin)
+    const publicPage = try area.get(`/api/v1/projects/${projectId}`)
+    try same({
+      on: [on.status, on.body],
+      opened: [opened.status, opened.body],
+      stored,
+      scans,
+      collectorRegistry: registryAfter,
+      public: publicSweep.found,
+      stranger: strangerSweep.found,
+      owner: ownerLists.found,
+      admin: adminSweep.found,
+      readsTheList: publicSweep.read.includes("/api/v1/projects") && publicSweep.read.includes("/api/v1/projects/:id") && publicSweep.read.includes("/api/v1/merge-activity"),
+      publicPage: outcome(publicPage),
+      totals: try totals(),
+    }, {
+      on: [200, { repo: tool, reader: "administrator", on: true, listedAs: null }],
+      opened: [200, { repo: tool, projectId: `member-${ownerId}-tool` }],
+      stored: [{ id: `member-${ownerId}-tool`, status: "paused", revision: 1, tier: "unlisted", deposit: 0, cap: "0" }],
+      scans: [{ n: 0 }],
+      collectorRegistry: registryBefore,
+      public: [],
+      stranger: [],
+      owner: ["/api/v1/project-github/owned-repositories"],
+      admin: [],
+      readsTheList: true,
+      publicPage: [404, "not_found"],
+      totals: [200, 1, 0],
+    })
+
+    const activated = try exit(area.sql("UPDATE projects SET status = 'active' WHERE id = ?", projectId))
+    const revise = try area.request(`/api/v1/projects/${projectId}`, { method: "PUT", json: { manifest: {}, expectedRevision: 1 }, as: owner })
+    const setup = try area.request(`/api/v1/project-setup/${projectId}/check`, { json: {}, as: owner })
+    try same({ activated: Exit.isFailure(activated), revise: revise.status, setup: setup.status }, { activated: true, revise: 404, setup: 404 })
+
+    const first = try report(reporter, projectId, "first-report")
+    const firstCase = caseOf(first)
+    const state = try screened(firstCase.id)
+    const deposits = try area.sql("SELECT COUNT(*) AS n FROM security_report_deposits")
+    const beforeOther = { reporter: try submissions(reporter), owner: try submissions(owner), otherAdmin: try submissions(otherAdmin), writer: try submissions(writer) }
+    const notices = try area.sql("SELECT DISTINCT recipient_github_id FROM notifications WHERE subject = ? ORDER BY recipient_github_id", firstCase.caseId)
+    const joined = try flip(otherAdmin, true)
+    const afterOther = try submissions(otherAdmin)
+    access.admins.delete(String(ownerId))
+    const ownerRemoved = try submissions(owner)
+    access.writers.add(String(ownerId))
+    const ownerWrites = try submissions(owner)
+    access.writers.delete(String(ownerId))
+    access.admins.add(String(ownerId))
+    try same({ first: first.status, state, deposits, beforeOther, notices, joined: joined.status, afterOther, ownerRemoved, ownerWrites }, {
+      first: 201,
+      state: "legitimate",
+      deposits: [{ n: 0 }],
+      beforeOther: { reporter: [firstCase.id], owner: [firstCase.id], otherAdmin: [], writer: [] },
+      notices: [{ recipient_github_id: String(ownerId) }, { recipient_github_id: String(reporterId) }],
+      joined: 200,
+      afterOther: [firstCase.id],
+      ownerRemoved: [],
+      ownerWrites: [],
+    })
+
+    access.missing.add(repoId)
+    const uninstalledReport = try report(reporter, projectId, "uninstalled-report")
+    const uninstalledPage = try page()
+    access.missing.delete(repoId)
+    access.private.add(repoId)
+    const privateReport = try report(reporter, projectId, "private-report")
+    try Effect.try(() => Object.assign(github.world.repo(tool), { private: true }))
+    const strangerAsks = try flip(reporter, true)
+    const adminAsks = try flip(owner, true)
+    try Effect.try(() => Object.assign(github.world.repo(tool), { private: false }))
+    try same({ strangerAsks: outcome(strangerAsks), adminAsks: outcome(adminAsks) }, { strangerAsks: [404, "not_found"], adminAsks: [409, "repository_private"] })
+    access.private.delete(repoId)
+    access.down = true
+    const unreadReport = try report(reporter, projectId, "unread-report")
+    const unreadPage = try page()
+    access.down = false
+    try same([uninstalledReport, uninstalledPage, privateReport, unreadReport, unreadPage].map((answer) => answer.status), [404, 404, 404, 503, 503])
+
+    const byWriterOff = try flip(writer, false)
+    const byWriterRead = try standing(writer)
+    const off = try flip(otherAdmin, false)
+    const offReport = try report(reporter, projectId, "off-report")
+    const offPage = try page()
+    const offRead = try submissions(owner)
+    const offDetail = try area.get(`/api/v1/security-submissions/${firstCase.id}`, { as: owner })
+    const offTotals = try totals()
+    const back = try flip(owner, true)
+    try same({ byWriterOff: outcome(byWriterOff), byWriterRead: byWriterRead.body, off: off.body, offReport: outcome(offReport), offPage: offPage.status, offRead, offDetail: field(field(offDetail.body, "report"), "description"), offTotals, back: back.status }, {
+      byWriterOff: [403, "not_administrator"],
+      byWriterRead: { repo: tool, reader: "not-administrator", on: false, listedAs: null },
+      off: { repo: tool, reader: "administrator", on: false, listedAs: null },
+      offReport: [404, "project_not_found"],
+      offPage: 404,
+      offRead: [firstCase.id],
+      offDetail: description,
+      offTotals: [200, 0, 1],
+      back: 200,
+    })
+
+    const sent: number[] = []
+    for (const [index, as] of [reporter, secondReporter, reporter, secondReporter].entries()) sent.push((try report(as, projectId, `daily-${index}-report`)).status)
+    const sixth = try report(secondReporter, projectId, "sixth-report")
+    const raced = try exit(area.sql("INSERT INTO security_submission_intake (submission_id, case_id, received_at, screening_state) SELECT 'ss_forced_beyond_limit', case_id, received_at, 'queued' FROM security_submission_intake ORDER BY received_at DESC LIMIT 1"))
+    const replay = try report(reporter, projectId, "first-report")
+    try same({ sent, sixth: outcome(sixth), raced: Exit.isFailure(raced) && String(raced.cause).includes("full for the day"), replay: [replay.status, caseOf(replay).id] }, { sent: [201, 201, 201, 201], sixth: [429, "private_reports_full"], raced: true, replay: [200, firstCase.id] })
+
+    try Effect.try(() => github.world.renameRepo(tool, `member-${ownerId}/exporter`))
+    access.names.set(repoId, `member-${ownerId}/exporter`)
+    const renamed = try page(`member-${ownerId}/exporter`)
+    const renamedStanding = try standing(owner, `member-${ownerId}/exporter`)
+    try same({ renamed: [renamed.status, renamed.body], renamedStanding: renamedStanding.body }, { renamed: [200, { repo: `member-${ownerId}/exporter`, projectId }], renamedStanding: { repo: `member-${ownerId}/exporter`, reader: "administrator", on: true, listedAs: null } })
+
+    const commitSha = (try orDie(Effect.try(() => github.world.repo(`member-${ownerId}/exporter`).branches.get("main")))) ?? ""
+    const manifest = listing("export-tool", repoId, "exporter", commitSha, try sha256Hex("MIT license\n"))
+    const strangerLists = try area.request("/api/v1/projects", { json: { manifest }, as: reporter })
+    const malformed = try area.request("/api/v1/projects", { json: { manifest: { ...manifest, links: { ...manifest.links, repository: "http://example.org" } } }, as: owner })
+    const untouched = try area.sql("SELECT revision, json_extract(manifest, '$.listingTier') AS tier FROM projects WHERE id = ?", projectId)
+    const listedNow = try area.request("/api/v1/projects", { json: { manifest }, as: owner })
+    const kept = try area.sql("SELECT id, status, revision, json_extract(manifest, '$.listingTier') AS tier, (SELECT kind FROM project_revision_kinds k WHERE k.project_id = p.id AND k.revision = p.revision) AS kind, (SELECT COUNT(*) FROM vetting_assessments v WHERE v.project_id = p.id) AS scans, (SELECT COUNT(*) FROM security_cases c WHERE c.project_id = p.id) AS cases FROM projects p")
+    const publicList = JSON.stringify((try area.get("/api/v1/projects")).body)
+    const afterStanding = try standing(owner, `member-${ownerId}/exporter`)
+    try same({
+      strangerLists: strangerLists.status,
+      malformed: malformed.status,
+      untouched,
+      listedNow: outcome(listedNow),
+      kept,
+      publicList: publicList.includes(projectId),
+      afterStanding: afterStanding.body,
+      ownerStillReads: (try submissions(owner)).length,
+    }, {
+      strangerLists: 403,
+      malformed: 422,
+      untouched: [{ revision: 1, tier: "unlisted" }],
+      listedNow: [409, "listing_not_open"],
+      kept: [{ id: projectId, status: "paused", revision: 1, tier: "unlisted", kind: "Created", scans: 0, cases: 5 }],
+      publicList: false,
+      afterStanding: { repo: `member-${ownerId}/exporter`, reader: "administrator", on: true, listedAs: null },
+      ownerStillReads: 5,
+    })
+  })
+})

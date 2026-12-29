@@ -70,7 +70,7 @@ effect function listingOf(row: ProjectManifest) {
 }
 
 effect function registered() {
-  const found = try rows(ProjectManifest, sql`SELECT id, manifest FROM projects ORDER BY id`)
+  const found = try rows(ProjectManifest, sql`SELECT id, manifest FROM projects WHERE json_extract(manifest, '$.listingTier') IS NOT 'unlisted' ORDER BY id`)
   const projects: Registered[] = []
   for (const row of found) {
     const listing = try listingOf(row)

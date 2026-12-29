@@ -1,0 +1,33 @@
+// spec/backend/privateReportSetup.md, "Story: Switch private reports from Slopbot's setup"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"
+import { type PrivateReportsAnswer, readPrivateReports, readReportPage, switchPrivateReports } from "@repo/backend/client"
+import { type CallFailure, call } from "../../platform/api.vibe"
+
+export type { PrivateReportsAnswer }
+
+const limitBytes = 16 * 1024
+const deadlineMs = 45_000
+
+export error PrivateReportsFailed { message: string }
+
+function failed(failure: CallFailure) {
+  if (failure._tag !== "Refused") return new PrivateReportsFailed({ message: failure.message })
+  return new PrivateReportsFailed({ message: failure.status < 500 || failure.error === "github_unavailable" ? failure.message : "This did not answer. Try again." })
+}
+
+export const privateReportsKey = (actor: string, repository: string) => `private-reports:${actor}:${repository.toLowerCase()}`
+export const reportPageKey = (repository: string) => `report-page:${repository.toLowerCase()}`
+
+export effect function loadPrivateReports(actor: string, repository: string) {
+  return call(readPrivateReports, { query: { repo: repository } }, { limitBytes, expectedActor: actor, deadlineMs }) catch effect (failure) => { throw failed(failure) }
+}
+
+export effect function setPrivateReports(actor: string, repository: string, on: boolean) {
+  return call(switchPrivateReports, { body: { repo: repository, on } }, { limitBytes, expectedActor: actor, deadlineMs }) catch effect (failure) => { throw failed(failure) }
+}
+
+export effect function loadReportPage(repository: string) {
+  return call(readReportPage, { query: { repo: repository } }, { limitBytes, deadlineMs }) catch effect (failure) => {
+    if (failure._tag === "Refused" && failure.status === 404) return undefined
+    throw failed(failure)
+  }
+}

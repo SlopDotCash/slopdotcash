@@ -344,6 +344,28 @@ function manifestFromCreation(creation: Creation, exclusions: ReadonlyArray<Excl
   });
 }
 
+function unlistedFromOpening(repository: number, branch: number, owner: number): Manifest {
+  const manifest = buildManifest({
+    id: PROJECT,
+    status: "Paused",
+    tier: "Retired",
+    steward: owner,
+    participation: "OpenParticipation",
+    repositories: [{ id: repository, branch: `branch-${branch}` }],
+    fieldsComplete: false,
+    consent: "Absent",
+    license: { terms: "UnknownTerms", url: 0, commit: 0, digest: 0 },
+    network: 1,
+    asset: 1,
+    funded: false,
+    vaults: { ordinary: false, bounty: false },
+    promise: { monthlyPool: true, monthlyAmount: 0, honor: "HonorOmitted", share: 0 },
+    exclusions: [],
+    shareHistory: [],
+  });
+  return { ...manifest, listingTier: "unlisted", funding: { addresses: [] } };
+}
+
 async function currentManifest(): Promise<Manifest | undefined> {
   const found = await db.prepare("SELECT manifest FROM projects WHERE id = ?").bind(PROJECT).all();
   const row = found.results[0];
@@ -603,6 +625,30 @@ async function dispatched(event: Event, by: number): Promise<Outcome> {
     });
     if (result.outcome === "accepted") await ensureUpdateApplication();
     return result.outcome;
+  }
+
+  if (event.type === "openUnlisted") {
+    const { facts } = event.opening;
+    if (event.account.actor !== by || event.account.steward !== facts.owner || event.registry.repository !== 1) return "refused";
+    await syncAccount(event.account);
+    await syncRegistryReads([event.registry]);
+    const manifest = unlistedFromOpening(facts.repository, facts.branch, facts.owner);
+    return (await runAction({ projectId: PROJECT, event, by, revision: { manifestText: JSON.stringify(manifest), reason: "Opened", actor: actorOf(by) } })).outcome;
+  }
+
+  if (event.type === "listUnlisted") {
+    if (event.account.actor !== by || event.account.steward !== event.creation.facts.owner || event.registry.repository !== 1) return "refused";
+    await syncAccount(event.account);
+    await syncRegistryReads([event.registry]);
+    const manifest = manifestFromCreation(event.creation, event.exclusions);
+    const referrer = event.creation.referrer > 0 ? { githubId: String(event.creation.referrer), login: `member-${event.creation.referrer}` } : undefined;
+    return (await runAction({
+      projectId: PROJECT,
+      event,
+      by,
+      revision: { manifestText: JSON.stringify(manifest), reason: "Listed", actor: actorOf(by) },
+      ...(referrer === undefined ? {} : { referrer }),
+    })).outcome;
   }
 
   if (event.type === "publishApplication") {

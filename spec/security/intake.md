@@ -31,7 +31,10 @@ project revision come from the approved D1 revision. A participation ban
 may start at most ten public report, revision or rescreen requests per
 rolling hour, admitted before any R2 write or paid call. A replay of the same
 key with the same digest returns the recorded receipt; the same key with
-different bytes is an idempotency conflict and changes nothing.
+different bytes is an idempotency conflict and changes nothing. A repository
+that takes [private reports](./privateReports.md) without being listed passes
+the same admission, and also its own switch, a live read of the repository and
+its daily limit.
 
 ```quint
 pure def recentAdmissions(i: Intake, nowMs: int): int = i.admissions.select(t => t > nowMs - 3600000).length()

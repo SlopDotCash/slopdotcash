@@ -41,9 +41,10 @@ Every composed action calls each child transition only under that child's own
 guard, so the children's rules hold of the composed state. The child facts the
 composed rules rely on are restated here so the composition proves them too.
 A retired project is listed again only by reinstatement, which lists a
-restriction-retired project as a paused Community listing, or by an
+restriction-retired project as a paused Community listing, by an
 administrator exception on an owner-removed or delisted project while no
-restriction holds.
+restriction holds, or by the listing of a record that was never listed, under
+every creation check.
 
 ```quint
 import closureConsent as C from "./closureConsent"
@@ -73,7 +74,8 @@ pure def stepOnlyReinstatementUnretires(before: Registry, via: str, after: Regis
   (before.project.retirement != P::NotRetired and after.project.retirement == P::NotRetired) implies
     ((via == "reinstate" and before.project.retirement == P::RestrictionRetired and after.project.tier == P::Community and
       after.project.status == P::Paused) or
-     (via == "adminRevise" and P::ownerRetired(before.project) and before.security.restriction == E::Clear))
+     (via == "adminRevise" and P::ownerRetired(before.project) and before.security.restriction == E::Clear) or
+     (via == "listUnlisted" and before.project.retirement == P::NeverListed and before.security.restriction == E::Clear))
 ```
 
 ### Account bans and registry conflicts refuse new projects and owner writes
@@ -84,7 +86,10 @@ banned account acts itself or is the steward the manifest names
 (`assertMaintainerNotBanned`, `maintainer_banned`). An unavailable ban read
 refuses. An account this project's own moderator decision banned is refused
 too. No project can be created for a repository another project lists or a
-restriction binds.
+restriction binds. Opening an unlisted record for
+[private reports](../security/privateReports.md) and listing it later pass the
+same account and registry checks. Enforcement then knows the account that
+listed the record as its creator.
 
 ```quint
 type BanRead = NotBanned | AccountBanned | BanUnavailable
@@ -115,6 +120,21 @@ pure def publishApplication(c: Registry, by: int, creation: P::Creation, account
   exclusions: List[X::Exclusion]): Registry =
   val p = P::publishApplication(c.project, by, creation)
   { ...c, project: p, security: sync(p, c.security), exclusions: exclusions }
+pure def canOpenUnlisted(c: Registry, by: int, opening: P::Opening, account: AccountStanding, registry: RegistryRead): bool =
+  P::canOpenUnlisted(c.project, by, opening) and unbanned(by, opening.facts.owner, account) and
+  repositoryFree(P::primary(c.project), registry) and c.security.restriction == E::Clear
+pure def openUnlisted(c: Registry, by: int, opening: P::Opening, account: AccountStanding, registry: RegistryRead): Registry =
+  val p = P::openUnlisted(c.project, by, opening)
+  { ...c, project: p, security: sync(p, c.security) }
+pure def canListUnlisted(c: Registry, by: int, creation: P::Creation, account: AccountStanding, registry: RegistryRead,
+  exclusions: List[X::Exclusion]): bool =
+  P::canListUnlisted(c.project, by, creation) and unbanned(by, creation.facts.owner, account) and
+  not(E::activeAccountBan(c.security, by)) and repositoryFree(P::primary(c.project), registry) and
+  c.security.restriction == E::Clear and exclusionsMayBecome(c, exclusions)
+pure def listUnlisted(c: Registry, by: int, creation: P::Creation, account: AccountStanding, registry: RegistryRead,
+  exclusions: List[X::Exclusion]): Registry =
+  val p = P::listUnlisted(c.project, by, creation)
+  { ...c, project: p, security: sync(p, { ...c.security, creator: 0 }), exclusions: exclusions }
 pure def canCancelApplication(c: Registry, by: int): bool = P::canCancelApplication(c.project, by)
 pure def cancelApplication(c: Registry, by: int): Registry = { ...c, project: P::cancelApplication(c.project, by) }
 pure def canCancelUpdate(c: Registry, by: int): bool = P::canCancelUpdate(c.project, by)
@@ -148,7 +168,8 @@ pure def sometimesOwnerExcludedFromNextMonth(c: Registry): bool = c.exclusions.l
 The owner's setup check and rescan need current authority on the primary
 repository of an unretired project; the signed service (`0`) queues initial
 admission too. Administrator investigations and flag recovery work on any
-registered project. A malicious result bans at once and, in the same batch,
+registered project. No scan is requested and no exemption is granted for a
+record that was never listed; both wait until it is listed. A malicious result bans at once and, in the same batch,
 appends the restriction's paused, retired revision, or records it as pending
 when the manifest cannot take it, or needs none when the project is already
 retired. A result is recorded only for a registered project, as every scan
@@ -162,7 +183,8 @@ pure def restrictionPlan(p: P::Project, policy: PolicyCheck): E::RevisionPlan =
   if (p.retirement != P::NotRetired) E::RevisionNotNeeded else if (policy.result == PolicyAccepts) E::RevisionAppended else E::RevisionPending
 pure def retiredFor(plan: E::RevisionPlan, p: P::Project): P::Project = P::withRestrictionRetirement(plan == E::RevisionAppended, p)
 pure def canRequestAssessment(c: Registry, by: int, repository: int, requestOrigin: E::RequestOrigin, assessmentId: int, authority: P::AuthorityRead): bool =
-  c.project.revision > 0 and E::canRequestAssessment(c.security, by, repository, requestOrigin, assessmentId) and
+  c.project.revision > 0 and c.project.retirement != P::NeverListed and
+  E::canRequestAssessment(c.security, by, repository, requestOrigin, assessmentId) and
   ((requestOrigin == E::SetupCheck or requestOrigin == E::OwnerRescan) implies
     (c.project.retirement == P::NotRetired and (by == E::vettingService or P::currentAuthority(c.project, by, authority))))
 pure def requestAssessment(c: Registry, by: int, repository: int, requestOrigin: E::RequestOrigin, assessmentId: int, authority: P::AuthorityRead): Registry =
@@ -391,7 +413,7 @@ pure def reinstate(c: Registry, by: int, fence: E::Fence): Registry =
   val p = P::withCommunityRestored(true, c.project)
   { ...c, project: p, security: sync(p, E::reinstate(c.security, by, fence)) }
 pure def canGrantExemption(c: Registry, by: int, fence: E::Fence, request: E::GrantRequest): bool =
-  E::canGrantExemption(c.security, by, fence, request)
+  c.project.retirement != P::NeverListed and E::canGrantExemption(c.security, by, fence, request)
 pure def grantExemption(c: Registry, by: int, fence: E::Fence, request: E::GrantRequest): Registry =
   { ...c, security: E::grantExemption(c.security, by, fence, request) }
 pure def canRevokeExemption(c: Registry, by: int, revoke: E::RevokeRequest): bool = E::canRevokeExemption(c.security, by, revoke)
@@ -491,7 +513,9 @@ ban applies keeps the security review (owner decision D12,
 `src/lib/project-capabilities.mjs`). Removed and delisted projects get no
 review. When Slopbot cannot read the evidence that a restriction retired the
 listing, it treats the retirement as the owner's and gives no review
-(`workers/slopbot/registry.ts`). The monthly close reads the project's
+(`workers/slopbot/registry.ts`). A record that was never listed is no
+registered project to Slopbot: its repository is served as any repository
+outside the registry is. The monthly close reads the project's
 registered, paused, retired and collection facts at its revision; a paused
 or restricted project has no allocation for the month.
 
@@ -499,7 +523,7 @@ or restricted project has no allocation for the month.
 type ReviewScope = Unregistered | FullReview | SecurityOnly | NoReview
 type RetirementEvidence = RetirementProven | RetirementUnavailable
 pure def reviewScope(c: Registry, closure: R::Closure, retirementRead: RetirementEvidence, repository: int, period: int): ReviewScope =
-  if (c.project.revision == 0 or not(c.project.repositories.includes(repository))) Unregistered
+  if (c.project.revision == 0 or c.project.retirement == P::NeverListed or not(c.project.repositories.includes(repository))) Unregistered
   else if (P::ownerRetired(c.project)) NoReview
   else if (c.project.retirement == P::RestrictionRetired and retirementRead == RetirementUnavailable) NoReview
   else if (c.project.status == P::Active and c.security.restriction == E::Clear and unclosed(c, closure) and E::cleared(c.security) and
@@ -512,11 +536,17 @@ pure def monthlyEligibility(c: Registry): MonthlyEligibility =
     collectionAllowed: E::mayContribute(c.security) }
 pure def lawRestrictedProjectSecurityOnly(c: Registry, closure: R::Closure, repository: int, period: int): bool =
   (c.project.revision > 0 and c.project.repositories.includes(repository) and not(P::ownerRetired(c.project)) and
+    c.project.retirement != P::NeverListed and
     (c.security.restriction != E::Clear or closure.source != 0))
     implies reviewScope(c, closure, RetirementProven, repository, period) == SecurityOnly
 pure def lawOwnerRetirementEndsReview(c: Registry, closure: R::Closure, repository: int, period: int): bool =
   (c.project.revision > 0 and c.project.repositories.includes(repository) and P::ownerRetired(c.project))
     implies reviewScope(c, closure, RetirementProven, repository, period) == NoReview
+pure def lawNeverListedIsNoProject(c: Registry, evidence: WorkEvidence, closure: R::Closure, repository: int, period: int): bool =
+  (c.project.retirement == P::NeverListed and P::alwaysRetirementConsistent(c.project)) implies
+    (reviewScope(c, closure, RetirementProven, repository, period) == Unregistered and
+     not(mayCollect(c, evidence, closure, repository, period)) and
+     monthlyEligibility(c).retired and monthlyEligibility(c).paused)
 pure def lawRestrictedMonthSkipped(c: Registry): bool =
   c.security.restriction != E::Clear implies monthlyEligibility(c).paused
 ```
@@ -571,6 +601,12 @@ pure val fair_activate = "weak"
 ### Reachable composed outcomes
 
 ```quint
+pure def sometimesListedFromPrivateReports(c: Registry): bool =
+  c.project.tier == P::Community and c.project.history.some(r => r.kind == P::ListingOpened)
+pure val eval_witness_sometimesListedFromPrivateReports = (
+  ("cancelApplication", 1),
+  ("openUnlisted", 1, P::opening1, { actor: 1, steward: 1, actorBan: NotBanned, stewardBan: NotBanned }, { repository: 1, listedBy: 0, restricted: false }),
+  ("listUnlisted", 1, P::creation1, { actor: 1, steward: 1, actorBan: NotBanned, stewardBan: NotBanned }, { repository: 1, listedBy: 0, restricted: false }, List()))
 pure def sometimesCollectable(c: Registry): bool =
   c.project.status == P::Active and E::mayContribute(c.security) and P::listed(c.project)
 pure def sometimesFlagPausedActiveManifest(c: Registry): bool =
@@ -594,6 +630,7 @@ pure val standingValues = Set(goodStanding, { ...goodStanding, actor: 3 }, { ...
 pure val repositoryValues = Set(1, 2)
 pure val assessmentIdValues = Set(1, 2, 3)
 pure val creationValues = Set(P::creation1)
+pure val openingValues = Set(P::opening1)
 pure val accountValues = Set({ actor: 1, steward: 1, actorBan: NotBanned, stewardBan: NotBanned },
   { actor: 2, steward: 1, actorBan: NotBanned, stewardBan: NotBanned },
   { actor: 1, steward: 4, actorBan: NotBanned, stewardBan: NotBanned },
@@ -649,7 +686,10 @@ pure val exceptionValues = Set(1, 2, 3).map(n => { ...P::exception1, expectedRev
   .union(Set(2, 3).map(n => { ...P::exception1, expectedRevision: n, consent: C::Enabled }))
 pure val revokeValues = Set({ grant: 11, decision: 1, reason: 1, confirmed: true })
 pure val identityValues = Set(2)
-pure val cValues = Set(initial)
+pure val unlistedRecord: Registry =
+  openUnlisted({ ...initial, project: { ...P::initial, application: P::ApplicationCancelled } }, 1, P::opening1,
+    { actor: 1, steward: 1, actorBan: NotBanned, stewardBan: NotBanned }, { repository: 1, listedBy: 0, restricted: false })
+pure val cValues = Set(initial, unlistedRecord)
 pure val weight_create = 1
 pure val weight_publishApplication = 2
 pure val weight_requestAssessment = 1

@@ -10,6 +10,7 @@ export interface AccessRequest {
   readonly login: string
   readonly githubId: string
   readonly includeRepository: boolean
+  readonly byId: boolean
 }
 
 export schema RepositoryOwner { id: number; node_id: string; login: string; type: "User" | "Organization" }
@@ -108,13 +109,17 @@ effect function configuredAuthority() {
   return Option.isSome(configured) ? configured.value.authority : undefined
 }
 
+function pathOf(request: AccessRequest) {
+  return request.byId ? `/repositories/${request.repositoryId}` : `/repos/${request.owner}/${request.repo}`
+}
+
 effect function installationOf(request: AccessRequest) {
   const githubApp = try GitHubApp
   const authority = try configuredAuthority()
   const jwt = Redacted.make(try githubApp.appJwt())
   provide github({ token: jwt, userAgent, retry: defaultReadRetry, ...(authority === undefined ? {} : { authority }) }) {
     const app = try GitHub
-    const found = app.json(`/repos/${request.owner}/${request.repo}/installation`, Fields, { followRenamed: false }) catch effect (error) => match (error) {
+    const found = app.json(`${pathOf(request)}/installation`, Fields, { followRenamed: false }) catch effect (error) => match (error) {
       when NotFound: undefined;
       default: throw error;
     }
@@ -152,13 +157,13 @@ effect function installedFacts(request: AccessRequest, installationId: number, t
   const authority = try configuredAuthority()
   provide github({ token, userAgent, retry: defaultReadRetry, ...(authority === undefined ? {} : { authority }) }) {
     const reads = try GitHub
-    const facts = try reads.json(`/repos/${request.owner}/${request.repo}`, Schema.Unknown)
+    const facts = try reads.json(pathOf(request), Schema.Unknown)
     const fullName = fieldOf(facts, "full_name")
-    const named = typeof fullName === "string" && fullName.toLowerCase() === `${request.owner}/${request.repo}`.toLowerCase()
+    const named = request.byId || typeof fullName === "string" && fullName.toLowerCase() === `${request.owner}/${request.repo}`.toLowerCase()
     const repositoryIdSeen = named ? seen(fieldOf(facts, "id"), request.repositoryId) : 0
     const base = { lookup: "LookupInstalled", installationId, tokenIssued: true, repositoryIdSeen } as const
     if (repositoryIdSeen === 0) return gathered(base)
-    const answer = reads.json(`/repos/${request.owner}/${request.repo}/collaborators/${request.login}/permission`, Fields) catch effect (error) => match (error) {
+    const answer = reads.json(`${pathOf(request)}/collaborators/${request.login}/permission`, Fields) catch effect (error) => match (error) {
       when NotFound: undefined;
       default: throw error;
     }

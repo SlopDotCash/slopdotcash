@@ -66,7 +66,8 @@ the gate on here. Its owner does that with the project's fee setting: while the
 fixed fee is switched on and the setting has it, the gate runs on each of the
 project's repositories, from the moment Slopbot first sees that setting there,
 within minutes, so no pull request opened earlier is asked by both gates. It
-stops when the setting no longer has it. Each job reads these again, so a
+stops when the setting no longer has it. An [unlisted
+record](../security/privateReports.md) is not a Slop project here. Each job reads these again, so a
 repository that turns the gate off, removes Slopbot, goes private or registers
 a project without the fixed fee stops being asked and nothing more is confirmed there. So does one that
 leaves the list the card service serves. A list that cannot be read stops

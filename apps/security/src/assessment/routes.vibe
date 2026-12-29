@@ -9,6 +9,7 @@ import { AuthorityUnavailable, type CaseAuthority, caseAuthority } from "../case
 import { postSecurityCasesByIdActions as actionRows } from "../client/refusals.vibe"
 import { type CaseStanding, caseOf, caseStanding } from "../intake/rows.vibe"
 import { githubNumber } from "../privacy/reads.vibe"
+import { mayAssess } from "../privateReports/record.vibe"
 import { ReportingPrograms } from "../receipt/program.vibe"
 import { type CaseAssessment, NotAssessable, assessmentAt, attempted, authorityAfter, caseExclusions, started } from "./store.vibe"
 
@@ -115,6 +116,7 @@ export effect function analyze(input: { readonly caseId: string; readonly actor:
   if (!mayReadBody(caseOf(record, 0, roles), by, roles.authority.epoch)) throw refused(actionRows.notFoundCaseNotFound)
   if (record.submission_state !== "verified" || !roles.authority.technical.includes(by)) throw refused(actionRows.actionNotAllowedTheCaseDoesNotAllowAnalyzeIn)
   const nowMs = try Clock.currentTimeMillis
+  if (!(try mayAssess(record.id, nowMs))) throw refused(actionRows.analysisRunningAnalysisIsNotAvailable)
   const run = Effect.flatMap(Effect.zip(caseExclusions(record.id), authorityAfter(record.id, initial.authority, roles.authority)), ([exclusions, authority]) => started(record.id, { type: "startOwnerRun", checkedEpoch: authority.epoch, nowMs, exclusions }, by, authority)) catch effect (error) => {
     if (error instanceof Rejected || error instanceof NotAssessable) throw refused(actionRows.analysisRunningAnalysisIsNotAvailable)
     throw error
@@ -125,6 +127,7 @@ export effect function analyze(input: { readonly caseId: string; readonly actor:
 
 export effect function assessQualified(input: { readonly caseId: string; readonly version: number; readonly timeoutMs?: number }) {
   const nowMs = try Clock.currentTimeMillis
+  if (!(try mayAssess(input.caseId, nowMs))) return { kind: "skipped" } satisfies Automatic
   const run = Effect.flatMap(caseExclusions(input.caseId), (exclusions) => started(input.caseId, { type: "startAutomatic", nowMs, exclusions }, 0, initial.authority, input.version)) catch effect (error) => {
     if (error instanceof Rejected || error instanceof NotAssessable) return undefined
     throw error
