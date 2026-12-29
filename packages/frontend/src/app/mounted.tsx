@@ -1,4 +1,4 @@
-// spec/app/index.md, "The shell shows one route, opened from the address"; spec/frontend/navigation.md, "Every existing product route is one Page and only private destinations need an account"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"; spec/frontend/registry.md, "A page that acts on a project manifest needs a current registry and other pages show the last good registry labelled stale"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/frontend/composition.md, "Sign-in keeps only a safe same-origin return destination"; spec/backend/accounts.md, "Sign-out ends only the caller's session and revocation never reaches another account"; spec/frontend/routes.md, "A fragment destination opens its section and stays aligned until it settles or the reader takes over"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"
+// spec/app/index.md, "The shell shows one route, opened from the address"; spec/frontend/navigation.md, "Every existing product route is one Page and only private destinations need an account"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"; spec/frontend/registry.md, "A page that acts on a project manifest needs a current registry and other pages show the last good registry labelled stale"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/frontend/composition.md, "Sign-in keeps only a safe same-origin return destination"; spec/backend/accounts.md, "Sign-out ends only the caller's session and revocation never reaches another account"; spec/frontend/composition.md, "Account changes erase drafts and preserve every child invariant"; spec/frontend/composition.md, "Account changes erase drafts and preserve every child invariant"; spec/frontend/routes.md, "A fragment destination opens its section and stays aligned until it settles or the reader takes over"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"
 import { Cause, Exit } from "effect";
 import { type ReactNode, useRef, useState } from "react";
 import type { Route } from "../../gen/app.ts";
@@ -80,11 +80,22 @@ export function PageAccount({ runtime }: { runtime: PageRuntime }) {
   const address = useAddress();
   const [signing, setSigning] = useState<SignOut>("idle");
   const signingRef = useRef(false);
+  const identity = shown?.view.status === "signedIn" ? shown.view.session.githubId : "";
+  const [signingFor, setSigningFor] = useState(identity);
+  const identityRef = useRef(identity);
+  identityRef.current = identity;
+  if (signingFor !== identity) {
+    setSigningFor(identity);
+    setSigning("idle");
+    signingRef.current = false;
+  }
   const signOutNow = () => {
     if (signingRef.current) return;
+    const startedFor = identity;
     signingRef.current = true;
     setSigning("signingOut");
     void runtime.runPromiseExit(signOut()).then((exit) => {
+      if (identityRef.current !== startedFor) return;
       signingRef.current = false;
       setSigning(Exit.isSuccess(exit) ? "idle" : "failed");
     });
