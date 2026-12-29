@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift tezos-ripple-litecoin SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-tezos-ripple-litecoin-");
+    writeFiles(root, {
+      "src/App.swift": ["import Tezos", "import Ripple", "import Litecoin"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["litecoin", "ripple", "tezos"]);
+  });
+});
