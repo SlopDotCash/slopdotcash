@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin bitbank-luno-satoshitango SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-bitbank-luno-satoshitango-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.bitbank.Client", "import com.luno.Client", "import com.satoshitango.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bitbank", "luno", "satoshitango"]);
+  });
+});
