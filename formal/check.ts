@@ -25,7 +25,16 @@ const models = json<{ models: Model[] }>("formal/model-map.json").models
 const gaps: string[] = []
 const gap = (file: string, message: string) => gaps.push(`${file}: ${message}`)
 
-const byPath = new Map(catalog.map((spec) => [spec.path, spec]))
+const byPath = new Map<string, CatalogSpec>()
+for (const spec of catalog) {
+  if (byPath.has(spec.path)) gap("formal/spec-catalog.json", `${spec.path} has more than one entry`)
+  byPath.set(spec.path, spec)
+}
+const modelPaths = new Set<string>()
+for (const model of models) {
+  if (modelPaths.has(model.sourcePath)) gap("formal/model-map.json", `${model.sourcePath} has more than one entry`)
+  modelPaths.add(model.sourcePath)
+}
 const modules = new Set(catalog.map((spec) => spec.module))
 const owned = new Set(requirements.sections.flatMap((section) => section.owners.map((owner) => (typeof owner === "string" ? owner : owner.spec))))
 
