@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin greenhouse-workable-ashby SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-greenhouse-workable-ashby-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.greenhouse.Client", "import com.workable.Client", "import com.ashby.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["ashby", "greenhouse", "workable"]);
+  });
+});
