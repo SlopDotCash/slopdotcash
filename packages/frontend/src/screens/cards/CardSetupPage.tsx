@@ -1,4 +1,4 @@
-// spec/frontend/feePages.md, "The setup page says which payouts have not started"; spec/slopbot/cardPages.md, "A named payee opens setup without write access, and sees only their own step"; spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on"; spec/fees/projectPayments.md, "A project sees what it was paid and when, once a payment is paid"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"; spec/slopbot/cardPages.md, "Setup offers Sloperator once the gate is on, and says what a close costs"
+// spec/slopbot/cardPages.md, "Setup opens on what the maintainer came for, and ends with what they can fund"; spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on"; spec/slopbot/cardPages.md, "Setup offers Sloperator once the gate is on, and says what a close costs"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"; spec/frontend/feePages.md, "The setup page says which payouts have not started"; spec/slopbot/cardPages.md, "A named payee opens setup without write access, and sees only their own step"; spec/fees/projectPayments.md, "A project sees what it was paid and when, once a payment is paid"
 import { parseRepoInput, repoInputRule } from "@repo/backend/client";
 import { Address, Alert, Button, ExternalLink, Field, Input, ListItem, PageHeader, Skeleton } from "@repo/ui";
 import type { Effect } from "effect";
@@ -463,7 +463,7 @@ function Pulls({ actor, view, busy, save }: Shared) {
   );
 }
 
-function Repository({ runtime, actor, repository }: { runtime: PageRuntime; actor: string; repository: string }) {
+function Repository({ runtime, actor, repository, around }: { runtime: PageRuntime; actor: string; repository: string; around: (cards: ReactNode) => ReactNode }) {
   const key = setupKey(actor, repository);
   const read = usePrivateOnce(runtime, key, () => loadSetup(actor, repository));
   const [changed, setChanged] = useState<CardRepositoryView>();
@@ -479,16 +479,16 @@ function Repository({ runtime, actor, repository }: { runtime: PageRuntime; acto
   };
   if (read.status === "running") return <Skeleton shape="form" count={3} label="Checking your access" />;
   if (read.status === "failed") {
-    return (
+    return around(
       <Alert variant="destructive" action={<Button variant="outline" size="sm" onClick={() => retryOnce(runtime, key)}>Retry</Button>}>
         {read.message}
-      </Alert>
+      </Alert>,
     );
   }
-  if (!read.value.on) return <p>The card gate is not on yet. Nothing changes on your repository.</p>;
+  if (!read.value.on) return around(<p>The card gate is not on yet. Nothing changes on your repository.</p>);
   if ("payeeOnly" in read.value) return <OnlyPayee runtime={runtime} actor={actor} view={read.value} />;
   const shared: Shared = { runtime, actor, view: changed ?? read.value, busy, save };
-  return (
+  return around(
     <div className="flex flex-col gap-8">
       <div aria-live="polite" className="contents">
         {notice && spot === "page" ? <p role="status" className="font-medium">{notice}</p> : null}
@@ -501,12 +501,36 @@ function Repository({ runtime, actor, repository }: { runtime: PageRuntime; acto
       <Sloperator view={shared.view} />
       <Trusted {...shared} />
       <Pulls {...shared} />
-    </div>
+    </div>,
+  );
+}
+
+function Fund({ repository }: { readonly repository: string }) {
+  const list = `/projects/new?repo=${encodeURIComponent(repository)}`;
+  return (
+    <Section title="Want more people? Put up money">
+      <div className={panel}>
+        <p>A project with money behind it shows on the slop.cash home page and in the list contributors&apos; agents read. Listing is free.</p>
+        <ul className="flex list-disc flex-col gap-2 pl-5">
+          <li>
+            <a className={linkClass} href={list}>Monthly pool</a>: an amount you set, split among the people whose work you merge.
+          </li>
+          <li>
+            <a className={linkClass} href="/prizes">Prize</a>: a fixed amount over set dates. The repository has to be listed first.
+          </li>
+          <li>
+            <a className={linkClass} href={list}>Security rewards</a>: pay for serious findings. List the repository, then set the reward on its page.
+          </li>
+        </ul>
+        <p className="text-sm text-muted-foreground">Listing starts with an automatic safety check. Once listed, you set the pull request fee and private reports on your project&apos;s own page.</p>
+      </div>
+    </Section>
   );
 }
 
 function SignedIn({ runtime, actor, session, loginHref }: { runtime: PageRuntime; actor: string; session: SessionView; loginHref: string }) {
-  const open = useQuery().params.get("repo") ?? "";
+  const { params } = useQuery();
+  const open = params.get("repo") ?? "";
   const [selected, setSelected] = useState(open);
   const [invalid, setInvalid] = useState(false);
   const submit = (event: FormEvent) => {
@@ -524,20 +548,40 @@ function SignedIn({ runtime, actor, session, loginHref }: { runtime: PageRuntime
         </div>
         <Button type="submit">Open repository</Button>
       </form>
-      {path === undefined ? null : <Repository key={path.toLowerCase()} runtime={runtime} actor={actor} repository={path} />}
-      {path === undefined ? null : <PrivateReportSwitch key={`reports:${path.toLowerCase()}`} runtime={runtime} actor={actor} repository={path} />}
+      {path === undefined ? null : (
+        <Repository
+          key={path.toLowerCase()}
+          runtime={runtime}
+          actor={actor}
+          repository={path}
+          around={(cards) => {
+            const reports = <PrivateReportSwitch runtime={runtime} actor={actor} repository={path} />;
+            return (
+              <div className="flex flex-col gap-8">
+                {params.get("for") === "reports" ? reports : cards}
+                {params.get("for") === "reports" ? cards : reports}
+                <Fund repository={path} />
+              </div>
+            );
+          }}
+        />
+      )}
     </div>
   );
 }
 
 export function CardSetupPage({ runtime }: { runtime: PageRuntime }) {
   const shown = useSession(runtime);
-  const query = useQuery().params.get("repo");
+  const { params } = useQuery();
   const view = shown?.view;
-  const here = query === null ? CARD_SETUP_PAGE : `${CARD_SETUP_PAGE}?repo=${encodeURIComponent(query)}`;
+  const kept = ["for", "repo"].flatMap((name) => {
+    const value = params.get(name);
+    return value === null ? [] : [`${name}=${encodeURIComponent(value)}`];
+  });
+  const here = kept.length === 0 ? CARD_SETUP_PAGE : `${CARD_SETUP_PAGE}?${kept.join("&")}`;
   return (
     <PageShell width="md" gap="8">
-      <PageHeader title="Set up cards for new contributors" icon={<ShieldCheck className="size-6 text-primary" />} />
+      <PageHeader title="Set up your repository" icon={<ShieldCheck className="size-6 text-primary" />} />
       <div className="flex flex-col gap-3">
         <p>
           Slopbot has to be on the repository first.{" "}
@@ -545,7 +589,7 @@ export function CardSetupPage({ runtime }: { runtime: PageRuntime }) {
             Install Slopbot on GitHub
           </ExternalLink>
         </p>
-        <p>Then pick a public repository you can write to. It is free for you.</p>
+        <p>Then pick a public repository and turn on what you want: a card from new contributors, private security reports, or both. It is free for you, and nothing is on until you turn it on.</p>
       </div>
       {shown === undefined || view === undefined || view.status === "checking" ? (
         <Skeleton label="Checking sign-in" className="h-12 w-52" />

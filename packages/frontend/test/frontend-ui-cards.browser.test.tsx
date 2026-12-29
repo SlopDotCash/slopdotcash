@@ -624,7 +624,7 @@ describe("Run the card gate on a repository", () => {
     await shown({ text: "$42.00 paid out" }).toMatchObject({ visible: true });
     await shown({ text: "The November 2026 payout of $42.00 was sent to the bank." }).toMatchObject({ visible: true });
     await shown({ text: taxForm }).toMatchObject({ visible: true });
-    for (const hidden of [named("button", "Turn off"), named("button", "Remove", { exact: false }), named("textbox", "GitHub login", { exact: false }), { text: eve.login }]) expect(await site.read(hidden)).toMatchObject({ visible: false });
+    for (const hidden of [named("heading", "Private security reports"), named("heading", "Want more people? Put up money"), named("button", "Turn off"), named("button", "Remove", { exact: false }), named("textbox", "GitHub login", { exact: false }), { text: eve.login }]) expect(await site.read(hidden)).toMatchObject({ visible: false });
     await accessible();
     await picture("setup-payee-only");
     await phone("setup-payee-only");
@@ -914,6 +914,33 @@ describe("Switch private reports", () => {
     await reportsOf("Private reports are off.").toMatchObject({ visible: true });
     await site.open(pagePath);
     await shown({ text: "This repository is not taking private reports on Slop Cash." }).toMatchObject({ visible: true });
+  });
+
+  // spec/slopbot/cardPages.md, "Setup opens on what the maintainer came for, and ends with what they can fund"
+  it("opens on private reports for a maintainer who came for them, with nothing switched on", async () => {
+    await site.open("/secure-your-repo");
+    await site.fill(named("textbox", "Your GitHub repo"), repository);
+    await site.click(named("button", "Turn on private reports"));
+    await at(`/slopbot/setup?for=reports&repo=${encodeURIComponent(repository)}`);
+
+    const top = async (title: string) => (await site.box(named("heading", title, { level: 2 })))?.top ?? Number.NaN;
+    const [reports, cards, funding] = ["Private security reports", "Ask new contributors for a card", "Want more people? Put up money"] as const;
+    await site.cards("live");
+    await signIn(mona.login, `${setupPath}&for=reports`);
+    await reportsOf("Off. This repository takes no new private reports here.").toMatchObject({ visible: true });
+    await shown({ text: "Off. Nobody is asked for a card on this repository." }).toMatchObject({ visible: true });
+    expect(await top(reports)).toBeLessThan(await top(cards));
+    expect(await top(cards)).toBeLessThan(await top(funding));
+    await shown(named("link", "Monthly pool")).toMatchObject({ visible: true, href: `/projects/new?repo=${encodeURIComponent(repository)}` });
+    await accessible();
+    await picture("setup-for-reports");
+    await phone("setup-for-reports");
+
+    await site.open(setupPath);
+    await shown({ text: "Off. Nobody is asked for a card on this repository." }).toMatchObject({ visible: true });
+    await reportsOf("Off. This repository takes no new private reports here.").toMatchObject({ visible: true });
+    expect(await top(cards)).toBeLessThan(await top(reports));
+    expect(await site.sql("SELECT id FROM projects")).toEqual([]);
   });
 
   // spec/security/privateReports.md, "Only a current administrator turns it on, on a public repository that has Slopbot"
