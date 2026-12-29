@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin positionstack-ipstack-fullcontact SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-positionstack-ipstack-fullcontact-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.positionstack.Client", "import com.ipstack.Client", "import com.fullcontact.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["fullcontact", "ipstack", "positionstack"]);
+  });
+});
