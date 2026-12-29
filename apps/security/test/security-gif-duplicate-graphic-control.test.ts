@@ -22,4 +22,8 @@ describe('scanner GIF duplicate Graphic Control Extension (spec/security/admissi
     expect(wellFormedImage("a.gif", gif(gce, gce, image))).toBeNull();
     expect(wellFormedImage("a.gif", gif(gce, comment, gce, image))).toBeNull();
   });
+  it("rejects a Graphic Control Extension no graphic follows", () => {
+    expect(wellFormedImage("a.gif", gif(image, gce))).toBeNull();
+    expect(wellFormedImage("a.gif", gif(gce, image, gce, comment))).toBeNull();
+  });
 });
