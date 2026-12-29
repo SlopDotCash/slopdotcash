@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift ebanx-chipper-lemfi SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-ebanx-chipper-lemfi-");
+    writeFiles(root, {
+      "src/App.swift": ["import Ebanx", "import Chipper", "import Lemfi"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["chipper", "ebanx", "lemfi"]);
+  });
+});
