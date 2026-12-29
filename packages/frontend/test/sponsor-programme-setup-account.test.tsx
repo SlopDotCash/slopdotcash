@@ -47,6 +47,7 @@ const programme = {
 async function openSetup() {
   let currentUser: { githubId: string; githubLogin: string; admin: boolean } | null = { githubId: "202", githubLogin: "acme-sponsor", admin: false };
   let createdBody: Record<string, unknown> | undefined;
+  let createPosts = 0;
   const fetcher: typeof globalThis.fetch = async (input, init) => {
     const request = new Request(input, init);
     const path = new URL(request.url, "https://slop.cash").pathname;
@@ -63,6 +64,7 @@ async function openSetup() {
     }
     if (path === "/api/v1/sponsor-programmes" && request.method === "GET") return json(200, { programmes: [] });
     if (path === "/api/v1/sponsor-programmes" && request.method === "POST") {
+      createPosts += 1;
       createdBody = (await request.json()) as Record<string, unknown>;
       return json(201, { programme });
     }
@@ -82,6 +84,7 @@ async function openSetup() {
   return {
     host, runtime, root,
     body: () => createdBody,
+    createPosts: () => createPosts,
     switchUser: async (user: typeof currentUser) => {
       currentUser = user;
       await runtime.runPromise(Effect.flatMap(BrowserSession, (session) => session.observe("revalidate")));
@@ -135,6 +138,10 @@ describe("sponsor programme setup account isolation", () => {
         termsVersion: SPONSOR_PROGRAMME_TERMS.version, termsSha256: SPONSOR_PROGRAMME_TERMS.sha256,
       });
       expect(page.host.textContent).toContain("created with signed terms");
+      expect(submit?.disabled).toBe(true);
+      await act(() => Promise.resolve(submit?.click()));
+      await flush();
+      expect(page.createPosts()).toBe(1);
     } finally {
       await page.close();
     }

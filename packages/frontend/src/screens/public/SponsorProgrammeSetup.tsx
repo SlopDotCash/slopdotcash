@@ -76,6 +76,7 @@ function SponsorProgrammeSetupForm({
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    if (createdId !== null) return;
     setValidationError("");
     if (!termsAccepted) {
       setValidationError("Accept the sponsor programme terms before creating a programme.");
@@ -260,7 +261,7 @@ function SponsorProgrammeSetupForm({
           ) : null}
 
           <div>
-            <Button type="submit" size="sm" loading={busy} disabled={!termsAccepted}>
+            <Button type="submit" size="sm" loading={busy} disabled={!termsAccepted || createdId !== null}>
               Sign terms and create programme
             </Button>
           </div>
