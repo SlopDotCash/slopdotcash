@@ -24,6 +24,7 @@ function wellFormedPng(bytes: Uint8Array): boolean {
   let first = true;
   let data = false;
   let iccp = false;
+  let palette = false;
   while (offset + 12 <= bytes.length) {
     const length = uint32(bytes, offset);
     const end = offset + 12 + length;
@@ -47,11 +48,13 @@ function wellFormedPng(bytes: Uint8Array): boolean {
     }
     first = false;
     if (type === "iCCP") {
-      if (iccp) return false;
+      // At most one iCCP, and it must precede PLTE and IDAT.
+      if (iccp || palette || data) return false;
       iccp = true;
     }
     if (crc32(bytes.subarray(offset + 4, offset + 8 + length)) !== uint32(bytes, offset + 8 + length)) return false;
     offset = end;
+    if (type === "PLTE") palette = true;
     if (type === "IDAT") data = true;
     if (type === "IEND") return data && length === 0 && offset === bytes.length;
   }

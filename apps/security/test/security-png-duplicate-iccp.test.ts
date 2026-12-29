@@ -39,5 +39,8 @@ describe('scanner PNG duplicate iCCP (spec/security/admission.md, "Every reviewe
   it("rejects a PNG carrying two iCCP chunks", () => {
     expect(wellFormedImage("a.png", png(iccp("icc"), iccp("other")))).toBeNull();
     expect(wellFormedImage("a.png", png(iccp("icc"), chunk("tEXt", [107, 0, 118]), iccp("icc")))).toBeNull();
+    // iCCP must precede PLTE and IDAT.
+    expect(wellFormedImage("a.png", png(chunk("PLTE", [0, 0, 0]), iccp("icc")))).toBeNull();
+    expect(wellFormedImage("a.png", png(chunk("IDAT", [0x78, 0x9c, 0x63, 0x60, 0x60, 0x60, 0x00, 0x00, 0x00, 0x04, 0x00, 0x01]), iccp("icc")))).toBeNull();
   });
 });
