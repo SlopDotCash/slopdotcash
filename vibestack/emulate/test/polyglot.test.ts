@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin alloy-sift-signifyd SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-alloy-sift-signifyd-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.alloy.Client", "import com.sift.Client", "import com.signifyd.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["alloy", "sift", "signifyd"]);
+  });
+});
