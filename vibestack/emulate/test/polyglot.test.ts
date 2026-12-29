@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees checkly-maplibre-leaflet SDK imports", () => {
+    const root = makeTempDir("vs-emu-checkly-maplibre-leaflet-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "checkly";',
+        'import x1 from "maplibre-gl";',
+        'import x2 from "leaflet";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["checkly", "leaflet", "maplibre"]);
+  });
+});
