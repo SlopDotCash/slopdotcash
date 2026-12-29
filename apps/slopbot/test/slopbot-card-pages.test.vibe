@@ -3,7 +3,7 @@ import { layer } from "@effect/vitest"
 import { rows, sql } from "@repo/platform/d1"
 import { oldTermsVersion, termsVersion as terms } from "../gen/cards__charges.effect.vibe"
 import { handleCard } from "../src/cards/gate.vibe"
-import { CARD_ACCOUNTS_PATH, CARD_TOTALS_PATH, cardNoticePath } from "../src/client/cards.vibe"
+import { CARD_ACCOUNTS_PATH, CARD_TOTALS_PATH, FEE_TOTALS_PATH, cardNoticePath } from "../src/client/cards.vibe"
 import { type Site, maintainer, operatorToken, siteWith } from "./support/cardPageSite.vibe"
 import { operatorRequest, stripeNotice } from "./support/cardSite.ts"
 import type { CardRepo } from "./support/cardWorld.ts"
@@ -453,5 +453,22 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try same(mine(body.asks), [{ day: "2026-12-02", repository: "acme/widgets", mode: "live", state: "settled", count: 2 }])
     try same(mine(body.charges), [{ day: "2026-12-05", repository: "acme/widgets", mode: "live", state: "paid", count: 2, amountMinor: 400 }])
     try same(JSON.stringify(body).includes("unnamed-person") || JSON.stringify(body).includes("_secret"), false)
+  }))
+
+  it.effect('An operator with the key reads what listed projects asked and kept, and nobody else can see the route (spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub")', () => inWorld(effect {
+    const site = try siteWith("live")
+    for (const pull of [911, 912, 913]) {
+      try write(`INSERT INTO submission_fee_items (repository_id, pull_number, project_id, item, stable_minor, asked_at) VALUES (990011, ${pull}, 'fee-counted', '0xitem${pull}', '2000000', '2026-12-02T10:00:00.000Z')`)
+      try write(`INSERT INTO slopbot_fee_gates (repository_id, pull_number, installation_id, owner, repo, state, reason, updated_at) VALUES (990011, ${pull}, 1, 'acme', 'listed', 'paid', 'asked', '2026-12-02T10:00:00.000Z')`)
+      try write(`INSERT INTO submission_fee_deposits (network, deposit_id, item, repository_id, pull_number, payer, token, amount, kept_to, tx_hash, block_number, block_time, accepted, state, resolved_at) VALUES ('base-mainnet', ${pull}, '0xitem${pull}', 990011, ${pull}, '0xsecretpayer', '0xusdc', '2000000', '0xkept', '0xsecrettx', 1, '2026-12-02T10:00:00.000Z', 1, '${pull === 913 ? "refunded" : "kept"}', '2026-12-09T10:00:00.000Z')`)
+    }
+    const get = (token?: string, method = "GET") => site.sent(operatorRequest(FEE_TOTALS_PATH, undefined, token, method))
+    try same([(try get()).status, (try get("wrong")).status, (try get(operatorToken, "POST")).status], [404, 404, 405])
+    const { status, body } = try get(operatorToken)
+    try same([status, body.schema], [200, "slop-fee-totals-v1"])
+    const mine = (list: unknown) => (list as ReadonlyArray<{ repository: string }>).filter((row) => row.repository === "acme/listed")
+    try same(mine(body.asks), [{ day: "2026-12-02", repository: "acme/listed", count: 3 }])
+    try same(mine(body.kept), [{ day: "2026-12-09", repository: "acme/listed", token: "0xusdc", amount: 4000000, count: 2 }])
+    try same([Array.isArray(body.cardDeposits), Array.isArray(body.cardShares), JSON.stringify(body).includes("secret")], [true, true, false])
   }))
 })
