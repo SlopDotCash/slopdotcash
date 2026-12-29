@@ -196,6 +196,8 @@ function tablesEnd(bytes: Uint8Array, directoryEnd: number, tables: ReadonlyArra
     tags.add(table.tag);
     end = Math.max(end, table.offset + table.length);
   }
+  const maxp = tables.find((table) => table.tag === "maxp");
+  if (maxp !== undefined && maxp.length >= 4 && ((uint32(bytes, maxp.offset) === 0x00010000 && !tags.has("glyf")) || (uint32(bytes, maxp.offset) === 0x00005000 && tags.has("glyf")))) return null;
   return end;
 }
 
