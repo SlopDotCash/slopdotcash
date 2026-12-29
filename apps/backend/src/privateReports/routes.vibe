@@ -177,7 +177,7 @@ effect function changed(actor: Actor, input: typeof PrivateReportsBody.Type) {
 
 effect function page(repo: string | null) {
   const named = namedRepository(repo) catch effect (error) => {
-    if (error._tag === "Refused" && error.status === 404) throw closed
+    if (error._tag === "Refused" && (error.status === 404 || error.status === 422)) throw closed
     throw error
   }
   const { projectId, record } = named.held
