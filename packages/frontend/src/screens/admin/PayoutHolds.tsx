@@ -1,4 +1,4 @@
-// spec/backend/payoutHolds.md, "A new copy replaces the old one only when it is whole and plausible"; spec/backend/payoutHolds.md, "A hold is placed by an administrator, by a refused place or by a listed wallet, once for each cause"; spec/backend/payoutHolds.md, "Only an owner who is a current administrator releases a hold, with a written reason, and never while its listed wallet is still the account's"; spec/frontend/navigation.md, "Administration sections and project selection are parameters of the one Administration page"
+// spec/backend/payoutHolds.md, "A new copy replaces the old one only when it is whole and plausible"; spec/backend/payoutHolds.md, "A hold is placed by an administrator, by a refused place or by a listed wallet, once for each cause"; spec/backend/payoutHolds.md, "Only an owner who is a current administrator releases a hold, with a written reason, and never while its listed wallet is still the account's"; spec/frontend/navigation.md, "Administration sections and project selection are parameters of the one Administration page"; spec/backend/payoutHolds.md, "While holds are switched off none is placed, and an unread list stops no approval"
 import type { PayoutHoldsAnswer, PayoutHoldView } from "@repo/backend/client";
 import { Alert, Button, Field, Input, Skeleton, Textarea } from "@repo/ui";
 import { useState } from "react";
@@ -143,7 +143,7 @@ export function PayoutHolds(props: PayoutHoldsProps) {
             {shown.senders.length === 0 ? "No payment sender has read the holds yet." : `Holds last read by the payment sender: ${shown.senders.map((sender) => `${sender.network} ${sender.readAt}`).join(", ")}.`}
           </p>
           {shown.refusedList === null ? null : <RefusedList list={shown.refusedList} mayRelease={shown.mayRelease} {...context} />}
-          <PlaceHold {...context} />
+          {shown.mayPlace ? <PlaceHold {...context} /> : <Alert variant="warn" announcement="Silent">Payout holds are not switched on yet, so no account can be put on hold here.</Alert>}
           {shown.holds.length === 0 ? (
             <p className="text-sm text-muted-foreground">No holds</p>
           ) : (

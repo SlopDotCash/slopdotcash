@@ -26,6 +26,7 @@ export schema PayoutHoldsAnswer {
     readonly refusedAt: string
     readonly accepted: boolean
   } | null
+  readonly mayPlace: boolean
   readonly mayRelease: boolean
   readonly holds: ReadonlyArray<PayoutHoldView>
 }

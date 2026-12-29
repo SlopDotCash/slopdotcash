@@ -2,6 +2,7 @@ import { assert, layer } from "@effect/vitest"
 import { payoutHeldReason } from "../src/signer/payoutHold.vibe"
 import { ageTreasuryList, freshTreasuryList, holdOn, releaseHolds, renewTreasuryList } from "./support/treasuryList.ts"
 import { ed25519 } from "@noble/curves/ed25519.js"
+import { PayoutHoldSwitch } from "@repo/backend/payoutHolds"
 import { sha256 } from "@noble/hashes/sha2.js"
 import { bytesToHex } from "@noble/hashes/utils.js"
 import { Response } from "miniflare"
@@ -202,7 +203,7 @@ effect function signer(pins: ReadonlyArray<unknown> = [pin], recovery?: string) 
   const { db, rpc, journalPath } = try Bench
   const urls = try Effect.try(() => JSON.stringify({ [network]: rpc }))
   const config = try solanaAttesterConfig({ SIGNER_STACK: "test", PAYMENT_RPC_URLS: urls, TEST_SOLANA_SIGNER_SEED: identitySeed, ...(recovery === undefined ? {} : { SOLANA_RECOVERY_RPC_URL: recovery }) }, try Effect.try(() => JSON.stringify(pins)))
-  return Layer.mergeAll(d1(db), fileJournal(journalPath), webCrypto, outbound, Layer.succeed(SolanaAttesterConfig, config))
+  return Layer.mergeAll(d1(db), fileJournal(journalPath), webCrypto, outbound, Layer.succeed(SolanaAttesterConfig, config), Layer.succeed(PayoutHoldSwitch, { on: true }))
 }
 
 function tagOf(error: Error) {

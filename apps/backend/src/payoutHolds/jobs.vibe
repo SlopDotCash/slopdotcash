@@ -1,9 +1,9 @@
-// spec/backend/payoutHolds.md, "The list is checked each day and a copy last checked more than seven days ago counts as unread"; spec/backend/payoutHolds.md, "A new copy replaces the old one only when it is whole and plausible"; spec/backend/payoutHolds.md, "An administrator is told by email of each new automatic hold, of an ageing list and of a payment sender that stopped reading the holds, and never which account"
+// spec/backend/payoutHolds.md, "The list is checked each day and a copy last checked more than seven days ago counts as unread"; spec/backend/payoutHolds.md, "A new copy replaces the old one only when it is whole and plausible"; spec/backend/payoutHolds.md, "An administrator is told by email of each new automatic hold, of an ageing list and of a payment sender that stopped reading the holds, and never which account"; spec/backend/payoutHolds.md, "While holds are switched off none is placed, and an unread list stops no approval"
 import { isoNow } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
 import { D1, type Statement, first, rows, sql } from "@repo/platform/d1"
 import { acceptedByOwner, checksList, copyAccepted, countsStuck, listWarnSeconds, tellsOfHolds, tellsOfStuck, warnsOfList, warnsOfSender } from "../../gen/backend__payoutHolds.effect.vibe"
-import { listAge, openHold } from "./holds.vibe"
+import { listAge, openHold, payoutHoldsSwitchedOn } from "./holds.vibe"
 import { parseTreasuryList } from "./treasury.ts"
 
 export const treasuryFiles = "https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports"
@@ -110,6 +110,7 @@ export effect function refreshTreasuryList() {
 }
 
 export effect function holdListedWallets() {
+  if (!(try payoutHoldsSwitchedOn())) return
   const at = try isoNow()
   try (try D1).run(sql`INSERT INTO payout_holds (github_user_id, source, evidence, reason, placed_by, placed_at)
     SELECT DISTINCT w.github_user_id, 'listed_wallet', l.address, 'A registered payout wallet is on the Treasury list.', NULL, ${at}

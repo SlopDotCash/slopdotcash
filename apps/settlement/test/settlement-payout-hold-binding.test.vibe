@@ -1,5 +1,6 @@
 import { assert, layer } from "@effect/vitest"
 import { hexToBytes } from "@noble/hashes/utils.js"
+import { PayoutHoldSwitch } from "@repo/backend/payoutHolds"
 import type { D1Database } from "@repo/platform/bindings"
 import { isoAt, isoNow } from "@repo/platform/clock"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
@@ -49,7 +50,7 @@ effect function written(statement: string, ...params: ReadonlyArray<string>) {
   try promise(() => db.prepare(statement).bind(...params).run())
 }
 
-effect function rig(automatic: boolean) {
+effect function rig(automatic: boolean, holdsOn = true) {
   const { db } = try Bench
   const chain = try Effect.try(() => new MemoryChain(authorityKey, toHex(0x5107n, { size: 32 }) as Bytes32))
   const served = try acquireRelease(promise(() => serve(chain.handler)), (opened) => promise(() => opened.close()))
@@ -69,7 +70,7 @@ effect function rig(automatic: boolean) {
     const now = () => Date.now() + later
     const live = Clock.Clock.defaultValue()
     const clock: Clock.Clock = { currentTimeMillisUnsafe: now, currentTimeMillis: sync(now), currentTimeNanosUnsafe: () => live.currentTimeNanosUnsafe(), currentTimeNanos: live.currentTimeNanos, monotonicTimeNanosUnsafe: () => live.monotonicTimeNanosUnsafe(), monotonicTimeNanos: live.monotonicTimeNanos, sleep: (duration) => live.sleep(duration) }
-    provide Layer.mergeAll(d1(db), fileJournal(`${scratch.root}/journal.sqlite`), webCrypto, outbound, Layer.succeed(AttesterConfig, config), Layer.succeed(Clock.Clock, clock)) {
+    provide Layer.mergeAll(d1(db), fileJournal(`${scratch.root}/journal.sqlite`), webCrypto, outbound, Layer.succeed(AttesterConfig, config), Layer.succeed(Clock.Clock, clock), holdsOn ? Layer.succeed(PayoutHoldSwitch, { on: true }) : Layer.empty) {
       try createJournal()
       return try bindDestinations(ordinaryScope, ordinaryTables)
     }
@@ -176,6 +177,31 @@ effect function signedThenHeld(actor: number, baseFee: number) {
 }
 
 layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeout: "300 seconds" })((it) => {
+  it.effect('While holds are switched off a wallet is approved with an old Treasury list and with none, and a listed wallet still waits (spec/backend/payoutHolds.md, "While holds are switched off none is placed, and an unread list stops no approval"; spec/settlement/payoutHoldGate.md, "A payout wallet is approved, or its approval sent again, only for a clear account and a clear wallet")', () => effect {
+    const { chain, run } = try rig(false, false)
+    try written(ageTreasuryList)
+    const first = try contributor(chain, 291, false)
+    const oldList = try run()
+    chain.mine()
+    try written("DELETE FROM treasury_list")
+    const second = try contributor(chain, 292, false)
+    const noList = try run()
+    chain.mine()
+    const bound = try run()
+    try same({
+      oldList: [oldList.failed, oldList.waiting, oldList.submitted.length], noList: [noList.failed, noList.waiting, noList.submitted.length], bound: [bound.failed, bound.current],
+      wallets: [chain.bindings.get(try Effect.try(() => BigInt(291)))?.destination, chain.bindings.get(try Effect.try(() => BigInt(292)))?.destination],
+    }, { oldList: [0, 0, 1], noList: [0, 0, 1], bound: [0, 2], wallets: [first, second] })
+    try written("DELETE FROM treasury_list_wallets")
+    for (const statement of freshTreasuryList) try written(statement)
+    const third = try contributor(chain, 293, false)
+    try written("INSERT INTO treasury_list_wallets (copy_id, address, ticker, entry) VALUES (1, ?, 'ETH', 6)", third)
+    const listed = try run()
+    try same([listed.failed, listed.waiting, listed.submitted.length], [0, 1, 0])
+    try written("DELETE FROM treasury_list_wallets WHERE entry = 6")
+    try written("DELETE FROM payment_obligations")
+  })
+
   it.effect('A signed approval that was never mined is withdrawn when its account is held, the next person is approved, and a release signs a fresh one (spec/settlement/payoutHoldGate.md, "An approval already signed for a held account is withdrawn, and nobody else waits for it")', () => journey(false, 301, 302))
 
   it.effect('A withdrawal the fee limit refuses is counted after an hour, and no longer once the hold is released (spec/settlement/payoutHoldGate.md, "An approval already signed for a held account is withdrawn, and nobody else waits for it"; spec/backend/payoutHolds.md, "An administrator is told by email of each new automatic hold, of an ageing list and of a payment sender that stopped reading the holds, and never which account")', () => effect {

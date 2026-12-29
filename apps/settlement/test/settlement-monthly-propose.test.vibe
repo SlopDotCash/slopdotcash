@@ -16,7 +16,7 @@ import { type ProjectView, Registry, Restrictions } from "@repo/ports/backend"
 import { ClosedMonth } from "@repo/ports/points"
 import { cutoff } from "../gen/settlement__monthly.effect.vibe"
 import { decisionsQuery } from "../src/monthly/maintainerDecisions.vibe"
-import { loadMonth, monthlyFacts, proposalWrites } from "../src/monthly/store.vibe"
+import { loadMonth, monthlyFacts, newSource, proposalWrites, storedSources } from "../src/monthly/store.vibe"
 import { monthlyCommitmentRoutes } from "../src/monthlyCommitment/publication.vibe"
 import { proposeMonth } from "../src/programs/proposeMonth.vibe"
 
@@ -168,7 +168,7 @@ function services(env: Env, views: ReadonlyArray<ProjectView>, ledgers: Readonly
   return Layer.provideMerge(Layer.merge(monthlyFacts(served), closed), base)
 }
 
-schema BaseRow { readonly github_user_id: string; readonly github_login: string; readonly gross_base: string; readonly source_digest: string; readonly source_secret: string }
+schema BaseRow { readonly github_user_id: string; readonly github_login: string; readonly gross_base: string; readonly source_digest: string; readonly source_secret: string | null }
 schema ProposalRow { readonly project_id: string; readonly cap_base: string; readonly recipient_count: number; readonly created_at: string }
 
 effect function proposals(env: Env) {
@@ -179,13 +179,11 @@ effect function proposals(env: Env) {
 effect function proposedRows(env: Env, projectId: string) {
   const found = try promise(() => env.SLOP_DB.prepare("SELECT github_user_id, github_login, gross_base, source_digest, source_secret FROM monthly_reward_base_rows WHERE project_id = ? AND period = '2026-11' ORDER BY github_user_id").bind(projectId).all())
   const sourced: Array<{ readonly github_user_id: string; readonly github_login: string; readonly gross_base: string; readonly source: string }> = []
-  const secrets = new Set<string>()
   for (const { source_digest, source_secret, ...row } of try Schema.decodeUnknownEffect(Schema.Array(BaseRow))(found.results)) {
-    secrets.add(source_secret)
-    const matches = /^[0-9a-f]{64}$/u.test(source_secret) && source_digest === (try sha256Hex(JSON.stringify(["slop-escrow-origin-v3", projectId, "2026-11", row.github_user_id, source_secret])))
-    sourced.push({ ...row, source: matches ? "secret" : source_digest })
+    const older = source_secret === null && source_digest === (try sha256Hex(JSON.stringify(["slop-escrow-origin-v2", projectId, "2026-11", row.github_user_id])))
+    sourced.push({ ...row, source: older ? "account" : source_digest })
   }
-  return secrets.size === sourced.length ? sourced : []
+  return sourced
 }
 
 schema ShareRow { readonly basis_points: number; readonly pool_base: string; readonly decisions: string; readonly decisions_sha256: string }
@@ -335,8 +333,8 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
       }, {
         first: [["alpha", "1000", 2], ["self-service-pool", "1000", 2]],
         rows: [
-          { github_user_id: "1001", github_login: "first", gross_base: "750", source: "secret" },
-          { github_user_id: "1002", github_login: "second", gross_base: "250", source: "secret" },
+          { github_user_id: "1001", github_login: "first", gross_base: "750", source: "account" },
+          { github_user_id: "1002", github_login: "second", gross_base: "250", source: "account" },
         ],
         selfServedRows: [["1001", "500"], ["1002", "500"]],
         repeated: [first, rows],
@@ -502,9 +500,9 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
         refused: "ProposalsFailed",
         first: [["plain", "1000", 1], ["shared", "1005", 3]],
         sharedRows: [
-          { github_user_id: "1001", github_login: "first", gross_base: "603", source: "secret" },
-          { github_user_id: "11", github_login: "anna", gross_base: "101", source: "secret" },
-          { github_user_id: "12", github_login: "ben", gross_base: "301", source: "secret" },
+          { github_user_id: "1001", github_login: "first", gross_base: "603", source: "account" },
+          { github_user_id: "11", github_login: "anna", gross_base: "101", source: "account" },
+          { github_user_id: "12", github_login: "ben", gross_base: "301", source: "account" },
         ],
         plainRows: [["1001", "1000"]],
         share: [[2000, "201", try sha256Hex(share[0]?.decisions ?? "")]],
@@ -835,6 +833,34 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
         reassembledExact: true,
         leftoverAfterParts: [{ n: 0 }],
       })
+    }
+  })
+
+  it.effect(`A month is proposed with the older source while month secrets are off, and a month stored with secrets is still read by them (spec/settlement/payoutHoldGate.md, "A month proposed before the month secrets are switched on keeps its older source")`, () => effect {
+    const { env } = try Journey
+    provide services(env, [], {}) {
+      const db = try D1
+      const read: unknown[] = []
+      for (const [projectId, secret] of [["older-form", false], ["secret-form", true]] as const) {
+        const project = try registered(env, projectId, "10000", {})
+        const month = try loadMonth({ projectId, period: 202611 as never })
+        const shares = [{ actor: 1001, amount: [8000] }, { actor: 1002, amount: [2000] }]
+        try db.batch(try proposalWrites(
+          { projectId, period: 202611 as never },
+          { ...month.state, phase: "Proposed", cap: [10000], proposedShares: shares, shares, total: [10000] },
+          { number: 1, manifest: manifestOf(projectId, "10000"), manifestSha256: project.manifestSha256 },
+          try sha256Hex(`${projectId}-snapshot`),
+          new Map([[1001, "first"], [1002, "second"]]),
+          undefined,
+          ...(secret ? [newSource] : []),
+        ))
+        const kept = (try promise(() => env.SLOP_DB.prepare("SELECT source_digest, source_secret FROM monthly_reward_base_rows WHERE project_id = ? ORDER BY github_user_id").bind(projectId).all())).results as ReadonlyArray<{ readonly source_digest: string; readonly source_secret: string | null }>
+        const matches = try storedSources(projectId, 202611 as never)
+        const [first, second] = kept
+        read.push([projectId, kept.map((row) => row.source_secret === null ? null : row.source_secret.length), first?.source_digest === (try sha256Hex(JSON.stringify(["slop-escrow-origin-v2", projectId, "2026-11", "1001"]))),
+          try matches(1001, first?.source_digest ?? ""), try matches(1002, second?.source_digest ?? ""), try matches(1002, first?.source_digest ?? "")])
+      }
+      try same(read, [["older-form", [null, null], true, true, true, false], ["secret-form", [64, 64], false, true, true, false]])
     }
   })
 

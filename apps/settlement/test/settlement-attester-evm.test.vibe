@@ -1,6 +1,7 @@
 import { assert, layer } from "@effect/vitest"
 import { ageTreasuryList, freshTreasuryList, holdOn, releaseHolds, renewTreasuryList } from "./support/treasuryList.ts"
 import { hexToBytes } from "@noble/hashes/utils.js"
+import { PayoutHoldSwitch } from "@repo/backend/payoutHolds"
 import type { D1Database } from "@repo/platform/bindings"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { D1, d1, sql } from "@repo/platform/d1"
@@ -124,9 +125,9 @@ effect function configured(stack: string, rpcUrl: string, pins: string, signer?:
   return try attesterConfig({ SIGNER_STACK: stack, PAYMENT_RPC_URLS: urls, SIGNER_PRIVATE_KEY: key, TEST_SIGNER_PRIVATE_KEY: key }, pins)
 }
 
-effect function attested<A, E, R>(config: AttesterConfig.Shape, program: A!E!R) {
+effect function attested<A, E, R>(config: AttesterConfig.Shape, program: A!E!R, holdsOn = true) {
   const { db, journalPath } = try Bench
-  provide Layer.mergeAll(d1(db), fileJournal(journalPath), webCrypto, outbound, Layer.succeed(AttesterConfig, config)) {
+  provide Layer.mergeAll(d1(db), fileJournal(journalPath), webCrypto, outbound, Layer.succeed(AttesterConfig, config), Layer.succeed(PayoutHoldSwitch, { on: holdsOn })) {
     try createJournal()
     return try program
   }

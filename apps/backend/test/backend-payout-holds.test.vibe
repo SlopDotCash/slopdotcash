@@ -13,7 +13,7 @@ const Backend = areaLayer({
   config: "test/support/backendRoutes/vite.config.ts",
   entry: "backendRoutes",
   d1: { SLOP_DB: "slop-private" },
-  vars: { ADMIN_GITHUB_IDS: `${administrator},${owner}`, PROJECT_MODERATOR_GITHUB_IDS: "", SLOP_ENVIRONMENT: "local" },
+  vars: { ADMIN_GITHUB_IDS: `${administrator},${owner}`, PROJECT_MODERATOR_GITHUB_IDS: "", SLOP_ENVIRONMENT: "local", PAYOUT_HOLDS_ON: "1" },
   services: { ASSETS: () => new Response("Not found", { status: 404 }) },
 })
 
@@ -84,7 +84,13 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "30
     for (const text of ["UPDATE payout_holds SET reason = 'something else entirely'", "DELETE FROM payout_holds", "UPDATE payout_hold_releases SET reason = 'something else entirely'", "DELETE FROM payout_hold_releases"])
       rewrites.push(try Effect.exit(area.sql(text)).pipe(Effect.map(Exit.isFailure)))
 
-    try Effect.try(() => assert.deepStrictEqual({ refused, mismatched, accepts, untouched, placed: placed.status, twice, releases, placedAgain, mayRelease: seen.mayRelease, holds: holds.map((hold) => [hold.githubId, hold.source, hold.placedBy, (hold.release as { releasedBy?: string } | null)?.releasedBy ?? null]), rewrites }, {
+    const abroad = outcome(try area.request("/api/v1/payments/wallets/register", { as: stranger, json: { chain: "solana", address: "FVen3X669xLzsi6N2V91DoiyzHzg1uAgqiT8jZ9nS96Z" }, headers: { "cf-ipcountry": "US" }, cf: { country: "IR", regionCode: "" } }))
+    const blocked = try area.sql("SELECT source, evidence, placed_by FROM payout_holds WHERE github_user_id = '300'")
+
+    try Effect.try(() => assert.deepStrictEqual({ abroad, blocked, mayPlace: seen.mayPlace, refused, mismatched, accepts, untouched, placed: placed.status, twice, releases, placedAgain, mayRelease: seen.mayRelease, holds: holds.map((hold) => [hold.githubId, hold.source, hold.placedBy, (hold.release as { releasedBy?: string } | null)?.releasedBy ?? null]), rewrites }, {
+      abroad: [451, "payout_location_refused"],
+      blocked: [{ source: "blocked_place", evidence: "IR", placed_by: null }],
+      mayPlace: true,
       refused: {
         signedOut: [401, "unauthorized"],
         strangerReads: [403, "forbidden"],

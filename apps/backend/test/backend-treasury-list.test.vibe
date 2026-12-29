@@ -5,7 +5,8 @@ import { database, migrate, startWorker } from "@repo/platform/testing"
 import { internet } from "@repo/platform/testing/internet"
 import { treasuryFile, treasuryHosts, treasuryNameRow } from "@repo/platform/testing/treasuryList"
 import { Response } from "miniflare"
-import { payoutHoldOfAll, treasuryEntryReader } from "../src/payoutHolds/holds.vibe"
+import { PayoutHoldSwitch, payoutHoldOfAll, treasuryEntryReader } from "../src/payoutHolds/holds.vibe"
+import { holdListedWallets } from "../src/payoutHolds/jobs.vibe"
 import { csvRows, parseTreasuryList } from "../src/payoutHolds/treasury.ts"
 
 const evmMixed = "0xAbCdEf0123456789aBcDeF0123456789abCDef01"
@@ -83,7 +84,7 @@ describe("the Treasury files", () => {
 })
 
 layer(Identity, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
-  it.effect(`The hourly job copies the list whole, keeps the old copy when the new one is cut off, holds accounts with a listed wallet once, and mails counts only (spec/backend/payoutHolds.md, "A new copy replaces the old one only when it is whole and plausible"; spec/backend/payoutHolds.md, "The list is checked each day and a copy last checked more than seven days ago counts as unread"; spec/backend/payoutHolds.md, "An administrator is told by email of each new automatic hold, of an ageing list and of a payment sender that stopped reading the holds, and never which account")`, () => effect {
+  it.effect(`The hourly job copies the list whole, keeps the old copy when the new one is cut off, holds nobody while holds are switched off, and mails counts only (spec/backend/payoutHolds.md, "While holds are switched off none is placed, and an unread list stops no approval"; spec/backend/payoutHolds.md, "A new copy replaces the old one only when it is whole and plausible"; spec/backend/payoutHolds.md, "The list is checked each day and a copy last checked more than seven days ago counts as unread"; spec/backend/payoutHolds.md, "An administrator is told by email of each new automatic hold, of an ageing list and of a payment sender that stopped reading the holds, and never which account")`, () => effect {
     const area = try Area
     const claim = (id: string, account: string, address: string, chain: string) => area.sql("INSERT INTO wallet_claims (id, github_user_id, github_login, wallet_address, source, source_body_sha256, observed_at, record_sha256, created_at, chain) VALUES (?, ?, 'someone', ?, 'd1_registry', ?, ?, ?, ?, ?)", id, account, address, "a".repeat(64), "2026-11-01T00:00:00.000Z", id.padEnd(64, "0"), "2026-11-01T00:00:00.000Z", chain)
     try claim("c1", "401", evmMixed.toLowerCase(), "base")
@@ -95,6 +96,7 @@ layer(Identity, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     }
     try prove("c1", "401")
     try prove("c2", "402")
+    try area.sql("INSERT INTO payout_holds (github_user_id, source, evidence, reason, placed_by, placed_at) VALUES ('401', 'blocked_place', 'ZZ', 'Held for this journey only', NULL, '2026-11-01T00:00:00.000Z')")
     const list = () => area.sql("SELECT copy_id, names, aliases, wallets FROM treasury_list")
     const stored = () => area.sql("SELECT (SELECT count(*) FROM treasury_list_names) AS names, (SELECT count(*) FROM treasury_list_wallets) AS wallets, (SELECT count(DISTINCT copy_id) FROM treasury_list_names) AS copies")
     const holds = () => area.sql("SELECT github_user_id, source, evidence FROM payout_holds ORDER BY id")
@@ -132,7 +134,7 @@ layer(Identity, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       first: [
         [{ copy_id: 1, names: 10_051, aliases: 10_050, wallets: 602 }],
         [{ names: 20_101, wallets: 602, copies: 1 }],
-        [{ github_user_id: "401", source: "listed_wallet", evidence: evmMixed.toLowerCase() }],
+        [{ github_user_id: "401", source: "blocked_place", evidence: "ZZ" }],
       ],
       second: "ok",
       quiet: 0,
@@ -146,22 +148,14 @@ layer(Identity, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     }))
   })
 
-  it.effect(`A released hold for a replaced wallet stands, a list the checks refuse waits for an owner, and a silent sender is reported once a day (spec/backend/payoutHolds.md, "A hold is placed by an administrator, by a refused place or by a listed wallet, once for each cause"; spec/backend/payoutHolds.md, "A new copy replaces the old one only when it is whole and plausible"; spec/backend/payoutHolds.md, "An administrator is told by email of each new automatic hold, of an ageing list and of a payment sender that stopped reading the holds, and never which account")`, () => effect {
+  it.effect(`While holds are switched off a listed wallet holds nobody, a list the checks refuse waits for an owner, and a silent sender is reported once a day (spec/backend/payoutHolds.md, "While holds are switched off none is placed, and an unread list stops no approval"; spec/backend/payoutHolds.md, "A new copy replaces the old one only when it is whole and plausible"; spec/backend/payoutHolds.md, "An administrator is told by email of each new automatic hold, of an ageing list and of a payment sender that stopped reading the holds, and never which account")`, () => effect {
     const area = try Area
     const hour = () => area.scheduled("17 * * * *")
-    const holds = () => area.sql("SELECT count(*) AS holds FROM payout_holds WHERE github_user_id = '401'")
-    const release = () => area.sql("INSERT INTO payout_hold_releases (hold_id, reason, released_by, released_at) SELECT max(id), 'Uses another wallet now', '1', '2026-12-01T00:00:00.000Z' FROM payout_holds WHERE github_user_id = '401'")
     treasury.up = true
     try area.sql("UPDATE treasury_list SET checked_at = ?", new Date().toISOString())
-    try release()
+    try area.sql("INSERT INTO payout_hold_releases (hold_id, reason, released_by, released_at) SELECT max(id), 'Uses another wallet now', '1', '2026-12-01T00:00:00.000Z' FROM payout_holds WHERE github_user_id = '401'")
     try hour()
-    const stillRegistered = try holds()
-    try area.sql("INSERT INTO wallet_claims (id, github_user_id, github_login, wallet_address, source, source_body_sha256, observed_at, record_sha256, created_at, chain, supersedes_claim_id) VALUES ('c4', '401', 'someone', ?, 'd1_registry', ?, 'x', ?, 'x', 'base', 'c1')", `0x${"e".repeat(40)}`, "a".repeat(64), "c4".padEnd(64, "0"))
-    try area.sql("INSERT INTO payment_wallet_challenges (id, claim_id, github_user_id, message, expires_at, consumed_at) VALUES ('n-c4', 'c4', '401', 'm', 'x', 'x')")
-    try area.sql("INSERT INTO payment_wallet_authorizations (claim_id, github_user_id, authorized_at, challenge_id, signature) VALUES ('c4', '401', 'x', 'n-c4', 's')")
-    try release()
-    try hour()
-    const replaced = try holds()
+    const listedWallets = try area.sql("SELECT count(*) AS holds FROM payout_holds WHERE source = 'listed_wallet'")
 
     treasury.files = files(700)
     try area.sql("UPDATE treasury_list SET checked_at = '2020-01-01T00:00:00.000Z'")
@@ -189,9 +183,8 @@ layer(Identity, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     try area.sql("UPDATE payout_withdrawals_stuck SET counted_at = ?", old)
     try hour()
     const ended = [...alerts]
-    try Effect.try(() => assert.deepStrictEqual({ stillRegistered, replaced, refused, accepted, silent, stuck, ended }, {
-      stillRegistered: [{ holds: 2 }],
-      replaced: [{ holds: 2 }],
+    try Effect.try(() => assert.deepStrictEqual({ listedWallets, refused, accepted, silent, stuck, ended }, {
+      listedWallets: [{ holds: 0 }],
       refused: [[{ names: 701, aliases: 700, wallets: 602, strays: 0, unread_wallets: 0, accepted_at: null }], [{ names: 10_061 }]],
       accepted: [[{ waiting: 0 }], [{ names: 701 }]],
       silent: [["/v1/payout-hold-alert", { kind: "holds-unread", count: 4 }]],
@@ -199,6 +192,47 @@ layer(Identity, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       ended: [],
     }))
   })
+})
+
+describe("holding listed wallets", () => {
+  it.live(`Once holds are on, an account that proved a listed wallet is held once, and a release stands only after the wallet is replaced (spec/backend/payoutHolds.md, "A hold is placed by an administrator, by a refused place or by a listed wallet, once for each cause"; spec/backend/payoutHolds.md, "While holds are switched off none is placed, and an unread list stops no approval")`, () => effect {
+    const mf = try acquireRelease(sync(() => startWorker({ d1: { SLOP_DB: "listed-wallets" } })), (running) => promise(() => running.dispose()))
+    try promise(() => migrate(mf, "SLOP_DB", new URL("../../../migrations", import.meta.url).pathname))
+    const db = try promise(() => database(mf, "SLOP_DB"))
+    const write = (text: string, ...values: ReadonlyArray<string | null>) => promise(() => db.prepare(text).bind(...values).run())
+    const claim = (id: string, account: string, address: string, former: string | null) => write("INSERT INTO wallet_claims (id, github_user_id, github_login, wallet_address, source, source_body_sha256, observed_at, record_sha256, created_at, chain, supersedes_claim_id) VALUES (?, ?, 'someone', ?, 'd1_registry', ?, 'x', ?, 'x', 'base', ?)", id, account, address, "a".repeat(64), id.padEnd(64, "0"), former)
+    const prove = (id: string, account: string) => effect {
+      try write("INSERT INTO payment_wallet_challenges (id, claim_id, github_user_id, message, expires_at, consumed_at) VALUES (?, ?, ?, 'm', 'x', 'x')", `n-${id}`, id, account)
+      try write("INSERT INTO payment_wallet_authorizations (claim_id, github_user_id, authorized_at, challenge_id, signature) VALUES (?, ?, 'x', ?, 's')", id, account, `n-${id}`)
+    }
+    const holds = effect { return (try promise(() => db.prepare("SELECT github_user_id, source, evidence FROM payout_holds ORDER BY id").all())).results }
+    const release = write("INSERT INTO payout_hold_releases (hold_id, reason, released_by, released_at) SELECT max(id), 'Uses another wallet now', '1', 'x' FROM payout_holds")
+    try write("INSERT INTO treasury_list (id, copy_id, sha256, published_at, names, aliases, wallets, copied_at, checked_at) VALUES (1, 1, ?, 'x', 1, 0, 1, 'x', 'x')", "a".repeat(64))
+    try write("INSERT INTO treasury_list_wallets (copy_id, address, ticker, entry) VALUES (1, ?, 'ETH', 5)", evmMixed.toLowerCase())
+    try claim("c1", "401", evmMixed.toLowerCase(), null)
+    try prove("c1", "401")
+    try claim("c2", "402", `0x${"f".repeat(40)}`, null)
+    try prove("c2", "402")
+    try claim("c3", "403", evmMixed.toLowerCase(), null)
+    provide d1(db) {
+      try holdListedWallets()
+      const off = try holds
+      provide Layer.succeed(PayoutHoldSwitch, { on: true }) {
+        try holdListedWallets()
+        try holdListedWallets()
+        const once = try holds
+        try release
+        try holdListedWallets()
+        const stillRegistered = (try holds).length
+        try claim("c4", "401", `0x${"e".repeat(40)}`, "c1")
+        try prove("c4", "401")
+        try release
+        try holdListedWallets()
+        const replaced = (try holds).length
+        try Effect.try(() => assert.deepStrictEqual({ off, once, stillRegistered, replaced }, { off: [], once: [{ github_user_id: "401", source: "listed_wallet", evidence: evmMixed.toLowerCase() }], stillRegistered: 2, replaced: 2 }))
+      }
+    }
+  }, 120_000)
 })
 
 describe("reading the names", () => {

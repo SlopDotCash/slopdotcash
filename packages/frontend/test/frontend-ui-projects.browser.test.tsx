@@ -650,15 +650,11 @@ describe("Administrators handle exceptions and restrictions", () => {
     await shown(named("link", "Fee conversions")).toMatchObject({ visible: true });
     await shown(text("No conversions", true)).toMatchObject({ visible: true });
 
-    // spec/backend/payoutHolds.md, "A hold is placed by an administrator, by a refused place or by a listed wallet, once for each cause"; spec/backend/payoutHolds.md, "Only an owner who is a current administrator releases a hold, with a written reason, and never while its listed wallet is still the account's"
+    // spec/backend/payoutHolds.md, "While holds are switched off none is placed, and an unread list stops no approval"
     await site.open("/admin?section=holds");
     await shown(text("No holds", true)).toMatchObject({ visible: true });
-    await site.fill(field("GitHub account number"), "987654321");
-    await site.fill(field("GitHub login"), "made-up-account");
-    await site.fill(field("Reason for the hold"), "Browser journey hold of a made-up account.");
-    await site.click(named("button", "Hold payouts"));
-    await shown(text("Browser journey hold of a made-up account.", true)).toMatchObject({ visible: true });
-    await shown(text("Held", true)).toMatchObject({ visible: true });
+    await shown(text("Payout holds are not switched on yet, so no account can be put on hold here.", true)).toMatchObject({ visible: true });
+    await shown(named("button", "Hold payouts")).toMatchObject({ count: 0 });
 
     await site.deploy({ ADMIN_GITHUB_IDS: "", PROJECT_MODERATOR_GITHUB_IDS: "", OPERATOR_GITHUB_IDS: "" });
     await site.open("/admin");

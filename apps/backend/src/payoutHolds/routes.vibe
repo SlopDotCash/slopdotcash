@@ -1,4 +1,4 @@
-// spec/backend/payoutHolds.md, "A new copy replaces the old one only when it is whole and plausible"; spec/backend/payoutHolds.md, "A hold is placed by an administrator, by a refused place or by a listed wallet, once for each cause"; spec/backend/payoutHolds.md, "Only an owner who is a current administrator releases a hold, with a written reason, and never while its listed wallet is still the account's"
+// spec/backend/payoutHolds.md, "A new copy replaces the old one only when it is whole and plausible"; spec/backend/payoutHolds.md, "A hold is placed by an administrator, by a refused place or by a listed wallet, once for each cause"; spec/backend/payoutHolds.md, "Only an owner who is a current administrator releases a hold, with a written reason, and never while its listed wallet is still the account's"; spec/backend/payoutHolds.md, "While holds are switched off none is placed, and an unread list stops no approval"
 import { isoNow } from "@repo/platform/clock"
 import { ConstraintViolation, D1, first, rows, sql } from "@repo/platform/d1"
 import { type Actor, Refused, handle } from "@repo/platform/http"
@@ -6,7 +6,7 @@ import { Roles } from "@repo/platform/roles"
 import { TEAM_GITHUB_IDS } from "@repo/platform/team"
 import { type Hold, administratorPlaces, reasonAccepted, releasesHold } from "../../gen/backend__payoutHolds.effect.vibe"
 import { type AcceptListBody, type PayoutHoldView, type PlaceHoldBody, type ReleaseHoldBody, acceptTreasuryList, payoutHolds, placePayoutHold, releasePayoutHold } from "../client/payoutHolds.vibe"
-import { openHold, placed } from "./holds.vibe"
+import { openHold, payoutHoldsSwitchedOn, placed } from "./holds.vibe"
 
 schema HoldRow {
   readonly id: number
@@ -50,6 +50,7 @@ effect function listed(actor: Actor) {
     senders: senders.map((sender) => ({ network: sender.network, readAt: sender.read_at })),
     refusedList: left === undefined ? null : { sha256: left.sha256, names: left.names, aliases: left.aliases, wallets: left.wallets, strays: left.strays, unreadWallets: left.unread_wallets, refusedAt: left.refused_at, accepted: left.accepted_at !== null },
     listCheckedAt: list?.checked_at ?? null,
+    mayPlace: try payoutHoldsSwitchedOn(),
     mayRelease: owners.includes(actor.githubId),
     holds: found.map((row): PayoutHoldView => ({
       id: row.id,
@@ -72,6 +73,7 @@ effect function view(actor: Actor) {
 
 effect function place(actor: Actor, input: PlaceHoldBody) {
   try administrator(actor)
+  if (!(try payoutHoldsSwitchedOn())) throw refused(409, "holds_off", "Payout holds are not switched on yet. Nothing was changed, and this account can still be paid.")
   const reason = input.reason.trim()
   if (!accountPattern.test(input.githubId)) throw refused(422, "invalid_account", "Enter the account's GitHub number.")
   if (!reasonAccepted(reason.length)) throw refused(422, "reason_required", reasonRule)

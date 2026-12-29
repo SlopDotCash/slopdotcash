@@ -115,6 +115,19 @@ pure def lawAHeldPartIsNeverCarriedOut(part: MonthPart, answer: PH::HoldAnswer):
   carriesOut(publishedPart(part, answer)) == (answer == PH::HoldClear)
 ```
 
+### A month proposed before the month secrets are switched on keeps its older source
+
+Operator decision, 29 December 2026: the secret of a new month is built and
+switched off. Until it is switched on, a month is proposed with the older source
+and no secret, so December's months have the same form as every month before. A
+month stored with a secret is still read by it, whatever the switch says.
+
+```quint
+pure val monthSecretsOn = false
+pure def monthHasSecret(on: bool, stored: bool, storedSecret: bool): bool = if (stored) storedSecret else on
+pure def lawAStoredMonthKeepsItsForm(on: bool, storedSecret: bool): bool = monthHasSecret(on, true, storedSecret) == storedSecret
+```
+
 ### The keeper steps over a held account, and a month with a closed part is not complete
 
 The keeper reads the list of held accounts at the start of each run, from a

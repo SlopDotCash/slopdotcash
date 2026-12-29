@@ -333,7 +333,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     })
   })
 
-  it.effect('Complete a Solana binding with the wallet\'s own signature on the attester\'s half-signed transaction (spec/backend/payoutHolds.md, "A held person sees only that the payout is on hold and whom to write to"; spec/backend/bindingConsent.md, "Story: Consent to bind the authorized payout wallet to a project vault"; spec/backend/bindingConsent.md, "A Solana binding is one half-signed transaction per generation that only the wallet slot completes")', () => effect {
+  it.effect('Complete a Solana binding with the wallet\'s own signature on the attester\'s half-signed transaction (spec/backend/payoutHolds.md, "While holds are switched off none is placed, and an unread list stops no approval"; spec/backend/payoutHolds.md, "A held person sees only that the payout is on hold and whom to write to"; spec/backend/bindingConsent.md, "Story: Consent to bind the authorized payout wallet to a project vault"; spec/backend/bindingConsent.md, "A Solana binding is one half-signed transaction per generation that only the wallet slot completes")', () => effect {
     const area = try Area
     const member = try signIn("302")
     const wallet = try solanaWalletClaim(member)
@@ -375,7 +375,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     }, {
       wallet: [200, null],
       refused: [[409, "binding_not_ready"], [409, "binding_not_ready"], [400, "invalid_request"], [409, "binding_pending_or_rejected"], [409, "binding_pending_or_rejected"]],
-      onHold: [[409, "payout_waiting"], 409, { error: "payout_on_hold", message: "Your payout is on hold. Email hello@slop.cash." }],
+      onHold: [[409, "binding_pending_or_rejected"], 409, { error: "payout_on_hold", message: "Your payout is on hold. Email hello@slop.cash." }],
       prepare: [200, { transactionId: "binding-transaction-1", transaction: prepared.transaction, bindingContext: { vault: solanaVault, programId, projectPda, networkDomain, kind: "escrow", githubUserId: "302", destination: solanaWallet.address, claimDigest } }],
       completed: [200, { transactionId: "binding-transaction-1" }],
       sent: [[], [{ transaction_id: "binding-transaction-1" }], [200, { transactionId: "binding-transaction-1", bindingContext: { vault: solanaVault, programId, projectPda, networkDomain, kind: "escrow", githubUserId: "302", destination: solanaWallet.address, claimDigest } }], [{ transaction_id: "binding-transaction-1" }]],

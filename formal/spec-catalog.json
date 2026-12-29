@@ -2780,7 +2780,7 @@
     },
     {
       "path": "spec/backend/payoutHolds.md",
-      "sha256": "046937d4c65a7c41df05d92a86632726ca959ad54ccebcf7b35d301c8f816767",
+      "sha256": "921b5b89252287213789f23b5f03b62289f6d9ee37fa74789ea07265b53a0f83",
       "module": "backend__payoutHolds",
       "stories": [
         {
@@ -2789,7 +2789,7 @@
         },
         {
           "heading": "Story: Keep one copy of the Treasury list",
-          "line": 124
+          "line": 150
         }
       ],
       "rules": [
@@ -2809,8 +2809,19 @@
           ]
         },
         {
-          "heading": "Story: Hold one account's payouts / A hold is placed by an administrator, by a refused place or by a listed wallet, once for each cause",
+          "heading": "Story: Hold one account's payouts / While holds are switched off none is placed, and an unread list stops no approval",
           "line": 38,
+          "definitions": [
+            "payoutHoldsOn",
+            "listReadForApproval",
+            "lawAnUnreadListWaitsOnlyWhileOn",
+            "lawAClearAccountIsApprovedWhileOff",
+            "lawAListedWalletIsNotApprovedWhileOff"
+          ]
+        },
+        {
+          "heading": "Story: Hold one account's payouts / A hold is placed by an administrator, by a refused place or by a listed wallet, once for each cause",
+          "line": 64,
           "definitions": [
             "holdReasonMin",
             "holdReasonMax",
@@ -2827,7 +2838,7 @@
         },
         {
           "heading": "Story: Hold one account's payouts / Only an owner who is a current administrator releases a hold, with a written reason, and never while its listed wallet is still the account's",
-          "line": 69,
+          "line": 95,
           "definitions": [
             "ReleaseRequest",
             "releasesHold",
@@ -2838,7 +2849,7 @@
         },
         {
           "heading": "Story: Hold one account's payouts / An administrator is told by email of each new automatic hold, of an ageing list and of a payment sender that stopped reading the holds, and never which account",
-          "line": 89,
+          "line": 115,
           "definitions": [
             "tellsOfHolds",
             "tellsOfStuck",
@@ -2854,7 +2865,7 @@
         },
         {
           "heading": "Story: Keep one copy of the Treasury list / A new copy replaces the old one only when it is whole and plausible",
-          "line": 129,
+          "line": 155,
           "definitions": [
             "ListSize",
             "ListFile",
@@ -2875,7 +2886,7 @@
         },
         {
           "heading": "Story: Keep one copy of the Treasury list / The list is checked each day and a copy last checked more than seven days ago counts as unread",
-          "line": 174,
+          "line": 200,
           "definitions": [
             "listCheckSeconds",
             "listWarnSeconds",
@@ -2889,7 +2900,7 @@
         },
         {
           "heading": "Story: Keep one copy of the Treasury list / A wallet is approved for new payments only when its account and the wallet itself are both clear",
-          "line": 196,
+          "line": 222,
           "definitions": [
             "WalletAnswer",
             "walletAnswer",
@@ -2906,7 +2917,7 @@
         },
         {
           "heading": "Story: Keep one copy of the Treasury list / A held person sees only that the payout is on hold and whom to write to",
-          "line": 238,
+          "line": 264,
           "definitions": [
             "PayoutNotice",
             "payoutNotice",
@@ -2916,7 +2927,7 @@
         },
         {
           "heading": "Story: Keep one copy of the Treasury list / Samples cover each cause, each answer and each edge of the list",
-          "line": 259,
+          "line": 285,
           "definitions": [
             "sourceValues",
             "evidenceValues",
@@ -2948,19 +2959,19 @@
         },
         {
           "target": "../settlement/payoutHoldGate.md",
-          "line": 95
+          "line": 121
         },
         {
           "target": "../settlement/payoutHoldGate.md",
-          "line": 104
+          "line": 130
         },
         {
           "target": "../settlement/payoutHoldGate.md",
-          "line": 206
+          "line": 232
         },
         {
           "target": "../cards/payouts.md",
-          "line": 242
+          "line": 268
         }
       ]
     },
@@ -39044,7 +39055,7 @@
     },
     {
       "path": "spec/settlement/payoutHoldGate.md",
-      "sha256": "4308795f5a073c57fd9cf9cfa3a09241e02f05a2cd159b310db00831f89d43f3",
+      "sha256": "9b74cb444e26c69094c1fefa6b38eb6fa765f09072d3c579f79e36b9506f5d5d",
       "module": "settlement__payoutHoldGate",
       "stories": [
         {
@@ -39096,8 +39107,17 @@
           ]
         },
         {
-          "heading": "Story: Pay everyone but a held account / The keeper steps over a held account, and a month with a closed part is not complete",
+          "heading": "Story: Pay everyone but a held account / A month proposed before the month secrets are switched on keeps its older source",
           "line": 118,
+          "definitions": [
+            "monthSecretsOn",
+            "monthHasSecret",
+            "lawAStoredMonthKeepsItsForm"
+          ]
+        },
+        {
+          "heading": "Story: Pay everyone but a held account / The keeper steps over a held account, and a month with a closed part is not complete",
+          "line": 131,
           "definitions": [
             "holdsCopySeconds",
             "holdsUsable",
@@ -39112,7 +39132,7 @@
         },
         {
           "heading": "Story: Pay everyone but a held account / A payment already signed for a held account is withdrawn, and nobody else waits for it",
-          "line": 150,
+          "line": 163,
           "definitions": [
             "WithdrawalFacts",
             "WithdrawalStep",
@@ -39129,7 +39149,7 @@
         },
         {
           "heading": "Story: Pay everyone but a held account / Samples cover each answer and each part",
-          "line": 193,
+          "line": 206,
           "definitions": [
             "answerValues",
             "approvalValues",
@@ -39161,11 +39181,11 @@
         },
         {
           "target": "./keeperLifecycle.md",
-          "line": 154
+          "line": 167
         },
         {
           "target": "../backend/payoutHolds.md",
-          "line": 168
+          "line": 181
         }
       ]
     },

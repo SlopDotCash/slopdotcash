@@ -243,7 +243,7 @@ layer(LedgerStarted, { excludeTestServices: true, timeout: "120 seconds" })((it)
     }
   })
 
-  it.effect('A direct award is dispatched to its journal, its payment actions are checked exactly, and it is prepared only for a clear account and a clear wallet (spec/settlement/payoutHoldGate.md, "A payout wallet is approved, or its approval sent again, only for a clear account and a clear wallet"; spec/settlement/privateAward.md, "Direct payment actions require a current financial approver"; spec/settlement/directBounty.md, "A standard award freezes its network, asset and two split amounts")', () => effect {
+  it.effect('A direct award is dispatched to its journal, its payment actions are checked exactly, and it is prepared only for a clear account and a clear wallet (spec/backend/payoutHolds.md, "While holds are switched off none is placed, and an unread list stops no approval"; spec/settlement/payoutHoldGate.md, "A payout wallet is approved, or its approval sent again, only for a clear account and a clear wallet"; spec/settlement/privateAward.md, "Direct payment actions require a current financial approver"; spec/settlement/directBounty.md, "A standard award freezes its network, asset and two split amounts")', () => effect {
     const { db } = try Ledger
     const caseId = "sc_direct_award_dispatch"
     const projectId = "direct-award-dispatch"
@@ -274,7 +274,7 @@ layer(LedgerStarted, { excludeTestServices: true, timeout: "120 seconds" })((it)
       const listed = try prepare
       wallets.set(reporterId, { address: "0x00000000000000000000000000000000000000b2", claimId: "claim-reporter-dispatch", digest: "d".repeat(64) })
       try same({ unread, clear, held, released, listed }, {
-        unread: "railUnavailableDirectPaymentIsUnavailable", clear: "paymentWalletRequiredConfirmAPayoutWallet", held: "railUnavailableDirectPaymentIsUnavailable",
+        unread: "paymentWalletRequiredConfirmAPayoutWallet", clear: "paymentWalletRequiredConfirmAPayoutWallet", held: "railUnavailableDirectPaymentIsUnavailable",
         released: "paymentWalletRequiredConfirmAPayoutWallet", listed: "railUnavailableDirectPaymentIsUnavailable",
       })
       const view = try payments.view({ caseContext: payer, viewer: { payer: true, reporter: false } })
