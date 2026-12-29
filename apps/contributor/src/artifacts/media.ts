@@ -672,10 +672,23 @@ function documentProblem(bytes: Uint8Array, expectation: Pick<Expectation, "rowI
   return null;
 }
 
+function startsWithHtmlTag(prefix: string, tag: string): boolean {
+  if (!prefix.startsWith(`<${tag}`)) return false;
+  const next = prefix.charAt(tag.length + 1);
+  return next === "" || next === ">" || next === "/" || /\s/.test(next);
+}
+
 function isHtmlResponse(contentType: string, bytes: Uint8Array): boolean {
   if (contentType === "text/html" || contentType === "application/xhtml+xml") return true;
   const prefix = textDecoder.decode(bytes.subarray(0, 512)).replace(/^\uFEFF/u, "").trimStart().toLowerCase();
-  return prefix.startsWith("<!doctype html") || prefix.startsWith("<html") || prefix.startsWith("<head");
+  return (
+    prefix.startsWith("<!doctype html") ||
+    prefix.startsWith("<html") ||
+    prefix.startsWith("<head") ||
+    startsWithHtmlTag(prefix, "body") ||
+    startsWithHtmlTag(prefix, "title") ||
+    startsWithHtmlTag(prefix, "meta")
+  );
 }
 
 function byteCount(value: string): number | null {
