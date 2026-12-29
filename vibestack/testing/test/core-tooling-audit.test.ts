@@ -73,6 +73,34 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets(scrubbed)).toEqual([]);
   });
 
+  it("redacts acronym-prefixed and suffixed secret key names", () => {
+    const payload = {
+      APIToken: "tok-api-123",
+      JWTSecret: "jwt-secret-123",
+      SSOToken: "sso-token-123",
+      tokenValue: "tok-value-123",
+      signatureValue: "sig-value-123",
+      userAuthId: "auth-id-123",
+      token_count: 42,
+      token_usage: 7,
+      primary_key: "row-1",
+      author: "ada",
+    };
+    const scrubbed = redactPayload(payload);
+    expect(scrubbed.APIToken).toBe("[REDACTED]");
+    expect(scrubbed.JWTSecret).toBe("[REDACTED]");
+    expect(scrubbed.SSOToken).toBe("[REDACTED]");
+    expect(scrubbed.tokenValue).toBe("[REDACTED]");
+    expect(scrubbed.signatureValue).toBe("[REDACTED]");
+    expect(scrubbed.userAuthId).toBe("[REDACTED]");
+    expect(scrubbed.token_count).toBe(42);
+    expect(scrubbed.token_usage).toBe(7);
+    expect(scrubbed.primary_key).toBe("row-1");
+    expect(scrubbed.author).toBe("ada");
+    expect(findSecrets(payload).length).toBeGreaterThanOrEqual(6);
+    expect(findSecrets(scrubbed)).toEqual([]);
+  });
+
   it("redacts relative URL_LIKE_KEY values without leading slash and mixed benign URLs with inline secret params", () => {
     const payload = {
       callback_url: "oauth/callback?access_token=tok_secret_12345&state=ok",

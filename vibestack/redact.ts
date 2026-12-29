@@ -219,6 +219,7 @@ export function isResponseShapeLike(value: unknown): boolean {
 
 function splitIdentifierWords(key: string): string[] {
   return key
+    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1_$2")
     .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
     .toLowerCase()
     .split(/[^a-z0-9]+/)
@@ -257,7 +258,13 @@ export function isSecretKeyName(key: string): boolean {
       word === "mnemonic" ||
       word === "mnemonics" ||
       word === "passphrase" ||
-      word === "passphrases"
+      word === "passphrases" ||
+      word === "token" ||
+      word === "tokens" ||
+      word === "auth" ||
+      word === "signature" ||
+      word === "signatures" ||
+      word === "sig"
     ) {
       return true;
     }
@@ -266,16 +273,7 @@ export function isSecretKeyName(key: string): boolean {
     return true;
   }
   const last = words.at(-1);
-  if (
-    last === "key" ||
-    last === "keys" ||
-    last === "token" ||
-    last === "tokens" ||
-    last === "auth" ||
-    last === "signature" ||
-    last === "signatures" ||
-    last === "sig"
-  ) {
+  if (last === "key" || last === "keys") {
     return true;
   }
   if (words[0] === "auth" || words[0] === "oauth") {
