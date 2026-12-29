@@ -82,6 +82,11 @@ describe('polyglot Studio project metadata (spec/index.md, "Story: Preview the a
       args: ["run", "--no-sync", "python", "-m", "mini_llm.server", "--port=8000"],
       env: { PYTHONPATH: ".:src", APP_ENV: "dev mode", FLAG: "a=b" },
     });
+    expect(parseCommandString(String.raw`"C:\Program Files\app.exe" --config "C:\Users\me\app.toml" --label "a\"b"`)).toEqual({
+      command: String.raw`C:\Program Files\app.exe`,
+      args: ["--config", String.raw`C:\Users\me\app.toml`, "--label", 'a"b'],
+      env: {},
+    });
     expect(parseCommandString("ONLY_ENV=1")).toBeUndefined();
     expect(parseCommandString('cmd "unterminated arg')).toBeUndefined();
     expect(parseCommandString("cmd 'unterminated arg")).toBeUndefined();
