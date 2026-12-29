@@ -192,3 +192,13 @@ describe("shared spec results", () => {
     }
   });
 });
+
+describe("scriptOf package flags", () => {
+  it("skips -p/--package values and pnpm value options", () => {
+    expect(scriptOf("npx", ["-p", "typescript", "tsc", "--version"])).toBe("tsc");
+    expect(scriptOf("npx", ["--package=typescript", "tsc"])).toBe("tsc");
+    expect(scriptOf("pnpm", ["dlx", "--package", "typescript", "tsc"])).toBe("tsc");
+    expect(scriptOf("pnpm", ["--store-dir", "/tmp/store", "run", "dev"])).toBe("dev");
+    expect(scriptOf("pnpm", ["dlx", "cowsay", "hi"])).toBe("cowsay");
+  });
+});

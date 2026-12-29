@@ -299,7 +299,7 @@ export type Route =
 const PNPM_LOCAL = new Set(["-v", "--version", "help", "-h", "--help", "config", "c", "get", "set", "store", "setup", "env",
   "self-update", "login", "logout", "adduser", "completion", "root", "bin", "server", "doctor"]);
 /** pnpm options that take a value, so the subcommand is found after them. */
-const PNPM_VALUE_FLAGS = new Set(["-C", "--dir", "--filter", "-F", "--workspace-dir", "--reporter", "--loglevel", "--filter-prod", "--test-pattern", "--changed-files-ignore-pattern"]);
+const PNPM_VALUE_FLAGS = new Set(["-C", "--dir", "--filter", "-F", "--workspace-dir", "--reporter", "--loglevel", "--filter-prod", "--test-pattern", "--changed-files-ignore-pattern", "--store-dir", "--virtual-store-dir", "--modules-dir", "--global-dir", "--cache-dir", "--state-dir", "--use-node-version", "--resume-from", "--package", "-p"]);
 
 /** vibestack commands about this machine: its remote runs, its worktrees, local devices and what fills its disk. */
 const LOCAL_COMMANDS = new Set(["remote", "worktrees", "clean", "device"]);
@@ -351,14 +351,27 @@ function programScript(argv: readonly string[]): string | null {
 }
 
 /** The name `commands` overrides are looked up by. */
+const PACKAGE_VALUE_FLAGS = new Set(["-p", "--package"]);
+
+function afterPackageFlags(args: readonly string[]): readonly string[] {
+  let i = 0;
+  while (i < args.length) {
+    const arg = args[i]!;
+    if (PACKAGE_VALUE_FLAGS.has(arg)) { i += 2; continue; }
+    if (arg.startsWith("--package=") || (arg.startsWith("-p") && arg.length > 2)) { i++; continue; }
+    if (arg.startsWith("-")) { i++; continue; }
+    break;
+  }
+  return args.slice(i);
+}
+
 export function scriptOf(tool: Tool, args: readonly string[]): string | null {
   if (tool === "vsr") return programScript(args);
-  if (tool !== "pnpm") return args.find((arg) => !arg.startsWith("-")) ?? null;
+  if (tool !== "pnpm") return programScript(afterPackageFlags(args));
   const { name, index } = pnpmSubcommand(args);
   if (name === "exec" || name === "dlx") {
-    const rest = args.slice(index + 1);
-    const program = rest.findIndex((arg) => !arg.startsWith("-"));
-    return program < 0 ? null : programScript(rest.slice(program));
+    const rest = afterPackageFlags(args.slice(index + 1));
+    return rest.length ? programScript(rest) : null;
   }
   return pnpmScript(args).name;
 }
