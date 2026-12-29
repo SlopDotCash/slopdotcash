@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees teamwork-ticktick-omnifocus SDK imports", () => {
+    const root = makeTempDir("vs-emu-teamwork-ticktick-omnifocus-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "teamwork";',
+        'import x1 from "ticktick";',
+        'import x2 from "omnifocus";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["omnifocus", "teamwork", "ticktick"]);
+  });
+});
