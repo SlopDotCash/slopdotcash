@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees clicksend-openrouter-deepseek SDK imports", () => {
+    const root = makeTempDir("vs-emu-clicksend-openrouter-deepseek-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "clicksend";',
+        'import x1 from "@openrouter/ai-sdk-provider";',
+        'import x2 from "@ai-sdk/deepseek";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["clicksend", "deepseek", "openrouter"]);
+  });
+});
