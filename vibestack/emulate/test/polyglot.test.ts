@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust tavily-apify-firecrawl crates", () => {
+    const root = makeTempDir("vs-emu-rust-tavily-apify-firecrawl-");
+    writeFiles(root, {
+      "src/main.rs": ["use tavily::Client;", "use apify_client::Client;", "use firecrawl::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["apify", "firecrawl", "tavily"]);
+  });
+});
