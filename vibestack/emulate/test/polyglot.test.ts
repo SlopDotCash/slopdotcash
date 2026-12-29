@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees crowdin-transifex-smartling SDK imports", () => {
+    const root = makeTempDir("vs-emu-crowdin-transifex-smartling-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "crowdin";',
+        'import x1 from "transifex";',
+        'import x2 from "smartling";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["crowdin", "smartling", "transifex"]);
+  });
+});
