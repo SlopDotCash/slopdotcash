@@ -17,6 +17,20 @@ export interface CardPull {
   readonly number: number
 }
 
+export type AsksWho = "new" | "listed-new" | "everyone"
+
+function asks(who: AsksWho) {
+  return `This project asks ${who === "everyone" ? "everyone outside its team" : "new contributors"}`
+}
+
+function hoursLeft(who: AsksWho) {
+  return `You have ${hours} hours.${who === "new" ? "" : " A pull request that answers an open `slop-wanted` issue is not closed for waiting."} You can come back later.`
+}
+
+function slopWay(slop: number | null) {
+  return slop === null ? "" : ` Or pay it with ${(slop / 1_000_000).toLocaleString("en-US", { maximumFractionDigits: 6 })} SLOP on Robinhood Chain, which was half the price when this was written. A kept SLOP deposit is partly burned.`
+}
+
 function dollars(amountMinor: number) {
   return `$${amountMinor / 100}`
 }
@@ -43,7 +57,7 @@ const depositDollars = dollars(depositCents)
 
 function choices(pull: CardPull, amountMinor: number, shared: boolean, offer: DepositOffer) {
   const deposit = `https://slop.cash/slopbot/deposit/${pull.owner}/${pull.repo}/${pull.number}`
-  return `- ${saveLink(pull)} ${terms(amountMinor, shared)}\n- [Pay a ${depositDollars} deposit](${deposit}) in ${offer.coins}. If your work is merged, all of it is sent back. ${kept(offer.shared)}`
+  return `- ${saveLink(pull)} ${terms(amountMinor, shared)}\n- [Pay a ${depositDollars} deposit](${deposit}) in ${offer.coins}. If your work is merged, all of it is sent back. ${kept(offer.shared)}${slopWay(offer.slop)}`
 }
 
 function saveLink(pull: CardPull) {
@@ -59,17 +73,17 @@ export function dayOf(iso: string) {
   return `${day.getUTCDate()} ${months[day.getUTCMonth()] ?? ""} ${day.getUTCFullYear()}`
 }
 
-export function askText(pull: CardPull, amountMinor: number, shared: boolean, offer?: DepositOffer) {
-  if (offer !== undefined) return marked(cardMarker, `Thanks for the pull request. This project asks new contributors to save a card or pay a refundable deposit before a maintainer reviews their work.\n\n${choices(pull, amountMinor, shared, offer)}\n\nYou have ${hours} hours. You can come back later.`)
-  return marked(cardMarker, `Thanks for the pull request. This project asks new contributors to save a card before a maintainer reviews their work. ${terms(amountMinor, shared)} ${saveLink(pull)} You have ${hours} hours. You can come back later.`)
+export function askText(pull: CardPull, amountMinor: number, shared: boolean, offer?: DepositOffer, who: AsksWho = "new") {
+  if (offer !== undefined) return marked(cardMarker, `Thanks for the pull request. ${asks(who)} to save a card or pay a refundable deposit before a maintainer reviews their work.\n\n${choices(pull, amountMinor, shared, offer)}\n\n${hoursLeft(who)}`)
+  return marked(cardMarker, `Thanks for the pull request. ${asks(who)} to save a card before a maintainer reviews their work. ${terms(amountMinor, shared)} ${saveLink(pull)} ${hoursLeft(who)}`)
 }
 
-export function savedText(amountMinor: number, shared: boolean) {
-  return marked(cardMarker, `Thanks for the pull request. This project asks new contributors to save a card before a maintainer reviews their work, and yours is saved. ${terms(amountMinor, shared)}`)
+export function savedText(amountMinor: number, shared: boolean, who: AsksWho = "new") {
+  return marked(cardMarker, `Thanks for the pull request. ${asks(who)} to save a card before a maintainer reviews their work, and yours is saved. ${terms(amountMinor, shared)}`)
 }
 
-export function depositText(shared: boolean) {
-  return marked(cardMarker, `Thanks for the pull request. This project asks new contributors to save a card or pay a refundable deposit before a maintainer reviews their work, and your ${depositDollars} deposit is paid. If your work is merged, all of it is sent back. ${kept(shared)}`)
+export function depositText(shared: boolean, who: AsksWho = "new") {
+  return marked(cardMarker, `Thanks for the pull request. ${asks(who)} to save a card or pay a refundable deposit before a maintainer reviews their work, and your ${depositDollars} deposit is paid. If your work is merged, all of it is sent back. ${kept(shared)}`)
 }
 
 export function closedText(pull: CardPull, amountMinor: number, shared: boolean, offer?: DepositOffer) {

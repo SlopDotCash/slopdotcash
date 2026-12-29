@@ -1,4 +1,4 @@
-// spec/frontend/feePages.md, "The card gate's deposit is exactly US$5 in a chain's stablecoin, kept to the address its ask fixed"; spec/fees/cardDeposits.md, "The split ledgers are published constants, and a ledger with no contract does nothing"
+// spec/frontend/feePages.md, "The card gate's deposit is exactly US$5 in a chain's stablecoin, or the SLOP its ask fixed, kept to the address its ask fixed"; spec/fees/cardDeposits.md, "The split ledgers are published constants, and a ledger with no contract does nothing"
 import { burnAddress, feeNetworks, feeWallet } from "@repo/backend/client";
 import { type CardLedger, cardDepositMinor, cardLedgerOffered, cardLedgerPublished, cardLedgers, cardProjectPart, cardSlopPart } from "../../../gen/fees__cardDeposits.ts";
 import { cardDepositsOpen } from "../../../gen/frontend__feePages.ts";
@@ -25,8 +25,7 @@ export const slopPart = inDollars(cardSlopPart(cardDepositMinor, false));
 export function cardFeeTerms(ledgers: ReadonlyArray<CardLedger> = cardLedgers): FeeTerms {
   const published = ledgers.filter(cardLedgerPublished);
   const networks = feeNetworks
-    .filter((network) => published.some((ledger) => ledger.chain === network.network))
-    .map((network) => ({ ...network, tokens: network.tokens.filter((token) => token.kind === "StableToken") }));
+    .filter((network) => published.some((ledger) => ledger.chain === network.network));
   const slops = feeNetworks.flatMap((network) => [network.contract, ...network.tokens.map((token) => token.address)]);
   const split = published.map((ledger) => ({ ledger: ledger.ledger, network: ledger.chain, contract: ledger.contract, feeWallet: ledger.feeWallet, offered: cardLedgerOffered(ledger) }));
   return { networks, feeWallet, burn: burnAddress, card: { ledgers: split, neverAProject: [zeroAddress, burnAddress, feeWallet, ...slops, ...split.flatMap((ledger) => [ledger.contract, ledger.feeWallet])] } };

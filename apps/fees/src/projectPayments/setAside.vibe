@@ -1,7 +1,8 @@
 // spec/fees/projectPayments.md, "Money due to projects and not yet paid is never spent on anything else"
 import { type NonEmpty, first, list, sql } from "@repo/platform/d1"
 import type { Network } from "../../gen/fees__runtime.effect.vibe"
-import { type PaymentRail, paymentRail } from "./rail.ts"
+import { slopToken } from "../runtime/pins.ts"
+import { type PaymentRail, paymentRail, slopMicroUnit } from "./rail.ts"
 
 export error SetAsideUnread { network: string }
 
@@ -21,6 +22,18 @@ export effect function setAside(rail: PaymentRail) {
       AND NOT EXISTS (SELECT 1 FROM project_payment_deposits n JOIN project_payments p ON p.id = n.payment_id WHERE n.network = d.network AND n.deposit_id = d.deposit_id AND p.phase = 'paid')`)
   if (row === undefined) throw new SetAsideUnread({ network: rail.network })
   return try orDie(Effect.try(() => BigInt(row.total)))
+}
+
+export effect function slopSetAside(feeWallet: string) {
+  const rail = paymentRail("Robinhood", feeWallet)
+  if (rail === undefined || !nonEmpty(rail.ledgers)) return 0n
+  const row = try first(Total, sql`SELECT CAST(COALESCE(SUM(CAST(substr(d.amount, 1, length(d.amount) - 12) AS INTEGER) + 1
+      - COALESCE((SELECT SUM(n.part) FROM project_payment_deposits n JOIN project_payments p ON p.id = n.payment_id WHERE n.network = d.network AND n.deposit_id = d.deposit_id AND p.phase = 'paid'), 0)), 0) AS TEXT) AS total
+    FROM submission_fee_deposits d
+    WHERE d.network IN ${list(rail.ledgers)} AND lower(d.kept_to) = ${rail.feeWallet} AND lower(d.token) = ${slopToken}
+      AND (d.state IN ('kept_due', 'kept') OR EXISTS (SELECT 1 FROM card_deposits c WHERE c.item = d.item AND c.paid_network = d.network AND c.paid_deposit_id = d.deposit_id AND c.outcome IN ('kept_due', 'kept')))`)
+  if (row === undefined) throw new SetAsideUnread({ network: rail.network })
+  return (try orDie(Effect.try(() => BigInt(row.total)))) * slopMicroUnit
 }
 
 export effect function spendable(network: Network, feeWallet: string, balance: bigint) {

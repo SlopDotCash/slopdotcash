@@ -20,7 +20,7 @@ const dayMs = 86_400_000
 
 function counted({ personId, besidesPayout = "" }: TaxQuestion, year: number): Statement {
   return sql`(COALESCE((SELECT SUM(l.amount_micro) FROM payee_payments l WHERE l.person_id = ${personId} AND l.paid_at >= ${`${year}-01-01`} AND l.paid_at < ${`${year + 1}-01-01`}), 0)
-    + COALESCE((SELECT SUM(c.amount) FROM project_payments c WHERE c.phase = 'sent' AND c.person_id = ${personId}), 0)
+    + COALESCE((SELECT SUM(c.worth) FROM project_payments c WHERE c.phase = 'sent' AND c.person_id = ${personId}), 0)
     + COALESCE((SELECT SUM(b.amount_minor) * 10000 FROM card_payouts b WHERE b.payee_id = ${personId} AND b.mode = 'live' AND b.state IN ('written', 'on-its-way') AND b.payout_id <> ${besidesPayout}), 0))`
 }
 
@@ -55,7 +55,7 @@ export effect function taxGuard(question: TaxQuestion, tax: TaxRead) {
 
 effect function peopleWithoutForm(day: string) {
   const waiting = try rows(WaitingRow, sql`SELECT person, sum(micro) AS micro FROM (
-      SELECT p.person_id AS person, p.amount AS micro FROM project_payments p WHERE p.phase = 'recorded'
+      SELECT p.person_id AS person, p.worth AS micro FROM project_payments p WHERE p.phase = 'recorded' AND p.kind <> 'burn'
       UNION ALL SELECT n.github_id, s.share_minor * 10000 FROM card_payees n
         JOIN card_earnings e ON e.repository_id = n.repository_id AND e.owner_id = n.owner_id AND e.opted_in_by IS NOT NULL
         JOIN card_shares s ON s.repository_id = n.repository_id AND s.mode = 'live' AND s.state = 'waiting' AND s.ready_at <= ${`${day.slice(0, 7)}-01T00:00:00.000Z`}

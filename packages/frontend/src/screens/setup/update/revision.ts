@@ -10,7 +10,8 @@ import { wantedLabelName } from "../../../../gen/backend__mergeActivity.ts";
 import { ownerPledgeChange } from "../../../../gen/backend__projects.ts";
 import { branchChangeAllowed, branchConflictText, changeEffect, entryNumber, entryOrPublished, honorSystemKept, intakeCapEntryValid, type SettingEffect, type SettingEntry, type SettingField, shareEntryValid } from "../../../../gen/frontend__presentation.ts";
 import { maxShareBasisPoints } from "../../../../gen/settlement__maintainerShare.ts";
-import { defaultMinor, maxMinor, minMinor, type RepositoryLookup, stableDecimals, submissionFeeSettingOf } from "@repo/backend/client";
+import { defaultMinor, fixedFeeOffered, maxMinor, minMinor, type RepositoryLookup, stableDecimals, submissionFeeSettingOf } from "@repo/backend/client";
+import { depositPrice } from "../../../wallets/fee/cardTerms.ts";
 import type { IntegrationBranchChoice, StoredRepository } from "../../../flows/projects/github.vibe";
 import { boundedContribution, boundedText, type FundingChoice, type MonthlyPoolValue, monthlyCapDisplay, monthlyPoolValue, type RewardAssetKind, rewardFields, validRepositoryPath } from "../../../flows/projects/proposal.ts";
 import { type AssetKind, assetSymbol, formatRewardCapDisplay } from "../../../kernels/assetText.ts";
@@ -23,11 +24,11 @@ import { initialReadyDraft, nextReadyLabel, type ReadyField, readyErrors, readyF
 
 export type Json = Readonly<Record<string, unknown>>;
 
-export type UpdateField = "image" | "automaticClosure" | "closureScope" | "evaluationRuns" | ReadyField | "submissionFee" | "submissionFeeAmount" | "standingDeposits" | "wantedIssues" | "seasons" | "reportDeposit" | "intakeCap" | "catchingUp" | "headline" | "goal" | "website" | "x" | "criteria" | SkillRuleField | "fundingMode" | "network" | "assetKind" | "tokenAddress" | "tokenSymbol" | "monthlyAmount" | "honorSystem" | "maintainerShare" | "founderPledge" | "repositories";
+export type UpdateField = "image" | "automaticClosure" | "closureScope" | "evaluationRuns" | ReadyField | "submissionFee" | "submissionFeeAmount" | "feeAsks" | "standingDeposits" | "wantedIssues" | "seasons" | "reportDeposit" | "intakeCap" | "catchingUp" | "headline" | "goal" | "website" | "x" | "criteria" | SkillRuleField | "fundingMode" | "network" | "assetKind" | "tokenAddress" | "tokenSymbol" | "monthlyAmount" | "honorSystem" | "maintainerShare" | "founderPledge" | "repositories";
 
 export type UpdateDraft = Readonly<Record<UpdateField, string>>;
 
-export const updateFields: ReadonlyArray<UpdateField> = ["image", "automaticClosure", "closureScope", "evaluationRuns", ...readyFields, "submissionFee", "submissionFeeAmount", "standingDeposits", "wantedIssues", "seasons", "reportDeposit", "intakeCap", "catchingUp", "headline", "goal", "website", "x", "criteria", ...skillRuleFields, "fundingMode", "network", "assetKind", "tokenAddress", "tokenSymbol", "monthlyAmount", "honorSystem", "maintainerShare", "founderPledge", "repositories"];
+export const updateFields: ReadonlyArray<UpdateField> = ["image", "automaticClosure", "closureScope", "evaluationRuns", ...readyFields, "submissionFee", "submissionFeeAmount", "feeAsks", "standingDeposits", "wantedIssues", "seasons", "reportDeposit", "intakeCap", "catchingUp", "headline", "goal", "website", "x", "criteria", ...skillRuleFields, "fundingMode", "network", "assetKind", "tokenAddress", "tokenSymbol", "monthlyAmount", "honorSystem", "maintainerShare", "founderPledge", "repositories"];
 
 export interface Edit {
   readonly fields: Partial<UpdateDraft> | null;
@@ -83,6 +84,7 @@ export interface UpdateReview {
   readonly monthly: boolean;
   readonly externalPrize: ExternalPrizeEdit | undefined;
   readonly assetFixed: boolean;
+  readonly fixedFee: boolean;
   readonly stale: boolean;
   readonly countsFrom: string;
   readonly nextCycle: string;
@@ -328,6 +330,11 @@ function standingDepositsAccepted(slopbot: unknown): boolean {
   return feeRecord(slopbot)?.standingDeposits !== false;
 }
 
+function nextFixedFee(current: Json | undefined, on: boolean, asks: string): Json | undefined {
+  if (!on) return current?.enabled === true ? { ...current, enabled: false } : current;
+  return { enabled: true, flat: true, ...(asks === "new" || asks === "everyone" ? { asks } : {}) };
+}
+
 function nextFee(current: Json | undefined, on: boolean, amount: FeeAmount, standingAccepted: boolean): Json | undefined {
   let feeChoice: Json | undefined;
   if (!on) {
@@ -358,13 +365,14 @@ function entriesOf(manifest: ManagedManifest, value: UpdateDraft): Entries {
   const feeTyped = value.submissionFeeAmount.trim().replace(/^\$/u, "").trim();
   const unchangedFee = feeOn && publishedFee?.enabled === true && typeof publishedFee.amountMinor === "string" && feeText(publishedFee.amountMinor) === feeTyped;
   const standingAccepted = value.standingDeposits !== "false";
+  const fixed = fixedFeeOffered(publishedFee);
   return {
     cap: entryOrPublished(capValid, entryNumber(cap), manifest.slopbot?.intakeCap ?? 0),
     capError: capValid ? undefined : `Enter a whole number from ${minCap} to ${maxCap}, or leave it empty.`,
     share: unchangedShare ? publishedShare : entryOrPublished(shareValid, entryNumber(share) * 100, publishedShare),
     shareError: shareValid ? undefined : `Enter a whole number from 0 to ${maxShareBasisPoints / 100}, or leave it empty.`,
-    fee: nextFee(publishedFee, feeOn, amount, standingAccepted),
-    feeError: feeOn && amount.kind === "invalid" && !unchangedFee ? amount.error : undefined,
+    fee: fixed ? nextFixedFee(publishedFee, feeOn, value.feeAsks) : nextFee(publishedFee, feeOn, amount, standingAccepted),
+    feeError: !fixed && feeOn && amount.kind === "invalid" && !unchangedFee ? amount.error : undefined,
   };
 }
 
@@ -396,6 +404,7 @@ export function initialDraft(manifest: ManagedManifest, now: Date = new Date()):
     ...initialReadyDraft(savedReadySettings(manifest)),
     submissionFee: String(fee?.enabled === true),
     submissionFeeAmount: feeText(typeof fee?.amountMinor === "string" ? fee.amountMinor : String(defaultMinor)),
+    feeAsks: fee?.asks === "new" || fee?.asks === "everyone" ? fee.asks : "",
     standingDeposits: String(fee?.standingDeposits !== false),
     wantedIssues: String(manifest.slopbot?.wantedIssues === true),
     seasons: String(manifest.slopbot?.seasons === true),
@@ -686,6 +695,7 @@ function catchUpSummary(slopbot: unknown, nowMs: number): string {
 
 function feeSummary(slopbot: unknown): string {
   const fee = submissionFeeSettingOf(recordOf(slopbot).submissionFee);
+  if (fee?.flat) return `On: ${depositPrice}${fee.asks === "everyone" ? ", everyone outside the team" : fee.asks === "new" ? ", new contributors" : ""}`;
   return fee === null ? "Off" : `On: ${feeText(fee.amountMinor)} USDC or USDG`;
 }
 
@@ -808,6 +818,7 @@ export function reviewOf(managed: Managed, edit: Edit, now: Date, branch?: Integ
     monthly,
     externalPrize: prize.info,
     assetFixed: funding.fixed,
+    fixedFee: fixedFeeOffered(feeRecord(manifest.slopbot)),
     stale: staleEdit(edit, managed.revision),
     countsFrom,
     nextCycle: countsFrom.slice(0, 7),

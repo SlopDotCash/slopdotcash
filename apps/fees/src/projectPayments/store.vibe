@@ -2,21 +2,25 @@
 import { payeePayment } from "@repo/backend/payees"
 import { randomId } from "@repo/platform/crypto"
 import { D1, type NonEmpty, type Statement, first, list, rows, sql } from "@repo/platform/d1"
-import { cardProjectPart } from "../../gen/fees__cardDeposits.effect.vibe"
+import { cardProjectPart, cardSlopPart, slopPartWorth } from "../../gen/fees__cardDeposits.effect.vibe"
 import { type PaymentSwitch, depositsPerPayment, readsOutcome, retrySeconds } from "../../gen/fees__projectPayments.effect.vibe"
 import { type SignedFacts, reservation } from "../buyback/send.vibe"
 import * as W from "../journal/writes.vibe"
-import type { PaymentRail } from "./rail.ts"
+import { burnAddress, slopToken } from "../runtime/pins.ts"
+import { type PaymentKind, type PaymentRail, paymentKinds, paymentToken } from "./rail.ts"
 
-schema DueRow { readonly repository_id: number; readonly network: string; readonly deposit_id: number; readonly amount: string; readonly wallet: string; readonly set_by: number }
+schema DueRow { readonly repository_id: number; readonly network: string; readonly deposit_id: number; readonly amount: number; readonly wallet: string; readonly set_by: number | null }
+schema StoredKind = "stable" | "slop" | "burn"
 
 export schema PaymentRow {
   readonly id: number
   readonly repository_id: number
   readonly month: string
   readonly wallet: string
-  readonly person_id: number
+  readonly person_id: number | null
+  readonly kind: StoredKind
   readonly amount: number
+  readonly worth: number
   readonly looked_at: string | null
 }
 
@@ -24,8 +28,10 @@ export schema SentRow {
   readonly id: number
   readonly repository_id: number
   readonly wallet: string
-  readonly person_id: number
+  readonly person_id: number | null
+  readonly kind: StoredKind
   readonly amount: number
+  readonly worth: number
   readonly evm_nonce: number
   readonly tx_id: string
   readonly raw_tx: string
@@ -49,8 +55,9 @@ schema Asked { readonly n: number }
 
 export interface Group {
   readonly repositoryId: number
+  readonly kind: PaymentKind
   readonly wallet: string
-  readonly setBy: number
+  readonly setBy: number | null
   readonly deposits: ReadonlyArray<{ readonly network: string; readonly depositId: number; readonly part: number }>
 }
 
@@ -60,49 +67,59 @@ function nonEmpty(names: ReadonlyArray<string>): names is NonEmpty<string> {
 
 export function dropChanged(rail: PaymentRail, now: string) {
   return sql`UPDATE project_payments SET phase = 'dropped', settled_at = ${now}, reason = 'the project set another wallet'
-    WHERE network = ${rail.chain} AND phase = 'recorded'
+    WHERE network = ${rail.chain} AND phase = 'recorded' AND kind <> 'burn'
       AND EXISTS (SELECT 1 FROM card_wallets w WHERE w.repository_id = project_payments.repository_id AND (lower(w.address) <> project_payments.wallet OR w.set_by <> project_payments.person_id))`
 }
 
 export effect function dueGroups(rail: PaymentRail, monthStart: string) {
   const { ledgers } = rail
   if (!nonEmpty(ledgers)) return []
-  const due = try rows(DueRow, sql`SELECT c.repository_id, d.network, d.deposit_id, d.amount, lower(w.address) AS wallet, w.set_by
+  const found: Array<Group> = []
+  for (const kind of paymentKinds(rail)) found.push(...(try dueOfKind(rail, ledgers, kind, monthStart)))
+  return found
+}
+
+effect function dueOfKind(rail: PaymentRail, ledgers: NonEmpty<string>, kind: PaymentKind, monthStart: string) {
+  const burns = kind === "burn"
+  const due = try rows(DueRow, sql`SELECT c.repository_id, d.network, d.deposit_id, ${kind === "stable" ? sql`CAST(d.amount AS INTEGER)` : sql`c.slop_micro`} AS amount,
+      ${burns ? sql`${burnAddress}` : sql`lower(w.address)`} AS wallet, ${burns ? sql`NULL` : sql`w.set_by`} AS set_by
     FROM submission_fee_deposits d
       JOIN card_deposits c ON c.item = d.item AND c.paid_network = d.network AND c.paid_deposit_id = d.deposit_id AND lower(c.kept_to) = lower(d.kept_to)
-      JOIN card_wallets w ON w.repository_id = c.repository_id
+      ${burns ? sql`` : sql`JOIN card_wallets w ON w.repository_id = c.repository_id`}
     WHERE d.network IN ${list(ledgers)} AND d.state = 'kept' AND d.accepted = 1 AND d.finalized_at IS NOT NULL AND d.resolve_tx IS NOT NULL
-      AND d.resolved_at < ${monthStart} AND lower(d.kept_to) = ${rail.feeWallet} AND lower(d.token) = ${rail.token} AND c.shared = 1
-      AND lower(w.address) NOT IN (${rail.feeWallet}, ${rail.token})
-      AND NOT EXISTS (SELECT 1 FROM project_payment_deposits n WHERE n.network = d.network AND n.deposit_id = d.deposit_id AND n.holds = 1)
+      AND d.resolved_at < ${monthStart} AND lower(d.kept_to) = ${rail.feeWallet} AND lower(d.token) = ${paymentToken(rail, kind)}
+      ${kind === "stable" ? sql`` : sql`AND d.amount = c.slop_micro || '000000000000'`}
+      ${burns ? sql`` : sql`AND c.shared = 1 AND lower(w.address) NOT IN (${rail.feeWallet}, ${rail.token}, ${slopToken}, ${burnAddress})`}
+      AND NOT EXISTS (SELECT 1 FROM project_payment_deposits n WHERE n.network = d.network AND n.deposit_id = d.deposit_id AND n.holds = 1 AND n.burned = ${burns ? 1 : 0})
     ORDER BY c.repository_id, d.resolved_at, d.network, d.deposit_id LIMIT 2000`)
   const groups: Array<Group> = []
   for (const row of due) {
-    const deposit = { network: row.network, depositId: row.deposit_id, part: cardProjectPart(Number(row.amount), false) }
+    const deposit = { network: row.network, depositId: row.deposit_id, part: burns ? cardSlopPart(row.amount, false) : cardProjectPart(row.amount, false) }
     const last = groups[groups.length - 1]
     if (last !== undefined && last.repositoryId === row.repository_id && last.deposits.length < depositsPerPayment) groups[groups.length - 1] = { ...last, deposits: [...last.deposits, deposit] }
-    else groups.push({ repositoryId: row.repository_id, wallet: row.wallet, setBy: row.set_by, deposits: [deposit] })
+    else groups.push({ repositoryId: row.repository_id, kind, wallet: row.wallet, setBy: row.set_by, deposits: [deposit] })
   }
   return groups
 }
 
 export effect function recordPayment(rail: PaymentRail, group: Group, month: string, now: string) {
   const amount = group.deposits.reduce((sum, each) => sum + each.part, 0)
+  const worth = group.kind === "stable" ? amount : group.kind === "slop" ? group.deposits.length * slopPartWorth : 0
   const named = JSON.stringify(group.deposits.map((each) => [each.network, each.depositId, each.part]))
-  const own = sql`(SELECT MAX(id) FROM project_payments WHERE repository_id = ${group.repositoryId} AND network = ${rail.chain} AND month = ${month} AND phase = 'recorded')`
+  const own = sql`(SELECT MAX(id) FROM project_payments WHERE repository_id = ${group.repositoryId} AND network = ${rail.chain} AND kind = ${group.kind} AND month = ${month} AND phase = 'recorded')`
   try (try D1).batch([
-    sql`INSERT INTO project_payments (repository_id, network, month, part, token, fee_wallet, wallet, person_id, amount, phase, recorded_at)
-      SELECT ${group.repositoryId}, ${rail.chain}, ${month}, COALESCE(MAX(part), 0) + 1, ${rail.token}, ${rail.feeWallet}, ${group.wallet}, ${group.setBy}, ${amount}, 'recorded', ${now}
-      FROM project_payments WHERE repository_id = ${group.repositoryId} AND network = ${rail.chain} AND month = ${month} AND phase NOT IN ('failed', 'dropped')`,
-    sql`INSERT INTO project_payment_deposits (payment_id, network, deposit_id, part)
-      SELECT ${own}, json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]') FROM json_each(${named})`,
+    sql`INSERT INTO project_payments (repository_id, network, month, part, token, fee_wallet, wallet, person_id, kind, amount, worth, phase, recorded_at)
+      SELECT ${group.repositoryId}, ${rail.chain}, ${month}, COALESCE(MAX(part), 0) + 1, ${paymentToken(rail, group.kind)}, ${rail.feeWallet}, ${group.wallet}, ${group.setBy}, ${group.kind}, ${amount}, ${worth}, 'recorded', ${now}
+      FROM project_payments WHERE repository_id = ${group.repositoryId} AND network = ${rail.chain} AND kind = ${group.kind} AND month = ${month} AND phase NOT IN ('failed', 'dropped')`,
+    sql`INSERT INTO project_payment_deposits (payment_id, network, deposit_id, part, burned)
+      SELECT ${own}, json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]'), ${group.kind === "burn" ? 1 : 0} FROM json_each(${named})`,
     sql`SELECT CASE WHEN (SELECT SUM(part) FROM project_payment_deposits WHERE payment_id = ${own}) = ${amount} THEN 1 ELSE json('the payment is not the sum of its deposits') END AS whole`,
   ])
   return amount
 }
 
 export effect function sentPayment(rail: PaymentRail) {
-  return try first(SentRow, sql`SELECT p.id, p.repository_id, p.wallet, p.person_id, p.amount, p.evm_nonce, p.tx_id, p.raw_tx, p.native_gas_id, p.missing_since, p.signed_at, g.maximum_wei
+  return try first(SentRow, sql`SELECT p.id, p.repository_id, p.wallet, p.person_id, p.kind, p.amount, p.worth, p.evm_nonce, p.tx_id, p.raw_tx, p.native_gas_id, p.missing_since, p.signed_at, g.maximum_wei
     FROM project_payments p JOIN fee_native_gas g ON g.id = p.native_gas_id WHERE p.network = ${rail.chain} AND p.phase = 'sent' LIMIT 1`)
 }
 
@@ -116,7 +133,7 @@ export effect function anyPayment(rail: PaymentRail, signs: boolean) {
 }
 
 export effect function nextPayments(rail: PaymentRail, limit: number) {
-  return try rows(PaymentRow, sql`SELECT id, repository_id, month, wallet, person_id, amount, looked_at FROM project_payments
+  return try rows(PaymentRow, sql`SELECT id, repository_id, month, wallet, person_id, kind, amount, worth, looked_at FROM project_payments
     WHERE network = ${rail.chain} AND phase = 'recorded' ORDER BY looked_at IS NOT NULL, looked_at, id LIMIT ${limit}`)
 }
 
@@ -125,8 +142,8 @@ export effect function payeeOf(rail: PaymentRail, payment: PaymentRow, now: stri
       COALESCE((SELECT e.opted_in_by FROM card_earnings e WHERE e.repository_id = p.repository_id),
         (SELECT a.admin_id FROM card_earning_acceptances a WHERE a.repository_id = p.repository_id ORDER BY a.acceptance_id DESC LIMIT 1)) AS sharer,
       EXISTS (SELECT 1 FROM project_payments s WHERE s.network = ${rail.chain} AND s.phase = 'sent') AS on_its_way,
-      EXISTS (SELECT 1 FROM project_payments f WHERE f.network = ${rail.chain} AND f.repository_id = p.repository_id AND f.phase = 'failed' AND f.settled_at > ${retryBefore}) AS failed_lately,
-      COALESCE((SELECT SUM(t.amount) FROM project_payments t WHERE t.signed_at >= ${now.slice(0, 10)}), 0) AS signed_today
+      EXISTS (SELECT 1 FROM project_payments f WHERE f.network = ${rail.chain} AND f.repository_id = p.repository_id AND (f.kind = 'burn') = (p.kind = 'burn') AND f.phase = 'failed' AND f.settled_at > ${retryBefore}) AS failed_lately,
+      COALESCE((SELECT SUM(t.worth) FROM project_payments t WHERE t.signed_at >= ${now.slice(0, 10)}), 0) AS signed_today
     FROM project_payments p LEFT JOIN card_wallets w ON w.repository_id = p.repository_id
     WHERE p.id = ${payment.id} AND p.phase = 'recorded'`)
   return row
@@ -145,7 +162,7 @@ export effect function journalPayment(rail: PaymentRail, payment: PaymentRow, si
     sql`UPDATE fee_native_gas SET state = 'signed', tx_id = ${signed.txId} WHERE id = ${gasId} AND state = 'reserved'`,
     sql`UPDATE project_payments SET phase = 'sent', evm_nonce = ${signed.nonce}, tx_id = ${signed.txId}, raw_tx = ${signed.rawTx}, native_gas_id = ${gasId}, signed_at = ${now}, looked_at = ${now}, reason = NULL
       WHERE id = ${payment.id} AND phase = 'recorded' AND EXISTS (SELECT 1 FROM fee_native_gas WHERE id = ${gasId} AND state = 'signed') AND ${taxAllows}
-        AND EXISTS (SELECT 1 FROM card_wallets w WHERE w.repository_id = project_payments.repository_id AND lower(w.address) = project_payments.wallet AND w.set_by = project_payments.person_id)`,
+        AND (kind = 'burn' OR EXISTS (SELECT 1 FROM card_wallets w WHERE w.repository_id = project_payments.repository_id AND lower(w.address) = project_payments.wallet AND w.set_by = project_payments.person_id))`,
     sql`SELECT CASE WHEN EXISTS (SELECT 1 FROM project_payments WHERE id = ${payment.id} AND phase = 'sent' AND tx_id = ${signed.txId}) THEN 1 ELSE json('the project payment lost its lease or its wallet, or needs a tax form') END AS journaled`,
   ])
 }
@@ -166,7 +183,7 @@ effect function closed(sent: SentRow, phase: "paid" | "failed", reason: string |
 }
 
 export effect function markPaid(rail: PaymentRail, sent: SentRow, reason: string | null, found: Settled, now: string, paidAt: string) {
-  try closed(sent, "paid", reason, found, now, [payeePayment({ rail: rail.rail, payment: String(sent.id), personId: sent.person_id, repositoryId: sent.repository_id, amountMicro: sent.amount, paidAt })])
+  try closed(sent, "paid", reason, found, now, sent.person_id === null ? [] : [payeePayment({ rail: rail.rail, payment: String(sent.id), personId: sent.person_id, repositoryId: sent.repository_id, amountMicro: sent.worth, paidAt })])
 }
 
 export effect function markFailed(sent: SentRow, reason: string, found: Settled, now: string) {

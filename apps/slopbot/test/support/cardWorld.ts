@@ -75,6 +75,16 @@ export function cardGitHub(now: () => number, ownerId: number, maintainerId: num
       return world.addPull({ repo: repo.path, author, title, body: "", createdAt: new Date(now()).toISOString(), headSha, commits: [headSha], headRef: branch, draft });
     },
     /** @throws {never} */
+    answersWanted(repo: CardRepo, number: number): void {
+      const issue = world.addIssue({ repo: repo.path, author: "mona", title: `Wanted ${number}` });
+      world.addLabel(repo.path, { name: "slop-wanted" });
+      world.record(world.item(repo.path, issue), "labeled", world.account("mona"), { label: { name: "slop-wanted" } });
+      const { timeline } = world.item(repo.path, issue);
+      const labelled = timeline.at(-1);
+      if (labelled !== undefined) timeline[timeline.length - 1] = { ...labelled, createdAt: new Date(now() - 60_000).toISOString() };
+      Object.assign(world.pull(repo.path, number), { body: `Closes #${issue}` });
+    },
+    /** @throws {never} */
     merge(repo: CardRepo, number: number): void {
       world.mergePull(repo.path, number, { by: "mona" });
     },

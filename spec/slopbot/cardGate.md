@@ -5,7 +5,7 @@ that has no Slop project may ask new contributors to save a card before a
 maintainer reviews their work. A merged pull request costs nothing. One a
 maintainer rejects costs $5, after a three-day notice. The
 [submission fee gate](./submissionFeeGate.md) stays the gate of a registered
-project and is unchanged by this one, and a direct installation is enough: no
+project with an older setting and is unchanged by this one, and a direct installation is enough: no
 [Marketplace](./marketplace.md) plan is needed.
 
 Slopbot owns GitHub: it asks, labels, closes, and records who rejected what in
@@ -20,6 +20,12 @@ contributor's card is saved, inside the limits every review has.
 
 Operator decision, 24 December 2026: a rejection costs $5, up from $2, and a
 project that opted in gets a [share](../cards/shares.md) of it.
+
+Operator decision, 28 December 2026: there is one fee of $5 for every project.
+A project listed on Slop Cash that turns on the
+[fixed fee](../backend/submissionFeeSettings.md) uses this gate too, once that
+fee is switched on. Until then, and for a listed project whose setting is an
+older one, the submission fee gate stays the only one.
 
 Operator decision, 24 December 2026: a refundable
 [deposit](./cardDeposits.md) may stand in for the card on one pull request.
@@ -55,9 +61,14 @@ Turning the gate on needs write access to the repository, and a repository the
 are off or paused. The repository must
 be public, covered by an active installation that includes this repository,
 owned by an unrestricted account, and neither registered as a Slop project under its permanent ID or
-path nor enrolled for the gate-only deposit. Each job reads these again, so a
+path nor enrolled for the gate-only deposit. A registered project cannot turn
+the gate on here. Its owner does that with the project's fee setting: while the
+fixed fee is switched on and the setting has it, the gate runs on each of the
+project's repositories, from the moment Slopbot first sees that setting there,
+within minutes, so no pull request opened earlier is asked by both gates. It
+stops when the setting no longer has it. Each job reads these again, so a
 repository that turns the gate off, removes Slopbot, goes private or registers
-a project stops being asked and nothing more is confirmed there. So does one that
+a project without the fixed fee stops being asked and nothing more is confirmed there. So does one that
 leaves the list the card service serves. A list that cannot be read stops
 everything, as off does. A public
 repository can be read without Slopbot, so each job asks GitHub which
@@ -68,7 +79,7 @@ every rejection that has not been charged, also one whose charge is being sent.
 ```quint
 type CardMode = CardOff | CardRecord | CardTest | CardLive | CardPaused
 type Fact = FactYes | FactNo | FactUnknown
-type CardRepository = { registered: bool, depositGate: bool, installed: bool, publicRepo: bool,
+type CardRepository = { registered: bool, flatFee: bool, depositGate: bool, installed: bool, publicRepo: bool,
   ownerRestricted: bool }
 type EnableOutcome = Enabled | NoWriteAccess | AccessUnread | NotOffered | HasProject | NotEligible
 pure def gateRuns(mode: CardMode): bool = mode != CardOff and mode != CardPaused
@@ -78,7 +89,7 @@ pure def repositoryServed(mode: CardMode, listed: int, named: bool): bool =
   else if (mode == CardTest or listed > 0) named
   else true
 pure def cardEligible(repo: CardRepository): bool =
-  not(repo.registered) and not(repo.depositGate) and repo.installed and repo.publicRepo and not(repo.ownerRestricted)
+  (repo.registered implies repo.flatFee) and not(repo.depositGate) and repo.installed and repo.publicRepo and not(repo.ownerRestricted)
 pure def cardAuthorized(mode: CardMode, offered: bool, turnedOn: bool, repo: CardRepository): bool =
   gateRuns(mode) and offered and turnedOn and cardEligible(repo)
 pure def enableOutcome(access: Fact, offered: bool, repo: CardRepository): EnableOutcome =
@@ -93,8 +104,10 @@ pure def lawPausedAuthorizesNothing(offered: bool, turnedOn: bool, repo: CardRep
 pure def lawARepositoryOffTheListStops(mode: CardMode, turnedOn: bool, repo: CardRepository): bool = not(cardAuthorized(mode, false, turnedOn, repo))
 pure def lawEnablingNeedsWriteAccess(access: Fact, offered: bool, repo: CardRepository): bool =
   enableOutcome(access, offered, repo) == Enabled implies (access == FactYes and offered and cardEligible(repo))
-pure def lawAProjectNeverUsesCards(mode: CardMode, offered: bool, turnedOn: bool, repo: CardRepository): bool =
-  repo.registered implies not(cardAuthorized(mode, offered, turnedOn, repo))
+pure def lawAProjectUsesCardsOnlyOnTheFixedFee(mode: CardMode, offered: bool, turnedOn: bool, repo: CardRepository): bool =
+  (repo.registered and not(repo.flatFee)) implies not(cardAuthorized(mode, offered, turnedOn, repo))
+pure def lawAProjectIsNeverTurnedOnHere(access: Fact, offered: bool, repo: CardRepository): bool =
+  repo.registered implies enableOutcome(access, offered, repo) != Enabled
 pure def lawAPrivateRepositoryNeverUsesCards(mode: CardMode, offered: bool, turnedOn: bool, repo: CardRepository): bool =
   not(repo.publicRepo) implies not(cardAuthorized(mode, offered, turnedOn, repo))
 ```
@@ -102,8 +115,10 @@ pure def lawAPrivateRepositoryNeverUsesCards(mode: CardMode, offered: bool, turn
 ### Only a new contributor's new pull request is asked, and at most five undecided ones a person
 
 Never asked: bots, people with write access, organization members, people on
-the repository's trusted list, and anyone with a merged pull request there.
-When GitHub cannot say, nobody is asked. A draft is asked once it is ready.
+the repository's trusted list, and anyone with a merged pull request there. On a
+listed project the owner's [setting](../backend/submissionFeeSettings.md) can ask
+everyone outside the team, and then an earlier merge there excuses nobody. When
+GitHub cannot say, nobody is asked. A draft is asked once it is ready.
 Only a pull request opened after the gate was turned on is asked.
 
 The ask is one comment and the label `slopbot:card-needed`. A contributor whose
@@ -115,7 +130,8 @@ may already be closed; ten minutes later the check either finishes its comment
 or, when the close never happened, starts over. A person's undecided pull requests are the ones
 asked or carded in the last 30 days, over every repository. A sixth is closed
 with a comment, and reopened once one of the others is decided and a card is
-saved.
+saved. One that answers work the project invited, or whose answer cannot be
+read, is left open and unasked instead, until one of the others is decided.
 
 The comment names the price, and the ask keeps it: every later comment on that
 pull request names the same one, and an ask made at $2 stays at $2. A rejection
@@ -129,12 +145,15 @@ card later, and their next one is asked at the price they accepted then.
 ```quint
 type Standing = Newcomer | Excused | StandingUnknown
 type AuthorFacts = { bot: bool, trusted: bool, insider: Fact, mergedBefore: Fact }
+pure def mergeExcuses(everyone: bool, mergedBefore: Fact): Fact = if (everyone) FactNo else mergedBefore
+pure def lawAskingEveryoneReadsNoMerge(mergedBefore: Fact): bool = mergeExcuses(true, mergedBefore) == FactNo
+pure def lawAskingNewPeopleKeepsTheirMerges(mergedBefore: Fact): bool = mergeExcuses(false, mergedBefore) == mergedBefore
 type AskState = NoAsk | Asked | Carded | ClosedForCard | Settled
 type AskView = { state: AskState, mode: CardMode, askedAt: int, closeAt: int }
 type AskFacts = { mode: CardMode, authorized: bool, enabledSince: int, openedAt: int, draft: bool,
-  standing: Standing, holder: bool, undecided: int, waived: bool, reopenedByAuthor: bool, now: int }
+  standing: Standing, holder: bool, undecided: int, waived: bool, reopenedByAuthor: bool, invited: bool, now: int }
 type OpenStep = LeaveOpen | RecordAsk | AskForCard | NoteSavedCard | RefuseOverLimit | MarkCarded | TakeAskBack
-  | CloseWithoutCard | AskAgain | AskCardAgain
+  | CloseWithoutCard | WaitAnotherDay | AskAgain | AskCardAgain
 pure val daySeconds = 86400
 pure val cardCloseSeconds = 86400
 pure val noticeSeconds = 259200
@@ -163,7 +182,7 @@ pure def asksFor(facts: AskFacts): bool =
     and facts.enabledSince > 0 and facts.openedAt > facts.enabledSince
 pure def firstStep(facts: AskFacts): OpenStep =
   if (not(asksFor(facts))) LeaveOpen
-  else if (facts.undecided >= undecidedLimit) (if (facts.mode == CardRecord) LeaveOpen else RefuseOverLimit)
+  else if (facts.undecided >= undecidedLimit) (if (facts.mode == CardRecord or facts.invited) LeaveOpen else RefuseOverLimit)
   else if (facts.mode == CardRecord) RecordAsk
   else if (facts.holder) NoteSavedCard
   else AskForCard
@@ -189,6 +208,11 @@ closed is one whose answer was lost, so it counts as closed for want of a card
 and a saved card reopens it. One closed for want of a card is reopened when
 its author was excused or a maintainer waived it.
 
+A listed project can invite work with the label `slop-wanted`. A pull request
+that answers it, as the [submission fee gate](./submissionFeeGate.md) reads that,
+is asked like any other but is not closed for want of a card, and neither is one
+whose answer cannot be read. Slopbot looks again a day later.
+
 A saved card has to stay saved. When a person removes their card, or it stops
 working, each of their pull requests that is still undecided is asked again
 within minutes, draft or not: a new 24 hours, the first comment and the first
@@ -210,14 +234,15 @@ pure def openStep(ask: AskView, facts: AskFacts): OpenStep =
   else if (ask.state == Settled) resumeStep(ask, facts)
   else if (not(facts.authorized) or facts.standing == Excused or facts.waived or olderThanGate(facts)) TakeAskBack
   else if (facts.holder and facts.undecided < undecidedLimit and stillUndecided(ask, facts.now)) MarkCarded
-  else if (ask.state == Asked and facts.now >= ask.closeAt) CloseWithoutCard
+  else if (ask.state == Asked and facts.now >= ask.closeAt) (if (facts.invited) WaitAnotherDay else CloseWithoutCard)
   else LeaveOpen
+pure def lawInvitedWorkIsNotClosedForACard(ask: AskView, facts: AskFacts): bool = facts.invited implies not(Set(CloseWithoutCard, RefuseOverLimit).contains(openStep(ask, facts)))
 pure def lawOnlyANewcomerIsAsked(ask: AskView, facts: AskFacts): bool =
   Set(RecordAsk, AskForCard, NoteSavedCard, RefuseOverLimit, AskAgain).contains(openStep(ask, facts)) implies
     (facts.authorized and facts.standing == Newcomer and not(facts.draft) and not(facts.waived) and facts.openedAt > facts.enabledSince)
 pure def lawOffChangesNothing(ask: AskView, facts: AskFacts): bool = not(gateRuns(facts.mode)) implies openStep(ask, facts) == LeaveOpen
 pure def lawRecordWritesNothingToGithub(ask: AskView, facts: AskFacts): bool =
-  facts.mode == CardRecord implies Set(LeaveOpen, RecordAsk, MarkCarded, TakeAskBack, CloseWithoutCard).contains(openStep(ask, facts))
+  facts.mode == CardRecord implies Set(LeaveOpen, RecordAsk, MarkCarded, TakeAskBack, CloseWithoutCard, WaitAnotherDay).contains(openStep(ask, facts))
 pure def lawTheSixthIsRefused(ask: AskView, facts: AskFacts): bool =
   facts.undecided >= undecidedLimit implies
     not(Set(RecordAsk, AskForCard, NoteSavedCard, MarkCarded, AskAgain).contains(openStep(ask, facts)))
@@ -306,12 +331,32 @@ notice is one comment naming the day of the charge, at least three days after
 the comment, or seven when a deposit is held. A pull request nobody saved a
 card for or paid a deposit for owes nothing.
 
+Work a listed project invited with `slop-wanted` costs nothing when it is closed,
+because another answer may simply have been chosen. A maintainer can still keep
+the fee for one that was no real try: the label `slop-keep-fee`, added within
+seven days of the close, makes the close count like any other. Until those days
+are over nothing is said, and without the label the rejection ends unclear. An
+answer that cannot be read waits the same way and never charges.
+
 ```quint
 type Closer = CloserUnknown | CloserSlopbot | CloserBot | CloserAuthor | CloserMaintainer | CloserOther
 type CloserFacts = { id: int, appId: int, authorId: int, bot: bool, viaApp: bool, baseDeleted: bool, access: Fact }
-type CloseFacts = { merged: bool, closer: Closer, landed: Fact, tooLong: bool, closedAt: int }
+type Invitation = NoInvitation | WasInvited | InvitationUnread
+type Wanted = WantedNone | WantedKept | WantedWaiting | WantedReturns
+type CloseFacts = { merged: bool, closer: Closer, landed: Fact, tooLong: bool, closedAt: int, wanted: Wanted }
 type ClosedStep = LeaveClosed | ReopenCarded | ReopenFree | SettleOnly | RecordLate | RecordLanded | RecordUnclear
   | HoldUnidentified | GiveNotice | KeepClosed
+pure val keepMarkSeconds = 604800
+pure def wantedOf(invitation: Invitation, keptAt: int, closedAt: int, now: int): Wanted =
+  if (invitation == NoInvitation) WantedNone
+  else if (invitation == InvitationUnread) WantedWaiting
+  else if (keptAt > 0 and keptAt < closedAt + keepMarkSeconds) WantedKept
+  else if (now < closedAt + keepMarkSeconds) WantedWaiting
+  else WantedReturns
+pure def wantedMayCost(wanted: Wanted): bool = wanted == WantedNone or wanted == WantedKept
+pure def lawInvitedWorkCostsOnlyWhenKept(invitation: Invitation, keptAt: int, closedAt: int, now: int): bool =
+  (invitation != NoInvitation and wantedMayCost(wantedOf(invitation, keptAt, closedAt, now))) implies
+    (invitation == WasInvited and keptAt > 0 and keptAt < closedAt + keepMarkSeconds)
 pure def closerOf(who: CloserFacts): Closer =
   if (who.id <= 0) CloserUnknown
   else if (who.id == who.appId) CloserSlopbot
@@ -342,8 +387,11 @@ pure def closedStep(ask: AskView, closed: CloseFacts, facts: AskFacts): ClosedSt
   else if (closed.closedAt >= ask.askedAt + undecidedSeconds) RecordLate
   else if (closed.landed == FactYes) RecordLanded
   else if (closed.tooLong) RecordUnclear
-  else if (closed.closer == CloserUnknown or closed.landed == FactUnknown) HoldUnidentified
+  else if (closed.wanted == WantedReturns) RecordUnclear
+  else if (closed.closer == CloserUnknown or closed.landed == FactUnknown or not(wantedMayCost(closed.wanted))) HoldUnidentified
   else GiveNotice
+pure def lawInvitedWorkGetsNoNoticeUnlessKept(ask: AskView, closed: CloseFacts, facts: AskFacts): bool =
+  closedStep(ask, closed, facts) == GiveNotice implies wantedMayCost(closed.wanted)
 pure def readsLanding(closer: Closer, authorized: bool, waived: bool, standing: Standing): bool =
   rejects(closer) and authorized and not(waived) and standing != Excused
 pure def lawOnlyAMaintainersCloseGivesNotice(ask: AskView, closed: CloseFacts, facts: AskFacts): bool =
@@ -369,7 +417,8 @@ access, the repository still uses the gate and no comment or review on the
 pull request waives it. A `/slopbot waive` found in a comment or a review's
 text, from an account with write access, counts even when its webhook was
 lost; comments or reviews that cannot be read hold the rejection. A list too
-long to read whole ends it unclear. An incomplete search for earlier merges is
+long to read whole ends it unclear. Work the project invited is read again too: it
+waits for the maintainer's label and ends unclear without it. An incomplete search for earlier merges is
 no answer. An author who became trusted or a member, or had another pull
 request merged here, ends it unclear, and trusting an account ends its
 uncharged rejections at once, also one whose charge is being sent. A confirmation is good for fifteen minutes, so a
@@ -399,7 +448,7 @@ charge.
 ```quint
 type Rejection = { askedAt: int, noticed: bool, closedAt: int, noticeEnds: int, confirmed: bool }
 type RecheckFacts = { readable: bool, authorized: bool, sameAuthor: bool, standing: Standing, waived: Fact, open: bool,
-  merged: bool, closer: Closer, landed: Fact, tooLong: bool, closedAt: int, holder: bool, now: int }
+  merged: bool, closer: Closer, landed: Fact, tooLong: bool, closedAt: int, holder: bool, wanted: Wanted, now: int }
 type RecheckStep = LookAgain | RestartNotice | EndReopened | EndLanded | EndWaived | EndUnclear | EndExpired
   | ConfirmRejection
 pure val confirmationSeconds = 900
@@ -420,7 +469,8 @@ pure def recheckStep(rejection: Rejection, seen: RecheckFacts): RecheckStep =
   else if (seen.closedAt >= rejection.askedAt + undecidedSeconds) EndExpired
   else if (over) (if (rejection.confirmed) EndExpired else EndUnclear)
   else if (lapsed(rejection, seen.holder, seen.now) and seen.closedAt == rejection.closedAt) EndExpired
-  else if (seen.closer == CloserUnknown or seen.landed == FactUnknown) LookAgain
+  else if (seen.wanted == WantedReturns) EndUnclear
+  else if (seen.closer == CloserUnknown or seen.landed == FactUnknown or not(wantedMayCost(seen.wanted))) LookAgain
   else if (not(rejection.noticed) or seen.closedAt != rejection.closedAt) RestartNotice
   else if (seen.now < rejection.noticeEnds or seen.standing == StandingUnknown or seen.waived == FactUnknown) LookAgain
   else ConfirmRejection
@@ -441,6 +491,8 @@ pure def lawConfirmsOnlyACertainRejection(rejection: Rejection, seen: RecheckFac
       and seen.landed == FactNo and rejection.noticed and seen.closedAt == rejection.closedAt and seen.now >= rejection.noticeEnds
       and seen.now < rejection.closedAt + undecidedSeconds and seen.closedAt < rejection.askedAt + undecidedSeconds
       and seen.standing == Newcomer and seen.waived == FactNo)
+pure def lawInvitedWorkIsConfirmedOnlyWhenKept(rejection: Rejection, seen: RecheckFacts): bool =
+  recheckStep(rejection, seen) == ConfirmRejection implies wantedMayCost(seen.wanted)
 pure def lawNoCardAtTheEndIsNeverCharged(rejection: Rejection, seen: RecheckFacts): bool =
   not(seen.holder) implies recheckStep(rejection, seen) != ConfirmRejection
 pure def lawAMissingAnswerNeverConfirms(rejection: Rejection, seen: RecheckFacts): bool =
@@ -522,11 +574,11 @@ pure val askCentsValues = Set(0, 200, 500)
 pure val termsCentsValues = Set(0, 200, 500)
 pure val acceptedCentsValues = Set(0, 200, 500)
 pure val chargedAtValues = Set(1000000)
-pure val nowValues = Set(1000000, 1003600, 1086400, 1459200, 1600000, 1604799, 1604800, 1700000)
+pure val nowValues = Set(1000000, 1003600, 1086400, 1459200, 1600000, 1604799, 1604800, 1700000, 1804800)
 pure val foundValues = Set(FactYes, FactNo, FactUnknown)
-pure val repoBase: CardRepository = { registered: false, depositGate: false, installed: true, publicRepo: true,
+pure val repoBase: CardRepository = { registered: false, flatFee: false, depositGate: false, installed: true, publicRepo: true,
   ownerRestricted: false }
-pure val repoValues = Set(repoBase, { ...repoBase, registered: true }, { ...repoBase, depositGate: true },
+pure val repoValues = Set(repoBase, { ...repoBase, registered: true }, { ...repoBase, registered: true, flatFee: true }, { ...repoBase, depositGate: true },
   { ...repoBase, installed: false }, { ...repoBase, publicRepo: false }, { ...repoBase, ownerRestricted: true })
 pure val authorBase: AuthorFacts = { bot: false, trusted: false, insider: FactNo, mergedBefore: FactNo }
 pure val authorValues = Set(authorBase, { ...authorBase, bot: true }, { ...authorBase, trusted: true },
@@ -538,33 +590,39 @@ pure val askValues = Set(askBase, { ...askBase, state: NoAsk, mode: CardOff, ask
   { ...askBase, state: Carded, mode: CardTest },
   { ...askBase, state: Carded, mode: CardRecord, closeAt: 0 }, { ...askBase, state: Settled, mode: CardRecord, closeAt: 0 })
 pure val askFactsBase: AskFacts = { mode: CardLive, authorized: true, enabledSince: 1000, openedAt: 999000, draft: false,
-  standing: Newcomer, holder: false, undecided: 0, waived: false, reopenedByAuthor: false, now: 1000600 }
+  standing: Newcomer, holder: false, undecided: 0, waived: false, reopenedByAuthor: false, invited: false, now: 1000600 }
 pure val factsValues = Set(askFactsBase, { ...askFactsBase, mode: CardOff }, { ...askFactsBase, mode: CardPaused }, { ...askFactsBase, mode: CardRecord },
   { ...askFactsBase, mode: CardTest, holder: true }, { ...askFactsBase, authorized: false }, { ...askFactsBase, draft: true },
   { ...askFactsBase, standing: Excused }, { ...askFactsBase, standing: StandingUnknown }, { ...askFactsBase, holder: true },
   { ...askFactsBase, holder: true, undecided: 4 }, { ...askFactsBase, holder: true, undecided: 5 }, { ...askFactsBase, undecided: 5 },
   { ...askFactsBase, waived: true }, { ...askFactsBase, now: 1086400 }, { ...askFactsBase, reopenedByAuthor: true },
-  { ...askFactsBase, openedAt: 1000 }, { ...askFactsBase, openedAt: 1000, now: 1086400 }, { ...askFactsBase, holder: true, now: 3592000 })
+  { ...askFactsBase, invited: true, now: 1086400 }, { ...askFactsBase, invited: true, undecided: 5 }, { ...askFactsBase, openedAt: 1000 }, { ...askFactsBase, openedAt: 1000, now: 1086400 }, { ...askFactsBase, holder: true, now: 3592000 })
 pure val closerFactsBase: CloserFacts = { id: 7, appId: 1, authorId: 2, bot: false, viaApp: false, baseDeleted: false, access: FactYes }
-pure val closeBase: CloseFacts = { merged: false, closer: CloserMaintainer, landed: FactNo, tooLong: false, closedAt: 1200000 }
+pure val closeBase: CloseFacts = { merged: false, closer: CloserMaintainer, landed: FactNo, tooLong: false, closedAt: 1200000, wanted: WantedNone }
 pure val whoValues = Set(closerFactsBase, { ...closerFactsBase, id: 0 }, { ...closerFactsBase, id: 1 }, { ...closerFactsBase, id: 2 },
   { ...closerFactsBase, bot: true }, { ...closerFactsBase, viaApp: true }, { ...closerFactsBase, baseDeleted: true }, { ...closerFactsBase, access: FactNo }, { ...closerFactsBase, access: FactUnknown })
 pure val closedValues = Set(closeBase, { ...closeBase, merged: true }, { ...closeBase, closer: CloserUnknown },
   { ...closeBase, closer: CloserSlopbot }, { ...closeBase, closer: CloserBot }, { ...closeBase, closer: CloserAuthor },
   { ...closeBase, closer: CloserOther }, { ...closeBase, landed: FactYes }, { ...closeBase, landed: FactUnknown },
   { ...closeBase, landed: FactUnknown, tooLong: true }, { ...closeBase, closer: CloserUnknown, landed: FactUnknown, tooLong: true },
-  { ...closeBase, closedAt: 3592000 })
+  { ...closeBase, closedAt: 3592000 }, { ...closeBase, wanted: WantedKept }, { ...closeBase, wanted: WantedWaiting }, { ...closeBase, wanted: WantedReturns })
 pure val recheckBase: RecheckFacts = { readable: true, authorized: true, sameAuthor: true, standing: Newcomer,
   waived: FactNo, open: false, merged: false,
-  closer: CloserMaintainer, landed: FactNo, tooLong: false, closedAt: 1200000, holder: true, now: 1459200 }
+  closer: CloserMaintainer, landed: FactNo, tooLong: false, closedAt: 1200000, holder: true, wanted: WantedNone, now: 1459200 }
 pure val seenValues = Set(recheckBase, { ...recheckBase, readable: false }, { ...recheckBase, authorized: false },
   { ...recheckBase, holder: false }, { ...recheckBase, holder: false, readable: false }, { ...recheckBase, holder: false, now: 1459199 },
   { ...recheckBase, sameAuthor: false }, { ...recheckBase, standing: Excused }, { ...recheckBase, standing: StandingUnknown },
   { ...recheckBase, waived: FactYes }, { ...recheckBase, waived: FactUnknown }, { ...recheckBase, open: true }, { ...recheckBase, merged: true },
   { ...recheckBase, closer: CloserUnknown }, { ...recheckBase, closer: CloserBot }, { ...recheckBase, landed: FactYes },
   { ...recheckBase, landed: FactUnknown }, { ...recheckBase, waived: FactUnknown, tooLong: true }, { ...recheckBase, closedAt: 1300000 }, { ...recheckBase, closedAt: 3592000, now: 3600000 }, { ...recheckBase, now: 1459199 },
+  { ...recheckBase, wanted: WantedKept }, { ...recheckBase, wanted: WantedWaiting }, { ...recheckBase, wanted: WantedReturns },
   { ...recheckBase, now: 3792000 }, { ...recheckBase, readable: false, now: 3792000 })
 pure val rejectionValues = Set({ askedAt: 1000000, noticed: true, closedAt: 1200000, noticeEnds: 1459200, confirmed: false },
   { askedAt: 1000000, noticed: false, closedAt: 1200000, noticeEnds: 1203600, confirmed: false },
   { askedAt: 1000000, noticed: true, closedAt: 1200000, noticeEnds: 1459200, confirmed: true })
+pure val everyoneValues = Set(true, false)
+pure val mergedBeforeValues = Set(FactYes, FactNo, FactUnknown)
+pure val invitationValues = Set(NoInvitation, WasInvited, InvitationUnread)
+pure val keptAtValues = Set(0, 1200001, 1804799, 1804800)
+pure val closedAtValues = Set(1200000)
 ```

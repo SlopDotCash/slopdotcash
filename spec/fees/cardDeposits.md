@@ -1,4 +1,4 @@
-# Stablecoin deposits of the card gate
+# Deposits of the card gate
 
 Operator decision, 24 December 2026 ("build stablecoins now"): a contributor
 Slopbot asks for a card may instead pay a refundable US$5.00 deposit in the
@@ -15,6 +15,14 @@ from its own money, as a fee for the project's review work ([project
 payments](./projectPayments.md)). A row asked before
 that names the project's wallet, and the contract still pays it as above. The
 contracts do not change.
+
+Operator decision, 28 December 2026: on a listed project with the
+[fixed fee](../backend/submissionFeeSettings.md) the deposit may be SLOP on
+Robinhood Chain instead, worth half as much, US$2.50, at the published
+[rate](../backend/submissionFeeTerms.md). It uses the same contract, and a kept one goes whole to the fee
+wallet. Three quarters of it are then the project's when it gets part, and the
+last quarter is burned ([project payments](./projectPayments.md)). None of it is
+ever fee income.
 
 The submission-fee Worker reads it as two more ledgers, following the
 `robinhood-standing` [precedent](./submissionFeeStandingDeposits.md):
@@ -84,11 +92,11 @@ pure val publishedValues = Set(publishedBase, { ...publishedBase, closed: true }
 ### A deposit pays its row only as exactly the asked stablecoin, to the row's address, first
 
 A deposit on a split ledger is judged in this order: the token is in the
-network's table (`token_not_accepted`), it is the network's stablecoin
-(`card_token_not_stable`), a row has its item (`unknown_item`, judged only
+network's table (`token_not_accepted`), it is the network's stablecoin, or
+SLOP where the row names an amount of it (`card_token_not_stable`), a row has its item (`unknown_item`, judged only
 after the 24 hours every unknown item waits), it is kept to the row's address
-(`wrong_kept_to`), it is exactly the deposit asked, neither less nor more
-(`card_amount_differs`), no other deposit paid the row (`item_already_paid`)
+(`wrong_kept_to`), it is exactly the deposit asked in that token, neither less nor
+more (`card_amount_differs`), no other deposit paid the row (`item_already_paid`)
 and Slopbot has not decided the row unless this deposit paid it
 (`item_already_decided`). Acceptance marks the row paid and records the
 deposit as accepted in one batch, so two deposits seen together pay it once.
@@ -103,11 +111,11 @@ import submissionFeeTerms as T from "../backend/submissionFeeTerms"
 import places as P from "../cards/places"
 type CardRefusal = CardNoRefusal | CardTokenNotAccepted | CardTokenNotStable | CardUnknownItem | CardWrongKeptTo
   | CardAmountDiffers | CardAlreadyPaid | CardAlreadyDecided
-type CardDepositFacts = { kind: T::TokenKind, rowKnown: bool, keptToMatches: bool, amountExact: bool,
+type CardDepositFacts = { kind: T::TokenKind, slopAsked: bool, rowKnown: bool, keptToMatches: bool, amountExact: bool,
   paidBy: D::PaidBy, decided: bool }
 pure def cardDepositVerdict(cardFacts: CardDepositFacts): CardRefusal =
   if (cardFacts.kind == T::NoToken) CardTokenNotAccepted
-  else if (cardFacts.kind != T::StableToken) CardTokenNotStable
+  else if (cardFacts.kind != T::StableToken and not(cardFacts.slopAsked)) CardTokenNotStable
   else if (not(cardFacts.rowKnown)) CardUnknownItem
   else if (not(cardFacts.keptToMatches)) CardWrongKeptTo
   else if (not(cardFacts.amountExact)) CardAmountDiffers
@@ -116,11 +124,13 @@ pure def cardDepositVerdict(cardFacts: CardDepositFacts): CardRefusal =
   else CardNoRefusal
 pure def lawCardPaidOnlyAsAsked(cardFacts: CardDepositFacts): bool =
   cardDepositVerdict(cardFacts) == CardNoRefusal implies
-    (cardFacts.kind == T::StableToken and cardFacts.rowKnown and cardFacts.keptToMatches and cardFacts.amountExact
+    ((cardFacts.kind == T::StableToken or (cardFacts.kind == T::SlopToken and cardFacts.slopAsked)) and cardFacts.rowKnown and cardFacts.keptToMatches and cardFacts.amountExact
       and cardFacts.paidBy != D::OtherDeposit and (cardFacts.decided implies cardFacts.paidBy == D::ThisDeposit))
-pure val cardFactsBase: CardDepositFacts = { kind: T::StableToken, rowKnown: true, keptToMatches: true, amountExact: true,
+pure val cardFactsBase: CardDepositFacts = { kind: T::StableToken, slopAsked: false, rowKnown: true, keptToMatches: true, amountExact: true,
   paidBy: D::Unpaid, decided: false }
 pure val cardFactsValues = Set(cardFactsBase, { ...cardFactsBase, kind: T::NoToken }, { ...cardFactsBase, kind: T::SlopToken },
+  { ...cardFactsBase, kind: T::SlopToken, slopAsked: true }, { ...cardFactsBase, kind: T::NoToken, slopAsked: true },
+  { ...cardFactsBase, kind: T::SlopToken, slopAsked: true, amountExact: false },
   { ...cardFactsBase, rowKnown: false }, { ...cardFactsBase, keptToMatches: false }, { ...cardFactsBase, amountExact: false },
   { ...cardFactsBase, paidBy: D::OtherDeposit }, { ...cardFactsBase, decided: true },
   { ...cardFactsBase, paidBy: D::ThisDeposit, decided: true })
@@ -143,14 +153,15 @@ type CardResolveFacts = { resolveFacts: D::ResolveFacts, keptToMatches: bool }
 pure def cardResolveAction(cardResolveFacts: CardResolveFacts): D::ResolveAction =
   val base = D::resolveAction(cardResolveFacts.resolveFacts)
   if (base != D::Keep) base
-  else if (cardResolveFacts.resolveFacts.kind == T::StableToken and cardResolveFacts.keptToMatches) D::Keep
+  else if (cardResolveFacts.resolveFacts.kind != T::NoToken and cardResolveFacts.keptToMatches) D::Keep
   else D::NoAction
 pure def cardProjectPart(amount: int, keptToFeeWallet: bool): int =
   if (keptToFeeWallet) 0 else amount * cardDepositBps / 10000
 pure def cardSlopPart(amount: int, keptToFeeWallet: bool): int = amount - cardProjectPart(amount, keptToFeeWallet)
+pure val slopPartWorth = cardProjectPart(cardDepositMinor * T::slopShareBps / 10000, false)
 pure def lawCardKeptOnlyAsDecided(cardResolveFacts: CardResolveFacts): bool =
   cardResolveAction(cardResolveFacts) == D::Keep implies
-    (cardResolveFacts.keptToMatches and cardResolveFacts.resolveFacts.kind == T::StableToken and cardResolveFacts.resolveFacts.finalized
+    (cardResolveFacts.keptToMatches and cardResolveFacts.resolveFacts.kind != T::NoToken and cardResolveFacts.resolveFacts.finalized
       and cardResolveFacts.resolveFacts.paidByThis and cardResolveFacts.resolveFacts.itemOutcome == D::KeptDueOutcome)
 pure def lawCardPartsAreTheWhole(amount: int, keptToFeeWallet: bool): bool = amount >= 0 implies
   (cardProjectPart(amount, keptToFeeWallet) + cardSlopPart(amount, keptToFeeWallet) == amount
@@ -225,27 +236,40 @@ contract of the chain is another receipt, and a transfer seen in the wallet
 is no second source: [buyback income](./composition.md) reads no plain
 transfers.
 
+A kept SLOP deposit is no income at all, whoever gets part. The project's three
+quarters are to be paid and the last quarter is to be burned. When the project
+gets no part, Slop keeps those three quarters in the fee wallet and spends them
+on nothing.
+
 ```quint
 type CardShare = ShareTold | ShareNotTold | ShareUnread
-type CardKeptRow = { kept: bool, accepted: bool, finalized: bool, resolved: bool, keptToFeeWallet: bool, share: CardShare, amount: int }
+type CardKeptRow = { kept: bool, accepted: bool, finalized: bool, resolved: bool, keptToFeeWallet: bool, share: CardShare, slop: bool, amount: int }
 pure def cardWhollySlops(keptToFeeWallet: bool, share: CardShare): bool = keptToFeeWallet and share == ShareNotTold
 pure def cardSettled(cardKept: CardKeptRow): bool = cardKept.kept and cardKept.accepted and cardKept.finalized and cardKept.resolved
 pure def cardIncome(cardKept: CardKeptRow): int =
-  if (cardSettled(cardKept)) cardSlopPart(cardKept.amount, cardWhollySlops(cardKept.keptToFeeWallet, cardKept.share))
+  if (cardSettled(cardKept) and not(cardKept.slop)) cardSlopPart(cardKept.amount, cardWhollySlops(cardKept.keptToFeeWallet, cardKept.share))
   else 0
 pure def cardProjectDue(cardKept: CardKeptRow): int =
   if (cardSettled(cardKept) and cardKept.keptToFeeWallet and cardKept.share == ShareTold) cardProjectPart(cardKept.amount, false)
   else 0
+pure def cardBurnDue(cardKept: CardKeptRow): int =
+  if (cardSettled(cardKept) and cardKept.keptToFeeWallet and cardKept.slop) cardSlopPart(cardKept.amount, false) else 0
+pure def lawKeptSlopIsNeverIncome(cardKept: CardKeptRow): bool = cardKept.slop implies cardIncome(cardKept) == 0
+pure def lawKeptSlopIsPaidAndBurnedWhole(cardKept: CardKeptRow): bool =
+  (cardKept.amount >= 0 and cardSettled(cardKept) and cardKept.keptToFeeWallet and cardKept.slop and cardKept.share == ShareTold) implies
+    cardProjectDue(cardKept) + cardBurnDue(cardKept) == cardKept.amount
+pure def lawOnlySlopIsBurned(cardKept: CardKeptRow): bool = not(cardKept.slop) implies cardBurnDue(cardKept) == 0
 pure def lawCardProjectPartIsNeverIncome(cardKept: CardKeptRow): bool =
   (cardKept.amount >= 0 and not(cardWhollySlops(cardKept.keptToFeeWallet, cardKept.share))) implies
     cardIncome(cardKept) <= cardKept.amount - cardProjectPart(cardKept.amount, false)
 pure def lawCardIncomeAndDueAreWhatSlopHolds(cardKept: CardKeptRow): bool =
-  (cardKept.amount >= 0 and cardSettled(cardKept) and cardKept.keptToFeeWallet and cardKept.share != ShareUnread) implies
+  (cardKept.amount >= 0 and cardSettled(cardKept) and cardKept.keptToFeeWallet and cardKept.share != ShareUnread and not(cardKept.slop)) implies
     cardIncome(cardKept) + cardProjectDue(cardKept) == cardKept.amount
 pure def lawCardNothingIsDueTwice(cardKept: CardKeptRow): bool = not(cardKept.keptToFeeWallet) implies cardProjectDue(cardKept) == 0
 pure def lawCardUnkeptIsNoIncome(cardKept: CardKeptRow): bool = not(cardKept.kept) implies cardIncome(cardKept) == 0
-pure val cardKeptBase: CardKeptRow = { kept: true, accepted: true, finalized: true, resolved: true, keptToFeeWallet: false, share: ShareTold, amount: 5000000 }
+pure val cardKeptBase: CardKeptRow = { kept: true, accepted: true, finalized: true, resolved: true, keptToFeeWallet: false, share: ShareTold, slop: false, amount: 5000000 }
 pure val cardKeptValues = Set(cardKeptBase, { ...cardKeptBase, keptToFeeWallet: true }, { ...cardKeptBase, keptToFeeWallet: true, share: ShareNotTold },
+  { ...cardKeptBase, keptToFeeWallet: true, slop: true, amount: 190000000 }, { ...cardKeptBase, keptToFeeWallet: true, share: ShareNotTold, slop: true, amount: 7 },
   { ...cardKeptBase, keptToFeeWallet: true, share: ShareUnread }, { ...cardKeptBase, share: ShareUnread }, { ...cardKeptBase, keptToFeeWallet: true, amount: 3 }, { ...cardKeptBase, kept: false },
   { ...cardKeptBase, accepted: false }, { ...cardKeptBase, finalized: false }, { ...cardKeptBase, resolved: false })
 ```
@@ -257,7 +281,8 @@ Slopbot asked: its item, the amount, whether the project gets a part, whether
 it is paid, its outcome and its transactions. It offers a way to pay for each
 published ledger that is not closed only while the row is unpaid and undecided, the ask it
 belongs to still stands, is less than 30 days old and Slopbot is asking on
-that repository, with the gate on and Slopbot installed. An ask Slopbot closed for want of a card still stands,
+that repository, with the gate on and Slopbot installed. Robinhood Chain offers
+SLOP as a second way when the row names an amount of it. An ask Slopbot closed for want of a card still stands,
 because paying reopens its pull request; a settled one does not. After 30
 days a deposit could only be sent back, so none is offered. A gate that is
 not live and a ledger with no contract offer none: the chains hold real

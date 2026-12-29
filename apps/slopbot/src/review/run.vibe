@@ -13,6 +13,7 @@ import { rejectSlot } from "../closeCapacity/store.vibe"
 import { type ModeName } from "../context/policyFile.vibe"
 import { type RelatedOpenItem, type ReviewContext, type ReviewTarget, loadCardContext, loadContext, loadGateOnlyContext, matchingOpenItem, reviewKeyOf, reviewRowOf, sameCardEvidenceFast, sameEvidenceFast, sameGateOnlyEvidenceFast } from "../context/load.vibe"
 import type { VibestackFinding } from "../context/vibestack.vibe"
+import { cardHoldsReview } from "../cards/gate.vibe"
 import { type FeeTarget, type GateOnlyReviewOutcome, SubmissionFeeGateError, gateSubmissionFee, handleGateOnlyReview, releaseExemptFee, requireGateOnlyScope } from "../fee/gate.vibe"
 import { type PullRef, feeNeededReason } from "../fee/store.vibe"
 import { activeInstallation } from "../installation/store.vibe"
@@ -471,6 +472,7 @@ function feeTargetOf(session: Session): FeeTarget | undefined {
 
 effect function feeStep<A, E, R>(step: A!E!R) {
   const value: A = step catch effect (error) => {
+    if (error instanceof ReviewBusy) throw error
     throw new SubmissionFeeGateError({ reason: `Submission fee step did not finish: ${tagOf(error)}`.slice(0, reasonLimit) })
   }
   return value
@@ -497,8 +499,9 @@ effect function heldBeforeAdmission(session: Session, bound: Review, fee: FeeTar
     author: { id: context.issue.user.id, login: context.issue.user.login },
     openedAt: context.pull?.created_at ?? null,
   }))
-  const holds: AdmissionHolds = { paused, reviewedBefore, outsidePull, feeWaits }
-  if (!canSkipForFee(bound, paused, outsidePull, reviewedBefore, feeWaits)) return { kind: "admissible", holds } satisfies Admissible
+  const holdsForCard = feeWaits || (try feeStep(cardHoldsReview(fee.pull, session.job.deliveryId)))
+  const holds: AdmissionHolds = { paused, reviewedBefore, outsidePull, feeWaits: holdsForCard }
+  if (!canSkipForFee(bound, paused, outsidePull, reviewedBefore, holdsForCard)) return { kind: "admissible", holds } satisfies Admissible
   try session.attempt.review.send({ type: "skipForFee", ...holds })
   return try skipAttempt(session, feeNeededReason)
 }
@@ -513,13 +516,14 @@ effect function askCappedFee(target: ReviewTarget, ref: RepositoryRef, context: 
     appUser: Number.isSafeInteger(appUser) && appUser > 0 ? appUser : 0,
   }
   const mayAsk = try monthlyReviewOpen(target)
-  return try feeStep(gateSubmissionFee({
+  const waits = try feeStep(gateSubmissionFee({
     target: fee,
     exemption: routed.exemption,
     mayAsk,
     author: { id: context.issue.user.id, login: context.issue.user.login },
     openedAt: context.pull?.created_at ?? null,
   }))
+  return waits || (try feeStep(cardHoldsReview(fee.pull, `fee:${target.repositoryId}:${target.number}`)))
 }
 
 effect function runReview<E, R>(session: Session, onSkip: (session: Session) => void!E!R) {

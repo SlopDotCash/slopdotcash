@@ -2,6 +2,7 @@ import { Response } from "miniflare";
 import { type Hex, decodeFunctionData, encodeEventTopics, encodeFunctionResult, erc20Abi, keccak256, parseTransaction, recoverTransactionAddress, toHex } from "viem";
 import type { Handler } from "@repo/platform/testing";
 import { sanctionsOracle } from "../../gen/fees__cardDeposits.ts";
+import { slopToken } from "../../src/runtime/pins.ts";
 import { sanctionsListAbi } from "../../src/submissionFee/abi.ts";
 
 export interface PaymentChain {
@@ -9,6 +10,7 @@ export interface PaymentChain {
   readonly token: Hex;
   readonly wallet: Hex;
   balance: bigint;
+  slop: bigint;
   baseFee: bigint;
   latest: number;
   time: number;
@@ -27,7 +29,7 @@ export interface PaymentChain {
 
 /** @throws {never} */
 export function paymentChain(chainId: number, token: string, wallet: string): PaymentChain {
-  return { chainId, token: token as Hex, wallet: wallet.toLowerCase() as Hex, balance: 1_000_000_000n, baseFee: 1_000_000n, latest: 100, time: 1_800_000_000, finalized: 100, nonce: 4, reverts: false, lostSends: false, listDown: false, movesOther: false, transferAnswer: toHex(1n, { size: 32 }), onOracle: () => {}, listed: new Set(), sent: [], mined: new Map() };
+  return { chainId, token: token as Hex, wallet: wallet.toLowerCase() as Hex, balance: 1_000_000_000n, slop: 0n, baseFee: 1_000_000n, latest: 100, time: 1_800_000_000, finalized: 100, nonce: 4, reverts: false, lostSends: false, listDown: false, movesOther: false, transferAnswer: toHex(1n, { size: 32 }), onOracle: () => {}, listed: new Set(), sent: [], mined: new Map() };
 }
 
 const hashOf = (block: number) => toHex(block + 0x1000, { size: 32 });
@@ -40,7 +42,9 @@ export function land(chain: PaymentChain, raw: Hex, final = true) {
   if (final) chain.finalized = chain.latest;
   if (!chain.reverts) {
     const moved = decodeFunctionData({ abi: erc20Abi, data: parseTransaction(raw).data ?? "0x" });
-    if (moved.functionName === "transfer") chain.balance -= moved.args[1];
+    if (moved.functionName !== "transfer") return;
+    if (parseTransaction(raw).to?.toLowerCase() === slopToken) chain.slop -= moved.args[1];
+    else chain.balance -= moved.args[1];
   }
 }
 
@@ -56,8 +60,8 @@ export function paymentRpc(chain: PaymentChain): Handler {
   const block = (number: number) => ({ number: toHex(number), hash: hashOf(number), parentHash: hashOf(number - 1), timestamp: toHex(chain.time), baseFeePerGas: toHex(chain.baseFee), transactions: [...chain.mined].filter(([, each]) => each.block === number).map(([tx]) => tx) });
   const receiptOf = (tx: Hex, found: { readonly block: number; readonly raw: Hex }) => {
     const moved = transferOf(found.raw);
-    const log = { address: chain.token, topics: encodeEventTopics({ abi: erc20Abi, eventName: "Transfer", args: { from: chain.wallet, to: moved?.to as Hex } }), data: toHex(BigInt((moved?.amount ?? 0) - (chain.movesOther ? 1 : 0)), { size: 32 }), blockNumber: toHex(found.block), blockHash: hashOf(found.block), transactionHash: tx, transactionIndex: "0x0", logIndex: "0x0", removed: false };
-    return { transactionHash: tx, blockHash: hashOf(found.block), blockNumber: toHex(found.block), transactionIndex: "0x0", status: chain.reverts ? "0x0" : "0x1", from: chain.wallet, to: chain.token, contractAddress: null, gasUsed: toHex(50_000), effectiveGasPrice: toHex(1_000_000), l1Fee: "0x1", logs: chain.reverts ? [] : [log] };
+    const log = { address: moved?.token ?? chain.token, topics: encodeEventTopics({ abi: erc20Abi, eventName: "Transfer", args: { from: chain.wallet, to: moved?.to as Hex } }), data: toHex(BigInt((moved?.amount ?? 0) - (chain.movesOther ? 1 : 0)), { size: 32 }), blockNumber: toHex(found.block), blockHash: hashOf(found.block), transactionHash: tx, transactionIndex: "0x0", logIndex: "0x0", removed: false };
+    return { transactionHash: tx, blockHash: hashOf(found.block), blockNumber: toHex(found.block), transactionIndex: "0x0", status: chain.reverts ? "0x0" : "0x1", from: chain.wallet, to: moved?.token ?? chain.token, contractAddress: null, gasUsed: toHex(50_000), effectiveGasPrice: toHex(1_000_000), l1Fee: "0x1", logs: chain.reverts ? [] : [log] };
   };
   return async (request) => {
     const call = JSON.parse(await request.text()) as { readonly id: unknown; readonly method: string; readonly params: ReadonlyArray<unknown> };
@@ -84,8 +88,8 @@ export function paymentRpc(chain: PaymentChain): Handler {
           const { args: [person] } = decodeFunctionData({ abi: sanctionsListAbi, data });
           return answered(encodeFunctionResult({ abi: sanctionsListAbi, functionName: "isSanctioned", result: chain.listed.has(person.toLowerCase()) }));
         }
-        if (to.toLowerCase() !== chain.token) return answered(toHex(1n, { size: 32 }));
-        return answered(decodeFunctionData({ abi: erc20Abi, data }).functionName === "balanceOf" ? toHex(chain.balance, { size: 32 }) : chain.transferAnswer);
+        if (to.toLowerCase() !== chain.token && !(to.toLowerCase() === slopToken && /^0x(70a08231|a9059cbb)/u.test(data))) return answered(toHex(1n, { size: 32 }));
+        return answered(decodeFunctionData({ abi: erc20Abi, data }).functionName === "balanceOf" ? toHex(to.toLowerCase() === slopToken ? chain.slop : chain.balance, { size: 32 }) : chain.transferAnswer);
       }
       case "eth_sendRawTransaction": {
         const raw = String(first) as Hex;
@@ -102,7 +106,7 @@ export function paymentRpc(chain: PaymentChain): Handler {
         const found = chain.mined.get(tx);
         if (found === undefined) return answered(null);
         const parsed = parseTransaction(found.raw);
-        return answered({ hash: tx, from: chain.wallet, to: chain.token, nonce: toHex(parsed.nonce ?? 0), input: parsed.data, value: "0x0", gas: toHex(parsed.gas ?? 0n), blockNumber: toHex(found.block), blockHash: hashOf(found.block), transactionIndex: "0x0" });
+        return answered({ hash: tx, from: chain.wallet, to: parsed.to ?? chain.token, nonce: toHex(parsed.nonce ?? 0), input: parsed.data, value: "0x0", gas: toHex(parsed.gas ?? 0n), blockNumber: toHex(found.block), blockHash: hashOf(found.block), transactionIndex: "0x0" });
       }
       default: return refused(`unexpected ${call.method}`);
     }

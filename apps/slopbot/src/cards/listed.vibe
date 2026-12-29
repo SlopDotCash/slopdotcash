@@ -1,0 +1,82 @@
+// spec/slopbot/cardGate.md, "The gate runs only on an enabled public repository with no Slop project"; spec/backend/submissionFeeSettings.md, "The one fixed fee is asked only where the setting names it, and every other setting keeps its own amount"
+import { monthlyCapMinor } from "@repo/backend/client"
+import { isoNow } from "@repo/platform/clock"
+import { rows, sql } from "@repo/platform/d1"
+import { GitHubApp } from "@repo/platform/github/app"
+import { Registry, RegistryManifests } from "@repo/ports/backend"
+import { asksEveryone, flatFeeOn } from "../../gen/backend__submissionFeeSettings.effect.vibe"
+import { slopbotScope } from "../../gen/slopbot__repositoryScope.effect.vibe"
+import { flatFeeSwitch, parsedManifest, recordOf, storedSettingOf } from "../fee/gate.vibe"
+import type { PullRef } from "../fee/store.vibe"
+import { observe } from "../scope/facts.vibe"
+import { currentCardMode } from "./mode.vibe"
+import { disableRepository, enrollListed } from "./store.vibe"
+
+schema EnrolledRow { readonly repository_id: number; readonly project_id: string | null; readonly enabled: number }
+
+export interface ListedFee {
+  readonly projectId: string
+  readonly everyone: boolean
+}
+
+export interface ListedRepository {
+  readonly registered: boolean
+  readonly fee: ListedFee | undefined
+}
+
+effect function feeOf(projectId: string) {
+  const registered = try (try RegistryManifests).project(projectId)
+  if (registered === undefined) return undefined
+  const manifest = parsedManifest(registered.manifest) catch () => undefined
+  const setting = storedSettingOf(manifest)
+  if (!flatFeeOn(try flatFeeSwitch(), setting)) return undefined
+  const month = (try isoNow()).slice(0, 7)
+  return { projectId, everyone: asksEveryone(setting.asks, monthlyCapMinor(recordOf(recordOf(manifest)?.reward), month) > 0n) } satisfies ListedFee
+}
+
+export effect function listedRepository(pull: Pick<PullRef, "owner" | "repo" | "repositoryId">) {
+  const [observed, byPermanentId] = try.all [
+    observe({ owner: pull.owner, repo: pull.repo, repositoryId: pull.repositoryId }),
+    (try Registry).byRepository(String(pull.repositoryId)),
+  ]
+  const scope = slopbotScope(observed.observation)
+  const asked = scope === "Contributor" && observed.projectId !== undefined && (try flatFeeSwitch())
+  return { registered: scope !== "Unregistered" || byPermanentId !== undefined, fee: asked && observed.projectId !== undefined ? try feeOf(observed.projectId) : undefined } satisfies ListedRepository
+}
+
+effect function unread(projectId: string, error: unknown) {
+  try Effect.logWarning("listed_fee_unread", { projectId, error: error instanceof Error ? error.name : "unknown" })
+  return "Unread" as const
+}
+
+effect function enroll(projectId: string, known: ReadonlyMap<number, typeof EnrolledRow.Type>) {
+  const project = try (try Registry).project(projectId)
+  const by = Number(project?.stewardGithubId)
+  if (project === undefined || project.rowStatus !== "Active" || !Number.isSafeInteger(by) || by <= 0) return
+  for (const { id, fullName } of project.repositories) {
+    const repositoryId = Number(id)
+    const row = known.get(repositoryId)
+    if (!Number.isSafeInteger(repositoryId) || repositoryId <= 0 || row?.enabled === 1 && row.project_id === projectId) continue
+    const [owner = "", repo = ""] = fullName.split("/")
+    const installation = Number((try GitHubApp).installationFor(owner, repo, { followRenamed: false }) catch () => undefined)
+    if (!Number.isSafeInteger(installation) || installation <= 0) continue
+    try enrollListed({ repositoryId, installationId: installation, owner, repo, by, projectId }, try isoNow())
+  }
+}
+
+export effect function followListedFees() {
+  if ((try currentCardMode()) === "CardOff") return
+  const enrolled = try rows(EnrolledRow, sql`SELECT repository_id, project_id, enabled FROM card_repositories WHERE project_id IS NOT NULL OR enabled = 1`)
+  const known = new Map(enrolled.map((row) => [row.repository_id, row]))
+  for (const projectId of new Set(enrolled.flatMap((row) => row.project_id !== null && row.enabled === 1 ? [row.project_id] : []))) {
+    const kept = feeOf(projectId) catch effect (error) => { return try unread(projectId, error) }
+    if (kept !== undefined) continue
+    for (const row of enrolled) if (row.project_id === projectId) try disableRepository(row.repository_id, try isoNow())
+  }
+  if (!(try flatFeeSwitch())) return
+  for (const { projectId, active } of try (try RegistryManifests).current()) {
+    if (!active) continue
+    const followed = effect { if ((try feeOf(projectId)) !== undefined) try enroll(projectId, known) }
+    followed catch effect (error) => { try unread(projectId, error) }
+  }
+}

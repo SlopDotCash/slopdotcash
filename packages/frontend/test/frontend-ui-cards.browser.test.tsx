@@ -678,7 +678,7 @@ describe("Run the card gate on a repository", () => {
   it("names the payouts that have not started when only the other kind has, and tells a held person whom to write to", async () => {
     const readPath = "/api/v1/slopbot-cards/repositories";
     const payouts = { started: false, detailsOpen: false, payee: { login: mona.login, isYou: true, details: "ready", settlesAt: null, taxForm: "not-needed" }, readyMinor: 0, onItsWayMinor: 0, paidMinor: 0, last: null, waitsFor: null as string | null };
-    const deposits = { offered: true, wallet: "0x067672F421262f086e25b1789eaE05D9886D132d", monthMinor: 0, totalMinor: 375, waiting: false, payoutsStarted: true, onHold: false, payments: [{ network: "base-mainnet", amountMinor: 375, sentAt: "2027-02-01T00:15:00.000Z", transaction: `0x${"cd".repeat(32)}` }] };
+    const deposits = { offered: true, wallet: "0x067672F421262f086e25b1789eaE05D9886D132d", monthMinor: 0, totalMinor: 375, waiting: false, payoutsStarted: true, onHold: false, payments: [{ network: "base-mainnet", amountMinor: 375, slopMicro: null, sentAt: "2027-02-01T00:15:00.000Z", transaction: `0x${"cd".repeat(32)}` }] };
     const view = (cards: Partial<typeof payouts>, coins: Partial<typeof deposits>) => ({ on: true, repository, repositoryId, enabled: true, enabledSince: from(-day), testMode: false, told: true, trusted: [], pulls: [], earning: { status: "earns", waitingMinor: 0, readyMinor: 0, monthMinor: 0, pausedUntil: null }, payouts: { ...payouts, ...cards }, deposits: { ...deposits, ...coins } });
     const inCoins = (text: string) => ({ text, within: named("region", "Project wallet for deposits") });
     const hold = "Your payout is on hold. Email hello@slop.cash.";
@@ -734,7 +734,7 @@ describe("Run the card gate on a repository", () => {
     expect(await stored()).toEqual([{ enabled: 1, deposits_off: 1 }]);
   });
 
-  // spec/frontend/feePages.md, "The card gate's deposit is exactly US$5 in a chain's stablecoin, kept to the address its ask fixed"; spec/fees/projectPayments.md, "A project sees what it was paid and when, once a payment is paid"
+  // spec/frontend/feePages.md, "The card gate's deposit is exactly US$5 in a chain's stablecoin, or the SLOP its ask fixed, kept to the address its ask fixed"; spec/fees/projectPayments.md, "A project sees what it was paid and when, once a payment is paid"
   it("sets, changes and clears the project's wallet, says why an address is refused, and shows each deposit", async () => {
     const readPath = "/api/v1/slopbot-cards/repositories";
     const walletPath = `${readPath}/wallet`;
@@ -811,12 +811,13 @@ describe("Run the card gate on a repository", () => {
     await says("Payouts have not started yet.");
     expect(await site.read({ text: "Paid to your project", within: section })).toMatchObject({ visible: false });
 
-    const payments = [{ network: "robinhood-mainnet", amountMinor: 375, sentAt: "2027-02-01T00:15:00.000Z", transaction: `0x${"ab".repeat(32)}` }, { network: "base-mainnet", amountMinor: 1125, sentAt: "2027-02-01T00:15:00.000Z", transaction: `0x${"cd".repeat(32)}` }];
+    const payments = [{ network: "robinhood-mainnet", amountMinor: 375, slopMicro: null, sentAt: "2027-02-01T00:15:00.000Z", transaction: `0x${"ab".repeat(32)}` }, { network: "base-mainnet", amountMinor: 1125, slopMicro: null, sentAt: "2027-02-01T00:15:00.000Z", transaction: `0x${"cd".repeat(32)}` }, { network: "robinhood-mainnet", amountMinor: 188, slopMicro: 150_000_000, sentAt: "2027-02-01T00:15:00.000Z", transaction: `0x${"ef".repeat(32)}` }];
     await site.serve(readPath, 200, view({ ...none, wallet, totalMinor: 1500, payoutsStarted: true, payments }));
     await site.open(setupPath);
     await says("A part is paid in the month after its deposit was kept.");
     await says("$3.75 in USDG on Robinhood Chain");
     await says("$11.25 in USDC on Base");
+    await says("150 SLOP on Robinhood Chain");
     await says("Sent Feb 1, 2027, 12:15 AM UTC");
     expect(await site.read({ text: "Payouts have not started yet.", within: section })).toMatchObject({ visible: false });
     await shown(named("link", "Transaction for $11.25 sent Feb 1, 2027, 12:15 AM UTC", { within: section })).toMatchObject({ href: `https://basescan.org/tx/0x${"cd".repeat(32)}` });

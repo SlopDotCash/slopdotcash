@@ -283,6 +283,21 @@ export const aSavedSubCentFeeKeepsAnUnrelatedEditPublishable = vectors<readonly 
   },
 );
 
+export const theFixedFeeKeepsItsShapeAndAnOlderFeeIsNeverMoved = vectors<readonly [Partial<Record<UpdateField, string>>, Record<string, unknown>], readonly [unknown, boolean | undefined, string | undefined]>(
+  [
+    [[{ headline: "A faster engine for building open things." }, { enabled: true }], [{ enabled: true }, false, undefined]],
+    [[{ feeAsks: "everyone" }, { enabled: true }], [{ enabled: true }, false, undefined]],
+    [[{ headline: "A faster engine for building open things." }, { enabled: true, flat: true }], [{ enabled: true, flat: true }, true, undefined]],
+    [[{ feeAsks: "new" }, { enabled: true, flat: true }], [{ enabled: true, flat: true, asks: "new" }, true, "On: US$5, new contributors"]],
+    [[{ submissionFeeAmount: "2.5", standingDeposits: "false", feeAsks: "everyone" }, { enabled: true, flat: true, asks: "new" }], [{ enabled: true, flat: true, asks: "everyone" }, true, "On: US$5, everyone outside the team"]],
+    [[{ submissionFee: "false" }, { enabled: true, flat: true, asks: "new" }], [{ enabled: false, flat: true, asks: "new" }, true, "Off"]],
+  ],
+  ([fields, fee]) => {
+    const review = edited(fields, { ...configured, slopbot: { ...configured.slopbot, submissionFee: fee } });
+    return [(review?.next.slopbot as { submissionFee?: unknown } | undefined)?.submissionFee, review?.fixedFee, review?.rows.find((row) => row.field === "submissionFee" && row.current !== row.proposed)?.proposed] as const;
+  },
+);
+
 export const theNewSettingsHaveTheirOwnRows = vectors<Partial<Record<UpdateField, string>>, unknown>(
   [[{ intakeCap: "40", submissionFee: "true", submissionFeeAmount: "2.5", wantedIssues: "true", reportDeposit: "false", maintainerShare: "10" }, settingsRows]],
   (fields) => edited(fields)?.rows.filter((row) => settingsRows.some(({ field }) => field === row.field)),

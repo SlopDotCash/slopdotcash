@@ -58,6 +58,7 @@ import { paymentAdministrator, tellFailed } from "../projectPayments/alerts.vibe
 import { paymentDecisions } from "../projectPayments/decisions.ts"
 import { accountHolds } from "../projectPayments/holds.vibe"
 import { paymentRail } from "../projectPayments/rail.ts"
+import { slopSetAside } from "../projectPayments/setAside.vibe"
 import { recordPayments, settleAndPay } from "../projectPayments/run.vibe"
 import { anyPayment, outcomeDue } from "../projectPayments/store.vibe"
 import { type ReviewedFacts, type TokenFact, decodeReviewed, reviewedFacts } from "../runtime/reviewed.vibe"
@@ -267,12 +268,12 @@ effect function pooled(run: Run, network: EnabledNetwork, facts: ReviewedFacts, 
   })
   const result = try robinhoodPool(pool, { runId, wallet: network.feeWallet, limits, native: network.nativeLimits ?? noBudget, kyber: run.kyber })
   try Effect.logInfo("fee_buyback_pool", { network: network.definition.name, records: result.records })
-  distributed(run, result.state, Redacted.value(try rpcOf(run, network)), { runId, native: network.nativeLimits ?? noBudget, pool: result.instance }) catch effect (error) => {
+  distributed(run, result.state, network.feeWallet, Redacted.value(try rpcOf(run, network)), { runId, native: network.nativeLimits ?? noBudget, pool: result.instance }) catch effect (error) => {
     try Effect.logWarning("slop_distribution_error", { error: reasonOf(error) })
   }
 }
 
-effect function distributed(run: Run, pool: Pool, rpcUrl: string, sending: FundingSending) {
+effect function distributed(run: Run, pool: Pool, feeWallet: string, rpcUrl: string, sending: FundingSending) {
   const { distribution } = try admitDistribution(run.env, run.derived.environment)
   if (distribution.mode === "Off") return
   try recordCloses(pool)
@@ -283,7 +284,7 @@ effect function distributed(run: Run, pool: Pool, rpcUrl: string, sending: Fundi
   try observeDistributionHead(rpcUrl)
   const tree = try Effect.provide(buildDistributionTree("worker"), WalletsLive)
   if (tree.kind === "built") try Effect.logInfo("slop_distribution_tree", tree)
-  const funding = try fundDistribution(distribution, fromAmount(treasuryHeld(pool)), rpcUrl, sending)
+  const funding = try fundDistribution(distribution, fromAmount(treasuryHeld(pool)) + (try slopSetAside(feeWallet)), rpcUrl, sending)
   if (funding !== undefined) try Effect.logInfo("slop_distribution_funding", funding.kind === "decided" ? { kind: funding.kind, root: funding.decision.root, state: funding.decision.state, reason: funding.decision.reason, live: funding.decision.live } : funding)
 }
 

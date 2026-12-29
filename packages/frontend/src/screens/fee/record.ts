@@ -1,5 +1,5 @@
 // spec/frontend/feePages.md, "A pay page offers a way to pay only from a record that equals the published terms"; spec/frontend/feePages.md, "Nothing is offered while the deposit is switched off, and a recorded deposit is still shown"
-import { cardDepositItem, slopDecimals, slopFeeBase, slopRateScaled, submissionFeeItem, validStableFee } from "@repo/backend/client";
+import { cardDepositItem, slopDecimals, slopFeeBase, slopRateScaled, stableDecimals, submissionFeeItem, validStableFee } from "@repo/backend/client";
 import { reportDepositItem } from "@repo/security/client";
 import { toAmount } from "@repo/settlement/kernels/amounts";
 import { type FeeOutcome, type FeeRecord, type FeeWay as RuleWay, type Subject, keptToAccepted } from "../../../gen/frontend__feePages.ts";
@@ -59,6 +59,7 @@ export interface ShownRecord {
   readonly due: ReadonlyArray<FeeWay>;
   readonly solana: SolanaFeeWay | null;
   readonly slopWithheld: boolean;
+  readonly card: boolean;
   readonly shared: boolean;
   readonly namesProject: boolean;
   readonly blocked: boolean;
@@ -95,6 +96,7 @@ const amountPattern = /^[1-9][0-9]{0,38}$/u;
 const repositoryIdPattern = /^[1-9][0-9]{0,15}$/u;
 const uint128Max = (1n << 128n) - 1n;
 const wholeSlop = 10n ** BigInt(slopDecimals);
+const microSlop = 10n ** BigInt(slopDecimals - stableDecimals);
 const outcomes: Readonly<Record<RecordOutcome, FeeOutcome>> = { refund_due: "RefundDue", kept_due: "KeptDue", refunded: "Refunded", kept: "Kept" };
 
 /** @throws {never} */
@@ -248,7 +250,7 @@ function listedWay(entry: unknown, subject: FeeSubject, terms: FeeTerms, stableM
       withinUint128: amountOf(amount) <= uint128Max,
       amount: toAmount(amountOf(amount)),
       minimum: toAmount(amountOf(minimumAccepted)),
-      wholeSlop: amountOf(amount) % wholeSlop === 0n,
+      wholeSlop: amountOf(amount) % (subject.kind === "CardDeposit" ? microSlop : wholeSlop) === 0n,
       publishedSlopPair: pairs.some((pair) => pair.amount === amount && pair.minimumAccepted === minimumAccepted),
     },
     shown,
@@ -387,6 +389,7 @@ export function checkedRecord(value: unknown, subject: FeeSubject, terms: FeeTer
       due: offered,
       solana,
       slopWithheld: subject.kind === "PullRequestFee" && listed.some((entry) => entry.shown?.kind === "slop") && !ratesRead,
+      card: subject.kind === "CardDeposit",
       shared,
       namesProject: shared && (body?.paysProject === true || listed.some((entry) => entry.shown !== undefined && isProjectWallet(terms, entry.shown.keptTo.toLowerCase()))),
       onHold: subject.kind === "CardDeposit" && body?.onHold === true,

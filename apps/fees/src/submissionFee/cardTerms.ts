@@ -1,5 +1,5 @@
 // spec/fees/cardDeposits.md, "The split ledgers are published constants, and a ledger with no contract does nothing"; spec/fees/cardDeposits.md, "A deposit pays its row only as exactly the asked stablecoin, to the row's address, first"; spec/fees/cardDeposits.md, "A deposit is sent only as its row decided, and a kept one proves both parts"; spec/fees/cardDeposits.md, "Only Slop's part of a kept deposit is fee income, once"
-import { tokenKind } from "../../gen/backend__submissionFeeTerms.ts";
+import { slopDecimals, stableDecimals, tokenKind } from "../../gen/backend__submissionFeeTerms.ts";
 import {
   type CardLedger,
   type CardRefusal,
@@ -25,6 +25,7 @@ export interface CardPaidRow {
   readonly paidNetwork: string | null;
   readonly paidDepositId: number | null;
   readonly outcome: "refund_due" | "kept_due" | "refunded" | "kept" | null;
+  readonly slopMicro: number | null;
 }
 
 export interface Paid {
@@ -77,12 +78,23 @@ function kindOf(card: CardLedger, deposit: { readonly token: string }) {
 }
 
 /** @throws {never} */
+export function cardSlopAmount(slopMicro: number | null): string | null {
+  return slopMicro === null ? null : `${slopMicro}${"0".repeat(slopDecimals - stableDecimals)}`;
+}
+
+/** @throws {never} */
+export function keptSlop(card: CardLedger | undefined, token: string): boolean {
+  return card !== undefined && tokenKind(card.chain, token.toLowerCase()) === "SlopToken";
+}
+
+/** @throws {never} */
 export function cardDepositRefusal(card: CardLedger, deposit: DepositRow, row: CardPaidRow | null): string | null {
   const verdict = cardDepositVerdict({
     kind: kindOf(card, deposit),
+    slopAsked: row !== null && row.slopMicro !== null,
     rowKnown: row !== null,
     keptToMatches: row !== null && sameAddress(deposit.keptTo, row.keptTo),
-    amountExact: deposit.amount === cardDepositAmount,
+    amountExact: deposit.amount === (kindOf(card, deposit) === "SlopToken" ? cardSlopAmount(row?.slopMicro ?? null) : cardDepositAmount),
     paidBy: paidByOf(deposit, row),
     decided: row !== null && row.outcome !== null,
   });
