@@ -236,6 +236,19 @@ function installsPackages(command: string): boolean {
   return (tool === "npm" && ["ci", "install", "i"].includes(args[0] ?? "")) || (tool === "yarn" && (args.length === 0 || args[0] === "install"));
 }
 
+/** Whether what the setup steps install is still in the worktree: node_modules for a package install, .venv for uv sync, lib for forge install. */
+export function setupInstalled(worktree: string, setup: readonly string[]): boolean {
+  const recognised = setup.some((command) => installsPackages(command) || /^(?:uv sync|forge install)\b/.test(command.trim()));
+  if (!recognised && fs.existsSync(path.join(worktree, "package.json")) && !fs.existsSync(path.join(worktree, "node_modules"))) return false;
+  return setup.every((command) => {
+    const [tool, sub] = command.trim().split(/\s+/);
+    if (installsPackages(command)) return fs.existsSync(path.join(worktree, "node_modules"));
+    if (tool === "uv" && sub === "sync") return fs.existsSync(path.join(worktree, ".venv"));
+    if (tool === "forge" && sub === "install") return fs.existsSync(path.join(worktree, "lib"));
+    return true;
+  });
+}
+
 const isInstall = (argv: readonly string[]) => /^(?:pnpm|npm|yarn)$/.test(argv[0] ?? "") && ["install", "i", "add", "remove", "rm", "update", "up"].includes(argv[1] ?? "");
 
 export type PreparePhase = "setup" | "provision" | "start";
@@ -284,7 +297,7 @@ export async function prepare(want: PrepareWant): Promise<PrepareFailure | null>
     const later = (i: number) => needs.setup.slice(i + 1).some((command) => !installsPackages(command));
     const steps = needs.setup.map((command, i) => ({ command, inputs: installsPackages(command) && later(i) ? digests.install : digests.setup }));
     const wanted: SetupRecord = { epoch: digest(needs.node, paths.store), steps };
-    const installed = fs.existsSync(path.join(worktree, "node_modules")) || !fs.existsSync(path.join(worktree, "package.json"));
+    const installed = setupInstalled(worktree, needs.setup);
     const recorded = readJson(file, parseSetup);
     const plan = planSetup(recorded, wanted, installed);
     const setUp = async (): Promise<PrepareFailure | null> => {

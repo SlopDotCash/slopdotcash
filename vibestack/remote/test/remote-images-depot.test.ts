@@ -11,7 +11,7 @@ import { afterRun, debt, describeImage, imageName, imageOf, recordImage, saveDue
 import { withLock } from "../lock.ts";
 import { loadMachine } from "../machine.ts";
 import { emptyLedger, type Ledger, type PackRemote } from "../packs.ts";
-import { planSetup, prepare, provisionDue, toolFingerprint, type ProvisionRecord, type SetupRecord } from "../prepare.ts";
+import { planSetup, prepare, provisionDue, setupInstalled, toolFingerprint, type ProvisionRecord, type SetupRecord } from "../prepare.ts";
 import { BOX_NODE, requirementsFor } from "../project.ts";
 import { around, harvest, ledgerAfter, pullPool, seedPool } from "../warm.ts";
 import { BOOTSTRAP, dirs, FAKE_NODE, fakeToolchain, git, hasXz, jobKey, read, registerCleanup, repo, sleep, until, write } from "./helpers.ts";
@@ -615,5 +615,20 @@ describe("depot", () => {
       if (prevRetry === undefined) delete process.env.VS_PREPARE_RETRY_MS; else process.env.VS_PREPARE_RETRY_MS = prevRetry;
       if (prevYoung === undefined) delete process.env.VS_YOUNG_S; else process.env.VS_YOUNG_S = prevYoung;
     }
+  });
+});
+
+describe("setupInstalled", () => {
+  it("checks the output each setup step installs, not only node_modules", () => {
+    const worktree = fs.mkdtempSync(path.join(os.tmpdir(), "vsr-setup-installed-"));
+    dirs.push(worktree);
+    expect(setupInstalled(worktree, ["uv sync --frozen"])).toBe(false);
+    fs.mkdirSync(path.join(worktree, ".venv"));
+    expect(setupInstalled(worktree, ["uv sync --frozen"])).toBe(true);
+    expect(setupInstalled(worktree, ["forge install --no-commit"])).toBe(false);
+    fs.mkdirSync(path.join(worktree, "lib"));
+    expect(setupInstalled(worktree, ["forge install --no-commit"])).toBe(true);
+    expect(setupInstalled(worktree, ["cargo fetch --locked"])).toBe(true);
+    expect(setupInstalled(worktree, ["pnpm install --frozen-lockfile"])).toBe(false);
   });
 });
