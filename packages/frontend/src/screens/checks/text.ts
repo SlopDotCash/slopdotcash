@@ -1,4 +1,4 @@
-// spec/slopbot/humanChecks.md, "A request fixes its kind, its written steps or question, and the named environment of a device test"; spec/slopbot/humanChecks.md, "A claim waits 24 hours for the requester to assign the claimer's wallet on chain, and the record follows only the chain"; spec/slopbot/humanChecks.md, "The fee follows only finalized contract events: revoke and expiry refund it whole, release and collection pay the split"
+// spec/slopbot/humanChecks.md, "A hands-on check is delivered only with a bounded evidence digest beside the verdict and notes"; spec/slopbot/humanChecks.md, "A request fixes its kind, its written steps or question, and the named environment of a device test"; spec/slopbot/humanChecks.md, "A claim waits 24 hours for the requester to assign the claimer's wallet on chain, and the record follows only the chain"; spec/slopbot/humanChecks.md, "The fee follows only finalized contract events: revoke and expiry refund it whole, release and collection pay the split"
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
 
 export const checkKinds = [
@@ -89,4 +89,11 @@ export function sharePercent(shareBps: number): string {
 export function utcTime(iso: string): string {
   const at = new Date(iso);
   return Number.isNaN(at.getTime()) ? iso : `${timeFormat.format(at)} UTC`;
+}
+
+/** @throws {never} */
+export function evidencePairComplete(required: boolean, evidence: string, bytes: string): boolean {
+  if (!required && evidence === "") return bytes === "";
+  const size = bytes === "" ? 0 : Number(bytes);
+  return /^[0-9a-f]{64}$/u.test(evidence) && Number.isSafeInteger(size) && size > 0;
 }

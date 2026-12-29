@@ -32,7 +32,7 @@ import {
   sendAction,
   sendDeposit,
 } from "./checks.vibe";
-import { checkKinds, deadlineLabel, kindLabel, noticeText, phaseLabel, sharePercent, usdc, utcTime, verdictLabel, verdicts } from "./text.ts";
+import { checkKinds, deadlineLabel, evidencePairComplete, kindLabel, noticeText, phaseLabel, sharePercent, usdc, utcTime, verdictLabel, verdicts } from "./text.ts";
 
 export const CHECKS_PAGE = "/checks";
 
@@ -153,7 +153,7 @@ function DeliverForm({ shared, check }: { shared: Shared; check: CheckView }) {
     event.preventDefault();
     const size = bytes.trim() === "" ? 0 : Number(bytes.trim());
     if (verdict === "" || notes.trim() === "") return setProblem("Choose a verdict and add your notes.");
-    if ((required || evidence.trim() !== "") && (!/^[0-9a-f]{64}$/u.test(evidence.trim()) || !Number.isSafeInteger(size) || size <= 0))
+    if (!evidencePairComplete(required, evidence.trim(), bytes.trim()))
       return setProblem("Give the evidence SHA-256 in lowercase hexadecimal and its size in bytes.");
     if (shared.wallet === undefined) return setProblem("Connect your Base wallet first.");
     setProblem("");
