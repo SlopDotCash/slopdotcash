@@ -1,20 +1,11 @@
+// spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import { describe, expect, it } from "vitest";
 import { wellFormedImage } from "../src/scanner/inspect/images.ts";
-// 'OS/2' is a required table in every sfnt font (TrueType- and
-// CFF-flavoured alike): even its shortest version (v0) is a fixed 68
-// bytes (version, xAvgCharWidth, usWeightClass/usWidthClass, fsType,
-// subscript/superscript/strikeout metrics, sFamilyClass, panose,
-// ulUnicodeRange, achVendID, fsSelection, usFirst/LastCharIndex,
-// sTypoAscender/Descender/LineGap, usWinAscent/Descent,
-// ulCodePageRange). A directory carrying 'kern' kerning pairs with no
-// 'OS/2' declares kerning with no OS/2 metrics or classification at
-// all, and an 'OS/2' shorter than 68 bytes is truncated before the
-// end of that fixed v0 table, so neither shape is a complete font.
 const header = (): number[] => {
   const bytes = new Array<number>(54).fill(0);
-  bytes.splice(0, 4, 0, 1, 0, 0); // version 1.0
-  bytes.splice(12, 4, 0x5f, 0x0f, 0x3c, 0xf5); // magicNumber
-  bytes.splice(18, 2, 0x03, 0xe8); // unitsPerEm 1000
+  bytes.splice(0, 4, 0, 1, 0, 0);
+  bytes.splice(12, 4, 0x5f, 0x0f, 0x3c, 0xf5);
+  bytes.splice(18, 2, 0x03, 0xe8);
   return bytes;
 };
 const body = (tag: string): number[] =>
@@ -79,7 +70,7 @@ const woffSized = (pairs: ReadonlyArray<readonly [string, number[], number?]>): 
   const head = [...ascii("wOFF"), ...u32(0x00010000), ...u32(offset), ...u16(pairs.length), ...u16(0)];
   return new Uint8Array([...head, ...new Array<number>(44 - head.length).fill(0), ...entries, ...data]);
 };
-describe("scanner sfnt kern without OS/2", () => {
+describe('scanner sfnt kern without OS/2 (spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries")', () => {
   it("admits a font whose kern is beside its required OS/2 table", () => {
     expect(wellFormedImage("a.ttf", sfnt(["head", "kern", "OS/2"]))).toBe("sfnt");
     expect(wellFormedImage("a.ttf", sfnt(["OS/2", "kern", "head"]))).toBe("sfnt");
@@ -96,5 +87,9 @@ describe("scanner sfnt kern without OS/2", () => {
     expect(wellFormedImage("a.ttf", sfntSized([["head", header()], ["kern", body("kern")], ["OS/2", []]]))).toBeNull();
     expect(wellFormedImage("a.woff", woffSized([["kern", body("kern")], ["OS/2", [0, 0, 0], 67]]))).toBeNull();
     expect(wellFormedImage("a.woff", woffSized([["kern", body("kern")], ["OS/2", [0, 0, 0], 68]]))).toBe("woff");
+  });
+  it("rejects duplicate OS/2 entries in either order, as tablesEnd rejects duplicate tags", () => {
+    expect(wellFormedImage("a.ttf", sfntSized([["head", header()], ["kern", body("kern")], ["OS/2", new Array<number>(67).fill(0)], ["OS/2", body("OS/2")]]))).toBeNull();
+    expect(wellFormedImage("a.ttf", sfntSized([["head", header()], ["kern", body("kern")], ["OS/2", body("OS/2")], ["OS/2", new Array<number>(67).fill(0)]]))).toBeNull();
   });
 });

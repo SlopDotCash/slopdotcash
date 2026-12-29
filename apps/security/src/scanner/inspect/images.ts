@@ -197,7 +197,7 @@ function tablesEnd(bytes: Uint8Array, directoryEnd: number, tables: ReadonlyArra
     tags.add(table.tag);
     end = Math.max(end, table.offset + table.length);
   }
-  const os2 = tables.find((table) => table.tag === "OS/2");
+  const os2 = tables.findLast((table) => table.tag === "OS/2");
   if (tags.has("kern") && (os2 === undefined || (os2.origLength ?? os2.length) < 68)) return null;
   return end;
 }
