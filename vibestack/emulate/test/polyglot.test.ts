@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees tingg-cellulant-paytm SDK imports", () => {
+    const root = makeTempDir("vs-emu-tingg-cellulant-paytm-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "tingg";',
+        'import x1 from "cellulant";',
+        'import x2 from "paytm";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["cellulant", "paytm", "tingg"]);
+  });
+});
