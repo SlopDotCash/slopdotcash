@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust bugsnag-pingidentity-forgerock crates", () => {
+    const root = makeTempDir("vs-emu-rust-bugsnag-pingidentity-forgerock-");
+    writeFiles(root, {
+      "src/main.rs": ["use bugsnag::Client;", "use pingidentity::Client;", "use forgerock::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bugsnag", "forgerock", "pingidentity"]);
+  });
+});
