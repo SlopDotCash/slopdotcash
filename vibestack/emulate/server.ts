@@ -652,7 +652,14 @@ export function acceptWebSocket(
     },
   };
 
-  const dispatchCallback = (promiseOrVoid: void | Promise<void>): void => {
+  const dispatchCallback = (invoke: () => void | Promise<void>): void => {
+    let promiseOrVoid: void | Promise<void>;
+    try {
+      promiseOrVoid = invoke();
+    } catch (error) {
+      options?.onError?.(error instanceof Error ? error : new Error(String(error)));
+      return;
+    }
     if (promiseOrVoid && typeof (promiseOrVoid as Promise<void>).then === "function") {
       void (promiseOrVoid as Promise<void>).catch((error: unknown) => {
         options?.onError?.(error instanceof Error ? error : new Error(String(error)));
@@ -748,8 +755,8 @@ export function acceptWebSocket(
           return;
         }
         if (fin) {
-          if (opcode === 0x1) dispatchCallback(options?.onText?.(payload.toString("utf8"), handle));
-          else dispatchCallback(options?.onBinary?.(payload, handle));
+          if (opcode === 0x1) dispatchCallback(() => options?.onText?.(payload.toString("utf8"), handle));
+          else dispatchCallback(() => options?.onBinary?.(payload, handle));
         } else {
           if (payload.byteLength > maxBufferBytes) {
             failClose(1009, "message_too_large");
@@ -778,8 +785,8 @@ export function acceptWebSocket(
           fragmentOpcode = null;
           fragmentChunks = [];
           fragmentBytes = 0;
-          if (resolvedOpcode === 0x1) dispatchCallback(options?.onText?.(full.toString("utf8"), handle));
-          else dispatchCallback(options?.onBinary?.(full, handle));
+          if (resolvedOpcode === 0x1) dispatchCallback(() => options?.onText?.(full.toString("utf8"), handle));
+          else dispatchCallback(() => options?.onBinary?.(full, handle));
         }
         continue;
       }

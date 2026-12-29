@@ -1708,6 +1708,48 @@ describe("emulate/hardening", () => {
     sock.destroy();
   });
 
+  it("routes a synchronous WebSocket handler throw to onError and keeps the socket usable", async () => {
+    const errors: string[] = [];
+    const srv = await createEmulatorServer<Record<string, never>>({
+      createInitial: () => ({}),
+      onRequest: (_req, res) => sendJson(res, 200, { ok: true }),
+      onUpgrade: (req, socket, head) => {
+        acceptWebSocket(req, socket, {
+          head,
+          onText: (text, ws) => {
+            if (text === "boom") throw new Error("sync handler boom");
+            ws.sendText(`echo:${text}`);
+          },
+          onError: (error) => errors.push(error.message),
+        });
+      },
+    });
+    runningServers.push(srv);
+    const sock = await new Promise<net.Socket>((resolve, reject) => {
+      const s = net.createConnection({ host: "127.0.0.1", port: srv.port }, () => {
+        s.write(buildWsUpgradeRequest(srv.port, "/ws"));
+      });
+      let raw = Buffer.alloc(0);
+      const onData = (chunk: Buffer): void => {
+        raw = Buffer.concat([raw, chunk]);
+        if (raw.includes("\r\n\r\n")) { s.off("data", onData); resolve(s); }
+      };
+      s.on("data", onData);
+      s.once("error", reject);
+    });
+    const chunks: Buffer[] = [];
+    sock.on("data", (d: Buffer) => chunks.push(d));
+    sock.write(makeMaskedClientFrame(0x1, Buffer.from("boom"), true));
+    sock.write(makeMaskedClientFrame(0x1, Buffer.from("ok"), true));
+    const deadline = Date.now() + 2000;
+    while (!Buffer.concat(chunks).includes("echo:ok") && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    expect(errors).toEqual(["sync handler boom"]);
+    expect(Buffer.concat(chunks).includes("echo:ok")).toBe(true);
+    sock.destroy();
+  });
+
   it("captures and verifies binary and SSE responses, redacts ASIA/SSE secrets, and allows optional merged array keys", async () => {
     const png = createPngFixture({ width: 4, height: 4 });
     const fakeAsia = "ASIAIOSFODNN7EXAMPLE";
