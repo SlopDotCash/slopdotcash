@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust iterable-courier-magicbell crates", () => {
+    const root = makeTempDir("vs-emu-rust-iterable-courier-magicbell-");
+    writeFiles(root, {
+      "src/main.rs": ["use iterable::Client;", "use courier::Client;", "use magicbell::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["courier", "iterable", "magicbell"]);
+  });
+});
