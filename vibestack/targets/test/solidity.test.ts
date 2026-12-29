@@ -878,3 +878,24 @@ describe("Mode-2 EVM/Solidity emitter and TargetBackend", () => {
     }
   }, 120_000);
 });
+
+describe("wagmi ABI sync wire fields", () => {
+  it("detects stateMutability and indexed drift", () => {
+    const root = makeTempDir("vs-sol-wagmi-wire-");
+    const contractsDir = path.join(root, "contracts");
+    fs.mkdirSync(path.join(contractsDir, "out", "Vault.sol"), { recursive: true });
+    fs.mkdirSync(path.join(root, "src", "gen"), { recursive: true });
+    fs.writeFileSync(path.join(contractsDir, "out", "Vault.sol", "Vault.abi.json"), JSON.stringify([
+      { type: "function", name: "deposit", stateMutability: "payable", inputs: [{ type: "uint256" }] },
+      { type: "event", name: "Deposited", anonymous: false, inputs: [{ type: "address", indexed: true }] },
+    ]), "utf8");
+    fs.writeFileSync(path.join(root, "wagmi.config.ts"), 'export default { out: "src/gen/wagmi.ts" };\n', "utf8");
+    const wagmiOut = path.join(root, "src", "gen", "wagmi.ts");
+    fs.writeFileSync(wagmiOut, 'export const vaultAbi = [{ type: "function", name: "deposit", stateMutability: "view", inputs: [{ type: "uint256" }] }, { type: "event", name: "Deposited", inputs: [{ type: "address", indexed: true }] }] as const;\n', "utf8");
+    expect(checkWagmiAbiSync(root, contractsDir).ok).toBe(false);
+    fs.writeFileSync(wagmiOut, 'export const vaultAbi = [{ type: "function", name: "deposit", stateMutability: "payable", inputs: [{ type: "uint256" }] }, { type: "event", name: "Deposited", inputs: [{ type: "address", indexed: false }] }] as const;\n', "utf8");
+    expect(checkWagmiAbiSync(root, contractsDir).ok).toBe(false);
+    fs.writeFileSync(wagmiOut, 'export const vaultAbi = [{ type: "function", name: "deposit", stateMutability: "payable", inputs: [{ type: "uint256" }] }, { type: "event", name: "Deposited", anonymous: false, inputs: [{ type: "address", indexed: true }] }] as const;\n', "utf8");
+    expect(checkWagmiAbiSync(root, contractsDir).ok).toBe(true);
+  });
+});

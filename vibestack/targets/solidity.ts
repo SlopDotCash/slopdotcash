@@ -154,14 +154,16 @@ function findWagmiConfigs(root: string): string[] {
 
 function canonicalizeAbiParam(param: Record<string, unknown>): string {
   const base = String(param.type ?? "");
+  const indexed = param.indexed === true ? " indexed" : "";
   if (Array.isArray(param.components) && param.components.length > 0) {
     const inner = param.components
       .filter((c): c is Record<string, unknown> => typeof c === "object" && c !== null)
       .map(canonicalizeAbiParam)
       .join(",");
-    return `${base}(${inner})`;
+    const suffix = base.match(/(\[\d*\])+$/)?.[0] ?? "";
+    return `${base.slice(0, base.length - suffix.length)}(${inner})${suffix}${indexed}`;
   }
-  return base;
+  return `${base}${indexed}`;
 }
 
 function canonicalizeAbiEntries(abi: unknown): { key: string; entry: Record<string, unknown> }[] {
@@ -181,10 +183,12 @@ function canonicalizeAbiEntries(abi: unknown): { key: string; entry: Record<stri
           .filter((out): out is Record<string, unknown> => typeof out === "object" && out !== null)
           .map(canonicalizeAbiParam)
         : [];
-      const key = `${type}:${name}(${inputs.join(",")})${outputs.length ? `->(${outputs.join(",")})` : ""}`;
+      const stateMutability = typeof item.stateMutability === "string" ? item.stateMutability : undefined;
+      const anonymous = item.anonymous === true ? true : undefined;
+      const key = `${type}:${name}(${inputs.join(",")})${outputs.length ? `->(${outputs.join(",")})` : ""}${stateMutability ? ` ${stateMutability}` : ""}${anonymous ? " anonymous" : ""}`;
       return {
         key,
-        entry: { type, name, inputs, ...(outputs.length ? { outputs } : {}) },
+        entry: { type, name, inputs, ...(outputs.length ? { outputs } : {}), ...(stateMutability ? { stateMutability } : {}), ...(anonymous ? { anonymous } : {}) },
       };
     })
     .sort((a, b) => a.key.localeCompare(b.key));
