@@ -11,7 +11,7 @@ import { type CaseList, type SecurityCase, caseOf } from "./case.schema.ts";
 import { CaseDetail, type PaymentSlot } from "./CaseDetail.tsx";
 import { type CaseRows, type CaseRowsSlot, SecurityReports } from "./LinkReports.tsx";
 import { utc } from "../program/summary.ts";
-import { type ReportFilter, awardShort, badge, caseTitle, filterOption, listPresentation, matchesReport, reportFilters, sectionMessage } from "./labels.ts";
+import { type ReportFilter, awardShort, caseAddress, badge, caseTitle, filterOption, listPresentation, matchesReport, reportFilters, sectionMessage } from "./labels.ts";
 import { RetryButton, StaleNotice } from "./parts.tsx";
 import { type CasesRuntime, casesRuntime, loadCases, openCase, recheckSession, watchCases } from "./runtime.vibe";
 
@@ -152,11 +152,7 @@ function InboxContent({ runtime, section, owner, embedded, payment }: ContentPro
   const open = (caseId: string | null) => {
     setSelected(caseId);
     if (typeof location !== "undefined" && typeof history !== "undefined") {
-      const query = new URLSearchParams(location.search);
-      if (caseId) query.set("case", caseId);
-      else query.delete("case");
-      const suffix = query.size > 0 ? `?${query}` : "";
-      history.replaceState(history.state, "", `${embedded ? "/inbox" : "/security"}${suffix}`);
+      history.replaceState(history.state, "", caseAddress(embedded, location.search, location.hash, caseId));
     }
     if (caseId) {
       reload();
@@ -172,9 +168,9 @@ function InboxContent({ runtime, section, owner, embedded, payment }: ContentPro
   };
   const created = (value: unknown) => {
     const record = caseOf(value);
-    if (record) setSelected(record.id);
+    if (record) open(record.id);
+    else reload();
     setNote("Report saved.");
-    reload();
   };
   if (list === undefined || list.status === "loading" || (list.status === "ready" && list.value.viewer.githubId !== owner)) return <Skeleton shape="list" count={2} label="Loading your cases" />;
   switch (list.status) {

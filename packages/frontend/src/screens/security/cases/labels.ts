@@ -1,4 +1,4 @@
-// spec/security/cases.md, "Current technical approvers and triagers request information on the current report version"; spec/security/cases.md, "An award commits only under paid terms, eligibility and project clearance"; spec/security/cases.md, "An independent moderator upholds or returns the appeal"
+// spec/frontend/navigation.md, "Every existing product route is one Page and only private destinations need an account"; spec/security/cases.md, "Current technical approvers and triagers request information on the current report version"; spec/security/cases.md, "An award commits only under paid terms, eligibility and project clearance"; spec/security/cases.md, "An independent moderator upholds or returns the appeal"
 import { formatSecurityAmount, splitKindOf } from "@repo/security/client";
 import type { StatusProps } from "@repo/ui";
 import type { CaseTerms, SecurityCase } from "./case.schema.ts";
@@ -314,4 +314,13 @@ export function canPay(record: SecurityCase): boolean {
 
 export function sectionMessage(message: string, embedded: boolean): string {
   return embedded ? `Private reports: ${message}` : message;
+}
+
+/** @throws {never} */
+export function caseAddress(embedded: boolean, search: string, hash: string, caseId: string | null): string {
+  const query = new URLSearchParams(search);
+  if (caseId) query.set("case", caseId);
+  else query.delete("case");
+  const suffix = query.size > 0 ? `?${query}` : "";
+  return `${embedded ? "/inbox" : "/security"}${suffix}${hash}`;
 }
