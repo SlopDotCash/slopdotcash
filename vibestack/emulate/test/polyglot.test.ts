@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin fintoc-conekta-openpay SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-fintoc-conekta-openpay-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.fintoc.Client", "import com.conekta.Client", "import com.openpay.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["conekta", "fintoc", "openpay"]);
+  });
+});
