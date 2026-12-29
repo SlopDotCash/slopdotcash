@@ -410,7 +410,7 @@ function Penalties({ boot, snapshot, applied, actor }: Pick<Board, "boot" | "sna
   );
 }
 
-function RecruitingCard({ runtime, login, signedIn, isOwn }: { runtime: PageRuntime; login: string; signedIn: boolean; isOwn: boolean }) {
+export function RecruitingCard({ runtime, login, signedIn, isOwn }: { runtime: PageRuntime; login: string; signedIn: boolean; isOwn: boolean }) {
   const read = useOnce(runtime, `recruiting-profile:${login.toLowerCase()}`, () => readRecruitingProfile(login));
   const [company, setCompany] = useState("");
   const [roleTitle, setRoleTitle] = useState("");
@@ -418,6 +418,20 @@ function RecruitingCard({ runtime, login, signedIn, isOwn }: { runtime: PageRunt
   const [message, setMessage] = useState("");
   const { busy, error, notice, setNotice, act } = useAction(runtime);
 
+  if (read.status === "failed") {
+    return (
+      <section aria-label="Recruiting" className={profileCard}>
+        <div className={profileCardHeading}>
+          <h2 className={profileCardTitle}>Recruiting</h2>
+        </div>
+        <div className="mt-4">
+          <Alert variant="destructive" action={<Button variant="outline" size="sm" onClick={() => retryOnce(runtime, `recruiting-profile:${login.toLowerCase()}`)}>Retry</Button>}>
+            Recruiting status unavailable.
+          </Alert>
+        </div>
+      </section>
+    );
+  }
   if (read.status !== "done" || !read.value.optedIn) return null;
   const status = read.value;
 
