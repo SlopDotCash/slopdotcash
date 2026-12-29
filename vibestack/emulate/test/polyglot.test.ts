@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees account-contact-deal env vars", () => {
+    const root = makeTempDir("vs-emu-account-contact-deal-env-");
+    writeFiles(root, {
+      "src/env.ts": ["export const v0 = process.env.CLOSEIO_ACCOUNT_ID;",
+        "export const v1 = process.env.FRESHSALES_CONTACT_ID;",
+        "export const v2 = process.env.INSIGHTLY_DEAL_ID;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["closeio", "freshsales", "insightly"]);
+  });
+});
