@@ -42717,7 +42717,7 @@
     },
     {
       "path": "spec/slopbot/cardPages.md",
-      "sha256": "8a3bdfd14c11d021f6142959ab548f9e9c0615a86ff5987c42d46a67f8cc585d",
+      "sha256": "e3adb27f4aa0d2a8f5d1c11f6dfa30483e6505f280ef28d6c1d20c2854c90d1b",
       "module": "slopbot__cardPages",
       "stories": [
         {
@@ -42826,14 +42826,27 @@
           "definitions": [
             "SetupPart",
             "setupOrder",
+            "gateFolded",
+            "lawGateOpenForCards",
+            "lawFoldOpensOnPress",
             "lawFundingComesLast",
             "lawEachPartShownOnce",
             "lawTheirReasonComesFirst"
           ]
         },
         {
+          "heading": "Story: Save a card, see what it paid, and run the gate from the site / Setup asks for Slopbot only where it is missing",
+          "line": 367,
+          "definitions": [
+            "SlopbotRead",
+            "SlopbotLine",
+            "slopbotLine",
+            "lawSaysOnOnlyWhenRead"
+          ]
+        },
+        {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Samples cover each answer, card and charge",
-          "line": 362,
+          "line": 386,
           "definitions": [
             "peopleValues",
             "checkedAtValues",
