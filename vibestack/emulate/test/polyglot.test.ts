@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees filecoin-arweave-helium SDK imports", () => {
+    const root = makeTempDir("vs-emu-filecoin-arweave-helium-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "filecoin";',
+        'import x1 from "arweave";',
+        'import x2 from "helium";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["arweave", "filecoin", "helium"]);
+  });
+});
