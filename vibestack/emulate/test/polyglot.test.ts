@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust patreon-substack-evernote crates", () => {
+    const root = makeTempDir("vs-emu-rust-patreon-substack-evernote-");
+    writeFiles(root, {
+      "src/main.rs": ["use patreon::Client;", "use substack::Client;", "use evernote::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["evernote", "patreon", "substack"]);
+  });
+});
