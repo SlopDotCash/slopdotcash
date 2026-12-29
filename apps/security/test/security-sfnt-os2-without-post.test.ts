@@ -1,4 +1,4 @@
-// post is required in every sfnt font; even format 3.0 is a fixed 32-byte header (version, italicAngle, underlinePosition/Thickness, isFixedPitch, min/maxMemType42, min/maxMemType1), so a shorter post is truncated before the end of that header.
+// spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import { describe, expect, it } from "vitest";
 import { wellFormedImage } from "../src/scanner/inspect/images.ts";
 const header = (): number[] => {
@@ -70,7 +70,7 @@ const woffSized = (pairs: ReadonlyArray<readonly [string, number[], number?]>): 
   const head = [...ascii("wOFF"), ...u32(0x00010000), ...u32(offset), ...u16(pairs.length), ...u16(0)];
   return new Uint8Array([...head, ...new Array<number>(44 - head.length).fill(0), ...entries, ...data]);
 };
-describe("scanner sfnt OS/2 without post", () => {
+describe('scanner sfnt OS/2 without post (spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries")', () => {
   it("admits a font whose OS/2 is beside its required post table", () => {
     expect(wellFormedImage("a.ttf", sfnt(["head", "OS/2", "post"]))).toBe("sfnt");
     expect(wellFormedImage("a.ttf", sfnt(["post", "OS/2", "head"]))).toBe("sfnt");
