@@ -265,6 +265,13 @@ describe("detectTargetPresets & remote layering", () => {
     expect(route("npx", ["--shell", "/bin/bash", "tsc"], needs)).toEqual({ where: "remote", argv: ["npx", "--shell", "/bin/bash", "tsc"], script: "tsc" });
     expect(route("npx", ["--prefix", "/tmp/x", "tsc"], needs)).toEqual({ where: "remote", argv: ["npx", "--prefix", "/tmp/x", "tsc"], script: "tsc" });
     expect(route("npx", ["-c", "vibestack device"], needs)).toEqual({ where: "remote", argv: ["npx", "-c", "vibestack device"], script: null });
+    // `-c` is boolean `--shell-mode` for pnpm exec/dlx/pnpx, not a value flag:
+    // the next word is the program. `-w`/`--workspace` (npx) and
+    // `--allow-build` (pnpm dlx) do take values that are not the program.
+    expect(route("pnpm", ["exec", "-c", "tsc", "--version"], needs)).toEqual({ where: "remote", argv: ["pnpm", "exec", "-c", "tsc", "--version"], script: "tsc" });
+    expect(route("pnpx", ["-c", "cowsay"], needs)).toEqual({ where: "remote", argv: ["pnpm", "dlx", "-c", "cowsay"], script: "cowsay" });
+    expect(route("npx", ["-w", "app", "tsc"], needs)).toEqual({ where: "remote", argv: ["npx", "-w", "app", "tsc"], script: "tsc" });
+    expect(route("pnpm", ["dlx", "--allow-build", "esbuild", "mytool"], needs)).toEqual({ where: "remote", argv: ["pnpm", "dlx", "--allow-build", "esbuild", "mytool"], script: "mytool" });
   });
 
   it("merges empty preset layers cleanly", () => {

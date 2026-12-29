@@ -350,14 +350,16 @@ function programScript(argv: readonly string[]): string | null {
   return SHIMMED.some((tool) => tool === name) ? scriptOf(name as Tool, argv.slice(1)) : name ?? null;
 }
 
-/** `npx`-style options that take a value, which is not the program: the packages named, the shell/prefix to run under, and the command `-c`/`--call` runs instead of a program. */
-const NPX_VALUE_FLAGS = new Set(["-p", "--package", "--shell", "--prefix", "-c", "--call"]);
+/** Options that take a value, which is not the program. The set differs per tool: for `npx` (npm exec) `-c`/`--call` takes the command to run and `-w`/`--workspace` names a workspace, while for `pnpm exec`/`pnpm dlx`/`pnpx` `-c`/`--shell-mode` is a boolean and `--allow-build` takes a package name. */
+const NPX_VALUE_FLAGS = new Set(["-p", "--package", "--shell", "--prefix", "-c", "--call", "-w", "--workspace"]);
+const PNPM_EXEC_VALUE_FLAGS = new Set(["--package", "--allow-build"]);
 
 /** Where the program an `npx`-style line runs starts: past the values of its options, which are not it. */
-function afterPackages(args: readonly string[]): number {
+function afterPackages(args: readonly string[], valueFlags: ReadonlySet<string>): number {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
-    if (NPX_VALUE_FLAGS.has(arg)) i++;
+    if (arg === "--") return i + 1 < args.length ? i + 1 : -1;
+    if (valueFlags.has(arg)) i++;
     else if (!arg.startsWith("-")) return i;
   }
   return -1;
@@ -367,13 +369,13 @@ function afterPackages(args: readonly string[]): number {
 export function scriptOf(tool: Tool, args: readonly string[]): string | null {
   if (tool === "vsr") return programScript(args);
   if (tool !== "pnpm") {
-    const program = afterPackages(args);
+    const program = afterPackages(args, tool === "pnpx" ? PNPM_EXEC_VALUE_FLAGS : NPX_VALUE_FLAGS);
     return program < 0 ? null : programScript(args.slice(program));
   }
   const { name, index } = pnpmSubcommand(args);
   if (name === "exec" || name === "dlx") {
     const rest = args.slice(index + 1);
-    const program = afterPackages(rest);
+    const program = afterPackages(rest, PNPM_EXEC_VALUE_FLAGS);
     return program < 0 ? null : programScript(rest.slice(program));
   }
   return pnpmScript(args).name;
