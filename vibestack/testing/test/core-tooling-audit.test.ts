@@ -144,6 +144,19 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts a wallet seed field like a mnemonic, not seed counters", () => {
+    const value = "opaque-seed-material";
+    const payload = { seed: value, walletSeed: value, seed_hex: value, seed_count: 3, seed_id: "s1" };
+    const scrubbed = redactPayload(payload);
+    expect(scrubbed.seed).toBe("[REDACTED]");
+    expect(scrubbed.walletSeed).toBe("[REDACTED]");
+    expect(scrubbed.seed_hex).toBe("[REDACTED]");
+    expect(scrubbed.seed_count).toBe(3);
+    expect(scrubbed.seed_id).toBe("s1");
+    expect(findSecrets(payload).length).toBeGreaterThanOrEqual(3);
+    expect(findSecrets(scrubbed)).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
