@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees upbit-coinone-bitflyer SDK imports", () => {
+    const root = makeTempDir("vs-emu-upbit-coinone-bitflyer-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "upbit";',
+        'import x1 from "coinone";',
+        'import x2 from "bitflyer";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bitflyer", "coinone", "upbit"]);
+  });
+});
