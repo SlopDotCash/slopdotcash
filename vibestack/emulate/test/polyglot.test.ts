@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift airbnb-vrbo-skyscanner SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-airbnb-vrbo-skyscanner-");
+    writeFiles(root, {
+      "src/App.swift": ["import Airbnb", "import Vrbo", "import Skyscanner"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["airbnb", "skyscanner", "vrbo"]);
+  });
+});
