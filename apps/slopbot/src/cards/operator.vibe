@@ -3,7 +3,7 @@ import { ClearInput } from "@repo/cards/client"
 import { isoNow } from "@repo/platform/clock"
 import { rows, sql } from "@repo/platform/d1"
 import { answered, json, requestBytes } from "@repo/platform/http"
-import { CARD_ACCOUNTS_PATH, CARD_TOTALS_PATH } from "../client/cards.vibe"
+import { CARD_ACCOUNTS_PATH, CARD_TOTALS_PATH, FEE_TOTALS_PATH } from "../client/cards.vibe"
 import { ValueQueueAccess } from "../value/requests/operator.vibe"
 import { CardService } from "./service.vibe"
 
@@ -70,7 +70,51 @@ effect function totals() {
   return json({ schema: "slop-card-totals-v1", generatedAt: try isoNow(), repositories, asks, charges, cards }, 200, cacheHeaders)
 }
 
+schema AskedRow {
+  readonly day: string
+  readonly repository: string
+  readonly count: number
+}
+
+schema KeptRow {
+  readonly day: string
+  readonly repository: string
+  readonly token: string
+  readonly amount: number
+  readonly count: number
+}
+
+schema KeptDepositRow {
+  readonly day: string
+  readonly repository: string
+  readonly shared: number
+  readonly count: number
+}
+
+schema ShareRow {
+  readonly day: string
+  readonly repository: string
+  readonly shareMinor: number
+}
+
+effect function feeTotals() {
+  const request = try HttpServerRequest.HttpServerRequest
+  if (!(try (try ValueQueueAccess).authorized(request.headers.authorization))) return json({ error: "not_found" }, 404)
+  if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "method_not_allowed" }, 405, cacheHeaders)
+  const asks = try rows(AskedRow, sql`SELECT substr(i.asked_at, 1, 10) AS day, coalesce(g.owner || '/' || g.repo, '') AS repository, count(*) AS count
+    FROM submission_fee_items i LEFT JOIN slopbot_fee_gates g ON g.repository_id = i.repository_id AND g.pull_number = i.pull_number GROUP BY 1, 2 ORDER BY 1, 2`)
+  const kept = try rows(KeptRow, sql`SELECT substr(d.resolved_at, 1, 10) AS day, coalesce(g.owner || '/' || g.repo, '') AS repository, d.token, sum(CAST(d.amount AS REAL)) AS amount, count(*) AS count
+    FROM submission_fee_deposits d LEFT JOIN slopbot_fee_gates g ON g.repository_id = d.repository_id AND g.pull_number = d.pull_number
+    WHERE d.state = 'kept' AND d.accepted = 1 AND d.resolved_at IS NOT NULL GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`)
+  const cardDeposits = try rows(KeptDepositRow, sql`SELECT substr(d.outcome_at, 1, 10) AS day, coalesce(r.owner || '/' || r.repo, '') AS repository, d.shared, count(*) AS count
+    FROM card_deposits d LEFT JOIN card_repositories r ON r.repository_id = d.repository_id WHERE d.outcome = 'kept' GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`)
+  const cardShares = try rows(ShareRow, sql`SELECT substr(s.recorded_at, 1, 10) AS day, coalesce(r.owner || '/' || r.repo, '') AS repository, sum(s.share_minor) AS shareMinor
+    FROM card_shares s LEFT JOIN card_repositories r ON r.repository_id = s.repository_id WHERE s.mode = 'live' AND s.state = 'waiting' GROUP BY 1, 2 ORDER BY 1, 2`)
+  return json({ schema: "slop-fee-totals-v1", generatedAt: try isoNow(), asks, kept, cardDeposits, cardShares }, 200, cacheHeaders)
+}
+
 export const cardOperatorRoutes = Layer.mergeAll(
   HttpRouter.add("*", CARD_ACCOUNTS_PATH, answered(answer())),
   HttpRouter.add("*", CARD_TOTALS_PATH, answered(totals())),
+  HttpRouter.add("*", FEE_TOTALS_PATH, answered(feeTotals())),
 )
