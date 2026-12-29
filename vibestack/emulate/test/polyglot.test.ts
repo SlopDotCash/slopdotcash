@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names podia-gumroad-fastspring hosts", () => {
+    const root = makeTempDir("vs-emu-podia-gumroad-fastspring-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://mystore.podia.com";',
+        'export const u1 = "https://mycreator.gumroad.com/l/abc";',
+        'export const u2 = "https://mystore.fastspring.com";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["fastspring", "gumroad", "podia"]);
+  });
+});
