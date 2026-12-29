@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust fintoc-conekta-openpay crates", () => {
+    const root = makeTempDir("vs-emu-rust-fintoc-conekta-openpay-");
+    writeFiles(root, {
+      "src/main.rs": ["use fintoc::Client;", "use conekta::Client;", "use openpay::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["conekta", "fintoc", "openpay"]);
+  });
+});
