@@ -88,8 +88,8 @@ describe('scanner sfnt ankr without cmap (spec/security/admission.md, "Every rev
     expect(wellFormedImage("a.woff", woffSized([["ankr", body("ankr")], ["cmap", [0, 0, 0], 3]]))).toBeNull();
     expect(wellFormedImage("a.woff", woffSized([["ankr", body("ankr")], ["cmap", [0, 0, 0], 4]]))).toBe("woff");
   });
-  it("judges duplicate cmap entries by the last one, like the head/bhed lookup", () => {
-    expect(wellFormedImage("a.ttf", sfntSized([["head", header()], ["ankr", body("ankr")], ["cmap", [0, 0, 0]], ["cmap", body("cmap")]]))).toBe("sfnt");
+  it("rejects duplicate cmap entries in either order, as tablesEnd rejects duplicate tags", () => {
+    expect(wellFormedImage("a.ttf", sfntSized([["head", header()], ["ankr", body("ankr")], ["cmap", [0, 0, 0]], ["cmap", body("cmap")]]))).toBeNull();
     expect(wellFormedImage("a.ttf", sfntSized([["head", header()], ["ankr", body("ankr")], ["cmap", body("cmap")], ["cmap", [0, 0, 0]]]))).toBeNull();
   });
 });
