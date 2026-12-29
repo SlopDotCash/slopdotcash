@@ -6,6 +6,8 @@ import type { Event, Observation, Reading } from "../../gen/security__routineDec
 import { earlierCases, failuresNow, maxUnavailableAttempts, readable, screeningWaitMs, unavailableRetryMs, withoutCalls } from "../../gen/security__routineDecisions.effect.vibe"
 import { type MissingEvidence, type RoutineProposal, routineMissingEvidence, routinePromptRevision } from "../analysis/prompts.ts"
 import { depositHeldOn } from "../deposit/hold.ts"
+import { unlistedDailyShare } from "../../gen/security__privateReports.effect.vibe"
+import { unlistedCase } from "../privateReports/lane.ts"
 import { routineCalls } from "./calls.vibe"
 import { routineProofNextAction } from "./reasons.ts"
 import { type DecisionFacts, type Loaded, type Rank, recorded, routineAt } from "./store.vibe"
@@ -64,12 +66,14 @@ effect function leased(mode: ActiveMode, source: RoutineSource, nowMs: number, l
   return (try first(RunId, sql`SELECT id FROM security_routine_runs WHERE started_at = ${startedAt} AND mode = ${mode} AND source = ${source} ORDER BY id DESC LIMIT 1`))?.id
 }
 
-effect function candidates(mode: ActiveMode, nowMs: number, limit: number) {
+effect function candidates(mode: ActiveMode, nowMs: number, limit: number, unlisted: boolean) {
+  const lane = unlisted ? sql`${unlistedCase("security_cases.id")}` : sql`NOT ${unlistedCase("security_cases.id")}`
   const now = try isoAt(nowMs)
   const screeningSince = try isoAt(nowMs - screeningWaitMs)
   const retrySince = try isoAt(nowMs - unavailableRetryMs)
   return try rows(Candidate, sql`SELECT id, revision FROM security_cases
     WHERE submission_state = 'verified'
+      AND ${lane}
       AND appeal_state = 'none'
       AND award_state NOT IN ('reserved', 'approved')
       AND related_party_review <> 'pending'
@@ -147,8 +151,10 @@ effect function plannedFor(loaded: Loaded, allowModel: boolean, timeoutMs: numbe
   } satisfies Planned
 }
 
-effect function passed(runId: number, mode: ActiveMode, nowMs: number, limits: RoutineLimits, tally: Tally) {
-  for (const candidate of try candidates(mode, nowMs, limits.casesPerRun)) {
+const unlistedCasesPerRun = 5
+
+effect function passed(runId: number, mode: ActiveMode, nowMs: number, limits: RoutineLimits, tally: Tally, unlisted: boolean) {
+  for (const candidate of try candidates(mode, nowMs, unlisted ? unlistedCasesPerRun : limits.casesPerRun, unlisted)) {
     tally.examined += 1
     const loaded = try routineAt(candidate.id, mode, nowMs)
     if (!readable(loaded.routine)) continue
@@ -165,14 +171,26 @@ effect function finished(runId: number, tally: Tally) {
   try (try D1).run(sql`UPDATE security_routine_runs SET finished_at = ${at}, examined = ${tally.examined}, recorded = ${tally.recorded} WHERE id = ${runId} AND finished_at IS NULL`)
 }
 
+effect function modelCasesToday(nowMs: number, unlisted: boolean) {
+  const dayStart = `${(try isoAt(nowMs)).slice(0, 10)}T00:00:00.000Z`
+  const lane = unlisted ? sql`${unlistedCase("d.case_id")}` : sql`NOT ${unlistedCase("d.case_id")}`
+  const used = try first(Used, sql`SELECT COALESCE(SUM(d.model_calls), 0) AS calls FROM security_routine_decisions d WHERE d.decided_at >= ${dayStart} AND ${lane}`)
+  return Math.floor((used?.calls ?? 0) / 2)
+}
+
+effect function bothLanes(runId: number, mode: ActiveMode, nowMs: number, limits: RoutineLimits, tally: Tally) {
+  const allowed = tally.modelLeft
+  try passed(runId, mode, nowMs, limits, tally, false)
+  tally.modelLeft = tally.modelLeft < allowed ? 0 : Math.min(limits.modelCasesPerRun, unlistedDailyShare - try modelCasesToday(nowMs, true))
+  return try passed(runId, mode, nowMs, limits, tally, true)
+}
+
 export effect function runRoutineDecisions(mode: ActiveMode, source: RoutineSource, limits: RoutineLimits) {
   const nowMs = try Clock.currentTimeMillis
   const runId = try leased(mode, source, nowMs, limits)
   if (runId === undefined) return undefined
-  const dayStart = `${(try isoAt(nowMs)).slice(0, 10)}T00:00:00.000Z`
-  const used = try first(Used, sql`SELECT COALESCE(SUM(model_calls), 0) AS calls FROM security_routine_decisions WHERE decided_at >= ${dayStart}`)
-  const tally: Tally = { examined: 0, recorded: 0, modelLeft: Math.min(limits.modelCasesPerRun, limits.modelCasesPerDay - Math.floor((used?.calls ?? 0) / 2)) }
-  const counted = passed(runId, mode, nowMs, limits, tally) catch effect (error) => {
+  const tally: Tally = { examined: 0, recorded: 0, modelLeft: Math.min(limits.modelCasesPerRun, limits.modelCasesPerDay - try modelCasesToday(nowMs, false)) }
+  const counted = bothLanes(runId, mode, nowMs, limits, tally) catch effect (error) => {
     try finished(runId, tally)
     throw error
   }

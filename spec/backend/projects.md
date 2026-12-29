@@ -69,9 +69,9 @@ registry triggers keep the project row at that appended revision
 import closureConsent as C from "./closureConsent"
 type Status = Active | Paused
 type Tier = Community | Featured | Retired
-type Retirement = NotRetired | OwnerRemoved | AdminDelisted | RestrictionRetired
+type Retirement = NotRetired | OwnerRemoved | AdminDelisted | RestrictionRetired | NeverListed
 type RevisionKind = Created | Activated | OwnerUpdate | RepositoryAppended | Removed | AdminHold | AdminDelist
-  | AdminException | RestrictionRetirement | CommunityRestored | Placement | ConsentChanged | VaultRegistered
+  | AdminException | RestrictionRetirement | CommunityRestored | Placement | ConsentChanged | VaultRegistered | ListingOpened
 type Revision = { number: int, kind: RevisionKind, status: Status, tier: Tier, by: int }
 type ApplicationPhase = NoApplication | ApplicationPending | ApplicationPublished | ApplicationCancelled | ApplicationDecidedLegacy
 type Participation = OpenParticipation | Archived | PermissionRequired
@@ -171,19 +171,23 @@ type Creation = { authority: AuthorityRead, facts: RepositoryFacts, fieldsComple
 pure def licenseRecorded(l: License): bool = l.url > 0 and l.commit > 0 and l.digest > 0
 pure def licenseValid(l: License): bool =
   if (l.terms == UnknownTerms) l.url == 0 and l.commit == 0 and l.digest == 0 else licenseRecorded(l)
-pure def creationValid(p: Project, by: int, creation: Creation): bool =
-  p.revision == 0 and currentAuthority(p, by, creation.authority) and creation.facts.repository == primary(p) and
+pure def creationValid(p: Project, by: int, creation: Creation): bool = p.revision == 0 and listingFactsValid(p, by, creation)
+pure def listingFactsValid(p: Project, by: int, creation: Creation): bool =
+  currentAuthority(p, by, creation.authority) and creation.facts.repository == primary(p) and
   creation.facts.owner > 0 and creation.facts.public and creation.facts.branch > 0 and
   creation.fieldsComplete and licenseValid(creation.license) and honorSystemValid(creation.reward) and
   shareValid(creation.reward) and creation.shareHistory == List()
-pure def created(by: int, creation: Creation, p: Project): Project =
-  { ...revised(Created, by, Paused, Community, p), creator: by, steward: creation.facts.owner,
+pure def created(by: int, creation: Creation, p: Project): Project = { ...listedAs(Created, by, creation, p), creator: by }
+pure def listedAs(kind: RevisionKind, by: int, creation: Creation, p: Project): Project =
+  { ...revised(kind, by, Paused, Community, p), steward: creation.facts.owner,
     starts: List({ repositoryId: primary(p), month: p.month }), fieldsComplete: true, branch: creation.facts.branch,
     license: creation.license, consent: C::newProjectConsent(creation.fundingChoice, creation.closureChecked),
     honorSystem: creation.reward.honor == HonorTrue, share: creation.reward.share, shareHistory: List() }
+pure def referrerValid(by: int, creation: Creation): bool =
+  creation.referrer >= 0 and creation.referrer != by and (creation.referrer == 0 or creation.referrerOpen)
 pure def canCreate(p: Project, by: int, creation: Creation): bool =
   (p.application == NoApplication or p.application == ApplicationCancelled) and creationValid(p, by, creation) and
-  creation.referrer >= 0 and creation.referrer != by and (creation.referrer == 0 or creation.referrerOpen)
+  referrerValid(by, creation)
 pure def create(p: Project, by: int, creation: Creation): Project = { ...created(by, creation, p), referrer: creation.referrer }
 pure def canPublishApplication(p: Project, by: int, creation: Creation): bool =
   p.application == ApplicationPending and by == p.applicant and creationValid(p, by, creation) and p.referrer != by
@@ -206,10 +210,77 @@ pure def alwaysCreatedFacts(p: Project): bool =
   (p.revision == 0 implies p.creator == 0 and p.retirement == NotRetired and p.status == Paused)
 pure def alwaysPublishedApplicationCreated(p: Project): bool =
   p.application == ApplicationPublished implies p.revision > 0 and p.creator == p.applicant
-pure def stepCreatorFixed(before: Project, after: Project): bool =
-  before.creator > 0 implies after.creator == before.creator and after.referrer == before.referrer
+pure def stepCreatorFixed(before: Project, via: str, after: Project): bool =
+  before.creator > 0 implies ((after.creator == before.creator and after.referrer == before.referrer) or via == "listUnlisted")
 pure def lawDecidedLegacyApplicationsRefuse(p: Project, by: int, creation: Creation): bool =
   p.application == ApplicationDecidedLegacy implies not(canPublishApplication(p, by, creation)) and not(canCancelApplication(p, by))
+```
+
+### A repository that takes private reports has an unlisted record, and listing it runs every creation check
+
+A public repository that uses Slopbot can take private security reports
+without being listed on Slop Cash
+([private reports](../security/privateReports.md); operator decision,
+28 December 2026). Its reports need a project to belong to, so turning them on
+records one: revision 1 is paused, retired and `NeverListed`, and its manifest
+says `listingTier: "unlisted"`. A repository administrator opens it, from the
+live read of the repository. It names no license and holds no pool, vault,
+share, promise or closure consent, and it is never public: the project list,
+its page, its revisions and every reader of registered projects answer as if
+it did not exist, except the private-report readers. Nothing revises it. An
+owner save, a stored update, a branch move, a vault registration, a removal, a
+placement and an administrator exception all refuse it, the setup check never
+activates it, and no admission scan is queued for it.
+
+Listing the repository later (`POST /api/v1/projects`) lists that same record,
+so its reports keep their project and their history. Listing it passes every
+check a creation passes and nothing less. It appends a `ListingOpened`
+revision: paused, in Community, with the creation's steward, branch, license,
+consent, promise and share, counting work from the month it is listed, as a
+creation does. The unlisted revision is never published, so a listed record's
+public history begins at its second revision, and a registry read accepts a
+history that begins at the first or second and refuses any other. The setup check then queues the admission scan. The account that
+lists it becomes its creator, so whoever opened the record holds nothing in the
+project by having done so. The record had no referrer, so the one the
+listing names is recorded then and never changes afterwards.
+
+```quint
+type Opening = { authority: AuthorityRead, repositoryAdmin: bool, facts: RepositoryFacts }
+pure def canOpenUnlisted(p: Project, by: int, opening: Opening): bool =
+  (p.application == NoApplication or p.application == ApplicationCancelled) and p.revision == 0 and
+  currentAuthority(p, by, opening.authority) and opening.repositoryAdmin and opening.facts.repository == primary(p) and
+  opening.facts.owner > 0 and opening.facts.public and opening.facts.branch > 0
+pure def openUnlisted(p: Project, by: int, opening: Opening): Project =
+  { ...revised(Created, by, Paused, Retired, p), retirement: NeverListed, creator: by, steward: opening.facts.owner, referrer: 0,
+    starts: List({ repositoryId: primary(p), month: p.month }), fieldsComplete: false, branch: opening.facts.branch,
+    license: noLicense, consent: C::Absent, honorSystem: false, share: 0, shareHistory: List() }
+pure def canListUnlisted(p: Project, by: int, creation: Creation): bool =
+  p.revision > 0 and p.retirement == NeverListed and listingFactsValid(p, by, creation) and referrerValid(by, creation)
+pure def listUnlisted(p: Project, by: int, creation: Creation): Project =
+  { ...listedAs(ListingOpened, by, creation, p), retirement: NotRetired, creator: by, referrer: creation.referrer }
+pure val opening1: Opening = { authority: owner1, repositoryAdmin: true, facts: facts1 }
+pure val openingValues = Set(opening1, { ...opening1, repositoryAdmin: false }, { ...opening1, facts: { ...facts1, public: false } },
+  { ...opening1, authority: { ...owner1, permission: PermissionUnavailable } })
+pure def alwaysNeverListedIsBare(p: Project): bool =
+  (p.revision == 0 or p.retirement == NeverListed) implies
+    (p.status == Paused and p.repositories.length() == 1 and not(p.funded) and p.vaults == noVaults and
+     p.economic.length() == 0 and p.share == 0 and p.shareHistory.length() == 0 and not(p.honorSystem) and
+     p.application != ApplicationPublished)
+pure def stepNeverListedChangesOnlyByListing(before: Project, via: str, after: Project): bool =
+  before.retirement == NeverListed implies (after.revision == before.revision or via == "listUnlisted")
+pure def stepNeverListedOnlyByOpening(before: Project, via: str, after: Project): bool =
+  (after.retirement == NeverListed and before.retirement != NeverListed) implies via == "openUnlisted"
+pure def lawListingAnUnlistedRecordNeedsEveryCreationCheck(p: Project, by: int, creation: Creation): bool =
+  canListUnlisted(p, by, creation) implies canCreate({ ...p, revision: 0, application: NoApplication }, by, creation)
+pure def lawUnlistedRecordRefusesOwnersAndAdministrators(p: Project, by: int, change: OwnerChange, exception: Exception,
+  registration: VaultRegistration, removal: Removal): bool =
+  p.retirement == NeverListed implies
+    (not(canPublishOwnerRevision(p, by, change)) and not(canPublishUpdate(p, by, change)) and not(canAdminRevise(p, by, exception)) and
+     not(canRegisterVault(p, by, registration)) and not(canRemove(p, by, removal)))
+pure def sometimesPrivateReportsOnly(p: Project): bool = p.retirement == NeverListed
+pure def sometimesListedAfterPrivateReports(p: Project): bool = p.history.some(r => r.kind == ListingOpened) and p.tier == Community
+pure val eval_witness_sometimesListedAfterPrivateReports = (
+  ("cancelApplication", 1), ("openUnlisted", 1, opening1), ("listUnlisted", 1, creation1))
 ```
 
 ### An external prize opens through self-service with its rules, its event window and its founder's pledge, before the event starts
@@ -407,7 +478,7 @@ pure def appendsValid(p: Project, by: int, appends: List[NewRepository]): bool =
   p.repositories.length() + appends.length() <= 20 and
   appends.every(a => appendable(p, by, a) and appends.select(b => b.facts.repository == a.facts.repository).length() == 1)
 pure def changeValid(p: Project, by: int, change: OwnerChange): bool =
-  p.revision > 0 and p.retirement != RestrictionRetired and change.expectedRevision == p.revision and
+  p.revision > 0 and p.retirement != RestrictionRetired and p.retirement != NeverListed and change.expectedRevision == p.revision and
   currentAuthority(p, by, change.authority) and not(change.restrictedField) and
   (change.fieldsComplete or p.status == Paused) and
   (change.presentation or change.executable or change.financial or change.consent != ConsentUntouched) and
@@ -557,7 +628,7 @@ pure def stepShareHistoryOnlyAppends(before: Project, via: str, after: Project):
   via != "adminRevise" implies (after.shareHistory == before.shareHistory or
     after.shareHistory == before.shareHistory.append({ throughMonth: before.month, basisPoints: before.share }))
 pure def stepOpenMonthShareKept(before: Project, via: str, after: Project): bool =
-  (before.revision > 0 and via != "adminRevise") implies shareOf(after, before.month) == shareOf(before, before.month)
+  (before.revision > 0 and via != "adminRevise" and via != "listUnlisted") implies shareOf(after, before.month) == shareOf(before, before.month)
 pure def lawShareChangeStartsNextMonth(p: Project, share: int): bool =
   (share != p.share and not(p.shareHistory.some(e => e.throughMonth >= p.month))) implies
     shareOf({ ...p, share: share, shareHistory: prospectiveShare(p, share) }, p.month) == p.share and
@@ -639,8 +710,8 @@ pure def alwaysRepositoryStarts(p: Project): bool =
 pure def stepRepositoriesRetained(before: Project, after: Project): bool =
   after.repositories.length() >= before.repositories.length() and before.repositories.every(id => after.repositories.includes(id)) and
   primary(after) == primary(before)
-pure def stepRepositoryStartsRetained(before: Project, after: Project): bool =
-  before.revision > 0 implies before.starts.every(start => after.starts.includes(start))
+pure def stepRepositoryStartsRetained(before: Project, via: str, after: Project): bool =
+  (before.revision > 0 and via != "listUnlisted") implies before.starts.every(start => after.starts.includes(start))
 pure def repositoryEligible(p: Project, repositoryId: int, period: int): bool =
   p.starts.some(start => start.repositoryId == repositoryId and period >= start.month)
 ```
@@ -666,7 +737,7 @@ pure def lawConsentOnlySaveRecordsConsentChange(p: Project, by: int, change: Own
      publishOwnerRevision(p, by, change).consent == consentAfter(p.consent, change.consent))
 pure def stepConsentChangesOnlyByOwnerOrAdministratorRevision(before: Project, via: str, after: Project): bool =
   (before.revision > 0 and after.consent != before.consent) implies
-    (via == "publishOwnerRevision" or via == "publishUpdate" or via == "adminRevise")
+    (via == "publishOwnerRevision" or via == "publishUpdate" or via == "adminRevise" or via == "listUnlisted")
 ```
 
 ### A current maintainer removes a project and a lost reply can be retried
@@ -694,7 +765,7 @@ retirement and tier disagree, which no reachable state has; the law now names
 ```quint
 type Removal = { authority: AuthorityRead, expectedRevision: int }
 pure def canRemove(p: Project, by: int, removal: Removal): bool =
-  p.revision > 0 and currentAuthority(p, by, removal.authority) and
+  p.revision > 0 and p.retirement != NeverListed and currentAuthority(p, by, removal.authority) and
   (p.retirement != NotRetired or removal.expectedRevision == p.revision)
 pure def ownerRetired(p: Project): bool = p.retirement == OwnerRemoved or p.retirement == AdminDelisted
 pure def remove(p: Project, by: int, removal: Removal): Project =
@@ -758,7 +829,7 @@ pure def vaultRecorded(vaults: VaultRecords, purpose: VaultPurpose): bool =
   if (purpose == OrdinaryVault) vaults.ordinary else vaults.bounty
 pure def canRegisterVault(p: Project, by: int, registration: VaultRegistration): bool =
   val owner = registration.authority.actor
-  by == vaultSetup and p.revision > 0 and p.retirement != RestrictionRetired and
+  by == vaultSetup and p.revision > 0 and p.retirement != RestrictionRetired and p.retirement != NeverListed and
   currentAuthority(p, owner, registration.authority) and (owner == p.steward or registration.repositoryAdmin) and
   registration.finalized and not(vaultRecorded(p.vaults, registration.purpose)) and
   not(registration.purpose == BountyVault and registration.feeOnTop) and
@@ -844,7 +915,7 @@ pure def lawBranchMoveKeepsStatusAndFunding(p: Project, by: int, branchChange: B
 pure def lawRetiredBranchNeverMoves(p: Project, by: int, branchChange: BranchChange): bool =
   p.tier == Retired implies not(canMoveBranch(p, by, branchChange))
 pure def stepBranchMovesOnlyByVerifiedChange(before: Project, via: str, after: Project): bool =
-  (before.revision > 0 and after.branch != before.branch) implies via == "moveBranch"
+  (before.revision > 0 and after.branch != before.branch) implies (via == "moveBranch" or via == "listUnlisted")
 pure def sometimesBranchMoved(p: Project): bool = p.revision > 0 and p.branch == 2 and p.history.some(r => r.kind == OwnerUpdate)
 pure val branchChange1: BranchChange = { authority: owner1, repositoryAdmin: true, expectedRevision: 2, target: 2, declared: true,
   headCurrent: true, fieldsComplete: true, clearance: ClearanceRetained }
@@ -928,7 +999,7 @@ pure def holdOf(p: Project, exception: Exception): Exception =
     reward: { ...exception.reward, honor: if (p.honorSystem) HonorTrue else HonorOmitted, share: p.share }, license: p.license,
     consent: p.consent, appended: List(), shareHistory: p.shareHistory }
 pure def canAdminRevise(p: Project, by: int, exception: Exception): bool =
-  p.administrators.includes(by) and p.revision > 0 and
+  p.administrators.includes(by) and p.revision > 0 and p.retirement != NeverListed and
   exception.expectedRevision == p.revision and exception.reason > 0 and exceptionChanges(p, exception) and
   exception.steward > 0 and exception.network > 0 and exception.asset > 0 and honorSystemValid(exception.reward) and
   licenseValid(exception.license) and exceptionAppendsValid(p, exception.appended) and
@@ -990,7 +1061,7 @@ money. These registry steps are helpers, not events: they have no sender of
 their own, and only the composition performs them, with the enforcement
 decision, in the same batch. No other registry event lists a retired project
 again, except an administrator exception on a project the owner removed or an
-administrator delisted (above).
+administrator delisted, and the listing of a never-listed record (both above).
 
 ```quint
 pure def retirableForRestriction(p: Project): bool = p.revision > 0 and p.retirement == NotRetired
@@ -1006,7 +1077,8 @@ pure def lawRemovedNeverRestored(p: Project): bool =
   (ownerRetired(p) and alwaysRetirementConsistent(p)) implies (withCommunityRestored(true, p).revision == p.revision and withCommunityRestored(true, p).tier == Retired)
 pure def stepNoRegistryEventUnretires(before: Project, via: str, after: Project): bool =
   (before.retirement != NotRetired and after.retirement == NotRetired) implies
-    (via == "adminRevise" and before.retirement != RestrictionRetired)
+    ((via == "adminRevise" and before.retirement != RestrictionRetired and before.retirement != NeverListed) or
+     (via == "listUnlisted" and before.retirement == NeverListed))
 ```
 
 ### Funding is a fact of the current revision and the clock only advances
@@ -1077,10 +1149,14 @@ pure val pValues = Set(initial, { ...initial, application: ApplicationDecidedLeg
   { ...initial, revision: 1, creator: 1, steward: 1, branch: 1, license: license1, tier: Retired, retirement: RestrictionRetired,
     history: List({ number: 1, kind: RestrictionRetirement, status: Paused, tier: Retired, by: 0 }) },
   { ...initial, revision: 1, creator: 1, steward: 1, branch: 1, license: license1, tier: Retired, retirement: OwnerRemoved,
-    history: List({ number: 1, kind: Removed, status: Paused, tier: Retired, by: 1 }) })
+    history: List({ number: 1, kind: Removed, status: Paused, tier: Retired, by: 1 }) },
+  { ...initial, application: ApplicationCancelled, revision: 1, creator: 1, steward: 1, referrer: 0, branch: 1, tier: Retired, retirement: NeverListed,
+    history: List({ number: 1, kind: Created, status: Paused, tier: Retired, by: 1 }) })
 pure val repositoryValues = Set(1, 2)
 pure val tierValues = Set(Community, Featured)
 pure val weight_create = 6
+pure val weight_openUnlisted = 4
+pure val weight_listUnlisted = 4
 pure val weight_publishApplication = 6
 pure val weight_activate = 4
 pure val weight_publishOwnerRevision = 4

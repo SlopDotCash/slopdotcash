@@ -343,7 +343,8 @@ pure val evidenceReadValues = Set({ assessment: 1, present: false }, { assessmen
 
 The composition appends the repository here and in the registry in one batch,
 and mirrors each new registry revision, its steward and the listing account
-(the creator of revision 1, or the applicant who published it). The migration-0075 set
+(the creator of revision 1, the applicant who published it, or the account that
+listed an [unlisted record](../backend/projects.md)). The migration-0075 set
 never grows to an appended repository. The project API's repository read
 observes a new node id for a listed repository id (deleted and recreated, or
 transferred) as a new identity epoch; the earlier identity's assessments and

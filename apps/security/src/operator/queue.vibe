@@ -1,23 +1,27 @@
 // spec/security/assessment.md, "Attempts are permanent, version-bound and finish once"; spec/security/reportDeposit.md, "A report that waits for its deposit belongs to its reporter alone"; spec/security/screening.md, "Claim queued, unavailable or expired work for the current revision"
-import { isoAt, isoNow, millisOf } from "@repo/platform/clock"
+import { isoNow, millisOf } from "@repo/platform/clock"
 import { operatorBearerAuthorized } from "@repo/platform/crypto"
 import { first, rows, sql } from "@repo/platform/d1"
 import { answered, json } from "@repo/platform/http"
+import { unlistedDailyShare } from "../../gen/security__privateReports.effect.vibe"
 import { ownerBudgetMs } from "../analysis/route.vibe"
 import { retryForOperator } from "../assessment/routes.vibe"
 import { importGithubReports } from "../cases/receiptCheck.vibe"
 import {
+  PRIVATE_REPORT_TOTALS_PATH,
   SECURITY_QUEUE_PATH,
   SECURITY_QUEUE_SCHEMA,
 } from "../client/operator.vibe"
 import { depositHeld } from "../deposit/held.vibe"
 import { depositHeldOn } from "../deposit/hold.ts"
 import { depositSweep } from "../deposit/sweep.vibe"
+import { unlistedCase } from "../privateReports/lane.ts"
+import { analysesToday, screeningsToday, unlistedTotals } from "../privateReports/record.vibe"
 import { routineSweep } from "../routine/routes.vibe"
 import { routeQualified } from "../screening/notify.vibe"
 import { screenSubmission } from "../screening/run.vibe"
 import { phaseName, screeningAt } from "../screening/store.vibe"
-import { sendOwnerReminders } from "./reminders.vibe"
+import { sendOwnerReminders, sendUnlistedReminders } from "./reminders.vibe"
 import { failureShape } from "../receipt/github.vibe"
 
 export const RETRY_ATTEMPT_LIMIT = 4
@@ -46,9 +50,11 @@ export type SecurityQueueAnswer =
   | { readonly ran: false; readonly reason: "daily-limit" | "none-eligible" | "not-started"; readonly routed: number }
 
 const routeLimit = 5
+const turnMs = 5 * 60 * 1000
 
 schema OpenRow {
   id: string
+  unlisted: number
   project_id: string
   created_at: string
   analyzable: number
@@ -57,7 +63,7 @@ schema OpenRow {
   latest_started_at: string | null
 }
 
-schema DailyCount {
+schema StartCount {
   n: number
 }
 
@@ -72,6 +78,7 @@ schema RoutingCursor {
 
 schema ScreeningRow {
   submission_id: string
+  unlisted: number
   project_id: string
   screening_state: string
   started_at: string | null
@@ -82,7 +89,7 @@ schema ScreeningRow {
 }
 
 effect function openReports() {
-  return try rows(OpenRow, sql`SELECT c.id, c.project_id, c.created_at,
+  return try rows(OpenRow, sql`SELECT c.id, ${unlistedCase("c.id")} AS unlisted, c.project_id, c.created_at,
       COALESCE(i.case_id IS NULL OR i.review_decision = 'forward'
         OR (i.review_decision IS NULL AND i.screening_state = 'legitimate'), 0) AS analyzable,
       (SELECT COUNT(*) FROM security_case_analyses a
@@ -102,7 +109,7 @@ effect function openReports() {
 }
 
 effect function openScreenings() {
-  return try rows(ScreeningRow, sql`SELECT i.submission_id, c.project_id, i.screening_state, i.screening_started_at AS started_at,
+  return try rows(ScreeningRow, sql`SELECT i.submission_id, ${unlistedCase("c.id")} AS unlisted, c.project_id, i.screening_state, i.screening_started_at AS started_at,
       (SELECT r.created_at FROM security_intake_reports r WHERE r.submission_id = i.submission_id AND r.version = i.report_version) AS saved_at,
       (SELECT COUNT(*) FROM security_intake_events e WHERE e.submission_id = i.submission_id AND e.kind = 'screen-start'
         AND e.at >= (SELECT r.created_at FROM security_intake_reports r WHERE r.submission_id = i.submission_id AND r.version = i.report_version)) AS attempts,
@@ -145,8 +152,10 @@ function retryEligible(row: OpenRow, nowMs: number): boolean {
 }
 
 export effect function readSecurityQueue() {
-  const nowMs = try Clock.currentTimeMillis
-  const found = try openReports()
+  return summarised((try openReports()).filter((row) => row.unlisted === 0), try Clock.currentTimeMillis)
+}
+
+function summarised(found: ReadonlyArray<OpenRow>, nowMs: number) {
   const projects = new Map<string, { projectId: string; open: number; withoutAnalysis: number; analysisFailed: number; undecidedOver7Days: number; oldestOpenAt: string }>()
   for (const row of found) {
     let entry = projects.get(row.project_id)
@@ -171,12 +180,8 @@ export effect function readSecurityQueue() {
 
 effect function receivedTotals() {
   const row = try first(TotalsRow, sql`SELECT COUNT(*) AS received, COUNT(DISTINCT project_id) AS projects
-    FROM security_cases WHERE submission_state = 'verified'`)
+    FROM security_cases WHERE submission_state = 'verified' AND NOT ${unlistedCase("security_cases.id")}`)
   return { received: row?.received ?? 0, projects: row?.projects ?? 0 }
-}
-
-effect function utcDayStart(nowMs: number) {
-  return `${(try isoAt(nowMs)).slice(0, 10)}T00:00:00.000Z`
 }
 
 export function routingWindow<Row>(unrouted: ReadonlyArray<Row>, start: number) {
@@ -185,14 +190,21 @@ export function routingWindow<Row>(unrouted: ReadonlyArray<Row>, start: number) 
   return [...unrouted.slice(offset), ...unrouted.slice(0, offset)].slice(0, routeLimit)
 }
 
+function inTurn<Row>(waiting: ReadonlyArray<Row>, nowMs: number): ReadonlyArray<Row> {
+  if (waiting.length === 0) return waiting
+  const offset = Math.floor(nowMs / turnMs) % waiting.length
+  return [...waiting.slice(offset), ...waiting.slice(0, offset)]
+}
+
 effect function routingStart() {
   const claimed = try first(RoutingCursor, sql`INSERT INTO security_routing_cursor(id, next_start) VALUES(1, ${routeLimit}) ON CONFLICT(id) DO UPDATE SET next_start = next_start + ${routeLimit} RETURNING next_start - ${routeLimit} AS start`)
   return claimed?.start ?? 0
 }
 
-effect function routeUnrouted(found: ReadonlyArray<ScreeningRow>) {
-  const unrouted = found.filter((entry) => entry.unrouted === 1)
-  const window = unrouted.length <= routeLimit ? unrouted : routingWindow(unrouted, try routingStart())
+effect function routeUnrouted(found: ReadonlyArray<ScreeningRow>, nowMs: number) {
+  const unrouted = found.filter((entry) => entry.unrouted === 1 && entry.unlisted === 0)
+  const listed = unrouted.length <= routeLimit ? unrouted : routingWindow(unrouted, try routingStart())
+  const window = [...listed, ...inTurn(found.filter((entry) => entry.unrouted === 1 && entry.unlisted === 1), nowMs).slice(0, routeLimit - listed.length)]
   let routed = 0
   for (const row of window) {
     const after = routeQualified(row.submission_id, row.project_id) catch effect () => {
@@ -206,20 +218,17 @@ effect function routeUnrouted(found: ReadonlyArray<ScreeningRow>) {
 }
 
 effect function remainingWork(nowMs: number) {
-  const screenings = (try openScreenings()).filter((entry) => screeningEligible(entry, nowMs)).length
-  const analyses = (try openReports()).filter((entry) => retryEligible(entry, nowMs)).length
+  const screenings = (try openScreenings()).filter((entry) => entry.unlisted === 0 && screeningEligible(entry, nowMs)).length
+  const analyses = (try openReports()).filter((entry) => entry.unlisted === 0 && retryEligible(entry, nowMs)).length
   return screenings + analyses
 }
 
-effect function startedToday(nowMs: number) {
-  const day = try utcDayStart(nowMs)
-  const analyses = try first(DailyCount, sql`SELECT COUNT(*) AS n FROM security_case_analyses WHERE started_at >= ${day}`)
-  const screenings = try first(DailyCount, sql`SELECT COUNT(*) AS n FROM security_intake_events WHERE kind = 'screen-start' AND at >= ${day}`)
-  return { analyses: analyses?.n ?? 0, screenings: screenings?.n ?? 0 }
+effect function startedToday(nowMs: number, unlisted: boolean) {
+  return { analyses: try analysesToday(nowMs, unlisted), screenings: try screeningsToday(nowMs, unlisted) }
 }
 
 effect function screeningStarts(submissionId: string) {
-  return (try first(DailyCount, sql`SELECT COUNT(*) AS n FROM security_intake_events WHERE submission_id = ${submissionId} AND kind = 'screen-start'`))?.n ?? 0
+  return (try first(StartCount, sql`SELECT COUNT(*) AS n FROM security_intake_events WHERE submission_id = ${submissionId} AND kind = 'screen-start'`))?.n ?? 0
 }
 
 effect function screeningRetry(found: ReadonlyArray<ScreeningRow>, nowMs: number) {
@@ -234,26 +243,37 @@ effect function screeningRetry(found: ReadonlyArray<ScreeningRow>, nowMs: number
   return undefined
 }
 
+effect function analysisRetry(found: ReadonlyArray<OpenRow>, nowMs: number) {
+  for (const row of found) {
+    if (!retryEligible(row, nowMs)) continue
+    if (try depositHeld(row.id)) continue
+    return try retryForOperator(row.id) ?? "not-started" as const
+  }
+  return undefined
+}
+
+effect function laneRetry(screenings: ReadonlyArray<ScreeningRow>, unlisted: boolean, limit: number, nowMs: number, routed: number) {
+  const lane = unlisted ? 1 : 0
+  const started = try startedToday(nowMs, unlisted)
+  if (started.screenings < limit) {
+    const phase = try screeningRetry(screenings.filter((row) => row.unlisted === lane), nowMs)
+    if (phase !== undefined) return { ran: true, work: "screening", state: phase, routed, remainingEligible: try remainingWork(try Clock.currentTimeMillis) } satisfies SecurityQueueAnswer
+  }
+  if (started.analyses >= limit) return { ran: false, reason: "daily-limit", routed } satisfies SecurityQueueAnswer
+  const state = try analysisRetry((try openReports()).filter((row) => row.unlisted === lane), nowMs)
+  if (state === "not-started") return { ran: false, reason: "not-started", routed } satisfies SecurityQueueAnswer
+  if (state !== undefined) return { ran: true, work: "analysis", state, routed, remainingEligible: try remainingWork(try Clock.currentTimeMillis) } satisfies SecurityQueueAnswer
+  return { ran: false, reason: started.screenings >= limit ? "daily-limit" : "none-eligible", routed } satisfies SecurityQueueAnswer
+}
+
 export effect function runSecurityQueueRetry() {
   const nowMs = try Clock.currentTimeMillis
   const found = try openScreenings()
-  const routed = try routeUnrouted(found)
-  const started = try startedToday(nowMs)
-  if (started.screenings < DAILY_ATTEMPT_LIMIT) {
-    const phase = try screeningRetry(found, nowMs)
-    if (phase !== undefined) {
-      return { ran: true, work: "screening", state: phase, routed, remainingEligible: try remainingWork(try Clock.currentTimeMillis) } satisfies SecurityQueueAnswer
-    }
-  }
-  if (started.analyses >= DAILY_ATTEMPT_LIMIT) return { ran: false, reason: "daily-limit", routed } satisfies SecurityQueueAnswer
-  for (const row of try openReports()) {
-    if (!retryEligible(row, nowMs)) continue
-    if (try depositHeld(row.id)) continue
-    const state = try retryForOperator(row.id)
-    if (state === undefined) return { ran: false, reason: "not-started", routed } satisfies SecurityQueueAnswer
-    return { ran: true, work: "analysis", state, routed, remainingEligible: try remainingWork(try Clock.currentTimeMillis) } satisfies SecurityQueueAnswer
-  }
-  return { ran: false, reason: started.screenings >= DAILY_ATTEMPT_LIMIT ? "daily-limit" : "none-eligible", routed } satisfies SecurityQueueAnswer
+  const routed = try routeUnrouted(found, nowMs)
+  const listed = try laneRetry(found, false, DAILY_ATTEMPT_LIMIT, nowMs, routed)
+  if (listed.ran) return listed
+  const unlisted = try laneRetry(found, true, unlistedDailyShare, nowMs, routed)
+  return unlisted.ran ? unlisted : listed
 }
 
 effect function remindersPass() {
@@ -262,6 +282,16 @@ effect function remindersPass() {
     return undefined
   }
   if (queue !== undefined) try sendOwnerReminders(queue)
+  unlistedReminders() catch effect () => {
+    try Effect.logError("security owner reminders: unlisted repositories failed")
+    return undefined
+  }
+}
+
+effect function unlistedReminders() {
+  const nowMs = try Clock.currentTimeMillis
+  const waiting = summarised((try openReports()).filter((row) => row.unlisted === 1), nowMs).filter((entry) => entry.undecidedOver7Days > 0)
+  try sendUnlistedReminders(inTurn(waiting, nowMs), nowMs)
 }
 
 effect function answer() {
@@ -285,4 +315,10 @@ effect function answer() {
   return json({ error: "method_not_allowed" }, 405, { ...cacheHeaders, allow: "GET, HEAD, POST" })
 }
 
-export const operatorQueueRoutes = HttpRouter.add("*", SECURITY_QUEUE_PATH, answered(answer()))
+effect function totalsAnswer() {
+  const request = try HttpServerRequest.HttpServerRequest
+  if (!(try (try SecurityQueueAccess).authorized(request.headers.authorization))) return json({ error: "not_found" }, 404)
+  return json({ schema: "slop-private-report-totals-v1", generatedAt: try isoNow(), ...(try unlistedTotals()) }, 200, cacheHeaders)
+}
+
+export const operatorQueueRoutes = Layer.mergeAll(HttpRouter.add("*", SECURITY_QUEUE_PATH, answered(answer())), HttpRouter.add("GET", PRIVATE_REPORT_TOTALS_PATH, answered(totalsAnswer())))

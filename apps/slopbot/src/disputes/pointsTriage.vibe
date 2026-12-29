@@ -43,7 +43,7 @@ effect function availability(appealKey: string, projectId: string, appellantGith
   const ref = { owner: path[1] ?? "", repo: path[2] ?? "", repositoryId: Number(repository.id) }
   const currentScope = () => effect { return scopeAllows(try observe(ref), projectId, "contributor") }
   if (!(try currentScope())) return { availability: "Restricted" as const }
-  const gathered = try accessFacts({ owner: ref.owner, repo: ref.repo, repositoryId: repository.id, login, githubId: appellantGithubId, includeRepository: false })
+  const gathered = try accessFacts({ owner: ref.owner, repo: ref.repo, repositoryId: repository.id, login, githubId: appellantGithubId, includeRepository: false, byId: false })
   const { facts } = gathered
   if (facts.lookup !== "LookupInstalled" || !facts.tokenIssued) return { availability: "NoInstallation" as const }
   return { availability: "Available" as const, installationId: facts.installationId, currentScope }

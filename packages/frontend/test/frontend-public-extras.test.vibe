@@ -81,7 +81,14 @@ describe("public extra routes and heads", () => {
     assert.deepStrictEqual(extraRouteHead({ kind: "CardDeposit", owner: "Octo-Org", repo: "repo.js", number: "12" }), { title: "Pay a deposit for your pull request · Slop", canonical: undefined })
     assert.deepStrictEqual(extraRouteOf("/slopbot/deposit-terms"), { kind: "Terms", name: "slopbot/deposit-terms" })
     assert.deepStrictEqual(extraRouteHead({ kind: "Terms", name: "slopbot/deposit-terms" }), { title: "Deposit terms for Slopbot · Slop", canonical: `${SITE_ORIGIN}/slopbot/deposit-terms` })
-    assert.deepStrictEqual(extraRouteHead({ kind: "CardSetup" }), { title: "Set up cards for new contributors · Slop", canonical: undefined })
+    assert.deepStrictEqual(extraRouteHead({ kind: "CardSetup" }), { title: "Set up your repository · Slop", canonical: undefined })
+  })
+  // spec/backend/privateReportSetup.md, "The report page opens only while a report could be sent"
+  it("recognizes a repository's report page by its whole address, with no canonical and no repository in the title", () => {
+    const page = extraRouteOf("/report/Octo-Org/repo.js/")
+    assert.deepStrictEqual(page, { kind: "Report", owner: "Octo-Org", repo: "repo.js" })
+    assert.deepStrictEqual(["/report", "/report/o", "/report/o/r/1"].map(extraRouteOf), [undefined, undefined, undefined])
+    assert.deepStrictEqual(extraRouteHead({ kind: "Report", owner: "Octo-Org", repo: "repo.js" }), { title: "Report a security problem · Slop", canonical: undefined })
   })
 })
 

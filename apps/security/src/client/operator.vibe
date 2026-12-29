@@ -1,4 +1,4 @@
-// spec/security/assessment.md, "Attempts are permanent, version-bound and finish once"; spec/security/screening.md, "Claim queued, unavailable or expired work for the current revision"
+// spec/security/privateReports.md, "Counts for the operator name no repository"; spec/security/assessment.md, "Attempts are permanent, version-bound and finish once"; spec/security/screening.md, "Claim queued, unavailable or expired work for the current revision"
 import { type AnyRoute, route } from "@repo/platform/route"
 
 export const SECURITY_QUEUE_PATH = "/api/v1/operator/security-queue"
@@ -71,4 +71,24 @@ export const runSecurityQueueRoute = route({
   cache: "no-store",
 })
 
-export const operatorApi: ReadonlyArray<AnyRoute> = [readSecurityQueueRoute, runSecurityQueueRoute]
+export const PRIVATE_REPORT_TOTALS_PATH = "/api/v1/operator/private-reports"
+
+export schema PrivateReportTotals {
+  readonly schema: "slop-private-report-totals-v1"
+  readonly generatedAt: string
+  readonly repositoriesOn: number
+  readonly reportsReceived: number
+}
+
+export const readPrivateReportTotals = route({
+  method: "GET",
+  path: PRIVATE_REPORT_TOTALS_PATH,
+  access: "public",
+  limitKib: 1,
+  request: undefined,
+  answer: PrivateReportTotals,
+  rejected: "not_found",
+  cache: "no-store",
+})
+
+export const operatorApi: ReadonlyArray<AnyRoute> = [readSecurityQueueRoute, runSecurityQueueRoute, readPrivateReportTotals]

@@ -114,8 +114,8 @@ effect function boundRevisions(revisions: ReadonlyArray<Revision>, projects: Rea
   if (revisions.length > 10_000) throw new RegistryRefused({ message: "project revisions must be a bounded array" })
   const latest = new Map<string, number>()
   for (const entry of revisions) {
-    const previous = latest.get(entry.projectId) ?? 0
-    if (entry.manifest.id !== entry.projectId || entry.revision !== previous + 1 || (try sha256Hex(JSON.stringify(entry.manifest))) !== entry.manifestSha256) {
+    const previous = latest.get(entry.projectId)
+    if (entry.manifest.id !== entry.projectId || (previous === undefined ? entry.revision !== 1 && entry.revision !== 2 : entry.revision !== previous + 1) || (try sha256Hex(JSON.stringify(entry.manifest))) !== entry.manifestSha256) {
       throw new RegistryRefused({ message: `project revision ${entry.projectId}@${entry.revision} is out of order or does not match its digest` })
     }
     latest.set(entry.projectId, entry.revision)

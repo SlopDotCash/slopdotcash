@@ -44,7 +44,7 @@ describe("Offer Slopbot to a maintainer", () => {
     await site.open("/slopbot");
     await site.click(add);
     await at("/slopbot/setup");
-    await shown(named("heading", "Set up cards for new contributors", { level: 1 })).toMatchObject({ visible: true });
+    await shown(named("heading", "Set up your repository", { level: 1 })).toMatchObject({ visible: true });
     await shown({ text: "Sign in with GitHub to set up a repository." }).toMatchObject({ visible: true });
   });
 });

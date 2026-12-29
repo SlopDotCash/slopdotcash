@@ -8,7 +8,7 @@ import { Notices } from "@repo/ports/operations"
 import { type Event, type Registry, type RegistryObservation, type RegistryRead, apply, decodeEvent, decodeState, initial, observation } from "../../../gen/backend__projectComposition.effect.vibe"
 import { platform } from "../../../gen/security__enforcement.effect.vibe"
 import { registryReadOf, repositoryClaim } from "../../projectRegistry/claims.vibe"
-import { type ProjectFacts, assetKeyIn, assetOf, byOf, clockStart, exclusionsOf, fieldsCompleteOf, fundedOf, idOf, licenseOf, mismatchOf, monthOf, networkOf, participationOf, projectState, repositoryIdsOf, repositoryKeysOf, rewardPromiseOf, sameExclusions, shareHistoryOf, statusOf, statusText, tierOf, tierText, vaultsOf } from "./codec.vibe"
+import { type ProjectFacts, assetKeyIn, assetOf, byOf, clockStart, exclusionsOf, fieldsCompleteOf, fundedOf, idOf, licenseOf, mismatchOf, monthOf, networkOf, participationOf, projectState, repositoryIdsOf, repositoryKeysOf, rewardPromiseOf, sameExclusions, shareHistoryOf, statusOf, statusText, tierOf, listingText, vaultsOf } from "./codec.vibe"
 import { EnforcementRows, type EnforcementScope, type RegistryMirror } from "@repo/ports/security"
 import { accountStanding } from "./facts.vibe"
 import { triagerRevocations } from "./triagers.vibe"
@@ -94,7 +94,8 @@ effect function submittedOf(projectId: string, recorded: Recorded | undefined, e
 
 effect function prospectOf(rows: ProjectRows, action: Action | undefined) {
   const event = action?.event
-  if (event?.type === "create") return { repository: event.creation.facts.repository, manifest: try submittedOf(rows.projectId, action?.revision, "create") } satisfies Prospect
+  if (event?.type === "create" || event?.type === "listUnlisted") return { repository: event.creation.facts.repository, manifest: try submittedOf(rows.projectId, action?.revision, event.type) } satisfies Prospect
+  if (event?.type === "openUnlisted") return { repository: event.opening.facts.repository, manifest: try submittedOf(rows.projectId, action?.revision, event.type) } satisfies Prospect
   const application = creationApplication(rows)
   if (application === undefined) return undefined
   const manifest = try manifestOf(application.manifest, `application ${application.id}`)
@@ -137,7 +138,15 @@ effect function trusted(rows: ProjectRows, state: Registry, action: Action, pros
   const { projectId, by } = action
   const event = action.event
   const steward = state.project.steward
-  if (event.type === "create" || event.type === "publishApplication") {
+  if (event.type === "openUnlisted") {
+    if (prospect === undefined) return event
+    return {
+      ...event,
+      account: try accountStanding({ actor: by, steward: event.opening.facts.owner }),
+      registry: try registryRead(projectId, prospect.repository, repositoryKeysOf(prospect.manifest)),
+    } satisfies Event
+  }
+  if (event.type === "create" || event.type === "publishApplication" || event.type === "listUnlisted") {
     if (prospect === undefined) return event
     return {
       ...event,
@@ -170,10 +179,11 @@ effect function loaded(projectId: string, rows: ReadonlyArray<Rows>, action: Act
   const backend = try projectRows(projectId, rows.slice(0, 3))
   const facts = { administrators: try administrators(), month: monthOf(try isoNow()) }
   const project = projectState(backend, facts)
-  const prospect = backend.project === undefined ? try prospectOf(backend, action) : undefined
-  const prospective = prospect === undefined ? project : { ...project, repositories: [prospect.repository], starts: [{ repositoryId: prospect.repository, month: clockStart }], network: networkOf(prospect.manifest), asset: assetKeyIn([], assetOf(prospect.manifest).identity) }
+  const prospect = backend.project === undefined || action?.event.type === "listUnlisted" ? try prospectOf(backend, action) : undefined
+  const chosen = prospect === undefined ? project : { ...project, network: networkOf(prospect.manifest), asset: assetKeyIn(backend.revisions.map((entry) => entry.manifest), assetOf(prospect.manifest).identity) }
+  const prospective = prospect === undefined || backend.project !== undefined ? chosen : { ...chosen, repositories: [prospect.repository], starts: [{ repositoryId: prospect.repository, month: clockStart }] }
   const mirror = mirrorOf(backend)
-  const security = try (try EnforcementRows).decode(projectId, rows.slice(3), prospect === undefined ? mirror : { ...mirror, repositoryGithubIds: [String(prospect.repository)] })
+  const security = try (try EnforcementRows).decode(projectId, rows.slice(3), prospect === undefined || backend.project !== undefined ? mirror : { ...mirror, repositoryGithubIds: [String(prospect.repository)] })
   const decoded = try decodeState({ project: prospective, security, exclusions: exclusionsOf(backend.current), setupRead: initial.setupRead })
   const state = { ...decoded, setupRead: action?.setupRead ?? observation(decoded) }
   return { rows: backend, state, event: action === undefined ? undefined : try trusted(backend, state, action, prospect) } satisfies Loaded
@@ -183,7 +193,7 @@ const claimsGeneration = sql`(SELECT COALESCE(MAX(rowid), 0) FROM project_reposi
 
 function claimsRegistry(event: Event | undefined): boolean {
   if (event?.type === "publishOwnerRevision" || event?.type === "publishUpdate") return event.change.appends.length > 0
-  return event?.type === "create" || event?.type === "publishApplication"
+  return event?.type === "create" || event?.type === "publishApplication" || event?.type === "openUnlisted" || event?.type === "listUnlisted"
 }
 
 function aggregate(projectId: string, scope: EnforcementScope, generation: Statement, action: Action | undefined) {
@@ -209,7 +219,7 @@ export interface Written {
 
 function factsOf(after: Registry): ProjectFacts {
   const project = after.project
-  return { status: project.status, tier: project.tier, steward: project.steward, participation: project.participation, repositories: project.repositories, fieldsComplete: project.fieldsComplete, consent: project.consent, network: project.network, asset: project.asset, exclusions: after.exclusions, branch: project.branch, license: project.license, honorSystem: project.honorSystem, vaults: project.vaults, share: project.share, shareHistory: project.shareHistory }
+  return { status: project.status, tier: project.tier, retirement: project.retirement, steward: project.steward, participation: project.participation, repositories: project.repositories, fieldsComplete: project.fieldsComplete, consent: project.consent, network: project.network, asset: project.asset, exclusions: after.exclusions, branch: project.branch, license: project.license, honorSystem: project.honorSystem, vaults: project.vaults, share: project.share, shareHistory: project.shareHistory }
 }
 
 function checked(manifest: Manifest, projectId: string, after: Registry, rows: ProjectRows) {
@@ -226,7 +236,7 @@ effect function stamp(projectId: string, recorded: Recorded | undefined, event: 
   if (recorded === undefined) throw new RevisionMissing({ projectId, event })
   const parsed = try Effect.try({ try: () => JSON.parse(recorded.manifestText) as unknown, catch: () => new RevisionMismatch({ projectId, field: "manifest" }) })
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new RevisionMismatch({ projectId, field: "manifest" })
-  const text = try Effect.try({ try: () => JSON.stringify({ ...parsed, status: statusText(after.project.status), listingTier: tierText(after.project.tier) }), catch: () => new RevisionMismatch({ projectId, field: "manifest" }) })
+  const text = try Effect.try({ try: () => JSON.stringify({ ...parsed, status: statusText(after.project.status), listingTier: listingText(after.project.tier, after.project.retirement) }), catch: () => new RevisionMismatch({ projectId, field: "manifest" }) })
   const manifest = try manifestOf(text, `revision of ${projectId}`)
   const field = checked(manifest, projectId, after, rows)
   if (field !== undefined) throw new RevisionMismatch({ projectId, field })
@@ -239,7 +249,7 @@ function keyWrites(projectId: string, manifest: Manifest) {
 
 effect function created(current: Loaded, after: Registry, action: Action, at: string) {
   const { projectId } = action
-  const stamped = try stamp(projectId, action.revision, "create", after, current.rows)
+  const stamped = try stamp(projectId, action.revision, action.event.type, after, current.rows)
   const actor = action.revision?.actor
   const reason = (action.revision?.reason ?? "").slice(0, 1000)
   return {
@@ -289,7 +299,7 @@ const enforcementKinds: ReadonlyArray<string> = ["RestrictionRetirement", "Commu
 
 function audience(projectId: string, revision: number): Statement {
   return sql`SELECT a.applicant_github_id AS recipient FROM projects p JOIN project_applications a ON a.id = p.source_application_id WHERE p.id = ${projectId}
-    UNION SELECT first.actor_github_id FROM projects p JOIN project_revisions first ON first.project_id = p.id AND first.revision = 1 WHERE p.id = ${projectId} AND p.source_application_id IS NULL AND first.actor_github_id IS NOT NULL
+    UNION SELECT first.actor_github_id FROM projects p JOIN project_revisions first ON first.project_id = p.id AND first.revision = COALESCE((SELECT k.revision FROM project_revision_kinds k WHERE k.project_id = p.id AND k.kind = 'ListingOpened'), 1) WHERE p.id = ${projectId} AND p.source_application_id IS NULL AND first.actor_github_id IS NOT NULL
     UNION SELECT json_extract(manifest, '$.steward.github.actorId') FROM project_revisions WHERE project_id = ${projectId} AND revision = ${revision} AND json_type(manifest, '$.steward.github.actorId') = 'text'`
 }
 
@@ -319,13 +329,14 @@ effect function appended(current: Loaded, after: Registry, action: Action, at: s
   if (last === undefined || last.number !== next) throw new RevisionMismatch({ projectId, field: "history" })
   if (byOf(last.kind, actor?.githubId ?? null) !== last.by) throw new RevisionMismatch({ projectId, field: "actor" })
   const pendingUpdate = updateApplication(current.rows)
+  const referrer = action.event.type === "listUnlisted" ? action.referrer : undefined
   const notices = enforcementKinds.includes(last.kind) ? [] : try revisionNotice(current, projectId, next, stamped, reason, actor, at)
   return {
     stamped,
     writes: [
       sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, actor_github_id, actor_github_login, created_at) SELECT ${projectId}, ${next}, ${stamped.text}, ${stamped.sha256}, ${reason}, ${actor?.githubId ?? null}, ${actor?.login ?? null}, ${at} WHERE EXISTS (SELECT 1 FROM projects WHERE id = ${projectId} AND revision = ${expected})`,
       sql`INSERT INTO project_revision_kinds (project_id, revision, kind) SELECT ${projectId}, ${next}, ${last.kind} WHERE EXISTS (SELECT 1 FROM project_revisions WHERE project_id = ${projectId} AND revision = ${next} AND manifest_sha256 = ${stamped.sha256} AND created_at = ${at})`,
-      sql`UPDATE projects SET status = ${statusText(after.project.status)}, revision = ${next}, manifest = ${stamped.text}, manifest_sha256 = ${stamped.sha256}, updated_at = ${at} WHERE id = ${projectId} AND revision = ${expected}`,
+      sql`UPDATE projects SET status = ${statusText(after.project.status)}, revision = ${next}, manifest = ${stamped.text}, manifest_sha256 = ${stamped.sha256}, updated_at = ${at}, referrer_github_id = coalesce(referrer_github_id, ${referrer?.githubId ?? null}), referrer_github_login = coalesce(referrer_github_login, ${referrer?.login ?? null}) WHERE id = ${projectId} AND revision = ${expected}`,
       ...action.event.type === "publishUpdate" && pendingUpdate !== undefined
         ? [sql`UPDATE project_applications SET status = 'approved', decided_at = ${at}, decided_by_github_id = ${pendingUpdate.applicant_github_id}, decided_by_github_login = ${pendingUpdate.applicant_github_login}, decision_reason = ${reason} WHERE id = ${pendingUpdate.id} AND status = 'pending' AND expected_revision = ${expected}`]
         : [],
@@ -339,7 +350,7 @@ effect function appended(current: Loaded, after: Registry, action: Action, at: s
 effect function backendWrites(current: Loaded, after: Registry, action: Action, at: string) {
   const before = current.state.project
   const event = action.event
-  if (event.type === "create") return try created(current, after, action, at)
+  if (event.type === "create" || event.type === "openUnlisted") return try created(current, after, action, at)
   if (event.type === "publishApplication") return try published(current, after, action, at)
   if (event.type === "cancelApplication") return before.application === "ApplicationCancelled" ? { writes: [], stamped: undefined } satisfies Written : cancelled(creationApplication(current.rows), at)
   if (event.type === "cancelUpdate") return before.update === "UpdateCancelled" ? { writes: [], stamped: undefined } satisfies Written : cancelled(updateApplication(current.rows), at)

@@ -12,6 +12,7 @@
     "/learn/",
     "/slopbot",
     "/slopbot/*",
+    "/report/*",
     "/prizes",
     "/prizes/*",
     "/blog",

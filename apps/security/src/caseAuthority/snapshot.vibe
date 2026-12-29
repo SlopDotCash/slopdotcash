@@ -3,6 +3,7 @@ import { rows, sql } from "@repo/platform/d1"
 import { Roles } from "@repo/platform/roles"
 import { Authority as RepositoryAuthority, Registry, Restrictions } from "@repo/ports/backend"
 import type { Authority } from "../../gen/security__cases.ts"
+import { unlistedAudience, unlistedAuthority } from "../privateReports/record.vibe"
 
 export interface ProgramApprovers {
   readonly technical: ReadonlyArray<string>
@@ -47,7 +48,8 @@ export effect function activeTriagers(caseId: string) {
 export effect function repositoryAuthority(scope: Pick<CaseScope, "projectId" | "viewerGithubId">) {
   const project = try (try Registry).project(scope.projectId)
   const first = project?.repositories[0]
-  if (project === undefined || first === undefined) return "denied" as const
+  if (project === undefined) return try unlistedAuthority(scope.projectId, scope.viewerGithubId)
+  if (first === undefined) return "denied" as const
   const read = try (try RepositoryAuthority).repository({ actorGithubId: scope.viewerGithubId, repositoryId: first.id })
   if (read.permission === "PermissionUnavailable" || read.installation === "InstallationUnavailable") return "unavailable" as const
   const granted = read.installation === "Installed" && (scope.viewerGithubId === project.stewardGithubId || read.permission === "PermissionVerified")
@@ -59,7 +61,8 @@ schema Candidate { github_id: string }
 export effect function ownerAudience(projectId: string) {
   const project = try (try Registry).project(projectId)
   const first = project?.repositories[0]
-  if (project === undefined || first === undefined) return undefined
+  if (project === undefined) return try unlistedAudience(projectId)
+  if (first === undefined) return undefined
   const found = try rows(Candidate, sql`SELECT actor_github_id AS github_id FROM project_revisions WHERE project_id = ${projectId} AND actor_github_id IS NOT NULL UNION SELECT a.applicant_github_id FROM projects p JOIN project_applications a ON a.id = p.source_application_id WHERE p.id = ${projectId}`)
   const candidates = [...new Set([...found.map((candidate) => candidate.github_id), project.stewardGithubId])]
   const authority = try RepositoryAuthority

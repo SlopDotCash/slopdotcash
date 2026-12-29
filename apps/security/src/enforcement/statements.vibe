@@ -35,7 +35,7 @@ function expireStale(projectId: string, at: string): Statement {
 
 export function owners(projectId: string): Statement {
   return sql`SELECT a.applicant_github_id AS recipient FROM projects p JOIN project_applications a ON a.id = p.source_application_id WHERE p.id = ${projectId}
-    UNION SELECT first.actor_github_id FROM projects p JOIN project_revisions first ON first.project_id = p.id AND first.revision = 1 WHERE p.id = ${projectId} AND p.source_application_id IS NULL AND first.actor_github_id IS NOT NULL
+    UNION SELECT first.actor_github_id FROM projects p JOIN project_revisions first ON first.project_id = p.id AND first.revision = COALESCE((SELECT k.revision FROM project_revision_kinds k WHERE k.project_id = p.id AND k.kind = 'ListingOpened'), 1) WHERE p.id = ${projectId} AND p.source_application_id IS NULL AND first.actor_github_id IS NOT NULL
     UNION SELECT json_extract(manifest, '$.steward.github.actorId') FROM projects WHERE id = ${projectId} AND json_type(manifest, '$.steward.github.actorId') = 'text'`
 }
 
