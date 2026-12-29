@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin fiverr-upwork-toptal SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-fiverr-upwork-toptal-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.fiverr.Client", "import com.upwork.Client", "import com.toptal.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["fiverr", "toptal", "upwork"]);
+  });
+});
