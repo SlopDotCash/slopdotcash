@@ -437,7 +437,7 @@ export function resolveCargoTargetExecutable(
     : env.CARGO_TARGET_DIR
       ? path.resolve(cwd, env.CARGO_TARGET_DIR)
       : path.join(resolveCargoWorkspaceRoot(baseDir), "target");
-  const profileDir = parsed.profile ?? (parsed.release ? "release" : "debug");
+  const profileDir = parsed.profile === "dev" ? "debug" : parsed.profile ?? (parsed.release ? "release" : "debug");
   const ext = process.platform === "win32" ? ".exe" : "";
   return parsed.target
     ? path.join(targetDir, parsed.target, profileDir, `${parsed.binName}${ext}`)
