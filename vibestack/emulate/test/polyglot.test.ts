@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names greenhouse-workable-ashby hosts", () => {
+    const root = makeTempDir("vs-emu-greenhouse-workable-ashby-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://boards-api.greenhouse.io";',
+        'export const u1 = "https://api.workable.com";',
+        'export const u2 = "https://api.ashbyhq.com";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["ashby", "greenhouse", "workable"]);
+  });
+});
