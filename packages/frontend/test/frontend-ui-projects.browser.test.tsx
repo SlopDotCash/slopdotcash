@@ -295,7 +295,7 @@ describe("Maintain a live project with current GitHub authority", () => {
     await shown(named("link", "@elizaOS_ai")).toMatchObject({ count: 0 });
   });
 
-  // spec/frontend/projectLinks.md, "Story: See where a project's money and links live"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision"
+  // spec/frontend/projectLinks.md, "An owner website is accepted only as a public https address whose hostname fits DNS"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision"
   it("refuses a website whose hostname is longer than 253 characters at creation and in a published revision", async () => {
     await site.allow(refusedLoads, "^404 GET /data/", "^console Failed to load resource: the server responded with a status of 404", "^failed GET /\\S+ net::ERR_ABORTED$");
     const refusal = "Enter an https:// address of at most 500 characters, without a #section.";

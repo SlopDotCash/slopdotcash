@@ -1,4 +1,4 @@
-// spec/frontend/projectLinks.md, "The project page names each vault network once, with its asset only when every vault on it agrees, and shows the website and X account only when present"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision"
+// spec/frontend/projectLinks.md, "The project page names each vault network once, with its asset only when every vault on it agrees, and shows the website and X account only when present"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/frontend/projectLinks.md, "An owner website is accepted only as a public https address whose hostname fits DNS"
 import { Schema } from "effect";
 import { contract } from "vibestack/testing";
 import { type ChainProject, type LinkInput, maxLinkLength, normalizeWebsiteInput, normalizeXInput, type ProjectChain, projectChains, websiteLabel, withOwnerLinks, xHandle, xInputValue } from "./projectLinks.ts";
