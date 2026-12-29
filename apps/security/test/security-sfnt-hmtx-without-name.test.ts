@@ -1,18 +1,11 @@
 // spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import { describe, expect, it } from "vitest";
 import { wellFormedImage } from "../src/scanner/inspect/images.ts";
-// 'name' is a required table in every sfnt font (TrueType- and
-// CFF-flavoured alike), beside the equally required 'hmtx' horizontal metrics table: even an
-// empty 'name' carries a 6-byte header (format, count and string
-// offset) before its name records and string storage. A directory
-// carrying 'hmtx' with no 'name' declares horizontal metrics with no
-// naming table at all, and a 'name' shorter than 6 bytes is
-// truncated before the end of even that header.
 const header = (): number[] => {
   const bytes = new Array<number>(54).fill(0);
-  bytes.splice(0, 4, 0, 1, 0, 0); // version 1.0
-  bytes.splice(12, 4, 0x5f, 0x0f, 0x3c, 0xf5); // magicNumber
-  bytes.splice(18, 2, 0x03, 0xe8); // unitsPerEm 1000
+  bytes.splice(0, 4, 0, 1, 0, 0);
+  bytes.splice(12, 4, 0x5f, 0x0f, 0x3c, 0xf5);
+  bytes.splice(18, 2, 0x03, 0xe8);
   return bytes;
 };
 const body = (tag: string): number[] =>
