@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names acuity-youcanbook-simplybook hosts", () => {
+    const root = makeTempDir("vs-emu-acuity-youcanbook-simplybook-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://api.acuity.com";',
+        'export const u1 = "https://api.youcanbook.com";',
+        'export const u2 = "https://api.simplybook.com";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["acuity", "simplybook", "youcanbook"]);
+  });
+});
