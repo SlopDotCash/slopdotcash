@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees quadpay-splitit-tabby SDK imports", () => {
+    const root = makeTempDir("vs-emu-quadpay-splitit-tabby-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "quadpay";',
+        'import x1 from "splitit";',
+        'import x2 from "tabby";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["quadpay", "splitit", "tabby"]);
+  });
+});
