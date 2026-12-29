@@ -30,7 +30,7 @@ describe("recruiting profile card", () => {
       const request = new Request(input, init);
       const path = new URL(request.url, "https://slop.cash").pathname;
       if (path === "/api/v1/recruiting/profiles/octo-dev") {
-        return Promise.resolve(failing ? json(500, { error: "unavailable" }) : json(200, { login: "octo-dev", optedIn: true, languages: ["TypeScript"], projects: [], note: "" });
+        return Promise.resolve(failing ? json(500, { error: "unavailable" }) : json(200, { login: "octo-dev", optedIn: true, languages: ["TypeScript"], projects: [], note: "" }));
       }
       return Promise.resolve(json(404, { error: "not_found" }));
     };
