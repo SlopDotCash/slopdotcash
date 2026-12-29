@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift setmore-booksy-fresha SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-setmore-booksy-fresha-");
+    writeFiles(root, {
+      "src/App.swift": ["import Setmore", "import Booksy", "import Fresha"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["booksy", "fresha", "setmore"]);
+  });
+});
