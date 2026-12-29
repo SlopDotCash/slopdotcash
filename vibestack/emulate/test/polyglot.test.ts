@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift picpay-nubank-pagbank SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-picpay-nubank-pagbank-");
+    writeFiles(root, {
+      "src/App.swift": ["import Picpay", "import Nubank", "import Pagbank"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["nubank", "pagbank", "picpay"]);
+  });
+});
