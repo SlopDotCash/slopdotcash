@@ -186,6 +186,7 @@ interface FontTable {
   readonly tag: string;
   readonly offset: number;
   readonly length: number;
+  readonly origLength: number;
 }
 
 function tablesEnd(bytes: Uint8Array, directoryEnd: number, tables: ReadonlyArray<FontTable>): number | null {
@@ -215,7 +216,7 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
   const count = uint16(bytes, 4);
   const directoryEnd = 12 + 16 * count;
   if (count === 0 || directoryEnd > bytes.length) return false;
-  const tables = directory(bytes, 12, count, 16, (index) => ({ tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 8), length: uint32(bytes, index + 12) }));
+  const tables = directory(bytes, 12, count, 16, (index) => ({ tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 8), length: uint32(bytes, index + 12), origLength: uint32(bytes, index + 12) }));
   const end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
   const head = tables?.findLast((table) => table.tag === "head" || table.tag === "bhed");
   return end !== null && head !== undefined && head.length >= 12 && bytes.length <= align4(end);
@@ -226,7 +227,7 @@ function wellFormedWoff(bytes: Uint8Array): boolean {
   const count = uint16(bytes, 12);
   const directoryEnd = 44 + 20 * count;
   if (count === 0 || directoryEnd > bytes.length) return false;
-  const tables = directory(bytes, 44, count, 20, (index) => (uint32(bytes, index + 8) > uint32(bytes, index + 12) ? null : { tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 4), length: uint32(bytes, index + 8) }));
+  const tables = directory(bytes, 44, count, 20, (index) => (uint32(bytes, index + 8) > uint32(bytes, index + 12) ? null : { tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 4), length: uint32(bytes, index + 8), origLength: uint32(bytes, index + 12) }));
   let end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
   for (const [offsetAt, lengthAt] of [[24, 28], [36, 40]] as const) {
     const offset = uint32(bytes, offsetAt);
@@ -234,7 +235,8 @@ function wellFormedWoff(bytes: Uint8Array): boolean {
     if (end === null || length === 0) continue;
     end = offset < directoryEnd || offset + length > bytes.length ? null : Math.max(end, offset + length);
   }
-  return end !== null && bytes.length <= align4(end);
+  const head = tables?.find((table) => table.tag === "head" || table.tag === "bhed");
+  return end !== null && head !== undefined && head.origLength >= 12 && bytes.length <= align4(end);
 }
 
 function wellFormedWoff2(bytes: Uint8Array): boolean {
