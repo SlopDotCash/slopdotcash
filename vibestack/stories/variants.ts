@@ -77,27 +77,35 @@ export function plan(c: Found, cap: number): Plan {
   if (c.part && !meta && !c.manual) return { ...result, usesFn: false, stories: [], catalog: [], diagnostics: [] };
   if (diagnostics.length) return { ...result, usesFn: false, stories: [], catalog: [], diagnostics };
 
-  const all: { name: string; kind: Story["kind"]; code: string; shown: Record<string, unknown>; refuses: boolean; usesFn: boolean }[] = [];
-  const add = (label: string, kind: Story["kind"], set: Record<string, unknown>, from = ["base"], shown: Record<string, unknown> = { ...plain, ...set }) => {
+  const all: { name: string; label: string; kind: Story["kind"]; code: string; shown: Record<string, unknown>; refuses: boolean; usesFn: boolean }[] = [];
+  const add = (label: string, kind: Story["kind"], set: Record<string, unknown>, from = ["base"], shown: Record<string, unknown> = { ...plain, ...set }, supplied = false) => {
     // A disabled or loading story gets a spy for the click every element can take, unless the type or metadata gave one already.
     const refuses = shown.disabled === true || shown.loading === true;
     const hasClick = (from.includes("base") && (base.onClick instanceof Code || "onClick" in args)) || "onClick" in shown;
     const addSpy = refuses && !hasClick;
     const spied = addSpy ? { ...set, onClick: new Code("fn()") } : set;
     const code = `{ ${[...from.map((f) => `...${f}`), ...fields(spied)].join(", ")} }`;
-    if (!all.some((s) => s.name === pascal(label))) all.push({ name: pascal(label), kind, code, shown, refuses, usesFn: addSpy });
+    const name = pascal(label);
+    const taken = all.find((s) => s.name === name);
+    if (taken) {
+      // A generated story yielding to one the metadata named is by design; a
+      // metadata story that would export a name already taken is dropped, so say so.
+      if (supplied) diagnostics.push(`${c.name}: story "${label}" would export ${name}, which "${taken.label}" already exports; rename one`);
+      return;
+    }
+    all.push({ name, label, kind, code, shown, refuses, usesFn: addSpy });
   };
   const prop = (...names: string[]) => c.props.find((p) => names.includes(p.name));
 
   add("Default", "default", {});
-  for (const [name, values] of Object.entries(meta?.examples ?? {})) add(name, "example", {}, ["base", `given.examples[${JSON.stringify(name)}]`], { ...plain, ...values });
-  for (const [name, values] of Object.entries(meta?.states ?? {})) add(name, "state", {}, [`given.states[${JSON.stringify(name)}]`], values);
+  for (const [name, values] of Object.entries(meta?.examples ?? {})) add(name, "example", {}, ["base", `given.examples[${JSON.stringify(name)}]`], { ...plain, ...values }, true);
+  for (const [name, values] of Object.entries(meta?.states ?? {})) add(name, "state", {}, [`given.states[${JSON.stringify(name)}]`], values, true);
   for (const [name, bound] of Object.entries(meta?.bounds ?? {})) {
     const [least, greatest] = pair(bound) ?? [];
     if (least === undefined) diagnostics.push(`${c.name}: \`bounds\` of "${name}" must be written out as two numbers, \`[least, greatest]\`, in ${basename(meta!.file)}`);
     else {
-      add(`${name} min`, "prop", { [name]: least });
-      add(`${name} max`, "prop", { [name]: greatest });
+      add(`${name} min`, "prop", { [name]: least }, ["base"], undefined, true);
+      add(`${name} max`, "prop", { [name]: greatest }, ["base"], undefined, true);
     }
   }
   if (c.model?.prop) add("Model", "model", { [c.model.prop]: new Code("initial") }, ["base"], { ...plain, [c.model.prop]: c.model.initial });

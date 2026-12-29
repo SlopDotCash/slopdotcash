@@ -498,3 +498,9 @@ it("resolves per-component @model tags, single boolean literals, meta onClick in
   expect(fnTextStory).toContain('const base = { sample: "x: fn()" };');
   expect(fnTextStory).not.toContain("storybook/test");
 });
+
+it("names a metadata story dropped because its export name is already taken", () => {
+  edit("src/Meter.meta.ts", (text) => text.replace('"Half full": { value: 50 }', '"Half full": { value: 50 }, "half-full": { value: 60 }'));
+  const collision = generator({ root, out: join(root, "generated", "collision") })();
+  expect(collision.diagnostics).toContain('Meter: story "half-full" would export HalfFull, which "Half full" already exports; rename one');
+});
