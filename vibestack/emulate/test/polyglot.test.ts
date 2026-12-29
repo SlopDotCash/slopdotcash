@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names patreon-substack-evernote hosts", () => {
+    const root = makeTempDir("vs-emu-patreon-substack-evernote-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://api.patreon.com";',
+        'export const u1 = "https://api.substack.com";',
+        'export const u2 = "https://api.evernote.com";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["evernote", "patreon", "substack"]);
+  });
+});
