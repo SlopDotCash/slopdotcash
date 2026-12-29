@@ -129,6 +129,8 @@ export const aShortHeadlineStillCarriesARepositoryDescription = vectors<Proposal
     [filled, filled.headline],
     [{ ...filled, headline: "Fast engine" }, filled.goal],
     [{ ...filled, headline: " Fast engine " }, filled.goal],
+    [{ ...filled, headline: "Fast engine", goal: `${"a".repeat(499)}\u{1F680}${"b".repeat(50)}` }, "a".repeat(499)],
+    [{ ...filled, headline: "Fast engine", goal: `${"a".repeat(498)}\u{1F680}${"b".repeat(50)}` }, `${"a".repeat(498)}\u{1F680}`],
   ],
   (proposal) => (draftManifest({ proposal, actor: undefined, valid: true, now }).manifest.repositories as ReadonlyArray<{ description: string }>)[0]?.description ?? "",
 );

@@ -18,7 +18,7 @@ const unset = "Describe the project in one sentence.";
 function repositoryDescription(p: Proposal): string {
   const headline = p.headline.trim();
   if (headline.length >= 12) return headline;
-  const goal = p.goal.trim().slice(0, 500).trim();
+  const goal = p.goal.trim().slice(0, 500).replace(/[\uD800-\uDBFF]$/u, "").trim();
   return goal.length >= 12 ? goal : unset;
 }
 
