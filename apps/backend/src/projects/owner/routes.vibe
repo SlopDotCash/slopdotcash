@@ -730,11 +730,19 @@ effect function repository(owner: string, name: string) {
   const load = () => effect {
     const path = `${owner}/${name}`
     if (!validRepositoryPath(path)) throw refusal(putProjectsById.invalidRequestEnterTheRepositoryAs)
-    return json({ repository: try lookupRepository(path) }, 200, { ...contract, "cache-control": refresh ? "private, no-store" : "public, max-age=0, s-maxage=300" })
+    return json({ repository: try lookupRepository(path) }, 200, { ...contract, "cache-control": "public, max-age=0, s-maxage=300" })
   }
-  if (refresh) return try load()
   const key = cacheKey(`${try originOf()}/api/v1/project-github/repository-node-v2/${owner.toLowerCase()}/${name.toLowerCase()}`, 0)
-  return try cachedLookup(key, load)
+  if (!refresh) return try cachedLookup(key, load)
+  const cache = try EdgeCache
+  const marker = cacheKey(`${try originOf()}/api/v1/project-github/repository-node-v2-refresh/${owner.toLowerCase()}/${name.toLowerCase()}`, 0)
+  if ((try cache.match(marker)) !== undefined) {
+    const hit = try cache.match(key)
+    if (hit !== undefined) return HttpServerResponse.setHeader(hit, "cache-control", "private, no-store")
+  }
+  const served = try cache.put(key, try load(), 300)
+  try cache.put(marker, json({ refreshed: true }, 200, { ...contract, "cache-control": "public, max-age=0, s-maxage=60" }), 60)
+  return HttpServerResponse.setHeader(served, "cache-control", "private, no-store")
 }
 
 export const OwnerProjectRoutes = Layer.mergeAll(

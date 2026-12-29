@@ -514,4 +514,14 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       mine: [[application, "cancelled"]],
     })
   })
+  it.effect('Repository facts refresh coalesces within a minute over HTTP (spec/backend/projects.md, "Self-service project registry lifecycle"; GET /api/v1/project-github/repositories/:owner/:name)', () => effect {
+    const area = try Area
+    const world = try World
+    const steward = try member(stewardId)
+    const path = `/api/v1/project-github/repositories/member-${stewardId}/extra?refresh=1`
+    const first = try area.get(path, { as: steward })
+    try orDie(Effect.try(() => { (world.github.world.repo(`member-${stewardId}/extra`) as { description: string | null }).description = "changed after refresh" }))
+    const second = try area.get(path, { as: steward })
+    try same([first.status, second.status, field(field(first.body, "repository"), "description"), field(field(second.body, "repository"), "description")], [200, 200, null, null])
+  })
 })
