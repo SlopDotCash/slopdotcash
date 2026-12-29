@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees egnyte-nordvpn-expressvpn SDK imports", () => {
+    const root = makeTempDir("vs-emu-egnyte-nordvpn-expressvpn-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "egnyte";',
+        'import x1 from "nordvpn";',
+        'import x2 from "expressvpn";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["egnyte", "expressvpn", "nordvpn"]);
+  });
+});
