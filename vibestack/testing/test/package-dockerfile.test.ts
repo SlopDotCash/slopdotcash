@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { runPackage } from "../../package.ts";
+import { planPackage, runPackage } from "../../package.ts";
 
 const tempDirs: string[] = [];
 
@@ -48,5 +48,23 @@ describe("vibestack package Dockerfile verification", () => {
       "",
     ];
     for (const text of refused) expect(await dockerfileVerdict(text), text).toBe(false);
+  });
+});
+
+describe("vibestack package expected artifacts", () => {
+  it("fails when only some expected artifact patterns are produced", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vs-pkg-artifacts-"));
+    tempDirs.push(dir);
+    fs.writeFileSync(path.join(dir, "pyproject.toml"), "[project]\nname = \"demo\"\n", "utf8");
+    const report = await runPackage(dir, {
+      hasBin: () => true,
+      runCommand: () => {
+        fs.mkdirSync(path.join(dir, "dist"), { recursive: true });
+        fs.writeFileSync(path.join(dir, "dist", "demo-1.whl"), "", "utf8");
+        return Promise.resolve({ ok: true, exitCode: 0, output: "built" });
+      },
+    });
+    expect(report.ok).toBe(false);
+    expect(report.steps[0]?.output).toContain("dist/*.tar.gz");
   });
 });

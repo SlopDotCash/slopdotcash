@@ -535,10 +535,12 @@ export async function runPackage(root: string, opts: RunPackageOptions = {}): Pr
       if (res.stopped) output = `${res.stopped}\n${output}`.trim();
     }
 
-    const artifacts = ok && step.expectedArtifacts?.length
-      ? [...new Set(step.expectedArtifacts.flatMap((pat) => resolveSimpleArtifactPattern(step.cwd, pat)))]
+    const resolvedArtifacts = ok && step.expectedArtifacts?.length
+      ? step.expectedArtifacts.map((pat) => [pat, resolveSimpleArtifactPattern(step.cwd, pat)] as const)
       : [];
-    const missingExpected = ok && Boolean(step.expectedArtifacts?.length) && artifacts.length === 0;
+    const artifacts = [...new Set(resolvedArtifacts.flatMap(([, found]) => found))];
+    const missingPatterns = resolvedArtifacts.filter(([, found]) => found.length === 0).map(([pat]) => pat);
+    const missingExpected = missingPatterns.length > 0;
     const stepOk = ok && !missingExpected;
     const durationMs = Math.round(performance.now() - started);
     results.push({
@@ -548,7 +550,7 @@ export async function runPackage(root: string, opts: RunPackageOptions = {}): Pr
       durationMs,
       artifacts,
       output: missingExpected
-        ? `${output ? `${output}\n` : ""}expected build artifacts not found: ${step.expectedArtifacts!.join(", ")}`
+        ? `${output ? `${output}\n` : ""}expected build artifacts not found: ${missingPatterns.join(", ")}`
         : output,
     });
     if (!stepOk) break;
