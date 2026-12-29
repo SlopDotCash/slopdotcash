@@ -1,5 +1,6 @@
 // spec/frontend/presentation.md, "Agent shortcuts sit beside the generic agent setup and opening one also copies the prompt"; spec/ui/copy.md, "Copying starts from ready and reports the browser's answer"; spec/ui/copy.md, "Success settles back to ready; failure stays until the next attempt"
 import { AgentMark, CommandBlock, cn, focusRing } from "@repo/ui";
+import { useState } from "react";
 import { agentLinks } from "./agentLinks.ts";
 
 export type AgentPromptProps = {
@@ -13,7 +14,12 @@ export type AgentPromptProps = {
 const copyLabels = { ready: "Copy", copied: "Copied", failed: "Select text" } as const;
 
 export function AgentPrompt({ prompt, origin, onCopy, openIn = false, skillPath }: AgentPromptProps) {
-  const copyOnOpen = () => void onCopy(prompt).then(undefined, () => undefined);
+  const [failedFor, setFailedFor] = useState<string | null>(null);
+  const copyOnOpen = () =>
+    void onCopy(prompt).then(
+      () => setFailedFor(null),
+      () => setFailedFor(prompt),
+    );
   return (
     <div className="w-full min-w-0 max-w-220">
       <CommandBlock layout="inline" command={prompt} label="Agent prompt" copyLabel="Copy agent prompt" copyLabels={copyLabels} restAfter={1600} onCopy={onCopy} />
@@ -36,6 +42,11 @@ export function AgentPrompt({ prompt, origin, onCopy, openIn = false, skillPath 
               </li>
             ))}
           </ul>
+          {failedFor === prompt ? (
+            <p role="alert" className="w-full text-destructive">
+              The prompt could not be copied. Use the Copy button above, then paste it into the agent.
+            </p>
+          ) : null}
         </div>
       ) : null}
     </div>
