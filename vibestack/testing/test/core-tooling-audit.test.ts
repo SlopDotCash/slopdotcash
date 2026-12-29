@@ -498,6 +498,10 @@ describe("alchemy.ts hardening and shared Worker helpers", () => {
     expect(headers["X-Content-Type-Options"]).toBe("nosniff");
     expect(headers["x-custom"]).toBe("1");
 
+    const overridden = securityHeaders({ "x-frame-options": "SAMEORIGIN" });
+    expect(Object.keys(overridden).filter((name) => name.toLowerCase() === "x-frame-options")).toEqual(["x-frame-options"]);
+    expect(new Headers(overridden).get("x-frame-options")).toBe("SAMEORIGIN");
+
     expect(await constantTimeTokenEqual("secret-token", "secret-token")).toBe(true);
     expect(await constantTimeTokenEqual("secret-token", "secret-tokeN")).toBe(false);
     expect(await constantTimeTokenEqual("", "")).toBe(false);
