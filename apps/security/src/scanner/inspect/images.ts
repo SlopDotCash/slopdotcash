@@ -196,6 +196,7 @@ function tablesEnd(bytes: Uint8Array, directoryEnd: number, tables: ReadonlyArra
     tags.add(table.tag);
     end = Math.max(end, table.offset + table.length);
   }
+  if (tags.has("bhed") && !(tags.has("bloc") && tags.has("bdat"))) return null;
   return end;
 }
 
