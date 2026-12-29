@@ -23,6 +23,7 @@ import { machineRules, vibestackConfig, withWorkspaceBarrels } from "../../eslin
 import { explored, isFreshDist } from "../../explore.ts";
 import { prove } from "../../machine.ts";
 import { findSecrets, redactHeaders, redactPayload, redactStringSecrets, redactUrl } from "../../redact.ts";
+import { runPackage } from "../../package.ts";
 import remoteCache, { resolvePrefix } from "../../remote-cache.ts";
 import { upgradeProject, MANIFEST_PATH } from "../../upgrade.ts";
 import { filesUnder, pruneSidecars, servedAt, tokenize } from "../../util.ts";
@@ -316,6 +317,17 @@ describe("config.ts, chromium.ts, doctor.ts, upgrade.ts, and worktrees.ts fixes"
     });
     const files = chromiumVerificationFiles("shell", macExe);
     expect(files).toEqual([expectedShell]);
+  });
+
+  it("rejects a Dockerfile FROM whose AS names no stage, or that carries extra words", async () => {
+    for (const text of ["FROM alpine AS\n", "FROM alpine AS base extra\n", "FROM alpine base\n"]) {
+      const root = makeTempDir("vibestack-docker-");
+      writeTree(root, { Dockerfile: text });
+      expect((await runPackage(root)).ok).toBe(false);
+    }
+    const root = makeTempDir("vibestack-docker-");
+    writeTree(root, { Dockerfile: "FROM --platform=linux/amd64 alpine AS base\n" });
+    expect((await runPackage(root)).ok).toBe(true);
   });
 
   it("enforces SHA-256 verification, rejects tar-slip, and restores previous binary on failure in installQuintEvaluator", async () => {
