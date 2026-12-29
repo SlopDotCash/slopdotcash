@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin coinsph-truemoney-touchngo SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-coinsph-truemoney-touchngo-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.coinsph.Client", "import com.truemoney.Client", "import com.touchngo.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["coinsph", "touchngo", "truemoney"]);
+  });
+});
