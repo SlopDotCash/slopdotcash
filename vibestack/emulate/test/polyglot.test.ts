@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees webhook-sender-installation env vars", () => {
+    const root = makeTempDir("vs-emu-webhook-sender-installation-env-");
+    writeFiles(root, {
+      "src/env.ts": ["export const v0 = process.env.GITHUB_WEBHOOK_ID;",
+        "export const v1 = process.env.FCM_SENDER_ID;",
+        "export const v2 = process.env.SLACK_INSTALLATION_ID;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["fcm", "github", "slack"]);
+  });
+});
