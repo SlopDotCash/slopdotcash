@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift linkaja-gopay-shopeepay SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-linkaja-gopay-shopeepay-");
+    writeFiles(root, {
+      "src/App.swift": ["import Linkaja", "import Gopay", "import Shopeepay"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["gopay", "linkaja", "shopeepay"]);
+  });
+});
