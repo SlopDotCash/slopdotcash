@@ -114,6 +114,7 @@ function termsOf(project: RegistryProject): ProjectTerms | undefined {
   const decoded = decodeTerms(project);
   if (!Result.isSuccess(decoded)) return undefined;
   const { id, repositories, escrow, reward } = decoded.success;
+  if (!Number.isInteger(reward.feeBasisPoints) || reward.feeBasisPoints < 0 || reward.feeBasisPoints > 10_000) return undefined;
   const caps = reward.cycleCaps ?? [];
   const minors = [reward.monthlyCapMinor, ...caps.map((cap) => cap.monthlyCapMinor)].map((minor) => parseBaseUnits(minor));
   const [monthlyCapMinor, ...capMinors] = minors;
