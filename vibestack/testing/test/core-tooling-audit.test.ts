@@ -14,6 +14,7 @@ import {
   verifyDeploymentEndpoints,
 } from "../../alchemy.ts";
 import { chromiumVerificationFiles } from "../../chromium.ts";
+import { parseInitArgs, parseUpgradeArgs } from "../../commands.ts";
 import { loadConfig, parsePnpmWorkspacePackages, workspaceGlobs, workspaceMemberDirs } from "../../config.ts";
 import { shelled } from "../../conform.ts";
 import { canonical } from "../../conformance.ts";
@@ -656,5 +657,13 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
       "dist/index.html": "<html></html>\n",
     });
     expect(isFreshDist(root)).toBe(false);
+  });
+
+  it("refuses a flag where a flag value belongs", () => {
+    expect(() => parseUpgradeArgs(["--from-version", "--dry-run"])).toThrow(/--from-version requires a version/);
+    expect(() => parseUpgradeArgs(["--from", "--force"])).toThrow(/--from requires a path/);
+    expect(() => parseInitArgs(["--exclude", "--yes"])).toThrow(/--exclude requires/);
+    expect(parseUpgradeArgs(["--from", "./pkg", "--dry-run"])).toMatchObject({ from: "./pkg", dryRun: true });
+    expect(parseInitArgs(["--exclude", "apps,packages", "--yes"]).options).toMatchObject({ exclude: ["apps", "packages"], yes: true });
   });
 });
