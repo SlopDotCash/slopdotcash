@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees kaleyra-gupshup-msg91 SDK imports", () => {
+    const root = makeTempDir("vs-emu-kaleyra-gupshup-msg91-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "kaleyra";',
+        'import x1 from "gupshup";',
+        'import x2 from "msg91";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["gupshup", "kaleyra", "msg91"]);
+  });
+});
