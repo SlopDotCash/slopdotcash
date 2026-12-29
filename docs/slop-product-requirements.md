@@ -362,6 +362,8 @@ US sanctions law bars some people and places. The deposit page offers no way to 
 
 Rowoon Inc. provides the card service, and Slop Cash provides the deposit. Only Slop's part of a kept deposit, US$1.25 when the project gets one, is fee income under section 6; the project's part never reaches the buyback. Card income stays out of the buyback until Slop Cash S.P. has its own bank account. `CARD_MODE` turns the gate on; `paused` is the emergency stop and still gives money back. The rules are in `spec/slopbot/cardGate.md`, `spec/slopbot/cardDeposits.md`, `spec/cards/` and `spec/fees/cardDeposits.md`.
 
+One setup page serves both switches (operator decision, 28 December 2026). slop.cash/slopbot/setup holds the card gate and private security reports, and opens on the one the maintainer came for: `/slopbot` leads with the gate and `/secure-your-repo` leads with private reports. Private reports without a listing cost nothing, carry no reward and ask reporters for no deposit. The page ends with what a maintainer can fund to bring more people: a monthly pool, a prize, or security rewards. Each needs a listed project, so choosing one starts the listing and its admission scan.
+
 ### Closure eligibility and consent
 
 Automatic closure requires all of the following:
