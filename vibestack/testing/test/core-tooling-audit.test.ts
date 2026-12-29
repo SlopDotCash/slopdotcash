@@ -14,6 +14,7 @@ import {
   verifyDeploymentEndpoints,
 } from "../../alchemy.ts";
 import { chromiumVerificationFiles } from "../../chromium.ts";
+import { main } from "../../pipeline.ts";
 import { loadConfig, parsePnpmWorkspacePackages, workspaceGlobs, workspaceMemberDirs } from "../../config.ts";
 import { shelled } from "../../conform.ts";
 import { canonical } from "../../conformance.ts";
@@ -656,5 +657,15 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
       "dist/index.html": "<html></html>\n",
     });
     expect(isFreshDist(root)).toBe(false);
+  });
+
+  it("refuses a second conformance module instead of ignoring it", async () => {
+    const exitCode = process.exitCode;
+    try {
+      await main(["conformance", "orders", "payments"]);
+      expect(process.exitCode).toBe(2);
+    } finally {
+      process.exitCode = exitCode;
+    }
   });
 });
