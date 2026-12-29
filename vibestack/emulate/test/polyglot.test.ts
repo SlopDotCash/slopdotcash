@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees store-merchant-shop env vars", () => {
+    const root = makeTempDir("vs-emu-store-merchant-shop-env-");
+    writeFiles(root, {
+      "src/env.ts": ["export const v0 = process.env.BIGCOMMERCE_STORE_ID;",
+        "export const v1 = process.env.PAYPAL_MERCHANT_ID;",
+        "export const v2 = process.env.ETSY_SHOP_ID;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bigcommerce", "etsy", "paypal"]);
+  });
+});
