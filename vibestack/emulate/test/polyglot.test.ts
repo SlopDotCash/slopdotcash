@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees store-product-license env vars", () => {
+    const root = makeTempDir("vs-emu-store-product-license-env-");
+    writeFiles(root, {
+      "src/env.ts": ["export const v0 = process.env.LEMONSQUEEZY_STORE_ID;",
+        "export const v1 = process.env.LEMONSQUEEZY_PRODUCT_ID;",
+        "export const v2 = process.env.MAXIO_LICENSE_ID;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["lemon-squeezy", "maxio"]);
+  });
+});
