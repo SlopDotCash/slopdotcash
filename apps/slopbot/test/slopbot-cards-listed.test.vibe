@@ -50,6 +50,13 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try same((try enrolled())?.enabled, 0)
     try wait(2 * day)
     try same([(try onGithub(listed, late)).state, try check(listed, late)], ["open", "card:open"])
+    world.manifest = fixedFee("new")
+    try ticks()
+    const again = (try enrolled())?.enabled
+    world.flatFee = false
+    try ticks()
+    try same([again, (try enrolled())?.enabled], [1, 0])
+    world.flatFee = true
   }))
 
   it.effect(`With a pool everyone outside the team is asked, however often they merged, and the review waits for the card (spec/backend/submissionFeeSettings.md, "The one fixed fee is asked only where the setting names it, and every other setting keeps its own amount")`, () => inWorld(effect {
@@ -78,6 +85,35 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     world.hub.member(listed, "team")
     const inside = try newPull(listed, "team", "Inside")
     try same([try cardHoldsReview(pullOf(inside), "d6"), try ask(listed, inside)], [false, undefined])
+  }))
+
+  it.effect(`Work the project invited waits past the day and past the limit of five, and costs nothing when it is closed (spec/slopbot/cardGate.md, "Only a new contributor's new pull request is asked, and at most five undecided ones a person"; spec/slopbot/cardGate.md, "An ask without a card closes the pull request once, a day later, and a saved card lifts it"; spec/slopbot/cardGate.md, "A close counts as a rejection only when someone with write access closed carded work that did not land")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    world.manifest = fixedFee("new")
+    try ticks()
+    try wait(hour)
+    const id = try newUser("invited")
+    const plain = try newPull(listed, "invited", "Plain")
+    const wanted = try newPull(listed, "invited", "Wanted")
+    world.hub.answersWanted(listed, wanted)
+    try same([try check(listed, plain), try check(listed, wanted)], ["card:asked", "card:asked"])
+    try wait(day + minute)
+    try ticks()
+    try same([(try onGithub(listed, plain)).state, (try onGithub(listed, wanted)).state], ["closed", "open"])
+    try saveCard(id)
+    try same(try check(listed, wanted), "card:carded")
+    try setState(listed, wanted, "mona", "closed")
+    const closed = try check(listed, wanted, maintainerId)
+    try wait(9 * day)
+    try ticks()
+    try same([closed, try outcome(listed, wanted), (try onGithub(listed, wanted)).state], ["card:held", "unclear", "closed"])
+    try newUser("busy")
+    for (const title of ["One", "Two", "Three", "Four", "Five"]) try same(try check(listed, try newPull(listed, "busy", title)), "card:asked")
+    const sixth = try newPull(listed, "busy", "Six")
+    const sixthWanted = try newPull(listed, "busy", "Six, wanted")
+    world.hub.answersWanted(listed, sixthWanted)
+    try same([try check(listed, sixth), try check(listed, sixthWanted)], ["card:refused", "card:open"])
+    try same([(try onGithub(listed, sixth)).state, (try onGithub(listed, sixthWanted)).state, try ask(listed, sixthWanted)], ["closed", "open", undefined])
   }))
 
   it.effect(`The deposit may be SLOP at half the price only while a rate is published, and the amount is fixed at the ask (spec/slopbot/cardDeposits.md, "A listed project's contributor may pay the deposit in SLOP at half the price")`, () => inWorld(effect {

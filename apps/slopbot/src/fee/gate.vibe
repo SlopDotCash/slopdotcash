@@ -7,6 +7,7 @@ import { RegistryManifests, type SlopRate, SubmissionFeeRates, SubmissionFeeSett
 import type { FeePull } from "@repo/ports/slopbot"
 import { type StoredFeeSetting, enabledDefault, feeSettingAbsent, olderFeeAsks } from "../../gen/backend__submissionFeeSettings.effect.vibe"
 import { defaultMinor, flatFeeSwitchedOn } from "../../gen/backend__submissionFeeTerms.effect.vibe"
+import { cardAsked } from "../cards/store.vibe"
 import { type Visibility } from "../../gen/slopbot__repositoryScope.effect.vibe"
 import { type Event, type FeeExemption, type FeeFacts, type FeeGate, type FeeMode, applies, apply, askInFlight, askStands, feeStep, settingAmount, settingOn, unpaidCloseSeconds } from "../../gen/slopbot__submissionFeeGate.effect.vibe"
 import { absentOn404 } from "../context/load.vibe"
@@ -126,6 +127,7 @@ effect function feeFacts(ask: FeeAsk, mode: FeeMode) {
   let since: string | null = null
   let opened: string | undefined
   if (olderFeeAsks(try flatFeeSwitch(), feeSetting)) since = try (try SubmissionFeeSetting).since(target.projectId)
+  if (since !== null && (try cardAsked(target.pull))) since = null
   if (since !== null) opened = (try readFeePull(target.pull))?.created_at
   return { mode, contractPublished: true, feeSetting, settingSince: secondsOf(since), openedAt: secondsOf(opened), exemption: ask.exemption, mayAsk: ask.mayAsk } satisfies FeeFacts
 }

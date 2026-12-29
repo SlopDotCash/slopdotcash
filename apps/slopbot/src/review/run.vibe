@@ -472,6 +472,7 @@ function feeTargetOf(session: Session): FeeTarget | undefined {
 
 effect function feeStep<A, E, R>(step: A!E!R) {
   const value: A = step catch effect (error) => {
+    if (error instanceof ReviewBusy) throw error
     throw new SubmissionFeeGateError({ reason: `Submission fee step did not finish: ${tagOf(error)}`.slice(0, reasonLimit) })
   }
   return value

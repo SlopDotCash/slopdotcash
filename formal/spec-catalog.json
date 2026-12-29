@@ -43269,7 +43269,7 @@
     },
     {
       "path": "spec/slopbot/cardGate.md",
-      "sha256": "77fb691a67a2e618108e321b70182b8acb54a4920bc84fca62f6b25c3a2898da",
+      "sha256": "b69f691994188e6bc5f7e9f84b6e97b6033559b1ba35059ad394819fbed1670f",
       "module": "slopbot__cardGate",
       "stories": [
         {
@@ -43339,7 +43339,7 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / An ask without a card closes the pull request once, a day later, and a saved card lifts it",
-          "line": 195,
+          "line": 196,
           "definitions": [
             "olderThanGate",
             "cardedStep",
@@ -43358,7 +43358,7 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / A saved card brings the advisory review, and the review changes nothing else",
-          "line": 262,
+          "line": 263,
           "definitions": [
             "ReviewFacts",
             "reviewsCarded",
@@ -43369,7 +43369,7 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / A close counts as a rejection only when someone with write access closed carded work that did not land",
-          "line": 293,
+          "line": 294,
           "definitions": [
             "Closer",
             "CloserFacts",
@@ -43397,7 +43397,7 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it",
-          "line": 410,
+          "line": 411,
           "definitions": [
             "Rejection",
             "RecheckFacts",
@@ -43421,7 +43421,7 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / Waive and trust work only for someone with write access",
-          "line": 504,
+          "line": 505,
           "definitions": [
             "CommandStep",
             "RejectionMark",
@@ -43438,7 +43438,7 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / A charged rejection is read for a lost waive once a day for a week",
-          "line": 539,
+          "line": 540,
           "definitions": [
             "waiveLookSeconds",
             "lastWaiveLook",
@@ -43450,7 +43450,7 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / Samples cover each mode, ask and answer",
-          "line": 565,
+          "line": 566,
           "definitions": [
             "viewBase",
             "viewValues",
@@ -43515,11 +43515,11 @@
         },
         {
           "target": "./submissionFeeGate.md",
-          "line": 211
+          "line": 212
         },
         {
           "target": "./reviewCap.md",
-          "line": 268
+          "line": 269
         }
       ]
     },
@@ -47848,7 +47848,7 @@
     },
     {
       "path": "spec/slopbot/submissionFeeGate.md",
-      "sha256": "3e0d752d11ef90021f0645259e81ff355f2bfc1b5e16c8ea559457700b908cef",
+      "sha256": "60c1ce6a1a5882de9c2ad0488f705f3d310f8c0ee1d8fe8efdcb0ff5195f2d63",
       "module": "slopbot__submissionFeeGate",
       "stories": [
         {
@@ -47898,7 +47898,7 @@
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask / One job asks under a lease, and a failed write hands the lease back",
-          "line": 137,
+          "line": 138,
           "definitions": [
             "canClaimAsk",
             "claimAsk",
@@ -47915,7 +47915,7 @@
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask / Record-only mode notes the ask and writes nothing else",
-          "line": 174,
+          "line": 175,
           "definitions": [
             "canRecord",
             "record",
@@ -47926,7 +47926,7 @@
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask / An ask that stops applying is taken back and its unpaid item removed",
-          "line": 193,
+          "line": 194,
           "definitions": [
             "canRelease",
             "release",
@@ -47940,7 +47940,7 @@
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask / A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row",
-          "line": 225,
+          "line": 226,
           "definitions": [
             "FeeDecision",
             "keptDeadline",
@@ -47992,7 +47992,7 @@
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask / A withdrawn payment asks again",
-          "line": 428,
+          "line": 429,
           "definitions": [
             "canObserveWithdrawn",
             "observeWithdrawn",
@@ -48005,7 +48005,7 @@
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask / An ask still unpaid an hour later closes the pull request",
-          "line": 457,
+          "line": 458,
           "definitions": [
             "timedAsk",
             "youngAsk",
@@ -48019,7 +48019,7 @@
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask / Due checks are claimed before they are sent, 20 every five minutes",
-          "line": 496,
+          "line": 497,
           "definitions": [
             "feeDispatchBatch",
             "feeDispatchSeconds",
@@ -48037,7 +48037,7 @@
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask / Simulation samples cover every mode, exemption, setting and pull request state",
-          "line": 542,
+          "line": 543,
           "definitions": [
             "liveFacts",
             "factsValues",
@@ -48094,15 +48094,15 @@
         },
         {
           "target": "../backend/wantedItems.md",
-          "line": 279
+          "line": 280
         },
         {
           "target": "../points/reviews.md",
-          "line": 465
+          "line": 466
         },
         {
           "target": "./marketplace.md",
-          "line": 471
+          "line": 472
         }
       ]
     },

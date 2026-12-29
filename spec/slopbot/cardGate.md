@@ -130,7 +130,8 @@ may already be closed; ten minutes later the check either finishes its comment
 or, when the close never happened, starts over. A person's undecided pull requests are the ones
 asked or carded in the last 30 days, over every repository. A sixth is closed
 with a comment, and reopened once one of the others is decided and a card is
-saved.
+saved. One that answers work the project invited, or whose answer cannot be
+read, is left open and unasked instead, until one of the others is decided.
 
 The comment names the price, and the ask keeps it: every later comment on that
 pull request names the same one, and an ask made at $2 stays at $2. A rejection
@@ -181,7 +182,7 @@ pure def asksFor(facts: AskFacts): bool =
     and facts.enabledSince > 0 and facts.openedAt > facts.enabledSince
 pure def firstStep(facts: AskFacts): OpenStep =
   if (not(asksFor(facts))) LeaveOpen
-  else if (facts.undecided >= undecidedLimit) (if (facts.mode == CardRecord) LeaveOpen else RefuseOverLimit)
+  else if (facts.undecided >= undecidedLimit) (if (facts.mode == CardRecord or facts.invited) LeaveOpen else RefuseOverLimit)
   else if (facts.mode == CardRecord) RecordAsk
   else if (facts.holder) NoteSavedCard
   else AskForCard
@@ -235,7 +236,7 @@ pure def openStep(ask: AskView, facts: AskFacts): OpenStep =
   else if (facts.holder and facts.undecided < undecidedLimit and stillUndecided(ask, facts.now)) MarkCarded
   else if (ask.state == Asked and facts.now >= ask.closeAt) (if (facts.invited) WaitAnotherDay else CloseWithoutCard)
   else LeaveOpen
-pure def lawInvitedWorkIsNotClosedForACard(ask: AskView, facts: AskFacts): bool = facts.invited implies openStep(ask, facts) != CloseWithoutCard
+pure def lawInvitedWorkIsNotClosedForACard(ask: AskView, facts: AskFacts): bool = facts.invited implies not(Set(CloseWithoutCard, RefuseOverLimit).contains(openStep(ask, facts)))
 pure def lawOnlyANewcomerIsAsked(ask: AskView, facts: AskFacts): bool =
   Set(RecordAsk, AskForCard, NoteSavedCard, RefuseOverLimit, AskAgain).contains(openStep(ask, facts)) implies
     (facts.authorized and facts.standing == Newcomer and not(facts.draft) and not(facts.waived) and facts.openedAt > facts.enabledSince)
@@ -595,7 +596,7 @@ pure val factsValues = Set(askFactsBase, { ...askFactsBase, mode: CardOff }, { .
   { ...askFactsBase, standing: Excused }, { ...askFactsBase, standing: StandingUnknown }, { ...askFactsBase, holder: true },
   { ...askFactsBase, holder: true, undecided: 4 }, { ...askFactsBase, holder: true, undecided: 5 }, { ...askFactsBase, undecided: 5 },
   { ...askFactsBase, waived: true }, { ...askFactsBase, now: 1086400 }, { ...askFactsBase, reopenedByAuthor: true },
-  { ...askFactsBase, invited: true, now: 1086400 }, { ...askFactsBase, openedAt: 1000 }, { ...askFactsBase, openedAt: 1000, now: 1086400 }, { ...askFactsBase, holder: true, now: 3592000 })
+  { ...askFactsBase, invited: true, now: 1086400 }, { ...askFactsBase, invited: true, undecided: 5 }, { ...askFactsBase, openedAt: 1000 }, { ...askFactsBase, openedAt: 1000, now: 1086400 }, { ...askFactsBase, holder: true, now: 3592000 })
 pure val closerFactsBase: CloserFacts = { id: 7, appId: 1, authorId: 2, bot: false, viaApp: false, baseDeleted: false, access: FactYes }
 pure val closeBase: CloseFacts = { merged: false, closer: CloserMaintainer, landed: FactNo, tooLong: false, closedAt: 1200000, wanted: WantedNone }
 pure val whoValues = Set(closerFactsBase, { ...closerFactsBase, id: 0 }, { ...closerFactsBase, id: 1 }, { ...closerFactsBase, id: 2 },

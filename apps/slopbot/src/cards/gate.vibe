@@ -35,6 +35,7 @@ import {
   recheckSeconds,
   recheckStep,
   standingOf,
+  undecidedLimit,
   undecidedSeconds,
   waiveLookDue,
   wantedOf,
@@ -212,8 +213,9 @@ effect function invitationOf(session: Session) {
   return { invitation: invitations[found.invited] satisfies Invitation, keptAt: found.keepMarkedAt }
 }
 
-effect function overdueInvited(session: Session, ask: typeof AskRow.Type | undefined) {
-  if (session.listed === undefined || ask?.state !== "asked" || session.now < secondsOf(ask.close_at)) return false
+effect function invitedOpen(session: Session, ask: typeof AskRow.Type | undefined, undecided: number) {
+  const matters = ask === undefined ? undecided >= undecidedLimit : ask.state === "asked" && session.now >= secondsOf(ask.close_at)
+  if (session.listed === undefined || session.read.state !== "open" || !matters) return false
   return (try invitationOf(session)).invitation !== "NoInvitation"
 }
 
@@ -227,6 +229,7 @@ effect function wantedFor(session: Session, closer: Closer, closedAt: string, ne
 
 effect function askFactsOf(session: Session, ask: typeof AskRow.Type | undefined, rejection: typeof RejectionRow.Type | undefined) {
   const { mode, author, pull, read, now } = session
+  const undecided = try undecidedElsewhere(pull, author.id, mode, try undecidedSince(session))
   return {
     mode,
     authorized: session.authorized,
@@ -235,10 +238,10 @@ effect function askFactsOf(session: Session, ask: typeof AskRow.Type | undefined
     draft: read.draft === true,
     standing: try standingNow(session),
     holder: holds(try activeHolder(author.id, mode), session.deposit.paid),
-    undecided: try undecidedElsewhere(pull, author.id, mode, try undecidedSince(session)),
+    undecided,
     waived: rejection?.outcome === "waived",
     reopenedByAuthor: session.job.reopened === true && session.job.senderId === author.id,
-    invited: read.state === "open" && (try overdueInvited(session, ask)),
+    invited: try invitedOpen(session, ask, undecided),
     now,
   } satisfies AskFacts
 }
@@ -429,7 +432,7 @@ effect function closeFactsOf(session: Session, close: CloseRead, waived: boolean
   const landing: Landing = readsLanding(closer, session.authorized, waived, standing)
     ? try landedElsewhere(session.pull, session.read, session.author, close)
     : { landed: "FactUnknown", tooLong: false }
-  return { merged: false, closer, landed: landing.landed, tooLong: close.tooLong || landing.tooLong, closedAt: secondsOf(closedAt), wanted: try wantedFor(session, closer, closedAt, !waived && standing === "Newcomer") } satisfies CloseFacts
+  return { merged: false, closer, landed: landing.landed, tooLong: close.tooLong || landing.tooLong, closedAt: secondsOf(closedAt), wanted: try wantedFor(session, closer, closedAt, !waived && standing !== "Excused") } satisfies CloseFacts
 }
 
 effect function onClosed(session: Session, ask: typeof AskRow.Type | undefined, rejection: typeof RejectionRow.Type | undefined) {

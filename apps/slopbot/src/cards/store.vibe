@@ -237,6 +237,11 @@ export effect function askRow(pull: PullKey) {
   return row
 }
 
+export effect function cardAsked(pull: PullKey) {
+  const ask = try askRow(pull)
+  return ask !== undefined && ask.mode !== "record"
+}
+
 export effect function cardWanted(pull: PullKey) {
   const counted = try first(Counted, sql`SELECT COUNT(*) AS n FROM card_asks a JOIN card_repositories r ON r.repository_id = a.repository_id
     WHERE a.repository_id = ${pull.repositoryId} AND a.pull_number = ${pull.number} AND a.state IN ('asked', 'closed') AND a.mode <> 'record' AND r.enabled = 1 AND r.project_id IS NOT NULL`)
