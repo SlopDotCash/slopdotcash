@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names sabre-travelport-expedia hosts", () => {
+    const root = makeTempDir("vs-emu-sabre-travelport-expedia-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://api.sabre.com";',
+        'export const u1 = "https://api.travelport.com";',
+        'export const u2 = "https://api.expedia.com";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["expedia", "sabre", "travelport"]);
+  });
+});
