@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names nowsh-flydev-valrun hosts", () => {
+    const root = makeTempDir("vs-emu-nowsh-flydev-valrun-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://myapp.now.sh";',
+        'export const u1 = "https://myapp.fly.dev";',
+        'export const u2 = "https://user-myapp.web.val.run";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["flyio", "valtown", "vercel"]);
+  });
+});
