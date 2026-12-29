@@ -1,0 +1,65 @@
+// spec/points/localGitObjects.md, "A commit range GitHub cannot compare is listed from the local clone and every commit is still read from GitHub"
+import { assert, describe, it } from "@effect/vitest"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { systemGit } from "@repo/platform/git"
+import { outboundVia } from "@repo/platform/http"
+import { type DirtyList, rereadsOf } from "../src/collect/delta/dirty.vibe"
+import { mergedReferencesByIds } from "../src/collect/merged/census.vibe"
+import { commitLineLoader } from "../src/collect/merged/commits.vibe"
+import { graphqlClient } from "../src/ingestion/graphql.vibe"
+import { localRangeCommits } from "../src/ingestion/localGit.vibe"
+import { type Answers, rangeClone, refusedGithub, refusedRepositoryId } from "./support/delta/refused.ts"
+
+const rule = 'spec/points/localGitObjects.md, "A commit range GitHub cannot compare is listed from the local clone and every commit is still read from GitHub"'
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+effect function read(answers: Answers, clones: string, strict = false) {
+  const github = refusedGithub(answers)
+  const reasons: string[] = []
+  const dirty: DirtyList = { add: (id, reason) => { reasons.push(`${id}: ${reason}`) }, ids: () => [] }
+  const rereads = strict ? undefined : rereadsOf(dirty)
+  provide Layer.mergeAll(Layer.provide(graphqlClient({ token: Redacted.make("token"), sleep: () => Effect.void, onBudgetWait: () => Effect.void }), outboundVia(github.fetcher)), systemGit, NodeServices.layer), ConfigProvider.layer(ConfigProvider.fromUnknown({ SLOP_LOCAL_GIT_DIR: clones })) {
+    const references = try mergedReferencesByIds(["PR_1", "PR_2"], {
+      target: { owner: "Ada", name: "widgets", expectedNodeId: refusedRepositoryId }, fromMs: 0, toMs: 1, qualifier: "merged", kindQualifier: "is:pr is:merged", expectedKind: "PullRequest",
+      stats: { searchSliceCount: 0 }, commitLines: commitLineLoader(), repositoryNodeId: refusedRepositoryId, rangeCommits: try localRangeCommits(), ...(rereads === undefined ? {} : { rereads }),
+    })
+    return { references, reasons, failed: [...rereads?.failed ?? []], asked: github.asked }
+  }
+}
+
+describe(`A merged pull request whose comparison GitHub refuses (${rule})`, () => {
+  it.live("keeps every commit and author the comparison would have given", () => effect {
+    provide NodeServices.layer {
+      try scoped(effect {
+        const root = try (try FileSystem.FileSystem).makeTempDirectoryScoped()
+        const range = rangeClone(root, 257)
+        const foreign = range.oids[200] ?? ""
+        const compared = try read({ range, refuse: false, foreign }, root)
+        const listed = try read({ range, refuse: true, foreign }, root)
+        const [long] = listed.references
+        try same(listed.references, compared.references)
+        try same((long?.outcome?.commits ?? []).map((commit) => commit.oid), range.oids)
+        try same((long?.outcome?.commits ?? []).filter((commit) => commit.author?.login === "grace").map((commit) => commit.oid), [foreign])
+        try same({ failed: listed.failed, reasons: listed.reasons, compared: compared.asked, listed: listed.asked }, { failed: [], reasons: [], compared: { compare: 3, commits: 0 }, listed: { compare: 5, commits: 3 } })
+      })
+    }
+  })
+
+  it.live("is left out alone and named when no clone lists exactly its commits, and ends a strict read", () => effect {
+    provide NodeServices.layer {
+      try scoped(effect {
+        const root = try (try FileSystem.FileSystem).makeTempDirectoryScoped()
+        const range = rangeClone(root, 257)
+        const short = { ...range, oids: range.oids.slice(0, 256) }
+        for (const [answers, clones] of [[{ range, refuse: true }, ""], [{ range: short, refuse: true }, root]] as const) {
+          const found = try read(answers, clones)
+          try same([found.references.map(({ id }) => id), found.failed, found.reasons, found.asked.commits], [["PR_2"], ["PR_1"], ["PR_1: pull request commits cannot be read whole"], 0])
+          try same(Exit.isFailure(try Effect.exit(read(answers, clones, true))), true)
+        }
+      })
+    }
+  })
+})

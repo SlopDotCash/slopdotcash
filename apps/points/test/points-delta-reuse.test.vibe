@@ -197,7 +197,7 @@ function graphOver(nodes: ReadonlyMap<string, unknown>, ids: Array<ReadonlyArray
       ids.push([...listed])
       return { nodes: listed.map((id) => nodes.get(id)) }
     },
-    compareCommitPage: () => Effect.succeed({}),
+    compareCommitPage: () => Effect.succeed({}), commitsFrom: () => Effect.succeed({}),
     ensureBudget: () => Effect.void,
     availableBudget: () => Effect.succeed(5000),
     tryReferenceDiscussion: () => Effect.succeed(null),

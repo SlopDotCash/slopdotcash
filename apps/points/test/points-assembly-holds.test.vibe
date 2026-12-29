@@ -233,6 +233,20 @@ it.effect('A held pull request closed by its own author is listed only with its 
   ]))
 })
 
+it.effect('A held pull request that was only counted is listed in every month from its opening to its closing (spec/points/census.md, "A tolerant collection counts an unmerged pull request it cannot credit and reads it in full only when something can depend on it")', () => effect {
+  const source = { repository: "SlopDotCash/slop", url: url(9), merged: undefined, reviews: [], author: null, closedBy: null, externalPrize: false }
+  const listedHolds = assemblyHoldsOf([{ sourceId: "PR_9", limitations: [assemblyHoldLimitation] }, { sourceId: "PR_10", limitations: [assemblyHoldLimitation] }], [
+    { ...source, id: "PR_9", number: 9, acceptedAt: "2027-01-02T00:00:00.000Z", countedSince: "2026-11-20T00:00:00.000Z" },
+    { ...source, id: "PR_10", number: 10, acceptedAt: "2027-01-02T00:00:00.000Z" },
+  ])
+  try Effect.try(() => assert.deepStrictEqual(listedHolds.map((hold) => [hold.pullRequestId, hold.occurredAt]), [
+    ["PR_10", "2027-01-02T00:00:00.000Z"],
+    ["PR_9", "2026-11-30T23:59:59.999Z"],
+    ["PR_9", "2026-12-31T23:59:59.999Z"],
+    ["PR_9", "2027-01-02T00:00:00.000Z"],
+  ]))
+})
+
 it.effect('An evaluated award assembly refuses is listed at the time it counts (spec/points/window.md, "The snapshot lists every item a full or delta collection left out, with each month it could count in")', () => effect {
   const award = (id: string) => ({ path: `${id}.json`, bytes: new Uint8Array(), manifest: { id, repository: "SlopDotCash/slop", occurredAt: "2026-11-30T23:00:00Z" } })
   const withAwards = { ...collection, openIssues: [], source: { collectionMode: "full", counts: {} }, evaluatedContributions: { value: { awards: [award("award_one"), award("award_two")] } } } as unknown as Collection

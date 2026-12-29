@@ -6,7 +6,9 @@ and its `src/ReferralCode.tsx`, `src/Points.tsx` and
 `formal/models/ui/ui_referral_code.qnt`. [The registry](../backend/referralCodes.md)
 owns the names and checks write authority. The account response carries the
 current name. Settings shows the link when one exists and explains that saving
-a new name stops the old link. The page makes no reward claim.
+a new name stops the old link. It also shows the same name's Slopbot link with
+the reward for it and a link to the terms (operator decision, 27 December
+2026). It makes no other reward claim.
 
 ## Story: Edit and save the current account's referral name
 

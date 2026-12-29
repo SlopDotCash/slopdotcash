@@ -1,8 +1,9 @@
 // spec/points/localGitObjects.md, "A Git tree or commit read is answered from a local clone only when the answer is certain to equal GitHub's"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { isoAt } from "@repo/platform/clock"
-import { Git } from "@repo/platform/git"
+import { Git, gitBytes, publicGitArguments } from "@repo/platform/git"
 import { githubApi, githubJson } from "@repo/platform/github"
+import type { RangeCommits } from "../collect/merged/commits.vibe"
 import { type GitObjectKind, type GitQuery, type GitRead, type LocalObject, type LocalReads, Machine, canCrash, initial, machineOver, maxTreeEntries } from "../../gen/points__localGitObjects.effect.vibe"
 
 export interface LocalGitStats {
@@ -452,6 +453,29 @@ export effect function localClonesFromEnv() {
     return directory === "" ? new Map<string, LocalClone>() : try localClones(files.resolve(directory))
   }
   return listed catch () => new Map<string, LocalClone>()
+}
+
+const rangeSeconds = 60
+const rangeRefused = "Local commit range could not be read"
+
+export effect function localRangeCommits() {
+  const services = try Effect.context<Git | ChildProcessSpawner.ChildProcessSpawner>()
+  const fs = try FileSystem.FileSystem
+  const clones = try localClonesFromEnv()
+  const listed: RangeCommits = ({ repository, base, head, count }) => effect {
+    const gitDir = clones.get(repository.toLowerCase())?.gitDir
+    if (gitDir === undefined || !fullSha.test(base) || !fullSha.test(head)) return undefined
+    const read = effect {
+      if (try fs.exists(`${gitDir}/shallow`)) return undefined
+      const args = publicGitArguments(gitDir, ["--no-replace-objects", "-c", "safe.directory=*", "--git-dir", gitDir, "rev-list", "--reverse", `--max-count=${count + 1}`, `${base}..${head}`, "--"])
+      provide services {
+        const listing = try gitBytes({ args, env: { GIT_ATTR_NOSYSTEM: "1", GIT_NO_LAZY_FETCH: "1", HOME: gitDir, XDG_CONFIG_HOME: gitDir }, limit: (count + 1) * 41, seconds: rangeSeconds }, rangeRefused)
+        return strictUtf8.decode(listing).split("\n").filter((line) => line !== "")
+      }
+    }
+    return read catch () => undefined
+  }
+  return listed
 }
 
 export function localGitSummary(stats: LocalGitStats) {

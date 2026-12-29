@@ -3,7 +3,7 @@ import { requestedPage } from "@repo/backend/client";
 import { Address, Alert, Button, Field, Input } from "@repo/ui";
 import { type FormEvent, useState } from "react";
 import { canSubmit, type Settings } from "../../gen/frontend__referralSettings.ts";
-import { referralLink, validReferralCode } from "../flows/account/referral.vibe";
+import { referralLink, slopbotReferralLink, validReferralCode } from "../flows/account/referral.vibe";
 
 export type ReferralSettingsProps = {
   settings: Settings;
@@ -61,10 +61,18 @@ export function ReferralSettings({ settings, origin, problem, onEdit, onSave, on
   return (
     <section id="referral" aria-labelledby="referral-heading" className="flex flex-col gap-4">
       <h2 id="referral-heading" className="text-xl font-semibold text-foreground">
-        Referral link
+        Referral links
       </h2>
-      <p>A project listed through your link names you as its referrer.</p>
-      {settings.savedCode !== "" ? <Address value={referralLink(origin, settings.savedCode)} label="Your referral link" copyLabel="Copy link" onCopy={onCopy} /> : null}
+      <p>
+        Get $10 for each repo that adds Slopbot through your link.{" "}
+        <a href="/referrals" className="font-medium text-primary underline-offset-4 hover:underline">
+          Terms
+        </a>
+      </p>
+      {settings.savedCode === "" ? <p>Choose a name to get your links.</p> : null}
+      {settings.savedCode !== "" ? <Address value={slopbotReferralLink(origin, settings.savedCode)} label="Your Slopbot link" copyLabel="Copy Slopbot link" onCopy={onCopy} /> : null}
+      {settings.savedCode !== "" ? <Address value={referralLink(origin, settings.savedCode)} label="Your project link" copyLabel="Copy link" onCopy={onCopy} /> : null}
+      <p className="text-sm text-muted-foreground">A project listed through your project link names you as its referrer.</p>
       <NameForm key={`${settings.lifetime}:${settings.savedCode}`} settings={settings} problem={problem} onEdit={onEdit} onSave={onSave} />
       <p>
         <a href={requestedPage} className="font-medium text-primary underline-offset-4 hover:underline">

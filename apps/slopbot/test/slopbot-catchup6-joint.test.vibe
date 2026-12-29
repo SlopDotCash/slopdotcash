@@ -458,7 +458,7 @@ function referenceGraphql(node: unknown, asked: unknown[]) {
       if (node === "gone") throw new SourceNodeUnavailable({ message: "gone", sources: [{ nodeId: "PR_kwDOstack11", reason: "NOT_FOUND" }] })
       return { node }
     },
-    compareCommitPage: () => Effect.succeed({}),
+    compareCommitPage: () => Effect.succeed({}), commitsFrom: () => Effect.succeed({}),
     ensureBudget: () => Effect.void,
     availableBudget: () => Effect.succeed(0),
     tryReferenceDiscussion: () => Effect.succeed(null),

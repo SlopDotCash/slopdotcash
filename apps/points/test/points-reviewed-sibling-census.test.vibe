@@ -73,7 +73,7 @@ function restoredNode(scenario: "exact" | "moved") {
 function graphOf(scenario: "exact" | "moved", reads: Array<ReadonlyArray<string>>) {
   const unsupported = () => die("Unexpected historical data provider method")
   return Layer.succeed(Graphql, {
-    compareCommitPage: unsupported, ensureBudget: () => Effect.void, availableBudget: () => succeed(1000),
+    compareCommitPage: unsupported, commitsFrom: unsupported, ensureBudget: () => Effect.void, availableBudget: () => succeed(1000),
     tryReferenceDiscussion: unsupported, requestCount: () => succeed(reads.length), rateLimit: unsupported,
     execute: (_query, variables) => effect {
       const ids = variables?.ids

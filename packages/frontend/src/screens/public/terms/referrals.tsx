@@ -3,12 +3,17 @@ import { ExternalLink } from "@repo/ui";
 import type { TermsPage } from "./terms.ts";
 
 export const referrals: TermsPage = {
-  title: "Project referral program",
-  stamp: "Terms set 11 November 2026. Terms updated 11 December 2026. Status updated 5 December 2026.",
+  title: "Referral program",
+  stamp: "Terms set 11 November 2026. Terms updated 27 December 2026.",
   status: (
     <>
       <p>
-        <strong>Status: funded and recording.</strong> SLOP holders approved
+        <strong>Slopbot referrals are open.</strong> You get $10 for each repo
+        that adds Slopbot through your link, for the first 50 repos.{" "}
+        <a href="/referral">Get your link</a>.
+      </p>
+      <p>
+        <strong>Project referrals are funded and recording.</strong> SLOP holders approved
         funding this program in a{" "}
         <ExternalLink href="https://app.umia.finance/p/slop-cash/market/referral-program-funding">
           decision market on Umia
@@ -34,7 +39,67 @@ export const referrals: TermsPage = {
   ),
   body: (
     <>
-      <h2>What the program is for</h2>
+      <h2>$10 for each repo that adds Slopbot</h2>
+      <p>
+        <a href="/slopbot">Slopbot</a> gets a project help from outside
+        contributors, and the project earns when one of their pull requests is
+        rejected. It is free to add. If you know a maintainer who would want
+        it, send them your link.
+      </p>
+      <ol>
+        <li>
+          Open <a href="/referral">slop.cash/referral</a>, sign in and choose a
+          name. Your link is{" "}
+          <code>slop.cash/referral/&lt;your name&gt;/slopbot</code>.
+        </li>
+        <li>
+          Send it to a maintainer. They turn Slopbot on in the same browser tab
+          they opened your link in, so your name stays with it.
+        </li>
+        <li>We pay you $10 for that repo.</li>
+      </ol>
+
+      <h3>What counts</h3>
+      <ul>
+        <li>
+          A public repo that is at least 6 months old and has merged work from 3
+          outside people.
+        </li>
+        <li>
+          Slopbot is turned on through your link, and is still on when we pay.
+        </li>
+        <li>
+          Each repo counts once. The first link used gets the credit.
+        </li>
+        <li>
+          Not your own repo, one you help run, or one belonging to Slop Cash or
+          its founders.
+        </li>
+        <li>
+          The first 50 repos, $500 in all. When that is used up, or if we stop
+          earlier, this page says so. A repo that already counted is still
+          paid.
+        </li>
+      </ul>
+
+      <h3>How you are paid</h3>
+      <p>
+        We check new repos and pay about once a week, by hand, in USDC on Base
+        to the wallet registered on your Slop Cash account.{" "}
+        <a href="/how-it-works#sanctions">Some places can't be paid</a>. The founders'
+        accounts, administrators and moderators can't take part.
+      </p>
+
+      <h3>How to share it</h3>
+      <ul>
+        <li>Say that you earn from the link when you share it publicly.</li>
+        <li>
+          Do not post it in GitHub issues, pull requests or discussions, and do
+          not send it in bulk. Repos that came from that don't count.
+        </li>
+      </ul>
+
+      <h2>Project referrals, paid in SLOP</h2>
       <p>
         Slop Cash pays open-source contributors from pools that projects fund.
         The program sets aside 2,000,000 SLOP (2% of supply) from the treasury's
@@ -44,7 +109,7 @@ export const referrals: TermsPage = {
         that never pays produces nothing.
       </p>
 
-      <h2>How a referral is recorded</h2>
+      <h2>How a project referral is recorded</h2>
       <ul>
         <li>
           When a maintainer lists a project on{" "}
@@ -217,7 +282,7 @@ export const referrals: TermsPage = {
       <h2>Changes</h2>
       <p>
         If the terms change, this page is updated first and the date at the top
-        changes. Changes apply only to later payouts.
+        changes. Changes apply only to later payouts and later Slopbot repos.
       </p>
 
       <h2>Contact</h2>

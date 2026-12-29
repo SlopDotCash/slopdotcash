@@ -1,4 +1,4 @@
-// spec/frontend/feePages.md, "The setup page says which payouts have not started"; spec/slopbot/cardPages.md, "A named payee opens setup without write access, and sees only their own step"; spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on"; spec/fees/projectPayments.md, "A project sees what it was paid and when, once a payment is paid"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"
+// spec/frontend/feePages.md, "The setup page says which payouts have not started"; spec/slopbot/cardPages.md, "A named payee opens setup without write access, and sees only their own step"; spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"; spec/slopbot/cardPages.md, "Setup shows whether a repository earns, and its admin turns the share on"; spec/fees/projectPayments.md, "A project sees what it was paid and when, once a payment is paid"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"; spec/slopbot/cardPages.md, "Setup offers Sloperator once the gate is on, and says what a close costs"
 import { parseRepoInput, repoInputRule } from "@repo/backend/client";
 import { Address, Alert, Button, ExternalLink, Field, Input, ListItem, PageHeader, Skeleton } from "@repo/ui";
 import type { Effect } from "effect";
@@ -24,6 +24,7 @@ import { notStartedWords, pullUrl, pullWord, utc } from "./text.ts";
 
 export const CARD_SETUP_PAGE = "/slopbot/setup";
 
+const sloperatorUrl = "https://slop.cash/go/slopbot-setup/sloperator";
 const heading = "text-xl font-semibold text-foreground";
 const panel = "flex flex-col gap-4 rounded-lg border border-border bg-card p-4";
 const linkClass = "text-primary underline underline-offset-4";
@@ -368,6 +369,25 @@ function ProjectWallet({ actor, view, busy, save, answer }: Shared & { readonly 
   );
 }
 
+function Sloperator({ view }: { readonly view: CardRepositoryView }) {
+  if (!view.enabled) return null;
+  return (
+    <Section title="Get help reviewing">
+      <div className={panel}>
+        <p>Slopbot brings pull requests in. Sloperator, our app for macOS and Linux, can review, fix, merge or close them for you, under your own rules and with your own AI subscription.</p>
+        <p className="text-sm text-muted-foreground">
+          If it closes a pull request from your account, that counts as you rejecting it, and the contributor may pay. You can waive it at any time.
+        </p>
+        <p>
+          <ExternalLink className={linkClass} href={sloperatorUrl}>
+            Get Sloperator
+          </ExternalLink>
+        </p>
+      </div>
+    </Section>
+  );
+}
+
 function Trusted({ actor, view, busy, save }: Shared) {
   const [login, setLogin] = useState("");
   const submit = (event: FormEvent) => {
@@ -477,6 +497,7 @@ function Repository({ runtime, actor, repository }: { runtime: PageRuntime; acto
       <Gate {...shared} />
       <Share {...shared} />
       <ProjectWallet {...shared} answer={{ notice: spot === "page" ? "" : notice, refused: spot === "wallet" ? error : "", notCleared: spot === "clearWallet" ? error : "" }} />
+      <Sloperator view={shared.view} />
       <Trusted {...shared} />
       <Pulls {...shared} />
     </div>

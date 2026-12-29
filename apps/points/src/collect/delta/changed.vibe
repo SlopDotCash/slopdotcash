@@ -66,6 +66,7 @@ interface BaseItem {
   readonly updatedAt?: string
   readonly comments?: ReadonlyArray<{ readonly id: string; readonly body: string }>
   readonly reviews?: ReadonlyArray<{ readonly id: string; readonly body: string }>
+  readonly mentions?: ReadonlyArray<string>
   readonly closingIssueIds?: ReadonlyArray<string>
   readonly referencedPullRequestIds?: ReadonlyArray<string>
   readonly closedByPullRequests?: ReadonlyArray<{ readonly id: string }>
@@ -117,7 +118,7 @@ function group(graph: Graph, name: string, members: Iterable<string>) {
 }
 
 function textOf(item: BaseItem) {
-  return [item.title ?? "", item.body ?? "", ...(item.comments ?? []).map((comment) => comment.body), ...(item.reviews ?? []).map((review) => review.body)].join("\n")
+  return [item.title ?? "", item.body ?? "", ...(item.comments ?? []).map((comment) => comment.body), ...(item.reviews ?? []).map((review) => review.body), ...(item.mentions ?? [])].join("\n")
 }
 
 function referencedKeys(text: string, own: string | undefined) {

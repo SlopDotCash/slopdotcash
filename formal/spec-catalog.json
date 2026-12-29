@@ -4046,7 +4046,7 @@
     },
     {
       "path": "spec/backend/referralCodes.md",
-      "sha256": "36d8d8fbe96a01e73c8c9478b332da8452d0c8e4e5a7f0fa7da4b8fcb9ec5098",
+      "sha256": "aeaf09d7815f20c685658863e5ced1d60a33996020a5b72bef0c8ec7021c19d4",
       "module": "backend__referralCodes",
       "stories": [
         {
@@ -4106,7 +4106,7 @@
         },
         {
           "heading": "Story: Follow a referral link to the project form / The referral path without a name opens Settings without a database read",
-          "line": 151,
+          "line": 158,
           "definitions": [
             "ReferralPath",
             "ReferralRoute",
@@ -19477,22 +19477,22 @@
     },
     {
       "path": "spec/frontend/referralSettings.md",
-      "sha256": "efaac8554806980fb0e396c2b5c25cd06b4f96b6ccc2fc6854514e55773b5709",
+      "sha256": "d5b804243d948be0bab6df722621b7f798066e612fad409de93b33542068bfd3",
       "module": "frontend__referralSettings",
       "stories": [
         {
           "heading": "Story: Edit and save the current account's referral name",
-          "line": 11
+          "line": 13
         },
         {
           "heading": "Story: Keep the referral claim surface absent while referrals are deferred",
-          "line": 81
+          "line": 83
         }
       ],
       "rules": [
         {
           "heading": "Story: Edit and save the current account's referral name / A loaded account owns the displayed link and the editable draft",
-          "line": 13,
+          "line": 15,
           "definitions": [
             "SaveNotice",
             "Answer",
@@ -19513,7 +19513,7 @@
         },
         {
           "heading": "Story: Edit and save the current account's referral name / Exactly one request can act for each active account lifetime",
-          "line": 42,
+          "line": 44,
           "definitions": [
             "canSubmit",
             "submit",
@@ -19531,7 +19531,7 @@
         },
         {
           "heading": "Story: Keep the referral claim surface absent while referrals are deferred / The claim surface renders only for an enabled program whose posting is activated",
-          "line": 83,
+          "line": 85,
           "definitions": [
             "observeProgram",
             "alwaysClaimOnlyWhenActivated",
@@ -19550,7 +19550,7 @@
         },
         {
           "target": "../settlement/referrals.md",
-          "line": 89
+          "line": 91
         }
       ]
     },
@@ -24516,7 +24516,7 @@
     },
     {
       "path": "spec/points/census.md",
-      "sha256": "fde09bca9af31d262de85c86c75a66ab5fb425217f5cb940c0013dca50e19b60",
+      "sha256": "dc43c77a272cafcdbe3d16eb9be309601093cdcc30e50ed41f5b22ba8dda43be",
       "module": "points__census",
       "stories": [
         {
@@ -24774,8 +24774,22 @@
           ]
         },
         {
-          "heading": "Story: Delta collection / A base is used only when its digests match and its last full read is under 8 days old",
+          "heading": "Story: Delta collection / A tolerant collection counts an unmerged pull request it cannot credit and reads it in full only when something can depend on it",
           "line": 692,
+          "definitions": [
+            "openReadWhole",
+            "UnmergedRead",
+            "unmergedRead",
+            "lawStrictCountsNone",
+            "lawDecidedIsReadWhole",
+            "lawOlderThanThePolicyIsReadWhole",
+            "lawUndecidedClosedIsCounted",
+            "placeValues"
+          ]
+        },
+        {
+          "heading": "Story: Delta collection / A base is used only when its digests match and its last full read is under 8 days old",
+          "line": 745,
           "definitions": [
             "baseMaxAgeMs",
             "RegistryRelation",
@@ -24792,7 +24806,7 @@
         },
         {
           "heading": "Story: Delta collection / A delta reads every item that search, the event log, the open list or the dirty list names as changed since the base, and every item a base record relates to one",
-          "line": 759,
+          "line": 812,
           "definitions": [
             "deltaLookbackMs",
             "changedSinceMs",
@@ -24812,7 +24826,7 @@
         },
         {
           "heading": "Story: Delta collection / A delta replaces every item it read again by node id, carries the rest of the base and drops what left the window",
-          "line": 837,
+          "line": 890,
           "definitions": [
             "inDeltaWindow",
             "baseKept",
@@ -24833,7 +24847,7 @@
         },
         {
           "heading": "Story: Delta collection / A delta reuses an unchanged item's saved answers and reads its journals, registry and feeds fresh",
-          "line": 910,
+          "line": 967,
           "definitions": [
             "reusesSaved",
             "lawStrictAndFullNeverReuse",
@@ -24853,7 +24867,7 @@
         },
         {
           "heading": "Story: Delta collection / A pull request read again whose record is the base's keeps its saved value decision",
-          "line": 990,
+          "line": 1047,
           "definitions": [
             "recordUnchanged",
             "readDifferently",
@@ -24866,7 +24880,7 @@
         },
         {
           "heading": "Story: Delta collection / A collection reads a base only for a delta, reads everything when the base cannot serve it, and saves a base only after it succeeded",
-          "line": 1039,
+          "line": 1098,
           "definitions": [
             "RequestedMode",
             "BaseStatus",
@@ -24880,7 +24894,7 @@
         },
         {
           "heading": "Story: Delta collection / A full read is saved before its last steps, and a later run finishes from it",
-          "line": 1107,
+          "line": 1166,
           "definitions": [
             "savedReadMaxAgeMs",
             "ResumeVerdict",
@@ -24892,7 +24906,7 @@
         },
         {
           "heading": "Story: Delta collection / A verify run compares a delta with a full read at the same cutoff and publishes the full read",
-          "line": 1156,
+          "line": 1215,
           "definitions": [
             "DifferenceVerdict",
             "differenceVerdict",
@@ -24905,7 +24919,7 @@
         },
         {
           "heading": "Story: Delta collection / A delta reads one in fifty unchanged merged pull requests live, and the next delta reads again what scored differently",
-          "line": 1195,
+          "line": 1254,
           "definitions": [
             "deltaAuditOneIn",
             "auditSampled",
@@ -24952,15 +24966,15 @@
         },
         {
           "target": "./collectionMemo.md",
-          "line": 1044
+          "line": 1103
         },
         {
           "target": "./keptNodeAnswers.md",
-          "line": 1045
+          "line": 1104
         },
         {
           "target": "../slopbot/historyReadAhead.md",
-          "line": 1216
+          "line": 1275
         }
       ]
     },
@@ -26008,7 +26022,7 @@
     },
     {
       "path": "spec/points/journal.md",
-      "sha256": "8cbfa8a6b74df2f2405b14600e8e3300ea85163d0bd2f3667c93083248e1e9a2",
+      "sha256": "fdf9729bc5e46d6321b7d49ad7db5d69812c96aebdbfaed603922fb12da684fb",
       "module": "points__journal",
       "stories": [
         {
@@ -26094,7 +26108,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / One verified accepted source creates one first revision per key",
-          "line": 281,
+          "line": 294,
           "definitions": [
             "SourceActor",
             "SourceEvidence",
@@ -26108,7 +26122,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A qualifying trace doubles its author's own share of a credited unit once, from December 2026",
-          "line": 322,
+          "line": 335,
           "definitions": [
             "traceDoublingFrom",
             "TraceDoublingInput",
@@ -26124,7 +26138,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A doubling that no longer equals its author's unit share is zeroed in the same batch",
-          "line": 363,
+          "line": 376,
           "definitions": [
             "doublingOrphaned",
             "canZeroOrphanedTraceDoubling",
@@ -26134,7 +26148,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Only an exact fresh collection can journal an unseen allocated review omitted from its rolling score",
-          "line": 396,
+          "line": 409,
           "definitions": [
             "OmittedReviewWindow",
             "allocatedBeforeSnapshot",
@@ -26144,7 +26158,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / An evaluated award comes only from an admitted reviewed manifest",
-          "line": 425,
+          "line": 438,
           "definitions": [
             "canAdmitManifest",
             "admitManifest",
@@ -26156,7 +26170,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A recorded award follows the latest complete snapshot's score",
-          "line": 449,
+          "line": 462,
           "definitions": [
             "rescoreBasis",
             "canRescoreUnit",
@@ -26165,7 +26179,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A reallocation keeps the unit's whole value and changes only its recipients",
-          "line": 481,
+          "line": 494,
           "definitions": [
             "latestValueDecision",
             "canReallocateUnit",
@@ -26175,7 +26189,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A source re-scored by the ingestion producer appends a reassessment",
-          "line": 515,
+          "line": 528,
           "definitions": [
             "canRescoreSource",
             "rescoreSource"
@@ -26183,7 +26197,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / An evaluated award changes only by a reviewed manifest decision, an omission zero or the incident recovery",
-          "line": 551,
+          "line": 564,
           "definitions": [
             "canDecideEvaluation",
             "decideEvaluation",
@@ -26196,7 +26210,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A penalty revision records the debit applied against the month's credit",
-          "line": 603,
+          "line": 616,
           "definitions": [
             "PenaltyEvidence",
             "requestOf",
@@ -26210,7 +26224,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A retained-batch award the batch no longer supplies is zeroed once",
-          "line": 652,
+          "line": 665,
           "definitions": [
             "RetainedBatch",
             "batchOwned",
@@ -26221,7 +26235,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A complete newer snapshot zeroes superseded credit inside its window",
-          "line": 682,
+          "line": 695,
           "definitions": [
             "SourceCoverage",
             "ReviewOmission",
@@ -26253,7 +26267,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A later assessment that reaches an October-protected source holds the overlapping work and records each hold",
-          "line": 811,
+          "line": 824,
           "definitions": [
             "octoberOriginalContributorReason",
             "octoberReviewedAcceptedLinesReason",
@@ -26286,7 +26300,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / An owner-reviewed duplicate retirement zeroes the October pool it covers",
-          "line": 900,
+          "line": 913,
           "definitions": [
             "canRetireDuplicate",
             "retireDuplicate",
@@ -26295,7 +26309,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / An owner-reviewed recipient correction redivides the October pool it covers",
-          "line": 930,
+          "line": 943,
           "definitions": [
             "canCorrectRecipients",
             "correctRecipients",
@@ -26304,7 +26318,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Payout recognition is appended once per recipient, project and cycle",
-          "line": 962,
+          "line": 975,
           "definitions": [
             "recognitionKey",
             "recognizedIn",
@@ -26318,7 +26332,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A frozen reward period, a removed PR and a ban never rewrite recorded Points",
-          "line": 999,
+          "line": 1012,
           "definitions": [
             "canFreeze",
             "freeze",
@@ -26334,7 +26348,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / History is append-only, chained and never moves an occurrence time",
-          "line": 1027,
+          "line": 1040,
           "definitions": [
             "stepAppendOnly",
             "chainsTo",
@@ -26347,7 +26361,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A batch records the collection mode that produced it, and payout readers take only strict batches",
-          "line": 1061,
+          "line": 1074,
           "definitions": [
             "BatchMode",
             "payoutReadable",
@@ -26360,7 +26374,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Only a strict snapshot records repository coverage; a full or delta snapshot records one marker",
-          "line": 1105,
+          "line": 1118,
           "definitions": [
             "rangeCounts",
             "lawRangeBeforeAnOverlappingMarkerNeverCounts",
@@ -26379,7 +26393,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A full snapshot records which repositories it read in full",
-          "line": 1169,
+          "line": 1182,
           "definitions": [
             "fullReadPrefix",
             "recordsFullReads",
@@ -26391,7 +26405,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / An import stages only the revisions after a stored batch whose revisions are an exact prefix of the journal",
-          "line": 1197,
+          "line": 1210,
           "definitions": [
             "extendsBy",
             "stagedRevisions",
@@ -26403,7 +26417,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Public totals are views of the latest revisions, with penalties bounded by the month's credit",
-          "line": 1235,
+          "line": 1248,
           "definitions": [
             "isLatest",
             "shareOf",
@@ -26431,7 +26445,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Credited, corrected, penalized, recognized and frozen states are reachable",
-          "line": 1301,
+          "line": 1314,
           "definitions": [
             "sometimesUnitCredited",
             "sometimesRescored",
@@ -26455,7 +26469,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Simulation samples bind matching and mismatched evidence",
-          "line": 1327,
+          "line": 1340,
           "definitions": [
             "gValues",
             "unitValues",
@@ -26570,35 +26584,35 @@
         },
         {
           "target": "./reviews.md",
-          "line": 398
+          "line": 411
         },
         {
           "target": "./evaluations.md",
-          "line": 427
+          "line": 440
         },
         {
           "target": "./scoringPolicy.md",
-          "line": 452
+          "line": 465
         },
         {
           "target": "./reverts.md",
-          "line": 694
+          "line": 707
         },
         {
           "target": "./reviewedHistory.md",
-          "line": 902
+          "line": 915
         },
         {
           "target": "./reviewedHistory.md",
-          "line": 932
+          "line": 945
         },
         {
           "target": "./payoutRecognition.md",
-          "line": 964
+          "line": 977
         },
         {
           "target": "./allocation.md",
-          "line": 970
+          "line": 983
         }
       ]
     },
@@ -26661,7 +26675,7 @@
     },
     {
       "path": "spec/points/localGitObjects.md",
-      "sha256": "93fdcee52ee8cba9cffdac5c0566929afc986380e414d85973c2d113af0d41d0",
+      "sha256": "355c084b1350ea365bde11bf7da9f574cbcff5b2d46cc71d748e3f4f3db42c67",
       "module": "points__localGitObjects",
       "stories": [
         {
@@ -26713,8 +26727,18 @@
           ]
         },
         {
-          "heading": "Story: Read immutable Git objects without spending the GitHub allowance / Simulation samples include exact, conditional and recursive commit reads and uncertain objects",
+          "heading": "Story: Read immutable Git objects without spending the GitHub allowance / A commit range GitHub cannot compare is listed from the local clone and every commit is still read from GitHub",
           "line": 154,
+          "definitions": [
+            "RangeSource",
+            "rangeSource",
+            "lawComparisonIsPreferred",
+            "lawCloneListIsWhole"
+          ]
+        },
+        {
+          "heading": "Story: Read immutable Git objects without spending the GitHub allowance / Simulation samples include exact, conditional and recursive commit reads and uncertain objects",
+          "line": 184,
           "definitions": [
             "treeRead",
             "gitReadValues",
@@ -26729,6 +26753,10 @@
         {
           "target": "./ingestion.md",
           "line": 13
+        },
+        {
+          "target": "./census.md",
+          "line": 168
         }
       ]
     },
@@ -43525,7 +43553,7 @@
     },
     {
       "path": "spec/slopbot/cardPages.md",
-      "sha256": "88f415d7709ff1cd742a1638c5fa22656d78a8d0ff4079e9d2075fcf2daeb541",
+      "sha256": "fa9e5294ad46abe59d01e84da7355ae8cf2b2af7f06dd2444e646a5458ae3ec6",
       "module": "slopbot__cardPages",
       "stories": [
         {
@@ -43601,7 +43629,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Setup shows whether a repository earns, and its admin turns the share on",
-          "line": 263,
+          "line": 268,
           "definitions": [
             "earningReadSeconds",
             "earningRetrySeconds",
@@ -43622,7 +43650,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / A named payee opens setup without write access, and sees only their own step",
-          "line": 338,
+          "line": 343,
           "definitions": [
             "SetupView",
             "setupView",
@@ -43631,8 +43659,16 @@
           ]
         },
         {
+          "heading": "Story: Save a card, see what it paid, and run the gate from the site / Setup offers Sloperator once the gate is on, and says what a close costs",
+          "line": 363,
+          "definitions": [
+            "offersSloperator",
+            "lawNoOfferBeforeTheGate"
+          ]
+        },
+        {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Samples cover each answer, card and charge",
-          "line": 358,
+          "line": 378,
           "definitions": [
             "peopleValues",
             "checkedAtValues",
@@ -43708,11 +43744,11 @@
         },
         {
           "target": "../cards/payouts.md",
-          "line": 214
+          "line": 219
         },
         {
           "target": "../cards/shares.md",
-          "line": 266
+          "line": 271
         }
       ]
     },

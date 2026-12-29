@@ -7,6 +7,7 @@ export const CARD_ACCOUNTS_PATH = "/api/v1/operator/card-accounts"
 export const CARD_TOTALS_PATH = "/api/v1/operator/card-totals"
 export const CARD_PAYEES_PATH = "/api/v1/operator/card-payees"
 export const CARD_PAYEE_NAMES_PATH = "/api/v1/admin/card-payee-names"
+export const FEE_TOTALS_PATH = "/api/v1/operator/fee-totals"
 export const cardNoticePath = `${root}/stripe` as const
 export const cardPayoutNoticePath = `${root}/payouts/stripe` as const
 

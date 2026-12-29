@@ -4,7 +4,7 @@ import { utf8 } from "@repo/platform/crypto"
 import { failureText, refusalDuring } from "@repo/platform/refusal"
 import { type CensusOutcome, type HistoricalClosedContext, type ValueCensus, ValueEvidenceRefused, type ValueFeedUnavailable, ValueInputs, type ValueInputsRead } from "@repo/ports/points"
 import type { WorkUnitHistoryRow } from "@repo/ports/slopbot"
-import { type Census, type ProjectView, changedSinceMs } from "../../../gen/points__census.effect.vibe"
+import { type Census, type ProjectView, changedSinceMs, unmergedRead } from "../../../gen/points__census.effect.vibe"
 import { type Identities, NotCollected, type OpenCensus, OpenSetChanged, type Relisting, collectOpen, identities, openEvidenceCurrent, openSource, tolerantPass } from "../../census/collect.vibe"
 import { type CollectedTarget, collectedTargets, defaultRegistryOrigin, fetchRegistry } from "../../census/projects.vibe"
 import { type Recollection, recollectedOnce } from "../../census/reviews.vibe"
@@ -28,12 +28,12 @@ import { type EvaluationPull, evaluationExclusions } from "../feeds/evaluationRu
 import { type Qualification, doublingQualifications } from "../feeds/traces.vibe"
 import { workUnitJournal } from "../feeds/value.vibe"
 import { type PullRequestEvidence, evidenceVerificationCandidates, verifyPullRequestEvidence } from "../evidence/artifacts.vibe"
-import { type MergedRepository, type MergedWork, type RepositoryCollection, collectMergedWork, confirmReviewCensus, probeUnavailableSources, withoutItems } from "../merged/collection.vibe"
-import { commitLineLoader } from "../merged/commits.vibe"
+import { type MergedRepository, type MergedWork, type RepositoryCollection, collectMergedWork, confirmReviewCensus, probeUnavailableSources, stillClosedUnmerged, withoutItems } from "../merged/collection.vibe"
+import { type RangeCommits, commitLineLoader } from "../merged/commits.vibe"
 import { implementationAnswers, sampledEvidence } from "../implementation/answers.vibe"
 import { type ImplementationCollected, type ImplementationRequest, type JournalReader, implementationFacts } from "../implementation/facts.vibe"
 import type { MemoSession } from "../memo/memo.vibe"
-import { type IssueRecord, type PullRequestRecord, type ReviewRecord, maxTransientAttempts } from "../merged/hydrate.vibe"
+import { type IssueRecord, type PullRequestRecord, type ReviewRecord, hydratePullRequests, maxTransientAttempts } from "../merged/hydrate.vibe"
 import { type CollectionMode, type DecodedBase, deltaBaseProblem } from "../base/base.vibe"
 import type { EvidenceRead, SavedRead } from "../base/savepoint.vibe"
 import { type ChangedSet, type ChangedSources, changedSince } from "../delta/changed.vibe"
@@ -78,6 +78,7 @@ export interface CollectRequest extends CollectOptions {
   readonly skipAudit?: boolean
   readonly onSaved?: (read: SavedRead) => void!!
   readonly resume?: SavedRead
+  readonly rangeCommits?: RangeCommits
 }
 
 export type ValueLoad = (census: ValueCensus) => ValueInputsRead!(ValueFeedUnavailable | ValueEvidenceRefused)
@@ -234,7 +235,7 @@ export interface OpenContext {
   readonly rereads?: Rereads
 }
 
-function openPullRequestsOf(collection: RepositoryCollection<OpenCollection>) {
+export function openPullRequestsOf(collection: RepositoryCollection<OpenCollection>) {
   return [...collection.open.records.pullRequests.values()]
 }
 
@@ -256,10 +257,10 @@ effect function evidenceAttempt(collected: MergedWork<OpenCollection>, open: Ope
   if (attempt > 1) for (const collection of collected.collections) reopened.push(try reopenedPullRequests(collection, open))
   const work = attempt > 1 ? { ...collected, collections: reopened } : collected
   const detailed = work.mergedPullRequests.filter((pull) => work.plan.detailEligibleIds.has(pull.id))
-  const pulls = dedupedById(work.collections.flatMap(openPullRequestsOf))
+  const pulls = dedupedById(work.collections.flatMap(openPullRequestsOf)).filter((pull) => pull.counted !== true)
   const evidence = try verifyPullRequestEvidence([...detailed, ...pulls], { repositories, ...(token === undefined ? {} : { token }), ...(open.rereads === undefined ? {} : { dirty: open.rereads.dirty }) })
   for (const collection of work.collections) {
-    const listed = openPullRequestsOf(collection)
+    const listed = openPullRequestsOf(collection).filter((pull) => pull.counted !== true)
     const candidates = new Set(evidenceVerificationCandidates(listed, repositories).map(({ pullRequest }) => pullRequest.id))
     try openEvidenceCurrent({ owner: collection.target.owner, name: collection.target.name }, collection.preflight.id, listed.filter((pull) => candidates.has(pull.id)), graphqlPageSize, open.rereads?.dirty)
   }
@@ -275,6 +276,64 @@ export effect function verifiedEvidence(collected: MergedWork<OpenCollection>, o
     if (verified !== undefined) return verified
   }
   throw new OpenSetChanged({ message: `Open evidence changed during ${maxTransientAttempts} consecutive verification attempts` })
+}
+
+const pullRequestIds = /PR_[A-Za-z0-9_-]+/gu
+
+schema DecisionStatus { readonly status: string }
+
+const decodeDecisionStatus = Schema.decodeUnknownEffect(DecisionStatus)
+
+effect function decidedIds(value: ValueInputsRead) {
+  const decided = new Set<string>()
+  for (const row of value.valueDecisions) {
+    const { status } = decodeDecisionStatus(row.decision) catch () => ({ status: "malformed" })
+    if (status !== "missing") decided.add(row.sourceId)
+  }
+  for (const hold of value.attributionHolds) decided.add(hold.sourceId)
+  for (const row of value.jointValueDecisions) for (const id of [row.sourceId, ...(JSON.stringify(row.decision) ?? "").match(pullRequestIds) ?? []]) decided.add(id)
+  return decided as ReadonlySet<string>
+}
+
+function asCounted(pull: PullRequestRecord, prior: PullRequestRecord): PullRequestRecord {
+  if (prior.updatedAt === pull.updatedAt || prior.headRefOid !== pull.headRefOid) return pull
+  const counted = millisOf(prior.updatedAt)
+  return {
+    ...pull,
+    title: prior.title,
+    body: prior.body,
+    labels: prior.labels,
+    updatedAt: prior.updatedAt,
+    comments: pull.comments.filter((comment) => millisOf(comment.createdAt) <= counted),
+    reviews: pull.reviews.filter((review) => review.submittedAt === null || millisOf(review.submittedAt) <= counted),
+  }
+}
+
+effect function decidedReadWhole(work: MergedWork<OpenCollection>, value: ValueInputsRead, dirty: DirtyList | undefined) {
+  const counted = work.closedUnmergedPullRequests.filter((pull) => pull.counted === true)
+  if (counted.length === 0) return work
+  const decided = try decidedIds(value)
+  const rereads = rereadsOf(dirty)
+  const whole = new Map<string, PullRequestRecord>()
+  let wanted = 0
+  for (const { target, preflight, closedUnmerged } of work.collections) {
+    const missed = closedUnmerged.filter((pull) => pull.counted === true && unmergedRead(true, false, 0, false, decided.has(pull.id)) === "ReadWhole")
+    wanted += missed.length
+    const read = stillClosedUnmerged(try hydratePullRequests(missed.map(({ id }) => ({ id, kind: "PullRequest", outcome: null, commitPage: null })), "closed", target, preflight.id, rereads), dirty) ?? []
+    const before = new Map(missed.map((pull) => [pull.id, pull] as const))
+    for (const pull of read) {
+      const prior = before.get(pull.id)
+      if (prior !== undefined && prior.closedAt === pull.closedAt) whole.set(pull.id, asCounted(pull, prior))
+      if (prior?.updatedAt !== pull.updatedAt || prior.headRefOid !== pull.headRefOid) dirty?.add(pull.id, "closed pull request changed between its count and its full read")
+    }
+  }
+  try Console.error(`[slop.cash] closed unmerged pull requests: ${counted.length - wanted} counted, ${whole.size} of ${wanted} with a Slopbot decision read in full after it`)
+  const current = (pulls: ReadonlyArray<PullRequestRecord>) => pulls.map((pull) => whole.get(pull.id) ?? pull)
+  return {
+    ...work,
+    collections: work.collections.map((collection) => ({ ...collection, closedUnmerged: current(collection.closedUnmerged) })),
+    closedUnmergedPullRequests: current(work.closedUnmergedPullRequests),
+  } satisfies MergedWork<OpenCollection>
 }
 
 export function censusSourceIds(work: MergedWork<OpenCollection>) {
@@ -492,6 +551,7 @@ effect function generation(request: CollectRequest, bounds: WindowBounds, regist
     evaluatedReviewKeys: new Set(),
     recollection,
     ...(rereads === undefined ? {} : { rereads }),
+    ...(request.rangeCommits === undefined ? {} : { rangeCommits: request.rangeCommits }),
   }, (repository, reservedCost) => openCollection(repository, reservedCost, bounds, ids, setup.views, rereads), commitLineLoader(undefined, request.memo?.commitLines))
   try confirmReviewCensus(listed, rereads)
   request.dirty?.left?.leave(rereads?.failed ?? [])
@@ -549,6 +609,7 @@ effect function deltaGeneration(request: CollectRequest, bounds: WindowBounds, r
     recollection,
     commitLines: commitLineLoader(undefined, request.memo?.commitLines),
     ...(rereads === undefined ? {} : { rereads }),
+    ...(request.rangeCommits === undefined ? {} : { rangeCommits: request.rangeCommits }),
   })
   request.dirty?.left?.leave(rereads?.failed ?? [])
   const again: ReadAgain = { ids: delta.reread, changed, dirty: new Set([...base.dirty, ...rereads?.failed ?? [], ...rereads?.malformed ?? []]) }
@@ -601,11 +662,12 @@ effect function reusedValues(request: CollectRequest, work: MergedWork<OpenColle
 effect function completedGeneration(request: CollectRequest, bounds: WindowBounds, registry: RepositoryRegistry, recollection: Recollection, setup: GenerationSetup, ids: Identities, collected: MergedWork<OpenCollection>, mode: CollectionMode, reuse?: DeltaReuse, auditSinceMs?: number, resumed?: EvidenceRead, again?: ReadAgain) {
   const { origin, historyProjects, targets, views, verificationFromMs } = setup
   const implementationRequest = reuse === undefined ? request.implementation : cachedJournal(request.implementation)
-  const { work, evidence, implementation, leftOut } = resumed ?? (try evidenceRead(request, implementationRequest, bounds, registry, views, ids, collected, mode, reuse))
-  if (request.onSaved !== undefined && resumed === undefined && mode === "full") try request.onSaved({ stage: "evidence", work, evidence, ...(implementation === undefined ? {} : { implementation }), ...(leftOut === undefined ? {} : { leftOut }) })
+  const { work: listed, evidence, implementation, leftOut } = resumed ?? (try evidenceRead(request, implementationRequest, bounds, registry, views, ids, collected, mode, reuse))
+  if (request.onSaved !== undefined && resumed === undefined && mode === "full") try request.onSaved({ stage: "evidence", work: listed, evidence, ...(implementation === undefined ? {} : { implementation }), ...(leftOut === undefined ? {} : { leftOut }) })
   if (request.onPhase !== undefined) try request.onPhase("commit attributions and value histories")
-  const values = reuse === undefined || again === undefined ? reuse : try reusedValues(request, work, reuse, again)
-  const { value, held } = try valueInputs(work, recollection, undefined, values, request.dirty)
+  const values = reuse === undefined || again === undefined ? reuse : try reusedValues(request, listed, reuse, again)
+  const { value, held } = try valueInputs(listed, recollection, undefined, values, request.dirty)
+  const work = try decidedReadWhole(listed, value, request.dirty)
   if (values !== undefined) try Console.error(decisionSummary(value, values))
   const contexts = try valueContextPullRequests(value.jointValueDecisions, censusSourceIds(work), request.dirty)
   const directCommits = try collectDirectCommitInputs(work, value, bounds)

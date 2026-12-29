@@ -4,9 +4,9 @@ import { type Recollection, type ReviewCensus, assertReviewCensusStable, collect
 import { Graphql, type UnavailableSource, ensureEstimatedBudget, estimateFirstPageDetailCost, estimateReviewFirstPageDetailCost, executeNodeBatch, reviewDetailBatchSize } from "../../ingestion/graphql.vibe"
 import type { AuditedSource } from "../../corrections/reviewed/packet.vibe"
 import type { SearchStats } from "../../ingestion/search.vibe"
-import { type HydrationCandidate, type HydrationPlan, type Preflight, collectSearchReferences, completeReviewedMergedReferences, countSearchResults, planMergedPullRequestHydration, preflightRepository } from "./census.vibe"
-import { type CommitLineLoader, commitLineLoader } from "./commits.vibe"
-import { type IssueRecord, type PullRequestRecord, type ReviewRecord, hydrateIssues, hydratePullRequests, hydrateReviewedPullRequests } from "./hydrate.vibe"
+import { type HydrationCandidate, type HydrationPlan, type Preflight, collectSearchIds, collectSearchReferences, completeReviewedMergedReferences, countSearchResults, planMergedPullRequestHydration, preflightRepository } from "./census.vibe"
+import { type CommitLineLoader, type RangeCommits, commitLineLoader } from "./commits.vibe"
+import { type IssueRecord, type PullRequestRecord, type ReviewRecord, hydrateIssues, hydratePullRequests, hydrateReviewedPullRequests, readUnmergedPullRequests } from "./hydrate.vibe"
 import type { DirtyList, Rereads } from "../delta/dirty.vibe"
 import { MergedRecordInvalid, type MergedOutcome, type NodeReference, arrayAt, chunks, decoded, dedupedById, rateLimitQuery } from "./wire.vibe"
 
@@ -34,6 +34,7 @@ export interface MergedWorkInput {
   readonly recollection: Recollection
   readonly reviewedMergedSources?: ReadonlyArray<AuditedSource>
   readonly rereads?: Rereads
+  readonly rangeCommits?: RangeCommits
 }
 
 export interface MergedRepository {
@@ -136,7 +137,7 @@ effect function listRepository<E, R>(input: MergedWorkInput, target: MergedTarge
   for (const earlier of listed) {
     if (earlier.preflight.id === preflight.id) throw new MergedRecordInvalid({ message: `Registry repositories ${earlier.target.id} and ${target.id} resolved to one GitHub node` })
   }
-  const search = { target, toMs: input.nowMs, stats, commitLines, repositoryNodeId: preflight.id, ...(input.rereads === undefined ? {} : { rereads: input.rereads }) }
+  const search = { target, toMs: input.nowMs, stats, commitLines, repositoryNodeId: preflight.id, ...(input.rereads === undefined ? {} : { rereads: input.rereads }), ...(input.rangeCommits === undefined ? {} : { rangeCommits: input.rangeCommits }) }
   const mergedCensus = { ...search, fromMs: input.windowFromMs, qualifier: "merged", kindQualifier: "is:pr is:merged", expectedKind: "PullRequest" } as const
   const searched = try collectSearchReferences(mergedCensus)
   const references = input.reviewedMergedSources === undefined ? searched : try completeReviewedMergedReferences(searched, input.reviewedMergedSources, mergedCensus)
@@ -146,9 +147,11 @@ effect function listRepository<E, R>(input: MergedWorkInput, target: MergedTarge
   const closedFromMs = Math.max(input.valuePolicyFromMs, input.windowFromMs)
   let closedUnmerged: ReadonlyArray<PullRequestRecord> = []
   if (closedFromMs < input.nowMs) {
-    const closedReferences = try collectSearchReferences({ ...search, fromMs: closedFromMs, qualifier: "closed", kindQualifier: "is:pr is:closed is:unmerged", expectedKind: "PullRequest" })
-    try ensureEstimatedBudget(try estimateFirstPageDetailCost(closedReferences.length, 0))
-    const hydrated = stillClosedUnmerged(try hydratePullRequests(closedReferences, "closed", target, preflight.id, input.rereads), input.rereads?.dirty)
+    const closedCensus = { ...search, fromMs: closedFromMs, qualifier: "closed", kindQualifier: "is:pr is:closed is:unmerged", expectedKind: "PullRequest" } as const
+    const closedReferences: ReadonlyArray<NodeReference> = input.rereads === undefined ? try collectSearchReferences(closedCensus) : try collectSearchIds(closedCensus)
+    if (input.rereads === undefined) try ensureEstimatedBudget(try estimateFirstPageDetailCost(closedReferences.length, 0))
+    for (const { id } of closedReferences) input.rereads?.dirty.left?.sight(id, preflight.id, undefined, undefined)
+    const hydrated = stillClosedUnmerged(try readUnmergedPullRequests(closedReferences, "closed", target, preflight.id, input.rereads), input.rereads?.dirty)
     if (hydrated === undefined) throw new MergedRecordInvalid({ message: "Closed unmerged census changed during hydration" })
     closedUnmerged = hydrated
   }
@@ -255,7 +258,8 @@ function formalDecisionCount(reviews: ReadonlyArray<{ readonly state: string }>)
 export effect function confirmReviewCensus<A>(work: MergedWork<A>, rereads?: Rereads) {
   const final = try collectReviewCensus(work.candidates.filter(({ outcome }) => rereads?.failed.has(outcome.id) !== true).map(({ outcome }) => ({ id: outcome.id })), 1, rereads)
   try assertReviewCensusStable(presentCensus(work.plan.reviewCounts, rereads), final, rereads?.dirty)
-  if (work.closedUnmergedPullRequests.length > 0) try confirmClosedCensus(work.closedUnmergedPullRequests, rereads)
+  const closed = work.closedUnmergedPullRequests.filter((pull) => pull.counted !== true)
+  if (closed.length > 0) try confirmClosedCensus(closed, rereads)
   if (rereads === undefined || rereads.failed.size === 0) return
   for (const { target, preflight } of work.collections) {
     if ((try preflightRepository(target, false)).id !== preflight.id) throw new MergedRecordInvalid({ message: `${target.id} changed identity while it was collected` })
