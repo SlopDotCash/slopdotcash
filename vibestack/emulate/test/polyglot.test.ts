@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin priceline-agoda-trivago SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-priceline-agoda-trivago-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.priceline.Client", "import com.agoda.Client", "import com.trivago.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["agoda", "priceline", "trivago"]);
+  });
+});
