@@ -53,6 +53,7 @@ export effect function turnOnCards(actor: Actor, request: CardRepositoryRequest,
 
 export effect function turnOffCards(actor: Actor, request: CardRepositoryRequest) {
   const { canonical } = try maintained(actor, request)
+  if ((try cardRepository(canonical.repositoryId))?.project_id != null) throw refused(409, "registered_project", "This repository's Slop project turns the fee on and off in its project settings")
   try disableRepository(canonical.repositoryId, try isoNow())
   return try settingsOf(canonical.repositoryId)
 }

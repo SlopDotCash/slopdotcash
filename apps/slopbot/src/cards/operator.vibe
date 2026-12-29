@@ -31,6 +31,7 @@ schema RepositoryRow {
   readonly enabled: number
   readonly enabledSince: string
   readonly source: string | null
+  readonly listed: number
 }
 
 schema CountRow {
@@ -60,7 +61,7 @@ effect function totals() {
   const request = try HttpServerRequest.HttpServerRequest
   if (!(try (try ValueQueueAccess).authorized(request.headers.authorization))) return json({ error: "not_found" }, 404)
   if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "method_not_allowed" }, 405, cacheHeaders)
-  const repositories = try rows(RepositoryRow, sql`SELECT owner || '/' || repo AS repository, enabled, enabled_since AS enabledSince, source
+  const repositories = try rows(RepositoryRow, sql`SELECT owner || '/' || repo AS repository, enabled, enabled_since AS enabledSince, source, project_id IS NOT NULL AS listed
     FROM card_repositories ORDER BY enabled_since`)
   const asks = try rows(CountRow, sql`SELECT substr(a.asked_at, 1, 10) AS day, coalesce(r.owner || '/' || r.repo, '') AS repository, a.mode, a.state, count(*) AS count
     FROM card_asks a LEFT JOIN card_repositories r ON r.repository_id = a.repository_id GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3, 4`)
