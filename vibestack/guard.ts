@@ -273,17 +273,50 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and where `cp` or `mv` puts its files, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const copied = verb === "cp" || verb === "mv" ? copyWrites(rest) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...copied].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
-/** The files a shell command line deletes: the operands of `rm`, `git rm` and `unlink`, each resolved where it runs. */
+/** A `cp` or `mv` command's operands and the target directory it names with `-t`, if any. */
+function copyParts(rest: string[]): { operands: string[]; targetDir?: string } {
+  let targetDir: string | undefined, options = true;
+  const operands: string[] = [];
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (options && word === "--") { options = false; continue; }
+    if (options && word.length > 1 && word.startsWith("-")) {
+      if (word === "-t" || word === "--target-directory") targetDir = rest[++at];
+      else if (word.startsWith("--target-directory=")) targetDir = word.slice("--target-directory=".length);
+      else if (word.startsWith("-t")) targetDir = word.slice(2);
+      else if (word === "-S" || word === "--suffix") at++;
+      continue;
+    }
+    operands.push(word);
+  }
+  return { operands, targetDir };
+}
+
+/** Where a `cp` or `mv` puts its files: the destination, or each source's name inside a destination or `-t` directory. */
+function copyWrites(rest: string[]): string[] {
+  const { operands, targetDir } = copyParts(rest);
+  if (targetDir) return operands.map((source) => path.join(targetDir, path.basename(source)));
+  if (operands.length < 2) return [];
+  const dest = operands.at(-1)!, sources = operands.slice(0, -1);
+  return dest.endsWith("/") || sources.length > 1 ? sources.map((source) => path.join(dest, path.basename(source))) : [dest];
+}
+
+/** The files a shell command line deletes: the operands of `rm`, `git rm` and `unlink`, and the sources `mv` removes, each resolved where it runs. */
 export function shellDeletes(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir }) => {
+    if (verb === "mv") {
+      const { operands, targetDir } = copyParts(rest);
+      return (targetDir ? operands : operands.slice(0, -1)).map((target) => path.resolve(dir, target));
+    }
     let base = dir, args = rest;
     if (verb === "git") {
       for (; args[0]?.startsWith("-"); args = args.slice(args[0] === "-C" || args[0] === "-c" ? 2 : 1)) if (args[0] === "-C" && args[1]) base = path.resolve(base, args[1]);

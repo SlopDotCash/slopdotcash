@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decide, shellWrites } from "../../guard.ts";
+import { decide, shellDeletes, shellWrites } from "../../guard.ts";
 
 describe("shellWrites", () => {
   it("counts >&file as a write, like &>file and >file", () => {
@@ -49,5 +49,22 @@ describe("shell comments", () => {
     expect(shellWrites("echo a#b > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("echo '# > gen/f'", "/repo")).toEqual([]);
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+  });
+});
+
+describe("copy and move", () => {
+  it("counts where cp and mv put their files", () => {
+    expect(shellWrites("cp /tmp/x gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("cp a b test/traces/", "/repo")).toEqual(["/repo/test/traces/a", "/repo/test/traces/b"]);
+    expect(shellWrites("cp -t gen src/x", "/repo")).toEqual(["/repo/gen/x"]);
+    expect(shellWrites("mv src/x gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("cp only", "/repo")).toEqual([]);
+  });
+
+  it("counts the sources mv removes, and asks before either side touches evidence or a test", () => {
+    expect(shellDeletes("mv test/x.test.ts /tmp/x", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(decide({ tool: "Bash", command: "cp /tmp/x test/traces/a", cwd: "/repo" }).kind).toBe("ask");
+    expect(decide({ tool: "Bash", command: "mv test/x.test.ts /tmp/x", cwd: "/repo" }).kind).toBe("ask");
+    expect(decide({ tool: "Bash", command: "cp test/x.test.ts /tmp/x", cwd: "/repo" }).kind).toBe("allow");
   });
 });
