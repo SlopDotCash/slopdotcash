@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift sunbit-billcom-melio SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-sunbit-billcom-melio-");
+    writeFiles(root, {
+      "src/App.swift": ["import Sunbit", "import Billcom", "import Melio"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["billcom", "melio", "sunbit"]);
+  });
+});
