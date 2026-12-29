@@ -51,3 +51,19 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("in-place editors", () => {
+  it("counts the files sed -i and perl -i edit, not their script", () => {
+    expect(shellWrites("sed -i 's|test/traces/a|b|' src/f", "/repo")).toEqual(["/repo/src/f"]);
+    expect(shellWrites("sed -i -e 's/x/y/' src/f", "/repo")).toEqual(["/repo/src/f"]);
+    expect(shellWrites("sed -i -f fix.sed src/f", "/repo")).toEqual(["/repo/src/f"]);
+    expect(shellWrites("perl -i -pe 's/x/y/' src/f", "/repo")).toEqual(["/repo/src/f"]);
+    expect(shellWrites("perl -i fix.pl src/f", "/repo")).toEqual(["/repo/src/f"]);
+    expect(shellWrites("sed -i 's/x/y/' -- -file", "/repo")).toEqual(["/repo/-file"]);
+  });
+
+  it("does not ask about a script that merely names recorded evidence", () => {
+    expect(decide({ tool: "Bash", command: "sed -i 's|test/traces/a|b|' src/f", cwd: "/repo" }).kind).toBe("allow");
+    expect(decide({ tool: "Bash", command: "sed -i 's/x/y/' test/traces/a", cwd: "/repo" }).kind).toBe("ask");
+  });
+});
