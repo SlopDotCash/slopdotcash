@@ -2,7 +2,7 @@ import { Schema } from "effect";
 import type { ComponentMeta } from "../../../meta.ts";
 import type { MeterProps } from "./Meter.tsx";
 
-const full = 100;
+const full = 1_00;
 
 export const meta: ComponentMeta<MeterProps> = {
   args: { unit: "mb" },
