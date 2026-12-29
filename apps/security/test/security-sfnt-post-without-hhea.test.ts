@@ -1,20 +1,11 @@
 // spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import { describe, expect, it } from "vitest";
 import { wellFormedImage } from "../src/scanner/inspect/images.ts";
-// 'hhea' is a required table in every sfnt font (TrueType- and
-// CFF-flavoured alike), beside the equally required 'post' glyph-name
-// table: it is a fixed 36-byte horizontal header (version, ascender,
-// descender, line gap, advance-width max, side bearings, caret
-// slope/offset, reserved fields, metric data format and the
-// numberOfHMetrics count that sizes 'hmtx'). A directory carrying
-// 'post' with no 'hhea' names glyphs with no horizontal metrics
-// header at all, and an 'hhea' shorter than 36 bytes is truncated
-// before the end of even that fixed header.
 const header = (): number[] => {
   const bytes = new Array<number>(54).fill(0);
-  bytes.splice(0, 4, 0, 1, 0, 0); // version 1.0
-  bytes.splice(12, 4, 0x5f, 0x0f, 0x3c, 0xf5); // magicNumber
-  bytes.splice(18, 2, 0x03, 0xe8); // unitsPerEm 1000
+  bytes.splice(0, 4, 0, 1, 0, 0);
+  bytes.splice(12, 4, 0x5f, 0x0f, 0x3c, 0xf5);
+  bytes.splice(18, 2, 0x03, 0xe8);
   return bytes;
 };
 const body = (tag: string): number[] =>
