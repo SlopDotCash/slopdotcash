@@ -105,7 +105,7 @@ export effect function completedTickets(copy: TangledCopy) {
     const page = try decodedFeed(TicketPage, try json("Tangled tickets", xrpc("org.tangled.repo.listPulls", params)), "Tangled tickets", "Tangled tickets have an unexpected shape")
     for (const ticket of page.items) tickets.push(try completedOf(copy, ticket))
     cursor = page.cursor
-    if (cursor === undefined || page.items.length === 0) return tickets.sort((left, right) => left.ticket - right.ticket)
+    if (cursor === undefined) return tickets.sort((left, right) => left.ticket - right.ticket)
   }
   throw new FeedRefused({ feed: "Tangled tickets", reason: `Tangled tickets exceed ${maximumPages} pages` })
 }
