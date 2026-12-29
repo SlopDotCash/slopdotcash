@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { runPackage } from "../../package.ts";
+import { planPackage, runPackage } from "../../package.ts";
 
 const tempDirs: string[] = [];
 
@@ -48,5 +48,17 @@ describe("vibestack package Dockerfile verification", () => {
       "",
     ];
     for (const text of refused) expect(await dockerfileVerdict(text), text).toBe(false);
+  });
+});
+
+describe("vibestack package Cargo workspace detection", () => {
+  it("recognises a workspace table header with spaces or a quoted key", () => {
+    for (const header of ["[workspace]", "[ workspace ]", '["workspace"]']) {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vs-pkg-cargo-"));
+      tempDirs.push(dir);
+      fs.writeFileSync(path.join(dir, "Cargo.toml"), `${header}\nmembers = []\n`, "utf8");
+      const step = planPackage(dir).find((candidate) => candidate.target === "rust");
+      expect(step?.args, header).toContain("--workspace");
+    }
   });
 });
