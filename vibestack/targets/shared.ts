@@ -358,6 +358,7 @@ function tokenizeSimpleCommand(command: string): string[] | undefined {
   if (!trimmed || /[;&|<>()$`\r\n]/.test(trimmed)) return undefined;
   const tokens: string[] = [];
   let cur = "";
+  let hasToken = false;
   let quote: '"' | "'" | undefined;
   for (let i = 0; i < trimmed.length; i++) {
     const ch = trimmed[i];
@@ -367,14 +368,15 @@ function tokenizeSimpleCommand(command: string): string[] | undefined {
       else cur += ch;
     } else if (ch === '"' || ch === "'") {
       quote = ch;
+      hasToken = true;
     } else if (/\s/.test(ch)) {
-      if (cur) { tokens.push(cur); cur = ""; }
+      if (hasToken || cur) { tokens.push(cur); cur = ""; hasToken = false; }
     } else {
       cur += ch;
     }
   }
   if (quote) return undefined;
-  if (cur) tokens.push(cur);
+  if (hasToken || cur) tokens.push(cur);
   return tokens;
 }
 

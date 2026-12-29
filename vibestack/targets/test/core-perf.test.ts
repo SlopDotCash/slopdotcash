@@ -581,6 +581,8 @@ console.log("pyright 1.1.400");
       binArgs: ["--port", "0"],
       release: false,
     });
+    expect(parseCargoRunCommand('cargo run --bin app -- "" x')?.binArgs).toEqual(["", "x"]);
+    expect(parseCargoRunCommand("cargo run --bin app -- ''")?.binArgs).toEqual([""]);
     expect(parseCargoRunCommand("cargo run --example demo")).toBeUndefined();
     expect(parseCargoRunCommand("cargo run --bin app && echo hi")).toBeUndefined();
 
