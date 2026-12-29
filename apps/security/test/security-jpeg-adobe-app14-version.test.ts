@@ -20,6 +20,8 @@ describe('scanner JPEG Adobe APP14 version (spec/security/admission.md, "Every r
     expect(wellFormedImage("a.jpg", jpg(adobe(99)))).toBeNull();
     expect(wellFormedImage("a.jpg", jpg(adobe(101)))).toBeNull();
     expect(wellFormedImage("a.jpg", jpg(adobe(256)))).toBeNull();
+    expect(wellFormedImage("a.jpg", jpg([...new TextEncoder().encode("Adobe")]))).toBeNull();
+    expect(wellFormedImage("a.jpg", jpg([...new TextEncoder().encode("Adobe"), 0]))).toBeNull();
     expect(wellFormedImage("a.jpg", jpg([1, 2, 3]))).toBe("jpeg");
   });
 });
