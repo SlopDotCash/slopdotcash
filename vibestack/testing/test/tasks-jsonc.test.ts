@@ -7,4 +7,8 @@ describe("stripJsonc", () => {
     expect(JSON.parse(stripJsonc('{"a":"x,}","b":1,} // c'))).toEqual({ a: "x,}", b: 1 });
     expect(JSON.parse(stripJsonc('{"tasks":{"build":{"env":["A,]"]}},}'))).toEqual({ tasks: { build: { env: ["A,]"] } } });
   });
+
+  it("reads a BOM-prefixed turbo.jsonc", () => {
+    expect(JSON.parse(stripJsonc("\uFEFF// turbo\n{\"tasks\":{\"build\":{},},}"))).toEqual({ tasks: { build: {} } });
+  });
 });
