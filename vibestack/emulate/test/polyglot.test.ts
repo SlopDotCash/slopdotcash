@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift gemini-huobi-kucoin SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-gemini-huobi-kucoin-");
+    writeFiles(root, {
+      "src/App.swift": ["import Gemini", "import Huobi", "import Kucoin"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["gemini", "huobi", "kucoin"]);
+  });
+});
