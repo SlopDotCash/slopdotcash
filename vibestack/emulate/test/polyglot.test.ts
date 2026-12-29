@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees luma-heygen-synthesia SDK imports", () => {
+    const root = makeTempDir("vs-emu-luma-heygen-synthesia-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "@lumalabs/lumaai";',
+        'import x1 from "@heygen/streaming-avatar";',
+        'import x2 from "synthesia";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["heygen", "luma", "synthesia"]);
+  });
+});
