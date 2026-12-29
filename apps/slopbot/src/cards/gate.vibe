@@ -1,17 +1,21 @@
 // spec/cards/shares.md, "The contributor is told of the share on the ask, only when the repository earns"; spec/slopbot/cardGate.md, "An ask without a card closes the pull request once, a day later, and a saved card lifts it"; spec/slopbot/cardGate.md, "A close counts as a rejection only when someone with write access closed carded work that did not land"; spec/slopbot/cardGate.md, "A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it"; spec/slopbot/cardGate.md, "Waive and trust work only for someone with write access"; spec/slopbot/cardGate.md, "A saved card brings the advisory review, and the review changes nothing else"; spec/slopbot/cardGate.md, "A charged rejection is read for a lost waive once a day for a week"; spec/slopbot/cardDeposits.md, "A paid deposit stands in for a card on its own pull request only"; spec/slopbot/cardDeposits.md, "A deposit is kept only after a seven-day notice of its own"
 import { isoAt } from "@repo/platform/clock"
 import { D1 } from "@repo/platform/d1"
+import { keepFeeLabel } from "@repo/backend/client"
 import { GitHubApp } from "@repo/platform/github/app"
-import { Registry, Restrictions } from "@repo/ports/backend"
+import { Restrictions } from "@repo/ports/backend"
 import {
   type AskFacts,
   type AskView,
   type CardMode,
   type CloseFacts,
+  type Closer,
   type Fact,
+  type Invitation,
   type RecheckFacts,
   type RecheckStep,
   type Standing,
+  type Wanted,
   askCents,
   belongsTo,
   cardAuthorized,
@@ -20,6 +24,7 @@ import {
   closedStep,
   commandMode,
   commandStep,
+  daySeconds,
   mayConfirm,
   nextRecheck,
   nextWaiveLook,
@@ -30,25 +35,27 @@ import {
   recheckSeconds,
   recheckStep,
   standingOf,
+  undecidedLimit,
   undecidedSeconds,
   waiveLookDue,
+  wantedOf,
 } from "../../gen/slopbot__cardGate.effect.vibe"
 import { depositBars, termsCents } from "../../gen/cards__charges.effect.vibe"
 import { cardWasSaved, recordEntry, tellsShare } from "../../gen/cards__shares.effect.vibe"
 import { covers, holds, noticeStands } from "../../gen/slopbot__cardDeposits.effect.vibe"
-import { slopbotScope } from "../../gen/slopbot__repositoryScope.effect.vibe"
 import { reopenItem, requestClose } from "../closeAttempt/github.vibe"
 import { type CommentHistory, findMarkedComment, postLabels, removeGateOnlyLabel, writeMarkedComment } from "../fee/gate.vibe"
 import { type PullRef, secondsOf } from "../fee/store.vibe"
+import { ensureKeepLabel, wantedLink } from "../fee/wanted.vibe"
 import { WebhookSettings } from "../ingress/webhook.vibe"
 import { activeInstallation } from "../installation/store.vibe"
 import { type CardJob, type ReviewJob, cardJob, send } from "../jobs/job.vibe"
 import { ReviewBusy } from "../jobs/retry.vibe"
 import { gateOnlyRepository } from "../marketplace/store.vibe"
-import { observe } from "../scope/facts.vibe"
 import { type HeldDeposit, endReopened, heldDeposit } from "./depositRead.vibe"
 import { refreshEarning } from "./earnings.vibe"
 import { CardPullRead, type CloseRead, type Landing, accountByLogin, authorFacts, commentHistory, landedElsewhere, readCardPull, readClose, waivedInWriting, writerFact } from "./github.vibe"
+import { type ListedFee, type ListedRepository, listedRepository } from "./listed.vibe"
 import { currentCardMode, servesRepository } from "./mode.vibe"
 import {
   AskRow,
@@ -84,9 +91,10 @@ import {
   standingAsksOf,
   trustAccount,
   undecidedElsewhere,
+  waitAnotherDay,
   waiveRejection,
 } from "./store.vibe"
-import { askText, cardMarker, cardNeededLabel, cardSavedLabel, type NoticeEnd, closedText, depositNoticeText, depositText, endedNoticeText, noticeMarker, noticeText, refusedText, savedText, takenBackText, trustMarker, trustText, waivedText } from "./text.vibe"
+import { type AsksWho, askText, cardMarker, cardNeededLabel, cardSavedLabel, type NoticeEnd, closedText, depositNoticeText, depositText, endedNoticeText, noticeMarker, noticeText, refusedText, savedText, takenBackText, trustMarker, trustText, waivedText } from "./text.vibe"
 import { depositClaim, depositInsert, offerOf, offersOn } from "./wallet.vibe"
 
 const busySeconds = 60
@@ -102,6 +110,7 @@ interface Session {
   readonly author: typeof CardPullRead.Type["user"] & {}
   readonly repository: typeof CardRepositoryRow.Type
   readonly authorized: boolean
+  readonly listed: ListedFee | undefined
   readonly deposit: HeldDeposit
   readonly now: number
   readonly at: string
@@ -109,22 +118,14 @@ interface Session {
 
 error CardCloseUnconfirmed { status: number }
 
-effect function ownsProject(pull: PullRef) {
-  const [observed, byPermanentId] = try.all [
-    observe({ owner: pull.owner, repo: pull.repo, repositoryId: pull.repositoryId }),
-    (try Registry).byRepository(String(pull.repositoryId)),
-  ]
-  return slopbotScope(observed.observation) !== "Unregistered" || byPermanentId !== undefined
-}
-
-export effect function cardRepositoryFacts(pull: PullRef, ownerId: number, privateRepo: boolean) {
-  const [registered, deposit, installed, standing] = try.all [
-    ownsProject(pull),
+export effect function cardRepositoryFacts(pull: PullRef, ownerId: number, privateRepo: boolean, listed?: ListedRepository) {
+  const [{ registered, fee }, deposit, installed, standing] = try.all [
+    listed === undefined ? listedRepository(pull) : Effect.succeed(listed),
     gateOnlyRepository(pull.repositoryId),
     activeInstallation(pull.installationId),
     (try Restrictions).account(String(ownerId)),
   ]
-  return { registered, depositGate: deposit?.enabled === 1, installed, publicRepo: !privateRepo, ownerRestricted: standing.banned }
+  return { registered, flatFee: fee !== undefined, depositGate: deposit?.enabled === 1, installed, publicRepo: !privateRepo, ownerRestricted: standing.banned }
 }
 
 export effect function coversRepository(pull: PullRef) {
@@ -144,9 +145,10 @@ effect function sessionOf(job: CardJob, mode: CardMode, repository: typeof CardR
   const millis = try Clock.currentTimeMillis
   const at = try isoAt(millis)
   if (!base.private) try keepCurrentName(pull, at)
-  const eligible = cardAuthorized(mode, try servesRepository(job.repositoryId, mode), repository.enabled === 1, try cardRepositoryFacts(pull, base.owner.id, base.private))
+  const listed = try listedRepository(pull)
+  const eligible = cardAuthorized(mode, try servesRepository(job.repositoryId, mode), repository.enabled === 1, try cardRepositoryFacts(pull, base.owner.id, base.private, listed))
   const authorized = eligible && try coversRepository(pull)
-  return { job, mode, made: mode !== "CardRecord", appUser: Number(appUserId), history: commentHistory, pull, read, author: read.user, repository, authorized, deposit: try heldDeposit(job), now: Math.floor(millis / 1000), at } satisfies Session
+  return { job, mode, made: mode !== "CardRecord", appUser: Number(appUserId), history: commentHistory, pull, read, author: read.user, repository, authorized, listed: listed.fee, deposit: try heldDeposit(job), now: Math.floor(millis / 1000), at } satisfies Session
 }
 
 effect function comment(session: Session, storedId: number | null, body: string) {
@@ -194,7 +196,7 @@ effect function endNotice(session: Session, rejection: typeof RejectionRow.Type 
 }
 
 effect function standingNow(session: Session) {
-  const standing: Standing = session.authorized ? standingOf(try authorFacts(session.read, session.author, session.appUser)) : "StandingUnknown"
+  const standing: Standing = session.authorized ? standingOf(try authorFacts(session.read, session.author, session.appUser, session.listed?.everyone === true)) : "StandingUnknown"
   return standing
 }
 
@@ -202,8 +204,32 @@ effect function holdsCard(session: Session, authorId: number) {
   return session.mode === "CardRecord" || holds(try activeHolder(authorId, session.mode), session.deposit.paid)
 }
 
-effect function askFactsOf(session: Session, rejection: typeof RejectionRow.Type | undefined) {
+const invitations = { LinkUnread: "InvitationUnread", InvitedWork: "WasInvited", NotInvited: "NoInvitation" } as const satisfies Readonly<Record<string, Invitation>>
+
+effect function invitationOf(session: Session) {
+  const { listed, pull, read } = session
+  if (listed === undefined) return { invitation: "NoInvitation" as Invitation, keptAt: 0 }
+  const found = try wantedLink(pull, listed.projectId, read.labels?.some((label) => label.name.toLowerCase() === keepFeeLabel) === true)
+  return { invitation: invitations[found.invited] satisfies Invitation, keptAt: found.keepMarkedAt }
+}
+
+effect function invitedOpen(session: Session, ask: typeof AskRow.Type | undefined, undecided: number) {
+  const matters = ask === undefined ? undecided >= undecidedLimit : ask.state === "asked" && session.now >= secondsOf(ask.close_at)
+  if (session.listed === undefined || session.read.state !== "open" || !matters) return false
+  return (try invitationOf(session)).invitation !== "NoInvitation"
+}
+
+effect function wantedFor(session: Session, closer: Closer, closedAt: string, needed: boolean) {
+  if (session.listed === undefined || !needed || closer !== "CloserMaintainer") return "WantedNone" satisfies Wanted
+  const { invitation, keptAt } = try invitationOf(session)
+  const wanted = wantedOf(invitation, keptAt, secondsOf(closedAt), session.now)
+  if (wanted === "WantedWaiting" && session.made) try ensureKeepLabel({ pull: session.pull, projectId: session.listed.projectId, itemNodeId: session.read.node_id ?? "", appUser: session.appUser }, false)
+  return wanted
+}
+
+effect function askFactsOf(session: Session, ask: typeof AskRow.Type | undefined, rejection: typeof RejectionRow.Type | undefined) {
   const { mode, author, pull, read, now } = session
+  const undecided = try undecidedElsewhere(pull, author.id, mode, try undecidedSince(session))
   return {
     mode,
     authorized: session.authorized,
@@ -212,9 +238,10 @@ effect function askFactsOf(session: Session, rejection: typeof RejectionRow.Type
     draft: read.draft === true,
     standing: try standingNow(session),
     holder: holds(try activeHolder(author.id, mode), session.deposit.paid),
-    undecided: try undecidedElsewhere(pull, author.id, mode, try undecidedSince(session)),
+    undecided,
     waived: rejection?.outcome === "waived",
     reopenedByAuthor: session.job.reopened === true && session.job.senderId === author.id,
+    invited: try invitedOpen(session, ask, undecided),
     now,
   } satisfies AskFacts
 }
@@ -233,8 +260,12 @@ effect function reopenPull(session: Session) {
   try reopenItem({ repositoryId: session.pull.repositoryId, itemKind: "pull_request", number: session.pull.number })
 }
 
+function asksOf(session: Session): AsksWho {
+  return session.listed === undefined ? "new" : session.listed.everyone ? "everyone" : "listed-new"
+}
+
 function paidOrSaved(session: Session, amountMinor: number, shared: boolean) {
-  return covers(session.deposit.paid) ? depositText(session.deposit.shared) : savedText(amountMinor, shared)
+  return covers(session.deposit.paid) ? depositText(session.deposit.shared, asksOf(session)) : savedText(amountMinor, shared, asksOf(session))
 }
 
 effect function writeAsk(session: Session, state: StoredAsk, amountMinor: number, holder: boolean, shared: boolean) {
@@ -244,7 +275,7 @@ effect function writeAsk(session: Session, state: StoredAsk, amountMinor: number
     return try comment(session, null, refusedText(session.pull, holder))
   }
   const saved = state === "carded"
-  const id = try comment(session, null, saved ? paidOrSaved(session, amountMinor, shared) : askText(session.pull, amountMinor, shared, try offerOf(session.pull, session.mode, "Asked")))
+  const id = try comment(session, null, saved ? paidOrSaved(session, amountMinor, shared) : askText(session.pull, amountMinor, shared, try offerOf(session.pull, session.mode, "Asked"), asksOf(session)))
   try showLabel(session, saved ? cardSavedLabel : cardNeededLabel, saved ? cardNeededLabel : cardSavedLabel)
   return id
 }
@@ -256,7 +287,7 @@ effect function earningNow(pull: PullRef) {
 effect function offeredAgain(session: Session) {
   const { pull, mode } = session
   if (!session.made || !(try offersOn(pull, mode, "Asked"))) return undefined
-  const claim = session.deposit.asked ? undefined : try depositClaim(pull, try earningNow(pull))
+  const claim = session.deposit.asked ? undefined : try depositClaim(pull, try earningNow(pull), session.listed !== undefined)
   if (claim !== undefined) try (try D1).run(depositInsert(pull, claim))
   return try offerOf(pull, mode, "Asked")
 }
@@ -266,7 +297,7 @@ effect function firstAsk(session: Session, state: StoredAsk, facts: AskFacts) {
   const amountMinor = askCents(facts.holder, termsCents(try acceptedTerms(author.id, mode)))
   const earning = session.made && state !== "closed" ? try earningNow(pull) : undefined
   const shareTold = earning !== undefined && tellsShare(earning, amountMinor)
-  const deposit = session.made && state === "asked" && (try offersOn(pull, mode, "Asked")) ? try depositClaim(pull, earning) : undefined
+  const deposit = session.made && state === "asked" && (try offersOn(pull, mode, "Asked")) ? try depositClaim(pull, earning, session.listed !== undefined) : undefined
   const closeAt = !session.made ? null : state === "closed" ? at : try laterThan(session.now, cardCloseSeconds)
   if (!(try claimAsk({ pull, author, mode, state, at, closeAt, undecidedSince: try undecidedSince(session), amountMinor, shareTold, deposit }))) {
     throw new ReviewBusy({ remainingSeconds: busySeconds })
@@ -297,7 +328,7 @@ effect function cardNow(session: Session, ask: typeof AskRow.Type, reopen: boole
 
 effect function askAgain(session: Session, ask: typeof AskRow.Type) {
   if (!(try moveAsk(session.pull, "settled", "asked"))) return "card:changed"
-  try comment(session, ask.comment_id, askText(session.pull, ask.amount_minor, ask.share_told === 1, try offeredAgain(session)))
+  try comment(session, ask.comment_id, askText(session.pull, ask.amount_minor, ask.share_told === 1, try offeredAgain(session), asksOf(session)))
   try showLabel(session, cardNeededLabel, cardSavedLabel)
   return "card:asked"
 }
@@ -306,7 +337,7 @@ effect function askCardAgain(session: Session, ask: typeof AskRow.Type) {
   const { pull } = session
   if (!(try askAnew(pull, try laterThan(session.now, cardCloseSeconds)))) return "card:changed"
   effect {
-    try comment(session, ask.comment_id, askText(pull, ask.amount_minor, ask.share_told === 1, try offeredAgain(session)))
+    try comment(session, ask.comment_id, askText(pull, ask.amount_minor, ask.share_told === 1, try offeredAgain(session), asksOf(session)))
     try showLabel(session, cardNeededLabel, cardSavedLabel)
   } catch effect (error) => {
     try moveAsk(pull, "asked", "carded")
@@ -341,7 +372,7 @@ effect function closeWithoutCard(session: Session, ask: typeof AskRow.Type) {
 
 effect function onOpen(session: Session, ask: typeof AskRow.Type | undefined, rejection: typeof RejectionRow.Type | undefined) {
   if (ask?.state === "carded" && (try holdsCard(session, session.author.id))) return "card:carded"
-  const facts = try askFactsOf(session, rejection)
+  const facts = try askFactsOf(session, ask, rejection)
   switch (openStep(askViewOf(ask), facts)) {
     case "RecordAsk":
       return try firstAsk(session, "carded", facts)
@@ -361,6 +392,9 @@ effect function onOpen(session: Session, ask: typeof AskRow.Type | undefined, re
       return ask === undefined ? "card:open" : try takeBack(session, ask, facts.waived, false)
     case "CloseWithoutCard":
       return ask === undefined ? "card:open" : try closeWithoutCard(session, ask)
+    case "WaitAnotherDay":
+      if (ask?.close_at != null) try waitAnotherDay(session.pull, ask.close_at, try laterThan(session.now, daySeconds))
+      return "card:invited"
     case "LeaveOpen":
       return ask?.state === "carded" ? "card:carded" : "card:open"
   }
@@ -398,7 +432,7 @@ effect function closeFactsOf(session: Session, close: CloseRead, waived: boolean
   const landing: Landing = readsLanding(closer, session.authorized, waived, standing)
     ? try landedElsewhere(session.pull, session.read, session.author, close)
     : { landed: "FactUnknown", tooLong: false }
-  return { merged: false, closer, landed: landing.landed, tooLong: close.tooLong || landing.tooLong, closedAt: secondsOf(closedAt) } satisfies CloseFacts
+  return { merged: false, closer, landed: landing.landed, tooLong: close.tooLong || landing.tooLong, closedAt: secondsOf(closedAt), wanted: try wantedFor(session, closer, closedAt, !waived && standing !== "Excused") } satisfies CloseFacts
 }
 
 effect function onClosed(session: Session, ask: typeof AskRow.Type | undefined, rejection: typeof RejectionRow.Type | undefined) {
@@ -406,7 +440,7 @@ effect function onClosed(session: Session, ask: typeof AskRow.Type | undefined, 
   const { pull, author } = session
   const close = try readClose(pull, session.read, author.id, session.appUser)
   if (close === undefined) throw new ReviewBusy({ remainingSeconds: busySeconds })
-  const facts = try askFactsOf(session, rejection)
+  const facts = try askFactsOf(session, ask, rejection)
   const closed = try closeFactsOf(session, close, facts.waived || ask.state !== "carded", facts.standing)
   const record = { pull, authorId: author.id, closedById: close.closerId > 0 ? close.closerId : null, closedAt: close.closedAt }
   switch (closedStep(askViewOf(ask), closed, facts)) {
@@ -470,6 +504,7 @@ effect function recheckedStep(session: Session, rejection: typeof RejectionRow.T
     landed: closed?.landed ?? "FactUnknown",
     tooLong: closed?.tooLong ?? false,
     closedAt: closed?.closedAt ?? 0,
+    wanted: closed?.wanted ?? "WantedNone",
     holder: try holdsCard(session, rejection.author_id),
     now: session.now,
   }
@@ -531,7 +566,7 @@ effect function unreadable(job: CardJob, ask: AskView, mode: CardMode, rejection
   const deposit = try heldDeposit(job)
   const step = recheckStep(
     noticeOf(job, rejection, ask.askedAt, deposit),
-    { readable: false, authorized: false, sameAuthor: false, standing: "StandingUnknown", waived: "FactUnknown", open: false, merged: false, closer: "CloserUnknown", landed: "FactUnknown", tooLong: false, closedAt: 0, holder: mode === "CardRecord" || holds(try activeHolder(rejection.author_id, mode), deposit.paid), now },
+    { readable: false, authorized: false, sameAuthor: false, standing: "StandingUnknown", waived: "FactUnknown", open: false, merged: false, closer: "CloserUnknown", landed: "FactUnknown", tooLong: false, closedAt: 0, wanted: "WantedNone", holder: mode === "CardRecord" || holds(try activeHolder(rejection.author_id, mode), deposit.paid), now },
   )
   if (step === "EndUnclear" || step === "EndExpired") try endRejection(job, ended[step])
   else try waitForNextLook(job, rejection, now)
@@ -602,7 +637,7 @@ function reviewJobOf(session: Session): ReviewJob {
   return { kind: "review", deliveryId: `${session.job.deliveryId}:review`, installationId, repositoryId, owner, repo, itemKind: "pull_request", number }
 }
 
-effect function checked(job: CardJob, mode: CardMode, repository: typeof CardRepositoryRow.Type) {
+effect function checked(job: CardJob, mode: CardMode, repository: typeof CardRepositoryRow.Type, resumes = true) {
   const [stored, rejection, session] = try.all [askRow(job), rejectionRow(job), sessionOf(job, mode, repository)]
   if (session === undefined) return try unreadable(job, askViewOf(stored), mode, rejection)
   if (stored !== undefined && !belongsTo(mode, askViewOf(stored))) return "card:other-mode"
@@ -617,7 +652,7 @@ effect function checked(job: CardJob, mode: CardMode, repository: typeof CardRep
   if (looked !== undefined) return looked
   const current = rejection === undefined ? undefined : try rejectionRow(session.pull)
   const outcome = session.read.state === "open" ? try onOpen(session, ask, current) : try onClosed(session, ask, current)
-  if (outcome === "card:carded" && session.made && session.authorized) try send(reviewJobOf(session))
+  if (resumes && outcome === "card:carded" && session.made && session.authorized) try send(reviewJobOf(session))
   return outcome
 }
 
@@ -668,6 +703,18 @@ effect function commanded(job: CardJob, mode: CardMode, repository: typeof CardR
     case "RunCommand":
       return job.task === "trust" ? try trusted(session) : try waived(session)
   }
+}
+
+export effect function cardHoldsReview(pull: PullRef, deliveryId: string) {
+  const mode = try currentCardMode()
+  const repository = mode === "CardOff" || mode === "CardRecord" ? undefined : try cardRepository(pull.repositoryId)
+  if (repository?.enabled !== 1 || repository.project_id === null) return false
+  const key = { repositoryId: pull.repositoryId, number: pull.number }
+  if (mode !== "CardPaused" && (try askRow(key))?.state !== "carded") {
+    try checked(cardJob({ task: "check", deliveryId: `${deliveryId}:card`, installationId: pull.installationId, repositoryId: pull.repositoryId, owner: pull.owner, repo: pull.repo, number: pull.number, senderId: 0, senderLogin: "" }), mode, repository, false)
+  }
+  const ask = try askRow(key)
+  return ask !== undefined && (ask.state === "asked" || ask.state === "closed") && belongsTo(mode === "CardPaused" ? askViewOf(ask).mode : mode, askViewOf(ask))
 }
 
 export effect function handleCard(job: CardJob) {

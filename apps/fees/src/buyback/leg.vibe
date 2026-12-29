@@ -1,4 +1,4 @@
-// spec/fees/buyback.md, "Each evaluation that signs nothing records one outcome, once"; spec/fees/buyback.md, "An EVM order first approves exactly its amount to the pinned bridge"; spec/fees/buyback.md, "A deposit is in transit only from its finalized order receipt; a failed order releases its share"; spec/fees/buyback.md, "An unfilled order stays in transit until fulfillment or refund is proven"; spec/fees/buybackBinding.md, "Every buyback send is a row of its network's fee journal and shares its lease, nonce floor and native reservation"
+// spec/fees/buyback.md, "Each evaluation that signs nothing records one outcome, once"; spec/fees/buyback.md, "An EVM order first approves exactly its amount to the pinned bridge"; spec/fees/buyback.md, "A deposit is in transit only from its finalized order receipt; a failed order releases its share"; spec/fees/buyback.md, "An unfilled order stays in transit until fulfillment or refund is proven"; spec/fees/buybackBinding.md, "Every buyback send is a row of its network's fee journal and shares its lease, nonce floor and native reservation"; spec/fees/projectPayments.md, "Money due to projects and not yet paid is never spent on anything else"
 import type { Address, EvmRpc, Hex } from "@repo/platform/chain/evm"
 import { type SolanaRpc, base64Decode } from "@repo/platform/chain/solana"
 import { type BridgeOrder, type BridgeQuote, type Buyback, type Event, canDecide, canReportUnfilled, decisionOf, openSend, orderTermsValid, signs, spentInWindow } from "../../gen/fees__buyback.effect.vibe"
@@ -16,6 +16,7 @@ import { type FeeSolana, broadcastSolana, walletBalance } from "../solana/client
 import { wrappedSol } from "../solana/wire.vibe"
 import { type SolanaSigned, FeeWallet } from "../wallet/service.vibe"
 import type { DlnOrderTerms, PreparationAttempt } from "../wallet/intents.ts"
+import { spendable } from "../projectPayments/setAside.vibe"
 import type { BuybackLimits, NativeLimits } from "../runtime/config.vibe"
 import { chainIds, circleUsdc, robinhoodUsdg } from "../runtime/pins.ts"
 import { type Leg, type Ledger, type SendRecord, type Terms, modelBalance } from "./codec.vibe"
@@ -205,7 +206,7 @@ effect function orderEvm(running: Running, settings: LegSettings) {
   const network = running.leg.network
   if (network === "Solana" || network === "Robinhood") return
   const amount = try big(String(running.state.approval.amount))
-  const balance = try tokenBalance(usdcOf(running.leg) as Address, "finalized")
+  const balance = try spendable(network, running.wallet, try tokenBalance(usdcOf(running.leg) as Address, "finalized"))
   if (balance < amount) return try Effect.logInfo("fee_bridge_waiting", { network, reason: "the finalized balance no longer covers the approved order" })
   const proposed = try proposeEvmOrder(amount, settings.receiver)
   if (proposed.kind === "NoRoute") return try Effect.logInfo("fee_bridge_waiting", { network, reason: proposed.detail })
@@ -329,7 +330,7 @@ effect function evaluate(running: Running, settings: LegSettings) {
   const usdc = usdcOf(leg)
   const owed = owedOf(state, settings)
   if (owed === 0n) return
-  const balance = solana ? (try solanaBalance(settings, usdc)) : try tokenBalance(usdc as Address, "finalized")
+  const balance = solana ? (try solanaBalance(settings, usdc)) : try spendable(leg.network, running.wallet, try tokenBalance(usdc as Address, "finalized"))
   const amount = try sendable(state, settings, owed, balance)
   const modelAmount = try exact(amount, "decide", "the bridge amount")
   const probe: BridgeQuote = { route: "RouteFound", amount: modelAmount, takeAmount: modelAmount, costBps: 0, nativeFee: 0 }

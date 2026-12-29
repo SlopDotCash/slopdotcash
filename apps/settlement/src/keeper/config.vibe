@@ -39,6 +39,7 @@ interface ConfigCommon {
   readonly perRun: number
   readonly replacementActivated: boolean
   readonly schedule: MonthlySchedule
+  readonly holdsKey: Redacted.Redacted<string> | undefined
 }
 
 export interface EvmPrizeVaultEntry {
@@ -118,6 +119,7 @@ schema OperatorConfiguration {
   readonly prizeVaults?: ReadonlyArray<PrizeVaultText>
   readonly prizeVaultsFromSite?: string
   readonly prizePerRun?: number
+  readonly holdsKey?: string
 }
 
 const LOOPBACK = ["127.0.0.1", "localhost"]
@@ -256,6 +258,7 @@ export effect function keeperConfig(text: string | undefined, override: string |
     perRun: operator.perRun,
     replacementActivated: operator.replacementActivated === true,
     schedule,
+    holdsKey: operator.holdsKey === undefined || operator.holdsKey === "" ? undefined : Redacted.make(operator.holdsKey),
   } satisfies ConfigCommon
   const prizeVaultsFromSite = operator.prizeVaultsFromSite === undefined ? undefined : try originOf(operator.prizeVaultsFromSite, isLoopback(rpcUrl))
   if (facts.family === "solana") {

@@ -1,4 +1,5 @@
 import { assert, layer } from "@effect/vitest"
+import { freshTreasuryList, holdOn, listedWallets, releaseHolds } from "./support/treasuryList.ts"
 import type { D1Database } from "@repo/platform/bindings"
 import { isoNow } from "@repo/platform/clock"
 import { webCrypto } from "@repo/platform/crypto"
@@ -242,7 +243,7 @@ layer(LedgerStarted, { excludeTestServices: true, timeout: "120 seconds" })((it)
     }
   })
 
-  it.effect('A direct award is dispatched to its journal and its payment actions are checked exactly (spec/settlement/privateAward.md, "Direct payment actions require a current financial approver"; spec/settlement/directBounty.md, "A standard award freezes its network, asset and two split amounts")', () => effect {
+  it.effect('A direct award is dispatched to its journal, its payment actions are checked exactly, and it is prepared only for a clear account and a clear wallet (spec/settlement/payoutHoldGate.md, "A payout wallet is approved, or its approval sent again, only for a clear account and a clear wallet"; spec/settlement/privateAward.md, "Direct payment actions require a current financial approver"; spec/settlement/directBounty.md, "A standard award freezes its network, asset and two split amounts")', () => effect {
     const { db } = try Ledger
     const caseId = "sc_direct_award_dispatch"
     const projectId = "direct-award-dispatch"
@@ -261,6 +262,21 @@ layer(LedgerStarted, { excludeTestServices: true, timeout: "120 seconds" })((it)
       ]
       const consent = try payments.act("consent-payment", reporter, body("consent-payment", { network: "base-mainnet", confirmation: true }), nothing)
       const consents = try rowsOf(db, "SELECT json_extract(deployment, '$.rail') AS rail, json_extract(deployment, '$.network') AS network, reporter_github_id FROM security_payment_consents WHERE case_id = ?", caseId)
+      const prepare = reasonOf(payments.act("prepare-payment", payer, body("prepare-payment", { network: "base-mainnet", confirmation: true }), nothing))
+      const unread = try prepare
+      for (const statement of freshTreasuryList) try promise(() => db.prepare(statement).run())
+      const clear = try prepare
+      try promise(() => db.prepare(holdOn).bind(reporterId).run())
+      const held = try prepare
+      try promise(() => db.prepare(releaseHolds).run())
+      const released = try prepare
+      wallets.set(reporterId, { address: listedWallets[0], claimId: "claim-reporter-listed", digest: "e".repeat(64) })
+      const listed = try prepare
+      wallets.set(reporterId, { address: "0x00000000000000000000000000000000000000b2", claimId: "claim-reporter-dispatch", digest: "d".repeat(64) })
+      try same({ unread, clear, held, released, listed }, {
+        unread: "railUnavailableDirectPaymentIsUnavailable", clear: "paymentWalletRequiredConfirmAPayoutWallet", held: "railUnavailableDirectPaymentIsUnavailable",
+        released: "paymentWalletRequiredConfirmAPayoutWallet", listed: "railUnavailableDirectPaymentIsUnavailable",
+      })
       const view = try payments.view({ caseContext: payer, viewer: { payer: true, reporter: false } })
       try same({ refusals, consent, consents, view: { paymentRail: view.paymentRail, settlementState: view.settlementState, settlement: view.settlement } }, {
         refusals: ["invalidRequestConfirmOneOrTwo", "confirmationRequiredConfirmTheReviewedPayment", "invalidRequestProvideTheExpiredRequest", "invalidRequestProvideTheCancellationTransaction"],

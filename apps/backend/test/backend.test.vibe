@@ -488,6 +488,8 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
     const feeHigh = try revise(steward, id, { manifest: withSlopbot(afterWanted.manifest, { submissionFee: { enabled: true, amountMinor: "20000000" } }), expectedRevision: 3 })
     const feeShape = try revise(steward, id, { manifest: withSlopbot(afterWanted.manifest, { submissionFee: { enabled: true, amount: "2000000" } }), expectedRevision: 3 })
     const feeStandingBad = try revise(steward, id, { manifest: withSlopbot(afterWanted.manifest, { submissionFee: { enabled: true, standingDeposits: "false" } }), expectedRevision: 3 })
+    const feeFlatShape = try revise(steward, id, { manifest: withSlopbot(afterWanted.manifest, { submissionFee: { enabled: true, flat: true, amountMinor: "2000000" } }), expectedRevision: 3 })
+    const feeFlatAsks = try revise(steward, id, { manifest: withSlopbot(afterWanted.manifest, { submissionFee: { enabled: true, flat: true, asks: "all" } }), expectedRevision: 3 })
     const fee = try revise(steward, id, { manifest: withSlopbot(afterWanted.manifest, { submissionFee: { enabled: true, amountMinor: "2500000", standingDeposits: false } }), expectedRevision: 3 })
     const after = try stored(id)
     const slopbot = (field(after.manifest, "slopbot") ?? {}) as Record<string, unknown>
@@ -504,11 +506,16 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
       feeHigh: refusedNaming(feeHigh, "submissionFee"),
       feeShape: refusedNaming(feeShape, "submissionFee"),
       feeStandingBad: refusedNaming(feeStandingBad, "submissionFee"),
+      feeFlat: [refusedNaming(feeFlatShape, "submissionFee"), refusedNaming(feeFlatAsks, "submissionFee.asks")],
       fee: [fee.status, field(fee.body, "changes"), after.revision],
       feeParsed: [
         submissionFeeSettingOf({ enabled: true, amountMinor: "2500000", standingDeposits: false }),
         submissionFeeSettingOf({ enabled: true, standingDeposits: true }),
         submissionFeeSettingOf({ enabled: false, standingDeposits: false }),
+        submissionFeeSettingOf({ enabled: true, flat: true }),
+        submissionFeeSettingOf({ enabled: true, flat: true, asks: "everyone" }),
+        submissionFeeSettingOf({ enabled: false, flat: true, asks: "new" }),
+        submissionFeeSettingOf({ enabled: true, flat: true, amountMinor: "2000000" }),
       ],
       slopbot: [slopbot.intakeCap, slopbot.wantedIssues, slopbot.submissionFee, typeof slopbot.automaticClosure],
       unexpected: world.net.unexpected,
@@ -525,8 +532,9 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
       feeHigh: [422, "invalid_manifest", true],
       feeShape: [422, "invalid_manifest", true],
       feeStandingBad: [422, "invalid_manifest", true],
+      feeFlat: [[422, "invalid_manifest", true], [422, "invalid_manifest", true]],
       fee: [200, changes, 4],
-      feeParsed: [{ amountMinor: "2500000" }, { amountMinor: "2000000" }, null],
+      feeParsed: [{ amountMinor: "2500000", flat: false }, { amountMinor: "2000000", flat: false }, null, { amountMinor: "2000000", flat: true }, { amountMinor: "2000000", flat: true, asks: "everyone" }, null, { amountMinor: "2000000", flat: false }],
       slopbot: [25, true, { enabled: true, amountMinor: "2500000", standingDeposits: false }, "undefined"],
       unexpected: [],
       outboundErrors: [],

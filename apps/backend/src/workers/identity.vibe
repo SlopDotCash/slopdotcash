@@ -8,7 +8,7 @@ import { byCron, worker } from "@repo/platform/worker"
 import { identityApi } from "../client/identity.vibe"
 import { type IdentityVars, identitySettings } from "../identity/config.vibe"
 import { EdgeLimiters } from "../identity/flows.vibe"
-import { type ReadinessRefresher, ReportingRefresh, identityJobs, intakeRenewal } from "../identity/maintenance.vibe"
+import { type ReadinessRefresher, ReportingRefresh, identityJobs, intakeRenewal, payoutHoldMail } from "../identity/maintenance.vibe"
 import { IdentityRoutes } from "../identity/routes.vibe"
 
 export interface Env extends IdentityVars {
@@ -36,6 +36,7 @@ export default worker({
     Layer.succeed(EdgeLimiters, { start: env.IDENTITY_START_LIMITER, poll: env.IDENTITY_POLL_LIMITER }),
     Layer.succeed(ReportingRefresh, { binding: env.REPORTING_READINESS }),
     intakeRenewal(env.SLOP_NOTIFY),
+    payoutHoldMail(env.SLOP_NOTIFY),
   ),
   routes: Layer.mergeAll(IdentityRoutes, preflight(identityApi)),
   scheduled: byCron(identityJobs),

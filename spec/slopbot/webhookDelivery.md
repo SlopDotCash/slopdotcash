@@ -173,7 +173,8 @@ nothing to size, and its merge or close, and every delivery after that,
 queues the request (operator decision, 13 December 2026). A payload that
 states no pull request state stays a candidate. A delivery whose payload
 states that its pull request was closed without a merge while it still
-carries `slopbot:fee-needed` and not `slopbot:fee-paid` is not a value
+carries `slopbot:fee-needed` and not `slopbot:fee-paid`, or
+`slopbot:card-needed` and not `slopbot:card-saved`, is not a value
 candidate either: a pull request whose submission fee was never paid is
 never sized (operator decision, 14 December 2026). A payload that states
 its pull request is merged also lists the pull request for the value queue's

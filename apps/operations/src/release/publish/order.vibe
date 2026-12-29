@@ -1,4 +1,4 @@
-// spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled"; spec/fees/runtime.md, "The release variable gates production publication, never a running Worker"
+// spec/backend/payoutHolds.md, "The list is checked each day and a copy last checked more than seven days ago counts as unread"; spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled"; spec/fees/runtime.md, "The release variable gates production publication, never a running Worker"
 import type { Network } from "../../../gen/fees__runtime.effect.vibe"
 import type { Environment, Service } from "../../../gen/operations__release.effect.vibe"
 import type { FeeSettings } from "../run/publisher.vibe"
@@ -7,7 +7,7 @@ import { checkedSchedules } from "../verify/probes.vibe"
 import { type ExpectedBindings, activeTag, checkedVersion, releaseMessage, secretNames, uploadedVersionId } from "../wrangler/outputs.vibe"
 import { ConfigRefused, type Reviewed, driftMessage, reviewOnlyKeys, secretDrift, tierName } from "./config.vibe"
 
-export const publicationOrder: ReadonlyArray<Service> = ["PaymentAttesters", "FeeConverter", "VettingSandbox", "Notify", "Slopbot", "RepositoryAccess", "IdentityWorker", "VettingBackup", "VettingRetention", "Referral", "SubmissionFee", "CardService"]
+export const publicationOrder: ReadonlyArray<Service> = ["FeeConverter", "VettingSandbox", "Notify", "Slopbot", "RepositoryAccess", "IdentityWorker", "PaymentAttesters", "VettingBackup", "VettingRetention", "Referral", "SubmissionFee", "CardService"]
 
 interface Home {
   readonly app: string

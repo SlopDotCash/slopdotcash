@@ -1,0 +1,136 @@
+// spec/slopbot/cardGate.md, "The gate runs only on an enabled public repository with no Slop project"; spec/slopbot/cardDeposits.md, "A listed project's contributor may pay the deposit in SLOP at half the price"
+import { layer } from "@effect/vitest"
+import { cardLedgers } from "../gen/fees__cardDeposits.effect.vibe"
+import { cardHoldsReview } from "../src/cards/gate.vibe"
+import { turnOffCards } from "../src/cards/repositories.vibe"
+import { CardWorld, actor, ask, cardWorld, check, day, hour, inWorld, installId, maintainerId, minute, newPull, newUser, onGithub, outcome, projectRepoId, read, same, saveCard, setState, ticks, wait } from "./support/cards.vibe"
+
+const listed = { name: "widgets", path: "ada/widgets", repositoryId: projectRepoId }
+
+function fixedFee(asks: "new" | "everyone" | undefined, monthlyCapMinor = "0") {
+  return { status: "active", slopbot: { submissionFee: { enabled: true, flat: true, ...asks === undefined ? {} : { asks } } }, reward: { kind: "monthly-pool", monthlyCapMinor } }
+}
+
+effect function enrolled() {
+  return (try read(`SELECT enabled, project_id, enabled_since FROM card_repositories WHERE repository_id = ${projectRepoId}`))[0]
+}
+
+function pullOf(number: number) {
+  return { installationId: installId, repositoryId: projectRepoId, owner: "ada", repo: "widgets", number }
+}
+
+layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
+  it.effect(`A listed project is enrolled only by the fixed fee, asks from then on, and stops with it (spec/slopbot/cardGate.md, "The gate runs only on an enabled public repository with no Slop project")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    world.hub.repo("widgets", projectRepoId)
+    try newUser("early")
+    const early = try newPull(listed, "early", "Before the fee")
+    try wait(minute)
+    world.manifest = { status: "active", slopbot: { submissionFee: { enabled: true } }, reward: { kind: "monthly-pool", monthlyCapMinor: "0" } }
+    try ticks()
+    try same(try enrolled(), undefined)
+    world.manifest = fixedFee("new")
+    world.flatFee = false
+    try ticks()
+    try same(try enrolled(), undefined)
+    world.flatFee = true
+    try ticks()
+    const first = try enrolled()
+    try same([first?.enabled, first?.project_id], [1, "widgets"])
+    try wait(hour)
+    try ticks()
+    try same(try enrolled(), first)
+    try newUser("late")
+    const late = try newPull(listed, "late", "After the fee")
+    try same([try check(listed, early), try check(listed, late)], ["card:open", "card:asked"])
+    try same((try onGithub(listed, late)).comments[0]?.includes("A pull request that answers an open `slop-wanted` issue is not closed for waiting."), true)
+    try same(turnOffCards(actor, { repository: listed.path, repositoryId: projectRepoId }) catch (error) => error._tag === "Refused" ? error.code : error._tag, "registered_project")
+    world.manifest = { status: "active", slopbot: { submissionFee: { enabled: false } } }
+    try ticks()
+    try same((try enrolled())?.enabled, 0)
+    try wait(2 * day)
+    try same([(try onGithub(listed, late)).state, try check(listed, late)], ["open", "card:open"])
+    world.manifest = fixedFee("new")
+    try ticks()
+    const again = (try enrolled())?.enabled
+    world.flatFee = false
+    try ticks()
+    try same([again, (try enrolled())?.enabled], [1, 0])
+    world.flatFee = true
+  }))
+
+  it.effect(`With a pool everyone outside the team is asked, however often they merged, and the review waits for the card (spec/backend/submissionFeeSettings.md, "The one fixed fee is asked only where the setting names it, and every other setting keeps its own amount")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    world.manifest = fixedFee("new", "1000000000")
+    try ticks()
+    try wait(minute)
+    const id = try newUser("regular")
+    const merged = try newPull(listed, "regular", "First")
+    world.hub.merge(listed, merged)
+    try wait(day)
+    const known = try newPull(listed, "regular", "Second")
+    try same([try check(listed, known), try cardHoldsReview(pullOf(known), "d1")], ["card:open", false])
+    world.manifest = fixedFee(undefined, "1000000000")
+    const pool = try newPull(listed, "regular", "Third")
+    try same([try cardHoldsReview(pullOf(pool), "d2"), try cardHoldsReview(pullOf(pool), "d3"), try ask(listed, pool), world.sent.filter((job) => job.kind !== "card").length], [true, true, "asked", 0])
+    try same((try onGithub(listed, pool)).comments.length, 1)
+    world.mode = "CardPaused"
+    try same(try cardHoldsReview(pullOf(pool), "d4"), true)
+    world.mode = "CardLive"
+    try saveCard(id)
+    try same([try cardHoldsReview(pullOf(pool), "d5"), try ask(listed, pool)], [false, "carded"])
+    try setState(listed, pool, "mona", "closed")
+    try same([try check(listed, pool, maintainerId), try outcome(listed, pool)], ["card:notice", "pending"])
+    try newUser("team")
+    world.hub.member(listed, "team")
+    const inside = try newPull(listed, "team", "Inside")
+    try same([try cardHoldsReview(pullOf(inside), "d6"), try ask(listed, inside)], [false, undefined])
+  }))
+
+  it.effect(`Work the project invited waits past the day and past the limit of five, and costs nothing when it is closed (spec/slopbot/cardGate.md, "Only a new contributor's new pull request is asked, and at most five undecided ones a person"; spec/slopbot/cardGate.md, "An ask without a card closes the pull request once, a day later, and a saved card lifts it"; spec/slopbot/cardGate.md, "A close counts as a rejection only when someone with write access closed carded work that did not land")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    world.manifest = fixedFee("new")
+    try ticks()
+    try wait(hour)
+    const id = try newUser("invited")
+    const plain = try newPull(listed, "invited", "Plain")
+    const wanted = try newPull(listed, "invited", "Wanted")
+    world.hub.answersWanted(listed, wanted)
+    try same([try check(listed, plain), try check(listed, wanted)], ["card:asked", "card:asked"])
+    try wait(day + minute)
+    try ticks()
+    try same([(try onGithub(listed, plain)).state, (try onGithub(listed, wanted)).state], ["closed", "open"])
+    try saveCard(id)
+    try same(try check(listed, wanted), "card:carded")
+    try setState(listed, wanted, "mona", "closed")
+    const closed = try check(listed, wanted, maintainerId)
+    try wait(9 * day)
+    try ticks()
+    try same([closed, try outcome(listed, wanted), (try onGithub(listed, wanted)).state], ["card:held", "unclear", "closed"])
+    try newUser("busy")
+    for (const title of ["One", "Two", "Three", "Four", "Five"]) try same(try check(listed, try newPull(listed, "busy", title)), "card:asked")
+    const sixth = try newPull(listed, "busy", "Six")
+    const sixthWanted = try newPull(listed, "busy", "Six, wanted")
+    world.hub.answersWanted(listed, sixthWanted)
+    try same([try check(listed, sixth), try check(listed, sixthWanted)], ["card:closed", "card:open"])
+    try same([(try onGithub(listed, sixth)).state, (try onGithub(listed, sixthWanted)).state, try ask(listed, sixthWanted)], ["closed", "open", undefined])
+  }))
+
+  it.effect(`The deposit may be SLOP at half the price only while a rate is published, and the amount is fixed at the ask (spec/slopbot/cardDeposits.md, "A listed project's contributor may pay the deposit in SLOP at half the price")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    world.manifest = fixedFee("new")
+    world.ledgers = cardLedgers
+    try ticks()
+    try wait(minute)
+    const asked: unknown[] = []
+    for (const [login, rates] of [["norate", []], ["rated", [{ effectiveAt: "2027-01-11T00:00:00.000Z", slopPerUsd: "78.908929" }]]] as const) {
+      world.rates = rates
+      try newUser(login)
+      const number = try newPull(listed, login, `By ${login}`)
+      try check(listed, number)
+      asked.push((try read(`SELECT slop_micro, shared FROM card_deposits WHERE repository_id = ${projectRepoId} AND pull_number = ${number}`))[0])
+      asked.push((try onGithub(listed, number)).comments[0]?.includes("SLOP on Robinhood Chain"))
+    }
+    try same(asked, [{ slop_micro: null, shared: 0 }, false, { slop_micro: 200_000_000, shared: 0 }, true])
+  }))
+})

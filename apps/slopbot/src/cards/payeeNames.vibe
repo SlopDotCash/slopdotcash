@@ -1,0 +1,55 @@
+// spec/cards/payouts.md, "A payee's name is compared with the US Treasury's list, and a possible match waits for an administrator"; spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"
+import { type CardServiceClient, wholeName } from "@repo/cards/client"
+import { type Actor, handle } from "@repo/platform/http"
+import { Roles } from "@repo/platform/roles"
+import { TEAM_GITHUB_IDS } from "@repo/platform/team"
+import { decidesName } from "../../gen/cards__payouts.effect.vibe"
+import { type CardPayeeNameBody, cardPayeeNameDecide, cardPayeeNames } from "../client/cards.vibe"
+import { refused } from "../marketplace/routes.vibe"
+import { CardService } from "./service.vibe"
+
+const owners: ReadonlyArray<string> = TEAM_GITHUB_IDS
+const refusals = {
+  "name-changed": "This person's name changed. Reload the page.",
+  "not-a-match": "This entry no longer matches the name. Reload the page.",
+} as const
+
+effect function administrator(actor: Actor) {
+  if (!(try (try Roles).has(actor.githubId, "administrator"))) throw refused(403, "forbidden", "Only an administrator can see payee names.")
+}
+
+effect function waiting(client: CardServiceClient, actor: Actor) {
+  const { payees } = try client.payees()
+  return {
+    on: true,
+    mayDecide: owners.includes(actor.githubId),
+    names: payees.flatMap(({ githubId, login, repositories, name, country, entity, possibleMatches }) => name === null || possibleMatches.length === 0 ? [] : [{
+      githubId, login, repositories, name, country, entity,
+      entries: possibleMatches.map(({ entryId, names, listed }) => ({ entryId, names, listed, whole: entryId === wholeName })),
+    }]),
+  } as const
+}
+
+effect function view(actor: Actor) {
+  try administrator(actor)
+  const { client } = try CardService
+  return client === undefined ? { on: false } as const : try waiting(client, actor)
+}
+
+effect function decide(actor: Actor, body: typeof CardPayeeNameBody.Type) {
+  try administrator(actor)
+  const owner = owners.includes(actor.githubId)
+  if (!owner) throw refused(403, "owner_required", "Only an owner can decide about a name.")
+  const reason = body.reason.trim()
+  if (!decidesName(true, owner, reason.length, true)) throw refused(422, "reason_required", "Write a reason of 10 to 500 characters.")
+  const { client } = try CardService
+  if (client === undefined) throw refused(503, "cards_not_on", "The card service is not on.")
+  const { status } = try client.decideName({ githubId: body.githubId, name: body.name, entryId: body.entryId, decision: body.decision, reason, decidedBy: Number(actor.githubId) })
+  if (status !== "recorded") throw refused(409, "name_changed", refusals[status])
+  return try waiting(client, actor)
+}
+
+export const payeeNameRoutes = Layer.mergeAll(
+  handle(cardPayeeNames, ({ actor }) => view(actor)),
+  handle(cardPayeeNameDecide, ({ actor, body }) => decide(actor, body)),
+)

@@ -449,7 +449,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     const { status, body } = try get(operatorToken)
     try same([status, body.schema], [200, "slop-card-totals-v1"])
     const mine = (list: unknown) => (list as ReadonlyArray<{ repository: string }>).filter((row) => row.repository === "acme/widgets")
-    try same(mine(body.repositories), [{ repository: "acme/widgets", enabled: 1, enabledSince: "2026-12-01T00:00:00.000Z", source: "x-slopbot" }])
+    try same(mine(body.repositories), [{ repository: "acme/widgets", enabled: 1, enabledSince: "2026-12-01T00:00:00.000Z", source: "x-slopbot", listed: 0 }])
     try same(mine(body.asks), [{ day: "2026-12-02", repository: "acme/widgets", mode: "live", state: "settled", count: 2 }])
     try same(mine(body.charges), [{ day: "2026-12-05", repository: "acme/widgets", mode: "live", state: "paid", count: 2, amountMinor: 400 }])
     try same(JSON.stringify(body).includes("unnamed-person") || JSON.stringify(body).includes("_secret"), false)
@@ -462,6 +462,10 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
       try write(`INSERT INTO slopbot_fee_gates (repository_id, pull_number, installation_id, owner, repo, state, reason, updated_at) VALUES (990011, ${pull}, 1, 'acme', 'listed', 'paid', 'asked', '2026-12-02T10:00:00.000Z')`)
       try write(`INSERT INTO submission_fee_deposits (network, deposit_id, item, repository_id, pull_number, payer, token, amount, kept_to, tx_hash, block_number, block_time, accepted, state, resolved_at) VALUES ('base-mainnet', ${pull}, '0xitem${pull}', 990011, ${pull}, '0xsecretpayer', '0xusdc', '2000000', '0xkept', '0xsecrettx', 1, '2026-12-02T10:00:00.000Z', 1, '${pull === 913 ? "refunded" : "kept"}', '2026-12-09T10:00:00.000Z')`)
     }
+    try write(`INSERT INTO card_repositories (repository_id, installation_id, owner, repo, enabled, enabled_since, enabled_by, updated_at, project_id) VALUES (990012, 1, 'acme', 'fixed', 1, '2026-12-01T00:00:00.000Z', 1, '2026-12-01T00:00:00.000Z', 'fee-fixed')`)
+    for (const [pull, slop] of [[921, "NULL"], [922, "33125000"], [923, "33125000"]] as const) {
+      try write(`INSERT INTO card_deposits (repository_id, pull_number, author_id, item, kept_to, shared, asked_at, paid_at, paid_network, paid_deposit_id, outcome, outcome_at, slop_micro) VALUES (990012, ${pull}, 1, '0x${String(pull).padStart(64, "0")}', '0x${"2".repeat(40)}', 1, '2026-12-02T10:00:00.000Z', '2026-12-02T11:00:00.000Z', 'robinhood-split', ${990000 + pull}, 'kept', '2026-12-10T10:00:00.000Z', ${slop})`)
+    }
     const get = (token?: string, method = "GET") => site.sent(operatorRequest(FEE_TOTALS_PATH, undefined, token, method))
     try same([(try get()).status, (try get("wrong")).status, (try get(operatorToken, "POST")).status], [404, 404, 405])
     const { status, body } = try get(operatorToken)
@@ -469,6 +473,9 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     const mine = (list: unknown) => (list as ReadonlyArray<{ repository: string }>).filter((row) => row.repository === "acme/listed")
     try same(mine(body.asks), [{ day: "2026-12-02", repository: "acme/listed", count: 3 }])
     try same(mine(body.kept), [{ day: "2026-12-09", repository: "acme/listed", token: "0xusdc", amount: 4000000, count: 2 }])
+    const fixed = (list: unknown) => (list as ReadonlyArray<{ repository: string }>).filter((row) => row.repository === "acme/fixed")
+    try same(fixed(body.cardDeposits), [{ day: "2026-12-10", repository: "acme/fixed", shared: 1, count: 1 }])
+    try same(fixed(body.slopDeposits), [{ day: "2026-12-10", repository: "acme/fixed", shared: 1, slopMicro: 66250000, count: 2 }])
     try same([Array.isArray(body.cardDeposits), Array.isArray(body.cardShares), JSON.stringify(body).includes("secret")], [true, true, false])
   }))
 })

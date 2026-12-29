@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, truncateSync, writeF
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { payoutsFake } from "@repo/cards/testing/payouts";
 import { signature, stripeFake } from "@repo/cards/testing/stripe";
 import { type Role, templatePaths } from "@repo/contributor/render/fields";
 import { acceptedRevisions, guideRendererPaths, rendererSourcePaths, sha256Hex as templateSha, sourceRepository, templateFilePath, templateGroup, templateSha256 } from "@repo/contributor/render/templateIndex";
@@ -34,7 +35,7 @@ const appRoot = join(repoRoot, "apps/app");
 const backendRoot = join(repoRoot, "apps/backend");
 const cardsRoot = join(repoRoot, "apps/cards");
 const stripeSecret = "whsec_pages";
-const stripePageHost = "checkout.stripe.com";
+const stripePageHosts = new Set(["checkout.stripe.com", "accounts.stripe.com"]);
 const slopbotRoot = join(repoRoot, "apps/slopbot");
 const defaultRoles: Roles = { ADMIN_GITHUB_IDS: "9001,18633264", PROJECT_MODERATOR_GITHUB_IDS: "9001,18633264", OPERATOR_GITHUB_IDS: "9001" };
 const reader = { id: 4_000_001, login: "slop-reader" };
@@ -160,6 +161,16 @@ const sha256 = (bytes: string | Uint8Array) => createHash("sha256").update(bytes
 const sameDeployment = (left: Deployment, right: Deployment) =>
   left.rpc === right.rpc && left.cards === right.cards && left.roles.ADMIN_GITHUB_IDS === right.roles.ADMIN_GITHUB_IDS && left.roles.PROJECT_MODERATOR_GITHUB_IDS === right.roles.PROJECT_MODERATOR_GITHUB_IDS && left.roles.OPERATOR_GITHUB_IDS === right.roles.OPERATOR_GITHUB_IDS;
 
+function cardMode(cards: CardService): "off" | "test" | "live" {
+  if (cards === "missing") return "off";
+  return cards === "recording" || cards === "paying" ? "live" : cards;
+}
+
+function payoutVars(cards: CardService): Record<string, string> {
+  if (cards === "recording") return { CARD_PAYOUT_MODE: "record" };
+  return cards === "paying" ? { CARD_PAYOUT_MODE: "live", STRIPE_PAYOUTS_KEY: "rk_live_pay", STRIPE_PAYOUTS_ACCOUNT: "fa_1", STRIPE_PAYOUTS_WEBHOOK_SECRET: "whsec_browser_payouts" } : {};
+}
+
 function scannerKey() {
   const { privateKey, publicKey } = generateKeyPairSync("ed25519");
   const raw = Buffer.from(publicKey.export({ format: "jwk" }).x ?? "", "base64url");
@@ -272,7 +283,8 @@ async function open({ assets, script, identityScript, slopbotScript, cardsScript
   const github = githubFake();
   github.world.addUser(reader);
   const answers: Started["answers"] = new Map();
-  const stripe = stripeFake(() => Date.now(), true);
+  const payouts = payoutsFake(() => Date.now(), true);
+  const stripe = stripeFake(() => Date.now(), true, (request) => payouts.answer(request));
   const net = internet({ github: github.handler, hosts: { [backendRpcHost]: chainRpc(chains), [blueskyHost]: answeredFrom(answers), "api.stripe.com": stripeAnswers(stripe) } });
   const verifications: Verification[] = [];
   const signer = scannerKey();
@@ -291,7 +303,7 @@ async function open({ assets, script, identityScript, slopbotScript, cardsScript
       SLOP_PRIVATE_INTAKE_MODE: "on",
       SECURITY_REPORT_DEPOSIT: "live",
       HUMAN_CHECKS_MODE: "live",
-      CARD_MODE: cards === "missing" ? "off" : cards,
+      CARD_MODE: cardMode(cards),
       CARD_PILOT_REPOSITORIES: "",
       ...(cards === "missing" ? {} : { GITHUB_INTAKE_APP_ID: github.app.id, GITHUB_INTAKE_APP_PRIVATE_KEY: github.app.privateKeyPem }),
       TRACE_AUTH_SECRET: "trace-auth-secret-for-the-browser-journeys-0001",
@@ -316,7 +328,7 @@ async function open({ assets, script, identityScript, slopbotScript, cardsScript
               script: cardsScript,
               d1: { SLOP_DB: "slop-private" },
               services: { SLOP_NOTIFY: notifyOf(verifications) },
-              vars: { CARD_MODE: cards, CARD_PILOT_REPOSITORIES: "", CARD_RETURN_ORIGIN: site, STRIPE_API_KEY: "rk_live_abc", STRIPE_WEBHOOK_SECRET: stripeSecret },
+              vars: { CARD_MODE: cardMode(cards), CARD_PILOT_REPOSITORIES: "", CARD_RETURN_ORIGIN: site, STRIPE_API_KEY: "rk_live_abc", STRIPE_WEBHOOK_SECRET: stripeSecret, ...payoutVars(cards) },
             },
           }),
       SLOP_IDENTITY: {
@@ -509,7 +521,7 @@ async function routed(route: Route, into: Session, backendNow: Started) {
       next.searchParams.set("login", into.consenting);
       return next;
     });
-  if (url.hostname === stripePageHost) return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: "<!doctype html><title>Stripe</title><h1>Stripe's page</h1>" }).catch(() => undefined);
+  if (stripePageHosts.has(url.hostname)) return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: "<!doctype html><title>Stripe</title><h1>Stripe's page</h1>" }).catch(() => undefined);
   if (url.hostname === "avatars.githubusercontent.com") return route.fulfill({ status: 200, contentType: "image/svg+xml", body: placeholder }).catch(() => undefined);
   if (url.hostname === "static.cloudflareinsights.com") return route.fulfill({ status: 200, contentType: "text/javascript", body: "" }).catch(() => undefined);
   into.failed.push(`unexpected ${route.request().method()} ${url.origin}${url.pathname}`);
