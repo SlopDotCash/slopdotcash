@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees payu-ccavenue-instamojo SDK imports", () => {
+    const root = makeTempDir("vs-emu-payu-ccavenue-instamojo-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "payu";',
+        'import x1 from "ccavenue";',
+        'import x2 from "instamojo";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["ccavenue", "instamojo", "payu"]);
+  });
+});
