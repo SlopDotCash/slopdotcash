@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names nrdata-papertrailapp-splunkcloud hosts", () => {
+    const root = makeTempDir("vs-emu-nrdata-papertrailapp-splunkcloud-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://bam.nr-data.net/agent.js";',
+        'export const u1 = "https://logs.papertrailapp.com/123";',
+        'export const u2 = "https://myorg.splunkcloud.com";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["newrelic", "papertrail", "splunk"]);
+  });
+});
