@@ -188,7 +188,11 @@ export function backlogWarningDetail(state: BacklogState): string {
 }
 
 export function backlogOutDetail(state: BacklogState): string {
+  const alsoDormant = state.reason === "backlog"
+    && (state.daysSinceMerge === null || state.daysSinceMerge >= dormantAfterDays);
   return `Your project left the home page, /sponsors and agent discovery: ${reasonText(state)}. It returns by itself once ${
-    state.reason === "backlog" ? `fewer than ${backlogWaitingLimit} wait` : "a maintainer merges"
+    alsoDormant
+      ? `fewer than ${backlogWaitingLimit} wait and either nothing waits or a pull request was merged within ${dormantAfterDays} days`
+      : state.reason === "backlog" ? `fewer than ${backlogWaitingLimit} wait` : "a maintainer merges"
   }. You can mark it as catching up on reviews for up to ${catchUpMaxDays} days from its settings. Accepted work still records points.${sloperatorHint}`;
 }
