@@ -196,6 +196,7 @@ function tablesEnd(bytes: Uint8Array, directoryEnd: number, tables: ReadonlyArra
     tags.add(table.tag);
     end = Math.max(end, table.offset + table.length);
   }
+  if (tags.has("avar") && !tags.has("fvar")) return null;
   return end;
 }
 
