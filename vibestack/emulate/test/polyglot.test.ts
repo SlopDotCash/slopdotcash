@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees queue-topic-consumer env vars", () => {
+    const root = makeTempDir("vs-emu-queue-topic-consumer-env-");
+    writeFiles(root, {
+      "src/env.ts": ["export const v0 = process.env.BULLMQ_QUEUE_ID;",
+        "export const v1 = process.env.AGENDA_TOPIC_ID;",
+        "export const v2 = process.env.PLANETSCALE_CONSUMER_ID;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["agenda", "bullmq", "planetscale"]);
+  });
+});
