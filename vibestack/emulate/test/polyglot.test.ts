@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust trustly-sofort-giropay crates", () => {
+    const root = makeTempDir("vs-emu-rust-trustly-sofort-giropay-");
+    writeFiles(root, {
+      "src/main.rs": ["use trustly::Client;", "use sofort::Client;", "use giropay::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["giropay", "sofort", "trustly"]);
+  });
+});
