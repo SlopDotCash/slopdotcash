@@ -111,7 +111,7 @@ with one line per applicable field and inspectable results:
 
 | Path | Holds |
 |---|---|
-| `apps/` | deployable Slop applications: `@repo/app` (route shell), `@repo/backend`, `@repo/contributor`, `@repo/fees`, `@repo/operations`, `@repo/points`, `@repo/security`, `@repo/settlement`, `@repo/slopbot` |
+| `apps/` | deployable Slop applications: `@repo/app` (route shell), `@repo/backend`, `@repo/cards`, `@repo/contributor`, `@repo/fees`, `@repo/operations`, `@repo/points`, `@repo/security`, `@repo/settlement`, `@repo/slopbot` |
 | `packages/` | what applications share: `@repo/frontend` (pages, reads and actions), `@repo/ui` (components), `@repo/design-system` (tokens), `@repo/contracts` (EVM and Solana escrow), `@repo/platform` (runtime primitives), `@repo/ports` (service boundaries), `@repo/cli` (project CLI) |
 | `vibestack/` | the tools: the `spec` command, Studio, and what any project uses but does not own (`vibestack/testing`, `vibestack/design`, `vibestack/stories`) |
 | `vibestack/examples/` | standalone projects, each with its own install; never part of the workspace |
