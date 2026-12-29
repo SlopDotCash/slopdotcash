@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin hostelworld-getyourguide-viator SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-hostelworld-getyourguide-viator-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.hostelworld.Client", "import com.getyourguide.Client", "import com.viator.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["getyourguide", "hostelworld", "viator"]);
+  });
+});
