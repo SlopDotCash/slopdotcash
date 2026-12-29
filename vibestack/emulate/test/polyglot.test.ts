@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees dataset-index-collection env vars", () => {
+    const root = makeTempDir("vs-emu-dataset-index-collection-env-");
+    writeFiles(root, {
+      "src/env.ts": ["export const v0 = process.env.BIGQUERY_DATASET;",
+        "export const v1 = process.env.ALGOLIA_INDEX_NAME;",
+        "export const v2 = process.env.TYPESENSE_COLLECTION_NAME;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["algolia", "bigquery", "typesense"]);
+  });
+});
