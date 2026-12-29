@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin grabpay-paymaya-gcash SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-grabpay-paymaya-gcash-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.grabpay.Client", "import com.paymaya.Client", "import com.gcash.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["gcash", "grabpay", "paymaya"]);
+  });
+});
