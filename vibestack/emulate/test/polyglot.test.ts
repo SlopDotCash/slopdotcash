@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift budibase-tooljet-prometheus SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-budibase-tooljet-prometheus-");
+    writeFiles(root, {
+      "src/App.swift": ["import Budibase", "import Tooljet", "import Prometheus"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["budibase", "prometheus", "tooljet"]);
+  });
+});
