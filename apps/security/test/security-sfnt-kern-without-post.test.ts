@@ -1,7 +1,4 @@
-// post is a required table in every sfnt font and its fixed header is 32 bytes
-// (version, italicAngle, underline position/thickness, isFixedPitch, and the
-// Type 42 / Type 1 memory bounds); kern kerning pairs without that naming
-// table beside them do not make a complete font.
+// spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import { describe, expect, it } from "vitest";
 import { wellFormedImage } from "../src/scanner/inspect/images.ts";
 const header = (): number[] => {
@@ -73,7 +70,7 @@ const woffSized = (pairs: ReadonlyArray<readonly [string, number[], number?]>): 
   const head = [...ascii("wOFF"), ...u32(0x00010000), ...u32(offset), ...u16(pairs.length), ...u16(0)];
   return new Uint8Array([...head, ...new Array<number>(44 - head.length).fill(0), ...entries, ...data]);
 };
-describe("scanner sfnt kern without post", () => {
+describe('scanner sfnt kern without post (spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries")', () => {
   it("admits a font whose kern is beside its required post table", () => {
     expect(wellFormedImage("a.ttf", sfnt(["head", "hhea", "maxp", "name", "OS/2", "kern", "post"]))).toBe("sfnt");
     expect(wellFormedImage("a.ttf", sfnt(["post", "kern", "OS/2", "name", "maxp", "hhea", "head"]))).toBe("sfnt");
