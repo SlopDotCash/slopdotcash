@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin instacart-gopuff-getir SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-instacart-gopuff-getir-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.instacart.Client", "import com.gopuff.Client", "import com.getir.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["getir", "gopuff", "instacart"]);
+  });
+});
