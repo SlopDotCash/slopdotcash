@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names fintoc-conekta-openpay hosts", () => {
+    const root = makeTempDir("vs-emu-fintoc-conekta-openpay-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://api.fintoc.com";',
+        'export const u1 = "https://api.conekta.com";',
+        'export const u2 = "https://api.openpay.com";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["conekta", "fintoc", "openpay"]);
+  });
+});
