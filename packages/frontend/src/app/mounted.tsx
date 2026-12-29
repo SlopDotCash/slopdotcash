@@ -62,7 +62,7 @@ function Gated({ kind, runtime, frame, children }: { kind: PageKind; runtime: Pa
   const section = projectRuntime(runtime);
   const boot = useOnce(section, "registry", () => loadRegistry());
   return (
-    <RegistryGate kind={kind} freshness={boot.status === "done" ? boot.value.freshness : { tag: "RegistryCurrent" }} frame={frame} runtime={runtime} onRetry={() => retryOnce(section, "registry")}>
+    <RegistryGate kind={kind} freshness={boot.status === "done" ? boot.value.freshness : boot.status === "failed" ? { tag: "RegistryFailed" } : undefined} frame={frame} runtime={runtime} onRetry={() => retryOnce(section, "registry")}>
       {children}
     </RegistryGate>
   );

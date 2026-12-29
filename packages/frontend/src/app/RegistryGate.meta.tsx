@@ -25,6 +25,7 @@ export const meta: ComponentMeta<RegistryGateProps> = {
     Failed: { freshness: registries.failed },
     NeedsCurrent: { kind: "ManageProject", freshness: registries.stale },
     Independent: { kind: "Inbox", freshness: registries.failed },
+    IndependentLoading: { kind: "Inbox", freshness: undefined },
   },
   play: {
     // spec/frontend/registry.md, "A page that acts on a project manifest needs a current registry and other pages show the last good registry labelled stale"
@@ -49,6 +50,10 @@ export const meta: ComponentMeta<RegistryGateProps> = {
     // spec/frontend/registry.md, "A page that acts on a project manifest needs a current registry and other pages show the last good registry labelled stale"
     Independent: async () => {
       await expect([screen.queryByRole("alert"), screen.queryByRole("status"), screen.getByText("Leaderboard rows") !== null]).toEqual([null, null, true]);
+    },
+    // spec/frontend/registry.md, "A page that acts on a project manifest needs a current registry and other pages show the last good registry labelled stale"
+    IndependentLoading: async () => {
+      await expect([screen.queryByRole("alert"), screen.getByText("Leaderboard rows") !== null]).toEqual([null, true]);
     },
   },
 };

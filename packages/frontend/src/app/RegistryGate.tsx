@@ -21,7 +21,9 @@ export type RegistryGateProps = {
 };
 
 export function RegistryGate({ kind, freshness, frame, onRetry, runtime, children }: RegistryGateProps) {
+  const policy = registryPolicy(pageOf(kind));
   if (freshness === undefined) {
+    if (!registryBlocked(policy, { tag: "RegistryFailed" })) return <>{children}</>;
     return (
       <div role="status" aria-label="Loading" className={cn(shell, "flex flex-col gap-6 py-12")}>
         <Skeleton className="h-10 w-1/2" />
@@ -29,7 +31,6 @@ export function RegistryGate({ kind, freshness, frame, onRetry, runtime, childre
       </div>
     );
   }
-  const policy = registryPolicy(pageOf(kind));
   if (registryBlocked(policy, freshness)) {
     const message = freshness.tag === "RegistryFailed" ? "Projects unavailable" : "This page needs current project data.";
     const unavailableBody = (
