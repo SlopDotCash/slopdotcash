@@ -5,7 +5,7 @@ import { Schema } from "effect";
 import { formatBaseUnits, parseBaseUnits } from "./amounts.ts";
 import { parsePeriod, periodEndSeconds, periodStartSeconds } from "./calendar.ts";
 import { ordinaryFeeBase } from "./fees.ts";
-import { isChain, isNetworkKey, maxBaseUnitsForChain } from "./networks.ts";
+import { isChain, isNetworkKey, maxBaseUnitsForChain, NETWORKS } from "./networks.ts";
 
 const encoder = new TextEncoder();
 const maxReceiptPages = 1000;
@@ -163,6 +163,16 @@ function sha256Hex(text: string): string {
   return bytesToHex(sha256(encoder.encode(text)));
 }
 
+function fundNetworkChainViolation(fund: ReviewFundMetadataPayload): string | undefined {
+  if (!isNetworkKey(fund.network) || !isChain(fund.chain)) {
+    return `Unsupported network/chain ${fund.network}/${fund.chain}`;
+  }
+  if (NETWORKS[fund.network].chain !== fund.chain) {
+    return `Fund network "${fund.network}" is on chain "${NETWORKS[fund.network].chain}", not "${fund.chain}"`;
+  }
+  return undefined;
+}
+
 function decidedInPeriod(periodText: string, decidedAt: string): boolean {
   const period = parsePeriod(periodText);
   const millis = Date.parse(decidedAt);
@@ -310,6 +320,8 @@ export function verifyDecisionReceipt(
   },
 ): VerifiedDecisionReceipt {
   const violations: string[] = [];
+  const networkChainViolation = fundNetworkChainViolation(payload.fund);
+  if (networkChainViolation !== undefined) violations.push(networkChainViolation);
   if (expected?.projectId !== undefined && payload.fund.projectId !== expected.projectId) {
     violations.push(`Receipt projectId "${payload.fund.projectId}" does not match requested "${expected.projectId}"`);
   }
@@ -403,8 +415,9 @@ export function verifyGivingReport(
     violations.push(`Invalid report period "${report.period}"`);
     sequenceAndUniqueness = false;
   }
-  if (!isNetworkKey(report.fund.network) || !isChain(report.fund.chain)) {
-    violations.push(`Unsupported network/chain ${report.fund.network}/${report.fund.chain}`);
+  const networkChainViolation = fundNetworkChainViolation(report.fund);
+  if (networkChainViolation !== undefined) {
+    violations.push(networkChainViolation);
     conservation = false;
   }
   const maximum = isChain(report.fund.chain) ? maxBaseUnitsForChain(report.fund.chain) : undefined;
