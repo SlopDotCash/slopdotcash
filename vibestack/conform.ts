@@ -648,16 +648,33 @@ export function shelled(root: string): Set<string> {
     const isGenCrate = (crate: string) => crate === "gen" || crate === genCrate || crate.endsWith("_gen");
     for (const file of rustFiles) {
       const clean = stripSimpleComments(fs.readFileSync(path.join(root, file), "utf8"), "c");
-      for (const m of clean.matchAll(/\buse\s+([A-Za-z_][A-Za-z0-9_]*)::(?:\{([^}]+)\}|([A-Za-z_][A-Za-z0-9_]*))/g)) {
+      for (const m of clean.matchAll(/\buse\s+([A-Za-z_][A-Za-z0-9_]*)::/g)) {
         if (!isGenCrate(m[1]!)) continue;
-        if (m[2]) {
-          for (const part of m[2].split(",")) {
-            const seg = part.trim().split("::")[0]?.split(/\s+as\s+/)[0]?.trim();
-            const norm = seg ? normalizeShellModuleName(seg) : undefined;
-            if (norm) names.add(norm);
+        const rest = clean.slice(m.index + m[0].length);
+        let parts: string[];
+        if (rest.startsWith("{")) {
+          let depth = 0, end = -1;
+          for (let i = 0; i < rest.length; i++) {
+            if (rest[i] === "{") depth++;
+            else if (rest[i] === "}" && --depth === 0) { end = i; break; }
           }
-        } else if (m[3]) {
-          const norm = normalizeShellModuleName(m[3]);
+          if (end < 0) continue;
+          const inner = rest.slice(1, end);
+          parts = [];
+          let nested = 0, start = 0;
+          for (let i = 0; i < inner.length; i++) {
+            if (inner[i] === "{") nested++;
+            else if (inner[i] === "}") nested--;
+            else if (inner[i] === "," && nested === 0) { parts.push(inner.slice(start, i)); start = i + 1; }
+          }
+          parts.push(inner.slice(start));
+        } else {
+          const id = /^[A-Za-z_][A-Za-z0-9_]*/.exec(rest);
+          parts = id ? [id[0]] : [];
+        }
+        for (const part of parts) {
+          const seg = part.trim().split("::")[0]?.split(/\s+as\s+/)[0]?.trim();
+          const norm = seg ? normalizeShellModuleName(seg) : undefined;
           if (norm) names.add(norm);
         }
       }

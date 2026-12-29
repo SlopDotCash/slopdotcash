@@ -500,6 +500,11 @@ describe("shelled() polyglot detection and conformance missing-driver reporting"
       "src/service.rs": "use vault_gen::vault_machine::Machine;\nuse vault_gen::ledger::step;\n",
     });
     expect([...shelled(rsDir)].sort()).toEqual(["ledger", "vault"]);
+    const nestedDir = makeProject("vs-shell-rs-nested-", {
+      "gen/Cargo.toml": '[package]\nname = "gen"\nversion = "0.1.0"\n',
+      "src/service.rs": "use gen::{counter::{apply, step}, ledger};\n",
+    });
+    expect([...shelled(nestedDir)].sort()).toEqual(["counter", "ledger"]);
 
     const pyDir = makeProject("vs-shell-py-", {
       "pyproject.toml": '[project]\nname = "demo"\n',
