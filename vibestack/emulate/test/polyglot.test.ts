@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin aramex-royalmail-canadapost SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-aramex-royalmail-canadapost-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.aramex.Client", "import com.royalmail.Client", "import com.canadapost.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["aramex", "canadapost", "royalmail"]);
+  });
+});
