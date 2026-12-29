@@ -189,9 +189,14 @@ export function SubmissionFeePaySolana({ runtime, subject, way, reclaim, default
           <Field label="Solana deposit record address (optional)">
             <Input
               value={reclaimDeposit}
-              onChange={(event) => setReclaimDeposit(event.currentTarget.value)}
+              onChange={(event) => {
+                setReclaimDeposit(event.currentTarget.value);
+                setReclaimPlan(null);
+                setSignature(null);
+                setStatus(null);
+              }}
               placeholder="Deposit record address"
-              disabled={busy}
+              disabled={busy || (signature !== null && status === "pending")}
             />
           </Field>
           <div>
