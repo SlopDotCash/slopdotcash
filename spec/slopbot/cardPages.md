@@ -331,6 +331,29 @@ pure def offersSloperator(gateOn: bool): bool = gateOn
 pure def lawNoOfferBeforeTheGate(gateOn: bool): bool = not(gateOn) implies not(offersSloperator(gateOn))
 ```
 
+### Setup opens on what the maintainer came for, and ends with what they can fund
+
+Operator decision, 28 December 2026: `/slopbot/setup` is the one setup page for
+the card gate and [private reports](../security/privateReports.md). `/slopbot`
+sends a maintainer there with the gate first, and `/secure-your-repo` sends them
+with `for=reports`, which puts private reports first. The address changes only
+the order. Each switch stays as it was until the maintainer presses it, and
+signing in keeps both the repository and the order. The page ends with the three
+things a maintainer can fund to bring more people: a monthly pool, a prize, or
+security rewards. Each needs a listed project, so the page says that listing
+comes first and that it starts with a safety check.
+
+```quint
+type SetupPart = Cards | Reports | Funding
+pure def setupOrder(cameForReports: bool): List[SetupPart] =
+  if (cameForReports) [Reports, Cards, Funding] else [Cards, Reports, Funding]
+pure def lawFundingComesLast(cameForReports: bool): bool = setupOrder(cameForReports)[2] == Funding
+pure def lawEachPartShownOnce(cameForReports: bool): bool =
+  setupOrder(cameForReports).length() == 3 and setupOrder(cameForReports)[0] != setupOrder(cameForReports)[1]
+pure def lawTheirReasonComesFirst(cameForReports: bool): bool =
+  setupOrder(cameForReports)[0] == (if (cameForReports) Reports else Cards)
+```
+
 ### Samples cover each answer, card and charge
 
 ```quint

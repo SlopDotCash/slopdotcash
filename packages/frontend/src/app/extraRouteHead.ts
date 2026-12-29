@@ -152,7 +152,7 @@ export function extraRouteHead(route: ExtraRoute): ExtraHead {
     case "Checks":
       return { title: "Human checks · Slop", canonical: undefined };
     case "CardSetup":
-      return { title: "Set up cards for new contributors · Slop", canonical: undefined };
+      return { title: "Set up your repository · Slop", canonical: undefined };
     case "Report":
       return { title: "Report a security problem · Slop", canonical: undefined };
     case "Card":

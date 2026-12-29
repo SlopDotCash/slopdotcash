@@ -95,6 +95,19 @@ export const slopbot = (deposits: boolean): TermsPage => ({
         <li>Turn it on, and turn on your share. Only new pull requests are asked.</li>
       </ol>
 
+      <h2>Two more things you can switch on</h2>
+      <ul>
+        <li>
+          <strong>Private security reports.</strong> Free, on the same setup
+          page. <a href="/secure-your-repo">How it works</a>.
+        </li>
+        <li>
+          <strong>Money for the work you want.</strong> Fund a monthly pool, a
+          prize or security rewards, and your project shows up in front of
+          contributors. <a href="/projects/new">List your repo</a>.
+        </li>
+      </ul>
+
       <h2>You stay in control</h2>
       <ul>
         <li>
