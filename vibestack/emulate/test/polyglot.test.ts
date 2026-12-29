@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin polygon-finnhub-binance SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-polygon-finnhub-binance-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import io.polygon.Client", "import com.finnhub.Client", "import com.binance.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["binance", "finnhub", "polygon"]);
+  });
+});
