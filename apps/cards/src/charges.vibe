@@ -1,10 +1,11 @@
-// spec/cards/charges.md, "Every charge sends its receipt, and one that has no address for it waits"; spec/cards/charges.md, "One statement claims a charge, and it needs a fresh confirmation, a real ask and an active card of the same mode"; spec/cards/charges.md, "A claimed charge is looked up at Stripe before every send, and never sent blindly"; spec/cards/charges.md, "A failed charge, or a card removed during a notice, locks the account until Slop Cash clears it"; spec/cards/charges.md, "A refund that fails or waits a day is told to an administrator"; spec/cards/charges.md, "Waived and landed work is refunded whatever the repository does now, and a first charge on request"
+// spec/cards/charges.md, "Off is inert, record writes only a note, and a key works only in its own mode"; spec/cards/charges.md, "Every charge sends its receipt, and one that has no address for it waits"; spec/cards/charges.md, "One statement claims a charge, and it needs a fresh confirmation, a real ask and an active card of the same mode"; spec/cards/charges.md, "A claimed charge is looked up at Stripe before every send, and never sent blindly"; spec/cards/charges.md, "A failed charge, or a card removed during a notice, locks the account until Slop Cash clears it"; spec/cards/charges.md, "A refund that fails or waits a day is told to an administrator"; spec/cards/charges.md, "Waived and landed work is refunded whatever the repository does now, and a first charge on request"
 import { isoAt, isoNow, millisOf, nowSeconds } from "@repo/platform/clock"
 import { D1, type Statement, first, list, rows, sql } from "@repo/platform/d1"
-import { type ChargeState, type Notice, type RefundAnswer, type Seen, afterPayment, blocksPerson, compareSeconds, claimSeconds, dailyLimitCents, refundAlertSeconds, refundAnswer, goesBack, refundPatience, refundsNow, oldTermsVersion, ourPrice, priorTermsVersion, receiptStep, resendSeconds, sendStep, showsPayment, takenCents, takesNewWork, termsCents, termsVersion } from "../gen/cards__charges.effect.vibe"
+import { refuse } from "@repo/platform/http"
+import { type ChargeState, type Notice, type RefundAnswer, type Seen, afterPayment, blocksPerson, compareSeconds, claimSeconds, dailyLimitCents, refundAlertSeconds, refundAnswer, goesBack, refundPatience, refundsNow, returnsMoney, oldTermsVersion, ourPrice, priorTermsVersion, receiptStep, resendSeconds, sendStep, showsPayment, takenCents, takesNewWork, termsCents, termsVersion } from "../gen/cards__charges.effect.vibe"
 import { type RejectionMark, confirmationSeconds } from "../gen/slopbot__cardGate.effect.vibe"
 import { type AboutPull, alertOnce } from "./alerts.vibe"
-import { CardSettings, type PaidMode, allows } from "./config.vibe"
+import { CardSettings, type PaidMode, allows, misconfigured } from "./config.vibe"
 import { type Payment, asksApproval, chargeKind, listTooLong, onlyInquired, pay, payerDetails, payment, paymentsSince, refund, refundStands, refusedRead, tookNothing } from "./stripe.vibe"
 
 const claimsPerRun = 25
@@ -407,7 +408,10 @@ export effect function firstRefund(githubId: number, mode: PaidMode) {
   return { charge, answer, status: refundStatuses[answer] }
 }
 
-export effect function requestRefund(githubId: number, mode: PaidMode) {
+export effect function requestRefund(githubId: number, mode: PaidMode | undefined) {
+  const settings = try CardSettings
+  if (settings.readiness === "Misconfigured") throw misconfigured()
+  if (!returnsMoney(settings.readiness) || mode === undefined || settings.paid !== mode) throw refuse(503, "cards_off", "The card service is off")
   const { charge, answer, status } = try firstRefund(githubId, mode)
   if (answer !== "RefundRecorded" || charge === undefined) return { status }
   const written = try (try D1).run(sql`INSERT INTO card_refunds (github_id, mode, repository_id, pull_number, requested_at)

@@ -100,6 +100,27 @@ describe('spec/cards/charges.md, "Off is inert, record writes only a note, and a
     }
   })
 
+  it.effect("off, record and a misconfigured service write no refund request and clear no account, and paused still does both", () => effect {
+    for (const [vars, refused] of [
+      [{ CARD_MODE: "off" }, "cards_off"],
+      [{ CARD_MODE: "record" }, "cards_off"],
+      [{ CARD_MODE: "live", STRIPE_API_KEY: "sk_test_abc" }, "card_provider_unavailable"],
+      [{ CARD_MODE: "paused", STRIPE_API_KEY: "" }, "card_provider_unavailable"],
+    ] as const) {
+      const world = cardWorld(vars)
+      try world.put("INSERT INTO card_charges (repository_id, pull_number, github_id, amount_minor, mode, payment_ref, state, created_at, updated_at) VALUES (?, 1, 11, 500, 'live', 'pi_1', 'paid', '2027-01-11T09:00:00.000Z', '2027-01-11T09:00:00.000Z')", repo)
+      try world.put(`INSERT INTO card_holders (github_id, customer_ref, method_ref, fingerprint, test_mode, terms_version, agreed_at, state, removed_at) VALUES (12, 'cus_2', 'pm_2', 'g', 0, '${terms}', 'a', 'failed', NULL)`)
+      assert.strictEqual(try refusalOf(world.cards.refund({ githubId: 11 })), refused, JSON.stringify(vars))
+      assert.strictEqual(try refusalOf(world.cards.clear({ githubId: 12, reason: "Paid by hand, checked." })), refused, JSON.stringify(vars))
+      assert.deepStrictEqual([try world.all("SELECT github_id FROM card_refunds"), try world.all("SELECT github_id FROM card_clears"), (try world.holder(12))?.state, world.stripe.calls], [[], [], "failed", []])
+    }
+    const paused = cardWorld({ CARD_MODE: "paused" })
+    try paused.put("INSERT INTO card_charges (repository_id, pull_number, github_id, amount_minor, mode, payment_ref, state, created_at, updated_at) VALUES (?, 1, 11, 500, 'live', 'pi_1', 'paid', '2027-01-11T09:00:00.000Z', '2027-01-11T09:00:00.000Z')", repo)
+    try paused.put(`INSERT INTO card_holders (github_id, customer_ref, method_ref, fingerprint, test_mode, terms_version, agreed_at, state, removed_at) VALUES (12, 'cus_2', 'pm_2', 'g', 0, '${terms}', 'a', 'failed', NULL)`)
+    assert.deepStrictEqual(try paused.cards.refund({ githubId: 11 }), { status: "recorded" })
+    assert.deepStrictEqual(try paused.cards.clear({ githubId: 12, reason: "Paid by hand, checked." }), { status: "cleared" })
+  })
+
   it.effect("test mode charges only a test card in a named repository, and ignores a live notice", () => effect {
     const world = cardWorld({ CARD_MODE: "test", CARD_PILOT_REPOSITORIES: "9001, 9002" })
     try rejected(world, 1, 11)

@@ -51,7 +51,7 @@ effect function readCard(githubId: number) {
 }
 
 effect function askedRefund(githubId: number) {
-  return try requestRefund(githubId, (try CardSettings).paid ?? "live")
+  return try requestRefund(githubId, (try CardSettings).paid)
 }
 
 export const cardRoutes = Layer.mergeAll(
