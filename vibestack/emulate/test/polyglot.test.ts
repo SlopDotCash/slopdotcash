@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees tamara-scalapay-alma SDK imports", () => {
+    const root = makeTempDir("vs-emu-tamara-scalapay-alma-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "tamara";',
+        'import x1 from "scalapay";',
+        'import x2 from "alma";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["alma", "scalapay", "tamara"]);
+  });
+});
