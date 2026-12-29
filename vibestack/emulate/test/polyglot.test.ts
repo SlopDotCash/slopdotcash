@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift hellosign-pandadoc-signnow SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-hellosign-pandadoc-signnow-");
+    writeFiles(root, {
+      "src/App.swift": ["import Hellosign", "import Pandadoc", "import Signnow"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["hellosign", "pandadoc", "signnow"]);
+  });
+});
