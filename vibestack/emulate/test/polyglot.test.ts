@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees page-block-database env vars", () => {
+    const root = makeTempDir("vs-emu-page-block-database-env-");
+    writeFiles(root, {
+      "src/env.ts": ["export const v0 = process.env.FACEBOOK_PAGE_ID;",
+        "export const v1 = process.env.NOTION_BLOCK_ID;",
+        "export const v2 = process.env.AIRTABLE_DATABASE_ID;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["airtable", "facebook", "notion"]);
+  });
+});
