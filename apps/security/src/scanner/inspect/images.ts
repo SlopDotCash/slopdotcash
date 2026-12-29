@@ -193,6 +193,9 @@ function tablesEnd(bytes: Uint8Array, directoryEnd: number, tables: ReadonlyArra
   let end = directoryEnd;
   for (const table of tables) {
     if (tags.has(table.tag) || table.offset < directoryEnd || table.offset % 4 !== 0 || table.offset + table.length > bytes.length) return null;
+    // 'bhed' is the byte-identical replacement for 'head' in bitmap-only
+    // fonts, so a directory naming both carries two competing font headers.
+    if ((table.tag === "head" && tags.has("bhed")) || (table.tag === "bhed" && tags.has("head"))) return null;
     tags.add(table.tag);
     end = Math.max(end, table.offset + table.length);
   }
