@@ -744,6 +744,24 @@ describe("Polyglot QA fixes, emulate Rust HTTP clients, and doctor checks", () =
     expect(stdout).not.toContain("skipped Vitest");
   });
 
+  it("attributes a Kotlin backtick-named test to its story", () => {
+    const dir = makeProject("vs-qa-kt-backtick-", {
+      "spec/index.md": "# Demo\n\n## Story: Add\n\nAdds.\n",
+      "android/src/test/kotlin/CounterTest.kt": [
+        `// ${fixtureCitation("spec/index.md", "Story: Add")}`,
+        "@Test",
+        "fun `adds two numbers`() {}",
+      ].join("\n"),
+    });
+    const mapping = resolvePolyglotStoryTests(
+      path.join(dir, "android/src/test/kotlin/CounterTest.kt"),
+      "gradle",
+      discoverStories(dir),
+      "spec",
+    );
+    expect(mapping?.get(fixtureCitation("spec/index.md", "Story: Add"))).toEqual(["adds two numbers"]);
+  });
+
   it("detects hyper, hyper_util, tonic, tokio_tungstenite, isahc, and surf in emulate audit", () => {
     const dir = makeProject("vs-emu-rs-clients-", {
       "Cargo.toml": '[package]\nname = "net"\nversion = "0.1.0"\n',
