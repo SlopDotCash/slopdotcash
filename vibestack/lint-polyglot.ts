@@ -943,6 +943,7 @@ function tokenizeRust(source: string): RustToken[] {
       while (i < source.length) {
         if (source[i] === "\n") line += 1;
         if (source[i] === "\\") {
+          if (source[i + 1] === "\n") line += 1;
           i += 2;
           continue;
         }

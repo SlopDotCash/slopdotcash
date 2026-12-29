@@ -369,6 +369,15 @@ describe("lintPolyglotOwner (Rust & Solana lexer linter)", () => {
     expect(solanaRes.issues.length).toBe(rustRes.issues.length);
   });
 
+  it("counts lines after a Rust string continuation", async () => {
+    const dir = makeProject("vs-lint-rs-cont-", {
+      "Cargo.toml": '[package]\nname = "cont"\nversion = "0.1.0"\n',
+      "src/lib.rs": "#![forbid(unsafe_code)]\npub fn s() -> &'static str {\n    \"a\\\n    b\"\n}\n// " + "TO" + "DO later\n",
+    });
+    const res = await lintPolyglotOwner(dir, "rust");
+    expect(res.issues.filter((i) => i.rule === "rust/hygiene").map((i) => i.line)).toEqual([6]);
+  });
+
   it("passes cleanly on compliant Rust crate with #![forbid(unsafe_code)]", async () => {
     const dir = makeProject("vs-lint-rs-ok-", {
       "Cargo.toml": '[package]\nname = "clean"\nversion = "0.1.0"\n',
