@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees folder-drive-sheet env vars", () => {
+    const root = makeTempDir("vs-emu-folder-drive-sheet-env-");
+    writeFiles(root, {
+      "src/env.ts": ["export const v0 = process.env.GOOGLE_FOLDER_ID;",
+        "export const v1 = process.env.BOX_DRIVE_ID;",
+        "export const v2 = process.env.AIRTABLE_SHEET_ID;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["airtable", "box", "google"]);
+  });
+});
