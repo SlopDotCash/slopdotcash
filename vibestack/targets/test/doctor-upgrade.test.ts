@@ -539,6 +539,8 @@ describe("init --lang, target-aware .gitignore, doctor polyglot --install, devic
     });
     expect(() => parseInitArgs(["--lang", "rust", "--mode", "vibelang"])).toThrow(/cannot be combined/);
     expect(() => parseInitArgs(["--lang", "bogus"])).toThrow(/--lang must be one of/);
+    expect(() => parseInitArgs(["--exclude=,,,"])).toThrow(/--exclude requires/);
+    expect(parseInitArgs(["--exclude=a,,b"]).options.exclude).toEqual(["a", "b"]);
 
     const rustDir = makeTempDir("vs-init-lang-rust-");
     initProject(rustDir, { lang: "rust", yes: true, warn: () => {} });
