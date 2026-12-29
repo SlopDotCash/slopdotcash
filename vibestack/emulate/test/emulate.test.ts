@@ -43,6 +43,7 @@ import {
   sendJson,
   sendRedirect,
   sendSseStream,
+  SseHub,
   UnmatchedCannedRequestError,
   verifyEmulatorParity,
   verifyPkceS256,
@@ -338,6 +339,31 @@ describe("emulate/server", () => {
     const endChunk = await reader.read();
     expect(endChunk.done).toBe(true);
     sseController.abort();
+  });
+
+  it("keeps broadcasting to other SSE clients when one client's filter throws", () => {
+    const hub = new SseHub();
+    const fakeRes = () => {
+      const chunks: string[] = [];
+      return {
+        chunks,
+        writableEnded: false,
+        destroyed: false,
+        on: () => undefined,
+        writeHead: () => undefined,
+        flushHeaders: () => undefined,
+        write: (chunk: string) => { chunks.push(chunk); return true; },
+        destroy: function () { this.destroyed = true; },
+      };
+    };
+    const bad = fakeRes();
+    const good = fakeRes();
+    hub.connect(bad as never, { filter: () => { throw new Error("filter boom"); } });
+    hub.connect(good as never);
+    expect(() => hub.broadcast({ id: "1", event: "msg", data: { text: "hello" } })).not.toThrow();
+    expect(good.chunks.join("")).toContain("hello");
+    expect(bad.destroyed).toBe(true);
+    expect(hub.size).toBe(1);
   });
 
   it("enforces 1 MB body limit, guards prototype pollution, and provides auth/PKCE/pagination helpers", async () => {
