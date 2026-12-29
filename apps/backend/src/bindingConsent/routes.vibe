@@ -141,7 +141,7 @@ effect function challenge(actor: Actor) {
   const state = loaded.state
   try offered(challengeOutcome(state, claim, request.network, request.vault, 0), rows)
   const deployment = deploymentFor(state, request.network, request.vault)
-  const version = request.version ?? ((try BindingVersions).read(deployment, actor.githubId) catch effect () => { throw refused(rows.paymentsUnavailable) })
+  const version = request.version ?? ((try BindingVersions).read(deployment, actor.githubId) catch effect () => { throw refused(rows.bindingVersionUnavailable) })
   try offered(challengeOutcome(state, claim, request.network, request.vault, version ?? -1), rows)
   const wallet = try walletOf(loaded.evm, claim)
   const typedData = bindingTypedData(termsOf(kind, actor.githubId, deployment.chainId, request.vault, wallet, String(version ?? 0), String(offeredExpiry(state))))

@@ -42,6 +42,7 @@ const attested: Array<{ readonly path: string; readonly key: string | null; read
 const prizeAttested: Array<{ readonly path: string; readonly key: string | null; readonly body: unknown }> = []
 const prepared: { transaction: string } = { transaction: "" }
 let completions = 0
+let rpcDown = false
 
 function jsonAnswer(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
@@ -51,6 +52,7 @@ function rpcFor(chainId: string): Handler {
   return async (request) => {
     const message = (await request.json()) as { readonly id: number; readonly method: string }
     rpcCalls.push(message.method)
+    if (rpcDown) return jsonAnswer({ error: "rpc unavailable" }, 500)
     const version = `${"0".repeat(63)}${chainVersion}`
     const result = message.method === "eth_chainId" ? chainId : `0x${"0".repeat(64)}${version}${"0".repeat(192)}`
     return jsonAnswer({ jsonrpc: "2.0", id: message.id, result })
@@ -254,6 +256,9 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     const unknownVault = try pay(member, "bind-challenge", { ...request, vault: `0x${"9".repeat(40)}` })
     const foreignClaim = try pay(member, "bind-challenge", { ...request, claimId: "not-a-claim" })
     const extraField = try pay(member, "bind-challenge", { ...request, chainId: "1" })
+    rpcDown = true
+    const undiscovered = try pay(member, "bind-challenge", request)
+    rpcDown = false
     const challenged = try pay(member, "bind-challenge", request)
     const typed = field(challenged, "typedData") as { readonly domain: Record<string, unknown>; readonly message: Record<string, string> }
     const expiresAt = typed.message.expiresAt ?? ""
@@ -271,14 +276,14 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
 
     try same({
       wallet: wallet.authorized,
-      refused: [outcome(unknownVault), outcome(foreignClaim), outcome(extraField), outcome(tooSoon), outcome(tooLate), outcome(otherSigner), outcome(highS)],
+      refused: [outcome(unknownVault), outcome(foreignClaim), outcome(extraField), outcome(undiscovered), outcome(tooSoon), outcome(tooLate), outcome(otherSigner), outcome(highS)],
       challenged: [challenged.status, field(challenged, "claimId"), typed.domain, { ...typed.message, expiresAt: Number(expiresAt) - now >= 90 * 86400 - 60 }],
       authorized: [authorized.status, authorized.body, repeated.status],
       stored: stored.map((row) => ({ ...row, v: ["1b", "1c"].includes(String(row.v)) })),
       chain: [...new Set(rpcCalls)],
     }, {
       wallet: [200, null],
-      refused: [[400, "unknown_deployment"], [409, "claim_not_current"], [400, "invalid_request"], [400, "authorization_expires_too_soon"], [400, "authorization_expires_too_late"], [403, "wallet_signature_required"], [403, "wallet_signature_required"]],
+      refused: [[400, "unknown_deployment"], [409, "claim_not_current"], [400, "invalid_request"], [503, "binding_version_unavailable"], [400, "authorization_expires_too_soon"], [400, "authorization_expires_too_late"], [403, "wallet_signature_required"], [403, "wallet_signature_required"]],
       challenged: [200, wallet.claimId, { name: "SlopProjectEscrow", version: "5", chainId: "84532", verifyingContract: evmVault }, { actorId: "301", destination, expectedVersion: "3", claimDigest: typed.message.claimDigest, expiresAt: true }],
       authorized: [200, { authorized: true, expiresAt }, 200],
       stored: [{ claim_id: wallet.claimId, network: "base-sepolia", vault: evmVault, chain_id: "84532", expected_version: "3", expires_at: expiresAt, v: true }],
