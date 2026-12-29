@@ -29,6 +29,8 @@ it("closes the wallet picker when the account changes or signs out", () => {
   expect(button("Connect Rabby")).toBeTruthy();
   render({ ...wallets.loaded, account: { ...wallets.loaded.account, githubUserId: "999" } });
   expect(button("Connect Rabby")).toBeUndefined();
+  render(wallets.loaded);
+  expect(button("Connect Rabby")).toBeUndefined();
   expect(connected).toEqual([]);
   act(() => {
     root.unmount();
