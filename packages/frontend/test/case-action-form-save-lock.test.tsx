@@ -26,9 +26,8 @@ it("locks the case action fields while a send is in flight", async () => {
   expect(checkboxes().every((box) => !box.disabled)).toBe(true);
   const reason = host.querySelector<HTMLTextAreaElement>("textarea");
   if (reason === null) throw new Error("reason field missing");
-  const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
   act(() => {
-    setter?.call(reason, "Reproduced against the current report version.");
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(reason, "Reproduced against the current report version.");
     reason.dispatchEvent(new Event("input", { bubbles: true }));
   });
   const form = host.querySelector("form");
