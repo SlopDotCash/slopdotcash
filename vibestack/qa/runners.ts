@@ -216,22 +216,21 @@ function ownerRelativePath(relFile: string, ownerRelPrefix: string): string {
   return ownerRelPrefix && norm.startsWith(ownerRelPrefix) ? norm.slice(ownerRelPrefix.length) : norm;
 }
 
+const XML_NAMED_ENTITIES: Readonly<Record<string, string>> = { lt: "<", gt: ">", quot: '"', apos: "'", amp: "&" };
+
 function decodeXmlEntities(text: string): string {
-  return text
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex: string) => {
-      const code = Number.parseInt(hex, 16);
-      return Number.isFinite(code) ? String.fromCodePoint(code) : "";
-    })
-    .replace(/&#([0-9]+);/g, (_, dec: string) => {
-      const code = Number.parseInt(dec, 10);
-      return Number.isFinite(code) ? String.fromCodePoint(code) : "";
-    })
-    .replaceAll("&lt;", "<")
-    .replaceAll("&gt;", ">")
-    .replaceAll("&quot;", '"')
-    .replaceAll("&apos;", "'")
-    .replaceAll("&amp;", "&");
+  // One pass: CDATA content is literal, and a decoded "&" must not start a
+  // second entity (&#38;lt; is the text "&lt;", not "<").
+  return text.replace(
+    /<!\[CDATA\[([\s\S]*?)\]\]>|&#x([0-9a-fA-F]+);|&#([0-9]+);|&(lt|gt|quot|apos|amp);/g,
+    (match, cdata: string | undefined, hex: string | undefined, dec: string | undefined, named: string | undefined) => {
+      if (cdata !== undefined) return cdata;
+      if (named !== undefined) return XML_NAMED_ENTITIES[named]!;
+      const code = Number.parseInt((hex ?? dec)!, hex !== undefined ? 16 : 10);
+      const valid = code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff);
+      return valid ? String.fromCodePoint(code) : match;
+    },
+  );
 }
 
 function parseXmlAttributes(rawAttrs: string): Record<string, string> {

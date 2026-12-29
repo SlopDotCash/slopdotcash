@@ -94,6 +94,16 @@ describe("qa/runners parsers and selection", () => {
     expect(cases[3]!.status).toBe("skipped");
   });
 
+  it("keeps CDATA literal, decodes entities once, and survives out-of-range numeric entities in JUnit XML", () => {
+    const xml = `<testsuites><testsuite name="pytest">
+    <testcase classname="t" name="a"><failure message="x"><![CDATA[expected &lt;tag&gt;]]></failure></testcase>
+    <testcase classname="t" name="b"><failure message="y">literal &#38;lt; and &#x110000; stays</failure></testcase>
+  </testsuite></testsuites>`;
+    const cases = parseJunitXml(xml);
+    expect(cases[0]!.failureMessages.join(" ")).toContain("expected &lt;tag&gt;");
+    expect(cases[1]!.failureMessages.join(" ")).toContain("literal &lt; and &#x110000; stays");
+  });
+
   it("parses cargo-nextest libtest-json-plus and standard cargo test output", () => {
     const nextest = [
       JSON.stringify({ type: "suite", event: "started", test_count: 3 }),
