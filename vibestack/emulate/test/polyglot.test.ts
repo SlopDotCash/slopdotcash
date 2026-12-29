@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees customer-subscription-invoice env vars", () => {
+    const root = makeTempDir("vs-emu-customer-subscription-invoice-env-");
+    writeFiles(root, {
+      "src/env.ts": ["export const v0 = process.env.STRIPE_CUSTOMER_ID;",
+        "export const v1 = process.env.STRIPE_SUBSCRIPTION_ID;",
+        "export const v2 = process.env.QUICKBOOKS_INVOICE_ID;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["quickbooks", "stripe"]);
+  });
+});
