@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names moderntreasury-victorops-sardine hosts", () => {
+    const root = makeTempDir("vs-emu-moderntreasury-victorops-sardine-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://api.moderntreasury.com";',
+        'export const u1 = "https://api.victorops.com";',
+        'export const u2 = "https://api.sardine.com";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["moderntreasury", "sardine", "victorops"]);
+  });
+});
