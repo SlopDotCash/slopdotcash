@@ -369,43 +369,67 @@ function wrapperOf(command: Word): Wrapper | undefined {
 interface ShellOptions {
   readonly offset: number;
   readonly commandString: boolean;
+  readonly stdin: boolean;
   readonly noexec: boolean;
   readonly halt: boolean;
   readonly gap: boolean;
+}
+
+/**
+ * The target of the LAST `<` redirection among words[start..], since a later
+ * stdin redirection overrides an earlier one (`bash < decoy < helper` runs
+ * helper). `found` reports any `<`; a missing or dynamic final target is
+ * returned as undefined so the caller can fail closed.
+ * @throws {never}
+ */
+function stdinRedirect(words: ReadonlyArray<Word>, start: number): { readonly found: boolean; readonly target: Word | undefined } {
+  let found = false;
+  let target: Word | undefined;
+  for (let index = start; index < words.length; index += 1) {
+    const word = words[index];
+    if (word?.value === "<" && !word.dynamic) {
+      found = true;
+      const next = words[index + 1];
+      target = next && !next.dynamic ? next : undefined;
+    }
+  }
+  return { found, target };
 }
 
 /** @throws {never} */
 function shellOptions(words: ReadonlyArray<Word>, start: number): ShellOptions {
   let offset = start;
   let commandString = false;
+  let stdin = false;
   let noexec = false;
   let shortSeen = false;
   for (;;) {
     const option = words[offset];
     if (option === undefined || (!option.value.startsWith("-") && !option.value.startsWith("+"))) break;
-    if (option.dynamic) return { offset, commandString, noexec, halt: true, gap: true };
+    if (option.dynamic) return { offset, commandString, stdin, noexec, halt: true, gap: true };
     offset += 1;
     if (option.value === "--" || option.value === "-") break;
     if (option.value === "+") {
       shortSeen = true;
       continue;
     }
-    if (!shortSeen && /^(?:--version|--help)$/u.test(option.value)) return { offset, commandString, noexec, halt: true, gap: false };
-    if (!/^[-+][a-zA-Z]+$/u.test(option.value)) return { offset, commandString, noexec, halt: true, gap: true };
+    if (!shortSeen && /^(?:--version|--help)$/u.test(option.value)) return { offset, commandString, stdin, noexec, halt: true, gap: false };
+    if (!/^[-+][a-zA-Z]+$/u.test(option.value)) return { offset, commandString, stdin, noexec, halt: true, gap: true };
     shortSeen = true;
     const enabling = option.value[0] === "-";
     for (const flag of option.value.slice(1)) {
       if (flag === "c") commandString = true;
+      else if (flag === "s") stdin = enabling;
       else if (flag === "n") noexec = enabling;
       else if (flag === "o" || flag === "O") {
         const argument = words[offset];
-        if (argument === undefined || argument.dynamic) return { offset, commandString, noexec, halt: true, gap: true };
+        if (argument === undefined || argument.dynamic) return { offset, commandString, stdin, noexec, halt: true, gap: true };
         offset += 1;
         if (flag === "o" && argument.value === "noexec") noexec = enabling;
       }
     }
   }
-  return { offset, commandString, noexec, halt: false, gap: false };
+  return { offset, commandString, stdin, noexec, halt: false, gap: false };
 }
 
 /** @throws {never} */
@@ -609,12 +633,19 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
           if (parsedOptions.gap) missing(source.path);
           else if (!parsedOptions.halt && !parsedOptions.noexec) {
             const redirected = words[parsedOptions.offset];
-            const target = !parsedOptions.commandString && redirected?.value === "<" && !redirected.dynamic ? words[parsedOptions.offset + 1] : redirected;
             if (parsedOptions.commandString) {
+              const target = redirected;
               if (target && !target.dynamic && directory !== null) queue.push({ ...source, directory, text: target.value });
               else missing(source.path);
-            } else if (target) include(target, true);
-            else if (redirected?.value === "<" && !redirected.dynamic) missing(source.path);
+            } else if (parsedOptions.stdin || redirected?.value === "<") {
+              // Commands come from stdin (-s, or no script file): scan every
+              // remaining word, the last `<` redirection wins, and a `<`
+              // whose target cannot be followed fails closed.
+              const redirect = stdinRedirect(words, parsedOptions.offset);
+              if (redirect.target) include(redirect.target, true);
+              else if (redirect.found) missing(source.path);
+              else if (stdinWords) missing(source.path);
+            } else if (redirected) include(redirected, true);
             else if (stdinWords) missing(source.path);
           }
           continue;
@@ -640,15 +671,20 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
           break;
         }
         const redirected = words[offset];
-        const script = redirected?.value === "<" && !redirected.dynamic && !sourcing ? words[offset + 1] : redirected;
-        if (!inline && script) {
-          include(script, sourcing);
+        if (!inline && redirected?.value === "<" && !redirected.dynamic && !sourcing) {
+          // No script file: the program is read from stdin, so follow the
+          // last `<` redirection among all remaining words and fail closed
+          // when its target cannot be followed.
+          const redirect = stdinRedirect(words, offset);
+          if (redirect.target) include(redirect.target, false);
+          else missing(source.path);
+        } else if (!inline && redirected) {
+          include(redirected, sourcing);
           if (sourcing) {
             missing(source.path);
             directory = null;
           }
-        } else if (!inline && redirected?.value === "<" && !redirected.dynamic && !sourcing) missing(source.path);
-        else if (!inline && stdinWords) missing(source.path);
+        } else if (!inline && stdinWords) missing(source.path);
       } else if (command.dynamic || command.value.includes("/")) include(command, "direct");
       else if (!NON_EXECUTING.has(name) && words.slice(offset).some((word) => launches(directory, word))) missing(source.path);
     }

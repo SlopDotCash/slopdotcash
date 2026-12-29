@@ -123,16 +123,29 @@ describe('localInstallHelpers shell option parsing (spec/security/admission.md, 
   it("follows a helper fed to a shell or interpreter through stdin redirection", () => {
     const files = [
       { path: "package.json", text: "{}" },
+      { path: "decoy", text: "#!/bin/sh\necho decoy\n" },
       { path: "helper", text: "#!/bin/sh\necho run\n" },
     ];
-    for (const command of ["bash < helper", "sh -s < helper", "python3 < helper", "node < helper"]) {
+    for (const command of [
+      "bash < helper",
+      "sh -s < helper",
+      "python3 < helper",
+      "node < helper",
+      // A later stdin redirection overrides an earlier one: the last
+      // target is the file that actually runs, not the first.
+      "bash < decoy < helper",
+      "python3 < decoy < helper",
+      // With -s the positional word is $0, not the script; the helper
+      // arrives through the redirection after it.
+      "bash -s package.json < helper",
+    ]) {
       const helpers = localInstallHelpers(files, [{ path: "package.json#scripts.postinstall", text: command, directory: "" }]);
       assert.deepStrictEqual(
         { command, included: [...helpers.included], unacquired: helpers.unacquired },
         { command, included: ["helper"], unacquired: [] },
       );
     }
-    for (const command of ["bash <", "python3 <"]) {
+    for (const command of ["bash <", "python3 <", "bash < decoy <", "python3 < decoy <", "bash -s package.json <"]) {
       const helpers = localInstallHelpers(files, [{ path: "package.json#scripts.postinstall", text: command, directory: "" }]);
       assert.isTrue(helpers.unacquired.length > 0, `${command} must fail closed with an unacquired gap`);
     }
