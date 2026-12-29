@@ -289,6 +289,8 @@ export function shellDeletes(line: string, cwd: string): string[] {
       for (; args[0]?.startsWith("-"); args = args.slice(args[0] === "-C" || args[0] === "-c" ? 2 : 1)) if (args[0] === "-C" && args[1]) base = path.resolve(base, args[1]);
       if (args[0] !== "rm") return [];
       args = args.slice(1);
+      const options = args.slice(0, args.indexOf("--") === -1 ? args.length : args.indexOf("--"));
+      if (options.some((word) => word === "--cached" || word === "--dry-run" || /^-[a-zA-Z]*n/.test(word))) return [];
     } else if (verb !== "rm" && verb !== "unlink") return [];
     return args.filter((word) => !word.startsWith("-")).map((target) => path.resolve(base, target));
   });
