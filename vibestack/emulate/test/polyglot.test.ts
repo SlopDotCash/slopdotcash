@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift efipay-woovi-khipu SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-efipay-woovi-khipu-");
+    writeFiles(root, {
+      "src/App.swift": ["import Efipay", "import Woovi", "import Khipu"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["efipay", "khipu", "woovi"]);
+  });
+});
