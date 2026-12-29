@@ -33,6 +33,7 @@ export const meta: ComponentMeta<MonthPanelProps> = {
       const save = screen.getByRole("button", { name: "Save octocat" });
       await expect(save).toBeDisabled();
       await userEvent.type(screen.getByRole("textbox", { name: "Reason (shown publicly and sent to the contributor)" }), reason);
+      await expect(screen.getByRole("button", { name: "Finalize awards" })).toBeDisabled();
       await userEvent.click(save);
       await expect(onSave).toHaveBeenCalledWith({ githubUserId: "101", grossBase: "500000000", cut: true, reason });
     },

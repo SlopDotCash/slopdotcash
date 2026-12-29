@@ -208,8 +208,18 @@ function Proposal({ view, state, busy = false, savedActor, onSave, onFinalize }:
           A contributor gets 24 hours of notice after a cut. You can finalize from <Time seconds={finalizeFrom} />.
         </p>
       ) : null}
+      {state.manages && proposal.allocations.some((row) => draftOf(row) !== undefined) ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          Save the edited award before finalizing; finalizing would freeze the saved amounts and drop the edit.
+        </p>
+      ) : null}
       {state.manages ? (
-        <Button className="self-start" disabled={!canFinalize(state, state.owner)} loading={busy} onClick={onFinalize}>
+        <Button
+          className="self-start"
+          disabled={!canFinalize(state, state.owner) || proposal.allocations.some((row) => draftOf(row) !== undefined)}
+          loading={busy}
+          onClick={onFinalize}
+        >
           Finalize awards
         </Button>
       ) : null}
