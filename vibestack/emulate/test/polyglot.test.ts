@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees site-website-property env vars", () => {
+    const root = makeTempDir("vs-emu-site-website-property-env-");
+    writeFiles(root, {
+      "src/env.ts": ["export const v0 = process.env.PLAUSIBLE_SITE_ID;",
+        "export const v1 = process.env.UMAMI_WEBSITE_ID;",
+        "export const v2 = process.env.MATOMO_PROPERTY_ID;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["matomo", "plausible", "umami"]);
+  });
+});
