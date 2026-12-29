@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees payroll-benefits-contractor env vars", () => {
+    const root = makeTempDir("vs-emu-payroll-benefits-contractor-env-");
+    writeFiles(root, {
+      "src/env.ts": ["export const v0 = process.env.GUSTO_PAYROLL_ID;",
+        "export const v1 = process.env.RIPPLING_BENEFITS_ID;",
+        "export const v2 = process.env.DEEL_CONTRACTOR_ID;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["deel", "gusto", "rippling"]);
+  });
+});
