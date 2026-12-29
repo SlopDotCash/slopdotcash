@@ -14,7 +14,8 @@ const header = (): number[] => {
   bytes.splice(18, 2, 0x03, 0xe8); // unitsPerEm 1000
   return bytes;
 };
-const body = (tag: string): number[] => (tag === "head" || tag === "bhed" ? header() : [0, 0, 0, 0]);
+const body = (tag: string): number[] =>
+  tag === "head" || tag === "bhed" ? header() : tag === "maxp" ? [0, 1, 0, 0, 0, 1] : [0, 0, 0, 0];
 const u16 = (value: number): number[] => [(value >> 8) & 0xff, value & 0xff];
 const u32 = (value: number): number[] => [(value >>> 24) & 0xff, (value >>> 16) & 0xff, (value >>> 8) & 0xff, value & 0xff];
 const ascii = (text: string): number[] => [...text].map((char) => char.charCodeAt(0));
@@ -49,6 +50,33 @@ const woff = (tags: ReadonlyArray<string>): Uint8Array => {
   return new Uint8Array([...head, ...new Array<number>(44 - head.length).fill(0), ...entries, ...data]);
 };
 
+const sfntSized = (pairs: ReadonlyArray<readonly [string, number[]]>): Uint8Array => {
+  const directoryEnd = 12 + 16 * pairs.length;
+  let offset = directoryEnd;
+  const entries: number[] = [];
+  const data: number[] = [];
+  for (const [tag, table] of pairs) {
+    entries.push(...ascii(tag), ...u32(0), ...u32(offset), ...u32(table.length));
+    data.push(...table, ...new Array<number>(align4(table.length) - table.length).fill(0));
+    offset += align4(table.length);
+  }
+  return new Uint8Array([...u32(0x00010000), ...u16(pairs.length), 0, 0, 0, 0, 0, 0, ...entries, ...data]);
+};
+
+const woffSized = (pairs: ReadonlyArray<readonly [string, number[], number?]>): Uint8Array => {
+  const directoryEnd = 44 + 20 * pairs.length;
+  let offset = directoryEnd;
+  const entries: number[] = [];
+  const data: number[] = [];
+  for (const [tag, table, orig] of pairs) {
+    entries.push(...ascii(tag), ...u32(offset), ...u32(table.length), ...u32(orig ?? table.length), ...u32(0));
+    data.push(...table, ...new Array<number>(align4(table.length) - table.length).fill(0));
+    offset += align4(table.length);
+  }
+  const head = [...ascii("wOFF"), ...u32(0x00010000), ...u32(offset), ...u16(pairs.length), ...u16(0)];
+  return new Uint8Array([...head, ...new Array<number>(44 - head.length).fill(0), ...entries, ...data]);
+};
+
 describe('scanner sfnt just without maxp (spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries")', () => {
   it("admits a font whose just glyph lookup is bounded by maxp", () => {
     expect(wellFormedImage("a.ttf", sfnt(["head", "just", "maxp"]))).toBe("sfnt");
@@ -60,5 +88,14 @@ describe('scanner sfnt just without maxp (spec/security/admission.md, "Every rev
     expect(wellFormedImage("a.ttf", sfnt(["head", "just"]))).toBeNull();
     expect(wellFormedImage("a.ttf", sfnt(["head", "just", "glyf"]))).toBeNull();
     expect(wellFormedImage("a.woff", woff(["head", "just"]))).toBeNull();
+  });
+  it("rejects just beside a truncated maxp that declares no numGlyphs", () => {
+    // maxp numGlyphs is a uint16 at offset 4: <6 bytes declares nothing.
+    expect(wellFormedImage("a.ttf", sfntSized([["head", header()], ["just", body("just")], ["maxp", [0, 1, 0, 0]]]))).toBeNull();
+    expect(wellFormedImage("a.ttf", sfntSized([["head", header()], ["just", body("just")], ["maxp", []]]))).toBeNull();
+    expect(wellFormedImage("a.ttf", sfntSized([["head", header()], ["just", body("just")], ["maxp", [0, 1, 0, 0, 0, 1]]]))).toBe("sfnt");
+    // WOFF: the original length bounds numGlyphs, not compressed length.
+    expect(wellFormedImage("a.woff", woffSized([["head", header()], ["just", body("just")], ["maxp", [0, 1, 0, 0], 4]]))).toBeNull();
+    expect(wellFormedImage("a.woff", woffSized([["head", header()], ["just", body("just")], ["maxp", [0, 1, 0, 0], 6]]))).toBe("woff");
   });
 });
