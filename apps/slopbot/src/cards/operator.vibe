@@ -79,6 +79,7 @@ schema AskedRow {
 schema KeptRow {
   readonly day: string
   readonly repository: string
+  readonly network: string
   readonly token: string
   readonly amount: number
   readonly count: number
@@ -103,9 +104,9 @@ effect function feeTotals() {
   if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "method_not_allowed" }, 405, cacheHeaders)
   const asks = try rows(AskedRow, sql`SELECT substr(i.asked_at, 1, 10) AS day, coalesce(g.owner || '/' || g.repo, '') AS repository, count(*) AS count
     FROM submission_fee_items i LEFT JOIN slopbot_fee_gates g ON g.repository_id = i.repository_id AND g.pull_number = i.pull_number GROUP BY 1, 2 ORDER BY 1, 2`)
-  const kept = try rows(KeptRow, sql`SELECT substr(d.resolved_at, 1, 10) AS day, coalesce(g.owner || '/' || g.repo, '') AS repository, d.token, sum(CAST(d.amount AS REAL)) AS amount, count(*) AS count
+  const kept = try rows(KeptRow, sql`SELECT substr(d.resolved_at, 1, 10) AS day, coalesce(g.owner || '/' || g.repo, '') AS repository, d.network, d.token, sum(CAST(d.amount AS REAL)) AS amount, count(*) AS count
     FROM submission_fee_deposits d LEFT JOIN slopbot_fee_gates g ON g.repository_id = d.repository_id AND g.pull_number = d.pull_number
-    WHERE d.state = 'kept' AND d.accepted = 1 AND d.resolved_at IS NOT NULL GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`)
+    WHERE d.state = 'kept' AND d.accepted = 1 AND d.resolved_at IS NOT NULL GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3, 4`)
   const cardDeposits = try rows(KeptDepositRow, sql`SELECT substr(d.outcome_at, 1, 10) AS day, coalesce(r.owner || '/' || r.repo, '') AS repository, d.shared, count(*) AS count
     FROM card_deposits d LEFT JOIN card_repositories r ON r.repository_id = d.repository_id WHERE d.outcome = 'kept' GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`)
   const cardShares = try rows(ShareRow, sql`SELECT substr(s.recorded_at, 1, 10) AS day, coalesce(r.owner || '/' || r.repo, '') AS repository, sum(s.share_minor) AS shareMinor
