@@ -1,4 +1,4 @@
-// cmap is required in every sfnt font; its shortest form is the 4-byte header (version, numTables) before encoding records.
+// spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import { describe, expect, it } from "vitest";
 import { wellFormedImage } from "../src/scanner/inspect/images.ts";
 const header = (): number[] => {
@@ -70,7 +70,7 @@ const woffSized = (pairs: ReadonlyArray<readonly [string, number[], number?]>): 
   const head = [...ascii("wOFF"), ...u32(0x00010000), ...u32(offset), ...u16(pairs.length), ...u16(0)];
   return new Uint8Array([...head, ...new Array<number>(44 - head.length).fill(0), ...entries, ...data]);
 };
-describe("scanner sfnt ankr without cmap", () => {
+describe('scanner sfnt ankr without cmap (spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries")', () => {
   it("admits a font whose ankr is beside its required cmap table", () => {
     expect(wellFormedImage("a.ttf", sfnt(["head", "ankr", "cmap"]))).toBe("sfnt");
     expect(wellFormedImage("a.ttf", sfnt(["cmap", "ankr", "head"]))).toBe("sfnt");
@@ -87,5 +87,9 @@ describe("scanner sfnt ankr without cmap", () => {
     expect(wellFormedImage("a.ttf", sfntSized([["head", header()], ["ankr", body("ankr")], ["cmap", []]]))).toBeNull();
     expect(wellFormedImage("a.woff", woffSized([["ankr", body("ankr")], ["cmap", [0, 0, 0], 3]]))).toBeNull();
     expect(wellFormedImage("a.woff", woffSized([["ankr", body("ankr")], ["cmap", [0, 0, 0], 4]]))).toBe("woff");
+  });
+  it("judges duplicate cmap entries by the last one, like the head/bhed lookup", () => {
+    expect(wellFormedImage("a.ttf", sfntSized([["head", header()], ["ankr", body("ankr")], ["cmap", [0, 0, 0]], ["cmap", body("cmap")]]))).toBe("sfnt");
+    expect(wellFormedImage("a.ttf", sfntSized([["head", header()], ["ankr", body("ankr")], ["cmap", body("cmap")], ["cmap", [0, 0, 0]]]))).toBeNull();
   });
 });

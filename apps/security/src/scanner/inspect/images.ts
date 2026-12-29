@@ -197,7 +197,7 @@ function tablesEnd(bytes: Uint8Array, directoryEnd: number, tables: ReadonlyArra
     tags.add(table.tag);
     end = Math.max(end, table.offset + table.length);
   }
-  const cmap = tables.find((table) => table.tag === "cmap");
+  const cmap = tables.findLast((table) => table.tag === "cmap");
   if (tags.has("ankr") && (cmap === undefined || (cmap.origLength ?? cmap.length) < 4)) return null;
   return end;
 }
