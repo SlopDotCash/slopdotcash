@@ -83,6 +83,7 @@ function wellFormedJpeg(bytes: Uint8Array): boolean {
   let hasSof = false;
   let hasSos = false;
   let sofHeight = 0;
+  let hasDnl = false;
   while (offset + 2 <= n) {
     if (bytes[offset] !== 0xff) return false;
     const marker = at(bytes, offset + 1);
@@ -100,10 +101,15 @@ function wellFormedJpeg(bytes: Uint8Array): boolean {
     const length = (at(bytes, offset + 2) << 8) | at(bytes, offset + 3);
     if (length < 2 || offset + 2 + length > n) return false;
     if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      if (hasSof) return false; // one frame header; a second SOF must not overwrite the height
       hasSof = true;
       if (length >= 6) sofHeight = (at(bytes, offset + 5) << 8) | at(bytes, offset + 6);
+      if (hasDnl && sofHeight !== 0) return false; // DNL seen before the frame header
     }
-    if (marker === 0xdc && hasSof && sofHeight !== 0) return false;
+    if (marker === 0xdc) {
+      hasDnl = true;
+      if (hasSof && sofHeight !== 0) return false;
+    }
     offset += 2 + length;
     if (marker === 0xda) {
       if (!hasSof) return false;
