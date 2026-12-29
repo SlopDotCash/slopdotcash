@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin moderntreasury-victorops-sardine SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-moderntreasury-victorops-sardine-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.moderntreasury.Client", "import com.victorops.Client", "import com.sardine.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["moderntreasury", "sardine", "victorops"]);
+  });
+});
