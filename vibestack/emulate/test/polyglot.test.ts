@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin budibase-tooljet-prometheus SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-budibase-tooljet-prometheus-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.budibase.Client", "import com.tooljet.Client", "import com.prometheus.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["budibase", "prometheus", "tooljet"]);
+  });
+});
