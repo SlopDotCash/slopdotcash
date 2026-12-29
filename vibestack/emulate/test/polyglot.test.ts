@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin safrapay-konfio-albo SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-safrapay-konfio-albo-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.safrapay.Client", "import com.konfio.Client", "import com.albo.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["albo", "konfio", "safrapay"]);
+  });
+});
