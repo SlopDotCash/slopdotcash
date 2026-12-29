@@ -503,6 +503,22 @@ function assertNotSymlink(target: string): void {
   }
 }
 
+function writePackageFileInDir(dir: string, name: string, data: string | Buffer): void {
+  // Re-verify at write time: the directory may have been swapped for a
+  // symlink since the up-front pre-check. Opening it O_NOFOLLOW pins the
+  // real directory, and writing relative to that descriptor (Linux
+  // /proc/self/fd) cannot be redirected by a later swap.
+  assertNotSymlink(dir);
+  const noFollow = (fs.constants as { readonly O_NOFOLLOW?: number }).O_NOFOLLOW ?? 0;
+  const dirFd = fs.openSync(dir, fs.constants.O_RDONLY | (fs.constants.O_DIRECTORY ?? 0) | noFollow);
+  try {
+    const fdPath = `/proc/self/fd/${dirFd}/${name}`;
+    writePackageFile(fs.existsSync("/proc/self/fd") ? fdPath : path.join(dir, name), data);
+  } finally {
+    fs.closeSync(dirFd);
+  }
+}
+
 function writePackageFile(filePath: string, data: string | Buffer): void {
   const noFollow = (fs.constants as { readonly O_NOFOLLOW?: number }).O_NOFOLLOW ?? 0;
   const fd = fs.openSync(filePath, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC | noFollow);
@@ -527,8 +543,10 @@ function writePackages(outDir: string, skills: readonly ValidatedSkill[]): reado
   for (const skill of skills) {
     const skillDir = path.join(outDir, skill.name);
     fs.mkdirSync(skillDir, { recursive: true });
+    assertNotSymlink(skillDir);
     const skillFile = path.join(skillDir, "SKILL.md");
-    writePackageFile(skillFile, skill.rawBytes);
+    assertNotSymlink(skillFile);
+    writePackageFileInDir(skillDir, "SKILL.md", skill.rawBytes);
     written.push(path.relative(outDir, skillFile).split(path.sep).join("/"));
 
     const provenanceFile = path.join(skillDir, "PROVENANCE.json");
@@ -543,10 +561,12 @@ function writePackages(outDir: string, skills: readonly ValidatedSkill[]): reado
       author: skill.author,
       version: skill.version,
     };
-    writePackageFile(provenanceFile, `${JSON.stringify(provenance, null, 2)}\n`);
+    assertNotSymlink(provenanceFile);
+    writePackageFileInDir(skillDir, "PROVENANCE.json", `${JSON.stringify(provenance, null, 2)}\n`);
     written.push(path.relative(outDir, provenanceFile).split(path.sep).join("/"));
 
     const payloadFile = path.join(outDir, `${skill.name}.skill.json`);
+    assertNotSymlink(payloadFile);
     writePackageFile(payloadFile, `${JSON.stringify(payloadFor(skill), null, 2)}\n`);
     written.push(path.relative(outDir, payloadFile).split(path.sep).join("/"));
   }
@@ -562,6 +582,7 @@ function writePackages(outDir: string, skills: readonly ValidatedSkill[]): reado
       digest: skill.digest,
     })),
   };
+  assertNotSymlink(indexFile);
   writePackageFile(indexFile, `${JSON.stringify(index, null, 2)}\n`);
   written.push(path.relative(outDir, indexFile).split(path.sep).join("/"));
   return written.sort();
