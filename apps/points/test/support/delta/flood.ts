@@ -107,3 +107,25 @@ export function answeredLate(inner: Fetcher, world: Seeded, target: { readonly i
     },
   };
 }
+
+/** @throws {never} */
+export function editedLate(inner: Fetcher, world: Seeded, target: { readonly id: string; readonly number: number }, at: string): Fetcher {
+  let acted = false;
+  return {
+    fetch: async (request) => {
+      if (!acted && request.method === "POST" && new URL(request.url).pathname.endsWith("/graphql")) {
+        const body = (await request.clone().json()) as IdsBody;
+        if (body.query.includes("LeaderboardPullRequestDetails") && (body.variables?.ids ?? []).includes(target.id)) {
+          acted = true;
+          const comment = world.fake.world.item(repository, target.number).comments[0];
+          if (comment !== undefined) {
+            comment.body = "Edited after the count.";
+            comment.updatedAt = at;
+          }
+          touch(world, target.number, at);
+        }
+      }
+      return inner.fetch(request);
+    },
+  };
+}

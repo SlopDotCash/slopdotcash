@@ -304,7 +304,7 @@ function asCounted(pull: PullRequestRecord, prior: PullRequestRecord): PullReque
     body: prior.body,
     labels: prior.labels,
     updatedAt: prior.updatedAt,
-    comments: pull.comments.filter((comment) => millisOf(comment.createdAt) <= counted),
+    comments: pull.comments.filter((comment) => millisOf(comment.createdAt) <= counted && millisOf(comment.updatedAt) <= counted),
     reviews: pull.reviews.filter((review) => review.submittedAt === null || millisOf(review.submittedAt) <= counted),
   }
 }

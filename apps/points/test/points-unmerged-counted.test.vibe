@@ -17,7 +17,7 @@ import { snapshotAssembly } from "../src/score/assemble/assemble.vibe"
 import { acceptedReviewHistoryJson, repositoryRegistry } from "./support/catchup3-e1/world.ts"
 import { scoringInputs } from "./support/catchup3-e1/scoring.vibe"
 import { deltaWorld, nodeIdOf, recordingProbes, touch } from "./support/delta/world.ts"
-import { answeredLate, closedFlood, detailsAsked, openFlood, reviewedClosed, reclosed, withoutDetails } from "./support/delta/flood.ts"
+import { answeredLate, closedFlood, detailsAsked, editedLate, openFlood, reviewedClosed, reclosed, withoutDetails } from "./support/delta/flood.ts"
 import { type Seeded, day, repository, seeded, start } from "./support/u5/github.ts"
 
 error NoCollection { message: string }
@@ -248,6 +248,28 @@ describe(`Count a flood of unmerged pull requests (${rule})`, () => {
         try Effect.try(() => {
           assert.deepStrictEqual(record(disturbed), record(undisturbed))
           assert.deepStrictEqual(credit(disturbed), credit(undisturbed))
+          assert.include(mode.dirty.ids(), target.id)
+        })
+      })
+    }
+  })
+
+  it.live("an assessed pull request whose old comment was edited between its count and its full read is scored without the edited comment", () => effect {
+    const world = try Effect.try(() => seeded())
+    const target = try Effect.try(() => reviewedClosed(world, iso(start - day)))
+    try Effect.try(() => {
+      world.fake.world.addComment(repository, target.number, { author: "grace", body: "An old remark.", createdAt: iso(start - day - 1_800_000) })
+      world.fake.world.addComment(repository, target.number, { author: "grace", body: "An untouched remark.", createdAt: iso(start - day - 900_000) })
+      touch(world, target.number, target.closedAt)
+    })
+    provide layers(world) {
+      try scoped(effect {
+        const decisions = new Map([[target.id, try assessed(world, target)]])
+        const mode = tolerant()
+        const disturbed = try collected(world, start, mode, decisions, (fetcher) => editedLate(fetcher, world, target, iso(start + 60_000)))
+        const record = closedOf(disturbed).find((pull) => pull.id === target.id)
+        try Effect.try(() => {
+          assert.deepStrictEqual(record?.comments.map((comment) => comment.body), ["An untouched remark."])
           assert.include(mode.dirty.ids(), target.id)
         })
       })
