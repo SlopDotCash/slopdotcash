@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names edgecastcdn-llnwd-googleusercontent hosts", () => {
+    const root = makeTempDir("vs-emu-edgecastcdn-llnwd-googleusercontent-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://cdn.edgecastcdn.net/photo.jpg";',
+        'export const u1 = "https://cdn.llnwd.net/photo.jpg";',
+        'export const u2 = "https://lh3.googleusercontent.com/photo.jpg";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["edgecast", "google", "limelight"]);
+  });
+});
