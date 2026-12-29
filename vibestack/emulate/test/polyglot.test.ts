@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees xendit-midtrans-revolut SDK imports", () => {
+    const root = makeTempDir("vs-emu-xendit-midtrans-revolut-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "xendit-node";',
+        'import x1 from "midtrans-client";',
+        'import x2 from "@revolut/checkout";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["midtrans", "revolut", "xendit"]);
+  });
+});
