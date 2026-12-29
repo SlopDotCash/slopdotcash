@@ -20,9 +20,10 @@ type ExemptionFormProps = ExemptionContext & {
   repository?: string;
   repositoryField?: ReactNode;
   onSaved: () => void;
+  onBusyChange: (busy: boolean) => void;
 };
 
-function ExemptionForm({ runtime, actorId, project, onAccessLost, exemption, repository, repositoryField, onSaved }: ExemptionFormProps) {
+function ExemptionForm({ runtime, actorId, project, onAccessLost, exemption, repository, repositoryField, onSaved, onBusyChange }: ExemptionFormProps) {
   const confirmId = useId();
   const [reason, setReason] = useState("");
   const [decisionReference, setDecisionReference] = useState("");
@@ -38,10 +39,12 @@ function ExemptionForm({ runtime, actorId, project, onAccessLost, exemption, rep
     const work = exemption ? revokeAdmissionExemption(actorId, exemption.id, decision) : grantAdmissionExemption(actorId, { projectId: project.id, revision: project.revision, ...(repository === undefined ? {} : { repository }) }, decision);
     inFlightRef.current = true;
     setBusy(true);
+    onBusyChange(true);
     setError(null);
     const acted = await act(runtime, work, (failure) => failure._tag !== "VettingIncomplete" && isAdminActionAccessLoss(failure), "The exemption could not be confirmed.");
     inFlightRef.current = false;
     setBusy(false);
+    onBusyChange(false);
     if (acted.ok) return onSaved();
     setError(acted.message);
     if (acted.accessLost) onAccessLost();
@@ -57,13 +60,13 @@ function ExemptionForm({ runtime, actorId, project, onAccessLost, exemption, rep
       >
         {repositoryField}
         <Field label="Reason">
-          <Textarea aria-label="Exemption reason" minLength={minimumExemptionReason} maxLength={1000} required value={reason} onChange={(event) => setReason(event.target.value)} />
+          <Textarea aria-label="Exemption reason" minLength={minimumExemptionReason} maxLength={1000} required disabled={busy} value={reason} onChange={(event) => setReason(event.target.value)} />
         </Field>
         <Field label="Decision link">
-          <Input maxLength={500} required value={decisionReference} onChange={(event) => setDecisionReference(event.target.value)} />
+          <Input maxLength={500} required disabled={busy} value={decisionReference} onChange={(event) => setDecisionReference(event.target.value)} />
         </Field>
         <div className="flex items-start gap-3">
-          <Checkbox id={confirmId} required checked={confirmed} onCheckedChange={(checked) => setConfirmed(checked === true)} />
+          <Checkbox id={confirmId} required disabled={busy} checked={confirmed} onCheckedChange={(checked) => setConfirmed(checked === true)} />
           <Label htmlFor={confirmId}>Owner authorized this</Label>
         </div>
         {error ? <Alert variant="destructive">{error}</Alert> : null}
@@ -84,13 +87,14 @@ export type AdmissionExemptionsProps = ExemptionContext & {
 export function AdmissionExemptions({ exemptions, onSaved, ...context }: AdmissionExemptionsProps) {
   const repositories = context.project.repositories;
   const [selectedRepository, setSelectedRepository] = useState("");
+  const [saving, setSaving] = useState(false);
   const repository = repositories?.some((entry) => entry.id === selectedRepository) ? selectedRepository : (repositories?.[0]?.id ?? "");
   const githubId = repositories?.find((entry) => entry.id === repository)?.githubId;
   const active = exemptions.find((exemption) => exemption.revokedAt === null && (repositories === undefined || exemption.repositoryId === githubId));
   const repositoryField =
     repositories === undefined ? undefined : (
       <Field label="Repository">
-        <Select value={repository} onChange={(event) => setSelectedRepository(event.target.value)}>
+        <Select value={repository} disabled={saving} onChange={(event) => setSelectedRepository(event.target.value)}>
           {repositories.map((entry) => (
             <option key={entry.id} value={entry.id}>
               {entry.id}
@@ -107,6 +111,7 @@ export function AdmissionExemptions({ exemptions, onSaved, ...context }: Admissi
       {...(repositories === undefined ? {} : { repository })}
       repositoryField={repositoryField}
       onSaved={() => onSaved(active !== undefined)}
+      onBusyChange={setSaving}
     />
   );
 }
