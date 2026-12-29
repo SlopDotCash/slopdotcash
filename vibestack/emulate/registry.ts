@@ -626,6 +626,9 @@ const KNOWN_HOST_TO_SERVICE: readonly [RegExp, string][] = [
   [/cloudflare\.com$/i, "cloudflare"],
   [/github\.com$/i, "github"],
   [/linear\.app$/i, "linear"],
+  [/\.myqcloud\.com$/i, "tencent"],
+  [/\.aliyuncs\.com$/i, "alibaba"],
+  [/\.myhuaweicloud\.com$/i, "huawei"],
 ];
 
 const IGNORED_URL_HOSTS = new Set([
