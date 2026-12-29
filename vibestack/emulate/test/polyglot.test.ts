@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust fiverr-upwork-toptal crates", () => {
+    const root = makeTempDir("vs-emu-rust-fiverr-upwork-toptal-");
+    writeFiles(root, {
+      "src/main.rs": ["use fiverr::Client;", "use upwork::Client;", "use toptal::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["fiverr", "toptal", "upwork"]);
+  });
+});
