@@ -17,6 +17,7 @@ const METADATA_POINTER = 18;
 const TOKEN_METADATA = 19;
 const METADATA_POINTER_LENGTH = 64;
 const ACCOUNT_STATE_OFFSET = 108;
+const ACCOUNT_STATE_FROZEN = 2;
 
 const fixedMessages = {
   UnsupportedProgram: "Not a supported token program account",
@@ -34,6 +35,7 @@ const fixedMessages = {
   MalformedTokenMetadata: "Malformed token metadata",
   MalformedImmutableOwner: "Malformed ImmutableOwner",
   AccountNotInitialized: "Token-2022 account is not initialized",
+  AccountFrozen: "Token account is frozen",
   MintAuthority: "Token-2022 mint authority is not disabled",
   FreezeAuthority: "Token-2022 freeze authority is not disabled",
   PointerAuthority: "Metadata pointer authority is not disabled",
@@ -232,6 +234,7 @@ export function readTokenAccount({ mint, program, bytes }: { mint: Mint; program
   const extensions = bytes.length === ACCOUNT_SIZE ? [] : program === TOKEN_PROGRAM ? fixed("ClassicAccountLayout") : accountExtensions(bytes);
   if ("kind" in extensions) return extensions;
   if (program !== mint.program) return fixed("ProgramMismatch");
+  if (bytes[ACCOUNT_STATE_OFFSET] === ACCOUNT_STATE_FROZEN) return fixed("AccountFrozen");
   if (mint.kind === "Classic") return { kind: "TokenAccount", program, extensions };
   if (bytes[ACCOUNT_STATE_OFFSET] !== 1) return fixed("AccountNotInitialized");
   return admissible(mint.facts, extensions) ? { kind: "TokenAccount", program, extensions } : refused(accountRefusal(extensions));
