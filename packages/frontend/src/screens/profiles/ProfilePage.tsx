@@ -411,21 +411,17 @@ function Penalties({ boot, snapshot, applied, actor }: Pick<Board, "boot" | "sna
   );
 }
 
-export function RecruitingCard({ runtime, login, signedIn, isOwn, viewerId }: { runtime: PageRuntime; login: string; signedIn: boolean; isOwn: boolean; viewerId: string }) {
+export function RecruitingCard(props: { runtime: PageRuntime; login: string; signedIn: boolean; isOwn: boolean; viewerId: string }) {
+  return <RecruitingCardForViewer key={props.viewerId} {...props} />;
+}
+
+function RecruitingCardForViewer({ runtime, login, signedIn, isOwn }: { runtime: PageRuntime; login: string; signedIn: boolean; isOwn: boolean; viewerId: string }) {
   const read = useOnce(runtime, `recruiting-profile:${login.toLowerCase()}`, () => readRecruitingProfile(login));
   const [company, setCompany] = useState("");
   const [roleTitle, setRoleTitle] = useState("");
   const [projectId, setProjectId] = useState("");
   const [message, setMessage] = useState("");
-  const [draftViewer, setDraftViewer] = useState(viewerId);
   const { busy, error, notice, setNotice, act } = useAction(runtime);
-  if (draftViewer !== viewerId) {
-    setDraftViewer(viewerId);
-    setCompany("");
-    setRoleTitle("");
-    setProjectId("");
-    setMessage("");
-  }
 
   if (read.status !== "done" || !read.value.optedIn) return null;
   const status = read.value;

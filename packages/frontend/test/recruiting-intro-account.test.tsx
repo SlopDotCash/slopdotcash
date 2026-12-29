@@ -44,9 +44,21 @@ it("erases a recruiting introduction draft when the account changes", async () =
     fill(company, "Acme Private");
   });
   expect(company.value).toBe("Acme Private");
+  const message = host.querySelector<HTMLTextAreaElement>("textarea");
+  if (message === null) throw new Error("message field missing");
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(message, "Hello from Acme");
+    message.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const send = [...host.querySelectorAll("button")].find((entry) => entry.textContent?.includes("Send via Slop Inbox"));
+  act(() => {
+    (send as HTMLElement | undefined)?.click();
+  });
+  await vi.waitFor(() => expect(host.textContent).toContain("Introduction request could not be sent. Try again."));
   render("8");
   const next = host.querySelector<HTMLInputElement>('input[placeholder="Acme"]');
   expect(next?.value).toBe("");
+  expect(host.textContent).not.toContain("Introduction request could not be sent. Try again.");
   await act(() => Promise.resolve(root.unmount()));
   host.remove();
   await runtime.dispose();
