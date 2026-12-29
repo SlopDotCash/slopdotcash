@@ -116,9 +116,13 @@ export function linkProjectAgents(project: string, warn: (message: string) => vo
     } else warn(`Preserved ${destination}. Expected a link to ${source}.`);
   }
 
-  if (fs.lstatSync(canonical, { throwIfNoEntry: false })?.isDirectory()) {
+  // Follow symlinks here: a skills root or an individual skill linked in
+  // from a dotfiles checkout is still a skill directory. lstat/Dirent report
+  // the link itself, which silently skipped every such skill.
+  if (fs.statSync(canonical, { throwIfNoEntry: false })?.isDirectory()) {
     const skills = fs.readdirSync(canonical, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory() && !entry.name.startsWith(".")
+      .filter((entry) => !entry.name.startsWith(".")
+        && fs.statSync(path.join(canonical, entry.name), { throwIfNoEntry: false })?.isDirectory()
         && fs.statSync(path.join(canonical, entry.name, "SKILL.md"), { throwIfNoEntry: false })?.isFile())
       .map((entry) => entry.name).sort();
     const settingsPath = path.join(project, ".agents/claude-settings.json");
