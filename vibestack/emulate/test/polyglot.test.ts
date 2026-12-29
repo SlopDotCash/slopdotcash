@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names loom-riverside-tally hosts", () => {
+    const root = makeTempDir("vs-emu-loom-riverside-tally-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://api.loom.com";',
+        'export const u1 = "https://api.riverside.com";',
+        'export const u2 = "https://api.tally.com";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["loom", "riverside", "tally"]);
+  });
+});
