@@ -256,19 +256,77 @@ const REPLACED = [
 /** The lowest major version of the stack's parts that a project may depend on. */
 const MAJORS: Record<string, number> = { tailwindcss: 4, alchemy: 2 };
 
+/** A YAML flow mapping (`{ tailwindcss: ^3 }`) as nested maps of its scalar values, or undefined where `text` is not one. */
+type FlowValue = string | Map<string, FlowValue>;
+function flowMap(text: string): Map<string, FlowValue> | undefined {
+  const trimmed = text.trim();
+  if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) return undefined;
+  const unquote = (scalar: string) => {
+    const value = scalar.trim();
+    return value.length >= 2 && ((value[0] === '"' && value.at(-1) === '"') || (value[0] === "'" && value.at(-1) === "'"))
+      ? value.slice(1, -1).replaceAll("''", "'") : value;
+  };
+  const found = new Map<string, FlowValue>();
+  let depth = 0, quote = "", start = 1;
+  const parts: string[] = [];
+  for (let i = 1; i < trimmed.length - 1; i++) {
+    const ch = trimmed[i]!;
+    if (quote) { if (ch === quote) quote = ""; }
+    else if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === "{") depth++;
+    else if (ch === "}") depth--;
+    else if (ch === "," && depth === 0) { parts.push(trimmed.slice(start, i)); start = i + 1; }
+  }
+  parts.push(trimmed.slice(start, -1));
+  for (const part of parts) {
+    if (!part.trim()) continue;
+    let nested = 0, quoted = "", colon = -1;
+    for (let i = 0; i < part.length; i++) {
+      const ch = part[i]!;
+      if (quoted) { if (ch === quoted) quoted = ""; }
+      else if (ch === '"' || ch === "'") quoted = ch;
+      else if (ch === "{") nested++;
+      else if (ch === "}") nested--;
+      else if (ch === ":" && nested === 0) { colon = i; break; }
+    }
+    if (colon < 0) return undefined;
+    const value = part.slice(colon + 1).trim();
+    found.set(unquote(part.slice(0, colon)), value.startsWith("{") ? flowMap(value)! : unquote(value));
+  }
+  return found;
+}
+
 /** The versions pnpm-workspace.yaml's catalogs give each dependency: "" for the default (`catalog:` or `catalogs.default`), a name for each other of `catalogs:`. */
 function catalogs(workspace: string): Map<string, Map<string, string>> {
   const found = new Map<string, Map<string, string>>();
   let block: "catalog" | "catalogs" | undefined, current: Map<string, string> | undefined, depth = 0;
-  for (const raw of workspace.split(/\r?\n/)) {
-    const line = raw.replace(/\s+#.*$/, "");
+  const lines = workspace.split(/\r?\n/);
+  for (let at = 0; at < lines.length; at++) {
+    let line = lines[at]!.replace(/\s+#.*$/, "");
     if (!line.trim() || line.trimStart().startsWith("#")) continue;
     const indent = line.length - line.trimStart().length;
-    const entry = /^\s*["']?([^"'\s:]+(?:\/[^"'\s:]+)?)["']?\s*:\s*(?:"([^"]*)"|'([^']*)'|([^"'\s]*))\s*$/.exec(line);
+    if (indent === 0 && /^catalogs?:\s*\{/.test(line)) {
+      while (!line.trimEnd().endsWith("}") && at + 1 < lines.length) line += `\n${lines[++at]!.replace(/\s+#.*$/, "")}`;
+    }
+    const entry = /^\s*["']?([^"'\s:]+(?:\/[^"'\s:]+)?)["']?\s*:\s*(?:"([^"]*)"|'([^']*)'|(.+?))?\s*$/.exec(line);
     const value = entry && (entry[2] ?? entry[3] ?? entry[4]);
     if (indent === 0) {
       block = line.startsWith("catalog:") ? "catalog" : line.startsWith("catalogs:") ? "catalogs" : undefined;
       current = block === "catalog" ? found.set("", found.get("") ?? new Map()).get("") : undefined;
+      const flow = block && flowMap(line.slice(line.indexOf(":") + 1));
+      if (flow) {
+        if (block === "catalog") {
+          for (const [name, version] of flow) if (typeof version === "string") current!.set(name, version);
+        } else {
+          for (const [name, entries] of flow) if (entries instanceof Map) {
+            const map = found.get(name === "default" ? "" : name) ?? new Map<string, string>();
+            found.set(name === "default" ? "" : name, map);
+            for (const [dep, version] of entries) if (typeof version === "string") map.set(dep, version);
+          }
+        }
+        block = undefined;
+        current = undefined;
+      }
       continue;
     }
     if (block === "catalogs" && entry && !value) { depth = indent; const name = entry[1] === "default" ? "" : entry[1]!; current = found.get(name) ?? new Map(); found.set(name, current); continue; }

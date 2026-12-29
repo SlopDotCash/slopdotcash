@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { checkPolyglotToolchainExtras, checkTargetToolchains, doctor, installPolyglotToolchains, projectNeedsChromium } from "../../doctor.ts";
+import { checkPolyglotToolchainExtras, checkTargetToolchains, doctor, installPolyglotToolchains, projectNeedsChromium, stackProblems } from "../../doctor.ts";
 import { parseAppDirResponse, planWebDevice, renderTerminalQr, runWebDevice } from "../../device-web.ts";
 import { planPackage, runPackage, runPackageCommand } from "../../package.ts";
 import { parseInitArgs } from "../../pipeline.ts";
@@ -131,6 +131,23 @@ describe("vibestack device CLI (spec.ts)", () => {
 });
 
 describe("doctor Chromium skipping and polyglot target toolchains", () => {
+  it("reads catalog versions written as a spaced range or a flow mapping", () => {
+    const dir = makeTempDir("vs-doc-catalog-");
+    writeJson(path.join(dir, "package.json"), { name: "catalog-app", devDependencies: { tailwindcss: "catalog:" } });
+    fs.writeFileSync(path.join(dir, "pnpm-workspace.yaml"), "catalog:\n  tailwindcss: >=3.0.0 <4\n", "utf8");
+    expect(stackProblems(dir).join("\n")).toContain("tailwindcss");
+
+    fs.writeFileSync(path.join(dir, "pnpm-workspace.yaml"), "catalog: { tailwindcss: ^3.4.0 }\n", "utf8");
+    expect(stackProblems(dir).join("\n")).toContain("tailwindcss");
+
+    writeJson(path.join(dir, "package.json"), { name: "catalog-app", devDependencies: { tailwindcss: "catalog:legacy" } });
+    fs.writeFileSync(path.join(dir, "pnpm-workspace.yaml"), "catalogs: { legacy: { tailwindcss: ^3.4.0 } }\n", "utf8");
+    expect(stackProblems(dir).join("\n")).toContain("tailwindcss");
+
+    fs.writeFileSync(path.join(dir, "pnpm-workspace.yaml"), "catalogs:\n  legacy:\n    tailwindcss: ^4.0.0\n", "utf8");
+    expect(stackProblems(dir)).toEqual([]);
+  });
+
   it("detects whether a project needs Chromium based on active owners", () => {
     const rustDir = makeTempDir("vs-doc-rust-");
     fs.writeFileSync(path.join(rustDir, "Cargo.toml"), '[package]\nname = "demo"\nversion = "0.1.0"\n', "utf8");
