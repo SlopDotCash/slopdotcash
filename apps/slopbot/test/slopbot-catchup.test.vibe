@@ -72,6 +72,10 @@ function importRequest(cookie: string | undefined, body: string) {
   return requestFor(importUrl, `application/json, ${streamed}`, cookie, body)
 }
 
+function typedImportRequest(contentType: string) {
+  return requestFor(importUrl, `application/json, ${streamed}`, "7", "{", contentType)
+}
+
 const decoder = new TextDecoder()
 
 effect function firstChunk(reader: ReadableStreamDefaultReader<Uint8Array>) {
@@ -195,6 +199,13 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
       const text = try promise(() => response.text())
       refusals.push([response.status, (response.headers.get("content-type") ?? "").includes(streamed), text, gate.asked()])
     }
+    const mediaVariants: unknown[] = []
+    for (const contentType of ["Application/JSON; charset=utf-8", "application/json ; charset=utf-8", "Multipart/Form-Data; boundary=variant", "text/plain"]) {
+      const gate = gateOf()
+      const typed = typedImportRequest(contentType)
+      const response = try promise(() => importServed(importEnv(gate), typed, background().context))
+      mediaVariants.push([response.status, try promise(() => response.text())])
+    }
     const published = try decided("7", body, "publish")
     const large = try decided("7", JSON.stringify({ ...envelope(currentPath), padding: "x".repeat(26 * 1024 * 1024) }), "publish")
     const refused = try decided("7", body, "refuse")
@@ -208,6 +219,7 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
     const streamedHeaders = [200, streamed, "private, no-store, no-transform", "nosniff"]
     try same({
       refusals,
+      mediaVariants,
       published: [streamHeaders(published.response), published.first, published.finishedBeforeVerdict, published.frames, published.gate.finished()],
       large: [large.response.status, large.first, large.frames, large.gate.asked()],
       refused: [streamHeaders(refused.response), refused.first, refused.frames, refused.gate.finished()],
@@ -219,6 +231,12 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
         [403, false, "{\"error\":\"forbidden\"}", 0],
         [400, false, "{\"error\":\"invalid_request\"}", 0],
         [503, false, "{\"error\":\"intake_unavailable\"}", 0],
+      ],
+      mediaVariants: [
+        [400, "{\"error\":\"invalid_request\"}"],
+        [400, "{\"error\":\"invalid_request\"}"],
+        [400, "{\"error\":\"invalid_request\"}"],
+        [403, "{\"error\":\"origin_forbidden\"}"],
       ],
       published: [streamedHeaders, pendingFrame, 0, receiptFrame, 1],
       large: [200, pendingFrame, receiptFrame, 1],

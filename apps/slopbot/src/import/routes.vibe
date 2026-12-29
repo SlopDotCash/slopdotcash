@@ -82,7 +82,7 @@ interface Diagnosis {
 }
 
 function mediaTypeOf(request: HttpServerRequest.HttpServerRequest) {
-  return (request.headers["content-type"] ?? "").split(";")[0] ?? ""
+  return ((request.headers["content-type"] ?? "").split(";")[0] ?? "").trim().toLowerCase()
 }
 
 effect function submission(mediaType: string, contentType: string, observe: IntakeObserver) {
