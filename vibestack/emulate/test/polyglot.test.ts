@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift lemlist-smartlead-partykit SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-lemlist-smartlead-partykit-");
+    writeFiles(root, {
+      "src/App.swift": ["import Lemlist", "import Smartlead", "import Partykit"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["lemlist", "partykit", "smartlead"]);
+  });
+});
