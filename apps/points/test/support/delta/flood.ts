@@ -21,9 +21,13 @@ export function closedFlood(world: Seeded, count: number, closedAt: string): Rea
 }
 
 /** @throws {Error} */
-export function openFlood(world: Seeded, count: number, updatedAt: (index: number) => string): ReadonlyArray<string> {
+export function openFlood(world: Seeded, count: number, updatedAt: (index: number) => string, reviewedIndex?: number): ReadonlyArray<string> {
   return Array.from({ length: count }, (_, index) => {
     const number = world.fake.world.addPull({ repo: repository, author: "linus", title: `Open ${index}`, createdAt, commits: [world.commits.linus], headSha: world.commits.linus, headRef: `open-${index}` });
+    if (index === reviewedIndex) {
+      world.fake.world.addComment(repository, number, { author: "grace", body: "Please include the project assignment.", createdAt: updatedAt(index) });
+      world.fake.world.addReview(repository, number, { author: "ada", state: "CHANGES_REQUESTED", body: "The current implementation drops the assigned project.", submittedAt: updatedAt(index) });
+    }
     world.fake.world.touch(world.fake.world.item(repository, number), updatedAt(index));
     return world.fake.world.pull(repository, number).nodeId;
   });

@@ -16,7 +16,7 @@ import { graphqlClient } from "../src/ingestion/graphql.vibe"
 import { snapshotAssembly } from "../src/score/assemble/assemble.vibe"
 import { acceptedReviewHistoryJson, repositoryRegistry } from "./support/catchup3-e1/world.ts"
 import { scoringInputs } from "./support/catchup3-e1/scoring.vibe"
-import { deltaWorld, nodeIdOf, recordingProbes, touch } from "./support/delta/world.ts"
+import { closeQuietly, deltaWorld, nodeIdOf, recordingProbes, touch } from "./support/delta/world.ts"
 import { answeredLate, closedFlood, detailsAsked, openFlood, reviewedClosed, reclosed, withoutDetails } from "./support/delta/flood.ts"
 import { type Seeded, day, repository, seeded, start } from "./support/u5/github.ts"
 
@@ -83,6 +83,7 @@ function layers(world: Seeded) {
 const tolerant = () => ({ mode: "full", dirty: dirtyList() }) as const
 
 interface Published {
+  readonly workQueue: { readonly pullRequests: ReadonlyArray<{ readonly id: string; readonly commentCount: number }> }
   readonly leaders: ReadonlyArray<{ readonly rawActivity: { readonly reviews: number } }>
   readonly ledger: ReadonlyArray<{ readonly category: string; readonly source: { readonly id: string } }>
   readonly valueAssessmentCoverage: ReadonlyArray<unknown>
@@ -186,6 +187,42 @@ describe(`Count a flood of unmerged pull requests (${rule})`, () => {
           assert.deepStrictEqual(credit(full), credit(strict))
           assert.deepStrictEqual(countedIds(openOf(full)), new Set(open.slice(0, 40)))
           assert.strictEqual(openOf(full).length, openOf(strict).length)
+        })
+      })
+    }
+  })
+
+  it.live("a delta reads a counted pull request that moves into the newest 500 after another closes", () => effect {
+    const world = try Effect.try(() => seeded())
+    const open = try Effect.try(() => openFlood(world, openReadWhole + 2, (index) => iso(start - 3 * day + index * 1_000), 1))
+    provide layers(world) {
+      try scoped(effect {
+        const before = try collected(world, start, tolerant())
+        const base = try savedBase(before.collection)
+        const target = try Effect.try(() => {
+          assert.deepStrictEqual(countedIds(openOf(before)), new Set(open.slice(0, 2)))
+          const closing = openOf(before).find((pull) => pull.id === open.at(-1))
+          assert.isDefined(closing)
+          closeQuietly(world, closing.number, iso(start + 60_000))
+          touch(world, closing.number, iso(start + 60_000))
+          const promoted = open[1]
+          assert.isDefined(promoted)
+          return promoted
+        })
+        const cutoff = start + 3_600_000
+        const full = try collected(world, cutoff, tolerant())
+        const asked = detailsAsked()
+        const delta = try collected(world, cutoff, { mode: "delta", base, dirty: dirtyList() }, new Map(), asked.wrap)
+        try Effect.try(() => {
+          assert.deepStrictEqual(countedIds(openOf(full)), new Set(open.slice(0, 1)))
+          const comments = (run: Run) => published(run).workQueue.pullRequests.find((pull) => pull.id === target)?.commentCount
+          assert.strictEqual(comments(full), 1)
+          assert.strictEqual(comments(delta), 1)
+          assert.strictEqual(openOf(full).find((pull) => pull.id === target)?.reviews.length, 1)
+          assert.strictEqual(openOf(delta).find((pull) => pull.id === target)?.reviews.length, 1)
+          assert.deepStrictEqual(countedIds(openOf(delta)), countedIds(openOf(full)))
+          assert.isTrue(asked.details.has(target))
+          assert.isFalse(open.slice(0, 1).some((id) => asked.details.has(id)))
         })
       })
     }
