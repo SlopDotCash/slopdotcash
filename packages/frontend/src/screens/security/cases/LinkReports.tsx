@@ -402,15 +402,15 @@ export function SecurityReports({ runtime, section, owner, list, filter, selecte
   const [latest, setLatest] = useState<SubmissionsRead | null>(null);
   const [updated, setUpdated] = useState<ReadonlyMap<string, SubmissionView>>(() => new Map());
   const read: SubmissionsRead | null = latest ?? (first.status === "done" ? first.value : first.status === "failed" ? { kind: "failed", message: first.message } : null);
-  const refreshRound = useRef(0);
+  const refreshRoundRef = useRef(0);
   const refresh = () => {
-    const round = refreshRound.current + 1;
-    refreshRound.current = round;
+    const round = refreshRoundRef.current + 1;
+    refreshRoundRef.current = round;
     const snapshot = updated;
     void run(program, loadSubmissions(owner, focusId, embedded)).then((done) => {
-      if (refreshRound.current !== round) return;
+      if (refreshRoundRef.current !== round) return;
       const next: SubmissionsRead = done.ok ? done.value : { kind: "failed", message: done.message };
-      setUpdated((prior) => updatesSinceRefresh(snapshot, prior));
+      setUpdated((prior) => updatesSinceRefresh(snapshot, prior, next.kind === "ready"));
       setLatest(next.kind === "failed" && read?.kind === "ready" ? { ...read, automatic: false, error: next.message } : next);
     });
   };

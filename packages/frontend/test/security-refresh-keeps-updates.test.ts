@@ -12,7 +12,7 @@ describe("security submissions refresh", () => {
       [older.id, older],
       [landedDuringRefresh.id, landedDuringRefresh],
     ]);
-    expect([...updatesSinceRefresh(snapshot, prior).values()]).toEqual([landedDuringRefresh]);
+    expect([...updatesSinceRefresh(snapshot, prior, true).values()]).toEqual([landedDuringRefresh]);
   });
 
   it("keeps a newer view of a submission that was already updated before the refresh", () => {
@@ -20,6 +20,13 @@ describe("security submissions refresh", () => {
     const after = { ...before, state: "uncertain" as const };
     const snapshot = new Map([[before.id, before]]);
     const prior = new Map([[after.id, after]]);
-    expect([...updatesSinceRefresh(snapshot, prior).values()]).toEqual([after]);
+    expect([...updatesSinceRefresh(snapshot, prior, true).values()]).toEqual([after]);
+  });
+
+  it("keeps every update when the refresh failed", () => {
+    const before = submissions.received;
+    const snapshot = new Map([[before.id, before]]);
+    const prior = new Map([[before.id, before]]);
+    expect([...updatesSinceRefresh(snapshot, prior, false).values()]).toEqual([before]);
   });
 });

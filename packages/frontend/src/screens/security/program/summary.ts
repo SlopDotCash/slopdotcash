@@ -41,8 +41,9 @@ export function utc(value: string | null): string {
 export function updatesSinceRefresh(
   snapshot: ReadonlyMap<string, SubmissionView>,
   prior: ReadonlyMap<string, SubmissionView>,
+  refreshed: boolean,
 ): ReadonlyMap<string, SubmissionView> {
-  return new Map([...prior].filter(([id, view]) => snapshot.get(id) !== view));
+  return refreshed ? new Map([...prior].filter(([id, view]) => snapshot.get(id) !== view)) : prior;
 }
 
 function terminal(submission: SubmissionView): boolean {
