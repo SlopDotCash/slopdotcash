@@ -82,6 +82,7 @@ function wellFormedJpeg(bytes: Uint8Array): boolean {
   let offset = 2;
   let hasSof = false;
   let hasSos = false;
+  let afterFirstScan = false;
   while (offset + 2 <= n) {
     if (bytes[offset] !== 0xff) return false;
     const marker = at(bytes, offset + 1);
@@ -92,9 +93,12 @@ function wellFormedJpeg(bytes: Uint8Array): boolean {
     if (marker === 0x00 || marker === 0xd8) return false;
     if (marker === 0xd9) return hasSof && hasSos && offset + 2 === n;
     if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+      afterFirstScan = false;
       offset += 2;
       continue;
     }
+    if (marker === 0xdc && !afterFirstScan) return false;
+    afterFirstScan = false;
     if (offset + 4 > n) return false;
     const length = (at(bytes, offset + 2) << 8) | at(bytes, offset + 3);
     if (length < 2 || offset + 2 + length > n) return false;
@@ -102,6 +106,7 @@ function wellFormedJpeg(bytes: Uint8Array): boolean {
     offset += 2 + length;
     if (marker === 0xda) {
       if (!hasSof) return false;
+      afterFirstScan = !hasSos;
       hasSos = true;
       offset = skipJpegScan(bytes, offset);
       if (offset < 0) return false;
