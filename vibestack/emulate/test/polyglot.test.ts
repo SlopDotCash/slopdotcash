@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees redpanda-betteruptime-cronitor SDK imports", () => {
+    const root = makeTempDir("vs-emu-redpanda-betteruptime-cronitor-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "redpanda";',
+        'import x1 from "betteruptime";',
+        'import x2 from "cronitor";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["betteruptime", "cronitor", "redpanda"]);
+  });
+});
