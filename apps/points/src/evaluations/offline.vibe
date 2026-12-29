@@ -9,7 +9,7 @@ import { type ManifestInput, admitManifests } from "./manifests.vibe"
 
 export error OfflineRegistryInvalid { path: string; message: string }
 
-schema SnapshotRevisionOwner { readonly projectId: string }
+schema SnapshotRevisionOwner { readonly projectId: string; readonly revision: number }
 schema SnapshotManifests { readonly syncedAt: string; readonly projects: ReadonlyArray<Schema.Unknown>; readonly revisions: ReadonlyArray<SnapshotRevisionOwner> }
 
 effect function snapshotManifests(path: string) {
@@ -30,7 +30,7 @@ effect function snapshotManifests(path: string) {
     manifests.push({
       projectId: project.id,
       active: project.status === "active",
-      revision: snapshot.revisions.filter((revision) => revision.projectId === project.id).length,
+      revision: snapshot.revisions.reduce((newest, entry) => entry.projectId === project.id ? Math.max(newest, entry.revision) : newest, 0),
       manifest,
       manifestSha256: try sha256Hex(manifest),
       updatedAt: snapshot.syncedAt,

@@ -148,8 +148,10 @@ effect function opened(actor: Actor, named: Named, access: AccessCheck) {
 
 effect function turnedOn(actor: Actor, named: Named) {
   const access = try accessOf(actor, named)
+  const administrator = administratorRead(access)
+  if (!named.public && administrator === "ReadNo") throw noRepository
   const state = { ...initial, record: named.held.record, on: try isOn(named.held) }
-  const outcome = onOutcome(state, administratorRead(access), repositoryRead(access, named))
+  const outcome = onOutcome(state, administrator, repositoryRead(access, named))
   if (outcome === "GithubUnavailable") throw unread
   if (outcome === "SlopbotMissing") throw missing(named.repo)
   if (outcome === "NotAdministrator") throw notAdministrator

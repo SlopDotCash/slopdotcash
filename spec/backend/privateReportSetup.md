@@ -26,7 +26,8 @@ GitHub no longer shows to the public is found by the name its record holds, so
 its administrator can still turn it off; anyone else is told that no public
 repository has that name. Reading the setting answers a person who is not an
 administrator, or a repository without Slopbot, with that reason and never with
-whether reports are on. The record takes the project ID `owner-repository`,
+whether reports are on. A different project that asks for the ID a record holds
+is told that the ID is taken, as for any other project. The record takes the project ID `owner-repository`,
 with the repository's permanent ID added when that is taken.
 
 ```quint

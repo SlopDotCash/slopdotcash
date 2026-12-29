@@ -27,19 +27,19 @@ CREATE TRIGGER projects_referrer_immutable BEFORE UPDATE ON projects
 WHEN (NEW.referrer_github_id IS NOT OLD.referrer_github_id OR NEW.referrer_github_login IS NOT OLD.referrer_github_login)
   AND NOT (OLD.referrer_github_id IS NULL AND OLD.referrer_github_login IS NULL
     AND NEW.referrer_github_id IS NOT NULL AND NEW.referrer_github_login IS NOT NULL
-    AND json_extract(OLD.manifest, '$.listingTier') = 'unlisted' AND json_extract(NEW.manifest, '$.listingTier') <> 'unlisted')
+    AND json_extract(OLD.manifest, '$.listingTier') IS 'unlisted' AND json_extract(NEW.manifest, '$.listingTier') IS NOT 'unlisted')
 BEGIN SELECT RAISE(ABORT, 'project referrer is immutable'); END;
 
 -- An unlisted record is paused and holds no money, and a listed project never becomes unlisted.
 CREATE TRIGGER projects_unlisted_insert BEFORE INSERT ON projects
-WHEN json_extract(NEW.manifest, '$.listingTier') = 'unlisted' AND (
-  NEW.status <> 'paused' OR json_extract(NEW.manifest, '$.status') <> 'paused' OR NEW.referrer_github_id IS NOT NULL
+WHEN json_extract(NEW.manifest, '$.listingTier') IS 'unlisted' AND (
+  NEW.status IS NOT 'paused' OR json_extract(NEW.manifest, '$.status') IS NOT 'paused' OR NEW.referrer_github_id IS NOT NULL
   OR json_type(NEW.manifest, '$.escrow') IS NOT NULL OR json_type(NEW.manifest, '$.securityBounty') IS NOT NULL
-  OR json_extract(NEW.manifest, '$.reward.paymentMode') <> 'disabled' OR json_extract(NEW.manifest, '$.reward.committedMinor') <> '0'
-  OR json_extract(NEW.manifest, '$.reward.monthlyCapMinor') <> '0' OR json_array_length(NEW.manifest, '$.funding.addresses') <> 0)
+  OR json_extract(NEW.manifest, '$.reward.paymentMode') IS NOT 'disabled' OR json_extract(NEW.manifest, '$.reward.committedMinor') IS NOT '0'
+  OR json_extract(NEW.manifest, '$.reward.monthlyCapMinor') IS NOT '0' OR json_array_length(NEW.manifest, '$.funding.addresses') IS NOT 0)
 BEGIN SELECT RAISE(ABORT, 'an unlisted record is paused and holds no money'); END;
 CREATE TRIGGER projects_unlisted_update BEFORE UPDATE ON projects
-WHEN json_extract(NEW.manifest, '$.listingTier') = 'unlisted'
+WHEN json_extract(NEW.manifest, '$.listingTier') IS 'unlisted'
 BEGIN SELECT RAISE(ABORT, 'an unlisted record changes only by being listed'); END;
 
 CREATE TABLE private_report_switches (

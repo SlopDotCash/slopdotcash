@@ -105,8 +105,7 @@ effect function reportingRepository(id: string) {
   const program = try (try ReportingPrograms).current(id)
   if (project === undefined && program !== undefined) {
     const record = try unlistedRecord(id)
-    if (record === undefined) throw refused(createRows.projectNotFound)
-    if (!record.enabled) throw refused(createRows.privateReportsClosed)
+    if (record === undefined || !record.enabled) throw refused(createRows.projectNotFound)
     return { unlisted: true, revision: record.revision, availability: "Enabled" as const, program, repository: 1 }
   }
   if (project === undefined || program === undefined || (project.listingTier === "Retired" && project.retirement !== "RestrictionRetired")) throw refused(createRows.projectNotFound)
@@ -118,7 +117,7 @@ effect function reportingRepository(id: string) {
 
 effect function unlistedTakes(projectId: string, readerGithubId: string, nowMs: number) {
   const outcome = try unlistedOutcome(projectId, readerGithubId, nowMs)
-  if (outcome === "Closed") throw refused(createRows.privateReportsClosed)
+  if (outcome === "Closed") throw refused(createRows.projectNotFound)
   if (outcome === "TryLater") throw refused(createRows.privateReportsUnread)
   if (outcome === "TryTomorrow") throw rateLimited(createRows.privateReportsFull, untilNextDay(nowMs))
 }

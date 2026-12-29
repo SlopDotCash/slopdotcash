@@ -196,8 +196,8 @@ function sameJson(left: unknown, right: unknown) {
   return JSON.stringify(left ?? null) === JSON.stringify(right ?? null)
 }
 
-export function retirementAfter(retirement: Retirement, kind: Kind, tier: Tier): Retirement {
-  if (kind === "Created") return tier === "Retired" ? "NeverListed" : "NotRetired"
+export function retirementAfter(retirement: Retirement, kind: Kind, tier: Tier, unlisted: boolean): Retirement {
+  if (kind === "Created") return unlisted ? "NeverListed" : "NotRetired"
   if (kind === "ListingOpened") return "NotRetired"
   if (kind === "Removed") return "OwnerRemoved"
   if (kind === "AdminDelist") return retirement === "NotRetired" ? "AdminDelisted" : retirement
@@ -208,7 +208,7 @@ export function retirementAfter(retirement: Retirement, kind: Kind, tier: Tier):
 }
 
 export function retirementOf(revisions: ReadonlyArray<Revisioned>): Retirement {
-  return revisions.reduce<Retirement>((retirement, { kind, manifest }) => retirementAfter(retirement, kind, tierOf(manifest.listingTier)), "NotRetired")
+  return revisions.reduce<Retirement>((retirement, { kind, manifest }) => retirementAfter(retirement, kind, tierOf(manifest.listingTier), manifest.listingTier === unlistedTier), "NotRetired")
 }
 
 function creationApplication(rows: ProjectRows): ApplicationRow | undefined {
@@ -273,7 +273,7 @@ export function referrerOf(rows: ProjectRows): number {
 
 export function projectState(rows: ProjectRows, facts: Facts) {
   const history = rows.revisions
-  const first = history[0]
+  const first = history.find((entry) => entry.kind === "ListingOpened") ?? history[0]
   const manifest = rows.current
   const reward = manifest === undefined ? undefined : assetOf(manifest)
   const asset = reward === undefined ? 0 : assetKeyIn(history.map((entry) => entry.manifest), reward.identity)

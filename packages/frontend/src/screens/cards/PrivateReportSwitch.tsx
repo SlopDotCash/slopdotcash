@@ -49,7 +49,7 @@ function Switch({ view, busy, onSwitch }: { view: PrivateReportsAnswer; busy: bo
   );
 }
 
-export function PrivateReports({ runtime, actor, repository }: { runtime: PageRuntime; actor: string; repository: string }) {
+export function PrivateReportSwitch({ runtime, actor, repository }: { runtime: PageRuntime; actor: string; repository: string }) {
   const key = privateReportsKey(actor, repository);
   const read = usePrivateOnce(runtime, key, () => loadPrivateReports(actor, repository));
   const [changed, setChanged] = useState<PrivateReportsAnswer>();

@@ -27,6 +27,9 @@ The switch reads GitHub live, by the repository's permanent ID, each time it is
 used (`readAccess` in `apps/backend/src/authority/live.vibe`). Turning it on
 needs an administrator of the repository, Slopbot installed on it, a public
 repository, and no listed project. Turning it off needs an administrator only.
+Slopbot's installation is how GitHub answers who administers a repository, so
+while Slopbot is gone nobody can be confirmed: no new report is accepted
+anyway, and the switch and the earlier reports open again once it is back.
 An answer GitHub does not give refuses the change and asks the person to try
 again; it is never read as a no. Turning it on the first time records the
 repository's unlisted record and the switch in one write. Turning it on again
@@ -75,7 +78,9 @@ another repository is not found. When GitHub cannot say, the page asks the
 reporter to try again and nothing is created. A repository takes at most five
 new reports a UTC day, counted in the write that stores the report, beside the
 ten an hour each account may [begin](./intake.md); a sixth is told to come
-back the next day. Turning the switch off, or listing the project, stops new
+back the next day. A report sent
+to a repository that is closed for any of these reasons is answered as a
+project that does not exist. Turning the switch off, or listing the project, stops new
 reports here and touches none already received: they stay readable, decidable
 and open to appeal. A listed project takes reports on its own page, with the
 history it had.
@@ -115,12 +120,13 @@ pure def sometimesListedWithReports(r: PrivateReports): bool = r.record == Liste
 
 ### Only a live repository permission opens a report, never a recorded owner
 
-The people who read and decide these reports are found as a listed project's
-are ([case authority](./continuity.md)): each account that changed the record
-is checked against GitHub when it asks. The owner the record names is not
+The people who read and decide these reports are the accounts that turned the
+switch on or off, and each is checked against GitHub when it asks: it must
+administer the repository then. Write access is not enough, though it is for a
+[listed project](./continuity.md). The owner the record names is not
 enough by itself, because the repository may have been transferred since and
 no owner revision follows it. So a former owner loses the reports with the
-repository, and a new administrator who turns the switch on, or saves it
+repository, one who only writes to it now loses them too, and a new administrator who turns the switch on, or saves it
 again, gets them.
 
 ```quint
@@ -140,7 +146,8 @@ pure def lawFormerOwnerOfAnUnlistedRepositoryReadsNothing(role: RecordRole, perm
 [Screening](./screening.md) retries, [assessment](./assessment.md) retries and
 [routine decisions](./routineDecisions.md) each have a daily limit. Reports to
 unlisted repositories spend a separate, smaller limit, and one is taken only
-when no listed project's report can be. So any number of unlisted repositories
+when no listed project's report can be. A routine pass looks at up to five of
+them after the listed ones. So any number of unlisted repositories
 leaves a listed project's day unchanged. A first screening beyond the share waits,
 still queued, for the next UTC day. A reminder about a report left waiting goes
 only to accounts the record names whose permission GitHub confirms now.

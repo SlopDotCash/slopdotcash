@@ -364,7 +364,8 @@ effect function verifiedAppend(entry: Json, actor: AccessActor, countsFrom: stri
   const nodeId = entry.nodeId
   if (typeof githubId !== "string" || typeof nodeId !== "string") throw refusal(putProjectsById.invalidRepositoryNoStore, `${id} needs its permanent GitHub ids.`)
   const owner = (try listedById(githubId)).find((listed) => listed !== projectId) ?? ((try listedById(githubId)).includes(projectId) ? projectId : undefined)
-  if (owner !== undefined) throw refusal(putProjectsById.registryConflictNoStore, `GitHub repository ${githubId} (${id}) is already listed by project ${owner}`)
+  const unlisted = owner !== undefined && (try heldProject(owner)).record === "UnlistedRecord"
+  if (owner !== undefined && !unlisted) throw refusal(putProjectsById.registryConflictNoStore, `GitHub repository ${githubId} (${id}) is already listed by project ${owner}`)
   const facts = lookupRepository(id) catch effect (error) => {
     if (error._tag === "Refused" && (error.status === 400 || error.status === 404)) throw refusal(putProjectsById.invalidRepositoryS422, `GitHub has no public repository named ${id}.`)
     throw refusal(putProjectsById.githubUnavailableNoStore, `GitHub could not be checked for ${id}. Try again.`)
@@ -377,6 +378,7 @@ effect function verifiedAppend(entry: Json, actor: AccessActor, countsFrom: stri
   const checked = { authority: decided(access, actor, id, false), access } satisfies Checked
   const authorityRefused = requireAuthority(checked)
   if (authorityRefused !== undefined) throw authorityRefused
+  if (unlisted) throw refusal(putProjectsById.registryConflictNoStore, `${id} takes private reports on Slop Cash, so it can only be listed as its own project.`)
   const observed = access.state === "read" && access.access.installation === "installed" ? access.access.repository : undefined
   if (observed !== undefined && (String(observed.id) !== githubId || observed.node_id !== nodeId)) throw refusal(putProjectsById.invalidRepositoryV3, `GitHub reports different facts for ${id}. Look it up again.`)
   return { entry, checked, facts: { repository: idOf(githubId), owner: idOf(facts.owner.actorId), public: true, archived: false, fork: false, branch: 1 } } satisfies Appended

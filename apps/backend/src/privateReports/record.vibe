@@ -33,7 +33,7 @@ export effect function unlistedRecordNamed(path: string) {
 }
 
 export effect function latestSwitch(projectId: string) {
-  return try first(SwitchRow, sql`SELECT enabled, actor_github_id, actor_github_login FROM private_report_switches WHERE project_id = ${projectId} ORDER BY sequence DESC LIMIT 1`)
+  return try first(SwitchRow, sql`SELECT s.enabled, s.actor_github_id, COALESCE((SELECT m.login FROM points_members m WHERE m.github_id = s.actor_github_id), s.actor_github_login) AS actor_github_login FROM private_report_switches s WHERE s.project_id = ${projectId} ORDER BY s.sequence DESC LIMIT 1`)
 }
 
 export effect function idTaken(projectId: string) {
