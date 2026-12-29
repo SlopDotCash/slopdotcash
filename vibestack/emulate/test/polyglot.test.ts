@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names budibase-tooljet-prometheus hosts", () => {
+    const root = makeTempDir("vs-emu-budibase-tooljet-prometheus-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://api.budibase.com";',
+        'export const u1 = "https://api.tooljet.com";',
+        'export const u2 = "https://api.prometheus.com";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["budibase", "prometheus", "tooljet"]);
+  });
+});
