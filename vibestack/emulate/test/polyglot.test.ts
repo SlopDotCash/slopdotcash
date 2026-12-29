@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin deepl-revai-gladia SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-deepl-revai-gladia-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.deepl.Client", "import ai.rev.Client", "import io.gladia.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["deepl", "gladia", "revai"]);
+  });
+});
