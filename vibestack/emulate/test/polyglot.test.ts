@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names adalo-softr-weebly hosts", () => {
+    const root = makeTempDir("vs-emu-adalo-softr-weebly-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://previewer.adalo.com/myapp";',
+        'export const u1 = "https://myapp.softr.app";',
+        'export const u2 = "https://mysite.weebly.com";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["adalo", "softr", "weebly"]);
+  });
+});
