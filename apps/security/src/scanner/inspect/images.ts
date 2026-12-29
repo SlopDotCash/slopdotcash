@@ -196,7 +196,7 @@ function tablesEnd(bytes: Uint8Array, directoryEnd: number, tables: ReadonlyArra
     tags.add(table.tag);
     end = Math.max(end, table.offset + table.length);
   }
-  if (tags.has("cmap") && !tags.has("glyf") && !tags.has("CFF ") && !tags.has("CFF2")) return null;
+  if (tags.has("cmap") && !tags.has("glyf") && !tags.has("CFF ") && !tags.has("CFF2") && !tags.has("CBDT") && !tags.has("sbix") && !tags.has("EBDT")) return null;
   return end;
 }
 

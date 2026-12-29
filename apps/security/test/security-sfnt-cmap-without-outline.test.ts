@@ -3,8 +3,9 @@ import { describe, expect, it } from "vitest";
 import { wellFormedImage } from "../src/scanner/inspect/images.ts";
 
 // OpenType defines the 'cmap' table as the mapping from character codes to
-// glyph indices of an outline font ('glyf', 'CFF ' or 'CFF2'). A 'cmap' table
-// in a directory carrying no outline table maps characters to glyphs that do
+// glyph indices of a font's glyphs: outlines ('glyf', 'CFF ' or 'CFF2') or
+// bitmaps ('CBDT', 'sbix' or 'EBDT', as in bitmap-only colour fonts). A 'cmap'
+// table in a directory carrying neither maps characters to glyphs that do
 // not exist, so it does not name a single well-formed font.
 const header = (): number[] => {
   const bytes = new Array<number>(54).fill(0);
@@ -60,6 +61,12 @@ describe('scanner sfnt cmap table without outline (spec/security/admission.md, "
     expect(wellFormedImage("a.otf", sfnt([["head", empty], ["cmap", empty], ["CFF2", empty]]))).toBe("sfnt");
     expect(wellFormedImage("a.woff", woff([["head", empty], ["cmap", empty], ["glyf", empty]]))).toBe("woff");
     expect(wellFormedImage("a.ttf", sfnt([["head", empty], ["glyf", empty]]))).toBe("sfnt");
+  });
+  it("admits a cmap table in a bitmap-only font with no outline table", () => {
+    expect(wellFormedImage("a.ttf", sfnt([["head", empty], ["cmap", empty], ["CBDT", empty], ["CBLC", empty]]))).toBe("sfnt");
+    expect(wellFormedImage("a.ttf", sfnt([["head", empty], ["cmap", empty], ["sbix", empty]]))).toBe("sfnt");
+    expect(wellFormedImage("a.ttf", sfnt([["head", empty], ["cmap", empty], ["EBDT", empty], ["EBLC", empty]]))).toBe("sfnt");
+    expect(wellFormedImage("a.woff", woff([["head", empty], ["cmap", empty], ["CBDT", empty]]))).toBe("woff");
   });
   it("rejects a cmap table with no glyf, CFF or CFF2 outline table", () => {
     expect(wellFormedImage("a.ttf", sfnt([["head", empty], ["cmap", empty]]))).toBeNull();
