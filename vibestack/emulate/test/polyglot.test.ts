@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin patreon-substack-evernote SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-patreon-substack-evernote-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.patreon.Client", "import com.substack.Client", "import com.evernote.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["evernote", "patreon", "substack"]);
+  });
+});
