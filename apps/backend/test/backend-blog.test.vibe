@@ -252,4 +252,21 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     const link = try oembed("")
     try same([link.status, field(link, "type")], [200, "link"])
   })
+
+  it.effect(`The blog index and the manage list name every post, however many there are (spec/frontend/blog.md, "Story: Read the blog")`, () => effect {
+    const area = try Area
+    const admin = try member("7")
+    const total = 501
+    for (let index = 1; index <= total; index += 1) {
+      const at = new Date(Date.UTC(2026, 0, 1) + index * 60_000).toISOString()
+      const slug = `post-${String(index).padStart(3, "0")}`
+      try area.sql("INSERT INTO blog_posts (id, slug, title, summary, author_name, body_json, block_count, cover_media_id, video_media_id, status, ever_published, revision, created_by, created_at, updated_at, published_at) VALUES (?, ?, 'Title', 'Summary', 'Slop', '[{\"kind\":\"paragraph\",\"text\":\"x\"}]', 1, NULL, NULL, 'published', 1, 1, '7', ?, ?, ?)", String(index).padStart(32, "0"), slug, at, at, at)
+    }
+    const listed = slugs(try area.request(publicPosts, {}))
+    const managed = slugs(try area.request(managePosts, { method: "GET", as: admin }))
+    try same([
+      Array.isArray(listed) ? [listed.length, listed[0], listed[total - 1]] : listed,
+      Array.isArray(managed) ? [managed.length, managed[0], managed[total - 1]] : managed,
+    ], [[total, "post-501", "post-001"], [total, "post-501", "post-001"]])
+  })
 })
