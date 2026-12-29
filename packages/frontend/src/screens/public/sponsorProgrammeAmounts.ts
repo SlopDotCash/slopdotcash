@@ -1,4 +1,4 @@
-// spec/backend/sponsorProgrammes.md, "A programme binds its sponsor, project, months, fee rate, rules digest, and signed terms"
+// spec/backend/sponsorProgrammes.md, "A programme binds its sponsor, project, months, fee rate, rules digest, and signed terms"; spec/backend/sponsorProgrammes.md, "Story: Reallocate or refund unspent funds when a project falls out of rotation"
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
 
 const stableDecimals = 6;
@@ -32,4 +32,9 @@ export function parseStableDisplayToMinor(raw: string): string | undefined {
 export function defaultStartMonth(nowMs: number): string {
   const date = new Date(nowMs);
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+/** @throws {never} */
+export function refreshedIntentAmount(current: string, previousAvailableMinor: string, availableMinor: string): string {
+  return current === formatMinorInput(previousAvailableMinor) ? formatMinorInput(availableMinor) : current;
 }

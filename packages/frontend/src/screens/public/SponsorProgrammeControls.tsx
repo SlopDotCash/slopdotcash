@@ -13,7 +13,7 @@ import {
   submitSponsorDeposit,
   submitSponsorIntent,
 } from "../../reads/sponsorProgrammes.vibe";
-import { formatMinorAsset, formatMinorInput, parseStableDisplayToMinor } from "./sponsorProgrammeAmounts.ts";
+import { formatMinorAsset, formatMinorInput, parseStableDisplayToMinor, refreshedIntentAmount } from "./sponsorProgrammeAmounts.ts";
 
 function SponsorControlsPanel({
   runtime,
@@ -45,6 +45,11 @@ function SponsorControlsPanel({
   const [customTargetProjectId, setCustomTargetProjectId] = useState("");
   const [intentNote, setIntentNote] = useState("");
   const [intentError, setIntentError] = useState("");
+  const [seenAvailableMinor, setSeenAvailableMinor] = useState(programme.availableMinor);
+  if (seenAvailableMinor !== programme.availableMinor) {
+    setSeenAvailableMinor(programme.availableMinor);
+    setIntentAmount((current) => refreshedIntentAmount(current, seenAvailableMinor, programme.availableMinor));
+  }
 
   const pendingIntent = intents.find((entry) => entry.status === "pending");
   const hasAvailable = programme.availableMinor !== "0";
@@ -260,10 +265,9 @@ export function SponsorProgrammeControls({
   const shown = useSession(runtime);
   const isSponsor = shown?.view.status === "signedIn" && shown.view.session.githubId === detail.programme.sponsorGithubId;
   if (!isSponsor) return null;
-  const pendingId = detail.intents.find((entry) => entry.status === "pending")?.id ?? "none";
   return (
     <SponsorControlsPanel
-      key={`${detail.programme.id}:${detail.programme.availableMinor}:${pendingId}`}
+      key={detail.programme.id}
       runtime={runtime}
       detail={detail}
       onUpdated={onUpdated}
