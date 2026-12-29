@@ -249,6 +249,7 @@ describe('What a reviewer must answer (spec/security/admission.md, "The primary 
 const be32 = (value: number) => [(value >>> 24) & 0xff, (value >>> 16) & 0xff, (value >>> 8) & 0xff, value & 0xff];
 const box = (type: string, body: ReadonlyArray<number>) => [...be32(8 + body.length), ...utf8(type), ...body];
 const mp4 = [...box("ftyp", [...utf8("isom"), 0, 0, 2, 0, ...utf8("isom")]), ...box("moov", box("mvhd", new Array<number>(100).fill(0))), ...box("mdat", [1, 2, 3])];
+const mp4FinalBoxToEof = [...box("ftyp", [...utf8("isom"), 0, 0, 2, 0, ...utf8("isom")]), ...box("moov", box("mvhd", new Array<number>(100).fill(0))), ...be32(0), ...utf8("mdat"), 1, 2, 3];
 const ebml = (id: ReadonlyArray<number>, body: ReadonlyArray<number>) => [...id, 0x40 | (body.length >> 8), body.length & 0xff, ...body];
 const webm = [...ebml([0x1a, 0x45, 0xdf, 0xa3], ebml([0x42, 0x82], [...utf8("webm")])), ...ebml([0x18, 0x53, 0x80, 0x67], [...ebml([0x15, 0x49, 0xa9, 0x66], [0]), ...ebml([0x16, 0x54, 0xae, 0x6b], [0])])];
 
@@ -280,8 +281,8 @@ describe('Documents, videos and icons (spec/security/admission.md, "Every review
 
   it("lists a file whose name and whole structure agree by digest", () => {
     assert.deepStrictEqual(
-      [listed("docs/a.pdf", pdf()), listed("a.mp4", mp4), listed("a.mov", mp4), listed("a.webm", webm), listed("favicon.ico", ico), listed("icon.icns", icns)],
-      ["pdf", "mp4", "mp4", "webm", "ico", "icns"],
+      [listed("docs/a.pdf", pdf()), listed("a.mp4", mp4), listed("a.mov", mp4), listed("a.mp4", mp4FinalBoxToEof), listed("a.mov", mp4FinalBoxToEof), listed("a.webm", webm), listed("favicon.ico", ico), listed("icon.icns", icns)],
+      ["pdf", "mp4", "mp4", "mp4", "mp4", "webm", "ico", "icns"],
     );
     assert.strictEqual(inspectRepository({ files: [{ path: "docs/a.pdf", bytes: pdf() }] }).media[0]?.sha256, sha256Of(pdf()));
   });
@@ -302,8 +303,8 @@ describe('Documents, videos and icons (spec/security/admission.md, "Every review
   it("does not list a video or icon with appended, missing or foreign parts", () => {
     const script = [...utf8("#!/bin/sh\necho inert\n")];
     same(
-      [listed("a.mp4", [...mp4, ...script]), listed("a.mp4", box("ftyp", [...utf8("isom")])), listed("a.mp4", script), listed("a.mp4", [...mp4, ...box("free", script.concat(new Array<number>(400).fill(65)))]), listed("a.webm", [...webm, ...script]), listed("a.ico", [...ico, ...script]), listed("a.icns", [...icns, ...script])],
-      new Array<undefined>(7).fill(undefined),
+      [listed("a.mp4", [...mp4, ...script]), listed("a.mp4", box("ftyp", [...utf8("isom")])), listed("a.mp4", script), listed("a.mp4", [...mp4, ...box("free", script.concat(new Array<number>(400).fill(65)))]), listed("a.mp4", [...mp4, ...be32(0), ...utf8("free"), ...script, ...new Array<number>(400).fill(65)]), listed("a.webm", [...webm, ...script]), listed("a.ico", [...ico, ...script]), listed("a.icns", [...icns, ...script])],
+      new Array<undefined>(8).fill(undefined),
     );
   });
 });
