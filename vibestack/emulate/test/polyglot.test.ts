@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift gladly-retool-appsmith SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-gladly-retool-appsmith-");
+    writeFiles(root, {
+      "src/App.swift": ["import Gladly", "import Retool", "import Appsmith"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["appsmith", "gladly", "retool"]);
+  });
+});
