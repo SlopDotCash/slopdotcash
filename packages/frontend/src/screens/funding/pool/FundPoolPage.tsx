@@ -1,4 +1,4 @@
-// spec/frontend/fundPool.md, "Story: Fund a pool one step at a time"; spec/frontend/fundPool.md, "The owner sees every step, a sponsor only a deposit into an active project's vault"; spec/frontend/fundPool.md, "Only a project with a monthly pool of its own and at most one paying vault is guided"; spec/frontend/fundPool.md, "A sponsor's link carries a number of months, and the page works the amount out"; spec/frontend/fundPool.md, "A saved deposit request keeps its form open whatever the step"; spec/frontend/projections.md, "A public deposit asks the wallet only while the project stands as it was reviewed"
+// spec/frontend/fundPool.md, "Story: Fund a pool one step at a time"; spec/frontend/fundPool.md, "The owner sees every step, a sponsor only a deposit into an active project's vault"; spec/frontend/fundPool.md, "Only a project with a monthly pool of its own and at most one paying vault is guided"; spec/frontend/fundPool.md, "A sponsor's link carries a number of months, and the page works the amount out"; spec/frontend/fundPool.md, "A saved deposit request keeps its form open whatever the step"; spec/frontend/projections.md, "A public deposit asks the wallet only while the project stands as it was reviewed"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"
 import { Alert, Button, NotFound, Skeleton } from "@repo/ui";
 import { Lock } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -24,6 +24,7 @@ import { FundPoolFrame } from "./FundPoolView.tsx";
 import { OwnerPool, type OwnerPoolProps } from "./OwnerPool.tsx";
 import { accessUnchecked } from "./ownerAccess.vibe";
 import { poolKindOf } from "./poolKind.ts";
+import { type LoadedForSegment, loadedForSegment } from "./loadedRevision.ts";
 import { linkedMonths } from "./sponsorLink.ts";
 import { SponsorPool } from "./SponsorPool.tsx";
 import { closedText } from "./SponsorView.tsx";
@@ -163,16 +164,20 @@ function Loaded({ runtime, base, shown, onRevision, onReload, gone, ...moving }:
 export const FundPoolPage: RegisteredPage = ({ runtime, route }: PageProps) => {
   const segment = route.projectId;
   const [reloads, setReloads] = useState(0);
-  const [loaded, setLoaded] = useState<CurrentRevision>();
-  const [moved, setMoved] = useState<ProjectMoved>();
+  const [loaded, setLoaded] = useState<LoadedForSegment<CurrentRevision>>();
+  const [moved, setMoved] = useState<LoadedForSegment<ProjectMoved>>();
   const read = useRun(runtime, `fund:${segment}:${reloads}`, () => currentRevision(segment), revisionUnreadable, {
     settle: (value) => {
-      if (value !== undefined) setLoaded((known) => (known !== undefined && known.projectId === value.projectId && known.revision > value.revision ? known : value));
+      if (value !== undefined)
+        setLoaded((known) =>
+          known !== undefined && known.segment === segment && known.value.projectId === value.projectId && known.value.revision > value.revision ? known : { segment, value },
+        );
     },
   });
   const shown = useSession(runtime);
   const reload = () => setReloads((count) => count + 1);
-  const base = loaded ?? (read?.status === "done" ? read.value : undefined);
+  const base = loadedForSegment(segment, loaded, read?.status === "done" ? read.value : undefined);
+  const shownMoved = loadedForSegment(segment, moved, undefined);
   if (base === undefined && read?.status === "done")
     return (
       <NotFound title="Project not found" className={pageShellClass("md", "6")}>
@@ -182,20 +187,20 @@ export const FundPoolPage: RegisteredPage = ({ runtime, route }: PageProps) => {
   if (base === undefined || shown === undefined)
     return <FundPoolFrame>{read?.status === "failed" ? <Retry message={read.message} onRetry={reload} /> : <Skeleton shape="form" count={3} label="Loading project" />}</FundPoolFrame>;
   const onProjectMoved = (change: ProjectMoved) => {
-    setMoved(change);
+    setMoved({ segment, value: change });
     const { manifest, revision } = change;
-    if (revision !== undefined) setLoaded({ projectId: base.projectId, revision, manifest });
+    if (revision !== undefined) setLoaded({ segment, value: { projectId: base.projectId, revision, manifest } });
   };
   return (
     <Loaded
       runtime={runtime}
       base={base}
       shown={shown}
-      gone={moved !== undefined && moved.revision === undefined}
-      moved={moved === undefined ? null : <Alert variant="warn">{moved.message}</Alert>}
+      gone={shownMoved !== undefined && shownMoved.revision === undefined}
+      moved={shownMoved === undefined ? null : <Alert variant="warn">{shownMoved.message}</Alert>}
       onProjectMoved={onProjectMoved}
       onSeen={() => setMoved(undefined)}
-      onRevision={setLoaded}
+      onRevision={(value) => setLoaded({ segment, value })}
       onReload={reload}
     />
   );
