@@ -1128,17 +1128,52 @@ function parseTomlSectionStringArray(text: string, sectionRe: RegExp, key: strin
     } else {
       buf += ` ${line}`;
     }
-    if (collecting && buf.includes("]")) {
-      const closeIdx = buf.indexOf("]");
-      const slice = buf.slice(0, closeIdx + 1);
-      const out: string[] = [];
-      for (const match of slice.matchAll(/["']([^"']+)["']/g)) {
-        if (match[1]) out.push(match[1]);
+    if (collecting) {
+      let closeIdx = -1;
+      let quote: string | undefined;
+      for (let i = 0; i < buf.length; i++) {
+        const ch = buf[i]!;
+        if (quote) {
+          if (quote === '"' && ch === "\\") i++;
+          else if (ch === quote) quote = undefined;
+        } else if (ch === '"' || ch === "'") quote = ch;
+        else if (ch === "]") { closeIdx = i; break; }
       }
-      return out;
+      if (closeIdx >= 0) {
+        const slice = buf.slice(0, closeIdx + 1);
+        const out: string[] = [];
+        for (const match of slice.matchAll(/["']([^"']+)["']/g)) {
+          if (match[1]) out.push(match[1]);
+        }
+        return out;
+      }
     }
   }
   return [];
+}
+
+function workspaceSegmentRegex(part: string): RegExp {
+  let out = "";
+  for (let i = 0; i < part.length; i++) {
+    const ch = part[i]!;
+    if (ch === "*") out += "[^/]*";
+    else if (ch === "?") out += "[^/]";
+    else if (ch === "[") {
+      let j = i + 1;
+      if (part[j] === "!") j++;
+      if (part[j] === "]") j++;
+      while (j < part.length && part[j] !== "]") j++;
+      if (j >= part.length) out += "\\[";
+      else {
+        let cls = part.slice(i + 1, j);
+        const negated = cls.startsWith("!");
+        if (negated) cls = cls.slice(1);
+        out += `[${negated ? "^" : ""}${cls.replace(/\\/g, "\\\\").replace(/^\^/, "\\^")}]`;
+        i = j;
+      }
+    } else out += ch.replace(/[.+^${}()|\\]/g, "\\$&");
+  }
+  return new RegExp(`^${out}$`);
 }
 
 function expandWorkspacePattern(root: string, pattern: string): string[] {
@@ -1148,8 +1183,8 @@ function expandWorkspacePattern(root: string, pattern: string): string[] {
   let frontier = [""];
   for (const part of parts) {
     const next: string[] = [];
-    const hasWild = part.includes("*");
-    const re = hasWild ? new RegExp(`^${part.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replaceAll("*", "[^/]*")}$`) : undefined;
+    const hasWild = /[*?[]/.test(part);
+    const re = hasWild ? workspaceSegmentRegex(part) : undefined;
     for (const rel of frontier) {
       const base = rel ? path.join(root, rel) : root;
       if (!hasWild) {

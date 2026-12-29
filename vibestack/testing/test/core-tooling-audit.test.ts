@@ -14,7 +14,7 @@ import {
   verifyDeploymentEndpoints,
 } from "../../alchemy.ts";
 import { chromiumVerificationFiles } from "../../chromium.ts";
-import { loadConfig, parsePnpmWorkspacePackages, workspaceGlobs, workspaceMemberDirs } from "../../config.ts";
+import { cargoWorkspaceMemberDirs, loadConfig, parsePnpmWorkspacePackages, workspaceGlobs, workspaceMemberDirs } from "../../config.ts";
 import { shelled } from "../../conform.ts";
 import { canonical } from "../../conformance.ts";
 import { appDirAt, APP_DIR_PATH } from "../../device.ts";
@@ -287,6 +287,19 @@ describe("eslint.ts security, bypass, and false-positive fixes", () => {
 });
 
 describe("config.ts, chromium.ts, doctor.ts, upgrade.ts, and worktrees.ts fixes", () => {
+  it("expands cargo member globs with ? and character classes", () => {
+    const root = makeTempDir("vibestack-cargo-glob-");
+    writeTree(root, {
+      "Cargo.toml": '[workspace]\nmembers = ["crates/crate-?", "libs/[ab]pi", "libs/[!a]pi"]\n',
+      "crates/crate-a/Cargo.toml": "[package]\n",
+      "crates/crate-ab/Cargo.toml": "[package]\n",
+      "libs/api/Cargo.toml": "[package]\n",
+      "libs/bpi/Cargo.toml": "[package]\n",
+      "libs/cpi/Cargo.toml": "[package]\n",
+    });
+    expect([...cargoWorkspaceMemberDirs(root)].sort()).toEqual(["crates/crate-a", "libs/api", "libs/bpi", "libs/cpi"]);
+  });
+
   it("rejects dot paths in vibestack.json config", () => {
     const root = makeTempDir("vibestack-cfg-");
     writeTree(root, { "vibestack.json": JSON.stringify({ cacheDir: "." }) });
