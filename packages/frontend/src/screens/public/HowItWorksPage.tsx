@@ -204,6 +204,16 @@ function SlopbotPath() {
   );
 }
 
+function PrivateReportsAnswer() {
+  return (
+    <Answer question="Can I get private security reports without listing my project?">
+      <p>
+        Yes. Turn them on for a public GitHub repo at <a className={link} href="/slopbot/setup?for=reports">Slopbot setup</a>. You need admin access. It is free, offers no reward, and takes at most five new reports a day. To offer rewards, list the project. <a className={link} href="/secure-your-repo">How it works</a>.
+      </p>
+    </Answer>
+  );
+}
+
 export function HowItWorksPage() {
   return (
     <main className={cn(shell, "flex-1 pt-12 pb-16 max-md:pt-8 max-md:pb-12")}>
@@ -333,11 +343,7 @@ export function HowItWorksPage() {
                 Only on a project whose owner turned on the refundable submission fee. There, Slopbot comments once on a pull request from an outside contributor with a link to its pay page on slop.cash, and holds its review until the fee is recorded. The fee is {submissionFee} USDC on Base or Solana, or {submissionFee} USDG on Robinhood Chain, unless the owner set another amount, or the same fee in SLOP on Robinhood Chain at half the price. It is a deposit: a merge sends it back, and so do {refundUndecidedDays} days without a maintainer decision. A pull request closed without a merge for {keptAfterClosedDays} days keeps it: a stablecoin fee goes to Slop and a SLOP fee is burned. A pull request for an issue labelled {wantedLabelName} is the exception: it is sent back unless a maintainer marks it with {keepFeeLabel}. A pull request still unpaid 1 hour after Slopbot asks is closed, unless it answers an issue labelled {wantedLabelName}, and a maintainer can reopen it; reviews on one closed unpaid earn no Points. The fee does not buy a merge. Pay only through the page linked in Slopbot&apos;s own comment.
               </p>
             </Answer>
-            <Answer question="Can I get private security reports without listing my project?">
-              <p>
-                Yes. Turn them on for a public GitHub repo at <a className={link} href="/slopbot/setup?for=reports">Slopbot setup</a>. You need admin access. It is free, offers no reward, and takes at most five new reports a day. To offer rewards, list the project. <a className={link} href="/secure-your-repo">How it works</a>.
-              </p>
-            </Answer>
+            <PrivateReportsAnswer />
             <Answer question="Is there a deposit to file a security report?">
               <p>
                 {depositAsked} The report is stored at once and screened once the deposit is recorded; your Inbox shows the exact amount and links its pay page. The deposit is kept only if the report is closed as spam, as a duplicate or as out of scope and that close stands for {REPORT_DEPOSIT_KEPT_AFTER_CLOSED_DAYS} days with no open appeal: it is then sent to the burn address, so neither Slop nor the project receives it. It is sent back to the wallet that paid when the report gets its first response that is not one of those closes, or after {REPORT_DEPOSIT_REFUND_SILENT_DAYS} days with no response, or when the owner turns the deposit off. A report is never closed or deleted for an unpaid deposit. The deposit is public on chain and shows the wallet that paid, not the project or the report. Pay only through the page linked in your Inbox.
