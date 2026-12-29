@@ -3018,7 +3018,7 @@
     },
     {
       "path": "spec/backend/projectComposition.md",
-      "sha256": "e3830a57e5c995765273422b106e2a97c6e9204ed8ea21eb3fc59c738f388d0c",
+      "sha256": "bf2b4f0ce2a68d65df0932b042cc4cd2e31dab958751d28b37c66f6098b04545",
       "module": "backend__projectComposition",
       "stories": [
         {
@@ -3027,7 +3027,7 @@
         },
         {
           "heading": "Story: Consumers read one derived view of the project",
-          "line": 444
+          "line": 445
         }
       ],
       "rules": [
@@ -3073,7 +3073,7 @@
         },
         {
           "heading": "Story: Perform every project action on registry and security together / Payout exclusions change only with a revision and only for later months",
-          "line": 143,
+          "line": 144,
           "definitions": [
             "exclusionsMayBecome",
             "stepExclusionsProspective",
@@ -3085,7 +3085,7 @@
         },
         {
           "heading": "Story: Perform every project action on registry and security together / Scans are queued and recorded against the project's current repositories",
-          "line": 165,
+          "line": 166,
           "definitions": [
             "ManifestPolicy",
             "PolicyCheck",
@@ -3103,7 +3103,7 @@
         },
         {
           "heading": "Story: Perform every project action on registry and security together / Activation needs current clearance and no restriction, and owner writes need a clear project",
-          "line": 206,
+          "line": 207,
           "definitions": [
             "clearanceOf",
             "canReadSetup",
@@ -3138,7 +3138,7 @@
         },
         {
           "heading": "Story: Perform every project action on registry and security together / Flags, restrictions and reinstatement change the registry only through their revisions",
-          "line": 336,
+          "line": 337,
           "definitions": [
             "canFlag",
             "flag",
@@ -3185,7 +3185,7 @@
         },
         {
           "heading": "Story: Consumers read one derived view of the project / Collection and skills need an active, unrestricted, cleared project at the current revision",
-          "line": 446,
+          "line": 447,
           "definitions": [
             "RegistryObservation",
             "Coverage",
@@ -3209,7 +3209,7 @@
         },
         {
           "heading": "Story: Consumers read one derived view of the project / Slopbot scope and monthly eligibility derive from the same state",
-          "line": 503,
+          "line": 504,
           "definitions": [
             "ReviewScope",
             "RetirementEvidence",
@@ -3224,7 +3224,7 @@
         },
         {
           "heading": "Story: Consumers read one derived view of the project / The setup status names one next state from the same checks",
-          "line": 553,
+          "line": 554,
           "definitions": [
             "SetupState",
             "setupState",
@@ -3234,7 +3234,7 @@
         },
         {
           "heading": "Story: Consumers read one derived view of the project / A cleared, ready project is activated by the setup refresh",
-          "line": 581,
+          "line": 582,
           "definitions": [
             "readyToActivate",
             "leadsToActivation",
@@ -3243,7 +3243,7 @@
         },
         {
           "heading": "Story: Consumers read one derived view of the project / Reachable composed outcomes",
-          "line": 600,
+          "line": 601,
           "definitions": [
             "sometimesListedFromPrivateReports",
             "eval_witness_sometimesListedFromPrivateReports",
@@ -3360,23 +3360,23 @@
         },
         {
           "target": "../settlement/payoutExclusions.md",
-          "line": 147
+          "line": 148
         },
         {
           "target": "./projects.md",
-          "line": 248
+          "line": 249
         },
         {
           "target": "./accessComposition.md",
-          "line": 351
+          "line": 352
         },
         {
           "target": "./access.md",
-          "line": 355
+          "line": 356
         },
         {
           "target": "../contributor/skillRendering.md",
-          "line": 456
+          "line": 457
         }
       ]
     },
@@ -3518,7 +3518,7 @@
     },
     {
       "path": "spec/backend/projects.md",
-      "sha256": "f6e60fa63e2044fe469159c470515373929319d78d93be030a9088a9ae946cc4",
+      "sha256": "6c0927e612cecd873c7835d2e94fbfcff53b0eeb1cd1e7316e62f4edb93802b8",
       "module": "backend__projects",
       "stories": [
         {
@@ -3527,11 +3527,11 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority",
-          "line": 408
+          "line": 409
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval",
-          "line": 927
+          "line": 928
         }
       ],
       "rules": [
@@ -3631,7 +3631,7 @@
         },
         {
           "heading": "Story: Create or publish a project without routine approval / An external prize opens through self-service with its rules, its event window and its founder's pledge, before the event starts",
-          "line": 285,
+          "line": 286,
           "definitions": [
             "PrizeTerms",
             "maxPledgeBasisPoints",
@@ -3645,7 +3645,7 @@
         },
         {
           "heading": "Story: Create or publish a project without routine approval / An applicant cancels a pending application or update without GitHub access",
-          "line": 338,
+          "line": 339,
           "definitions": [
             "canCancelApplication",
             "cancelApplication",
@@ -3657,7 +3657,7 @@
         },
         {
           "heading": "Story: Create or publish a project without routine approval / The setup check activates a paused project that passes every check",
-          "line": 359,
+          "line": 360,
           "definitions": [
             "InstallationRead",
             "SetupCheck",
@@ -3670,7 +3670,7 @@
         },
         {
           "heading": "Story: Create or publish a project without routine approval / A revision's reward records the named fee rate of its rail",
-          "line": 391,
+          "line": 392,
           "definitions": [
             "FeeRail",
             "railFeeBasisPoints"
@@ -3678,7 +3678,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / Owner revisions publish at once against the expected revision",
-          "line": 410,
+          "line": 411,
           "definitions": [
             "Clearance",
             "ConsentChoice",
@@ -3706,7 +3706,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / An honor-system promise is the owner's opt-in on a positive monthly pool and changes no amount or payment",
-          "line": 546,
+          "line": 547,
           "definitions": [
             "HonorField",
             "RewardPromise",
@@ -3720,7 +3720,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / The maintainer share is an owner setting whose history only the server writes",
-          "line": 580,
+          "line": 581,
           "definitions": [
             "ShareEntry",
             "maxShareBasisPoints",
@@ -3739,7 +3739,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / An external prize keeps its event window and founder, and its pledge only rises once the event starts",
-          "line": 640,
+          "line": 641,
           "definitions": [
             "prizeRevisionAccepted",
             "ownerPledgeChange",
@@ -3753,7 +3753,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / Appending a repository pauses the project and its work counts from next month",
-          "line": 681,
+          "line": 682,
           "definitions": [
             "appendable",
             "facts2",
@@ -3768,7 +3768,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / Automatic-closure consent changes only by an owner revision or an administrator exception",
-          "line": 718,
+          "line": 719,
           "definitions": [
             "lawConsentOnlySaveRecordsConsentChange",
             "stepConsentChangesOnlyByOwnerOrAdministratorRevision"
@@ -3776,7 +3776,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / A current maintainer removes a project and a lost reply can be retried",
-          "line": 742,
+          "line": 743,
           "definitions": [
             "Removal",
             "canRemove",
@@ -3790,7 +3790,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / A finalized owner vault registration appends one revision for the current maintainer",
-          "line": 784,
+          "line": 785,
           "definitions": [
             "VaultPurpose",
             "VaultRegistration",
@@ -3809,7 +3809,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / A current repository administrator moves the integration branch with a committed declaration",
-          "line": 862,
+          "line": 863,
           "definitions": [
             "BranchChange",
             "canMoveBranch",
@@ -3824,7 +3824,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / Administrators hold, delist, change the steward or place a project",
-          "line": 929,
+          "line": 930,
           "definitions": [
             "Exception",
             "exceptionAppendsValid",
@@ -3843,7 +3843,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / A restriction retires the listing and reinstatement restores only a paused Community listing",
-          "line": 1053,
+          "line": 1054,
           "definitions": [
             "retirableForRestriction",
             "withRestrictionRetirement",
@@ -3856,7 +3856,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / Funding is a fact of the current revision and the clock only advances",
-          "line": 1083,
+          "line": 1084,
           "definitions": [
             "canAdvanceMonth",
             "advanceMonth",
@@ -3867,7 +3867,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / Reachable registry outcomes",
-          "line": 1109,
+          "line": 1110,
           "definitions": [
             "listed",
             "sometimesCreatedPaused",
@@ -3932,83 +3932,83 @@
         },
         {
           "target": "../settlement/prizePots.md",
-          "line": 317
+          "line": 318
         },
         {
           "target": "../frontend/projections.md",
-          "line": 320
+          "line": 321
         },
         {
           "target": "../settlement/money.md",
-          "line": 396
+          "line": 397
         },
         {
           "target": "../security/reportDeposit.md",
-          "line": 417
+          "line": 418
         },
         {
           "target": "./readyLabelSettings.md",
-          "line": 420
+          "line": 421
         },
         {
           "target": "./intakeCap.md",
-          "line": 421
-        },
-        {
-          "target": "./submissionFeeSettings.md",
-          "line": 421
-        },
-        {
-          "target": "./evaluationOptIn.md",
           "line": 422
         },
         {
-          "target": "../points/seasons.md",
+          "target": "./submissionFeeSettings.md",
+          "line": 422
+        },
+        {
+          "target": "./evaluationOptIn.md",
           "line": 423
         },
         {
+          "target": "../points/seasons.md",
+          "line": 424
+        },
+        {
           "target": "./closureConsent.md",
-          "line": 428
+          "line": 429
         },
         {
           "target": "../frontend/projectLinks.md",
-          "line": 434
+          "line": 435
         },
         {
           "target": "./closureConsent.md",
-          "line": 436
+          "line": 437
         },
         {
           "target": "./projectComposition.md",
-          "line": 464
+          "line": 465
         },
         {
           "target": "../frontend/views.md",
-          "line": 604
+          "line": 605
         },
         {
           "target": "../settlement/maintainerShare.md",
-          "line": 607
+          "line": 608
         },
         {
           "target": "./projectComposition.md",
-          "line": 752
+          "line": 753
         },
         {
           "target": "../settlement/money.md",
-          "line": 790
+          "line": 791
         },
         {
           "target": "../settlement/vaultSnapshots.md",
-          "line": 812
+          "line": 813
         },
         {
           "target": "../security/program.md",
-          "line": 816
+          "line": 817
         },
         {
           "target": "./projectComposition.md",
-          "line": 872
+          "line": 873
         }
       ]
     },
@@ -30747,7 +30747,7 @@
     },
     {
       "path": "spec/security/enforcement.md",
-      "sha256": "72104456fabc4e86df6aebfd98db2718ac4258b60f891ffacdf4ef8443e4b7fd",
+      "sha256": "80432c31eadaa8159af597a90f3e22381c6bb4d0e7fb07310e8bfc4c1c1d8795",
       "module": "security__enforcement",
       "stories": [
         {
@@ -30756,15 +30756,15 @@
         },
         {
           "heading": "Story: Exempt only by the frozen set or an audited owner-approved grant",
-          "line": 379
+          "line": 380
         },
         {
           "heading": "Story: Two eligible contributors pause a project and a fresh clean scan resumes it",
-          "line": 480
+          "line": 481
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently",
-          "line": 662
+          "line": 663
         }
       ],
       "rules": [
@@ -30895,7 +30895,7 @@
         },
         {
           "heading": "Story: Exempt only by the frozen set or an audited owner-approved grant / The frozen migration-0075 rows cover only original repositories",
-          "line": 381,
+          "line": 382,
           "definitions": [
             "FrozenRow",
             "canRecognizeFrozen",
@@ -30906,7 +30906,7 @@
         },
         {
           "heading": "Story: Exempt only by the frozen set or an audited owner-approved grant / An administrator records an audited exemption only for a current authorized steward",
-          "line": 395,
+          "line": 396,
           "definitions": [
             "Access",
             "StewardCheck",
@@ -30923,7 +30923,7 @@
         },
         {
           "heading": "Story: Exempt only by the frozen set or an audited owner-approved grant / Revocation is its own audited record and restores ordinary admission",
-          "line": 454,
+          "line": 455,
           "definitions": [
             "RevokeRequest",
             "canRevokeExemption",
@@ -30934,7 +30934,7 @@
         },
         {
           "heading": "Story: Two eligible contributors pause a project and a fresh clean scan resumes it / Flagger standing is read at filing time and bound to the current revision",
-          "line": 482,
+          "line": 483,
           "definitions": [
             "StandingRead",
             "FlagStanding",
@@ -30946,7 +30946,7 @@
         },
         {
           "heading": "Story: Two eligible contributors pause a project and a fresh clean scan resumes it / The second distinct active flag quarantines a clear project and later flags only record",
-          "line": 511,
+          "line": 512,
           "definitions": [
             "canFlag",
             "flag",
@@ -30965,7 +30965,7 @@
         },
         {
           "heading": "Story: Two eligible contributors pause a project and a fresh clean scan resumes it / Flag evidence text is readable only by its reporter and administrators, and the public sees only the restriction",
-          "line": 551,
+          "line": 552,
           "definitions": [
             "FlagView",
             "flagView",
@@ -30976,7 +30976,7 @@
         },
         {
           "heading": "Story: Two eligible contributors pause a project and a fresh clean scan resumes it / A fresh clean scan of every repository lifts a flag-only pause",
-          "line": 577,
+          "line": 578,
           "definitions": [
             "PinState",
             "PinRead",
@@ -31000,7 +31000,7 @@
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently / A moderator quarantines a clear project or bans it, and decides a service ban",
-          "line": 664,
+          "line": 665,
           "definitions": [
             "independent",
             "canQuarantine",
@@ -31017,7 +31017,7 @@
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently / The steward, the listing account or a moderator files one open project appeal",
-          "line": 718,
+          "line": 719,
           "definitions": [
             "canRequestAppeal",
             "requestAppeal",
@@ -31027,7 +31027,7 @@
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently / Account entries share the project journal without changing its restriction",
-          "line": 749,
+          "line": 750,
           "definitions": [
             "activeAccountBan",
             "accountAppealOpenFor",
@@ -31047,7 +31047,7 @@
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently / An independent moderator reinstates only after fresh clean scans of every repository",
-          "line": 832,
+          "line": 833,
           "definitions": [
             "canObservePins",
             "observePins",
@@ -31061,7 +31061,7 @@
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently / Restriction state, appeals and findings stay consistent",
-          "line": 864,
+          "line": 865,
           "definitions": [
             "alwaysClearHoldsNoRestrictionState",
             "alwaysRestrictedEpoch",
@@ -31080,7 +31080,7 @@
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently / Journals only append and lifting a human restriction needs its decision",
-          "line": 899,
+          "line": 900,
           "definitions": [
             "keeps",
             "stepJournalsOnlyAppend",
@@ -31092,7 +31092,7 @@
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently / Reachable outcomes",
-          "line": 944,
+          "line": 945,
           "definitions": [
             "sometimesFlagPaused",
             "sometimesFlagPauseLifted",
@@ -31162,12 +31162,16 @@
           "line": 13
         },
         {
-          "target": "../backend/access.md",
-          "line": 676
+          "target": "../backend/projects.md",
+          "line": 347
         },
         {
           "target": "../backend/access.md",
-          "line": 786
+          "line": 677
+        },
+        {
+          "target": "../backend/access.md",
+          "line": 787
         }
       ]
     },
