@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin surfshark-grammarly-quillbot SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-surfshark-grammarly-quillbot-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.surfshark.Client", "import com.grammarly.Client", "import com.quillbot.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["grammarly", "quillbot", "surfshark"]);
+  });
+});
