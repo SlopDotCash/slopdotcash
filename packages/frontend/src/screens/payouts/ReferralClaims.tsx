@@ -1,9 +1,10 @@
 // spec/backend/referralCodes.md, "The referral path without a name opens Settings without a database read"; spec/frontend/referralSettings.md, "The claim surface renders only for an enabled program whose posting is activated"
 import { Address, Alert, Button } from "@repo/ui";
 import { Coins } from "lucide-react";
+import { useState } from "react";
 import { retryOnce, usePrivateOnce } from "../../app/hooks.ts";
 import type { PageRuntime } from "../../app/runtime.vibe";
-import { loadReferralClaims } from "../../flows/account/referralClaims.vibe";
+import { type ReferralAccount, loadReferralClaims } from "../../flows/account/referralClaims.vibe";
 import { networkLabel } from "../../kernels/assetText.ts";
 import { formatSlopAmount } from "../../kernels/standingDepositItem.ts";
 import { formatDate } from "../projects/summary.ts";
@@ -16,9 +17,19 @@ function formatSlop(base: string | null, decimals: number): string {
 export function ReferralClaims({ runtime, githubId }: { runtime: PageRuntime; githubId: string }) {
   const key = `referral-claims:${githubId}`;
   const loaded = usePrivateOnce(runtime, key, () => loadReferralClaims(githubId));
-
-  if (loaded.status !== "done" || !loaded.value.enabled) return null;
-  const data = loaded.value;
+  const [retained, setRetained] = useState<{ readonly githubId: string; readonly data: ReferralAccount } | null>(null);
+  if (loaded.status === "done" && loaded.value.enabled && retained?.data !== loaded.value) {
+    setRetained({ githubId, data: loaded.value });
+  }
+  const data =
+    loaded.status === "done"
+      ? loaded.value.enabled
+        ? loaded.value
+        : null
+      : retained?.githubId === githubId
+        ? retained.data
+        : null;
+  if (data === null) return null;
 
   const decimals = data.program?.decimals ?? 18;
   const network = data.program ? networkLabel(data.program.network) : "Robinhood Chain";
@@ -34,6 +45,11 @@ export function ReferralClaims({ runtime, githubId }: { runtime: PageRuntime; gi
         </a>
       </div>
       <div className="flex flex-col gap-4 rounded-lg border border-border bg-card p-4 text-sm">
+        {loaded.status === "failed" ? (
+          <Alert variant="destructive" action={<Button variant="outline" size="sm" onClick={() => retryOnce(runtime, key)}>Retry</Button>}>
+            <p>Referral rewards could not be refreshed.</p>
+          </Alert>
+        ) : null}
         {data.status === "stale" ? (
           <Alert variant="info">Referral figures may be stale while the latest epoch syncs.</Alert>
         ) : data.status === "unknown" ? (
