@@ -39,17 +39,29 @@ function Transaction({ entry }: { entry: LedgerEntry }) {
   );
 }
 
+export function BurnLedgerFailed({ cursor, onRetry }: { cursor: string | undefined; onRetry: () => void }) {
+  return (
+    <Alert
+      variant="destructive"
+      action={
+        <span className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" onClick={onRetry}>Try again</Button>
+          {cursor === undefined ? null : (
+            <Button variant="outline" size="sm" asChild><a href="/buyback">Newest transactions</a></Button>
+          )}
+        </span>
+      }
+    >
+      The burn ledger is not available right now.
+    </Alert>
+  );
+}
+
 export function BurnLedger({ runtime, cursor }: { runtime: PageRuntime; cursor: string | undefined }) {
   const key = `burn-ledger:${cursor ?? ""}`;
   const state = useOnce(runtime, key, () => loadBurnLedger(cursor));
   if (state.status === "running") return <Skeleton shape="table" label="Loading the burn ledger" />;
-  if (state.status === "failed") {
-    return (
-      <Alert variant="destructive" action={<Button variant="outline" size="sm" onClick={() => retryOnce(runtime, key)}>Try again</Button>}>
-        The burn ledger is not available right now.
-      </Alert>
-    );
-  }
+  if (state.status === "failed") return <BurnLedgerFailed cursor={cursor} onRetry={() => retryOnce(runtime, key)} />;
   const ledger = state.value;
   return (
     <section aria-label="Burn ledger" className="flex flex-col gap-4">
