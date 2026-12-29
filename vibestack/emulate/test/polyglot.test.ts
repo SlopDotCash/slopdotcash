@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees grabpay-paymaya-gcash SDK imports", () => {
+    const root = makeTempDir("vs-emu-grabpay-paymaya-gcash-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "grabpay";',
+        'import x1 from "paymaya";',
+        'import x2 from "gcash";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["gcash", "grabpay", "paymaya"]);
+  });
+});
