@@ -15,10 +15,17 @@ export interface DraftManifest {
 
 const unset = "Describe the project in one sentence.";
 
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
 function repositoryDescription(p: Proposal): string {
   const headline = p.headline.trim();
   if (headline.length >= 12) return headline;
-  const goal = p.goal.trim().slice(0, 500).trim();
+  let goal = "";
+  for (const { segment } of graphemes.segment(p.goal.trim())) {
+    if (goal.length + segment.length > 500) break;
+    goal += segment;
+  }
+  goal = goal.trim();
   return goal.length >= 12 ? goal : unset;
 }
 
