@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names filestackapi-bunnycdn-stackpathcdn hosts", () => {
+    const root = makeTempDir("vs-emu-filestackapi-bunnycdn-stackpathcdn-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://cdn.filestackapi.com/abc/photo.jpg";',
+        'export const u1 = "https://myzone.bunnycdn.com/photo.jpg";',
+        'export const u2 = "https://cdn.stackpathcdn.com/photo.jpg";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bunny", "filestack", "stackpath"]);
+  });
+});
