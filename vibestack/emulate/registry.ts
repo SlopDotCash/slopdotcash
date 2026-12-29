@@ -683,6 +683,9 @@ const RUST_SDK_TO_SERVICE: Readonly<Record<string, string>> = {
   octocrab: "github",
   slack_morphism: "slack",
   teloxide: "telegram",
+  matrix_sdk: "matrix",
+  resend_rs: "resend",
+  mailgun_rs: "mailgun",
 };
 
 const PYTHON_SDK_TO_SERVICE: Readonly<Record<string, string>> = {
