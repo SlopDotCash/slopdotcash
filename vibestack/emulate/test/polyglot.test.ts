@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift chainlink-arbitrum-optimism SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-chainlink-arbitrum-optimism-");
+    writeFiles(root, {
+      "src/App.swift": ["import Chainlink", "import Arbitrum", "import Optimism"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["arbitrum", "chainlink", "optimism"]);
+  });
+});
