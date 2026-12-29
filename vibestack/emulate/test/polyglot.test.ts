@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift alloy-sift-signifyd SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-alloy-sift-signifyd-");
+    writeFiles(root, {
+      "src/App.swift": ["import Alloy", "import Sift", "import Signifyd"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["alloy", "sift", "signifyd"]);
+  });
+});
