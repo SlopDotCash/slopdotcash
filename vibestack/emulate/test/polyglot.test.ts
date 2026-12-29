@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees jumio-veriff-sumsub SDK imports", () => {
+    const root = makeTempDir("vs-emu-jumio-veriff-sumsub-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "jumio";',
+        'import x1 from "@veriff/js-sdk";',
+        'import x2 from "@sumsub/websdk";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["jumio", "sumsub", "veriff"]);
+  });
+});
