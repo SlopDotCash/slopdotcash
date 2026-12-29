@@ -86,7 +86,7 @@ describe('scanner sfnt cmap without name (spec/security/admission.md, "Every rev
   });
   it("rejects a font carrying cmap with no name table", () => {
     expect(wellFormedImage("a.ttf", sfnt(["head", "cmap"]))).toBeNull();
-    expect(wellFormedImage("a.ttf", sfnt(["head", "cmap", "name"]))).toBeNull();
+    expect(wellFormedImage("a.ttf", sfnt(["head", "cmap", "maxp"]))).toBeNull();
     expect(wellFormedImage("a.woff", woff(["cmap"]))).toBeNull();
   });
   it("rejects cmap beside a truncated name shorter than its 6-byte header", () => {
