@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin bitso-ripio-belvo SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-bitso-ripio-belvo-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.bitso.Client", "import com.ripio.Client", "import com.belvo.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["belvo", "bitso", "ripio"]);
+  });
+});
