@@ -1,4 +1,4 @@
-// spec/settlement/directBounty.md, "A standard award freezes its network, asset and two split amounts"; spec/settlement/directBounty.md, "Each finalized transaction belongs to one ledger and one exact request"; spec/settlement/directBounty.md, "Paid legs and prior intent generations remain permanent"; spec/settlement/payment.md, "Private fee schedules are exact and purpose-bound"; spec/settlement/payment.md, "The released direct full-award rail journals before submission and retain every uncertain attempt"
+// spec/settlement/payoutHoldGate.md, "A payout wallet is approved, or its approval sent again, only for a clear account and a clear wallet"; spec/settlement/directBounty.md, "A standard award freezes its network, asset and two split amounts"; spec/settlement/directBounty.md, "Each finalized transaction belongs to one ledger and one exact request"; spec/settlement/directBounty.md, "Paid legs and prior intent generations remain permanent"; spec/settlement/payment.md, "Private fee schedules are exact and purpose-bound"; spec/settlement/payment.md, "The released direct full-award rail journals before submission and retain every uncertain attempt"
 import { isoNow } from "@repo/platform/clock"
 import { sql } from "@repo/platform/d1"
 import { type EffectiveWallet, Wallets } from "@repo/ports/backend"
@@ -11,6 +11,7 @@ import { type ConsentDetail, type ConsentPaymentBody, type DirectIntent, type Di
 import { bountyFeeBase, bountyResearcherBase } from "../kernels/fees.ts"
 import { EVM_NATIVE_ASSET, NETWORKS } from "../kernels/networks.ts"
 import { EvmDirectRails, type EvmDirectRail, ProofUnavailable, evmModel, evmTransactions, payerChain, proofAvailable, verifyEvmLegs } from "./evm.vibe"
+import { recipientAdmitted } from "./recipientHold.vibe"
 import { type Alongside, type Facts, type Journal, asAmount, commit, currentIntent, decided, directModel, generationOf, grossOf, highestReservedNonce, intentModel, journalFor, legPaid, snapshotOf, storedIntent, storedWallet, transferModel, usedElsewhere, walletModel } from "./journal.vibe"
 
 effect function refuse(reason: DirectRefusal): never!DirectRefused {
@@ -163,13 +164,18 @@ export effect function preparePayment(context: CaseContext, body: PreparePayment
   if (body.confirmation !== true) return try refuse("confirmationRequiredConfirmTheExact75")
   const award = try directAward(context.caseId)
   const existing = try journalFor(context.caseId)
-  if (currentIntent(existing) !== undefined) return try refreshed(context, award, body.network, alongside)
+  const prior = currentIntent(existing)
+  if (prior !== undefined) {
+    if (!legPaid(existing, 0)) try recipientAdmitted(context.reporterGithubId, prior.recipient.address)
+    return try refreshed(context, award, body.network, alongside)
+  }
   const { rail, network } = try frozenRail(award, body.network, "railUnavailable")
   const asset = assetFor(award, rail)
   if (asset === undefined) return try refuse("railUnavailable")
   const reporterWallet = try effectiveWallet(context.reporterGithubId, network)
   const recipient = storedWallet(reporterWallet)
   if (reporterWallet === undefined || recipient === undefined) return try refuse("paymentWalletRequiredConfirmAPayoutWallet")
+  try recipientAdmitted(context.reporterGithubId, recipient.address)
   const consentedDeployment = JSON.stringify(consentDeployment(undefined, body.network, asset, recipient, 0))
   if (!consentedTo(existing, consentedDeployment)) return try refuse("paymentConsentRequired")
   const payerWallet = try effectiveWallet(context.actorGithubId, network)

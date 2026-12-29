@@ -1,4 +1,4 @@
-// spec/frontend/feePages.md, "The card gate's deposit is exactly US$5 in a chain's stablecoin, kept to the address its ask fixed"; spec/frontend/feePages.md, "Nothing is offered while the deposit is switched off, and a recorded deposit is still shown"
+// spec/frontend/feePages.md, "The card gate's deposit is exactly US$5 in a chain's stablecoin, or the SLOP its ask fixed, kept to the address its ask fixed"; spec/frontend/feePages.md, "Nothing is offered while the deposit is switched off, and a recorded deposit is still shown"
 import { Alert, Button, ExternalLink, PageHeader, Skeleton } from "@repo/ui";
 import { Wallet } from "lucide-react";
 import { useState } from "react";
@@ -21,6 +21,7 @@ const { noticeDays, page, price, projectPart, reclaimDays, slopPart, undecidedDa
 
 function Due({ record }: { record: ShownRecord }) {
   const contracts = [...new Set(record.due.map((way) => way.contract))];
+  const slop = record.due.some((way) => way.kind === "slop");
   return (
     <>
       <section aria-label="Deposit due" className={section}>
@@ -48,6 +49,12 @@ function Due({ record }: { record: ShownRecord }) {
               ? `If it's kept, Slop Cash keeps it and plans to pay the project ${projectPart} of it from its own money. Payouts to projects have not started yet.`
               : "If it's kept, Slop Cash keeps all of it. The project gets nothing."}
           </li>
+          {slop ? (
+            <li>
+              Paying in SLOP costs half as much. The amount was set at the published rate when Slopbot asked, and it does not change. If it&apos;s merged, the same amount of SLOP comes back. If it&apos;s kept, a quarter is to be burned
+              {record.shared ? " and Slop Cash plans to pay the project the other three quarters in SLOP" : ""}.
+            </li>
+          ) : null}
           <li>Just paid in another tab or on another device? Wait 10 minutes before you pay again. A second deposit is sent back, but you pay its network fee.</li>
           <li>You pay the network fee. Your wallet address and the payment are public on the chain.</li>
           <li>If nothing settles the deposit, you can take it back from the contract yourself after {reclaimDays} days.</li>

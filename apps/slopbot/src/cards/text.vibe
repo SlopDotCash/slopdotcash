@@ -27,6 +27,10 @@ function hoursLeft(who: AsksWho) {
   return `You have ${hours} hours.${who === "new" ? "" : " A pull request that answers an open `slop-wanted` issue is not closed for waiting."} You can come back later.`
 }
 
+function slopWay(slop: number | null) {
+  return slop === null ? "" : ` Or pay it with ${(slop / 1_000_000).toLocaleString("en-US", { maximumFractionDigits: 6 })} SLOP on Robinhood Chain, which was half the price when this was written. A kept SLOP deposit is partly burned.`
+}
+
 function dollars(amountMinor: number) {
   return `$${amountMinor / 100}`
 }
@@ -53,7 +57,7 @@ const depositDollars = dollars(depositCents)
 
 function choices(pull: CardPull, amountMinor: number, shared: boolean, offer: DepositOffer) {
   const deposit = `https://slop.cash/slopbot/deposit/${pull.owner}/${pull.repo}/${pull.number}`
-  return `- ${saveLink(pull)} ${terms(amountMinor, shared)}\n- [Pay a ${depositDollars} deposit](${deposit}) in ${offer.coins}. If your work is merged, all of it is sent back. ${kept(offer.shared)}`
+  return `- ${saveLink(pull)} ${terms(amountMinor, shared)}\n- [Pay a ${depositDollars} deposit](${deposit}) in ${offer.coins}. If your work is merged, all of it is sent back. ${kept(offer.shared)}${slopWay(offer.slop)}`
 }
 
 function saveLink(pull: CardPull) {

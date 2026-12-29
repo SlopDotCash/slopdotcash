@@ -205,6 +205,19 @@ function SlopbotPath() {
   );
 }
 
+function PullRequestFee() {
+  if (flatFeeSwitchedOn) return (
+    <p>
+      Only on a project whose owner turned the fee on. There, Slopbot comments once on your pull request, and it waits for review until you save a card or pay a refundable {depositTerms.price} deposit in USDC on Base or USDG on Robinhood Chain. In SLOP it costs half as much. If your work is merged, you pay nothing and a deposit comes back. If a maintainer rejects it, you pay {depositTerms.price}; Slop Cash plans to pay the project {depositTerms.percent}% of it when it turned its share on. The owner picks who is asked: new contributors, or everyone outside the team. A pull request still waiting 24 hours after Slopbot asks is closed, unless it answers an issue labelled {wantedLabelName}. One of those that is not merged costs nothing unless a maintainer adds {keepFeeLabel}. The fee does not buy a merge. Pay only through the page linked in Slopbot&apos;s own comment. A few projects still ask an older refundable fee, and Slopbot&apos;s comment there says how that one works.
+    </p>
+  );
+  return (
+    <p>
+      Only on a project whose owner turned on the refundable submission fee. There, Slopbot comments once on a pull request from an outside contributor with a link to its pay page on slop.cash, and holds its review until the fee is recorded. The fee is {submissionFee} USDC on Base or Solana, or {submissionFee} USDG on Robinhood Chain, unless the owner set another amount, or the same fee in SLOP on Robinhood Chain at half the price. It is a deposit: a merge sends it back, and so do {refundUndecidedDays} days without a maintainer decision. A pull request closed without a merge for {keptAfterClosedDays} days keeps it: a stablecoin fee goes to Slop and a SLOP fee is burned. A pull request for an issue labelled {wantedLabelName} is the exception: it is sent back unless a maintainer marks it with {keepFeeLabel}. A pull request still unpaid 1 hour after Slopbot asks is closed, unless it answers an issue labelled {wantedLabelName}, and a maintainer can reopen it; reviews on one closed unpaid earn no Points. The fee does not buy a merge. Pay only through the page linked in Slopbot&apos;s own comment.
+    </p>
+  );
+}
+
 function PrivateReportsAnswer() {
   return (
     <Answer question="Can I get private security reports without listing my project?">
@@ -212,19 +225,6 @@ function PrivateReportsAnswer() {
         Yes. Turn them on for a public GitHub repo at <a className={link} href="/slopbot/setup?for=reports">Slopbot setup</a>. You need admin access. It is free, offers no reward, and takes at most five new reports a day. To offer rewards, list the project. <a className={link} href="/secure-your-repo">How it works</a>.
       </p>
     </Answer>
-  );
-}
-
-function PullRequestFee() {
-  if (flatFeeSwitchedOn) return (
-    <p>
-      Only on a project whose owner turned the fee on. There, Slopbot comments once on your pull request, and it waits for review until you save a card or pay a refundable {depositTerms.price} deposit in USDC on Base or USDG on Robinhood Chain. If your work is merged, you pay nothing and a deposit comes back. If a maintainer rejects it, you pay {depositTerms.price}; Slop Cash plans to pay the project {depositTerms.percent}% of it when it turned its share on. The owner picks who is asked: new contributors, or everyone outside the team. A pull request still waiting 24 hours after Slopbot asks is closed, unless it answers an issue labelled {wantedLabelName}. One of those that is not merged costs nothing unless a maintainer adds {keepFeeLabel}. The fee does not buy a merge. Pay only through the page linked in Slopbot&apos;s own comment. A few projects still ask an older refundable fee, and Slopbot&apos;s comment there says how that one works.
-    </p>
-  );
-  return (
-    <p>
-      Only on a project whose owner turned on the refundable submission fee. There, Slopbot comments once on a pull request from an outside contributor with a link to its pay page on slop.cash, and holds its review until the fee is recorded. The fee is {submissionFee} USDC on Base or Solana, or {submissionFee} USDG on Robinhood Chain, unless the owner set another amount, or the same fee in SLOP on Robinhood Chain at half the price. It is a deposit: a merge sends it back, and so do {refundUndecidedDays} days without a maintainer decision. A pull request closed without a merge for {keptAfterClosedDays} days keeps it: a stablecoin fee goes to Slop and a SLOP fee is burned. A pull request for an issue labelled {wantedLabelName} is the exception: it is sent back unless a maintainer marks it with {keepFeeLabel}. A pull request still unpaid 1 hour after Slopbot asks is closed, unless it answers an issue labelled {wantedLabelName}, and a maintainer can reopen it; reviews on one closed unpaid earn no Points. The fee does not buy a merge. Pay only through the page linked in Slopbot&apos;s own comment.
-    </p>
   );
 }
 
