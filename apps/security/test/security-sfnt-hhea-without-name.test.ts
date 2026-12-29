@@ -94,4 +94,8 @@ describe('scanner sfnt hhea without name (spec/security/admission.md, "Every rev
     expect(wellFormedImage("a.woff", woffSized([["hhea", body("hhea")], ["name", [0, 0, 0], 5]]))).toBeNull();
     expect(wellFormedImage("a.woff", woffSized([["hhea", body("hhea")], ["name", [0, 0, 0], 6]]))).toBe("woff");
   });
+  it("rejects duplicate name entries in either order", () => {
+    expect(wellFormedImage("a.ttf", sfntSized([["head", header()], ["hhea", body("hhea")], ["name", [0, 0, 0]], ["name", body("name")]]))).toBeNull();
+    expect(wellFormedImage("a.ttf", sfntSized([["head", header()], ["hhea", body("hhea")], ["name", body("name")], ["name", [0, 0, 0]]]))).toBeNull();
+  });
 });
