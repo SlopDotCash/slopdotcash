@@ -17,7 +17,7 @@ function centsText(cents: number): string {
 }
 
 const paid = (amounts: ReadonlyArray<BoardAmount>) => amounts.map((amount) => `${centsText(amount.cents)} ${amount.asset}`).join(" · ");
-const largest = (amounts: ReadonlyArray<BoardAmount>) => amounts.reduce((sum, amount) => sum + amount.cents, 0);
+const largest = (amounts: ReadonlyArray<BoardAmount>) => amounts.reduce((best, amount) => Math.max(best, amount.cents), 0);
 
 function MonthSection({ month, boot }: { month: BoardMonth; boot: RegistryBoot | undefined }) {
   const title = formatMonth(month.month);
