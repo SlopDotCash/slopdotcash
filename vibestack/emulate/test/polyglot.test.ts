@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names boleto-oxxo-spei hosts", () => {
+    const root = makeTempDir("vs-emu-boleto-oxxo-spei-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://api.boleto.com";',
+        'export const u1 = "https://api.oxxo.com";',
+        'export const u2 = "https://api.spei.com";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["boleto", "oxxo", "spei"]);
+  });
+});
