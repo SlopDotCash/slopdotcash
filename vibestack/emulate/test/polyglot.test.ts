@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names monzo-starling-bunq hosts", () => {
+    const root = makeTempDir("vs-emu-monzo-starling-bunq-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://api.monzo.com";',
+        'export const u1 = "https://api.starling.com";',
+        'export const u2 = "https://api.bunq.com";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bunq", "monzo", "starling"]);
+  });
+});
