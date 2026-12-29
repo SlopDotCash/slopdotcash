@@ -15,7 +15,7 @@ import { watchOffers } from "../funding/vault/funding.vibe";
 import { PrizeFacts } from "./PrizesPage.tsx";
 import { PrizeSponsorControls, type Wallet } from "./PrizeSponsorControls.tsx";
 import { connectWallet, fundPot, loadPot, loadStandings, potKey, prizeFollowMs, prizeRuntime, prizeStepWaitMs, standingsKey } from "./reads.vibe";
-import { amountOf, cutText, decimalsOf, fundingText, missedText, prizeText, splitText, symbolOf } from "./text.ts";
+import { type PotDraft, amountOf, cutText, decimalsOf, draftForPot, fundingText, missedText, prizeText, splitText, symbolOf } from "./text.ts";
 
 export { symbolOf };
 
@@ -84,10 +84,16 @@ export function PrizeView({ runtime, route, followMs, stepWaitMs }: PageProps & 
   const now = Math.floor(useNow() / 1000);
   const offers = useView(section, watchOffers) ?? [];
   const { busy, error, notice, setNotice, act } = useAction(section);
-  const [wallet, setWallet] = useState<Wallet>();
-  const [amount, setAmount] = useState("");
-  const [problem, setProblem] = useState("");
-  const [registrationRefusal, setRegistrationRefusal] = useState("");
+  const [walletDraft, setWalletDraft] = useState<PotDraft<Wallet>>();
+  const [amountDraft, setAmountDraft] = useState<PotDraft<string>>();
+  const [problemDraft, setProblemDraft] = useState<PotDraft<string>>();
+  const [refusalDraft, setRefusalDraft] = useState<PotDraft<string>>();
+  const wallet = draftForPot(id, walletDraft);
+  const amount = draftForPot(id, amountDraft) ?? "";
+  const problem = draftForPot(id, problemDraft) ?? "";
+  const registrationRefusal = draftForPot(id, refusalDraft) ?? "";
+  const setProblem = (text: string) => setProblemDraft({ potId: id, value: text });
+  const setRegistrationRefusal = (text: string) => setRefusalDraft({ potId: id, value: text });
   const reload = () => retryOnce(section, potKey(id));
   if (read.status === "running")
     return (
@@ -145,21 +151,21 @@ export function PrizeView({ runtime, route, followMs, stepWaitMs }: PageProps & 
       </section>
       {pot.status === "registered" && (now >= pot.windowEnd || pot.rule === "split") ? <Settled runtime={runtime} pot={pot} /> : null}
       {fundOpen || sponsor ? (
-        <WalletChooser legend="Choose a wallet" wallets={offers.filter((offer) => prizeOffersWallet(NETWORKS[pot.network].family, offer.family, offer.solanaFunding)).map((offer) => ({ id: String(offer.id), name: offer.name, icon: offer.icon }))} address={wallet?.address} disabled={busy} onConnect={(option) => act(connectWallet(Number(option.id), pot), (address) => setWallet({ id: Number(option.id), address }))} />
+        <WalletChooser legend="Choose a wallet" wallets={offers.filter((offer) => prizeOffersWallet(NETWORKS[pot.network].family, offer.family, offer.solanaFunding)).map((offer) => ({ id: String(offer.id), name: offer.name, icon: offer.icon }))} address={wallet?.address} disabled={busy} onConnect={(option) => act(connectWallet(Number(option.id), pot), (address) => setWalletDraft({ potId: id, value: { id: Number(option.id), address } }))} />
       ) : null}
       {fundOpen ? (
         <section aria-label="Fund this prize" className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4">
           <h2 className={heading}>Fund this prize</h2>
           <p className="text-sm text-muted-foreground">{prizeText.depositNote}</p>
           <Field label={`Amount (${symbol})`} error={problem || undefined}>
-            <Input inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} />
+            <Input inputMode="decimal" value={amount} onChange={(event) => setAmountDraft({ potId: id, value: event.target.value })} />
           </Field>
           <div>
             <Button loading={busy} disabled={wallet === undefined} onClick={fund}>Fund this prize</Button>
           </div>
         </section>
       ) : null}
-      {sponsor && session !== undefined ? <PrizeSponsorControls section={section} pot={pot} now={now} actor={session.githubId} wallet={wallet} busy={busy} act={act} reload={reload} followMs={followMs} stepWaitMs={stepWaitMs} symbol={symbol} registrationRefusal={registrationRefusal} setRegistrationRefusal={setRegistrationRefusal} /> : null}
+      {sponsor && session !== undefined ? <PrizeSponsorControls key={pot.id} section={section} pot={pot} now={now} actor={session.githubId} wallet={wallet} busy={busy} act={act} reload={reload} followMs={followMs} stepWaitMs={stepWaitMs} symbol={symbol} registrationRefusal={registrationRefusal} setRegistrationRefusal={setRegistrationRefusal} /> : null}
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       {notice ? <p role="status">{notice}</p> : null}
     </PageShell>

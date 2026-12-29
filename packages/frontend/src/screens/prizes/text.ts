@@ -89,3 +89,13 @@ export function prizeExplorer(network: string, vault: string): string {
   if (network === "solana-mainnet") return `https://explorer.solana.com/address/${encodeURIComponent(vault)}`;
   return `${evmExplorerOrigin(network === "base-mainnet" ? "base" : "robinhood")}/address/${vault}`;
 }
+
+export interface PotDraft<T> {
+  readonly potId: string;
+  readonly value: T;
+}
+
+/** @throws {never} */
+export function draftForPot<T>(potId: string, draft: PotDraft<T> | undefined): T | undefined {
+  return draft !== undefined && draft.potId === potId ? draft.value : undefined;
+}
