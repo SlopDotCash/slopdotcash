@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust cigna-aetna-humana crates", () => {
+    const root = makeTempDir("vs-emu-rust-cigna-aetna-humana-");
+    writeFiles(root, {
+      "src/main.rs": ["use cigna::Client;", "use aetna::Client;", "use humana::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["aetna", "cigna", "humana"]);
+  });
+});
