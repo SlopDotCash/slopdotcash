@@ -1,4 +1,4 @@
-// spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/backend/sponsorProgrammes.md, "Story: Set up and fund a sponsor programme under recorded rules"; spec/backend/sponsorProgrammes.md, "Story: Reallocate or refund unspent funds when a project falls out of rotation"
+// spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"; spec/frontend/requests.md, "Only the current request may publish its validated result"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/backend/sponsorProgrammes.md, "Story: Set up and fund a sponsor programme under recorded rules"; spec/backend/sponsorProgrammes.md, "Story: Reallocate or refund unspent funds when a project falls out of rotation"
 import { Alert, Button, ExternalLink, Metric, MetricGrid, PageHeader, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui";
 import { HandCoins } from "lucide-react";
 import { useState } from "react";
@@ -163,24 +163,33 @@ function ProgrammeDetail({ runtime, id }: { runtime: PageRuntime; id: string }) 
   const key = `sponsor-programme:${id}`;
   const state = useOnce(runtime, key, () => loadSponsorProgramme(id));
   const [statusNotice, setStatusNotice] = useState("");
+  const [held, setHeld] = useState<SponsorProgrammeDetail | null>(null);
+  if (state.status === "done" && state.value.kind === "found" && held !== state.value.detail) setHeld(state.value.detail);
+  const detail = state.status === "done" && state.value.kind === "found" ? state.value.detail : held;
+  const stale = state.status !== "done" && detail !== null;
   return (
     <PageShell width="lg" gap="6">
       <PageHeader title="Sponsor programme" icon={<HandCoins aria-hidden />} />
-      {state.status === "running" ? (
+      {stale ? (
+        <Alert variant="destructive" action={state.status === "failed" ? <Button variant="outline" size="sm" onClick={() => retryOnce(runtime, key)}>Try again</Button> : undefined}>
+          {state.status === "failed" ? "This sponsor programme could not be refreshed. Showing the last loaded programme." : "Refreshing this sponsor programme. Showing the last loaded programme."}
+        </Alert>
+      ) : null}
+      {state.status === "running" && detail === null ? (
         <Skeleton shape="table" label="Loading sponsor programme" />
-      ) : state.status === "failed" ? (
+      ) : state.status === "failed" && detail === null ? (
         <Alert variant="destructive" action={<Button variant="outline" size="sm" onClick={() => retryOnce(runtime, key)}>Try again</Button>}>
           This sponsor programme could not be loaded. Please try again shortly.
         </Alert>
-      ) : state.value.kind === "notFound" ? (
+      ) : state.status === "done" && state.value.kind === "notFound" ? (
         <section className="flex flex-col gap-3">
           <p className="text-sm text-muted-foreground">No sponsor programme was found for that identifier.</p>
           <p className="text-sm"><a href="/sponsor-programmes" className={link}>All sponsor programmes</a></p>
         </section>
-      ) : (
+      ) : detail === null ? null : (
         <ProgrammeDetailView
           runtime={runtime}
-          detail={state.value.detail}
+          detail={detail}
           onUpdated={() => retryOnce(runtime, key)}
           statusNotice={statusNotice}
           onNotice={setStatusNotice}

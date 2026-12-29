@@ -1,4 +1,4 @@
-// spec/frontend/wallets.md, "A prize offers only wallets of its network's family"; spec/settlement/prizePots.md, "Story: List funded prize pots"; spec/settlement/prizePots.md, "Standings are labelled not final, and a written list is shown as it is"; spec/settlement/prizePots.md, "A pot is funded when it holds its stated amount"; spec/contracts/evmPrize.md, "Story: Create and fund a prize pot"; spec/contracts/evmPrize.md, "Anyone deposits the exact amount until the window ends, and a deposit gives no refund right"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"
+// spec/frontend/wallets.md, "A prize offers only wallets of its network's family"; spec/settlement/prizePots.md, "Story: List funded prize pots"; spec/settlement/prizePots.md, "Standings are labelled not final, and a written list is shown as it is"; spec/settlement/prizePots.md, "A pot is funded when it holds its stated amount"; spec/contracts/evmPrize.md, "Story: Create and fund a prize pot"; spec/contracts/evmPrize.md, "Anyone deposits the exact amount until the window ends, and a deposit gives no refund right"; spec/frontend/requests.md, "Only the current request may publish its validated result"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"
 import type { PrizePot, PrizeStandings } from "@repo/settlement/client";
 import { parseDecimalAmount } from "@repo/settlement/kernels/amounts";
 import { NETWORKS } from "@repo/settlement/kernels/networks";
@@ -88,15 +88,19 @@ export function PrizeView({ runtime, route, followMs, stepWaitMs }: PageProps & 
   const [amount, setAmount] = useState("");
   const [problem, setProblem] = useState("");
   const [registrationRefusal, setRegistrationRefusal] = useState("");
+  const [held, setHeld] = useState<{ readonly id: string; readonly pot: PrizePot } | null>(null);
+  if (read.status === "done" && read.value !== null && held?.pot !== read.value) setHeld({ id, pot: read.value });
+  const heldPot = held?.id === id ? held.pot : null;
+  const stale = read.status !== "done" && heldPot !== null;
   const reload = () => retryOnce(section, potKey(id));
-  if (read.status === "running")
+  if (read.status === "running" && heldPot === null)
     return (
       <PageShell>
         <PageHeader title="Prize" />
         <Skeleton shape="form" label="Loading the prize" />
       </PageShell>
     );
-  if (read.status === "failed" || read.value === null)
+  if ((read.status === "failed" && heldPot === null) || (read.status === "done" && read.value === null))
     return (
       <PageShell>
         <PageHeader title="Prize" />
@@ -110,7 +114,14 @@ export function PrizeView({ runtime, route, followMs, stepWaitMs }: PageProps & 
         )}
       </PageShell>
     );
-  const pot = read.value;
+  const pot = read.status === "done" && read.value !== null ? read.value : heldPot;
+  if (pot === null)
+    return (
+      <PageShell>
+        <PageHeader title="Prize" />
+        <Skeleton shape="form" label="Loading the prize" />
+      </PageShell>
+    );
   const session = shown?.view.status === "signedIn" ? shown.view.session : undefined;
   const sponsor = session !== undefined && session.githubId === pot.sponsor.githubId;
   const symbol = symbolOf(pot);
@@ -128,6 +139,11 @@ export function PrizeView({ runtime, route, followMs, stepWaitMs }: PageProps & 
   return (
     <PageShell>
       <PageHeader title={pot.title} />
+      {stale ? (
+        <Alert variant="destructive" action={read.status === "failed" ? <Button variant="secondary" onClick={reload}>Try again</Button> : undefined}>
+          {read.status === "failed" ? "This prize could not be refreshed. Showing the last loaded prize." : "Refreshing this prize. Showing the last loaded prize."}
+        </Alert>
+      ) : null}
       <p className="whitespace-pre-line break-words">{pot.description}</p>
       <PrizeFacts pot={pot} now={now} />
       <p className="text-sm text-muted-foreground">Sponsored by @{pot.sponsor.login}</p>
