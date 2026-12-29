@@ -700,6 +700,9 @@ const PYTHON_SDK_TO_SERVICE: Readonly<Record<string, string>> = {
   elevenlabs: "elevenlabs",
   deepgram: "deepgram",
   sendgrid: "sendgrid",
+  ibm_cloud_sdk_core: "ibm",
+  oss2: "alibaba",
+  qcloud_cos: "tencent",
 };
 
 const SWIFT_SDK_TO_SERVICE: Readonly<Record<string, string>> = {
