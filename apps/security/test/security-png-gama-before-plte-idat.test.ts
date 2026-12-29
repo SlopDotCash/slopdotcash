@@ -43,5 +43,8 @@ describe('scanner PNG gAMA placement (spec/security/admission.md, "Every reviewe
     expect(wellFormedImage("a.png", png(signature, ihdr(3), gama, plte, idat, iend))).toBe("png");
     expect(wellFormedImage("a.png", png(signature, ihdr(3), plte, gama, idat, iend))).toBeNull();
     expect(wellFormedImage("a.png", png(signature, ihdr(2), idat, gama, iend))).toBeNull();
+    // gAMA data is exactly 4 bytes.
+    expect(wellFormedImage("a.png", png(signature, ihdr(2), chunk("gAMA", new Uint8Array([0, 0, 0xb1])), idat, iend))).toBeNull();
+    expect(wellFormedImage("a.png", png(signature, ihdr(2), chunk("gAMA", new Uint8Array([0, 0, 0xb1, 0x8f, 0])), idat, iend))).toBeNull();
   });
 });
