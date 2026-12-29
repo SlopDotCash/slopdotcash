@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift phonepe-juspay-billdesk SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-phonepe-juspay-billdesk-");
+    writeFiles(root, {
+      "src/App.swift": ["import Phonepe", "import Juspay", "import Billdesk"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["billdesk", "juspay", "phonepe"]);
+  });
+});
