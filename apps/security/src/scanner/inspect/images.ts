@@ -226,7 +226,20 @@ function wellFormedWoff(bytes: Uint8Array): boolean {
   const count = uint16(bytes, 12);
   const directoryEnd = 44 + 20 * count;
   if (count === 0 || directoryEnd > bytes.length) return false;
-  const tables = directory(bytes, 44, count, 20, (index) => (uint32(bytes, index + 8) > uint32(bytes, index + 12) ? null : { tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 4), length: uint32(bytes, index + 8) }));
+  const tables = directory(bytes, 44, count, 20, (index) => {
+    const offset = uint32(bytes, index + 4);
+    const compressed = uint32(bytes, index + 8);
+    if (compressed > uint32(bytes, index + 12)) return null;
+    if (compressed < uint32(bytes, index + 12)) {
+      // A compressed WOFF table is a zlib stream (RFC 1950): deflate method,
+      // window at most 32K, header check bits valid, no preset dictionary.
+      if (compressed < 2 || offset + 2 > bytes.length) return null;
+      const cmf = at(bytes, offset);
+      const flg = at(bytes, offset + 1);
+      if ((cmf & 0x0f) !== 8 || cmf > 0x7f || ((cmf << 8) | flg) % 31 !== 0 || (flg & 0x20) !== 0) return null;
+    }
+    return { tag: ascii(bytes, index, 4), offset, length: compressed };
+  });
   let end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
   for (const [offsetAt, lengthAt] of [[24, 28], [36, 40]] as const) {
     const offset = uint32(bytes, offsetAt);
