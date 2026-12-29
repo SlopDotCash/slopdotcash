@@ -468,7 +468,10 @@ function contractOf(file: string, code: string, absFile?: string): string[] {
     // A local variable is not a declaration a contract is about; a constant of the file is.
     ts.isVariableStatement(n) ? (ts.isSourceFile(n.parent) ? n.declarationList.declarations.map((d) => d.name.getText(sf)).join(", ") : undefined)
     : (ts.isFunctionDeclaration(n) || ts.isMethodDeclaration(n) || ts.isClassDeclaration(n) || ts.isInterfaceDeclaration(n) || ts.isTypeAliasDeclaration(n)
-      || ts.isPropertyDeclaration(n) || ts.isPropertySignature(n)) && n.name ? n.name.getText(sf) : undefined;
+      || ts.isPropertyDeclaration(n) || ts.isPropertySignature(n)
+      // An accessor is a declaration a contract can belong to: without it,
+      // moving a //@ line between a getter and its setter is invisible.
+      || ts.isGetAccessorDeclaration(n) || ts.isSetAccessorDeclaration(n)) && n.name ? n.name.getText(sf) : undefined;
   /** The names of the declarations around a position, outermost first; a comment belongs to the declaration it leads. */
   const owners = (at: number): string[] => {
     const chain: string[] = [];
