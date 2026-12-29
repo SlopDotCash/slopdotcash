@@ -43558,7 +43558,7 @@
     },
     {
       "path": "spec/slopbot/cardGate.md",
-      "sha256": "f0126c74cb8329d19cb3f96ea7d4f1182d997770f056c87fce69fe1ed67cb448",
+      "sha256": "1039039b385ab0aa95650e515ceeec929ca928b4a4d20aada29b0ed199a1be7f",
       "module": "slopbot__cardGate",
       "stories": [
         {
@@ -43800,7 +43800,7 @@
         },
         {
           "target": "../security/privateReports.md",
-          "line": 65
+          "line": 66
         },
         {
           "target": "../backend/submissionFeeSettings.md",
