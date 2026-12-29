@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin trigger-qstash-replicate SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-trigger-qstash-replicate-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import dev.trigger.Client", "import com.upstash.qstash.Client", "import com.replicate.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["qstash", "replicate", "trigger"]);
+  });
+});
