@@ -1143,8 +1143,8 @@ function parseTomlSectionStringArray(text: string, sectionRe: RegExp, key: strin
 
 function expandWorkspacePattern(root: string, pattern: string): string[] {
   const norm = pattern.trim().replaceAll("\\", "/").replace(/^(?:\.\/)+/, "").replace(/\/+$/, "");
-  if (!norm || norm.startsWith("/") || norm.includes("..")) return [];
   const parts = norm.split("/").filter(Boolean);
+  if (!norm || norm.startsWith("/") || parts.includes("..")) return [];
   let frontier = [""];
   for (const part of parts) {
     const next: string[] = [];
