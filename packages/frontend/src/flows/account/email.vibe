@@ -1,4 +1,4 @@
-// spec/backend/email.md, "A verification request records the requested consent and is idempotent per request key"; spec/backend/email.md, "Consent changes are compare-and-set and enabling binds the exact destination version"; spec/backend/email.md, "Unsubscribe withdraws both categories only for the destination version its token was issued for"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"
+// spec/backend/email.md, "A verification request records the requested consent and is idempotent per request key"; spec/backend/email.md, "Consent changes are compare-and-set and enabling binds the exact destination version"; spec/backend/email.md, "Unsubscribe withdraws both categories only for the destination version its token was issued for"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/frontend/composition.md, "Account changes erase drafts and preserve every child invariant"
 import { type EmailView, emailConsent, emailPreference, emailVerification } from "@repo/backend/client"
 import { randomToken } from "@repo/platform/crypto"
 import { type CallFailure, call } from "../../platform/api.vibe"
@@ -105,6 +105,7 @@ export const emailLayer = Layer.effect(EmailPreferences, effect {
   const browser = try BrowserSession
   const shown = try SubscriptionRef.make(opened)
   let generation = 0
+  let busyOwner = 0
   let actorHeld: string | null = null
   let requestKey: string | undefined = undefined
 
@@ -218,6 +219,8 @@ export const emailLayer = Layer.effect(EmailPreferences, effect {
   }
 
   effect function runCurrent<R>(mine: number, actor: string, action: void!(Halted | AccountProblem)!R) {
+    busyOwner += 1
+    const owner = busyOwner
     try update((panel) => ({ ...panel, busy: true, problem: undefined }))
     const work = effect {
       if (!current(mine)) return
@@ -232,7 +235,9 @@ export const emailLayer = Layer.effect(EmailPreferences, effect {
       }
       if (current(mine)) try update((panel) => ({ ...panel, problem: message }))
     }
-    try Effect.ensuring(work, update((panel) => ({ ...panel, busy: false })))
+    try Effect.ensuring(work, effect {
+      if (busyOwner === owner) try update((panel) => ({ ...panel, busy: false }))
+    })
     return try SubscriptionRef.get(shown)
   }
 
@@ -298,6 +303,7 @@ export const emailLayer = Layer.effect(EmailPreferences, effect {
 
   try browser.onAccountChange(() => effect {
     generation += 1
+    busyOwner += 1
     try resetIdentity()
     try update((panel) => ({ ...panel, state: { status: "loading" }, busy: false, problem: undefined }))
   })

@@ -1,0 +1,96 @@
+// spec/backend/email.md, "Consent changes are compare-and-set and enabling binds the exact destination version"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/frontend/composition.md, "Account changes erase drafts and preserve every child invariant"
+import { assert, describe, it } from "@effect/vitest"
+import { deploymentOrigins } from "@repo/platform/config"
+import { type Handler } from "@repo/platform/testing"
+import { asFetch } from "@repo/platform/testing/quotes"
+import { Response as MiniflareResponse } from "miniflare"
+import { EmailPreferences, emailLayer } from "../src/flows/account/email.vibe"
+import { Deployment } from "../src/platform/config.vibe"
+import { SITE_ORIGIN } from "../src/platform/site.ts"
+import { BrowserSession, sessionServices } from "../src/session/browserSession.vibe"
+
+function jsonResponse(body: unknown, status = 200): MiniflareResponse {
+  return new MiniflareResponse(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  })
+}
+
+const deployment = Layer.succeed(Deployment, {
+  tier: "production",
+  origins: { ...deploymentOrigins("production"), site: SITE_ORIGIN, api: SITE_ORIGIN, browserOrigins: new Set([SITE_ORIGIN]) },
+  pageOrigin: SITE_ORIGIN,
+  localBackendOrigin: undefined,
+  loginHref: (next: string) => Effect.succeed(next === "/" ? "/login" : `/login?next=${encodeURIComponent(next)}`),
+})
+
+const onSite = Layer.effect(HttpClient.HttpClient, effect {
+  const client = try HttpClient.HttpClient
+  return HttpClient.mapRequest(client, (request) => (request.url.startsWith("/") ? HttpClientRequest.prependUrl(request, SITE_ORIGIN) : request))
+})
+
+function provideFetch(handler: Handler) {
+  return Layer.provide(onSite, Layer.provide(FetchHttpClient.layer, Layer.succeed(FetchHttpClient.Fetch, asFetch(handler))))
+}
+
+describe("email consent busy guard", () => {
+  it.effect('a stale consent completion does not clear the new account busy guard (spec/backend/email.md, "Consent changes are compare-and-set and enabling binds the exact destination version"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/frontend/composition.md, "Account changes erase drafts and preserve every child invariant")', () => effect {
+    let actor = "101"
+    const entered = new Set<string>()
+    const releases = new Map<string, () => void>()
+    const handler: Handler = (request) => {
+      const { pathname } = new URL(request.url)
+      if (pathname === "/api/v1/project-session") {
+        return jsonResponse({ session: { githubId: actor, githubLogin: `member-${actor}`, admin: false } })
+      }
+      if (pathname === "/api/v1/notifications/email" && request.method === "GET") {
+        return jsonResponse({
+          enabled: true,
+          securityEnabled: true,
+          enrollmentAvailable: true,
+          pending: null,
+          availability: "verified",
+          email: "owner@example.test",
+          destinationVersion: "a".repeat(64),
+        })
+      }
+      if (pathname === "/api/v1/notifications/email" && request.method === "POST") {
+        const expected = request.headers.get("x-slop-expected-github-id") ?? ""
+        entered.add(expected)
+        return new Promise<Response>((resolve) => {
+          releases.set(expected, () => resolve(jsonResponse({ enabled: false, securityEnabled: true })))
+        })
+      }
+      return jsonResponse({ error: "not_found" }, 404)
+    }
+    const page = Layer.provideMerge(emailLayer, Layer.provideMerge(sessionServices, Layer.mergeAll(deployment, provideFetch(handler))))
+    provide page {
+      const email = try EmailPreferences
+      const browser = try BrowserSession
+      try browser.observe("load")
+      try browser.navigate("Settings")
+      const loaded = try email.load()
+      assert.strictEqual(loaded.state.status, "ready")
+      const first = try Effect.forkChild(email.toggle("enabled"))
+      while (!entered.has("101")) try Effect.yieldNow
+      assert.isTrue((try email.view()).busy)
+      actor = "102"
+      try browser.observe("revalidate")
+      const switched = try email.load()
+      assert.strictEqual(switched.state.status, "ready")
+      const second = try Effect.forkChild(email.toggle("enabled"))
+      while (!entered.has("102")) try Effect.yieldNow
+      assert.isTrue((try email.view()).busy)
+      releases.get("101")?.()
+      try Fiber.join(first)
+      const held = try email.view()
+      assert.isTrue(held.busy)
+      assert.strictEqual(held.state.status, "ready")
+      if (held.state.status === "ready") assert.strictEqual(held.state.actor, "102")
+      releases.get("102")?.()
+      const done = try Fiber.join(second)
+      assert.isFalse(done.busy)
+      if (done.state.status === "ready") assert.isFalse(done.state.value.enabled)
+    }
+  })
+})
