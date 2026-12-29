@@ -278,7 +278,12 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
       projectId !== undefined && network !== undefined && asset.length > 0
         ? assetTotalsKey(projectId, network, asset.join("|"))
         : key;
-    if (!totalsByAsset.has(normalized)) totalsByAsset.set(normalized, value);
+    const existingTotals = totalsByAsset.get(normalized);
+    totalsByAsset.set(normalized, existingTotals === undefined ? value : {
+      paid: existingTotals.paid + value.paid,
+      fees: existingTotals.fees < 0n || value.fees < 0n ? -1n : existingTotals.fees + value.fees,
+      reserved: existingTotals.reserved + value.reserved,
+    });
   }
   const groups = new Map<string, VaultPayment[]>();
   const publicByAsset = new Map<string, VaultPayment[]>();
@@ -580,10 +585,16 @@ export async function loadReceipts(
         if (a === null || a.network !== p.network || typeof a.assetAddress !== "string" || assetKey(a.network, a.assetAddress) !== assetKey(p.network, p.asset)) continue;
         const paid = minor(a.totalNetPaidBase);
         if (paid !== null) {
-          totals.set(tk, {
+          const entry = {
             paid,
             fees: minor(a.payoutFeesPaidBase) ?? -1n,
             reserved: minor(a.reservedNetBase) ?? 0n,
+          };
+          const existingEntry = totals.get(tk);
+          totals.set(tk, existingEntry === undefined ? entry : {
+            paid: existingEntry.paid + entry.paid,
+            fees: existingEntry.fees < 0n || entry.fees < 0n ? -1n : existingEntry.fees + entry.fees,
+            reserved: existingEntry.reserved + entry.reserved,
           });
         }
       }
