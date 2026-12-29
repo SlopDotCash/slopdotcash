@@ -16,6 +16,7 @@ import { projectOf, type ShownProject } from "../projects/project.schema.ts";
 import { projectRuntime } from "../projects/reads.vibe";
 import { openPrizeNetworks, type PrizeNetwork } from "./gate.ts";
 import { createPot, prizeRuntime } from "./reads.vibe";
+import { nextPrizeAttempt, type PrizeAttempt } from "./requestKey.ts";
 import { prizeText } from "./text.ts";
 
 const maxRepositories = 20;
@@ -76,7 +77,7 @@ export function NewPrize({ runtime, open, projectId, onCreated }: { runtime: Pag
   const shown = useSession(runtime);
   const boot = useOnce(projectRuntime(runtime), "registry", () => loadRegistry());
   const { busy, error, act } = useAction(prizeRuntime(runtime));
-  const [requestKey] = useState(() => crypto.randomUUID());
+  const [attempt, setAttempt] = useState<PrizeAttempt | null>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [picked, setPicked] = useState<ReadonlyArray<string>>([]);
@@ -125,6 +126,22 @@ export function NewPrize({ runtime, open, projectId, onCreated }: { runtime: Pag
       if (!Number.isFinite(windowStart) || !Number.isFinite(windowEnd)) return setProblem("Enter the start and end dates of the window.");
       if (repositories.length === 0) return setProblem("Pick at least one repo.");
       setProblem("");
+      const payload = JSON.stringify({
+        actor,
+        title: title.trim(),
+        description: description.trim(),
+        repositories,
+        network,
+        rule: eventProject === undefined ? rule : "split",
+        token: token.address,
+        statedAmount: parsed.amount.toString(),
+        windowStart,
+        windowEnd,
+        payoutDays: Number(payoutDays),
+        excludedLogins: others.split(/[\s,]+/u).filter((login) => login !== ""),
+      });
+      const nextAttempt = nextPrizeAttempt(attempt, payload, () => crypto.randomUUID());
+      setAttempt(nextAttempt);
       act(
         createPot(actor, {
           title: title.trim(),
@@ -138,7 +155,7 @@ export function NewPrize({ runtime, open, projectId, onCreated }: { runtime: Pag
           windowEnd,
           payoutDays: Number(payoutDays),
           excludedLogins: others.split(/[\s,]+/u).filter((login) => login !== ""),
-          requestKey,
+          requestKey: nextAttempt.key,
         }),
         (pot) => onCreated(pot.id),
       );
