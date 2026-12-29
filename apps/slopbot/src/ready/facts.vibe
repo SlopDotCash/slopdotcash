@@ -264,15 +264,19 @@ effect function keptComment(nodeId: string) {
   return kept?.comment_id
 }
 
+export effect function readReviewComment(item: ReadyItem, commentId: number, appUser: number) {
+  const github = try GitHub
+  const comment = github.json(`${repositoryPath(item)}/issues/comments/${commentId}`, CommentRead) catch effect (error) => {
+    if (error._tag === "NotFound") return undefined
+    throw error
+  }
+  if (comment === undefined || comment.id !== commentId || comment.body === null || comment.user?.id !== appUser || !comment.body.startsWith(reviewCommentMarker)) return undefined
+  return { id: comment.id, body: comment.body } satisfies ReviewComment
+}
+
 export effect function reviewComment(item: ReadyItem, projectId: string, nodeId: string, appUser: number) {
   const kept = try keptComment(nodeId)
   const found = kept !== undefined ? kept : try findReviewComment({ ref: item, projectId, number: item.number, itemNodeId: nodeId, appUser })
   if (found === undefined) return undefined
-  const github = try GitHub
-  const comment = github.json(`${repositoryPath(item)}/issues/comments/${found}`, CommentRead) catch effect (error) => {
-    if (error._tag === "NotFound") return undefined
-    throw error
-  }
-  if (comment === undefined || comment.id !== found || comment.body === null || comment.user?.id !== appUser || !comment.body.startsWith(reviewCommentMarker)) return undefined
-  return { id: comment.id, body: comment.body } satisfies ReviewComment
+  return try readReviewComment(item, found, appUser)
 }

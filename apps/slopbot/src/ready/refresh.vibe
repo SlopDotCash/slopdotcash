@@ -6,7 +6,7 @@ import { WebhookSettings } from "../ingress/webhook.vibe"
 import { activeInstallation } from "../installation/store.vibe"
 import { type ReadyLabelJob, type ReviewJob, readyJob, send } from "../jobs/job.vibe"
 import { addLabels } from "../publish/labels.vibe"
-import { type Pull, type ReadyItem, type ReadySetting, type ReviewComment, factsAt, pullLabelled, pullOpen, readPull, readySetting, reviewComment, unreadFacts } from "./facts.vibe"
+import { type Pull, type ReadyItem, type ReadySetting, type ReviewComment, factsAt, pullLabelled, pullOpen, readPull, readReviewComment, readySetting, reviewComment, unreadFacts } from "./facts.vibe"
 import { reasonText, readyLine, withReadyLine } from "./protectedPaths.ts"
 import { type PullSeen, type ReadyRowRead, modelOf, readyLabelWanted, readyRow, rowStateOf, saveRow, storedState, timeAfter } from "./store.vibe"
 
@@ -33,12 +33,14 @@ effect function removeReadyLabel(item: ReadyItem) {
   if (removed !== 200 && removed !== 404) throw new ReadyWriteUnconfirmed({ status: removed, write: "label removal" })
 }
 
-effect function writeReadyLine(item: ReadyItem, comment: ReviewComment, line: string | null) {
-  const body = withReadyLine(comment.body, line)
-  if (body === comment.body) return
+effect function writeReadyLine(item: ReadyItem, comment: ReviewComment, line: string | null, appUser: number) {
+  const current = try readReviewComment(item, comment.id, appUser)
+  if (current === undefined) throw new ReadyWriteUnconfirmed({ status: 404, write: "comment re-read" })
+  const body = withReadyLine(current.body, line)
+  if (body === current.body) return
   const github = try GitHub
-  const updated = try github.send("PATCH", `/repositories/${item.repositoryId}/issues/comments/${comment.id}`, { body }, CommentWritten)
-  if (updated.status !== 200 || updated.value?.id !== comment.id) throw new ReadyWriteUnconfirmed({ status: updated.status, write: "comment update" })
+  const updated = try github.send("PATCH", `/repositories/${item.repositoryId}/issues/comments/${current.id}`, { body }, CommentWritten)
+  if (updated.status !== 200 || updated.value?.id !== current.id) throw new ReadyWriteUnconfirmed({ status: updated.status, write: "comment update" })
 }
 
 effect function headAtWrite(item: ReadyItem, head: string) {
@@ -83,7 +85,7 @@ effect function refreshed(job: ReadyLabelJob, setting: ReadySetting, row: ReadyR
   const nextCheckAt = try timeAfter(nowMillis, before, after.nextCheckAt)
   if (after.labelled && !seen.labelled && after.reason === "AllConditionsHold") try addLabels({ ref: job, projectId, number: job.number, itemNodeId: pull.node_id }, [readyLabelName])
   if (!after.labelled && seen.labelled) try removeReadyLabel(job)
-  if (comment !== undefined && after.reason !== "HeadMoved") try writeReadyLine(job, comment, after.line === "NoReadyLine" ? null : readyLine(after.labelled, reason, seen.head, read.counts, setting.settings))
+  if (comment !== undefined && after.reason !== "HeadMoved") try writeReadyLine(job, comment, after.line === "NoReadyLine" ? null : readyLine(after.labelled, reason, seen.head, read.counts, setting.settings), appUser)
   if (after.row !== "NoReadyRow") try saveRow(job, {
     headSha: after.reason === "HeadMoved" ? recheck.head : seen.head,
     state: storedState(after.row),

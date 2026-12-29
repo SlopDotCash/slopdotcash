@@ -26,6 +26,11 @@ interface HeadFlip {
   reads: number
 }
 
+interface CommentRewrite {
+  readonly body: string
+  reads: number
+}
+
 const secret = "ready-webhook-secret"
 const installationId = 9301
 const repositoryId = 8101
@@ -53,6 +58,7 @@ effect function seed() {
   try Effect.try(() => world.addInstallation({ id: installationId, account: "ada", repositories: "all", permissions: { metadata: "read", issues: "write", pull_requests: "write" } }))
   const merges = new Map<number, MergeReport>()
   const flips = new Map<number, HeadFlip>()
+  const rewrites = new Map<number, CommentRewrite>()
   const handler: Handler = async (request) => {
     const found = /\/pulls\/(\d+)$/u.exec(new URL(request.url).pathname)
     if (request.method !== "GET" || found === null) return fake.handler(request)
@@ -62,6 +68,12 @@ effect function seed() {
       Object.assign(world.pull(repo, number), { headSha: flip.head })
       flips.delete(number)
     }
+    const rewrite = rewrites.get(number)
+    if (rewrite !== undefined && ++rewrite.reads === 2) {
+      const comment = world.item(repo, number).comments.find((entry) => entry.author.id === fake.app.bot.id)
+      if (comment !== undefined) comment.body = rewrite.body
+      rewrites.delete(number)
+    }
     const answer = await fake.handler(request)
     const report = merges.get(number)
     if (report === undefined || answer.status !== 200) return answer
@@ -69,7 +81,7 @@ effect function seed() {
     return new WebResponse(JSON.stringify({ ...pull, ...report }), { status: 200, headers: answer.headers })
   }
   const token = try Effect.try(() => fake.tokens.installation(installationId))
-  return { fake, merges, flips, net: internet({ github: handler }), token }
+  return { fake, merges, flips, rewrites, net: internet({ github: handler }), token }
 }
 
 type Seeded = Effect.Success<ReturnType<typeof seed>>
@@ -78,6 +90,7 @@ service World {
   readonly fake: Fake
   readonly merges: Seeded["merges"]
   readonly flips: Seeded["flips"]
+  readonly rewrites: Seeded["rewrites"]
 }
 
 const ReadyArea = Layer.unwrap(effect {
@@ -367,6 +380,26 @@ layer(ReadyArea, { excludeTestServices: true, timeout: "240 seconds" })((it) => 
       turnedOff: ["ready label removed: setting off", "ready label removed: setting off"],
       open: { labels: [], line: null, row: { state: "off", head_sha: open.head, reason: "ready label is off for this project", next_check_at: null } },
       closed: ["slopbot:ready"],
+    })
+  })
+
+  it.effect(`A review comment rewritten after the ready check read it keeps its newer text when the ready line is written (spec/slopbot/readyLabel.md, "A refresh rewrites the row from facts read at the head, and writes only while the head is unmoved"; spec/slopbot/review.md, "Each item carries one Slopbot review comment, found again only through the App's own actor, and echoed text is neutralized")`, () => effect {
+    const area = try Area
+    const { fake, rewrites } = try World
+    try prepared(area)
+    try configured(area, onSettings)
+    const raced = try pulled(area, "Review rewritten during the ready check")
+    const newer = [marker, "### Slopbot review", "", "A newer finding replaced the old verdict.", "", "<details><summary>Review details</summary>", "", "Checked again.", "</details>"].join("\n")
+    rewrites.set(raced.number, { body: newer, reads: 0 })
+    const outcome = try refreshed(area, raced.number, t0)
+    const item = try Effect.try(() => fake.world.item(repo, raced.number))
+    const body = item.comments.find((entry) => entry.author.id === fake.app.bot.id)?.body ?? ""
+    try same({ outcome, labels: item.labels.map((label) => label.name), newerKept: body.includes("A newer finding replaced the old verdict."), staleKept: body.includes("No finding."), lineKept: body.split("\n").some((line) => line.startsWith(`${readyMarker} **Labelled`)) }, {
+      outcome: "ready label added",
+      labels: ["slopbot:ready"],
+      newerKept: true,
+      staleKept: false,
+      lineKept: true,
     })
   })
 })
