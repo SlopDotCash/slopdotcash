@@ -61,9 +61,18 @@ function recordsOf(work: MergedWork<OpenCollection>, wanted: ReadonlySet<string>
   return records
 }
 
+function countedForm(record: Fields): Fields {
+  const { reviewDecision: _decision, activeReviewRequestCount: _requests, assignees: _assignees, files: _files, comments: _comments, reviews: _reviews, closingIssueIds: _issues, additions: _additions, deletions: _deletions, changedFiles: _changed, commitCount: _commits, closedBy: _closer, mergedBy: _merger, forcePushedBy: _pushers, counted: _counted, mentions: _mentions, ...summary } = record
+  return summary
+}
+
+function compared(records: ReadonlyMap<string, Fields>, counted: ReadonlySet<string>) {
+  return canonical([...records].map(([list, record]) => [list, counted.has(list) ? countedForm(record) : record] as const).sort(([left], [right]) => left.localeCompare(right)))
+}
+
 function holds(records: ReadonlyMap<string, Fields>, kind: string) {
   const fields = comparedFields.get(kind)
-  return fields !== undefined && fields.every((field) => [...records.values()].some((record) => record[field] !== undefined))
+  return fields !== undefined && fields.every((field) => [...records.values()].some((record) => (record.counted === true ? countedForm(record) : record)[field] !== undefined))
 }
 
 export function sameRecords(input: SameRecordInput): SameRecords {
@@ -74,7 +83,8 @@ export function sameRecords(input: SameRecordInput): SameRecords {
   const related = newlyRelated(input.base, { ...input.base, work: input.work, openIssues: [], openPullRequests: [] })
   for (const [id, records] of after) {
     const prior = before.get(id)
-    const equal = prior !== undefined && canonical([...prior.entries()].sort(([left], [right]) => left.localeCompare(right))) === canonical([...records.entries()].sort(([left], [right]) => left.localeCompare(right)))
+    const counted = new Set([...records].flatMap(([list, record]) => record.counted === true ? [list] : []))
+    const equal = prior !== undefined && compared(prior, counted) === compared(records, counted)
     const dirty = input.dirty.has(id)
     const mapped = input.logRead && [...input.logged.get(id) ?? []].every((kind) => holds(records, kind))
     const newReference = related.has(id)

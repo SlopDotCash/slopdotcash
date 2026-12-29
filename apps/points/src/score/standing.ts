@@ -25,8 +25,8 @@ export function sameActorUnit(earlier: CreditKey, key: CreditKey): boolean {
 /** @throws {never} */
 //@ pure
 export function otherMergedSource(earlier: CreditKey, key: CreditKey): boolean {
-  //@ ensures \result === (key.merged && earlier.merged && earlier.month === key.month && earlier.unit === key.unit && earlier.source !== key.source)
-  return key.merged && earlier.merged && earlier.month === key.month && earlier.unit === key.unit && earlier.source !== key.source;
+  //@ ensures \result === (key.merged && earlier.merged && earlier.project === key.project && earlier.month === key.month && earlier.unit === key.unit && earlier.source !== key.source)
+  return key.merged && earlier.merged && earlier.project === key.project && earlier.month === key.month && earlier.unit === key.unit && earlier.source !== key.source;
 }
 
 /** @throws {never} */

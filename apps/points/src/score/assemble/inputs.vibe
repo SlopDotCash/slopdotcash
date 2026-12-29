@@ -49,6 +49,7 @@ export interface CoverageSource {
   readonly reviews: ReadonlyArray<Review>
   readonly externalPrize: boolean
   readonly feeUnpaid?: boolean
+  readonly countedSince?: string
 }
 
 export function feeUnpaidOf(labels: ReadonlyArray<{ readonly name: string }>) {
@@ -367,7 +368,7 @@ effect function evaluatedSources(collection: Collection, reviewed: ReadonlyArray
   const openIssues = firstById(collection.openIssues)
   const openPullRequests = firstById(collection.openPullRequests)
   const artifacts = new Set<string>()
-  for (const artifact of [...reviewed, ...openPullRequests, ...resolved, ...openIssues]) artifacts.add(`${repositoryIdFromUrl(registry, artifact.url)}\u0000${artifact.number}`)
+  for (const artifact of [...reviewed, ...openPullRequests.filter((pull) => pull.counted !== true), ...resolved, ...openIssues]) artifacts.add(`${repositoryIdFromUrl(registry, artifact.url)}\u0000${artifact.number}`)
   const texts = new Map<string, PullTextSource>()
   for (const source of [...reviewed.flatMap(pullRequestTextSources), ...openPullRequests.flatMap(pullRequestTextSources), ...resolved.flatMap(issueTextSources), ...openIssues.flatMap(issueTextSources)]) {
     const existing = texts.get(source.id)
@@ -660,6 +661,7 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
       repositoryOf.set(pull.id, repository.target.id)
       closedRecords.push(pull)
       const found = underValuePolicy(closedAt) ? decisions.get(pull.id) : undefined
+      if (pull.counted === true && [found, joint.get(pull.id)].some((decision) => decision !== undefined && decision.status !== "missing")) refusals.push(new AssemblyRefused({ message: `Decided pull request ${pull.url} was counted and not read in full`, pullRequestIds: [pull.id] }))
       const { assessment: decision, reviewValues } = assessmentOf(found, { id: pull.id, repositories: names, acceptedAt: closedAt }, assessmentSourceAt(closedAt)) catch effect (error) => { return unassessable(error) }
       const assessment = mode === "historical" && decision?.tier === null ? null : decision
       closed.push({ id: pull.id, number: pull.number, repository: repository.target.id, project: repository.target.projectId, url: pull.url, title: pull.title, closedAt, author: pull.author, closedBy: pull.closedBy ?? null, ...(feeUnpaidOf(pull.labels) ? { feeUnpaid: true } : {}), headRefOid: pull.headRefOid, commits: evidenceCommits(jointCommits.get(pull.id), valueActors), reviews: reviewsOf(pull.reviews, untraced), assessment, reviewValues, externalPrize, ...(evaluationOf({ id: pull.id, author: pull.author, project: repository.target.projectId, createdAt: pull.createdAt, endedAt: closedAt }, evaluationRuns) ? { evaluationRun: true } : {}) })
@@ -694,9 +696,10 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
   if (refusals.length > 0) throw gathered(refusals)
   const penalties = try publishedPenalties(collection, closedRecords, repositoryOf)
   const ordered = [...merged].sort((left, right) => millisOf(right.mergedAt) - millisOf(left.mergedAt) || right.number - left.number || left.id.localeCompare(right.id))
+  const countedSince = new Map(closedRecords.flatMap((pull) => pull.counted === true ? [[pull.id, pull.createdAt] as const] : []))
   const sources: CoverageSource[] = [
     ...ordered.map((pull) => ({ id: pull.id, repository: pull.repository, number: pull.number, url: pull.url, acceptedAt: pull.mergedAt, merged: pull, author: pull.author, closedBy: null, reviews: pull.reviews, externalPrize: pull.externalPrize })),
-    ...closed.map((pull) => ({ id: pull.id, repository: pull.repository, number: pull.number, url: pull.url, acceptedAt: pull.closedAt, merged: undefined, author: pull.author, closedBy: pull.closedBy ?? null, reviews: pull.reviews, externalPrize: pull.externalPrize, ...(pull.feeUnpaid === true ? { feeUnpaid: true } : {}) })),
+    ...closed.map((pull) => ({ id: pull.id, repository: pull.repository, number: pull.number, url: pull.url, acceptedAt: pull.closedAt, merged: undefined, author: pull.author, closedBy: pull.closedBy ?? null, reviews: pull.reviews, externalPrize: pull.externalPrize, ...(pull.feeUnpaid === true ? { feeUnpaid: true } : {}), ...(countedSince.has(pull.id) ? { countedSince: countedSince.get(pull.id) ?? "" } : {}) })),
   ]
   const directCommits: DirectCommitSource[] = []
   for (const row of collection.directCommitRecords ?? []) {

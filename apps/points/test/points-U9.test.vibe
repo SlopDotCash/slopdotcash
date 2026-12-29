@@ -337,6 +337,48 @@ layer(webCrypto, { excludeTestServices: true, timeout: "900 seconds" })((it) => 
     }, { historical: [historicalRow], reviewed: [reviewedRow], ordinary: [[carrier.login, 30]] }))
   })
 
+  it.effect('A first shared unit credit records the split its score published, keeps a recorded split, and still refuses line evidence that contradicts it (spec/points/journal.md, "One current accepted unit is credited once with its whole value")', () => effect {
+    const snapshot = try decodeSnapshot((try promise(() => snapshotFile())).value)
+    const repository = "elizaOS/eliza"
+    const at = "2026-12-11T00:00:00.000Z"
+    const author = { id: "U_kgDOauthor", login: "author", kind: "User", avatarUrl: "", url: "https://github.com/author" }
+    const maintainer = { id: "U_kgDOmaintainer", login: "maintainer", kind: "User", avatarUrl: "", url: "https://github.com/maintainer" }
+    const bot = { id: "BOT_kgDOhelper", login: "helper", kind: "Bot", avatarUrl: "", url: "https://github.com/apps/helper" }
+    const shares = (number: number, split: ReadonlyArray<readonly [typeof author, number]>) => split.map(([actor, points]) => ({
+      id: `PR_shared${number}:merged:${actor.id}`, actor, category: "merged-pull-request", points: points / 30, scoreThirds: points / 10,
+      workUnitId: `wu_eliza_eliza_pr_${number}`, occurredAt: at, repository,
+      source: { id: `PR_shared${number}`, kind: "pull-request", number, title: "Shared work", url: `https://github.com/${repository}/pull/${number}` },
+      reason: "Merged pull request",
+    }))
+    const row = (number: number, status: string) => ({ pullRequestId: `PR_shared${number}`, pullRequestNumber: number, repository, status, recordDigest: status === "missing" ? null : "b".repeat(64) })
+    const contradicted = { rule: "changed-lines-v1", totalScoreThirds: 1, weights: [
+      { actorNodeId: author.id, actorLogin: author.login, changedLines: "1" }, { actorNodeId: maintainer.id, actorLogin: maintainer.login, changedLines: "9" },
+    ] }
+    const collected = (first: readonly [number, number], generatedAt: string) => ({
+      ...snapshot, generatedAt, reviewExclusions: [], window: { ...snapshot.window, from: "2026-11-15T00:00:00.000Z", to: generatedAt },
+      ledger: [
+        ...shares(9001, [[author, first[0]], [maintainer, first[1]]]),
+        ...shares(9002, [[author, 5], [maintainer, 5]]),
+        ...shares(9003, [[author, 7], [maintainer, 3]]),
+        ...shares(9004, [[author, 6], [bot, 4]]),
+      ],
+      valueAssessmentCoverage: [row(9001, "missing"), row(9002, "stale"), { ...row(9003, "missing"), implementationAllocation: contradicted }, row(9004, "missing")],
+    })
+    const store = try openStore(try promise(() => historyText()), null, [])
+    const repositories = repositoriesOf(registry, {})
+    const before = store.revisions.length
+    const recorded = () => store.revisions.slice(before).filter(({ award }) => award.sourceId.startsWith("PR_shared")).map(({ award }) => [award.sourceId, award.actor.login, award.amount]).sort((left, right) => JSON.stringify(left).localeCompare(JSON.stringify(right)))
+    try applySnapshots(store, repositories, [{ snapshot: collected([7, 3], "2026-12-20T00:00:00.000Z"), digest: "7".repeat(64) }], "2026-12-20T01:00:00.000Z")
+    const first = recorded()
+    try applySnapshots(store, repositories, [{ snapshot: collected([2, 8], "2026-12-21T00:00:00.000Z"), digest: "8".repeat(64) }], "2026-12-21T01:00:00.000Z")
+    const held = store.held.filter(({ subject }) => /PR_shared900[34]/u.test(subject)).map(({ reason }) => reason)
+    try Effect.try(() => assert.deepStrictEqual({ first, second: recorded(), held: [...new Set(held)].sort() }, {
+      first: [["PR_shared9001", "author", 7], ["PR_shared9001", "maintainer", 3], ["PR_shared9002", "author", 5], ["PR_shared9002", "maintainer", 5]],
+      second: first,
+      held: ["a first unit credit carries the value of its size band", "a shared unit credit needs complete changed-line evidence"],
+    }))
+  })
+
   it.effect('A legacy assessed review can retire while its implementation stays held (spec/points/journal.md, "A complete newer snapshot zeroes superseded credit inside its window"; spec/points/reviews.md, "Qualification excludes bots, self-review, repeated comments, empty reviews, and post-merge reviews")', () => effect {
     const fixture = try promise(() => legacyHeldReview())
     const targets = fixture.before.repositories.map((repository) => ({

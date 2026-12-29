@@ -207,7 +207,12 @@ told there is nothing there.
 The same secret reads `GET /api/v1/operator/card-totals`: which repositories
 have the gate, and how many pull requests were asked, cards saved and charges
 made, counted by day, repository, mode and state. It names no contributor, no
-card and no pull request, and it changes nothing.
+card and no pull request, and it changes nothing. `GET
+/api/v1/operator/fee-totals` answers the same secret with the pull requests
+that listed projects asked to pay the submission fee, the deposits kept, and
+what kept Slopbot fees left for their projects, counted by day and repository.
+It names no contributor, wallet, transaction or pull request, and it changes
+nothing.
 
 It also reads `GET /api/v1/operator/card-payees`, which lists the people named
 to be paid with the name Stripe gives, and `POST` there records a tax form that
@@ -353,6 +358,21 @@ pure def setupView(mayWrite: bool, isPayee: bool, payouts: O::PayoutPage): Setup
   else NoSetup
 pure def lawAStrangerSeesNothing(payouts: O::PayoutPage): bool = setupView(false, false, payouts) == NoSetup
 pure def lawBeingPaidGivesNoSetup(payouts: O::PayoutPage): bool = setupView(false, true, payouts) != WholeSetup
+```
+
+### Setup offers Sloperator once the gate is on, and says what a close costs
+
+Operator decision, 27 December 2026: while the gate is on, the setup page offers
+Sloperator, which can review, fix, merge or close pull requests for the
+maintainer. Beside the offer it says that a pull request Sloperator closes from
+the maintainer's account counts as their rejection, so the contributor may pay,
+and that they can waive it. While the gate is off the page does not mention it.
+The link goes through `/go/slopbot-setup/sloperator`, so its visits are counted
+apart from other links to Sloperator.
+
+```quint
+pure def offersSloperator(gateOn: bool): bool = gateOn
+pure def lawNoOfferBeforeTheGate(gateOn: bool): bool = not(gateOn) implies not(offersSloperator(gateOn))
 ```
 
 ### Samples cover each answer, card and charge

@@ -3,7 +3,7 @@ import { isoAt, millisOf } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
 import { helpedGit } from "@repo/platform/git/helper"
 import { temporaryFailure } from "@repo/platform/program"
-import { type CollectRun, type CollectionMode, type DecodedBase, Graphql, type RateLimitSnapshot, type SavedRead, type Savepoint, type ValueLoad, type RepositoryRegistry, auditOutcome, baseAfterAudit, verifyBase, startsShort, transportSummary, actionsToken, baseRegistryRelation, baseUsable, chainedMemo, collectionRegistryDigest, readRegistry, readSavepoint, restSummary, savepointUsable, writeSavepoint, collectRun, collectionBaseFormat, collectionPlan, collectionRulesDigest, deltaBaseProblem, dirtyList, newestEventSeq, readBaseFromEnv, scoredComparison, writeBaseToEnv, keptGraphql, keptNodeOptions, keptNodeSummary, recordVerification, collectArguments, collectionMemoFormat, collectorRenewal, collectedTargets, discussionCache, discussionCheckpoint, fetchRegistry, finalizedTracesLayer, graphqlClient, implementationCodeDigest, ingestionGitHub, keptRepositories, localGitObjectsFromEnv, localGitSummary, nativeLineProofReader, nativeProofReader, openImplementationMemo, openMemoFromEnv, publishedJournalReader, recordedRepositories, registrySnapshotManifests, snapshotAssembly, valueRepositories, writeImplementationMemo, writeMemo, writePartialMemo } from "@repo/points/collect"
+import { type CollectRun, type CollectionMode, type DecodedBase, Graphql, type RateLimitSnapshot, type SavedRead, type Savepoint, type ValueLoad, type RepositoryRegistry, auditOutcome, baseAfterAudit, verifyBase, startsShort, transportSummary, actionsToken, baseRegistryRelation, baseUsable, chainedMemo, collectionRegistryDigest, readRegistry, readSavepoint, restSummary, savepointUsable, writeSavepoint, collectRun, collectionBaseFormat, collectionPlan, collectionRulesDigest, deltaBaseProblem, dirtyList, newestEventSeq, readBaseFromEnv, scoredComparison, writeBaseToEnv, keptGraphql, keptNodeOptions, keptNodeSummary, recordVerification, collectArguments, collectionMemoFormat, collectorRenewal, collectedTargets, discussionCache, discussionCheckpoint, fetchRegistry, finalizedTracesLayer, graphqlClient, implementationCodeDigest, ingestionGitHub, keptRepositories, localGitObjectsFromEnv, localGitSummary, localRangeCommits, nativeLineProofReader, nativeProofReader, openImplementationMemo, openMemoFromEnv, publishedJournalReader, recordedRepositories, registrySnapshotManifests, snapshotAssembly, valueRepositories, writeImplementationMemo, writeMemo, writePartialMemo } from "@repo/points/collect"
 import { ValueEvidenceRefused } from "@repo/ports/points"
 import { landedSizesLayer } from "../value/landed/rows.vibe"
 import { collectValueInputs, valueLoad } from "../value/collect/inputs.vibe"
@@ -250,6 +250,7 @@ effect function written(args: ReadonlyArray<string>) {
   provide helpedGit(new URL(gitHelperProgram, import.meta.url)) {
     try scoped(effect {
       const local = try localGitObjectsFromEnv()
+      const rangeCommits = try localRangeCommits()
       const proofs = try nativeProofReader()
       const readLines = try nativeLineProofReader()
       const journal = try publishedJournalReader()
@@ -328,6 +329,7 @@ effect function written(args: ReadonlyArray<string>) {
               implementation: { proofs, readLines, journal, memo: lines },
               mode,
               dirty,
+              rangeCommits,
               ...((paths.savepoint === "" && paths.landed === "") || !keptAnswers ? {} : { onSaved }),
               ...(resume === undefined ? {} : { resume: resume.read }),
               ...(from === undefined ? {} : { base: from }),

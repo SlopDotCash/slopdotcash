@@ -55,7 +55,7 @@ export const pageDescriptions: Readonly<Record<string, string>> = {
   "/receipts": "Every monthly pool that paid outside contributors through Slop, with its payment record.",
   "/secure-your-repo": "A free private inbox for security reports on your open-source repo. Every report needs proof you can run, and spam is closed for you.",
   "/learn": "Learn to code with your own coding agent by making a first change to a real open-source project.",
-  "/referrals": "How Slop's referral program works: name your link, refer an open-source project, and the terms that apply.",
+  "/referrals": "Get $10 for each repo that adds Slopbot through your link, or refer an open-source project. The terms that apply.",
 };
 
 const slopbotPreview = {

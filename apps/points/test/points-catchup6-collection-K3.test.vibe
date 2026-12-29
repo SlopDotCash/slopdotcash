@@ -341,7 +341,7 @@ it.live('A step refused inside the joint source probe is reported with its stage
   const refused = { _tag: "Rejected", event: { type: "recordPage", page: "private page" }, state: { phase: "Collected", note: "private state" } }
   const graph = Layer.succeed(Graphql, {
     execute: () => Effect.fail(refused as unknown as GraphqlFailed),
-    compareCommitPage: () => Effect.succeed({}),
+    compareCommitPage: () => Effect.succeed({}), commitsFrom: () => Effect.succeed({}),
     ensureBudget: () => Effect.void,
     availableBudget: () => Effect.succeed(5000),
     tryReferenceDiscussion: () => Effect.succeed(null),
@@ -370,7 +370,7 @@ it.live('An unresolvable joint source in the value read is held on its single pr
         ? Effect.fail(new SourceNodeUnavailable({ message: "gone", sources: [{ nodeId: "PR_gone", reason: "NOT_FOUND" }] }))
         : Effect.fail({ _tag: "GraphqlFailed", message: "a later probe failed otherwise" } as unknown as GraphqlFailed)
     },
-    compareCommitPage: () => Effect.succeed({}),
+    compareCommitPage: () => Effect.succeed({}), commitsFrom: () => Effect.succeed({}),
     ensureBudget: () => Effect.void,
     availableBudget: () => Effect.succeed(5000),
     tryReferenceDiscussion: () => Effect.succeed(null),

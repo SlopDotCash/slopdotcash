@@ -111,6 +111,7 @@ export function App({ runtime, hostname, content, account, registry, prize }: Ap
         <a href="/blog">Blog</a>
         <ExternalLink href="https://slop.cash/go/slop-cash/sloperator">Sloperator</ExternalLink>
         <ExternalLink href="https://slop.cash/go/slop-cash/slop-tech">Slop Tech</ExternalLink>
+        <ExternalLink href="https://slop.cash/go/slop-cash/vibestack">Vibestack</ExternalLink>
         <ExternalLink href={SOURCE_REPOSITORY}>GitHub</ExternalLink>
         <ExternalLink href="https://x.com/SlopCash">X</ExternalLink>
         <ExternalLink href="https://www.linkedin.com/company/slop-cash">LinkedIn</ExternalLink>

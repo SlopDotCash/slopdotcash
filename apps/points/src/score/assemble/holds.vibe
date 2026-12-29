@@ -7,6 +7,7 @@ import { valuePolicyAt } from "../../kernels/scoring/legacyV2.ts"
 import { reviewExclusionReason } from "../../kernels/scoring/reviewBody.ts"
 import { AssemblyRefused, type Collection } from "../../collect/run/pipeline.vibe"
 import type { AssemblyHold } from "../../client/snapshot/schema.vibe"
+import { countingTimes } from "../../collect/run/leftOut.vibe"
 import type { CoverageSource } from "./inputs.vibe"
 
 const nodeTokens = /[A-Za-z0-9_=-]+/gu
@@ -214,6 +215,8 @@ export function assemblyHoldsOf(holds: ReadonlyArray<AttributionHold>, sources: 
         )
         if (reason === "qualifies" && review.submittedAt !== null) times.add(review.submittedAt)
       }
+      const openedAt = source.countedSince === undefined ? Number.NaN : Math.max(millisOf(source.countedSince), valuePolicyAt)
+      if (Number.isFinite(openedAt)) for (const time of countingTimes(acceptedAt, openedAt, acceptedAt)) times.add(new Date(time).toISOString())
     }
     for (const occurredAt of times) listed.push({ pullRequestId: source.id, repository: source.repository, occurredAt })
   }
