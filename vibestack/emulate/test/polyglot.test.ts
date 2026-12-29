@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift bitso-ripio-belvo SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-bitso-ripio-belvo-");
+    writeFiles(root, {
+      "src/App.swift": ["import Bitso", "import Ripio", "import Belvo"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["belvo", "bitso", "ripio"]);
+  });
+});
