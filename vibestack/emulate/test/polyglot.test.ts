@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees dbname-schema-tableprefix env vars", () => {
+    const root = makeTempDir("vs-emu-dbname-schema-tableprefix-env-");
+    writeFiles(root, {
+      "src/env.ts": ["export const v0 = process.env.MONGODB_DATABASE_NAME;",
+        "export const v1 = process.env.SUPABASE_SCHEMA_NAME;",
+        "export const v2 = process.env.DYNAMODB_TABLE_PREFIX;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["dynamodb", "mongodb", "supabase"]);
+  });
+});
