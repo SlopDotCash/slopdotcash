@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees redis-postgres-mysql-host env vars", () => {
+    const root = makeTempDir("vs-emu-redis-postgres-mysql-host-env-");
+    writeFiles(root, {
+      "src/env.ts": ["export const v0 = process.env.REDIS_HOST;",
+        "export const v1 = process.env.POSTGRES_HOST;",
+        "export const v2 = process.env.MYSQL_HOST;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["mysql", "postgres", "redis"]);
+  });
+});
