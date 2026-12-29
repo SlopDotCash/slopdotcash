@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "@effect/vitest";
-import { copyLocalImports } from "../../compare.ts";
+import { copyGitImports, copyLocalImports } from "../../compare.ts";
 import { loadConfig, OWNER_MANIFEST_FILES, ownerConfigFor, validateOwnerDir } from "../../config.ts";
 import { isExploreExcludedPath, nonTsExploreInputs, resolveExplorePlan } from "../../explore.ts";
 import { CHECK_MANIFEST_VERSION, GEN_MANIFEST_VERSION, genManifestInputs, writeCheckManifest, writeGenManifest } from "../../gen-fast.ts";
@@ -892,6 +892,28 @@ console.log("pyright 1.1.400");
       /local import collision/u,
     );
     expect(fs.readFileSync(path.join(destDir, "helper.md"), "utf8")).toBe("# Helper A\n");
+  });
+
+  it("copies git-ref imports from the committed tree, not the working tree", () => {
+    const root = makeProject({
+      "spec/index.md": 'import helper.* from "./helper"\n',
+      "spec/helper.md": '# Helper committed\nimport deep.* from "./deep"\n',
+      "spec/deep.md": "# Deep committed\n",
+    });
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8" });
+    git("init", "-q");
+    git("add", ".");
+    git("-c", "user.email=test@example.com", "-c", "user.name=Test", "commit", "-qm", "spec");
+    fs.writeFileSync(path.join(root, "spec/helper.md"), '# Helper working tree\nimport deep.* from "./deep"\n');
+    fs.writeFileSync(path.join(root, "spec/deep.md"), "# Deep working tree\n");
+    const scratch = temps.makeTempDir("vs-copy-git-imports-");
+    const destDir = path.join(scratch, "spec");
+    fs.mkdirSync(destDir, { recursive: true });
+    copyGitImports('import helper.* from "./helper"\n', "HEAD", root, "spec", destDir);
+    expect(fs.readFileSync(path.join(destDir, "helper.md"), "utf8")).toBe(
+      '# Helper committed\nimport deep.* from "./deep"\n',
+    );
+    expect(fs.readFileSync(path.join(destDir, "deep.md"), "utf8")).toBe("# Deep committed\n");
   });
 });
 

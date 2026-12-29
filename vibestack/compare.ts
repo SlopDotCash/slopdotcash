@@ -51,7 +51,10 @@ export interface CompareResult {
 const PRIMITIVE_DAFNY: Record<string, string> = { int: "int", bool: "bool", str: "string" };
 const TRIED_QUINT: Record<string, string> = { int: "(-1).to(6)", bool: "Set(true, false)", str: 'Set("", "a", "b")' };
 
-function loadSpecSource(specRef: string, cwd: string): { text: string; dir?: string; label: string } {
+function loadSpecSource(
+  specRef: string,
+  cwd: string,
+): { text: string; dir?: string; git?: { ref: string; cwd: string; dir: string }; label: string } {
   const resolved = path.resolve(cwd, specRef);
   if (fs.existsSync(resolved) && fs.statSync(resolved).isFile()) {
     return { text: fs.readFileSync(resolved, "utf8"), dir: path.dirname(resolved), label: specRef };
@@ -59,9 +62,9 @@ function loadSpecSource(specRef: string, cwd: string): { text: string; dir?: str
   const colon = specRef.indexOf(":");
   if (colon > 0 && !path.isAbsolute(specRef)) {
     const text = execFileSync("git", ["show", specRef], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-    const relDir = path.dirname(specRef.slice(colon + 1));
-    const localDir = path.resolve(cwd, relDir);
-    return { text, dir: fs.existsSync(localDir) ? localDir : undefined, label: specRef };
+    const ref = specRef.slice(0, colon);
+    const dir = path.posix.dirname(specRef.slice(colon + 1).split(path.sep).join("/"));
+    return { text, git: { ref, cwd, dir }, label: specRef };
   }
   throw new Error(`spec not found: ${specRef}`);
 }
@@ -98,6 +101,59 @@ export function copyLocalImports(
       }
     } else fs.writeFileSync(dest, importedText);
     copyLocalImports(importedText, path.dirname(from), path.dirname(dest), seen, resolvedBound);
+  }
+}
+
+export function copyGitImports(
+  specText: string,
+  gitRef: string,
+  cwd: string,
+  srcDir: string,
+  destFileDir: string,
+  seen = new Set<string>(),
+  specRootBound = destFileDir,
+): void {
+  const resolvedBound = path.resolve(specRootBound);
+  for (const m of specText.matchAll(/\bimport\s+[\w.*]+(?:\s+as\s+\w+)?\s+from\s+"([^"]+)"/g)) {
+    const target = m[1];
+    if (isStd(target) || target.startsWith("std/")) continue;
+    const candidates = target.endsWith(".md") ? [target] : [`${target}.md`, `${target}/index.md`];
+    let matched: { rel: string; gitPath: string; text: string } | undefined;
+    for (const rel of candidates) {
+      const gitPath = path.posix.normalize(path.posix.join(srcDir, rel));
+      if (gitPath === ".." || gitPath.startsWith("../") || path.posix.isAbsolute(gitPath)) continue;
+      try {
+        const type = execFileSync("git", ["cat-file", "-t", `${gitRef}:${gitPath}`], {
+          cwd,
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "pipe"],
+        }).trim();
+        if (type !== "blob") continue;
+        const text = execFileSync("git", ["show", `${gitRef}:${gitPath}`], {
+          cwd,
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "pipe"],
+        });
+        matched = { rel, gitPath, text };
+        break;
+      } catch {
+        continue;
+      }
+    }
+    if (!matched) continue;
+    const from = `${gitRef}:${matched.gitPath}`;
+    if (seen.has(from)) continue;
+    const dest = path.resolve(destFileDir, matched.rel);
+    const relFromBound = path.relative(resolvedBound, dest);
+    if (relFromBound.startsWith("..") || path.isAbsolute(relFromBound)) continue;
+    seen.add(from);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    if (fs.existsSync(dest)) {
+      if (fs.readFileSync(dest, "utf8") !== matched.text) {
+        throw new Error(`local import collision: ${from} and the file already copied to ${dest} differ`);
+      }
+    } else fs.writeFileSync(dest, matched.text);
+    copyGitImports(matched.text, gitRef, cwd, path.posix.dirname(matched.gitPath), path.dirname(dest), seen, resolvedBound);
   }
 }
 
@@ -379,8 +435,10 @@ export async function compareSpecs(specAPath: string, specBPath: string, opts: C
   try {
     const specDir = path.join(scratch, "spec");
     fs.mkdirSync(specDir, { recursive: true });
-    copyLocalImports(srcA.text, srcA.dir, specDir);
-    copyLocalImports(srcB.text, srcB.dir, specDir);
+    for (const src of [srcA, srcB]) {
+      if (src.git) copyGitImports(src.text, src.git.ref, src.git.cwd, src.git.dir, specDir);
+      else copyLocalImports(src.text, src.dir, specDir);
+    }
     fs.writeFileSync(path.join(specDir, "v1.md"), srcA.text);
     fs.writeFileSync(path.join(specDir, "v2.md"), srcB.text);
 
