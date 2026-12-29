@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin gusto-rippling-lattice SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-gusto-rippling-lattice-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.gusto.Client", "import com.rippling.Client", "import com.lattice.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["gusto", "lattice", "rippling"]);
+  });
+});
