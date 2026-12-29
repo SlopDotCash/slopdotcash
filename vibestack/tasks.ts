@@ -69,6 +69,7 @@ function isRuntimeToolchainRef(value: string): boolean {
 }
 
 export function stripJsonc(text: string): string {
+  text = text.replace(/^\uFEFF/, "");
   let out = "";
   let inString = false;
   let escape = false;
