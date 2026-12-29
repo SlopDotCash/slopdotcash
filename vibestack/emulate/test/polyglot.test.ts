@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin quadpay-splitit-tabby SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-quadpay-splitit-tabby-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.quadpay.Client", "import com.splitit.Client", "import com.tabby.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["quadpay", "splitit", "tabby"]);
+  });
+});
