@@ -42,6 +42,8 @@ schema ReceiptEvent { case_revision: number; at: string }
 
 const releaseLimit = 3
 const outcomeLimit = 500
+const refundSilentMs = 1_209_600_000
+const keptAfterClosedMs = 604_800_000
 const sweepMs = 30_000
 
 const ownersTold: ClaimTry = "OwnersTold"
@@ -80,7 +82,7 @@ export effect function releaseUnpaid(mode: ReportDepositMode, at: string) {
 }
 
 export effect function decideOutcomes(mode: ReportDepositMode, nowMs: number, at: string) {
-  const found = try rows(OutcomeRow, sql`SELECT d.case_id, d.paid_at, c.receipt_state, c.appeal_state, c.next_action, c.revision AS case_revision,
+  const found = try rows(OutcomeRow, sql`SELECT * FROM (SELECT d.case_id, d.paid_at, c.receipt_state, c.appeal_state, c.next_action, c.revision AS case_revision,
       (SELECT json_extract(p.manifest, '$.security.reportDeposit') = 0 FROM projects p WHERE p.id = d.project_id) AS project_off,
       (SELECT i.review_decision FROM security_submission_intake i WHERE i.case_id = d.case_id) AS review_decision,
       (SELECT e.at FROM security_case_events e WHERE e.case_id = d.case_id AND e.kind IN ('decide', 'decide-appeal') ORDER BY e.case_revision DESC LIMIT 1) AS closed_at,
@@ -89,8 +91,15 @@ export effect function decideOutcomes(mode: ReportDepositMode, nowMs: number, at
       (SELECT MAX(e.case_revision) FROM security_case_events e WHERE e.case_id = d.case_id AND e.kind = 'request-information' AND e.actor_github_id <> ${routineActorGithubId}) AS request_revision,
       (SELECT MAX(e.case_revision) FROM security_case_events e WHERE e.case_id = d.case_id AND e.kind = 'report-revised') AS revised_revision
     FROM security_report_deposits d JOIN security_cases c ON c.id = d.case_id
-    WHERE d.mode = 'asked' AND d.paid_at IS NOT NULL AND d.outcome IS NULL
-    ORDER BY d.paid_at ASC, d.case_id ASC LIMIT ${outcomeLimit}`)
+    WHERE d.mode = 'asked' AND d.paid_at IS NOT NULL AND d.outcome IS NULL)
+    WHERE ${mode} <> 'live' OR project_off = 1 OR receipt_state = 'confirmed'
+      OR (receipt_state = 'triaging' AND appeal_state <> 'returned')
+      OR (receipt_state = 'received' AND (review_decision = 'forward' OR CAST(strftime('%s', paid_at) AS INTEGER) * 1000 <= ${nowMs - refundSilentMs}))
+      OR (receipt_state = 'needs-information' AND (next_action IS NULL OR next_action <> ${routineProofNextAction}) AND request_revision IS NOT NULL AND revised_revision > request_revision)
+      OR (receipt_state IN ('duplicate', 'out-of-scope') AND appeal_state <> 'open' AND closed_at IS NOT NULL AND CAST(strftime('%s', closed_at) AS INTEGER) * 1000 <= ${nowMs - keptAfterClosedMs})
+      OR (receipt_state = 'rejected' AND (decide_actor IS NULL OR decide_actor = ${routineActorGithubId} OR (CASE WHEN json_valid(decide_detail) THEN json_extract(decide_detail, '$.spam') END) IS NOT 1
+        OR (appeal_state <> 'open' AND closed_at IS NOT NULL AND CAST(strftime('%s', closed_at) AS INTEGER) * 1000 <= ${nowMs - keptAfterClosedMs})))
+    ORDER BY paid_at ASC, case_id ASC LIMIT ${outcomeLimit}`)
   const db = try D1
   let decided = 0
   for (const row of found) {

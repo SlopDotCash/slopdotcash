@@ -593,5 +593,21 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       { decidedFirst: first.decided, landed, racedAppeal: raced?.appeal, late },
       { decidedFirst: 2, landed: [200], racedAppeal: "open", late: { [acknowledged]: ["refund_due", "responded"], [silent]: ["refund_due", "silent"], [noProof]: ["refund_due", "responded"], [spam]: ["kept_due", "spam"], [appealed]: [null, null], [racing]: [null, null] } },
     )
+
+    try promise(() => world.db.batch([
+      world.db.prepare(`WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < 500)
+        INSERT INTO security_cases (id, project_id, advisory_repository, advisory_ghsa, reporter_github_id, reporter_github_login, submission_state, received_at, verified_at, verified_by_github_id, receipt_state, remediation_state, award_state, payment_state, disclosure_state, recognition, appeal_state, revision, created_at, updated_at)
+        SELECT 'sc_deposit_waiting_' || n, 'intake-fixture', 'slop-test/intake', NULL, '53999', 'member-53999', 'verified', ?1, ?1, ?2, 'disputed', 'not-started', 'not-applicable', 'not-applicable', 'embargoed', 'private', 'none', 1, ?1, ?1 FROM seq`).bind(at(start), maintainer),
+      world.db.prepare(`INSERT INTO security_cases (id, project_id, advisory_repository, advisory_ghsa, reporter_github_id, reporter_github_login, submission_state, received_at, verified_at, verified_by_github_id, receipt_state, remediation_state, award_state, payment_state, disclosure_state, recognition, appeal_state, revision, created_at, updated_at)
+        VALUES ('sc_deposit_due_behind_waiting', 'intake-fixture', 'slop-test/intake', NULL, '53999', 'member-53999', 'verified', ?1, ?1, ?2, 'confirmed', 'not-started', 'not-applicable', 'not-applicable', 'embargoed', 'private', 'none', 1, ?1, ?1)`).bind(at(start), maintainer),
+      world.db.prepare(`WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < 500)
+        INSERT INTO security_report_deposits (case_id, project_id, item, mode, slop_amount, slop_per_usd, asked_at, paid_at)
+        SELECT 'sc_deposit_waiting_' || n, 'intake-fixture', 'deposit-waiting-item-' || n, 'asked', '1', '395', ?1, ?1 FROM seq`).bind(at(start)),
+      world.db.prepare("INSERT INTO security_report_deposits (case_id, project_id, item, mode, slop_amount, slop_per_usd, asked_at, paid_at) VALUES ('sc_deposit_due_behind_waiting', 'intake-fixture', 'deposit-due-item', 'asked', '1', '395', ?1, ?2)").bind(at(start), at(start + hour)),
+    ]))
+    try swept(deposits, "live")
+    const [waiting] = try promise(() => rows(world, "SELECT COUNT(*) AS count FROM security_report_deposits WHERE substr(case_id, 1, 19) = 'sc_deposit_waiting_' AND outcome IS NULL"))
+    const behind = try depositRow(world, "sc_deposit_due_behind_waiting")
+    try same({ waiting: waiting?.count, behind: behind === null ? null : [behind.outcome, behind.reason] }, { waiting: 500, behind: ["refund_due", "responded"] })
   })
 })

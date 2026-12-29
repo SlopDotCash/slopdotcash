@@ -240,10 +240,11 @@ pure def lawRecordedClaimTryIsFinal(notice: ClaimNotice, result: ClaimTry, nowMs
 
 ### A paid deposit is sent back on a first response and kept only after a keeping close stood seven days
 
-The same sweep reads at most 500 paid asked rows with no outcome, oldest
-payment first, and sets an outcome from the report's stored state
-(`reportDepositOutcome`). Sent back: the mode is not `live` or the project
-turned the deposit off; the report got a first response that is not a
+The same sweep reads at most 500 paid asked rows with no outcome whose
+stored state already gives an outcome, oldest payment first, so rows that
+still wait never hide a later row that is due, and sets an outcome from the
+report's stored state (`reportDepositOutcome`). Sent back: the mode is not
+`live` or the project turned the deposit off; the report got a first response that is not a
 keeping close (a maintainer's routing approval while it is received, a
 person's request for information the reporter answered with a newer version,
 in triage unless an appeal returned it to the owner, confirmed, or any
