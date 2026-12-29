@@ -126,14 +126,20 @@ function wellFormedGif(bytes: Uint8Array): boolean {
     }
   };
   let hasGraphic = false;
+  let pendingGraphicControl = false;
   while (offset < bytes.length) {
     const block = bytes[offset];
     if (block === 0x3b) return hasGraphic && offset === bytes.length - 1;
     if (block === 0x21) {
       if (offset + 2 >= bytes.length) return false;
+      if (at(bytes, offset + 1) === 0xf9) {
+        if (pendingGraphicControl) return false;
+        pendingGraphicControl = true;
+      }
       if (at(bytes, offset + 1) === 0x01) {
         if (at(bytes, offset + 2) !== 0x0c || offset + 15 > bytes.length) return false;
         hasGraphic = true;
+        pendingGraphicControl = false;
       }
       offset += 2;
       if (!subBlocks()) return false;
@@ -141,6 +147,7 @@ function wellFormedGif(bytes: Uint8Array): boolean {
       if (offset + 10 > bytes.length) return false;
       if (at(bytes, offset + 5) + (at(bytes, offset + 6) << 8) === 0 || at(bytes, offset + 7) + (at(bytes, offset + 8) << 8) === 0) return false;
       hasGraphic = true;
+      pendingGraphicControl = false;
       const packed = at(bytes, offset + 9);
       offset += 10;
       if (packed & 0x80) offset += 3 * 2 ** ((packed & 0x07) + 1);
