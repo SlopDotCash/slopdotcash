@@ -1,8 +1,4 @@
-// Spec: OpenType spec, 'post' table (https://learn.microsoft.com/en-us/typography/opentype/spec/post)
-// — post is a required table in every sfnt font and its fixed header is 32 bytes
-// (version, italicAngle, underline position/thickness, isFixedPitch, and the
-// Type 42 / Type 1 memory bounds); kerx kerning pairs without that naming
-// table beside them do not make a complete font.
+// spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import { describe, expect, it } from "vitest";
 import { wellFormedImage } from "../src/scanner/inspect/images.ts";
 const header = (): number[] => {
@@ -74,7 +70,7 @@ const woffSized = (pairs: ReadonlyArray<readonly [string, number[], number?]>): 
   const head = [...ascii("wOFF"), ...u32(0x00010000), ...u32(offset), ...u16(pairs.length), ...u16(0)];
   return new Uint8Array([...head, ...new Array<number>(44 - head.length).fill(0), ...entries, ...data]);
 };
-describe("scanner sfnt kerx without post (OpenType post table spec: required, 32-byte fixed header)", () => {
+describe("scanner sfnt kerx without post (OpenType post table spec: required, 32-byte fixed header) (spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries")", () => {
   it("admits a font whose kerx is beside its required post table", () => {
     expect(wellFormedImage("a.ttf", sfnt(["head", "hhea", "maxp", "name", "OS/2", "kerx", "post"]))).toBe("sfnt");
     expect(wellFormedImage("a.ttf", sfnt(["post", "kerx", "OS/2", "name", "maxp", "hhea", "head"]))).toBe("sfnt");
