@@ -151,6 +151,8 @@ describe("redact.ts secret leak and DAG fixes", () => {
       `password=${value}&user=alice`,
       `session=${value}; Path=/`,
       `theme=dark; session=${value}`,
+      `Cookie: session=${value}; Path=/`,
+      `login failed password=${value} user=alice`,
       `x=1;token=${value}`,
     ]) {
       const scrubbed = redactStringSecrets(text);
@@ -159,6 +161,7 @@ describe("redact.ts secret leak and DAG fixes", () => {
       expect(findSecrets(scrubbed)).toEqual([]);
     }
     expect(redactStringSecrets(`session=${value}; Path=/`)).toContain("Path=/");
+    expect(redactStringSecrets(`Cookie: session=${value}; Path=/`)).toContain("Path=/");
     expect(redactStringSecrets(`cb?token=${value};page=2`)).toContain("page=2");
     expect(redactUrl(`https://example.com/cb?a=1;token=${value}`)).not.toContain(value);
   });
