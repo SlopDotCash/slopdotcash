@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees list-form-campaign env vars", () => {
+    const root = makeTempDir("vs-emu-list-form-campaign-env-");
+    writeFiles(root, {
+      "src/env.ts": ["export const v0 = process.env.MAILCHIMP_LIST_ID;",
+        "export const v1 = process.env.TYPEFORM_FORM_ID;",
+        "export const v2 = process.env.SENDGRID_CAMPAIGN_ID;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["mailchimp", "sendgrid", "typeform"]);
+  });
+});
