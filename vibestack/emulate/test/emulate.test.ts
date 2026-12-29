@@ -502,6 +502,10 @@ describe("emulate/fixtures", () => {
     expect(() =>
       matcher.match({ path: "/v1/chat/completions", model: "gpt-4o", messages: [{ role: "user", content: "unmapped prompt" }] }),
     ).toThrow(UnmatchedCannedRequestError);
+    // The unmatched invocation still counts: 2 weather + 1 stream + 1 unmatched.
+    expect(matcher.callCount).toBe(4);
+    expect(matcher.calls).toHaveLength(4);
+    expect(matcher.calls[3]).toMatchObject({ callCount: 4, ruleId: "<unmatched>" });
 
     matcher.reset();
     expect(matcher.callCount).toBe(0);
