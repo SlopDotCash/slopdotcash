@@ -804,6 +804,9 @@ console.log("pyright 1.1.400");
       const unknownRes = await check(root, false, undefined, "normal", { only: ["notastage"] });
       expect(unknownRes.ok).toBe(false);
       expect(unknownRes.results[0]?.summary).toContain('unknown --only target "notastage"');
+      const emptyOwnerRes = await check(root, false, undefined, "normal", { only: ["owner:"] });
+      expect(emptyOwnerRes.ok).toBe(false);
+      expect(emptyOwnerRes.results[0]?.summary).toContain('unknown --only target "owner:"');
 
       const typesOnly = await check(root, "frozen", undefined, "normal", { only: ["types"] });
       expect(typesOnly.ok).toBe(true);
