@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names kaleyra-gupshup-msg91 hosts", () => {
+    const root = makeTempDir("vs-emu-kaleyra-gupshup-msg91-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://api.kaleyra.com";',
+        'export const u1 = "https://api.gupshup.com";',
+        'export const u2 = "https://api.msg91.com";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["gupshup", "kaleyra", "msg91"]);
+  });
+});
