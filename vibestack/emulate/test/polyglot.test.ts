@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees card-account-transaction env vars", () => {
+    const root = makeTempDir("vs-emu-card-account-transaction-env-");
+    writeFiles(root, {
+      "src/env.ts": ["export const v0 = process.env.LITHIC_CARD_ID;",
+        "export const v1 = process.env.MARQETA_ACCOUNT_ID;",
+        "export const v2 = process.env.GALILEO_TRANSACTION_ID;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["galileo", "lithic", "marqeta"]);
+  });
+});
