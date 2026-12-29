@@ -3,7 +3,7 @@ import { assert, layer } from "@effect/vitest"
 import { FetchHttpClient } from "effect/http"
 import type { D1Database } from "@repo/platform/bindings"
 import { webCrypto } from "@repo/platform/crypto"
-import { d1 } from "@repo/platform/d1"
+import { D1, d1, sql } from "@repo/platform/d1"
 import { github } from "@repo/platform/github"
 import { GitHubApp } from "@repo/platform/github/app"
 import { database, migrate, startWorker } from "@repo/platform/testing"
@@ -1212,6 +1212,59 @@ layer(World, { timeout: "240 seconds" })((it) => {
       queued: [1, 2],
       first: 1,
       claimed: [1, 2].map((number) => ({ pull_number: number, next_check_at: iso(tRun + 10 * 60_000) })),
+    })
+  })
+  it.effect('A watch cover recorded between reading a due standing deposit and writing its outcome holds the refund until that cover clears, while a strike cover still keeps its deposit (spec/fees/submissionFeeStandingDeposits.md, "Coverage respects the cap, prior merge, withdrawal wait, and irreversible strikes")', () => effect {
+    const { fees } = try FeeWorld
+    const tRun = Date.parse("2027-03-20T00:00:00.000Z")
+    const watchPull = try opened("Opened before the withdrawal, covered on a late gate run", Date.parse("2027-02-02T00:00:00.000Z"))
+    const strikePull = try opened("Covered and struck", Date.parse("2027-02-02T00:00:00.000Z"))
+    try Effect.promise(() => fees.db.batch([
+      fees.db.prepare(
+        `INSERT INTO standing_deposits (id, github_id, round, item, slop_amount, slop_per_usd, asked_at, paid_at, paid_network, paid_deposit_id, withdraw_requested_at)
+         VALUES ('sd_refund_cover_race', 9601, 1, ?, '755000000000000000000', '75.4717', '2027-02-01T00:00:00.000Z', '2027-02-01T00:00:00.000Z', 'robinhood-standing', 9601, '2027-02-03T00:00:00.000Z')`,
+      ).bind(`0x${"9601".padStart(64, "0")}`),
+      fees.db.prepare(
+        `INSERT INTO standing_deposits (id, github_id, round, item, slop_amount, slop_per_usd, asked_at, paid_at, paid_network, paid_deposit_id)
+         VALUES ('sd_kept_cover_race', 9602, 1, ?, '755000000000000000000', '75.4717', '2027-02-01T00:00:00.000Z', '2027-02-01T00:00:00.000Z', 'robinhood-standing', 9602)`,
+      ).bind(`0x${"9602".padStart(64, "0")}`),
+      fees.db.prepare(
+        `INSERT INTO standing_deposit_covers (repository_id, pull_number, deposit_id, github_id, project_id, installation_id, owner, repo, opened_at, window_start, covered_at, state, pr_open, strike_seen_at, next_check_at, updated_at)
+         VALUES (?, ?, 'sd_kept_cover_race', 9602, ?, ?, 'ada', 'widgets', '2027-02-02T00:00:00.000Z', '2027-02-02T00:00:00.000Z', '2027-02-02T00:00:00.000Z', 'strike', 0, '2027-02-23T00:00:00.000Z', NULL, '2027-02-25T00:00:00.000Z')`,
+      ).bind(repositoryId, strikePull, projectId, installationId),
+    ]))
+    let raced = false
+    try at(tRun, effect {
+      const store = try D1
+      provide Layer.succeed(D1, {
+        ...store,
+        batch: (statements) => effect {
+          if (!raced && statements.some((statement) => statement.text.includes("UPDATE standing_deposits"))) {
+            raced = true
+            try store.run(sql`INSERT INTO standing_deposit_covers (repository_id, pull_number, deposit_id, github_id, project_id, installation_id, owner, repo, opened_at, window_start, covered_at, state, pr_open, strike_seen_at, next_check_at, updated_at)
+              VALUES (${repositoryId}, ${watchPull}, 'sd_refund_cover_race', 9601, ${projectId}, ${installationId}, 'ada', 'widgets', '2027-02-02T00:00:00.000Z', '2027-02-02T00:00:00.000Z', ${iso(tRun)}, 'watch', 1, NULL, '2027-04-01T00:00:00.000Z', ${iso(tRun)})`)
+          }
+          return try store.batch(statements)
+        },
+      }) {
+        return try checkStandingDeposits()
+      }
+    })
+    const depositsOf = effect () => (try Effect.promise(() => fees.db.prepare("SELECT id, outcome, outcome_reason, strike_repository_id, strike_pull_number FROM standing_deposits WHERE id IN ('sd_refund_cover_race', 'sd_kept_cover_race') ORDER BY id").all())).results
+    const afterRace = try depositsOf()
+    try Effect.promise(() => fees.db.prepare("UPDATE standing_deposit_covers SET state = 'clear', pr_open = 0, next_check_at = NULL, updated_at = ? WHERE deposit_id = 'sd_refund_cover_race'").bind(iso(tRun + hour)).run())
+    try at(tRun + hour, checkStandingDeposits())
+    const afterClear = try depositsOf()
+    try same({ raced, afterRace, afterClear }, {
+      raced: true,
+      afterRace: [
+        { id: "sd_kept_cover_race", outcome: "kept_due", outcome_reason: "strike", strike_repository_id: repositoryId, strike_pull_number: strikePull },
+        { id: "sd_refund_cover_race", outcome: null, outcome_reason: null, strike_repository_id: null, strike_pull_number: null },
+      ],
+      afterClear: [
+        { id: "sd_kept_cover_race", outcome: "kept_due", outcome_reason: "strike", strike_repository_id: repositoryId, strike_pull_number: strikePull },
+        { id: "sd_refund_cover_race", outcome: "refund_due", outcome_reason: "withdrawn", strike_repository_id: null, strike_pull_number: null },
+      ],
     })
   })
 })
