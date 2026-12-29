@@ -194,6 +194,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       extraKey: outcome(try area.request(codePath, { json: { code: "valid-name", ref: "x" }, as: alice })),
       missingCode: outcome(try area.request(codePath, { json: {}, as: alice })),
       notText: try choose(5, alice),
+      doubleHyphen: try choose("a--b", admin),
     }
 
     try orDie(Effect.try(() => {
@@ -289,6 +290,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
         extraKey: [400, "invalid_request"],
         missingCode: [400, "invalid_request"],
         notText: [422, "invalid_code"],
+        doubleHyphen: [200, "a--b"],
       },
       steps: [
         [422, "invalid_code"],
