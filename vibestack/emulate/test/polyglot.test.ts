@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust priceline-agoda-trivago crates", () => {
+    const root = makeTempDir("vs-emu-rust-priceline-agoda-trivago-");
+    writeFiles(root, {
+      "src/main.rs": ["use priceline::Client;", "use agoda::Client;", "use trivago::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["agoda", "priceline", "trivago"]);
+  });
+});
