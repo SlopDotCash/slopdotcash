@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust dogecoin-monero-zcash crates", () => {
+    const root = makeTempDir("vs-emu-rust-dogecoin-monero-zcash-");
+    writeFiles(root, {
+      "src/main.rs": ["use dogecoin::Client;", "use monero::Client;", "use zcash::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["dogecoin", "monero", "zcash"]);
+  });
+});
