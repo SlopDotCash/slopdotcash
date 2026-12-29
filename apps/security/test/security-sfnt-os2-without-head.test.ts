@@ -22,12 +22,12 @@ const body = (tag: string): number[] =>
     ? header()
     : tag === "head:53"
       ? header().slice(0, 53)
-      : tag === "head:12"
+      : tag === "head:12" || tag === "bhed:12"
         ? header().slice(0, 12)
         : tag === "OS/2"
           ? new Array<number>(68).fill(0)
           : [0, 0, 0, 0];
-const name = (tag: string): string => (tag.startsWith("head:") ? "head" : tag);
+const name = (tag: string): string => (tag.startsWith("head:") ? "head" : tag.startsWith("bhed:") ? "bhed" : tag);
 const u16 = (value: number): number[] => [(value >> 8) & 0xff, value & 0xff];
 const u32 = (value: number): number[] => [(value >>> 24) & 0xff, (value >>> 16) & 0xff, (value >>> 8) & 0xff, value & 0xff];
 const ascii = (text: string): number[] => [...text].map((char) => char.charCodeAt(0));
@@ -76,5 +76,9 @@ describe('scanner sfnt OS/2 without head (spec/security/admission.md, "Every rev
     expect(wellFormedImage("a.ttf", sfnt(["OS/2", "STAT", "head:12"]))).toBeNull();
     expect(wellFormedImage("a.woff", woff(["OS/2"]))).toBeNull();
     expect(wellFormedImage("a.woff", woff(["head:53", "OS/2"]))).toBeNull();
+    // head and bhed are distinct tags, so duplicate-tag refusal does not
+    // fire; tablesEnd must judge the same (last) head/bhed as wellFormedSfnt.
+    expect(wellFormedImage("a.ttf", sfnt(["head", "bhed:12", "OS/2"]))).toBeNull();
+    expect(wellFormedImage("a.ttf", sfnt(["bhed:12", "head", "OS/2"]))).toBe("sfnt");
   });
 });
