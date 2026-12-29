@@ -1,4 +1,4 @@
-// spec/frontend/views.md, "Story: Read a contributor's profile"; spec/frontend/views.md, "A profile login resolves through membership, current actors, directory and journal in that order, and any current source vetoes a stale login"; spec/frontend/rankedSnapshot.md, "A candidate check records score and payment results separately"; spec/frontend/requests.md, "Only the current request may publish its validated result"; spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"; spec/backend/recruitingOptIn.md, "Story: Request an employer introduction strictly via Slop Inbox"
+// spec/frontend/views.md, "Story: Read a contributor's profile"; spec/frontend/views.md, "A profile login resolves through membership, current actors, directory and journal in that order, and any current source vetoes a stale login"; spec/frontend/rankedSnapshot.md, "A candidate check records score and payment results separately"; spec/frontend/requests.md, "Only the current request may publish its validated result"; spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"; spec/backend/recruitingOptIn.md, "Story: Request an employer introduction strictly via Slop Inbox"; spec/frontend/composition.md, "Account changes erase drafts and preserve every child invariant"
 import type { PublicMember } from "@repo/backend/client";
 import { journalPenaltyAppliedThirds, type LeaderboardSnapshot } from "@repo/points/client";
 import type { CycleIndex } from "@repo/settlement/client";
@@ -295,6 +295,7 @@ function useProfileWork(runtime: ProjectRuntime, repositoryRegistry: RepositoryR
 type Board = {
   runtime: PageRuntime;
   signedIn: boolean;
+  viewerId: string;
   login: string;
   boot: RegistryBoot;
   snapshot: LeaderboardSnapshot;
@@ -410,13 +411,21 @@ function Penalties({ boot, snapshot, applied, actor }: Pick<Board, "boot" | "sna
   );
 }
 
-function RecruitingCard({ runtime, login, signedIn, isOwn }: { runtime: PageRuntime; login: string; signedIn: boolean; isOwn: boolean }) {
+export function RecruitingCard({ runtime, login, signedIn, isOwn, viewerId }: { runtime: PageRuntime; login: string; signedIn: boolean; isOwn: boolean; viewerId: string }) {
   const read = useOnce(runtime, `recruiting-profile:${login.toLowerCase()}`, () => readRecruitingProfile(login));
   const [company, setCompany] = useState("");
   const [roleTitle, setRoleTitle] = useState("");
   const [projectId, setProjectId] = useState("");
   const [message, setMessage] = useState("");
+  const [draftViewer, setDraftViewer] = useState(viewerId);
   const { busy, error, notice, setNotice, act } = useAction(runtime);
+  if (draftViewer !== viewerId) {
+    setDraftViewer(viewerId);
+    setCompany("");
+    setRoleTitle("");
+    setProjectId("");
+    setMessage("");
+  }
 
   if (read.status !== "done" || !read.value.optedIn) return null;
   const status = read.value;
@@ -462,14 +471,14 @@ function RecruitingCard({ runtime, login, signedIn, isOwn }: { runtime: PageRunt
           <Disclosure summary="Request introduction via Slop Inbox">
             <form className="flex flex-col gap-3 pt-2" onSubmit={submit}>
               <Field label="Company">
-                <Input value={company} maxLength={100} placeholder="Acme" onChange={(event) => setCompany(event.target.value)} />
+                <Input value={company} maxLength={100} placeholder="Acme" disabled={busy} onChange={(event) => setCompany(event.target.value)} />
               </Field>
               <Field label="Role">
-                <Input value={roleTitle} maxLength={100} placeholder="Staff Engineer" onChange={(event) => setRoleTitle(event.target.value)} />
+                <Input value={roleTitle} maxLength={100} placeholder="Staff Engineer" disabled={busy} onChange={(event) => setRoleTitle(event.target.value)} />
               </Field>
               {status.projects.length > 0 ? (
                 <Field label="Project (optional)">
-                  <Select value={projectId} onChange={(event) => setProjectId(event.target.value)}>
+                  <Select value={projectId} disabled={busy} onChange={(event) => setProjectId(event.target.value)}>
                     <option value="">Any project</option>
                     {status.projects.map((project) => (
                       <option key={project} value={project}>{project}</option>
@@ -478,7 +487,7 @@ function RecruitingCard({ runtime, login, signedIn, isOwn }: { runtime: PageRunt
                 </Field>
               ) : null}
               <Field label="Message">
-                <Textarea value={message} maxLength={1000} rows={3} placeholder="Introduce your team and role. Delivered strictly to their Slop Inbox." onChange={(event) => setMessage(event.target.value)} />
+                <Textarea value={message} maxLength={1000} rows={3} disabled={busy} placeholder="Introduce your team and role. Delivered strictly to their Slop Inbox." onChange={(event) => setMessage(event.target.value)} />
               </Field>
               {notice ? <p role="status" className="text-sm text-foreground">{notice}</p> : null}
               {error ? <Alert variant="destructive">{error}</Alert> : null}
@@ -499,7 +508,7 @@ function RecruitingCard({ runtime, login, signedIn, isOwn }: { runtime: PageRunt
 }
 
 function Recorded({ board, actor, history, applied, census, own, joined, joinStatus }: { board: Board; actor: ProfileActor; history: Shown<StandingHistory>; applied: ReadonlyMap<string, number> | undefined } & Pick<Parameters<typeof ProfilePoints>[0], "census" | "own" | "joined" | "joinStatus">) {
-  const { runtime, signedIn, login, boot, snapshot, standings, cycles, reads, product, tier, nowMs } = board;
+  const { runtime, signedIn, viewerId, login, boot, snapshot, standings, cycles, reads, product, tier, nowMs } = board;
   const githubId = githubIdOf(actor);
   const x = useShownRead(reads.x, actor.id);
   const shares = cycleShares(cycles.value?.cycles ?? [], actor.id);
@@ -512,7 +521,7 @@ function Recorded({ board, actor, history, applied, census, own, joined, joinSta
       <Payments board={board} githubId={githubId} shares={shares} cycles={cycles.value !== undefined} />
     );
   const shared = { login, actorId: actor.id, census, history, own, joined, joinStatus, x: product ? x : undefined, payments };
-  const recruiting = <RecruitingCard runtime={runtime} login={actor.login} signedIn={signedIn} isOwn={own !== undefined} />;
+  const recruiting = <RecruitingCard runtime={runtime} login={actor.login} signedIn={signedIn} isOwn={own !== undefined} viewerId={viewerId} />;
   if (!matched && shares.length === 0 && global === undefined) {
     return (
       <main className={pageClass}>
@@ -603,7 +612,7 @@ function Sections({ props, section, contributor }: { props: ProfilePageProps; se
   if (bootFailed) return <Unverified login={login} status="Failed" onRetry={retryBoot} />;
   if (!bootLoading && work.status === "failed") return <Unverified login={login} status="Failed" onRetry={retryWork} />;
   if (snapshot !== undefined && actor !== undefined && boot !== undefined && sectionReads.status === "done" && reads.status === "done" && site.status === "done") {
-    const board: Board = { runtime: props.runtime, signedIn: me.value !== null && me.value !== undefined, login, boot, snapshot, standings, cycles, section: sectionReads.value, reads: reads.value, product: site.value.product, tier: site.value.tier, nowMs };
+    const board: Board = { runtime: props.runtime, signedIn: me.value !== null && me.value !== undefined, viewerId: me.value?.actor.id ?? "", login, boot, snapshot, standings, cycles, section: sectionReads.value, reads: reads.value, product: site.value.product, tier: site.value.tier, nowMs };
     return (
       <>
         {standings === undefined ? <DataState status="Invalid" onRetry={retryWork} className={cn(shell, "mb-1 pt-9")} /> : null}
