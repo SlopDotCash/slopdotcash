@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust linkaja-gopay-shopeepay crates", () => {
+    const root = makeTempDir("vs-emu-rust-linkaja-gopay-shopeepay-");
+    writeFiles(root, {
+      "src/main.rs": ["use linkaja::Client;", "use gopay::Client;", "use shopeepay::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["gopay", "linkaja", "shopeepay"]);
+  });
+});
