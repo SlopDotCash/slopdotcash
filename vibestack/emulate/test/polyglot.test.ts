@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees workspace-project-environment env vars", () => {
+    const root = makeTempDir("vs-emu-workspace-project-environment-env-");
+    writeFiles(root, {
+      "src/env.ts": ["export const v0 = process.env.TRIGGER_WORKSPACE_ID;",
+        "export const v1 = process.env.REPLICATE_PROJECT_ID;",
+        "export const v2 = process.env.QSTASH_ENVIRONMENT_ID;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["qstash", "replicate", "trigger"]);
+  });
+});
