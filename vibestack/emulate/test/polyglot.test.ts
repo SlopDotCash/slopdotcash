@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees imgix-brightcove-mouseflow SDK imports", () => {
+    const root = makeTempDir("vs-emu-imgix-brightcove-mouseflow-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "imgix-core-js";',
+        'import x1 from "@brightcove/player";',
+        'import x2 from "@mouseflow/mouseflow";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["brightcove", "imgix", "mouseflow"]);
+  });
+});
