@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust shipstation-sendcloud-parcelforce crates", () => {
+    const root = makeTempDir("vs-emu-rust-shipstation-sendcloud-parcelforce-");
+    writeFiles(root, {
+      "src/main.rs": ["use shipstation::Client;", "use sendcloud::Client;", "use parcelforce::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["parcelforce", "sendcloud", "shipstation"]);
+  });
+});
