@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust ticketmaster-stubhub-seatgeek crates", () => {
+    const root = makeTempDir("vs-emu-rust-ticketmaster-stubhub-seatgeek-");
+    writeFiles(root, {
+      "src/main.rs": ["use ticketmaster::Client;", "use stubhub::Client;", "use seatgeek::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["seatgeek", "stubhub", "ticketmaster"]);
+  });
+});
