@@ -282,6 +282,9 @@ export function attachQaProbes(page: QaPageLike, options: QaProbeOptions = {}): 
 
   const collect = async (collectOptions: QaCollectOptions = {}): Promise<QaEvidenceBundle> => {
     const notes: string[] = [...(collectOptions.notes ?? [])];
+    // A requested check that could not run is not a pass: the bundle must not
+    // report success when its own evidence collection failed.
+    let collectFailed = false;
     let overflowFindings: QaOverflowFinding[] = [];
     let ariaSnapshot: string | undefined;
     let emulatorRequests: QaEmulatorRequestRecord[] | undefined;
@@ -291,6 +294,7 @@ export function attachQaProbes(page: QaPageLike, options: QaProbeOptions = {}): 
         const result = await page.evaluate<QaOverflowFinding[]>(OVERFLOW_CHECK_SCRIPT);
         if (Array.isArray(result)) overflowFindings = result;
       } catch (error) {
+        collectFailed = true;
         notes.push(`overflow check failed: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
@@ -300,6 +304,7 @@ export function attachQaProbes(page: QaPageLike, options: QaProbeOptions = {}): 
         const snapshot = await page.locator("body").ariaSnapshot?.();
         if (typeof snapshot === "string") ariaSnapshot = snapshot;
       } catch (error) {
+        collectFailed = true;
         notes.push(`aria snapshot failed: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
@@ -310,6 +315,7 @@ export function attachQaProbes(page: QaPageLike, options: QaProbeOptions = {}): 
         await page.screenshot({ path: collectOptions.screenshotPath, fullPage: true });
         capturedScreenshotPath = collectOptions.screenshotPath;
       } catch (error) {
+        collectFailed = true;
         notes.push(`screenshot failed: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
@@ -328,6 +334,7 @@ export function attachQaProbes(page: QaPageLike, options: QaProbeOptions = {}): 
             signal: AbortSignal.timeout(5_000),
           });
           if (!response.ok) {
+            collectFailed = true;
             emulatorRequests.push({ origin: cleanOrigin, requests: [], error: `HTTP ${response.status}` });
             continue;
           }
@@ -342,6 +349,7 @@ export function attachQaProbes(page: QaPageLike, options: QaProbeOptions = {}): 
             requests: redactPayload(list),
           });
         } catch (error) {
+          collectFailed = true;
           emulatorRequests.push({
             origin: cleanOrigin,
             requests: [],
@@ -352,7 +360,7 @@ export function attachQaProbes(page: QaPageLike, options: QaProbeOptions = {}): 
     }
 
     const inferredStatus: "pass" | "fail" = collectOptions.status
-      ?? (consoleErrors.length || pageErrors.length || failedRequests.length || overflowFindings.length ? "fail" : "pass");
+      ?? (collectFailed || consoleErrors.length || pageErrors.length || failedRequests.length || overflowFindings.length ? "fail" : "pass");
     const pageUrl = page.url?.();
 
     const bundle: QaEvidenceBundle = {

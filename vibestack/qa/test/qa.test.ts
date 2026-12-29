@@ -538,6 +538,19 @@ describe("qa evidence probes, redaction, and story flow descriptors", () => {
     }
   });
 
+  it("fails the evidence bundle when a requested collect step fails", async () => {
+    const page: QaPageLike = {
+      on: () => undefined,
+      screenshot: () => Promise.reject(new Error("no renderer")),
+    };
+    const bundle = await attachQaProbes(page).collect({ screenshotPath: "shot.png" });
+    expect(bundle.status).toBe("fail");
+    expect(bundle.notes?.join(" ")).toContain("screenshot failed");
+    // An explicit status still wins, and a clean collect still passes.
+    expect((await attachQaProbes(page).collect({ screenshotPath: "shot.png", status: "pass" })).status).toBe("pass");
+    expect((await attachQaProbes({ on: () => undefined }).collect()).status).toBe("pass");
+  });
+
   it("validates defineStoryFlow descriptors", () => {
     const flow = defineStoryFlow({
       id: "create-item",
