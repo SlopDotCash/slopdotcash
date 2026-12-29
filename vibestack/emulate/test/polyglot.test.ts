@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin plaid-pagerduty-opsgenie SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-plaid-pagerduty-opsgenie-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.plaid.Client", "import com.pagerduty.Client", "import com.opsgenie.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["opsgenie", "pagerduty", "plaid"]);
+  });
+});
