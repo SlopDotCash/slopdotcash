@@ -1812,7 +1812,11 @@ function createMachinePlugin(root?: string) {
           : node.type === "CallExpression"
             ? (isRequireRuntime(node) ? extractStaticString(node.arguments?.[0]) : undefined)
             : node.source?.value
-        if (!isRuntime(source) || (source.startsWith(".") && resolve(dirname(context.filename), source) === join(packageOf(context.filename), "gen", "_machine.ts"))) return
+        // The package's own runtime under any spelling it resolves by
+        // (_machine, _machine.js, _machine.mjs, ...), not only _machine.ts:
+        // isRuntime already accepts every extension, so the exemption must too.
+        const own = typeof source === "string" && source.startsWith(".") && resolve(dirname(context.filename), source).replace(/\.[cm]?[jt]s$/, "") === join(packageOf(context.filename), "gen", "_machine")
+        if (!isRuntime(source) || own) return
         context.report({ node: node.type === "CallExpression" ? node.arguments[0] : node.source, message: `Import the machine runtime from this package's own gen/_machine.ts: a proof or a sender belongs to the package whose copy made it, and another's does not fit (${MACHINE_REF}).` })
       }
       return { ImportDeclaration: refuse, ExportNamedDeclaration: refuse, ExportAllDeclaration: refuse, ImportExpression: refuse, CallExpression: refuse }
