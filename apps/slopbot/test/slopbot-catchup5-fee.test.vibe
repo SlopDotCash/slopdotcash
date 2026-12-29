@@ -381,6 +381,9 @@ layer(World, { timeout: "240 seconds" })((it) => {
     const failed = try gated(flaky, t0)
     fees.failLabels = false
     const retried = try gated(flaky, t0 + 60_000)
+    const byCard = try opened("Asked by the card gate", t0 - 1000)
+    try Effect.promise(() => fees.db.prepare("INSERT INTO card_asks (repository_id, pull_number, author_id, author_login, asked_at, state, mode, amount_minor) VALUES (?, ?, 301, 'carol', ?, 'settled', 'live', 500)").bind(repositoryId, byCard, iso(t0 - 1000)).run())
+    const byCardWaits = try gated(byCard, t0)
     try standingDeposit(t0 - day)
     const older = try opened("Opened before the setting", Date.parse(since) - day)
     const olderWaits = try gated(older, t0, depositor(Date.parse(since) - day))
@@ -398,10 +401,11 @@ layer(World, { timeout: "240 seconds" })((it) => {
     const covers = try coveredPulls()
     try closed(covered, t0 + day, true)
     const cleared = try at(t0 + 2 * day, checkStandingDeposits())
-    try same({ waits, again, asked, solanaChecks, failed, retried, flaky: try seen(flaky), olderWaits, older: try seen(older), unreadWaits, unread: try seen(unread), recordWaits, recorded: try seen(recorded), releasedWaits, released: try seen(first), releasedWhy: (try gateOf(first))?.reason, coveredWaits, covered: try seen(covered), covers, cleared, clearedCovers: try coveredPulls() }, {
+    try same({ waits, again, asked, byCard: [byCardWaits, (try seen(byCard)).gate], solanaChecks, failed, retried, flaky: try seen(flaky), olderWaits, older: try seen(older), unreadWaits, unread: try seen(unread), recordWaits, recorded: try seen(recorded), releasedWaits, released: try seen(first), releasedWhy: (try gateOf(first))?.reason, coveredWaits, covered: try seen(covered), covers, cleared, clearedCovers: try coveredPulls() }, {
       waits: true,
       again: true,
       asked: { gate: "asked", item: { stableMinor: "2000000", paid: false, outcome: null }, labels: ["slopbot:fee-needed"], botComments: 1 },
+      byCard: [false, null],
       solanaChecks: { defaultOffered: true, switchedOff: false, missingProgram: false, askedMentionsSolana: true, offOmitsSolana: true },
       failed: "failed",
       retried: true,

@@ -1,4 +1,6 @@
 import { assert, layer } from "@effect/vitest"
+import { payoutHeldReason } from "../src/signer/payoutHold.vibe"
+import { freshTreasuryList, holdOn, releaseHolds } from "./support/treasuryList.ts"
 import { ed25519 } from "@noble/curves/ed25519.js"
 import { bytesToHex } from "@noble/hashes/utils.js"
 import type { D1Database } from "@repo/platform/bindings"
@@ -107,6 +109,7 @@ const Started = Layer.effect(Bench, effect {
   const mf = try acquireRelease(sync(() => startWorker({ d1: { PAYMENTS_DB: "prize-solana-binding" } })), (started) => promise(() => started.dispose()))
   const failed = (try promise(() => migrate(mf, "PAYMENTS_DB", migrationsDir))).find((applied) => applied.error !== undefined)
   if (failed !== undefined) return try die(new Error(`migration ${failed.file} failed`))
+  for (const statement of freshTreasuryList) try promise(() => database(mf, "PAYMENTS_DB").then((db) => db.prepare(statement).run()))
   const db = try promise(() => database(mf, "PAYMENTS_DB"))
   const wallet = try Effect.try(() => keypair())
   const walletSignature = try Effect.try(() => base64Encode(ed25519.sign(new TextEncoder().encode(paymentWalletMessage({ actorId: githubUserId, chain: "solana", address: wallet.address, claimId, claimDigest, nonce: `challenge-${claimId}`, expiresAt })), wallet.seed)))
@@ -287,8 +290,12 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
     })
   })
 
-  it.effect('the prepared transaction starts with the compute unit limit and price (spec/backend/bindingConsent.md, "A Solana binding is one half-signed transaction per generation that only the wallet slot completes")', () => effect {
-    const { chain } = try Bench
+  it.effect('the prepared transaction starts with the compute unit limit and price (spec/settlement/payoutHoldGate.md, "A payout wallet is approved, or its approval sent again, only for a clear account and a clear wallet"; spec/backend/bindingConsent.md, "A Solana binding is one half-signed transaction per generation that only the wallet slot completes")', () => effect {
+    const { chain, db, request } = try Bench
+    try seeded(db, holdOn, request.githubUserId)
+    const onHold = try attempted({}, () => prepareSolanaPrizeBinding(ORDINARY_SCOPE, request))
+    try same(onHold, payoutHeldReason)
+    try seeded(db, releaseHolds)
     const { answer, handed } = try preparedNow()
     const decoded = decodeTransaction(handed)
     if (decoded.kind !== "decoded") return try die(new Error("the prepared transaction does not decode"))

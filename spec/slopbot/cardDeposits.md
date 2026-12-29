@@ -10,7 +10,12 @@ not part of this: the seller of the deposit is Slop Cash.
 Operator decision, 26 December 2026: until then the ask named the project's
 wallet and the contract paid the project at once. Every new ask names Slop's fee
 wallet instead. A row asked before keeps its address and settles as it was
-asked. Paying the projects is not built yet, and no page names a day for it.
+asked. [Paying the projects](../fees/projectPayments.md)
+is switched to record only, and no page names a day for it.
+
+Operator decision, 28 December 2026: on a listed project with the
+[fixed fee](../backend/submissionFeeSettings.md) the deposit may be SLOP worth
+half as much. A repository without a project never reads about SLOP.
 
 Slopbot owns `card_wallets`. In `card_deposits` it writes the row, the address
 the deposit is kept to, whether the project gets part of it, and the two due
@@ -61,6 +66,30 @@ pure def lawNoWalletSharesNothing(earning: S::Earning, monthCents: int): bool = 
 pure def lawAFullMonthSharesNothing(earning: S::Earning, wallet: bool, monthCents: int): bool =
   monthCents >= S::monthlyShareCents implies not(projectGetsPart(earning, wallet, monthCents))
 pure def lawThePartsAreThreeQuarters(published: int): bool = depositCents == G::rejectionCents and projectPartCents == 375
+```
+
+### A listed project's contributor may pay the deposit in SLOP at half the price
+
+The ask then names an exact amount of SLOP beside the US$5.00: what US$2.50 buys
+at the [rate](../backend/submissionFeeTerms.md) in force, rounded as every SLOP
+fee is. The amount is written in the row with the ask and never changes, so a
+later rate changes nothing for that pull request. It is payable on Robinhood
+Chain, into the same contract, and comes back by the same rules. With no rate in
+force, or while that chain's ledger is not offered, no SLOP is offered. A
+repository without a project is never offered any, also when it was listed before.
+
+A SLOP deposit counts toward the month's limit as a stablecoin one does. The
+project's three quarters are paid in SLOP, and its last quarter is burned.
+
+```quint
+pure def offersSlop(depositOffered: bool, listed: bool, rateInForce: bool, chainOffered: bool): bool =
+  depositOffered and listed and rateInForce and chainOffered
+pure def lawOnlyAListedProjectOffersSlop(depositOffered: bool, rateInForce: bool, chainOffered: bool): bool =
+  not(offersSlop(depositOffered, false, rateInForce, chainOffered))
+pure def lawNoRateOffersNoSlop(depositOffered: bool, listed: bool, chainOffered: bool): bool =
+  not(offersSlop(depositOffered, listed, false, chainOffered))
+pure def lawSlopNeverComesAlone(listed: bool, rateInForce: bool, chainOffered: bool): bool =
+  not(offersSlop(false, listed, rateInForce, chainOffered))
 ```
 
 ### A project can ask for cards only
@@ -213,13 +242,21 @@ setting a wallet is refused from a [blocked place](../cards/places.md), and so i
 an address on the [US sanctions list](../fees/cardDeposits.md), looked up once
 nothing else is wrong. When the list gives no answer nothing is stored and the
 admin is asked to try again. An admin can clear the wallet at any time, from
-anywhere. A change applies
-to new asks only. When the repository's owner account changes the wallet is
+anywhere. Every
+part is paid to the wallet set when [it is paid](../fees/projectPayments.md), and
+only once that wallet has been set for 7 days, so a change also moves parts that
+are not paid yet. When another admin saves the address that is already set, they
+become the one who set it. That counts as clearing it and setting it again: the
+history gets both lines, and the 7 days start again, because payments then depend
+on another person. The same admin saving it again changes nothing. A deposit whose own ask names a project's wallet keeps that
+address. When the repository's owner account changes the wallet is
 cleared with the opt-in. Each of these changes adds a line to a history that is
 never rewritten: when, who, the old address and the new one. A clearing that
 came with a new owner names nobody. Someone with write access sees the wallet, and what the
 project's part of kept deposits comes to this UTC month and in total, counted
-once the chain has shown the deposit kept.
+once the chain has shown the deposit kept, and each payment already made. The
+wallet stays on the page while a deposit that offers a part still waits, even
+when the project asks for cards only.
 
 ```quint
 pure val standingContract = "0x446604d5c3Cc99c60CCE3d5C4357BC60f5b45993"
@@ -235,6 +272,8 @@ pure def walletStep(asked: WalletFacts): WalletStep =
   else if (F::screened(asked.listing) == F::ScreenHold) WalletBarred
   else if (F::screened(asked.listing) == F::ScreenWait) WalletUnread
   else RecordWallet
+pure def savesWallet(sameAddress: bool, sameAdmin: bool): bool = not(sameAddress and sameAdmin)
+pure def lawAnotherAdminCanTakeTheWalletOver(sameAddress: bool): bool = savesWallet(sameAddress, false)
 pure def lawOnlyAnAdminMovesTheWallet(asked: WalletFacts): bool =
   (walletStep(asked) == RecordWallet or walletStep(asked) == ClearWallet) implies asked.admin
 pure def lawAWalletIsNeverSlops(asked: WalletFacts): bool =
@@ -243,6 +282,31 @@ pure def lawNoBarredWalletIsRecorded(asked: WalletFacts): bool =
   walletStep(asked) == RecordWallet implies (not(asked.placeBlocked) and asked.listing == F::ListedNo)
 pure def lawAWalletCanAlwaysBeCleared(asked: WalletFacts): bool =
   (asked.admin and asked.clearing) implies walletStep(asked) == ClearWallet
+```
+
+### Just before a payment, Slopbot says whether the wallet's owner and admin still stand
+
+The Worker that [pays projects](../fees/projectPayments.md) cannot read GitHub,
+so it asks Slopbot right before it signs. Slopbot reads the repository by its ID
+and the access of the person who set the wallet, live, and stores nothing. They
+stand when the repository still belongs to the owner account its opt-in names and
+that person is an admin there now. Any other owner or access does not stand. When
+GitHub does not answer in full, when Slopbot is no longer installed or when the
+project has no opt-in, the answer is unread, and the payment waits. Only a Worker
+bound to Slopbot can ask.
+
+```quint
+type StandingRead = { ownerRead: bool, sameOwner: bool, accessRead: bool, admin: bool }
+type Standing = Stands | Gone | StandingUnread
+pure def standingOf(standing: StandingRead): Standing =
+  if (not(standing.ownerRead)) StandingUnread
+  else if (not(standing.sameOwner)) Gone
+  else if (not(standing.accessRead)) StandingUnread
+  else if (standing.admin) Stands else Gone
+pure def lawOnlyAnAdminUnderTheSameOwnerStands(standing: StandingRead): bool =
+  standingOf(standing) == Stands iff (standing.ownerRead and standing.sameOwner and standing.accessRead and standing.admin)
+pure val standingValues = tuples(Set(true, false), Set(true, false), Set(true, false), Set(true, false))
+  .map(((ownerSeen, same, accessSeen, isAdmin)) => { ownerRead: ownerSeen, sameOwner: same, accessRead: accessSeen, admin: isAdmin })
 ```
 
 ### Samples cover each deposit, ruling and wallet

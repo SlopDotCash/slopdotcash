@@ -1,21 +1,33 @@
-// spec/settlement/monthlyCommitment.md, "The first authorization, signed attempts and freeze time are immutable"; spec/settlement/monthlyCommitment.md, "A retained V1 authorization of the same frozen month may win on EVM"
-import { first, sql } from "@repo/platform/d1"
+// spec/settlement/payoutHoldGate.md, "A signed month is published with a held account's part closed"; spec/settlement/monthlyCommitment.md, "The first authorization, signed attempts and freeze time are immutable"; spec/settlement/monthlyCommitment.md, "A retained V1 authorization of the same frozen month may win on EVM"
+import { heldAccounts } from "@repo/backend/payoutHolds"
+import { first, rows, sql } from "@repo/platform/d1"
 import { handleRaw } from "@repo/platform/http"
+import { closesPart } from "../../gen/settlement__payoutHoldGate.effect.vibe"
 import { getPaymentsProjectsByIdMonthlyByPeriodAuthorizationByNetwork as refusals } from "../client/refusals.vibe"
 import { parityAnswer } from "../referrals/refusals.vibe"
 import { monthlyAuthorization } from "./client.vibe"
+import { withClosedParts } from "./closedParts.ts"
 
 schema CurrentRow { readonly authorization: string; readonly published_at: string }
+schema SourceRow { readonly source_digest: string }
 
 const projectPattern = /^[a-z0-9][a-z0-9-]*$/u
 const periodPattern = /^\d{4}-(?:0[1-9]|1[0-2])$/u
 const networkPattern = /^[a-z0-9-]+$/u
 
+effect function carriedOut(projectId: string, network: string, held: ReadonlySet<string>) {
+  const found = try rows(SourceRow, sql`SELECT source_digest FROM payment_obligations WHERE project_id = ${projectId} AND network = ${network} AND github_user_id IN (SELECT value FROM json_each(${JSON.stringify([...held])}))`)
+  return new Set(found.map((row) => row.source_digest))
+}
+
 effect function readPublished(projectId: string, period: string, network: string) {
   const row = try first(CurrentRow, sql`SELECT authorization, published_at FROM monthly_payment_current_authorizations WHERE project_id = ${projectId} AND period = ${period} AND network = ${network}`)
   if (row === undefined) return undefined
   const authorization = try Effect.try(() => JSON.parse(row.authorization) as unknown)
-  return { authorization, publishedAt: row.published_at }
+  const held = try heldAccounts()
+  if (held.size === 0) return { authorization, publishedAt: row.published_at }
+  const carried = try carriedOut(projectId, network, held)
+  return { authorization: try Effect.try(() => withClosedParts(authorization, (account, source) => closesPart(held.has(account) ? "HoldHeld" : "HoldClear", carried.has(source)))), publishedAt: row.published_at }
 }
 
 effect function published(params: Readonly<Record<string, string>>) {

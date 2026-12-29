@@ -6,7 +6,7 @@ import { type ScheduledOutcome, bundle, database, migrate, scheduled, workerOpti
 import { type GitHubFake, type ScriptedFailure, githubFake } from "@repo/platform/testing/github"
 import { type Internet, internet } from "@repo/platform/testing/internet"
 import { migrationsDir } from "@repo/platform/testing/paths"
-import { Miniflare, Request as WebRequest } from "miniflare"
+import { Miniflare, Request as WebRequest, Response } from "miniflare"
 import { Started as StartedFlow } from "../src/client/identity.vibe"
 
 const staging = deploymentOrigins("staging")
@@ -56,7 +56,7 @@ error MigrationFailed { file: string }
 const Started = Layer.effect(Identity, effect {
   const github = try orDie(Effect.try(() => githubFake()))
   try orDie(Effect.try(() => github.world.addUser({ id: 7, login: "octo", nodeId: "U_octo" })))
-  const net = internet({ github: github.handler })
+  const net = internet({ github: github.handler, hosts: { "sanctionslistservice.ofac.treas.gov": () => new Response("", { status: 503 }) } })
   const script = try promise(() => bundle(new URL("..", import.meta.url).pathname, { entry: "identity" }))
   const outboundErrors: string[] = []
   const logs: IdentityLog[] = []

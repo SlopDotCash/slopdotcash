@@ -6,16 +6,19 @@ import { type CardDepositRead, CardDeposits } from "@repo/ports/slopbot"
 import { cardLedgerOffered, cardWayOffered, depositOnHold, depositPlaceBlocked } from "../../gen/fees__cardDeposits.effect.vibe"
 import type { CardDepositAnswer, CardDepositWay } from "../client/cardDeposit.vibe"
 import { pullIdPattern, submissionFeePath } from "../client/submissionFee.vibe"
-import { type CardLedger, cardDepositAmount, cardLedgers } from "./cardTerms.ts"
+import { type CardLedger, cardDepositAmount, cardLedgers, cardSlopAmount } from "./cardTerms.ts"
 import { answerReads, depositOf, found, paidOf } from "./routes.vibe"
 
 function wayOf(card: CardLedger, read: CardDepositRead, blocked: boolean): ReadonlyArray<CardDepositWay> {
   const { deposit, askStands, askRecent, asking } = read
   const terms = networkTerms(card.chain)
-  const token = terms.tokens.find((each) => each.kind === "StableToken")
   const offered = cardWayOffered({ published: cardLedgerOffered(card), paid: deposit.paidAt !== null, decided: deposit.outcome !== null, askStands, askRecent, asking, blocked })
-  if (token === undefined || !offered) return []
-  return [{ ledger: card.ledger, network: card.chain, chainId: terms.chainId, contract: card.contract, token: token.address, symbol: token.symbol, decimals: token.decimals, amount: cardDepositAmount, keptTo: deposit.keptTo }]
+  if (!offered) return []
+  const amounts = { StableToken: cardDepositAmount, SlopToken: cardSlopAmount(deposit.slopMicro), NoToken: null }
+  return terms.tokens.flatMap((token) => {
+    const amount = amounts[token.kind]
+    return amount === null ? [] : [{ ledger: card.ledger, network: card.chain, chainId: terms.chainId, contract: card.contract, token: token.address, symbol: token.symbol, decimals: token.decimals, amount, keptTo: deposit.keptTo }]
+  })
 }
 
 effect function cardAnswer(cards: ReadonlyArray<CardLedger>, repositoryId: string, pullNumber: string) {

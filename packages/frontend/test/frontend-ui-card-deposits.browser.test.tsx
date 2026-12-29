@@ -1,4 +1,4 @@
-// spec/frontend/feePages.md, "The card gate's deposit is exactly US$5 in a chain's stablecoin, kept to the address its ask fixed"
+// spec/frontend/feePages.md, "The card gate's deposit is exactly US$5 in a chain's stablecoin, or the SLOP its ask fixed, kept to the address its ask fixed"
 import "./support/pages.css";
 import { cardDepositItem } from "@repo/backend/client";
 import { webCrypto } from "@repo/platform/crypto";
@@ -119,7 +119,7 @@ const state = (pay: FeePay) => Effect.gen(function* () {
 });
 
 describe("Pay the card gate's deposit", () => {
-  // spec/frontend/feePages.md, "The card gate's deposit is exactly US$5 in a chain's stablecoin, kept to the address its ask fixed"
+  // spec/frontend/feePages.md, "The card gate's deposit is exactly US$5 in a chain's stablecoin, or the SLOP its ask fixed, kept to the address its ask fixed"
   it("offers only published ways", async () => {
     const look = (held: unknown, ledgers = published) => started(served({ record: held }).fetch, ledgers).runPromise(Effect.flatMap(openPayPage(address, sessionSlots()), state));
     const refused = { page: "Failed", ways: 0, due: [], refused: true };
@@ -130,12 +130,19 @@ describe("Pay the card gate's deposit", () => {
     expect(await look(undefined)).toEqual({ page: "NothingAsked", ways: 0, due: [], refused: false });
     expect(await look(record(both()), cardLedgers.map((ledger) => ({ ...ledger, contract: "", startBlock: 0 })))).toMatchObject({ page: "Failed", ways: 0 });
     const slop = publishedTerms.networks[1]?.tokens.find((token) => token.symbol === "SLOP");
+    const inSlop = (more: Record<string, unknown> = {}) => way(robinhood, { token: slop?.address, symbol: "SLOP", decimals: 18, amount: `200000000${"0".repeat(12)}`, ...more });
+    expect(await look(record([...both(), inSlop()]))).toEqual({ page: "Due", ways: 3, due: ["USDC", "USDG", "SLOP"], refused: false });
+    expect(await look(record([], { paid: paid("robinhood-split", { token: slop?.address, amount: `200000000${"0".repeat(12)}` }), outcome: "kept", resolveTransaction: hash }))).toMatchObject({ page: "Recorded", refused: false });
     const wrong: Readonly<Record<string, unknown>> = {
       contract: record([way(base, { contract: publishedTerms.networks[0]?.contract })]),
       otherLedger: record([way(base, { contract: robinhood.contract })]),
       chain: record([way(base, { chainId: 1 })]),
       token: record([way(base, { token: way(robinhood).token })]),
       slop: record([way(robinhood, { token: slop?.address, symbol: "SLOP", decimals: 18 })]),
+      slopOnBase: record([inSlop({ ...way(base), token: slop?.address, symbol: "SLOP", decimals: 18 })]),
+      slopTwice: record([inSlop(), inSlop()]),
+      slopFraction: record([inSlop({ amount: "200000000000000000001" })]),
+      slopToBurn: record([inSlop({ keptTo: publishedTerms.burn })]),
       less: record([way(base, { amount: "4999999" })]),
       more: record([way(base, { amount: "5000001" })]),
       recordAmount: record(both(), { amount: "2000000" }),
@@ -210,7 +217,7 @@ describe("Pay the card gate's deposit", () => {
     }
   });
 
-  // spec/frontend/feePages.md, "The card gate's deposit is exactly US$5 in a chain's stablecoin, kept to the address its ask fixed"
+  // spec/frontend/feePages.md, "The card gate's deposit is exactly US$5 in a chain's stablecoin, or the SLOP its ask fixed, kept to the address its ask fixed"
   it("reviews both parts before a prompt, and warns of no gas", async () => {
     const chain = fakeChain({ atomic: false, gas: 0n });
     const held = await open({ record: record(both({ keptTo: project }), { shared: true }) });
@@ -239,7 +246,7 @@ describe("Pay the card gate's deposit", () => {
     expect(chain.seen).not.toContain("eth_sendTransaction");
   });
 
-  // spec/frontend/feePages.md, "The card gate's deposit is exactly US$5 in a chain's stablecoin, kept to the address its ask fixed"
+  // spec/frontend/feePages.md, "The card gate's deposit is exactly US$5 in a chain's stablecoin, or the SLOP its ask fixed, kept to the address its ask fixed"
   it("says Slop Cash keeps a shared deposit and pays later", async () => {
     const chain = fakeChain({ atomic: false });
     await open({ record: record(both(), { shared: true }) });
@@ -254,7 +261,7 @@ describe("Pay the card gate's deposit", () => {
     expect(words()).not.toMatch(/\b(earned|owed)\b/u);
   });
 
-  // spec/frontend/feePages.md, "The card gate's deposit is exactly US$5 in a chain's stablecoin, kept to the address its ask fixed"
+  // spec/frontend/feePages.md, "The card gate's deposit is exactly US$5 in a chain's stablecoin, or the SLOP its ask fixed, kept to the address its ask fixed"
   it("says a wallet with too little of the coin cannot pay", async () => {
     const chain = fakeChain({ atomic: false, balance: 4_999_999n });
     await open({ record: record(both()) });
@@ -295,7 +302,7 @@ describe("Pay the card gate's deposit", () => {
     await fits(`deposit-${name.replaceAll(" ", "-")}`);
   });
 
-  // spec/frontend/feePages.md, "The card gate's deposit is exactly US$5 in a chain's stablecoin, kept to the address its ask fixed"
+  // spec/frontend/feePages.md, "The card gate's deposit is exactly US$5 in a chain's stablecoin, or the SLOP its ask fixed, kept to the address its ask fixed"
   it("offers a replacing ledger and only shows a closed one", async () => {
     const next = { ...base, ledger: "base-split-2", contract: `0x${"5".repeat(40)}` };
     const ledgers = [{ ...base, closed: true }, next];
@@ -355,7 +362,7 @@ describe("Pay the card gate's deposit", () => {
 });
 
 describe("Read about deposits only once they are open", () => {
-  // spec/frontend/feePages.md, "The card gate's deposit is exactly US$5 in a chain's stablecoin, kept to the address its ask fixed"
+  // spec/frontend/feePages.md, "The card gate's deposit is exactly US$5 in a chain's stablecoin, or the SLOP its ask fixed, kept to the address its ask fixed"
   it.each(["slopbot", "slopbot/maintainer-terms", "privacy"] as const)("/%s names them only when open", async (name) => {
     await render(<RecordTermsPage name={name} deposits={false} />);
     await expect.element(page.getByRole("heading", { level: 1 })).toBeVisible();
@@ -371,11 +378,18 @@ describe("Read about deposits only once they are open", () => {
     await fits(`open-${name.replace("/", "-")}`);
   });
 
-  it("/slopbot offers both and still says payouts have not started", async () => {
+  it("/slopbot offers both and sends to the maintainer terms for when payouts start", async () => {
     await render(<RecordTermsPage name="slopbot" deposits />);
     await says("save a card or pay a refundable US$5 deposit in USDC or USDG.");
-    await says("Payouts have not started yet, for cards or for deposits.");
+    await says("Stablecoin deposits pay US$3.75 each, with a limit of their own.");
+    await says("The maintainer terms cover the limits, the wait and when payouts start.");
     expect(words()).not.toMatch(/SLOP\b/u);
+  });
+
+  it("the maintainer terms still say payouts have not started", async () => {
+    await render(<RecordTermsPage name="slopbot/maintainer-terms" deposits />);
+    await says("Payouts have not started yet. That is so for cards and for stablecoin deposits.");
+    await says("Those payouts have not started yet, and there is no start date.");
   });
 
   it("the maintainer terms' section is Slop Cash's alone", async () => {

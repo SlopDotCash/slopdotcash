@@ -1,13 +1,13 @@
 // spec/backend/submissionFeeTerms.md, "The submission fee terms are published constants that change only by a reviewed change"; spec/backend/submissionFeeTerms.md, "A SLOP rate is in force from its own hour, and the previous one still counts for 48 hours"; spec/backend/submissionFeeSettings.md, "Submission fee settings are exact, bounded and off unless enabled with a valid amount"; spec/fees/cardDeposits.md, "A deposit pays its row only as exactly the asked stablecoin, to the row's address, first"
 import { keccak } from "@repo/platform/chain/evm"
 import type { SlopRate } from "@repo/ports/backend"
-import { feeSettingAmount } from "../../gen/backend__submissionFeeSettings.effect.vibe"
-import { bandMaxBps, bandMinBps, burnAddress, defaultMinor, depositContract, feeNetworks, feeWallet, keepFeeLabel, keptAfterClosedDays, keptToFor, maxMinor, minMinor, networkTerms, rateGraceMs, ratePeriodMs, ratesAt, rateInForce, reclaimDays, refundUndecidedDays, slopDecimals, slopShareBps, stableDecimals, switchedOn, tokenKind, unknownItemGraceMs } from "../../gen/backend__submissionFeeTerms.effect.vibe"
+import { type StoredFeeSetting, feeSettingAbsent, feeSettingAmount, feeSettingValid, offersFixedFee } from "../../gen/backend__submissionFeeSettings.effect.vibe"
+import { bandMaxBps, bandMinBps, burnAddress, defaultMinor, depositContract, feeNetworks, feeWallet, flatFeeSwitchedOn, keepFeeLabel, keptAfterClosedDays, keptToFor, maxMinor, minMinor, networkTerms, rateGraceMs, ratePeriodMs, ratesAt, rateInForce, reclaimDays, refundUndecidedDays, slopDecimals, slopShareBps, stableDecimals, switchedOn, tokenKind, unknownItemGraceMs } from "../../gen/backend__submissionFeeTerms.effect.vibe"
 import { inStableLimits, lowerAmount, rateMicros, rateScale, slopFeeUnits } from "./submissionFeeKernels.ts"
 import { digitUnits, maxUnits, minUnits, slopShareUnits, stableUnit } from "./submissionFeeUnits.ts"
 
 export type { FeeNetwork, FeeToken, TokenKind } from "../../gen/backend__submissionFeeTerms.effect.vibe"
-export { bandMaxBps, bandMinBps, burnAddress, defaultMinor, depositContract, feeNetworks, feeWallet, keepFeeLabel, keptAfterClosedDays, maxMinor, minMinor, networkTerms, rateGraceMs, ratePeriodMs, reclaimDays, refundUndecidedDays, slopDecimals, slopShareBps, stableDecimals, switchedOn, unknownItemGraceMs }
+export { bandMaxBps, bandMinBps, burnAddress, defaultMinor, depositContract, feeNetworks, feeWallet, flatFeeSwitchedOn, keepFeeLabel, keptAfterClosedDays, maxMinor, minMinor, networkTerms, rateGraceMs, ratePeriodMs, reclaimDays, refundUndecidedDays, slopDecimals, slopShareBps, stableDecimals, switchedOn, unknownItemGraceMs }
 
 export type FeeTokenKind = "stable" | "slop"
 
@@ -59,6 +59,8 @@ export const solanaSubmissionFeeTerms: SolanaSubmissionFeeTerms = {
 
 export interface SubmissionFeeSetting {
   readonly amountMinor: string
+  readonly flat: boolean
+  readonly asks?: "new" | "everyone"
 }
 
 const uint64Max = (1n << 64n) - 1n
@@ -225,19 +227,31 @@ function settingRecord(value: unknown) {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? value as Readonly<Record<string, unknown>> : undefined
 }
 
+export function fixedFeeOffered(value: unknown, switched: boolean = flatFeeSwitchedOn): boolean {
+  const fee = settingRecord(value)
+  return offersFixedFee(switched, { ...feeSettingAbsent, enabled: fee?.enabled === true, flat: fee?.flat === true })
+}
+
 export function submissionFeeSettingOf(value: unknown): SubmissionFeeSetting | null {
   const record = settingRecord(value)
   const keys = record === undefined ? "" : Object.keys(record).filter((key) => key !== "standingDeposits").sort().join(",")
+  const flat = record?.flat === true
+  const asks = record?.asks === "new" || record?.asks === "everyone" ? record.asks : undefined
   const standingValid = record?.standingDeposits === undefined || typeof record.standingDeposits === "boolean"
   const given = record?.amountMinor
   const wellFormed = typeof given === "string" && settingMinor.test(given) && Number.isSafeInteger(Number(given))
-  const amount = feeSettingAmount({
+  const stored = {
     present: value !== undefined,
-    exactShape: (keys === "enabled" || keys === "amountMinor,enabled") && typeof record?.enabled === "boolean" && standingValid,
+    exactShape: (keys === "enabled" || keys === "amountMinor,enabled" || keys === "enabled,flat" && flat || keys === "asks,enabled,flat" && flat && asks !== undefined)
+      && typeof record?.enabled === "boolean" && standingValid && !(flat && record.standingDeposits !== undefined),
+    flat,
+    asks: asks === "everyone" ? "AskEveryone" : asks === "new" ? "AskNew" : "AudienceUnset",
     enabled: record?.enabled === true,
     amountGiven: given !== undefined && given !== null,
     amountWellFormed: wellFormed,
     amountMinor: wellFormed ? Number(given) : 0,
-  })
-  return amount > 0 ? { amountMinor: String(amount) } : null
+  } satisfies StoredFeeSetting
+  const amount = feeSettingAmount(stored)
+  const fixed = flat && feeSettingValid(stored)
+  return amount > 0 ? { amountMinor: String(amount), flat: fixed, ...fixed && asks !== undefined ? { asks } : {} } : null
 }

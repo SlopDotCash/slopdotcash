@@ -193,6 +193,15 @@ export effect function attemptStatus(attempts: ReadonlyArray<Hex>) {
   } satisfies Unlanded
 }
 
+schema RawBlock { hash: string; timestamp: string }
+
+export effect function blockTime(receipt: Receipt) {
+  const raw = try (try FeeChain).raw.call("eth_getBlockByNumber", [`0x${receipt.blockNumber.toString(16)}`, false], Schema.NullOr(RawBlock))
+  const time = raw === null || raw.hash.toLowerCase() !== receipt.blockHash.toLowerCase() ? undefined : quantity(raw.timestamp)
+  if (time === undefined) throw new RpcMalformed({ method: "eth_getBlockByNumber", issue: "the time of the receipt's block is unavailable" })
+  return Number(time)
+}
+
 schema RawReceipt { transactionHash: string; blockHash: string; l1Fee?: string }
 
 export effect function nativeCost(receipt: Receipt) {

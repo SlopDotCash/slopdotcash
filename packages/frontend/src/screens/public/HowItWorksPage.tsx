@@ -1,5 +1,6 @@
 // spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum"; spec/frontend/projections.md, "Payment states keep award, funding and settlement apart"; spec/frontend/vaultLocks.md, "A lock covers its count of months from the vault's current month, and an unreserved month is releasable from 00:00 UTC on the 4th of the second month after it"; spec/settlement/maintainerShare.md, "The share is a floor of the monthly amount and is split by decisions with ties to the lower account"; spec/backend/submissionFeeTerms.md, "The submission fee terms are published constants that change only by a reviewed change"; spec/security/reportDeposit.md, "A paid deposit is sent back on a first response and kept only after a keeping close stood seven days"; spec/settlement/money.md, "Each fee rate is named once"; spec/fees/buybackPool.md, "Half of all acquired SLOP is burned, the fee wallet holds the rest, and a failed burn retries the same share"; spec/settlement/prizePots.md, "A pot pays in the network's stablecoin or a reviewed project token"; spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset"
-import { defaultMinor, keepFeeLabel, keptAfterClosedDays, refundUndecidedDays, stableDecimals } from "@repo/backend/client";
+import { defaultMinor, flatFeeSwitchedOn, keepFeeLabel, keptAfterClosedDays, refundUndecidedDays, stableDecimals } from "@repo/backend/client";
+import { depositTerms } from "../cards/deposits.ts";
 import { REPORT_DEPOSIT_KEPT_AFTER_CLOSED_DAYS, REPORT_DEPOSIT_REFUND_SILENT_DAYS, REPORT_DEPOSIT_SWITCHED_ON, REPORT_DEPOSIT_USD_MINOR } from "@repo/security/client";
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
 import { cn, ExternalLink, PageHeader, shell } from "@repo/ui";
@@ -204,6 +205,19 @@ function SlopbotPath() {
   );
 }
 
+function PullRequestFee() {
+  if (flatFeeSwitchedOn) return (
+    <p>
+      Only on a project whose owner turned the fee on. There, Slopbot comments once on your pull request, and it waits for review until you save a card or pay a refundable {depositTerms.price} deposit in USDC on Base or USDG on Robinhood Chain. In SLOP it costs half as much. If your work is merged, you pay nothing and a deposit comes back. If a maintainer rejects it, you pay {depositTerms.price}; the project gets {depositTerms.percent}% of it when it turned its share on. The owner picks who is asked: new contributors, or everyone outside the team. A pull request still waiting 24 hours after Slopbot asks is closed, unless it answers an issue labelled {wantedLabelName}. One of those that is not merged costs nothing unless a maintainer adds {keepFeeLabel}. The fee does not buy a merge. Pay only through the page linked in Slopbot&apos;s own comment. A few projects still ask an older refundable fee, and Slopbot&apos;s comment there says how that one works.
+    </p>
+  );
+  return (
+    <p>
+      Only on a project whose owner turned on the refundable submission fee. There, Slopbot comments once on a pull request from an outside contributor with a link to its pay page on slop.cash, and holds its review until the fee is recorded. The fee is {submissionFee} USDC on Base or Solana, or {submissionFee} USDG on Robinhood Chain, unless the owner set another amount, or the same fee in SLOP on Robinhood Chain at half the price. It is a deposit: a merge sends it back, and so do {refundUndecidedDays} days without a maintainer decision. A pull request closed without a merge for {keptAfterClosedDays} days keeps it: a stablecoin fee goes to Slop and a SLOP fee is burned. A pull request for an issue labelled {wantedLabelName} is the exception: it is sent back unless a maintainer marks it with {keepFeeLabel}. A pull request still unpaid 1 hour after Slopbot asks is closed, unless it answers an issue labelled {wantedLabelName}, and a maintainer can reopen it; reviews on one closed unpaid earn no Points. The fee does not buy a merge. Pay only through the page linked in Slopbot&apos;s own comment.
+    </p>
+  );
+}
+
 export function HowItWorksPage() {
   return (
     <main className={cn(shell, "flex-1 pt-12 pb-16 max-md:pt-8 max-md:pb-12")}>
@@ -328,11 +342,7 @@ export function HowItWorksPage() {
                 Yes, when a project sets a maintainer share. The owner can set aside up to {maxShareBasisPoints / 100}% of the monthly amount for the people who merge or close pull requests from outside contributors. It is split by how many each decided, and a close counts the same as a merge. Owners set it on the project&apos;s manage page, and a change starts with the next UTC month. In a month with no such decision, the whole amount stays with contributors.
               </p>
             </Answer>
-            <Answer question="Is there a fee to open a pull request?">
-              <p>
-                Only on a project whose owner turned on the refundable submission fee. There, Slopbot comments once on a pull request from an outside contributor with a link to its pay page on slop.cash, and holds its review until the fee is recorded. The fee is {submissionFee} USDC on Base or Solana, or {submissionFee} USDG on Robinhood Chain, unless the owner set another amount, or the same fee in SLOP on Robinhood Chain at half the price. It is a deposit: a merge sends it back, and so do {refundUndecidedDays} days without a maintainer decision. A pull request closed without a merge for {keptAfterClosedDays} days keeps it: a stablecoin fee goes to Slop and a SLOP fee is burned. A pull request for an issue labelled {wantedLabelName} is the exception: it is sent back unless a maintainer marks it with {keepFeeLabel}. A pull request still unpaid 1 hour after Slopbot asks is closed, unless it answers an issue labelled {wantedLabelName}, and a maintainer can reopen it; reviews on one closed unpaid earn no Points. The fee does not buy a merge. Pay only through the page linked in Slopbot&apos;s own comment.
-              </p>
-            </Answer>
+            <Answer question="Is there a fee to open a pull request?"><PullRequestFee /></Answer>
             <Answer question="Can I get private security reports without listing my project?">
               <p>
                 Yes. Turn them on for a public GitHub repo at <a className={link} href="/slopbot/setup?for=reports">Slopbot setup</a>. You need admin access. It is free, offers no reward, and takes at most five new reports a day. To offer rewards, list the project. <a className={link} href="/secure-your-repo">How it works</a>.
