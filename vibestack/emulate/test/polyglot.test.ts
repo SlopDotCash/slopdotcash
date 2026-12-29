@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin adobesign-dropboxsign-eversign SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-adobesign-dropboxsign-eversign-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.adobesign.Client", "import com.dropboxsign.Client", "import com.eversign.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["adobesign", "dropboxsign", "eversign"]);
+  });
+});
