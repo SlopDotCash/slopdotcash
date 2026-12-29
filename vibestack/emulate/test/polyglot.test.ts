@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin plasmic-figma-coda SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-plasmic-figma-coda-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import app.plasmic.Client", "import com.figma.Client", "import io.coda.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["coda", "figma", "plasmic"]);
+  });
+});
