@@ -166,6 +166,10 @@ it.effect('Open a page by its address (spec/app/index.md, "Story: Open a page by
 })
 
 it.effect('Name each page in the served shell head (spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier")', () => effect {
+  // spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"
+  for (let index = 0; index < 64; index += 1) try servedShell(`/blog/missing-${index}`, "local")
+  const wordedAfterMissing = try servedShell("/how-it-works", "local")
+  try Effect.try(() => assert.isTrue(wordedAfterMissing.slice(wordedAfterMissing.indexOf("<noscript>"), wordedAfterMissing.indexOf("</noscript>")).includes("Do security programs pay for findings?")))
   const points = try servedShell("/points", "local")
   const production = try servedShell("/points", "production")
   const sponsors = try servedShell("/sponsors", "local")
