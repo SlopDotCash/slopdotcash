@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift lemonsqueezy-zuora-maxio SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-lemonsqueezy-zuora-maxio-");
+    writeFiles(root, {
+      "src/App.swift": ["import LemonSqueezy", "import Zuora", "import Maxio"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["lemon-squeezy", "maxio", "zuora"]);
+  });
+});
