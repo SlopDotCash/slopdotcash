@@ -201,11 +201,11 @@ export function Downloads({ family }: { family: Family }) {
 }
 
 export function WalletManagement({ panel, offers, signInHref, onReload, onConnect, onConfirmChange, onKeepSaved, onCopy }: WalletManagementProps) {
-  const [picker, setPicker] = useState<Family | undefined>(undefined);
+  const [picker, setPicker] = useState<{ readonly family: Family; readonly accountId: string } | undefined>(undefined);
   const pickerTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const picking = families.find((family) => family.id === picker);
-  const failure = [panel.error, panel.loadError].filter((text) => text !== "");
   const account = panel.account;
+  const picking = picker !== undefined && picker.accountId === account?.githubUserId ? families.find((family) => family.id === picker.family) : undefined;
+  const failure = [panel.error, panel.loadError].filter((text) => text !== "");
   return (
     <div className="flex flex-col gap-4">
       <Dialog
@@ -274,7 +274,7 @@ export function WalletManagement({ panel, offers, signInHref, onReload, onConnec
                 panel={panel}
                 onPick={(trigger) => {
                   pickerTriggerRef.current = trigger;
-                  setPicker(id);
+                  setPicker({ family: id, accountId: account.githubUserId });
                 }}
                 onConfirmChange={onConfirmChange}
                 onKeepSaved={onKeepSaved}
