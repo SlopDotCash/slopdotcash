@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees board-pipeline-stage env vars", () => {
+    const root = makeTempDir("vs-emu-board-pipeline-stage-env-");
+    writeFiles(root, {
+      "src/env.ts": ["export const v0 = process.env.MONDAY_BOARD_ID;",
+        "export const v1 = process.env.HUBSPOT_PIPELINE_ID;",
+        "export const v2 = process.env.PIPEDRIVE_STAGE_ID;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["hubspot", "monday", "pipedrive"]);
+  });
+});
