@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift relay-increase-column SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-relay-increase-column-");
+    writeFiles(root, {
+      "src/App.swift": ["import Relay", "import Increase", "import Column"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["column", "increase", "relay"]);
+  });
+});
