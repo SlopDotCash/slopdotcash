@@ -1,15 +1,6 @@
+// spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import { describe, expect, it } from "vitest";
 import { wellFormedImage } from "../src/scanner/inspect/images.ts";
-// 'hmtx' is a required table in every sfnt font (TrueType- and
-// CFF-flavoured alike), beside the equally required tables its glyph
-// metrics serve: it holds one longHorMetric record per horizontal
-// metric (advanceWidth as a uint16 plus leftSideBearing as an int16),
-// so even a single-metric table is 4 bytes. A directory carrying
-// 'ankr' anchor points with no 'hmtx' has no horizontal glyph metrics
-// at all, and an 'hmtx' shorter than 4 bytes is truncated before the
-// end of its first metric record; in WOFF the uncompressed
-// origLength decides, not the stored compressed length. Bitmap-only
-// 'bhed'/'bloc'/'bdat' fonts without 'ankr' are unchanged.
 const header = (): number[] => {
   const bytes = new Array<number>(54).fill(0);
   bytes.splice(0, 4, 0, 1, 0, 0);
@@ -79,7 +70,7 @@ const woffSized = (pairs: ReadonlyArray<readonly [string, number[], number?]>): 
   const head = [...ascii("wOFF"), ...u32(0x00010000), ...u32(offset), ...u16(pairs.length), ...u16(0)];
   return new Uint8Array([...head, ...new Array<number>(44 - head.length).fill(0), ...entries, ...data]);
 };
-describe("scanner sfnt ankr without hmtx", () => {
+describe('scanner sfnt ankr without hmtx (spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries")', () => {
   it("admits a font whose ankr is beside its required hmtx table", () => {
     expect(wellFormedImage("a.ttf", sfnt(["head", "ankr", "hmtx"]))).toBe("sfnt");
     expect(wellFormedImage("a.ttf", sfnt(["hmtx", "ankr", "head"]))).toBe("sfnt");
