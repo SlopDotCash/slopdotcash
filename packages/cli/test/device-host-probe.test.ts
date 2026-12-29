@@ -116,7 +116,7 @@ describe("device host binding, loopback classification, and IPv6 probeAppDir", (
         expect(result.data).not.toHaveProperty("exposureWarning");
       }
 
-      for (const loopbackHost of ["LOCALHOST", "127.0.0.2"]) {
+      for (const loopbackHost of ["LOCALHOST", "127.0.0.2", "127.1", "0x7f000001", "2130706433", "localhost."]) {
         const result = await runDeviceWith(
           {
             flags: {
@@ -139,6 +139,28 @@ describe("device host binding, loopback classification, and IPv6 probeAppDir", (
         });
         expect(result.data).not.toHaveProperty("exposureWarning");
       }
+
+      const wildcard = await runDeviceWith(
+        {
+          flags: {
+            app: undefined,
+            host: "0",
+            port: "5173",
+            https: false,
+            ios: false,
+            android: false,
+            target: undefined,
+            "dry-run": true,
+          },
+        },
+        ctx,
+        makeOps(),
+      );
+      expect(wildcard.ok).toBe(true);
+      expect(wildcard.data).toMatchObject({
+        localUrl: "http://127.0.0.1:5173/",
+        networkUrls: ["http://192.168.1.42:5173/", "http://10.0.0.5:5173/"],
+      });
     } finally {
       ws.cleanup();
     }
