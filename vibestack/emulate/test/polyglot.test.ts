@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees fonbnk-transak-moonpay SDK imports", () => {
+    const root = makeTempDir("vs-emu-fonbnk-transak-moonpay-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "fonbnk";',
+        'import x1 from "transak";',
+        'import x2 from "moonpay";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["fonbnk", "moonpay", "transak"]);
+  });
+});
