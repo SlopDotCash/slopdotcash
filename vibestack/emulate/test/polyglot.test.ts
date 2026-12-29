@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees fathom-leanplum-seon SDK imports", () => {
+    const root = makeTempDir("vs-emu-fathom-leanplum-seon-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "fathom-client";',
+        'import x1 from "leanplum-sdk";',
+        'import x2 from "seon";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["fathom", "leanplum", "seon"]);
+  });
+});
