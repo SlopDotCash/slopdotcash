@@ -231,7 +231,8 @@ effect function listed<A extends { readonly id: string }, S extends Schema.Const
     const answer = try read(schema, path, [["limit", String(pageSize)], ...query, ...after === undefined ? [] : [["starting_after", after] as const]])
     found.push(...answer.data)
     after = answer.data.at(-1)?.id
-    if (!answer.has_more || after === undefined) return found
+    if (!answer.has_more) return found
+    if (after === undefined) throw new StripeUnavailable({ status: 200, code: "empty_page" })
   }
   throw new StripeUnavailable({ status: 200, code: tooManyPages })
 }
