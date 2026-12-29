@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust fireflies-otter-lokalise crates", () => {
+    const root = makeTempDir("vs-emu-rust-fireflies-otter-lokalise-");
+    writeFiles(root, {
+      "src/main.rs": ["use fireflies::Client;", "use otter::Client;", "use lokalise::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["fireflies", "lokalise", "otter"]);
+  });
+});
