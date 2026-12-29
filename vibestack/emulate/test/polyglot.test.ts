@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees organization-phone-fromemail env vars", () => {
+    const root = makeTempDir("vs-emu-organization-phone-fromemail-env-");
+    writeFiles(root, {
+      "src/env.ts": ["export const v0 = process.env.WORKOS_ORGANIZATION_ID;",
+        "export const v1 = process.env.TWILIO_PHONE_NUMBER;",
+        "export const v2 = process.env.SENDGRID_FROM_EMAIL;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["sendgrid", "twilio", "workos"]);
+  });
+});
