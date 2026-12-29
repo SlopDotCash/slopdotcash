@@ -48,6 +48,7 @@ schema RepositoryRow {
   readonly enabled: number
   readonly enabledSince: string
   readonly source: string | null
+  readonly listed: number
 }
 
 schema CountRow {
@@ -77,7 +78,7 @@ effect function totals() {
   const request = try HttpServerRequest.HttpServerRequest
   if (!(try (try ValueQueueAccess).authorized(request.headers.authorization))) return json({ error: "not_found" }, 404)
   if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "method_not_allowed" }, 405, cacheHeaders)
-  const repositories = try rows(RepositoryRow, sql`SELECT owner || '/' || repo AS repository, enabled, enabled_since AS enabledSince, source
+  const repositories = try rows(RepositoryRow, sql`SELECT owner || '/' || repo AS repository, enabled, enabled_since AS enabledSince, source, project_id IS NOT NULL AS listed
     FROM card_repositories ORDER BY enabled_since`)
   const asks = try rows(CountRow, sql`SELECT substr(a.asked_at, 1, 10) AS day, coalesce(r.owner || '/' || r.repo, '') AS repository, a.mode, a.state, count(*) AS count
     FROM card_asks a LEFT JOIN card_repositories r ON r.repository_id = a.repository_id GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3, 4`)
@@ -108,6 +109,14 @@ schema KeptDepositRow {
   readonly count: number
 }
 
+schema KeptSlopRow {
+  readonly day: string
+  readonly repository: string
+  readonly shared: number
+  readonly slopMicro: number
+  readonly count: number
+}
+
 schema ShareRow {
   readonly day: string
   readonly repository: string
@@ -124,10 +133,12 @@ effect function feeTotals() {
     FROM submission_fee_deposits d LEFT JOIN slopbot_fee_gates g ON g.repository_id = d.repository_id AND g.pull_number = d.pull_number
     WHERE d.state = 'kept' AND d.accepted = 1 AND d.resolved_at IS NOT NULL GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`)
   const cardDeposits = try rows(KeptDepositRow, sql`SELECT substr(d.outcome_at, 1, 10) AS day, coalesce(r.owner || '/' || r.repo, '') AS repository, d.shared, count(*) AS count
-    FROM card_deposits d LEFT JOIN card_repositories r ON r.repository_id = d.repository_id WHERE d.outcome = 'kept' GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`)
+    FROM card_deposits d LEFT JOIN card_repositories r ON r.repository_id = d.repository_id WHERE d.outcome = 'kept' AND d.slop_micro IS NULL GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`)
+  const slopDeposits = try rows(KeptSlopRow, sql`SELECT substr(d.outcome_at, 1, 10) AS day, coalesce(r.owner || '/' || r.repo, '') AS repository, d.shared, sum(d.slop_micro) AS slopMicro, count(*) AS count
+    FROM card_deposits d LEFT JOIN card_repositories r ON r.repository_id = d.repository_id WHERE d.outcome = 'kept' AND d.slop_micro IS NOT NULL GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`)
   const cardShares = try rows(ShareRow, sql`SELECT substr(s.recorded_at, 1, 10) AS day, coalesce(r.owner || '/' || r.repo, '') AS repository, sum(s.share_minor) AS shareMinor
     FROM card_shares s LEFT JOIN card_repositories r ON r.repository_id = s.repository_id WHERE s.mode = 'live' AND s.state = 'waiting' GROUP BY 1, 2 ORDER BY 1, 2`)
-  return json({ schema: "slop-fee-totals-v1", generatedAt: try isoNow(), asks, kept, cardDeposits, cardShares }, 200, cacheHeaders)
+  return json({ schema: "slop-fee-totals-v1", generatedAt: try isoNow(), asks, kept, cardDeposits, slopDeposits, cardShares }, 200, cacheHeaders)
 }
 
 export const cardOperatorRoutes = Layer.mergeAll(

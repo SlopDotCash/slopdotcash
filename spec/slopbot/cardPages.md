@@ -211,6 +211,8 @@ card and no pull request, and it changes nothing. `GET
 /api/v1/operator/fee-totals` answers the same secret with the pull requests
 that listed projects asked to pay the submission fee, the deposits kept, and
 what kept Slopbot fees left for their projects, counted by day and repository.
+Kept SLOP deposits are listed apart from the $5 stablecoin ones. A listed
+project's card asks are in the first address, which marks its repositories.
 It names no contributor, wallet, transaction or pull request, and it changes
 nothing.
 
