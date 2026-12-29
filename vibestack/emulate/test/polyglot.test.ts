@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust positionstack-ipstack-fullcontact crates", () => {
+    const root = makeTempDir("vs-emu-rust-positionstack-ipstack-fullcontact-");
+    writeFiles(root, {
+      "src/main.rs": ["use positionstack::Client;", "use ipstack::Client;", "use fullcontact::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["fullcontact", "ipstack", "positionstack"]);
+  });
+});
