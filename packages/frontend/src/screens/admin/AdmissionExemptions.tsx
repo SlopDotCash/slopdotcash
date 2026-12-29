@@ -20,12 +20,12 @@ type ExemptionFormProps = ExemptionContext & {
   repository?: string;
   repositoryField?: ReactNode;
   busy: boolean;
-  saveInFlight: { current: boolean };
+  saveInFlightRef: { current: boolean };
   onSaved: () => void;
   onBusyChange: (busy: boolean) => void;
 };
 
-function ExemptionForm({ runtime, actorId, project, onAccessLost, exemption, repository, repositoryField, busy, saveInFlight, onSaved, onBusyChange }: ExemptionFormProps) {
+function ExemptionForm({ runtime, actorId, project, onAccessLost, exemption, repository, repositoryField, busy, saveInFlightRef, onSaved, onBusyChange }: ExemptionFormProps) {
   const confirmId = useId();
   const [reason, setReason] = useState("");
   const [decisionReference, setDecisionReference] = useState("");
@@ -34,14 +34,14 @@ function ExemptionForm({ runtime, actorId, project, onAccessLost, exemption, rep
   const revoke = exemption !== undefined;
   const complete = confirmed && reason.trim().length >= minimumExemptionReason && decisionReference.trim() !== "";
   const save = async () => {
-    if (saveInFlight.current) return;
+    if (saveInFlightRef.current) return;
     const decision = { reason, decisionReference, confirmed };
     const work = exemption ? revokeAdmissionExemption(actorId, exemption.id, decision) : grantAdmissionExemption(actorId, { projectId: project.id, revision: project.revision, ...(repository === undefined ? {} : { repository }) }, decision);
-    saveInFlight.current = true;
+    saveInFlightRef.current = true;
     onBusyChange(true);
     setError(null);
     const acted = await act(runtime, work, (failure) => failure._tag !== "VettingIncomplete" && isAdminActionAccessLoss(failure), "The exemption could not be confirmed.");
-    saveInFlight.current = false;
+    saveInFlightRef.current = false;
     onBusyChange(false);
     if (acted.ok) return onSaved();
     setError(acted.message);
@@ -86,7 +86,7 @@ export function AdmissionExemptions({ exemptions, onSaved, ...context }: Admissi
   const repositories = context.project.repositories;
   const [selectedRepository, setSelectedRepository] = useState("");
   const [saving, setSaving] = useState(false);
-  const saveInFlight = useRef(false);
+  const saveInFlightRef = useRef(false);
   const repository = repositories?.some((entry) => entry.id === selectedRepository) ? selectedRepository : (repositories?.[0]?.id ?? "");
   const githubId = repositories?.find((entry) => entry.id === repository)?.githubId;
   const active = exemptions.find((exemption) => exemption.revokedAt === null && (repositories === undefined || exemption.repositoryId === githubId));
@@ -110,7 +110,7 @@ export function AdmissionExemptions({ exemptions, onSaved, ...context }: Admissi
       {...(repositories === undefined ? {} : { repository })}
       repositoryField={repositoryField}
       busy={saving}
-      saveInFlight={saveInFlight}
+      saveInFlightRef={saveInFlightRef}
       onSaved={() => onSaved(active !== undefined)}
       onBusyChange={setSaving}
     />
