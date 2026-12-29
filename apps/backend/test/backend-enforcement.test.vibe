@@ -186,6 +186,8 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     const badAction = try decide(a, "clear-demo", { action: "erase", reason: "r", evidenceReference: "e", ...fence })
     const accountsWithoutMalice = try decide(a, "clear-demo", { action: "quarantine", reason: "r", evidenceReference: "e", ...fence, responsibleAccounts: [{ githubLogin: "responsible-41" }] })
     const preview = try decide(a, "clear-demo", { action: "quarantine", reason: "Suspicious install script", evidenceReference: "report-1", ...fence }, true)
+    const emojiReason = try decide(a, "clear-demo", { action: "quarantine", reason: "🚀".repeat(501), evidenceReference: "report-emoji", ...fence }, true)
+    const overLimitReason = try decide(a, "clear-demo", { action: "quarantine", reason: "🚀".repeat(1001), evidenceReference: "report-emoji", ...fence }, true)
     const stale = try decide(a, "clear-demo", { action: "quarantine", reason: "Suspicious install script", evidenceReference: "report-1", ...fence, expectedSequence: fence.expectedSequence + 1 })
     const quarantined = try act(a, "clear-demo", "quarantine")
     const banned = try act(a, "clear-demo", "ban")
@@ -198,6 +200,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     try same({
       refused: [outcome(anonymous), outcome(notAdmin), outcome(adminOnly), outcome(badAction), outcome(accountsWithoutMalice), outcome(stale)],
       preview: [preview.status, field(preview.body, "preview", "stateBefore"), field(preview.body, "preview", "stateAfter"), field(preview.body, "preview", "revision", "listingTierAfter")],
+      boundedReason: [emojiReason.status, overLimitReason.status],
       decided: [outcome(quarantined), field(quarantined.body, "record", "action"), outcome(banned), field(banned.body, "record", "stateAfter")],
       appeals: [outcome(appealed), field(appealed.body, "record", "appealAfter"), outcome(strangerAppeal), outcome(placerDenies), outcome(independentDenies)],
       rows,
@@ -205,6 +208,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     }, {
       refused: [[401, "unauthorized"], [403, "forbidden"], [403, "forbidden"], [400, "invalid_request"], [400, "invalid_request"], [409, "stale_enforcement"]],
       preview: [200, "clear", "quarantined", "retired"],
+      boundedReason: [200, 400],
       decided: [[200, null], "quarantine", [200, null], "banned"],
       appeals: [[200, null], "requested", [403, "forbidden"], [403, "independent_review_required"], [200, null]],
       rows: [

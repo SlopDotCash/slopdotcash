@@ -42,7 +42,8 @@ export effect function positiveInteger(value: unknown, invalid: Row) {
 export effect function boundedText(value: unknown, invalid: Row, outOfRange: Row, max: number) {
   if (typeof value !== "string") throw refused(invalid)
   const trimmed = value.trim()
-  if (trimmed.length < 1 || trimmed.length > max) throw refused(outOfRange)
+  const characters = [...trimmed].length
+  if (characters < 1 || characters > max) throw refused(outOfRange)
   return trimmed
 }
 
