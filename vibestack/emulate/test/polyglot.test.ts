@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift moderntreasury-victorops-sardine SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-moderntreasury-victorops-sardine-");
+    writeFiles(root, {
+      "src/App.swift": ["import Moderntreasury", "import Victorops", "import Sardine"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["moderntreasury", "sardine", "victorops"]);
+  });
+});
