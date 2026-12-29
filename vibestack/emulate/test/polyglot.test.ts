@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees jumpcloud-lastpass-bitwarden SDK imports", () => {
+    const root = makeTempDir("vs-emu-jumpcloud-lastpass-bitwarden-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "jumpcloud";',
+        'import x1 from "lastpass";',
+        'import x2 from "bitwarden";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bitwarden", "jumpcloud", "lastpass"]);
+  });
+});
