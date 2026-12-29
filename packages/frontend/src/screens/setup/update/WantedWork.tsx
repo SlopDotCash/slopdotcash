@@ -69,8 +69,8 @@ export function WantedWork({ runtime, manifest, actorId, onAccessLost }: WantedW
       </p>
       <div className="flex flex-col gap-4">
         <SelectField label="Repository" name="wantedRepository" value={repository} options={repositories.map((path) => [path.toLowerCase(), path] as const)} disabled={busy} onChange={setRepository} />
-        <TextField label="Title" name="wantedTitle" value={title} onChange={setTitle} />
-        <TextField label="Description" name="wantedDescription" multiline value={description} onChange={setDescription} />
+        <TextField label="Title" name="wantedTitle" value={title} disabled={busy} onChange={setTitle} />
+        <TextField label="Description" name="wantedDescription" multiline value={description} disabled={busy} onChange={setDescription} />
         <Button variant="secondary" className="self-start" loading={sending.status === "sending" && sending.key === "add"} disabled={busy || shown === undefined || repository === "" || title.trim() === "" || description.trim() === ""} onClick={() => void add()}>
           Add
         </Button>

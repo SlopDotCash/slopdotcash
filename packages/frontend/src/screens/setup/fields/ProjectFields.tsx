@@ -43,9 +43,10 @@ export type TextFieldProps = {
   inputMode?: "decimal" | "numeric";
   placeholder?: string;
   type?: "text" | "url" | "datetime-local";
+  disabled?: boolean;
 };
 
-export function TextField({ label, name, value, onChange, error, hint, multiline = false, inputMode, placeholder, type = "text" }: TextFieldProps) {
+export function TextField({ label, name, value, onChange, error, hint, multiline = false, inputMode, placeholder, type = "text", disabled = false }: TextFieldProps) {
   const { control, messages } = description(name, error, hint);
   return (
     <div className="flex flex-col gap-1.5">
@@ -53,9 +54,9 @@ export function TextField({ label, name, value, onChange, error, hint, multiline
         {label}
       </Label>
       {multiline ? (
-        <Textarea {...control} className="h-20 min-h-20 px-3 py-2.5 text-sm" value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />
+        <Textarea {...control} className="h-20 min-h-20 px-3 py-2.5 text-sm" value={value} disabled={disabled} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />
       ) : (
-        <Input {...control} type={type} inputMode={inputMode} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />
+        <Input {...control} type={type} inputMode={inputMode} value={value} disabled={disabled} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />
       )}
       {messages}
     </div>
