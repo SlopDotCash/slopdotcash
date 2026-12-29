@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift bybit-bitget-bithumb SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-bybit-bitget-bithumb-");
+    writeFiles(root, {
+      "src/App.swift": ["import Bybit", "import Bitget", "import Bithumb"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bitget", "bithumb", "bybit"]);
+  });
+});
