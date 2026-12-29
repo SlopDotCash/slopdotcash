@@ -608,10 +608,13 @@ export function initProject(root: string, options: InitOptions = {}): string[] {
   if (fs.lstatSync(path.join(root, ".agents"), { throwIfNoEntry: false })?.isDirectory()) {
     const prevManifest = readManifest(root);
     const manifestFiles: Record<string, string> = { ...(prevManifest?.files ?? {}) };
-    for (const [rel] of managed) {
+    for (const [rel, content] of managed) {
       if (manifestFiles[rel]) continue;
       const target = path.join(root, rel);
-      if (fs.existsSync(target) && fs.lstatSync(target).isFile()) manifestFiles[rel] = sha256(fs.readFileSync(target));
+      if (fs.existsSync(target) && fs.lstatSync(target).isFile()) {
+        const hash = sha256(fs.readFileSync(target));
+        if (hash === sha256(content)) manifestFiles[rel] = hash;
+      }
     }
     const nextManifest: ManagedManifest = { version: assets.version, files: manifestFiles };
     const nextSorted = JSON.stringify({ version: nextManifest.version, files: Object.fromEntries(Object.entries(nextManifest.files).sort(([a], [b]) => a.localeCompare(b))) }, null, 2) + "\n";

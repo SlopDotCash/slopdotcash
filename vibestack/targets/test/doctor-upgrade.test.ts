@@ -812,3 +812,18 @@ describe("init --lang, target-aware .gitignore, doctor polyglot --install, devic
     expect(helpRes.stdout).toContain("--lang");
   });
 });
+
+describe("initProject managed manifest baseline", () => {
+  it("does not record a pre-existing SPEC.md as the managed baseline, so upgrade preserves it", async () => {
+    const dir = makeTempDir("vs-init-own-spec-");
+    fs.writeFileSync(path.join(dir, "Cargo.toml"), '[package]\nname = "demo"\nversion = "0.1.0"\n', "utf8");
+    fs.writeFileSync(path.join(dir, "SPEC.md"), "# My own spec\n", "utf8");
+    initProject(dir, { yes: true, warn: () => {} });
+    const manifest = JSON.parse(fs.readFileSync(path.join(dir, ".agents", ".vibestack-manifest.json"), "utf8")) as { files: Record<string, string> };
+    expect(manifest.files["SPEC.md"]).toBeUndefined();
+    const dry = await upgradeProject(dir, { from: VIBESTACK_PKG_DIR, dryRun: true, warn: () => {} });
+    expect(dry.updated).not.toContain("SPEC.md");
+    expect(dry.conflicts).toContain("SPEC.md");
+    expect(fs.readFileSync(path.join(dir, "SPEC.md"), "utf8")).toBe("# My own spec\n");
+  });
+});
