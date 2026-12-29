@@ -1035,3 +1035,23 @@ describe("Mode-1 Python native emitter and TargetBackend", () => {
     }
   });
 });
+
+describe("python root-level tests", () => {
+  it("recognises and runs a test file at the owner root", async () => {
+    expect(pythonTarget.isTestFile!("test_root.py")).toBe(true);
+    expect(pythonTarget.isTestFile!("root_test.py")).toBe(true);
+    expect(pythonTarget.isTestFile!("src/test_nested.py")).toBe(false);
+    const ownerDir = makeTempDir("vs-py-root-test-");
+    fs.writeFileSync(path.join(ownerDir, "test_root.py"), "def test_root():\n    assert False\n", "utf8");
+    const venvBin = path.join(ownerDir, ".venv", "bin");
+    fs.mkdirSync(venvBin, { recursive: true });
+    fs.writeFileSync(path.join(venvBin, "pytest"), "#!/bin/sh\necho \"$@\"\nexit 1\n", { mode: 0o755 });
+    const res = await pythonTarget.runTests!({
+      root: ownerDir, ownerDir, dirPrefix: "", owner: defaultPythonOwner(),
+      specs: [], mode: "normal", fresh: false, memory: makeMemory(ownerDir),
+    });
+    expect(res?.ok).toBe(false);
+    expect(res?.summary).toBe("Python tests failed");
+    expect(res?.detail).toContain("test_root.py");
+  });
+});

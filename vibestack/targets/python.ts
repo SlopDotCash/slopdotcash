@@ -74,7 +74,8 @@ function collectOwnerFiles(ownerDir: string): string[] {
 }
 
 function isPythonTestFile(relPosixPath: string): boolean {
-  return /^tests?\/(?:.*\/)?(?:test_.*\.py|.*_test\.py)$/.test(relPosixPath);
+  return /^tests?\/(?:.*\/)?(?:test_.*\.py|.*_test\.py)$/.test(relPosixPath)
+    || /^(?:test_[^/]*\.py|[^/]*_test\.py)$/.test(relPosixPath);
 }
 
 function isPythonDriverOrExploreFile(relPosixPath: string): boolean {
@@ -800,6 +801,7 @@ async function runPythonTests(req: TestRequest): Promise<StageOutcome | undefine
     for (const dirName of ["tests", "test"]) {
       if (fs.existsSync(path.join(req.ownerDir, dirName))) testTargets.push(dirName);
     }
+    testTargets.push(...testFiles.filter((rel) => !rel.includes("/")));
   }
   if (hasGenProps) testTargets.push("gen/test_properties.py");
   const totalFiles = testFiles.length + (hasGenProps ? 1 : 0);
