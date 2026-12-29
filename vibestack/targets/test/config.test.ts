@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "@effect/vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { loadConfig, ownerConfigFor, validateOwnerDir, type TargetLang } from "../../config.ts";
+import { cargoWorkspaceMemberDirs, loadConfig, ownerConfigFor, validateOwnerDir, type TargetLang } from "../../config.ts";
 import { createTempTracker, fixtureCitation, writeTestFiles } from "./_helpers.ts";
 import {
   allCodeExtensions,
@@ -574,5 +574,15 @@ describe("polyglot workspace discovery, scanning, test paths, and citations", ()
     expect(fileCitations("android/src/main/App.kt", `// ${fixtureCitation("spec/android/index.md", "Backstack stays valid")}`)).toEqual([
       { at: "android/src/main/App.kt:1", spec: "spec/android/index.md", heading: "Backstack stays valid" },
     ]);
+  });
+});
+
+describe("cargo workspace member names with consecutive dots", () => {
+  it("keeps a member directory whose name holds .. while refusing a parent segment", () => {
+    const root = makeProject({
+      "Cargo.toml": '[workspace]\nmembers = ["crates/my..lib", "../outside"]\n',
+      "crates/my..lib/Cargo.toml": "[package]\nname = \"my-lib\"\n",
+    });
+    expect(cargoWorkspaceMemberDirs(root)).toEqual(new Set(["crates/my..lib"]));
   });
 });
