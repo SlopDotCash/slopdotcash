@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names neontech-mongodbnet-algolianet hosts", () => {
+    const root = makeTempDir("vs-emu-neontech-mongodbnet-algolianet-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://ep-abc123.us-east-2.aws.neon.tech";',
+        'export const u1 = "https://mycluster.abc123.mongodb.net";',
+        'export const u2 = "https://myapp-dsn.algolianet.com";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["algolia", "mongodb", "neon"]);
+  });
+});
