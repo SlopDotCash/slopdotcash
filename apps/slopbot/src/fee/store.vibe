@@ -40,6 +40,7 @@ export schema GateRow {
   readonly comment_id: number | null
   readonly updated_at: string
   readonly next_check_at: string | null
+  readonly auto_close_at: string | null
 }
 
 export interface GateWrite {
@@ -47,6 +48,7 @@ export interface GateWrite {
   readonly reason: string
   readonly commentId: number | null
   readonly nextCheckAt: string | null
+  readonly autoCloseAt: string | null
 }
 
 schema Found { readonly ok: number }
@@ -72,12 +74,13 @@ export function secondsOf(iso: string | null | undefined) {
   return Number.isFinite(millis) && millis > 0 ? Math.floor(millis / 1000) : 0
 }
 
-export function gateModel(gate: typeof GateRow.Type | undefined, item: SubmissionFeeItem | null, nowMillis: number): FeeGate {
+export function gateModel(gate: (Omit<typeof GateRow.Type, "auto_close_at"> & { readonly auto_close_at?: string | null }) | undefined, item: SubmissionFeeItem | null, nowMillis: number): FeeGate {
   return {
     now: Math.max(1, Math.floor(nowMillis / 1000)),
     gate: gate === undefined ? "NoGate" : gateStates[gate.state],
     commentId: gate?.comment_id ?? 0,
     nextCheckAt: secondsOf(gate?.next_check_at),
+    autoCloseAt: secondsOf(gate?.auto_close_at),
     updatedAt: secondsOf(gate?.updated_at),
     feeItem: item === null ? noItem : {
       present: true,
@@ -94,18 +97,18 @@ export function gateModel(gate: typeof GateRow.Type | undefined, item: Submissio
 }
 
 export effect function gateRow(pull: PullRef) {
-  const row: typeof GateRow.Type | undefined = try first(GateRow, sql`SELECT state, reason, comment_id, updated_at, next_check_at
+  const row: typeof GateRow.Type | undefined = try first(GateRow, sql`SELECT state, reason, comment_id, updated_at, next_check_at, auto_close_at
     FROM slopbot_fee_gates WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.number}`)
   return row
 }
 
 export function saveGate(pull: PullRef, next: GateWrite, at: string) {
-  return sql`INSERT INTO slopbot_fee_gates (repository_id, pull_number, installation_id, owner, repo, state, reason, comment_id, updated_at, next_check_at)
-    VALUES (${pull.repositoryId}, ${pull.number}, ${pull.installationId}, ${pull.owner}, ${pull.repo}, ${next.state}, ${next.reason.slice(0, reasonLimit)}, ${next.commentId}, ${at}, ${next.nextCheckAt})
+  return sql`INSERT INTO slopbot_fee_gates (repository_id, pull_number, installation_id, owner, repo, state, reason, comment_id, updated_at, next_check_at, auto_close_at)
+    VALUES (${pull.repositoryId}, ${pull.number}, ${pull.installationId}, ${pull.owner}, ${pull.repo}, ${next.state}, ${next.reason.slice(0, reasonLimit)}, ${next.commentId}, ${at}, ${next.nextCheckAt}, ${next.autoCloseAt})
     ON CONFLICT(repository_id, pull_number) DO UPDATE SET
       installation_id = excluded.installation_id, owner = excluded.owner, repo = excluded.repo,
       state = excluded.state, reason = excluded.reason, comment_id = excluded.comment_id,
-      updated_at = excluded.updated_at, next_check_at = excluded.next_check_at`
+      updated_at = excluded.updated_at, next_check_at = excluded.next_check_at, auto_close_at = excluded.auto_close_at`
 }
 
 export effect function keepGate(pull: PullRef, next: GateWrite, at: string) {
@@ -113,16 +116,16 @@ export effect function keepGate(pull: PullRef, next: GateWrite, at: string) {
 }
 
 export effect function recordOnly(pull: PullRef, at: string) {
-  try (try D1).run(sql`INSERT OR IGNORE INTO slopbot_fee_gates (repository_id, pull_number, installation_id, owner, repo, state, reason, comment_id, updated_at, next_check_at)
-    VALUES (${pull.repositoryId}, ${pull.number}, ${pull.installationId}, ${pull.owner}, ${pull.repo}, 'recorded', ${`${feeNeededReason}: record only, review ran`}, NULL, ${at}, NULL)`)
+  try (try D1).run(sql`INSERT OR IGNORE INTO slopbot_fee_gates (repository_id, pull_number, installation_id, owner, repo, state, reason, comment_id, updated_at, next_check_at, auto_close_at)
+    VALUES (${pull.repositoryId}, ${pull.number}, ${pull.installationId}, ${pull.owner}, ${pull.repo}, 'recorded', ${`${feeNeededReason}: record only, review ran`}, NULL, ${at}, NULL, NULL)`)
 }
 
 export effect function claimAsk(pull: PullRef, at: string, leaseBefore: string) {
-  const changes = try (try D1).run(sql`INSERT INTO slopbot_fee_gates (repository_id, pull_number, installation_id, owner, repo, state, reason, comment_id, updated_at, next_check_at)
-    VALUES (${pull.repositoryId}, ${pull.number}, ${pull.installationId}, ${pull.owner}, ${pull.repo}, 'asking', ${feeNeededReason}, NULL, ${at}, NULL)
+  const changes = try (try D1).run(sql`INSERT INTO slopbot_fee_gates (repository_id, pull_number, installation_id, owner, repo, state, reason, comment_id, updated_at, next_check_at, auto_close_at)
+    VALUES (${pull.repositoryId}, ${pull.number}, ${pull.installationId}, ${pull.owner}, ${pull.repo}, 'asking', ${feeNeededReason}, NULL, ${at}, NULL, NULL)
     ON CONFLICT(repository_id, pull_number) DO UPDATE SET
       installation_id = excluded.installation_id, owner = excluded.owner, repo = excluded.repo,
-      state = 'asking', reason = excluded.reason, updated_at = excluded.updated_at, next_check_at = NULL
+      state = 'asking', reason = excluded.reason, updated_at = excluded.updated_at, next_check_at = NULL, auto_close_at = NULL
     WHERE slopbot_fee_gates.state IN ('recorded', 'released')
        OR (slopbot_fee_gates.state = 'asking' AND slopbot_fee_gates.updated_at <= ${leaseBefore})`)
   return changes === 1
@@ -133,8 +136,8 @@ export effect function handBackLease(pull: PullRef, at: string, leaseBefore: str
     WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.number} AND state = 'asking' AND updated_at = ${at}`)
 }
 
-export effect function markAsked(pull: PullRef, commentId: number, at: string, nextCheckAt: string | null) {
-  try (try D1).run(sql`UPDATE slopbot_fee_gates SET state = 'asked', comment_id = ${commentId}, updated_at = ${at}, next_check_at = ${nextCheckAt}
+export effect function markAsked(pull: PullRef, commentId: number, at: string, nextCheckAt: string | null, autoCloseAt: string | null) {
+  try (try D1).run(sql`UPDATE slopbot_fee_gates SET state = 'asked', comment_id = ${commentId}, updated_at = ${at}, next_check_at = ${nextCheckAt}, auto_close_at = ${autoCloseAt}
     WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.number} AND state = 'asking'`)
 }
 

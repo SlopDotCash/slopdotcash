@@ -1,4 +1,4 @@
-// spec/slopbot/submissionFeeGate.md, "An ask still unpaid an hour later closes the pull request"; spec/slopbot/submissionFeeGate.md, "An ask that stops applying is taken back and its unpaid item removed"; spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row"; spec/slopbot/submissionFeeGate.md, "A withdrawn payment asks again"; spec/slopbot/submissionFeeGate.md, "Due checks are claimed before they are sent, 20 every five minutes"; spec/slopbot/marketplace.md, "A gate-only repository uses bounded submission fee settings and requires an active plan, active installation and no pool registration"
+// spec/slopbot/submissionFeeGate.md, "An ask still unpaid at its promised deadline closes the pull request"; spec/slopbot/submissionFeeGate.md, "An ask that stops applying is taken back and its unpaid item removed"; spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row"; spec/slopbot/submissionFeeGate.md, "A withdrawn payment asks again"; spec/slopbot/submissionFeeGate.md, "Due checks are claimed before they are sent, 20 every five minutes"; spec/slopbot/marketplace.md, "A gate-only repository uses bounded submission fee settings and requires an active plan, active installation and no pool registration"
 import { isoAt } from "@repo/platform/clock"
 import type { SubmissionFeeItem } from "@repo/ports/slopbot"
 import { feeSettingAbsent } from "../../gen/backend__submissionFeeSettings.effect.vibe"
@@ -80,7 +80,7 @@ effect function askedAgain(checked: Checked) {
   const commentFacts = try commentFactsOf(checked)
   const commentId = try writeFeeComment(target, gate.comment_id, try orDie(Effect.try(() => feeNeededComment(commentFacts))))
   try stepped(model, { type: "askAgain", facts, pull, commentId })
-  try keepGate(target.pull, { state: "asked", reason: `${feeNeededReason}: payment withdrawn`, commentId, nextCheckAt: null }, at)
+  try keepGate(target.pull, { state: "asked", reason: `${feeNeededReason}: payment withdrawn`, commentId, nextCheckAt: null, autoCloseAt: null }, at)
   return done("submission fee payment withdrawn; asked again")
 }
 
@@ -89,7 +89,7 @@ effect function closedForFee(checked: Checked, pull: PullFacts) {
   const answer = try requestClose({ repositoryId: job.repositoryId, itemKind: "pull_request", number: job.number })
   if (answer.kind !== "closed") return done(`submission fee unpaid; close not confirmed (${answer.status})`)
   try stepped(model, { type: "closeUnpaid", facts, pull })
-  try keepGate(target.pull, { state: gate.state, reason: closedUnpaidReason, commentId: gate.comment_id, nextCheckAt: null }, at)
+  try keepGate(target.pull, { state: gate.state, reason: closedUnpaidReason, commentId: gate.comment_id, nextCheckAt: null, autoCloseAt: null }, at)
   return done("submission fee unpaid; pull request closed")
 }
 
@@ -103,7 +103,7 @@ effect function unpaid(checked: Checked) {
     if (canCloseUnpaid(model, facts, linked)) return try closedForFee(checked, linked)
   }
   const next = try stepped(model, { type: "clearCheck", facts, pull: linked })
-  try keepGate(target.pull, { state: gate.state, reason: gate.reason, commentId: gate.comment_id, nextCheckAt: isoOfSeconds(next.nextCheckAt) }, isoOfSeconds(next.updatedAt) ?? at)
+  try keepGate(target.pull, { state: gate.state, reason: gate.reason, commentId: gate.comment_id, nextCheckAt: isoOfSeconds(next.nextCheckAt), autoCloseAt: isoOfSeconds(next.autoCloseAt) }, isoOfSeconds(next.updatedAt) ?? at)
   return done("submission fee not paid")
 }
 
@@ -166,14 +166,14 @@ effect function paid(checked: Checked) {
     }
   }
   try stepped(model, { type: "refreshPaid", facts, pull, commentId: commentId ?? 0, sendRecorded })
-  try keepGate(target.pull, { state: "paid", reason, commentId, nextCheckAt }, at)
+  try keepGate(target.pull, { state: "paid", reason, commentId, nextCheckAt, autoCloseAt: gate.auto_close_at }, at)
   return done(gate.state === "paid" ? `submission fee: ${reason}` : "submission fee paid", review)
 }
 
 effect function deferred(checked: Checked) {
   const { target, gate, model, facts, pull, nowMillis } = checked
   try stepped(model, { type: "deferCheck", facts, pull })
-  try keepGate(target.pull, { state: gate.state, reason: gate.reason, commentId: gate.comment_id, nextCheckAt: try isoAt(nowMillis + askLeaseMillis) }, gate.updated_at)
+  try keepGate(target.pull, { state: gate.state, reason: gate.reason, commentId: gate.comment_id, nextCheckAt: try isoAt(nowMillis + askLeaseMillis), autoCloseAt: gate.auto_close_at }, gate.updated_at)
   return done("submission fee ask in progress")
 }
 
