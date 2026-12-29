@@ -35,7 +35,7 @@ export effect function decodeEnforcement(projectId: string, rows: ReadonlyArray<
   }
 }
 
-schema CurrentProject { revision: number; manifest_sha256: string; manifest: string }
+schema CurrentProject { revision: number; manifest_sha256: string; manifest: string; listed: number }
 
 export effect function mirrorOf(project: CurrentProject | undefined) {
   if (project === undefined) return { revision: 0, manifestSha256: "", repositoryGithubIds: [], repositoryKeys: [] } satisfies RegistryMirror
@@ -57,7 +57,7 @@ export interface Loaded {
 }
 
 function currentProject(projectId: string): Statement {
-  return sql`SELECT revision, manifest_sha256, manifest FROM projects WHERE id = ${projectId}`
+  return sql`SELECT revision, manifest_sha256, manifest, json_extract(manifest, '$.listingTier') IS NOT 'unlisted' AS listed FROM projects WHERE id = ${projectId}`
 }
 
 export function enforcementAggregate(projectId: string, roster: Roster): Aggregate<Loaded, ReadFailure, never> {
@@ -69,7 +69,7 @@ export function enforcementAggregate(projectId: string, roster: Roster): Aggrega
       const [current] = try decoded(CurrentProject, project ?? [], "projects")
       const mirror = try mirrorOf(current)
       const { history, state } = try decodeEnforcement(projectId, rest, mirror, roster)
-      return { projectId, found: current !== undefined, mirror, history, state } satisfies Loaded
+      return { projectId, found: current?.listed === 1, mirror, history, state } satisfies Loaded
     },
   }
 }

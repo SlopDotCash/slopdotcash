@@ -19,6 +19,7 @@ export schema AuthorityRead {
   readonly permission: Permission
   readonly installation: Installation
   readonly repositoryAdmin?: boolean
+  readonly repositoryPublic?: boolean
 }
 
 export service Authority {

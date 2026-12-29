@@ -532,7 +532,9 @@ one writes one Inbox notice to each reviewer, keyed
 `security-queue:<project>:<ISO week>` per recipient, so a project's reviewers
 get at most one reminder a week however often the job runs. Its reviewers are
 the program's technical approvers; a project with none names its steward, or,
-for an organization's project, the account that listed it. The notice says
+for an organization's project, the account that listed it. An [unlisted
+repository's](./privateReports.md) reviewers are the accounts that switched its
+reports, each only while GitHub confirms its permission. The notice says
 how many reports have waited and when the oldest arrived, links to `/inbox`,
 and carries no report text, reporter or amount. It goes to the Inbox only. A
 write that fails is logged and skipped; it never stops the queue job.

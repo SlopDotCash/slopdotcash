@@ -15,6 +15,7 @@ import { SeasonsPage } from "../screens/public/SeasonsPage.tsx";
 import { SponsorProgrammePage } from "../screens/public/SponsorProgrammePage.tsx";
 import { type ExtraRoute, type TermsPageName } from "./extraRouteHead.ts";
 import { RecordRoute } from "./publicPages.tsx";
+import { PrivateReportPage } from "../screens/security/program/PrivateReportPage.tsx";
 import type { PageRuntime } from "./runtime.vibe";
 
 export { extraRouteHead, extraRouteOf, type ExtraHead, type ExtraRoute } from "./extraRouteHead.ts";
@@ -45,6 +46,8 @@ export function ExtraRoutePage({ route, runtime, burnLedgerCursor }: { route: Ex
       return <ChecksPage runtime={runtime} />;
     case "CardSetup":
       return <CardSetupPage runtime={runtime} />;
+    case "Report":
+      return <PrivateReportPage key={`${route.owner}/${route.repo}`} runtime={runtime} owner={route.owner} repo={route.repo} />;
     case "Card":
       return <CardPage key={`${route.owner}/${route.repo}/${route.number}`} runtime={runtime} address={route} />;
     case "CardDeposit":

@@ -197,7 +197,9 @@ decision, 22 December 2026), with its card terms at `/slopbot/terms`, its mainta
 decisions, 24 December 2026), its card pages
 `/slopbot/card/<owner>/<repo>/<number>` and `/slopbot/setup` (operator decision,
 23 December 2026) and its deposit page `/slopbot/deposit/<owner>/<repo>/<number>`
-(operator decision, 24 December 2026), name no route kind. `/prize-pots`, the
+(operator decision, 24 December 2026), and `/report/<owner>/<repo>`, where a repository
+that is not listed takes private security reports (operator decision, 28 December
+2026), name no route kind. `/prize-pots`, the
 old address of the prizes explainer, is a permanent redirect to `/prizes`
 (operator decision, 8 December 2026), and `/sloperator`, the old address of
 Sloperator's page, redirects permanently to `https://app.slop.cash/` (owner
@@ -212,7 +214,7 @@ stand above every pattern, where they are not counted.
 ```quint
 pure val frontendAddresses = Set("record", "receipts", "earnings-board", "deposit", "seasons", "proving-ground",
   "sponsor-programmes", "recruiting", "referrals", "buyback", "october-allocation",
-  "sponsored-pools", "privacy", "secure-your-repo", "learn", "slopbot", "checks")
+  "sponsored-pools", "privacy", "secure-your-repo", "learn", "slopbot", "checks", "report")
 pure def lawFrontendAddressesAreUnknownToTheShell(segment: str, withX: bool, securitySettings: bool): bool =
   frontendAddresses.contains(segment) implies parse(List(segment), withX, securitySettings).kind == Unknown
 pure val segmentValues = frontendAddresses.union(Set("points", "account", "wallet", "verification", "projects"))

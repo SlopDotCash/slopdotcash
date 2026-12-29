@@ -15,6 +15,8 @@ import { type AccessActor, type Checked, type RepositoryIdentity, currentPath, d
 import { checkedIn, editedConsent, fundingChoiceOf, newProjectManifest, savedConsentOf, withConsent } from "../../closureConsent/form.vibe"
 import { CheckRequest, CreateRequest, EmptyRequest, RemoveRequest, type RepositoryLicense, ReviseRequest, cancelApplication, checkSetup, createProject, listSetup, myApplications, ownedRepositories, publishApplication, removeProject, repositoryFacts, reviseProject, setupViewer } from "../../client/projectSetup.vibe"
 import { getProjectGithubOwnedRepositories, getProjectSetupById, postProjectApplicationsByIdCancel, postProjectApplicationsByIdPublish, postProjectSetupByIdCheck, postProjects, postProjectsByIdRemove, putProjectsById } from "../../client/refusals.vibe"
+import { promotedManifest } from "../../privateReports/manifest.ts"
+import { type HeldRecord, heldProject, recordOf, unlistedRecordNamed } from "../../privateReports/record.vibe"
 import { listedById } from "../../projectRegistry/claims.vibe"
 import { factsByPath, githubLogin, lookupActor, lookupRepository, ownedRepositories as ownedOf, readIntegrationBranchAuthority, validRepositoryPath } from "../github/lookup.vibe"
 import { idOf, nextMonth, rewardPromiseOf } from "../store/codec.vibe"
@@ -152,7 +154,7 @@ function exclusionsRefusal(state: Registry, after: Exclusion[]): Refused {
 }
 
 function creationRefusal(event: Event, state: Registry, by: number, conflict: Refused): Refused {
-  if (event.type !== "create" && event.type !== "publishApplication") return conflict
+  if (event.type !== "create" && event.type !== "publishApplication" && event.type !== "listUnlisted") return conflict
   const banned = banRefusal(event.account, by)
   if (banned !== undefined) return banned
   if (!exclusionsMayBecome(state, event.exclusions)) return exclusionsRefusal(state, event.exclusions)
@@ -187,7 +189,7 @@ function namesOf(entry: Json): ReadonlyArray<string> {
   return [String(entry.id ?? ""), ...(Array.isArray(entry.aliases) ? entry.aliases.map(String) : [])].map((name) => name.toLowerCase())
 }
 
-effect function notAlreadyListed(manifest: Json) {
+effect function notAlreadyListed(manifest: Json, held: HeldRecord | undefined) {
   const names = new Set(entries(manifest).flatMap(namesOf))
   const first = entries(manifest)[0]?.id
   const repositoryName = typeof first === "string" ? first : "This repository"
@@ -195,7 +197,7 @@ effect function notAlreadyListed(manifest: Json) {
   const listed = try listedManifests()
   const holder = listed.find((project) => entries(project.manifest).some((entry) => namesOf(entry).some((name) => names.has(name))))
   if (holder !== undefined) throw refusal(postProjects.registryConflictAlreadyListedOnSlop, `${repositoryName} is already listed on Slop as ${holder.id}. Open ${origin}/projects/${holder.id}/manage to continue its setup instead of creating it again.`)
-  if (listed.some((project) => project.id === manifest.id)) throw refusal(postProjects.registryConflictTheProjectIdIsAlreadyUsed, `The project id ${String(manifest.id)} is already used by another project. Choose a different project id.`)
+  if (listed.some((project) => project.id === manifest.id) || (held === undefined && (try heldProject(String(manifest.id))).record !== "NoRecord")) throw refusal(postProjects.registryConflictTheProjectIdIsAlreadyUsed, `The project id ${String(manifest.id)} is already used by another project. Choose a different project id.`)
 }
 
 effect function registryFits(manifest: Json, replaces: boolean) {
@@ -279,17 +281,27 @@ effect function created(projectId: string, actor: Actor, checked: Checked, revis
   return { project: projectAnswer(stored.row, stored.manifest), setup }
 }
 
+effect function heldUnlisted(manifest: Json) {
+  const { githubId, path } = primaryOf(manifest)
+  const held = githubId === "" ? undefined : try recordOf(githubId)
+  if (held?.record === "UnlistedRecord") return held
+  const named = try unlistedRecordNamed(path)
+  return named?.repositoryId === githubId ? named : undefined
+}
+
 effect function create(actor: Actor) {
   const request = try body(CreateRequest, 128)
-  const submitted = objectOf(request.manifest)
-  if (submitted === undefined) throw refusal(putProjectsById.invalidManifestProjectManifestIsInvalid)
+  const entered = objectOf(request.manifest)
+  if (entered === undefined) throw refusal(putProjectsById.invalidManifestProjectManifestIsInvalid)
+  const held = try heldUnlisted(entered)
+  const submitted = held?.projectId === undefined ? entered : promotedManifest(held.projectId, entered)
   const staged = newProjectManifest(try withBountyAmount(try withMonthlyAmount(try withVerifiedAsset(submitted, undefined), request.monthlyAmount), undefined, request.bountyAmount))
   const decoded = try decodedManifest(staged, { escrow: newProjectEscrow(staged.escrow), securityBounty: staged.securityBounty })
   const refused = try newProjectRefusal(staged, { githubId: actor.githubId, githubLogin: actor.login }, false, try isoNow())
   if (refused !== undefined) throw refused
   const manifest = staged.securityBounty === undefined ? staged : try publishedProgram({ projectId: decoded.id, actor, previous: undefined, next: staged, status: undefined, canManageContacts: false })
   const referrer = try resolveReferrer(request.referrer, manifest, actor)
-  try notAlreadyListed(manifest)
+  try notAlreadyListed(manifest, held)
   try registryFits(manifest, false)
   const checked = try authorized(manifest, accessActor(actor))
   const by = idOf(actor.githubId)
@@ -297,7 +309,7 @@ effect function create(actor: Actor) {
   const conflict = refusal(postProjects.registryConflictTheProjectIdRepository)
   const committed = send({
     projectId: decoded.id,
-    event: { type: "create", creation, account: closedAccount, registry: closedRegistry, exclusions: [] },
+    event: { type: held === undefined ? "create" : "listUnlisted", creation, account: closedAccount, registry: closedRegistry, exclusions: [] },
     by,
     revision: { manifestText: JSON.stringify(manifest), reason: `Created through self-service setup by @${actor.login}. ${checked.authority.message}`, actor: revisionActor(actor) },
     ...(referrer === undefined ? {} : { referrer }),

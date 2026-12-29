@@ -106,7 +106,7 @@ effect function targetOf(row: ProjectRow, manifest: ReportingManifest) {
 
 export effect function registeredProjects() {
   const found: Target[] = []
-  for (const row of try rows(ProjectRow, sql`SELECT id, revision, manifest FROM projects ORDER BY id`)) {
+  for (const row of try rows(ProjectRow, sql`SELECT id, revision, manifest FROM projects WHERE json_extract(manifest, '$.listingTier') IS NOT 'unlisted' ORDER BY id`)) {
     const manifest = try manifestOf(row)
     if (manifest.listingTier === "retired") continue
     found.push(try targetOf(row, manifest))
@@ -115,6 +115,6 @@ export effect function registeredProjects() {
 }
 
 export effect function currentTarget(projectId: string) {
-  const row = try first(ProjectRow, sql`SELECT id, revision, manifest FROM projects WHERE id = ${projectId}`)
+  const row = try first(ProjectRow, sql`SELECT id, revision, manifest FROM projects WHERE id = ${projectId} AND json_extract(manifest, '$.listingTier') IS NOT 'unlisted'`)
   return row === undefined ? undefined : try targetOf(row, try manifestOf(row))
 }

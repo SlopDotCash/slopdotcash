@@ -15,6 +15,7 @@ import { slopbotInstallUrl } from "../setup/fields/slopbot.ts";
 import { RepositoryPicker } from "../setup/proposal/RepositoryPicker.tsx";
 import { type CardRepositoryView, acceptShare, loadSetup, setWallet, setupKey, switchCards, trustPerson, untrustPerson, waivePull } from "./cards.vibe";
 import { DepositChoice } from "./DepositChoice.tsx";
+import { PrivateReports } from "./PrivateReports.tsx";
 import { depositTerms } from "./deposits.ts";
 import { dollars } from "./money.ts";
 import { cardTerms, maintainerTerms } from "./terms.ts";
@@ -417,6 +418,7 @@ function SignedIn({ runtime, actor, session, loginHref }: { runtime: PageRuntime
         <Button type="submit">Open repository</Button>
       </form>
       {path === undefined ? null : <Repository key={path.toLowerCase()} runtime={runtime} actor={actor} repository={path} />}
+      {path === undefined ? null : <PrivateReports key={`reports:${path.toLowerCase()}`} runtime={runtime} actor={actor} repository={path} />}
     </div>
   );
 }

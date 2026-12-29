@@ -26,7 +26,8 @@ run, oldest first, only while its case is open and its review pending, at
 most four claims per report version, a queued screening 15 minutes after
 its last claim or save, a running or unavailable one 30 minutes after its last
 claim, with the owner's time limit, and no
-claim once 150 screenings started in the current UTC day. A screening that
+claim once 150 screenings started in the current UTC day. Reports to unlisted
+repositories count towards [their own share](./privateReports.md) instead. A screening that
 fails before its claim is logged and the job moves on. The same job retries
 the routing of a qualified intake that was never routed, at most five per
 request, starting at a different place in the list on each request so that

@@ -86,6 +86,7 @@
 /blog/* / 200
 /admin/* / 200
 /slopbot/* / 200
+/report/* / 200
 /prizes/:prize / 200
 /prizes/:prize/ / 200
 /sponsor-programmes/* / 200

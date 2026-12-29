@@ -27,7 +27,7 @@ const manifestRows = putAdminProjectsByIdManifest
 
 effect function listProjects(actor: Actor) {
   try requireAdmin(actor, getAdminProjects.forbidden)
-  const projects = try rows(ProjectRow, sql`SELECT ${projectColumns} FROM projects ORDER BY id`)
+  const projects = try rows(ProjectRow, sql`SELECT ${projectColumns} FROM projects WHERE json_extract(manifest, '$.listingTier') IS NOT 'unlisted' ORDER BY id`)
   const access = try loadAccess()
   const state = try moderation(actor)
   const listed: unknown[] = []
