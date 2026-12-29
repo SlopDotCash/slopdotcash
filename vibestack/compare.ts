@@ -88,7 +88,9 @@ export function copyLocalImports(
     if (seen.has(from)) continue;
     const dest = path.resolve(destFileDir, matchedRel);
     const relFromBound = path.relative(resolvedBound, dest);
-    if (relFromBound.startsWith("..") || path.isAbsolute(relFromBound)) continue;
+    // A "..foo" directory inside the bound is not an escape; only ".." or
+    // "../" is. The old prefix check silently dropped such imports.
+    if (relFromBound === ".." || relFromBound.startsWith(`..${path.sep}`) || path.isAbsolute(relFromBound)) continue;
     seen.add(from);
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     const importedText = fs.readFileSync(from, "utf8");
