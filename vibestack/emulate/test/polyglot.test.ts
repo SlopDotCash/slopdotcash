@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees aftership-polygon-finnhub SDK imports", () => {
+    const root = makeTempDir("vs-emu-aftership-polygon-finnhub-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "@aftership/tracking-sdk";',
+        'import x1 from "@polygon.io/client-js";',
+        'import x2 from "finnhub";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["aftership", "finnhub", "polygon"]);
+  });
+});
