@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees fusionauth-crossmint-torus SDK imports", () => {
+    const root = makeTempDir("vs-emu-fusionauth-crossmint-torus-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "fusionauth-typescript-client";',
+        'import x1 from "@crossmint/client-sdk-react-ui";',
+        'import x2 from "@toruslabs/torus-embed";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["crossmint", "fusionauth", "torus"]);
+  });
+});
