@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees lithic-marqeta-galileo SDK imports", () => {
+    const root = makeTempDir("vs-emu-lithic-marqeta-galileo-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "lithic";',
+        'import x1 from "marqeta";',
+        'import x2 from "galileo";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["galileo", "lithic", "marqeta"]);
+  });
+});
