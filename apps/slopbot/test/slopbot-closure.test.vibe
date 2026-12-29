@@ -339,6 +339,7 @@ layer(Closure, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     const launch = (try area.get("/test/activation")).body
     const forged = try decided(area, repo, items.forge)
     const unsigned = try subjectRead(area, items.low)
+    for (let filler = 0; filler < 100; filler++) try Effect.try(() => fake.world.addComment(repo.path, items.low, { author: "ada", body: `Ordinary discussion comment ${filler}.` }))
     const defect = try postReceipts(fake.world, items.low, unsigned.subject)
     const signed = try subjectRead(area, items.low)
     providers.reply(about("LOW-TOKEN"), { text: JSON.stringify({ category: "low_quality", confidence: 0.97, rule_refs: [lowRule], evidence: [lowEvidence], summary: "The change makes the passing test suite fail.", limitations: [], objective_defect: defect }) })
