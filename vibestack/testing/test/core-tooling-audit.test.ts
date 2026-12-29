@@ -14,6 +14,7 @@ import {
   verifyDeploymentEndpoints,
 } from "../../alchemy.ts";
 import { chromiumVerificationFiles } from "../../chromium.ts";
+import { scanPythonTestDefs } from "../../util.ts";
 import { loadConfig, parsePnpmWorkspacePackages, workspaceGlobs, workspaceMemberDirs } from "../../config.ts";
 import { shelled } from "../../conform.ts";
 import { canonical } from "../../conformance.ts";
@@ -656,5 +657,15 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
       "dist/index.html": "<html></html>\n",
     });
     expect(isFreshDist(root)).toBe(false);
+  });
+});
+
+describe("scanPythonTestDefs triple-quoted strings", () => {
+  it("does not end a test span at a dedented line inside a triple-quoted string", () => {
+    const lines = ["def test_banner():", "    banner = '''", "hello", "'''", "    assert banner", "", "def test_next():", "    assert True"];
+    expect(scanPythonTestDefs(lines)).toEqual([
+      { name: "test_banner", startLine: 1, endLine: 6 },
+      { name: "test_next", startLine: 7, endLine: 8 },
+    ]);
   });
 });

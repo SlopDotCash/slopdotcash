@@ -1585,10 +1585,17 @@ export function scanPythonTestDefs(lines: readonly string[]): { name: string; st
     if (!match) continue;
     const baseIndent = match[1]!.length;
     let endLine = lines.length;
+    let openQuote: string | undefined;
     for (let j = i + 1; j < lines.length; j += 1) {
       const raw = lines[j]!;
+      if (openQuote) {
+        if (raw.includes(openQuote)) openQuote = undefined;
+        continue;
+      }
       if (!raw.trim() || raw.trim().startsWith("#")) continue;
       if (raw.length - raw.trimStart().length <= baseIndent) { endLine = j; break; }
+      const quote = /(?:^|[^\w'"])(?:[rbfuRBFU]{0,2})('''|""")/.exec(raw)?.[1];
+      if (quote && raw.indexOf(quote, raw.indexOf(quote) + quote.length) < 0) openQuote = quote;
     }
     spans.push({ name: match[2]!, startLine: i + 1, endLine });
   }
