@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift fireflies-otter-lokalise SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-fireflies-otter-lokalise-");
+    writeFiles(root, {
+      "src/App.swift": ["import Fireflies", "import Otter", "import Lokalise"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["fireflies", "lokalise", "otter"]);
+  });
+});
