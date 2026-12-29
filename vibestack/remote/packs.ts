@@ -249,10 +249,14 @@ function parseSlot(body: Buffer): PackRef[] {
   }
 }
 
-/** Every listed pack once, younger than KEEP_MS, oldest first. */
-function union(lists: readonly (readonly PackRef[])[], now: number): PackRef[] {
+/** Every listed pack once, younger than KEEP_MS, oldest first; a pack listed again keeps its newest listing. */
+export function union(lists: readonly (readonly PackRef[])[], now: number): PackRef[] {
   const byKey = new Map<string, PackRef>();
-  for (const ref of lists.flat()) if (!byKey.has(ref.sha256) && now - Date.parse(ref.at) < KEEP_MS) byKey.set(ref.sha256, ref);
+  for (const ref of lists.flat()) {
+    if (now - Date.parse(ref.at) >= KEEP_MS) continue;
+    const held = byKey.get(ref.sha256);
+    if (!held || Date.parse(ref.at) > Date.parse(held.at)) byKey.set(ref.sha256, ref);
+  }
   return oldestFirst([...byKey.values()]);
 }
 
@@ -459,8 +463,8 @@ async function list(round: Round, key: string, listed: readonly PackRef[], mine:
   let held = listed;
   for (let write = 0; write < SLOT_WRITES; write++) {
     const packs = union([mine, held.filter((ref) => !retired.has(ref.sha256))], now).slice(-SLOT_REFS);
-    const there = new Set(held.map((ref) => ref.sha256));
-    if (packs.length === held.length && packs.every((ref) => there.has(ref.sha256))) return;
+    const there = new Map(held.map((ref) => [ref.sha256, ref.at]));
+    if (packs.length === held.length && packs.every((ref) => there.get(ref.sha256) === ref.at)) return;
     if (write > 0) await pause(round, SETTLE_MS * 2 ** write * Math.random());
     const put = await send(round, "PUT", `/${key}`, Buffer.from(JSON.stringify({ v: 1, packs })));
     if (put?.status !== 200) {

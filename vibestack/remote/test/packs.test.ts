@@ -7,7 +7,7 @@ import { Readable } from "node:stream";
 import { gzipSync, zstdCompressSync } from "node:zlib";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { fetch as worker, type CacheBucket, type CacheEnvironment } from "../../remote-cache.ts";
-import { admit, emptyLedger, entryFormat, exchange, pack, platformClass, poolPath, refused, shareParts, slotKey, slotOf, unpack, type EntryFormat, type Ledger, type PackRef, type PackRemote } from "../packs.ts";
+import { admit, emptyLedger, entryFormat, exchange, pack, platformClass, poolPath, refused, shareParts, slotKey, slotOf, union as packUnion, unpack, type EntryFormat, type Ledger, type PackRef, type PackRemote } from "../packs.ts";
 
 const TOKENS = { read: "reader-".padEnd(48, "r"), write: "writer-".padEnd(48, "w"), box: "boxer-".padEnd(48, "b") };
 const dirs: string[] = [];
@@ -537,5 +537,15 @@ describe("packs", () => {
     cache.intercept = () => 503;
     expect(await refused({ apiUrl: cache.url, token: TOKENS.box })).toBe(false);
     expect(await refused({ apiUrl: "http://127.0.0.1:9", token: TOKENS.box })).toBe(false);
+  });
+});
+
+describe("pack union listing age", () => {
+  it("keeps the newest listing of a pack republished under the same sha", () => {
+    const now = Date.parse("2026-12-29T00:00:00.000Z");
+    const oldRef = { sha256: "a".repeat(64), bytes: 10, entries: 1, at: "2026-11-30T00:00:00.000Z" };
+    const newRef = { ...oldRef, at: "2026-12-29T00:00:00.000Z" };
+    expect(packUnion([[oldRef], [newRef]], now)).toEqual([newRef]);
+    expect(packUnion([[newRef], [oldRef]], now)).toEqual([newRef]);
   });
 });
