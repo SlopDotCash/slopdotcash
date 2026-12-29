@@ -159,8 +159,13 @@ const SHELL_BLOCK_END = "# <<< vibestack remote <<<";
 /** `text` with `block`, which starts with `start` and ends with `end`, in place of the one it holds, or after it. */
 function withBlock(text: string, start: string, end: string, block: string): string {
   const at = text.indexOf(start);
-  const until = text.indexOf(end, at);
-  if (at >= 0 && until > at) return text.slice(0, at) + block + text.slice(until + end.length);
+  const until = text.indexOf(end);
+  const starts = text.split(start).length - 1;
+  const ends = text.split(end).length - 1;
+  if (starts !== ends || starts > 1 || (starts === 1 && at > until)) {
+    throw new Error("repair the duplicated or incomplete vibestack remote markers first");
+  }
+  if (at >= 0) return text.slice(0, at) + block + text.slice(until + end.length);
   return `${text}${text && !text.endsWith("\n") ? "\n" : ""}${block}\n`;
 }
 

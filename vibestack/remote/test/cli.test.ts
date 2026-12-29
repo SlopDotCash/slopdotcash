@@ -102,6 +102,13 @@ describe("withAgentBlock", () => {
   });
 });
 
+describe("incomplete remote markers", () => {
+  it("refuses to append a second block after a lone start marker, which the next run would replace along with the user's lines", () => {
+    expect(() => withShellBlock("# >>> vibestack remote >>>\nexport KEEP_ME=1\n", "/home/u/.local/bin")).toThrow(/repair/);
+    expect(() => withAgentBlock("<!-- <<< vibestack remote <<< -->\n# my rules\n")).toThrow(/repair/);
+  });
+});
+
 describe("withShellBlock", () => {
   it("sends pnpm to the shim in zsh and bash even when a command puts another Node's bin first, and writes its block once", () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), "vsr-shell-"));
