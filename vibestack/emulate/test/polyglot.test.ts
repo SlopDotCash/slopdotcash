@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin currenxie-thunes-paysend SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-currenxie-thunes-paysend-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.currenxie.Client", "import com.thunes.Client", "import com.paysend.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["currenxie", "paysend", "thunes"]);
+  });
+});
