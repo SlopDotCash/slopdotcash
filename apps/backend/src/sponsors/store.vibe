@@ -150,8 +150,9 @@ export effect function isProjectOwner(projectId: string, githubId: string) {
     OwnerMatchRow,
     sql`SELECT 1 AS found FROM projects p
       LEFT JOIN project_applications a ON a.id = p.source_application_id
-      LEFT JOIN project_revisions r ON r.project_id = p.id AND r.revision = 1
+      LEFT JOIN project_revisions r ON r.project_id = p.id AND r.revision = COALESCE((SELECT k.revision FROM project_revision_kinds k WHERE k.project_id = p.id AND k.kind = 'ListingOpened'), 1)
       WHERE p.id = ${projectId}
+        AND json_extract(p.manifest, '$.listingTier') IS NOT 'unlisted'
         AND (
           a.applicant_github_id = ${githubId}
           OR (p.source_application_id IS NULL AND r.actor_github_id = ${githubId})

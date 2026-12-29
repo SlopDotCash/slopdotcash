@@ -55,7 +55,8 @@ Turning the gate on needs write access to the repository, and a repository the
 are off or paused. The repository must
 be public, covered by an active installation that includes this repository,
 owned by an unrestricted account, and neither registered as a Slop project under its permanent ID or
-path nor enrolled for the gate-only deposit. Each job reads these again, so a
+path nor enrolled for the gate-only deposit. An [unlisted
+record](../security/privateReports.md) is not a Slop project here. Each job reads these again, so a
 repository that turns the gate off, removes Slopbot, goes private or registers
 a project stops being asked and nothing more is confirmed there. So does one that
 leaves the list the card service serves. A list that cannot be read stops

@@ -29,7 +29,7 @@ function pathOf(pathname: string): Path {
 }
 
 effect function registrations() {
-  const found = try rows(ReferredRow, sql`SELECT id, status, created_at, referrer_github_id, referrer_github_login FROM projects WHERE referrer_github_id IS NOT NULL AND referrer_github_login IS NOT NULL ORDER BY created_at, id`)
+  const found = try rows(ReferredRow, sql`SELECT id, status, created_at, referrer_github_id, referrer_github_login FROM projects WHERE referrer_github_id IS NOT NULL AND referrer_github_login IS NOT NULL AND json_extract(manifest, '$.listingTier') IS NOT 'unlisted' ORDER BY created_at, id`)
   return found.map((row): Registration => ({
     projectId: row.id,
     status: row.status === "active" ? "Active" : "Paused",

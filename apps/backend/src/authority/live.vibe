@@ -4,6 +4,7 @@ import { type ServiceClient, serviceClient } from "@repo/platform/binding"
 import { D1, first, sql } from "@repo/platform/d1"
 import { Authority, type AuthorityRead as PortRead } from "@repo/ports/backend"
 import type { AuthorityRead } from "../../gen/backend__projects.effect.vibe"
+import { unlistedTier } from "../projects/store/codec.vibe"
 import { type AuthorityDecision, type SetupRole, type SetupText, classifyAccessHeader, decideSetupAuthority } from "./accessHeaders.ts"
 
 export const slopbotInstallUrl = "https://github.com/apps/slopdotcash/installations/new"
@@ -31,6 +32,7 @@ export interface AccessActor {
 export interface AccessTarget {
   readonly path: string
   readonly githubId: string
+  readonly byId?: true
 }
 
 export service SlopbotAccess {
@@ -80,7 +82,7 @@ effect function parsedAccess(value: unknown) {
 export effect function readAccess(repository: AccessTarget, actor: AccessActor) {
   const client = (try SlopbotAccess).client
   if (client === undefined) return { state: "retry", message: unreachable } satisfies AccessCheck
-  const query = new URLSearchParams({ repository: repository.path, repositoryId: repository.githubId, login: actor.login, githubId: actor.githubId, includeRepository: "1" })
+  const query = new URLSearchParams({ repository: repository.path, repositoryId: repository.githubId, login: actor.login, githubId: actor.githubId, includeRepository: "1", ...(repository.byId === true ? { byId: "1" } : {}) })
   const answered = client.call("GET", `/v1/repository-access?${query.toString()}`, undefined, Schema.Unknown, 4 * 1024, { accept: "application/json" }) catch () => "unanswered" as const
   if (answered === "unanswered") return { state: "retry", message: unanswered } satisfies AccessCheck
   const access = try parsedAccess(answered)
@@ -120,11 +122,16 @@ export function modelRead(checked: Checked, actor: number, repository: number): 
   return { actor, repository, permission: permissionOf(checked), installation: installationOf(checked.access) }
 }
 
+function publicOf(access: AccessCheck) {
+  const found = access.state === "read" && access.access.installation === "installed" ? access.access.repository : undefined
+  return found === undefined ? {} : { repositoryPublic: !found.private }
+}
+
 schema MemberLogin { login: string }
 schema RegisteredManifest { manifest: string }
 schema ListedEntry { githubUrl?: string; githubId?: string }
 schema ListedAuthority { repositoryId: string | number }
-schema Listed { authority: ListedAuthority; repositories: ReadonlyArray<ListedEntry> }
+schema Listed { listingTier?: string; authority: ListedAuthority; repositories: ReadonlyArray<ListedEntry> }
 
 export function currentPath(githubUrl: string | undefined): string | undefined {
   if (githubUrl === undefined) return undefined
@@ -132,7 +139,7 @@ export function currentPath(githubUrl: string | undefined): string | undefined {
   return path === undefined || path === "" ? undefined : path
 }
 
-effect function registeredPath(repositoryId: string) {
+effect function registeredTarget(repositoryId: string) {
   const row = try first(
     RegisteredManifest,
     sql`SELECT p.manifest FROM projects p WHERE CAST(json_extract(p.manifest, '$.authority.repositoryId') AS TEXT) = ${repositoryId} OR EXISTS (SELECT 1 FROM json_each(p.manifest, '$.repositories') listed WHERE CAST(json_extract(listed.value, '$.githubId') AS TEXT) = ${repositoryId}) LIMIT 1`,
@@ -142,7 +149,9 @@ effect function registeredPath(repositoryId: string) {
   const manifest = parsed === undefined ? undefined : Schema.decodeUnknownEffect(Listed)(parsed) catch () => undefined
   if (manifest === undefined) return undefined
   const index = String(manifest.authority.repositoryId) === repositoryId ? 0 : manifest.repositories.findIndex((entry, at) => at > 0 && entry.githubId === repositoryId)
-  return index < 0 ? undefined : currentPath(manifest.repositories[index]?.githubUrl)
+  const path = index < 0 ? undefined : currentPath(manifest.repositories[index]?.githubUrl)
+  if (path === undefined) return undefined
+  return { path, githubId: repositoryId, ...(manifest.listingTier === unlistedTier ? { byId: true as const } : {}) } satisfies AccessTarget
 }
 
 function unavailable(read: { readonly actorGithubId: string; readonly repositoryId: string }): PortRead {
@@ -151,10 +160,10 @@ function unavailable(read: { readonly actorGithubId: string; readonly repository
 
 effect function portRead(read: { readonly actorGithubId: string; readonly repositoryId: string }) {
   const member = first(MemberLogin, sql`SELECT login FROM points_members WHERE github_id = ${read.actorGithubId}`) catch () => undefined
-  const path = registeredPath(read.repositoryId) catch () => undefined
-  if (member === undefined || path === undefined) return unavailable(read)
-  const checked = try checkAuthority({ path, githubId: read.repositoryId }, { githubId: read.actorGithubId, login: member.login })
-  return { ...read, permission: permissionOf(checked), installation: installationOf(checked.access), repositoryAdmin: repositoryAdmin(checked.access) } satisfies PortRead
+  const target = registeredTarget(read.repositoryId) catch () => undefined
+  if (member === undefined || target === undefined) return unavailable(read)
+  const checked = try checkAuthority(target, { githubId: read.actorGithubId, login: member.login })
+  return { ...read, permission: permissionOf(checked), installation: installationOf(checked.access), repositoryAdmin: repositoryAdmin(checked.access), ...publicOf(checked.access) } satisfies PortRead
 }
 
 export const AuthorityLive = Layer.effect(Authority, effect {

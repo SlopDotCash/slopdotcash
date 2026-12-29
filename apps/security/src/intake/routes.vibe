@@ -14,6 +14,7 @@ import { IntakeApp } from "../forwarding/grant.vibe"
 import { directCreated } from "../forwarding/routes.vibe"
 import { postSecuritySubmissions as createRows, postSecuritySubmissionsByIdReport as reviseRows } from "../client/refusals.vibe"
 import { githubNumber } from "../privacy/reads.vibe"
+import { unlistedOutcome, unlistedRecord, untilNextDay } from "../privateReports/record.vibe"
 import { ReportingPrograms, receiptTermsOf } from "../receipt/program.vibe"
 import { slopReceipt } from "../receipt/statements.vibe"
 import { depositAsk } from "../deposit/ask.vibe"
@@ -102,11 +103,23 @@ effect function shown(row: SubmissionRow) {
 effect function reportingRepository(id: string) {
   const project = try (try Registry).project(id)
   const program = try (try ReportingPrograms).current(id)
+  if (project === undefined && program !== undefined) {
+    const record = try unlistedRecord(id)
+    if (record === undefined || !record.enabled) throw refused(createRows.projectNotFound)
+    return { unlisted: true, revision: record.revision, availability: "Enabled" as const, program, repository: 1 }
+  }
   if (project === undefined || program === undefined || (project.listingTier === "Retired" && project.retirement !== "RestrictionRetired")) throw refused(createRows.projectNotFound)
   const selected = program.repository.toLowerCase()
   const index = project.repositories.findIndex((repository) => [repository.fullName, ...repository.aliases].some((name) => name.toLowerCase() === selected))
   if (index < 0) return try die(new Error("Reporting repository is not registered"))
-  return { project, program, repository: index + 1 }
+  return { unlisted: false, revision: project.revision, availability: project.retirement === "RestrictionRetired" ? "RestrictedAwaitingOwnerDecision" as const : "Enabled" as const, program, repository: index + 1 }
+}
+
+effect function unlistedTakes(projectId: string, readerGithubId: string, nowMs: number) {
+  const outcome = try unlistedOutcome(projectId, readerGithubId, nowMs)
+  if (outcome === "Closed") throw refused(createRows.projectNotFound)
+  if (outcome === "TryLater") throw refused(createRows.privateReportsUnread)
+  if (outcome === "TryTomorrow") throw rateLimited(createRows.privateReportsFull, untilNextDay(nowMs))
 }
 
 effect function create() {
@@ -128,15 +141,15 @@ effect function create() {
   const digest = try sha256Hex(bytes)
   const prior = try submissionByKey(actor.githubId, key)
   if (prior !== undefined) return try replayed(prior, projectId, digest)
-  const { project, program, repository } = try reportingRepository(projectId)
+  const { unlisted, revision, availability, program, repository } = try reportingRepository(projectId)
   const standing = try (try Restrictions).account(actor.githubId)
   const attempt = try opened({
     reporterGithubId: actor.githubId,
     idempotencyKey: key,
     bytes,
     repository,
-    projectRevision: project.revision,
-    availability: project.retirement === "RestrictionRetired" ? "RestrictedAwaitingOwnerDecision" : "Enabled",
+    projectRevision: revision,
+    availability,
     banned: standing.banned,
   })
   const nowMs = try Clock.currentTimeMillis
@@ -147,6 +160,7 @@ effect function create() {
     default: throw error;
   }
   if (!reportBytesAccepted(bytes.length)) throw refused(createRows.reportTooLarge)
+  if (unlisted) try unlistedTakes(projectId, actor.githubId, nowMs)
   const stored = try upload(started)
   if (stored.kind === "lost") throw refused(createRows.reportUnavailable)
   const receivedAtMs = try Clock.currentTimeMillis
@@ -184,6 +198,7 @@ effect function create() {
   }
   if (outcome === "raced") {
     const existing = try submissionByKey(actor.githubId, key)
+    if (existing === undefined && unlisted) try unlistedTakes(projectId, actor.githubId, receivedAtMs)
     if (existing === undefined) throw refused(createRows.intakeUnavailable)
     return try replayed(existing, projectId, digest)
   }

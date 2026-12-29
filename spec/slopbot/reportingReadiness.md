@@ -77,7 +77,9 @@ A login that is not a collaborator has permission `none`; otherwise the
 permission must be `admin`, `write`, `read` or `none` (GitHub maps
 `maintain` to `write`), with the role name kept only when it is 1 to 64 of
 `[A-Za-z0-9 _-]`. The repository identity is included only when asked
-with `includeRepository=1`. Any GitHub failure, unexpected answer or
+with `includeRepository=1`. With `byId=1` each read addresses the repository by
+its permanent ID instead of its name, so an [unlisted
+record](../security/privateReports.md) survives a rename or a transfer. Any GitHub failure, unexpected answer or
 identity difference is 503 `unavailable`. Every answer is `no-store`, and
 none carries a token.
 

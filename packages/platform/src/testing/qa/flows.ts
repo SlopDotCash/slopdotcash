@@ -63,12 +63,13 @@ export const QA_EXTRA_ROUTES: readonly QaRouteCase[] = [
   { kind: "Terms:slopbot/terms", path: "/slopbot/terms", auth: "public" },
   { kind: "Terms:slopbot/deposit-terms", path: "/slopbot/deposit-terms", auth: "public" },
   { kind: "CardDeposit", path: "/slopbot/deposit/slopdotcash/charter/7", auth: "public", expectedHeading: "Pay a deposit for your pull request" },
+  { kind: "Report", path: "/report/slopdotcash/charter", auth: "public", expectedHeading: "Report a security problem" },
 ];
 
 export const QA_PRIVATE_ROUTES: readonly QaRouteCase[] = [
   { kind: "Account", path: "/account", auth: "member", expectedHeading: "Settings" },
   { kind: "Earnings", path: "/earnings", auth: "member", expectedHeading: "Payouts" },
-  { kind: "CardSetup", path: "/slopbot/setup", auth: "member", expectedHeading: "Set up cards for new contributors" },
+  { kind: "CardSetup", path: "/slopbot/setup", auth: "member", expectedHeading: "Set up your repository" },
   { kind: "Card", path: "/slopbot/card/slopdotcash/charter/7", auth: "member", expectedHeading: "Save a card for your pull request" },
   { kind: "Inbox", path: "/inbox", auth: "member", expectedHeading: "Inbox" },
   { kind: "NewProject", path: "/projects/new", auth: "owner", expectedHeading: "Add a project" },

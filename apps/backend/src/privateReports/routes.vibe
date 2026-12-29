@@ -1,0 +1,198 @@
+// spec/backend/privateReportSetup.md, "The first switch opens one record, and every later one only adds a line"; spec/backend/privateReportSetup.md, "The report page opens only while a report could be sent"; spec/security/privateReports.md, "Only a current administrator turns it on, on a public repository that has Slopbot"
+import { isoNow } from "@repo/platform/clock"
+import { D1 } from "@repo/platform/d1"
+import { type Actor, Refused, handle } from "@repo/platform/http"
+import type { Read, RepositoryRead } from "../../gen/security__privateReports.ts"
+import { initial, onOutcome } from "../../gen/security__privateReports.effect.vibe"
+import { offStep, onStep, pageState } from "../../gen/backend__privateReportSetup.effect.vibe"
+import { type AccessCheck, modelRead, decided, readAccess, repositoryAdmin } from "../authority/live.vibe"
+import { type PrivateReportsAnswer, type PrivateReportsBody, readPrivateReports, readReportPage, switchPrivateReports } from "../client/privateReports.vibe"
+import { parseRepoInput, repoInputRule } from "../client/repoRequests.vibe"
+import { type PublicFacts, factsByPath, lookupRepository } from "../projects/github/lookup.vibe"
+import { idOf } from "../projects/store/codec.vibe"
+import { send } from "../projects/store/store.vibe"
+import { unlistedIdOf, unlistedManifest } from "./manifest.ts"
+import { type HeldRecord, idTaken, latestSwitch, recordOf, switched, unlistedRecordNamed } from "./record.vibe"
+
+const privateHeaders = { "cache-control": "private, no-store" }
+
+function refused(status: number, code: string, message: string) {
+  return new Refused({ status, code, message, headers: privateHeaders })
+}
+
+const unread = refused(503, "github_unavailable", "GitHub did not answer, so nothing changed. Try again.")
+const notAdministrator = refused(403, "not_administrator", "Only an administrator of the repository can change this.")
+const noRepository = refused(404, "not_found", "There is no public repository with that name.")
+const closed = refused(404, "private_reports_closed", "This repository is not taking private reports on Slop Cash.")
+
+function missing(repo: string) {
+  return refused(409, "slopbot_required", `Install Slopbot on ${repo} first, then come back.`)
+}
+
+function listed(repo: string) {
+  return refused(409, "already_listed", `${repo} already has a project on Slop Cash. Its reports are set on that project.`)
+}
+
+interface Named {
+  readonly repo: string
+  readonly repositoryId: string
+  readonly public: boolean
+  readonly held: HeldRecord
+}
+
+effect function namedRepository(text: unknown) {
+  const path = typeof text === "string" ? parseRepoInput(text) : undefined
+  if (path === undefined) throw refused(422, "invalid_repo", repoInputRule)
+  const facts: PublicFacts | undefined = factsByPath(path) catch effect () => { throw unread }
+  if (facts !== undefined) return { repo: facts.fullName, repositoryId: facts.id, public: facts.public, held: try recordOf(facts.id) } satisfies Named
+  const held = try unlistedRecordNamed(path)
+  if (held?.repositoryId === undefined) throw noRepository
+  return { repo: path, repositoryId: held.repositoryId, public: false, held } satisfies Named
+}
+
+function administratorRead(access: AccessCheck): Read {
+  if (access.state === "retry") return "ReadUnavailable"
+  return repositoryAdmin(access) ? "ReadYes" : "ReadNo"
+}
+
+function repositoryRead(access: AccessCheck, named: Named): RepositoryRead {
+  if (access.state === "retry") return { sameRepository: "ReadUnavailable", publicRepository: "ReadUnavailable", installed: "ReadUnavailable" }
+  const read = access.access
+  if (read.installation !== "installed") return { sameRepository: "ReadYes", publicRepository: "ReadYes", installed: "ReadNo" }
+  if (read.repository === undefined) return { sameRepository: "ReadUnavailable", publicRepository: "ReadUnavailable", installed: "ReadYes" }
+  return { sameRepository: String(read.repository.id) === named.repositoryId ? "ReadYes" : "ReadNo", publicRepository: read.repository.private ? "ReadNo" : "ReadYes", installed: "ReadYes" }
+}
+
+effect function accessOf(actor: { readonly githubId: string; readonly login: string }, named: Named) {
+  return try readAccess({ path: named.repo, githubId: named.repositoryId, byId: true }, actor)
+}
+
+effect function administered(actor: Actor, named: Named) {
+  const access = try accessOf(actor, named)
+  const administrator = administratorRead(access)
+  if (administrator === "ReadYes") return access
+  if (!named.public) throw administrator === "ReadUnavailable" ? unread : noRepository
+  if (administrator === "ReadUnavailable") throw unread
+  if (access.state === "read" && access.access.installation !== "installed") throw missing(named.repo)
+  throw notAdministrator
+}
+
+effect function isOn(held: HeldRecord) {
+  return held.record === "UnlistedRecord" && held.projectId !== undefined && (try latestSwitch(held.projectId))?.enabled === 1
+}
+
+effect function answerOf(named: Named, on: boolean) {
+  return { repo: named.repo, reader: "administrator" as const, on, listedAs: named.held.record === "ListedProject" ? named.held.projectId ?? null : null }
+}
+
+const readers: Readonly<Record<string, PrivateReportsAnswer["reader"]>> = { not_administrator: "not-administrator", slopbot_required: "slopbot-missing", not_found: "not-public" }
+
+effect function standingRead(actor: Actor, repo: string | null) {
+  const named = try namedRepository(repo)
+  try administered(actor, named)
+  return try answerOf(named, try isOn(named.held))
+}
+
+effect function standing(actor: Actor, repo: string | null) {
+  return standingRead(actor, repo) catch effect (error) => {
+    const reader = error._tag === "Refused" ? readers[error.code] : undefined
+    if (reader === undefined || repo === null) throw error
+    return { repo, reader, on: false, listedAs: null }
+  }
+}
+
+effect function recordSwitch(actor: Actor, named: Named, projectId: string, on: boolean) {
+  const row = switched({ projectId, repositoryId: named.repositoryId, on, githubId: actor.githubId, login: actor.login, at: try isoNow() })
+  const db = try D1
+  db.run(row) catch effect () => { throw refused(409, "changed", "This changed while you were saving. Reload the page and try again.") }
+}
+
+effect function freeId(repo: string, repositoryId: string) {
+  const plain = unlistedIdOf(repo, "")
+  return (try idTaken(plain)) ? unlistedIdOf(repo, repositoryId) : plain
+}
+
+effect function opened(actor: Actor, named: Named, access: AccessCheck) {
+  const facts = lookupRepository(named.repo) catch effect () => { throw unread }
+  if (facts.numericId !== named.repositoryId) throw unread
+  const projectId = try freeId(facts.repository, facts.numericId)
+  const at = try isoNow()
+  const by = idOf(actor.githubId)
+  const manifest = unlistedManifest(projectId, { fullName: facts.repository, githubId: facts.numericId, nodeId: facts.nodeId, defaultBranch: facts.defaultBranch, owner: facts.owner }, at)
+  const checked = { authority: decided(access, actor, facts.repository, false), access }
+  send({
+    projectId,
+    event: {
+      type: "openUnlisted",
+      opening: {
+        authority: modelRead(checked, by, idOf(facts.numericId)),
+        repositoryAdmin: repositoryAdmin(access),
+        facts: { repository: idOf(facts.numericId), owner: idOf(facts.owner.actorId), public: true, archived: facts.archived, fork: facts.fork, branch: 1 },
+      },
+      account: { actor: 0, steward: 0, actorBan: "BanUnavailable", stewardBan: "BanUnavailable" },
+      registry: { repository: 0, listedBy: 0, restricted: true },
+    },
+    by,
+    revision: { manifestText: JSON.stringify(manifest), reason: `Private reports turned on by @${actor.login}.`, actor: { githubId: actor.githubId, login: actor.login } },
+    alongside: [switched({ projectId, repositoryId: facts.numericId, on: true, githubId: actor.githubId, login: actor.login, at })],
+  }) catch effect (error) => {
+    if (error._tag === "Rejected" && error.event.type === "openUnlisted") {
+      const { account } = error.event
+      if (account.actorBan === "BanUnavailable" || account.stewardBan === "BanUnavailable") throw unread
+      if (account.actorBan !== "NotBanned" || account.stewardBan !== "NotBanned") throw refused(403, "not_allowed", "This account cannot turn on private reports.")
+    }
+    if (error._tag === "Rejected" || error._tag === "Conflict" || error._tag === "ConstraintViolation") throw refused(409, "changed", `${named.repo} already has a record on Slop Cash, or it changed while you were saving. Reload the page and try again.`)
+    throw error
+  }
+}
+
+effect function turnedOn(actor: Actor, named: Named) {
+  const access = try accessOf(actor, named)
+  const administrator = administratorRead(access)
+  if (!named.public && administrator === "ReadNo") throw noRepository
+  const state = { ...initial, record: named.held.record, on: try isOn(named.held) }
+  const outcome = onOutcome(state, administrator, repositoryRead(access, named))
+  if (outcome === "GithubUnavailable") throw unread
+  if (outcome === "SlopbotMissing") throw missing(named.repo)
+  if (outcome === "NotAdministrator") throw notAdministrator
+  if (outcome === "RepositoryPrivate" || !named.public) throw refused(409, "repository_private", "Private reports need a public repository.")
+  const step = onStep(named.held.record, outcome)
+  if (step === "RefuseSwitch") throw listed(named.repo)
+  if (step === "OpenRecord") try opened(actor, named, access)
+  else if (named.held.projectId !== undefined) try recordSwitch(actor, named, named.held.projectId, true)
+  return try answerOf(named, true)
+}
+
+effect function turnedOff(actor: Actor, named: Named) {
+  const access = try administered(actor, named)
+  const { projectId } = named.held
+  if (projectId !== undefined && offStep(administratorRead(access), try isOn(named.held)) === "AddLine") try recordSwitch(actor, named, projectId, false)
+  return try answerOf(named, false)
+}
+
+effect function changed(actor: Actor, input: typeof PrivateReportsBody.Type) {
+  const named = try namedRepository(input.repo)
+  return input.on ? try turnedOn(actor, named) : try turnedOff(actor, named)
+}
+
+effect function page(repo: string | null) {
+  const named = namedRepository(repo) catch effect (error) => {
+    if (error._tag === "Refused" && error.status === 404) throw closed
+    throw error
+  }
+  const { projectId, record } = named.held
+  if (!named.public || record !== "UnlistedRecord" || projectId === undefined) throw closed
+  const last = try latestSwitch(projectId)
+  if (last === undefined || last.enabled !== 1) throw closed
+  const read = repositoryRead(try accessOf({ githubId: last.actor_github_id, login: last.actor_github_login }, named), named)
+  const state = pageState(record, true, read)
+  if (state === "PageClosed") throw closed
+  if (state === "PageUnread") throw unread
+  return { repo: named.repo, projectId }
+}
+
+export const PrivateReportRoutes = Layer.mergeAll(
+  handle(readPrivateReports, (input) => standing(input.actor, input.query.get("repo"))),
+  handle(switchPrivateReports, (input) => changed(input.actor, input.body)),
+  handle(readReportPage, (input) => page(input.query.get("repo"))),
+)

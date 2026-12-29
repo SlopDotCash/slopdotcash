@@ -1,7 +1,7 @@
-// spec/slopbot/cardPages.md, "Story: Save a card, see what it paid, and run the gate from the site"
+// spec/slopbot/cardPages.md, "Story: Save a card, see what it paid, and run the gate from the site"; spec/backend/privateReportSetup.md, "Story: Switch private reports from Slopbot's setup"
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { cardTerms, maintainerTerms } from "../src/screens/cards/terms.ts";
-import { accessible, at, named, shown, signIn, site, tabTo } from "./support/ui/browser.ts";
+import { accessible, at, named, shown, signIn, signOut, site, tabTo } from "./support/ui/browser.ts";
 import type { Target } from "./support/ui/protocol.ts";
 
 const mona = { id: 2401, login: "octo-mona" } as const;
@@ -684,5 +684,86 @@ describe("Run the card gate on a repository", () => {
     await statusOf("The pause ends by itself on").toMatchObject({ visible: true });
     await accessible();
     await picture("setup-paused");
+  });
+});
+
+describe("Switch private reports", () => {
+  const reportsOf = (text: string) => shown({ text, within: named("region", "Private security reports") });
+  const pagePath = `/report/${repository}`;
+
+  // spec/backend/privateReportSetup.md, "The first switch opens one record, and every later one only adds a line"; spec/backend/privateReportSetup.md, "The report page opens only while a report could be sent"; spec/security/privateReports.md, "Story: Take private reports for a repository without listing it"
+  it("opens and closes a report page for an unlisted repository", async () => {
+    await site.allow("404");
+    await site.open(pagePath);
+    await shown({ text: "This repository is not taking private reports on Slop Cash." }).toMatchObject({ visible: true });
+    await accessible();
+
+    await signIn(mona.login, setupPath);
+    await reportsOf("Off. This repository takes no new private reports here.").toMatchObject({ visible: true });
+    await tabTo("Turn on reports");
+    await site.press("Enter");
+    await reportsOf("Private reports are on.").toMatchObject({ visible: true });
+    await shown(named("link", `slop.cash${pagePath}`)).toMatchObject({ visible: true, href: pagePath });
+    await accessible();
+    await picture("setup-reports-on");
+    await phone("setup-reports-on");
+    expect(await site.sql("SELECT status, json_extract(manifest, '$.listingTier') AS tier FROM projects")).toEqual([{ status: "paused", tier: "unlisted" }]);
+
+    await signOut(mona.login);
+    await signIn(ada.login, pagePath);
+    await shown({ text: "There is no reward for a report here." }).toMatchObject({ visible: true });
+    await site.fill(named("textbox", "Summary"), "Token printed in the debug log");
+    await site.fill(named("textbox", "Description"), "Run the attached script against main: the debug log prints the session token.");
+    await accessible();
+    await picture("report-page");
+    await phone("report-page");
+    await site.click(named("button", "Review report"));
+    await site.click(named("button", "Submit private report"));
+    await shown(named("heading", "Report received")).toMatchObject({ visible: true });
+    expect(await site.sql("SELECT reporter_github_id AS reporter, advisory_repository AS repository FROM security_cases")).toEqual([{ reporter: String(ada.id), repository }]);
+
+    await signOut(ada.login);
+    await signIn(mona.login, setupPath);
+    await site.click(named("button", "Turn off reports"));
+    await reportsOf("Private reports are off.").toMatchObject({ visible: true });
+    await site.open(pagePath);
+    await shown({ text: "This repository is not taking private reports on Slop Cash." }).toMatchObject({ visible: true });
+  });
+
+  // spec/slopbot/cardPages.md, "Setup opens on what the maintainer came for, and ends with what they can fund"
+  it("opens on private reports for a maintainer who came for them, with nothing switched on", async () => {
+    await site.open("/secure-your-repo");
+    await site.fill(named("textbox", "Your GitHub repo"), repository);
+    await site.click(named("button", "Turn on private reports"));
+    await at(`/slopbot/setup?for=reports&repo=${encodeURIComponent(repository)}`);
+    await shown({ text: "Sign in with GitHub to set up a repository." }).toMatchObject({ visible: true });
+
+    const top = async (title: string) => (await site.box(named("heading", title, { level: 2 })))?.top ?? Number.NaN;
+    const [reports, cards, funding] = ["Private security reports", "Ask new contributors for a card", "Want more people? Put up money"] as const;
+    await site.cards("live");
+    await signIn(mona.login, `${setupPath}&for=reports`);
+    await reportsOf("Off. This repository takes no new private reports here.").toMatchObject({ visible: true });
+    await shown({ text: "Off. Nobody is asked for a card on this repository." }).toMatchObject({ visible: true });
+    expect(await top(reports)).toBeLessThan(await top(cards));
+    expect(await top(cards)).toBeLessThan(await top(funding));
+    await shown(named("link", "Monthly pool")).toMatchObject({ visible: true, href: `/projects/new?repo=${encodeURIComponent(repository)}` });
+    await accessible();
+    await picture("setup-for-reports");
+    await phone("setup-for-reports");
+
+    await site.open(setupPath);
+    await shown({ text: "Off. Nobody is asked for a card on this repository." }).toMatchObject({ visible: true });
+    await reportsOf("Off. This repository takes no new private reports here.").toMatchObject({ visible: true });
+    expect(await top(cards)).toBeLessThan(await top(reports));
+    expect(await site.sql("SELECT id FROM projects")).toEqual([]);
+  });
+
+  // spec/security/privateReports.md, "Only a current administrator turns it on, on a public repository that has Slopbot"
+  it("offers no switch to a member who only writes", async () => {
+    await site.permission(repository, eve.login, "write");
+    await signIn(eve.login, setupPath);
+    await reportsOf("Only an administrator of this repository can turn on private reports.").toMatchObject({ visible: true });
+    expect(await site.read(named("button", "Turn on reports"))).toMatchObject({ visible: false });
+    expect(await site.sql("SELECT id FROM projects")).toEqual([]);
   });
 });

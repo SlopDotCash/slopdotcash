@@ -3,10 +3,10 @@ import type { ShareEntry } from "../../../gen/backend__projects.ts"
 import type { Exclusion, Relationship } from "../../../gen/settlement__payoutExclusions.ts"
 import type { ApplicationRow, Manifest, PayoutExclusion, ProjectRows, Revisioned } from "./rows.vibe"
 
-export type Kind = "Created" | "Activated" | "OwnerUpdate" | "RepositoryAppended" | "Removed" | "AdminHold" | "AdminDelist" | "AdminException" | "RestrictionRetirement" | "CommunityRestored" | "Placement" | "ConsentChanged" | "VaultRegistered"
+export type Kind = "Created" | "Activated" | "OwnerUpdate" | "RepositoryAppended" | "Removed" | "AdminHold" | "AdminDelist" | "AdminException" | "RestrictionRetirement" | "CommunityRestored" | "Placement" | "ConsentChanged" | "VaultRegistered" | "ListingOpened"
 export type Status = "Active" | "Paused"
 export type Tier = "Community" | "Featured" | "Retired"
-export type Retirement = "NotRetired" | "OwnerRemoved" | "AdminDelisted" | "RestrictionRetired"
+export type Retirement = "NotRetired" | "OwnerRemoved" | "AdminDelisted" | "RestrictionRetired" | "NeverListed"
 export type SavedConsent = "Absent" | "Enabled" | "Disabled"
 export type Participation = "OpenParticipation" | "Archived" | "PermissionRequired"
 
@@ -44,8 +44,10 @@ export function statusOf(text: string): Status {
   return text === "active" ? "Active" : "Paused"
 }
 
+export const unlistedTier = "unlisted"
+
 export function tierOf(text: string): Tier {
-  return text === "featured" ? "Featured" : text === "retired" ? "Retired" : "Community"
+  return text === "featured" ? "Featured" : text === "retired" || text === unlistedTier ? "Retired" : "Community"
 }
 
 export function statusText(status: Status): string {
@@ -54,6 +56,10 @@ export function statusText(status: Status): string {
 
 export function tierText(tier: Tier): string {
   return tier === "Featured" ? "featured" : tier === "Retired" ? "retired" : "community"
+}
+
+export function listingText(tier: Tier, retirement: Retirement): string {
+  return retirement === "NeverListed" ? unlistedTier : tierText(tier)
 }
 
 export function participationOf(manifest: Manifest): Participation {
@@ -190,7 +196,9 @@ function sameJson(left: unknown, right: unknown) {
   return JSON.stringify(left ?? null) === JSON.stringify(right ?? null)
 }
 
-export function retirementAfter(retirement: Retirement, kind: Kind, tier: Tier): Retirement {
+export function retirementAfter(retirement: Retirement, kind: Kind, tier: Tier, unlisted: boolean): Retirement {
+  if (kind === "Created") return unlisted ? "NeverListed" : "NotRetired"
+  if (kind === "ListingOpened") return "NotRetired"
   if (kind === "Removed") return "OwnerRemoved"
   if (kind === "AdminDelist") return retirement === "NotRetired" ? "AdminDelisted" : retirement
   if (kind === "RestrictionRetirement") return "RestrictionRetired"
@@ -200,7 +208,7 @@ export function retirementAfter(retirement: Retirement, kind: Kind, tier: Tier):
 }
 
 export function retirementOf(revisions: ReadonlyArray<Revisioned>): Retirement {
-  return revisions.reduce<Retirement>((retirement, { kind, manifest }) => retirementAfter(retirement, kind, tierOf(manifest.listingTier)), "NotRetired")
+  return revisions.reduce<Retirement>((retirement, { kind, manifest }) => retirementAfter(retirement, kind, tierOf(manifest.listingTier), manifest.listingTier === unlistedTier), "NotRetired")
 }
 
 function creationApplication(rows: ProjectRows): ApplicationRow | undefined {
@@ -232,6 +240,7 @@ function startsOf(revisions: ReadonlyArray<Revisioned>) {
   const starts: Array<{ repositoryId: number; month: number }> = []
   for (const entry of revisions) {
     const ids = repositoryIdsOf(entry.manifest)
+    if (entry.kind === "ListingOpened") starts.length = 0
     for (const [index, repositoryId] of ids.entries()) {
       if (starts.some((start) => start.repositoryId === repositoryId)) continue
       const created = monthOf(entry.row.created_at)
@@ -264,7 +273,7 @@ export function referrerOf(rows: ProjectRows): number {
 
 export function projectState(rows: ProjectRows, facts: Facts) {
   const history = rows.revisions
-  const first = history[0]
+  const first = history.find((entry) => entry.kind === "ListingOpened") ?? history[0]
   const manifest = rows.current
   const reward = manifest === undefined ? undefined : assetOf(manifest)
   const asset = reward === undefined ? 0 : assetKeyIn(history.map((entry) => entry.manifest), reward.identity)
@@ -313,6 +322,7 @@ export interface License {
 export interface ProjectFacts {
   readonly status: Status
   readonly tier: Tier
+  readonly retirement: Retirement
   readonly steward: number
   readonly participation: Participation
   readonly repositories: ReadonlyArray<number>
@@ -354,7 +364,7 @@ function sameLicense(left: License, right: License): boolean {
 export function mismatchOf(manifest: Manifest, projectId: string, expected: ProjectFacts, submitted: Submitted): string | undefined {
   if (manifest.id !== projectId) return "id"
   if (statusOf(manifest.status) !== expected.status || manifest.status !== statusText(expected.status)) return "status"
-  if (tierOf(manifest.listingTier) !== expected.tier || manifest.listingTier !== tierText(expected.tier)) return "listingTier"
+  if (tierOf(manifest.listingTier) !== expected.tier || manifest.listingTier !== listingText(expected.tier, expected.retirement)) return "listingTier"
   if (idOf(manifest.steward.github.actorId) !== expected.steward) return "steward"
   if (participationOf(manifest) !== expected.participation) return "participation"
   if (JSON.stringify(repositoryIdsOf(manifest)) !== JSON.stringify(expected.repositories)) return "repositories"

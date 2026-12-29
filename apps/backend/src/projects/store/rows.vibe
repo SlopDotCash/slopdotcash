@@ -117,7 +117,7 @@ export effect function manifestOf(text: string, label: string) {
   return Schema.decodeUnknownEffect(Manifest)(parsed) catch effect (error) => { throw new RowMismatch({ text: label, issue: String(error) }) }
 }
 
-const kinds: ReadonlyArray<Kind> = ["Created", "Activated", "OwnerUpdate", "RepositoryAppended", "Removed", "AdminHold", "AdminDelist", "AdminException", "RestrictionRetirement", "CommunityRestored", "Placement", "ConsentChanged", "VaultRegistered"]
+const kinds: ReadonlyArray<Kind> = ["Created", "Activated", "OwnerUpdate", "RepositoryAppended", "Removed", "AdminHold", "AdminDelist", "AdminException", "RestrictionRetirement", "CommunityRestored", "Placement", "ConsentChanged", "VaultRegistered", "ListingOpened"]
 
 function recordedKind(row: { readonly revision: number; readonly kind: string | null }): Kind | undefined {
   const stored = kinds.find((kind) => kind === row.kind)
