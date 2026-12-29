@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift socketio-centrifugo-jotform SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-socketio-centrifugo-jotform-");
+    writeFiles(root, {
+      "src/App.swift": ["import SocketIO", "import SwiftCentrifuge", "import Jotform"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["centrifugo", "jotform", "socketio"]);
+  });
+});
