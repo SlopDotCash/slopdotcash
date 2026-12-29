@@ -24,7 +24,7 @@ const ACROSS = "kinds_across";
  * Whether a variant's type has a variant that carries something, by the types of every module Quint read. Two sums
  * that share a variant's name and differ in this cannot be told apart in a trace, so a value with that variant fails.
  */
-function carryingIn(ir: Json): (tag: string) => boolean {
+function carryingIn(ir: Json): (tag: string) => boolean | undefined {
   const carries = new Map<string, Set<boolean>>();
   for (const module of ir.modules ?? []) for (const d of module.declarations ?? []) {
     if (d.kind !== "typedef" || d.type?.kind !== "sum") continue;
@@ -35,7 +35,7 @@ function carryingIn(ir: Json): (tag: string) => boolean {
   return (tag) => {
     const known = carries.get(tag);
     if (known?.size === 2) throw new Error(`the variant ${tag} belongs to two types the instances read, one whose variants carry something and one whose do not: name one of them otherwise`);
-    return known?.has(true) ?? false;
+    return known?.has(true);
   };
 }
 
@@ -43,7 +43,7 @@ function carryingIn(ir: Json): (tag: string) => boolean {
  * One run of Quint on `text`, a module beside `inputs`: the values of what it asks, or why there are none, with each
  * error at its spec's line and each value Quint could not compute named by what it asked (`named`).
  */
-async function evaluated(memory: Memory, file: string, main: string, text: string, inputs: Record<string, Input>, where: (source: string, line: number) => string, named: (asked: string) => string): Promise<{ values: Json; carrying: (tag: string) => boolean }> {
+async function evaluated(memory: Memory, file: string, main: string, text: string, inputs: Record<string, Input>, where: (source: string, line: number) => string, named: (asked: string) => string): Promise<{ values: Json; carrying: (tag: string) => boolean | undefined }> {
   const ran = await act(memory, "simulator", ["evaluate", file, "--main", main, "--out", IR], { tempPrefix: "vibestack-kinds-" }, { ...inputs, [file]: { text, key: codeOf(text) } });
   const ir = ran.files[IR] ? JSON.parse(ran.files[IR]) : undefined;
   const errors: string[] = (ir?.errors ?? []).map((e: Json) => {

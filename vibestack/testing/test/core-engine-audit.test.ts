@@ -422,6 +422,13 @@ describe("codegen fixes (vibe, print, kinds)", () => {
     const decoded = plain({ "#set": [{ "#bigint": "3" }, { "#bigint": "1" }, { "#bigint": "2" }, { "#bigint": "1" }] }, () => false);
     expect(decoded).toEqual([1, 1, 2, 3]);
   });
+
+  it("keeps a record whose tag names no variant, and still folds a variant that carries nothing", () => {
+    const record = { tag: "note", value: { "#tup": [] } };
+    expect(plain(record, () => undefined)).toEqual({ tag: "note", value: [] });
+    expect(plain(record, () => false)).toBe("note");
+    expect(plain(record, () => true)).toEqual({ tag: "note" });
+  });
 });
 
 describe("installed, toolchain, gen-fast, and cache fixes", () => {

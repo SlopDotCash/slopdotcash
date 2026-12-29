@@ -94,9 +94,11 @@ export const askedAs = (at: number) => `${ASKED}${at}`;
 /**
  * A value as Quint's trace format writes it, as generated TypeScript holds one: a set or a tuple as an array, a map as
  * an object, a variant that carries nothing as its name where its type has no variant that carries anything, and any
- * other variant as `{ tag, value }`. `carrying` says whether a variant's type has one that carries something.
+ * other variant as `{ tag, value }`. `carrying` says whether a variant's type has one that carries something, or
+ * undefined where no variant the instances read has that name: a record `{ tag, value }` whose tag names no variant
+ * is a record, not a variant that carries nothing.
  */
-export function plain(v: Json, carrying: (tag: string) => boolean): Json {
+export function plain(v: Json, carrying: (tag: string) => boolean | undefined): Json {
   const next = (x: Json) => plain(x, carrying);
   if (v === null || typeof v !== "object") return v;
   if (Array.isArray(v)) return v.map(next);
@@ -109,7 +111,8 @@ export function plain(v: Json, carrying: (tag: string) => boolean): Json {
   if (Array.isArray(v["#map"])) return Object.fromEntries(v["#map"].map(([k, x]: [Json, Json]) => { const key = next(k); return [String(typeof key === "object" ? JSON.stringify(key) : key), next(x)]; }));
   if (typeof v.tag === "string" && Object.keys(v).length === 2 && "value" in v) {
     const empty = Array.isArray(v.value?.["#tup"]) && !v.value["#tup"].length;
-    return empty ? (carrying(v.tag) ? { tag: v.tag } : v.tag) : { tag: v.tag, value: next(v.value) };
+    const known = empty ? carrying(v.tag) : undefined;
+    return empty && known !== undefined ? (known ? { tag: v.tag } : v.tag) : { tag: v.tag, value: next(v.value) };
   }
   return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, next(x)]));
 }
