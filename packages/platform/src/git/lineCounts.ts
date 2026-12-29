@@ -192,31 +192,81 @@ function zeroLineSection(section: string, resolution: Automatic, counted: Readon
       body[0] === `${gitQuotedPath(`a/${candidate}`)} ${gitQuotedPath(`b/${candidate}`)}`,
   );
   if (path === undefined) return null;
-  let binary = false;
-  let inBinary = false;
-  let oldMode = false;
-  let newMode = false;
-  let fileMode = false;
-  let index = false;
-  for (const line of body.slice(1)) {
-    if (line === "") {
-      if (!inBinary) return null;
-      continue;
-    }
-    if (inBinary) {
-      if (!/^(?:literal|delta) \d+$/u.test(line) && !/^[!-~]+$/u.test(line)) return null;
-      continue;
-    }
-    if (line === "GIT binary patch") {
-      binary = true;
-      inBinary = true;
-    } else if (/^old mode (?:100644|100755|120000|160000)$/u.test(line)) oldMode = true;
-    else if (/^new mode (?:100644|100755|120000|160000)$/u.test(line)) newMode = true;
-    else if (/^(?:new file mode|deleted file mode) (?:100644|100755|120000|160000)$/u.test(line)) fileMode = true;
-    else if (/^index [0-9a-f]{7,64}\.{2}[0-9a-f]{7,64}(?: (?:100644|100755|120000|160000))?$/u.test(line)) index = true;
-    else return null;
+  const emptyBlob = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391";
+  const isZeroOid = (value: string) => /^0+$/u.test(value);
+  const isEmptyBlob = (value: string) => value.length >= 7 && emptyBlob.startsWith(value);
+  let oldMode: string | undefined;
+  let newMode: string | undefined;
+  let fileMode: string | undefined;
+  let indexOld: string | undefined;
+  let indexNew: string | undefined;
+  let indexMode: string | undefined;
+  let binaryBlocks = 0;
+  let i = 1;
+  // Metadata, in the order git emits it, each line at most once.
+  for (; i < body.length; i++) {
+    const line = body[i] ?? "";
+    const old = /^old mode (100644|100755|120000|160000)$/u.exec(line);
+    const next = /^new mode (100644|100755|120000|160000)$/u.exec(line);
+    const file = /^(new file mode|deleted file mode) (100644|100755|120000|160000)$/u.exec(line);
+    const index = /^index ([0-9a-f]{7,40})\.\.([0-9a-f]{7,40})(?: (100644|100755|120000|160000))?$/u.exec(line);
+    if (old && oldMode === undefined && newMode === undefined && fileMode === undefined && indexOld === undefined) oldMode = old[1];
+    else if (next && oldMode !== undefined && newMode === undefined && fileMode === undefined && indexOld === undefined) newMode = next[1];
+    else if (file && fileMode === undefined && oldMode === undefined && indexOld === undefined) fileMode = file[1];
+    else if (index && indexOld === undefined && (oldMode === undefined || newMode !== undefined)) {
+      indexOld = index[1];
+      indexNew = index[2];
+      indexMode = index[3];
+    } else break;
   }
-  if (oldMode !== newMode || !(binary || oldMode || (fileMode && index))) return null;
+  if (body[i] === "GIT binary patch") {
+    // A binary section is only the shape git emits: an index line naming
+    // the two blobs, then one or two literal/delta blocks whose base85
+    // lines each carry the byte count their leading letter encodes.
+    if (indexOld === undefined || indexNew === undefined) return null;
+    i++;
+    while (i < body.length) {
+      const header = /^(?:literal|delta) ([0-9]+)$/u.exec(body[i] ?? "");
+      if (!header || !Number.isSafeInteger(Number(header[1]))) return null;
+      binaryBlocks++;
+      if (binaryBlocks > 2) return null;
+      i++;
+      let payloadLines = 0;
+      while (i < body.length && body[i] !== "") {
+        const line = body[i] ?? "";
+        const lead = line.charCodeAt(0);
+        const encoded = lead >= 65 && lead <= 90 ? lead - 64 : lead >= 97 && lead <= 122 ? lead - 70 : 0;
+        if (encoded === 0 || line.length !== 1 + Math.ceil(encoded / 4) * 5 || !/^[0-9A-Za-z!#$%&()*+\-;<=>?@^_`{|}~]+$/u.test(line.slice(1))) return null;
+        payloadLines++;
+        i++;
+      }
+      if (payloadLines === 0) return null;
+      if (body[i] === "") i++;
+    }
+  }
+  if (i !== body.length) return null;
+  if (oldMode !== undefined || newMode !== undefined) {
+    // Mode-only: the mode must actually change, the blob must not, and
+    // there is no binary payload or file creation/deletion.
+    if (oldMode === undefined || newMode === undefined || oldMode === newMode) return null;
+    if (fileMode !== undefined) return null;
+    if (binaryBlocks > 0) {
+      if (indexOld === undefined || indexNew === undefined || isZeroOid(indexOld) || isZeroOid(indexNew) || indexOld === indexNew) return null;
+    } else if (indexOld !== undefined && (indexOld !== indexNew || isZeroOid(indexOld))) return null;
+    return { path, additions: 0, deletions: 0 };
+  }
+  if (indexOld === undefined || indexNew === undefined) return null;
+  if (fileMode !== undefined) {
+    const created = fileMode === "new file mode";
+    const [absent, present] = created ? [indexOld, indexNew] : [indexNew, indexOld];
+    if (!isZeroOid(absent) || isZeroOid(present)) return null;
+    // Without a binary payload the created/deleted file is the empty
+    // blob; anything else would have hunks or a payload attesting it.
+    if (binaryBlocks === 0 && !isEmptyBlob(present)) return null;
+    return { path, additions: 0, deletions: 0 };
+  }
+  if (binaryBlocks === 0) return null;
+  if (isZeroOid(indexOld) || isZeroOid(indexNew) || indexOld === indexNew || indexMode === undefined) return null;
   return { path, additions: 0, deletions: 0 };
 }
 

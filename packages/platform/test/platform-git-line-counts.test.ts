@@ -68,11 +68,11 @@ describe("mergeResolutionLineCounts", () => {
       "diff --git a/bin.dat b/bin.dat",
       `index ${oid("3")}..${oid("4")} 100644`,
       "GIT binary patch",
-      "literal 4",
-      "LcmZQzW?=;Y02%-d",
+      "literal 16",
+      "Xcmc~u&B@7UD9<m-Nij7ux3B~NF{=eo",
       "",
-      "literal 3",
-      "KcmZQzWC8#H2LJ>B",
+      "literal 15",
+      "Wcmc~u&B@7UD9<m-Nij4sHUR)EGX)0#",
       "",
       "diff --git a/script.sh b/script.sh",
       "old mode 100644",
@@ -89,5 +89,31 @@ describe("mergeResolutionLineCounts", () => {
       { path: "empty.txt", additions: 0, deletions: 0 },
     ]);
     assert.deepStrictEqual(countedPatch(patch.replace("a/bin.dat b/bin.dat", "a/other.dat b/other.dat"), ["witness.txt", "bin.dat", "script.sh", "empty.txt"]), null);
+  });
+  it('refuses forged zero-line sections: binary without index or payload, garbage payload, non-empty new file, unchanged mode (spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier")', () => {
+    const forged = (section: ReadonlyArray<string>) =>
+      countedPatch(["diff --git a/bin.dat b/bin.dat", ...section, ""].join("\n"), ["bin.dat"]);
+    assert.deepStrictEqual(
+      {
+        binaryNoIndex: forged(["GIT binary patch", "literal 16", "Xcmc~u&B@7UD9<m-Nij7ux3B~NF{=eo", ""]),
+        binaryNoPayload: forged([`index ${oid("3")}..${oid("4")} 100644`, "GIT binary patch"]),
+        binaryGarbagePayload: forged([`index ${oid("3")}..${oid("4")} 100644`, "GIT binary patch", "literal 999", "garbage", ""]),
+        newFileNonEmpty: forged(["new file mode 100644", `index ${oid("0")}..${oid("1")}`]),
+        deletedFileNonEmpty: forged(["deleted file mode 100644", `index ${oid("1")}..${oid("0")}`]),
+        modeUnchanged: forged(["old mode 100644", "new mode 100644"]),
+        emptyFile: forged(["new file mode 100644", "index 0000000..e69de29"]),
+        modeChanged: forged(["old mode 100644", "new mode 100755"]),
+      },
+      {
+        binaryNoIndex: null,
+        binaryNoPayload: null,
+        binaryGarbagePayload: null,
+        newFileNonEmpty: null,
+        deletedFileNonEmpty: null,
+        modeUnchanged: null,
+        emptyFile: [{ path: "bin.dat", additions: 0, deletions: 0 }],
+        modeChanged: [{ path: "bin.dat", additions: 0, deletions: 0 }],
+      },
+    );
   });
 });
