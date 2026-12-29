@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names iugu-vindi-zoop hosts", () => {
+    const root = makeTempDir("vs-emu-iugu-vindi-zoop-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://api.iugu.com";',
+        'export const u1 = "https://api.vindi.com";',
+        'export const u2 = "https://api.zoop.com";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["iugu", "vindi", "zoop"]);
+  });
+});
