@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names glideapps-strapiapp-pantheonsite hosts", () => {
+    const root = makeTempDir("vs-emu-glideapps-strapiapp-pantheonsite-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://myapp.glideapps.com";',
+        'export const u1 = "https://myapp.strapiapp.com";',
+        'export const u2 = "https://dev-myapp.pantheonsite.io";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["glide", "pantheon", "strapi"]);
+  });
+});
