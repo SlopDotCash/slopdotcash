@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees stitch-folk-chorus SDK imports", () => {
+    const root = makeTempDir("vs-emu-stitch-folk-chorus-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "stitch";',
+        'import x1 from "folk";',
+        'import x2 from "chorus";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["chorus", "folk", "stitch"]);
+  });
+});
