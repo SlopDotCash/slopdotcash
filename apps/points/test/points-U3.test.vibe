@@ -341,6 +341,23 @@ it.live('A GitHub GraphQL collection splits a batch the gateway cannot build, wa
     const overCap = graphql.ensureBudget(9_901) catch (error) => error._tag
     try same({ spentAtOnce, overCap, waits: enterpriseWaits }, { spentAtOnce: undefined, overCap: "BudgetExceeded", waits: [] })
   }
+  const smallWaits: number[] = []
+  const small = graphqlClient({
+    token: Redacted.make(world.token),
+    sleep: (millis) => effect {
+      smallWaits.push(millis)
+      clock.advance(millis)
+    },
+  })
+  provide Layer.provide(small, outboundVia(batchRecorder(fake).fetcher)), clock.layer {
+    const graphql = try Graphql
+    const smallResetAt = clock.now() + 3_600_000
+    withRateLimit(fake, 4_999, smallResetAt, 5_000)
+    try graphql.execute(rateLimitQuery)
+    const overSmallCap = graphql.ensureBudget(6_000) catch (error) => error._tag
+    const atSmallCap = graphql.ensureBudget(4_900) catch (error) => error._tag
+    try same({ overSmallCap, atSmallCap, waits: smallWaits }, { overSmallCap: "BudgetExceeded", atSmallCap: undefined, waits: [3_601_000] })
+  }
 })
 
 const encoder = new TextEncoder()

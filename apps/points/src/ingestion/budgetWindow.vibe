@@ -48,9 +48,11 @@ export function budgetWindow({ sleeping, onBudgetWait }: BudgetWindowOptions) {
     if (!Number.isInteger(requiredCost) || requiredCost < 0) throw new GraphqlFailed({ message: "requiredCost must be a non-negative integer" })
     const current = rateLimit
     if (current === undefined) return
+    const effective = effectiveMaxGenerationCost()
+    if (requiredCost > effective) throw new BudgetExceeded({ message: `Required GitHub GraphQL cost ${requiredCost} exceeds the safe per-window budget ${effective}` })
     const resetAt = millisOf(current.resetAt)
     const budget = budgetOf(current)
-    const summary = `${windowConsumedCost}/${effectiveMaxGenerationCost()} points consumed in the current window, ${current.remaining} remaining; reserve ${rateLimitReserve}`
+    const summary = `${windowConsumedCost}/${effective} points consumed in the current window, ${current.remaining} remaining; reserve ${rateLimitReserve}`
     const decision = budgetDecision(budget, requiredCost)
     if (decision === "SpendNow") return
     if (decision === "StopCollection") {
