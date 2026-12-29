@@ -13,6 +13,10 @@ wallet instead. A row asked before keeps its address and settles as it was
 asked. [Paying the projects](../fees/projectPayments.md)
 is switched to record only, and no page names a day for it.
 
+Operator decision, 28 December 2026: on a listed project with the
+[fixed fee](../backend/submissionFeeSettings.md) the deposit may be SLOP worth
+half as much. A repository without a project never reads about SLOP.
+
 Slopbot owns `card_wallets`. In `card_deposits` it writes the row, the address
 the deposit is kept to, whether the project gets part of it, and the two due
 outcomes. The [submission-fee Worker](../fees/cardDeposits.md) reads the chains
@@ -62,6 +66,30 @@ pure def lawNoWalletSharesNothing(earning: S::Earning, monthCents: int): bool = 
 pure def lawAFullMonthSharesNothing(earning: S::Earning, wallet: bool, monthCents: int): bool =
   monthCents >= S::monthlyShareCents implies not(projectGetsPart(earning, wallet, monthCents))
 pure def lawThePartsAreThreeQuarters(published: int): bool = depositCents == G::rejectionCents and projectPartCents == 375
+```
+
+### A listed project's contributor may pay the deposit in SLOP at half the price
+
+The ask then names an exact amount of SLOP beside the US$5.00: what US$2.50 buys
+at the [rate](../backend/submissionFeeTerms.md) in force, rounded as every SLOP
+fee is. The amount is written in the row with the ask and never changes, so a
+later rate changes nothing for that pull request. It is payable on Robinhood
+Chain, into the same contract, and comes back by the same rules. With no rate in
+force, or while that chain's ledger is not offered, no SLOP is offered. A
+repository without a project is never offered any, also when it was listed before.
+
+A SLOP deposit counts toward the month's limit as a stablecoin one does. The
+project's three quarters are paid in SLOP, and its last quarter is burned.
+
+```quint
+pure def offersSlop(depositOffered: bool, listed: bool, rateInForce: bool, chainOffered: bool): bool =
+  depositOffered and listed and rateInForce and chainOffered
+pure def lawOnlyAListedProjectOffersSlop(depositOffered: bool, rateInForce: bool, chainOffered: bool): bool =
+  not(offersSlop(depositOffered, false, rateInForce, chainOffered))
+pure def lawNoRateOffersNoSlop(depositOffered: bool, listed: bool, chainOffered: bool): bool =
+  not(offersSlop(depositOffered, listed, false, chainOffered))
+pure def lawSlopNeverComesAlone(listed: bool, rateInForce: bool, chainOffered: bool): bool =
+  not(offersSlop(false, listed, rateInForce, chainOffered))
 ```
 
 ### A project can ask for cards only

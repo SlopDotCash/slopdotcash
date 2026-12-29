@@ -9,7 +9,7 @@ import { GitHubApp } from "@repo/platform/github/app"
 import { settableClock } from "@repo/platform/testing/clock"
 import { openMemoryD1 } from "@repo/platform/sqliteD1"
 import { readMigrations } from "@repo/platform/testing/paths"
-import { type ProjectView, Registry, Restrictions } from "@repo/ports/backend"
+import { type ProjectView, Registry, RegistryManifests, Restrictions, type SlopRate, SubmissionFeeRates } from "@repo/ports/backend"
 import { Enforcement } from "@repo/ports/security"
 import type { CardMode } from "../../gen/slopbot__cardGate.effect.vibe"
 import { type CardLedger, cardLedgers } from "../../gen/fees__cardDeposits.effect.vibe"
@@ -18,6 +18,7 @@ import { dispatchCardChecks } from "../../src/cards/dispatch.vibe"
 import { handleCard } from "../../src/cards/gate.vibe"
 import { CardGateMode } from "../../src/cards/mode.vibe"
 import { turnOnCards } from "../../src/cards/repositories.vibe"
+import { FlatFeeSwitch } from "../../src/fee/gate.vibe"
 import { cardJobOf } from "../../src/cards/trigger.vibe"
 import { webhookSettings } from "../../src/ingress/webhook.vibe"
 import { type CardJob, JobQueue, type QueuedJob, cardJob } from "../../src/jobs/job.vibe"
@@ -44,6 +45,9 @@ export interface CardWorldState {
   pilot: ReadonlyArray<number> | undefined
   ledgers: ReadonlyArray<CardLedger>
   banned: boolean
+  manifest: Readonly<Record<string, unknown>>
+  flatFee: boolean
+  rates: ReadonlyArray<SlopRate>
   permission: "admin" | "write" | "read" | undefined
   ownerId: number
   installationId: number
@@ -71,6 +75,10 @@ const project: ProjectView = {
   closureConsent: false,
 }
 
+function manifestOf(state: CardWorldState) {
+  return { projectId: project.projectId, active: state.manifest.status === "active", revision: 1, manifest: JSON.stringify(state.manifest), manifestSha256: project.manifestSha256, updatedAt: "2027-01-01T00:00:00.000Z" }
+}
+
 const unused = () => Effect.die(new Error("the card journeys do not use this port"))
 
 function cardServices(state: CardWorldState, database: Layer.Layer<D1>) {
@@ -95,7 +103,7 @@ function cardServices(state: CardWorldState, database: Layer.Layer<D1>) {
     Layer.succeed(CardDepositLedgers, { get ledgers() { return state.ledgers } }),
     Layer.succeed(JobQueue, { send: (job) => Effect.sync(() => { state.sent.push(job) }) }),
     Layer.succeed(Registry, {
-      project: unused,
+      project: (id: string) => Effect.succeed(id === project.projectId ? project : undefined),
       byRepository: (id: string) => Effect.succeed(id === String(projectRepoId) ? project : undefined),
       byPath: (fullName: string) => Effect.succeed(fullName.toLowerCase() === "ada/widgets" ? { match: "CurrentPath" as const, registeredRepositoryId: String(projectRepoId), project } : undefined),
       active: unused,
@@ -103,6 +111,12 @@ function cardServices(state: CardWorldState, database: Layer.Layer<D1>) {
       appendVaultRegistration: unused,
       fence: unused,
     }),
+    Layer.succeed(RegistryManifests, {
+      current: () => Effect.sync(() => [manifestOf(state)]),
+      project: (id) => Effect.sync(() => id === project.projectId ? manifestOf(state) : undefined),
+    }),
+    Layer.succeed(FlatFeeSwitch, { get on() { return state.flatFee } }),
+    Layer.succeed(SubmissionFeeRates, { all: () => Effect.sync(() => state.rates), newest: () => Effect.sync(() => state.rates[0] ?? null), append: unused }),
     Layer.succeed(Restrictions, { account: () => Effect.sync(() => ({ banned: state.banned })), project: () => Effect.succeed({ restricted: false }), fence: unused, unbanned: unused }),
     Layer.succeed(Enforcement, { project: () => Effect.succeed({ restriction: "Clear" as const, enforcementGeneration: 0, clearanceGeneration: "0" }), fence: unused }),
     Layer.succeed(RepositoryAccessReader, {
@@ -122,7 +136,7 @@ export const unsetLedgers: ReadonlyArray<CardLedger> = cardLedgers.map((ledger) 
 export const cardWorld = Layer.effect(CardWorld, effect {
   const memory = try Effect.try(() => openMemoryD1(readMigrations()))
   const clock = settableClock(t0)
-  const state: CardWorldState = { hub: cardGitHub(() => clock.now(), ownerId, maintainerId, installId), clock, sent: [], mode: "CardLive", pilot: [], ledgers: unsetLedgers, banned: false, permission: "write", ownerId, installationId: installId, before: undefined }
+  const state: CardWorldState = { hub: cardGitHub(() => clock.now(), ownerId, maintainerId, installId), clock, sent: [], mode: "CardLive", pilot: [], ledgers: unsetLedgers, banned: false, manifest: { status: "active" }, flatFee: true, rates: [], permission: "write", ownerId, installationId: installId, before: undefined }
   const watched: D1Database = { prepare: (text) => {
     state.before?.(text)
     return memory.database.prepare(text)

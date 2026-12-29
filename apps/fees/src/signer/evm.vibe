@@ -1,7 +1,7 @@
 // spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds"; spec/fees/distributionFunding.md, "A live funding transfer is signed only by the Worker, one at a time, and counts only from its finalized receipt"; spec/fees/conversion.md, "Native gas is reserved before signing and committed atomically with the signed row"; spec/fees/conversion.md, "A same-nonce EVM replacement changes only its fees, in bounded steps"; spec/fees/buybackPool.md, "Half of all acquired SLOP is burned, the fee wallet holds the rest, and a failed burn retries the same share"; spec/fees/projectPayments.md, "A payment is signed only when the wallet, the list, the holds and the day all allow it"
 import { type Address, EvmRpc, type Hex, keccak } from "@repo/platform/chain/evm"
 import { nextReplacement } from "@repo/settlement/kernels/feeReplacement"
-import { type PaymentRail, paymentRail } from "../projectPayments/rail.ts"
+import { type PaymentKind, type PaymentRail, paymentKinds, paymentRail, paymentToken, paymentUnit } from "../projectPayments/rail.ts"
 import { replacementCeiling } from "../replacement/ceiling.vibe"
 import { definitions } from "../runtime/networks.vibe"
 import { burnAddress, chainIds, dln, kyberswap, robinhoodUsdg, slopToken } from "../runtime/pins.ts"
@@ -95,8 +95,10 @@ function dlnCall(wallet: Address, usdc: Address, buyback: BuybackSigning, intent
   })
 }
 
-function payable(rail: PaymentRail, to: string) {
+function payable(rail: PaymentRail, pays: PaymentKind, to: string, amount: bigint) {
   const address = to.toLowerCase()
+  if (!paymentKinds(rail).includes(pays) || amount <= 0n || amount % paymentUnit(pays) !== 0n || pays === "stable" && amount > dayLimit) return false
+  if (pays === "burn") return address === burnAddress
   return ![zeroAddress, burnAddress, slopToken, rail.token, rail.feeWallet].includes(address)
 }
 
@@ -197,8 +199,8 @@ export effect function derivedCall(intent: FirstEvmIntent, wallet: Address, sett
     }
     case "ProjectPayment": {
       const rail = paymentRail(intent.network, wallet)
-      if (rail === undefined || intent.payment <= 0 || intent.amount <= 0n || intent.amount > dayLimit || !payable(rail, intent.to)) return try refuse("bytes", "a project payment needs a recorded amount within the day's limit to a project's wallet on Base or Robinhood Chain")
-      const token = rail.token as Address
+      if (rail === undefined || intent.payment <= 0 || !payable(rail, intent.pays, intent.to, intent.amount)) return try refuse("bytes", "a project payment needs a recorded amount within the day's limit to a project's wallet on Base or Robinhood Chain, or SLOP to its wallet or the burn address")
+      const token = paymentToken(rail, intent.pays) as Address
       if ((try tokenBalance(token, "finalized")) < intent.amount || (try tokenBalance(token, "latest")) < intent.amount) return try refuse("facts", "the fee wallet does not hold the project payment")
       const data = transferCalldata(intent.to, intent.amount)
       const nonce = try freeNonce(intent.nonceFloor)
@@ -233,7 +235,7 @@ export function recordedMatches(recorded: FirstEvmIntent, original: Type2, walle
     case "SlopDistributionFunding": return settings.distribution !== undefined && exact(settings.distribution.token, transferCalldata(settings.distribution.distributor, recorded.amount), 0n)
     case "ProjectPayment": {
       const rail = paymentRail(recorded.network, wallet)
-      return rail !== undefined && exact(rail.token, transferCalldata(recorded.to, recorded.amount), 0n)
+      return rail !== undefined && exact(paymentToken(rail, recorded.pays), transferCalldata(recorded.to, recorded.amount), 0n)
     }
     default: {
       const _exhaustive: never = recorded

@@ -102,16 +102,18 @@ type FeeRecord = { subject: Subject, ownRecord: bool, stableInLimits: bool, stab
   paid: bool, paidPublished: bool, paidNetwork: str, paidKind: WayKind, outcome: FeeOutcome }
 pure val maxPullRequestWays = 8
 pure val maxReportWays = 1
-pure val maxCardWays = 2
+pure val maxCardWays = 3
 pure val reportNetwork = "robinhood-mainnet"
 pure def wayValid(subject: Subject, way: FeeWay, stableMinor: M::Amount, ratesRead: bool): bool =
   way.published and way.withinUint128 and M::positiveAmount(way.minimum) and M::compareAmounts(way.minimum, way.amount) <= 0
     and (if (subject == ReportDeposit)
       way.kind == SlopWay and way.network == reportNetwork and way.wholeSlop and M::equalAmounts(way.minimum, way.amount)
     else if (way.kind == StableWay) M::equalAmounts(way.amount, stableMinor) and M::equalAmounts(way.minimum, stableMinor)
-    else subject == PullRequestFee and (not(ratesRead) or way.publishedSlopPair))
+    else if (subject == CardDeposit)
+      way.network == reportNetwork and way.wholeSlop and M::equalAmounts(way.minimum, way.amount)
+    else (not(ratesRead) or way.publishedSlopPair))
 pure def offeredWays(record: FeeRecord, ratesRead: bool): List[FeeWay] =
-  record.ways.select(w => ratesRead or w.kind == StableWay or record.subject == ReportDeposit)
+  record.ways.select(w => ratesRead or w.kind == StableWay or record.subject != PullRequestFee)
 pure def recordValid(record: FeeRecord, ratesRead: bool): bool =
   val due = offeredWays(record, ratesRead)
   record.ownRecord and (record.subject == ReportDeposit or record.stableInLimits)
@@ -120,7 +122,8 @@ pure def recordValid(record: FeeRecord, ratesRead: bool): bool =
       and record.ways.select(o => o.network == w.network and o.token == w.token).length() == 1)
     and (record.paid implies (record.ways.length() == 0 and record.paidPublished))
     and (record.outcome != NoOutcome implies record.paid)
-    and ((record.subject == CardDeposit and record.paid) implies record.paidKind == StableWay)
+    and ((record.subject == CardDeposit and record.paid) implies
+      (record.paidKind == StableWay or record.paidNetwork == reportNetwork))
     and (record.subject == ReportDeposit implies
       (if (record.paid) record.paidNetwork == reportNetwork and record.paidKind == SlopWay else due.length() == 1))
 pure def waysShown(record: FeeRecord, ratesRead: bool): int =
@@ -132,9 +135,10 @@ pure def lawRecordedOffersNothing(record: FeeRecord, ratesRead: bool): bool =
 pure def lawReportPaysOnlyBurnedSlop(record: FeeRecord, ratesRead: bool): bool =
   (record.subject == ReportDeposit and recordValid(record, ratesRead))
     implies record.ways.every(w => w.kind == SlopWay and w.network == reportNetwork and w.wholeSlop)
-pure def lawCardGatePaysOnlyItsStablecoinAmount(record: FeeRecord, ratesRead: bool): bool =
+pure def lawCardGatePaysItsStablecoinAmountOrItsAskedSlop(record: FeeRecord, ratesRead: bool): bool =
   (record.subject == CardDeposit and recordValid(record, ratesRead))
-    implies record.ways.every(w => w.kind == StableWay and M::equalAmounts(w.amount, record.stableMinor))
+    implies record.ways.every(w => if (w.kind == StableWay) M::equalAmounts(w.amount, record.stableMinor)
+      else w.network == reportNetwork and w.wholeSlop and M::equalAmounts(w.minimum, w.amount))
 pure def lawUnreadRateWithholdsOnlySlop(record: FeeRecord): bool =
   (record.subject == PullRequestFee and recordValid(record, false))
     implies offeredWays(record, false).every(w => w.kind == StableWay)
@@ -149,21 +153,25 @@ pure val dueCard: FeeRecord = { ...dueFee, subject: CardDeposit, ways: List(stab
 pure val paidFee: FeeRecord = { ...dueFee, ways: List(), paid: true, paidPublished: true, paidNetwork: "base-mainnet",
   outcome: RefundDue }
 pure val recordValues = Set(dueFee, dueReport, paidFee, dueCard, { ...dueCard, ways: List(slopWay) }, { ...dueCard, ways: List() },
+  { ...dueCard, ways: List(stableWay, { ...slopWay, minimum: List(5), publishedSlopPair: false }) }, { ...dueCard, ways: List({ ...slopWay, network: "base-mainnet", minimum: List(5) }) },
   { ...dueCard, ways: List(), paid: true, paidPublished: true, paidNetwork: "base-mainnet", outcome: KeptDue }, { ...dueFee, ownRecord: false },
   { ...dueFee, ways: List(stableWay, { ...slopWay, publishedSlopPair: false }) }, { ...dueFee, ways: List(stableWay, stableWay) },
   { ...dueFee, paid: true, paidPublished: true }, { ...dueReport, ways: List({ ...slopWay, wholeSlop: false }) },
   { ...dueFee, ways: List() }, { ...dueFee, ways: List(slopWay), paid: true, paidPublished: true, outcome: RefundDue })
 ```
 
-### The card gate's deposit is exactly US$5 in a chain's stablecoin, kept to the address its ask fixed
+### The card gate's deposit is exactly US$5 in a chain's stablecoin, or the SLOP its ask fixed, kept to the address its ask fixed
 
 Slopbot's comment sends a contributor without a card to
 `/slopbot/deposit/<owner>/<repo>/<number>`. The page takes the repository's
 numeric id from GitHub, not from Slop, and computes the item itself. It offers
 only the [split ledgers](../fees/cardDeposits.md) in its own bundle: USDC on
-Base and USDG on Robinhood Chain, never SLOP and never Solana. A way must name
-the published contract, chain, token and exactly 5,000,000 base units, and at
-most one way per ledger is listed. The approval is for that amount only.
+Base and USDG on Robinhood Chain, never Solana. On a listed project whose
+[ask fixed an amount of SLOP](../slopbot/cardDeposits.md) it also offers that
+SLOP on Robinhood Chain. A way must name the published contract, chain and
+token, and exactly 5,000,000 base units of a stablecoin, or a whole number of
+millionths of SLOP. The page shows the amount before the wallet is asked, and a
+ledger never lists the same token twice. The approval is for that amount only.
 
 The record says whether the project gets a part (`shared`). When it does not,
 the kept-to address must be the fee wallet its contract names. When it does, a

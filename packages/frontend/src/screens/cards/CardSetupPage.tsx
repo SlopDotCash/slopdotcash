@@ -276,6 +276,7 @@ function Share(shared: Shared) {
   );
 }
 
+const microPerSlop = 1_000_000;
 const paymentNetworks = { "base-mainnet": "USDC on Base", "robinhood-mainnet": "USDG on Robinhood Chain" } as const;
 
 function Payments({ payments }: { readonly payments: NonNullable<CardRepositoryView["deposits"]>["payments"] }) {
@@ -286,7 +287,7 @@ function Payments({ payments }: { readonly payments: NonNullable<CardRepositoryV
         {payments.map((payment) => (
           <ListItem
             key={payment.transaction}
-            title={`${dollars(payment.amountMinor)} in ${paymentNetworks[payment.network]}`}
+            title={payment.slopMicro === null ? `${dollars(payment.amountMinor)} in ${paymentNetworks[payment.network]}` : `${(payment.slopMicro / microPerSlop).toLocaleString("en-US")} SLOP on Robinhood Chain`}
             detail={`Sent ${utc(payment.sentAt)}`}
             actions={
               <ExternalLink className={linkClass} href={transactionUrl(payment.network, payment.transaction) ?? ""} label={`Transaction for ${dollars(payment.amountMinor)} sent ${utc(payment.sentAt)}`}>

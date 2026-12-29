@@ -82,6 +82,7 @@ export schema CardEarningView {
 export schema ProjectPaymentView {
   readonly network: "base-mainnet" | "robinhood-mainnet"
   readonly amountMinor: number
+  readonly slopMicro: number | null
   readonly sentAt: string
   readonly transaction: string
 }

@@ -1,6 +1,6 @@
 // spec/fees/submissionFeeDeposits.md, "Final states and fee income follow the contract's finalized events"; spec/fees/cardDeposits.md, "Only Slop's part of a kept deposit is fee income, once"
 import { type NonEmpty, RowMismatch, list, rows, sql } from "@repo/platform/d1"
-import { type CardLedger, cardLedgerOf, cardLedgers, keptByWallet, shareOf } from "./cardTerms.ts"
+import { type CardLedger, cardLedgerOf, cardLedgers, keptByWallet, keptSlop, shareOf } from "./cardTerms.ts"
 
 export interface KeptSubmissionFee {
   readonly deposit: string
@@ -48,6 +48,7 @@ export effect function keptSubmissionFees(query: KeptFeesQuery, cards: ReadonlyA
       AND ${tokenMatch}`)
   let total = 0n
   for (const row of found) {
+    if (keptSlop(cardLedgerOf(row.network, cards), row.token)) continue
     const received = keptByWallet(cardLedgerOf(row.network, cards), row.kept_to, row.amount ?? "", shareOf(row.told))
     if (toWallet(received.recipient)) total += try amountOf(received.amount)
   }
@@ -60,6 +61,7 @@ export effect function keptFees(query: { readonly network: string; readonly sinc
     ORDER BY d.resolved_at, d.deposit_id`)
   const fees: KeptSubmissionFee[] = []
   for (const row of found) {
+    if (keptSlop(cardLedgerOf(row.network, cards), row.token)) continue
     const received = keptByWallet(cardLedgerOf(row.network, cards), row.kept_to, row.amount ?? "", shareOf(row.told))
     fees.push({ deposit: `${row.network}:${row.deposit_id}`, token: row.token, keptTo: received.recipient, amount: try amountOf(received.amount), chainTime: Date.parse(row.resolved_at) })
   }

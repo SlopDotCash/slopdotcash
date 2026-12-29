@@ -1,6 +1,6 @@
 // spec/slopbot/cardGate.md, "A close counts as a rejection only when someone with write access closed carded work that did not land"; spec/slopbot/cardGate.md, "Only a new contributor's new pull request is asked, and at most five undecided ones a person"
 import { GitHub, type GitHubFailure } from "@repo/platform/github"
-import { type AuthorFacts, type Closer, type Fact, closerOf } from "../../gen/slopbot__cardGate.effect.vibe"
+import { type AuthorFacts, type Closer, type Fact, closerOf, mergeExcuses } from "../../gen/slopbot__cardGate.effect.vibe"
 import type { Exemption } from "../../gen/slopbot__routing.effect.vibe"
 import { type Account, absentOn404 } from "../context/load.vibe"
 import type { CommentHistory } from "../fee/gate.vibe"
@@ -18,6 +18,8 @@ export schema CardPullRead {
   readonly title: string
   readonly created_at: string
   readonly user: Person | null
+  readonly node_id?: string
+  readonly labels?: ReadonlyArray<{ readonly name: string }>
   readonly head: { readonly sha: string }
   readonly base: { readonly ref: string; readonly repo: BaseRepository }
 }
@@ -90,14 +92,14 @@ effect function mergedHere(repository: { readonly id: number; readonly full_name
   return merged
 }
 
-export effect function authorFacts(pull: typeof CardPullRead.Type, author: typeof Person.Type, appUser: number) {
+export effect function authorFacts(pull: typeof CardPullRead.Type, author: typeof Person.Type, appUser: number, everyone: boolean) {
   const repository = pull.base.repo
   const known: AuthorFacts = { bot: author.type !== "User" || author.id === appUser, trusted: try trustedAccount(repository.id, author.id), insider: "FactNo", mergedBefore: "FactNo" }
   if (known.bot || known.trusted) return known
   const owner: Account = repository.owner
   const insider = facts[try answerOr(exemptionRead(repository.id, owner, author), () => "ExemptionUnknown" as const)]
   if (insider !== "FactNo") return { ...known, insider } satisfies AuthorFacts
-  return { ...known, mergedBefore: try mergedHere(repository, author) } satisfies AuthorFacts
+  return { ...known, mergedBefore: mergeExcuses(everyone, everyone ? "FactNo" : try mergedHere(repository, author)) } satisfies AuthorFacts
 }
 
 function near(event: typeof EventRead.Type, closedAt: string) {

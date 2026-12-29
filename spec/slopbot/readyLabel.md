@@ -142,7 +142,8 @@ is missing, a verdict with a finding is a finding, a verdict whose action
 was not the comment is missing, a verdict whose limitations are not an
 empty list is limited, and otherwise there is no finding. The order is:
 open, not a draft, no unpaid submission fee ("its submission fee has not
-been paid": the live fee was asked and is not paid, `unpaidAsk` of the
+been paid": the live fee was asked and is not paid, or a listed project's
+[card gate](./cardGate.md) still waits for a card or deposit, `unpaidAsk` of the
 [submission fee gate](./submissionFeeGate.md); development `8008b4617`,
 #3058), the verdict, changed lines (additions plus deletions)
 within the line cap, changed files within the file cap, at most 300

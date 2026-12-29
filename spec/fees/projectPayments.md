@@ -1,10 +1,14 @@
-# Paying projects their part of kept stablecoin deposits
+# Paying projects their part of kept deposits
 
 Operator decision, 26 December 2026. A kept [card gate deposit](./cardDeposits.md)
 goes whole to Slop's fee wallet, and Slop then pays the project 75% of it from
 its own money, as a fee for the project's review work. This spec is that
 payment: USDC on Base and USDG on Robinhood Chain, once a month, to the wallet
 the project's admin [set](../slopbot/cardDeposits.md).
+
+Operator decision, 28 December 2026: a kept [SLOP deposit](./cardDeposits.md) is
+paid the same way, in SLOP on Robinhood Chain, and the quarter the project does
+not get is burned.
 
 The fee wallet is the only signer. A payment is one more kind of send in the
 fee wallet's own [journal](./conversion.md): it takes the network's lease, the
@@ -76,6 +80,12 @@ project's wallet (asked before 26 December 2026) was paid by the contract as it
 was kept, so nothing is due for it, ever. A row that cannot be read is not due
 yet.
 
+The part of a kept SLOP deposit is three quarters of that SLOP, counted in
+millionths of a SLOP. The last quarter is due to be burned, whether or not the
+project gets part, by the same record and the same steps, to the burn address
+and to nobody else. When the project gets no part its three quarters stay in the
+fee wallet and are spent on nothing.
+
 A payment belongs to a month and pays the deposits kept before that month began,
 in UTC. A deposit that could not be paid in one month, because no wallet was set
 or something waited, is in a later one.
@@ -83,6 +93,13 @@ or something waited, is in a later one.
 ```quint
 pure def dueIn(cardKept: CD::CardKeptRow, resolvedSecond: int, monthStart: int): int =
   if (resolvedSecond < monthStart) CD::cardProjectDue(cardKept) else 0
+pure def burnIn(cardKept: CD::CardKeptRow, resolvedSecond: int, monthStart: int): int =
+  if (resolvedSecond < monthStart) CD::cardBurnDue(cardKept) else 0
+pure def lawAStablecoinIsNeverBurned(cardKept: CD::CardKeptRow, resolvedSecond: int, monthStart: int): bool =
+  not(cardKept.slop) implies burnIn(cardKept, resolvedSecond, monthStart) == 0
+pure def lawSlopPaidAndBurnedIsNeverMoreThanKept(cardKept: CD::CardKeptRow, resolvedSecond: int, monthStart: int): bool =
+  (cardKept.slop and cardKept.amount >= 0) implies
+    dueIn(cardKept, resolvedSecond, monthStart) + burnIn(cardKept, resolvedSecond, monthStart) <= cardKept.amount
 pure def lawAContractPaidDepositIsNeverDue(cardKept: CD::CardKeptRow, resolvedSecond: int, monthStart: int): bool =
   not(cardKept.keptToFeeWallet) implies dueIn(cardKept, resolvedSecond, monthStart) == 0
 pure def lawOnlyAToldKeptDepositIsDue(cardKept: CD::CardKeptRow, resolvedSecond: int, monthStart: int): bool =
@@ -98,12 +115,14 @@ pure val monthStartValues = Set(100)
 
 ### The payment is written before anything is sent, and a deposit is in at most one that has not failed
 
-One record holds one project, network and month. It names its exact deposits and
-the part of each, and its amount is their sum. It is written, and committed,
+One record holds one project, network, token and month, and either pays the
+project or burns. It names its exact deposits and the part of each, and its
+amount is their sum. It is written, and committed,
 before anything is signed. That record, not the chain, is what stops a second
 payment.
 
-A deposit can be in only one payment that is not failed or dropped. The database
+A deposit can be in only one payment that is not failed or dropped, and a SLOP
+deposit besides that in only one burn. The database
 holds that rule, so no two runs and no mistake in the code can break it. It also
 refuses a part that is not 75% of a kept deposit in the fee wallet, a payment
 whose amount is not the sum of its parts, a change to anything but its progress,
@@ -116,7 +135,8 @@ proven to have failed. A payment is signed once in its life: its transaction
 never changes, so there is never a second transaction that could pay it too.
 
 Nothing over the day's limit can ever be sent, so one record holds at most 133
-deposits (US$498.75). A project with more in a month gets more than one record
+deposits (US$498.75). A SLOP part counts at US$1.875, what it was worth when it
+was asked. A project with more in a month gets more than one record
 for it, numbered from 1.
 
 ```quint
@@ -135,7 +155,7 @@ pure def lawAPaymentIsSignedOnce(phase: PaymentPhase, nextPhase: PaymentPhase): 
   (mayFollow(phase, nextPhase) and nextPhase == Sent) implies phase == Recorded
 pure def lawPaidIsFinal(phase: PaymentPhase, nextPhase: PaymentPhase): bool = phase == Paid implies not(mayFollow(phase, nextPhase))
 pure def lawAFullRecordFitsADay(deposits: int): bool = (deposits >= 0 and deposits <= depositsPerPayment) implies
-  deposits * CD::cardProjectPart(CD::cardDepositMinor, false) <= dayLimitMinor
+  (deposits * CD::cardProjectPart(CD::cardDepositMinor, false) <= dayLimitMinor and deposits * CD::slopPartWorth <= dayLimitMinor)
 pure val phaseValues = Set(Recorded, Sent, Paid, Failed, Dropped)
 pure val nextPhaseValues = phaseValues
 pure val phasesValues = Set(List(), List(Failed), List(Dropped, Failed), List(Recorded), List(Failed, Sent), List(Paid))
@@ -163,18 +183,23 @@ form](../backend/taxForms.md) is needed and none is on file, or when their total
 for the year cannot be read.
 
 Slop pays at most US$500 a UTC day in all, over both networks, counted from
-every payment signed that day. The payment that would pass it ends the day, and
+every payment signed that day. A SLOP payment counts there, and in the person's
+total for the year, by what its deposits were worth when they were asked. The payment that would pass it ends the day, and
 goes first the next. A payment that failed on chain is not signed again for the
 same project before a day has passed. Each network has one payment on its way at
 a time, and the wallet's finalized and latest balances must both hold the
 amount.
+
+A burn pays nobody, so no wallet, list, hold or tax form is read for it and it
+counts toward no limit. It waits for the switch, for its turn, for a day after a
+burn that failed and until the wallet holds the amount.
 
 ```quint
 type HoldRead = HoldClear | HoldHeld | HoldUnread
 type PayeeRead = PayeeStands | PayeeGone | PayeeUnread
 type WalletRead = { present: bool, sameAsRecord: bool, ageSeconds: int }
 type PayFacts = { signs: bool, wallet: WalletRead, payee: PayeeRead, listing: CD::ListRead, payeeHold: HoldRead, setterHold: HoldRead, sharerHold: HoldRead,
-  tax: T::TaxRead, otherOnItsWay: bool, failedToday: bool, signedToday: int, amount: int, balance: int }
+  tax: T::TaxRead, otherOnItsWay: bool, failedToday: bool, signedToday: int, worth: int, amount: int, balance: int }
 type PayStep = PaySend | PayWait | PayDrop | PayDayDone
 pure val dayLimitMinor = 500000000
 pure val walletWaitSeconds = 604800
@@ -184,8 +209,8 @@ pure def holdsClear(payFacts: PayFacts): bool =
 pure def payStep(payFacts: PayFacts): PayStep =
   if (payFacts.wallet.present and not(payFacts.wallet.sameAsRecord)) PayDrop
   else if (not(payFacts.signs) or not(payFacts.wallet.present) or payFacts.wallet.ageSeconds < walletWaitSeconds or payFacts.otherOnItsWay or payFacts.payee != PayeeStands
-    or payFacts.failedToday or payFacts.amount <= 0 or not(holdsClear(payFacts)) or not(T::taxLetsPay(payFacts.tax)) or CD::screened(payFacts.listing) != CD::ScreenPass) PayWait
-  else if (payFacts.signedToday + payFacts.amount > dayLimitMinor) PayDayDone
+    or payFacts.failedToday or payFacts.amount <= 0 or payFacts.worth <= 0 or not(holdsClear(payFacts)) or not(T::taxLetsPay(payFacts.tax)) or CD::screened(payFacts.listing) != CD::ScreenPass) PayWait
+  else if (payFacts.signedToday + payFacts.worth > dayLimitMinor) PayDayDone
   else if (payFacts.balance < payFacts.amount) PayWait
   else PaySend
 pure def lawAnUnreadHoldNeverPays(payFacts: PayFacts): bool = payStep(payFacts) == PaySend implies holdsClear(payFacts)
@@ -196,11 +221,11 @@ pure def lawOnlyACleanWalletIsPaid(payFacts: PayFacts): bool = payStep(payFacts)
   (payFacts.listing == CD::ListedNo and payFacts.wallet.present and payFacts.wallet.sameAsRecord
     and payFacts.wallet.ageSeconds >= walletWaitSeconds and payFacts.signs)
 pure def lawADayNeverPassesItsLimit(payFacts: PayFacts): bool = payStep(payFacts) == PaySend implies
-  payFacts.signedToday + payFacts.amount <= dayLimitMinor
+  payFacts.signedToday + payFacts.worth <= dayLimitMinor
 pure def lawOnePaymentOnItsWay(payFacts: PayFacts): bool = payStep(payFacts) == PaySend implies not(payFacts.otherOnItsWay)
 pure val payFactsBase: PayFacts = { signs: true, wallet: { present: true, sameAsRecord: true, ageSeconds: 604800 }, payee: PayeeStands, listing: CD::ListedNo,
   payeeHold: HoldClear, setterHold: HoldClear, sharerHold: HoldClear, tax: T::TaxNotNeeded, otherOnItsWay: false, failedToday: false, signedToday: 0,
-  amount: 3750000, balance: 3750000 }
+  worth: 3750000, amount: 3750000, balance: 3750000 }
 pure val payFactsValues = Set(payFactsBase, { ...payFactsBase, signs: false },
   { ...payFactsBase, wallet: { present: false, sameAsRecord: false, ageSeconds: 0 } },
   { ...payFactsBase, wallet: { present: true, sameAsRecord: false, ageSeconds: 604800 } },
@@ -208,7 +233,16 @@ pure val payFactsValues = Set(payFactsBase, { ...payFactsBase, signs: false },
   { ...payFactsBase, payee: PayeeGone }, { ...payFactsBase, payee: PayeeUnread }, { ...payFactsBase, listing: CD::ListedYes }, { ...payFactsBase, listing: CD::ListUnread }, { ...payFactsBase, payeeHold: HoldUnread },
   { ...payFactsBase, setterHold: HoldHeld }, { ...payFactsBase, sharerHold: HoldUnread }, { ...payFactsBase, tax: T::TaxFormOnFile }, { ...payFactsBase, tax: T::TaxFormMissing }, { ...payFactsBase, tax: T::TaxTotalUnread }, { ...payFactsBase, otherOnItsWay: true },
   { ...payFactsBase, failedToday: true }, { ...payFactsBase, signedToday: 496250000 }, { ...payFactsBase, signedToday: 496250001 },
-  { ...payFactsBase, balance: 3749999 }, { ...payFactsBase, amount: 0 })
+  { ...payFactsBase, balance: 3749999 }, { ...payFactsBase, amount: 0 }, { ...payFactsBase, worth: 0 },
+  { ...payFactsBase, worth: 1875000, amount: 142500000, balance: 142500000 }, { ...payFactsBase, worth: 1875000, amount: 142500000, balance: 142499999 })
+type BurnFacts = { signs: bool, otherOnItsWay: bool, failedToday: bool, amount: int, balance: int }
+pure def burnStep(burnFacts: BurnFacts): PayStep =
+  if (not(burnFacts.signs) or burnFacts.otherOnItsWay or burnFacts.failedToday or burnFacts.amount <= 0 or burnFacts.balance < burnFacts.amount) PayWait
+  else PaySend
+pure def lawABurnNeedsTheSwitchAndTheAmount(burnFacts: BurnFacts): bool = burnStep(burnFacts) == PaySend implies
+  (burnFacts.signs and not(burnFacts.otherOnItsWay) and burnFacts.balance >= burnFacts.amount)
+pure val burnFactsValues = tuples(Set(true, false), Set(true, false), Set(true, false), Set(0, 47500000), Set(0, 47500000))
+  .map(((burnSigns, burnOther, burnFailed, burnAmount, held)) => { signs: burnSigns, otherOnItsWay: burnOther, failedToday: burnFailed, amount: burnAmount, balance: held })
 ```
 
 ### A payment is signed with room for a much higher gas price
@@ -356,8 +390,17 @@ read is set aside too, and one that a payment on its way names still is. When th
 parts cannot be read, nothing is spent that run. The converter sells no USDC or
 USDG, and no distribution moves them.
 
+SLOP is set aside the same way: the whole of every SLOP deposit ruled kept, less
+what was already paid out of it or burned. The buyback's own burn and a
+[distribution](./distributionFunding.md) use only the SLOP that is left.
+
 ```quint
 type AsideRow = { inWallet: bool, coming: bool, share: CD::CardShare, paid: bool, amount: int }
+pure def slopAsideOf(ruledKept: bool, amount: int, paidOut: int, burned: int): int =
+  if (not(ruledKept) or paidOut + burned >= amount) 0 else amount - paidOut - burned
+pure def lawKeptSlopLeavesOnlyAsPaidOrBurned(ruledKept: bool, amount: int, paidOut: int, burned: int): bool =
+  (ruledKept and amount >= 0 and paidOut >= 0 and burned >= 0 and paidOut + burned <= amount) implies
+    slopAsideOf(ruledKept, amount, paidOut, burned) + paidOut + burned == amount
 pure def asideOf(aside: AsideRow): int =
   if ((aside.inWallet or aside.coming) and aside.share != CD::ShareNotTold and not(aside.paid)) CD::cardProjectPart(aside.amount, false) else 0
 pure def spendableAfter(balance: int, setAside: int): int = if (setAside >= balance) 0 else balance - setAside
@@ -372,6 +415,10 @@ pure val asideValues = Set(asideBase, { ...asideBase, inWallet: false }, { ...as
   { ...asideBase, share: CD::ShareUnread }, { ...asideBase, share: CD::ShareNotTold }, { ...asideBase, paid: true })
 pure val balanceValues = Set(0, 3749999, 3750000, 10000000)
 pure val setAsideValues = Set(0, 3750000, 7500000)
+pure val ruledKeptValues = Set(true, false)
+pure val amountValues = Set(0, 190000000)
+pure val paidOutValues = Set(0, 142500000)
+pure val burnedValues = Set(0, 47500000)
 ```
 
 ### What each person was paid is written once, by one function
@@ -397,7 +444,9 @@ the block cannot be read, the payment waits for the next run. A payment that an
 administrator decided was made, with no transaction to read, counts on the day
 it was signed.
 
-Amounts are in millionths of a dollar, the unit of both stablecoins.
+Amounts are in millionths of a dollar, the unit of both stablecoins. A SLOP
+payment's line holds what it was worth when its deposits were asked. A burn
+writes no line.
 
 ```quint
 type PayeeLine = { person: int, rail: str, payment: int, amountMicro: int, returned: bool }
@@ -428,8 +477,9 @@ pure val linesValues = Set(List(), List(lineBase), List({ ...lineBase, rail: "ro
 
 ### A project sees what it was paid and when, once a payment is paid
 
-The setup page lists a project's paid stablecoin payments: the amount, the
-network, the day it was sent and the transaction. A recorded payment is never
+The setup page lists a project's paid payments: the amount, its token, the
+network, the day it was sent and the transaction. A burn is not a payment to the
+project and is not listed. A recorded payment is never
 shown, and neither is one that is on its way. Until the first payment to any
 project is paid, the page goes on saying that payouts have not started, so
 nothing has to be changed there when the switch moves.

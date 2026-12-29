@@ -4524,7 +4524,7 @@
     },
     {
       "path": "spec/backend/submissionFeeSettings.md",
-      "sha256": "0f7deee3e80249dd53d9e838698599788c3634ec3132564a4ce9da1ea0c38fc8",
+      "sha256": "26cb5ab1728946a62224e77eb3e8a7c5e9f360ec14fde079c191961214df41af",
       "module": "backend__submissionFeeSettings",
       "stories": [
         {
@@ -4537,6 +4537,7 @@
           "heading": "Story: Owners turn the submission fee on within fixed bounds / Submission fee settings are exact, bounded and off unless enabled with a valid amount",
           "line": 27,
           "definitions": [
+            "FeeAudience",
             "StoredFeeSetting",
             "feeSettingAbsent",
             "amountUsable",
@@ -4549,6 +4550,24 @@
             "lawValidEnabledSettingIsOn",
             "enabledDefault",
             "feeSettingValues"
+          ]
+        },
+        {
+          "heading": "Story: Owners turn the submission fee on within fixed bounds / The one fixed fee is asked only where the setting names it, and every other setting keeps its own amount",
+          "line": 90,
+          "definitions": [
+            "flatFeeOn",
+            "olderFeeAsks",
+            "asksEveryone",
+            "offersFixedFee",
+            "lawTheFormNeverMovesAnOlderFeeThatIsOn",
+            "lawOneFeeAsksAtATime",
+            "lawAnOlderSettingKeepsItsAmount",
+            "lawSwitchedOffTheFixedFeeAsksNothing",
+            "lawAnOwnersChoiceOfWhoIsAskedStands",
+            "switchedValues",
+            "asksValues",
+            "hasPoolValues"
           ]
         }
       ],
@@ -4571,12 +4590,20 @@
         {
           "target": "../fees/submissionFeeStandingDeposits.md",
           "line": 32
+        },
+        {
+          "target": "./submissionFeeTerms.md",
+          "line": 106
+        },
+        {
+          "target": "../slopbot/cardGate.md",
+          "line": 108
         }
       ]
     },
     {
       "path": "spec/backend/submissionFeeTerms.md",
-      "sha256": "3f50425a80a26d7ca81cff02ca1179fb60d0ac3a856951634dcd44aa2aa01895",
+      "sha256": "24a6aeb6cf96d88fc59acf60d40ae3c8a61c848777ebac8d52a478bb6090c01f",
       "module": "backend__submissionFeeTerms",
       "stories": [
         {
@@ -4612,6 +4639,7 @@
             "bandMinBps",
             "bandMaxBps",
             "switchedOn",
+            "flatFeeSwitchedOn",
             "noNetwork",
             "noToken",
             "networkTerms",
@@ -4630,7 +4658,7 @@
         },
         {
           "heading": "Story: Every part reads the same published fee terms / A SLOP rate is in force from its own hour, and the previous one still counts for 48 hours",
-          "line": 118,
+          "line": 121,
           "definitions": [
             "FeeRate",
             "RatesInForce",
@@ -4651,7 +4679,12 @@
         }
       ],
       "imports": [],
-      "references": []
+      "references": [
+        {
+          "target": "./submissionFeeSettings.md",
+          "line": 59
+        }
+      ]
     },
     {
       "path": "spec/backend/tangledLink.md",
@@ -12621,18 +12654,18 @@
     },
     {
       "path": "spec/fees/cardDeposits.md",
-      "sha256": "56e6ebba7b80eb583d377e688f0860c8873bc69b80e7bf97fe41a6f5568f4f31",
+      "sha256": "dd6626dfefb3220782d54ab43ee24e11b411ecadfd1acacdff2ca6526180d8da",
       "module": "fees__cardDeposits",
       "stories": [
         {
           "heading": "Story: Take, return and split a card gate deposit exactly as it was asked",
-          "line": 30
+          "line": 38
         }
       ],
       "rules": [
         {
           "heading": "Story: Take, return and split a card gate deposit exactly as it was asked / The split ledgers are published constants, and a ledger with no contract does nothing",
-          "line": 36,
+          "line": 44,
           "definitions": [
             "CardLedger",
             "cardDepositMinor",
@@ -12648,7 +12681,7 @@
         },
         {
           "heading": "Story: Take, return and split a card gate deposit exactly as it was asked / A deposit pays its row only as exactly the asked stablecoin, to the row's address, first",
-          "line": 84,
+          "line": 92,
           "definitions": [
             "CardRefusal",
             "CardDepositFacts",
@@ -12660,12 +12693,13 @@
         },
         {
           "heading": "Story: Take, return and split a card gate deposit exactly as it was asked / A deposit is sent only as its row decided, and a kept one proves both parts",
-          "line": 129,
+          "line": 139,
           "definitions": [
             "CardResolveFacts",
             "cardResolveAction",
             "cardProjectPart",
             "cardSlopPart",
+            "slopPartWorth",
             "lawCardKeptOnlyAsDecided",
             "lawCardPartsAreTheWhole",
             "lawCardProjectGetsThreeQuarters",
@@ -12675,7 +12709,7 @@
         },
         {
           "heading": "Story: Take, return and split a card gate deposit exactly as it was asked / A payer on the US sanctions list is never accepted, kept or refunded, and an unread list delays only that deposit",
-          "line": 166,
+          "line": 177,
           "definitions": [
             "payerListedReason",
             "ListRead",
@@ -12694,7 +12728,7 @@
         },
         {
           "heading": "Story: Take, return and split a card gate deposit exactly as it was asked / Only Slop's part of a kept deposit is fee income, once",
-          "line": 212,
+          "line": 223,
           "definitions": [
             "CardShare",
             "CardKeptRow",
@@ -12702,6 +12736,10 @@
             "cardSettled",
             "cardIncome",
             "cardProjectDue",
+            "cardBurnDue",
+            "lawKeptSlopIsNeverIncome",
+            "lawKeptSlopIsPaidAndBurnedWhole",
+            "lawOnlySlopIsBurned",
             "lawCardProjectPartIsNeverIncome",
             "lawCardIncomeAndDueAreWhatSlopHolds",
             "lawCardNothingIsDueTwice",
@@ -12712,7 +12750,7 @@
         },
         {
           "heading": "Story: Take, return and split a card gate deposit exactly as it was asked / Anyone may read a deposit's state, and a way to pay is offered only while it would count",
-          "line": 253,
+          "line": 277,
           "definitions": [
             "CardWayFacts",
             "cardWayOffered",
@@ -12737,24 +12775,36 @@
       ],
       "references": [
         {
-          "target": "./submissionFeeStandingDeposits.md",
+          "target": "../backend/submissionFeeSettings.md",
           "line": 20
         },
         {
+          "target": "../backend/submissionFeeTerms.md",
+          "line": 22
+        },
+        {
+          "target": "./projectPayments.md",
+          "line": 24
+        },
+        {
+          "target": "./submissionFeeStandingDeposits.md",
+          "line": 28
+        },
+        {
           "target": "./submissionFeeSends.md",
-          "line": 61
+          "line": 69
         },
         {
           "target": "../slopbot/cardDeposits.md",
-          "line": 187
+          "line": 198
         },
         {
           "target": "./composition.md",
-          "line": 225
+          "line": 236
         },
         {
           "target": "../cards/places.md",
-          "line": 273
+          "line": 298
         }
       ]
     },
@@ -14143,18 +14193,18 @@
     },
     {
       "path": "spec/fees/projectPayments.md",
-      "sha256": "0e28f95401a1d52343526f37d6740fd9c477e9ad1e608dbbd3250f63d76c4840",
+      "sha256": "e88aa3ee5ab79f74d07010d857b7e773cf9a541c4f79a4aea383dde2683e35bd",
       "module": "fees__projectPayments",
       "stories": [
         {
           "heading": "Story: Pay each project its part once, and never use that money for anything else",
-          "line": 19
+          "line": 23
         }
       ],
       "rules": [
         {
           "heading": "Story: Pay each project its part once, and never use that money for anything else / The switch is off, record or live, and only live signs",
-          "line": 24,
+          "line": 28,
           "definitions": [
             "PaymentSwitch",
             "paymentSwitchOf",
@@ -14174,9 +14224,12 @@
         },
         {
           "heading": "Story: Pay each project its part once, and never use that money for anything else / A deposit is due its part once, and never when the contract already paid the project",
-          "line": 70,
+          "line": 74,
           "definitions": [
             "dueIn",
+            "burnIn",
+            "lawAStablecoinIsNeverBurned",
+            "lawSlopPaidAndBurnedIsNeverMoreThanKept",
             "lawAContractPaidDepositIsNeverDue",
             "lawOnlyAToldKeptDepositIsDue",
             "lawTheDueIsThreeQuarters",
@@ -14187,7 +14240,7 @@
         },
         {
           "heading": "Story: Pay each project its part once, and never use that money for anything else / The payment is written before anything is sent, and a deposit is in at most one that has not failed",
-          "line": 99,
+          "line": 116,
           "definitions": [
             "PaymentPhase",
             "depositsPerPayment",
@@ -14208,7 +14261,7 @@
         },
         {
           "heading": "Story: Pay each project its part once, and never use that money for anything else / A payment is signed only when the wallet, the list, the holds and the day all allow it",
-          "line": 145,
+          "line": 165,
           "definitions": [
             "HoldRead",
             "PayeeRead",
@@ -14227,12 +14280,16 @@
             "lawADayNeverPassesItsLimit",
             "lawOnePaymentOnItsWay",
             "payFactsBase",
-            "payFactsValues"
+            "payFactsValues",
+            "BurnFacts",
+            "burnStep",
+            "lawABurnNeedsTheSwitchAndTheAmount",
+            "burnFactsValues"
           ]
         },
         {
           "heading": "Story: Pay each project its part once, and never use that money for anything else / A payment is signed with room for a much higher gas price",
-          "line": 214,
+          "line": 248,
           "definitions": [
             "roomTimes",
             "usualFee",
@@ -14249,7 +14306,7 @@
         },
         {
           "heading": "Story: Pay each project its part once, and never use that money for anything else / A payment is paid only when it is final on chain and matches its record",
-          "line": 248,
+          "line": 282,
           "definitions": [
             "LandingRead",
             "PaymentDecision",
@@ -14264,7 +14321,7 @@
         },
         {
           "heading": "Story: Pay each project its part once, and never use that money for anything else / An administrator is told when a payment needs a person",
-          "line": 303,
+          "line": 337,
           "definitions": [
             "Telling",
             "missingTellSeconds",
@@ -14287,9 +14344,11 @@
         },
         {
           "heading": "Story: Pay each project its part once, and never use that money for anything else / Money due to projects and not yet paid is never spent on anything else",
-          "line": 347,
+          "line": 381,
           "definitions": [
             "AsideRow",
+            "slopAsideOf",
+            "lawKeptSlopLeavesOnlyAsPaidOrBurned",
             "asideOf",
             "spendableAfter",
             "lawASharedPartStaysUntilPaid",
@@ -14298,12 +14357,16 @@
             "asideBase",
             "asideValues",
             "balanceValues",
-            "setAsideValues"
+            "setAsideValues",
+            "ruledKeptValues",
+            "amountValues",
+            "paidOutValues",
+            "burnedValues"
           ]
         },
         {
           "heading": "Story: Pay each project its part once, and never use that money for anything else / What each person was paid is written once, by one function",
-          "line": 377,
+          "line": 424,
           "definitions": [
             "PayeeLine",
             "lineValid",
@@ -14323,7 +14386,7 @@
         },
         {
           "heading": "Story: Pay each project its part once, and never use that money for anything else / A project sees what it was paid and when, once a payment is paid",
-          "line": 429,
+          "line": 478,
           "definitions": [
             "paymentShown",
             "payoutsStarted",
@@ -14347,20 +14410,28 @@
           "line": 7
         },
         {
+          "target": "./cardDeposits.md",
+          "line": 9
+        },
+        {
           "target": "./conversion.md",
-          "line": 10
+          "line": 14
         },
         {
           "target": "./buyback.md",
-          "line": 12
+          "line": 16
         },
         {
           "target": "../backend/payoutHolds.md",
-          "line": 157
+          "line": 177
         },
         {
           "target": "./buyback.md",
-          "line": 268
+          "line": 302
+        },
+        {
+          "target": "./distributionFunding.md",
+          "line": 395
         }
       ]
     },
@@ -15949,7 +16020,7 @@
     },
     {
       "path": "spec/frontend/feePages.md",
-      "sha256": "d398ac9aeb6f085d0ffbc9409a4d1690b2637e9ffe8a53bc977bb31684316ad3",
+      "sha256": "9fb2b1201a2444b075b17ffea1096f93277687f535e1a038c94e003db61b0f99",
       "module": "frontend__feePages",
       "stories": [
         {
@@ -15978,7 +16049,7 @@
             "lawInvalidRecordOffersNothing",
             "lawRecordedOffersNothing",
             "lawReportPaysOnlyBurnedSlop",
-            "lawCardGatePaysOnlyItsStablecoinAmount",
+            "lawCardGatePaysItsStablecoinAmountOrItsAskedSlop",
             "lawUnreadRateWithholdsOnlySlop",
             "stableWay",
             "slopWay",
@@ -15990,8 +16061,8 @@
           ]
         },
         {
-          "heading": "Story: Pay a refundable deposit for a pull request or a private report from any wallet / The card gate's deposit is exactly US$5 in a chain's stablecoin, kept to the address its ask fixed",
-          "line": 158,
+          "heading": "Story: Pay a refundable deposit for a pull request or a private report from any wallet / The card gate's deposit is exactly US$5 in a chain's stablecoin, or the SLOP its ask fixed, kept to the address its ask fixed",
+          "line": 163,
           "definitions": [
             "depositNoticeDays",
             "depositUndecidedDays",
@@ -16011,7 +16082,7 @@
         },
         {
           "heading": "Story: Pay a refundable deposit for a pull request or a private report from any wallet / Nothing is offered while the deposit is switched off, and a recorded deposit is still shown",
-          "line": 231,
+          "line": 239,
           "definitions": [
             "PayPage",
             "FreshRead",
@@ -16047,7 +16118,7 @@
         },
         {
           "heading": "Story: Pay a refundable deposit for a pull request or a private report from any wallet / The wallet is asked only after a fresh read shows the same amount due, from one saved attempt per item",
-          "line": 297,
+          "line": 305,
           "definitions": [
             "recordWaitSeconds",
             "depositedWithinHour",
@@ -16075,7 +16146,7 @@
         },
         {
           "heading": "Story: Pay a refundable deposit for a pull request or a private report from any wallet / A deposit is received at canonical inclusion and finished only at finality, and a deposit from the tab blocks another for an hour",
-          "line": 375,
+          "line": 383,
           "definitions": [
             "autoAskLimit",
             "autoFastAsks",
@@ -16094,7 +16165,7 @@
         },
         {
           "heading": "Story: Pay a refundable deposit for a pull request or a private report from any wallet / The setup page says which payouts have not started",
-          "line": 435,
+          "line": 443,
           "definitions": [
             "NotStarted",
             "notStarted",
@@ -16104,7 +16175,7 @@
         },
         {
           "heading": "Story: Pay a refundable deposit for a pull request or a private report from any wallet / Rules",
-          "line": 452,
+          "line": 460,
           "definitions": [
             "alwaysAttemptSaved",
             "alwaysOnlyDueOffersWays",
@@ -16178,19 +16249,23 @@
         },
         {
           "target": "../fees/cardDeposits.md",
-          "line": 163
+          "line": 168
+        },
+        {
+          "target": "../slopbot/cardDeposits.md",
+          "line": 170
         },
         {
           "target": "../cards/places.md",
-          "line": 181
+          "line": 189
         },
         {
           "target": "./batchedDeposit.md",
-          "line": 385
+          "line": 393
         },
         {
           "target": "./ownerVault.md",
-          "line": 400
+          "line": 408
         }
       ]
     },
@@ -28338,7 +28413,7 @@
     },
     {
       "path": "spec/points/reviews.md",
-      "sha256": "f021924b86c60e0e3a55f5f113d8228a3b9aa1adbd49d3edee8abff36cc4588c",
+      "sha256": "251df6d4a4a199bee54d66591b41a8be4b5aa0f1c01330a4aff62f5699427060",
       "module": "points__reviews",
       "stories": [
         {
@@ -28435,7 +28510,7 @@
         },
         {
           "heading": "Story: Credit the first five distinct useful reviewers / A review of a merged pull request that awaits its value assessment earns provisional credit",
-          "line": 214,
+          "line": 215,
           "definitions": [
             "ReviewValueState",
             "ReviewAwardKey",
@@ -28452,7 +28527,7 @@
         },
         {
           "heading": "Story: Credit the first five distinct useful reviewers / A credited review in a part with no size draws on the smallest pool",
-          "line": 258,
+          "line": 259,
           "definitions": [
             "reviewPoolSize",
             "lawPoolIsNeverUnsized",
@@ -28461,7 +28536,7 @@
         },
         {
           "heading": "Story: Credit the first five distinct useful reviewers / Reviews of a merge sized from what it landed share a pool of that size",
-          "line": 279,
+          "line": 280,
           "definitions": [
             "landedReviewBand",
             "landedPool",
@@ -28473,7 +28548,7 @@
         },
         {
           "heading": "Story: Credit the first five distinct useful reviewers / At most five reviews of one author earn credit per reviewer, project and month",
-          "line": 303,
+          "line": 304,
           "definitions": [
             "authorReviewLimit",
             "authorReviewLimitFrom",
@@ -28485,7 +28560,7 @@
         },
         {
           "heading": "Story: Credit the first five distinct useful reviewers / Simulation samples exercise missing, matching and conflicting evidence",
-          "line": 335,
+          "line": 336,
           "definitions": [
             "review1",
             "evidenceValues",
@@ -28507,19 +28582,19 @@
         },
         {
           "target": "./scoringPolicy.md",
-          "line": 218
+          "line": 219
         },
         {
           "target": "./corrections.md",
-          "line": 232
+          "line": 233
         },
         {
           "target": "./window.md",
-          "line": 268
+          "line": 269
         },
         {
           "target": "./scoringPolicy.md",
-          "line": 281
+          "line": 282
         }
       ]
     },
@@ -42993,18 +43068,18 @@
     },
     {
       "path": "spec/slopbot/cardDeposits.md",
-      "sha256": "6768e9cc2bb4bb52a3e293d16fb94b654f9c10ad68b9e642c0a51345f51065e7",
+      "sha256": "d2ff16162f948366d6cf485f520ec6fbf29e5c61cb2d52f640aeb4a96559ec12",
       "module": "slopbot__cardDeposits",
       "stories": [
         {
           "heading": "Story: Pay a refundable stablecoin deposit instead of saving a card",
-          "line": 23
+          "line": 27
         }
       ],
       "rules": [
         {
           "heading": "Story: Pay a refundable stablecoin deposit instead of saving a card / A live ask fixes where a kept deposit goes, and says so",
-          "line": 29,
+          "line": 33,
           "definitions": [
             "depositCents",
             "projectPartCents",
@@ -43018,8 +43093,18 @@
           ]
         },
         {
+          "heading": "Story: Pay a refundable stablecoin deposit instead of saving a card / A listed project's contributor may pay the deposit in SLOP at half the price",
+          "line": 71,
+          "definitions": [
+            "offersSlop",
+            "lawOnlyAListedProjectOffersSlop",
+            "lawNoRateOffersNoSlop",
+            "lawSlopNeverComesAlone"
+          ]
+        },
+        {
           "heading": "Story: Pay a refundable stablecoin deposit instead of saving a card / A project can ask for cards only",
-          "line": 67,
+          "line": 95,
           "definitions": [
             "offersNewDeposit",
             "lawCardsOnlyOffersNoDeposit",
@@ -43028,7 +43113,7 @@
         },
         {
           "heading": "Story: Pay a refundable stablecoin deposit instead of saving a card / A paid deposit stands in for a card on its own pull request only",
-          "line": 87,
+          "line": 115,
           "definitions": [
             "DepositPaid",
             "covers",
@@ -43040,7 +43125,7 @@
         },
         {
           "heading": "Story: Pay a refundable stablecoin deposit instead of saving a card / A deposit is kept only after a seven-day notice of its own",
-          "line": 111,
+          "line": 139,
           "definitions": [
             "noticeStands",
             "lawACardNoticeNeverKeepsADeposit",
@@ -43049,7 +43134,7 @@
         },
         {
           "heading": "Story: Pay a refundable stablecoin deposit instead of saving a card / Every paid deposit gets one outcome, kept only for a confirmed rejection, and every doubt refunds",
-          "line": 128,
+          "line": 156,
           "definitions": [
             "Ruling",
             "DepositOutcome",
@@ -43072,7 +43157,7 @@
         },
         {
           "heading": "Story: Pay a refundable stablecoin deposit instead of saving a card / An admin sets the wallet a project's part goes to, and a new owner clears it",
-          "line": 205,
+          "line": 233,
           "definitions": [
             "standingContract",
             "WalletFacts",
@@ -43088,7 +43173,7 @@
         },
         {
           "heading": "Story: Pay a refundable stablecoin deposit instead of saving a card / Just before a payment, Slopbot says whether the wallet's owner and admin still stand",
-          "line": 259,
+          "line": 287,
           "definitions": [
             "StandingRead",
             "Standing",
@@ -43099,7 +43184,7 @@
         },
         {
           "heading": "Story: Pay a refundable stablecoin deposit instead of saving a card / Samples cover each deposit, ruling and wallet",
-          "line": 284,
+          "line": 312,
           "definitions": [
             "publishedValues",
             "monthCentsValues",
@@ -43133,61 +43218,69 @@
           "line": 13
         },
         {
+          "target": "../backend/submissionFeeSettings.md",
+          "line": 17
+        },
+        {
           "target": "../fees/cardDeposits.md",
-          "line": 18
+          "line": 22
         },
         {
           "target": "../cards/shares.md",
-          "line": 35
+          "line": 39
         },
         {
           "target": "../fees/cardDeposits.md",
-          "line": 37
+          "line": 41
+        },
+        {
+          "target": "../backend/submissionFeeTerms.md",
+          "line": 74
         },
         {
           "target": "../cards/charges.md",
-          "line": 94
+          "line": 122
         },
         {
           "target": "../fees/cardDeposits.md",
-          "line": 151
+          "line": 179
         },
         {
           "target": "../cards/shares.md",
-          "line": 208
+          "line": 236
         },
         {
           "target": "../cards/places.md",
-          "line": 213
+          "line": 241
         },
         {
           "target": "../fees/cardDeposits.md",
-          "line": 214
+          "line": 242
         },
         {
           "target": "../fees/projectPayments.md",
-          "line": 218
+          "line": 246
         },
         {
           "target": "../fees/projectPayments.md",
-          "line": 261
+          "line": 289
         }
       ]
     },
     {
       "path": "spec/slopbot/cardGate.md",
-      "sha256": "62bd42c73e03b8ab118ec915c089c9c044edf5ff4013d0e21c8dffb139899601",
+      "sha256": "77fb691a67a2e618108e321b70182b8acb54a4920bc84fca62f6b25c3a2898da",
       "module": "slopbot__cardGate",
       "stories": [
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided",
-          "line": 43
+          "line": 49
         }
       ],
       "rules": [
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / The gate runs only on an enabled public repository with no Slop project",
-          "line": 50,
+          "line": 56,
           "definitions": [
             "CardMode",
             "Fact",
@@ -43203,16 +43296,20 @@
             "lawPausedAuthorizesNothing",
             "lawARepositoryOffTheListStops",
             "lawEnablingNeedsWriteAccess",
-            "lawAProjectNeverUsesCards",
+            "lawAProjectUsesCardsOnlyOnTheFixedFee",
+            "lawAProjectIsNeverTurnedOnHere",
             "lawAPrivateRepositoryNeverUsesCards"
           ]
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / Only a new contributor's new pull request is asked, and at most five undecided ones a person",
-          "line": 102,
+          "line": 115,
           "definitions": [
             "Standing",
             "AuthorFacts",
+            "mergeExcuses",
+            "lawAskingEveryoneReadsNoMerge",
+            "lawAskingNewPeopleKeepsTheirMerges",
             "AskState",
             "AskView",
             "AskFacts",
@@ -43242,11 +43339,12 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / An ask without a card closes the pull request once, a day later, and a saved card lifts it",
-          "line": 177,
+          "line": 195,
           "definitions": [
             "olderThanGate",
             "cardedStep",
             "openStep",
+            "lawInvitedWorkIsNotClosedForACard",
             "lawOnlyANewcomerIsAsked",
             "lawOffChangesNothing",
             "lawRecordWritesNothingToGithub",
@@ -43260,7 +43358,7 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / A saved card brings the advisory review, and the review changes nothing else",
-          "line": 238,
+          "line": 262,
           "definitions": [
             "ReviewFacts",
             "reviewsCarded",
@@ -43271,16 +43369,23 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / A close counts as a rejection only when someone with write access closed carded work that did not land",
-          "line": 269,
+          "line": 293,
           "definitions": [
             "Closer",
             "CloserFacts",
+            "Invitation",
+            "Wanted",
             "CloseFacts",
             "ClosedStep",
+            "keepMarkSeconds",
+            "wantedOf",
+            "wantedMayCost",
+            "lawInvitedWorkCostsOnlyWhenKept",
             "closerOf",
             "rejects",
             "closedForCard",
             "closedStep",
+            "lawInvitedWorkGetsNoNoticeUnlessKept",
             "readsLanding",
             "lawOnlyAMaintainersCloseGivesNotice",
             "lawNoCardOwesNothing",
@@ -43292,7 +43397,7 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it",
-          "line": 363,
+          "line": 410,
           "definitions": [
             "Rejection",
             "RecheckFacts",
@@ -43308,6 +43413,7 @@
             "lawTheNextLookIsLaterAndWithinADay",
             "lawAListTooLongNeverConfirms",
             "lawConfirmsOnlyACertainRejection",
+            "lawInvitedWorkIsConfirmedOnlyWhenKept",
             "lawNoCardAtTheEndIsNeverCharged",
             "lawAMissingAnswerNeverConfirms",
             "lawAReopenedPullIsNeverConfirmed"
@@ -43315,7 +43421,7 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / Waive and trust work only for someone with write access",
-          "line": 453,
+          "line": 504,
           "definitions": [
             "CommandStep",
             "RejectionMark",
@@ -43332,7 +43438,7 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / A charged rejection is read for a lost waive once a day for a week",
-          "line": 488,
+          "line": 539,
           "definitions": [
             "waiveLookSeconds",
             "lastWaiveLook",
@@ -43344,7 +43450,7 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / Samples cover each mode, ask and answer",
-          "line": 514,
+          "line": 565,
           "definitions": [
             "viewBase",
             "viewValues",
@@ -43368,7 +43474,12 @@
             "closedValues",
             "recheckBase",
             "seenValues",
-            "rejectionValues"
+            "rejectionValues",
+            "everyoneValues",
+            "mergedBeforeValues",
+            "invitationValues",
+            "keptAtValues",
+            "closedAtValues"
           ]
         }
       ],
@@ -43387,16 +43498,28 @@
           "line": 22
         },
         {
+          "target": "../backend/submissionFeeSettings.md",
+          "line": 26
+        },
+        {
           "target": "./cardDeposits.md",
-          "line": 25
+          "line": 31
         },
         {
           "target": "../cards/charges.md",
-          "line": 53
+          "line": 59
+        },
+        {
+          "target": "../backend/submissionFeeSettings.md",
+          "line": 119
+        },
+        {
+          "target": "./submissionFeeGate.md",
+          "line": 211
         },
         {
           "target": "./reviewCap.md",
-          "line": 244
+          "line": 268
         }
       ]
     },
@@ -46605,7 +46728,7 @@
     },
     {
       "path": "spec/slopbot/readyLabel.md",
-      "sha256": "4296cce54682d8d895b5a19de4a8cfc3154926972a532e187689d15550f72278",
+      "sha256": "65612df493d596443884a1c178f1759421adb213938b5f1305b55e1f4880147e",
       "module": "slopbot__readyLabel",
       "stories": [
         {
@@ -46614,7 +46737,7 @@
         },
         {
           "heading": "Story: Merge verified ready pull requests through this repository's workflow",
-          "line": 428
+          "line": 429
         }
       ],
       "rules": [
@@ -46695,7 +46818,7 @@
         },
         {
           "heading": "Story: Label a pull request ready only while every condition holds at its head / A refresh rewrites the row from facts read at the head, and writes only while the head is unmoved",
-          "line": 232,
+          "line": 233,
           "definitions": [
             "PullStatus",
             "RowState",
@@ -46720,7 +46843,7 @@
         },
         {
           "heading": "Story: Label a pull request ready only while every condition holds at its head / A push, a review decision or a finished review queues a check, and the pull request's own events are GitHub's",
-          "line": 314,
+          "line": 315,
           "definitions": [
             "TriggerEvent",
             "TriggerAction",
@@ -46745,7 +46868,7 @@
         },
         {
           "heading": "Story: Label a pull request ready only while every condition holds at its head / Only a human merges",
-          "line": 365,
+          "line": 366,
           "definitions": [
             "canHumanMerge",
             "humanMerge",
@@ -46754,7 +46877,7 @@
         },
         {
           "heading": "Story: Label a pull request ready only while every condition holds at its head / A due row is claimed before its check is sent, every 10 minutes while pending for 14 days a head and every hour while ready",
-          "line": 377,
+          "line": 378,
           "definitions": [
             "readyDispatchBatch",
             "canClaimDue",
@@ -46780,7 +46903,7 @@
         },
         {
           "heading": "Story: Merge verified ready pull requests through this repository's workflow / The pilot workflow merges only on Slop's own repository when switched on, into the registered integration branch, and never touches `.github/`",
-          "line": 435,
+          "line": 436,
           "definitions": [
             "pilotRepository",
             "pilotRepositoryId",
@@ -46828,8 +46951,12 @@
           "line": 32
         },
         {
-          "target": "./submissionFeeGate.md",
+          "target": "./cardGate.md",
           "line": 146
+        },
+        {
+          "target": "./submissionFeeGate.md",
+          "line": 147
         }
       ]
     },
@@ -47721,7 +47848,7 @@
     },
     {
       "path": "spec/slopbot/submissionFeeGate.md",
-      "sha256": "026eb66d05455f694c67eb0796629f8c0187370e513100834b62d7bc19d872f1",
+      "sha256": "3e0d752d11ef90021f0645259e81ff355f2bfc1b5e16c8ea559457700b908cef",
       "module": "slopbot__submissionFeeGate",
       "stories": [
         {
@@ -47771,7 +47898,7 @@
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask / One job asks under a lease, and a failed write hands the lease back",
-          "line": 133,
+          "line": 137,
           "definitions": [
             "canClaimAsk",
             "claimAsk",
@@ -47788,7 +47915,7 @@
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask / Record-only mode notes the ask and writes nothing else",
-          "line": 170,
+          "line": 174,
           "definitions": [
             "canRecord",
             "record",
@@ -47799,7 +47926,7 @@
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask / An ask that stops applying is taken back and its unpaid item removed",
-          "line": 189,
+          "line": 193,
           "definitions": [
             "canRelease",
             "release",
@@ -47813,7 +47940,7 @@
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask / A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row",
-          "line": 221,
+          "line": 225,
           "definitions": [
             "FeeDecision",
             "keptDeadline",
@@ -47865,7 +47992,7 @@
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask / A withdrawn payment asks again",
-          "line": 424,
+          "line": 428,
           "definitions": [
             "canObserveWithdrawn",
             "observeWithdrawn",
@@ -47878,7 +48005,7 @@
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask / An ask still unpaid an hour later closes the pull request",
-          "line": 453,
+          "line": 457,
           "definitions": [
             "timedAsk",
             "youngAsk",
@@ -47892,7 +48019,7 @@
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask / Due checks are claimed before they are sent, 20 every five minutes",
-          "line": 492,
+          "line": 496,
           "definitions": [
             "feeDispatchBatch",
             "feeDispatchSeconds",
@@ -47910,7 +48037,7 @@
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask / Simulation samples cover every mode, exemption, setting and pull request state",
-          "line": 538,
+          "line": 542,
           "definitions": [
             "liveFacts",
             "factsValues",
@@ -47958,16 +48085,24 @@
           "line": 56
         },
         {
+          "target": "../backend/submissionFeeSettings.md",
+          "line": 59
+        },
+        {
+          "target": "./cardGate.md",
+          "line": 61
+        },
+        {
           "target": "../backend/wantedItems.md",
-          "line": 275
+          "line": 279
         },
         {
           "target": "../points/reviews.md",
-          "line": 461
+          "line": 465
         },
         {
           "target": "./marketplace.md",
-          "line": 467
+          "line": 471
         }
       ]
     },
@@ -49043,7 +49178,7 @@
     },
     {
       "path": "spec/slopbot/webhookDelivery.md",
-      "sha256": "dcdad22e1f44253f0967ce247e3b9459fa97ec184274fb26ebfb7266abdefaa6",
+      "sha256": "a7edb1eb3c376d804da4840aa34234d641efcc80a7f8b4ce24a536c7873be981",
       "module": "slopbot__webhookDelivery",
       "stories": [
         {
@@ -49056,11 +49191,11 @@
         },
         {
           "heading": "Story: Redeliver the deliveries Slopbot failed to accept",
-          "line": 260
+          "line": 261
         },
         {
           "heading": "Story: Recover an uncertain queue submission without changing source authority",
-          "line": 349
+          "line": 350
         }
       ],
       "rules": [
@@ -49132,7 +49267,7 @@
         },
         {
           "heading": "Story: Record the delivery and make independent routing decisions / An opened pull request carrying the participation footer waits 60 seconds for its receipt while the evidence switch is on",
-          "line": 233,
+          "line": 234,
           "definitions": [
             "receiptDelaySeconds",
             "queueDelaySeconds",
@@ -49142,7 +49277,7 @@
         },
         {
           "heading": "Story: Redeliver the deliveries Slopbot failed to accept / A failed delivery is redelivered at most three times, never once accepted, and at most 100 a run",
-          "line": 269,
+          "line": 270,
           "definitions": [
             "Redelivery",
             "noRedelivery",
@@ -49172,7 +49307,7 @@
         },
         {
           "heading": "Story: Recover an uncertain queue submission without changing source authority / An accepted reopen pins exact source before sending",
-          "line": 351,
+          "line": 352,
           "definitions": [
             "validReopen",
             "canBindReopen",
@@ -49188,7 +49323,7 @@
         },
         {
           "heading": "Story: Recover an uncertain queue submission without changing source authority / A downstream reopen decision rechecks the exact retained source",
-          "line": 401,
+          "line": 402,
           "definitions": [
             "reopenDecision",
             "canConfirmReopen",
@@ -49252,15 +49387,15 @@
         },
         {
           "target": "./valueRequests.md#merged-pull-requests-are-the-first-never-started-requests-of-a-run",
-          "line": 180
+          "line": 181
         },
         {
           "target": "../points/allocation.md",
-          "line": 185
+          "line": 186
         },
         {
           "target": "./jobQueue.md",
-          "line": 512
+          "line": 513
         }
       ]
     },

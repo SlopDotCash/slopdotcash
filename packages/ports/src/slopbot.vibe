@@ -191,6 +191,7 @@ export schema CardDeposit {
   readonly paidDepositId: number | null
   readonly outcome: FeeOutcome | null
   readonly outcomeAt: string | null
+  readonly slopMicro: number | null
 }
 
 export schema CardDepositRead {

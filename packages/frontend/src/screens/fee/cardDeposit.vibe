@@ -1,4 +1,4 @@
-// spec/frontend/feePages.md, "The card gate's deposit is exactly US$5 in a chain's stablecoin, kept to the address its ask fixed"; spec/frontend/feePages.md, "Nothing is offered while the deposit is switched off, and a recorded deposit is still shown"
+// spec/frontend/feePages.md, "The card gate's deposit is exactly US$5 in a chain's stablecoin, or the SLOP its ask fixed, kept to the address its ask fixed"; spec/frontend/feePages.md, "Nothing is offered while the deposit is switched off, and a recorded deposit is still shown"
 import { type CardLedger, cardLedgers } from "../../../gen/fees__cardDeposits.ts"
 import { cardDepositsOpen } from "../../../gen/frontend__feePages.ts"
 import { fetchBounded } from "../../platform/bounded.vibe"

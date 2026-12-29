@@ -12,7 +12,7 @@ import { rescaleAttempts } from "../conversion/evaluate.vibe"
 import { type KyberQuote, type KyberSettings, nativeValue, quote } from "../kyber/route.vibe"
 import { type EvmSigned, type Signed, FeeWallet, SignRefused } from "../wallet/service.vibe"
 import type { BuybackLimits, NativeLimits } from "../runtime/config.vibe"
-import { spendable } from "../projectPayments/setAside.vibe"
+import { slopSetAside, spendable } from "../projectPayments/setAside.vibe"
 import { burnAddress, robinhoodUsdg, slopToken } from "../runtime/pins.ts"
 import { type PoolInstance, type SendRecord, assetToken, closedUnlanded } from "./codec.vibe"
 import { burnTransfers } from "./burnTransfers.ts"
@@ -302,7 +302,7 @@ effect function burnLeg(running: Running) {
   const due = burnDue(state)
   if (!positiveAmount(due)) return
   const quantity = fromAmount(due)
-  if ((try tokenBalance(slop, "latest")) < quantity) return try Effect.logInfo("fee_buyback_waiting", { network: "Robinhood", leg: "burn", reason: "the fee wallet holds less SLOP than the burn share" })
+  if ((try tokenBalance(slop, "latest")) < quantity + (try slopSetAside(running.instance.wallet))) return try Effect.logInfo("fee_buyback_waiting", { network: "Robinhood", leg: "burn", reason: "the fee wallet holds less SLOP than the burn share on top of what is set aside from kept deposits" })
   const paused = (try readWord(slop, pausedCalldata, "latest")) !== 0n
   const valued = try quote("Robinhood", slop, quantity, usdgToken, 0, settings.kyber)
   if (valued.kind === "NoRoute") return try Effect.logInfo("fee_buyback_waiting", { network: "Robinhood", leg: "burn", reason: `burn value unavailable: ${valued.detail}` })
