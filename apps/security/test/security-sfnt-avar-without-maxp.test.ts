@@ -14,9 +14,11 @@ const header = (): number[] => {
   bytes.splice(18, 2, 0x03, 0xe8); // unitsPerEm 1000
   return bytes;
 };
-// maxp version 0.5 is exactly 6 bytes: version + numGlyphs.
+// "maxp" is a 6-byte v0.5 table (numGlyphs uint16 at offset 4);
+// "maxp:4" is the same tag truncated before numGlyphs.
 const body = (tag: string): number[] =>
-  tag === "head" || tag === "bhed" ? header() : tag === "maxp" ? [0, 0, 0x50, 0, 0, 1] : [0, 0, 0, 0];
+  tag === "head" || tag === "bhed" ? header() : tag === "maxp" ? [0, 0, 0x50, 0, 0, 1] : tag === "maxp:4" ? [0, 0, 0x50, 0] : [0, 0, 0, 0];
+const name = (tag: string): string => (tag === "maxp:4" ? "maxp" : tag);
 const u16 = (value: number): number[] => [(value >> 8) & 0xff, value & 0xff];
 const u32 = (value: number): number[] => [(value >>> 24) & 0xff, (value >>> 16) & 0xff, (value >>> 8) & 0xff, value & 0xff];
 const ascii = (text: string): number[] => [...text].map((char) => char.charCodeAt(0));
@@ -29,7 +31,7 @@ const sfnt = (tags: ReadonlyArray<string>): Uint8Array => {
   const data: number[] = [];
   for (const tag of tags) {
     const table = body(tag);
-    entries.push(...ascii(tag), ...u32(0), ...u32(offset), ...u32(table.length));
+    entries.push(...ascii(name(tag)), ...u32(0), ...u32(offset), ...u32(table.length));
     data.push(...table, ...new Array<number>(align4(table.length) - table.length).fill(0));
     offset += align4(table.length);
   }
@@ -43,7 +45,7 @@ const woff = (tags: ReadonlyArray<string>): Uint8Array => {
   const data: number[] = [];
   for (const tag of tags) {
     const table = body(tag);
-    entries.push(...ascii(tag), ...u32(offset), ...u32(table.length), ...u32(table.length), ...u32(0));
+    entries.push(...ascii(name(tag)), ...u32(offset), ...u32(table.length), ...u32(table.length), ...u32(0));
     data.push(...table, ...new Array<number>(align4(table.length) - table.length).fill(0));
     offset += align4(table.length);
   }
@@ -62,5 +64,9 @@ describe('scanner sfnt avar without maxp (spec/security/admission.md, "Every rev
     expect(wellFormedImage("a.ttf", sfnt(["head", "avar", "fvar"]))).toBeNull();
     expect(wellFormedImage("a.ttf", sfnt(["head", "avar"]))).toBeNull();
     expect(wellFormedImage("a.woff", woff(["head", "avar", "fvar"]))).toBeNull();
+  });
+  it("rejects a font whose maxp is truncated below the numGlyphs field", () => {
+    expect(wellFormedImage("a.ttf", sfnt(["head", "avar", "maxp:4"]))).toBeNull();
+    expect(wellFormedImage("a.woff", woff(["head", "avar", "maxp:4"]))).toBeNull();
   });
 });
