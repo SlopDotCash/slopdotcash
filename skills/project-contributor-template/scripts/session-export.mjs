@@ -82,7 +82,7 @@ const SECRET_SHAPES = [
   /\b[MNO][A-Za-z0-9_-]{22,27}\.[A-Za-z0-9_-]{5,7}\.[A-Za-z0-9_-]{26,40}(?![A-Za-z0-9_-])/g,
   /(?<!\d)\d{8,10}:[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])/g,
   /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g,
-  /\bBearer\s+[A-Za-z0-9._~+/=-]{20,}/g,
+  /\bBearer\s+[A-Za-z0-9._~+/=-]{20,}/gi,
   /\b(?:glpat-|GOCSPX-|whsec_)[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])/g,
   /\b(?:hf_|npm_|gsk_|dop_v1_)[A-Za-z0-9_-]{30,}(?![A-Za-z0-9_-])/g,
   /\bpul-[a-f0-9]{32,}\b/g,

@@ -93,6 +93,7 @@ export async function theSessionCleanerRedactsKeypairArraysAndBotTokens(): Promi
   const ageRecipient = `age1${"q".repeat(58)}`;
   const tailscaleAuthKey = `tskey-auth-k${"Ab".repeat(6)}CNTRL-${"0123456789abcdefghijklmnopqrstuv"}`;
   const tailscaleApiKey = `tskey-api-k${"Cd".repeat(6)}CNTRL-${"0123456789abcdefghijklmnopqrstuv"}`;
+  const lowercaseBearerToken = "opaque-bearer-token-00000001";
   const { events, counts } = cleaner.cleanEvents([
     { kind: "assistant", text: `payer ${keypair}` },
     { kind: "tool_call", tool: "shell", args: { command: `echo '${keypair}' > payer.json` } },
@@ -135,14 +136,15 @@ export async function theSessionCleanerRedactsKeypairArraysAndBotTokens(): Promi
     { kind: "assistant", text: `identity ${agePqSecretKey}` },
     { kind: "tool_call", tool: "shell", args: { command: `tailscale up --authkey=${tailscaleAuthKey}` } },
     { kind: "assistant", text: `tailscale ${tailscaleApiKey} placeholder tskey-auth-xxxxx` },
+    { kind: "assistant", text: `authorization: bearer ${lowercaseBearerToken}` },
     { kind: "tool_result", tool: "shell", text: JSON.stringify({ "age.agekey": `# public key: ${ageRecipient}\n${ageSecretKey}\n` }) },
   ], context);
   const serialized = JSON.stringify(events);
-  for (const secret of [keypair, seed, botToken, eightDigitBotToken, groqKey, npmToken, discordBotToken, slackAppToken, gitlabPat, pypiToken, huggingfaceToken, googleOAuthSecret, stripeRestrictedKey, stripeLiveKey, stripeTestKey, stripeWebhookSecret, sendgridApiKey, solanaBase58Key, solanaBase58Key86, ethereumHexKey, digitalOceanToken, pulumiToken, googleApiKeyDash, discordBotTokenDash, botTokenDash, gitlabPatDash, huggingfaceTokenDash, pypiTokenDash, sendgridApiKeyDash, githubTokenItalic, githubTokenSuffixed, githubFineGrainedPatItalic, signingKey, payer, signer, signerTx, zaiKey, suiPrivateKey, firebaseLegacyServerKey, azureAccountKey, alchemyDefaultKey, alchemyHexKey, extendedPrivateKey, testnetExtendedPrivateKey, segwitExtendedPrivateKey, ageSecretKey, agePqSecretKey, tailscaleAuthKey, tailscaleApiKey]) {
+  for (const secret of [keypair, seed, botToken, eightDigitBotToken, groqKey, npmToken, discordBotToken, slackAppToken, gitlabPat, pypiToken, huggingfaceToken, googleOAuthSecret, stripeRestrictedKey, stripeLiveKey, stripeTestKey, stripeWebhookSecret, sendgridApiKey, solanaBase58Key, solanaBase58Key86, ethereumHexKey, digitalOceanToken, pulumiToken, googleApiKeyDash, discordBotTokenDash, botTokenDash, gitlabPatDash, huggingfaceTokenDash, pypiTokenDash, sendgridApiKeyDash, githubTokenItalic, githubTokenSuffixed, githubFineGrainedPatItalic, signingKey, payer, signer, signerTx, zaiKey, suiPrivateKey, firebaseLegacyServerKey, azureAccountKey, alchemyDefaultKey, alchemyHexKey, extendedPrivateKey, testnetExtendedPrivateKey, segwitExtendedPrivateKey, ageSecretKey, agePqSecretKey, tailscaleAuthKey, tailscaleApiKey, lowercaseBearerToken]) {
     expect(serialized).not.toContain(secret);
   }
   for (const kept of [publicKey, digest, publishableKey, txHash, txHash2, txHash3, blockHash, blockHash2, domainSeparator, signature, signature2, "[1, 2, 3]", neitherSeedNorKeypair, aboveByteRange, oneAboveByte, commitStamp, "AccountName=st", "EndpointSuffix=core.windows.net", alchemyUrlWithoutKey, alchemyShortSegment, alchemyLongSegment, "0123456789abcdef0123456789abcdef.ZYXWVUTSRQPONMLKQ", extendedPublicKey, ageRecipient, "tskey-auth-xxxxx"]) expect(serialized).toContain(kept);
-  expect(counts).toEqual({ CREDENTIAL: 62 });
+  expect(counts).toEqual({ CREDENTIAL: 63 });
 }
 
 export async function theSessionCleanerScansALongDottedRunInBoundedTime(): Promise<void> {
