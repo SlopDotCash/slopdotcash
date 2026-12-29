@@ -197,7 +197,7 @@ function tablesEnd(bytes: Uint8Array, directoryEnd: number, tables: ReadonlyArra
     tags.add(table.tag);
     end = Math.max(end, table.offset + table.length);
   }
-  const head = tables.find((table) => table.tag === "head" || table.tag === "bhed");
+  const head = tables.findLast((table) => table.tag === "head" || table.tag === "bhed");
   if (tags.has("cmap") && (head === undefined || head.origLength < 54)) return null;
   return end;
 }

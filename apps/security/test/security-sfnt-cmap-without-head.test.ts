@@ -22,12 +22,12 @@ const body = (tag: string): number[] =>
     ? header()
     : tag === "head:53"
       ? header().slice(0, 53)
-      : tag === "head:12"
+      : tag === "head:12" || tag === "bhed:12"
         ? header().slice(0, 12)
         : tag === "cmap"
           ? [0, 0, 0, 1, 0, 3, 0, 1, 0, 0, 0, 12]
           : [0, 0, 0, 0];
-const name = (tag: string): string => (tag.startsWith("head:") ? "head" : tag);
+const name = (tag: string): string => (tag.startsWith("head:") ? "head" : tag.startsWith("bhed:") ? "bhed" : tag);
 const u16 = (value: number): number[] => [(value >> 8) & 0xff, value & 0xff];
 const u32 = (value: number): number[] => [(value >>> 24) & 0xff, (value >>> 16) & 0xff, (value >>> 8) & 0xff, value & 0xff];
 const ascii = (text: string): number[] => [...text].map((char) => char.charCodeAt(0));
@@ -76,5 +76,10 @@ describe('scanner sfnt cmap without head (spec/security/admission.md, "Every rev
     expect(wellFormedImage("a.ttf", sfnt(["cmap", "STAT", "head:12"]))).toBeNull();
     expect(wellFormedImage("a.woff", woff(["cmap"]))).toBeNull();
     expect(wellFormedImage("a.woff", woff(["head:53", "cmap"]))).toBeNull();
+    // head and bhed are distinct tags, so duplicate-tag refusal does not
+    // cover the pair: the cmap guard must judge the same (last) header
+    // table wellFormedSfnt selects, not the first one in the directory.
+    expect(wellFormedImage("a.ttf", sfnt(["head", "bhed:12", "cmap"]))).toBeNull();
+    expect(wellFormedImage("a.ttf", sfnt(["bhed:12", "head", "cmap"]))).toBe("sfnt");
   });
 });
