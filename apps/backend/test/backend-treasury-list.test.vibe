@@ -33,9 +33,10 @@ let mailUp = true
 const alerts: unknown[] = []
 const net = internet({ hosts: treasuryHosts(treasury) })
 
-const Identity = areaLayer({
+const identityWorker = (entry: string, config?: string) => areaLayer({
   root: new URL("..", import.meta.url).pathname,
-  entry: "identity",
+  entry,
+  ...config === undefined ? {} : { config },
   d1: { IDENTITY_DB: "slop-private" },
   ratelimits: { IDENTITY_START_LIMITER: { limit: 60, period: 60 }, IDENTITY_POLL_LIMITER: { limit: 600, period: 60 } },
   vars: {
@@ -54,6 +55,9 @@ const Identity = areaLayer({
   },
   internet: net,
 })
+
+const Identity = identityWorker("identityHolds", "test/support/identityHolds/vite.config.ts")
+const Released = identityWorker("identity")
 
 describe("the Treasury files", () => {
   it(`Quoted names, countries, cut-off remarks and every wallet are read, and a stray or cut-off file says so (spec/backend/payoutHolds.md, "A new copy replaces the old one only when it is whole and plausible")`, () => {
@@ -84,7 +88,7 @@ describe("the Treasury files", () => {
 })
 
 layer(Identity, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
-  it.effect(`The hourly job copies the list whole, keeps the old copy when the new one is cut off, holds nobody while holds are switched off, and mails counts only (spec/backend/payoutHolds.md, "While holds are switched off none is placed, and the Treasury list stops no approval"; spec/backend/payoutHolds.md, "A new copy replaces the old one only when it is whole and plausible"; spec/backend/payoutHolds.md, "The list is checked each day and a copy last checked more than seven days ago counts as unread"; spec/backend/payoutHolds.md, "An administrator is told by email of each new automatic hold, of an ageing list and of a payment sender that stopped reading the holds, and never which account")`, () => effect {
+  it.effect(`The hourly job copies the list whole, keeps the old copy when the new one is cut off, holds a listed wallet, and mails counts only (spec/backend/payoutHolds.md, "While holds are switched off none is placed, and the Treasury list stops no approval"; spec/backend/payoutHolds.md, "A new copy replaces the old one only when it is whole and plausible"; spec/backend/payoutHolds.md, "The list is checked each day and a copy last checked more than seven days ago counts as unread"; spec/backend/payoutHolds.md, "An administrator is told by email of each new automatic hold, of an ageing list and of a payment sender that stopped reading the holds, and never which account")`, () => effect {
     const area = try Area
     const claim = (id: string, account: string, address: string, chain: string) => area.sql("INSERT INTO wallet_claims (id, github_user_id, github_login, wallet_address, source, source_body_sha256, observed_at, record_sha256, created_at, chain) VALUES (?, ?, 'someone', ?, 'd1_registry', ?, ?, ?, ?, ?)", id, account, address, "a".repeat(64), "2026-11-01T00:00:00.000Z", id.padEnd(64, "0"), "2026-11-01T00:00:00.000Z", chain)
     try claim("c1", "401", evmMixed.toLowerCase(), "base")
@@ -134,11 +138,11 @@ layer(Identity, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       first: [
         [{ copy_id: 1, names: 10_051, aliases: 10_050, wallets: 602 }],
         [{ names: 20_101, wallets: 602, copies: 1 }],
-        [{ github_user_id: "401", source: "blocked_place", evidence: "ZZ" }],
+        [{ github_user_id: "401", source: "blocked_place", evidence: "ZZ" }, { github_user_id: "401", source: "listed_wallet", evidence: evmMixed.toLowerCase() }],
       ],
       second: "ok",
       quiet: 0,
-      toldOnce: [["/v1/payout-hold-alert", { kind: "holds-placed", count: 1 }], ["/v1/payout-hold-alert", { kind: "holds-unread", count: 1 }]],
+      toldOnce: [["/v1/payout-hold-alert", { kind: "holds-placed", count: 2 }], ["/v1/payout-hold-alert", { kind: "holds-unread", count: 1 }]],
       cutOff: [[{ copy_id: 1, names: 10_051, aliases: 10_050, wallets: 602 }], [{ names: 20_101, wallets: 602, copies: 1 }]],
       unchanged: [[{ copy_id: 1, names: 10_051, aliases: 10_050, wallets: 602 }], [{ fresh: 1 }]],
       replaced: [[{ copy_id: 2, names: 10_061, aliases: 10_060, wallets: 602 }], [{ names: 20_121, wallets: 602, copies: 1 }]],
@@ -148,15 +152,11 @@ layer(Identity, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     }))
   })
 
-  it.effect(`While holds are switched off a listed wallet holds nobody, a list the checks refuse waits for an owner, and a silent sender is reported once a day (spec/backend/payoutHolds.md, "While holds are switched off none is placed, and the Treasury list stops no approval"; spec/backend/payoutHolds.md, "A new copy replaces the old one only when it is whole and plausible"; spec/backend/payoutHolds.md, "An administrator is told by email of each new automatic hold, of an ageing list and of a payment sender that stopped reading the holds, and never which account")`, () => effect {
+  it.effect(`A list the checks refuse waits for an owner, and a silent sender is reported once a day (spec/backend/payoutHolds.md, "While holds are switched off none is placed, and the Treasury list stops no approval"; spec/backend/payoutHolds.md, "A new copy replaces the old one only when it is whole and plausible"; spec/backend/payoutHolds.md, "An administrator is told by email of each new automatic hold, of an ageing list and of a payment sender that stopped reading the holds, and never which account")`, () => effect {
     const area = try Area
     const hour = () => area.scheduled("17 * * * *")
     treasury.up = true
     try area.sql("UPDATE treasury_list SET checked_at = ?", new Date().toISOString())
-    try area.sql("INSERT INTO payout_hold_releases (hold_id, reason, released_by, released_at) SELECT max(id), 'Uses another wallet now', '1', '2026-12-01T00:00:00.000Z' FROM payout_holds WHERE github_user_id = '401'")
-    try hour()
-    const listedWallets = try area.sql("SELECT count(*) AS holds FROM payout_holds WHERE source = 'listed_wallet'")
-
     treasury.files = files(700)
     try area.sql("UPDATE treasury_list SET checked_at = '2020-01-01T00:00:00.000Z'")
     try hour()
@@ -183,14 +183,34 @@ layer(Identity, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     try area.sql("UPDATE payout_withdrawals_stuck SET counted_at = ?", old)
     try hour()
     const ended = [...alerts]
-    try Effect.try(() => assert.deepStrictEqual({ listedWallets, refused, accepted, silent, stuck, ended }, {
-      listedWallets: [{ holds: 0 }],
+    try Effect.try(() => assert.deepStrictEqual({ refused, accepted, silent, stuck, ended }, {
       refused: [[{ names: 701, aliases: 700, wallets: 602, strays: 0, unread_wallets: 0, accepted_at: null }], [{ names: 10_061 }]],
       accepted: [[{ waiting: 0 }], [{ names: 701 }]],
       silent: [["/v1/payout-hold-alert", { kind: "holds-unread", count: 4 }]],
       stuck: [["/v1/payout-hold-alert", { kind: "withdrawal-stuck", count: 2 }]],
       ended: [],
     }))
+  })
+})
+
+layer(Released, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
+  it.effect(`The released job downloads no list, stores nothing and mails nobody while holds are switched off, whatever is stored (spec/backend/payoutHolds.md, "While holds are switched off none is placed, and the Treasury list stops no approval")`, () => effect {
+    const area = try Area
+    treasury.up = true
+    mailUp = true
+    treasury.files = files(10_050)
+    alerts.length = 0
+    const stored = () => area.sql("SELECT (SELECT count(*) FROM treasury_list) AS list, (SELECT count(*) FROM treasury_list_names) AS names, (SELECT count(*) FROM treasury_list_wallets) AS wallets, (SELECT count(*) FROM treasury_list_refused) AS refused, (SELECT count(*) FROM payout_holds) AS holds, (SELECT count(*) FROM payout_hold_alerts) AS alerts")
+    const old = "2020-01-01T00:00:00.000Z"
+    try area.sql("INSERT INTO payout_holds (github_user_id, source, evidence, reason, placed_by, placed_at) VALUES ('401', 'blocked_place', 'ZZ', 'Held for this journey only', NULL, ?)", old)
+    try area.sql("INSERT INTO payout_hold_reads (network, read_at) VALUES ('base-mainnet', ?)", old)
+    try area.sql("INSERT INTO payout_withdrawals_stuck (source, stuck, counted_at) VALUES ('payments:base-mainnet', 1, ?)", new Date().toISOString())
+    const asked = () => net.requests.filter((request) => JSON.stringify(request).includes("ofac")).length
+    const before = asked()
+    const outcomes = [(try area.scheduled("17 * * * *")).outcome, (try area.scheduled("17 * * * *")).outcome]
+    const kept = try stored()
+    try Effect.try(() => assert.deepStrictEqual({ matcher: before > 0, outcomes, downloads: asked() - before, alerts, kept },
+      { matcher: true, outcomes: ["ok", "ok"], downloads: 0, alerts: [], kept: [{ list: 0, names: 0, wallets: 0, refused: 0, holds: 1, alerts: 0 }] }))
   })
 })
 

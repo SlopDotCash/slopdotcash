@@ -2,7 +2,7 @@ import { assert, layer } from "@effect/vitest"
 import { hexToBytes } from "@noble/hashes/utils.js"
 import { PayoutHoldSwitch } from "@repo/backend/payoutHolds"
 import type { D1Database } from "@repo/platform/bindings"
-import { isoAt, isoNow } from "@repo/platform/clock"
+import { isoAt } from "@repo/platform/clock"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { D1, d1, sql } from "@repo/platform/d1"
 import { outbound } from "@repo/platform/http"
@@ -18,6 +18,8 @@ import { bindingDigest } from "../src/chain/evm/typedData.ts"
 import { createJournal, ordinaryScope } from "../src/journal/journal.vibe"
 import { bindDestinations, ordinaryTables, paymentWalletMessage } from "../src/signer/binding.vibe"
 import { AttesterConfig, attesterConfig } from "../src/signer/evm.vibe"
+import { type JournalRow, attemptRows, journalRows, storeJournalRows } from "./support/journalRows.ts"
+import { mainEvmAutomatic, mainEvmExact, mainEvmTransactions, mainSignedAt } from "./support/mainJournal.ts"
 import { MemoryChain, memoryCode, memoryPlaces } from "./support/evm/memoryChain.ts"
 import { ageTreasuryList, freshTreasuryList, holdOn, releaseHolds, renewTreasuryList } from "./support/treasuryList.ts"
 
@@ -66,8 +68,8 @@ effect function rig(automatic: boolean, holdsOn = true) {
   const digests = { "@vault": try codeDigest(places.vault), "@factory": try codeDigest(places.factory), "@vi": try codeDigest(places.vaultImplementation), "@fi": try codeDigest(places.factoryImplementation) }
   const reviewed = Object.entries(digests).reduce((text, [mark, digest]) => text.replace(mark, digest), pins)
   const config = try attesterConfig({ SIGNER_STACK: "production", PAYMENT_RPC_URLS: `{"${network}":"${served.url}"}`, SIGNER_PRIVATE_KEY: authorityKey }, reviewed)
-  const run = (later = 0) => effect {
-    const now = () => Date.now() + later
+  const run = (later = 0, instant?: number) => effect {
+    const now = () => instant ?? Date.now() + later
     const live = Clock.Clock.defaultValue()
     const clock: Clock.Clock = { currentTimeMillisUnsafe: now, currentTimeMillis: sync(now), currentTimeNanosUnsafe: () => live.currentTimeNanosUnsafe(), currentTimeNanos: live.currentTimeNanos, monotonicTimeNanosUnsafe: () => live.monotonicTimeNanosUnsafe(), monotonicTimeNanos: live.monotonicTimeNanos, sleep: (duration) => live.sleep(duration) }
     provide Layer.mergeAll(d1(db), fileJournal(`${scratch.root}/journal.sqlite`), webCrypto, outbound, Layer.succeed(AttesterConfig, config), Layer.succeed(Clock.Clock, clock), holdsOn ? Layer.succeed(PayoutHoldSwitch, { on: true }) : Layer.empty) {
@@ -75,25 +77,29 @@ effect function rig(automatic: boolean, holdsOn = true) {
       return try bindDestinations(ordinaryScope, ordinaryTables)
     }
   }
-  return { chain, run }
+  const path = `${scratch.root}/journal.sqlite`
+  const journal = () => Effect.try(() => attemptRows(journalRows(path)))
+  const adopt = (rows: ReadonlyArray<JournalRow>) => Effect.try(() => storeJournalRows(path, rows))
+  return { chain, run, journal, adopt }
 }
 
-effect function contributor(chain: MemoryChain, actor: number, automatic: boolean) {
+effect function contributor(chain: MemoryChain, actor: number, automatic: boolean, instant?: number) {
   const { db } = try Bench
   const wallet = try Effect.try(() => privateKeyToAccount(toHex(actor, { size: 32 })))
   const address = wallet.address.toLowerCase()
   const claimId = `${address.slice(2, 10)}-1111-4111-8111-${String(actor).padStart(12, "0")}`
   const challengeId = `${address.slice(2, 10)}-2222-4222-8222-${String(actor).padStart(12, "0")}`
   const claimDigest = try sha256Hex(claimId)
-  const now = try isoNow()
-  const expiresAt = try isoAt((try Clock.currentTimeMillis) + 3_600_000)
+  const from = instant ?? (try Clock.currentTimeMillis)
+  const now = try isoAt(from)
+  const expiresAt = try isoAt(from + 3_600_000)
   const message = paymentWalletMessage({ actorId: String(actor), chain: "base", address, claimId, claimDigest, nonce: challengeId, expiresAt })
   const signature = try promise(() => wallet.signMessage({ message }))
   const sourceDigest = try Effect.try(() => toHex(0xb000 + actor, { size: 32 }) as Bytes32)
   const id = try Effect.try(() => awardId(8453n, memoryPlaces.vault, sourceDigest))
   const actorId = try Effect.try(() => BigInt(actor))
   chain.awards.set(id, { actor: actorId, gross: 100n, fee: 2n, sourceDigest })
-  const deadline = try Effect.try(() => BigInt(Math.floor(Date.now() / 1000) + 3000))
+  const deadline = try Effect.try(() => BigInt(Math.floor(from / 1000) + 3000))
   const destination = evmAddress(address)
   if (destination === undefined) return try die(new Error("the wallet has no address"))
   const digest = try Effect.try(() => bindingDigest({ chainId: 8453n, vault: memoryPlaces.vault }, { actor: BigInt(actor), destination, expectedVersion: 0n, claimDigest: `0x${claimDigest}` as Bytes32, expiresAt: deadline }))
@@ -212,6 +218,48 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     const stands = try run()
     try same([stands.failed, stands.waiting, chain.bindings.get(try Effect.try(() => BigInt(294)))?.destination], [0, 0, fourth])
     try written("DELETE FROM treasury_list_wallets WHERE entry = 6")
+    try written("DELETE FROM payment_obligations")
+  })
+
+  it.effect('An approval the release before this one stored is read and sent again as the same transaction, and nothing about it changes (spec/settlement/signer.md, "Both possible winners stay retained"; spec/settlement/signer.md, "One binding consent spends at most one nonce per vault and actor"; spec/backend/payoutHolds.md, "While holds are switched off none is placed, and the Treasury list stops no approval")', () => effect {
+    for (const [actor, automatic, stored, transaction] of [[401, false, mainEvmExact, mainEvmTransactions.exact], [402, true, mainEvmAutomatic, mainEvmTransactions.automatic]] as const) {
+      const { chain, run, journal, adopt } = try rig(automatic, false)
+      try written("DELETE FROM payment_obligations")
+      const wallet = try contributor(chain, actor, automatic, mainSignedAt)
+      try adopt(stored)
+      const sent = try run(0, mainSignedAt)
+      try same([sent.failed, sent.waiting, sent.submitted, [...new Set(chain.sent.map((signed) => signed.id))], try journal()], [0, 0, [transaction], [transaction], stored])
+      chain.mine()
+      const bound = try run(0, mainSignedAt)
+      try same([bound.failed, bound.current, chain.bindings.get(try Effect.try(() => BigInt(actor)))?.destination], [0, 1, wallet])
+    }
+    try written("DELETE FROM payment_obligations")
+  })
+
+  it.effect('Holds that cannot be read leave a new and a signed approval waiting with nothing written about it, and the next run goes on (spec/settlement/payoutHoldGate.md, "A payout wallet is approved, or its approval sent again, only for a clear account and a clear wallet"; spec/backend/payoutHolds.md, "An account is held while any of its holds is not released, and an unread hold never pays")', () => effect {
+    const { chain, run, journal } = try rig(false, false)
+    try written("DELETE FROM payment_obligations")
+    const wallet = try contributor(chain, 295, false)
+    try written("ALTER TABLE payout_holds RENAME TO payout_holds_away")
+    const unsigned = try run()
+    const nothing = try journal()
+    try written("ALTER TABLE payout_holds_away RENAME TO payout_holds")
+    chain.losesNewTransactions = true
+    const signed = try run()
+    const stored = try journal()
+    const sends = chain.sent.length
+    try written("ALTER TABLE payout_holds RENAME TO payout_holds_away")
+    const unread = try run()
+    const kept = try journal()
+    try same([chain.sent.length, unread.failed, unread.waiting, unread.submitted], [sends, 0, 2, []])
+    try written("ALTER TABLE payout_holds_away RENAME TO payout_holds")
+    chain.losesNewTransactions = false
+    const again = try run()
+    try same({ unsigned: [unsigned.failed, unsigned.waiting, unsigned.submitted], nothing, signed: signed.submitted.length, kept, again: [again.failed, again.submitted], after: try journal() },
+      { unsigned: [0, 1, []], nothing: [], signed: 1, kept: stored, again: [0, signed.submitted], after: stored })
+    chain.mine()
+    try run()
+    try same(chain.bindings.get(try Effect.try(() => BigInt(295)))?.destination, wallet)
     try written("DELETE FROM payment_obligations")
   })
 
