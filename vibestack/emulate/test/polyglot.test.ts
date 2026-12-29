@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin zapier-airbyte-fivetran SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-zapier-airbyte-fivetran-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.zapier.Client", "import com.airbyte.Client", "import com.fivetran.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["airbyte", "fivetran", "zapier"]);
+  });
+});
