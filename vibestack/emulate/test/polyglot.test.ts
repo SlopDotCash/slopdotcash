@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin chimoney-yoco-ozow SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-chimoney-yoco-ozow-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.chimoney.Client", "import com.yoco.Client", "import com.ozow.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["chimoney", "ozow", "yoco"]);
+  });
+});
