@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees xai-bedrock-vertex SDK imports", () => {
+    const root = makeTempDir("vs-emu-xai-bedrock-vertex-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "@ai-sdk/xai";',
+        'import x1 from "@ai-sdk/amazon-bedrock";',
+        'import x2 from "@ai-sdk/google-vertex";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bedrock", "google-vertex", "xai"]);
+  });
+});
