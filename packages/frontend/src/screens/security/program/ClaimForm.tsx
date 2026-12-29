@@ -33,7 +33,7 @@ export function ClaimFormView({ projects, projectId, advisory, busy, error, onPr
   return (
     <form className="flex flex-col gap-4" onSubmit={submit}>
       <Field label="Project">
-        <Select value={projectId} onChange={(event) => onProject(event.target.value)}>
+        <Select value={projectId} disabled={busy} onChange={(event) => onProject(event.target.value)}>
           {projects.map((project) => (
             <option key={project.id} value={project.id}>
               {project.name}
@@ -42,7 +42,7 @@ export function ClaimFormView({ projects, projectId, advisory, busy, error, onPr
         </Select>
       </Field>
       <Field label="GitHub advisory ID" hint="Only the ID. Do not paste report details here.">
-        <Input autoComplete="off" pattern={ghsa} placeholder="GHSA-xxxx-xxxx-xxxx" required spellCheck={false} value={advisory} onChange={(event) => onAdvisory(event.target.value)} />
+        <Input autoComplete="off" pattern={ghsa} placeholder="GHSA-xxxx-xxxx-xxxx" required spellCheck={false} disabled={busy} value={advisory} onChange={(event) => onAdvisory(event.target.value)} />
       </Field>
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       <Button type="submit" className="self-start" loading={busy}>
