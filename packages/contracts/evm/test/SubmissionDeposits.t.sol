@@ -248,6 +248,9 @@ contract SubmissionDepositsTest is SubmissionDepositsBase {
         vm.prank(PAYER);
         vm.expectRevert(SubmissionDeposits.InvalidInput.selector);
         box.deposit(ITEM, address(usd), FEE, address(box));
+        vm.prank(PAYER);
+        vm.expectRevert(SubmissionDeposits.InvalidInput.selector);
+        box.deposit(ITEM, address(usd), FEE, address(usd));
         require(box.depositCount() == 0 && usd.balanceOf(address(box)) == 0, "nothing recorded or pulled");
     }
 
