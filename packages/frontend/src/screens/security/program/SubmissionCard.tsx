@@ -1,7 +1,7 @@
 // spec/frontend/reportDetails.md, "Private report IDs scope both heading references"; spec/security/forwarding.md, "Each request uses its own exact row revision and a reporter-only v1 grant"; spec/frontend/drafts.md, "Submitted report text is kept only while its submission can still be sent and is erased on sign-out"; spec/security/reportDeposit.md, "A report that waits for its deposit belongs to its reporter alone"
 import { Alert, Button, Disclosure, ExternalLink, ListItem, Skeleton, Status } from "@repo/ui";
 import { ArrowRight, Clock, LockKeyhole, Receipt, RotateCcw, TriangleAlert } from "lucide-react";
-import { type FormEvent, type ReactNode, useState } from "react";
+import { type FormEvent, type ReactNode, useRef, useState } from "react";
 import type { SubmissionView } from "@repo/security/client";
 import type { DetailHeadings } from "../../../flows/security/details.vibe";
 import type { ReportDraft } from "../../../flows/security/private.vibe";
@@ -10,7 +10,7 @@ import { DepositLine } from "./DepositLine.tsx";
 import { run, useMounted, useNow, usePrivateOnce } from "../../../app/hooks.ts";
 import { ReportFields } from "./ReportFields.tsx";
 import { type ProgramRuntime, type SubmissionRequest, actOnSubmission, keepReportText, reconcileDue, storeReportText, submissionOpened } from "./runtime.vibe";
-import { type CaseSummary, deliverable, githubSubmissionStatus, reportNeedsAction, reportReference, sendsFromTab, submissionStatus, utc } from "./summary.ts";
+import { type CaseSummary, deliverable, draftSavedAfter, githubSubmissionStatus, reportNeedsAction, reportReference, sendsFromTab, submissionStatus, utc } from "./summary.ts";
 
 export type SubmissionCardProps = {
   submission: SubmissionView;
@@ -205,6 +205,7 @@ function Opened(props: SubmissionEntryProps & { headings: DetailHeadings; kept: 
   const deposit = reportDepositStatus(caseDeposit) ?? reportDepositStatus(submission.deposit);
   const [draft, setDraft] = useState(props.kept);
   const [draftSaved, setDraftSaved] = useState(true);
+  const draftSaveSequenceRef = useRef(0);
   const [acting, setActing] = useState(idle);
   const [expanded, setExpanded] = useState(() => focused || reportNeedsAction(submission));
   const [wasFocused, setWasFocused] = useState(focused);
@@ -246,7 +247,11 @@ function Opened(props: SubmissionEntryProps & { headings: DetailHeadings; kept: 
       draftSaved={draftSaved}
       onDraft={(next) => {
         setDraft(next);
-        void run(section, storeReportText(submission, next)).then((done) => setDraftSaved(done.ok && done.value));
+        const sequence = draftSaveSequenceRef.current + 1;
+        draftSaveSequenceRef.current = sequence;
+        void run(section, storeReportText(submission, next)).then((done) =>
+          setDraftSaved((shown) => draftSavedAfter(sequence, draftSaveSequenceRef.current, done.ok && done.value, shown)),
+        );
       }}
       nowMs={useNow()}
       busy={acting.busy}

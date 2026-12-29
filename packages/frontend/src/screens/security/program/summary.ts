@@ -38,6 +38,10 @@ export function utc(value: string | null): string {
   return value === null ? "—" : formatDateTime(value);
 }
 
+export function draftSavedAfter(sequence: number, latest: number, saved: boolean, shown: boolean): boolean {
+  return sequence === latest ? saved : shown;
+}
+
 function terminal(submission: SubmissionView): boolean {
   return terminalFailureCodes.includes(submission.failureCode ?? "");
 }
