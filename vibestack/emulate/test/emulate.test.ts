@@ -27,6 +27,7 @@ import {
   loadManifest,
   matchesPathGlob,
   paginateSlice,
+  parseSseStream,
   pcm16Tone,
   REDACTED,
   redactHeaders,
@@ -397,6 +398,10 @@ describe("emulate/server", () => {
     expect(p3.items).toEqual(["e"]);
     expect(p3.hasMore).toBe(false);
     expect(p3.nextCursor).toBe("");
+
+    expect(parseSseStream("data: one\r\rdata: two\r\r").map((f) => f.data)).toEqual(["one", "two"]);
+    expect(parseSseStream("\uFEFFdata: hi\n\n").map((f) => f.data)).toEqual(["hi"]);
+    expect(parseSseStream("data: a\r\ndata: b\r\n\r\n").map((f) => f.data)).toEqual(["a\nb"]);
 
     // RequestLog ring buffer cap & FaultArmory unit test
     const log = new RequestLog(2);
