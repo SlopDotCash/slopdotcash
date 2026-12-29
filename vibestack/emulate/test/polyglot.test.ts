@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees shortcut-height-zeplin SDK imports", () => {
+    const root = makeTempDir("vs-emu-shortcut-height-zeplin-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "@useshortcut/client";',
+        'import x1 from "height-app";',
+        'import x2 from "zeplin";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["height", "shortcut", "zeplin"]);
+  });
+});
