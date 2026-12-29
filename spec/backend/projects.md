@@ -255,7 +255,7 @@ pure def openUnlisted(p: Project, by: int, opening: Opening): Project =
     starts: List({ repositoryId: primary(p), month: p.month }), fieldsComplete: false, branch: opening.facts.branch,
     license: noLicense, consent: C::Absent, honorSystem: false, share: 0, shareHistory: List() }
 pure def canListUnlisted(p: Project, by: int, creation: Creation): bool =
-  p.retirement == NeverListed and listingFactsValid(p, by, creation) and referrerValid(by, creation)
+  p.revision > 0 and p.retirement == NeverListed and listingFactsValid(p, by, creation) and referrerValid(by, creation)
 pure def listUnlisted(p: Project, by: int, creation: Creation): Project =
   { ...listedAs(ListingOpened, by, creation, p), retirement: NotRetired, creator: by, referrer: creation.referrer }
 pure val opening1: Opening = { authority: owner1, repositoryAdmin: true, facts: facts1 }
@@ -264,7 +264,8 @@ pure val openingValues = Set(opening1, { ...opening1, repositoryAdmin: false }, 
 pure def alwaysNeverListedIsBare(p: Project): bool =
   (p.revision == 0 or p.retirement == NeverListed) implies
     (p.status == Paused and p.repositories.length() == 1 and not(p.funded) and p.vaults == noVaults and
-     p.economic.length() == 0 and p.share == 0 and not(p.honorSystem))
+     p.economic.length() == 0 and p.share == 0 and p.shareHistory.length() == 0 and not(p.honorSystem) and
+     p.application != ApplicationPublished)
 pure def stepNeverListedChangesOnlyByListing(before: Project, via: str, after: Project): bool =
   before.retirement == NeverListed implies (after.revision == before.revision or via == "listUnlisted")
 pure def stepNeverListedOnlyByOpening(before: Project, via: str, after: Project): bool =

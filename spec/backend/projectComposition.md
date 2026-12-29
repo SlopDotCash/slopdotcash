@@ -88,7 +88,8 @@ refuses. An account this project's own moderator decision banned is refused
 too. No project can be created for a repository another project lists or a
 restriction binds. Opening an unlisted record for
 [private reports](../security/privateReports.md) and listing it later pass the
-same account and registry checks.
+same account and registry checks. Enforcement then knows the account that
+listed the record as its creator.
 
 ```quint
 type BanRead = NotBanned | AccountBanned | BanUnavailable
@@ -133,7 +134,7 @@ pure def canListUnlisted(c: Registry, by: int, creation: P::Creation, account: A
 pure def listUnlisted(c: Registry, by: int, creation: P::Creation, account: AccountStanding, registry: RegistryRead,
   exclusions: List[X::Exclusion]): Registry =
   val p = P::listUnlisted(c.project, by, creation)
-  { ...c, project: p, security: sync(p, c.security), exclusions: exclusions }
+  { ...c, project: p, security: sync(p, { ...c.security, creator: 0 }), exclusions: exclusions }
 pure def canCancelApplication(c: Registry, by: int): bool = P::canCancelApplication(c.project, by)
 pure def cancelApplication(c: Registry, by: int): Registry = { ...c, project: P::cancelApplication(c.project, by) }
 pure def canCancelUpdate(c: Registry, by: int): bool = P::canCancelUpdate(c.project, by)
