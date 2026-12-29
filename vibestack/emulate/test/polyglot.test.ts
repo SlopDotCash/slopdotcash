@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin fonbnk-transak-moonpay SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-fonbnk-transak-moonpay-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.fonbnk.Client", "import com.transak.Client", "import com.moonpay.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["fonbnk", "moonpay", "transak"]);
+  });
+});
