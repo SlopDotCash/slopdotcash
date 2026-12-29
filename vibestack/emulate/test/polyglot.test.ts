@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees node-endpoint-network env vars", () => {
+    const root = makeTempDir("vs-emu-node-endpoint-network-env-");
+    writeFiles(root, {
+      "src/env.ts": ["export const v0 = process.env.INFURA_NODE_ID;",
+        "export const v1 = process.env.QUICKNODE_ENDPOINT_ID;",
+        "export const v2 = process.env.TURNKEY_NETWORK_ID;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["infura", "quicknode", "turnkey"]);
+  });
+});
