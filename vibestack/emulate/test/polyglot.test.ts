@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees team-price-template env vars", () => {
+    const root = makeTempDir("vs-emu-team-price-template-env-");
+    writeFiles(root, {
+      "src/env.ts": ["export const v0 = process.env.VERCEL_TEAM_ID;",
+        "export const v1 = process.env.STRIPE_PRICE_ID;",
+        "export const v2 = process.env.SENDGRID_TEMPLATE_ID;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["sendgrid", "stripe", "vercel"]);
+  });
+});
