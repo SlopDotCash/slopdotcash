@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin auspost-postnl-correos SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-auspost-postnl-correos-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.auspost.Client", "import com.postnl.Client", "import com.correos.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["auspost", "correos", "postnl"]);
+  });
+});
