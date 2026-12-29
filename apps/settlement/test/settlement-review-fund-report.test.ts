@@ -126,7 +126,7 @@ describe("review fund giving report verification", () => {
     assert.deepStrictEqual(twice.violations, ["Duplicate receipt for acme/demo#1"]);
   });
 
-  it('refuses receipts from an inactive zero-fee fund (spec/settlement/reviewFund.md, "Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer's payouts")', () => {
+  it('refuses receipts from an inactive zero-fee fund (spec/settlement/reviewFund.md, "Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer payouts")', () => {
     const zeroReceiptEntry = { ...receipt(1, "101"), amountBase: "0" };
     const zeroReceipt = { ...zeroReceiptEntry, receiptSha256: computeReceiptSha256(fund, period, zeroReceiptEntry) };
     const base = report([zeroReceipt], [["101", 1, "0"]]);
