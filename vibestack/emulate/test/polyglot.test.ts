@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees ramp-worldpay-nuvei SDK imports", () => {
+    const root = makeTempDir("vs-emu-ramp-worldpay-nuvei-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "ramp";',
+        'import x1 from "worldpay";',
+        'import x2 from "nuvei";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["nuvei", "ramp", "worldpay"]);
+  });
+});
