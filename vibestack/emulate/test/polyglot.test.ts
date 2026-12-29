@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin allstate-geico-progressive SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-allstate-geico-progressive-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.allstate.Client", "import com.geico.Client", "import com.progressive.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["allstate", "geico", "progressive"]);
+  });
+});
