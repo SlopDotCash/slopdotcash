@@ -2776,7 +2776,7 @@
     },
     {
       "path": "spec/backend/privateReportSetup.md",
-      "sha256": "b07232f765d315a011a349a78ac32d68a5cc5c41298c35278e2ba1d9895e21a6",
+      "sha256": "152d54e7f73d90e305335d5d026461be03e9f7b7a3daface739a42a404f746c7",
       "module": "backend__privateReportSetup",
       "stories": [
         {
@@ -2799,7 +2799,7 @@
         },
         {
           "heading": "Story: Switch private reports from Slopbot's setup / The report page opens only while a report could be sent",
-          "line": 58,
+          "line": 53,
           "definitions": [
             "PageState",
             "pageState",

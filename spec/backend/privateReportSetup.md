@@ -30,11 +30,6 @@ whether reports are on. A different project that asks for the ID a record holds
 is told that the ID is taken, as for any other project. The record takes the project ID `owner-repository`,
 with the repository's permanent ID added when that is taken.
 
-For now, listing a repository that has such a record is refused once the
-caller's access to it is confirmed, and the setup page says so before the switch
-is pressed (operator decision, 29 December 2026). It opens once every data
-server runs code that accepts a project history starting at revision 2.
-
 ```quint
 import privateReports as R from "../security/privateReports"
 type SwitchStep = OpenRecord | AddLine | NoChange | RefuseSwitch

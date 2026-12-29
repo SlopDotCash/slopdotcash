@@ -1,5 +1,5 @@
 // spec/backend/privateReportSetup.md, "The first switch opens one record, and every later one only adds a line"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"
-import { listingAfterReportsOpen, reportPage } from "@repo/backend/client";
+import { reportPage } from "@repo/backend/client";
 import { Alert, Button, Skeleton } from "@repo/ui";
 import { type ReactNode, useState } from "react";
 import { retryOnce, useAction, usePrivateOnce } from "../../app/hooks.ts";
@@ -43,7 +43,7 @@ function Switch({ view, busy, onSwitch }: { view: PrivateReportsAnswer; busy: bo
         <li>Anyone signed in with GitHub can send you a security problem in private. It is checked for spam and missing proof before it reaches you.</li>
         <li>You pay nothing and offer no reward. At most five new reports a day are taken.</li>
         <li>Turning it off stops new reports. The ones you have stay in your inbox.</li>
-        <li>Your repository is not listed on Slop Cash by this.{listingAfterReportsOpen ? "" : " If you want it listed soon, list it first: with private reports on here, listing opens in early January 2027."}</li>
+        <li>Your repository is not listed on Slop Cash by this.</li>
       </ul>
     </>
   );
