@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin infura-quicknode-turnkey SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-infura-quicknode-turnkey-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import io.infura.Client", "import com.quicknode.Client", "import com.turnkey.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["infura", "quicknode", "turnkey"]);
+  });
+});
