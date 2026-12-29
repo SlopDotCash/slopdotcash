@@ -605,6 +605,9 @@ const KNOWN_SDK_TO_SERVICE: Readonly<Record<string, string>> = {
   algoliasearch: "algolia",
   "@upstash/redis": "upstash",
   "firebase-admin": "firebase",
+  "@ovhcloud/node-ovh": "ovh",
+  "@infobip-api/sdk": "infobip",
+  "@signalwire/js": "signalwire",
 };
 
 const KNOWN_HOST_TO_SERVICE: readonly [RegExp, string][] = [
