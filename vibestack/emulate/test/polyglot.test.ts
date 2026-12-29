@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift doku-ovo-dana SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-doku-ovo-dana-");
+    writeFiles(root, {
+      "src/App.swift": ["import Doku", "import Ovo", "import Dana"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["dana", "doku", "ovo"]);
+  });
+});
