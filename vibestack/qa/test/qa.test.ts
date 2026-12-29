@@ -944,6 +944,44 @@ describe("qa disk index, branch detection, workspace imports, and evidence edge 
     expect(afterShadow.stories.find((e) => e.story.title === "Story: Delete item")!.status).toBe("cached");
   });
 
+  it("invalidates settled disk cache when remappings.txt appears", () => {
+    const root = makeTwoStoryProject();
+    writeFile(root, "foundry.toml", "[profile.default]\n");
+    writeFile(root, "lib/openzeppelin-contracts/token/ERC20/ERC20.sol", "contract ERC20 {}\n");
+    writeFile(root, "src/Token.sol", 'import "@openzeppelin/contracts/token/ERC20/ERC20.sol";\ncontract Token {}\n');
+    writeFile(root, "src/create.ts", [
+      `// ${cite("spec/index.md", "Story: Create item")}`,
+      'import { normalizeTitle } from "./helpers/format.js";',
+      'import "./Token.sol";',
+      "export const createItem = (title: string) => normalizeTitle(title);",
+      "",
+    ].join("\n"));
+    const firstPlan = planQa(root, { changed: true });
+    const indexFile = path.join(root, QA_INDEX_FILE);
+    const rawIndex = JSON.parse(fs.readFileSync(indexFile, "utf8")) as {
+      specIndex?: { configStamps: Record<string, string>; specStamps: Record<string, string> };
+      files: Record<string, { settled: boolean; absentCandidates?: string[] }>;
+    };
+    // The probed-but-absent remappings.txt is recorded, so creating it
+    // later cannot leave a stale settled entry behind.
+    expect(Object.values(rawIndex.files).some((e) => e.absentCandidates?.includes("remappings.txt"))).toBe(true);
+    for (const entry of Object.values(rawIndex.files)) entry.settled = true;
+    if (rawIndex.specIndex) {
+      for (const [k, v] of Object.entries(rawIndex.specIndex.configStamps)) rawIndex.specIndex.configStamps[k] = v.replace(/^unsettled:/, "");
+      for (const [k, v] of Object.entries(rawIndex.specIndex.specStamps)) rawIndex.specIndex.specStamps[k] = v.replace(/^unsettled:/, "");
+    }
+    fs.writeFileSync(indexFile, JSON.stringify(rawIndex));
+    const settledPlan = planQa(root, { changed: true });
+    expect(settledPlan.stories.map((s) => [s.story.id, s.fingerprint])).toEqual(firstPlan.stories.map((s) => [s.story.id, s.fingerprint]));
+    recordQaReceipts(root, settledPlan.selectedStories.map((e) => ({ storyId: e.story.id, fingerprint: e.fingerprint, status: "pass" as const, testFiles: e.story.testFiles })));
+    expect(planQa(root, { changed: true }).selectedStories).toEqual([]);
+    writeFile(root, "remappings.txt", "@openzeppelin/contracts/=lib/openzeppelin-contracts/\n");
+    const after = planQa(root, { changed: true });
+    const createEntry = after.stories.find((e) => e.story.title === "Story: Create item")!;
+    expect(createEntry.status).toBe("stale");
+    expect(createEntry.closureFiles).toContain("lib/openzeppelin-contracts/token/ERC20/ERC20.sol");
+  });
+
   it("detects develop as defaultBranch, auto-detects GITHUB_BASE_REF, and warns on missing --base ref", () => {
     const root = makeTwoStoryProject();
     const run = (args: string[]) => {

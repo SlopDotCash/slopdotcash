@@ -768,7 +768,7 @@ function getWorkspaceMap(root: string, memo: QaFingerprintMemo): { map: Map<stri
   }
   for (const dirRel of ["", ...discoverCodeDirs(root)]) {
     const absDir = dirRel ? path.join(root, dirRel) : root;
-    for (const manifestName of ["Cargo.toml", "pyproject.toml", "foundry.toml"]) {
+    for (const manifestName of ["Cargo.toml", "pyproject.toml", "foundry.toml", "remappings.txt"]) {
       const manifestAbs = path.join(absDir, manifestName);
       const st = statStampMemo(manifestAbs, memo);
       if (st) {
@@ -1360,6 +1360,8 @@ function extractSolidityImports(
   found: Set<string>,
 ): void {
   const foundryDir = findEnclosingManifestDir(root, absFile, "foundry.toml") ?? root;
+  const remappingsFile = path.join(foundryDir, "remappings.txt");
+  if (!fs.existsSync(remappingsFile)) recordAbsentCandidate(root, remappingsFile, memo);
   const remappings = getSolidityRemappings(foundryDir, memo);
   const solImportRe = /^\s*import\s+(?:[^;"']+\s+from\s+)?["']([^"']+)["']\s*;/gm;
 
