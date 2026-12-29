@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin uala-astropay-ebury SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-uala-astropay-ebury-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.uala.Client", "import com.astropay.Client", "import com.ebury.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["astropay", "ebury", "uala"]);
+  });
+});
