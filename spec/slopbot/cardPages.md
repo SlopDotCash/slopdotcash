@@ -341,8 +341,10 @@ pure def lawNoOfferBeforeTheGate(gateOn: bool): bool = not(gateOn) implies not(o
 Operator decision, 28 December 2026: `/slopbot/setup` is the one setup page for
 the card gate and [private reports](../security/privateReports.md). `/slopbot`
 sends a maintainer there with the gate first, and `/secure-your-repo` sends them
-with `for=reports`, which puts private reports first. The address changes only
-the order. Each switch stays as it was until the maintainer presses it, and
+with `for=reports`, which puts private reports first and folds the card gate to
+one line and a button, so a maintainer who came for reports is not walked
+through card setup (operator decision, 29 December 2026). The address changes
+only the order and that fold. Each switch stays as it was until the maintainer presses it, and
 signing in keeps both the repository and the order. The page ends with the three
 things a maintainer can fund to bring more people: a monthly pool, a prize, or
 security rewards. Each needs a listed project, so the page says that listing
@@ -352,11 +354,33 @@ comes first and that it starts with a safety check.
 type SetupPart = Cards | Reports | Funding
 pure def setupOrder(cameForReports: bool): List[SetupPart] =
   if (cameForReports) [Reports, Cards, Funding] else [Cards, Reports, Funding]
+pure def gateFolded(cameForReports: bool, pressed: bool): bool = cameForReports and not(pressed)
+pure def lawGateOpenForCards(pressed: bool): bool = not(gateFolded(false, pressed))
+pure def lawFoldOpensOnPress(cameForReports: bool): bool = not(gateFolded(cameForReports, true))
 pure def lawFundingComesLast(cameForReports: bool): bool = setupOrder(cameForReports)[2] == Funding
 pure def lawEachPartShownOnce(cameForReports: bool): bool =
   setupOrder(cameForReports).length() == 3 and setupOrder(cameForReports)[0] != setupOrder(cameForReports)[1]
 pure def lawTheirReasonComesFirst(cameForReports: bool): bool =
   setupOrder(cameForReports)[0] == (if (cameForReports) Reports else Cards)
+```
+
+### Setup asks for Slopbot only where it is missing
+
+Operator decision, 29 December 2026: before a repository is opened, the page
+says that Slopbot has to be on it and links to the install. Once one is open, the
+page says that Slopbot is on it, or asks for the install when GitHub says it is
+missing. When that could not be read, the page keeps the install line and claims
+nothing.
+
+```quint
+type SlopbotRead = SlopbotOn | SlopbotMissing | SlopbotUnread
+type SlopbotLine = SaysOn | AsksInstall
+pure def slopbotLine(read: SlopbotRead): SlopbotLine = match read {
+  | SlopbotOn => SaysOn
+  | SlopbotMissing => AsksInstall
+  | SlopbotUnread => AsksInstall
+}
+pure def lawSaysOnOnlyWhenRead(read: SlopbotRead): bool = (slopbotLine(read) == SaysOn) iff (read == SlopbotOn)
 ```
 
 ### Samples cover each answer, card and charge
