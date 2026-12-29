@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees grubhub-deliveroo-justeat SDK imports", () => {
+    const root = makeTempDir("vs-emu-grubhub-deliveroo-justeat-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "grubhub";',
+        'import x1 from "deliveroo";',
+        'import x2 from "justeat";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["deliveroo", "grubhub", "justeat"]);
+  });
+});
