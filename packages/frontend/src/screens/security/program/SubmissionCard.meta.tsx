@@ -17,6 +17,7 @@ export const meta: ComponentMeta<SubmissionCardProps> = {
     expanded: true,
     onExpandedChange: fn(),
     draft,
+    draftSaved: true,
     onDraft: fn(),
     nowMs,
     busy: false,
@@ -30,6 +31,7 @@ export const meta: ComponentMeta<SubmissionCardProps> = {
     Uncertain: { submission: submissions.uncertain },
     Verified: { submission: submissions.verified },
     SendFromTab: { submission: submissions.unsentFromTab, caseRecord: undefined },
+    DraftNotSaved: { submission: submissions.unsentFromTab, caseRecord: undefined, draftSaved: false },
     NeedsGrant: { needsGrant: true },
     Collapsed: { expanded: false },
     DepositNeeded: { deposit: <DepositLineView status={{ state: "needed", amountText: "395 SLOP", payPath: "/fee/report/sc_0123456789abcdef" }} end={{ status: "settled", href: null }} /> },
@@ -53,6 +55,10 @@ export const meta: ComponentMeta<SubmissionCardProps> = {
       onAct.mockClear();
       await userEvent.click(screen.getByRole("button", { name: "Submit privately" }));
       await expect(onAct).toHaveBeenCalledWith({ kind: "send", draft });
+    },
+    // spec/frontend/drafts.md, "Submitted report text is kept only while its submission can still be sent and is erased on sign-out"
+    DraftNotSaved: async () => {
+      await expect(screen.getByRole("alert").textContent).toContain("Draft not saved. Keep this tab open.");
     },
   },
 };

@@ -1,6 +1,6 @@
 // spec/frontend/reportDetails.md, "Private report IDs scope both heading references"; spec/security/forwarding.md, "Each request uses its own exact row revision and a reporter-only v1 grant"; spec/frontend/drafts.md, "Submitted report text is kept only while its submission can still be sent and is erased on sign-out"; spec/security/reportDeposit.md, "A report that waits for its deposit belongs to its reporter alone"
 import { Alert, Button, Disclosure, ExternalLink, ListItem, Skeleton, Status } from "@repo/ui";
-import { ArrowRight, Clock, LockKeyhole, Receipt, RotateCcw } from "lucide-react";
+import { ArrowRight, Clock, LockKeyhole, Receipt, RotateCcw, TriangleAlert } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 import type { SubmissionView } from "@repo/security/client";
 import type { DetailHeadings } from "../../../flows/security/details.vibe";
@@ -21,6 +21,7 @@ export type SubmissionCardProps = {
   expanded: boolean;
   onExpandedChange: (expanded: boolean) => void;
   draft: ReportDraft;
+  draftSaved: boolean;
   onDraft: (draft: ReportDraft) => void;
   nowMs: number;
   busy: boolean;
@@ -49,7 +50,7 @@ function Delivery({ submission, busy, onAct, draft }: Pick<SubmissionCardProps, 
   );
 }
 
-function SendFromTab({ submission, login, draft, busy, onDraft, onAct }: Pick<SubmissionCardProps, "submission" | "login" | "draft" | "busy" | "onDraft" | "onAct">) {
+function SendFromTab({ submission, login, draft, draftSaved, busy, onDraft, onAct }: Pick<SubmissionCardProps, "submission" | "login" | "draft" | "draftSaved" | "busy" | "onDraft" | "onAct">) {
   const submit = (event: FormEvent) => {
     event.preventDefault();
     onAct({ kind: "send", draft });
@@ -59,6 +60,11 @@ function SendFromTab({ submission, login, draft, busy, onDraft, onAct }: Pick<Su
       <p className="flex items-center gap-2">
         <LockKeyhole aria-hidden className="size-4" /> Submit privately to GitHub as @{login}
       </p>
+      {draftSaved ? null : (
+        <p role="alert" className="flex items-center gap-2 text-sm">
+          <TriangleAlert aria-hidden className="size-4 text-destructive" /> Draft not saved. Keep this tab open.
+        </p>
+      )}
       <ReportFields draft={draft} disabled={busy} onChange={onDraft} />
       <Button type="submit" className="self-start" loading={busy}>
         {submission.state === "failed" ? "Fix and resend" : "Submit privately"}
@@ -198,6 +204,7 @@ function Opened(props: SubmissionEntryProps & { headings: DetailHeadings; kept: 
   const { section, owner, submission, focused, onUpdated, report, caseDeposit, ...shown } = props;
   const deposit = reportDepositStatus(caseDeposit) ?? reportDepositStatus(submission.deposit);
   const [draft, setDraft] = useState(props.kept);
+  const [draftSaved, setDraftSaved] = useState(true);
   const [acting, setActing] = useState(idle);
   const [expanded, setExpanded] = useState(() => focused || reportNeedsAction(submission));
   const [wasFocused, setWasFocused] = useState(focused);
@@ -236,9 +243,10 @@ function Opened(props: SubmissionEntryProps & { headings: DetailHeadings; kept: 
       expanded={expanded}
       onExpandedChange={setExpanded}
       draft={draft}
+      draftSaved={draftSaved}
       onDraft={(next) => {
         setDraft(next);
-        void run(section, storeReportText(submission, next));
+        void run(section, storeReportText(submission, next)).then((done) => setDraftSaved(done.ok && done.value));
       }}
       nowMs={useNow()}
       busy={acting.busy}

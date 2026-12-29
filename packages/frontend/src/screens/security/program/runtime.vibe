@@ -140,5 +140,6 @@ export effect function reconcileDue(at: number) {
 }
 
 export effect function storeReportText(submission: SubmissionView, draft: ReportDraft) {
-  if (keepsReportText(submission)) try saveReportText(submission.id, draft)
+  if (!keepsReportText(submission)) return true
+  return try saveReportText(submission.id, draft)
 }
