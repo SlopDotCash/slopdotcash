@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust moderntreasury-victorops-sardine crates", () => {
+    const root = makeTempDir("vs-emu-rust-moderntreasury-victorops-sardine-");
+    writeFiles(root, {
+      "src/main.rs": ["use moderntreasury::Client;", "use victorops::Client;", "use sardine::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["moderntreasury", "sardine", "victorops"]);
+  });
+});
