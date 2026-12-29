@@ -765,8 +765,12 @@ const submissionFeeMaxMinor = 10_000_000n;
 function validateSubmissionFee(value: unknown, field: string): void {
   const fee = record(value, field);
   const keys = Object.keys(fee).filter((key) => key !== "standingDeposits").sort().join(",");
-  if (keys !== "enabled" && keys !== "amountMinor,enabled") fail(`${field} has unexpected or missing fields`);
+  const flat = keys === "enabled,flat" || keys === "asks,enabled,flat";
+  if (keys !== "enabled" && keys !== "amountMinor,enabled" && !flat) fail(`${field} has unexpected or missing fields`);
   if (typeof fee.enabled !== "boolean") fail(`${field}.enabled must be a boolean`);
+  if (flat && fee.flat !== true) fail(`${field}.flat must be true when it is given`);
+  if (flat && fee.standingDeposits !== undefined) fail(`${field}.standingDeposits does not apply to the fixed fee`);
+  if (fee.asks !== undefined && fee.asks !== "new" && fee.asks !== "everyone") fail(`${field}.asks must be "new" or "everyone"`);
   if (fee.standingDeposits !== undefined && typeof fee.standingDeposits !== "boolean") fail(`${field}.standingDeposits must be a boolean`);
   if (fee.amountMinor !== undefined && (typeof fee.amountMinor !== "string" || !submissionFeeMinor.test(fee.amountMinor) || BigInt(fee.amountMinor) < submissionFeeMinMinor || BigInt(fee.amountMinor) > submissionFeeMaxMinor)) fail(`${field}.amountMinor must be a base-unit amount from ${submissionFeeMinMinor} to ${submissionFeeMaxMinor}`);
 }
@@ -912,9 +916,11 @@ function ownSections(value: unknown): Trusted {
 
 /** @throws {never} */
 export function definitionProblem(value: unknown, trusted: Trusted): string | undefined {
-    return problemOf(() => {
-    validateProjectDefinition(value, { trusted, historical: false});
-});
+  return problemOf(() => {
+    const project = validateProjectDefinition(value, { trusted, historical: false });
+    const fee = isRecord(project.slopbot) ? project.slopbot.submissionFee : undefined;
+    if (isRecord(fee) && fee.flat !== undefined) fail("project.slopbot.submissionFee has unexpected or missing fields");
+  });
 }
 
 /** @throws {never} */

@@ -47,6 +47,13 @@ whole digits and two decimals, empty meaning the default, and says "Enter an
 amount from 1 to 10, with at most two decimal places." otherwise
 (`submissionFeeAmountDraft`).
 
+A stored project may also carry the coming fixed fee: `enabled` and `flat`,
+with an optional `asks` of `new` or `everyone`. The registry accepts it when it
+reads projects back, so a data run or an earlier release never stops at such a
+project; the setting itself reads as off here. No owner or administrator can
+save it yet: a revision that carries it is refused like any other unknown field
+(operator decision, 29 December 2026).
+
 ```quint
 import submissionFeeTerms as T from "./submissionFeeTerms"
 type StoredFeeSetting = { present: bool, exactShape: bool, enabled: bool, amountGiven: bool, amountWellFormed: bool,
