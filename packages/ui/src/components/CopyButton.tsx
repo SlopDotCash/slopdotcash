@@ -36,7 +36,7 @@ const accessibleLabel = (label: string, shown: string | undefined, iconOnly: boo
  * a layout that draws the control differently once a copy failed.
  * @model spec/ui/copy.md
  */
-export function CopyButton({ text, onCopy = (value) => navigator.clipboard.writeText(value), label = "Copy", variant = "icon", labels, tone = "quiet", restAfter = 2000, disabled, className, ...props }: CopyButtonProps) {
+function CopyButtonForText({ text, onCopy = (value) => navigator.clipboard.writeText(value), label = "Copy", variant = "icon", labels, tone = "quiet", restAfter = 2000, disabled, className, ...props }: CopyButtonProps) {
   const [state, send] = useReducer(step, initial);
   const mountedRef = useRef(true);
   const restingRef = useRef<AbortController | null>(null);
@@ -92,4 +92,8 @@ export function CopyButton({ text, onCopy = (value) => navigator.clipboard.write
       </span>
     </span>
   );
+}
+
+export function CopyButton(props: CopyButtonProps) {
+  return <CopyButtonForText key={props.text} {...props} />;
 }
