@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust kaiser-anthem-oscarhealth crates", () => {
+    const root = makeTempDir("vs-emu-rust-kaiser-anthem-oscarhealth-");
+    writeFiles(root, {
+      "src/main.rs": ["use kaiser::Client;", "use anthem::Client;", "use oscarhealth::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["anthem", "kaiser", "oscarhealth"]);
+  });
+});
