@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees appcues-userflow-chameleon SDK imports", () => {
+    const root = makeTempDir("vs-emu-appcues-userflow-chameleon-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "@appcues/web-sdk";',
+        'import x1 from "userflow.js";',
+        'import x2 from "@chameleon-io/chmln";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["appcues", "chameleon", "userflow"]);
+  });
+});
