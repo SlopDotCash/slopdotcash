@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees plausible-umami-matomo SDK imports", () => {
+    const root = makeTempDir("vs-emu-plausible-umami-matomo-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "plausible-tracker";',
+        'import x1 from "@umami/node";',
+        'import x2 from "@datapunt/matomo-tracker-react";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["matomo", "plausible", "umami"]);
+  });
+});
