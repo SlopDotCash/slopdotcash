@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift amadeus-radar-foursquare SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-amadeus-radar-foursquare-");
+    writeFiles(root, {
+      "src/App.swift": ["import Amadeus", "import RadarSDK", "import Foursquare"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["amadeus", "foursquare", "radar"]);
+  });
+});
