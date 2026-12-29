@@ -3,10 +3,10 @@ import { describe, expect, it } from "vitest";
 import { wellFormedImage } from "../src/scanner/inspect/images.ts";
 
 // 'gasp' (grid-fitting and scan-conversion procedure) tells the rasterizer
-// at which ppem sizes to grid-fit (hint) the glyphs: the OpenType spec lists
-// it among the tables related to TrueType outlines, whose glyphs live in the
-// 'glyf' table. A font carrying gasp with no 'glyf' outlines (e.g.
-// CFF-flavored) prescribes grid-fitting for glyphs that cannot exist.
+// at which ppem sizes to grid-fit (hint) the glyphs and carries grayscale /
+// symmetric-smoothing recommendations, so CFF-flavored fonts legitimately
+// carry it too. Only a font with no outlines at all (no 'glyf', 'CFF ' or
+// 'CFF2') prescribes rasterization for glyphs that cannot exist.
 const header = (): number[] => {
   const bytes = new Array<number>(54).fill(0);
   bytes.splice(0, 4, 0, 1, 0, 0);
@@ -54,11 +54,13 @@ describe('scanner sfnt gasp without glyf (spec/security/admission.md, "Every rev
     expect(wellFormedImage("a.ttf", sfnt(["head", "glyf", "gasp"]))).toBe("sfnt");
     expect(wellFormedImage("a.ttf", sfnt(["head", "gasp", "name", "glyf"]))).toBe("sfnt");
     expect(wellFormedImage("a.woff", woff(["head", "glyf", "gasp"]))).toBe("woff");
+    expect(wellFormedImage("a.otf", sfnt(["head", "CFF ", "name", "gasp"]))).toBe("sfnt");
+    expect(wellFormedImage("a.otf", sfnt(["head", "CFF2", "gasp"]))).toBe("sfnt");
+    expect(wellFormedImage("a.woff", woff(["head", "CFF ", "gasp"]))).toBe("woff");
     expect(wellFormedImage("a.ttf", sfnt(["head", "name"]))).toBe("sfnt");
   });
   it("rejects a font carrying gasp with no glyf outlines", () => {
     expect(wellFormedImage("a.ttf", sfnt(["head", "gasp"]))).toBeNull();
-    expect(wellFormedImage("a.otf", sfnt(["head", "CFF ", "name", "gasp"]))).toBeNull();
     expect(wellFormedImage("a.woff", woff(["head", "gasp"]))).toBeNull();
   });
 });
