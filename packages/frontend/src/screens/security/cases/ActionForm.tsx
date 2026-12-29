@@ -49,14 +49,14 @@ function Marked({ label, mark }: { label: string; mark?: "Private" | "Fixed" }) 
   );
 }
 
-function FormField({ field, record, values, set }: { field: FieldSpec; record: SecurityCase; values: FieldValues; set: (value: string | boolean) => void }) {
+function FormField({ field, record, values, busy, set }: { field: FieldSpec; record: SecurityCase; values: FieldValues; busy: boolean; set: (value: string | boolean) => void }) {
   const id = useId();
   const value = values[field.name] ?? "";
   switch (field.kind) {
     case "checkbox":
       return (
         <div className="flex items-start gap-3">
-          <Checkbox id={id} checked={value === true} onCheckedChange={(checked) => set(checked === true)} />
+          <Checkbox id={id} disabled={busy} checked={value === true} onCheckedChange={(checked) => set(checked === true)} />
           <Label htmlFor={id} className="inline-flex items-center gap-1">
             {field.publicNotice ? <Eye aria-hidden className="size-3.5" /> : null}
             {field.label}
@@ -74,7 +74,7 @@ function FormField({ field, record, values, set }: { field: FieldSpec; record: S
         );
       return (
         <Field label={field.label}>
-          <Select required value={String(value)} onChange={(event) => set(event.target.value)}>
+          <Select required disabled={busy} value={String(value)} onChange={(event) => set(event.target.value)}>
             {field.options.map(([option, label]) => (
               <option key={option} value={option}>
                 {label}
@@ -87,14 +87,14 @@ function FormField({ field, record, values, set }: { field: FieldSpec; record: S
     case "utc":
       return (
         <Field label={field.label}>
-          <Input required type="datetime-local" value={String(value)} onChange={(event) => set(event.target.value)} />
+          <Input required disabled={busy} type="datetime-local" value={String(value)} onChange={(event) => set(event.target.value)} />
         </Field>
       );
     case "amount":
       return (
         <div className="flex flex-col gap-2">
           <Field label={<Marked label={field.label} mark={field.readOnly ? "Fixed" : undefined} />} hint={field.chip ? <Status presentation={badge(field.chip)} /> : undefined}>
-            <Input autoComplete="off" inputMode="decimal" readOnly={field.readOnly} required value={String(value)} onChange={(event) => set(event.target.value)} />
+            <Input autoComplete="off" inputMode="decimal" readOnly={field.readOnly} disabled={busy} required value={String(value)} onChange={(event) => set(event.target.value)} />
           </Field>
           <SharePreview record={record} value={String(value)} decimals={field.decimals} />
         </div>
@@ -105,11 +105,11 @@ function FormField({ field, record, values, set }: { field: FieldSpec; record: S
       const label = <Marked label={field.label} mark={field.private ? "Private" : undefined} />;
       return field.kind === "textarea" ? (
         <Field label={label}>
-          <Textarea required={required} placeholder={field.placeholder} rows={3} value={String(value)} onChange={(event) => set(event.target.value)} />
+          <Textarea required={required} disabled={busy} placeholder={field.placeholder} rows={3} value={String(value)} onChange={(event) => set(event.target.value)} />
         </Field>
       ) : (
         <Field label={label}>
-          <Input autoComplete="off" required={required} placeholder={field.placeholder} spellCheck={false} value={String(value)} onChange={(event) => set(event.target.value)} />
+          <Input autoComplete="off" required={required} disabled={busy} placeholder={field.placeholder} spellCheck={false} value={String(value)} onChange={(event) => set(event.target.value)} />
         </Field>
       );
     }
@@ -149,7 +149,7 @@ export function ActionForm({ action, record, onSend }: ActionFormProps) {
       {spec.fields
         .filter((field) => fieldShown(field, values))
         .map((field) => (
-          <FormField key={field.name} field={field} record={record} values={values} set={(value) => setValues((current) => ({ ...current, [field.name]: value }))} />
+          <FormField key={field.name} field={field} record={record} values={values} busy={busy} set={(value) => setValues((current) => ({ ...current, [field.name]: value }))} />
         ))}
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       <Button type="submit" variant="outline" className="self-start" loading={busy}>
