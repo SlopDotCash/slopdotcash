@@ -56,3 +56,13 @@ export const maintainerTerms = {
   pauseDisputes,
   pauseDays: pauseSeconds / daySeconds,
 } as const;
+
+/** @throws {never} */
+export function consentKey(repository: string, number: number, askedMinor: number): string {
+  return `${repository}#${String(number)}:${String(askedMinor)}`;
+}
+
+/** @throws {never} */
+export function consentGiven(agreedFor: string | null, repository: string, number: number, askedMinor: number): boolean {
+  return agreedFor === consentKey(repository, number, askedMinor);
+}

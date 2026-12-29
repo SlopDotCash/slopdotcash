@@ -11,7 +11,7 @@ import { loginHrefFor, useSession } from "../../app/useSession.ts";
 import { useQuery } from "../points/query.ts";
 import { type CardPullView, loadPull, openStripe, pullKey } from "./cards.vibe";
 import { price } from "./money.ts";
-import { blockedPlace, cardTerms, consentTo } from "./terms.ts";
+import { blockedPlace, cardTerms, consentGiven, consentKey, consentTo } from "./terms.ts";
 import { pullUrl, utc } from "./text.ts";
 
 export interface CardAddress {
@@ -81,12 +81,14 @@ function Rule({ pull }: { pull: CardPullView }) {
 
 function AgreeForm({ runtime, actor, repository, number, askedMinor }: { runtime: PageRuntime; actor: string; repository: string; number: number; askedMinor: number }) {
   const id = useId();
-  const [agreed, setAgreed] = useState(false);
-  const [missing, setMissing] = useState(false);
+  const [agreedFor, setAgreedFor] = useState<string | null>(null);
+  const [missingFor, setMissingFor] = useState<string | null>(null);
+  const agreed = consentGiven(agreedFor, repository, number, askedMinor);
+  const missing = missingFor === consentKey(repository, number, askedMinor);
   const { busy, error, act } = useAction(runtime, "Stripe did not answer. Try again in a few minutes.");
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    setMissing(!agreed);
+    setMissingFor(agreed ? null : consentKey(repository, number, askedMinor));
     if (agreed) act(openStripe(actor, repository, number), (url) => location.assign(url));
   };
   return (
@@ -99,8 +101,8 @@ function AgreeForm({ runtime, actor, repository, number, askedMinor }: { runtime
           invalid={missing}
           aria-describedby={missing ? `${id}-missing` : undefined}
           onCheckedChange={(next) => {
-            setAgreed(next === true);
-            setMissing(false);
+            setAgreedFor(next === true ? consentKey(repository, number, askedMinor) : null);
+            setMissingFor(null);
           }}
         />
         <Label htmlFor={id} className="leading-prose">
