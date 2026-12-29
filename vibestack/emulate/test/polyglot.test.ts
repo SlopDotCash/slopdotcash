@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin clevertap-moengage-sezzle SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-clevertap-moengage-sezzle-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.clevertap.Client", "import com.moengage.Client", "import com.sezzle.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["clevertap", "moengage", "sezzle"]);
+  });
+});
