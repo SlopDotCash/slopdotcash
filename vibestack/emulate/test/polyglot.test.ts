@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees fal-together-fireworks SDK imports", () => {
+    const root = makeTempDir("vs-emu-fal-together-fireworks-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "@fal-ai/client";',
+        'import x1 from "together-ai";',
+        'import x2 from "fireworks-ai";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["fal", "fireworks", "together"]);
+  });
+});
