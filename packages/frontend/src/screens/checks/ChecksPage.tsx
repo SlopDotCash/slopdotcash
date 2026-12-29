@@ -142,7 +142,7 @@ function DepositTerms() {
   );
 }
 
-function DeliverForm({ shared, check }: { shared: Shared; check: CheckView }) {
+export function DeliverForm({ shared, check }: { shared: Shared; check: CheckView }) {
   const [verdict, setVerdict] = useState("");
   const [notes, setNotes] = useState("");
   const [evidence, setEvidence] = useState("");
@@ -167,19 +167,19 @@ function DeliverForm({ shared, check }: { shared: Shared; check: CheckView }) {
   return (
     <form className="flex flex-col gap-3" onSubmit={submit}>
       <Field label="Verdict">
-        <Select value={verdict} onChange={(event) => setVerdict(event.target.value)}>
+        <Select value={verdict} disabled={shared.busy} onChange={(event) => setVerdict(event.target.value)}>
           <option value="">Choose a verdict</option>
           {verdicts.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
         </Select>
       </Field>
       <Field label="Notes">
-        <Textarea rows={4} value={notes} onChange={(event) => setNotes(event.target.value)} />
+        <Textarea rows={4} value={notes} disabled={shared.busy} onChange={(event) => setNotes(event.target.value)} />
       </Field>
       <Field label={required ? "Recording or step log SHA-256" : "Recording or step log SHA-256 (optional)"}>
-        <Input className="font-mono" value={evidence} onChange={(event) => setEvidence(event.target.value)} />
+        <Input className="font-mono" value={evidence} disabled={shared.busy} onChange={(event) => setEvidence(event.target.value)} />
       </Field>
       <Field label="Recording or step log size in bytes" error={problem || undefined}>
-        <Input inputMode="numeric" value={bytes} onChange={(event) => setBytes(event.target.value)} />
+        <Input inputMode="numeric" value={bytes} disabled={shared.busy} onChange={(event) => setBytes(event.target.value)} />
       </Field>
       <div>
         <Button type="submit" loading={shared.busy}>Deliver</Button>
@@ -188,7 +188,7 @@ function DeliverForm({ shared, check }: { shared: Shared; check: CheckView }) {
   );
 }
 
-function DisputeForm({ shared, check }: { shared: Shared; check: CheckView }) {
+export function DisputeForm({ shared, check }: { shared: Shared; check: CheckView }) {
   const [reason, setReason] = useState("");
   const [problem, setProblem] = useState("");
   const submit = (event: FormEvent) => {
@@ -201,7 +201,7 @@ function DisputeForm({ shared, check }: { shared: Shared; check: CheckView }) {
   return (
     <form className="flex flex-col gap-3" onSubmit={submit}>
       <Field label="Dispute reason" error={problem || undefined}>
-        <Textarea rows={3} value={reason} onChange={(event) => setReason(event.target.value)} />
+        <Textarea rows={3} value={reason} disabled={shared.busy} onChange={(event) => setReason(event.target.value)} />
       </Field>
       <div>
         <Button type="submit" variant="outline" loading={shared.busy}>Dispute</Button>
@@ -309,7 +309,7 @@ function CheckCard({ shared, check }: { shared: Shared; check: CheckView }) {
   );
 }
 
-function RequestForm({ shared, shareBps }: { shared: Shared; shareBps: number }) {
+export function RequestForm({ shared, shareBps }: { shared: Shared; shareBps: number }) {
   const redactedId = useId();
   const [kind, setKind] = useState<string>("ManualQa");
   const [repositoryId, setRepositoryId] = useState("");
@@ -356,38 +356,38 @@ function RequestForm({ shared, shareBps }: { shared: Shared; shareBps: number })
   return (
     <form className={card} onSubmit={submit} aria-label="Request a check">
       <Field label="Kind">
-        <Select value={kind} onChange={(event) => setKind(event.target.value)}>
+        <Select value={kind} disabled={shared.busy} onChange={(event) => setKind(event.target.value)}>
           {checkKinds.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
         </Select>
       </Field>
       <Field label="Repository ID">
-        <Input inputMode="numeric" value={repositoryId} onChange={(event) => setRepositoryId(event.target.value)} />
+        <Input inputMode="numeric" value={repositoryId} disabled={shared.busy} onChange={(event) => setRepositoryId(event.target.value)} />
       </Field>
       <Field label="Base revision">
-        <Input className="font-mono" value={baseRevision} onChange={(event) => setBaseRevision(event.target.value)} />
+        <Input className="font-mono" value={baseRevision} disabled={shared.busy} onChange={(event) => setBaseRevision(event.target.value)} />
       </Field>
       <Field label="Diff SHA-256">
-        <Input className="font-mono" value={diffDigest} onChange={(event) => setDiffDigest(event.target.value)} />
+        <Input className="font-mono" value={diffDigest} disabled={shared.busy} onChange={(event) => setDiffDigest(event.target.value)} />
       </Field>
       <Field label="Brief SHA-256">
-        <Input className="font-mono" value={summaryDigest} onChange={(event) => setSummaryDigest(event.target.value)} />
+        <Input className="font-mono" value={summaryDigest} disabled={shared.busy} onChange={(event) => setSummaryDigest(event.target.value)} />
       </Field>
       <Field label="Package size in bytes">
-        <Input inputMode="numeric" value={packageBytes} onChange={(event) => setPackageBytes(event.target.value)} />
+        <Input inputMode="numeric" value={packageBytes} disabled={shared.busy} onChange={(event) => setPackageBytes(event.target.value)} />
       </Field>
       <Field label={handsOn(kind as Parameters<typeof handsOn>[0]) ? "Test steps" : "Test steps (optional)"}>
-        <Textarea rows={4} maxLength={8000} value={steps} onChange={(event) => setSteps(event.target.value)} />
+        <Textarea rows={4} maxLength={8000} value={steps} disabled={shared.busy} onChange={(event) => setSteps(event.target.value)} />
       </Field>
       {kind === "DeviceTest" ? (
         <Field label="Device, browser and system">
-          <Input value={environment} onChange={(event) => setEnvironment(event.target.value)} />
+          <Input value={environment} disabled={shared.busy} onChange={(event) => setEnvironment(event.target.value)} />
         </Field>
       ) : null}
       <Field label="Fee in USDC (1.00 to 500.00)">
-        <Input inputMode="decimal" value={fee} onChange={(event) => setFee(event.target.value)} />
+        <Input inputMode="decimal" value={fee} disabled={shared.busy} onChange={(event) => setFee(event.target.value)} />
       </Field>
       <div className="flex items-start gap-3">
-        <Checkbox id={redactedId} checked={redacted} onCheckedChange={(checked) => setRedacted(checked === true)} />
+        <Checkbox id={redactedId} checked={redacted} disabled={shared.busy} onCheckedChange={(checked) => setRedacted(checked === true)} />
         <Label htmlFor={redactedId}>The package holds no credentials, keys or secrets.</Label>
       </div>
       <p className="text-muted-foreground">The checker receives {sharePercent(shareBps)} of the fee and Slop the rest.</p>
