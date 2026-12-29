@@ -18,7 +18,7 @@ import { BrowserSession } from "../src/session/browserSession.vibe";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const json = (status: number, body: unknown) =>
-  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  Promise.resolve(new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }));
 
 const route: Route = { kind: "Prize", projectId: "", cycleId: "", login: "", owner: "", repo: "", number: "", caseId: "", prizeId: "pz_1" };
 
@@ -55,7 +55,7 @@ it("a failed prize refresh keeps the last loaded prize labelled stale", async ()
     chain: { readAt: now, freeBalance: "100000000", totalDeposited: "100000000", funded: true, frozen: false },
   };
   let failRefresh = false;
-  const fetcher: typeof globalThis.fetch = async (input, init) => {
+  const fetcher: typeof globalThis.fetch = (input, init) => {
     const request = new Request(input, init);
     const path = new URL(request.url, "https://slop.cash").pathname;
     if (path === "/api/v1/project-session") return json(200, { session: null });
@@ -115,7 +115,7 @@ it("a failed sponsor programme refresh keeps the last loaded programme and its s
     updatedAt: "2026-12-06T00:00:00.000Z",
   };
   let failRefresh = false;
-  const fetcher: typeof globalThis.fetch = async (input, init) => {
+  const fetcher: typeof globalThis.fetch = (input, init) => {
     const request = new Request(input, init);
     const path = new URL(request.url, "https://slop.cash").pathname;
     if (path === "/api/v1/project-session")

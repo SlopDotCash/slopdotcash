@@ -163,9 +163,11 @@ function ProgrammeDetail({ runtime, id }: { runtime: PageRuntime; id: string }) 
   const key = `sponsor-programme:${id}`;
   const state = useOnce(runtime, key, () => loadSponsorProgramme(id));
   const [statusNotice, setStatusNotice] = useState("");
-  const [held, setHeld] = useState<SponsorProgrammeDetail | null>(null);
-  if (state.status === "done" && state.value.kind === "found" && held !== state.value.detail) setHeld(state.value.detail);
-  const detail = state.status === "done" && state.value.kind === "found" ? state.value.detail : held;
+  const [held, setHeld] = useState<{ readonly id: string; readonly detail: SponsorProgrammeDetail } | null>(null);
+  if (state.status === "done" && state.value.kind === "found" && held?.detail !== state.value.detail) setHeld({ id, detail: state.value.detail });
+  if (state.status === "done" && state.value.kind === "notFound" && held?.id === id) setHeld(null);
+  const heldDetail = held?.id === id ? held.detail : null;
+  const detail = state.status === "done" && state.value.kind === "found" ? state.value.detail : heldDetail;
   const stale = state.status !== "done" && detail !== null;
   return (
     <PageShell width="lg" gap="6">

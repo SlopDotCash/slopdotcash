@@ -90,6 +90,7 @@ export function PrizeView({ runtime, route, followMs, stepWaitMs }: PageProps & 
   const [registrationRefusal, setRegistrationRefusal] = useState("");
   const [held, setHeld] = useState<{ readonly id: string; readonly pot: PrizePot } | null>(null);
   if (read.status === "done" && read.value !== null && held?.pot !== read.value) setHeld({ id, pot: read.value });
+  if (read.status === "done" && read.value === null && held?.id === id) setHeld(null);
   const heldPot = held?.id === id ? held.pot : null;
   const stale = read.status !== "done" && heldPot !== null;
   const reload = () => retryOnce(section, potKey(id));
