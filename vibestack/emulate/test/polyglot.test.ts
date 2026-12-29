@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees bugsnag-pingidentity-forgerock SDK imports", () => {
+    const root = makeTempDir("vs-emu-bugsnag-pingidentity-forgerock-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "bugsnag";',
+        'import x1 from "pingidentity";',
+        'import x2 from "forgerock";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bugsnag", "forgerock", "pingidentity"]);
+  });
+});
