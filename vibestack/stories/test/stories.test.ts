@@ -387,7 +387,7 @@ it("rewrites only what a change touches, and removes what a deleted component le
   writeFileSync(join(root, "gen/views.ts"), 'export type Event = { type: "open" };\n');
   edit("src/Tag.tsx", (text) => text.replace("export function Tag", "/** @model spec/views.md */\nexport function Tag"));
   expect(run().diagnostics).toEqual([
-    'Meter: `bounds` of "value" must be written out as two numbers, `[least, greatest]`, in Meter.meta.ts',
+    'Meter: `bounds` of "value" must be written out as two finite numbers, `[least, greatest]` with least no greater than greatest, in Meter.meta.ts',
     "Meter: `snapshot` is no field of ComponentMeta (vibestack/stories/meta.ts) and is not read; remove it from Meter.meta.ts",
     "Tag: @model spec/views.md has no state to show: views.ts exports no `initial`; name the spec whose model holds what it shows",
   ]);
