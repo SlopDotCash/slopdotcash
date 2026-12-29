@@ -61,6 +61,8 @@ describe('WebM block track media kind (spec/contributor/artifactTransport.md, "E
   it("requires a real track number on SimpleBlock and BlockGroup Block payload alike", () => {
     expect(mediaKind(webm(element("a3", blockPayload(0x81))), true)).toBe("video");
     expect(mediaKind(webm(element("a0", element("a1", blockPayload(0x81)))), true)).toBe("video");
+    expect(mediaKind(webm(element("a3", blockPayload(0x82))), true)).toBeNull();
+    expect(mediaKind(webm(element("a0", element("a1", blockPayload(0x82)))), true)).toBeNull();
     for (const firstByte of [0x00, 0x80, 0xff]) {
       expect(mediaKind(webm(element("a3", blockPayload(firstByte))), true)).toBeNull();
       expect(mediaKind(webm(element("a0", element("a1", blockPayload(firstByte)))), true)).toBeNull();

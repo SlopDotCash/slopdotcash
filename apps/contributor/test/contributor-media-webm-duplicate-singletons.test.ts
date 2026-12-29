@@ -27,7 +27,7 @@ const videoSettings = element(
   "e0",
   concatBytes([element("b0", Uint8Array.of(0x02, 0x80)), element("ba", Uint8Array.of(0x01, 0x68))]),
 );
-const videoTrack = element("ae", concatBytes([element("83", Uint8Array.of(1)), videoSettings]));
+const videoTrack = element("ae", concatBytes([element("d7", Uint8Array.of(1)), element("83", Uint8Array.of(1)), videoSettings]));
 const audioTrack = element("ae", element("83", Uint8Array.of(2)));
 
 function webm(headerChildren: ReadonlyArray<Uint8Array>, segmentChildren: ReadonlyArray<Uint8Array>): Uint8Array {

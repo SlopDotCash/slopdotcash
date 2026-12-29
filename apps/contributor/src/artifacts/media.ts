@@ -540,31 +540,35 @@ function onlyEbmlElement(children: ReadonlyArray<EbmlElement> | null | undefined
   return found.length === 1 ? found[0] : undefined;
 }
 
-function webmHasVideoTrack(bytes: Uint8Array, tracks: EbmlElement): boolean {
+function webmVideoTrackNumbers(bytes: Uint8Array, tracks: EbmlElement): ReadonlySet<number> {
   const entries = ebmlChildren(bytes, tracks.payloadStart, tracks.end)?.filter((element) => element.id === "ae" && !element.truncated) ?? [];
-  return entries.some((track) => {
+  const numbers = new Set<number>();
+  for (const track of entries) {
     const children = ebmlChildren(bytes, track.payloadStart, track.end);
     const kind = onlyEbmlElement(children, "83");
     const settings = onlyEbmlElement(children, "e0");
-    if (ebmlUnsigned(bytes, kind) !== 1 || settings === undefined || settings.truncated) return false;
+    if (ebmlUnsigned(bytes, kind) !== 1 || settings === undefined || settings.truncated) continue;
     const videoChildren = ebmlChildren(bytes, settings.payloadStart, settings.end);
     const width = ebmlUnsigned(bytes, onlyEbmlElement(videoChildren, "b0"));
     const height = ebmlUnsigned(bytes, onlyEbmlElement(videoChildren, "ba"));
-    return width !== null && height !== null && usefulImageDimensions(width, height);
-  });
+    if (width === null || height === null || !usefulImageDimensions(width, height)) continue;
+    const number = ebmlUnsigned(bytes, onlyEbmlElement(children, "d7"));
+    if (number !== null && number > 0) numbers.add(number);
+  }
+  return numbers;
 }
 
-function webmBlockHasPayload(bytes: Uint8Array, block: EbmlElement): boolean {
+function webmBlockHasPayload(bytes: Uint8Array, block: EbmlElement, videoTracks: ReadonlySet<number>): boolean {
   const track = ebmlVint(bytes, block.payloadStart);
-  return block.availableEnd - block.payloadStart >= 256 && track !== null && !track.unknown && track.value > 0;
+  return block.availableEnd - block.payloadStart >= 256 && track !== null && !track.unknown && videoTracks.has(track.value);
 }
 
-function webmClusterHasPayload(bytes: Uint8Array, cluster: EbmlElement, complete: boolean): boolean {
+function webmClusterHasPayload(bytes: Uint8Array, cluster: EbmlElement, complete: boolean, videoTracks: ReadonlySet<number>): boolean {
   return (ebmlChildren(bytes, cluster.payloadStart, cluster.availableEnd, complete) ?? []).some((child) => {
-    if (child.id === "a3") return webmBlockHasPayload(bytes, child);
+    if (child.id === "a3") return webmBlockHasPayload(bytes, child, videoTracks);
     if (child.id !== "a0") return false;
     const block = ebmlChildren(bytes, child.payloadStart, child.availableEnd, complete)?.find((element) => element.id === "a1");
-    return block !== undefined && webmBlockHasPayload(bytes, block);
+    return block !== undefined && webmBlockHasPayload(bytes, block, videoTracks);
   });
 }
 
@@ -577,9 +581,10 @@ function webmMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
   if (segment?.id !== "18538067") return null;
   const children = ebmlChildren(bytes, segment.payloadStart, segment.availableEnd, complete);
   const tracks = onlyEbmlElement(children, "1654ae6b");
-  const hasClusterPayload = children?.some((element) => element.id === "1f43b675" && webmClusterHasPayload(bytes, element, complete)) ?? false;
-  if (tracks === undefined || tracks.truncated || !hasClusterPayload) return null;
-  return webmHasVideoTrack(bytes, tracks) ? video : null;
+  if (tracks === undefined || tracks.truncated) return null;
+  const videoTracks = webmVideoTrackNumbers(bytes, tracks);
+  const hasClusterPayload = children?.some((element) => element.id === "1f43b675" && webmClusterHasPayload(bytes, element, complete, videoTracks)) ?? false;
+  return videoTracks.size > 0 && hasClusterPayload ? video : null;
 }
 
 /** @throws {never} */
