@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names coinsph-truemoney-touchngo hosts", () => {
+    const root = makeTempDir("vs-emu-coinsph-truemoney-touchngo-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://api.coinsph.com";',
+        'export const u1 = "https://api.truemoney.com";',
+        'export const u2 = "https://api.touchngo.com";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["coinsph", "touchngo", "truemoney"]);
+  });
+});
