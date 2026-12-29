@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin tamara-scalapay-alma SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-tamara-scalapay-alma-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.tamara.Client", "import com.scalapay.Client", "import com.alma.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["alma", "scalapay", "tamara"]);
+  });
+});
