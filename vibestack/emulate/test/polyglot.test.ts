@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees postgraphile-kysely-typeorm SDK imports", () => {
+    const root = makeTempDir("vs-emu-postgraphile-kysely-typeorm-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "postgraphile";',
+        'import x1 from "kysely";',
+        'import x2 from "typeorm";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["kysely", "postgraphile", "typeorm"]);
+  });
+});
