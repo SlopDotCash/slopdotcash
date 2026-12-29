@@ -344,21 +344,21 @@ export function BlogEditor({ view, onSave, onAct, onUpload, onRetry }: EditorPro
           Status: <PostState post={post ?? { status, publishedAt: null }} />
         </p>
         <Field label="Title">
-          <Input value={fields.title} maxLength={160} onChange={(event) => set({ title: event.target.value })} />
+          <Input value={fields.title} maxLength={160} disabled={page.writing} onChange={(event) => set({ title: event.target.value })} />
         </Field>
         <Field label="Slug" hint={post?.everPublished === true ? "Fixed once published." : "3 to 80 lowercase letters, digits and hyphens."}>
-          <Input value={fields.slug} maxLength={80} disabled={post?.everPublished === true} spellCheck={false} autoCapitalize="none" onChange={(event) => set({ slug: event.target.value })} />
+          <Input value={fields.slug} maxLength={80} disabled={page.writing || post?.everPublished === true} spellCheck={false} autoCapitalize="none" onChange={(event) => set({ slug: event.target.value })} />
         </Field>
         <Field label="Summary" hint="At most 300 characters.">
-          <Textarea value={fields.summary} maxLength={300} rows={3} onChange={(event) => set({ summary: event.target.value })} />
+          <Textarea value={fields.summary} maxLength={300} rows={3} disabled={page.writing} onChange={(event) => set({ summary: event.target.value })} />
         </Field>
         <Field label="Author name">
-          <Input value={fields.authorName} maxLength={80} onChange={(event) => set({ authorName: event.target.value })} />
+          <Input value={fields.authorName} maxLength={80} disabled={page.writing} onChange={(event) => set({ authorName: event.target.value })} />
         </Field>
         <div className="flex flex-wrap items-center gap-3">
           <MediaButton label="Upload cover" accept={mediaAccept.image} disabled={!canUpload} onFile={(file) => upload(file, "cover", (media) => { setCover(media); set({ coverMediaId: media.id }); })} />
           {cover === null ? null : (
-            <Button variant="ghost" size="sm" onClick={() => { setCover(null); set({ coverMediaId: null }); }}>
+            <Button variant="ghost" size="sm" disabled={page.writing} onClick={() => { setCover(null); set({ coverMediaId: null }); }}>
               Remove cover
             </Button>
           )}
@@ -379,16 +379,16 @@ export function BlogEditor({ view, onSave, onAct, onUpload, onRetry }: EditorPro
           </div>
         ) : null}
         <div role="toolbar" aria-label="Formatting" className="flex gap-1 rounded-lg border border-border p-1">
-          <Button variant="ghost" size="sm" aria-label="Bold" onMouseDown={(event) => event.preventDefault()} onClick={() => format("**", "**")}>
+          <Button variant="ghost" size="sm" aria-label="Bold" disabled={page.writing} onMouseDown={(event) => event.preventDefault()} onClick={() => format("**", "**")}>
             <Bold aria-hidden className="size-4" />
           </Button>
-          <Button variant="ghost" size="sm" aria-label="Italic" onMouseDown={(event) => event.preventDefault()} onClick={() => format("*", "*")}>
+          <Button variant="ghost" size="sm" aria-label="Italic" disabled={page.writing} onMouseDown={(event) => event.preventDefault()} onClick={() => format("*", "*")}>
             <Italic aria-hidden className="size-4" />
           </Button>
-          <Button variant="ghost" size="sm" aria-label="Code" onMouseDown={(event) => event.preventDefault()} onClick={() => format("`", "`")}>
+          <Button variant="ghost" size="sm" aria-label="Code" disabled={page.writing} onMouseDown={(event) => event.preventDefault()} onClick={() => format("`", "`")}>
             <Code aria-hidden className="size-4" />
           </Button>
-          <Button variant="ghost" size="sm" aria-label="Link" onMouseDown={(event) => event.preventDefault()} onClick={() => format("[", "](https://)")}>
+          <Button variant="ghost" size="sm" aria-label="Link" disabled={page.writing} onMouseDown={(event) => event.preventDefault()} onClick={() => format("[", "](https://)")}>
             <Link2 aria-hidden className="size-4" />
           </Button>
         </div>
@@ -396,27 +396,27 @@ export function BlogEditor({ view, onSave, onAct, onUpload, onRetry }: EditorPro
           {fields.body.map(({ key, block }, index) => (
             <li key={key} className="flex flex-col gap-2 rounded-xl border border-border p-3">
               <div className="flex flex-wrap items-center gap-2">
-                <Select aria-label={`Block ${index + 1} kind`} value={kindOf(block)} onChange={(event) => putBlock(key, blockOf(event.target.value as BlockKind, textOf(block)))}>
+                <Select aria-label={`Block ${index + 1} kind`} value={kindOf(block)} disabled={page.writing} onChange={(event) => putBlock(key, blockOf(event.target.value as BlockKind, textOf(block)))}>
                   {blockKinds.map((each) => (
                     <option key={each.kind} value={each.kind}>
                       {each.label}
                     </option>
                   ))}
                 </Select>
-                <Button variant="ghost" size="sm" aria-label="Move up" disabled={index === 0} onClick={() => move(index, -1)}>
+                <Button variant="ghost" size="sm" aria-label="Move up" disabled={page.writing || index === 0} onClick={() => move(index, -1)}>
                   <ArrowUp aria-hidden className="size-4" />
                 </Button>
-                <Button variant="ghost" size="sm" aria-label="Move down" disabled={index === fields.body.length - 1} onClick={() => move(index, 1)}>
+                <Button variant="ghost" size="sm" aria-label="Move down" disabled={page.writing || index === fields.body.length - 1} onClick={() => move(index, 1)}>
                   <ArrowDown aria-hidden className="size-4" />
                 </Button>
-                <Button variant="ghost" size="sm" aria-label="Remove" disabled={fields.body.length === 1} onClick={() => setBody((body) => body.filter((each) => each.key !== key))}>
+                <Button variant="ghost" size="sm" aria-label="Remove" disabled={page.writing || fields.body.length === 1} onClick={() => setBody((body) => body.filter((each) => each.key !== key))}>
                   <Trash2 aria-hidden className="size-4" />
                 </Button>
               </div>
               {block.kind === "image" ? (
                 <div className="flex flex-wrap items-center gap-2">
                   <MediaButton label="Upload image" accept={mediaAccept.image} disabled={!canUpload} onFile={(file) => upload(file, "image", (media) => editBlock(key, (edited) => withMedia(edited, "image", media.id)))} />
-                  <Input aria-label="Alt text" placeholder="Alt text" value={block.alt} onChange={(event) => putBlock(key, { ...block, alt: event.target.value })} />
+                  <Input aria-label="Alt text" placeholder="Alt text" value={block.alt} disabled={page.writing} onChange={(event) => putBlock(key, { ...block, alt: event.target.value })} />
                 </div>
               ) : null}
               {block.kind === "video" ? (
@@ -424,16 +424,17 @@ export function BlogEditor({ view, onSave, onAct, onUpload, onRetry }: EditorPro
               ) : null}
               {block.kind === "xpost" ? (
                 <div className="flex flex-col gap-2">
-                  <Input aria-label="Post URL" placeholder="https://x.com/…/status/…" value={block.url} onChange={(event) => putBlock(key, { ...block, url: event.target.value })} />
-                  <Input aria-label="Author" placeholder="@handle" value={block.author} onChange={(event) => putBlock(key, { ...block, author: event.target.value })} />
+                  <Input aria-label="Post URL" placeholder="https://x.com/…/status/…" value={block.url} disabled={page.writing} onChange={(event) => putBlock(key, { ...block, url: event.target.value })} />
+                  <Input aria-label="Author" placeholder="@handle" value={block.author} disabled={page.writing} onChange={(event) => putBlock(key, { ...block, author: event.target.value })} />
                 </div>
               ) : null}
-              {block.kind === "quote" ? <Input aria-label="Source" placeholder="Source" value={block.cite} onChange={(event) => putBlock(key, { ...block, cite: event.target.value })} /> : null}
-              {block.kind === "code" ? <Input aria-label="Language" placeholder="Language" value={block.language} onChange={(event) => putBlock(key, { ...block, language: event.target.value })} /> : null}
+              {block.kind === "quote" ? <Input aria-label="Source" placeholder="Source" value={block.cite} disabled={page.writing} onChange={(event) => putBlock(key, { ...block, cite: event.target.value })} /> : null}
+              {block.kind === "code" ? <Input aria-label="Language" placeholder="Language" value={block.language} disabled={page.writing} onChange={(event) => putBlock(key, { ...block, language: event.target.value })} /> : null}
               <Textarea
                 aria-label={`Block ${index + 1} text`}
                 rows={block.kind === "code" || block.kind === "list" ? 6 : 3}
                 value={textOf(block)}
+                disabled={page.writing}
                 className={block.kind === "code" ? "font-mono" : undefined}
                 onFocus={(event) => {
                   focusedRef.current = { key, element: event.currentTarget };
@@ -443,12 +444,12 @@ export function BlogEditor({ view, onSave, onAct, onUpload, onRetry }: EditorPro
             </li>
           ))}
         </ol>
-        <Button variant="outline" onClick={() => setBody((body) => [...body, editedBlock(blankBlock)])}>
+        <Button variant="outline" disabled={page.writing} onClick={() => setBody((body) => [...body, editedBlock(blankBlock)])}>
           <Plus aria-hidden className="size-4" /> Add block
         </Button>
         {wasLive ? null : (
           <Field label="Publish date" hint={dateHint}>
-            <Input type="datetime-local" max={lastPublishDate} value={publishDate} onChange={(event) => setPublishDate(event.target.value)} />
+            <Input type="datetime-local" max={lastPublishDate} value={publishDate} disabled={page.writing} onChange={(event) => setPublishDate(event.target.value)} />
           </Field>
         )}
         {view.problem === undefined ? null : <Alert variant="destructive">{view.problem}</Alert>}
