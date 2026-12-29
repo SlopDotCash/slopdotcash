@@ -261,6 +261,10 @@ describe("detectTargetPresets & remote layering", () => {
     expect(route("npx", ["-p", "typescript", "tsc", "--version"], needs)).toEqual({ where: "remote", argv: ["npx", "-p", "typescript", "tsc", "--version"], script: "tsc" });
     expect(route("pnpx", ["--package", "typescript", "tsc"], needs)).toEqual({ where: "remote", argv: ["pnpm", "dlx", "--package", "typescript", "tsc"], script: "tsc" });
     expect(route("pnpm", ["dlx", "--package=typescript", "tsc"], needs)).toEqual({ where: "remote", argv: ["pnpm", "dlx", "--package=typescript", "tsc"], script: "tsc" });
+    // Values of other npx options are not the program either.
+    expect(route("npx", ["--shell", "/bin/bash", "tsc"], needs)).toEqual({ where: "remote", argv: ["npx", "--shell", "/bin/bash", "tsc"], script: "tsc" });
+    expect(route("npx", ["--prefix", "/tmp/x", "tsc"], needs)).toEqual({ where: "remote", argv: ["npx", "--prefix", "/tmp/x", "tsc"], script: "tsc" });
+    expect(route("npx", ["-c", "vibestack device"], needs)).toEqual({ where: "remote", argv: ["npx", "-c", "vibestack device"], script: null });
   });
 
   it("merges empty preset layers cleanly", () => {

@@ -350,11 +350,14 @@ function programScript(argv: readonly string[]): string | null {
   return SHIMMED.some((tool) => tool === name) ? scriptOf(name as Tool, argv.slice(1)) : name ?? null;
 }
 
-/** Where the program an `npx`-style line runs starts: past the packages `-p`/`--package` name for it, which are not it. */
+/** `npx`-style options that take a value, which is not the program: the packages named, the shell/prefix to run under, and the command `-c`/`--call` runs instead of a program. */
+const NPX_VALUE_FLAGS = new Set(["-p", "--package", "--shell", "--prefix", "-c", "--call"]);
+
+/** Where the program an `npx`-style line runs starts: past the values of its options, which are not it. */
 function afterPackages(args: readonly string[]): number {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
-    if (arg === "-p" || arg === "--package") i++;
+    if (NPX_VALUE_FLAGS.has(arg)) i++;
     else if (!arg.startsWith("-")) return i;
   }
   return -1;
