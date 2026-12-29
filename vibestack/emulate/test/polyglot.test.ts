@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin dlocal-brex-deel SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-dlocal-brex-deel-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.dlocal.Client", "import com.brex.Client", "import com.deel.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["brex", "deel", "dlocal"]);
+  });
+});
