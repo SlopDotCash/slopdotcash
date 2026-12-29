@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names surfshark-grammarly-quillbot hosts", () => {
+    const root = makeTempDir("vs-emu-surfshark-grammarly-quillbot-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://api.surfshark.com";',
+        'export const u1 = "https://api.grammarly.com";',
+        'export const u2 = "https://api.quillbot.com";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["grammarly", "quillbot", "surfshark"]);
+  });
+});
