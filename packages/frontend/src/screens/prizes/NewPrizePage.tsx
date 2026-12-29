@@ -43,7 +43,7 @@ function eventProjectOf(boot: RegistryBoot, projectId: string | undefined): (Sho
 const daySeconds = 86400;
 const secondsOf = (date: string) => Date.parse(`${date}T00:00:00Z`) / 1000;
 
-function RepositoryPicker({ names, picked, onChange }: { names: ReadonlyArray<string>; picked: ReadonlyArray<string>; onChange: (picked: ReadonlyArray<string>) => void }) {
+function RepositoryPicker({ names, picked, onChange, disabled }: { names: ReadonlyArray<string>; picked: ReadonlyArray<string>; onChange: (picked: ReadonlyArray<string>) => void; disabled: boolean }) {
   const id = useId();
   const [search, setSearch] = useState("");
   const wanted = search.trim().toLowerCase();
@@ -53,7 +53,7 @@ function RepositoryPicker({ names, picked, onChange }: { names: ReadonlyArray<st
       <legend className="mb-2 text-sm font-medium text-foreground">Repos</legend>
       <p className="text-sm text-muted-foreground">Pick 1 to {maxRepositories} repos of active projects listed on Slop.</p>
       <Field label="Find a repo">
-        <Input type="search" value={search} onChange={(event) => setSearch(event.target.value)} />
+        <Input type="search" value={search} disabled={disabled} onChange={(event) => setSearch(event.target.value)} />
       </Field>
       <ul className="flex flex-col gap-2">
         {matches.map((name, index) => (
@@ -61,7 +61,7 @@ function RepositoryPicker({ names, picked, onChange }: { names: ReadonlyArray<st
             <Checkbox
               id={`${id}-${index}`}
               checked={picked.includes(name)}
-              disabled={!picked.includes(name) && picked.length >= maxRepositories}
+              disabled={disabled || (!picked.includes(name) && picked.length >= maxRepositories)}
               onCheckedChange={(checked) => onChange(checked === true ? [...picked, name] : picked.filter((entry) => entry !== name))}
             />
             <Label htmlFor={`${id}-${index}`}>{name}</Label>
@@ -146,38 +146,38 @@ export function NewPrize({ runtime, open, projectId, onCreated }: { runtime: Pag
     return (
       <form className="flex flex-col gap-5" onSubmit={(event) => { event.preventDefault(); submit(); }}>
         <Field label="Title" hint="4 to 80 characters.">
-          <Input value={title} maxLength={80} onChange={(event) => setTitle(event.target.value)} />
+          <Input value={title} maxLength={80} disabled={busy} onChange={(event) => setTitle(event.target.value)} />
         </Field>
         <Field label="Description" hint="What the prize is for, 20 to 2,000 characters.">
-          <Textarea value={description} maxLength={2000} onChange={(event) => setDescription(event.target.value)} />
+          <Textarea value={description} maxLength={2000} disabled={busy} onChange={(event) => setDescription(event.target.value)} />
         </Field>
         {eventProject === undefined ? null : (
           <p>
             This pool splits by merged work in {eventProject.name}&apos;s event, from {formatDateTime(new Date(eventProject.event.start * 1000).toISOString())} to {formatDateTime(new Date(eventProject.event.deadline * 1000).toISOString())}: {repositories.join(", ")}.
           </p>
         )}
-        {eventProject !== undefined ? null : boot.status === "done" ? <RepositoryPicker names={activeRepositories(boot.value)} picked={picked} onChange={setPicked} /> : <Skeleton shape="form" label="Loading listed repos" />}
-        <RadioGroup legend="Network" value={network} onValueChange={(value) => { setNetwork(open.find((entry) => entry === value)); setTokenAddress(undefined); }} options={open.map((entry) => ({ value: entry, label: networkLabel(entry) }))} />
-        {eventProject !== undefined ? null : <RadioGroup legend="How the prize pays" value={rule} onValueChange={chooseRule} options={[{ value: "split", label: "Split by merged work" }, { value: "picks", label: "Sponsor picks winners" }]} />}
+        {eventProject !== undefined ? null : boot.status === "done" ? <RepositoryPicker names={activeRepositories(boot.value)} picked={picked} onChange={setPicked} disabled={busy} /> : <Skeleton shape="form" label="Loading listed repos" />}
+        <RadioGroup legend="Network" disabled={busy} value={network} onValueChange={(value) => { setNetwork(open.find((entry) => entry === value)); setTokenAddress(undefined); }} options={open.map((entry) => ({ value: entry, label: networkLabel(entry) }))} />
+        {eventProject !== undefined ? null : <RadioGroup legend="How the prize pays" disabled={busy} value={rule} onValueChange={chooseRule} options={[{ value: "split", label: "Split by merged work" }, { value: "picks", label: "Sponsor picks winners" }]} />}
         {effectiveRule === "split" ? <p className="text-sm text-muted-foreground">The split is published after the next full data update following the last day: within about a week, or a few days after month end for a calendar month.</p> : null}
-        {tokens.length > 1 ? <RadioGroup legend="Paid in" value={token.address} onValueChange={setTokenAddress} options={tokens.map((entry) => ({ value: entry.address, label: entry.stablecoin ? entry.symbol : `${entry.symbol} (project token)` }))} /> : null}
+        {tokens.length > 1 ? <RadioGroup legend="Paid in" disabled={busy} value={token.address} onValueChange={setTokenAddress} options={tokens.map((entry) => ({ value: entry.address, label: entry.stablecoin ? entry.symbol : `${entry.symbol} (project token)` }))} /> : null}
         <Field label={`Amount (${token.symbol})`} hint="At least 100.">
-          <Input inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} />
+          <Input inputMode="decimal" value={amount} disabled={busy} onChange={(event) => setAmount(event.target.value)} />
         </Field>
         {eventProject !== undefined ? null : <div className="grid gap-5 md:grid-cols-2">
           <Field label="Window starts (UTC)">
-            <Input type="date" value={start} onChange={(event) => setStart(event.target.value)} />
+            <Input type="date" value={start} disabled={busy} onChange={(event) => setStart(event.target.value)} />
           </Field>
           <Field label="Window ends (UTC)">
-            <Input type="date" value={end} onChange={(event) => setEnd(event.target.value)} />
+            <Input type="date" value={end} disabled={busy} onChange={(event) => setEnd(event.target.value)} />
           </Field>
         </div>}
         {windowTooLong ? <Alert variant="destructive">A split prize runs for at most {ANY_SPLIT_WINDOW_DAYS} days, or a calendar month when it ends on the 1st.</Alert> : null}
         <Field label="Payout days after the window" hint={`${minPayoutDays} to 90 days for awards before unused money can go back to you.`}>
-          <Input type="number" min={minPayoutDays} max={90} value={payoutDays} onChange={(event) => setPayoutDays(event.target.value)} />
+          <Input type="number" min={minPayoutDays} max={90} value={payoutDays} disabled={busy} onChange={(event) => setPayoutDays(event.target.value)} />
         </Field>
         <Field label="Other sponsor accounts" hint="Up to 10 GitHub logins, separated by commas. They never receive an award.">
-          <Input value={others} autoComplete="off" onChange={(event) => setOthers(event.target.value)} />
+          <Input value={others} autoComplete="off" disabled={busy} onChange={(event) => setOthers(event.target.value)} />
         </Field>
         {problem || error ? <Alert variant="destructive">{problem || error}</Alert> : null}
         <div>
