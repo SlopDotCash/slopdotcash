@@ -317,6 +317,10 @@ function literal(ts: typeof TS, given: TS.Expression | undefined, seen = new Set
     seen.add(node);
     const result = Object.fromEntries(
       node.properties.flatMap((p): [PropertyKey, unknown][] => {
+        if (ts.isSpreadAssignment(p)) {
+          const spread = literal(ts, p.expression, seen);
+          return spread && typeof spread === "object" && !Array.isArray(spread) && !(dynamic in spread) ? Object.entries(spread) : [[dynamic, true]];
+        }
         const name = p.name && key(ts, p.name);
         return name === undefined ? [[dynamic, true]] : [[name, ts.isPropertyAssignment(p) ? literal(ts, p.initializer, seen) : ts.isShorthandPropertyAssignment(p) ? literal(ts, p.name, seen) : dynamic]];
       }),
