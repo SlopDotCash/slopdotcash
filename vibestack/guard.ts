@@ -213,6 +213,7 @@ export function segments(command: string, cwd: string): Segment[] {
       if (/^\d+$/.test(word) || word === "&") word = "";
       endWord();
       if (command[i + 1] === ">") i++;
+      if (command[i + 1] === "|") i++;
       if (command[i + 1] === "&") {
         let at = i + 2;
         while (command[at] === " " || command[at] === "\t") at++;
