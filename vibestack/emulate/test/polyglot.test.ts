@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees audience-issuer-realm env vars", () => {
+    const root = makeTempDir("vs-emu-audience-issuer-realm-env-");
+    writeFiles(root, {
+      "src/env.ts": ["export const v0 = process.env.AUTH0_AUDIENCE;",
+        "export const v1 = process.env.OKTA_ISSUER;",
+        "export const v2 = process.env.KEYCLOAK_REALM;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["auth0", "keycloak", "okta"]);
+  });
+});
