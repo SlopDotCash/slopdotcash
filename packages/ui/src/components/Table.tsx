@@ -56,6 +56,11 @@ export function TableHead({ sort, onSort, scope = "col", className, children, ..
           {children}
           <Arrow aria-hidden className="size-3.5" />
         </button>
+      ) : sort && sort !== "none" ? (
+        <span className="inline-flex items-center gap-1">
+          {children}
+          <Arrow aria-hidden className="size-3.5" />
+        </span>
       ) : (
         children
       )}
