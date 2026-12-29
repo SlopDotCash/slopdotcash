@@ -461,6 +461,7 @@ it("resolves per-component @model tags, single boolean literals, meta onClick in
     "src/MetaClick.tsx": "export function MetaClick({ disabled, onClick }: { disabled?: boolean; onClick?: () => void }) { return <button disabled={disabled} onClick={onClick}>Go</button>; }\n",
     "src/MetaClick.meta.ts": "export const meta = { args: { onClick: () => {} } };\n",
     "src/FnText.tsx": 'export function FnText({ sample }: { sample: "x: fn()" | "y" }) { return <span>{sample}</span>; }\n',
+    "src/Close.tsx": 'export function Close({ "aria-label": ariaLabel = "Close", label }: { "aria-label"?: string; label: string }) { return <button aria-label={ariaLabel}>{label}</button>; }\n',
   });
 
   const generate = generator({ root: workspace });
@@ -497,4 +498,10 @@ it("resolves per-component @model tags, single boolean literals, meta onClick in
   const fnTextStory = readFileSync(join(workspace, "generated/stories/audit-fn-text.stories.tsx"), "utf8");
   expect(fnTextStory).toContain('const base = { sample: "x: fn()" };');
   expect(fnTextStory).not.toContain("storybook/test");
+
+  // A quoted prop name is destructured under an alias; its default is still the prop's.
+  expect(component("Close", result).props).toEqual([
+    { name: "aria-label", kind: "string", required: false, default: "Close" },
+    { name: "label", kind: "string", required: true },
+  ]);
 });

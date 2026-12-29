@@ -509,7 +509,11 @@ export function analyze(built: TS.Program, abs: string): Found[] {
     const { model, state } = (gen && spec ? readModel(ts, checker, gen, spec) : undefined) ?? {};
 
     const binding = body(ts, decl)?.parameters[0]?.name;
-    const taken = new Map((binding && ts.isObjectBindingPattern(binding) ? binding.elements : []).filter((e) => !e.dotDotDotToken).map((e) => [(e.propertyName ?? e.name).getText(), e.initializer]));
+    const taken = new Map((binding && ts.isObjectBindingPattern(binding) ? binding.elements : []).filter((e) => !e.dotDotDotToken)
+      .flatMap((e): [string, TS.Expression | undefined][] => {
+        const name = e.propertyName ? key(ts, e.propertyName) : e.name.getText();
+        return name === undefined ? [] : [[name, e.initializer]];
+      }));
     const mentioned = new Set([...Object.keys(meta?.args ?? {}), ...Object.values(meta?.examples ?? {}).flatMap((example) => Object.keys(example)), ...Object.keys(meta?.bounds ?? {}), ...(meta?.schema ?? [])]);
     const first = signature.parameters[0];
     const symbols = (first ? checker.getPropertiesOfType(checker.getTypeOfSymbolAtLocation(first, decl)) : [])
