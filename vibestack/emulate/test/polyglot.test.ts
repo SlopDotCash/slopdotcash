@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees amadeus-duffel-yelp SDK imports", () => {
+    const root = makeTempDir("vs-emu-amadeus-duffel-yelp-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "amadeus";',
+        'import x1 from "@duffel/api";',
+        'import x2 from "yelp-fusion";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["amadeus", "duffel", "yelp"]);
+  });
+});
