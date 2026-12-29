@@ -343,7 +343,16 @@ describe("U7: configurable remote-cache prefix and vite preview explore command"
     expect(isFreshDist(dir)).toBe(true);
     expect(resolveViteServeCommand(dir, "dev")).toContain(" preview --host 127.0.0.1 --port 0 --strictPort=false");
 
+    fs.writeFileSync(path.join(dir, "vite.config.cts"), 'export default { server: { proxy: { "/api": "http://localhost:8787" } } };\n');
+    expect(isFreshDist(dir)).toBe(false);
+    expect(resolveViteServeCommand(dir, "dev")).not.toContain(" preview ");
+    fs.rmSync(path.join(dir, "vite.config.cts"));
+
     const future = new Date(Date.now() + 10_000);
+    fs.writeFileSync(path.join(dir, "vite.config.cjs"), "module.exports = {};\n");
+    fs.utimesSync(path.join(dir, "vite.config.cjs"), future, future);
+    expect(isFreshDist(dir)).toBe(false);
+    fs.rmSync(path.join(dir, "vite.config.cjs"));
     fs.utimesSync(path.join(dir, "src", "main.ts"), future, future);
     expect(isFreshDist(dir)).toBe(false);
     expect(resolveViteServeCommand(dir, "dev")).not.toContain(" preview ");
