@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin linkaja-gopay-shopeepay SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-linkaja-gopay-shopeepay-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.linkaja.Client", "import com.gopay.Client", "import com.shopeepay.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["gopay", "linkaja", "shopeepay"]);
+  });
+});
