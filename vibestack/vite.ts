@@ -112,7 +112,7 @@ const IGNORED_JSON = /(?:^|\/)(?:tokens|lock|catalog|manifest|serving|state)\.js
 const VIBE_DECL_DIR = /(?:^|\/)\.vibe\/declarations(?:\/|$)/;
 const VIBE_SIDECAR_TMP = /(?:^|\/)\.vibelang-sidecar-[^/]+$/;
 const SIDE_EFFECT_IMPORT = /(?:^|[\n;])\s*import\s+["']([^"']+)["']/gm;
-const FROM_IMPORT = /(?:^|[\n;])\s*(?:import|export)\s+(?:type\s+)?(?:[^;{}]*?|\{[^}]*\})\s+from\s+["']([^"']+)["']/gm;
+const FROM_IMPORT = /(?:^|[\n;])\s*(?:import|export)\s+(?:type\s+)?(?:[A-Za-z_$][\w$]*\s*,\s*)?(?:[^;{}]*?|\{[^}]*\})\s+from\s+["']([^"']+)["']/gm;
 const DYNAMIC_IMPORT = /\bimport\s*\(\s*["']([^"']+)["']\s*\)/gm;
 const DEP_CACHE_LIMIT = 4_096;
 const RESOLVE_EXTS = ["", ".ts", ".tsx", ".mts", ".cts", ".vibe", ".vibex", ".js", ".jsx", ".mjs", ".cjs", ".json"] as const;
@@ -217,7 +217,7 @@ interface DepCacheEntry {
   readonly deps: readonly CachedDep[];
 }
 
-function extractRelativeSpecifiers(text: string): string[] {
+export function extractRelativeSpecifiers(text: string): string[] {
   const specs = new Set<string>();
   for (const re of [SIDE_EFFECT_IMPORT, FROM_IMPORT, DYNAMIC_IMPORT]) {
     re.lastIndex = 0;

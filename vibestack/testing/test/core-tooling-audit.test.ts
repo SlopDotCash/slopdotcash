@@ -26,7 +26,7 @@ import { findSecrets, redactHeaders, redactPayload, redactStringSecrets, redactU
 import remoteCache, { resolvePrefix } from "../../remote-cache.ts";
 import { upgradeProject, MANIFEST_PATH } from "../../upgrade.ts";
 import { filesUnder, pruneSidecars, servedAt, tokenize } from "../../util.ts";
-import { vibelangHmrGuard } from "../../vite.ts";
+import { extractRelativeSpecifiers, vibelangHmrGuard } from "../../vite.ts";
 import { worktreesCommand } from "../../worktrees.ts";
 
 const tempDirs: string[] = [];
@@ -513,6 +513,13 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
     fs.writeFileSync(entry, 'export const a = 1;\nimport "./side.vibe";\n');
     const plugin = vibelangHmrGuard();
     expect(plugin.name).toBe("vibestack:vibelang-hmr-guard");
+    // A default binding beside a named clause is still a dependency edge:
+    // `import def, { named } from "./x"` must be scanned like the other forms.
+    expect(extractRelativeSpecifiers('import def, { named } from "./helper.ts";')).toEqual(["./helper.ts"]);
+    expect(extractRelativeSpecifiers('import type def, {\n  named,\n} from "./types.ts";')).toEqual(["./types.ts"]);
+    expect(extractRelativeSpecifiers('import { named } from "./named.ts";')).toEqual(["./named.ts"]);
+    expect(extractRelativeSpecifiers('import def from "./def.ts";')).toEqual(["./def.ts"]);
+    expect(extractRelativeSpecifiers('import def, * as ns from "./ns.ts";')).toEqual(["./ns.ts"]);
   });
 
   it("canonicalizes Map/Set injectively, rejects cycles, detects .effect.ts in shelled, and clones Map/Set/Date in prove", () => {
