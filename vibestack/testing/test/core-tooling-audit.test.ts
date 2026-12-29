@@ -388,6 +388,25 @@ describe("config.ts, chromium.ts, doctor.ts, upgrade.ts, and worktrees.ts fixes"
     execFileSync("git", ["commit", "-q", "-m", "init"], { cwd: root });
     await expect(worktreesCommand(root, ["add", "demo", "--purpose", "test", "--base", "-f"])).rejects.toThrow(/cannot name a base revision/);
   });
+
+  it("holds a worktree whose nested worktree's name starts with two dots", async () => {
+    const root = makeTempDir("vibestack-wt-holds-");
+    execFileSync("git", ["init", "-q"], { cwd: root });
+    execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: root });
+    execFileSync("git", ["config", "user.name", "Test"], { cwd: root });
+    fs.writeFileSync(path.join(root, "README.md"), "init\n");
+    execFileSync("git", ["add", "."], { cwd: root });
+    execFileSync("git", ["commit", "-q", "-m", "init"], { cwd: root });
+    const outer = path.join(root, "outer");
+    execFileSync("git", ["worktree", "add", "-q", "-b", "outer", outer], { cwd: root });
+    execFileSync("git", ["worktree", "add", "-q", "-b", "nested", path.join(outer, "..nested")], { cwd: root });
+    const lines: string[] = [];
+    const log = console.log;
+    console.log = (line: string) => lines.push(line);
+    try { await worktreesCommand(root, ["--json"]); } finally { console.log = log; }
+    const listed = JSON.parse(lines.join("\n")).worktrees as { path: string; class: string }[];
+    expect(listed.find((w) => w.path === outer)?.class).toBe("holds");
+  });
 });
 
 describe("alchemy.ts hardening and shared Worker helpers", () => {
