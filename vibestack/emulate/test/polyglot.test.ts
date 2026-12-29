@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift acuity-youcanbook-simplybook SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-acuity-youcanbook-simplybook-");
+    writeFiles(root, {
+      "src/App.swift": ["import Acuity", "import Youcanbook", "import Simplybook"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["acuity", "simplybook", "youcanbook"]);
+  });
+});
