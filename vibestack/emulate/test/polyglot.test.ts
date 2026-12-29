@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust monzo-starling-bunq crates", () => {
+    const root = makeTempDir("vs-emu-rust-monzo-starling-bunq-");
+    writeFiles(root, {
+      "src/main.rs": ["use monzo::Client;", "use starling::Client;", "use bunq::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bunq", "monzo", "starling"]);
+  });
+});
