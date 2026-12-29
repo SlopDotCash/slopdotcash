@@ -41,6 +41,7 @@ it("locks the sponsor deposit and intent fields while a send is in flight", asyn
   const submit = [...host.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("Record deposit"));
   await act(async () => {
     submit?.click();
+    await Promise.resolve();
   });
   expect(fields.slice(0, 4).every((field) => field.disabled)).toBe(true);
   act(() => {
