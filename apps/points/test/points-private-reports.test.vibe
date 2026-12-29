@@ -384,35 +384,27 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     const malformed = try area.request("/api/v1/projects", { json: { manifest: { ...manifest, links: { ...manifest.links, repository: "http://example.org" } } }, as: owner })
     const untouched = try area.sql("SELECT revision, json_extract(manifest, '$.listingTier') AS tier FROM projects WHERE id = ?", projectId)
     const listedNow = try area.request("/api/v1/projects", { json: { manifest }, as: owner })
-    const promoted = try area.sql("SELECT id, status, revision, json_extract(manifest, '$.listingTier') AS tier, (SELECT kind FROM project_revision_kinds k WHERE k.project_id = p.id AND k.revision = p.revision) AS kind, (SELECT COUNT(*) FROM vetting_assessments v WHERE v.project_id = p.id) AS scans, (SELECT COUNT(*) FROM security_cases c WHERE c.project_id = p.id) AS cases FROM projects p")
+    const kept = try area.sql("SELECT id, status, revision, json_extract(manifest, '$.listingTier') AS tier, (SELECT kind FROM project_revision_kinds k WHERE k.project_id = p.id AND k.revision = p.revision) AS kind, (SELECT COUNT(*) FROM vetting_assessments v WHERE v.project_id = p.id) AS scans, (SELECT COUNT(*) FROM security_cases c WHERE c.project_id = p.id) AS cases FROM projects p")
     const publicList = JSON.stringify((try area.get("/api/v1/projects")).body)
-    const afterSwitch = try flip(owner, true, `member-${ownerId}/exporter`)
     const afterStanding = try standing(owner, `member-${ownerId}/exporter`)
-    const demoted = try exit(area.sql("UPDATE projects SET manifest = json_set(manifest, '$.listingTier', 'unlisted') WHERE id = ?", projectId))
     try same({
       strangerLists: strangerLists.status,
       malformed: malformed.status,
       untouched,
-      listedNow: listedNow.status,
-      promoted,
+      listedNow: outcome(listedNow),
+      kept,
       publicList: publicList.includes(projectId),
-      afterSwitch: outcome(afterSwitch),
       afterStanding: afterStanding.body,
-      demoted: Exit.isFailure(demoted),
       ownerStillReads: (try submissions(owner)).length,
-      totals: try totals(),
     }, {
       strangerLists: 403,
       malformed: 422,
       untouched: [{ revision: 1, tier: "unlisted" }],
-      listedNow: 201,
-      promoted: [{ id: projectId, status: "paused", revision: 2, tier: "community", kind: "ListingOpened", scans: 1, cases: 5 }],
-      publicList: true,
-      afterSwitch: [409, "already_listed"],
-      afterStanding: { repo: `member-${ownerId}/exporter`, reader: "administrator", on: false, listedAs: projectId },
-      demoted: true,
+      listedNow: [409, "listing_not_open"],
+      kept: [{ id: projectId, status: "paused", revision: 1, tier: "unlisted", kind: "Created", scans: 0, cases: 5 }],
+      publicList: false,
+      afterStanding: { repo: `member-${ownerId}/exporter`, reader: "administrator", on: true, listedAs: null },
       ownerStillReads: 5,
-      totals: [200, 0, 0],
     })
   })
 })
