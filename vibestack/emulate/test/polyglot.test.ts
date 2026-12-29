@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift cigna-aetna-humana SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-cigna-aetna-humana-");
+    writeFiles(root, {
+      "src/App.swift": ["import Cigna", "import Aetna", "import Humana"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["aetna", "cigna", "humana"]);
+  });
+});
