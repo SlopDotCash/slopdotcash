@@ -43,7 +43,7 @@ export function registeredVaults(registry: unknown): Registered {
       vaults.push({ projectId, network, vault })
     }
   }
-  return { vaults }
+  return vaults.length === 0 ? { error: "Registry response has no registered vaults" } : { vaults }
 }
 
 export function vaultLabel(expected: RegisteredVault): string {

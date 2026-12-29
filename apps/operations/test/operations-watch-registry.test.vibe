@@ -1,0 +1,34 @@
+// spec/operations/publicationLock.md, "At most one run of an environment holds the lock, and health jobs never take it"; spec/settlement/prizeSigner.md, "A prize vault is never a project's monthly vault"
+import { assert, describe, it } from "@effect/vitest"
+import { registeredVaults } from "../src/watch/registry.vibe"
+
+describe("operations watch registered vaults", () => {
+  it("refuses a registry that yields no vaults instead of passing the watch vacuously", () => {
+    const error = { error: "Registry response has no registered vaults" }
+    assert.deepStrictEqual(registeredVaults({ schemaVersion: "1", projects: [{ id: "alpha" }] }), error)
+    assert.deepStrictEqual(
+      registeredVaults({ schemaVersion: "1", projects: [{ id: "alpha", escrow: { deployments: null } }] }),
+      error,
+    )
+    assert.deepStrictEqual(
+      registeredVaults({
+        schemaVersion: "1",
+        projects: [{ id: "alpha", escrow: { deployments: [{ kind: "prize", network: "base-mainnet", vault: "0xabc" }] } }],
+      }),
+      error,
+    )
+  })
+
+  it("still lists monthly vaults and tolerates projects without escrow", () => {
+    assert.deepStrictEqual(
+      registeredVaults({
+        schemaVersion: "1",
+        projects: [
+          { id: "alpha" },
+          { id: "beta", escrow: { deployments: [{ kind: "monthly", network: "base-mainnet", vault: "0xabc" }] } },
+        ],
+      }),
+      { vaults: [{ projectId: "beta", network: "base-mainnet", vault: "0xabc" }] },
+    )
+  })
+})
