@@ -286,6 +286,31 @@ function parseExplicitStage(raw: string, defaultUser: string, defaultWorktree: s
   return { kind: "dev", stage: `dev_${defaultUser}_${slug}`, user: defaultUser, worktree: slug };
 }
 
+function pullRequestNumberFromEvent(env: Readonly<Record<string, string | undefined>>): number | undefined {
+  const eventPath = env.GITHUB_EVENT_PATH?.trim();
+  if (!eventPath) return undefined;
+  try {
+    const payload: unknown = JSON.parse(fs.readFileSync(eventPath, "utf8"));
+    if (typeof payload !== "object" || payload === null) return undefined;
+    const record = payload as Record<string, unknown>;
+    const pullRequest = record.pull_request;
+    const candidates = [
+      typeof pullRequest === "object" && pullRequest !== null
+        ? (pullRequest as Record<string, unknown>).number
+        : undefined,
+      record.number,
+    ];
+    for (const candidate of candidates) {
+      if (typeof candidate === "number" && Number.isSafeInteger(candidate) && candidate > 0) {
+        return candidate;
+      }
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
 export function resolveStage(options: ResolveStageOptions = {}): StageTarget {
   const env = options.env ?? process.env;
   const cwd = options.cwd ?? process.cwd();
@@ -298,10 +323,16 @@ export function resolveStage(options: ResolveStageOptions = {}): StageTarget {
   if (options.mode === "test") {
     return { kind: "test", stage: `test_${user}_${worktree}`, user, worktree };
   }
-  if (env.GITHUB_EVENT_NAME === "pull_request") {
-    const prRaw = env.PR_NUMBER ?? env.GITHUB_REF?.match(/^refs\/pull\/(\d+)\//)?.[1];
-    const pr = prRaw ? Number(prRaw) : NaN;
-    if (Number.isSafeInteger(pr) && pr > 0) {
+  if (env.GITHUB_EVENT_NAME === "pull_request" || env.GITHUB_EVENT_NAME === "pull_request_target") {
+    const candidates = [env.PR_NUMBER, env.GITHUB_REF?.match(/^refs\/pull\/(\d+)\//)?.[1]];
+    for (const candidate of candidates) {
+      const pr = candidate ? Number(candidate) : NaN;
+      if (Number.isSafeInteger(pr) && pr > 0) {
+        return { kind: "preview", stage: `pr-${pr}`, pr };
+      }
+    }
+    const pr = pullRequestNumberFromEvent(env);
+    if (pr !== undefined) {
       return { kind: "preview", stage: `pr-${pr}`, pr };
     }
   }

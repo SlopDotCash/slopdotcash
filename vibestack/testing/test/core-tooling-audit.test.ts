@@ -10,6 +10,7 @@ import {
   boundedJsonBody,
   constantTimeTokenEqual,
   createR2BucketClient,
+  resolveStage,
   securityHeaders,
   verifyDeploymentEndpoints,
 } from "../../alchemy.ts";
@@ -419,6 +420,29 @@ describe("alchemy.ts hardening and shared Worker helpers", () => {
         requireProductionOptIn: true,
       }),
     ).toThrow(/allowProduction/);
+  });
+
+  it("resolves a pull_request_target preview stage from the event payload instead of the shared dev stage", () => {
+    const dir = makeTempDir("vibestack-alchemy-stage-");
+    const eventPath = path.join(dir, "event.json");
+    fs.writeFileSync(eventPath, JSON.stringify({ number: 77, pull_request: { number: 77 } }), "utf8");
+    const env = {
+      USER: "runner",
+      GITHUB_EVENT_NAME: "pull_request_target",
+      GITHUB_REF: "refs/heads/develop",
+      GITHUB_EVENT_PATH: eventPath,
+    };
+    expect(resolveStage({ cwd: dir, env })).toEqual({ kind: "preview", stage: "pr-77", pr: 77 });
+    expect(resolveStage({ cwd: dir, env: { ...env, PR_NUMBER: "78" } })).toEqual({
+      kind: "preview",
+      stage: "pr-78",
+      pr: 78,
+    });
+    fs.writeFileSync(eventPath, "{not-json", "utf8");
+    expect(resolveStage({ cwd: dir, env }).kind).toBe("dev");
+    expect(resolveStage({ cwd: dir, env: { ...env, GITHUB_EVENT_PATH: path.join(dir, "missing.json") } }).kind).toBe(
+      "dev",
+    );
   });
 
   it("matches bidirectional SHA prefixes in verifyDeploymentEndpoints and preserves S3 endpoint pathname", async () => {
