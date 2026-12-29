@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names stitch-folk-chorus hosts", () => {
+    const root = makeTempDir("vs-emu-stitch-folk-chorus-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://api.stitch.com";',
+        'export const u1 = "https://api.folk.com";',
+        'export const u2 = "https://api.chorus.com";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["chorus", "folk", "stitch"]);
+  });
+});
