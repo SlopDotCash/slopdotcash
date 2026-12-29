@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift payoneer-skrill-neteller SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-payoneer-skrill-neteller-");
+    writeFiles(root, {
+      "src/App.swift": ["import Payoneer", "import Skrill", "import Neteller"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["neteller", "payoneer", "skrill"]);
+  });
+});
