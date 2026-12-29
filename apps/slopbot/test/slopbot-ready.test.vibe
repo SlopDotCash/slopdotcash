@@ -438,6 +438,10 @@ function autoWorld(fixtures: ReadonlyArray<AutoFixture>, options: AutoWorldOptio
   const seen = new Set<number>()
   const writes: Array<{ readonly method: ApiMethod; readonly path: string; readonly body: unknown }> = []
   const lines: string[] = []
+  const pageSlice = (path: string, items: ReadonlyArray<unknown>) => {
+    const page = Number(/[?&]page=(\d+)/u.exec(path)?.[1] ?? 1)
+    return items.slice((page - 1) * 100, page * 100)
+  }
   const result: AutoWorld = {
     writes,
     lines,
@@ -456,7 +460,7 @@ function autoWorld(fixtures: ReadonlyArray<AutoFixture>, options: AutoWorldOptio
         return { status: 200, data: { id: pilotRepositoryId, full_name: pilotRepository, default_branch: options.defaultBranch ?? "main" } } satisfies ApiResponse
       }
       if (path.startsWith(`/repos/${pilotRepository}/issues?`)) {
-        return { status: 200, data: [...fixtures.map((item) => ({ number: item.number, pull_request: {} })), { number: 9000 }] } satisfies ApiResponse
+        return { status: 200, data: pageSlice(path, [...fixtures.map((item) => ({ number: item.number, pull_request: {} })), { number: 9000 }]) } satisfies ApiResponse
       }
       if (/\/contents\/.+\?ref=(.+)$/u.test(path)) {
         return { status: 200, data: projectFileContent(options.integrationBranch ?? "develop") } satisfies ApiResponse
@@ -470,9 +474,9 @@ function autoWorld(fixtures: ReadonlyArray<AutoFixture>, options: AutoWorldOptio
       const item = /\/(?:pulls|issues)\/(\d+)(\/[a-z]+)?/u.exec(path)
       const found = fixtures.find((entry) => entry.number === Number(item?.[1]))
       if (item === null || found === undefined) return { status: 404, data: null } satisfies ApiResponse
-      if (item[2] === "/events") return { status: 200, data: found.events } satisfies ApiResponse
-      if (item[2] === "/reviews") return { status: 200, data: found.reviews } satisfies ApiResponse
-      if (item[2] === "/files") return { status: 200, data: found.files } satisfies ApiResponse
+      if (item[2] === "/events") return { status: 200, data: pageSlice(path, found.events) } satisfies ApiResponse
+      if (item[2] === "/reviews") return { status: 200, data: pageSlice(path, found.reviews) } satisfies ApiResponse
+      if (item[2] === "/files") return { status: 200, data: pageSlice(path, found.files) } satisfies ApiResponse
       const data = structuredClone(found.pull)
       if (!seen.has(found.number)) {
         seen.add(found.number)
@@ -570,7 +574,7 @@ standaloneIt.effect("Ready auto-merge obeys the switch, dry-run write guard, bas
     item.events = [{ event: "labeled", created_at: "2026-11-25T10:05:00Z", label: { name: "other" }, actor: autoBot }]
   }), "its event history shows no ready label")
   try same(try autoSkipReason((item) => {
-    item.events = Array.from({ length: 100 }, () => item.events[0])
+    item.events = Array.from({ length: 1001 }, () => item.events[0])
   }), "the event history is too long to read in full")
 
   try same(try autoSkipReason((item) => {
@@ -618,6 +622,25 @@ standaloneIt.effect("Ready auto-merge obeys the switch, dry-run write guard, bas
   try same((try autoSkipReason((item) => { item.files = [{ filename: ".github/workflows/deploy.yml" }] })).includes("touches .github/workflows/deploy.yml"), true)
   try same((try autoSkipReason((item) => { item.files = [{ filename: "docs/moved.json", previous_filename: ".GitHub/x.json" }] })).includes("touches .GitHub/x.json"), true)
   try same(try autoSkipReason((item) => { item.pull.changed_files = 2 }), "the changed file list is incomplete")
+  try same(try autoSkipReason((item) => {
+    item.reviews = Array.from({ length: 1001 }, () => item.reviews[0])
+  }), "the reviews is too long to read in full")
+
+  const exactItem = autoFixture()
+  exactItem.events = Array.from({ length: 1000 }, () => exactItem.events[0])
+  exactItem.reviews = Array.from({ length: 1000 }, () => exactItem.reviews[0])
+  exactItem.files = Array.from({ length: 3000 }, (_, index) => ({ filename: `src/lib/file-${index}.ts` }))
+  exactItem.pull.changed_files = 3000
+  try same((try runAuto(autoWorld([exactItem])))[0]?.action, "merged")
+
+  const exactListTarget = autoWorld(Array.from({ length: 499 }, (_, index) => autoFixture(index + 1)))
+  const exactListOutcomes = try runAuto(exactListTarget)
+  try same({
+    outcomes: exactListOutcomes.length,
+    merged: exactListOutcomes.filter((outcome) => outcome.action === "merged").length,
+  }, { outcomes: 499, merged: maxAutoMergesPerRun })
+  const overListTarget = autoWorld(Array.from({ length: 500 }, (_, index) => autoFixture(index + 1)))
+  try same({ failed: Exit.isFailure(try exit(runAuto(overListTarget))), writes: overListTarget.writes }, { failed: true, writes: [] })
 
   const movedTarget = autoWorld([autoFixture()])
   movedTarget.betweenReads = (found) => { (found.pull.head as { sha: string }).sha = autoOldHead }
