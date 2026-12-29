@@ -57,7 +57,7 @@ describe("email consent busy guard", () => {
       if (pathname === "/api/v1/notifications/email" && request.method === "POST") {
         const expected = request.headers.get("x-slop-expected-github-id") ?? ""
         entered.add(expected)
-        return new Promise<Response>((resolve) => {
+        return new Promise<MiniflareResponse>((resolve) => {
           releases.set(expected, () => resolve(jsonResponse({ enabled: false, securityEnabled: true })))
         })
       }
