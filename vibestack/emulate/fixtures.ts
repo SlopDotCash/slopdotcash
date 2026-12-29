@@ -247,6 +247,9 @@ export function createCannedMatcher<TReq, TRes>(options: CannedMatcherOptions<TR
     },
     match(req: TReq): TRes {
       const nextCall = totalCalls + 1;
+      // callCount is the total invocation counter: count every match() call,
+      // including strict-unmatched and predicate-throwing ones, up front.
+      totalCalls = nextCall;
       const turn = extractTurn(req, nextCall);
       const reqText = extractRequestText(req);
       const reqModel = extractModel(req);
@@ -299,6 +302,7 @@ export function createCannedMatcher<TReq, TRes>(options: CannedMatcherOptions<TR
       }
 
       if (strict) {
+        callHistory.push({ callCount: nextCall, turn, ruleId: "<unmatched>", req });
         const available = options.rules.map((rule, idx) => describeRule(rule, idx));
         throw new UnmatchedCannedRequestError(matcherName, summarizeRequest(req, nextCall, turn), available);
       }
