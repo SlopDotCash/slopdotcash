@@ -24,7 +24,7 @@ function fill(element: HTMLInputElement | HTMLTextAreaElement, value: string) {
 }
 
 it("locks the repository and fields while an exemption save is in flight", async () => {
-  const runtime = pageRuntime({ kind: "Administration", projectId: "", cycleId: "", login: "", owner: "", repo: "", number: "", caseId: "", prizeId: "" });
+  const runtime = pageRuntime({ kind: "Admin", projectId: "", cycleId: "", login: "", owner: "", repo: "", number: "", caseId: "", prizeId: "" });
   await runtime.runPromise(Effect.flatMap(BrowserSession, (session) => session.observe("load")));
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
