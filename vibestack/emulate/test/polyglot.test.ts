@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees closeio-freshsales-insightly SDK imports", () => {
+    const root = makeTempDir("vs-emu-closeio-freshsales-insightly-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "closeio";',
+        'import x1 from "freshsales";',
+        'import x2 from "insightly";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["closeio", "freshsales", "insightly"]);
+  });
+});
