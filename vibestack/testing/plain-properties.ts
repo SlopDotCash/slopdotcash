@@ -92,7 +92,19 @@ function deepEqual(a: unknown, b: unknown): boolean {
     if (!(a instanceof Set) || !(b instanceof Set) || a.size !== b.size) return false;
     const arrA = [...a];
     const arrB = [...b];
-    return arrA.every((item) => arrB.some((other) => deepEqual(item, other)));
+    const matchedB = new Array<number>(arrB.length).fill(-1);
+    const assign = (indexA: number, seen: boolean[]): boolean => {
+      for (let indexB = 0; indexB < arrB.length; indexB += 1) {
+        if (seen[indexB] || !deepEqual(arrA[indexA], arrB[indexB])) continue;
+        seen[indexB] = true;
+        if (matchedB[indexB] === -1 || assign(matchedB[indexB], seen)) {
+          matchedB[indexB] = indexA;
+          return true;
+        }
+      }
+      return false;
+    };
+    return arrA.every((_, indexA) => assign(indexA, new Array<boolean>(arrB.length).fill(false)));
   }
   if (a instanceof Map || b instanceof Map) {
     if (!(a instanceof Map) || !(b instanceof Map) || a.size !== b.size) return false;
