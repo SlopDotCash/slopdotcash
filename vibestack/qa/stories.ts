@@ -146,7 +146,7 @@ function parseGradleModules(root: string): string[] {
     if (!fs.existsSync(file)) continue;
     try {
       const text = fs.readFileSync(file, "utf8");
-      for (const callMatch of text.matchAll(/\binclude\s*(?:\(([^)]*)\)|([^\r\n]+))/g)) {
+      for (const callMatch of text.matchAll(/\binclude(?![A-Za-z])\s*(?:\(([^)]*)\)|([^\r\n]+))/g)) {
         const argList = callMatch[1] ?? callMatch[2] ?? "";
         for (const strMatch of argList.matchAll(/["']([^"']+)["']/g)) {
           const raw = strMatch[1]!.trim().replace(/^:+/, "").replaceAll(":", "/");

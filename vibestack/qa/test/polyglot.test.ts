@@ -579,3 +579,20 @@ describe("qa/runners live execution (pytest, cargo, forge) & injection safety", 
     expect(payload.recorded[0]!.status).toBe("pass");
   }, 60_000);
 });
+
+describe("qa/stories gradle module discovery", () => {
+  it("does not treat includeBuild or includeFlat as module includes", () => {
+    const root = makeProject({
+      "settings.gradle.kts": 'rootProject.name = "app"\ninclude(":app", ":features:login")\nincludeBuild("libs/included-build")\nincludeFlat("sibling")\n',
+      "app/build.gradle.kts": "",
+      "features/login/build.gradle.kts": "",
+      "libs/included-build/build.gradle.kts": "",
+      "sibling/README.md": "",
+    });
+    const dirs = discoverCodeDirs(root);
+    expect(dirs).toContain("app/");
+    expect(dirs).toContain("features/login/");
+    expect(dirs).not.toContain("libs/included-build/");
+    expect(dirs).not.toContain("sibling/");
+  });
+});
