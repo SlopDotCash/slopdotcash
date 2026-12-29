@@ -277,7 +277,7 @@ layer(LedgerStarted, { excludeTestServices: true, timeout: "120 seconds" })((it)
       wallets.set(reporterId, { address: "0x00000000000000000000000000000000000000b2", claimId: "claim-reporter-dispatch", digest: "d".repeat(64) })
       try same({ unread, clear, held, released, listed }, {
         unread: ["railUnavailableDirectPaymentIsUnavailable", "paymentWalletRequiredConfirmAPayoutWallet"], clear: "paymentWalletRequiredConfirmAPayoutWallet", held: "railUnavailableDirectPaymentIsUnavailable",
-        released: "paymentWalletRequiredConfirmAPayoutWallet", listed: ["railUnavailableDirectPaymentIsUnavailable", "paymentWalletRequiredConfirmAPayoutWallet"],
+        released: "paymentWalletRequiredConfirmAPayoutWallet", listed: ["railUnavailableDirectPaymentIsUnavailable", "paymentConsentRequired"],
       })
       const view = try payments.view({ caseContext: payer, viewer: { payer: true, reporter: false } })
       try same({ refusals, consent, consents, view: { paymentRail: view.paymentRail, settlementState: view.settlementState, settlement: view.settlement } }, {
