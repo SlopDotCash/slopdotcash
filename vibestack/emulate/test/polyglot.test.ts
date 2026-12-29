@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift auspost-postnl-correos SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-auspost-postnl-correos-");
+    writeFiles(root, {
+      "src/App.swift": ["import Auspost", "import Postnl", "import Correos"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["auspost", "correos", "postnl"]);
+  });
+});
