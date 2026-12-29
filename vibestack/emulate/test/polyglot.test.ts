@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift injective-wrike-basecamp SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-injective-wrike-basecamp-");
+    writeFiles(root, {
+      "src/App.swift": ["import Injective", "import Wrike", "import Basecamp"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["basecamp", "injective", "wrike"]);
+  });
+});
