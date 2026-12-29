@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift rightsignature-signable-calcom SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-rightsignature-signable-calcom-");
+    writeFiles(root, {
+      "src/App.swift": ["import Rightsignature", "import Signable", "import Calcom"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["calcom", "rightsignature", "signable"]);
+  });
+});
