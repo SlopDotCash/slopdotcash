@@ -584,3 +584,17 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Python ticketmaster-stubhub-seatgeek SDKs", () => {
+    const root = makeTempDir("vs-emu-py-ticketmaster-stubhub-seatgeek-");
+    writeFiles(root, {
+      "pyproject.toml": '[project]\nname = "svc"\n',
+      "pkg/__init__.py": "",
+      "pkg/worker.py": ["import ticketmaster", "import stubhub", "import seatgeek"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(2);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["seatgeek", "stubhub", "ticketmaster"]);
+  });
+});
