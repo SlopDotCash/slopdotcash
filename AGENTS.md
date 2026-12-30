@@ -24,6 +24,27 @@ that work unit, once, from reward month 2026-12. This changes monthly shares;
 2026-11 and frozen months stay unchanged. PRD sections 4, 7, 8 and 11 hold the
 qualification rules.
 
+Operator decisions of December 2026 replace older text, open issues and
+branches that say otherwise. Do not undo them, and read the owning
+specification before changing the behaviour:
+
+- Every accepted merge gets its standard Points as it lands. The queue that
+  sized every merge has ended; only merges of 300 changed lines or more are
+  sized, from 1 January 2027 by what they landed
+  (`spec/points/scoringPolicy.md`, `spec/slopbot/landedDaily.md`).
+- Contribution data comes from a server outside this repository, which
+  publishes without a release. `daily-collection.yml` stays disabled
+  (`spec/operations/dailyCollection.md`).
+- Admission scans look only for malware, and every finished scan stops, waits
+  for the operator or passes (`spec/security/admission.md`).
+- Slopbot works on public repositories with no Slop project: cards, deposits,
+  project shares and private reports (`spec/slopbot/cardGate.md`,
+  `spec/cards/index.md`, `spec/security/privateReports.md`). Payouts to
+  projects only record, and the fixed 5.00 fee is off, until the operator
+  switches each on.
+- Slopbot asks Surplus GPT-6.1 Sol first and Orbio stays off
+  (`spec/slopbot/review.md`).
+
 The original models under `reference/` are immutable evidence. Only `spec/`
 defines the new generated product core. Preserve private-data and signer
 boundaries, current authority, exact financial states, immutable history and

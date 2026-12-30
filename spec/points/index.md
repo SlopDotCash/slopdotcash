@@ -15,6 +15,7 @@ the work unit, once per unit.
 - [Participation Points](./participation.md)
 - [Payout recognition](./payoutRecognition.md)
 - [Reward weights](./rewardWeights.md)
+- [Reverted and later-fixed merges](./reverts.md)
 - [Accepted work units](./workUnits.md)
 - [Accepted-commit authorship](./authorship.md)
 - [Retained-copy reference discussion](./referenceDiscussion.md)

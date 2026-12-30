@@ -41,4 +41,5 @@ verification remain external evidence boundaries for the future shell.
 - [Paid check opt-in](./checkerOptIn.md)
 - [Slopbot early access](./slopbotEarlyAccess.md)
 - [Private report setup](./privateReportSetup.md)
+- [Tax forms for people we pay](./taxForms.md)
 - [Blog posts and media](./blog.md)

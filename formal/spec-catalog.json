@@ -2164,7 +2164,7 @@
     },
     {
       "path": "spec/backend/index.md",
-      "sha256": "60b419edd662af559d745f4b86f7caebea4e3890be54087dcd048102c41b1b1c",
+      "sha256": "08466dc099f95ef1bed6673becd79771737c9c40e54c4ff1b95c88055e7dcddb",
       "module": "backend",
       "stories": [],
       "rules": [],
@@ -2319,8 +2319,12 @@
           "line": 43
         },
         {
-          "target": "./blog.md",
+          "target": "./taxForms.md",
           "line": 44
+        },
+        {
+          "target": "./blog.md",
+          "line": 45
         }
       ]
     },
@@ -21414,18 +21418,18 @@
     },
     {
       "path": "spec/operations/dailyCollection.md",
-      "sha256": "0f98d9c1e11ea73bf84da5f207c8cfe6b724ff10aae2a4413df0a9f9b66a3728",
+      "sha256": "52e339f8be0aa4a90c42ec83f108bd45a25a16d29422a77a84d8a2764b375448",
       "module": "operations__dailyCollection",
       "stories": [
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it",
-          "line": 38
+          "line": 44
         }
       ],
       "rules": [
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A daily tick starts one fresh collection only when none runs",
-          "line": 44,
+          "line": 50,
           "definitions": [
             "DailyCollection",
             "initial",
@@ -21441,7 +21445,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A release that publishes retained data is not a running collection",
-          "line": 90,
+          "line": 96,
           "definitions": [
             "releaseCollecting",
             "lawPublishingReleaseIsNotCollecting",
@@ -21450,7 +21454,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A superseded collection is published by a retained-data release at most three times and never replaces newer data",
-          "line": 107,
+          "line": 113,
           "definitions": [
             "maxPublishAttempts",
             "failedJobReruns",
@@ -21471,7 +21475,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A failed collection with a checkpoint is resumed once, never a resume of a resume",
-          "line": 163,
+          "line": 169,
           "definitions": [
             "resumeQuietMinutes",
             "resumePollMinutes",
@@ -21485,7 +21489,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A failed collection that cannot be resumed starts afresh, at most twice a UTC day",
-          "line": 189,
+          "line": 195,
           "definitions": [
             "maxFreshStartsPerDay",
             "freshStartAllowed",
@@ -21499,7 +21503,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A follow-up acts only on a completed trusted main release, and publishes before it resumes or starts afresh",
-          "line": 225,
+          "line": 231,
           "definitions": [
             "FollowedRun",
             "ReleaseRead",
@@ -21514,7 +21518,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A collection its own release lost after it finished counts as failed",
-          "line": 265,
+          "line": 271,
           "definitions": [
             "collectionFailedBy",
             "lawLostCollectionIsCollectedAgain",
@@ -21523,7 +21527,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A dispatched collection defers the retained-copy check only once the month's closing data is imported",
-          "line": 286,
+          "line": 292,
           "definitions": [
             "monthEndGuardMillis",
             "catchUpWeekday",
@@ -21537,7 +21541,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / Live data older than 48 hours fails the daily run",
-          "line": 324,
+          "line": 330,
           "definitions": [
             "staleLiveMillis",
             "liveDataStale",
@@ -21547,7 +21551,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / Simulation samples cover trusted and untrusted runs and the stale boundary",
-          "line": 339,
+          "line": 345,
           "definitions": [
             "trustedRun",
             "followedValues",
@@ -21568,19 +21572,19 @@
       "references": [
         {
           "target": "./release.md",
-          "line": 12
-        },
-        {
-          "target": "../points/retainedFreshness.md",
           "line": 15
         },
         {
+          "target": "../points/retainedFreshness.md",
+          "line": 18
+        },
+        {
           "target": "../points/census.md#story-delta-collection",
-          "line": 34
+          "line": 37
         },
         {
           "target": "../points/retainedFreshness.md",
-          "line": 114
+          "line": 120
         }
       ]
     },
@@ -24634,7 +24638,7 @@
     },
     {
       "path": "spec/points/census.md",
-      "sha256": "dc43c77a272cafcdbe3d16eb9be309601093cdcc30e50ed41f5b22ba8dda43be",
+      "sha256": "22a67a51f380a52b9c9d427c2ab4bcbcf9a296da68f81219f326e674c8aed4d5",
       "module": "points__census",
       "stories": [
         {
@@ -25876,7 +25880,7 @@
     },
     {
       "path": "spec/points/index.md",
-      "sha256": "f49051d50d4cb38667ee5038b2923025ec840ec9f7825fb85e4ccacf7206b595",
+      "sha256": "9b93cec9dc9b08ac45ee5634511c5e7df20dcbff4756947a78576817111296f4",
       "module": "points",
       "stories": [],
       "rules": [],
@@ -25907,124 +25911,128 @@
           "line": 17
         },
         {
-          "target": "./workUnits.md",
+          "target": "./reverts.md",
           "line": 18
         },
         {
-          "target": "./authorship.md",
+          "target": "./workUnits.md",
           "line": 19
         },
         {
-          "target": "./referenceDiscussion.md",
+          "target": "./authorship.md",
           "line": 20
         },
         {
-          "target": "./allocation.md",
+          "target": "./referenceDiscussion.md",
           "line": 21
         },
         {
-          "target": "./reviews.md",
+          "target": "./allocation.md",
           "line": 22
         },
         {
-          "target": "./penalties.md",
+          "target": "./reviews.md",
           "line": 23
         },
         {
-          "target": "./scoringPolicy.md",
+          "target": "./penalties.md",
           "line": 24
         },
         {
-          "target": "./historicalImport.md",
+          "target": "./scoringPolicy.md",
           "line": 25
         },
         {
-          "target": "./corrections.md",
+          "target": "./historicalImport.md",
           "line": 26
         },
         {
-          "target": "./reviewedHistory.md",
+          "target": "./corrections.md",
           "line": 27
         },
         {
-          "target": "./assessmentAudit.md",
+          "target": "./reviewedHistory.md",
           "line": 28
         },
         {
-          "target": "./quotaRecovery.md",
+          "target": "./assessmentAudit.md",
           "line": 29
         },
         {
-          "target": "./evaluations.md",
+          "target": "./quotaRecovery.md",
           "line": 30
         },
         {
-          "target": "./tangledAwards.md",
+          "target": "./evaluations.md",
           "line": 31
         },
         {
-          "target": "./disputes.md",
+          "target": "./tangledAwards.md",
           "line": 32
         },
         {
-          "target": "./census.md",
+          "target": "./disputes.md",
           "line": 33
         },
         {
-          "target": "./window.md",
+          "target": "./census.md",
           "line": 34
         },
         {
-          "target": "./seasons.md",
+          "target": "./window.md",
           "line": 35
         },
         {
-          "target": "./ingestion.md",
+          "target": "./seasons.md",
           "line": 36
         },
         {
-          "target": "./localGitObjects.md",
+          "target": "./ingestion.md",
           "line": 37
         },
         {
-          "target": "./keptNodeAnswers.md",
+          "target": "./localGitObjects.md",
           "line": 38
         },
         {
-          "target": "./collectionMemo.md",
+          "target": "./keptNodeAnswers.md",
           "line": 39
         },
         {
-          "target": "./collectorToken.md",
+          "target": "./collectionMemo.md",
           "line": 40
         },
         {
-          "target": "./recovery.md",
+          "target": "./collectorToken.md",
           "line": 41
         },
         {
-          "target": "./projectionTransport.md",
+          "target": "./recovery.md",
           "line": 42
         },
         {
-          "target": "./publication.md",
+          "target": "./projectionTransport.md",
           "line": 43
         },
         {
-          "target": "./protectedMonths.md",
+          "target": "./publication.md",
           "line": 44
         },
         {
-          "target": "./modelAttribution.md",
+          "target": "./protectedMonths.md",
           "line": 45
         },
         {
-          "target": "./profiles.md",
+          "target": "./modelAttribution.md",
           "line": 46
         },
         {
-          "target": "./retainedFreshness.md",
+          "target": "./profiles.md",
           "line": 47
+        },
+        {
+          "target": "./retainedFreshness.md",
+          "line": 48
         }
       ]
     },
