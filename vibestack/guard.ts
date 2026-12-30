@@ -231,8 +231,11 @@ export function segments(command: string, cwd: string): Segment[] {
     }
     if (c === "\n" || c === ";" || c === "|" || (c === "&" && command[i + 1] !== ">")) {
       const pipe = c === "|" && command[i + 1] !== "|";
+      // A newline right after `|` continues the pipeline onto the next line; it does not end it,
+      // so a `cd` starting that line is still a pipeline stage and must not move the shell.
+      const continuing = c === "\n" && pipelined && !words.length && !writes.length && word === "";
       endSegment(pipe || (c === "&" && command[i + 1] !== "&"));
-      pipelined = pipe;
+      pipelined = pipe || continuing;
       if (c === "&" && command[i + 1] === "&") i++;
       if (c === "|" && (command[i + 1] === "|" || command[i + 1] === "&")) i++;
       if (c === "\n" && heredocs.length) {
