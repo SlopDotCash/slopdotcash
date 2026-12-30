@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees insightly-copper-freshsales SDK imports", () => {
+    const root = makeTempDir("vs-emu-insightly-copper-freshsales-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"insightly\";", "import x1 from \"copper\";", "import x2 from \"freshsales\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["copper", "freshsales", "insightly"]);
+  });
+});
