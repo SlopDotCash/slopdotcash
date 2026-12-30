@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees nimble-streak-capsule SDK imports", () => {
+    const root = makeTempDir("vs-emu-nimble-streak-capsule-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "nimble";',
+        'import x1 from "streak";',
+        'import x2 from "capsule";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["capsule", "nimble", "streak"]);
+  });
+});
