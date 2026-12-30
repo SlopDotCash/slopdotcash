@@ -87,5 +87,10 @@ describe("nested wrappers", () => {
     expect(shellDeletes("sudo -D gen env -C sub rm x.test.ts", "/repo")).toEqual(["/repo/gen/sub/x.test.ts"]);
     expect(shellWrites("env -C gen env tee f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("env -C gen env -C /elsewhere tee f", "/repo")).toEqual(["/elsewhere/f"]);
+    expect(shellWrites("nice env -C gen tee f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("nice -n 5 env -C gen tee f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("command env -C gen tee f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("exec -a name env -C gen tee f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellDeletes("nohup sudo -D gen rm x.test.ts", "/repo")).toEqual(["/repo/gen/x.test.ts"]);
   });
 });

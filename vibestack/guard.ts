@@ -171,7 +171,18 @@ function wrapperChdir(words: string[], dir: string): string | undefined {
   for (;;) {
     while (/^[A-Za-z_]\w*=/.test(words[at] ?? "")) at++;
     const verb = path.basename(words[at] ?? "");
-    if (verb !== "env" && verb !== "sudo") break;
+    if (verb !== "env" && verb !== "sudo") {
+      const outer = Object.hasOwn(WRAPPERS, verb) ? WRAPPERS[verb]! : undefined;
+      if (!outer) break;
+      for (at++; at < words.length; at++) {
+        const word = words[at]!;
+        if (/^[A-Za-z_]\w*=/.test(word)) continue;
+        if (!outer.options || !word.startsWith("-")) break;
+        if (word === "--") { at++; break; }
+        if (takesValue(word, outer)) at++;
+      }
+      continue;
+    }
     const wrapper = WRAPPERS[verb]!;
     const values = new Set([...wrapper.values].filter((option) => option !== "--chdir"));
     const valueLetters = verb === "env" ? "uSa" : "ugphCUrtacRT";
