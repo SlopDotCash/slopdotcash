@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin zoho-hubspot-salesforce SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-zoho-hubspot-salesforce-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.zoho.Client", "import com.hubspot.Client", "import com.salesforce.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["hubspot", "salesforce", "zoho"]);
+  });
+});
