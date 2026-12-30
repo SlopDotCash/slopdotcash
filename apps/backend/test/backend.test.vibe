@@ -1241,6 +1241,9 @@ layer(feeStarted("backend-catchup5-fee"), { excludeTestServices: true, timeout: 
     assert.deepStrictEqual(try settingSince("fees"), day(6))
     try revision("always", 1, "active", on, "100", day(2))
     assert.deepStrictEqual(try settingSince("always"), day(2))
+    try revision("flatfee", 1, "active", { submissionFee: { enabled: true, flat: true } }, "100", day(2))
+    try revision("flatfee", 2, "active", on, "100", day(3))
+    assert.deepStrictEqual(try settingSince("flatfee"), day(3))
   })
 
   it.effect('Only a recent count at or above the cap of an active project pauses it (spec/backend/intakeCap.md, "A recent count at or above the cap of an active project pauses it")', () => effect {
