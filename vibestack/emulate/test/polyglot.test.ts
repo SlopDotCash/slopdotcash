@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin swisscows-metager-gibiru SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-swisscows-metager-gibiru-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.swisscows.Client", "import com.metager.Client", "import com.gibiru.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["gibiru", "metager", "swisscows"]);
+  });
+});
