@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin aisensy-trengo-spoki SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-aisensy-trengo-spoki-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.aisensy.Client", "import com.trengo.Client", "import com.spoki.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["aisensy", "spoki", "trengo"]);
+  });
+});
