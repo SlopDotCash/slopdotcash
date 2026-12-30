@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin bambee-clayhr-keka SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-bambee-clayhr-keka-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.bambee.Client", "import com.clayhr.Client", "import com.keka.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bambee", "clayhr", "keka"]);
+  });
+});
