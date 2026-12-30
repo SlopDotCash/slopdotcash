@@ -137,6 +137,16 @@ export function simple(words: string[]): string[] {
   let at = 0;
   for (;;) {
     if (/^[A-Za-z_]\w*=/.test(words[at] ?? "")) { at++; continue; }
+    if (path.basename(words[at] ?? "") === "timeout") {
+      for (at++; at < words.length; at++) {
+        const word = words[at]!;
+        if (word === "--") { at++; break; }
+        if (!word.startsWith("-") || word === "-") break;
+        if (/^(?:-[a-z]*[ks]|--kill-after|--signal)$/.test(word)) at++;
+      }
+      at++; // the duration timeout waits before running the command after it
+      continue;
+    }
     const wrapper = Object.hasOwn(WRAPPERS, path.basename(words[at] ?? "")) ? WRAPPERS[path.basename(words[at]!)]! : undefined;
     if (!wrapper) break;
     for (at++; at < words.length; at++) {
