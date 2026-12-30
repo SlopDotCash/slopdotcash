@@ -147,8 +147,17 @@ jobs:
               if EVENT == "workflow_dispatch":
                   print(f"#{n} would exceed {reason}. No write in manual mode.")
                   return
-              events = api(f"issues/{n}/events?per_page=100")
-              if len(events) == 100 or any(e["event"] == "reopened" and (e.get("actor") or {}).get("id") != pr["user"]["id"] for e in events):
+              reopened_by_other = False
+              for page in range(1, 101):
+                  events = api(f"issues/{n}/events?per_page=100&page={page}")
+                  if any(e["event"] == "reopened" and (e.get("actor") or {}).get("id") != pr["user"]["id"] for e in events):
+                      reopened_by_other = True
+                      break
+                  if len(events) < 100:
+                      break
+              else:
+                  return
+              if reopened_by_other:
                   return
               live = api(f"pulls/{n}")
               if (not outside(live) or live["id"] != pr["id"] or live["user"]["id"] != pr["user"]["id"]
