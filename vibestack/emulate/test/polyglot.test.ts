@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin marvel-principle-protoio SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-marvel-principle-protoio-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.marvel.Client", "import com.principle.Client", "import com.protoio.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["marvel", "principle", "protoio"]);
+  });
+});
