@@ -48,6 +48,27 @@ for (const spec of catalog) {
 
 if (!exists(requirements.source.path)) gap("formal/requirements.json", `source ${requirements.source.path} does not exist`)
 else if (sha256(requirements.source.path) !== requirements.source.sha256) gap("formal/requirements.json", `source ${requirements.source.path} sha256 does not match the file`)
+else {
+  const prd = read(requirements.source.path).toString("utf8")
+  const parts = prd.split(/^(#{2,3} .+)$/m)
+  const slices = new Map<string, string>()
+  const order: string[] = []
+  for (let i = 1; i < parts.length; i += 2) {
+    const heading = parts[i].replace(/^#+ /, "")
+    const slice = parts[i] + parts[i + 1]
+    if (slices.has(heading)) gap("formal/requirements.json", `PRD heading "${heading}" appears twice`)
+    slices.set(heading, slice.endsWith("\n\n") ? slice.slice(0, -1) : slice)
+    order.push(heading)
+  }
+  const inventoried = requirements.sections.map((section) => section.heading)
+  for (const heading of order) if (!inventoried.includes(heading)) gap("formal/requirements.json", `PRD subsection "${heading}" has no section`)
+  for (const section of requirements.sections) {
+    const slice = slices.get(section.heading)
+    if (slice === undefined) gap("formal/requirements.json", `section "${section.heading}" is no PRD subsection`)
+    else if (section.sourceText !== slice) gap("formal/requirements.json", `section "${section.heading}" sourceText is not the PRD slice`)
+  }
+  if (inventoried.join("\n") !== order.join("\n")) gap("formal/requirements.json", "sections are not in PRD order")
+}
 for (const section of requirements.sections) {
   const name = `section ${section.section} "${section.heading}"`
   if (section.owners.length === 0) gap("formal/requirements.json", `${name} has no owner`)
