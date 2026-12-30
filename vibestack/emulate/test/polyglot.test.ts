@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names api2pdf-pdfmonkey-docspring hosts", () => {
+    const root = makeTempDir("vs-emu-api2pdf-pdfmonkey-docspring-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.api2pdf.com\";", "export const u1 = \"https://api.pdfmonkey.com\";", "export const u2 = \"https://api.docspring.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["api2pdf", "docspring", "pdfmonkey"]);
+  });
+});
