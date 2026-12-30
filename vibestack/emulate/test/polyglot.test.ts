@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees sendinblue-helpshift-userlike SDK imports", () => {
+    const root = makeTempDir("vs-emu-sendinblue-helpshift-userlike-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"sendinblue\";", "import x1 from \"helpshift\";", "import x2 from \"userlike\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["helpshift", "sendinblue", "userlike"]);
+  });
+});
