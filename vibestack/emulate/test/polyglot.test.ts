@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names netsuite-sageintacct-odoo hosts", () => {
+    const root = makeTempDir("vs-emu-netsuite-sageintacct-odoo-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.netsuite.com\";", "export const u1 = \"https://api.sageintacct.com\";", "export const u2 = \"https://api.odoo.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["netsuite", "odoo", "sageintacct"]);
+  });
+});
