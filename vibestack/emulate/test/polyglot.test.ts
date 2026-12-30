@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees wodify-sugarwod-keap SDK imports", () => {
+    const root = makeTempDir("vs-emu-wodify-sugarwod-keap-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "wodify";',
+        'import x1 from "sugarwod";',
+        'import x2 from "keap";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["keap", "sugarwod", "wodify"]);
+  });
+});
