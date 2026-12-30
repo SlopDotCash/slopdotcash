@@ -328,8 +328,9 @@ function copyWrites(rest: string[], valueOptions: string[] = []): string[] {
 function destinationWrites(verb: string, rest: string[]): string[] {
   if (verb === "dd") return rest.filter((word) => word.startsWith("of=")).map((word) => word.slice(3));
   if (verb === "install") {
-    const valueOptions = ["-m", "--mode", "-o", "--owner", "-g", "--group", "--strip-program"];
-    if (rest.some((word) => word === "--directory" || (/^-[a-zA-Z]*d/.test(word) && !word.startsWith("--")))) return copyParts(rest, valueOptions).operands;
+    const abbreviated = (name: string, shortest: number) => Array.from({ length: name.length - shortest + 1 }, (_, i) => `--${name.slice(0, shortest + i)}`);
+    const valueOptions = ["-m", "-o", "-g", ...abbreviated("mode", 1), ...abbreviated("owner", 1), ...abbreviated("group", 1), ...abbreviated("strip-program", 7)];
+    if (rest.some((word) => abbreviated("directory", 1).includes(word) || (/^-[a-zA-Z]*d/.test(word) && !word.startsWith("--")))) return copyParts(rest, valueOptions).operands;
     return copyWrites(rest, valueOptions);
   }
   if (verb === "ln") {

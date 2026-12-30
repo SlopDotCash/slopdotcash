@@ -98,5 +98,10 @@ describe("dd, install and ln destinations", () => {
     expect(shellWrites("ln -t gen src/x src/y", "/repo")).toEqual(["/repo/gen/x", "/repo/gen/y"]);
     expect(decide({ tool: "Bash", command: "dd if=/tmp/x of=test/traces/a", cwd: "/repo" }).kind).toBe("ask");
     expect(decide({ tool: "Bash", command: "ln -s /tmp/x test/traces/a", cwd: "/repo" }).kind).toBe("ask");
+    expect(shellWrites("install --dir test/traces/new", "/repo")).toEqual(["/repo/test/traces/new"]);
+    expect(shellWrites("install --d gen/a", "/repo")).toEqual(["/repo/gen/a"]);
+    expect(decide({ tool: "Bash", command: "install --dir test/traces/new", cwd: "/repo" }).kind).toBe("ask");
+    expect(shellWrites("install --mod 755 /tmp/x test/traces/a", "/repo")).toEqual(["/repo/test/traces/a"]);
+    expect(shellWrites("install --own root --gro root --strip-p /bin/true /tmp/x gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
