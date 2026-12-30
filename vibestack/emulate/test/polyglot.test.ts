@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees siteground-dreamhost-namecheap SDK imports", () => {
+    const root = makeTempDir("vs-emu-siteground-dreamhost-namecheap-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "siteground";',
+        'import x1 from "dreamhost";',
+        'import x2 from "namecheap";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["dreamhost", "namecheap", "siteground"]);
+  });
+});
