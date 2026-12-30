@@ -258,6 +258,21 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
     const unauthorized = try prepared()
     const heldEntry = try journalled(attemptKey)
     try authorize("claim-successor", successorWallet, successorDigest)
+    const paidObligation = "f".repeat(64)
+    try seed("INSERT INTO payment_obligations (id, project_id, github_user_id, network, chain, vault, asset_address, asset_decimals, gross_base, fee_base, source_digest, state, created_at, paid_transaction) VALUES (?, ?, ?, ?, 'solana', ?, ?, 9, ?, ?, ?, 'paid', ?, 'paid-transaction')",
+      paidObligation, projectId, githubUserId, network, vault, SYSTEM_PROGRAM, gross.toString(), fee.toString(), "e".repeat(64), at)
+    try seed("INSERT INTO payment_attempts (id, obligation_id, claim_id, created_at, transaction_id, state) VALUES ('paid-attempt-1', ?, 'claim-successor', ?, NULL, 'prepared')", paidObligation, at)
+    const unreserved = effect {
+      provide try signer() {
+        try createJournal()
+        return prepareSolanaBinding(ORDINARY_SCOPE, { ...request, obligationId: paidObligation, idempotencyKey: "paid-attempt-1" }) catch (error) => "reason" in error ? String(error.reason) : tagOf(error)
+      }
+    }
+    const unreservedReason = try unreserved
+    try seed("UPDATE payment_attempts SET state = 'failed' WHERE id = ?", idempotencyKey)
+    const failedAttempt = try refusal()
+    try seed("UPDATE payment_attempts SET state = 'prepared' WHERE id = ?", idempotencyKey)
+    try Effect.try(() => assert.deepStrictEqual([unreservedReason, failedAttempt], ["Current approved wallet/attempt unavailable", "Current approved wallet/attempt unavailable"]))
     try seed(holdOn, githubUserId)
     const onHold = [try refusal(), try journalled(attemptKey)]
     try seed(releaseHolds)
