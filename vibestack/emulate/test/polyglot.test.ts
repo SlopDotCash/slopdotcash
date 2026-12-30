@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names clickfunnels-leadpages-unbounce hosts", () => {
+    const root = makeTempDir("vs-emu-clickfunnels-leadpages-unbounce-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://api.clickfunnels.com";',
+        'export const u1 = "https://api.leadpages.com";',
+        'export const u2 = "https://api.unbounce.com";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["clickfunnels", "leadpages", "unbounce"]);
+  });
+});
