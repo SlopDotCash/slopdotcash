@@ -68,5 +68,10 @@ describe("comparisons", () => {
     expect(shellWrites("! time -p [[ a > gen/f ]] && echo ok", "/repo")).toEqual([]);
     expect(shellWrites("if time -p [[ a > gen/f ]]; then echo ok; fi", "/repo")).toEqual([]);
     expect(shellWrites("time -p echo x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("[[ a > b ]]>gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("[[ a > b ]]2>gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("[[ a > b ]]>>gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("for i in 1; do [[ a > gen/f ]]; done", "/repo")).toEqual([]);
+    expect(shellWrites("for i in 1; do [[ a > b ]] && echo x > gen/f; done", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
