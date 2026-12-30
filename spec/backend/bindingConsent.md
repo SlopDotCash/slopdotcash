@@ -196,7 +196,9 @@ signature covers the prepared message (operator decision, 10 December
 with the verified authority signature in place, so a wallet that changes an
 unsigned transaction has no unsigned one to change, and empties the
 authority slot again before completion (operator decision, 19 December
-2026). Completion rechecks the same evidence, accepts the wallet's
+2026). Any other wallet that returns a changed transaction is asked once more
+the same way, and the changed one is discarded (operator decision,
+30 December 2026). Completion rechecks the same evidence, accepts the wallet's
 signature over exactly that message, puts the kept authority signature back
 and only fills the wallet's slot of that exact transaction, compare-and-set
 on its generation; Ed25519 signatures are deterministic, so the
