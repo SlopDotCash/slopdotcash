@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decide, shellWrites } from "../../guard.ts";
+import { decide, shellDeletes, shellWrites } from "../../guard.ts";
 
 describe("shellWrites", () => {
   it("counts >&file as a write, like &>file and >file", () => {
@@ -49,5 +49,28 @@ describe("shell comments", () => {
     expect(shellWrites("echo a#b > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("echo '# > gen/f'", "/repo")).toEqual([]);
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+  });
+});
+
+describe("dash-prefixed operands after --", () => {
+  it("counts a dash-prefixed operand after -- as the file it names", () => {
+    expect(shellDeletes("rm -- -x.test.ts", "/repo")).toEqual(["/repo/-x.test.ts"]);
+    expect(shellDeletes("rm -f -- -x.test.ts src/y", "/repo")).toEqual(["/repo/-x.test.ts", "/repo/src/y"]);
+    expect(shellDeletes("git rm -- -x.test.ts", "/repo")).toEqual(["/repo/-x.test.ts"]);
+    expect(shellDeletes("unlink -- -x", "/repo")).toEqual(["/repo/-x"]);
+    expect(shellWrites("echo x | tee -- -f", "/repo")).toEqual(["/repo/-f"]);
+    expect(shellDeletes("rm -f src/x", "/repo")).toEqual(["/repo/src/x"]);
+    expect(shellWrites("sed -i 's/a/b/' -- -x.ts", "/repo")).toEqual(["/repo/-x.ts"]);
+    expect(shellWrites("perl -i -pe 's/a/b/' -- -x.ts", "/repo")).toEqual(["/repo/-x.ts"]);
+    expect(shellWrites("sed -i -e 's/a/b/' src/y.ts", "/repo")).toEqual(["/repo/src/y.ts"]);
+  });
+});
+
+describe("abbreviated sed script options", () => {
+  it("keeps the edited file when --expression or --file is abbreviated with =", () => {
+    expect(shellWrites("sed -i --expr='s/a/b/' src/y.ts", "/repo")).toEqual(["/repo/src/y.ts"]);
+    expect(shellWrites("sed -i --fil=fix.sed src/y.ts", "/repo")).toEqual(["/repo/src/y.ts"]);
+    expect(shellWrites("sed -i --expression='s/a/b/' src/y.ts", "/repo")).toEqual(["/repo/src/y.ts"]);
+    expect(shellWrites("sed -i 's/a/b/' src/y.ts", "/repo")).toEqual(["/repo/src/y.ts"]);
   });
 });
