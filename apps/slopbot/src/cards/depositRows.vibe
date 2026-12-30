@@ -21,11 +21,12 @@ schema DepositRow {
   readonly paid_deposit_id: number | null
   readonly outcome: FeeOutcome | null
   readonly outcome_at: string | null
+  readonly slop_micro: number | null
 }
 
 schema AskRow { readonly state: string; readonly mode: string; readonly asked_at: string; readonly repository_on: number }
 
-const columns = sql`repository_id, pull_number, author_id, item, kept_to, shared, asked_at, paid_at, paid_network, paid_deposit_id, outcome, outcome_at`
+const columns = sql`repository_id, pull_number, author_id, item, kept_to, shared, asked_at, paid_at, paid_network, paid_deposit_id, outcome, outcome_at, slop_micro`
 
 function depositOf(row: typeof DepositRow.Type): CardDeposit {
   return {
@@ -41,6 +42,7 @@ function depositOf(row: typeof DepositRow.Type): CardDeposit {
     paidDepositId: row.paid_deposit_id,
     outcome: row.outcome,
     outcomeAt: row.outcome_at,
+    slopMicro: row.slop_micro,
   }
 }
 

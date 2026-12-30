@@ -1,4 +1,4 @@
-// spec/slopbot/cardGate.md, "The gate runs only on an enabled public repository with no Slop project"
+// spec/cards/payouts.md, "The admin who named the payee is still one, or a current admin confirms the payee"; spec/slopbot/cardGate.md, "The gate runs only on an enabled public repository with no Slop project"
 
 export const cardWrites = [
   "card_repositories",

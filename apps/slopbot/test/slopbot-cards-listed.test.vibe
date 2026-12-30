@@ -1,4 +1,4 @@
-// spec/slopbot/cardGate.md, "The gate runs only on an enabled public repository with no Slop project"
+// spec/slopbot/cardGate.md, "The gate runs only on an enabled public repository with no Slop project"; spec/slopbot/cardDeposits.md, "A listed project's contributor may pay the deposit in SLOP at half the price"
 import { layer } from "@effect/vitest"
 import { cardLedgers } from "../gen/fees__cardDeposits.effect.vibe"
 import { cardHoldsReview } from "../src/cards/gate.vibe"
@@ -116,16 +116,21 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try same([(try onGithub(listed, sixth)).state, (try onGithub(listed, sixthWanted)).state, try ask(listed, sixthWanted)], ["closed", "open", undefined])
   }))
 
-  it.effect(`The deposit offered on a listed project is the stablecoin one and never SLOP (spec/slopbot/cardGate.md, "The gate runs only on an enabled public repository with no Slop project")`, () => inWorld(effect {
+  it.effect(`The deposit may be SLOP at half the price only while a rate is published, and the amount is fixed at the ask (spec/slopbot/cardDeposits.md, "A listed project's contributor may pay the deposit in SLOP at half the price")`, () => inWorld(effect {
     const { world } = try CardWorld
     world.manifest = fixedFee("new")
     world.ledgers = cardLedgers
     try ticks()
     try wait(minute)
-    try newUser("coins")
-    const number = try newPull(listed, "coins", "Pays in coins")
-    try check(listed, number)
-    const said = (try onGithub(listed, number)).comments[0] ?? ""
-    try same([(try read(`SELECT shared FROM card_deposits WHERE repository_id = ${projectRepoId} AND pull_number = ${number}`)).length, said.includes("deposit"), /\bSLOP\b/u.test(said)], [1, true, false])
+    const asked: unknown[] = []
+    for (const [login, rates] of [["norate", []], ["rated", [{ effectiveAt: "2027-01-11T00:00:00.000Z", slopPerUsd: "78.908929" }]]] as const) {
+      world.rates = rates
+      try newUser(login)
+      const number = try newPull(listed, login, `By ${login}`)
+      try check(listed, number)
+      asked.push((try read(`SELECT slop_micro, shared FROM card_deposits WHERE repository_id = ${projectRepoId} AND pull_number = ${number}`))[0])
+      asked.push((try onGithub(listed, number)).comments[0]?.includes("SLOP on Robinhood Chain"))
+    }
+    try same(asked, [{ slop_micro: null, shared: 0 }, false, { slop_micro: 200_000_000, shared: 0 }, true])
   }))
 })

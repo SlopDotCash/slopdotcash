@@ -287,7 +287,7 @@ effect function earningNow(pull: PullRef) {
 effect function offeredAgain(session: Session) {
   const { pull, mode } = session
   if (!session.made || !(try offersOn(pull, mode, "Asked"))) return undefined
-  const claim = session.deposit.asked ? undefined : try depositClaim(pull, try earningNow(pull))
+  const claim = session.deposit.asked ? undefined : try depositClaim(pull, try earningNow(pull), session.listed !== undefined)
   if (claim !== undefined) try (try D1).run(depositInsert(pull, claim))
   return try offerOf(pull, mode, "Asked")
 }
@@ -297,7 +297,7 @@ effect function firstAsk(session: Session, state: StoredAsk, facts: AskFacts) {
   const amountMinor = askCents(facts.holder, termsCents(try acceptedTerms(author.id, mode)))
   const earning = session.made && state !== "closed" ? try earningNow(pull) : undefined
   const shareTold = earning !== undefined && tellsShare(earning, amountMinor)
-  const deposit = session.made && state === "asked" && (try offersOn(pull, mode, "Asked")) ? try depositClaim(pull, earning) : undefined
+  const deposit = session.made && state === "asked" && (try offersOn(pull, mode, "Asked")) ? try depositClaim(pull, earning, session.listed !== undefined) : undefined
   const closeAt = !session.made ? null : state === "closed" ? at : try laterThan(session.now, cardCloseSeconds)
   if (!(try claimAsk({ pull, author, mode, state, at, closeAt, undecidedSince: try undecidedSince(session), amountMinor, shareTold, deposit }))) {
     throw new ReviewBusy({ remainingSeconds: busySeconds })

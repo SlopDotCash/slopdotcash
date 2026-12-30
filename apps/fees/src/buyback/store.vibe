@@ -84,7 +84,7 @@ function nextTx(fee: Fee) {
   return highest + 1
 }
 
-effect function dailyBudgetExceeded(journal: Journal, nonce: number, maximum: number, native: NativeLimits) {
+export effect function dailyBudgetExceeded(journal: Journal, nonce: number, maximum: number, native: NativeLimits) {
   const current = journal.state
   const shared = journal.foreign.filter((entry) => entry.purpose === "fees").map((entry) => entry.reservation)
   const maxId = current.gas.reduce((max, entry) => (entry.id > max ? entry.id : max), 0)

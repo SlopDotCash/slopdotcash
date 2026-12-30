@@ -36,9 +36,9 @@ function traced(answer: unknown, status: number, cache: string) {
 
 const traceBodyBytes = 65536
 
-effect function paymentBody<S extends Schema.Constraint>(schema: S, invalid: Refused, located = true) {
+effect function paymentBody<S extends Schema.Constraint>(actor: Actor, schema: S, invalid: Refused, located = true) {
   if (!(try sameOriginWrite())) throw refused(postPaymentsWalletsRegister.originForbiddenPrivateNoStore)
-  if (located) try payoutLocationAdmitted()
+  if (located) try payoutLocationAdmitted(actor.githubId)
   return body(schema, 4) catch effect () => { throw invalid }
 }
 
@@ -101,7 +101,7 @@ effect function writePaymentWallets(partition: Partition, steps: (loaded: Loaded
 }
 
 effect function registerForPayments(actor: Actor) {
-  const fields = try paymentBody(RegisterFields, refused(postPaymentsWalletsRegister.invalidWallet))
+  const fields = try paymentBody(actor, RegisterFields, refused(postPaymentsWalletsRegister.invalidWallet))
   const stale = refused(postPaymentsWalletsRegister.staleWalletClaim)
   const chain = chainOf(fields.chain)
   const address = fields.address
@@ -137,7 +137,7 @@ effect function ownClaim(actor: string, claimId: string, refusal: Refused) {
 
 effect function challengeForPayments(actor: Actor) {
   const invalid = refused(postPaymentsWalletsChallenge.invalidRequestS400)
-  const claimId = (try paymentBody(ChallengeFields, invalid)).claimId
+  const claimId = (try paymentBody(actor, ChallengeFields, invalid)).claimId
   if (typeof claimId !== "string") throw invalid
   const notCurrent = refused(postPaymentsWalletsChallenge.claimNotCurrent)
   const { claim, partition } = try ownClaim(actor.githubId, claimId, notCurrent)
@@ -159,7 +159,7 @@ effect function challengeForPayments(actor: Actor) {
 
 effect function authorizeForPayments(actor: Actor) {
   const invalid = refused(postPaymentsWalletsAuthorize.invalidRequestS400)
-  const { claimId, challengeId, signature, claimOnly } = try paymentBody(AuthorizeFields, invalid)
+  const { claimId, challengeId, signature, claimOnly } = try paymentBody(actor, AuthorizeFields, invalid)
   if (typeof claimId !== "string" || typeof challengeId !== "string" || typeof signature !== "string") throw invalid
   const unsigned = refused(postPaymentsWalletsAuthorize.walletSignatureRequired)
   const notCurrent = refused(postPaymentsWalletsAuthorize.claimNotCurrent)
@@ -196,8 +196,8 @@ effect function authorizeForPayments(actor: Actor) {
 
 effect function choosePublicReuse(actor: Actor) {
   const invalid = refused(postPaymentsWalletsChallenge.invalidRequestS400)
-  const { claimId, publicReuse } = try paymentBody(PublicWalletReuseFields, invalid, false)
-  if (publicReuse === true) try payoutLocationAdmitted()
+  const { claimId, publicReuse } = try paymentBody(actor, PublicWalletReuseFields, invalid, false)
+  if (publicReuse === true) try payoutLocationAdmitted(actor.githubId)
   if (!validIdentifier(claimId)) throw invalid
   const stale = refused(postPaymentsWalletsChallenge.claimNotCurrent)
   const accepted = setPublicReuse(actor.githubId, claimId, publicReuse) catch effect (error) => match (error) {
@@ -257,7 +257,7 @@ function isWriter(bearer: Bearer): boolean {
 
 effect function createBearerClaim(bearer: Bearer) {
   if (!isWriter(bearer)) throw refused(postWalletClaims.forbiddenWriteAccessIsNot)
-  try payoutLocationAdmitted()
+  try payoutLocationAdmitted(bearer.githubId)
   const fields = try strictBody(BearerClaimFields, traceBodyBytes)
   const stale = refused(postWalletClaims.staleWalletClaimWalletClaimChangedReload)
   const chain = fields.chain === undefined ? "Solana" : chainOf(fields.chain)

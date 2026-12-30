@@ -27,6 +27,18 @@
     },
     "./nodeId": "./src/projects/nodeId.ts",
     "./owner/classify": "./src/projects/owner/classify.ts",
+    "./payees": {
+      "types": "./.vibe/declarations/src/payees/payees.d.vibe.ts",
+      "default": "./src/payees/payees.vibe"
+    },
+    "./payees/tax": {
+      "types": "./.vibe/declarations/src/payees/taxForm.d.vibe.ts",
+      "default": "./src/payees/taxForm.vibe"
+    },
+    "./payoutHolds": {
+      "types": "./.vibe/declarations/src/payoutHolds/holds.d.vibe.ts",
+      "default": "./src/payoutHolds/holds.vibe"
+    },
     "./points": {
       "types": "./.vibe/declarations/src/accounts/routes/index.d.vibe.ts",
       "default": "./src/accounts/routes/index.vibe"

@@ -1,0 +1,52 @@
+// spec/cards/payouts.md, "The admin who named the payee is still one, or a current admin confirms the payee"
+import { isoAt, isoNow } from "@repo/platform/clock"
+import { D1, first, rows, sql } from "@repo/platform/d1"
+import { GitHub } from "@repo/platform/github"
+import { GitHubApp } from "@repo/platform/github/app"
+import { adminLookSeconds } from "../../gen/cards__payouts.effect.vibe"
+import type { CardMode } from "../../gen/slopbot__cardGate.effect.vibe"
+import { absentOn404 } from "../context/load.vibe"
+import { adminNow } from "../routing/facts.vibe"
+import { currentCardMode } from "./mode.vibe"
+import { askMode } from "./store.vibe"
+
+const looksPerRun = 20
+
+schema NamedBy { readonly repository_id: number; readonly set_by: number; readonly installation_id: number }
+schema NamedPayee { readonly github_id: number; readonly login: string }
+schema AccountRead { readonly id: number; readonly login: string }
+
+export effect function noteAdmin(repositoryId: number, githubId: number, stillAdmin: boolean) {
+  try (try D1).run(sql`INSERT INTO card_payee_admins (repository_id, github_id, still_admin, read_at) VALUES (${repositoryId}, ${githubId}, ${stillAdmin ? 1 : 0}, ${try isoNow()})
+    ON CONFLICT(repository_id, github_id) DO UPDATE SET still_admin = excluded.still_admin, read_at = excluded.read_at`)
+}
+
+export effect function payeeNamed(repositoryId: number, ownerId: number, mode: CardMode, login: string) {
+  const row = try first(NamedPayee, sql`SELECT github_id, login FROM card_payees WHERE repository_id = ${repositoryId} AND owner_id = ${ownerId} AND mode = ${askMode(mode)}`)
+  return row?.login === login ? { id: row.github_id, login: row.login } : undefined
+}
+
+effect function look({ repository_id: repositoryId, set_by: githubId }: typeof NamedBy.Type) {
+  const account = try absentOn404((try GitHub).json(`/user/${githubId}`, AccountRead))
+  const admin = account === undefined ? false : account.id === githubId ? try adminNow(repositoryId, account) : undefined
+  if (admin === undefined) return try Effect.logWarning("card_payee_admin_unread", { repository: repositoryId })
+  try noteAdmin(repositoryId, githubId, admin)
+}
+
+export effect function lookAtPayeeAdmins() {
+  const mode = try currentCardMode()
+  if (mode === "CardOff") return 0
+  const before = try isoAt((try Clock.currentTimeMillis) - adminLookSeconds * 1000)
+  const due = try rows(NamedBy, sql`SELECT p.repository_id, p.set_by, r.installation_id FROM card_payees p
+    JOIN card_repositories r ON r.repository_id = p.repository_id
+    JOIN slopbot_installations i ON i.installation_id = r.installation_id AND i.removed_at IS NULL AND i.suspended_at IS NULL
+    LEFT JOIN card_payee_admins n ON n.repository_id = p.repository_id AND n.github_id = p.set_by
+    WHERE p.mode = ${askMode(mode)} AND (n.read_at IS NULL OR n.read_at <= ${before}) ORDER BY random() LIMIT ${looksPerRun}`)
+  const app = try GitHubApp
+  for (const named of due) {
+    provide app.asInstallation(String(named.installation_id)) {
+      look(named) catch effect (error) => { try Effect.logWarning("card_payee_admin_unread", { repository: named.repository_id, failure: error._tag }) }
+    }
+  }
+  return due.length
+}

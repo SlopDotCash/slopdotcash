@@ -2,6 +2,7 @@
 import type { CacheStorage, D1Database } from "@repo/platform/bindings"
 import { CallerLive } from "@repo/backend/caller"
 import { type BackendVars, backend, backendServices } from "@repo/backend/live"
+import { PayoutHoldSwitch } from "@repo/backend/payoutHolds"
 import { edgeCache } from "@repo/platform/cache"
 import { webCrypto } from "@repo/platform/crypto"
 import { d1 } from "@repo/platform/d1"
@@ -19,6 +20,7 @@ declare const caches: CacheStorage
 interface Env extends RoleVars, BackendVars, SecurityEnv {
   readonly SLOP_DB: D1Database
   readonly SLOP_GITHUB_READ_TOKEN: string
+  readonly PAYOUT_HOLDS_ON?: string
 }
 
 function services(env: Env) {
@@ -26,7 +28,8 @@ function services(env: Env) {
   const reads = Layer.provide(github({ token: Redacted.make(env.SLOP_GITHUB_READ_TOKEN), userAgent: "slop-points-backend-routes" }), outbound)
   const notices = Layer.provideMerge(Layer.merge(noticePorts, contributorAudience), base)
   const shell = Layer.provideMerge(Layer.mergeAll(CallerLive, backendServices(env), securityBindings(env), traceServices(env), reads), notices)
-  return Layer.provideMerge(enforcementPorts, shell)
+  const holds = env.PAYOUT_HOLDS_ON === "1" ? Layer.succeed(PayoutHoldSwitch, { on: true }) : Layer.empty
+  return Layer.provideMerge(enforcementPorts, Layer.merge(shell, holds))
 }
 
 export default pages({ areas: [backend, security], services, assets: "ASSETS" })

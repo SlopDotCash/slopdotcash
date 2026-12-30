@@ -1,4 +1,5 @@
-// spec/slopbot/cardDeposits.md, "Every paid deposit gets one outcome, kept only for a confirmed rejection, and every doubt refunds"; spec/frontend/feePages.md, "The card gate's deposit is exactly US$5 in a chain's stablecoin, kept to the address its ask fixed"
+// spec/slopbot/cardDeposits.md, "Every paid deposit gets one outcome, kept only for a confirmed rejection, and every doubt refunds"; spec/frontend/feePages.md, "The card gate's deposit is exactly US$5 in a chain's stablecoin, or the SLOP its ask fixed, kept to the address its ask fixed"
+import { flatFeeSwitchedOn } from "@repo/backend/client";
 import { depositTerms } from "../../cards/deposits.ts";
 import { blockedPlaces } from "../../cards/terms.ts";
 import type { TermsPage } from "./terms.ts";
@@ -38,6 +39,14 @@ export const slopbotDepositTerms = (deposits: boolean): TermsPage => ({
         that Slopbot asked about. It covers that pull request only. You pay from
         your own wallet into a contract on the chain, not to a person.
       </p>
+      {flatFeeSwitchedOn ? (
+        <p>
+          In a repository listed on Slop Cash you may pay in SLOP on Robinhood
+          Chain instead, worth half as much at our published rate. Slopbot&apos;s
+          request fixes the amount of SLOP, and it does not change after that.
+          What comes back is the same amount of SLOP, whatever it is worth then.
+        </p>
+      ) : null}
       <p>
         You pay the network fee to send it. We pay the network fee to send it
         back.
@@ -116,8 +125,16 @@ export const slopbotDepositTerms = (deposits: boolean): TermsPage => ({
         and {slopPart} to us, as the deposit page shows. The project chose the
         address. We can&apos;t check whose it is.
       </p>
+      {flatFeeSwitchedOn ? (
+        <p>
+          A deposit kept in SLOP goes to Slop Cash too. We pay the project the
+          same way, in SLOP and for {percent}% of the amount, and the other{" "}
+          {100 - percent}% is burned. If the project gets no part, we keep that{" "}
+          {percent}%.
+        </p>
+      ) : null}
       <p>
-        Half of what Slop Cash keeps from deposits, after any project&apos;s
+        Half of what Slop Cash keeps from {flatFeeSwitchedOn ? "stablecoin " : ""}deposits, after any project&apos;s
         part, goes to buying SLOP, and half of the SLOP bought is burned. Nothing
         about that is guaranteed: not when it happens, how much is bought, or any
         price. Paying a deposit gives you no SLOP and no right to any.
@@ -126,7 +143,7 @@ export const slopbotDepositTerms = (deposits: boolean): TermsPage => ({
       <h2>If something goes wrong with the payment</h2>
       <ul>
         <li>
-          The wrong amount of USDC or USDG, or a second deposit for the same pull
+          The wrong amount of {flatFeeSwitchedOn ? "USDC, USDG or SLOP" : "USDC or USDG"}, or a second deposit for the same pull
           request, does not count and is sent back.
         </li>
         <li>

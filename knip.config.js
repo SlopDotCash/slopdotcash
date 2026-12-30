@@ -368,6 +368,7 @@ export default {
       "entry": [
         "src/worker.vibe",
         "src/workers/*.vibe",
+        "test/support/**/worker.vibe",
         ...appCommonEntry
       ],
       "project": appProject

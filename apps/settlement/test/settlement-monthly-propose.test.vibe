@@ -1,4 +1,7 @@
 import { assert, layer } from "@effect/vitest"
+import { withClosedParts } from "../src/monthlyCommitment/closedParts.ts"
+import { holdMonth } from "./support/holdMonth.ts"
+import { holdOn, releaseHolds } from "./support/treasuryList.ts"
 import { Request as WebRequest } from "miniflare"
 import type { D1Database, ExecutionContext, SqlValue } from "@repo/platform/bindings"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
@@ -13,7 +16,7 @@ import { type ProjectView, Registry, Restrictions } from "@repo/ports/backend"
 import { ClosedMonth } from "@repo/ports/points"
 import { cutoff } from "../gen/settlement__monthly.effect.vibe"
 import { decisionsQuery } from "../src/monthly/maintainerDecisions.vibe"
-import { loadMonth, monthlyFacts, proposalWrites } from "../src/monthly/store.vibe"
+import { loadMonth, monthlyFacts, newSource, proposalWrites, storedSources } from "../src/monthly/store.vibe"
 import { monthlyCommitmentRoutes } from "../src/monthlyCommitment/publication.vibe"
 import { proposeMonth } from "../src/programs/proposeMonth.vibe"
 
@@ -165,7 +168,7 @@ function services(env: Env, views: ReadonlyArray<ProjectView>, ledgers: Readonly
   return Layer.provideMerge(Layer.merge(monthlyFacts(served), closed), base)
 }
 
-schema BaseRow { readonly github_user_id: string; readonly github_login: string; readonly gross_base: string; readonly source_digest: string }
+schema BaseRow { readonly github_user_id: string; readonly github_login: string; readonly gross_base: string; readonly source_digest: string; readonly source_secret: string | null }
 schema ProposalRow { readonly project_id: string; readonly cap_base: string; readonly recipient_count: number; readonly created_at: string }
 
 effect function proposals(env: Env) {
@@ -174,8 +177,13 @@ effect function proposals(env: Env) {
 }
 
 effect function proposedRows(env: Env, projectId: string) {
-  const found = try promise(() => env.SLOP_DB.prepare("SELECT github_user_id, github_login, gross_base, source_digest FROM monthly_reward_base_rows WHERE project_id = ? AND period = '2026-11' ORDER BY github_user_id").bind(projectId).all())
-  return try Schema.decodeUnknownEffect(Schema.Array(BaseRow))(found.results)
+  const found = try promise(() => env.SLOP_DB.prepare("SELECT github_user_id, github_login, gross_base, source_digest, source_secret FROM monthly_reward_base_rows WHERE project_id = ? AND period = '2026-11' ORDER BY github_user_id").bind(projectId).all())
+  const sourced: Array<{ readonly github_user_id: string; readonly github_login: string; readonly gross_base: string; readonly source: string }> = []
+  for (const { source_digest, source_secret, ...row } of try Schema.decodeUnknownEffect(Schema.Array(BaseRow))(found.results)) {
+    const older = source_secret === null && source_digest === (try sha256Hex(JSON.stringify(["slop-escrow-origin-v2", projectId, "2026-11", row.github_user_id])))
+    sourced.push({ ...row, source: older ? "account" : source_digest })
+  }
+  return sourced
 }
 
 schema ShareRow { readonly basis_points: number; readonly pool_base: string; readonly decisions: string; readonly decisions_sha256: string }
@@ -243,10 +251,6 @@ function pull(number: number, at: string, shape: PullShape) {
 
 function page(id: string, next: string | null, nodes: ReadonlyArray<unknown>) {
   return { data: { repository: { id, pullRequests: { pageInfo: { hasNextPage: next !== null, endCursor: next }, nodes } } } }
-}
-
-effect function origin(projectId: string, actor: string) {
-  return try sha256Hex(JSON.stringify(["slop-escrow-origin-v2", projectId, "2026-11", actor]))
 }
 
 effect function same(actual: unknown, expected: unknown) {
@@ -329,8 +333,8 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
       }, {
         first: [["alpha", "1000", 2], ["self-service-pool", "1000", 2]],
         rows: [
-          { github_user_id: "1001", github_login: "first", gross_base: "750", source_digest: try origin("alpha", "1001") },
-          { github_user_id: "1002", github_login: "second", gross_base: "250", source_digest: try origin("alpha", "1002") },
+          { github_user_id: "1001", github_login: "first", gross_base: "750", source: "account" },
+          { github_user_id: "1002", github_login: "second", gross_base: "250", source: "account" },
         ],
         selfServedRows: [["1001", "500"], ["1002", "500"]],
         repeated: [first, rows],
@@ -370,9 +374,10 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
     }
   })
 
-  it.effect(`The public authorization read answers the latest stored attempt from D1 alone and never calls a signer or RPC (spec/settlement/monthlyCommitment.md, "The first authorization, signed attempts and freeze time are immutable"; spec/settlement/monthlyCommitment.md, "EVM signs the remaining sources at one finalized block; a source change makes a new attempt")`, () => effect {
+  it.effect(`The public authorization read answers the latest stored attempt from D1 alone, closes a held account's part and never calls a signer or RPC (spec/settlement/payoutHoldGate.md, "A signed month is published with a held account's part closed"; spec/settlement/monthlyCommitment.md, "The first authorization, signed attempts and freeze time are immutable"; spec/settlement/monthlyCommitment.md, "EVM signs the remaining sources at one finalized block; a source change makes a new attempt")`, () => effect {
     const { env } = try Journey
-    const latestAuthorization = { plan: { family: "evm", allocationRoot: `0x${"b".repeat(64)}`, evmReservation: { version: 2, sourceSequence: "12" } }, signatureHex: "22" }
+    const parts = holdMonth.map((entry) => ({ githubUserId: entry.actor.toString(), grossMicro: entry.gross.toString(), sourceDigest: entry.sourceDigest }))
+    const latestAuthorization = { plan: { family: "evm", allocationRoot: `0x${"b".repeat(64)}`, entries: parts, evmReservation: { version: 2, sourceSequence: "12" } }, signatureHex: "22" }
     const first = JSON.stringify({ plan: { family: "evm", allocationRoot: `0x${"a".repeat(64)}`, evmReservation: { version: 2, sourceSequence: "7" } }, signatureHex: "11" })
     const latest = JSON.stringify(latestAuthorization)
     const digest = try sha256Hex("snapshot")
@@ -385,6 +390,17 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
     const found = try ask(env, "/api/v1/payments/projects/published/monthly/2026-11/authorization/base-sepolia")
     const missing = try ask(env, "/api/v1/payments/projects/published/monthly/2026-11/authorization/solana-devnet")
     const malformed = try ask(env, "/api/v1/payments/projects/published/monthly/2026-13/authorization/base-sepolia")
+    try seed(env, holdOn, "12")
+    const held = try ask(env, "/api/v1/payments/projects/published/monthly/2026-11/authorization/base-sepolia")
+    const heldText = JSON.stringify(held.body)
+    try seed(env, "INSERT INTO payment_obligations (id, project_id, github_user_id, network, chain, vault, asset_address, asset_decimals, gross_base, fee_base, source_digest, state, created_at) VALUES ('carried-out', 'published', '12', 'base-sepolia', 'base', ?, ?, 6, '1000', '20', ?, 'reserved', '2026-12-04T02:00:00.000Z')", `0x${"d1".repeat(20)}`, `0x${"d2".repeat(20)}`, (holdMonth[1]?.sourceDigest ?? "").slice(2))
+    const carried = try ask(env, "/api/v1/payments/projects/published/monthly/2026-11/authorization/base-sepolia")
+    try seed(env, releaseHolds)
+    const released = try ask(env, "/api/v1/payments/projects/published/monthly/2026-11/authorization/base-sepolia")
+    const closed = try Effect.try(() => withClosedParts(latestAuthorization, (account) => account === "12"))
+    try same([held.body, heldText.includes(`"githubUserId":"12"`), heldText.includes(holdMonth[1]?.sourceDigest ?? "12"), carried.body, released.body], [
+      { authorization: closed, publishedAt: "2026-12-04T01:10:00.000Z" }, false, false, { authorization: latestAuthorization, publishedAt: "2026-12-04T01:10:00.000Z" }, { authorization: latestAuthorization, publishedAt: "2026-12-04T01:10:00.000Z" },
+    ])
     try same({ answers: [found, missing, malformed], outbound }, {
       answers: [
         { status: 200, cache: "private, no-store", body: { authorization: latestAuthorization, publishedAt: "2026-12-04T01:10:00.000Z" } },
@@ -393,6 +409,19 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
       ],
       outbound: [],
     })
+  })
+
+  it.effect(`A month published before payout holds existed reads as the same bytes while nobody is held (spec/settlement/payoutHoldGate.md, "A signed month is published with a held account's part closed"; spec/settlement/monthlyCommitment.md, "The first authorization, signed attempts and freeze time are immutable")`, () => effect {
+    const { env } = try Journey
+    const digest = try sha256Hex("older-month")
+    const authorization = '{"plan":{"version":1,"family":"evm","projectId":"older-month","period":202611,"allocationRoot":"0xabababababababababababababababababababababababababababababababab","totalGrossMicro":"731750000","entries":[{"githubUserId":"1001","grossMicro":"1250000","sourceDigest":"0x0101010101010101010101010101010101010101010101010101010101010101"},{"githubUserId":"20240","grossMicro":"730500000","sourceDigest":"0x0202020202020202020202020202020202020202020202020202020202020202"}],"evmReservation":{"version":2,"sourceSequence":"7"}},"signatureHex":"11","legacyAuthorization":{"signatureHex":"22","plan":{"family":"evm","entries":[{"sourceDigest":"0x0101010101010101010101010101010101010101010101010101010101010101","grossMicro":"1250000","githubUserId":"1001"}]}}}'
+    try seed(env, "INSERT INTO monthly_reward_bases (project_id, period, manifest, manifest_sha256, source_snapshot_sha256, cap_base, recipient_count, created_at) VALUES ('older-month', '2026-11', '{}', ?, ?, '10', 0, '2026-12-01T12:00:00.000Z')", digest, digest)
+    try seed(env, "INSERT INTO monthly_payment_runs (project_id, period, trigger, actor_id, allocation_sequence, snapshot, snapshot_sha256, network, vault, total_gross_base, frozen_at, obligations_created_at) VALUES ('older-month', '2026-11', 'automatic', NULL, 0, 'snapshot', ?, 'base-mainnet', ?, '10', '2026-12-04T00:00:00.000Z', NULL)", digest, vault)
+    try seed(env, "INSERT INTO monthly_payment_authorizations (project_id, period, network, snapshot_sha256, authorization, published_at) VALUES ('older-month', '2026-11', 'base-mainnet', ?, ?, '2026-12-04T00:10:00.000Z')", digest, authorization)
+    const request = try orDie(Effect.try(() => new WebRequest("https://slop.test/api/v1/payments/projects/older-month/monthly/2026-11/authorization/base-mainnet", { method: "GET" })))
+    const response = try promise(() => site.fetch(request as unknown as globalThis.Request, env, context))
+    try same([response.status, response.headers.get("content-type"), response.headers.get("cache-control"), try promise(() => response.text())], [200, "application/json; charset=utf-8", "private, no-store",
+      '{"authorization":{"plan":{"version":1,"family":"evm","projectId":"older-month","period":202611,"allocationRoot":"0xabababababababababababababababababababababababababababababababab","totalGrossMicro":"731750000","entries":[{"githubUserId":"1001","grossMicro":"1250000","sourceDigest":"0x0101010101010101010101010101010101010101010101010101010101010101"},{"githubUserId":"20240","grossMicro":"730500000","sourceDigest":"0x0202020202020202020202020202020202020202020202020202020202020202"}],"evmReservation":{"version":2,"sourceSequence":"7"}},"signatureHex":"11","legacyAuthorization":{"signatureHex":"22","plan":{"family":"evm","entries":[{"sourceDigest":"0x0101010101010101010101010101010101010101010101010101010101010101","grossMicro":"1250000","githubUserId":"1001"}]}}},"publishedAt":"2026-12-04T00:10:00.000Z"}'])
   })
 
   it.effect(`Take the maintainer share out of the monthly amount (spec/settlement/maintainerShare.md, "Story: Take the maintainer share out of the monthly amount"; spec/settlement/maintainerShare.md, "Only another person's outside pull request, merged or closed by a person, is a decision"; spec/settlement/maintainerShare.md, "The share is a floor of the monthly amount and is split by decisions with ties to the lower account"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read"; spec/settlement/monthly.md, "The trusted workflow proposes in the first three days for an active, funded project with a registered vault")`, () => effect {
@@ -484,9 +513,9 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
         refused: "ProposalsFailed",
         first: [["plain", "1000", 1], ["shared", "1005", 3]],
         sharedRows: [
-          { github_user_id: "1001", github_login: "first", gross_base: "603", source_digest: try origin("shared", "1001") },
-          { github_user_id: "11", github_login: "anna", gross_base: "101", source_digest: try origin("shared", "11") },
-          { github_user_id: "12", github_login: "ben", gross_base: "301", source_digest: try origin("shared", "12") },
+          { github_user_id: "1001", github_login: "first", gross_base: "603", source: "account" },
+          { github_user_id: "11", github_login: "anna", gross_base: "101", source: "account" },
+          { github_user_id: "12", github_login: "ben", gross_base: "301", source: "account" },
         ],
         plainRows: [["1001", "1000"]],
         share: [[2000, "201", try sha256Hex(share[0]?.decisions ?? "")]],
@@ -817,6 +846,34 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
         reassembledExact: true,
         leftoverAfterParts: [{ n: 0 }],
       })
+    }
+  })
+
+  it.effect(`A month is proposed with the older source while month secrets are off, and a month stored with secrets is still read by them (spec/settlement/payoutHoldGate.md, "A month proposed before the month secrets are switched on keeps its older source")`, () => effect {
+    const { env } = try Journey
+    provide services(env, [], {}) {
+      const db = try D1
+      const read: unknown[] = []
+      for (const [projectId, secret] of [["older-form", false], ["secret-form", true]] as const) {
+        const project = try registered(env, projectId, "10000", {})
+        const month = try loadMonth({ projectId, period: 202611 as never })
+        const shares = [{ actor: 1001, amount: [8000] }, { actor: 1002, amount: [2000] }]
+        try db.batch(try proposalWrites(
+          { projectId, period: 202611 as never },
+          { ...month.state, phase: "Proposed", cap: [10000], proposedShares: shares, shares, total: [10000] },
+          { number: 1, manifest: manifestOf(projectId, "10000"), manifestSha256: project.manifestSha256 },
+          try sha256Hex(`${projectId}-snapshot`),
+          new Map([[1001, "first"], [1002, "second"]]),
+          undefined,
+          ...(secret ? [newSource] : []),
+        ))
+        const kept = (try promise(() => env.SLOP_DB.prepare("SELECT source_digest, source_secret FROM monthly_reward_base_rows WHERE project_id = ? ORDER BY github_user_id").bind(projectId).all())).results as ReadonlyArray<{ readonly source_digest: string; readonly source_secret: string | null }>
+        const matches = try storedSources(projectId, 202611 as never)
+        const [first, second] = kept
+        read.push([projectId, kept.map((row) => row.source_secret === null ? null : row.source_secret.length), first?.source_digest === (try sha256Hex(JSON.stringify(["slop-escrow-origin-v2", projectId, "2026-11", "1001"]))),
+          try matches(1001, first?.source_digest ?? ""), try matches(1002, second?.source_digest ?? ""), try matches(1002, first?.source_digest ?? "")])
+      }
+      try same(read, [["older-form", [null, null], true, true, true, false], ["secret-form", [64, 64], false, true, true, false]])
     }
   })
 
