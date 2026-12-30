@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees mural-lucidspark-conceptboard SDK imports", () => {
+    const root = makeTempDir("vs-emu-mural-lucidspark-conceptboard-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"mural\";", "import x1 from \"lucidspark\";", "import x2 from \"conceptboard\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["conceptboard", "lucidspark", "mural"]);
+  });
+});
