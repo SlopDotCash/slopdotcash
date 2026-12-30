@@ -2776,7 +2776,7 @@
     },
     {
       "path": "spec/backend/privateReportSetup.md",
-      "sha256": "b07232f765d315a011a349a78ac32d68a5cc5c41298c35278e2ba1d9895e21a6",
+      "sha256": "152d54e7f73d90e305335d5d026461be03e9f7b7a3daface739a42a404f746c7",
       "module": "backend__privateReportSetup",
       "stories": [
         {
@@ -2799,7 +2799,7 @@
         },
         {
           "heading": "Story: Switch private reports from Slopbot's setup / The report page opens only while a report could be sent",
-          "line": 58,
+          "line": 53,
           "definitions": [
             "PageState",
             "pageState",
@@ -4433,7 +4433,7 @@
     },
     {
       "path": "spec/backend/submissionFeeSettings.md",
-      "sha256": "f749daebc0b11cb86c7ad0bdda0379487627c637bd2025068580cb3e94975d23",
+      "sha256": "31f1a3b2a2f8bd2a85f8553fb13a8a8f197dc4e189785c75a9965879e3d9c847",
       "module": "backend__submissionFeeSettings",
       "stories": [
         {
@@ -4446,6 +4446,7 @@
           "heading": "Story: Owners turn the submission fee on within fixed bounds / Submission fee settings are exact, bounded and off unless enabled with a valid amount",
           "line": 27,
           "definitions": [
+            "FeeAudience",
             "StoredFeeSetting",
             "feeSettingAbsent",
             "amountUsable",
@@ -4458,6 +4459,24 @@
             "lawValidEnabledSettingIsOn",
             "enabledDefault",
             "feeSettingValues"
+          ]
+        },
+        {
+          "heading": "Story: Owners turn the submission fee on within fixed bounds / The one fixed fee is asked only where the setting names it, and every other setting keeps its own amount",
+          "line": 90,
+          "definitions": [
+            "flatFeeOn",
+            "olderFeeAsks",
+            "asksEveryone",
+            "offersFixedFee",
+            "lawTheFormNeverMovesAnOlderFeeThatIsOn",
+            "lawOneFeeAsksAtATime",
+            "lawAnOlderSettingKeepsItsAmount",
+            "lawSwitchedOffTheFixedFeeAsksNothing",
+            "lawAnOwnersChoiceOfWhoIsAskedStands",
+            "switchedValues",
+            "asksValues",
+            "hasPoolValues"
           ]
         }
       ],
@@ -4480,12 +4499,20 @@
         {
           "target": "../fees/submissionFeeStandingDeposits.md",
           "line": 32
+        },
+        {
+          "target": "./submissionFeeTerms.md",
+          "line": 106
+        },
+        {
+          "target": "../slopbot/cardGate.md",
+          "line": 112
         }
       ]
     },
     {
       "path": "spec/backend/submissionFeeTerms.md",
-      "sha256": "3f50425a80a26d7ca81cff02ca1179fb60d0ac3a856951634dcd44aa2aa01895",
+      "sha256": "24a6aeb6cf96d88fc59acf60d40ae3c8a61c848777ebac8d52a478bb6090c01f",
       "module": "backend__submissionFeeTerms",
       "stories": [
         {
@@ -4521,6 +4548,7 @@
             "bandMinBps",
             "bandMaxBps",
             "switchedOn",
+            "flatFeeSwitchedOn",
             "noNetwork",
             "noToken",
             "networkTerms",
@@ -4539,7 +4567,7 @@
         },
         {
           "heading": "Story: Every part reads the same published fee terms / A SLOP rate is in force from its own hour, and the previous one still counts for 48 hours",
-          "line": 118,
+          "line": 121,
           "definitions": [
             "FeeRate",
             "RatesInForce",
@@ -4560,7 +4588,12 @@
         }
       ],
       "imports": [],
-      "references": []
+      "references": [
+        {
+          "target": "./submissionFeeSettings.md",
+          "line": 59
+        }
+      ]
     },
     {
       "path": "spec/backend/tangledLink.md",
@@ -42491,18 +42524,18 @@
     },
     {
       "path": "spec/slopbot/cardGate.md",
-      "sha256": "c396524eb97199e72457172e86b2bd7b804dd90e31b47bbfecae748468e6f8ca",
+      "sha256": "be7272f3c5ab7e6d9ea45bee64ef6c5869e8a4cfd22d48d75f08d3cd1c9c54c7",
       "module": "slopbot__cardGate",
       "stories": [
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided",
-          "line": 43
+          "line": 49
         }
       ],
       "rules": [
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / The gate runs only on an enabled public repository with no Slop project",
-          "line": 50,
+          "line": 56,
           "definitions": [
             "CardMode",
             "Fact",
@@ -42518,16 +42551,20 @@
             "lawPausedAuthorizesNothing",
             "lawARepositoryOffTheListStops",
             "lawEnablingNeedsWriteAccess",
-            "lawAProjectNeverUsesCards",
+            "lawAProjectUsesCardsOnlyOnTheFixedFee",
+            "lawAProjectIsNeverTurnedOnHere",
             "lawAPrivateRepositoryNeverUsesCards"
           ]
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / Only a new contributor's new pull request is asked, and at most five undecided ones a person",
-          "line": 103,
+          "line": 116,
           "definitions": [
             "Standing",
             "AuthorFacts",
+            "mergeExcuses",
+            "lawAskingEveryoneReadsNoMerge",
+            "lawAskingNewPeopleKeepsTheirMerges",
             "AskState",
             "AskView",
             "AskFacts",
@@ -42557,11 +42594,12 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / An ask without a card closes the pull request once, a day later, and a saved card lifts it",
-          "line": 178,
+          "line": 197,
           "definitions": [
             "olderThanGate",
             "cardedStep",
             "openStep",
+            "lawInvitedWorkIsNotClosedForACard",
             "lawOnlyANewcomerIsAsked",
             "lawOffChangesNothing",
             "lawRecordWritesNothingToGithub",
@@ -42575,7 +42613,7 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / A saved card brings the advisory review, and the review changes nothing else",
-          "line": 239,
+          "line": 264,
           "definitions": [
             "ReviewFacts",
             "reviewsCarded",
@@ -42586,16 +42624,23 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / A close counts as a rejection only when someone with write access closed carded work that did not land",
-          "line": 270,
+          "line": 295,
           "definitions": [
             "Closer",
             "CloserFacts",
+            "Invitation",
+            "Wanted",
             "CloseFacts",
             "ClosedStep",
+            "keepMarkSeconds",
+            "wantedOf",
+            "wantedMayCost",
+            "lawInvitedWorkCostsOnlyWhenKept",
             "closerOf",
             "rejects",
             "closedForCard",
             "closedStep",
+            "lawInvitedWorkGetsNoNoticeUnlessKept",
             "readsLanding",
             "lawOnlyAMaintainersCloseGivesNotice",
             "lawNoCardOwesNothing",
@@ -42607,7 +42652,7 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it",
-          "line": 364,
+          "line": 412,
           "definitions": [
             "Rejection",
             "RecheckFacts",
@@ -42623,6 +42668,7 @@
             "lawTheNextLookIsLaterAndWithinADay",
             "lawAListTooLongNeverConfirms",
             "lawConfirmsOnlyACertainRejection",
+            "lawInvitedWorkIsConfirmedOnlyWhenKept",
             "lawNoCardAtTheEndIsNeverCharged",
             "lawAMissingAnswerNeverConfirms",
             "lawAReopenedPullIsNeverConfirmed"
@@ -42630,7 +42676,7 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / Waive and trust work only for someone with write access",
-          "line": 454,
+          "line": 506,
           "definitions": [
             "CommandStep",
             "RejectionMark",
@@ -42647,7 +42693,7 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / A charged rejection is read for a lost waive once a day for a week",
-          "line": 489,
+          "line": 541,
           "definitions": [
             "waiveLookSeconds",
             "lastWaiveLook",
@@ -42659,7 +42705,7 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / Samples cover each mode, ask and answer",
-          "line": 515,
+          "line": 567,
           "definitions": [
             "viewBase",
             "viewValues",
@@ -42683,7 +42729,12 @@
             "closedValues",
             "recheckBase",
             "seenValues",
-            "rejectionValues"
+            "rejectionValues",
+            "everyoneValues",
+            "mergedBeforeValues",
+            "invitationValues",
+            "keptAtValues",
+            "closedAtValues"
           ]
         }
       ],
@@ -42702,22 +42753,34 @@
           "line": 22
         },
         {
+          "target": "../backend/submissionFeeSettings.md",
+          "line": 26
+        },
+        {
           "target": "./cardDeposits.md",
-          "line": 25
+          "line": 31
         },
         {
           "target": "../cards/charges.md",
-          "line": 53
+          "line": 59
+        },
+        {
+          "target": "../backend/submissionFeeSettings.md",
+          "line": 120
+        },
+        {
+          "target": "./submissionFeeGate.md",
+          "line": 213
         },
         {
           "target": "./reviewCap.md",
-          "line": 245
+          "line": 270
         }
       ]
     },
     {
       "path": "spec/slopbot/cardPages.md",
-      "sha256": "e3adb27f4aa0d2a8f5d1c11f6dfa30483e6505f280ef28d6c1d20c2854c90d1b",
+      "sha256": "3c51ed2a3e11ef898289f9e5e920acd13e3ff4608d2ea936e058bb8fabec11b2",
       "module": "slopbot__cardPages",
       "stories": [
         {
@@ -42793,7 +42856,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Setup shows whether a repository earns, and its admin turns the share on",
-          "line": 251,
+          "line": 253,
           "definitions": [
             "earningReadSeconds",
             "earningRetrySeconds",
@@ -42814,7 +42877,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Setup offers Sloperator once the gate is on, and says what a close costs",
-          "line": 324,
+          "line": 326,
           "definitions": [
             "offersSloperator",
             "lawNoOfferBeforeTheGate"
@@ -42822,7 +42885,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Setup opens on what the maintainer came for, and ends with what they can fund",
-          "line": 339,
+          "line": 341,
           "definitions": [
             "SetupPart",
             "setupOrder",
@@ -42836,7 +42899,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Setup asks for Slopbot only where it is missing",
-          "line": 367,
+          "line": 369,
           "definitions": [
             "SlopbotRead",
             "SlopbotLine",
@@ -42846,7 +42909,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Samples cover each answer, card and charge",
-          "line": 386,
+          "line": 388,
           "definitions": [
             "peopleValues",
             "checkedAtValues",
@@ -42908,11 +42971,11 @@
         },
         {
           "target": "../cards/shares.md",
-          "line": 254
+          "line": 256
         },
         {
           "target": "../security/privateReports.md",
-          "line": 342
+          "line": 344
         }
       ]
     },
@@ -45928,7 +45991,7 @@
     },
     {
       "path": "spec/slopbot/readyLabel.md",
-      "sha256": "4296cce54682d8d895b5a19de4a8cfc3154926972a532e187689d15550f72278",
+      "sha256": "65612df493d596443884a1c178f1759421adb213938b5f1305b55e1f4880147e",
       "module": "slopbot__readyLabel",
       "stories": [
         {
@@ -45937,7 +46000,7 @@
         },
         {
           "heading": "Story: Merge verified ready pull requests through this repository's workflow",
-          "line": 428
+          "line": 429
         }
       ],
       "rules": [
@@ -46018,7 +46081,7 @@
         },
         {
           "heading": "Story: Label a pull request ready only while every condition holds at its head / A refresh rewrites the row from facts read at the head, and writes only while the head is unmoved",
-          "line": 232,
+          "line": 233,
           "definitions": [
             "PullStatus",
             "RowState",
@@ -46043,7 +46106,7 @@
         },
         {
           "heading": "Story: Label a pull request ready only while every condition holds at its head / A push, a review decision or a finished review queues a check, and the pull request's own events are GitHub's",
-          "line": 314,
+          "line": 315,
           "definitions": [
             "TriggerEvent",
             "TriggerAction",
@@ -46068,7 +46131,7 @@
         },
         {
           "heading": "Story: Label a pull request ready only while every condition holds at its head / Only a human merges",
-          "line": 365,
+          "line": 366,
           "definitions": [
             "canHumanMerge",
             "humanMerge",
@@ -46077,7 +46140,7 @@
         },
         {
           "heading": "Story: Label a pull request ready only while every condition holds at its head / A due row is claimed before its check is sent, every 10 minutes while pending for 14 days a head and every hour while ready",
-          "line": 377,
+          "line": 378,
           "definitions": [
             "readyDispatchBatch",
             "canClaimDue",
@@ -46103,7 +46166,7 @@
         },
         {
           "heading": "Story: Merge verified ready pull requests through this repository's workflow / The pilot workflow merges only on Slop's own repository when switched on, into the registered integration branch, and never touches `.github/`",
-          "line": 435,
+          "line": 436,
           "definitions": [
             "pilotRepository",
             "pilotRepositoryId",
@@ -46151,8 +46214,12 @@
           "line": 32
         },
         {
-          "target": "./submissionFeeGate.md",
+          "target": "./cardGate.md",
           "line": 146
+        },
+        {
+          "target": "./submissionFeeGate.md",
+          "line": 147
         }
       ]
     },
@@ -47044,7 +47111,7 @@
     },
     {
       "path": "spec/slopbot/submissionFeeGate.md",
-      "sha256": "026eb66d05455f694c67eb0796629f8c0187370e513100834b62d7bc19d872f1",
+      "sha256": "60c1ce6a1a5882de9c2ad0488f705f3d310f8c0ee1d8fe8efdcb0ff5195f2d63",
       "module": "slopbot__submissionFeeGate",
       "stories": [
         {
@@ -47094,7 +47161,7 @@
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask / One job asks under a lease, and a failed write hands the lease back",
-          "line": 133,
+          "line": 138,
           "definitions": [
             "canClaimAsk",
             "claimAsk",
@@ -47111,7 +47178,7 @@
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask / Record-only mode notes the ask and writes nothing else",
-          "line": 170,
+          "line": 175,
           "definitions": [
             "canRecord",
             "record",
@@ -47122,7 +47189,7 @@
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask / An ask that stops applying is taken back and its unpaid item removed",
-          "line": 189,
+          "line": 194,
           "definitions": [
             "canRelease",
             "release",
@@ -47136,7 +47203,7 @@
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask / A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row",
-          "line": 221,
+          "line": 226,
           "definitions": [
             "FeeDecision",
             "keptDeadline",
@@ -47188,7 +47255,7 @@
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask / A withdrawn payment asks again",
-          "line": 424,
+          "line": 429,
           "definitions": [
             "canObserveWithdrawn",
             "observeWithdrawn",
@@ -47201,7 +47268,7 @@
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask / An ask still unpaid an hour later closes the pull request",
-          "line": 453,
+          "line": 458,
           "definitions": [
             "timedAsk",
             "youngAsk",
@@ -47215,7 +47282,7 @@
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask / Due checks are claimed before they are sent, 20 every five minutes",
-          "line": 492,
+          "line": 497,
           "definitions": [
             "feeDispatchBatch",
             "feeDispatchSeconds",
@@ -47233,7 +47300,7 @@
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask / Simulation samples cover every mode, exemption, setting and pull request state",
-          "line": 538,
+          "line": 543,
           "definitions": [
             "liveFacts",
             "factsValues",
@@ -47281,16 +47348,24 @@
           "line": 56
         },
         {
+          "target": "../backend/submissionFeeSettings.md",
+          "line": 59
+        },
+        {
+          "target": "./cardGate.md",
+          "line": 61
+        },
+        {
           "target": "../backend/wantedItems.md",
-          "line": 275
+          "line": 280
         },
         {
           "target": "../points/reviews.md",
-          "line": 461
+          "line": 466
         },
         {
           "target": "./marketplace.md",
-          "line": 467
+          "line": 472
         }
       ]
     },
@@ -48366,7 +48441,7 @@
     },
     {
       "path": "spec/slopbot/webhookDelivery.md",
-      "sha256": "dcdad22e1f44253f0967ce247e3b9459fa97ec184274fb26ebfb7266abdefaa6",
+      "sha256": "a7edb1eb3c376d804da4840aa34234d641efcc80a7f8b4ce24a536c7873be981",
       "module": "slopbot__webhookDelivery",
       "stories": [
         {
@@ -48379,11 +48454,11 @@
         },
         {
           "heading": "Story: Redeliver the deliveries Slopbot failed to accept",
-          "line": 260
+          "line": 261
         },
         {
           "heading": "Story: Recover an uncertain queue submission without changing source authority",
-          "line": 349
+          "line": 350
         }
       ],
       "rules": [
@@ -48455,7 +48530,7 @@
         },
         {
           "heading": "Story: Record the delivery and make independent routing decisions / An opened pull request carrying the participation footer waits 60 seconds for its receipt while the evidence switch is on",
-          "line": 233,
+          "line": 234,
           "definitions": [
             "receiptDelaySeconds",
             "queueDelaySeconds",
@@ -48465,7 +48540,7 @@
         },
         {
           "heading": "Story: Redeliver the deliveries Slopbot failed to accept / A failed delivery is redelivered at most three times, never once accepted, and at most 100 a run",
-          "line": 269,
+          "line": 270,
           "definitions": [
             "Redelivery",
             "noRedelivery",
@@ -48495,7 +48570,7 @@
         },
         {
           "heading": "Story: Recover an uncertain queue submission without changing source authority / An accepted reopen pins exact source before sending",
-          "line": 351,
+          "line": 352,
           "definitions": [
             "validReopen",
             "canBindReopen",
@@ -48511,7 +48586,7 @@
         },
         {
           "heading": "Story: Recover an uncertain queue submission without changing source authority / A downstream reopen decision rechecks the exact retained source",
-          "line": 401,
+          "line": 402,
           "definitions": [
             "reopenDecision",
             "canConfirmReopen",
@@ -48575,15 +48650,15 @@
         },
         {
           "target": "./valueRequests.md#merged-pull-requests-are-the-first-never-started-requests-of-a-run",
-          "line": 180
+          "line": 181
         },
         {
           "target": "../points/allocation.md",
-          "line": 185
+          "line": 186
         },
         {
           "target": "./jobQueue.md",
-          "line": 512
+          "line": 513
         }
       ]
     },

@@ -4,6 +4,7 @@ import { D1, type Statement, rows, sql } from "@repo/platform/d1"
 import { type CardMode, claimSeconds, gateRuns, recheckSeconds, strandedSeconds, undecidedLimit, undecidedSeconds, waiveLookSeconds } from "../../gen/slopbot__cardGate.effect.vibe"
 import { cardJob, send } from "../jobs/job.vibe"
 import { depositKept, depositWaits } from "./depositRead.vibe"
+import { followListedFees } from "./listed.vibe"
 import { currentCardMode } from "./mode.vibe"
 import { askMode, lookAgain } from "./store.vibe"
 
@@ -90,6 +91,7 @@ effect function queued(row: typeof DueRow.Type, at: string, held: { readonly due
 export effect function dispatchCardChecks() {
   const mode = try currentCardMode()
   if (mode === "CardOff") return 0
+  followListedFees() catch effect (error) => { try Effect.logWarning("listed_fees_unread", { error: error instanceof Error ? error.name : "unknown" }) }
   const millis = try Clock.currentTimeMillis
   const at = try isoAt(millis)
   const [undecidedSince, claimedBefore, nextLook, strandedSince] = try.all [isoAt(millis - undecidedSeconds * 1000), isoAt(millis - claimSeconds * 1000), isoAt(millis + recheckSeconds * 1000), isoAt(millis - strandedSeconds * 1000)]

@@ -55,7 +55,9 @@ unknown. The previous SLOP rate still counts 48 hours after a change; a rate
 is reset when it is 7 days old, and early when the SLOP fee at the current
 price is worth less than 35% or more than 65% of the stablecoin fee. The fee
 is switched on (`SUBMISSION_FEE_SWITCHED_ON`, held together with Slopbot's
-`SUBMISSION_FEE_MODE` by a test). EVM addresses compare without case. Each
+`SUBMISSION_FEE_MODE` by a test). The one fixed fee of 5.00 for every project
+([settings](./submissionFeeSettings.md); operator decision, 28 December 2026) is
+published switched off, and is switched on by a reviewed change of its own. EVM addresses compare without case. Each
 EVM token's `key` is its lowercase form, and a caller looks a token up by the
 lowercase form of the address it read.
 
@@ -91,6 +93,7 @@ pure val ratePeriodMs = 604800000
 pure val bandMinBps = 3500
 pure val bandMaxBps = 6500
 pure val switchedOn = true
+pure val flatFeeSwitchedOn = false
 pure val noNetwork: FeeNetwork = { network: "", chainId: 0, confirmations: 0, contract: "", startBlock: 0, tokens: List() }
 pure val noToken: FeeToken = { symbol: "", address: "", key: "", kind: NoToken, decimals: 0 }
 pure def networkTerms(network: str): FeeNetwork = feeNetworks.select(n => n.network == network).nthOr(0, noNetwork)
