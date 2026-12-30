@@ -78,4 +78,13 @@ describe("abbreviated sed script options", () => {
     expect(shellWrites("sed -i --expression='s/a/b/' src/y.ts", "/repo")).toEqual(["/repo/src/y.ts"]);
     expect(shellWrites("sed -i 's/a/b/' src/y.ts", "/repo")).toEqual(["/repo/src/y.ts"]);
   });
+
+  it("does not count a sed -l/--line-length value or its script as written files", () => {
+    expect(shellWrites("sed -i -l 70 's|test/traces/a|b|' src/f", "/repo")).toEqual(["/repo/src/f"]);
+    expect(shellWrites("sed -i -l70 's/a/b/' src/f", "/repo")).toEqual(["/repo/src/f"]);
+    expect(shellWrites("sed -i --line-length 70 's/x/y/' src/f", "/repo")).toEqual(["/repo/src/f"]);
+    expect(shellWrites("sed -i --line-length=70 's/x/y/' src/f", "/repo")).toEqual(["/repo/src/f"]);
+    expect(shellWrites("sed -i --line 70 's/x/y/' src/f", "/repo")).toEqual(["/repo/src/f"]);
+    expect(shellWrites("perl -i -l -pe 's/a/b/' src/f", "/repo")).toEqual(["/repo/src/f"]);
+  });
 });
