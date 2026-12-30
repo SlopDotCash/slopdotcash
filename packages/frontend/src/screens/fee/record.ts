@@ -85,7 +85,7 @@ export type FeeSubject =
   | { readonly kind: "CardDeposit"; readonly repositoryId: string; readonly pullNumber: number; readonly item: string }
   | { readonly kind: "StandingDeposit"; readonly githubId: string; readonly item: string };
 
-const ownerPattern = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/u;
+const ownerPattern = /^(?=.{1,39}$)[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/u;
 const repoPattern = /^[A-Za-z0-9._-]{1,100}$/u;
 const numberPattern = /^[1-9][0-9]{0,9}$/u;
 const casePattern = /^sc_[A-Za-z0-9_-]{8,72}$/u;
