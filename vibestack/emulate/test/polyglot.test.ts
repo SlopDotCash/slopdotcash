@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees flowlu-groove-lightspeed SDK imports", () => {
+    const root = makeTempDir("vs-emu-flowlu-groove-lightspeed-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"flowlu\";", "import x1 from \"groove\";", "import x2 from \"lightspeed\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["flowlu", "groove", "lightspeed"]);
+  });
+});
