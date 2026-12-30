@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust wodify-sugarwod-keap crates", () => {
+    const root = makeTempDir("vs-emu-rust-wodify-sugarwod-keap-");
+    writeFiles(root, {
+      "src/main.rs": ["use wodify::Client;", "use sugarwod::Client;", "use keap::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["keap", "sugarwod", "wodify"]);
+  });
+});
