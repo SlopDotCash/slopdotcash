@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift pumble-spike-missive SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-pumble-spike-missive-");
+    writeFiles(root, {
+      "src/App.swift": ["import Pumble", "import Spike", "import Missive"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["missive", "pumble", "spike"]);
+  });
+});
