@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees commoninja-powr-dorik SDK imports", () => {
+    const root = makeTempDir("vs-emu-commoninja-powr-dorik-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "commoninja";',
+        'import x1 from "powr";',
+        'import x2 from "dorik";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["commoninja", "dorik", "powr"]);
+  });
+});
