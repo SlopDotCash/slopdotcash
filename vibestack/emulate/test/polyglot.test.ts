@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift lodgify-smoobu-beds24 SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-lodgify-smoobu-beds24-");
+    writeFiles(root, {
+      "src/App.swift": ["import Lodgify", "import Smoobu", "import Beds24"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["beds24", "lodgify", "smoobu"]);
+  });
+});
