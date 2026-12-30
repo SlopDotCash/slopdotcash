@@ -34,6 +34,12 @@ describe("shellWrites", () => {
     expect(shellDeletes("env --chdir gen rm x.test.ts", "/repo")).toEqual(["/repo/gen/x.test.ts"]);
     expect(shellDeletes("sudo -D gen rm x.test.ts", "/repo")).toEqual(["/repo/gen/x.test.ts"]);
     expect(shellWrites("env -C gen echo x > f", "/repo")).toEqual(["/repo/f"]);
+    expect(shellWrites("env -iC gen tee f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("env -iCgen tee f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellDeletes("sudo -nD gen rm x.test.ts", "/repo")).toEqual(["/repo/gen/x.test.ts"]);
+    expect(shellDeletes("sudo -nu root -D gen rm x.test.ts", "/repo")).toEqual(["/repo/gen/x.test.ts"]);
+    expect(shellWrites("env -uC tee f", "/repo")).toEqual(["/repo/f"]);
+    expect(shellDeletes("sudo -uD rm x.test.ts", "/repo")).toEqual(["/repo/x.test.ts"]);
   });
 });
 
