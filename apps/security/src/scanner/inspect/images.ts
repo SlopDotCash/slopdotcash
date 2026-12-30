@@ -186,6 +186,7 @@ interface FontTable {
   readonly tag: string;
   readonly offset: number;
   readonly length: number;
+  readonly checksum?: number;
 }
 
 function tablesEnd(bytes: Uint8Array, directoryEnd: number, tables: ReadonlyArray<FontTable>): number | null {
@@ -215,8 +216,19 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
   const count = uint16(bytes, 4);
   const directoryEnd = 12 + 16 * count;
   if (count === 0 || directoryEnd > bytes.length) return false;
-  const tables = directory(bytes, 12, count, 16, (index) => ({ tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 8), length: uint32(bytes, index + 12) }));
+  const tables = directory(bytes, 12, count, 16, (index) => ({ tag: ascii(bytes, index, 4), checksum: uint32(bytes, index + 4), offset: uint32(bytes, index + 8), length: uint32(bytes, index + 12) }));
   const end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
+  if (end !== null && tables !== null) {
+    for (const table of tables) {
+      let sum = 0;
+      for (let index = 0; index < align4(table.length); index += 4) {
+        let word = 0;
+        for (let k = 0; k < 4; k += 1) word = (word << 8) | (index + k < table.length && !(table.tag === "head" && index === 8) ? at(bytes, table.offset + index + k) : 0);
+        sum = (sum + word) >>> 0;
+      }
+      if (sum !== table.checksum) return false;
+    }
+  }
   const head = tables?.findLast((table) => table.tag === "head" || table.tag === "bhed");
   return end !== null && head !== undefined && head.length >= 12 && bytes.length <= align4(end);
 }
