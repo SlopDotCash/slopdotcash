@@ -126,6 +126,9 @@ export async function termsPreflightAcknowledgesTheServedTerms(): Promise<void> 
     const forbidden = node([script, "--project", projectId, "--authority", "file:///tmp"], redirected);
     expect(forbidden.status).toBe(1);
     expect(forbidden.stderr).toContain("direct CLI authority overrides are forbidden");
+    const missingValue = node([script, "--project"], redirected);
+    expect(missingValue.status).toBe(1);
+    expect(missingValue.stderr).toContain("project id is invalid");
 
     const document = Buffer.from("Synthetic immutable license document.\n");
     const expected = sha(document);

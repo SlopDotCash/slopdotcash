@@ -210,7 +210,10 @@ async function verifiedBytes(url, expected, field, allowFile) {
 }
 
 export async function preflight(projectId, options = {}) {
-  if (!/^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/u.test(projectId)) {
+  if (
+    typeof projectId !== "string" ||
+    !/^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/u.test(projectId)
+  ) {
     fail("project id is invalid");
   }
   exact(
