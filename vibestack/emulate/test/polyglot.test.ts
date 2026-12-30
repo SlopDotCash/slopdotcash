@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin fordefi-bitgo-anchorage SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-fordefi-bitgo-anchorage-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.fordefi.Client", "import com.bitgo.Client", "import com.anchorage.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["anchorage", "bitgo", "fordefi"]);
+  });
+});
