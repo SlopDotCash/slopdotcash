@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin coralogix-mezmo-uptimerobot SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-coralogix-mezmo-uptimerobot-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.coralogix.Client", "import com.mezmo.Client", "import com.uptimerobot.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["coralogix", "mezmo", "uptimerobot"]);
+  });
+});
