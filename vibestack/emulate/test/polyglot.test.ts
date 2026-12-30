@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin zenoti-phorest-boulevard SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-zenoti-phorest-boulevard-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.zenoti.Client", "import com.phorest.Client", "import com.boulevard.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["boulevard", "phorest", "zenoti"]);
+  });
+});
