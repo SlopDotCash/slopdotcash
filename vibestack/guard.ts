@@ -203,6 +203,11 @@ export function segments(command: string, cwd: string): Segment[] {
       i = close;
       continue;
     }
+    if (c === "<" && command[i + 1] === "(") {
+      input = false;
+      i = endOfSubstitution(command, i + 1);
+      continue;
+    }
     if (c === "<" && command[i + 1] === "<" && command[i + 2] !== "<") {
       endWord();
       const tag = /^<<-?\s*(['"]?)([\w.-]+)\1/.exec(command.slice(i));
