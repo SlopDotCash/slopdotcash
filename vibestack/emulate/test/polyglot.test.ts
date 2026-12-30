@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust sirionlabs-cobblestone-exari crates", () => {
+    const root = makeTempDir("vs-emu-rust-sirionlabs-cobblestone-exari-");
+    writeFiles(root, {
+      "src/main.rs": ["use sirionlabs::Client;", "use cobblestone::Client;", "use exari::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["cobblestone", "exari", "sirionlabs"]);
+  });
+});
