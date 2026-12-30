@@ -68,3 +68,17 @@ describe("copy and move", () => {
     expect(decide({ tool: "Bash", command: "cp test/x.test.ts /tmp/x", cwd: "/repo" }).kind).toBe("allow");
   });
 });
+
+describe("dd, install and ln destinations", () => {
+  it("counts where dd, install and ln put their files, like cp", () => {
+    expect(shellWrites("dd if=/tmp/x of=gen/f bs=1M", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("dd if=/tmp/x bs=1M", "/repo")).toEqual([]);
+    expect(shellWrites("install -m 755 /tmp/x gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("install -d gen/a gen/b", "/repo")).toEqual(["/repo/gen/a", "/repo/gen/b"]);
+    expect(shellWrites("ln -s /tmp/x gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("ln -s /tmp/x", "/repo")).toEqual(["/repo/x"]);
+    expect(shellWrites("ln -t gen src/x src/y", "/repo")).toEqual(["/repo/gen/x", "/repo/gen/y"]);
+    expect(decide({ tool: "Bash", command: "dd if=/tmp/x of=test/traces/a", cwd: "/repo" }).kind).toBe("ask");
+    expect(decide({ tool: "Bash", command: "ln -s /tmp/x test/traces/a", cwd: "/repo" }).kind).toBe("ask");
+  });
+});

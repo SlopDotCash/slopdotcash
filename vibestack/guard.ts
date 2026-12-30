@@ -273,17 +273,17 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and where `cp` or `mv` puts its files, each resolved where it runs. */
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and where `cp`, `mv`, `dd`, `install` or `ln` puts its files, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    const copied = verb === "cp" || verb === "mv" ? copyWrites(rest) : [];
+    const copied = verb === "cp" || verb === "mv" || verb === "dd" || verb === "install" || verb === "ln" ? destinationWrites(verb, rest) : [];
     return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...copied].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
-/** A `cp` or `mv` command's operands and the target directory it names with `-t`, if any. */
-function copyParts(rest: string[]): { operands: string[]; targetDir?: string } {
+/** A copying command's operands and the target directory it names with `-t`, if any; `valueOptions` name further options whose value is the next word. */
+function copyParts(rest: string[], valueOptions: string[] = []): { operands: string[]; targetDir?: string } {
   let targetDir: string | undefined, options = true;
   const operands: string[] = [];
   for (let at = 0; at < rest.length; at++) {
@@ -293,7 +293,7 @@ function copyParts(rest: string[]): { operands: string[]; targetDir?: string } {
       if (word === "-t" || word === "--target-directory") targetDir = rest[++at];
       else if (word.startsWith("--target-directory=")) targetDir = word.slice("--target-directory=".length);
       else if (word.startsWith("-t")) targetDir = word.slice(2);
-      else if (word === "-S" || word === "--suffix") at++;
+      else if (word === "-S" || word === "--suffix" || valueOptions.includes(word)) at++;
       continue;
     }
     operands.push(word);
@@ -302,12 +302,28 @@ function copyParts(rest: string[]): { operands: string[]; targetDir?: string } {
 }
 
 /** Where a `cp` or `mv` puts its files: the destination, or each source's name inside a destination or `-t` directory. */
-function copyWrites(rest: string[]): string[] {
-  const { operands, targetDir } = copyParts(rest);
+function copyWrites(rest: string[], valueOptions: string[] = []): string[] {
+  const { operands, targetDir } = copyParts(rest, valueOptions);
   if (targetDir) return operands.map((source) => path.join(targetDir, path.basename(source)));
   if (operands.length < 2) return [];
   const dest = operands.at(-1)!, sources = operands.slice(0, -1);
   return dest.endsWith("/") || sources.length > 1 ? sources.map((source) => path.join(dest, path.basename(source))) : [dest];
+}
+
+/** Where a `dd`, `install` or `ln` puts its files, like `cp`: `dd`'s `of=` file, the directories `install -d` creates, and the link `ln` makes (in the current directory when it names one target). */
+function destinationWrites(verb: string, rest: string[]): string[] {
+  if (verb === "dd") return rest.filter((word) => word.startsWith("of=")).map((word) => word.slice(3));
+  if (verb === "install") {
+    const valueOptions = ["-m", "--mode", "-o", "--owner", "-g", "--group", "--strip-program"];
+    if (rest.some((word) => word === "-d" || word === "--directory")) return copyParts(rest, valueOptions).operands;
+    return copyWrites(rest, valueOptions);
+  }
+  if (verb === "ln") {
+    const { operands, targetDir } = copyParts(rest);
+    if (!targetDir && operands.length === 1) return [path.basename(operands[0]!)];
+    return copyWrites(rest);
+  }
+  return copyWrites(rest);
 }
 
 /** The files a shell command line deletes: the operands of `rm`, `git rm` and `unlink`, and the sources `mv` removes, each resolved where it runs. */
