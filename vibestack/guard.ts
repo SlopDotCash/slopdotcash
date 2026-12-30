@@ -280,10 +280,10 @@ function operands(words: string[], bareDash = false): string[] {
   return at === -1 ? words.filter(operand) : [...words.slice(0, at).filter(operand), ...words.slice(at + 1)];
 }
 
-/** The files a `sed -i` or `perl -i` edits: its operands after `--` included, its script (an `-e`/`-f` value, or the first operand) left out. */
+/** The files a `sed -i` or `perl -i` edits: its operands after `--` included, its script (an `-e`/`-f` value, or the first operand) and any `-l`/`--line-length` value left out. */
 function editFiles(verb: string, rest: string[]): string[] {
   const scriptLetters = verb === "sed" ? "ef" : "eE";
-  const valueLetters = verb === "sed" ? "ef" : "eEMIxD";
+  const valueLetters = verb === "sed" ? "efl" : "eEMIxD";
   const files: string[] = [];
   let script = false, afterDashDash = false;
   for (let at = 0; at < rest.length; at++) {
@@ -296,7 +296,10 @@ function editFiles(verb: string, rest: string[]): string[] {
       const name = word.slice(2).split("=")[0]!;
       const scriptOption = /^(expression|file)$/.test(name)
         || (verb === "sed" && name.length > 0 && ("expression".startsWith(name) || (name.length > 1 && "file".startsWith(name))));
+      // GNU sed's --line-length (abbreviations included) takes a value that is not a file either.
+      const lineLength = verb === "sed" && name.length > 0 && "line-length".startsWith(name);
       if (scriptOption) { script = true; if (!word.includes("=")) at++; }
+      else if (lineLength && !word.includes("=")) at++;
       continue;
     }
     for (let index = 1; index < word.length; index++) {
