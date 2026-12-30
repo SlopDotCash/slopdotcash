@@ -273,11 +273,50 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+/** A command's operands: the words that are not options, and every word after `--`, dash-prefixed or not. A bare `-` is an operand only where `bareDash` says so: it names a file for the delete commands, but stdout for `tee`. */
+function operands(words: string[], bareDash = false): string[] {
+  const operand = (word: string) => (word === "-" ? bareDash : !word.startsWith("-"));
+  const at = words.indexOf("--");
+  return at === -1 ? words.filter(operand) : [...words.slice(0, at).filter(operand), ...words.slice(at + 1)];
+}
+
+/** The files a `sed -i` or `perl -i` edits: its operands after `--` included, its script (an `-e`/`-f` value, or the first operand) and any `-l`/`--line-length` value left out. */
+function editFiles(verb: string, rest: string[]): string[] {
+  const scriptLetters = verb === "sed" ? "ef" : "eE";
+  const valueLetters = verb === "sed" ? "efl" : "eEMIxD";
+  const files: string[] = [];
+  let script = false, afterDashDash = false;
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (afterDashDash) { files.push(word); continue; }
+    if (word === "--") { afterDashDash = true; continue; }
+    if (!word.startsWith("-") || word === "-") { files.push(word); continue; }
+    if (word.startsWith("--")) {
+      // GNU sed takes unambiguous long-option abbreviations: --expr=… is --expression=…, --fil=… is --file=… (--f alone is ambiguous with --follow-symlinks).
+      const name = word.slice(2).split("=")[0]!;
+      const scriptOption = /^(expression|file)$/.test(name)
+        || (verb === "sed" && name.length > 0 && ("expression".startsWith(name) || (name.length > 1 && "file".startsWith(name))));
+      // GNU sed's --line-length (abbreviations included) takes a value that is not a file either.
+      const lineLength = verb === "sed" && name.length > 0 && "line-length".startsWith(name);
+      if (scriptOption) { script = true; if (!word.includes("=")) at++; }
+      else if (lineLength && !word.includes("=")) at++;
+      continue;
+    }
+    for (let index = 1; index < word.length; index++) {
+      const option = word[index]!;
+      if (scriptLetters.includes(option)) script = true;
+      if (valueLetters.includes(option)) { if (index === word.length - 1) at++; break; }
+      if (!/[a-zA-Z]/.test(option)) break;
+    }
+  }
+  return script ? files : files.slice(1);
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? (verb === "tee" ? operands(rest) : editFiles(verb!, rest)) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
@@ -290,7 +329,7 @@ export function shellDeletes(line: string, cwd: string): string[] {
       if (args[0] !== "rm") return [];
       args = args.slice(1);
     } else if (verb !== "rm" && verb !== "unlink") return [];
-    return args.filter((word) => !word.startsWith("-")).map((target) => path.resolve(base, target));
+    return operands(args, true).map((target) => path.resolve(base, target));
   });
 }
 
