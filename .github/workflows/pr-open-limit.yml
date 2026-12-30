@@ -37,7 +37,7 @@ jobs:
           import os
           from datetime import datetime
           from urllib.parse import quote, urlencode
-          from urllib.request import build_opener, HTTPRedirectHandler, Request
+          from urllib.request import build_opener, HTTPRedirectHandler, HTTPError, Request
 
           READY_LIMIT = None
           LIMIT = 50
@@ -179,7 +179,14 @@ jobs:
                   offset = (int(os.environ["GITHUB_RUN_NUMBER"]) * 79) % len(queue)
                   queue = (queue[offset:] + queue[:offset])[:80]
               for pr in queue:
-                  check(pr, since)
+                  try:
+                      check(pr, since)
+                  except HTTPError as error:
+                      if error.code in (403, 429):
+                          raise
+                      print(f"#{pr.get('number', '?')} check failed: HTTP {error.code}")
+                  except Exception as error:
+                      print(f"#{pr.get('number', '?')} check failed: {error}")
 
           if __name__ == "__main__":
               main()
