@@ -212,7 +212,7 @@ export function segments(command: string, cwd: string): Segment[] {
       word += c;
       continue;
     }
-    if (word === "" && !quoted && !redirect && (words.length === 0 || words.every((w) => ["if", "then", "else", "elif", "while", "until", "!", "{", "time", "for"].includes(w)))) {
+    if (word === "" && !quoted && !redirect && (words.length === 0 || words.every((w, at) => ["if", "then", "else", "elif", "while", "until", "!", "{", "time", "for"].includes(w) || (w === "-p" && words[at - 1] === "time")))) {
       if (command.startsWith("[[", i) && /[ \t]/.test(command[i + 2] ?? "")) { compare = "test"; word = "[["; i++; continue; }
       if (command.startsWith("((", i)) { compare = "arith"; depth = 0; word = "(("; i++; continue; }
     }
