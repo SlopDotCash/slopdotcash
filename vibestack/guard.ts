@@ -291,8 +291,11 @@ function editFiles(verb: string, rest: string[]): string[] {
     if (word === "--") { afterDashDash = true; continue; }
     if (!word.startsWith("-") || word === "-") { files.push(word); continue; }
     if (word.startsWith("--")) {
-      if (/^--(expression|file)$/.test(word)) { script = true; at++; }
-      else if (/^--(expression|file)=/.test(word)) script = true;
+      // GNU sed takes unambiguous long-option abbreviations: --expr=… is --expression=…, --fil=… is --file=… (--f alone is ambiguous with --follow-symlinks).
+      const name = word.slice(2).split("=")[0]!;
+      const scriptOption = /^(expression|file)$/.test(name)
+        || (verb === "sed" && name.length > 0 && ("expression".startsWith(name) || (name.length > 1 && "file".startsWith(name))));
+      if (scriptOption) { script = true; if (!word.includes("=")) at++; }
       continue;
     }
     for (let index = 1; index < word.length; index++) {
