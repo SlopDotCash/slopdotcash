@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees spotdraft-linksquares-evisort SDK imports", () => {
+    const root = makeTempDir("vs-emu-spotdraft-linksquares-evisort-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"spotdraft\";", "import x1 from \"linksquares\";", "import x2 from \"evisort\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["evisort", "linksquares", "spotdraft"]);
+  });
+});
