@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin appflowy-outline-readme SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-appflowy-outline-readme-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.appflowy.Client", "import com.outline.Client", "import com.readme.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["appflowy", "outline", "readme"]);
+  });
+});
