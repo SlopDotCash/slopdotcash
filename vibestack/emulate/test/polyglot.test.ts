@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin clickfunnels-leadpages-unbounce SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-clickfunnels-leadpages-unbounce-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.clickfunnels.Client", "import com.leadpages.Client", "import com.unbounce.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["clickfunnels", "leadpages", "unbounce"]);
+  });
+});
