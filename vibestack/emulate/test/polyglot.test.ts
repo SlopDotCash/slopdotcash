@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin bigin-salesmate-engagebay SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-bigin-salesmate-engagebay-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.bigin.Client", "import com.salesmate.Client", "import com.engagebay.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bigin", "engagebay", "salesmate"]);
+  });
+});
