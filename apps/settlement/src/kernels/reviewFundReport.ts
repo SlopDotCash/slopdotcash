@@ -5,7 +5,7 @@ import { Schema } from "effect";
 import { formatBaseUnits, parseBaseUnits } from "./amounts.ts";
 import { parsePeriod, periodEndSeconds, periodStartSeconds } from "./calendar.ts";
 import { ordinaryFeeBase } from "./fees.ts";
-import { isChain, isNetworkKey, maxBaseUnitsForChain } from "./networks.ts";
+import { type Chain, NETWORKS, isChain, isNetworkKey, maxBaseUnitsForChain } from "./networks.ts";
 
 const encoder = new TextEncoder();
 const maxReceiptPages = 1000;
@@ -300,6 +300,19 @@ export async function walkGivingReport(input: {
   return { ...first, receipts, nextAfter: null };
 }
 
+function verifiedFundChain(fund: ReviewFundMetadataPayload, violations: string[]): Chain | undefined {
+  if (!isNetworkKey(fund.network) || !isChain(fund.chain)) {
+    violations.push(`Unsupported network/chain ${fund.network}/${fund.chain}`);
+    return undefined;
+  }
+  const expectedChain = NETWORKS[fund.network].chain;
+  if (fund.chain !== expectedChain) {
+    violations.push(`Fund chain "${fund.chain}" does not match network "${fund.network}" chain "${expectedChain}"`);
+    return undefined;
+  }
+  return expectedChain;
+}
+
 export function verifyDecisionReceipt(
   payload: ReviewFundDecisionReceiptPayload,
   expected?: {
@@ -338,7 +351,9 @@ export function verifyDecisionReceipt(
   if (!decidedInPeriod(payload.period, payload.receipt.decidedAt)) {
     violations.push(`Receipt #${String(payload.receipt.sequence)} was not decided in ${payload.period}: ${payload.receipt.decidedAt}`);
   }
-  const amount = parseBaseUnits(payload.receipt.amountBase);
+  const verifiedChain = verifiedFundChain(payload.fund, violations);
+  const maximum = verifiedChain !== undefined ? maxBaseUnitsForChain(verifiedChain) : undefined;
+  const amount = parseBaseUnits(payload.receipt.amountBase, maximum);
   if (amount === undefined) {
     violations.push(`Receipt #${String(payload.receipt.sequence)} has invalid amountBase`);
   } else if (payload.receipt.status === "paid" && amount === 0n) {
@@ -403,11 +418,11 @@ export function verifyGivingReport(
     violations.push(`Invalid report period "${report.period}"`);
     sequenceAndUniqueness = false;
   }
-  if (!isNetworkKey(report.fund.network) || !isChain(report.fund.chain)) {
-    violations.push(`Unsupported network/chain ${report.fund.network}/${report.fund.chain}`);
+  const verifiedChain = verifiedFundChain(report.fund, violations);
+  if (verifiedChain === undefined) {
     conservation = false;
   }
-  const maximum = isChain(report.fund.chain) ? maxBaseUnitsForChain(report.fund.chain) : undefined;
+  const maximum = verifiedChain !== undefined ? maxBaseUnitsForChain(verifiedChain) : undefined;
   const fee = parseBaseUnits(report.feePerDecisionBase, maximum);
   const cap = parseBaseUnits(report.maintainerCapBase, maximum);
   const budget = parseBaseUnits(report.monthlyBudgetBase, maximum);

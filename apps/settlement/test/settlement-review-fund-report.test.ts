@@ -8,6 +8,7 @@ import {
   type ReviewFundGivingReportPayload,
   type ReviewFundMetadataPayload,
   type ReviewFundReceiptPayload,
+  verifyDecisionReceipt,
   verifyGivingReport,
 } from "../src/kernels/reviewFundReport.ts";
 
@@ -28,6 +29,7 @@ const receipt = (
   sequence: number,
   deciderGithubId: string,
   decidedAt = "2027-01-05T10:00:00.000Z",
+  fundOverride: ReviewFundMetadataPayload = fund,
 ): ReviewFundReceiptPayload => {
   const entry: ReviewFundReceiptPayload = {
     sequence,
@@ -42,16 +44,17 @@ const receipt = (
     amountBase: "25000000",
     receiptSha256: "0".repeat(64),
   };
-  return { ...entry, receiptSha256: computeReceiptSha256(fund, period, entry) };
+  return { ...entry, receiptSha256: computeReceiptSha256(fundOverride, period, entry) };
 };
 
 const report = (
   receipts: ReadonlyArray<ReviewFundReceiptPayload>,
   rows: ReadonlyArray<readonly [string, number, string]>,
+  fundOverride: ReviewFundMetadataPayload = fund,
 ): ReviewFundGivingReportPayload => {
   const base: ReviewFundGivingReportPayload = {
     schemaVersion: "1",
-    fund,
+    fund: fundOverride,
     period,
     termsSequence: 1,
     feePerDecisionBase: "25000000",
@@ -77,7 +80,7 @@ const report = (
       grossBase,
       feeBase: fee.toString(),
       netBase: (BigInt(grossBase) - fee).toString(),
-      sourceDigest: computePayoutSourceDigest(fund.fundId, period, githubUserId, grossBase, reportSha256),
+      sourceDigest: computePayoutSourceDigest(fundOverride.fundId, period, githubUserId, grossBase, reportSha256),
       state: "paid" as const,
       paidTransaction: "0xpaidtx01",
     };
@@ -144,5 +147,62 @@ describe("review fund giving report verification", () => {
     assert.deepStrictEqual(outOfMonth.violations, [
       'Receipt #3 decidedAt "2026-12-20T10:00:00.000Z" is outside report period "2027-01"',
     ]);
+  });
+
+  it('refuses a giving report and decision receipt whose fund chain does not match its network (spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision")', () => {
+    const mismatchedFund: ReviewFundMetadataPayload = { ...fund, network: "base-sepolia", chain: "solana" };
+    const receipts = [
+      receipt(1, "101", "2027-01-05T10:00:00.000Z", mismatchedFund),
+      receipt(2, "101", "2027-01-05T10:00:00.000Z", mismatchedFund),
+      receipt(3, "102", "2027-01-05T10:00:00.000Z", mismatchedFund),
+    ];
+    const mismatchedReport = report(
+      receipts,
+      [
+        ["101", 2, "50000000"],
+        ["102", 1, "25000000"],
+      ],
+      mismatchedFund,
+    );
+    const verifiedReport = verifyGivingReport(mismatchedReport);
+    assert.strictEqual(verifiedReport.ok, false);
+    assert.strictEqual(verifiedReport.checks.conservation, false);
+    assert.deepStrictEqual(verifiedReport.violations, [
+      'Fund chain "solana" does not match network "base-sepolia" chain "base"',
+    ]);
+
+    const firstReceipt = receipts[0];
+    assert.isDefined(firstReceipt);
+    const verifiedReceipt = verifyDecisionReceipt({
+      schemaVersion: "1",
+      fund: mismatchedFund,
+      period,
+      reportSha256: mismatchedReport.reportSha256,
+      receipt: firstReceipt,
+    });
+    assert.strictEqual(verifiedReceipt.ok, false);
+    assert.deepStrictEqual(verifiedReceipt.violations, [
+      'Fund chain "solana" does not match network "base-sepolia" chain "base"',
+    ]);
+  });
+
+  it('refuses a decision receipt with an unknown network or chain (spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision")', () => {
+    for (const badFund of [
+      { ...fund, network: "unknown-net", chain: "base" },
+      { ...fund, network: "base-sepolia", chain: "unknown-chain" },
+    ]) {
+      const entry = receipt(1, "101", "2027-01-05T10:00:00.000Z", badFund);
+      const verified = verifyDecisionReceipt({
+        schemaVersion: "1",
+        fund: badFund,
+        period,
+        reportSha256: "a".repeat(64),
+        receipt: entry,
+      });
+      assert.strictEqual(verified.ok, false);
+      assert.deepStrictEqual(verified.violations, [
+        `Unsupported network/chain ${badFund.network}/${badFund.chain}`,
+      ]);
+    }
   });
 });
