@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust brave-sigma-opera crates", () => {
+    const root = makeTempDir("vs-emu-rust-brave-sigma-opera-");
+    writeFiles(root, {
+      "src/main.rs": ["use brave::Client;", "use sigma::Client;", "use opera::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["brave", "opera", "sigma"]);
+  });
+});
