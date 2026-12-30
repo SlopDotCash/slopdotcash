@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust mattermost-element-matrix crates", () => {
+    const root = makeTempDir("vs-emu-rust-mattermost-element-matrix-");
+    writeFiles(root, {
+      "src/main.rs": ["use mattermost::Client;", "use element::Client;", "use matrix::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["element", "matrix", "mattermost"]);
+  });
+});
