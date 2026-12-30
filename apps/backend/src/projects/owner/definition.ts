@@ -2,6 +2,7 @@
 import { catchUpCanMove, catchUpCanStart } from "../../../gen/backend__backlogRule.ts";
 import { maxCap, minCap } from "../../../gen/backend__intakeCap.ts";
 import { honorSystemValid, maxShareBasisPoints, pledgeWithinLimits, type PrizeTerms, prizeRevisionAccepted, railFeeBasisPoints } from "../../../gen/backend__projects.ts";
+import { flatFeeSwitchedOn } from "../../../gen/backend__submissionFeeTerms.ts";
 import { githubUserIdFromNodeId } from "../nodeId.ts";
 import { legacyHolder } from "../store/legacy.ts";
 import { readyLabelProblem } from "./readyLabel.ts";
@@ -919,7 +920,7 @@ export function definitionProblem(value: unknown, trusted: Trusted): string | un
   return problemOf(() => {
     const project = validateProjectDefinition(value, { trusted, historical: false });
     const fee = isRecord(project.slopbot) ? project.slopbot.submissionFee : undefined;
-    if (isRecord(fee) && fee.flat !== undefined) fail("project.slopbot.submissionFee has unexpected or missing fields");
+    if (!flatFeeSwitchedOn && isRecord(fee) && fee.flat !== undefined && fee.enabled === true) fail("project.slopbot.submissionFee has unexpected or missing fields");
   });
 }
 

@@ -1,6 +1,7 @@
 // spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1"; spec/backend/closureConsent.md, "The new form starts unchecked and an existing form reflects only its exact saved setting"; spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"; spec/backend/submissionFeeSettings.md, "Submission fee settings are exact, bounded and off unless enabled with a valid amount"; spec/backend/projects.md, "An external prize opens through self-service with its rules, its event window and its founder's pledge, before the event starts"
 import { templatePaths } from "@repo/contributor/render/fields";
 import { railFeeBasisPoints } from "../../../../gen/backend__projects.ts";
+import { flatFeeSwitchedOn } from "@repo/backend/client";
 import { type Proposal, rewardFields } from "../../../flows/projects/proposal.ts";
 import { type BountyActor, type BountyTerms, privateBountyTerms } from "../../../flows/security/program.vibe";
 import { type LinkInput, normalizeWebsiteInput, normalizeXInput, withOwnerLinks } from "../../../kernels/projectLinks.ts";
@@ -83,7 +84,7 @@ function contributionSettings(p: Proposal) {
   const choices = listingChoicesOf(p);
   const closeAll = choices.closureConsent && p.closureScope === "all_prs";
   const slopbot = choices.closureConsent || choices.submissionFee || choices.wantedIssues
-    ? { slopbot: { ...(choices.closureConsent ? { automaticClosure: true } : {}), ...(closeAll ? { closureScope: "all_prs" } : {}), ...(choices.submissionFee ? { submissionFee: { enabled: true } } : {}), ...(choices.wantedIssues ? { wantedIssues: true } : {}) } }
+    ? { slopbot: { ...(choices.closureConsent ? { automaticClosure: true } : {}), ...(closeAll ? { closureScope: "all_prs" } : {}), ...(choices.submissionFee ? { submissionFee: { enabled: true, ...(flatFeeSwitchedOn ? { flat: true } : {}) } } : {}), ...(choices.wantedIssues ? { wantedIssues: true } : {}) } }
     : {};
   return { ...slopbot, ...(choices.reportDeposit ? {} : { security: { reportDeposit: false } }) };
 }

@@ -20,14 +20,14 @@ asked after it.
 
 ## Story: Owners turn the submission fee on within fixed bounds
 
-> As a project owner, I want to ask a refundable fee of an amount I choose
-> within Slop's limits, and to turn it off again, without any stored value
+> As a project owner, I want to ask a refundable fee, choose who is asked,
+> and turn it off again, without any stored value
 > ever asking contributors for an amount I did not set.
 
 ### Submission fee settings are exact, bounded and off unless enabled with a valid amount
 
-When present, `submissionFee` requires `enabled` and allows only two optional
-fields, `amountMinor` and `standingDeposits` ("has unexpected or missing
+When present, `submissionFee` requires `enabled` and, unless it names the fixed
+fee (below), allows only two optional fields, `amountMinor` and `standingDeposits` ("has unexpected or missing
 fields"). The optional boolean `standingDeposits` defaults to true, so the
 project accepts [standing deposits](../fees/submissionFeeStandingDeposits.md)
 unless the owner refuses them (operator decision, 23 November 2026). `enabled` is
@@ -42,28 +42,23 @@ well formed. An absent `submissionFee` means off. The effective setting is
 on only while `enabled` is true and the amount, `amountMinor` or else the
 default 2,000,000, is inside the limits; otherwise it is off, so a stored
 amount outside the current range reads as off, never as another amount
-(`submissionFeeSetting`). The settings form takes an amount of at most four
-whole digits and two decimals, empty meaning the default, and says "Enter an
-amount from 1 to 10, with at most two decimal places." otherwise
-(`submissionFeeAmountDraft`).
-
-A stored project may also carry the coming fixed fee: `enabled` and `flat`,
-with an optional `asks` of `new` or `everyone`. The registry accepts it when it
-reads projects back, so a data run or an earlier release never stops at such a
-project; the setting itself reads as off here. No owner or administrator can
-save it yet: a revision that carries it is refused like any other unknown field
-(operator decision, 29 December 2026).
+(`submissionFeeSetting`). While the fixed fee is switched off, the settings form takes an amount of at
+most four whole digits and two decimals, empty meaning the default, and says
+"Enter an amount from 1 to 10, with at most two decimal places." otherwise
+(`submissionFeeAmountDraft`). Once it is on, the form asks for no amount.
 
 ```quint
 import submissionFeeTerms as T from "./submissionFeeTerms"
+type FeeAudience = AudienceUnset | AskNew | AskEveryone
 type StoredFeeSetting = { present: bool, exactShape: bool, enabled: bool, amountGiven: bool, amountWellFormed: bool,
-  amountMinor: int }
+  amountMinor: int, flat: bool, asks: FeeAudience }
 pure val feeSettingAbsent: StoredFeeSetting = { present: false, exactShape: true, enabled: false, amountGiven: false,
-  amountWellFormed: false, amountMinor: 0 }
+  amountWellFormed: false, amountMinor: 0, flat: false, asks: AudienceUnset }
 pure def amountUsable(feeSetting: StoredFeeSetting): bool =
   if (feeSetting.amountGiven) feeSetting.amountWellFormed and T::stableFeeInRange(feeSetting.amountMinor) else T::stableFeeInRange(T::defaultMinor)
 pure def feeSettingValid(feeSetting: StoredFeeSetting): bool =
-  not(feeSetting.present) or (feeSetting.exactShape and (feeSetting.amountGiven implies amountUsable(feeSetting)))
+  not(feeSetting.present) or (feeSetting.exactShape and (feeSetting.amountGiven implies amountUsable(feeSetting))
+    and (feeSetting.flat implies not(feeSetting.amountGiven)) and (feeSetting.asks != AudienceUnset implies feeSetting.flat))
 pure def feeSettingAmount(feeSetting: StoredFeeSetting): int =
   if (feeSetting.present and feeSetting.enabled and amountUsable(feeSetting))
     (if (feeSetting.amountGiven) feeSetting.amountMinor else T::defaultMinor)
@@ -79,12 +74,67 @@ pure def lawOnAsksTheSetAmountOrTheDefault(feeSetting: StoredFeeSetting): bool =
 pure def lawValidEnabledSettingIsOn(feeSetting: StoredFeeSetting): bool =
   (feeSetting.present and feeSettingValid(feeSetting) and feeSetting.enabled) implies feeSettingOn(feeSetting)
 pure val enabledDefault: StoredFeeSetting = { present: true, exactShape: true, enabled: true, amountGiven: false,
-  amountWellFormed: false, amountMinor: 0 }
+  amountWellFormed: false, amountMinor: 0, flat: false, asks: AudienceUnset }
 pure val feeSettingValues = Set(feeSettingAbsent, enabledDefault, { ...enabledDefault, enabled: false },
   { ...enabledDefault, amountGiven: true, amountWellFormed: true, amountMinor: 2500000 },
   { ...enabledDefault, amountGiven: true, amountWellFormed: true, amountMinor: 999999 },
   { ...enabledDefault, amountGiven: true, amountWellFormed: true, amountMinor: 10000001 },
   { ...enabledDefault, amountGiven: true, amountWellFormed: false, amountMinor: 2000000 },
   { ...enabledDefault, exactShape: false },
-  { ...enabledDefault, enabled: false, amountGiven: true, amountWellFormed: true, amountMinor: 10000000 })
+  { ...enabledDefault, enabled: false, amountGiven: true, amountWellFormed: true, amountMinor: 10000000 },
+  { ...enabledDefault, flat: true }, { ...enabledDefault, enabled: false, flat: true }, { ...enabledDefault, flat: true, asks: AskNew },
+  { ...enabledDefault, flat: true, asks: AskEveryone }, { ...enabledDefault, asks: AskNew },
+  { ...enabledDefault, flat: true, amountGiven: true, amountWellFormed: true, amountMinor: 5000000 })
+```
+
+### The one fixed fee is asked only where the setting names it, and every other setting keeps its own amount
+
+There is one fee of 5.00 for every project (operator decision, 28 December
+2026). An owner turns it on or off and picks who is asked; nobody picks an
+amount. The setting names it with `flat: true`, which allows one more optional
+field, `asks`: `new` for new contributors, `everyone` for everyone outside the
+team. A setting with `flat` names no `amountMinor` and no `standingDeposits`.
+When `asks` is absent, everyone outside the team is asked while the project has
+a monthly pool, and new contributors when it has none.
+
+A setting without `flat` is an older one. It keeps the amount it stores, or 2.00
+when it stores none, for as long as it is stored: a project moves to the fixed
+fee only when a new revision of its manifest adds `flat`. So publishing the
+fixed fee changes no project by itself.
+
+The fixed fee is published switched off
+([terms](./submissionFeeTerms.md)). While it is off, no owner or administrator
+can save an enabled setting with `flat`: a revision that carries it is refused
+like any other unknown field, while one that turns it off is accepted, so the fee
+can always be turned off (operator decision, 29 December 2026). One already stored is
+still read back, so a data run or an earlier release never stops at such a
+project, and it asks the older 2.00 fee. Once it is on, such a project is asked for through the
+[card gate](../slopbot/cardGate.md), and the older gate asks nothing new there.
+The settings form offers the fixed fee once it is switched on, to a project whose
+fee is off or already the fixed one. A project with an older fee on keeps its own
+form until that fee is turned off, so saving another setting never moves it.
+What the older gate asked before that stays as it was asked: its amount, where
+its deposit goes and its deadlines.
+
+```quint
+pure def flatFeeOn(switched: bool, feeSetting: StoredFeeSetting): bool =
+  switched and feeSetting.present and feeSetting.enabled and feeSetting.flat and feeSettingValid(feeSetting)
+pure def olderFeeAsks(switched: bool, feeSetting: StoredFeeSetting): bool =
+  feeSettingOn(feeSetting) and not(flatFeeOn(switched, feeSetting))
+pure def asksEveryone(asks: FeeAudience, hasPool: bool): bool =
+  asks == AskEveryone or (asks == AudienceUnset and hasPool)
+pure def offersFixedFee(switched: bool, feeSetting: StoredFeeSetting): bool =
+  feeSetting.flat or (switched and not(feeSetting.enabled))
+pure def lawTheFormNeverMovesAnOlderFeeThatIsOn(switched: bool, feeSetting: StoredFeeSetting): bool =
+  (feeSetting.enabled and not(feeSetting.flat)) implies not(offersFixedFee(switched, feeSetting))
+pure def lawOneFeeAsksAtATime(switched: bool, feeSetting: StoredFeeSetting): bool =
+  not(flatFeeOn(switched, feeSetting) and olderFeeAsks(switched, feeSetting))
+pure def lawAnOlderSettingKeepsItsAmount(switched: bool, feeSetting: StoredFeeSetting): bool =
+  not(feeSetting.flat) implies (not(flatFeeOn(switched, feeSetting)) and olderFeeAsks(switched, feeSetting) == feeSettingOn(feeSetting))
+pure def lawSwitchedOffTheFixedFeeAsksNothing(feeSetting: StoredFeeSetting): bool = not(flatFeeOn(false, feeSetting))
+pure def lawAnOwnersChoiceOfWhoIsAskedStands(asks: FeeAudience, hasPool: bool): bool =
+  (asks == AskNew implies not(asksEveryone(asks, hasPool))) and (asks == AskEveryone implies asksEveryone(asks, hasPool))
+pure val switchedValues = Set(true, false)
+pure val asksValues = Set(AudienceUnset, AskNew, AskEveryone)
+pure val hasPoolValues = Set(true, false)
 ```

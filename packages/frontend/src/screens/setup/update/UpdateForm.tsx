@@ -101,8 +101,12 @@ export function UpdateForm({ review, manifest, shown, open, onOpen, onChange, on
         bountyOnly={review.bountyOnly}
         value={value}
         onChange={onChange}
-        amount={{ value: value.submissionFeeAmount, error: shown("submissionFeeAmount"), onChange: (entry) => onChange("submissionFeeAmount", entry) }}
-        standing={{ value: value.standingDeposits, onChange: (entry) => onChange("standingDeposits", entry) }}
+        {...(review.fixedFee
+          ? { asks: { value: value.feeAsks || (value.fundingMode === "monthly" ? "everyone" : "new"), onChange: (entry: string) => onChange("feeAsks", entry) } }
+          : {
+              amount: { value: value.submissionFeeAmount, error: shown("submissionFeeAmount"), onChange: (entry: string) => onChange("submissionFeeAmount", entry) },
+              standing: { value: value.standingDeposits, onChange: (entry: string) => onChange("standingDeposits", entry) },
+            })}
       />
       <Disclosure summary="Contribution rules" open={open.has("rules") || open.has("moreRules")} onOpenChange={(next) => {
           onOpen("rules", next);

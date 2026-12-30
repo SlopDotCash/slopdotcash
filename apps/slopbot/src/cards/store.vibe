@@ -20,6 +20,7 @@ export schema CardRepositoryRow {
   readonly enabled_since: string
   readonly enabled_by: number
   readonly deposits_off: number
+  readonly project_id: string | null
 }
 
 export schema AskRow {
@@ -116,7 +117,7 @@ export function askViewOf(row: typeof AskRow.Type | undefined): AskView {
 }
 
 export effect function cardRepository(repositoryId: number) {
-  const row: typeof CardRepositoryRow.Type | undefined = try first(CardRepositoryRow, sql`SELECT repository_id, installation_id, owner, repo, enabled, enabled_since, enabled_by, deposits_off FROM card_repositories WHERE repository_id = ${repositoryId}`)
+  const row: typeof CardRepositoryRow.Type | undefined = try first(CardRepositoryRow, sql`SELECT repository_id, installation_id, owner, repo, enabled, enabled_since, enabled_by, deposits_off, project_id FROM card_repositories WHERE repository_id = ${repositoryId}`)
   return row
 }
 
@@ -134,10 +135,22 @@ export effect function enableRepository(input: CardEnrollment, at: string) {
   try (try D1).run(sql`INSERT INTO card_repositories (repository_id, installation_id, owner, repo, enabled, enabled_since, enabled_by, updated_at, deposits_off)
     VALUES (${input.repositoryId}, ${input.installationId}, ${input.owner}, ${input.repo}, 1, ${at}, ${input.by}, ${at}, coalesce(${depositsOff}, 0))
     ON CONFLICT(repository_id) DO UPDATE SET
-      installation_id = excluded.installation_id, owner = excluded.owner, repo = excluded.repo, enabled = 1,
+      installation_id = excluded.installation_id, owner = excluded.owner, repo = excluded.repo, enabled = 1, project_id = NULL,
       enabled_since = CASE WHEN card_repositories.enabled = 0 THEN excluded.enabled_since ELSE card_repositories.enabled_since END,
       enabled_by = CASE WHEN card_repositories.enabled = 0 THEN excluded.enabled_by ELSE card_repositories.enabled_by END,
       updated_at = excluded.updated_at, deposits_off = coalesce(${depositsOff}, card_repositories.deposits_off)`)
+}
+
+export interface ListedEnrollment extends CardEnrollment {
+  readonly projectId: string
+}
+
+export effect function enrollListed(input: ListedEnrollment, at: string) {
+  try (try D1).run(sql`INSERT INTO card_repositories (repository_id, installation_id, owner, repo, enabled, enabled_since, enabled_by, updated_at, project_id)
+    VALUES (${input.repositoryId}, ${input.installationId}, ${input.owner}, ${input.repo}, 1, ${at}, ${input.by}, ${at}, ${input.projectId})
+    ON CONFLICT(repository_id) DO UPDATE SET installation_id = excluded.installation_id, owner = excluded.owner, repo = excluded.repo, enabled = 1,
+      enabled_since = excluded.enabled_since, enabled_by = excluded.enabled_by, updated_at = excluded.updated_at, project_id = excluded.project_id
+    WHERE card_repositories.enabled = 0 OR card_repositories.project_id IS NOT excluded.project_id`)
 }
 
 export effect function noteSource(repositoryId: number, source: string) {
@@ -224,6 +237,17 @@ export effect function askRow(pull: PullKey) {
   return row
 }
 
+export effect function cardAsked(pull: PullKey) {
+  const ask = try askRow(pull)
+  return ask !== undefined && ask.mode !== "record"
+}
+
+export effect function cardWanted(pull: PullKey) {
+  const counted = try first(Counted, sql`SELECT COUNT(*) AS n FROM card_asks a JOIN card_repositories r ON r.repository_id = a.repository_id
+    WHERE a.repository_id = ${pull.repositoryId} AND a.pull_number = ${pull.number} AND a.state IN ('asked', 'closed') AND a.mode <> 'record' AND r.enabled = 1 AND r.project_id IS NOT NULL`)
+  return (counted?.n ?? 0) > 0
+}
+
 export interface AskClaim {
   readonly pull: PullKey
   readonly author: CardAuthor
@@ -279,6 +303,10 @@ export effect function askAnew(pull: PullKey, closeAt: string) {
 
 export effect function closeLater(pull: PullKey, at: string) {
   try (try D1).run(sql`UPDATE card_asks SET state = 'asked', close_at = ${at} WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.number} AND state = 'closed'`)
+}
+
+export effect function waitAnotherDay(pull: PullKey, from: string, at: string) {
+  try (try D1).run(sql`UPDATE card_asks SET close_at = ${at} WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.number} AND state = 'asked' AND close_at = ${from}`)
 }
 
 export effect function rejectionRow(pull: PullKey) {

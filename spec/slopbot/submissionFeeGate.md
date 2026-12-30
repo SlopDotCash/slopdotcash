@@ -56,6 +56,11 @@ The gate is called by the review of a pull request in contributor scope,
 after binding and the intake-cap skip ([review](./review.md)); closed,
 merged and draft items, bots and exempt authors are skipped before it. With
 the mode off or no published contract nothing happens and the review runs.
+Once the [fixed fee](../backend/submissionFeeSettings.md) is switched on, a
+setting that names it has no start time here, so this gate asks nothing new for
+it and the [card gate](./cardGate.md) asks instead; an ask that stands stays as
+it was asked. A pull request the card gate has asked has no start time here
+either, so an owner who goes back to an older fee never has it asked twice.
 The fee applies when the effective setting is on, the author is known not
 exempt, the setting has a start time and the pull request was opened after
 it. In live mode a paid item lets the review run. Where the fee does not
