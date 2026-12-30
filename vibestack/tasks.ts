@@ -69,6 +69,7 @@ function isRuntimeToolchainRef(value: string): boolean {
 }
 
 export function stripJsonc(text: string): string {
+  text = text.replace(/^\uFEFF/, "");
   let out = "";
   let inString = false;
   let escape = false;
@@ -123,6 +124,7 @@ function readJsonObject(file: string): Record<string, unknown> | undefined {
   if (!fs.existsSync(file)) return undefined;
   let text: string;
   try { text = fs.readFileSync(file, "utf8"); } catch { return undefined; }
+  text = text.replace(/^\uFEFF/, "");
   try {
     const parsed: unknown = JSON.parse(text);
     return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, unknown> : undefined;
@@ -259,7 +261,7 @@ async function generationLayout(root: string): Promise<GenerationLayout> {
 }
 
 function readGenerationConfig(file: string) {
-  const config: unknown = JSON.parse(fs.readFileSync(file, "utf8"));
+  const config: unknown = JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
   if (!config || typeof config !== "object" || !("tasks" in config)) return;
   const { tasks } = config;
   if (!tasks || typeof tasks !== "object" || !("//#gen" in tasks)) return;
@@ -443,7 +445,7 @@ async function legacyGenerationConfig(root: string, args: string[], env: NodeJS.
   let parsedJson: unknown;
   let jsonOk = false;
   try {
-    parsedJson = JSON.parse(text);
+    parsedJson = JSON.parse(text.replace(/^\uFEFF/, ""));
     jsonOk = true;
   } catch { /* fall back to tsApi for JSONC */ }
   if (jsonOk) {
