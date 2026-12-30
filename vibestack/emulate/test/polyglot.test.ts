@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees xenforo-invision-kayako SDK imports", () => {
+    const root = makeTempDir("vs-emu-xenforo-invision-kayako-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "xenforo";',
+        'import x1 from "invision";',
+        'import x2 from "kayako";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["invision", "kayako", "xenforo"]);
+  });
+});
