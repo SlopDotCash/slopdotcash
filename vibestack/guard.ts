@@ -153,7 +153,28 @@ export function simple(words: string[]): string[] {
 }
 
 /** One simple command of a shell line: its words with quotes taken off, where it runs, and the files its redirections write. */
-export interface Segment { words: string[]; dir: string; writes: string[] }
+export interface Segment { words: string[]; dir: string; writes: string[]; operandDir?: string }
+
+/** The directory an `env -C`/`--chdir` or `sudo -D`/`--chdir` option runs its command in, if it names one the guard can read. */
+function wrapperChdir(words: string[], dir: string): string | undefined {
+  let at = 0;
+  while (/^[A-Za-z_]\w*=/.test(words[at] ?? "")) at++;
+  const verb = path.basename(words[at] ?? "");
+  if (verb !== "env" && verb !== "sudo") return undefined;
+  const values = verb === "env" ? new Set(["-u", "--unset", "-S", "--split-string"]) : new Set(["-u", "--user", "-g", "--group", "-p", "--prompt", "-h", "--host", "-U", "--other-user", "-r", "--role", "-t", "--type"]);
+  const letter = verb === "env" ? "C" : "D";
+  for (at++; at < words.length; at++) {
+    const word = words[at]!;
+    if (/^[A-Za-z_]\w*=/.test(word)) continue;
+    if (!word.startsWith("-") || word === "--") break;
+    const target = word === `-${letter}` || word === "--chdir" ? words[++at]
+      : word.startsWith("--chdir=") ? word.slice("--chdir=".length)
+      : word.startsWith(`-${letter}`) && word.length > 2 ? word.slice(2) : undefined;
+    if (target !== undefined) return /[$`]/.test(target) ? undefined : path.resolve(dir, target.replace(/^~(?=$|\/)/, os.homedir()));
+    if (values.has(word)) at++;
+  }
+  return undefined;
+}
 
 /**
  * The simple commands of a shell line, split only on operators outside quotes, with heredoc bodies left out, `$(…)`
