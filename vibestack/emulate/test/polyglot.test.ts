@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names openbravo-vtiger-sugarcrm hosts", () => {
+    const root = makeTempDir("vs-emu-openbravo-vtiger-sugarcrm-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.openbravo.com\";", "export const u1 = \"https://api.vtiger.com\";", "export const u2 = \"https://api.sugarcrm.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["openbravo", "sugarcrm", "vtiger"]);
+  });
+});
