@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees verint-calabrio-cresta SDK imports", () => {
+    const root = makeTempDir("vs-emu-verint-calabrio-cresta-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "verint";',
+        'import x1 from "calabrio";',
+        'import x2 from "cresta";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["calabrio", "cresta", "verint"]);
+  });
+});
