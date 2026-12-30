@@ -68,3 +68,13 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("nested wrappers", () => {
+  it("resolves operands where the innermost env or sudo chdirs, relative to the outer one", () => {
+    expect(shellWrites("env -C gen env -C sub tee f", "/repo")).toEqual(["/repo/gen/sub/f"]);
+    expect(shellWrites("env -C gen sudo -D sub tee f", "/repo")).toEqual(["/repo/gen/sub/f"]);
+    expect(shellDeletes("sudo -D gen env -C sub rm x.test.ts", "/repo")).toEqual(["/repo/gen/sub/x.test.ts"]);
+    expect(shellWrites("env -C gen env tee f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("env -C gen env -C /elsewhere tee f", "/repo")).toEqual(["/elsewhere/f"]);
+  });
+});
