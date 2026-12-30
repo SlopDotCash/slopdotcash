@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift skool-whop-memberful SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-skool-whop-memberful-");
+    writeFiles(root, {
+      "src/App.swift": ["import Skool", "import Whop", "import Memberful"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["memberful", "skool", "whop"]);
+  });
+});
