@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin deputy-wheniwork-homebase SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-deputy-wheniwork-homebase-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.deputy.Client", "import com.wheniwork.Client", "import com.homebase.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["deputy", "homebase", "wheniwork"]);
+  });
+});
