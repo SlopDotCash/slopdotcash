@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names nusii-bidsketch-conga hosts", () => {
+    const root = makeTempDir("vs-emu-nusii-bidsketch-conga-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.nusii.com\";", "export const u1 = \"https://api.bidsketch.com\";", "export const u2 = \"https://api.conga.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bidsketch", "conga", "nusii"]);
+  });
+});
