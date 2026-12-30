@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift proposify-qwilr-betterproposals SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-proposify-qwilr-betterproposals-");
+    writeFiles(root, {
+      "src/App.swift": ["import Proposify", "import Qwilr", "import Betterproposals"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["betterproposals", "proposify", "qwilr"]);
+  });
+});
