@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin ironclad-contractbook-juro SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-ironclad-contractbook-juro-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.ironclad.Client", "import com.contractbook.Client", "import com.juro.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["contractbook", "ironclad", "juro"]);
+  });
+});
