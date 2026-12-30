@@ -158,35 +158,44 @@ export interface Segment { words: string[]; dir: string; writes: string[]; opera
 /** The directory an `env -C`/`--chdir` or `sudo -D`/`--chdir` option runs its command in, if it names one the guard can read. */
 function wrapperChdir(words: string[], dir: string): string | undefined {
   let at = 0;
-  while (/^[A-Za-z_]\w*=/.test(words[at] ?? "")) at++;
-  const verb = path.basename(words[at] ?? "");
-  if (verb !== "env" && verb !== "sudo") return undefined;
-  const values = verb === "env" ? new Set(["--unset", "--split-string"]) : new Set(["--user", "--group", "--prompt", "--host", "--other-user", "--role", "--type"]);
-  const valueLetters = verb === "env" ? "uSa" : "ugphCUrtacRT";
-  const letter = verb === "env" ? "C" : "D";
-  const resolve = (target: string | undefined) => target === undefined || /[$`]/.test(target) ? undefined
-    : path.resolve(dir, target.replace(/^~(?=$|\/)/, os.homedir()));
   let found: string | undefined;
-  for (at++; at < words.length; at++) {
-    const word = words[at]!;
-    if (/^[A-Za-z_]\w*=/.test(word)) continue;
-    if (!word.startsWith("-") || word === "-" || word === "--") break;
-    if (word.startsWith("--")) {
-      if (word === "--chdir") found = resolve(words[++at]);
-      else if (word.startsWith("--chdir=")) found = resolve(word.slice("--chdir=".length));
-      else if (values.has(word)) at++;
-      continue;
-    }
-    for (let index = 1; index < word.length; index++) {
-      const option = word[index]!;
-      if (option === letter) { found = resolve(index + 1 < word.length ? word.slice(index + 1) : words[++at]); break; }
-      if (valueLetters.includes(option)) {
-        if (index === word.length - 1) at++;
-        break;
+  let unknown = false;
+  for (;;) {
+    while (/^[A-Za-z_]\w*=/.test(words[at] ?? "")) at++;
+    const verb = path.basename(words[at] ?? "");
+    if (verb !== "env" && verb !== "sudo") break;
+    const values = verb === "env" ? new Set(["--unset", "--split-string"]) : new Set(["--user", "--group", "--prompt", "--host", "--other-user", "--role", "--type"]);
+    const valueLetters = verb === "env" ? "uSa" : "ugphCUrtacRT";
+    const letter = verb === "env" ? "C" : "D";
+    const resolve = (target: string | undefined) => {
+      if (target === undefined || /[$`]/.test(target)) { unknown = true; return undefined; }
+      const expanded = target.replace(/^~(?=$|\/)/, os.homedir());
+      if (!path.isAbsolute(expanded) && unknown) return undefined;
+      unknown = false;
+      return path.resolve(found ?? dir, expanded);
+    };
+    for (at++; at < words.length; at++) {
+      const word = words[at]!;
+      if (/^[A-Za-z_]\w*=/.test(word)) continue;
+      if (word === "--") { at++; break; }
+      if (!word.startsWith("-") || word === "-") break;
+      if (word.startsWith("--")) {
+        if (word === "--chdir") found = resolve(words[++at]);
+        else if (word.startsWith("--chdir=")) found = resolve(word.slice("--chdir=".length));
+        else if (values.has(word)) at++;
+        continue;
+      }
+      for (let index = 1; index < word.length; index++) {
+        const option = word[index]!;
+        if (option === letter) { found = resolve(index + 1 < word.length ? word.slice(index + 1) : words[++at]); break; }
+        if (valueLetters.includes(option)) {
+          if (index === word.length - 1) at++;
+          break;
+        }
       }
     }
   }
-  return found;
+  return unknown ? undefined : found;
 }
 
 /**
