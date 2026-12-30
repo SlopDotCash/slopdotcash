@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift chatfuel-mobilemonkey-respondio SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-chatfuel-mobilemonkey-respondio-");
+    writeFiles(root, {
+      "src/App.swift": ["import Chatfuel", "import Mobilemonkey", "import Respondio"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["chatfuel", "mobilemonkey", "respondio"]);
+  });
+});
