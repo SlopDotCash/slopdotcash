@@ -270,21 +270,31 @@ function wellFormedIcns(bytes: Uint8Array): boolean {
   if (bytes.length < 16 || ascii(bytes, 0, 4) !== "icns" || uint32(bytes, 4) !== bytes.length) return false;
   let offset = 8;
   let icons = 0;
+  const elements: string[] = [];
+  const tocs: Uint8Array[] = [];
   while (offset + 8 <= bytes.length) {
     const type = ascii(bytes, offset, 4);
     const size = uint32(bytes, offset + 4);
     if (size < 8 || offset + size > bytes.length) return false;
+    elements.push(`${type}:${size}`);
     const body = bytes.subarray(offset + 8, offset + size);
     if (/^ic(?:0[4-9]|1[0-4]|p[4-6])$/u.test(type)) {
       if (!wellFormedPng(body) && !(/^ic(?:0[45]|p[45])$/u.test(type) && ascii(body, 0, 4) === "ARGB" && body.length <= 4 + 4 * (32 * 32 + 8))) return false;
       icons += 1;
     } else if (type === "TOC ") {
       if (body.length > 512) return false;
+      tocs.push(body);
     } else if (type === "icnV") {
       if (body.length !== 4) return false;
     } else return false;
     offset += size;
   }
+  for (const toc of tocs)
+    for (let entry = 0; entry + 8 <= toc.length; entry += 8) {
+      const listed = elements.indexOf(`${ascii(toc, entry, 4)}:${uint32(toc, entry + 4)}`);
+      if (listed < 0) return false;
+      elements.splice(listed, 1);
+    }
   return icons > 0 && offset === bytes.length;
 }
 
