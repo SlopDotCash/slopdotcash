@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift anydo-things-bear SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-anydo-things-bear-");
+    writeFiles(root, {
+      "src/App.swift": ["import Anydo", "import Things", "import Bear"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["anydo", "bear", "things"]);
+  });
+});
