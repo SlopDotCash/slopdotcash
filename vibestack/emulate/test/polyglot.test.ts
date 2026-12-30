@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names hyperping-instatus-statuspage hosts", () => {
+    const root = makeTempDir("vs-emu-hyperping-instatus-statuspage-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://api.hyperping.com";',
+        'export const u1 = "https://api.instatus.com";',
+        'export const u2 = "https://api.statuspage.com";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["hyperping", "instatus", "statuspage"]);
+  });
+});
