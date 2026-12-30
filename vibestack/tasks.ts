@@ -69,6 +69,7 @@ function isRuntimeToolchainRef(value: string): boolean {
 }
 
 export function stripJsonc(text: string): string {
+  text = text.replace(/^\uFEFF/, "");
   let out = "";
   let inString = false;
   let escape = false;
@@ -123,6 +124,7 @@ function readJsonObject(file: string): Record<string, unknown> | undefined {
   if (!fs.existsSync(file)) return undefined;
   let text: string;
   try { text = fs.readFileSync(file, "utf8"); } catch { return undefined; }
+  text = text.replace(/^\uFEFF/, "");
   try {
     const parsed: unknown = JSON.parse(text);
     return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, unknown> : undefined;
