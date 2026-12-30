@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift taiga-plane-fibery SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-taiga-plane-fibery-");
+    writeFiles(root, {
+      "src/App.swift": ["import Taiga", "import Plane", "import Fibery"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["fibery", "plane", "taiga"]);
+  });
+});
