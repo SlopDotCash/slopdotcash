@@ -50,9 +50,9 @@ effect function candidatesOf(store: Store, repositories: Repositories, snapshot:
       prior.penalty.debit !== penalty.debit || prior.penalty.category !== penalty.category)) throw new PenaltyRefused({ key, reason: "Penalty identity changed" })
     if (prior === undefined) candidates.set(key, { award, penalty, sourceRule: published.tableVersion, repository: published.repository })
   }
-  const bySource = new Map([...candidates.values()].map((candidate) => [candidate.award.sourceId, candidate] as const))
+  const byProjectSource = new Map([...candidates.values()].map((candidate) => [`${candidate.award.projectId}\0${candidate.award.sourceId}`, candidate] as const))
   for (const evidence of snapshot?.penaltyHistory ?? []) {
-    const prior = bySource.get(evidence.itemNodeId)
+    const prior = byProjectSource.get(`${evidence.projectId}\0${evidence.itemNodeId}`)
     if (prior === undefined) continue
     if (prior.award.projectId !== evidence.projectId || String(githubUserIdFromNodeId(prior.award.actor.id)) !== evidence.authorGithubId ||
       prior.award.occurredAt !== evidence.recordedAt || prior.sourceRule !== evidence.tableVersion ||
