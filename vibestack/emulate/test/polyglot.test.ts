@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust stoplight-postman-insomnia crates", () => {
+    const root = makeTempDir("vs-emu-rust-stoplight-postman-insomnia-");
+    writeFiles(root, {
+      "src/main.rs": ["use stoplight::Client;", "use postman::Client;", "use insomnia::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["insomnia", "postman", "stoplight"]);
+  });
+});
