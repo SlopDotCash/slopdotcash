@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin excalidraw-tldraw-whimsical SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-excalidraw-tldraw-whimsical-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.excalidraw.Client", "import com.tldraw.Client", "import com.whimsical.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["excalidraw", "tldraw", "whimsical"]);
+  });
+});
