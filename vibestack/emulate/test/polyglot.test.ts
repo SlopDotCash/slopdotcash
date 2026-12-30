@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin pumble-spike-missive SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-pumble-spike-missive-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.pumble.Client", "import com.spike.Client", "import com.missive.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["missive", "pumble", "spike"]);
+  });
+});
