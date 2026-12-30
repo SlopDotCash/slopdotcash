@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names schedulicity-genbook-bookeo hosts", () => {
+    const root = makeTempDir("vs-emu-schedulicity-genbook-bookeo-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.schedulicity.com\";", "export const u1 = \"https://api.genbook.com\";", "export const u2 = \"https://api.bookeo.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bookeo", "genbook", "schedulicity"]);
+  });
+});
