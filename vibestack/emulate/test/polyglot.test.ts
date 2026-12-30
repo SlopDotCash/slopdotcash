@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin framerx-sketch-penpot SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-framerx-sketch-penpot-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.framerx.Client", "import com.sketch.Client", "import com.penpot.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["framerx", "penpot", "sketch"]);
+  });
+});
