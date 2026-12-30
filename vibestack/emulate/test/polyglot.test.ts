@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift espocrm-orocrm-suitecrm SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-espocrm-orocrm-suitecrm-");
+    writeFiles(root, {
+      "src/App.swift": ["import Espocrm", "import Orocrm", "import Suitecrm"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["espocrm", "orocrm", "suitecrm"]);
+  });
+});
