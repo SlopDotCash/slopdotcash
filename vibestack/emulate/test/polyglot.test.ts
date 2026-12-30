@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin mangomint-glossgenius-treatwell SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-mangomint-glossgenius-treatwell-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.mangomint.Client", "import com.glossgenius.Client", "import com.treatwell.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["glossgenius", "mangomint", "treatwell"]);
+  });
+});
