@@ -261,7 +261,7 @@ async function generationLayout(root: string): Promise<GenerationLayout> {
 }
 
 function readGenerationConfig(file: string) {
-  const config: unknown = JSON.parse(fs.readFileSync(file, "utf8"));
+  const config: unknown = JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
   if (!config || typeof config !== "object" || !("tasks" in config)) return;
   const { tasks } = config;
   if (!tasks || typeof tasks !== "object" || !("//#gen" in tasks)) return;
