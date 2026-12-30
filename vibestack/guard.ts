@@ -292,9 +292,10 @@ function copyParts(rest: string[], valueOptions: string[] = []): { operands: str
     if (options && word === "--") { options = false; continue; }
     if (options && word.length > 1 && word.startsWith("-")) {
       if (word.startsWith("--")) {
-        if (word === "--target-directory") targetDir = rest[++at];
-        else if (word.startsWith("--target-directory=")) targetDir = word.slice("--target-directory=".length);
-        else if (!word.includes("=") && (word === "--suffix" || valueOptions.includes(word))) at++;
+        const name = word.slice(2).split("=")[0]!;
+        const value = word.includes("=") ? word.slice(word.indexOf("=") + 1) : undefined;
+        if (name.length >= 4 && "target-directory".startsWith(name)) targetDir = value ?? rest[++at];
+        else if (!word.includes("=") && ((name.length >= 4 && "suffix".startsWith(name)) || valueOptions.includes(word))) at++;
         continue;
       }
       const cluster = word.slice(1);
