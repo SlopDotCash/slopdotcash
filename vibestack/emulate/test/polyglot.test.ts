@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust clickfunnels-leadpages-unbounce crates", () => {
+    const root = makeTempDir("vs-emu-rust-clickfunnels-leadpages-unbounce-");
+    writeFiles(root, {
+      "src/main.rs": ["use clickfunnels::Client;", "use leadpages::Client;", "use unbounce::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["clickfunnels", "leadpages", "unbounce"]);
+  });
+});
