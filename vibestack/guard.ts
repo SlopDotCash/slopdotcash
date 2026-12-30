@@ -112,11 +112,16 @@ function endOfSubstitution(s: string, i: number): number {
  * Words that run the command after them: each wrapper's options that take the next word as their value, and whether it
  * takes options at all. Keywords such as `then` take none; `--` ends any wrapper's options.
  */
-const WRAPPERS: Record<string, { options: boolean; values: Set<string>; letters: string }> = {
+const WRAPPERS: Record<string, { options: boolean; values: Set<string>; letters: string; operands?: number }> = {
   env: { options: true, values: new Set(["--unset", "--chdir", "--split-string"]), letters: "uCS" },
   sudo: { options: true, values: new Set(["--user", "--group", "--prompt", "--host", "--chdir", "--other-user", "--role", "--type"]), letters: "ugphCUrtD" },
   nice: { options: true, values: new Set(["--adjustment"]), letters: "n" },
   exec: { options: true, values: new Set(), letters: "a" },
+  timeout: { options: true, values: new Set(["--kill-after", "--signal"]), letters: "ks", operands: 1 },
+  stdbuf: { options: true, values: new Set(["--input", "--output", "--error"]), letters: "ioe" },
+  ionice: { options: true, values: new Set(["--class", "--classdata", "--pid", "--uid"]), letters: "cnpu" },
+  doas: { options: true, values: new Set(), letters: "uC" },
+  setsid: { options: true, values: new Set(), letters: "" },
   ...Object.fromEntries(["command", "time", "nohup"].map((name) => [name, { options: true, values: new Set<string>(), letters: "" }])),
   ...Object.fromEntries(["!", "then", "do", "else", "elif", "if", "while", "until", "{"].map((name) => [name, { options: false, values: new Set<string>(), letters: "" }])),
 };
@@ -146,6 +151,7 @@ export function simple(words: string[]): string[] {
       if (word === "--") { at++; break; }
       if (takesValue(word, wrapper)) at++;
     }
+    at += wrapper.operands ?? 0;
   }
   const rest = words.slice(at);
   if (rest[0]?.includes("/")) rest[0] = path.basename(rest[0]);
