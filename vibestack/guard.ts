@@ -241,7 +241,7 @@ export function segments(command: string, cwd: string): Segment[] {
       continue;
     }
     if (c === "(" && word === "" && !quoted) { endSegment(); subshells.push([dir, prevDir]); continue; }
-    if (c === ")" && subshells.length) { endSegment(); dir = subshells.pop()!; continue; }
+    if (c === ")" && subshells.length) { endSegment(); [dir, prevDir] = subshells.pop()!; continue; }
     if (c === " " || c === "\t") { endWord(); continue; }
     if (c === "#" && word === "" && !quoted && !redirect) {
       while (i + 1 < command.length && command[i + 1] !== "\n") i++;
