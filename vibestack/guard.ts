@@ -170,7 +170,7 @@ export function segments(command: string, cwd: string): Segment[] {
     }
     word = ""; quoted = false;
   };
-  const endSegment = () => {
+  const endSegment = (transient = false) => {
     endWord();
     words = simple(words);
     if (words.length || writes.length) out.push({ words, dir, writes });
