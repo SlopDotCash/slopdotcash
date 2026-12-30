@@ -27,6 +27,20 @@ describe("shellWrites", () => {
     expect(shellWrites("cd -- gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("cd gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
   });
+  it("resolves writes after cd - in the directory it returns to", () => {
+    expect(shellWrites("cd gen && cd - && echo x > f", "/repo")).toEqual(["/repo/f"]);
+    expect(shellWrites("cd gen && cd sub && cd - && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("cd - && echo x > f", "/repo")).toEqual(["/repo/f"]);
+    expect(shellWrites("cd gen && cd ~- && echo x > f", "/repo")).toEqual(["/repo/f"]);
+    expect(shellWrites("cd gen && cd ~+ && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("cd gen && cd ~-/sub && echo x > f", "/repo")).toEqual(["/repo/sub/f"]);
+    expect(shellWrites("cd gen && cd ~+/sub && echo x > f", "/repo")).toEqual(["/repo/gen/sub/f"]);
+    expect(shellWrites("cd ~- && echo x > f", "/repo")).toEqual(["/repo/f"]);
+    expect(shellWrites("cd gen && cd $X && cd - && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("cd gen && cd $X && cd ~- && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites('cd gen && cd "~-" && echo x > f', "/repo")).toEqual(["/repo/gen/~-/f"]);
+    expect(shellWrites("cd gen && cd '~+/sub' && echo x > f", "/repo")).toEqual(["/repo/gen/~+/sub/f"]);
+  });
 });
 
 describe("decide remote commands", () => {
