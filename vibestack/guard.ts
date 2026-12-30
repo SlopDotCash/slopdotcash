@@ -273,6 +273,12 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+/** A command's operands: the words that are not options, and every word after `--`, dash-prefixed or not. */
+function operands(words: string[]): string[] {
+  const at = words.indexOf("--");
+  return at === -1 ? words.filter((word) => !word.startsWith("-")) : [...words.slice(0, at).filter((word) => !word.startsWith("-")), ...words.slice(at + 1)];
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
