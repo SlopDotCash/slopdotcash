@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust insightly-copper-freshsales crates", () => {
+    const root = makeTempDir("vs-emu-rust-insightly-copper-freshsales-");
+    writeFiles(root, {
+      "src/main.rs": ["use insightly::Client;", "use copper::Client;", "use freshsales::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["copper", "freshsales", "insightly"]);
+  });
+});
