@@ -343,6 +343,7 @@ layer(Layer.merge(areaLayer({ ...backendArea, origin: local, vars: { ...backendA
     const unregistered = try walletSignIn(alpha)
     try authorized(member, alpha)
     const malformed = try points("wallet-sign-in/challenge", { json: { address: "not-a-wallet" } })
+    const offCurveChallenge = try points("wallet-sign-in/challenge", { json: { address: offCurve } })
     const wrongSigner = try walletSignIn(bravo, alpha.address)
     const first = try walletSignIn(alpha)
     const session = walletCookie(first.answer, member)
@@ -385,6 +386,7 @@ layer(Layer.merge(areaLayer({ ...backendArea, origin: local, vars: { ...backendA
     try same({
       unregistered: outcome(unregistered.answer),
       malformed: outcome(malformed),
+      offCurveChallenge: [offCurveChallenge.status, text(offCurveChallenge, "message").includes(`Address: ${offCurve}`)],
       challenge: [first.issued.status, text(first.issued, "message").includes(`Address: ${alpha.address}`)],
       wrongSigner: outcome(wrongSigner.answer),
       signedIn: [first.answer.status, field(first.answer, "githubLogin"), session.cookie.startsWith("__Host-slop_points=")],
@@ -402,6 +404,7 @@ layer(Layer.merge(areaLayer({ ...backendArea, origin: local, vars: { ...backendA
     }, {
       unregistered: [403, "wallet_cannot_sign_in"],
       malformed: [400, "invalid_wallet_address"],
+      offCurveChallenge: [200, true],
       challenge: [200, true],
       wrongSigner: [401, "wallet_signature_invalid"],
       signedIn: [200, "member-301", true],

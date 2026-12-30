@@ -10,7 +10,7 @@ import { pointsAnswer, pointsJson } from "../accounts/routes/admission.vibe"
 import { boundedObject, clearedSession, keysOf } from "../accounts/routes/membership.vibe"
 import { bare } from "../accounts/routes/refusals.vibe"
 import { sessionCookieHeader, sessionMember, walletSessionMember } from "../session.vibe"
-import { paymentSigner, signableSolanaAddress } from "../wallets/signatures.vibe"
+import { paymentSigner, solanaKey } from "../wallets/signatures.vibe"
 
 schema ChallengeRow { family: string; address: string; message: string }
 schema OwnerRow { github_user_id: string }
@@ -42,7 +42,7 @@ function hexOf(bytes: Uint8Array) {
 
 function walletOf(address: string): { readonly family: Family; readonly address: string } | undefined {
   if (evmAddressShape.test(address)) return { family: "evm", address: address.toLowerCase() }
-  return signableSolanaAddress(address) ? { family: "solana", address } : undefined
+  return solanaKey(address) !== undefined ? { family: "solana", address } : undefined
 }
 
 export function walletSignInMessage(origin: string, address: string, nonce: string, expiresAt: string) {
