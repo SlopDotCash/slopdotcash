@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees bazaarvoice-powerreviews-emplifi SDK imports", () => {
+    const root = makeTempDir("vs-emu-bazaarvoice-powerreviews-emplifi-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "bazaarvoice";',
+        'import x1 from "powerreviews";',
+        'import x2 from "emplifi";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bazaarvoice", "emplifi", "powerreviews"]);
+  });
+});
