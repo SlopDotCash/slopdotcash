@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift contabo-hostinger-bluehost SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-contabo-hostinger-bluehost-");
+    writeFiles(root, {
+      "src/App.swift": ["import Contabo", "import Hostinger", "import Bluehost"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bluehost", "contabo", "hostinger"]);
+  });
+});
