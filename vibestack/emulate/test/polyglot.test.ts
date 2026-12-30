@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust hive-paymo-ntask crates", () => {
+    const root = makeTempDir("vs-emu-rust-hive-paymo-ntask-");
+    writeFiles(root, {
+      "src/main.rs": ["use hive::Client;", "use paymo::Client;", "use ntask::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["hive", "ntask", "paymo"]);
+  });
+});
