@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift yandex-baidu-naver SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-yandex-baidu-naver-");
+    writeFiles(root, {
+      "src/App.swift": ["import Yandex", "import Baidu", "import Naver"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["baidu", "naver", "yandex"]);
+  });
+});
