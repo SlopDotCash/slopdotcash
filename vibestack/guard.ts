@@ -198,7 +198,7 @@ export function segments(command: string, cwd: string): Segment[] {
       if (words[0] === "pushd") {
         if (operand === undefined) { if (stack.length && !noCd) [dir, stack[0]] = [stack[0]!, dir]; }
         else if (rotate !== undefined) {
-          if (!noCd && rotate > 0 && rotate < entries.length) { const turned = [...entries.slice(rotate), ...entries.slice(0, rotate)]; dir = turned[0]!; stack = turned.slice(1); }
+          if (rotate > 0 && rotate < entries.length) { const turned = [...entries.slice(rotate), ...entries.slice(0, rotate)]; if (!noCd) dir = turned[0]!; stack = turned.slice(1); }
         } else {
           const target = operand.replace(/^~(?=$|\/)/, os.homedir());
           if (!/[$`]/.test(target) && target !== "-") {

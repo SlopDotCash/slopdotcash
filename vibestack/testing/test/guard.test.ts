@@ -36,6 +36,7 @@ describe("shellWrites", () => {
     expect(shellWrites("pushd -n gen && echo x > f && popd && echo y > g", "/repo")).toEqual(["/repo/f", "/repo/gen/g"]);
     expect(shellWrites("pushd gen && pushd && echo x > f && pushd && echo y > g", "/repo")).toEqual(["/repo/f", "/repo/gen/g"]);
     expect(shellWrites("(pushd gen && echo x > f) && echo y > g", "/repo")).toEqual(["/repo/gen/f", "/repo/g"]);
+    expect(shellWrites("pushd gen && pushd ../other && pushd -n +1 && popd && echo x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("popd && echo x > f", "/repo")).toEqual(["/repo/f"]);
   });
 });
