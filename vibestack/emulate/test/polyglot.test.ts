@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin trint-phrase-leadbank SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-trint-phrase-leadbank-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.trint.Client", "import com.phrase.Client", "import com.leadbank.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["leadbank", "phrase", "trint"]);
+  });
+});
