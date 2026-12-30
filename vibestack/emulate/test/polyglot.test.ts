@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift loox-trustpilot-feefo SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-loox-trustpilot-feefo-");
+    writeFiles(root, {
+      "src/App.swift": ["import Loox", "import Trustpilot", "import Feefo"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["feefo", "loox", "trustpilot"]);
+  });
+});
