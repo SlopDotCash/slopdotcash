@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin startmail-counterback-vivaldi SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-startmail-counterback-vivaldi-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.startmail.Client", "import com.counterback.Client", "import com.vivaldi.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["counterback", "startmail", "vivaldi"]);
+  });
+});
