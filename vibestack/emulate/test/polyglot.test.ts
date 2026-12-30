@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift legion-quinyx-tamigo SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-legion-quinyx-tamigo-");
+    writeFiles(root, {
+      "src/App.swift": ["import Legion", "import Quinyx", "import Tamigo"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["legion", "quinyx", "tamigo"]);
+  });
+});
