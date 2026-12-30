@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift liveagent-tawkto-olark SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-liveagent-tawkto-olark-");
+    writeFiles(root, {
+      "src/App.swift": ["import Liveagent", "import Tawkto", "import Olark"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["liveagent", "olark", "tawkto"]);
+  });
+});
