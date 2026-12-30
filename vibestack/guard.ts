@@ -273,10 +273,11 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** A command's operands: the words that are not options, and every word after `--`, dash-prefixed or not. */
-function operands(words: string[]): string[] {
+/** A command's operands: the words that are not options, and every word after `--`, dash-prefixed or not. A bare `-` is an operand only where `bareDash` says so: it names a file for the delete commands, but stdout for `tee`. */
+function operands(words: string[], bareDash = false): string[] {
+  const operand = (word: string) => (word === "-" ? bareDash : !word.startsWith("-"));
   const at = words.indexOf("--");
-  return at === -1 ? words.filter((word) => !word.startsWith("-")) : [...words.slice(0, at).filter((word) => !word.startsWith("-")), ...words.slice(at + 1)];
+  return at === -1 ? words.filter(operand) : [...words.slice(0, at).filter(operand), ...words.slice(at + 1)];
 }
 
 /** The files a `sed -i` or `perl -i` edits: its operands after `--` included, its script (an `-e`/`-f` value, or the first operand) left out. */
@@ -325,7 +326,7 @@ export function shellDeletes(line: string, cwd: string): string[] {
       if (args[0] !== "rm") return [];
       args = args.slice(1);
     } else if (verb !== "rm" && verb !== "unlink") return [];
-    return operands(args).map((target) => path.resolve(base, target));
+    return operands(args, true).map((target) => path.resolve(base, target));
   });
 }
 
