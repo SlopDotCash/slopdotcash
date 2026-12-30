@@ -1,14 +1,6 @@
+// spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import { describe, expect, it } from "vitest";
 import { wellFormedImage } from "../src/scanner/inspect/images.ts";
-// OpenType spec, 'head' table: a required table in every sfnt font
-// (TrueType- and CFF-flavoured alike) and exactly 54 bytes long,
-// carrying unitsPerEm and the font bounding box that every other
-// table's coordinates are scaled by. A directory carrying 'fdsc'
-// font descriptor values with no 'head' has no scale for those values at
-// all, and a 'head' shorter than 54 bytes is truncated before its
-// final fields; in WOFF the uncompressed origLength decides, not the
-// stored compressed length. Bitmap-only 'bhed'/'bloc'/'bdat' fonts
-// without 'fdsc' are unchanged.
 const header = (): number[] => {
   const bytes = new Array<number>(54).fill(0);
   bytes.splice(0, 4, 0, 1, 0, 0);
@@ -78,7 +70,7 @@ const woffSized = (pairs: ReadonlyArray<readonly [string, number[], number?]>): 
   const head = [...ascii("wOFF"), ...u32(0x00010000), ...u32(offset), ...u16(pairs.length), ...u16(0)];
   return new Uint8Array([...head, ...new Array<number>(44 - head.length).fill(0), ...entries, ...data]);
 };
-describe("scanner sfnt fdsc without head", () => {
+describe("scanner sfnt fdsc without head (spec/security/admission.md, \"Every reviewed batch covers the next unreviewed inventory entries\")", () => {
   it("admits a font whose fdsc is beside its required 54-byte head table", () => {
     expect(wellFormedImage("a.ttf", sfnt(["head", "fdsc"]))).toBe("sfnt");
     expect(wellFormedImage("a.ttf", sfnt(["fdsc", "head"]))).toBe("sfnt");
