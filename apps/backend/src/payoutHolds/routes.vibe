@@ -82,7 +82,8 @@ effect function place(actor: Actor, input: PlaceHoldBody) {
   const open: Hold[] = (try rows(HoldRow, sql`SELECT h.id, h.github_user_id, NULL AS login, h.source, h.evidence, h.reason, h.placed_by, h.placed_at, NULL AS released_reason, NULL AS released_by, NULL AS released_at FROM payout_holds h WHERE h.github_user_id = ${input.githubId} AND h.source = 'administrator' AND ${openHold}`))
     .map(() => ({ source: "ByAdministrator", evidence: "", released: false }))
   if (!administratorPlaces(true, reason.length, open)) throw refused(409, "already_held", "This account is already on hold.")
-  try (try D1).run(placed(input.githubId, "administrator", "", reason, actor.githubId, try isoNow()))
+  const inserted = try (try D1).run(placed(input.githubId, "administrator", "", reason, actor.githubId, try isoNow()))
+  if (inserted === 0) throw refused(409, "already_held", "This account is already on hold.")
   return try listed(actor)
 }
 

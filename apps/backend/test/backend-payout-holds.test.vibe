@@ -84,10 +84,14 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "30
     for (const text of ["UPDATE payout_holds SET reason = 'something else entirely'", "DELETE FROM payout_holds", "UPDATE payout_hold_releases SET reason = 'something else entirely'", "DELETE FROM payout_hold_releases"])
       rewrites.push(try Effect.exit(area.sql(text)).pipe(Effect.map(Exit.isFailure)))
 
+    const concurrentPlace = (try Effect.all([place(staff, { githubId: "313", reason }), place(boss, { githubId: "313", reason })], { concurrency: "unbounded" })).map((answer) => answer.status).sort()
+    const concurrentHeld = try area.sql("SELECT count(*) AS count FROM payout_holds WHERE github_user_id = '313'")
     const abroad = outcome(try area.request("/api/v1/payments/wallets/register", { as: stranger, json: { chain: "solana", address: "FVen3X669xLzsi6N2V91DoiyzHzg1uAgqiT8jZ9nS96Z" }, headers: { "cf-ipcountry": "US" }, cf: { country: "IR", regionCode: "" } }))
     const blocked = try area.sql("SELECT source, evidence, placed_by FROM payout_holds WHERE github_user_id = '300'")
 
-    try Effect.try(() => assert.deepStrictEqual({ abroad, blocked, mayPlace: seen.mayPlace, refused, mismatched, accepts, untouched, placed: placed.status, twice, releases, placedAgain, mayRelease: seen.mayRelease, holds: holds.map((hold) => [hold.githubId, hold.source, hold.placedBy, (hold.release as { releasedBy?: string } | null)?.releasedBy ?? null]), rewrites }, {
+    try Effect.try(() => assert.deepStrictEqual({ concurrentPlace, concurrentHeld, abroad, blocked, mayPlace: seen.mayPlace, refused, mismatched, accepts, untouched, placed: placed.status, twice, releases, placedAgain, mayRelease: seen.mayRelease, holds: holds.map((hold) => [hold.githubId, hold.source, hold.placedBy, (hold.release as { releasedBy?: string } | null)?.releasedBy ?? null]), rewrites }, {
+      concurrentPlace: [200, 409],
+      concurrentHeld: [{ count: 1 }],
       abroad: [451, "payout_location_refused"],
       blocked: [{ source: "blocked_place", evidence: "IR", placed_by: null }],
       mayPlace: true,
