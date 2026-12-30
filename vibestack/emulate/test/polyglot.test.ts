@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin planday-kenjo-kiwihr SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-planday-kenjo-kiwihr-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.planday.Client", "import com.kenjo.Client", "import com.kiwihr.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["kenjo", "kiwihr", "planday"]);
+  });
+});
