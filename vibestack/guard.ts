@@ -297,9 +297,10 @@ const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe]
 
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes, operandDir }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes.filter(Boolean).map((target) => path.resolve(dir, target)),
+      ...(edits ? rest.filter((word) => !word.startsWith("-")).map((target) => path.resolve(operandDir ?? dir, target)) : [])];
   });
 }
 
