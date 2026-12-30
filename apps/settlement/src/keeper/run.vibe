@@ -440,7 +440,13 @@ effect function serveSelected(scope: RunScope, body: RegistryBody, selected: Rea
   const run: RunState = { gasReconciled: false }
   const scanDeadline = try ScheduledSolanaScanDeadline
   for (const [projectIndex, project] of selected.entries()) {
-    const reviewed = try Effect.mapError(deploymentsOf(project, config.network), (error) => new KeeperRefused({ message: error.message }))
+    const reviewed = award === undefined
+      ? deploymentsOf(project, config.network) catch effect (error) => {
+          results.push({ projectId: project.id, vault: "", operation: "registry", state: "unavailable", error: error.message })
+          return undefined
+        }
+      : try Effect.mapError(deploymentsOf(project, config.network), (error) => new KeeperRefused({ message: error.message }))
+    if (reviewed === undefined) continue
     const found = award === undefined ? reviewed : reviewed.filter((entry) => entry.scope === "ordinary")
     if (award !== undefined && found.length !== 1) throw new KeeperRefused({ message: "An exact award requires one reviewed ordinary vault on this network" })
     if (found.length === 0) {

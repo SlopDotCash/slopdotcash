@@ -79,6 +79,7 @@ const project = "33333333-4444-4555-8666-777777777777"
 const reserveProject = "44444444-5555-4666-8777-888888888888"
 const legacyProject = "55555555-6666-4777-8888-999999999999"
 const sponsoredProject = "77777777-8888-4999-8aaa-bbbbbbbbbbbb"
+const invalidPolicyProject = "88888888-9999-4aaa-8bbb-cccccccccccc"
 const CUTOFF_SECONDS = 259_200
 const sourceCommit = "7fdedd3507c3f79217ccc896ace0e0b7472ca092"
 const ORACLE = "0x420000000000000000000000000000000000000f"
@@ -134,6 +135,7 @@ effect function manifest(escrow: EscrowStack, listed: ReadonlyArray<{ readonly i
   }
   const settlement = { schemaVersion: "1", effectiveCycle: "2026-11", chain, feeBasisPoints: 1500, withdrawalFeeBasisPoints: 200, feeMode: "charged-on-top", deployments: [try deploymentOf(escrow, sponsored.vault)] }
   projects.push({ id: sponsored.id, status: "active", securityBounty: { settlement } })
+  projects.push({ id: invalidPolicyProject, status: "active", escrow: { schemaVersion: "1", effectiveCycle: "2026-11", chain, feeBasisPoints: 999, withdrawalFeeBasisPoints: 200, feeMode: "deduct-from-gross", deployments: [] } })
   return try Effect.try(() => JSON.stringify({ schemaVersion: "1", projects, restrictions: [] }))
 }
 
@@ -435,6 +437,21 @@ effect function runKeeperProcess(program: string, configPath: string) {
 }
 
 layer(Layer.mergeAll(Layer.provideMerge(Started, Layer.merge(webCrypto, NodeServices.layer)), NodeServices.layer), { excludeTestServices: true, timeout: "300 seconds" })((it) => {
+  it.effect('A project with an invalid escrow policy is reported unavailable while the next selected project is still served (spec/settlement/keeperScan.md, "A deployment progresses through preflight, authority, gas, scanning and local state checks")', () => effect {
+    const { escrow } = try Bench
+    const base = try operatorConfig(escrow.chain.url)
+    const parsed = try Effect.try(() => JSON.parse(base) as Readonly<Record<string, unknown>>)
+    const text = try Effect.try(() => JSON.stringify({ ...parsed, projectIds: [invalidPolicyProject, project] }))
+    const run = try keeperRun(text, false)
+    try same({
+      invalid: run.results.filter((result) => result.projectId === invalidPolicyProject).map((result) => [result.operation, result.state, result.error]),
+      validServed: run.results.some((result) => result.projectId === project && result.state !== "unavailable"),
+    }, {
+      invalid: [["registry", "unavailable", "Invalid escrow chain or fee policy"]],
+      validServed: true,
+    })
+  })
+
   it.effect('Recipient isolation: an unbound recipient waits while a bound one is paid and its gas settles from the finalized receipt (spec/settlement/keeperScan.md, "A deployment progresses through preflight, authority, gas, scanning and local state checks"; spec/settlement/keeperScan.md, "Returning to scanning requires successful receipt verification and indexing"; spec/settlement/keeperLifecycle.md, "Native fee liability and nonce become durable with the exact signed bytes"; spec/settlement/escrow.md, "Anyone may pay a matured award; net goes to the destination and the fee accrues")', () => effect {
     const { escrow } = try Bench
     const paid = try award(101n, 0xa101n, 1_000n)
