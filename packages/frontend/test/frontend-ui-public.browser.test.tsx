@@ -32,7 +32,7 @@ const copyFailed = { text: "Copy failed. Select and copy the text." } satisfies 
 const prompt = named("group", "Agent prompt");
 const projects = named("region", "Projects");
 const contributorHeading = named("heading", "MAKE MONEY SHIPPING OPEN SOURCE.", { level: 1 });
-const maintainerHeading = named("heading", "PEOPLE HELP BUILD YOUR PROJECT. AND YOU GET PAID.", { level: 1 });
+const maintainerHeading = named("heading", "TURN YOUR PULL REQUESTS INTO MONEY.", { level: 1 });
 const missingSnapshots = ["^404 GET /data/", "^console Failed to load resource: the server responded with a status of 404"];
 
 const heading = (name: string) => named("heading", name, { level: 1 });

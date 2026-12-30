@@ -16,14 +16,14 @@ function AddSlopbot() {
 }
 
 export const slopbot = (deposits: boolean): TermsPage => ({
-  title: "Get help on your project, and get paid for it",
+  title: "Turn your pull requests into money",
   stamp: "Slopbot for GitHub",
   status: (
     <>
       <p className="text-base">
         <strong>
-          New contributors put {amount} behind their pull request. Merge it and
-          it costs them nothing. Reject it and they pay the {amount}, and your
+          Contributors pay you when you reject their work. Anyone new puts{" "}
+          {amount} behind their pull request. Merge it and it costs them nothing. Reject it and they pay the {amount}, and your
           project gets {percent}% after card fees.
         </strong>
       </p>

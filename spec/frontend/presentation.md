@@ -72,10 +72,9 @@ below), as development decides it (`src/App.tsx` `HOME_AUDIENCES` and
 Contributor journey shows the lead "MAKE MONEY" and types and deletes four
 rotating actions ("SHIPPING OPEN SOURCE.", "SECURING THE WEB.", "HACKING THE
 PLANET.", "BUILDING AGI."), with the accessible heading "MAKE MONEY SHIPPING
-OPEN SOURCE."; the Maintainer journey shows the lead "PEOPLE HELP BUILD YOUR
-PROJECT." with the one action "AND YOU GET PAID.", accessible heading "PEOPLE
-HELP BUILD YOUR PROJECT. AND YOU GET PAID." (operator decision, 26 December
-2026). Each holds 2 400 ms, types 55 ms and deletes 30 ms per
+OPEN SOURCE."; the Maintainer journey shows the lead "TURN YOUR PULL
+REQUESTS" with the one action "INTO MONEY.", accessible heading "TURN YOUR
+PULL REQUESTS INTO MONEY." (operator decision, 30 December 2026). Each holds 2 400 ms, types 55 ms and deletes 30 ms per
 character, with 220 ms between actions, and a change of journey restarts the
 campaign from its first action. Either keeps its stable accessible name and
 the static heading under reduced motion.
@@ -93,8 +92,8 @@ pure val heroTypeMs = 55
 pure val heroDeleteMs = 30
 pure val heroGapMs = 220
 pure def campaignOf(journey: HomeAudience): Campaign =
-  if (journey == Maintainer) { lead: "PEOPLE HELP BUILD YOUR PROJECT.", accessibleHeading: "PEOPLE HELP BUILD YOUR PROJECT. AND YOU GET PAID.",
-    actions: List("AND YOU GET PAID.") }
+  if (journey == Maintainer) { lead: "TURN YOUR PULL REQUESTS", accessibleHeading: "TURN YOUR PULL REQUESTS INTO MONEY.",
+    actions: List("INTO MONEY.") }
   else { lead: "MAKE MONEY", accessibleHeading: "MAKE MONEY SHIPPING OPEN SOURCE.",
     actions: List("SHIPPING OPEN SOURCE.", "SECURING THE WEB.", "HACKING THE PLANET.", "BUILDING AGI.") }
 pure val mainLandmarkAvailable = true
@@ -146,7 +145,7 @@ pure val layoutValues = Set(
     appealInSettings: true, profileWalletShortcut: true, sessionList: true, connectionsCard: true,
     securityCard: true, activityOuterBorder: true }
 )
-pure val headingValues = Set("MAKE MONEY SHIPPING OPEN SOURCE.", "PEOPLE HELP BUILD YOUR PROJECT. AND YOU GET PAID.")
+pure val headingValues = Set("MAKE MONEY SHIPPING OPEN SOURCE.", "TURN YOUR PULL REQUESTS INTO MONEY.")
 pure val completeHeadingValues = headingValues
 pure val animatedTextValues = Set("", "MAKE MONEY SHIP", "MAKE MONEY SHIPPING OPEN SOURCE.")
 pure val firstFrameValues = Set("", "MAKE MONEY SHIP")
