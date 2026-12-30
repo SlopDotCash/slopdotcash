@@ -126,7 +126,7 @@ function solanaWallet(owner: Pair, tamper: boolean, chain: `${string}:${string}`
           const first = transaction.slice(1, 65).every((byte) => byte === 0);
           signedFirst.push(first);
           const signed = Uint8Array.from(transaction);
-          if (tamper || (name === "Solflare" && first)) signed[signed.length - 1] = (signed[signed.length - 1] ?? 0) ^ 1;
+          if (tamper || ((name === "Solflare" || name === "Guarded") && first)) signed[signed.length - 1] = (signed[signed.length - 1] ?? 0) ^ 1;
           signed.set(await owner.sign(signed.slice(129)), 65);
           return [{ signedTransaction: signed }];
         },
@@ -675,7 +675,8 @@ describe("Sign exactly the binding the server prepared", () => {
     const prize = await run(false, prizeProgram).finally(() => reviewed.splice(reviewed.indexOf(review), 1));
     const solflare = await run(false, undefined, "Solflare");
     const alteredSolflare = await run(true, undefined, "Solflare");
-    expect({ honest, altered, unreviewedPrize, prize, solflare, alteredSolflare, signedFirst }).toStrictEqual({
+    const guarded = await run(false, undefined, "Guarded");
+    expect({ honest, altered, unreviewedPrize, prize, solflare, alteredSolflare, guarded, signedFirst }).toStrictEqual({
       honest: {
         phases: ["Connected", "Prepared", "Signed"],
         phase: "Accepted",
@@ -712,7 +713,13 @@ describe("Sign exactly the binding the server prepared", () => {
         explained: true,
         completed: false,
       },
-      signedFirst: [true, true, true, false, false],
+      guarded: {
+        phases: ["Connected", "Prepared", "Signed"],
+        phase: "Accepted",
+        explained: false,
+        completed: true,
+      },
+      signedFirst: [true, true, false, true, false, false, true, false],
     });
   });
 });
