@@ -198,7 +198,15 @@ function tablesEnd(bytes: Uint8Array, directoryEnd: number, tables: ReadonlyArra
     end = Math.max(end, table.offset + table.length);
   }
   const cmap = tables.findLast((table) => table.tag === "cmap");
-  if (tags.has("morx") && (cmap === undefined || (cmap.origLength ?? cmap.length) < 4)) return null;
+  if (tags.has("morx")) {
+    if (cmap === undefined) return null;
+    const origLength = cmap.origLength ?? cmap.length;
+    if (origLength <= 4) return null;
+    if (origLength === cmap.length) {
+      const numTables = uint16(bytes, cmap.offset + 2);
+      if (numTables === 0 || cmap.length < 4 + 8 * numTables) return null;
+    }
+  }
   return end;
 }
 
