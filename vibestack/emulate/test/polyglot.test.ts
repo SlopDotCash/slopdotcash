@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin builderio-locofy-anima SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-builderio-locofy-anima-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.builderio.Client", "import com.locofy.Client", "import com.anima.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["anima", "builderio", "locofy"]);
+  });
+});
