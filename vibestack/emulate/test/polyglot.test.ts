@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin roam-logseq-tana SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-roam-logseq-tana-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.roam.Client", "import com.logseq.Client", "import com.tana.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["logseq", "roam", "tana"]);
+  });
+});
