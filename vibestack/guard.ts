@@ -336,7 +336,28 @@ function destinationWrites(verb: string, rest: string[], dir: string): string[] 
   if (verb === "install") {
     const abbreviated = (name: string, shortest: number) => Array.from({ length: name.length - shortest + 1 }, (_, i) => `--${name.slice(0, shortest + i)}`);
     const valueOptions = ["-m", "-o", "-g", ...abbreviated("mode", 1), ...abbreviated("owner", 1), ...abbreviated("group", 1), ...abbreviated("strip-program", 7)];
-    if (rest.some((word) => abbreviated("directory", 1).includes(word) || (/^-[a-zA-Z]*d/.test(word) && !word.startsWith("--")))) return copyParts(rest, valueOptions).operands;
+    const createsDirectories = () => {
+      for (let at = 0; at < rest.length; at++) {
+        const word = rest[at]!;
+        if (word === "--") return false;
+        if (abbreviated("directory", 1).includes(word)) return true;
+        if (word.startsWith("--")) {
+          if (!word.includes("=") && valueOptions.includes(word)) at++;
+          continue;
+        }
+        if (!word.startsWith("-") || word === "-") continue;
+        for (let index = 1; index < word.length; index++) {
+          const letter = word[index]!;
+          if (letter === "d") return true;
+          if ("mogSt".includes(letter)) {
+            if (index === word.length - 1) at++;
+            break;
+          }
+        }
+      }
+      return false;
+    };
+    if (createsDirectories()) return copyParts(rest, valueOptions).operands;
     return copyWrites(rest, dir, valueOptions);
   }
   if (verb === "ln") {

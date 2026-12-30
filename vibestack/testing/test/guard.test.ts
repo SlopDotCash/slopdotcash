@@ -125,5 +125,9 @@ describe("dd, install and ln destinations", () => {
     expect(decide({ tool: "Bash", command: "install --dir test/traces/new", cwd: "/repo" }).kind).toBe("ask");
     expect(shellWrites("install --mod 755 /tmp/x test/traces/a", "/repo")).toEqual(["/repo/test/traces/a"]);
     expect(shellWrites("install --own root --gro root --strip-p /bin/true /tmp/x gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("install -odeploy /tmp/x gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("install -gdeploy /tmp/x gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("install -vd gen/a", "/repo")).toEqual(["/repo/gen/a"]);
+    expect(decide({ tool: "Bash", command: "install -odeploy test/traces/a gen/f", cwd: "/repo" }).kind).toBe("allow");
   });
 });
