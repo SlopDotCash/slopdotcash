@@ -186,6 +186,7 @@ interface FontTable {
   readonly tag: string;
   readonly offset: number;
   readonly length: number;
+  readonly origLength?: number;
 }
 
 function tablesEnd(bytes: Uint8Array, directoryEnd: number, tables: ReadonlyArray<FontTable>): number | null {
@@ -226,8 +227,11 @@ function wellFormedWoff(bytes: Uint8Array): boolean {
   const count = uint16(bytes, 12);
   const directoryEnd = 44 + 20 * count;
   if (count === 0 || directoryEnd > bytes.length) return false;
-  const tables = directory(bytes, 44, count, 20, (index) => (uint32(bytes, index + 8) > uint32(bytes, index + 12) ? null : { tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 4), length: uint32(bytes, index + 8) }));
+  const tables = directory(bytes, 44, count, 20, (index) => (uint32(bytes, index + 8) > uint32(bytes, index + 12) ? null : { tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 4), length: uint32(bytes, index + 8), origLength: uint32(bytes, index + 12) }));
   let end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
+  const glyf = tables?.findLast((table) => table.tag === "glyf");
+  const loca = tables?.findLast((table) => table.tag === "loca");
+  if (end !== null && glyf !== undefined && (loca === undefined || (loca.origLength ?? loca.length) < 2)) end = null;
   for (const [offsetAt, lengthAt] of [[24, 28], [36, 40]] as const) {
     const offset = uint32(bytes, offsetAt);
     const length = uint32(bytes, lengthAt);
