@@ -94,6 +94,7 @@ describe("scanner sfnt GDEF without OS/2 (OpenType OS/2 spec: required, version 
     expect(wellFormedImage("a.ttf", sfntSized([["head", header()], ["GDEF", body("GDEF")], ["OS/2", new Array<number>(32).fill(0)]]))).toBeNull();
     expect(wellFormedImage("a.woff", woffSized([["GDEF", body("GDEF")], ["OS/2", [0, 0, 0, 0], 67]]))).toBeNull();
     expect(wellFormedImage("a.woff", woffSized([["GDEF", body("GDEF")], ["OS/2", [0, 0, 0, 0], 68]]))).toBe("woff");
+    expect(wellFormedImage("a.woff", woffSized([["GDEF", body("GDEF")], ["OS/2", [], 68]]))).toBeNull();
   });
   it("rejects duplicate tags beside GDEF in either order", () => {
     expect(wellFormedImage("a.ttf", sfnt(["head", "GDEF", "OS/2", "OS/2"]))).toBeNull();
