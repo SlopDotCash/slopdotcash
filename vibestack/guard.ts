@@ -166,26 +166,27 @@ function wrapperChdir(words: string[], dir: string): string | undefined {
   const letter = verb === "env" ? "C" : "D";
   const resolve = (target: string | undefined) => target === undefined || /[$`]/.test(target) ? undefined
     : path.resolve(dir, target.replace(/^~(?=$|\/)/, os.homedir()));
+  let found: string | undefined;
   for (at++; at < words.length; at++) {
     const word = words[at]!;
     if (/^[A-Za-z_]\w*=/.test(word)) continue;
     if (!word.startsWith("-") || word === "-" || word === "--") break;
     if (word.startsWith("--")) {
-      if (word === "--chdir") return resolve(words[++at]);
-      if (word.startsWith("--chdir=")) return resolve(word.slice("--chdir=".length));
-      if (values.has(word)) at++;
+      if (word === "--chdir") found = resolve(words[++at]);
+      else if (word.startsWith("--chdir=")) found = resolve(word.slice("--chdir=".length));
+      else if (values.has(word)) at++;
       continue;
     }
     for (let index = 1; index < word.length; index++) {
       const option = word[index]!;
-      if (option === letter) return resolve(index + 1 < word.length ? word.slice(index + 1) : words[++at]);
+      if (option === letter) { found = resolve(index + 1 < word.length ? word.slice(index + 1) : words[++at]); break; }
       if (valueLetters.includes(option)) {
         if (index === word.length - 1) at++;
         break;
       }
     }
   }
-  return undefined;
+  return found;
 }
 
 /**
