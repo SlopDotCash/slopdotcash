@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust loggly-papertrail-sumologic crates", () => {
+    const root = makeTempDir("vs-emu-rust-loggly-papertrail-sumologic-");
+    writeFiles(root, {
+      "src/main.rs": ["use loggly::Client;", "use papertrail::Client;", "use sumologic::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["loggly", "papertrail", "sumologic"]);
+  });
+});
