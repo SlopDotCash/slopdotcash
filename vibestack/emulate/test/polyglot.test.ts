@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names acumatica-epicor-infor hosts", () => {
+    const root = makeTempDir("vs-emu-acumatica-epicor-infor-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.acumatica.com\";", "export const u1 = \"https://api.epicor.com\";", "export const u2 = \"https://api.infor.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["acumatica", "epicor", "infor"]);
+  });
+});
