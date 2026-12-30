@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decide, shellWrites } from "../../guard.ts";
+import { decide, shellDeletes, shellWrites } from "../../guard.ts";
 
 describe("shellWrites", () => {
   it("counts >&file as a write, like &>file and >file", () => {
@@ -49,5 +49,26 @@ describe("shell comments", () => {
     expect(shellWrites("echo a#b > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("echo '# > gen/f'", "/repo")).toEqual([]);
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+  });
+});
+
+describe("git global options", () => {
+  it("does not let a global option's value hide the subcommand", () => {
+    expect(shellDeletes("git --git-dir /repo/.git rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellDeletes("git --work-tree /other rm test/x.test.ts", "/repo")).toEqual(["/other/test/x.test.ts"]);
+    expect(shellDeletes("git --work-tree=/other rm test/x.test.ts", "/repo")).toEqual(["/other/test/x.test.ts"]);
+    expect(shellDeletes("git -C sub --work-tree rel rm test/x.test.ts", "/repo")).toEqual(["/repo/sub/rel/test/x.test.ts"]);
+    expect(shellDeletes("git --work-tree rel -C sub rm test/x.test.ts", "/repo")).toEqual(["/repo/rel/sub/test/x.test.ts"]);
+    expect(shellDeletes("git --namespace ns -c user.name=x rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellDeletes("git --git-dir=/repo/.git rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellDeletes("git -C sub rm test/x.test.ts", "/repo")).toEqual(["/repo/sub/test/x.test.ts"]);
+    expect(shellDeletes("git -Csub rm test/x.test.ts", "/repo")).toEqual(["/repo/sub/test/x.test.ts"]);
+    expect(shellDeletes("git --git-dir /repo/.git status", "/repo")).toEqual([]);
+  });
+
+  it("asks before a temporary worktree behind a global option", () => {
+    const kind = (command: string) => decide({ tool: "Bash", command, cwd: "/repo" }).kind;
+    expect(kind("git --git-dir /repo/.git worktree add /tmp/wt")).toBe("deny");
+    expect(kind("git --work-tree /other worktree add /tmp/wt")).toBe("deny");
   });
 });
