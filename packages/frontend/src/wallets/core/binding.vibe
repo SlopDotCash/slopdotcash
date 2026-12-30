@@ -283,16 +283,26 @@ export const payoutBinding = Layer.effect(PayoutBinding, effect {
     return try view()
   }
 
-  effect function signSolana(review: Review, connection: SolanaConnection, state: Consent) {
-    const prepared = review.prepared
-    const destination = publicKey(state.walletAccount)
-    if (prepared === undefined || destination === undefined) return try stopped(invalidSignature)
-    const attestation = (try changesUnattested(connection)) ? review.attestation : undefined
+  effect function solanaSigned(connection: SolanaConnection, network: string, prepared: Uint8Array, destination: Uint8Array, attestation: Uint8Array | undefined) {
     const handed = attestation === undefined ? prepared : withAttesterSignature(prepared, attestation)
-    const returned = solanaSignTransaction(connection, solanaChainOf(review.payment.network), handed) catch (error) => ({ failed: error })
-    if ("failed" in returned) return try walletStopped(returned.failed)
+    const returned = try solanaSignTransaction(connection, solanaChainOf(network), handed)
     const signed = signedCompletesPrepared(handed, returned, destination) ? withAttesterSignature(returned, attesterSignature(prepared)) : returned
     const intact = signedCompletesPrepared(prepared, signed, destination) && (try verifyMessageSignature(destination, preparedMessage(prepared), destinationSignature(signed)))
+    return { signed, intact }
+  }
+
+  effect function signSolana(review: Review, connection: SolanaConnection, state: Consent) {
+    const { prepared, attestation } = review
+    const destination = publicKey(state.walletAccount)
+    if (prepared === undefined || destination === undefined) return try stopped(invalidSignature)
+    const asked = effect (held: Uint8Array | undefined) => try solanaSigned(connection, review.payment.network, prepared, destination, held)
+    const attestedFirst = attestation !== undefined && (try changesUnattested(connection))
+    const first = asked(attestedFirst ? attestation : undefined) catch (error) => ({ failed: error })
+    if ("failed" in first) return try walletStopped(first.failed)
+    const again = !first.intact && !attestedFirst && attestation !== undefined
+    const answer = again ? asked(attestation) catch (error) => ({ failed: error }) : first
+    if ("failed" in answer) return try walletStopped(answer.failed)
+    const { signed, intact } = answer
     try edit((current) => ({ ...current, signed }))
     const next = try tell({
       type: "signReply",
