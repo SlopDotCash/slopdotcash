@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust lodgify-smoobu-beds24 crates", () => {
+    const root = makeTempDir("vs-emu-rust-lodgify-smoobu-beds24-");
+    writeFiles(root, {
+      "src/main.rs": ["use lodgify::Client;", "use smoobu::Client;", "use beds24::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["beds24", "lodgify", "smoobu"]);
+  });
+});
