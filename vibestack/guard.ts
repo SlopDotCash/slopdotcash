@@ -136,12 +136,12 @@ const takesValue = (option: string, { values, letters }: { values: Set<string>; 
 export function simple(words: string[]): string[] {
   let at = 0;
   for (;;) {
-    if (/^[A-Za-z_]\w*=/.test(words[at] ?? "")) { at++; continue; }
+    if (/^[A-Za-z_]\w*\+?=/.test(words[at] ?? "")) { at++; continue; }
     const wrapper = Object.hasOwn(WRAPPERS, path.basename(words[at] ?? "")) ? WRAPPERS[path.basename(words[at]!)]! : undefined;
     if (!wrapper) break;
     for (at++; at < words.length; at++) {
       const word = words[at]!;
-      if (/^[A-Za-z_]\w*=/.test(word)) continue;
+      if (/^[A-Za-z_]\w*\+?=/.test(word)) continue;
       if (!wrapper.options || !word.startsWith("-")) break;
       if (word === "--") { at++; break; }
       if (takesValue(word, wrapper)) at++;
@@ -236,6 +236,12 @@ export function segments(command: string, cwd: string): Segment[] {
         for (const tag of heredocs) i = endOfHeredoc(command, i + 1, tag);
         heredocs = [];
       }
+      continue;
+    }
+    if (c === "(" && /^[A-Za-z_]\w*\+?=$/.test(word) && !quoted) {
+      const close = endOfSubstitution(command, i);
+      word += command.slice(i, close + 1);
+      i = close;
       continue;
     }
     if (c === "(" && word === "" && !quoted) { endSegment(); subshells.push(dir); continue; }
