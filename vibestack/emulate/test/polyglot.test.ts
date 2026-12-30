@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift porkbun-keycdn-imperva SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-porkbun-keycdn-imperva-");
+    writeFiles(root, {
+      "src/App.swift": ["import Porkbun", "import Keycdn", "import Imperva"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["imperva", "keycdn", "porkbun"]);
+  });
+});
