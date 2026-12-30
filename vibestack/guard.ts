@@ -192,6 +192,7 @@ export function segments(command: string, cwd: string): Segment[] {
         if (base !== undefined) { prevDir = dir; dir = path.resolve(base, `.${operand.slice(2)}`); }
       }
       else if (!/[$`]/.test(target)) { prevDir = dir; dir = path.resolve(dir, target); }
+      else prevDir = dir;
     }
     words = []; writes = []; quotedWords = [];
   };
