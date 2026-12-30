@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin perplexity-phind-marginalia SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-perplexity-phind-marginalia-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.perplexity.Client", "import com.phind.Client", "import com.marginalia.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["marginalia", "perplexity", "phind"]);
+  });
+});
