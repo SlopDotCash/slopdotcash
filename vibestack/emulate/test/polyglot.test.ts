@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin ontraport-kartra-learnworlds SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-ontraport-kartra-learnworlds-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.ontraport.Client", "import com.kartra.Client", "import com.learnworlds.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["kartra", "learnworlds", "ontraport"]);
+  });
+});
