@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin qualtrics-medallia-sprig SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-qualtrics-medallia-sprig-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.qualtrics.Client", "import com.medallia.Client", "import com.sprig.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["medallia", "qualtrics", "sprig"]);
+  });
+});
