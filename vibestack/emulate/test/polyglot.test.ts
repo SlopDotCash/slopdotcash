@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin orum-nooks-nextiva SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-orum-nooks-nextiva-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.orum.Client", "import com.nooks.Client", "import com.nextiva.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["nextiva", "nooks", "orum"]);
+  });
+});
