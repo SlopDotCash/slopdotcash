@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names discourse-flarum-nodebb hosts", () => {
+    const root = makeTempDir("vs-emu-discourse-flarum-nodebb-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://api.discourse.com";',
+        'export const u1 = "https://api.flarum.com";',
+        'export const u2 = "https://api.nodebb.com";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["discourse", "flarum", "nodebb"]);
+  });
+});
