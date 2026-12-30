@@ -177,7 +177,10 @@ export async function theSessionCleanerRedactsProviderCredentials(): Promise<voi
   const sentryOrganization = `sntrys_${"eyJhbGciOiJ="}_${"AbC+12".repeat(7)}A`;
   const wif = `5H${"K".repeat(49)}`;
   const compressedWif = `L${"K".repeat(51)}`;
-  const credentials = [shopify, shopifyShared, square, replicate, perplexity, xai, nvidia, googleAccess, mailchimp, notion, linear, dockerPersonal, dockerOrganization, vault, grafana, airtable, sentryUser, sentryOrganization, wif, compressedWif];
+  const punctuatedPassword = "Str0ng!Passw0rdXYZ";
+  const pipedApiKey = "abcdefgh12345678|tailsecret99";
+  const sanctumBearer = "1234567890abcdefghij|sanctumsecretvalue99";
+  const credentials = [punctuatedPassword, pipedApiKey, sanctumBearer, shopify, shopifyShared, square, replicate, perplexity, xai, nvidia, googleAccess, mailchimp, notion, linear, dockerPersonal, dockerOrganization, vault, grafana, airtable, sentryUser, sentryOrganization, wif, compressedWif];
   const unprefixedHex = "e".repeat(32);
   const shortShopify = "shpat_deadbeef";
   const shortReplicate = "r8_short";
@@ -193,12 +196,14 @@ export async function theSessionCleanerRedactsProviderCredentials(): Promise<voi
     { kind: "tool_result", tool: "shell", text: `xai ${xai} nvidia ${nvidia} google ${googleAccess} mailchimp ${mailchimp}` },
     { kind: "tool_result", tool: "shell", text: `notion ${notion} linear ${linear} docker ${dockerPersonal} ${dockerOrganization} vault ${vault} grafana ${grafana}` },
     { kind: "assistant", text: `airtable ${airtable} sentry ${sentryUser} ${sentryOrganization} wif ${wif} ${compressedWif}` },
+    { kind: "assistant", text: `{"password": "${punctuatedPassword}"} api_key=${pipedApiKey}` },
+    { kind: "tool_result", tool: "shell", text: `Authorization: Bearer ${sanctumBearer}` },
     { kind: "tool_result", tool: "shell", text: `kept ${kept.join(" ")}` },
   ], context);
   const serialized = JSON.stringify(events);
   for (const credential of credentials) expect(serialized).not.toContain(credential);
   for (const value of kept) expect(serialized).toContain(value);
-  expect(counts).toEqual({ CREDENTIAL: 20 });
+  expect(counts).toEqual({ CREDENTIAL: 23 });
 }
 
 export async function theSessionCleanerRedactsPasswordOnlyUrlCredentials(): Promise<void> {
