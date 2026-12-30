@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names mojeek-kagi-youcom hosts", () => {
+    const root = makeTempDir("vs-emu-mojeek-kagi-youcom-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.mojeek.com\";", "export const u1 = \"https://api.kagi.com\";", "export const u2 = \"https://api.youcom.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["kagi", "mojeek", "youcom"]);
+  });
+});
