@@ -234,7 +234,8 @@ function wellFormedWoff(bytes: Uint8Array): boolean {
     if (end === null || length === 0) continue;
     end = offset < directoryEnd || offset + length > bytes.length ? null : Math.max(end, offset + length);
   }
-  return end !== null && bytes.length <= align4(end);
+  const trueType = [0x00010000, 0x74727565].includes(uint32(bytes, 4));
+  return end !== null && bytes.length <= align4(end) && (!trueType || (tables?.some((table) => table.tag === "glyf") ?? false));
 }
 
 function wellFormedWoff2(bytes: Uint8Array): boolean {
