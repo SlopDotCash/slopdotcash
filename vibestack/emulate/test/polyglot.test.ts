@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust mangomint-glossgenius-treatwell crates", () => {
+    const root = makeTempDir("vs-emu-rust-mangomint-glossgenius-treatwell-");
+    writeFiles(root, {
+      "src/main.rs": ["use mangomint::Client;", "use glossgenius::Client;", "use treatwell::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["glossgenius", "mangomint", "treatwell"]);
+  });
+});
