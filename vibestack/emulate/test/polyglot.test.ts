@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees haiilo-beekeeper-connecteam SDK imports", () => {
+    const root = makeTempDir("vs-emu-haiilo-beekeeper-connecteam-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "haiilo";',
+        'import x1 from "beekeeper";',
+        'import x2 from "connecteam";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["beekeeper", "connecteam", "haiilo"]);
+  });
+});
