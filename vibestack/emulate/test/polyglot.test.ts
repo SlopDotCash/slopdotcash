@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees stainless-orval-kubb SDK imports", () => {
+    const root = makeTempDir("vs-emu-stainless-orval-kubb-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"stainless\";", "import x1 from \"orval\";", "import x2 from \"kubb\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["kubb", "orval", "stainless"]);
+  });
+});
