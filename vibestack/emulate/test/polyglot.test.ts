@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees flock-chanty-twist SDK imports", () => {
+    const root = makeTempDir("vs-emu-flock-chanty-twist-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"flock\";", "import x1 from \"chanty\";", "import x2 from \"twist\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["chanty", "flock", "twist"]);
+  });
+});
