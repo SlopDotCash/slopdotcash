@@ -626,6 +626,9 @@ const KNOWN_HOST_TO_SERVICE: readonly [RegExp, string][] = [
   [/cloudflare\.com$/i, "cloudflare"],
   [/github\.com$/i, "github"],
   [/linear\.app$/i, "linear"],
+  [/\.schedulicity\.com$/i, "schedulicity"],
+  [/\.genbook\.com$/i, "genbook"],
+  [/\.bookeo\.com$/i, "bookeo"],
 ];
 
 const IGNORED_URL_HOSTS = new Set([
