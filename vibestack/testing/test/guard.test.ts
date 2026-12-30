@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decide, shellWrites } from "../../guard.ts";
+import { decide, shellDeletes, shellWrites } from "../../guard.ts";
 
 describe("shellWrites", () => {
   it("counts >&file as a write, like &>file and >file", () => {
@@ -49,5 +49,18 @@ describe("shell comments", () => {
     expect(shellWrites("echo a#b > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("echo '# > gen/f'", "/repo")).toEqual([]);
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+  });
+});
+
+describe("shellDeletes wrappers", () => {
+  it("counts a delete run through pkexec, runuser, busybox or toybox", () => {
+    expect(shellDeletes("pkexec rm test/a.test.ts", "/repo")).toEqual(["/repo/test/a.test.ts"]);
+    expect(shellDeletes("pkexec --user root rm test/a.test.ts", "/repo")).toEqual(["/repo/test/a.test.ts"]);
+    expect(shellDeletes("runuser -u root -- rm test/a.test.ts", "/repo")).toEqual(["/repo/test/a.test.ts"]);
+    expect(shellDeletes("runuser --user root -g wheel rm test/a.test.ts", "/repo")).toEqual(["/repo/test/a.test.ts"]);
+    expect(shellDeletes("busybox rm test/a.test.ts", "/repo")).toEqual(["/repo/test/a.test.ts"]);
+    expect(shellDeletes("toybox rm test/a.test.ts", "/repo")).toEqual(["/repo/test/a.test.ts"]);
+    expect(shellWrites("busybox tee gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellDeletes("busybox echo ok", "/repo")).toEqual([]);
   });
 });
