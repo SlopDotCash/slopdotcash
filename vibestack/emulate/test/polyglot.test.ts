@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names capacities-anytype-affine hosts", () => {
+    const root = makeTempDir("vs-emu-capacities-anytype-affine-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.capacities.com\";", "export const u1 = \"https://api.anytype.com\";", "export const u2 = \"https://api.affine.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["affine", "anytype", "capacities"]);
+  });
+});
