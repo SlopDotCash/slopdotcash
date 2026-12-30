@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust discord-guilded-revolt crates", () => {
+    const root = makeTempDir("vs-emu-rust-discord-guilded-revolt-");
+    writeFiles(root, {
+      "src/main.rs": ["use discord::Client;", "use guilded::Client;", "use revolt::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["discord", "guilded", "revolt"]);
+  });
+});
