@@ -240,16 +240,19 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     access.down = false
     const beforeRows = try area.sql("SELECT (SELECT COUNT(*) FROM projects) AS projects, (SELECT COUNT(*) FROM private_report_switches) AS switches")
     const closedPage = try page()
+    const malformedPage = try page("-bad/tool")
     try same({
       refused: [signedOut, byWriter, uninstalled, unknown, secret, unread].map(outcome),
       beforeRows,
       closedPage: outcome(closedPage),
+      malformedPage: outcome(malformedPage),
       totals: try totals(),
       noKey: outcome(try area.request(totalsPath, { method: "GET" })),
     }, {
       refused: [[401, "unauthorized"], [403, "not_administrator"], [409, "slopbot_required"], [404, "not_found"], [409, "repository_private"], [503, "github_unavailable"]],
       beforeRows: [{ projects: 0, switches: 0 }],
       closedPage: [404, "private_reports_closed"],
+      malformedPage: [404, "private_reports_closed"],
       totals: [200, 0, 0],
       noKey: [404, "not_found"],
     })
