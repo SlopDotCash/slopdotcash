@@ -143,18 +143,21 @@ effect function challengeForPayments(actor: Actor) {
   const { claim, partition } = try ownClaim(actor.githubId, claimId, notCurrent)
   const loaded = try loadPartition(partition, freshContext(try now()))
   const nonce = try randomId()
-  const expiresAt = try isoAt(loaded.state.clock + challengeLifetime)
-  const message = paymentWalletMessage({ actorId: actor.githubId, chain: claim.chain, address: claim.wallet_address, claimId: claim.id, claimDigest: claim.record_sha256, nonce, expiresAt })
-  const position = positionOf(loaded, claim.id)
-  send(partition, (current) => [{
-    event: { type: "issue", claim: position, challengeId: Object.keys(current.state.challenges).length + 1, messageDigest: message },
-    by: actor.githubId,
-    facts: { kind: "challenge", id: nonce, message },
-  }], freshContext(loaded.state.clock)) catch effect (error) => match (error) {
+  let issued = { expiresAt: "", message: "" }
+  send(partition, (current) => {
+    const expiresAt = new Date(current.state.clock + challengeLifetime).toISOString()
+    const message = paymentWalletMessage({ actorId: actor.githubId, chain: claim.chain, address: claim.wallet_address, claimId: claim.id, claimDigest: claim.record_sha256, nonce, expiresAt })
+    issued = { expiresAt, message }
+    return [{
+      event: { type: "issue", claim: positionOf(current, claim.id), challengeId: Object.keys(current.state.challenges).length + 1, messageDigest: message },
+      by: actor.githubId,
+      facts: { kind: "challenge", id: nonce, message },
+    }]
+  }, freshContext(loaded.state.clock)) catch effect (error) => match (error) {
     when Rejected: throw notCurrent;
     default: throw error;
   }
-  return paid({ challengeId: nonce, message, address: claim.wallet_address, chain: claim.chain, expiresAt })
+  return paid({ challengeId: nonce, message: issued.message, address: claim.wallet_address, chain: claim.chain, expiresAt: issued.expiresAt })
 }
 
 effect function authorizeForPayments(actor: Actor) {
@@ -316,6 +319,15 @@ effect function issuePossessionChallenge(bearer: Bearer, claimId: string) {
   const partition = { actor: bearer.githubId, chain: "Solana" } satisfies Partition
   const loaded = try loadPartition(partition, freshContext(try now()))
   const challengeId = (try sha256Hex(try randomId())).slice(0, 32)
+  const sent = send(partition, (current) => [{ event: { type: "issuePossessionChallenge", claim: positionOf(current, claim.id) }, by: bearer.githubId, facts: { kind: "possessionChallenge", id: challengeId } }], freshContext(loaded.state.clock)) catch effect (error) => match (error) {
+    when Rejected: undefined;
+    default: throw error;
+  }
+  if (sent === undefined) {
+    const raced = try attestationOf(claim.id)
+    if (raced === undefined) return try die(new Error("a possession challenge was refused without an attestation"))
+    return traced(possessionView(claim.wallet_address, raced), 200, "no-store")
+  }
   const challenge = assertPossessionChallenge({
     kind: possessionKind,
     schemaVersion: possessionSchemaVersion,
@@ -324,20 +336,10 @@ effect function issuePossessionChallenge(bearer: Bearer, claimId: string) {
     claimId: claim.id,
     githubActorId: bearer.githubId,
     address: claim.wallet_address,
-    issuedAt: try isoAt(loaded.state.clock),
-    expiresAt: try isoAt(loaded.state.clock + possessionLifetime),
+    issuedAt: try isoAt(sent.loaded.state.clock),
+    expiresAt: try isoAt(sent.loaded.state.clock + possessionLifetime),
   }) catch effect () => {
     return try die(new Error("an issued possession challenge is not canonical"))
-  }
-  const position = positionOf(loaded, claim.id)
-  const sent = send(partition, () => [{ event: { type: "issuePossessionChallenge", claim: position }, by: bearer.githubId, facts: { kind: "possessionChallenge", id: challengeId } }], freshContext(loaded.state.clock)) catch effect (error) => match (error) {
-    when Rejected: undefined;
-    default: throw error;
-  }
-  if (sent === undefined) {
-    const raced = try attestationOf(claim.id)
-    if (raced === undefined) return try die(new Error("a possession challenge was refused without an attestation"))
-    return traced(possessionView(claim.wallet_address, raced), 200, "no-store")
   }
   return traced({ schemaVersion: 1, challenge, message: possessionMessage(challenge) }, 201, "no-store")
 }
@@ -377,8 +379,7 @@ effect function attestPossession(bearer: Bearer, claimId: string) {
   const windowHeld = proof !== undefined && stored !== undefined && proof.challenge.issuedAt === stored.issued_at && proof.challenge.expiresAt === stored.expires_at
   const proven = boundHere && windowHeld && proof !== undefined
   const facts = proof === undefined || !proven ? noFacts : try attestationFacts(bearer.githubId, challengeId, proof.signature, possessionMessage(proof.challenge))
-  const event = { type: "attestPossession", claim: positionOf(loaded, claim.id), challengeId: challengePosition, recoveredSigner: proven ? claim.wallet_address : "" } as const
-  const sent = send(partition, () => [{ event, by: bearer.githubId, facts }], freshContext(loaded.state.clock)) catch effect (error) => match (error) {
+  const sent = send(partition, (current) => [{ event: { type: "attestPossession", claim: positionOf(current, claim.id), challengeId: current.possession.findIndex((row) => row.challenge_id === challengeId) + 1, recoveredSigner: proven ? claim.wallet_address : "" } as const, by: bearer.githubId, facts }], freshContext(loaded.state.clock)) catch effect (error) => match (error) {
     when Rejected: undefined;
     default: throw error;
   }
@@ -388,7 +389,7 @@ effect function attestPossession(bearer: Bearer, claimId: string) {
     throw unavailable
   }
   if (facts.kind === "attestation" && sent.state.attestations.length > sent.loaded.state.attestations.length) {
-    return traced(possessionView(claim.wallet_address, { challenge_id: challengeId, signature: facts.signature, message_sha256: facts.messageSha256, attested_at: try isoAt(loaded.state.clock) }), 201, "no-store")
+    return traced(possessionView(claim.wallet_address, { challenge_id: challengeId, signature: facts.signature, message_sha256: facts.messageSha256, attested_at: try isoAt(sent.loaded.state.clock) }), 201, "no-store")
   }
   if (!boundHere) throw unavailable
   if (typeof verified === "string") throw refused(rows.invalidPossessionProof, verified)

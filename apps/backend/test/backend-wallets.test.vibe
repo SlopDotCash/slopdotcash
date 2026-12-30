@@ -332,6 +332,49 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       ],
     })
   })
+
+  it.effect(`Concurrent wallet challenges return the window that was stored (spec/backend/wallets.md, "The legacy possession verifier issues single-use challenges and keeps one attestation per claim"; spec/backend/wallets.md, "The server issues an expiring challenge for the exact current registry claim")`, () => effect {
+    const area = try Area
+    const windows: Array<unknown> = []
+    for (const round of [0, 1, 2, 3]) {
+      const owner = try bearer(String(610 + round), ["contributor"])
+      const first = text(try trace("wallet-claims", owner, { address: alpha.address }), "claimId")
+      const second = text(try trace("wallet-claims", owner, { address: bravo.address, supersedesClaimId: first }), "claimId")
+      const issued = try.all [trace(`wallet-claims/${first}/possession-challenge`, owner), trace(`wallet-claims/${second}/possession-challenge`, owner)]
+      const stored = try area.sql("SELECT challenge_id, issued_at, expires_at FROM wallet_possession_challenges WHERE github_user_id = ? ORDER BY rowid", String(610 + round))
+      for (const answer of issued) {
+        const challenge = field(answer, "challenge") as Record<string, unknown>
+        const row = stored.find((entry) => entry.challenge_id === challenge.challengeId)
+        windows.push([answer.status, challenge.issuedAt === row?.issued_at, challenge.expiresAt === row?.expires_at])
+      }
+      const attested = try.all [
+        trace(`wallet-claims/${first}/possession`, owner, { challenge: field(issued[0]!, "challenge"), signature: try signed(alpha, text(issued[0]!, "message")) }),
+        trace(`wallet-claims/${second}/possession`, owner, { challenge: field(issued[1]!, "challenge"), signature: try signed(bravo, text(issued[1]!, "message")) }),
+      ]
+      windows.push(attested.map((answer) => answer.status))
+    }
+    const member = try signIn("620")
+    const claimId = text(try pay(member, "register", { chain: "solana", address: alpha.address }), "claimId")
+    const owner = try bearer("620", ["contributor"])
+    const mixed = try.all [pay(member, "challenge", { claimId }), trace(`wallet-claims/${claimId}/possession-challenge`, owner)]
+    const payment = try area.sql("SELECT expires_at, message FROM payment_wallet_challenges WHERE id = ?", text(mixed[0]!, "challengeId"))
+    const possession = try area.sql("SELECT issued_at, expires_at FROM wallet_possession_challenges WHERE challenge_id = ?", String((field(mixed[1]!, "challenge") as Record<string, unknown>).challengeId))
+    const challenge = field(mixed[1]!, "challenge") as Record<string, unknown>
+    try same({
+      windows,
+      payment: [mixed[0]!.status, text(mixed[0]!, "expiresAt") === payment[0]?.expires_at, payment[0]?.message === text(mixed[0]!, "message")],
+      possession: [mixed[1]!.status, challenge.issuedAt === possession[0]?.issued_at, challenge.expiresAt === possession[0]?.expires_at],
+    }, {
+      windows: [
+        [201, true, true], [201, true, true], [201, 201],
+        [201, true, true], [201, true, true], [201, 201],
+        [201, true, true], [201, true, true], [201, 201],
+        [201, true, true], [201, true, true], [201, 201],
+      ],
+      payment: [200, true, true],
+      possession: [201, true, true],
+    })
+  })
 })
 
 const local = "http://localhost:8787"
