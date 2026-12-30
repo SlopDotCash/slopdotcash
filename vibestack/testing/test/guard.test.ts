@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decide, shellWrites } from "../../guard.ts";
+import { decide, shellDeletes, shellWrites } from "../../guard.ts";
 
 describe("shellWrites", () => {
   it("counts >&file as a write, like &>file and >file", () => {
@@ -49,5 +49,15 @@ describe("shell comments", () => {
     expect(shellWrites("echo a#b > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("echo '# > gen/f'", "/repo")).toEqual([]);
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+  });
+});
+
+describe("case clauses", () => {
+  it("counts the command a case clause runs, first clause or later", () => {
+    expect(shellDeletes("case x in y) rm src/x.test.ts;; esac", "/repo")).toEqual(["/repo/src/x.test.ts"]);
+    expect(shellWrites("case x in y) tee gen/f;; esac", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellDeletes("case x in y) echo ok;; *) rm src/x.test.ts;; esac", "/repo")).toEqual(["/repo/src/x.test.ts"]);
+    expect(shellDeletes("case x in y|z) rm src/x.test.ts;; esac", "/repo")).toEqual(["/repo/src/x.test.ts"]);
+    expect(shellDeletes("echo case x in y) rm src/x.test.ts", "/repo")).toEqual([]);
   });
 });
