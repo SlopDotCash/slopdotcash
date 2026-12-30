@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names proofhub-avaza-celoxis hosts", () => {
+    const root = makeTempDir("vs-emu-proofhub-avaza-celoxis-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://api.proofhub.com";',
+        'export const u1 = "https://api.avaza.com";',
+        'export const u2 = "https://api.celoxis.com";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["avaza", "celoxis", "proofhub"]);
+  });
+});
