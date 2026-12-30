@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees capacities-anytype-affine SDK imports", () => {
+    const root = makeTempDir("vs-emu-capacities-anytype-affine-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"capacities\";", "import x1 from \"anytype\";", "import x2 from \"affine\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["affine", "anytype", "capacities"]);
+  });
+});
