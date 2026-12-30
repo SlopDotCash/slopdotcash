@@ -136,6 +136,7 @@ export effect function lookAtPayees() {
   for (const row of due.values()) {
     if (inARow >= refundPatience) return
     if (!payeeLooksAgain(now - secondsOf(row.opened_at), now - secondsOf(row.looked_at))) continue
+    try (try D1).run(sql`UPDATE card_payee_accounts SET looked_at = ${try isoNow()} WHERE github_id = ${row.github_id} AND mode = ${row.mode} AND account_ref = ${row.account_ref} AND looked_at = ${row.looked_at}`)
     let answered = true
     lookAt(row) catch effect (error) => {
       try Effect.logWarning("card_payee_unread", { failure: error._tag, ..."code" in error ? { code: error.code } : {} })
