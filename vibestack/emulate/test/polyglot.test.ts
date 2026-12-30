@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust talkdesk-genesys-five9 crates", () => {
+    const root = makeTempDir("vs-emu-rust-talkdesk-genesys-five9-");
+    writeFiles(root, {
+      "src/main.rs": ["use talkdesk::Client;", "use genesys::Client;", "use five9::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["five9", "genesys", "talkdesk"]);
+  });
+});
