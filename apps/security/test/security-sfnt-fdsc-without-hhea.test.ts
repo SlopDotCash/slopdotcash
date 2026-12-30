@@ -1,15 +1,6 @@
+// spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import { describe, expect, it } from "vitest";
 import { wellFormedImage } from "../src/scanner/inspect/images.ts";
-// Spec citation (OpenType 'hhea' — Horizontal Header table; 'fdsc' —
-// font descriptor table): 'hhea' is a required table in every sfnt font and is
-// a fixed 36 bytes (version, ascender, descender, lineGap,
-// advanceWidthMax, minLeftSideBearing, minRightSideBearing, xMaxExtent,
-// caretSlopeRise, caretSlopeRun, caretOffset, reserved x4,
-// metricDataFormat, numberOfHMetrics). A directory carrying 'fdsc'
-// font-descriptor data with no 'hhea' declares a descriptor with no horizontal
-// header metrics at all, and an 'hhea' shorter than 36 bytes is
-// truncated before the end of that fixed table, so neither shape is a
-// complete font. For WOFF the original length bounds the table.
 const header = (): number[] => {
   const bytes = new Array<number>(54).fill(0);
   bytes.splice(0, 4, 0, 1, 0, 0);
@@ -79,7 +70,7 @@ const woffSized = (pairs: ReadonlyArray<readonly [string, number[], number?]>): 
   const head = [...ascii("wOFF"), ...u32(0x00010000), ...u32(offset), ...u16(pairs.length), ...u16(0)];
   return new Uint8Array([...head, ...new Array<number>(44 - head.length).fill(0), ...entries, ...data]);
 };
-describe("scanner sfnt fdsc without hhea (OpenType hhea spec: required, fixed 36 bytes)", () => {
+describe("scanner sfnt fdsc without hhea (OpenType hhea spec: required, fixed 36 bytes) (spec/security/admission.md, \"Every reviewed batch covers the next unreviewed inventory entries\")", () => {
   it("admits a font whose fdsc is beside its required hhea table", () => {
     expect(wellFormedImage("a.ttf", sfnt(["head", "fdsc", "hhea"]))).toBe("sfnt");
     expect(wellFormedImage("a.ttf", sfnt(["hhea", "fdsc", "head"]))).toBe("sfnt");
