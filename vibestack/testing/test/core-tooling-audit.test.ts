@@ -144,6 +144,24 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts concatenated apitoken and sessionkey fields like their separated forms", () => {
+    const value = "opaque123456";
+    const payload = { apitoken: value, apitokens: [value], sessionkey: value, sessionkeys: [value], publickey: "pub", token_count: 3 };
+    const scrubbed = redactPayload(payload);
+    expect(scrubbed.apitoken).toBe("[REDACTED]");
+    expect(scrubbed.apitokens).toEqual(["[REDACTED]"]);
+    expect(scrubbed.sessionkey).toBe("[REDACTED]");
+    expect(scrubbed.sessionkeys).toEqual(["[REDACTED]"]);
+    expect(scrubbed.publickey).toBe("pub");
+    expect(scrubbed.token_count).toBe(3);
+    expect(findSecrets(payload).length).toBeGreaterThanOrEqual(4);
+    expect(findSecrets(scrubbed)).toEqual([]);
+    expect(redactUrl(`https://example.test/cb?apitoken=${value}&sessionkey=${value}&page=2`)).not.toContain(value);
+    const inline = redactStringSecrets(`callback?apitoken=${value}&sessionkey=${value}&page=2`);
+    expect(inline).not.toContain(value);
+    expect(inline).toContain("page=2");
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
