@@ -161,17 +161,29 @@ function wrapperChdir(words: string[], dir: string): string | undefined {
   while (/^[A-Za-z_]\w*=/.test(words[at] ?? "")) at++;
   const verb = path.basename(words[at] ?? "");
   if (verb !== "env" && verb !== "sudo") return undefined;
-  const values = verb === "env" ? new Set(["-u", "--unset", "-S", "--split-string"]) : new Set(["-u", "--user", "-g", "--group", "-p", "--prompt", "-h", "--host", "-U", "--other-user", "-r", "--role", "-t", "--type"]);
+  const values = verb === "env" ? new Set(["--unset", "--split-string"]) : new Set(["--user", "--group", "--prompt", "--host", "--other-user", "--role", "--type"]);
+  const valueLetters = verb === "env" ? "uSa" : "ugphCUrtacRT";
   const letter = verb === "env" ? "C" : "D";
+  const resolve = (target: string | undefined) => target === undefined || /[$`]/.test(target) ? undefined
+    : path.resolve(dir, target.replace(/^~(?=$|\/)/, os.homedir()));
   for (at++; at < words.length; at++) {
     const word = words[at]!;
     if (/^[A-Za-z_]\w*=/.test(word)) continue;
-    if (!word.startsWith("-") || word === "--") break;
-    const target = word === `-${letter}` || word === "--chdir" ? words[++at]
-      : word.startsWith("--chdir=") ? word.slice("--chdir=".length)
-      : word.startsWith(`-${letter}`) && word.length > 2 ? word.slice(2) : undefined;
-    if (target !== undefined) return /[$`]/.test(target) ? undefined : path.resolve(dir, target.replace(/^~(?=$|\/)/, os.homedir()));
-    if (values.has(word)) at++;
+    if (!word.startsWith("-") || word === "-" || word === "--") break;
+    if (word.startsWith("--")) {
+      if (word === "--chdir") return resolve(words[++at]);
+      if (word.startsWith("--chdir=")) return resolve(word.slice("--chdir=".length));
+      if (values.has(word)) at++;
+      continue;
+    }
+    for (let index = 1; index < word.length; index++) {
+      const option = word[index]!;
+      if (option === letter) return resolve(index + 1 < word.length ? word.slice(index + 1) : words[++at]);
+      if (valueLetters.includes(option)) {
+        if (index === word.length - 1) at++;
+        break;
+      }
+    }
   }
   return undefined;
 }
