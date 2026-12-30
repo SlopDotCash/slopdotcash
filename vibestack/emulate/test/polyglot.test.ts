@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin contabo-hostinger-bluehost SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-contabo-hostinger-bluehost-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.contabo.Client", "import com.hostinger.Client", "import com.bluehost.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bluehost", "contabo", "hostinger"]);
+  });
+});
