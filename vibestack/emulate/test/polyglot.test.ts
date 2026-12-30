@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust stainless-orval-kubb crates", () => {
+    const root = makeTempDir("vs-emu-rust-stainless-orval-kubb-");
+    writeFiles(root, {
+      "src/main.rs": ["use stainless::Client;", "use orval::Client;", "use kubb::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["kubb", "orval", "stainless"]);
+  });
+});
