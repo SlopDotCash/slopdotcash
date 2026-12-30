@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift pike13-momence-arketa SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-pike13-momence-arketa-");
+    writeFiles(root, {
+      "src/App.swift": ["import Pike13", "import Momence", "import Arketa"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["arketa", "momence", "pike13"]);
+  });
+});
