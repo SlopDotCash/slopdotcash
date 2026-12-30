@@ -60,7 +60,8 @@ const TITLE: Record<Kind, string> = {
 
 const UNFORMALIZED = new Set(["story has no rules", "not formalized"]);
 
-const git = (cwd: string, args: readonly string[]) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+const git = (cwd: string, args: readonly string[]) =>
+  execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
 
 function checkScript(dir: string): string | undefined {
   const file = path.join(dir, "package.json");
