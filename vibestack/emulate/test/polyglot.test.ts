@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees pinwheel-argyle-qonto SDK imports", () => {
+    const root = makeTempDir("vs-emu-pinwheel-argyle-qonto-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "pinwheel";',
+        'import x1 from "argyle";',
+        'import x2 from "qonto";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["argyle", "pinwheel", "qonto"]);
+  });
+});
