@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin superhuman-boomerang-lessannoyingcrm SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-superhuman-boomerang-lessannoyingcrm-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.superhuman.Client", "import com.boomerang.Client", "import com.lessannoyingcrm.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["boomerang", "lessannoyingcrm", "superhuman"]);
+  });
+});
