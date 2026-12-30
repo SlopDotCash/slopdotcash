@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees apaleo-guesty-hostaway SDK imports", () => {
+    const root = makeTempDir("vs-emu-apaleo-guesty-hostaway-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"apaleo\";", "import x1 from \"guesty\";", "import x2 from \"hostaway\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["apaleo", "guesty", "hostaway"]);
+  });
+});
