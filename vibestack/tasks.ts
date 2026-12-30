@@ -445,7 +445,7 @@ async function legacyGenerationConfig(root: string, args: string[], env: NodeJS.
   let parsedJson: unknown;
   let jsonOk = false;
   try {
-    parsedJson = JSON.parse(text);
+    parsedJson = JSON.parse(text.replace(/^\uFEFF/, ""));
     jsonOk = true;
   } catch { /* fall back to tsApi for JSONC */ }
   if (jsonOk) {
