@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin qandle-factohr-protonpass SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-qandle-factohr-protonpass-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.qandle.Client", "import com.factohr.Client", "import com.protonpass.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["factohr", "protonpass", "qandle"]);
+  });
+});
