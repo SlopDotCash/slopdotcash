@@ -427,6 +427,7 @@ export function verifyGivingReport(
   const decisionsByDecider = new Map<string, number>();
   const paidDecisionsByDecider = new Map<string, number>();
   let receiptSum = 0n;
+  let paidSum = 0n;
   let paidCount = 0;
   let cappedCount = 0;
   let budgetCount = 0;
@@ -477,8 +478,11 @@ export function verifyGivingReport(
     decisionsByDecider.set(receipt.deciderGithubId, (decisionsByDecider.get(receipt.deciderGithubId) ?? 0) + 1);
     receiptSum += amount;
 
+    const paidBefore = paidByDecider.get(receipt.deciderGithubId) ?? 0n;
+    const spentBefore = paidSum;
     if (receipt.status === "paid") {
       paidCount += 1;
+      paidSum += amount;
       paidDecisionsByDecider.set(receipt.deciderGithubId, (paidDecisionsByDecider.get(receipt.deciderGithubId) ?? 0) + 1);
       paidByDecider.set(receipt.deciderGithubId, (paidByDecider.get(receipt.deciderGithubId) ?? 0n) + amount);
       if (fee !== undefined && amount !== fee) {
@@ -486,9 +490,22 @@ export function verifyGivingReport(
         violations.push(`Paid receipt #${String(receipt.sequence)} (${receipt.outcome}) paid ${receipt.amountBase} instead of flat fee ${report.feePerDecisionBase}`);
       }
     } else {
-      if (receipt.status === "stopped_at_maintainer_cap") cappedCount += 1;
-      else if (receipt.status === "stopped_at_fund_budget") budgetCount += 1;
-      else excludedCount += 1;
+      if (receipt.status === "stopped_at_maintainer_cap") {
+        cappedCount += 1;
+        if (fee !== undefined && cap !== undefined && paidBefore + fee <= cap) {
+          maintainerCap = false;
+          violations.push(`Receipt #${String(receipt.sequence)} stopped_at_maintainer_cap but maintainer ${receipt.deciderGithubId} paid ${paidBefore.toString()} plus fee ${fee.toString()} does not exceed cap ${cap.toString()}`);
+        }
+      } else if (receipt.status === "stopped_at_fund_budget") {
+        budgetCount += 1;
+        if (fee !== undefined && cap !== undefined && paidBefore + fee > cap) {
+          monthlyBudget = false;
+          violations.push(`Receipt #${String(receipt.sequence)} stopped_at_fund_budget but maintainer ${receipt.deciderGithubId} paid ${paidBefore.toString()} plus fee ${fee.toString()} exceeds cap ${cap.toString()}`);
+        } else if (fee !== undefined && budget !== undefined && spentBefore + fee <= budget) {
+          monthlyBudget = false;
+          violations.push(`Receipt #${String(receipt.sequence)} stopped_at_fund_budget but fund spent ${spentBefore.toString()} plus fee ${fee.toString()} does not exceed budget ${budget.toString()}`);
+        }
+      } else excludedCount += 1;
       if (amount !== 0n) {
         verdictIndependence = false;
         violations.push(`Unpaid receipt #${String(receipt.sequence)} (${receipt.status}) has non-zero amount ${receipt.amountBase}`);

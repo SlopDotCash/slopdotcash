@@ -45,9 +45,22 @@ const receipt = (
   return { ...entry, receiptSha256: computeReceiptSha256(fund, period, entry) };
 };
 
+const stoppedReceipt = (
+  sequence: number,
+  deciderGithubId: string,
+  status: "stopped_at_maintainer_cap" | "stopped_at_fund_budget",
+): ReviewFundReceiptPayload => {
+  const entry = { ...receipt(sequence, deciderGithubId), status, amountBase: "0" };
+  return { ...entry, receiptSha256: computeReceiptSha256(fund, period, entry) };
+};
+
 const report = (
   receipts: ReadonlyArray<ReviewFundReceiptPayload>,
-  rows: ReadonlyArray<readonly [string, number, string]>,
+  rows: ReadonlyArray<readonly [string, number, string, (number | undefined)?]>,
+  overrides?: {
+    readonly totalPaidBase: string;
+    readonly counts: ReviewFundGivingReportPayload["counts"];
+  },
 ): ReviewFundGivingReportPayload => {
   const base: ReviewFundGivingReportPayload = {
     schemaVersion: "1",
@@ -57,8 +70,8 @@ const report = (
     feePerDecisionBase: "25000000",
     maintainerCapBase: "50000000",
     monthlyBudgetBase: "75000000",
-    totalPaidBase: "75000000",
-    counts: { counted: 3, paid: 3, stoppedAtMaintainerCap: 0, stoppedAtFundBudget: 0, excluded: 0 },
+    totalPaidBase: overrides?.totalPaidBase ?? "75000000",
+    counts: overrides?.counts ?? { counted: 3, paid: 3, stoppedAtMaintainerCap: 0, stoppedAtFundBudget: 0, excluded: 0 },
     decisionsSha256: "b".repeat(64),
     reportSha256: "0".repeat(64),
     settledAt: "2027-02-01T12:00:00.000Z",
@@ -67,13 +80,13 @@ const report = (
     payouts: [],
   };
   const reportSha256 = computeReportSha256(base);
-  const payouts = rows.map(([githubUserId, decisions, grossBase]) => {
+  const payouts = rows.map(([githubUserId, decisions, grossBase, paidDecisions]) => {
     const fee = ordinaryFeeBase(BigInt(grossBase));
     return {
       githubUserId,
       githubLogin: "alice",
       decisions,
-      paidDecisions: decisions,
+      paidDecisions: paidDecisions ?? decisions,
       grossBase,
       feeBase: fee.toString(),
       netBase: (BigInt(grossBase) - fee).toString(),
@@ -144,5 +157,99 @@ describe("review fund giving report verification", () => {
     assert.deepStrictEqual(outOfMonth.violations, [
       'Receipt #3 decidedAt "2026-12-20T10:00:00.000Z" is outside report period "2027-01"',
     ]);
+  });
+
+  it('refuses a maintainer-cap stop before the decider was paid anything (spec/settlement/reviewFund.md, "Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer\'s payouts")', () => {
+    const unjustified = verifyGivingReport(
+      report(
+        [stoppedReceipt(1, "101", "stopped_at_maintainer_cap"), receipt(2, "101"), receipt(3, "102")],
+        [
+          ["101", 2, "25000000", 1],
+          ["102", 1, "25000000"],
+        ],
+        {
+          totalPaidBase: "50000000",
+          counts: { counted: 3, paid: 2, stoppedAtMaintainerCap: 1, stoppedAtFundBudget: 0, excluded: 0 },
+        },
+      ),
+    );
+    assert.strictEqual(unjustified.ok, false);
+    assert.strictEqual(unjustified.checks.maintainerCap, false);
+    assert.deepStrictEqual(unjustified.violations, [
+      "Receipt #1 stopped_at_maintainer_cap but maintainer 101 paid 0 plus fee 25000000 does not exceed cap 50000000",
+    ]);
+  });
+
+  it('refuses a fund-budget stop while the fee still fits the budget (spec/settlement/reviewFund.md, "Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer\'s payouts")', () => {
+    const unjustified = verifyGivingReport(
+      report(
+        [stoppedReceipt(1, "101", "stopped_at_fund_budget"), receipt(2, "101"), receipt(3, "102")],
+        [
+          ["101", 2, "25000000", 1],
+          ["102", 1, "25000000"],
+        ],
+        {
+          totalPaidBase: "50000000",
+          counts: { counted: 3, paid: 2, stoppedAtMaintainerCap: 0, stoppedAtFundBudget: 1, excluded: 0 },
+        },
+      ),
+    );
+    assert.strictEqual(unjustified.ok, false);
+    assert.strictEqual(unjustified.checks.monthlyBudget, false);
+    assert.deepStrictEqual(unjustified.violations, [
+      "Receipt #1 stopped_at_fund_budget but fund spent 0 plus fee 25000000 does not exceed budget 75000000",
+    ]);
+  });
+
+  it('refuses a fund-budget stop for a decider already past the maintainer cap (spec/settlement/reviewFund.md, "Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer\'s payouts")', () => {
+    const mislabelled = verifyGivingReport(
+      report(
+        [receipt(1, "101"), receipt(2, "101"), receipt(3, "102"), stoppedReceipt(4, "101", "stopped_at_fund_budget")],
+        [
+          ["101", 3, "50000000", 2],
+          ["102", 1, "25000000"],
+        ],
+        {
+          totalPaidBase: "75000000",
+          counts: { counted: 4, paid: 3, stoppedAtMaintainerCap: 0, stoppedAtFundBudget: 1, excluded: 0 },
+        },
+      ),
+    );
+    assert.strictEqual(mislabelled.ok, false);
+    assert.strictEqual(mislabelled.checks.monthlyBudget, false);
+    assert.deepStrictEqual(mislabelled.violations, [
+      "Receipt #4 stopped_at_fund_budget but maintainer 101 paid 50000000 plus fee 25000000 exceeds cap 50000000",
+    ]);
+  });
+
+  it('keeps justified cap and budget stops verified (spec/settlement/reviewFund.md, "Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer\'s payouts")', () => {
+    const capped = verifyGivingReport(
+      report(
+        [receipt(1, "101"), receipt(2, "101"), stoppedReceipt(3, "101", "stopped_at_maintainer_cap")],
+        [["101", 3, "50000000", 2]],
+        {
+          totalPaidBase: "50000000",
+          counts: { counted: 3, paid: 2, stoppedAtMaintainerCap: 1, stoppedAtFundBudget: 0, excluded: 0 },
+        },
+      ),
+    );
+    assert.strictEqual(capped.ok, true);
+    assert.deepStrictEqual(capped.violations, []);
+
+    const budgetStopped = verifyGivingReport(
+      report(
+        [receipt(1, "101"), receipt(2, "102"), receipt(3, "101"), stoppedReceipt(4, "102", "stopped_at_fund_budget")],
+        [
+          ["101", 2, "50000000"],
+          ["102", 2, "25000000", 1],
+        ],
+        {
+          totalPaidBase: "75000000",
+          counts: { counted: 4, paid: 3, stoppedAtMaintainerCap: 0, stoppedAtFundBudget: 1, excluded: 0 },
+        },
+      ),
+    );
+    assert.strictEqual(budgetStopped.ok, true);
+    assert.deepStrictEqual(budgetStopped.violations, []);
   });
 });
