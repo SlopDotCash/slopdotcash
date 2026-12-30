@@ -27,6 +27,15 @@ describe("shellWrites", () => {
     expect(shellWrites("cd -- gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("cd gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
   });
+
+  it("does not let a pipeline or background cd move later writes", () => {
+    expect(shellWrites("cd gen | cat; echo x > f", "/repo")).toEqual(["/repo/f"]);
+    expect(shellWrites("echo x | cd gen; echo x > f", "/repo")).toEqual(["/repo/f"]);
+    expect(shellWrites("cd gen & echo x > f", "/repo")).toEqual(["/repo/f"]);
+    expect(shellWrites("cd gen || echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("echo x |\ncd gen; echo x > f", "/repo")).toEqual(["/repo/f"]);
+    expect(shellWrites("echo x |\n\ncd gen; echo x > f", "/repo")).toEqual(["/repo/f"]);
+  });
 });
 
 describe("decide remote commands", () => {
