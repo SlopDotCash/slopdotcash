@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names coralogix-mezmo-uptimerobot hosts", () => {
+    const root = makeTempDir("vs-emu-coralogix-mezmo-uptimerobot-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://api.coralogix.com";',
+        'export const u1 = "https://api.mezmo.com";',
+        'export const u2 = "https://api.uptimerobot.com";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["coralogix", "mezmo", "uptimerobot"]);
+  });
+});
