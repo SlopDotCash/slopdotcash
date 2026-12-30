@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { decide, shellDeletes, shellWrites } from "../../guard.ts";
 
@@ -77,6 +80,25 @@ describe("copy and move", () => {
     expect(shellDeletes("mv --t=gen src/x", "/repo")).toEqual(["/repo/src/x"]);
     expect(shellWrites("ln --t=gen src/x", "/repo")).toEqual(["/repo/gen/x"]);
     expect(decide({ tool: "Bash", command: "cp --t=test/traces src/x", cwd: "/repo" }).kind).toBe("ask");
+  });
+
+  it("counts a single source inside an existing destination directory named without a trailing slash", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "guard-copy-"));
+    try {
+      fs.mkdirSync(path.join(root, "spec"));
+      fs.mkdirSync(path.join(root, "test"));
+      expect(shellWrites("cp /tmp/lock.json spec", root)).toEqual([path.join(root, "spec/lock.json")]);
+      expect(shellWrites("cp -r /tmp/traces test", root)).toEqual([path.join(root, "test/traces")]);
+      expect(decide({ tool: "Bash", command: "cp -r /tmp/traces test", cwd: root }).kind).toBe("ask");
+      expect(shellWrites("mv /tmp/traces test", root)).toEqual([path.join(root, "test/traces")]);
+      expect(shellWrites("ln -s /tmp/traces test", root)).toEqual([path.join(root, "test/traces")]);
+      expect(shellWrites("install /tmp/lock.json spec", root)).toEqual([path.join(root, "spec/lock.json")]);
+      expect(shellWrites("cp -T /tmp/lock.json spec", root)).toEqual([path.join(root, "spec")]);
+      expect(shellWrites("cp --no-target-directory /tmp/lock.json spec", root)).toEqual([path.join(root, "spec")]);
+      expect(shellWrites("cp /tmp/lock.json missing", root)).toEqual([path.join(root, "missing")]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("counts the sources mv removes, and asks before either side touches evidence or a test", () => {

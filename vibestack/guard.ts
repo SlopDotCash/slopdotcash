@@ -277,14 +277,14 @@ const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe]
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    const copied = verb === "cp" || verb === "mv" || verb === "dd" || verb === "install" || verb === "ln" ? destinationWrites(verb, rest) : [];
+    const copied = verb === "cp" || verb === "mv" || verb === "dd" || verb === "install" || verb === "ln" ? destinationWrites(verb, rest, dir) : [];
     return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...copied].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
 /** A copying command's operands and the target directory it names with `-t`, if any; `valueOptions` name further options whose value is the next word. Short options may cluster (`cp -rt dir src`, `cp -rtgen src`), and a value-taking letter takes the rest of its word or the next word. */
-function copyParts(rest: string[], valueOptions: string[] = []): { operands: string[]; targetDir?: string } {
-  let targetDir: string | undefined, options = true;
+function copyParts(rest: string[], valueOptions: string[] = []): { operands: string[]; targetDir?: string; noTargetDir?: boolean } {
+  let targetDir: string | undefined, noTargetDir = false, options = true;
   const operands: string[] = [];
   const valueLetters = new Set(valueOptions.filter((word) => /^-[a-zA-Z]$/.test(word)).map((word) => word[1]));
   for (let at = 0; at < rest.length; at++) {
@@ -295,6 +295,7 @@ function copyParts(rest: string[], valueOptions: string[] = []): { operands: str
         const name = word.slice(2).split("=")[0]!;
         const value = word.includes("=") ? word.slice(word.indexOf("=") + 1) : undefined;
         if (name.length >= 1 && "target-directory".startsWith(name)) targetDir = value ?? rest[++at];
+        else if (name.length >= 4 && "no-target-directory".startsWith(name)) noTargetDir = true;
         else if (!word.includes("=") && ((name.length >= 2 && "suffix".startsWith(name)) || valueOptions.includes(word))) at++;
         continue;
       }
@@ -302,6 +303,7 @@ function copyParts(rest: string[], valueOptions: string[] = []): { operands: str
       for (let i = 0; i < cluster.length; i++) {
         const letter = cluster[i]!;
         if (!/[a-zA-Z]/.test(letter)) break;
+        if (letter === "T") { noTargetDir = true; continue; }
         if (letter === "t" || letter === "S" || valueLetters.has(letter)) {
           const value = cluster.slice(i + 1) || rest[++at];
           if (letter === "t") targetDir = value;
@@ -312,33 +314,37 @@ function copyParts(rest: string[], valueOptions: string[] = []): { operands: str
     }
     operands.push(word);
   }
-  return { operands, targetDir };
+  return { operands, targetDir, noTargetDir };
 }
 
-/** Where a `cp` or `mv` puts its files: the destination, or each source's name inside a destination or `-t` directory. */
-function copyWrites(rest: string[], valueOptions: string[] = []): string[] {
-  const { operands, targetDir } = copyParts(rest, valueOptions);
+/** Where a `cp` or `mv` puts its files: the destination, or each source's name inside a destination or `-t` directory. A single source whose destination is an existing directory (no trailing slash needed, and no `-T`/`--no-target-directory`) lands inside that directory, resolved against `dir`. */
+function copyWrites(rest: string[], dir: string, valueOptions: string[] = []): string[] {
+  const { operands, targetDir, noTargetDir } = copyParts(rest, valueOptions);
   if (targetDir) return operands.map((source) => path.join(targetDir, path.basename(source)));
   if (operands.length < 2) return [];
   const dest = operands.at(-1)!, sources = operands.slice(0, -1);
-  return dest.endsWith("/") || sources.length > 1 ? sources.map((source) => path.join(dest, path.basename(source))) : [dest];
+  let existingDir = false;
+  if (!noTargetDir && sources.length === 1 && !dest.endsWith("/")) {
+    try { existingDir = fs.statSync(path.resolve(dir, dest), { throwIfNoEntry: false })?.isDirectory() ?? false; } catch { existingDir = false; }
+  }
+  return dest.endsWith("/") || sources.length > 1 || existingDir ? sources.map((source) => path.join(dest, path.basename(source))) : [dest];
 }
 
 /** Where a `dd`, `install` or `ln` puts its files, like `cp`: `dd`'s `of=` file, the directories `install -d` creates, and the link `ln` makes (in the current directory when it names one target). */
-function destinationWrites(verb: string, rest: string[]): string[] {
+function destinationWrites(verb: string, rest: string[], dir: string): string[] {
   if (verb === "dd") return rest.filter((word) => word.startsWith("of=")).map((word) => word.slice(3));
   if (verb === "install") {
     const abbreviated = (name: string, shortest: number) => Array.from({ length: name.length - shortest + 1 }, (_, i) => `--${name.slice(0, shortest + i)}`);
     const valueOptions = ["-m", "-o", "-g", ...abbreviated("mode", 1), ...abbreviated("owner", 1), ...abbreviated("group", 1), ...abbreviated("strip-program", 7)];
     if (rest.some((word) => abbreviated("directory", 1).includes(word) || (/^-[a-zA-Z]*d/.test(word) && !word.startsWith("--")))) return copyParts(rest, valueOptions).operands;
-    return copyWrites(rest, valueOptions);
+    return copyWrites(rest, dir, valueOptions);
   }
   if (verb === "ln") {
     const { operands, targetDir } = copyParts(rest);
     if (!targetDir && operands.length === 1) return [path.basename(operands[0]!)];
-    return copyWrites(rest);
+    return copyWrites(rest, dir);
   }
-  return copyWrites(rest);
+  return copyWrites(rest, dir);
 }
 
 /** The files a shell command line deletes: the operands of `rm`, `git rm` and `unlink`, and the sources `mv` removes, each resolved where it runs. */
