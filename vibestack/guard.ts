@@ -306,8 +306,8 @@ export function shellWrites(line: string, cwd: string): string[] {
 
 /** The files a shell command line deletes: the operands of `rm`, `git rm` and `unlink`, each resolved where it runs. */
 export function shellDeletes(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir }) => {
-    let base = dir, args = rest;
+  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, operandDir }) => {
+    let base = operandDir ?? dir, args = rest;
     if (verb === "git") {
       for (; args[0]?.startsWith("-"); args = args.slice(args[0] === "-C" || args[0] === "-c" ? 2 : 1)) if (args[0] === "-C" && args[1]) base = path.resolve(base, args[1]);
       if (args[0] !== "rm") return [];
