@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin apidog-scalar-redocly SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-apidog-scalar-redocly-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.apidog.Client", "import com.scalar.Client", "import com.redocly.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["apidog", "redocly", "scalar"]);
+  });
+});
