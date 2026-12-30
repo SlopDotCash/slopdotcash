@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin dialpad-aircall-ringcentral SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-dialpad-aircall-ringcentral-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.dialpad.Client", "import com.aircall.Client", "import com.ringcentral.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["aircall", "dialpad", "ringcentral"]);
+  });
+});
