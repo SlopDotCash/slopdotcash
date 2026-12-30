@@ -82,6 +82,8 @@ function wellFormedJpeg(bytes: Uint8Array): boolean {
   let offset = 2;
   let hasSof = false;
   let hasSos = false;
+  let sofMarker = 0;
+  const huffman = new Set<number>();
   while (offset + 2 <= n) {
     if (bytes[offset] !== 0xff) return false;
     const marker = at(bytes, offset + 1);
@@ -98,7 +100,35 @@ function wellFormedJpeg(bytes: Uint8Array): boolean {
     if (offset + 4 > n) return false;
     const length = (at(bytes, offset + 2) << 8) | at(bytes, offset + 3);
     if (length < 2 || offset + 2 + length > n) return false;
-    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) hasSof = true;
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      hasSof = true;
+      sofMarker = marker;
+    }
+    if (marker === 0xc4) {
+      let table = offset + 4;
+      const end = offset + 2 + length;
+      while (table < end) {
+        if (table + 17 > end) return false;
+        let symbols = 0;
+        for (let i = 0; i < 16; i += 1) symbols += at(bytes, table + 1 + i);
+        if (table + 17 + symbols > end) return false;
+        huffman.add(at(bytes, table));
+        table += 17 + symbols;
+      }
+    }
+    if (marker === 0xda && ![0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf].includes(sofMarker)) {
+      const components = at(bytes, offset + 4);
+      if (length !== 6 + 2 * components) return false;
+      const ss = at(bytes, offset + 4 + 2 * components + 1);
+      const se = at(bytes, offset + 4 + 2 * components + 2);
+      for (let i = 0; i < components; i += 1) {
+        const selectors = at(bytes, offset + 6 + 2 * i);
+        if (sofMarker === 0xc3 || ss === 0) {
+          if (!huffman.has(selectors >> 4)) return false;
+        }
+        if (sofMarker !== 0xc3 && se !== 0 && !huffman.has(0x10 | (selectors & 0x0f))) return false;
+      }
+    }
     offset += 2 + length;
     if (marker === 0xda) {
       if (!hasSof) return false;
