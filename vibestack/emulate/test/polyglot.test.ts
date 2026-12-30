@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees vend-retailpro-shopkeep SDK imports", () => {
+    const root = makeTempDir("vs-emu-vend-retailpro-shopkeep-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"vend\";", "import x1 from \"retailpro\";", "import x2 from \"shopkeep\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["retailpro", "shopkeep", "vend"]);
+  });
+});
