@@ -174,7 +174,7 @@ export function segments(command: string, cwd: string): Segment[] {
     endWord();
     words = simple(words);
     if (words.length || writes.length) out.push({ words, dir, writes });
-    if (words[0] === "cd") {
+    if (words[0] === "cd" && !transient && !pipelined) {
       let operand: string | undefined;
       for (let at = 1; at < words.length; at++) {
         if (words[at] === "--") { operand = words[at + 1]; break; }
