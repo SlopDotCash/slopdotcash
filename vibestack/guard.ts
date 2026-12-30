@@ -112,10 +112,10 @@ function endOfSubstitution(s: string, i: number): number {
  * Words that run the command after them: each wrapper's options that take the next word as their value, and whether it
  * takes options at all. Keywords such as `then` take none; `--` ends any wrapper's options.
  */
-const WRAPPERS: Record<string, { options: boolean; values: Set<string>; letters: string }> = {
-  env: { options: true, values: new Set(["--unset", "--chdir", "--split-string"]), letters: "uCS" },
-  sudo: { options: true, values: new Set(["--user", "--group", "--prompt", "--host", "--chdir", "--other-user", "--role", "--type"]), letters: "ugphCUrtD" },
-  nice: { options: true, values: new Set(["--adjustment"]), letters: "n" },
+const WRAPPERS: Record<string, { options: boolean; values: Set<string>; letters: string; longs?: string[] }> = {
+  env: { options: true, values: new Set(["--unset", "--chdir", "--split-string", "--argv0", "--block-signal", "--default-signal", "--ignore-signal"]), letters: "uCSa", longs: ["--argv0", "--block-signal", "--chdir", "--debug", "--default-signal", "--help", "--ignore-environment", "--ignore-signal", "--list-signal-handling", "--null", "--split-string", "--unset", "--version"] },
+  sudo: { options: true, values: new Set(["--user", "--group", "--prompt", "--host", "--chdir", "--other-user", "--role", "--type", "--chroot", "--close-from", "--command-timeout"]), letters: "ugphCUrtD", longs: ["--askpass", "--background", "--bell", "--chdir", "--chroot", "--close-from", "--command-timeout", "--edit", "--group", "--help", "--host", "--login", "--non-interactive", "--other-user", "--preserve-env", "--preserve-groups", "--prompt", "--remove-timestamp", "--reset-timestamp", "--role", "--run-shell", "--set-home", "--shell", "--stdin", "--type", "--user", "--validate", "--version"] },
+  nice: { options: true, values: new Set(["--adjustment"]), letters: "n", longs: ["--adjustment", "--help", "--version"] },
   exec: { options: true, values: new Set(), letters: "a" },
   ...Object.fromEntries(["command", "time", "nohup"].map((name) => [name, { options: true, values: new Set<string>(), letters: "" }])),
   ...Object.fromEntries(["!", "then", "do", "else", "elif", "if", "while", "until", "{"].map((name) => [name, { options: false, values: new Set<string>(), letters: "" }])),
@@ -126,8 +126,16 @@ const WRAPPERS: Record<string, { options: boolean; values: Set<string>; letters:
  * cluster of short ones whose first letter that takes a value is its last, since one before that takes the rest of the
  * cluster (`-uroot`).
  */
-const takesValue = (option: string, { values, letters }: { values: Set<string>; letters: string }) => {
-  if (option.startsWith("--")) return values.has(option);
+/** The long option a word names, as getopt_long reads it: itself, or the one known option it unambiguously abbreviates. */
+const longOption = (word: string, known: string[]): string | undefined => {
+  const name = word.split("=")[0]!;
+  if (known.includes(name)) return name;
+  const matches = known.filter((option) => option.startsWith(name));
+  return matches.length === 1 ? matches[0] : undefined;
+};
+
+const takesValue = (option: string, { values, letters, longs }: { values: Set<string>; letters: string; longs?: string[] }) => {
+  if (option.startsWith("--")) return !option.includes("=") && values.has(longOption(option, longs ?? [...values]) ?? "");
   const first = [...option.slice(1)].findIndex((letter) => letters.includes(letter));
   return first !== -1 && first === option.length - 2;
 };
@@ -164,15 +172,20 @@ function wrapperChdir(words: string[], dir: string): string | undefined {
     while (/^[A-Za-z_]\w*=/.test(words[at] ?? "")) at++;
     const verb = path.basename(words[at] ?? "");
     if (verb !== "env" && verb !== "sudo") break;
-    const values = verb === "env" ? new Set(["--unset", "--split-string"]) : new Set(["--user", "--group", "--prompt", "--host", "--other-user", "--role", "--type"]);
+    const wrapper = WRAPPERS[verb]!;
+    const values = new Set([...wrapper.values].filter((option) => option !== "--chdir"));
     const valueLetters = verb === "env" ? "uSa" : "ugphCUrtacRT";
     const letter = verb === "env" ? "C" : "D";
+    // A repeated chdir on one wrapper replaces the last, resolved from where that wrapper started; only a nested
+    // wrapper resolves relative to the outer one's directory.
+    const base = unknown ? undefined : (found ?? dir);
+    let levelUnknown: boolean | undefined;
     const resolve = (target: string | undefined) => {
-      if (target === undefined || /[$`]/.test(target)) { unknown = true; return undefined; }
+      if (target === undefined || /[$`]/.test(target)) { levelUnknown = true; return undefined; }
       const expanded = target.replace(/^~(?=$|\/)/, os.homedir());
-      if (!path.isAbsolute(expanded) && unknown) return undefined;
-      unknown = false;
-      return path.resolve(found ?? dir, expanded);
+      if (!path.isAbsolute(expanded) && base === undefined) { levelUnknown = true; return undefined; }
+      levelUnknown = false;
+      return path.resolve(base ?? "/", expanded);
     };
     for (at++; at < words.length; at++) {
       const word = words[at]!;
@@ -180,9 +193,9 @@ function wrapperChdir(words: string[], dir: string): string | undefined {
       if (word === "--") { at++; break; }
       if (!word.startsWith("-") || word === "-") break;
       if (word.startsWith("--")) {
-        if (word === "--chdir") found = resolve(words[++at]);
-        else if (word.startsWith("--chdir=")) found = resolve(word.slice("--chdir=".length));
-        else if (values.has(word)) at++;
+        const option = longOption(word, wrapper.longs ?? []);
+        if (option === "--chdir") found = resolve(word.includes("=") ? word.slice(word.indexOf("=") + 1) : words[++at]);
+        else if (option && values.has(option) && !word.includes("=")) at++;
         continue;
       }
       for (let index = 1; index < word.length; index++) {
@@ -194,6 +207,7 @@ function wrapperChdir(words: string[], dir: string): string | undefined {
         }
       }
     }
+    if (levelUnknown !== undefined) unknown = levelUnknown;
   }
   return unknown ? undefined : found;
 }
