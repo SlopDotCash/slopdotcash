@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names spotdraft-linksquares-evisort hosts", () => {
+    const root = makeTempDir("vs-emu-spotdraft-linksquares-evisort-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.spotdraft.com\";", "export const u1 = \"https://api.linksquares.com\";", "export const u2 = \"https://api.evisort.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["evisort", "linksquares", "spotdraft"]);
+  });
+});
