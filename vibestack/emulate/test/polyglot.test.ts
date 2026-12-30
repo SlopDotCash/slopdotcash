@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift runbox-mailbox-posteo SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-runbox-mailbox-posteo-");
+    writeFiles(root, {
+      "src/App.swift": ["import Runbox", "import Mailbox", "import Posteo"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["mailbox", "posteo", "runbox"]);
+  });
+});
