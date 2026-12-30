@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust asana-monday-clickup crates", () => {
+    const root = makeTempDir("vs-emu-rust-asana-monday-clickup-");
+    writeFiles(root, {
+      "src/main.rs": ["use asana::Client;", "use monday::Client;", "use clickup::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["asana", "clickup", "monday"]);
+  });
+});
