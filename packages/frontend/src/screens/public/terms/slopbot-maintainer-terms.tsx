@@ -204,6 +204,12 @@ export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
               then it is recorded, with no {waitDays}-day wait.
             </li>
             <li>
+              On a repository listed on Slop Cash a contributor may pay in SLOP
+              instead, worth half as much when Slopbot asks. Your project&apos;s
+              part of a deposit kept in SLOP is {depositTerms.percent}% of that
+              SLOP, and it is paid in SLOP, whatever it is worth then.
+            </li>
+            <li>
               A few requests from 25 and 26 December 2026 name your
               project&apos;s wallet instead. For those the contract pays your
               part to that wallet by itself when the deposit is kept.

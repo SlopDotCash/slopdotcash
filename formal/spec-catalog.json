@@ -6155,7 +6155,7 @@
     },
     {
       "path": "spec/cards/shares.md",
-      "sha256": "5cf8af35bb2018bc86229f858b9f3d1dcfe9bbd6eccd09f8197cc1380db03cb2",
+      "sha256": "787fc8777212bed0a09d87f6fe69e9e48addc77dac3658c6404345dfbe96bcc6",
       "module": "cards__shares",
       "stories": [
         {
