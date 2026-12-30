@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names deputy-wheniwork-homebase hosts", () => {
+    const root = makeTempDir("vs-emu-deputy-wheniwork-homebase-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://api.deputy.com";',
+        'export const u1 = "https://api.wheniwork.com";',
+        'export const u2 = "https://api.homebase.com";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["deputy", "homebase", "wheniwork"]);
+  });
+});
