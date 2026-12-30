@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees webcrawler-dogpile-mamma SDK imports", () => {
+    const root = makeTempDir("vs-emu-webcrawler-dogpile-mamma-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"webcrawler\";", "import x1 from \"dogpile\";", "import x2 from \"mamma\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["dogpile", "mamma", "webcrawler"]);
+  });
+});
