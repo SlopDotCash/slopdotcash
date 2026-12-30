@@ -163,6 +163,7 @@ export function segments(command: string, cwd: string): Segment[] {
   const out: Segment[] = [];
   let dir: string = cwd, words: string[] = [], writes: string[] = [], word = "", quoted = false, redirect = false, heredocs: string[] = [];
   const subshells: string[] = [];
+  const dirStack: string[] = [];
   const endWord = () => {
     if (word !== "" || quoted) {
       if (redirect) { writes.push(word); redirect = false; } else words.push(word);
@@ -173,6 +174,47 @@ export function segments(command: string, cwd: string): Segment[] {
     endWord();
     words = simple(words);
     if (words.length || writes.length) out.push({ words, dir, writes });
+    if (words[0] === "popd" && dirStack.length) {
+      const operand = words.slice(1).find((w) => /^[+-]\d+$/.test(w));
+      if (!words.includes("-n") && (operand === undefined || operand === "+0")) dir = dirStack.pop()!;
+      else {
+        // popd -n / +N (N>=1) / -N only edits the stack: bash stays in dir and drops one saved entry
+        // (+N counts down from the entry bare popd would return to, -N up from the oldest saved entry).
+        const at = operand === undefined || operand === "+0" ? dirStack.length - 1
+          : operand.startsWith("+") ? dirStack.length - Number(operand.slice(1))
+          : Number(operand.slice(1));
+        if (at >= 0 && at < dirStack.length) dirStack.splice(at, 1);
+      }
+    }
+    if (words[0] === "pushd") {
+      const args = words.slice(1);
+      const noCd = args.includes("-n");
+      const operand = args.find((w) => w !== "-n" && w !== "--");
+      if (operand === undefined) {
+        // Bare pushd swaps the current directory with the top saved entry.
+        if (!noCd && dirStack.length) { const top = dirStack.pop()!; dirStack.push(dir); dir = top; }
+      } else if (/^[+-]\d+$/.test(operand)) {
+        // pushd +N / -N rotates the directory stack so that entry becomes current
+        // (+N counts from the current directory, -N from the oldest saved entry).
+        if (!noCd) {
+          const dirs = [dir, ...[...dirStack].reverse()];
+          const at = operand.startsWith("+") ? Number(operand.slice(1)) : dirs.length - 1 - Number(operand.slice(1));
+          if (at > 0 && at < dirs.length) {
+            const rotated = [...dirs.slice(at), ...dirs.slice(0, at)];
+            dir = rotated[0]!;
+            dirStack.length = 0;
+            dirStack.push(...rotated.slice(1).reverse());
+          }
+        }
+      } else {
+        const target = operand.replace(/^~(?=$|\/)/, os.homedir());
+        if (!/[$`]/.test(target) && target !== "-") {
+          // pushd -n dir only records dir on the stack for a later popd; the shell stays put.
+          if (noCd) dirStack.push(path.resolve(dir, target));
+          else { dirStack.push(dir); dir = path.resolve(dir, target); }
+        }
+      }
+    }
     if (words[0] === "cd") {
       let operand: string | undefined;
       for (let at = 1; at < words.length; at++) {
