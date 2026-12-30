@@ -162,7 +162,8 @@ export interface Segment { words: string[]; dir: string; writes: string[] }
 export function segments(command: string, cwd: string): Segment[] {
   const out: Segment[] = [];
   let dir: string = cwd, words: string[] = [], writes: string[] = [], word = "", quoted = false, redirect = false, heredocs: string[] = [];
-  const subshells: string[] = [];
+  const subshells: Array<[string, string | undefined]> = [];
+  let prevDir: string | undefined;
   const endWord = () => {
     if (word !== "" || quoted) {
       if (redirect) { writes.push(word); redirect = false; } else words.push(word);
