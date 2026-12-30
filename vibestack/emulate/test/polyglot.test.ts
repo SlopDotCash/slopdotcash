@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift convertflow-optinmonster-justuno SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-convertflow-optinmonster-justuno-");
+    writeFiles(root, {
+      "src/App.swift": ["import Convertflow", "import Optinmonster", "import Justuno"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["convertflow", "justuno", "optinmonster"]);
+  });
+});
