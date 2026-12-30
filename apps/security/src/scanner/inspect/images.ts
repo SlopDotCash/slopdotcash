@@ -218,7 +218,17 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
   const tables = directory(bytes, 12, count, 16, (index) => ({ tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 8), length: uint32(bytes, index + 12) }));
   const end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
   const head = tables?.findLast((table) => table.tag === "head" || table.tag === "bhed");
-  const sbixOk = (tables ?? []).filter((table) => table.tag === "sbix").every((sbix) => sbix.length >= 8 && uint16(bytes, sbix.offset) === 1 && (uint16(bytes, sbix.offset + 2) & ~1) === 0 && 8 + 4 * uint32(bytes, sbix.offset + 4) <= sbix.length);
+  const sbixOk = (tables ?? []).filter((table) => table.tag === "sbix").every((sbix) => {
+    if (sbix.length < 8 || uint16(bytes, sbix.offset) !== 1 || (uint16(bytes, sbix.offset + 2) & ~1) !== 0) return false;
+    const strikes = uint32(bytes, sbix.offset + 4);
+    const arrayEnd = 8 + 4 * strikes;
+    if (arrayEnd > sbix.length) return false;
+    for (let index = 0; index < strikes; index += 1) {
+      const strike = uint32(bytes, sbix.offset + 8 + 4 * index);
+      if (strike < arrayEnd || strike + 4 > sbix.length) return false;
+    }
+    return true;
+  });
   return end !== null && head !== undefined && head.length >= 12 && sbixOk && bytes.length <= align4(end);
 }
 
