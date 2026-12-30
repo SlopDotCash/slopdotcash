@@ -204,7 +204,7 @@ export function segments(command: string, cwd: string): Segment[] {
       continue;
     }
     if (compare) {
-      if (compare === "test" && word === "" && command.startsWith("]]", i) && /[\s;|&)]/.test(command[i + 2] ?? " ")) { word = "]]"; i++; compare = undefined; continue; }
+      if (compare === "test" && word === "" && command.startsWith("]]", i) && (/[\s;|&)<>]/.test(command[i + 2] ?? " ") || /^\d+[<>]/.test(command.slice(i + 2)))) { word = "]]"; i++; compare = undefined; continue; }
       if (compare === "arith" && c === "(") depth++;
       if (compare === "arith" && c === ")" && depth === 0 && command[i + 1] === ")") { word += "))"; i++; compare = undefined; continue; }
       if (compare === "arith" && c === ")" && depth > 0) depth--;
@@ -212,7 +212,7 @@ export function segments(command: string, cwd: string): Segment[] {
       word += c;
       continue;
     }
-    if (word === "" && !quoted && !redirect && (words.length === 0 || words.every((w, at) => ["if", "then", "else", "elif", "while", "until", "!", "{", "time", "for"].includes(w) || (w === "-p" && words[at - 1] === "time")))) {
+    if (word === "" && !quoted && !redirect && (words.length === 0 || words.every((w, at) => ["if", "then", "else", "elif", "while", "until", "!", "{", "time", "for", "do"].includes(w) || (w === "-p" && words[at - 1] === "time")))) {
       if (command.startsWith("[[", i) && /[ \t]/.test(command[i + 2] ?? "")) { compare = "test"; word = "[["; i++; continue; }
       if (command.startsWith("((", i)) { compare = "arith"; depth = 0; word = "(("; i++; continue; }
     }
