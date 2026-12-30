@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust pike13-momence-arketa crates", () => {
+    const root = makeTempDir("vs-emu-rust-pike13-momence-arketa-");
+    writeFiles(root, {
+      "src/main.rs": ["use pike13::Client;", "use momence::Client;", "use arketa::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["arketa", "momence", "pike13"]);
+  });
+});
