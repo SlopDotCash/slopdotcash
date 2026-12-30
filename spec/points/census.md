@@ -691,7 +691,7 @@ pure val currentBandPointsValues = Set(10, 20)
 
 ### A tolerant collection counts an unmerged pull request it cannot credit and reads it in full only when something can depend on it
 
-Proposed 28 December 2026; the operator's merge approves it. Slopbot sizes only
+Operator decision, 28 December 2026. Slopbot sizes only
 merged pull requests, so a pull request closed without a merge earns review
 credit only when an assessment of it, alone or in a joint group, already exists. In `full` and
 `delta` collections an unmerged pull request is therefore counted first: its

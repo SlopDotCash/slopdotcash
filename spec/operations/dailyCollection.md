@@ -1,7 +1,10 @@
 # Daily contribution data collection
 
-PRD section 9 (operator decision, 19 November 2026): published contribution
-data refreshes itself once a day. When enabled, the default branch's
+PRD section 9: published contribution data refreshes itself. A server outside
+this repository collects and publishes it every four hours, as recorded below,
+and the GitHub workflow this machine describes is disabled. It ran
+from 19 November to 13 December 2026 and is kept as a fallback only the
+operator enables. When enabled, the default branch's
 `.github/workflows/daily-collection.yml` runs at 07:17 UTC and receives
 completed release events. Both automated jobs check out the controller from `main`.
 A manual dispatch uses its selected `main` revision. The controller reads
@@ -31,7 +34,10 @@ remain in the file but do not run while disabled. Do not restore an
 on-time start. Since 23 December 2026 (operator decision) that server starts a
 run every four hours instead of every six, unless one is still running, and
 each run reads only what changed
-([delta collection](../points/census.md#story-delta-collection)). Two
+([delta collection](../points/census.md#story-delta-collection)). The server
+runs a chosen `main` commit, held still while a month closes, so it can be
+older or newer than the commit the site serves. A change that writes a new
+kind of record goes live only once the server's commit can read it. Two
 concurrent collectors share the collector App's GraphQL allowance and can
 exhaust it.
 
