@@ -113,7 +113,7 @@ function endOfSubstitution(s: string, i: number): number {
  * takes options at all. Keywords such as `then` take none; `--` ends any wrapper's options.
  */
 const WRAPPERS: Record<string, { options: boolean; values: Set<string>; letters: string; longs?: string[] }> = {
-  env: { options: true, values: new Set(["--unset", "--chdir", "--split-string", "--argv0", "--block-signal", "--default-signal", "--ignore-signal"]), letters: "uCSa", longs: ["--argv0", "--block-signal", "--chdir", "--debug", "--default-signal", "--help", "--ignore-environment", "--ignore-signal", "--list-signal-handling", "--null", "--split-string", "--unset", "--version"] },
+  env: { options: true, values: new Set(["--unset", "--chdir", "--split-string", "--argv0"]), letters: "uCSa", longs: ["--argv0", "--block-signal", "--chdir", "--debug", "--default-signal", "--help", "--ignore-environment", "--ignore-signal", "--list-signal-handling", "--null", "--split-string", "--unset", "--version"] },
   sudo: { options: true, values: new Set(["--user", "--group", "--prompt", "--host", "--chdir", "--other-user", "--role", "--type", "--chroot", "--close-from", "--command-timeout"]), letters: "ugphCUrtD", longs: ["--askpass", "--background", "--bell", "--chdir", "--chroot", "--close-from", "--command-timeout", "--edit", "--group", "--help", "--host", "--login", "--non-interactive", "--other-user", "--preserve-env", "--preserve-groups", "--prompt", "--remove-timestamp", "--reset-timestamp", "--role", "--run-shell", "--set-home", "--shell", "--stdin", "--type", "--user", "--validate", "--version"] },
   nice: { options: true, values: new Set(["--adjustment"]), letters: "n", longs: ["--adjustment", "--help", "--version"] },
   exec: { options: true, values: new Set(), letters: "a" },

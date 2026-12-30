@@ -49,6 +49,11 @@ describe("shellWrites", () => {
     expect(shellDeletes("env --uns FOO -C gen rm x.test.ts", "/repo")).toEqual(["/repo/gen/x.test.ts"]);
     expect(shellWrites("sudo --chd gen tee f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("sudo --chd=gen tee f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("env --ignore-signal tee f", "/repo")).toEqual(["/repo/f"]);
+    expect(shellDeletes("env -C gen --block-signal rm x.test.ts", "/repo")).toEqual(["/repo/gen/x.test.ts"]);
+    expect(shellWrites("env --ignore-signal=PIPE tee f", "/repo")).toEqual(["/repo/f"]);
+    expect(shellWrites("env --ignore-s tee f", "/repo")).toEqual(["/repo/f"]);
+    expect(shellWrites("env --default-signal tee f", "/repo")).toEqual(["/repo/f"]);
   });
 });
 
