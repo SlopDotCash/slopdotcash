@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names moosend-buttondown-tinyletter hosts", () => {
+    const root = makeTempDir("vs-emu-moosend-buttondown-tinyletter-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://api.moosend.com";',
+        'export const u1 = "https://api.buttondown.com";',
+        'export const u2 = "https://api.tinyletter.com";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["buttondown", "moosend", "tinyletter"]);
+  });
+});
