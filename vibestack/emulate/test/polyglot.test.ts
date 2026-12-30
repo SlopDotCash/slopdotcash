@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust fordefi-bitgo-anchorage crates", () => {
+    const root = makeTempDir("vs-emu-rust-fordefi-bitgo-anchorage-");
+    writeFiles(root, {
+      "src/main.rs": ["use fordefi::Client;", "use bitgo::Client;", "use anchorage::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["anchorage", "bitgo", "fordefi"]);
+  });
+});
