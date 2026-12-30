@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees stormboard-spacetop-mmhmm SDK imports", () => {
+    const root = makeTempDir("vs-emu-stormboard-spacetop-mmhmm-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"stormboard\";", "import x1 from \"spacetop\";", "import x2 from \"mmhmm\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["mmhmm", "spacetop", "stormboard"]);
+  });
+});
