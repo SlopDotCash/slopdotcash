@@ -3,10 +3,26 @@ import { extendTailwindMerge } from "tailwind-merge";
 import tokens from "@repo/design-system/tokens.json" with { type: "json" };
 
 const groups: Record<string, unknown> = tokens;
-const names = (group: string) => Object.keys(groups[group] ?? {});
+const names = (group: string) => Object.keys((groups[group] as Record<string, unknown> | undefined) ?? {});
+const motion = (groups["motion"] ?? {}) as Record<string, unknown>;
+const motionNames = (group: string) => Object.keys((motion[group] as Record<string, unknown> | undefined) ?? {});
 const twMerge = extendTailwindMerge({
   extend: {
-    theme: { text: names("text"), radius: names("rounded"), shadow: names("shadow"), blur: names("blur"), animate: names("animate") },
+    theme: {
+      text: names("text"),
+      radius: names("rounded"),
+      shadow: names("shadow"),
+      blur: names("blur"),
+      animate: names("animate"),
+      leading: names("leading"),
+      tracking: names("tracking"),
+      "font-weight": names("weight"),
+      ease: motionNames("ease"),
+    },
+    classGroups: {
+      duration: [{ duration: motionNames("duration") }],
+      z: [{ z: names("z") }],
+    },
   },
 });
 
