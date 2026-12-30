@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names yesware-grain-avoma hosts", () => {
+    const root = makeTempDir("vs-emu-yesware-grain-avoma-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://api.yesware.com";',
+        'export const u1 = "https://api.grain.com";',
+        'export const u2 = "https://api.avoma.com";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["avoma", "grain", "yesware"]);
+  });
+});
