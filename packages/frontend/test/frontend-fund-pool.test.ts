@@ -257,6 +257,15 @@ describe("what the page says", () => {
     expect(suggestionsOf(january, 6, now)).toEqual([{ label: "January", amount: "1000" }, { label: "January to March", amount: "3000" }]);
   });
 
+  // spec/frontend/presentation.md, "Project tokens have one dollar prefix while native and approved stablecoin tickers have none"
+  it("names a project token with one dollar prefix on the owner and sponsor pages", () => {
+    const token = { network: "base", kind: "token", address: other, symbol: "$$FLYAI", decimals: 6 } as const;
+    const owner = toldOf({ facts: january, asset: token, nowMs: now, timeZone: "America/New_York" });
+    const sponsor = sponsorTold({ facts: january, asset: token, nowMs: now, timeZone: "America/New_York", linked: 1 });
+    expect(owner.steps.find((step) => step.id === "StepAmount")?.detail).toBe("1,000 $FLYAI a month on Base, from January");
+    expect([sponsor.amount, sponsor.monthly]).toEqual(["1,000 $FLYAI for January", "1,000 $FLYAI a month on Base"]);
+  });
+
   // spec/frontend/fundPool.md, "A month is called ready when nothing is missing, and funded only when pool funding says so"
   it("a finished page says what happens when the month begins", () => {
     const shown = told({ ...january, vault: { ...vault, free: usd(1000) } });
