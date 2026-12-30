@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees zenoti-phorest-boulevard SDK imports", () => {
+    const root = makeTempDir("vs-emu-zenoti-phorest-boulevard-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "zenoti";',
+        'import x1 from "phorest";',
+        'import x2 from "boulevard";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["boulevard", "phorest", "zenoti"]);
+  });
+});
