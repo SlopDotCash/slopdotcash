@@ -174,7 +174,8 @@ export function segments(command: string, cwd: string): Segment[] {
     endWord();
     words = simple(words);
     if (words.length || writes.length) out.push({ words, dir, writes });
-    if (words[0] === "cd") {
+    if (words[0] === "popd" && dirStack.length) dir = dirStack.pop()!;
+    if (words[0] === "cd" || (words[0] === "pushd" && words[1] !== undefined && !/^[+-]\d+$/.test(words[1]) && !words.includes("-n"))) {
       let operand: string | undefined;
       for (let at = 1; at < words.length; at++) {
         if (words[at] === "--") { operand = words[at + 1]; break; }
