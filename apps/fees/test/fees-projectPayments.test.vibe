@@ -350,6 +350,29 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "240 seconds" })((it) =
     })
   }))
 
+  it.effect(`A payment that waited before it ended the day still goes first the next, ahead of one never looked at (spec/fees/projectPayments.md, "A payment is signed only when the wallet, the list, the holds and the day all allow it")`, () => Effect.scoped(effect {
+    const world = try opened("payments-day-first")
+    try project(world, 1, walletA)
+    try project(world, 3, walletC)
+    try keep(world, { id: 1, repository: 1 })
+    for (let id = 10; id <= 142; id++) try keep(world, { id, repository: 3 })
+    world.held = { kind: "wallet", address: walletA }
+    try tick(world, "Base")
+    const [raw] = world.base.sent
+    if (raw !== undefined) land(world.base, raw)
+    world.held = undefined
+    try tick(world, "Base")
+    try tick(world, "Base")
+    try project(world, 2, walletB)
+    for (let id = 200; id <= 332; id++) try keep(world, { id, repository: 2 })
+    world.clock.advance(day)
+    try tick(world, "Base")
+    try same({ to: world.base.sent.map((each) => transferOf(each)?.to), end: try payments(world) }, {
+      to: [walletC, walletA],
+      end: [[1, "2027-02", 1, threeSeventyFive, "sent"], [3, "2027-02", 1, 133 * threeSeventyFive, "paid"], [2, "2027-02", 1, 133 * threeSeventyFive, "recorded"]],
+    })
+  }))
+
   it.effect(`A lost broadcast is sent again unchanged, a reorganised one stays on its way, and a revert is told once and frees the deposits for a later payment (spec/fees/projectPayments.md, "A payment is paid only when it is final on chain and matches its record"; spec/fees/projectPayments.md, "An administrator is told when a payment needs a person")`, () => Effect.scoped(effect {
     const world = try opened("payments-lost")
     try project(world, 1, walletA)

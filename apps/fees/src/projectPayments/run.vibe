@@ -18,7 +18,7 @@ import { FeeWallet, type Prepared, SignRefused } from "../wallet/service.vibe"
 import { PaymentAdministrator, tellFailed, tellOnce, tellWaiting } from "./alerts.vibe"
 import { type PaymentDecisionLine, decisionFor } from "./decisions.ts"
 import { type PaymentKind, type PaymentRail, paymentBase, paymentToken, paymentUnit } from "./rail.ts"
-import { type PaymentRow, type SentRow, type Settled, dropChanged, dueGroups, journalPayment, looked, markFailed, markMissing, markPaid, nextPayments, payeeOf, recordPayment, retryMs, sentPayment } from "./store.vibe"
+import { type PaymentRow, type SentRow, type Settled, dayDone, dropChanged, dueGroups, journalPayment, looked, markFailed, markMissing, markPaid, nextPayments, payeeOf, recordPayment, retryMs, sentPayment } from "./store.vibe"
 
 export interface PaymentRun {
   readonly rail: PaymentRail
@@ -220,7 +220,10 @@ effect function pay(run: PaymentRun) {
     const ready = try readiness(run, payment)
     if (ready === undefined) continue
     const { step, waits, tax } = ready
-    if (step === "PayDayDone") return try Effect.logInfo("project_payment_day_done", { network: run.rail.rail, payment: payment.id })
+    if (step === "PayDayDone") {
+      try (try D1).run(dayDone(payment.id, try isoAt(try Clock.currentTimeMillis)))
+      return try Effect.logInfo("project_payment_day_done", { network: run.rail.rail, payment: payment.id })
+    }
     const outcome = step === "PaySend" ? try send(run, payment, tax) : { sent: false, reason: waits }
     if (outcome.sent) return
     if (tax !== undefined) try tellTaxFormOnce(tax, (day, count) => effect { return try (try PaymentAdministrator).tell({ kind: "tax-form", mode: "live", day, count }) })
