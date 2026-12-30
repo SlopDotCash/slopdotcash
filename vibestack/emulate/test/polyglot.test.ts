@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust searxng-startpage-qwant crates", () => {
+    const root = makeTempDir("vs-emu-rust-searxng-startpage-qwant-");
+    writeFiles(root, {
+      "src/main.rs": ["use searxng::Client;", "use startpage::Client;", "use qwant::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["qwant", "searxng", "startpage"]);
+  });
+});
