@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees sirionlabs-cobblestone-exari SDK imports", () => {
+    const root = makeTempDir("vs-emu-sirionlabs-cobblestone-exari-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"sirionlabs\";", "import x1 from \"cobblestone\";", "import x2 from \"exari\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["cobblestone", "exari", "sirionlabs"]);
+  });
+});
