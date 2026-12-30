@@ -101,7 +101,7 @@ layer(Identity, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     try prove("c1", "401")
     try prove("c2", "402")
     try area.sql("INSERT INTO payout_holds (github_user_id, source, evidence, reason, placed_by, placed_at) VALUES ('401', 'blocked_place', 'ZZ', 'Held for this journey only', NULL, '2026-11-01T00:00:00.000Z')")
-    const list = () => area.sql("SELECT copy_id, names, aliases, wallets FROM treasury_list")
+    const list = () => area.sql("SELECT names, aliases, wallets FROM treasury_list")
     const stored = () => area.sql("SELECT (SELECT count(*) FROM treasury_list_names) AS names, (SELECT count(*) FROM treasury_list_wallets) AS wallets, (SELECT count(DISTINCT copy_id) FROM treasury_list_names) AS copies")
     const holds = () => area.sql("SELECT github_user_id, source, evidence FROM payout_holds ORDER BY id")
     const hour = () => area.scheduled("17 * * * *")
@@ -126,6 +126,10 @@ layer(Identity, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     treasury.files = files(10_060)
     try hour()
     const replaced = [try list(), try stored()]
+    try area.sql("UPDATE treasury_list SET checked_at = '2020-01-01T00:00:00.000Z'")
+    treasury.files = files(10_070)
+    const overlapped = (try Effect.all([hour(), hour()], { concurrency: "unbounded" })).map((run) => run.outcome)
+    const afterOverlap = [try list(), try stored()]
     treasury.up = false
     try area.sql("UPDATE treasury_list SET checked_at = ?", new Date(Date.now() - 3 * 86_400_000).toISOString())
     alerts.length = 0
@@ -133,19 +137,24 @@ layer(Identity, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     const failing = (try hour()).outcome
     try hour()
 
-    try Effect.try(() => assert.deepStrictEqual({ undelivered, first, second, quiet, toldOnce, cutOff, unchanged, replaced, failing, old: alerts, unexpected: net.unexpected }, {
+    try Effect.try(() => assert.deepStrictEqual({ undelivered, first, second, quiet, toldOnce, cutOff, unchanged, replaced, overlapped, afterOverlap, failing, old: alerts, unexpected: net.unexpected }, {
       undelivered: "ok",
       first: [
-        [{ copy_id: 1, names: 10_051, aliases: 10_050, wallets: 602 }],
+        [{ names: 10_051, aliases: 10_050, wallets: 602 }],
         [{ names: 20_101, wallets: 602, copies: 1 }],
         [{ github_user_id: "401", source: "blocked_place", evidence: "ZZ" }, { github_user_id: "401", source: "listed_wallet", evidence: evmMixed.toLowerCase() }],
       ],
       second: "ok",
       quiet: 0,
       toldOnce: [["/v1/payout-hold-alert", { kind: "holds-placed", count: 2 }], ["/v1/payout-hold-alert", { kind: "holds-unread", count: 1 }]],
-      cutOff: [[{ copy_id: 1, names: 10_051, aliases: 10_050, wallets: 602 }], [{ names: 20_101, wallets: 602, copies: 1 }]],
-      unchanged: [[{ copy_id: 1, names: 10_051, aliases: 10_050, wallets: 602 }], [{ fresh: 1 }]],
-      replaced: [[{ copy_id: 2, names: 10_061, aliases: 10_060, wallets: 602 }], [{ names: 20_121, wallets: 602, copies: 1 }]],
+      cutOff: [[{ names: 10_051, aliases: 10_050, wallets: 602 }], [{ names: 20_101, wallets: 602, copies: 1 }]],
+      unchanged: [[{ names: 10_051, aliases: 10_050, wallets: 602 }], [{ fresh: 1 }]],
+      replaced: [[{ names: 10_061, aliases: 10_060, wallets: 602 }], [{ names: 20_121, wallets: 602, copies: 1 }]],
+      overlapped: ["ok", "ok"],
+      afterOverlap: [
+        [{ names: 10_071, aliases: 10_070, wallets: 602 }],
+        [{ names: 20_141, wallets: 602, copies: 1 }],
+      ],
       failing: "ok",
       old: [["/v1/payout-hold-alert", { kind: "list-old", count: 3 }]],
       unexpected: [],

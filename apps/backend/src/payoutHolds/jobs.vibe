@@ -1,5 +1,5 @@
 // spec/backend/payoutHolds.md, "The list is checked each day and a copy last checked more than seven days ago counts as unread"; spec/backend/payoutHolds.md, "A new copy replaces the old one only when it is whole and plausible"; spec/backend/payoutHolds.md, "An administrator is told by email of each new automatic hold, of an ageing list and of a payment sender that stopped reading the holds, and never which account"; spec/backend/payoutHolds.md, "While holds are switched off none is placed, and the Treasury list stops no approval"
-import { isoNow } from "@repo/platform/clock"
+import { isoNow, millisOf } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
 import { D1, type Statement, first, rows, sql } from "@repo/platform/d1"
 import { acceptedByOwner, checksList, copyAccepted, countsStuck, listWarnSeconds, tellsOfHolds, tellsOfStuck, warnsOfList, warnsOfSender } from "../../gen/backend__payoutHolds.effect.vibe"
@@ -91,15 +91,14 @@ effect function replaceTreasuryList() {
       return try refusedList(JSON.stringify(read))
     }
   }
-  const copy = (last?.copy_id ?? 0) + 1
-  try db.batch([sql`DELETE FROM treasury_list_names WHERE copy_id <> ${last?.copy_id ?? 0}`, sql`DELETE FROM treasury_list_wallets WHERE copy_id <> ${last?.copy_id ?? 0}`])
+  const copy = millisOf(at)
   for (const statement of [
     ...written(copy, sql`treasury_list_wallets`, sql`address, ticker, entry`, sql`json_extract(value, '$.address'), json_extract(value, '$.ticker'), json_extract(value, '$.entry')`, parsed.wallets),
     ...written(copy, sql`treasury_list_names`, sql`position, entry, alias, party, name, countries`, sql`json_extract(value, '$.position'), json_extract(value, '$.entry'), json_extract(value, '$.alias'), json_extract(value, '$.party'), json_extract(value, '$.name'), json_extract(value, '$.countries')`, parsed.names.map((name, position) => ({ position, ...name }))),
   ]) try db.run(statement)
   try db.run(sql`INSERT INTO treasury_list (id, copy_id, sha256, published_at, names, aliases, wallets, copied_at, checked_at) VALUES (1, ${copy}, ${digest}, ${names.published}, ${size.names}, ${size.aliases}, ${size.wallets}, ${at}, ${at})
-    ON CONFLICT(id) DO UPDATE SET copy_id = excluded.copy_id, sha256 = excluded.sha256, published_at = excluded.published_at, names = excluded.names, aliases = excluded.aliases, wallets = excluded.wallets, copied_at = excluded.copied_at, checked_at = excluded.checked_at`)
-  try db.batch([sql`DELETE FROM treasury_list_names WHERE copy_id <> ${copy}`, sql`DELETE FROM treasury_list_wallets WHERE copy_id <> ${copy}`, sql`DELETE FROM treasury_list_refused`])
+    ON CONFLICT(id) DO UPDATE SET copy_id = excluded.copy_id, sha256 = excluded.sha256, published_at = excluded.published_at, names = excluded.names, aliases = excluded.aliases, wallets = excluded.wallets, copied_at = excluded.copied_at, checked_at = excluded.checked_at WHERE treasury_list.checked_at <= excluded.checked_at`)
+  try db.batch([sql`DELETE FROM treasury_list_names WHERE copy_id <> ${copy} AND EXISTS (SELECT 1 FROM treasury_list WHERE id = 1 AND copy_id = ${copy})`, sql`DELETE FROM treasury_list_wallets WHERE copy_id <> ${copy} AND EXISTS (SELECT 1 FROM treasury_list WHERE id = 1 AND copy_id = ${copy})`, sql`DELETE FROM treasury_list_refused WHERE EXISTS (SELECT 1 FROM treasury_list WHERE id = 1 AND copy_id = ${copy})`])
 }
 
 export effect function refreshTreasuryList() {
