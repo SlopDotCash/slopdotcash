@@ -184,6 +184,10 @@ export function segments(command: string, cwd: string): Segment[] {
       }
       const target = operand === undefined ? os.homedir() : operand.replace(/^~(?=$|\/)/, os.homedir());
       if (operand === "-") { if (prevDir !== undefined) { const back = prevDir; prevDir = dir; dir = back; } }
+      else if (operand !== undefined && /^~[+-](?=$|\/)/.test(operand)) {
+        const base = operand[1] === "-" ? prevDir : dir;
+        if (base !== undefined) { prevDir = dir; dir = path.resolve(base, `.${operand.slice(2)}`); }
+      }
       else if (!/[$`]/.test(target)) { prevDir = dir; dir = path.resolve(dir, target); }
     }
     words = []; writes = [];
