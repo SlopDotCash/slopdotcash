@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees appdynamics-chronosphere-scalyr SDK imports", () => {
+    const root = makeTempDir("vs-emu-appdynamics-chronosphere-scalyr-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "appdynamics";',
+        'import x1 from "chronosphere";',
+        'import x2 from "scalyr";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["appdynamics", "chronosphere", "scalyr"]);
+  });
+});
