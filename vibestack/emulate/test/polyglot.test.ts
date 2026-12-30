@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names smartsheet-rocketchat-zulip hosts", () => {
+    const root = makeTempDir("vs-emu-smartsheet-rocketchat-zulip-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.smartsheet.com\";", "export const u1 = \"https://api.rocketchat.com\";", "export const u2 = \"https://api.zulip.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["rocketchat", "smartsheet", "zulip"]);
+  });
+});
