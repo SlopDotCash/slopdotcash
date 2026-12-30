@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift empuls-workvivo-firstup SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-empuls-workvivo-firstup-");
+    writeFiles(root, {
+      "src/App.swift": ["import Empuls", "import Workvivo", "import Firstup"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["empuls", "firstup", "workvivo"]);
+  });
+});
