@@ -158,6 +158,7 @@ export function VaultSetup(props: VaultSetupProps) {
   const { purpose, read, loginHref, networks, network, wallets, address, claimed, replacing, recoverable, automatic, capDisplay, summary, existing = false, pending, unreadable = false, funding, error, outdated = false, notice, busy = false, working } = props;
   const bounty = purpose === "security-bounty";
   const automaticId = useId();
+  const recoveryAutomaticId = useId();
   const [hash, setHash] = useState("");
   const shows = (control: SetupControl) => setupShows(control, address !== undefined, claimed);
   const solana = familyOfNetwork(network) === "solana";
@@ -166,11 +167,11 @@ export function VaultSetup(props: VaultSetupProps) {
       Reload setup options
     </Button>
   );
-  const payment = (
+  const payment = (id: string) => (
     <div className="flex flex-col gap-1">
       <div className="flex items-center gap-3">
-        <Switch id={automaticId} checked={automatic} disabled={busy} onCheckedChange={props.onAutomatic} />
-        <Label htmlFor={automaticId}>Automatic monthly payment</Label>
+        <Switch id={id} checked={automatic} disabled={busy} onCheckedChange={props.onAutomatic} />
+        <Label htmlFor={id}>Automatic monthly payment</Label>
       </div>
       <p className="text-sm text-muted-foreground">Contributors are paid from the vault each month. Your wallet is never charged.</p>
     </div>
@@ -294,7 +295,7 @@ export function VaultSetup(props: VaultSetupProps) {
               <>
                 {bounty || !shows("AutomaticControl") ? null : (
                   <>
-                    {payment}
+                    {payment(automaticId)}
                     <p className="text-sm text-muted-foreground">Monthly amount: {capDisplay}. You can change this later.</p>
                   </>
                 )}
@@ -315,7 +316,7 @@ export function VaultSetup(props: VaultSetupProps) {
                   Already created this vault? Recover it without reconnecting your confirmed wallet.
                   {bounty ? null : " Use the automatic monthly payment setting selected at creation."}
                 </p>
-                {bounty ? null : payment}
+                {bounty ? null : payment(recoveryAutomaticId)}
                 <Button variant="secondary" className="self-start" disabled={busy || unreadable} onClick={props.onRecover}>
                   Recover existing vault
                 </Button>
