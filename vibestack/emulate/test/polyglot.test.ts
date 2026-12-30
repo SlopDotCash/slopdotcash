@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees searxng-startpage-qwant SDK imports", () => {
+    const root = makeTempDir("vs-emu-searxng-startpage-qwant-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"searxng\";", "import x1 from \"startpage\";", "import x2 from \"qwant\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["qwant", "searxng", "startpage"]);
+  });
+});
