@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust mojeek-kagi-youcom crates", () => {
+    const root = makeTempDir("vs-emu-rust-mojeek-kagi-youcom-");
+    writeFiles(root, {
+      "src/main.rs": ["use mojeek::Client;", "use kagi::Client;", "use youcom::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["kagi", "mojeek", "youcom"]);
+  });
+});
