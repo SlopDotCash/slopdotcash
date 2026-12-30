@@ -2,7 +2,7 @@
 // Spec citation (OpenType 'cmap' — Character to Glyph Index Mapping table;
 // 'GDEF' — Glyph Definition table): 'cmap' is a required table in every
 // sfnt font and begins with a fixed 4-byte header (version, numTables)
-// before its encoding records. A directory carrying 'GDEF' glyph-definition
+// before its 8-byte encoding records, so numTables must be non-zero and the table must hold every declared record (compressed WOFF, whose header is unreadable, must at least exceed the bare header). A directory carrying 'GDEF' glyph-definition
 // data with no 'cmap' declares glyph definition for a font with no
 // character-to-glyph mapping at all, and a 'cmap' shorter than 4 bytes is
 // truncated before the end of that fixed header, so neither shape is a
@@ -18,7 +18,7 @@ const header = (): number[] => {
   return bytes;
 };
 const body = (tag: string): number[] =>
-  tag === "head" || tag === "bhed" ? header() : [0, 0, 0, 0];
+  tag === "head" || tag === "bhed" ? header() : tag === "cmap" ? [0, 0, 0, 1, 0, 3, 0, 1, 0, 0, 0, 12] : [0, 0, 0, 0];
 const u16 = (value: number): number[] => [(value >> 8) & 0xff, value & 0xff];
 const u32 = (value: number): number[] => [(value >>> 24) & 0xff, (value >>> 16) & 0xff, (value >>> 8) & 0xff, value & 0xff];
 const ascii = (text: string): number[] => [...text].map((char) => char.charCodeAt(0));
@@ -95,7 +95,15 @@ describe("scanner sfnt GDEF without cmap (OpenType cmap spec: required, 4-byte h
     expect(wellFormedImage("a.ttf", sfntSized([["head", header()], ["GDEF", body("GDEF")], ["cmap", [0, 0, 0]]]))).toBeNull();
     expect(wellFormedImage("a.ttf", sfntSized([["head", header()], ["GDEF", body("GDEF")], ["cmap", [0, 0]]]))).toBeNull();
     expect(wellFormedImage("a.woff", woffSized([["GDEF", body("GDEF")], ["cmap", [0, 0, 0], 3]]))).toBeNull();
-    expect(wellFormedImage("a.woff", woffSized([["GDEF", body("GDEF")], ["cmap", [0, 0, 0], 4]]))).toBe("woff");
+    expect(wellFormedImage("a.woff", woffSized([["GDEF", body("GDEF")], ["cmap", [0, 0, 0], 4]]))).toBeNull();
+  });
+  it("rejects GDEF beside a cmap whose header declares missing encoding records", () => {
+    expect(wellFormedImage("a.ttf", sfntSized([["head", header()], ["GDEF", body("GDEF")], ["cmap", [0, 0, 0, 1]]]))).toBeNull();
+    expect(wellFormedImage("a.ttf", sfntSized([["head", header()], ["GDEF", body("GDEF")], ["cmap", [0, 0, 0, 0]]]))).toBeNull();
+    expect(wellFormedImage("a.ttf", sfntSized([["head", header()], ["GDEF", body("GDEF")], ["cmap", [0, 0, 0, 2, 0, 3, 0, 1, 0, 0, 0, 12]]]))).toBeNull();
+    expect(wellFormedImage("a.woff", woffSized([["GDEF", body("GDEF")], ["cmap", [0, 0, 0, 1]]]))).toBeNull();
+    expect(wellFormedImage("a.woff", woffSized([["GDEF", body("GDEF")], ["cmap", [0, 0, 0, 0]]]))).toBeNull();
+    expect(wellFormedImage("a.woff", woffSized([["GDEF", body("GDEF")], ["cmap", [0, 0, 0], 12]]))).toBe("woff");
   });
   it("rejects duplicate tags beside GDEF in either order", () => {
     expect(wellFormedImage("a.ttf", sfnt(["head", "cmap", "GDEF", "cmap"]))).toBeNull();
