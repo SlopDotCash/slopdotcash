@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift pingdom-statuscake-ohdear SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-pingdom-statuscake-ohdear-");
+    writeFiles(root, {
+      "src/App.swift": ["import Pingdom", "import Statuscake", "import Ohdear"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["ohdear", "pingdom", "statuscake"]);
+  });
+});
