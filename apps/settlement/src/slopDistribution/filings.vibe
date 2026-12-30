@@ -136,7 +136,7 @@ export effect function filingWrites(filed: Filed, mode: FilingMode, body: string
   const now = try isoAt(filed.filedAt * 1000)
   const kind = correction === undefined ? "original" : "correction"
   const row = sql`INSERT INTO slop_distribution_filings (period, kind, mode, share_base, placed_before_base, total_base, placed_base, carry_base, input_digest, reason, actor_id, body, body_sha256, filed_at) VALUES (${period}, ${kind}, ${mode}, ${fromAmount(filed.share).toString()}, ${fromAmount(filed.placedBefore).toString()}, ${fromAmount(filed.total).toString()}, ${fromAmount(filed.placed).toString()}, ${fromAmount(filed.carry).toString()}, ${filed.inputDigest}, ${correction?.reason ?? null}, ${correction?.actorId ?? null}, ${body}, ${bodyDigest}, ${now})`
-  const seq = sql`(SELECT seq FROM slop_distribution_filings WHERE period = ${period} AND input_digest = ${filed.inputDigest})`
+  const seq = sql`(SELECT max(seq) FROM slop_distribution_filings WHERE period = ${period} AND input_digest = ${filed.inputDigest})`
   const entries: Statement[] = filed.entries.map((entry) => sql`INSERT INTO slop_distribution_filing_entries (seq, github_id, role, project_id, amount_base) VALUES (${seq}, ${String(entry.actor)}, ${entry.role === "Maintainer" ? "maintainer" : "contributor"}, ${entry.project}, ${fromAmount(entry.amount).toString()})`)
   return [row, ...entries]
 }
