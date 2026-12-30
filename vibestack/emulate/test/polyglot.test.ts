@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names formspree-web3forms-prestashop hosts", () => {
+    const root = makeTempDir("vs-emu-formspree-web3forms-prestashop-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://api.formspree.com";',
+        'export const u1 = "https://api.web3forms.com";',
+        'export const u2 = "https://api.prestashop.com";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["formspree", "prestashop", "web3forms"]);
+  });
+});
