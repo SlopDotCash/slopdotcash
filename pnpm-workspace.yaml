@@ -82,8 +82,8 @@ overrides:
   "@effect/platform-node-shared": 4.1.1
   "@effect/sql-d1": 4.1.1
   "@informalsystems/quint>cross-spawn": 7.1.2
-  "@informalsystems/quint>tar": 8.1.12
-  "@ts-morph/common@0.26.1>minimatch": 11.0.10
+  "@informalsystems/quint>tar": 8.2.1
+  "@ts-morph/common@0.26.1>minimatch": 11.0.25
   "hono@<4.13.26": 4.13.26
   unenv: 2.0.0-rc.24
   "ws@>=8.0.0 <8.23.0": 8.23.0
