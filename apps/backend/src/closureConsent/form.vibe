@@ -1,4 +1,4 @@
-// spec/backend/closureConsent.md, "The new form starts unchecked and an existing form reflects only its exact saved setting"; spec/backend/closureConsent.md, "Automatic closure covers slop.cash pull requests by default unless the maintainer opts into closing all pull requests"; spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes"; spec/backend/closureConsent.md, "A saved edit records an explicit No only after an explicit Yes"; spec/backend/projects.md, "Automatic-closure consent changes only by an owner revision or an administrator exception"
+// spec/backend/closureConsent.md, "The new form starts unchecked and an existing form reflects only its exact saved setting"; spec/backend/closureConsent.md, "Automatic closure covers slop.cash pull requests by default unless the maintainer opts into closing all pull requests"; spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes"; spec/backend/evaluationOptIn.md, "The settings control shows only the saved Yes and saves the owner's choice"; spec/backend/closureConsent.md, "A saved edit records an explicit No only after an explicit Yes"; spec/backend/projects.md, "Automatic-closure consent changes only by an owner revision or an administrator exception"
 import { type ClosureScope, type FundingChoice, type SavedConsent, newProjectClosureScope, newProjectConsent, savedClosureScope, savedEdit } from "../../gen/backend__closureConsent.effect.vibe"
 import { newProjectEvaluationRuns } from "../../gen/backend__evaluationOptIn.effect.vibe"
 
@@ -57,6 +57,12 @@ export interface ConsentChange {
   readonly saved: SavedConsent
   readonly scope: ClosureScope
   readonly manifest: Json
+}
+
+export function editedEvaluation(previous: Json, submitted: Json): Json {
+  const prior = objectOf(previous.slopbot)?.evaluationRuns
+  const saved = savedEdit(prior === true ? "Enabled" : prior === false ? "Disabled" : "Absent", objectOf(submitted.slopbot)?.evaluationRuns === true)
+  return withSaved(submitted, "evaluationRuns", saved)
 }
 
 export function editedConsent(previous: Json, submitted: Json): ConsentChange {

@@ -596,7 +596,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
 })
 
 layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "180 seconds" })((it) => {
-  it.effect('An owner opts in to evaluation runs and out again, each a boolean published at once as presentation, and a project created with the setting starts without it (spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision")', () => effect {
+  it.effect('An owner opts in to evaluation runs and out again, each a boolean published at once as presentation, and a project created with the setting starts without it (spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes"; spec/backend/evaluationOptIn.md, "The settings control shows only the saved Yes and saves the owner\'s choice"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision")', () => effect {
     const area = try Area
     const world = try World
     const steward = try member(stewardId)
@@ -606,23 +606,39 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
     const fresh = try stored(id)
     const refused: Array<ReadonlyArray<unknown>> = []
     for (const evaluationRuns of ["true", 1, null, {}]) refused.push(refusedNaming(try revise(steward, id, { manifest: withSlopbot(fresh.manifest, { evaluationRuns }), expectedRevision: 1 }), "evaluationRuns"))
-    const on = try revise(steward, id, { manifest: withSlopbot(fresh.manifest, { evaluationRuns: true }), expectedRevision: 1 })
+    const absentOmit = try revise(steward, id, { manifest: { ...fresh.manifest, headline: "Evaluation meaning stays absent when omitted." }, expectedRevision: 1 })
+    const afterAbsentOmit = try stored(id)
+    const on = try revise(steward, id, { manifest: withSlopbot(afterAbsentOmit.manifest, { evaluationRuns: true }), expectedRevision: 2 })
     const afterOn = try stored(id)
-    const off = try revise(steward, id, { manifest: withSlopbot(afterOn.manifest, { evaluationRuns: false }), expectedRevision: 2 })
+    const { slopbot: _onSlopbot, ...onWithoutSlopbot } = afterOn.manifest
+    const yesOmit = try revise(steward, id, { manifest: { ...onWithoutSlopbot, headline: "Evaluation Yes becomes a saved No when omitted." }, expectedRevision: 3 })
+    const afterYesOmit = try stored(id)
+    const { slopbot: _noSlopbot, ...noWithoutSlopbot } = afterYesOmit.manifest
+    const noOmit = try revise(steward, id, { manifest: { ...noWithoutSlopbot, headline: "Evaluation No stays a saved No when omitted." }, expectedRevision: 4 })
+    const afterNoOmit = try stored(id)
+    const onAgain = try revise(steward, id, { manifest: withSlopbot(afterNoOmit.manifest, { evaluationRuns: true }), expectedRevision: 5 })
+    const afterOnAgain = try stored(id)
+    const off = try revise(steward, id, { manifest: withSlopbot(afterOnAgain.manifest, { evaluationRuns: false }), expectedRevision: 6 })
     const afterOff = try stored(id)
     const changes = { presentation: ["slopbot"], executable: [], financial: [] }
     try same({
       created: [created.status, fresh.revision, field(fresh.manifest, "slopbot")],
       refused,
+      absentOmit: [absentOmit.status, afterAbsentOmit.revision, field(afterAbsentOmit.manifest, "slopbot")],
       on: [on.status, field(on.body, "changes"), afterOn.revision, field(afterOn.manifest, "slopbot")],
+      yesOmit: [yesOmit.status, afterYesOmit.revision, field(afterYesOmit.manifest, "slopbot")],
+      noOmit: [noOmit.status, afterNoOmit.revision, field(afterNoOmit.manifest, "slopbot")],
       off: [off.status, field(off.body, "changes"), afterOff.revision, field(afterOff.manifest, "slopbot")],
       unexpected: world.net.unexpected,
       outboundErrors: area.outboundErrors,
     }, {
       created: [201, 1, undefined],
       refused: Array.from({ length: 4 }, () => [422, "invalid_manifest", true]),
-      on: [200, changes, 2, { evaluationRuns: true }],
-      off: [200, changes, 3, { evaluationRuns: false }],
+      absentOmit: [200, 2, undefined],
+      on: [200, changes, 3, { evaluationRuns: true }],
+      yesOmit: [200, 4, { evaluationRuns: false }],
+      noOmit: [200, 5, { evaluationRuns: false }],
+      off: [200, changes, 7, { evaluationRuns: false }],
       unexpected: [],
       outboundErrors: [],
     })

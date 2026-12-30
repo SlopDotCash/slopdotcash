@@ -12,7 +12,7 @@ import { payoutFeeBasisPoints, withdrawalFeeBasisPoints } from "../../../gen/set
 import { type Exclusion, covers, validList } from "../../../gen/settlement__payoutExclusions.effect.vibe"
 import { statusOf } from "../../accounts/members.vibe"
 import { type AccessActor, type Checked, type RepositoryIdentity, currentPath, decided, modelRead, readAccess } from "../../authority/live.vibe"
-import { checkedIn, editedConsent, fundingChoiceOf, newProjectManifest, savedConsentOf, withConsent } from "../../closureConsent/form.vibe"
+import { checkedIn, editedConsent, editedEvaluation, fundingChoiceOf, newProjectManifest, savedConsentOf, withConsent } from "../../closureConsent/form.vibe"
 import { CheckRequest, CreateRequest, EmptyRequest, RemoveRequest, type RepositoryLicense, ReviseRequest, cancelApplication, checkSetup, createProject, listSetup, myApplications, ownedRepositories, publishApplication, removeProject, repositoryFacts, reviseProject, setupViewer } from "../../client/projectSetup.vibe"
 import { getProjectGithubOwnedRepositories, getProjectSetupById, postProjectApplicationsByIdCancel, postProjectApplicationsByIdPublish, postProjectSetupByIdCheck, postProjects, postProjectsByIdRemove, putProjectsById } from "../../client/refusals.vibe"
 import { promotedManifest } from "../../privateReports/manifest.ts"
@@ -493,7 +493,7 @@ effect function revise(projectId: string, actor: Actor, request: Revision, store
   if (programChanged) prepared = stagedProgram(prepared)
   if (prepared.id !== projectId) throw refusal(putProjectsById.invalidManifestProjectIdCannotChange)
   const consent = editedConsent(current.manifest, prepared)
-  prepared = consent.manifest
+  prepared = editedEvaluation(current.manifest, consent.manifest)
   const escrow = trustedEscrow(current.manifest, prepared)
   try decodedManifest(prepared, { escrow, securityBounty: prepared.securityBounty })
   const restricted = classified(current.manifest, prepared).restricted
