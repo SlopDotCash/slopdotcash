@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names aisensy-trengo-spoki hosts", () => {
+    const root = makeTempDir("vs-emu-aisensy-trengo-spoki-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.aisensy.com\";", "export const u1 = \"https://api.trengo.com\";", "export const u2 = \"https://api.spoki.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["aisensy", "spoki", "trengo"]);
+  });
+});
