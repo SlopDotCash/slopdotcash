@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin mojeek-kagi-youcom SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-mojeek-kagi-youcom-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.mojeek.Client", "import com.kagi.Client", "import com.youcom.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["kagi", "mojeek", "youcom"]);
+  });
+});
