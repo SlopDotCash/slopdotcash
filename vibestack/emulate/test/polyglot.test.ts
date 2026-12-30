@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift lookback-enjoyhq-productboard SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-lookback-enjoyhq-productboard-");
+    writeFiles(root, {
+      "src/App.swift": ["import Lookback", "import Enjoyhq", "import Productboard"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["enjoyhq", "lookback", "productboard"]);
+  });
+});
