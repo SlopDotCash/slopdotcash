@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names onenote-joplin-obsidian hosts", () => {
+    const root = makeTempDir("vs-emu-onenote-joplin-obsidian-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.onenote.com\";", "export const u1 = \"https://api.joplin.com\";", "export const u2 = \"https://api.obsidian.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["joplin", "obsidian", "onenote"]);
+  });
+});
