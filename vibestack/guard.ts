@@ -283,7 +283,7 @@ function operands(words: string[]): string[] {
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? (verb === "tee" ? operands(rest) : rest.filter((word) => !word.startsWith("-"))) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
