@@ -82,6 +82,8 @@ function wellFormedJpeg(bytes: Uint8Array): boolean {
   let offset = 2;
   let hasSof = false;
   let hasSos = false;
+  const quantTables = new Set<number>();
+  let sofQuantTables: number[] = [];
   while (offset + 2 <= n) {
     if (bytes[offset] !== 0xff) return false;
     const marker = at(bytes, offset + 1);
@@ -98,10 +100,25 @@ function wellFormedJpeg(bytes: Uint8Array): boolean {
     if (offset + 4 > n) return false;
     const length = (at(bytes, offset + 2) << 8) | at(bytes, offset + 3);
     if (length < 2 || offset + 2 + length > n) return false;
-    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) hasSof = true;
+    if (marker === 0xdb) {
+      let table = offset + 4;
+      while (table < offset + 2 + length) {
+        const precision = at(bytes, table) >> 4;
+        const size = 1 + 64 * (precision === 0 ? 1 : 2);
+        if (precision > 1 || table + size > offset + 2 + length) return false;
+        quantTables.add(at(bytes, table) & 0x0f);
+        table += size;
+      }
+    }
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      const components = at(bytes, offset + 9);
+      if (length < 8 + 3 * components) return false;
+      sofQuantTables = Array.from({ length: components }, (_, index) => at(bytes, offset + 12 + 3 * index));
+      hasSof = true;
+    }
     offset += 2 + length;
     if (marker === 0xda) {
-      if (!hasSof) return false;
+      if (!hasSof || !sofQuantTables.every((table) => quantTables.has(table))) return false;
       hasSos = true;
       offset = skipJpegScan(bytes, offset);
       if (offset < 0) return false;
