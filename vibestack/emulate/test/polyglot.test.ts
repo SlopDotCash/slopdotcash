@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift myob-freeagent-clearbooks SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-myob-freeagent-clearbooks-");
+    writeFiles(root, {
+      "src/App.swift": ["import Myob", "import Freeagent", "import Clearbooks"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["clearbooks", "freeagent", "myob"]);
+  });
+});
