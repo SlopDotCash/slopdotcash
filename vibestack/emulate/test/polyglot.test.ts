@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin sogou-lycos-excite SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-sogou-lycos-excite-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.sogou.Client", "import com.lycos.Client", "import com.excite.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["excite", "lycos", "sogou"]);
+  });
+});
