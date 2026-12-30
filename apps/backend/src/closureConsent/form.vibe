@@ -60,8 +60,11 @@ export interface ConsentChange {
 }
 
 export function editedEvaluation(previous: Json, submitted: Json): Json {
+  if ("slopbot" in submitted && objectOf(submitted.slopbot) === undefined) return submitted
+  const choice = objectOf(submitted.slopbot)?.evaluationRuns
+  if (choice !== undefined && typeof choice !== "boolean") return submitted
   const prior = objectOf(previous.slopbot)?.evaluationRuns
-  const saved = savedEdit(prior === true ? "Enabled" : prior === false ? "Disabled" : "Absent", objectOf(submitted.slopbot)?.evaluationRuns === true)
+  const saved = savedEdit(prior === true ? "Enabled" : prior === false ? "Disabled" : "Absent", choice === true)
   return withSaved(submitted, "evaluationRuns", saved)
 }
 
