@@ -174,7 +174,18 @@ export function segments(command: string, cwd: string): Segment[] {
     endWord();
     words = simple(words);
     if (words.length || writes.length) out.push({ words, dir, writes });
-    if (words[0] === "popd" && dirStack.length) dir = dirStack.pop()!;
+    if (words[0] === "popd" && dirStack.length) {
+      const operand = words.slice(1).find((w) => /^[+-]\d+$/.test(w));
+      if (!words.includes("-n") && (operand === undefined || operand === "+0")) dir = dirStack.pop()!;
+      else {
+        // popd -n / +N (N>=1) / -N only edits the stack: bash stays in dir and drops one saved entry
+        // (+N counts down from the entry bare popd would return to, -N up from the oldest saved entry).
+        const at = operand === undefined || operand === "+0" ? dirStack.length - 1
+          : operand.startsWith("+") ? dirStack.length - Number(operand.slice(1))
+          : Number(operand.slice(1));
+        if (at >= 0 && at < dirStack.length) dirStack.splice(at, 1);
+      }
+    }
     if (words[0] === "cd" || (words[0] === "pushd" && words[1] !== undefined && !/^[+-]\d+$/.test(words[1]) && !words.includes("-n"))) {
       let operand: string | undefined;
       for (let at = 1; at < words.length; at++) {
