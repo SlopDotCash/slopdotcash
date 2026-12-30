@@ -74,7 +74,7 @@ export function activeFlags(state: RepoRequests): ReadonlyArray<RepoFlag> {
 
 export function activeByName(state: RepoRequests, path: string): RepoFlag | undefined {
   const key = path.toLowerCase()
-  return state.flags.find((each) => live(each, state.now) && each.fullName.toLowerCase() === key)
+  return state.flags.filter((each) => live(each, state.now) && each.fullName.toLowerCase() === key).sort((a, b) => b.flaggedAt - a.flaggedAt || (a.repoId < b.repoId ? -1 : a.repoId > b.repoId ? 1 : 0))[0]
 }
 
 export effect function activeCount(repoId: string, now: number) {

@@ -625,6 +625,19 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       ],
     })
 
+    const erin = "900000600"
+    const erinAs = try contributor(erin)
+    const reusedAt = Date.now()
+    try area.sql("INSERT INTO repo_requests (repo_id, github_id, full_name, created_at, flagged_at, expires_at, withdrawn_at) VALUES (?, ?, ?, ?, ?, ?, NULL)", "510", erin, "acme/reused", instant(reusedAt - 10 * day), instant(reusedAt - 10 * day), instant(reusedAt + 80 * day))
+    try area.sql("INSERT INTO repo_requests (repo_id, github_id, full_name, created_at, flagged_at, expires_at, withdrawn_at) VALUES (?, ?, ?, ?, ?, ?, NULL)", "520", erin, "acme/reused", instant(reusedAt - day), instant(reusedAt - day), instant(reusedAt + 89 * day))
+    try area.sql("INSERT INTO repo_requests (repo_id, github_id, full_name, created_at, flagged_at, expires_at, withdrawn_at) VALUES (?, ?, ?, ?, ?, ?, NULL)", "520", bob, "acme/reused", instant(reusedAt - day), instant(reusedAt - day), instant(reusedAt + 89 * day))
+    const reusedWithdrawn = full(try withdrawAs(erinAs, "acme/reused"))
+    const reusedRows = try area.sql("SELECT repo_id, withdrawn_at IS NOT NULL AS withdrawn FROM repo_requests WHERE github_id = ? AND full_name = 'acme/reused' ORDER BY repo_id", erin)
+    try same({ reusedWithdrawn, reusedRows }, {
+      reusedWithdrawn: [200, { repo: "acme/reused", count: 1, flagged: false, expiresAt: null }],
+      reusedRows: [{ repo_id: "510", withdrawn: 0 }, { repo_id: "520", withdrawn: 1 }],
+    })
+
     const admission = {
       crossOrigin: full(try write({ repo: "acme/widgets", action: "flag" }, aliceAs, "https://evil.test")),
       missingAction: full(try write({ repo: "acme/widgets" }, aliceAs)),

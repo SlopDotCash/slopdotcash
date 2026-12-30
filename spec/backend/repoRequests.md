@@ -136,7 +136,10 @@ that member's active row of the repository. The migration's triggers refuse
 every delete and every change of a row's repository, account or creation
 time. The sender `by` is the authenticated member's GitHub id. The shell
 finds a withdrawal's repository id from the member's active row whose
-`lower(full_name)` matches the requested name.
+`lower(full_name)` matches the requested name; when a reused name leaves two
+such rows under different repository ids, the most recently flagged row is
+the one that name now names, so it is the row withdrawn (ties by repository
+id).
 
 `observeClock` is the shell's clock: the codec sets `now` from Effect
 `Clock` when it loads the state, which is this event with Clock's time; a
