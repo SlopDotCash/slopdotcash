@@ -162,7 +162,8 @@ export interface Segment { words: string[]; dir: string; writes: string[] }
 export function segments(command: string, cwd: string): Segment[] {
   const out: Segment[] = [];
   let dir: string = cwd, words: string[] = [], writes: string[] = [], word = "", quoted = false, redirect = false, heredocs: string[] = [];
-  const subshells: string[] = [];
+  const subshells: Array<[string, string | undefined]> = [];
+  let prevDir: string | undefined;
   const endWord = () => {
     if (word !== "" || quoted) {
       if (redirect) { writes.push(word); redirect = false; } else words.push(word);
@@ -182,7 +183,12 @@ export function segments(command: string, cwd: string): Segment[] {
         break;
       }
       const target = operand === undefined ? os.homedir() : operand.replace(/^~(?=$|\/)/, os.homedir());
-      if (!/[$`]/.test(target) && target !== "-") dir = path.resolve(dir, target);
+      if (operand === "-") { if (prevDir !== undefined) { const back = prevDir; prevDir = dir; dir = back; } }
+      else if (operand !== undefined && /^~[+-](?=$|\/)/.test(operand)) {
+        const base = operand[1] === "-" ? prevDir : dir;
+        if (base !== undefined) { prevDir = dir; dir = path.resolve(base, `.${operand.slice(2)}`); }
+      }
+      else if (!/[$`]/.test(target)) { prevDir = dir; dir = path.resolve(dir, target); }
     }
     words = []; writes = [];
   };
@@ -238,8 +244,8 @@ export function segments(command: string, cwd: string): Segment[] {
       }
       continue;
     }
-    if (c === "(" && word === "" && !quoted) { endSegment(); subshells.push(dir); continue; }
-    if (c === ")" && subshells.length) { endSegment(); dir = subshells.pop()!; continue; }
+    if (c === "(" && word === "" && !quoted) { endSegment(); subshells.push([dir, prevDir]); continue; }
+    if (c === ")" && subshells.length) { endSegment(); [dir, prevDir] = subshells.pop()!; continue; }
     if (c === " " || c === "\t") { endWord(); continue; }
     if (c === "#" && word === "" && !quoted && !redirect) {
       while (i + 1 < command.length && command[i + 1] !== "\n") i++;
