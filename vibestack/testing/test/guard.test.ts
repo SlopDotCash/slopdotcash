@@ -51,3 +51,15 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("timeout wrapper", () => {
+  it("does not let timeout hide the command it runs", () => {
+    expect(shellWrites("timeout 5 tee gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("timeout -s TERM 5s tee gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("timeout --signal=TERM -k5s 10 tee gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("timeout -- 5 echo hi", "/repo")).toEqual([]);
+    const kind = (command: string) => decide({ tool: "Bash", command, cwd: "/repo" }).kind;
+    expect(kind("timeout 5 vibestack-remote destroy")).toBe("ask");
+    expect(kind("timeout 5 vibestack-remote status")).toBe("allow");
+  });
+});
