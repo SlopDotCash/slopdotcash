@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust apaleo-guesty-hostaway crates", () => {
+    const root = makeTempDir("vs-emu-rust-apaleo-guesty-hostaway-");
+    writeFiles(root, {
+      "src/main.rs": ["use apaleo::Client;", "use guesty::Client;", "use hostaway::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["apaleo", "guesty", "hostaway"]);
+  });
+});
