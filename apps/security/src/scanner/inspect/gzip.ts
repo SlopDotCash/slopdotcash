@@ -54,6 +54,7 @@ function gzipHeader(bytes: Uint8Array, archiveSha256: string, sourcePath: string
     if (!(flags & flag)) continue;
     const end = bytes.indexOf(0, at);
     if (end < 0) throw new Error("Unterminated gzip header string");
+    if (name === "filename" && bytes.subarray(at, end).includes(0x2f)) throw new Error("Gzip original name carries directory components");
     field(name, end);
     at += 1;
   }
