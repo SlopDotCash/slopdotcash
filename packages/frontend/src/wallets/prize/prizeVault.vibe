@@ -1,5 +1,6 @@
 // spec/contracts/evmPrize.md, "Story: Create and fund a prize pot"; spec/contracts/evmPrize.md, "Story: Award the pot only after the window closes"; spec/contracts/evmPrize.md, "Story: Pay awards and release what is left"; spec/frontend/wallets.md, "A prompt uses the selected provider object and refuses after an account or chain change"; spec/frontend/batchedDeposit.md, "Capabilities that require a wallet upgrade use the separate-signature path"
-import { type PrizeAwardEntry, commitPicksCalldata, depositCalldata, objectSplitCalldata, reviewedPrizeFactory, withdrawUnusedCalldata } from "@repo/settlement/chain/evm/prizeFactory"
+import { type PrizeAwardEntry, commitPicksCalldata, createPrizeCalldata, depositCalldata, objectSplitCalldata, reviewedPrizeFactory, withdrawUnusedCalldata } from "@repo/settlement/chain/evm/prizeFactory"
+import type { Bytes32, EvmAddress } from "@repo/settlement/chain/evm/abi"
 import type { PrizePot } from "@repo/settlement/client"
 import { NETWORKS } from "@repo/settlement/kernels/networks"
 import { networkLabel } from "../../kernels/assetText.ts"
@@ -75,6 +76,8 @@ export effect function createPrizeTx<E>(connection: EvmConnection, pot: PrizePot
   if (call === undefined) throw refused(prizeWalletMessages.noCreateCall)
   const reviewed = reviewedPrizeFactory(pot.network)
   if (reviewed === undefined || reviewed.factory.toLowerCase() !== call.to.toLowerCase()) throw refused(prizeWalletMessages.unreviewedFactory)
+  const expected = try Effect.try({ try: () => createPrizeCalldata({ prizeId: pot.prizeId as Bytes32, token: pot.token as EvmAddress, windowStart: BigInt(pot.windowStart), windowEnd: BigInt(pot.windowEnd), payoutDeadline: BigInt(pot.payoutDeadline), rule: pot.rule === "split" ? 0 as const : 1 as const, statedAmount: BigInt(pot.statedAmount) }), catch: () => refused(prizeWalletMessages.mismatch) })
+  if (call.data.toLowerCase() !== expected.toLowerCase()) throw refused(prizeWalletMessages.mismatch)
   const chainId = try enterPot(connection, pot)
   return try send(connection, chainId, { to: call.to, data: call.data, value: "0x0" }, beforePrompt)
 }

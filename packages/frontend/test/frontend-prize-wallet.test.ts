@@ -197,4 +197,14 @@ describe("A sponsor creates, funds, awards and releases a prize pot from a walle
     await owner.dispose()
     expect({ refusals, asked }).toStrictEqual({ refusals: Array.from({ length: 2 }, () => ({ refused: prizeWalletMessages.unreviewedFactory })), asked: [] })
   }, 240_000)
+
+  it('a creation call whose calldata names other terms than the pot is never sent to the wallet (spec/settlement/prizePots.md, "Slop prepares one unsigned step and the page signs it only when its own rebuild is identical"; spec/contracts/evmPrize.md, "The caller becomes the owner of a prize over an allowed token whose window ends in the future and whose payout deadline falls 14 to 90 days after it")', async () => {
+    const owner = walletOn(sponsor, base)
+    const data = createPrizeCalldata({ prizeId: prizeId as unknown as Bytes32, token: usdc as EvmAddress, windowStart: 1_800_000_000n, windowEnd: 1_800_600_000n, payoutDeadline: 1_801_800_000n, rule: 1 as const, statedAmount: 200_000_000n })
+    const draft = pot({ status: "draft", vault: undefined, owner: undefined, createCall: { to: factory, data } })
+    const refusal = await owner.run((connection) => createPrizeTx(connection, draft, Effect.void))
+    const asked = methods(owner.wallet)
+    await owner.dispose()
+    expect({ refusal, asked }).toStrictEqual({ refusal: { refused: prizeWalletMessages.mismatch }, asked: [] })
+  }, 240_000)
 })
