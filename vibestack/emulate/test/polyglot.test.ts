@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names qandle-factohr-protonpass hosts", () => {
+    const root = makeTempDir("vs-emu-qandle-factohr-protonpass-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.qandle.com\";", "export const u1 = \"https://api.factohr.com\";", "export const u2 = \"https://api.protonpass.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["factohr", "protonpass", "qandle"]);
+  });
+});
