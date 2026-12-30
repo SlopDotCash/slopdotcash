@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift greytip-darwinbox-sumhr SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-greytip-darwinbox-sumhr-");
+    writeFiles(root, {
+      "src/App.swift": ["import Greytip", "import Darwinbox", "import Sumhr"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["darwinbox", "greytip", "sumhr"]);
+  });
+});
