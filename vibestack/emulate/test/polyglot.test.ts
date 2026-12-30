@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names sumup-cloudbeds-mews hosts", () => {
+    const root = makeTempDir("vs-emu-sumup-cloudbeds-mews-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.sumup.com\";", "export const u1 = \"https://api.cloudbeds.com\";", "export const u2 = \"https://api.mews.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["cloudbeds", "mews", "sumup"]);
+  });
+});
