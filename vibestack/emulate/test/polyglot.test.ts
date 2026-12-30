@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust dialpad-aircall-ringcentral crates", () => {
+    const root = makeTempDir("vs-emu-rust-dialpad-aircall-ringcentral-");
+    writeFiles(root, {
+      "src/main.rs": ["use dialpad::Client;", "use aircall::Client;", "use ringcentral::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["aircall", "dialpad", "ringcentral"]);
+  });
+});
