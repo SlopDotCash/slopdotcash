@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees netsuite-sageintacct-odoo SDK imports", () => {
+    const root = makeTempDir("vs-emu-netsuite-sageintacct-odoo-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"netsuite\";", "import x1 from \"sageintacct\";", "import x2 from \"odoo\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["netsuite", "odoo", "sageintacct"]);
+  });
+});
