@@ -60,7 +60,7 @@ export function ConsentReview({ payout, family, claimAddress, claiming = false, 
         <ShieldCheck aria-hidden className="size-4 shrink-0" />
         {claiming
           ? `${registration} Your payout message and signature may become public on-chain. Signing moves no funds.`
-          : family === "evm" ? "No funds move" : "No funds move · no gas"}
+          : family === "evm" ? "No funds move" : "No funds move · no gas. Your wallet may ask you to approve twice."}
       </p>
       <div className="flex flex-col gap-2">
         {wallets.length === 0 ? empty : null}
