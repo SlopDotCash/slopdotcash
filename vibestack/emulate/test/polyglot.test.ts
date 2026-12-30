@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees netcore-pepipost-chatwoot SDK imports", () => {
+    const root = makeTempDir("vs-emu-netcore-pepipost-chatwoot-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"netcore\";", "import x1 from \"pepipost\";", "import x2 from \"chatwoot\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["chatwoot", "netcore", "pepipost"]);
+  });
+});
