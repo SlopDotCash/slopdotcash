@@ -211,7 +211,7 @@ overrides:
   '@effect/platform-node-shared': 4.1.1
   '@effect/sql-d1': 4.1.1
   '@informalsystems/quint>cross-spawn': 7.1.2
-  '@informalsystems/quint>tar': 8.0.5
+  '@informalsystems/quint>tar': 8.1.12
   '@ts-morph/common@0.26.1>minimatch': 11.0.10
   hono@<4.13.26: 4.13.26
   unenv: 2.0.0-rc.24
@@ -6476,8 +6476,8 @@ packages:
     resolution: {integrity: sha512-uxc/zpqFg6x7C8vOE7lh6Lbda8eEL9zmVm/PLeTPBRhh1xCgdWaQ+J1CUieGpIfm2HdtsUpRv+HshiasBMcc6A==}
     engines: {node: '>=6'}
 
-  tar@8.0.5:
-    resolution: {integrity: sha512-iYroSHv/iVs5Bfy7uXCZVTye64oecqEETP3jvxksDcJlf8E3hreHYyhT+Qu7b+JgniditLaQbk4ZujNAnPEX9w==}
+  tar@8.1.12:
+    resolution: {integrity: sha512-4XjYPYgLAbjmPxcXv/3CNUO3aNJ17yVhYGbGLlI7ZUnT9BU8Jy24Vs1+6IhLzx3DGPdTom1SNkuvvXblX4CH2w==}
     engines: {node: '>=22'}
 
   tiny-invariant@1.3.3:
@@ -8270,7 +8270,7 @@ snapshots:
       lodash.clonedeep: 4.5.0
       protobufjs: 7.6.6
       seedrandom: 3.0.5
-      tar: 8.0.5
+      tar: 8.1.12
       yargs: 17.7.3
 
   '@isaacs/nonrecursive-glob-match@1.1.0': {}
@@ -12086,7 +12086,7 @@ snapshots:
 
   tapable@2.3.3: {}
 
-  tar@8.0.5: {}
+  tar@8.1.12: {}
 
   tiny-invariant@1.3.3: {}
 
