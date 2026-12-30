@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust paychex-namely-icims crates", () => {
+    const root = makeTempDir("vs-emu-rust-paychex-namely-icims-");
+    writeFiles(root, {
+      "src/main.rs": ["use paychex::Client;", "use namely::Client;", "use icims::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["icims", "namely", "paychex"]);
+  });
+});
