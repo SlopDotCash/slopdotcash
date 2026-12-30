@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust instantly-woodpecker-mixmax crates", () => {
+    const root = makeTempDir("vs-emu-rust-instantly-woodpecker-mixmax-");
+    writeFiles(root, {
+      "src/main.rs": ["use instantly::Client;", "use woodpecker::Client;", "use mixmax::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["instantly", "mixmax", "woodpecker"]);
+  });
+});
