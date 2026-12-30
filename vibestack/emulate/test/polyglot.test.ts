@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin clover-toast-revel SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-clover-toast-revel-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.clover.Client", "import com.toast.Client", "import com.revel.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["clover", "revel", "toast"]);
+  });
+});
