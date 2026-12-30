@@ -70,6 +70,12 @@ describe("in-place editors", () => {
     expect(shellWrites("sed -i --line-len=70 's/x/y/' src/f", "/repo")).toEqual(["/repo/src/f"]);
     expect(shellWrites("sed -il70 's/x/y/' src/f", "/repo")).toEqual(["/repo/src/f"]);
     expect(decide({ tool: "Bash", command: "sed -i -l 70 's|test/traces/a|b|' src/f", cwd: "/repo" }).kind).toBe("allow");
+    expect(shellWrites("sed --i 's/x/y/' src/f", "/repo")).toEqual(["/repo/src/f"]);
+    expect(shellWrites("sed --in- 's/x/y/' src/f", "/repo")).toEqual(["/repo/src/f"]);
+    expect(shellWrites("sed --i=.bak 's/x/y/' src/f", "/repo")).toEqual(["/repo/src/f"]);
+    expect(decide({ tool: "Bash", command: "sed --i 's/x/y/' test/traces/a", cwd: "/repo" }).kind).toBe("ask");
+    expect(shellWrites("sed -i --l 70 's|test/traces/a|b|' src/f", "/repo")).toEqual(["/repo/src/f"]);
+    expect(shellWrites("sed --i --e 's/x/y/' src/f", "/repo")).toEqual(["/repo/src/f"]);
   });
 
   it("does not ask about a script that merely names recorded evidence", () => {
