@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin smartsheet-rocketchat-zulip SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-smartsheet-rocketchat-zulip-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.smartsheet.Client", "import com.rocketchat.Client", "import com.zulip.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["rocketchat", "smartsheet", "zulip"]);
+  });
+});
