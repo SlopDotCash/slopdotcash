@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin schedulicity-genbook-bookeo SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-schedulicity-genbook-bookeo-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.schedulicity.Client", "import com.genbook.Client", "import com.bookeo.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bookeo", "genbook", "schedulicity"]);
+  });
+});
