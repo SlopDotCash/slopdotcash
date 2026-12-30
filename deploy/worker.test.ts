@@ -294,6 +294,16 @@ describe("slopdotcash Alchemy catalog and stage invariants", () => {
       );
       expect(backup.file.queues?.consumers?.[0]?.dead_letter_queue).toBeTruthy();
 
+      // spec/fees/projectPayments.md, "An administrator is told when a payment needs a person"
+      const feeConverter = findReviewedConfig(reviewed, "fees", "feeConverter", tier);
+      if (tier === "Production") {
+        expect(findServiceBinding(feeConverter, "SLOPBOT")?.service).toBe("slop-slopbot");
+        expect(findServiceBinding(feeConverter, "SLOP_NOTIFY")?.service).toBe("slop-notify");
+      } else {
+        expect(findServiceBinding(feeConverter, "SLOPBOT")).toBeUndefined();
+        expect(findServiceBinding(feeConverter, "SLOP_NOTIFY")).toBeUndefined();
+      }
+
       const payments = findReviewedConfig(reviewed, "settlement", "payments", tier);
       const evmExecutor = findServiceBinding(payments, "EVM_PAYMENT_EXECUTOR");
       const solanaExecutor = findServiceBinding(payments, "SOLANA_PAYMENT_EXECUTOR");

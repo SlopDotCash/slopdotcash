@@ -584,6 +584,7 @@ function provisionScheduledWorkers(
   ctx: StackContext,
   slopDb: Effect.Success<ReturnType<typeof provisionDataResources>>["slopDb"],
   notifyWorker: Effect.Success<ReturnType<typeof provisionCoreWorkers>>["notifyWorker"],
+  slopbotWorker: Effect.Success<ReturnType<typeof provisionCoreWorkers>>["slopbotWorker"],
 ) {
   return Effect.gen(function* () {
     const deployedNames: Array<Alchemy.Input<string>> = [];
@@ -630,7 +631,14 @@ function provisionScheduledWorkers(
         ...(feeConverterConfig.file.triggers?.crons
           ? { crons: [...feeConverterConfig.file.triggers.crons] }
           : {}),
-        env: { ...workerVars(feeConverterConfig), FEE_DB: slopDb },
+        env: {
+          ...workerVars(feeConverterConfig),
+          FEE_DB: slopDb,
+          ...(findServiceBinding(feeConverterConfig, "SLOPBOT") ? { SLOPBOT: slopbotWorker } : {}),
+          ...(findServiceBinding(feeConverterConfig, "SLOP_NOTIFY")
+            ? { SLOP_NOTIFY: notifyWorker }
+            : {}),
+        },
       }).pipe(Alchemy.AdoptPolicy.adopt(true));
       deployedNames.push(feeConverter.workerName);
     }
@@ -743,7 +751,7 @@ export default Alchemy.Stack(
 
     const data = yield* provisionDataResources(ctx);
     const core = yield* provisionCoreWorkers(ctx, data);
-    const scheduledWorkerNames = yield* provisionScheduledWorkers(ctx, data.slopDb, core.notifyWorker);
+    const scheduledWorkerNames = yield* provisionScheduledWorkers(ctx, data.slopDb, core.notifyWorker, core.slopbotWorker);
 
     const pagesConfig = findReviewedConfig(reviewed, "app", "pages", tier);
     const bundleDir = process.env.SLOP_RELEASE_BUNDLE?.trim() ?? "";
