@@ -153,7 +153,50 @@ export function simple(words: string[]): string[] {
 }
 
 /** One simple command of a shell line: its words with quotes taken off, where it runs, and the files its redirections write. */
-export interface Segment { words: string[]; dir: string; writes: string[] }
+export interface Segment { words: string[]; dir: string; writes: string[]; operandDir?: string }
+
+/** The directory an `env -C`/`--chdir` or `sudo -D`/`--chdir` option runs its command in, if it names one the guard can read. */
+function wrapperChdir(words: string[], dir: string): string | undefined {
+  let at = 0;
+  let found: string | undefined;
+  let unknown = false;
+  for (;;) {
+    while (/^[A-Za-z_]\w*=/.test(words[at] ?? "")) at++;
+    const verb = path.basename(words[at] ?? "");
+    if (verb !== "env" && verb !== "sudo") break;
+    const values = verb === "env" ? new Set(["--unset", "--split-string"]) : new Set(["--user", "--group", "--prompt", "--host", "--other-user", "--role", "--type"]);
+    const valueLetters = verb === "env" ? "uSa" : "ugphCUrtacRT";
+    const letter = verb === "env" ? "C" : "D";
+    const resolve = (target: string | undefined) => {
+      if (target === undefined || /[$`]/.test(target)) { unknown = true; return undefined; }
+      const expanded = target.replace(/^~(?=$|\/)/, os.homedir());
+      if (!path.isAbsolute(expanded) && unknown) return undefined;
+      unknown = false;
+      return path.resolve(found ?? dir, expanded);
+    };
+    for (at++; at < words.length; at++) {
+      const word = words[at]!;
+      if (/^[A-Za-z_]\w*=/.test(word)) continue;
+      if (word === "--") { at++; break; }
+      if (!word.startsWith("-") || word === "-") break;
+      if (word.startsWith("--")) {
+        if (word === "--chdir") found = resolve(words[++at]);
+        else if (word.startsWith("--chdir=")) found = resolve(word.slice("--chdir=".length));
+        else if (values.has(word)) at++;
+        continue;
+      }
+      for (let index = 1; index < word.length; index++) {
+        const option = word[index]!;
+        if (option === letter) { found = resolve(index + 1 < word.length ? word.slice(index + 1) : words[++at]); break; }
+        if (valueLetters.includes(option)) {
+          if (index === word.length - 1) at++;
+          break;
+        }
+      }
+    }
+  }
+  return unknown ? undefined : found;
+}
 
 /**
  * The simple commands of a shell line, split only on operators outside quotes, with heredoc bodies left out, `$(…)`
@@ -171,8 +214,9 @@ export function segments(command: string, cwd: string): Segment[] {
   };
   const endSegment = () => {
     endWord();
+    const operandDir = wrapperChdir(words, dir);
     words = simple(words);
-    if (words.length || writes.length) out.push({ words, dir, writes });
+    if (words.length || writes.length) out.push({ words, dir, writes, ...(operandDir ? { operandDir } : {}) });
     if (words[0] === "cd") {
       let operand: string | undefined;
       for (let at = 1; at < words.length; at++) {
@@ -275,16 +319,17 @@ const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe]
 
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes, operandDir }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes.filter(Boolean).map((target) => path.resolve(dir, target)),
+      ...(edits ? rest.filter((word) => !word.startsWith("-")).map((target) => path.resolve(operandDir ?? dir, target)) : [])];
   });
 }
 
 /** The files a shell command line deletes: the operands of `rm`, `git rm` and `unlink`, each resolved where it runs. */
 export function shellDeletes(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir }) => {
-    let base = dir, args = rest;
+  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, operandDir }) => {
+    let base = operandDir ?? dir, args = rest;
     if (verb === "git") {
       for (; args[0]?.startsWith("-"); args = args.slice(args[0] === "-C" || args[0] === "-c" ? 2 : 1)) if (args[0] === "-C" && args[1]) base = path.resolve(base, args[1]);
       if (args[0] !== "rm") return [];
