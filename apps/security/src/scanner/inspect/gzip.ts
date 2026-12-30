@@ -25,7 +25,7 @@ function latin1(bytes: Uint8Array): string {
 /** @throws {Error} */
 function gzipHeader(bytes: Uint8Array, archiveSha256: string, sourcePath: string, member: number, offset: number): { text: string; length: number } {
   const flags = bytes[3] ?? 0;
-  if (bytes.length < 18 || bytes[0] !== 0x1f || bytes[1] !== 0x8b || bytes[2] !== 8 || (flags & 0xe0) !== 0) throw new Error("Invalid gzip header");
+  if (bytes.length < 18 || bytes[0] !== 0x1f || bytes[1] !== 0x8b || bytes[2] !== 8 || (flags & 0xe0) !== 0 || (bytes[8] !== 0 && bytes[8] !== 2 && bytes[8] !== 4)) throw new Error("Invalid gzip header");
   let at = 10;
   const fields: Record<string, unknown> = {
     schema: "slop-gzip-header-v1",
