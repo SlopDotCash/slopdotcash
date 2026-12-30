@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust twenty-closeio-pipedrive crates", () => {
+    const root = makeTempDir("vs-emu-rust-twenty-closeio-pipedrive-");
+    writeFiles(root, {
+      "src/main.rs": ["use twenty::Client;", "use closeio::Client;", "use pipedrive::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["closeio", "pipedrive", "twenty"]);
+  });
+});
