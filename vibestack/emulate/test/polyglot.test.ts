@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin empuls-workvivo-firstup SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-empuls-workvivo-firstup-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.empuls.Client", "import com.workvivo.Client", "import com.firstup.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["empuls", "firstup", "workvivo"]);
+  });
+});
