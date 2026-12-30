@@ -565,9 +565,15 @@ describe("project CLI", () => {
       ).toBe(0);
       const deployParsed = parseJson(verifyDeploy.out()) as {
         readonly ok: boolean;
-        readonly data: { readonly receipt: { readonly ok: boolean; readonly probes: readonly { readonly url: string }[] } };
+        readonly data: {
+          readonly action: string;
+          readonly adopt: boolean;
+          readonly receipt: { readonly ok: boolean; readonly probes: readonly { readonly url: string }[] };
+        };
       };
       expect(deployParsed.ok).toBe(true);
+      expect(deployParsed.data.action).toBe("verify");
+      expect(deployParsed.data.adopt).toBe(false);
       expect(deployParsed.data.receipt.ok).toBe(true);
       expect(deployParsed.data.receipt.probes.map((probe) => probe.url)).toEqual([
         `${baseUrl}/`,
@@ -595,6 +601,22 @@ describe("project CLI", () => {
       expect(deployNormalized.data.url).toBe(baseUrl);
       expect(deployNormalized.data.receipt.baseUrl).toBe(baseUrl);
       expect(deployNormalized.data.receipt.probes.map((probe) => probe.url)).toEqual(deployParsed.data.receipt.probes.map((probe) => probe.url));
+
+      const verifyDeployAdopt = createRecorder();
+      expect(
+        await runCli({
+          argv: ["deploy", "--verify", "--url", baseUrl, "--adopt", "--json"],
+          commands,
+          rootDir: templateRoot,
+          cwd: templateRoot,
+          io: verifyDeployAdopt.io,
+        }),
+      ).toBe(0);
+      const deployAdopt = parseJson(verifyDeployAdopt.out()) as {
+        readonly data: { readonly action: string; readonly adopt: boolean };
+      };
+      expect(deployAdopt.data.action).toBe("verify");
+      expect(deployAdopt.data.adopt).toBe(false);
 
       const verifyLive = createRecorder();
       expect(

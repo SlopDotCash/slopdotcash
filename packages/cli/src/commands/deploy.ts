@@ -7,7 +7,7 @@ import { defineCommand } from "../runner.ts";
 import { normalizeOrigin } from "./verifyLive.ts";
 
 interface DeploySummary {
-  readonly action: "plan" | "deploy" | "destroy";
+  readonly action: "plan" | "deploy" | "destroy" | "verify";
   readonly stage: StageTarget["stage"];
   readonly stageKind: StageTarget["kind"];
   readonly config: string;
@@ -210,11 +210,11 @@ export const deployCommand = defineCommand({
         { throwOnFailure: false },
       );
       const data: DeploySummary = {
-        action: "deploy",
+        action: "verify",
         stage: target.stage,
         stageKind: target.kind,
         config: path.relative(ctx.rootDir, configPath),
-        adopt: Boolean(flags.adopt),
+        adopt: false,
         exitCode: receipt.ok ? 0 : 1,
         url: verifyUrl,
         receipt,
