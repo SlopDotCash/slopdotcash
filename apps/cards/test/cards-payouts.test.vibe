@@ -624,6 +624,24 @@ describe("payouts by bank transfer", () => {
     assert.deepStrictEqual((try world.all("SELECT decision FROM card_name_decisions ORDER BY decision_id")).map((row) => row.decision), ["another-person", "listed", "another-person"])
   })
 
+  it.effect(`A possible match is told once a day even when this month's amount is below US$25 or the project was already paid this month, and no tax-form alert follows it (spec/cards/payouts.md, "A payee's name is compared with the US Treasury's list, and a possible match waits for an administrator")`, () => effect {
+    const entry = { id: "sdn-7", names: ["DOE, Jane Mary"] }
+    const alert = { kind: "payee-name", mode: "live", day: "2027-02-01", count: 1 }
+    const small = try ready(live, [1000])
+    noForm(small)
+    paidBefore(small, nearLine)
+    list.names = { readAt: new Date(small.clock.now()).toISOString(), entries: [...listed, entry] }
+    try month(small)
+    try month(small)
+    assert.deepStrictEqual([sends(small).length, (try rowsOf(small)).length, small.alerts], [0, 0, [alert]])
+    const paid = try ready()
+    try month(paid)
+    list.names = { readAt: new Date(paid.clock.now()).toISOString(), entries: [...listed, entry] }
+    try month(paid)
+    try month(paid)
+    assert.deepStrictEqual([sends(paid).length, paid.alerts], [1, [alert]])
+  })
+
   it.effect(`A name with no Latin letters waits, is told, goes on for 90 days once an owner cleared it by hand, and never when it is the one on the list (spec/cards/payouts.md, "A payee's name is compared with the US Treasury's list, and a possible match waits for an administrator")`, () => effect {
     const world = try ready()
     const [account] = world.payouts.accounts

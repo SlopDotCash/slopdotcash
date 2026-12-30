@@ -1,4 +1,4 @@
-// spec/backend/taxForms.md, "An administrator is told once a day that a payment waits for a tax form"; spec/cards/payouts.md, "A payment is written down with its exact shares before anything is sent, once a month and from US$25"; spec/cards/payouts.md, "A share is in at most one payment that still counts"
+// spec/backend/taxForms.md, "An administrator is told once a day that a payment waits for a tax form"; spec/cards/payouts.md, "A payment is written down with its exact shares before anything is sent, once a month and from US$25"; spec/cards/payouts.md, "A share is in at most one payment that still counts"; spec/cards/payouts.md, "A payee's name is compared with the US Treasury's list, and a possible match waits for an administrator"
 import { tellTaxFormOnce } from "@repo/backend/payees/tax"
 import { isoNow } from "@repo/platform/clock"
 import { D1, first, rows, sql } from "@repo/platform/d1"
@@ -49,9 +49,12 @@ effect function planProject(repositoryId: number, mode: PaidMode, note: boolean)
   const month = start.slice(0, 7)
   const sums = try payoutSums(repositoryId, mode, start)
   const amount = payoutAmount(sums.fresh, sums.standing, sums.sent)
-  if (planStep(amount, sums.this_month === 1) !== "WritePayment") return nobody
   const named = try projectRow(repositoryId, mode)
   if (typeof named?.github_id === "number" && named.name !== null) try checkName(named.github_id, named.name, mode)
+  if (planStep(amount, sums.this_month === 1) !== "WritePayment") {
+    const checked = try projectRow(repositoryId, mode)
+    return { names: (checked?.name_undecided ?? 0) > 0 ? 1 : 0, form: false }
+  }
   const { gate, project, tax, taxAllows } = try gateOf(repositoryId, mode, { amountMinor: amount })
   const waiting: Waiting = { names: (project?.name_undecided ?? 0) > 0 ? 1 : 0, form: !note && mode === "live" && gate === "WaitsForTaxForm" && tax === "TaxFormMissing" }
   const off = takenOff(sums.standing, sums.sent)
