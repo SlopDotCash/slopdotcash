@@ -65,6 +65,12 @@ describe("copy and move", () => {
     expect(shellDeletes("mv -rt gen src/x", "/repo")).toEqual(["/repo/src/x"]);
     expect(shellWrites("ln -st gen src/x", "/repo")).toEqual(["/repo/gen/x"]);
     expect(decide({ tool: "Bash", command: "cp -rt test/traces src/x", cwd: "/repo" }).kind).toBe("ask");
+    expect(shellWrites("cp --target-dir=test/traces src/x", "/repo")).toEqual(["/repo/test/traces/x"]);
+    expect(shellWrites("cp --targ test/traces src/x", "/repo")).toEqual(["/repo/test/traces/x"]);
+    expect(shellWrites("mv --target-dir=gen src/x", "/repo")).toEqual(["/repo/gen/x"]);
+    expect(shellDeletes("mv --target-dir=gen src/x", "/repo")).toEqual(["/repo/src/x"]);
+    expect(shellWrites("ln --target-dir=gen src/x", "/repo")).toEqual(["/repo/gen/x"]);
+    expect(decide({ tool: "Bash", command: "cp --target-dir=test/traces src/x", cwd: "/repo" }).kind).toBe("ask");
   });
 
   it("counts the sources mv removes, and asks before either side touches evidence or a test", () => {
