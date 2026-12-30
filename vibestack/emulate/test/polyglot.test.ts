@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin erpnext-dolibarr-tryton SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-erpnext-dolibarr-tryton-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.erpnext.Client", "import com.dolibarr.Client", "import com.tryton.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["dolibarr", "erpnext", "tryton"]);
+  });
+});
