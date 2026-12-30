@@ -4721,7 +4721,7 @@
     },
     {
       "path": "spec/backend/submissionFeeTerms.md",
-      "sha256": "24a6aeb6cf96d88fc59acf60d40ae3c8a61c848777ebac8d52a478bb6090c01f",
+      "sha256": "5caffe671901026e822f5b481fecf51260e454f38d7dbbabbed90f0732712b49",
       "module": "backend__submissionFeeTerms",
       "stories": [
         {
