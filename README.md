@@ -1,6 +1,6 @@
 # Slop on Vibestack
 
-People help build your open-source project, and you get paid.
+Turn your open-source project's pull requests into money.
 [Slopbot](https://slop.cash/slopbot) asks new contributors to put $5 behind a pull
 request. Slop also runs private security reports, prizes and funded projects.
 
