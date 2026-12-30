@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin talkdesk-genesys-five9 SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-talkdesk-genesys-five9-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.talkdesk.Client", "import com.genesys.Client", "import com.five9.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["five9", "genesys", "talkdesk"]);
+  });
+});
