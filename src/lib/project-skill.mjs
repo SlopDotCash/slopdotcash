@@ -11,7 +11,7 @@ import {
   validIntegrationBranch,
 } from "./project-schema.mjs";
 
-const PROJECT_ID = /^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/u;
+const PROJECT_ID = /^[a-z0-9](?:[a-z0-9-]{0,41}[a-z0-9])?$/u;
 const REPOSITORY = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u;
 const DIGEST = /^[0-9a-f]{64}$/u;
 const USAGE_ADAPTERS = Object.freeze({
@@ -53,8 +53,14 @@ export function renderProjectSkill({
   const template = PROJECT_SKILL_TEMPLATES[role];
   const repository = manifest.repositories?.[0];
   const contribution = manifest.contribution;
+  const expectedSkillId =
+    role === "contributor"
+      ? `contribute-to-${manifest.id}`
+      : `review-${manifest.id}-contributions`;
   if (
+    skill?.id !== expectedSkillId ||
     skill?.sourcePath !== template ||
+    typeof manifest.id !== "string" ||
     !PROJECT_ID.test(manifest.id) ||
     !REPOSITORY.test(repository?.id ?? "") ||
     !validIntegrationBranch(repository?.integrationBranch) ||
