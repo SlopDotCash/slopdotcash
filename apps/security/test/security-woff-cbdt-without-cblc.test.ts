@@ -1,0 +1,51 @@
+// spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
+// Spec citation (WOFF — Web Open Font Format; OpenType 'CBDT' and
+// 'CBLC' tables): a WOFF file wraps an OpenType font, and the 'CBDT' table (Color Bitmap Data) holds the color bitmap glyph data that the 'CBLC' table (Color Bitmap Location) locates, so 'CBDT' is meaningful only alongside 'CBLC'. A WOFF directory with 'CBDT' but no 'CBLC' states color bitmap data that nothing locates. A WOFF
+// directory with 'CBDT' but no 'CBLC' is not a complete font.
+import { describe, expect, it } from "vitest";
+import { wellFormedImage } from "../src/scanner/inspect/images.ts";
+
+const u16 = (value: number): number[] => [(value >> 8) & 0xff, value & 0xff];
+const u32 = (value: number): number[] => [(value >>> 24) & 0xff, (value >>> 16) & 0xff, (value >>> 8) & 0xff, value & 0xff];
+const ascii = (text: string): number[] => [...text].map((char) => char.charCodeAt(0));
+const align4 = (value: number): number => Math.ceil(value / 4) * 4;
+const woffSized = (pairs: ReadonlyArray<readonly [string, number[], number?]>): Uint8Array => {
+  const directoryEnd = 44 + 20 * pairs.length;
+  let offset = directoryEnd;
+  const entries: number[] = [];
+  const data: number[] = [];
+  for (const [tag, table, orig] of pairs) {
+    entries.push(...ascii(tag), ...u32(offset), ...u32(table.length), ...u32(orig ?? table.length), ...u32(0));
+    data.push(...table, ...new Array<number>(align4(table.length) - table.length).fill(0));
+    offset += align4(table.length);
+  }
+  const head = [...ascii("wOFF"), ...u32(0x00010000), ...u32(offset), ...u16(pairs.length), ...u16(0)];
+  return new Uint8Array([...head, ...new Array<number>(44 - head.length).fill(0), ...entries, ...data]);
+};
+const woff = (tags: ReadonlyArray<string>): Uint8Array => woffSized(tags.map((tag) => [tag, [0, 0, 0, 0]] as const));
+
+describe("scanner WOFF CBDT without CBLC (WOFF wraps OpenType; OpenType CBDT/CBLC spec: CBDT is meaningful only alongside CBLC) (spec/security/admission.md, \"Every reviewed batch covers the next unreviewed inventory entries\")", () => {
+  it("admits a WOFF font whose CBDT table has its CBLC table", () => {
+    expect(wellFormedImage("a.woff", woff(["CBLC", "CBDT"]))).toBe("woff");
+    expect(wellFormedImage("a.woff", woff(["CBDT", "CBLC"]))).toBe("woff");
+    expect(wellFormedImage("a.woff", woff(["head", "CBLC", "CBDT"]))).toBe("woff");
+    expect(wellFormedImage("a.woff", woff(["CFF ", "head"]))).toBe("woff");
+  });
+  it("rejects a WOFF CBDT table with no CBLC table", () => {
+    expect(wellFormedImage("a.woff", woff(["CBDT"]))).toBeNull();
+    expect(wellFormedImage("a.woff", woff(["head", "CBDT"]))).toBeNull();
+    expect(wellFormedImage("a.woff", woff(["CBDT", "maxp", "head"]))).toBeNull();
+    expect(wellFormedImage("a.woff", woff(["CFF ", "CBDT"]))).toBeNull();
+  });
+  it("rejects a CBDT with no CBLC whatever its original length", () => {
+    expect(wellFormedImage("a.woff", woffSized([["head", [0, 0, 0, 0]], ["CBDT", [], 0]]))).toBeNull();
+    expect(wellFormedImage("a.woff", woffSized([["head", [0, 0, 0, 0]], ["CBDT", [0], 1]]))).toBeNull();
+    expect(wellFormedImage("a.woff", woffSized([["head", [0, 0, 0, 0]], ["CBDT", [0, 0], 2]]))).toBeNull();
+  });
+  it("rejects duplicate CBDT and CBLC tags in either order", () => {
+    expect(wellFormedImage("a.woff", woff(["CBDT", "CBDT", "CBLC"]))).toBeNull();
+    expect(wellFormedImage("a.woff", woff(["CBLC", "CBDT", "CBDT"]))).toBeNull();
+    expect(wellFormedImage("a.woff", woff(["CBLC", "CBLC", "CBDT"]))).toBeNull();
+    expect(wellFormedImage("a.woff", woff(["CBDT", "CBLC", "CBLC"]))).toBeNull();
+  });
+});
