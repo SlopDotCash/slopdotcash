@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees greytip-darwinbox-sumhr SDK imports", () => {
+    const root = makeTempDir("vs-emu-greytip-darwinbox-sumhr-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"greytip\";", "import x1 from \"darwinbox\";", "import x2 from \"sumhr\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["darwinbox", "greytip", "sumhr"]);
+  });
+});
