@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust taiga-plane-fibery crates", () => {
+    const root = makeTempDir("vs-emu-rust-taiga-plane-fibery-");
+    writeFiles(root, {
+      "src/main.rs": ["use taiga::Client;", "use plane::Client;", "use fibery::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["fibery", "plane", "taiga"]);
+  });
+});
