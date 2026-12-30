@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift smartsupp-tidio-liveperson SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-smartsupp-tidio-liveperson-");
+    writeFiles(root, {
+      "src/App.swift": ["import Smartsupp", "import Tidio", "import Liveperson"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["liveperson", "smartsupp", "tidio"]);
+  });
+});
