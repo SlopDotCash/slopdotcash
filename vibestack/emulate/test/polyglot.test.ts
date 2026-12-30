@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust servicenow-freshservice-jira crates", () => {
+    const root = makeTempDir("vs-emu-rust-servicenow-freshservice-jira-");
+    writeFiles(root, {
+      "src/main.rs": ["use servicenow::Client;", "use freshservice::Client;", "use jira::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["freshservice", "jira", "servicenow"]);
+  });
+});
