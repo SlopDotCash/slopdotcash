@@ -254,6 +254,9 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       noKey: [404, "not_found"],
     })
 
+    for (const taken of [`member-${ownerId}-tool`, `member-${ownerId}-tool-${repoId}`]) {
+      try area.sql("INSERT INTO project_applications (id, project_id, repository_key, manifest, manifest_sha256, acceptance_criteria, applicant_github_id, applicant_github_login, submitted_at, status, admin_notification) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'pending')", `taken-${taken}`, taken, `taken/${taken}`, JSON.stringify({ id: taken, status: "paused" }), "0".repeat(64), "Taken id fixture.", String(ownerId), `member-${ownerId}`, "2026-11-01T00:00:00.000Z")
+    }
     const registryBefore = try registryReads()
     const on = try flip(owner, true)
     const registryAfter = try registryReads()
@@ -282,8 +285,8 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       totals: try totals(),
     }, {
       on: [200, { repo: tool, reader: "administrator", on: true, listedAs: null }],
-      opened: [200, { repo: tool, projectId: `member-${ownerId}-tool` }],
-      stored: [{ id: `member-${ownerId}-tool`, status: "paused", revision: 1, tier: "unlisted", deposit: 0, cap: "0" }],
+      opened: [200, { repo: tool, projectId: `member-${ownerId}-tool-${repoId}-2` }],
+      stored: [{ id: `member-${ownerId}-tool-${repoId}-2`, status: "paused", revision: 1, tier: "unlisted", deposit: 0, cap: "0" }],
       scans: [{ n: 0 }],
       collectorRegistry: registryBefore,
       public: [],
