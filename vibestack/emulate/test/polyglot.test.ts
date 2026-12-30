@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names everfit-ptminder-pushpress hosts", () => {
+    const root = makeTempDir("vs-emu-everfit-ptminder-pushpress-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://api.everfit.com";',
+        'export const u1 = "https://api.ptminder.com";',
+        'export const u2 = "https://api.pushpress.com";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["everfit", "ptminder", "pushpress"]);
+  });
+});
