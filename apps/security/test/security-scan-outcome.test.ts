@@ -290,6 +290,9 @@ describe('Documents, videos and icons (spec/security/admission.md, "Every review
     const refused = [
       pdf({ catalog: "/OpenAction << /S /JavaScript /JS (app.alert\\(1\\)) >>" }),
       pdf({ catalog: "/OpenAction << /S /Laun#63h /F (x) >>" }),
+      pdf({ catalog: "/OpenAction << /S /URI /URI (https://example.invalid/) >>" }),
+      pdf({ catalog: "/AA << /O << /S /UR#49 /URI (https://example.invalid/) >> >>" }),
+      pdf({ catalog: "/OpenAction << /S /GoToR /F (other.pdf) /D [0 /Fit] >>" }),
       pdf({ catalog: "/Names << /EmbeddedFiles 9 0 R >>" }),
       pdf({ catalog: "/Encrypt 9 0 R" }),
       pdf({ packed: "<< /S /JavaScript >>" }),

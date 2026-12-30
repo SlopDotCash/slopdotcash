@@ -3,7 +3,7 @@ import { inflateSync } from "node:zlib";
 
 const MAX_OBJECT_STREAM_BYTES = 64 * 1024 * 1024;
 const MAX_COMMENT = 64;
-const ACTIVE_NAMES: ReadonlySet<string> = new Set(["JavaScript", "JS", "Launch", "EmbeddedFile", "EmbeddedFiles", "EF", "RichMedia", "XFA", "SubmitForm", "ImportData", "GoToE", "Encrypt"]);
+const ACTIVE_NAMES: ReadonlySet<string> = new Set(["JavaScript", "JS", "Launch", "EmbeddedFile", "EmbeddedFiles", "EF", "RichMedia", "XFA", "SubmitForm", "ImportData", "GoToE", "Encrypt", "URI", "GoToR", "ResetForm", "Sound", "Movie", "Hide", "Named", "SetOCGState", "Rendition", "Trans", "GoTo3DView"]);
 const OBJECT_KEYWORDS: ReadonlySet<string> = new Set(["true", "false", "null", "R"]);
 const WHITESPACE = "\0\t\n\f\r ";
 const DELIMITERS = "()<>[]{}/%";
