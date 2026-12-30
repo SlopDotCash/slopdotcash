@@ -161,40 +161,43 @@ export interface Segment { words: string[]; dir: string; writes: string[] }
  */
 export function segments(command: string, cwd: string): Segment[] {
   const out: Segment[] = [];
-  let dir: string = cwd, words: string[] = [], writes: string[] = [], word = "", quoted = false, redirect = false, heredocs: string[] = [];
+  let dir: string = cwd, words: string[] = [], writes: string[] = [], word = "", quoted = false, literal = false, redirect = false, heredocs: string[] = [], quotedWords: boolean[] = [];
   const subshells: Array<[string, string | undefined]> = [];
   let prevDir: string | undefined;
   const endWord = () => {
     if (word !== "" || quoted) {
-      if (redirect) { writes.push(word); redirect = false; } else words.push(word);
+      if (redirect) { writes.push(word); redirect = false; } else { words.push(word); quotedWords.push(quoted || literal); }
     }
-    word = ""; quoted = false;
+    word = ""; quoted = false; literal = false;
   };
   const endSegment = () => {
     endWord();
+    const rawCount = words.length;
     words = simple(words);
+    const flags = quotedWords.slice(rawCount - words.length);
     if (words.length || writes.length) out.push({ words, dir, writes });
     if (words[0] === "cd") {
-      let operand: string | undefined;
+      let operand: string | undefined, operandQuoted = false;
       for (let at = 1; at < words.length; at++) {
-        if (words[at] === "--") { operand = words[at + 1]; break; }
+        if (words[at] === "--") { operand = words[at + 1]; operandQuoted = flags[at + 1] ?? false; break; }
         if (/^-[LPe@]+$/.test(words[at]!)) continue;
         operand = words[at];
+        operandQuoted = flags[at] ?? false;
         break;
       }
-      const target = operand === undefined ? os.homedir() : operand.replace(/^~(?=$|\/)/, os.homedir());
+      const target = operand === undefined ? os.homedir() : operandQuoted ? operand : operand.replace(/^~(?=$|\/)/, os.homedir());
       if (operand === "-") { if (prevDir !== undefined) { const back = prevDir; prevDir = dir; dir = back; } }
-      else if (operand !== undefined && /^~[+-](?=$|\/)/.test(operand)) {
+      else if (operand !== undefined && !operandQuoted && /^~[+-](?=$|\/)/.test(operand)) {
         const base = operand[1] === "-" ? prevDir : dir;
         if (base !== undefined) { prevDir = dir; dir = path.resolve(base, `.${operand.slice(2)}`); }
       }
       else if (!/[$`]/.test(target)) { prevDir = dir; dir = path.resolve(dir, target); }
     }
-    words = []; writes = [];
+    words = []; writes = []; quotedWords = [];
   };
   for (let i = 0; i < command.length; i++) {
     const c = command[i]!;
-    if (c === "\\" && i + 1 < command.length) { word += command[++i]; continue; }
+    if (c === "\\" && i + 1 < command.length) { word += command[++i]; literal = true; continue; }
     if (c === "'" || c === '"') {
       const close = c === "'" ? endOfSingle(command, i) : endOfDouble(command, i);
       const body = command.slice(i + 1, close);
