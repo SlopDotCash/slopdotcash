@@ -280,7 +280,7 @@ const inPlace = (word: string) => /^--in-p(?:l(?:a(?:c(?:e)?)?)?)?(?:=|$)/.test(
  */
 function editFiles(verb: string, rest: string[]): string[] {
   const scriptLetters = verb === "sed" ? "ef" : "eE";
-  const valueLetters = verb === "perl" ? "MI" : "";
+  const valueLetters = verb === "perl" ? "MI" : "l";
   let hasScript = false, options = true;
   const operands: string[] = [];
   for (let at = 0; at < rest.length; at++) {
@@ -290,7 +290,9 @@ function editFiles(verb: string, rest: string[]): string[] {
       if (word.startsWith("--")) {
         const name = word.slice(2).split("=")[0]!;
         const scriptOption = verb === "sed" && name.length >= 2 && ("expression".startsWith(name) || "file".startsWith(name));
+        const lineLength = verb === "sed" && name.length >= 4 && "line-length".startsWith(name);
         if (scriptOption) { hasScript = true; if (!word.includes("=")) at++; }
+        else if (lineLength && !word.includes("=")) at++;
         continue;
       }
       const cluster = word.slice(1);
