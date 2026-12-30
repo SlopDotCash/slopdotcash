@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust orum-nooks-nextiva crates", () => {
+    const root = makeTempDir("vs-emu-rust-orum-nooks-nextiva-");
+    writeFiles(root, {
+      "src/main.rs": ["use orum::Client;", "use nooks::Client;", "use nextiva::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["nextiva", "nooks", "orum"]);
+  });
+});
