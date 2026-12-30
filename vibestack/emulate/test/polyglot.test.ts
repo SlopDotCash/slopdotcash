@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust cognitoforms-formstack-paperform crates", () => {
+    const root = makeTempDir("vs-emu-rust-cognitoforms-formstack-paperform-");
+    writeFiles(root, {
+      "src/main.rs": ["use cognitoforms::Client;", "use formstack::Client;", "use paperform::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["cognitoforms", "formstack", "paperform"]);
+  });
+});
