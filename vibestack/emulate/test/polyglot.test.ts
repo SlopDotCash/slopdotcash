@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names cognitoforms-formstack-paperform hosts", () => {
+    const root = makeTempDir("vs-emu-cognitoforms-formstack-paperform-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://api.cognitoforms.com";',
+        'export const u1 = "https://api.formstack.com";',
+        'export const u2 = "https://api.paperform.com";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["cognitoforms", "formstack", "paperform"]);
+  });
+});
