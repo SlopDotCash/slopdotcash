@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees myob-freeagent-clearbooks SDK imports", () => {
+    const root = makeTempDir("vs-emu-myob-freeagent-clearbooks-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "myob";',
+        'import x1 from "freeagent";',
+        'import x2 from "clearbooks";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["clearbooks", "freeagent", "myob"]);
+  });
+});
