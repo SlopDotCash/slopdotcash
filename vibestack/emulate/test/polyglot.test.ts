@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin stoplight-postman-insomnia SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-stoplight-postman-insomnia-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.stoplight.Client", "import com.postman.Client", "import com.insomnia.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["insomnia", "postman", "stoplight"]);
+  });
+});
