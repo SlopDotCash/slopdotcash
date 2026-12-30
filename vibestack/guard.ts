@@ -279,11 +279,37 @@ function operands(words: string[]): string[] {
   return at === -1 ? words.filter((word) => !word.startsWith("-")) : [...words.slice(0, at).filter((word) => !word.startsWith("-")), ...words.slice(at + 1)];
 }
 
+/** The files a `sed -i` or `perl -i` edits: its operands after `--` included, its script (an `-e`/`-f` value, or the first operand) left out. */
+function editFiles(verb: string, rest: string[]): string[] {
+  const scriptLetters = verb === "sed" ? "ef" : "eE";
+  const valueLetters = verb === "sed" ? "ef" : "eEMIxD";
+  const files: string[] = [];
+  let script = false, afterDashDash = false;
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (afterDashDash) { files.push(word); continue; }
+    if (word === "--") { afterDashDash = true; continue; }
+    if (!word.startsWith("-") || word === "-") { files.push(word); continue; }
+    if (word.startsWith("--")) {
+      if (/^--(expression|file)$/.test(word)) { script = true; at++; }
+      else if (/^--(expression|file)=/.test(word)) script = true;
+      continue;
+    }
+    for (let index = 1; index < word.length; index++) {
+      const option = word[index]!;
+      if (scriptLetters.includes(option)) script = true;
+      if (valueLetters.includes(option)) { if (index === word.length - 1) at++; break; }
+      if (!/[a-zA-Z]/.test(option)) break;
+    }
+  }
+  return script ? files : files.slice(1);
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? (verb === "tee" ? operands(rest) : rest.filter((word) => !word.startsWith("-"))) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? (verb === "tee" ? operands(rest) : editFiles(verb!, rest)) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 

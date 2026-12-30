@@ -60,5 +60,8 @@ describe("dash-prefixed operands after --", () => {
     expect(shellDeletes("unlink -- -x", "/repo")).toEqual(["/repo/-x"]);
     expect(shellWrites("echo x | tee -- -f", "/repo")).toEqual(["/repo/-f"]);
     expect(shellDeletes("rm -f src/x", "/repo")).toEqual(["/repo/src/x"]);
+    expect(shellWrites("sed -i 's/a/b/' -- -x.ts", "/repo")).toEqual(["/repo/-x.ts"]);
+    expect(shellWrites("perl -i -pe 's/a/b/' -- -x.ts", "/repo")).toEqual(["/repo/-x.ts"]);
+    expect(shellWrites("sed -i -e 's/a/b/' src/y.ts", "/repo")).toEqual(["/repo/src/y.ts"]);
   });
 });
