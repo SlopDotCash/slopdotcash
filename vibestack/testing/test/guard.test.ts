@@ -33,6 +33,8 @@ describe("shellWrites", () => {
     expect(shellWrites("echo x | cd gen; echo x > f", "/repo")).toEqual(["/repo/f"]);
     expect(shellWrites("cd gen & echo x > f", "/repo")).toEqual(["/repo/f"]);
     expect(shellWrites("cd gen || echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("echo x |\ncd gen; echo x > f", "/repo")).toEqual(["/repo/f"]);
+    expect(shellWrites("echo x |\n\ncd gen; echo x > f", "/repo")).toEqual(["/repo/f"]);
   });
 });
 
