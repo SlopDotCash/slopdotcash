@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust opencart-snipcart-aweber crates", () => {
+    const root = makeTempDir("vs-emu-rust-opencart-snipcart-aweber-");
+    writeFiles(root, {
+      "src/main.rs": ["use opencart::Client;", "use snipcart::Client;", "use aweber::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["aweber", "opencart", "snipcart"]);
+  });
+});
