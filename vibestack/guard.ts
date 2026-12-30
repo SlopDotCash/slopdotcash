@@ -270,8 +270,8 @@ const command = (words: string[]) => {
   return words.slice(at);
 };
 
-/** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place` (or an unambiguous abbreviation like `--in-p`), not perl's `-M…`, `-I…` or `-e`. */
-const inPlace = (word: string) => /^--in-p(?:l(?:a(?:c(?:e)?)?)?)?(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
+/** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place` (or any unambiguous abbreviation, `--i` through `--in-place`), not perl's `-M…`, `-I…` or `-e`. */
+const inPlace = (word: string) => /^--i(?:n(?:-(?:p(?:l(?:a(?:c(?:e)?)?)?)?)?)?)?(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
 /**
  * The files `sed -i` or `perl -i` edits: its operands past the script. A script given with `-e`/`-f` (sed) or `-e`/`-E`
@@ -289,8 +289,8 @@ function editFiles(verb: string, rest: string[]): string[] {
     if (options && word.length > 1 && word.startsWith("-")) {
       if (word.startsWith("--")) {
         const name = word.slice(2).split("=")[0]!;
-        const scriptOption = verb === "sed" && name.length >= 2 && ("expression".startsWith(name) || "file".startsWith(name));
-        const lineLength = verb === "sed" && name.length >= 4 && "line-length".startsWith(name);
+        const scriptOption = verb === "sed" && name.length >= 1 && ("expression".startsWith(name) || "file".startsWith(name));
+        const lineLength = verb === "sed" && name.length >= 1 && "line-length".startsWith(name);
         if (scriptOption) { hasScript = true; if (!word.includes("=")) at++; }
         else if (lineLength && !word.includes("=")) at++;
         continue;
