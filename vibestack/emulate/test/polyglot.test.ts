@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names commoninja-powr-dorik hosts", () => {
+    const root = makeTempDir("vs-emu-commoninja-powr-dorik-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.commoninja.com\";", "export const u1 = \"https://api.powr.com\";", "export const u2 = \"https://api.dorik.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["commoninja", "dorik", "powr"]);
+  });
+});
