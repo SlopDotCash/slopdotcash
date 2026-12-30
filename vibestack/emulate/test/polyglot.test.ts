@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin nusii-bidsketch-conga SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-nusii-bidsketch-conga-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.nusii.Client", "import com.bidsketch.Client", "import com.conga.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bidsketch", "conga", "nusii"]);
+  });
+});
