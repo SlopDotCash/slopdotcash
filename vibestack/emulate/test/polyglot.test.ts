@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin anydo-things-bear SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-anydo-things-bear-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.anydo.Client", "import com.things.Client", "import com.bear.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["anydo", "bear", "things"]);
+  });
+});
