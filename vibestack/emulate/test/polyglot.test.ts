@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees heartbeat-bettermode-nasio SDK imports", () => {
+    const root = makeTempDir("vs-emu-heartbeat-bettermode-nasio-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"heartbeat\";", "import x1 from \"bettermode\";", "import x2 from \"nasio\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bettermode", "heartbeat", "nasio"]);
+  });
+});
