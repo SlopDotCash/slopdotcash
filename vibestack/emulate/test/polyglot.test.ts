@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names startmail-counterback-vivaldi hosts", () => {
+    const root = makeTempDir("vs-emu-startmail-counterback-vivaldi-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.startmail.com\";", "export const u1 = \"https://api.counterback.com\";", "export const u2 = \"https://api.vivaldi.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["counterback", "startmail", "vivaldi"]);
+  });
+});
