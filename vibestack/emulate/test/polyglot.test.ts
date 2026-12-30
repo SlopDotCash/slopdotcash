@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin discourse-flarum-nodebb SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-discourse-flarum-nodebb-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.discourse.Client", "import com.flarum.Client", "import com.nodebb.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["discourse", "flarum", "nodebb"]);
+  });
+});
