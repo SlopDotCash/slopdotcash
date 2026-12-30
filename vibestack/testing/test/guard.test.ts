@@ -27,6 +27,13 @@ describe("shellWrites", () => {
     expect(shellWrites("cd -- gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("cd gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
   });
+
+  it("resolves writes where pushd and popd put them", () => {
+    expect(shellWrites("pushd gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("pushd -- gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("pushd gen && echo x > f && popd && echo y > g", "/repo")).toEqual(["/repo/gen/f", "/repo/g"]);
+    expect(shellWrites("popd && echo x > f", "/repo")).toEqual(["/repo/f"]);
+  });
 });
 
 describe("decide remote commands", () => {
