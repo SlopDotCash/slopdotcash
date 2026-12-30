@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees opencart-snipcart-aweber SDK imports", () => {
+    const root = makeTempDir("vs-emu-opencart-snipcart-aweber-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "opencart";',
+        'import x1 from "snipcart";',
+        'import x2 from "aweber";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["aweber", "opencart", "snipcart"]);
+  });
+});
