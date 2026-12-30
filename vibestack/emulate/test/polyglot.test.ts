@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees malbek-agiloft-icertis SDK imports", () => {
+    const root = makeTempDir("vs-emu-malbek-agiloft-icertis-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"malbek\";", "import x1 from \"agiloft\";", "import x2 from \"icertis\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["agiloft", "icertis", "malbek"]);
+  });
+});
