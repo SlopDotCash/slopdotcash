@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift qualtrics-medallia-sprig SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-qualtrics-medallia-sprig-");
+    writeFiles(root, {
+      "src/App.swift": ["import Qualtrics", "import Medallia", "import Sprig"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["medallia", "qualtrics", "sprig"]);
+  });
+});
