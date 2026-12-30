@@ -205,7 +205,7 @@ export function wellFormedMp4(bytes: Uint8Array): boolean {
     seen.add(type);
     offset += size;
   }
-  return offset === bytes.length && seen.has("moov") && (seen.has("mdat") || seen.has("moof"));
+  return offset === bytes.length && seen.has("moov") && seen.has("mdat");
 }
 
 interface Element {
