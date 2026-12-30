@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names legion-quinyx-tamigo hosts", () => {
+    const root = makeTempDir("vs-emu-legion-quinyx-tamigo-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://api.legion.com";',
+        'export const u1 = "https://api.quinyx.com";',
+        'export const u2 = "https://api.tamigo.com";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["legion", "quinyx", "tamigo"]);
+  });
+});
