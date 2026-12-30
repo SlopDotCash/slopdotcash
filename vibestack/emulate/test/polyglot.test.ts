@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin yokoy-payhawk-moss SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-yokoy-payhawk-moss-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.yokoy.Client", "import com.payhawk.Client", "import com.moss.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["moss", "payhawk", "yokoy"]);
+  });
+});
