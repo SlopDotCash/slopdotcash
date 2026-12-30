@@ -700,6 +700,9 @@ const PYTHON_SDK_TO_SERVICE: Readonly<Record<string, string>> = {
   elevenlabs: "elevenlabs",
   deepgram: "deepgram",
   sendgrid: "sendgrid",
+  api2pdf: "api2pdf",
+  pdfmonkey: "pdfmonkey",
+  docspring: "docspring",
 };
 
 const SWIFT_SDK_TO_SERVICE: Readonly<Record<string, string>> = {
