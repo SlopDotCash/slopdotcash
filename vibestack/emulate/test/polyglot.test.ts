@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift superhuman-boomerang-lessannoyingcrm SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-superhuman-boomerang-lessannoyingcrm-");
+    writeFiles(root, {
+      "src/App.swift": ["import Superhuman", "import Boomerang", "import Lessannoyingcrm"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["boomerang", "lessannoyingcrm", "superhuman"]);
+  });
+});
