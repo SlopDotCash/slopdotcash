@@ -186,7 +186,36 @@ export function segments(command: string, cwd: string): Segment[] {
         if (at >= 0 && at < dirStack.length) dirStack.splice(at, 1);
       }
     }
-    if (words[0] === "cd" || (words[0] === "pushd" && words[1] !== undefined && !/^[+-]\d+$/.test(words[1]) && !words.includes("-n"))) {
+    if (words[0] === "pushd") {
+      const args = words.slice(1);
+      const noCd = args.includes("-n");
+      const operand = args.find((w) => w !== "-n" && w !== "--");
+      if (operand === undefined) {
+        // Bare pushd swaps the current directory with the top saved entry.
+        if (!noCd && dirStack.length) { const top = dirStack.pop()!; dirStack.push(dir); dir = top; }
+      } else if (/^[+-]\d+$/.test(operand)) {
+        // pushd +N / -N rotates the directory stack so that entry becomes current
+        // (+N counts from the current directory, -N from the oldest saved entry).
+        if (!noCd) {
+          const dirs = [dir, ...[...dirStack].reverse()];
+          const at = operand.startsWith("+") ? Number(operand.slice(1)) : dirs.length - 1 - Number(operand.slice(1));
+          if (at > 0 && at < dirs.length) {
+            const rotated = [...dirs.slice(at), ...dirs.slice(0, at)];
+            dir = rotated[0]!;
+            dirStack.length = 0;
+            dirStack.push(...rotated.slice(1).reverse());
+          }
+        }
+      } else {
+        const target = operand.replace(/^~(?=$|\/)/, os.homedir());
+        if (!/[$`]/.test(target) && target !== "-") {
+          // pushd -n dir only records dir on the stack for a later popd; the shell stays put.
+          if (noCd) dirStack.push(path.resolve(dir, target));
+          else { dirStack.push(dir); dir = path.resolve(dir, target); }
+        }
+      }
+    }
+    if (words[0] === "cd") {
       let operand: string | undefined;
       for (let at = 1; at < words.length; at++) {
         if (words[at] === "--") { operand = words[at + 1]; break; }
@@ -195,7 +224,7 @@ export function segments(command: string, cwd: string): Segment[] {
         break;
       }
       const target = operand === undefined ? os.homedir() : operand.replace(/^~(?=$|\/)/, os.homedir());
-      if (!/[$`]/.test(target) && target !== "-") { if (words[0] === "pushd") dirStack.push(dir); dir = path.resolve(dir, target); }
+      if (!/[$`]/.test(target) && target !== "-") dir = path.resolve(dir, target);
     }
     words = []; writes = [];
   };
