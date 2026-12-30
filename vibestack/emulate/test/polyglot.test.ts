@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees servicenow-freshservice-jira SDK imports", () => {
+    const root = makeTempDir("vs-emu-servicenow-freshservice-jira-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"servicenow\";", "import x1 from \"freshservice\";", "import x2 from \"jira\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["freshservice", "jira", "servicenow"]);
+  });
+});
