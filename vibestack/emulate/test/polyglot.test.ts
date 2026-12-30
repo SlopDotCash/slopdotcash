@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees instapage-landingi-swipepages SDK imports", () => {
+    const root = makeTempDir("vs-emu-instapage-landingi-swipepages-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "instapage";',
+        'import x1 from "landingi";',
+        'import x2 from "swipepages";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["instapage", "landingi", "swipepages"]);
+  });
+});
