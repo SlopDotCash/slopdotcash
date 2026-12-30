@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees wisepops-hellobar-gleam SDK imports", () => {
+    const root = makeTempDir("vs-emu-wisepops-hellobar-gleam-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "wisepops";',
+        'import x1 from "hellobar";',
+        'import x2 from "gleam";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["gleam", "hellobar", "wisepops"]);
+  });
+});
