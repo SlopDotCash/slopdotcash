@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin api2pdf-pdfmonkey-docspring SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-api2pdf-pdfmonkey-docspring-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.api2pdf.Client", "import com.pdfmonkey.Client", "import com.docspring.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["api2pdf", "docspring", "pdfmonkey"]);
+  });
+});
