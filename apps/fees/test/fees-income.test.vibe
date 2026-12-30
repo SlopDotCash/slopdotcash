@@ -669,6 +669,7 @@ layer(Layer.merge(Started, NodeServices.layer), { excludeTestServices: true, tim
     const missing = try inspected(asFetch(cloudflare(matching.filter((binding) => binding.name !== "RPC_URL_BASE"), []).handler), temp)
     const extra = try inspected(asFetch(cloudflare([...matching, { name: "UNKNOWN", type: "plain_text", text: "PRIVATE_URL_MUST_NOT_RETURN" }], []).handler), temp)
     const wrongKind = try inspected(asFetch(cloudflare(matching.map((binding) => binding.name === "RPC_URL_SOLANA" ? { ...binding, type: "plain_text" } : binding), []).handler), temp)
+    const drifted = try inspected(asFetch(cloudflare(matching.map((binding) => binding.name === "FEE_CONVERTER_MODE" ? { ...binding, text: "drifted-mode" } : binding), []).handler), temp)
     const afterWrongKind = try fs.readFileString(`${temp}/fee-worker-bindings.json`)
     const solanaRpcs = new Set(["RPC_URL_SOLANA", "SOLANA_RECOVERY_RPC_URL"])
     const withoutSolanaRpcs = matching.filter((binding) => !solanaRpcs.has(binding.name))
@@ -684,7 +685,7 @@ layer(Layer.merge(Started, NodeServices.layer), { excludeTestServices: true, tim
       providers: [report?.solanaPrimary, report?.solanaRecovery, report?.solanaKeyPresent, report?.sourceMatchesCheckout],
       private: [written, afterWrongKind].some((text) => text.includes("PRIVATE_") || text.includes("private-token")),
       mode,
-      refused: [missing, extra, wrongKind, optionalWrongKind],
+      refused: [missing, extra, wrongKind, optionalWrongKind, drifted],
       defaulted: typeof defaulted === "string" ? defaulted : [defaulted.bindings, defaulted.solanaPrimary, defaulted.solanaRecovery, defaulted.sourceMatchesCheckout],
       sourceDefaultsUnproved: [unmatched, recoveryWrongKind],
     }, {
@@ -700,6 +701,7 @@ layer(Layer.merge(Started, NodeServices.layer), { excludeTestServices: true, tim
         "The deployed fee Worker bindings differ from the reviewed configuration: missing none; extra UNKNOWN; wrong kind none",
         "The deployed fee Worker bindings differ from the reviewed configuration: missing none; extra none; wrong kind RPC_URL_SOLANA",
         "The deployed fee Worker bindings differ from the reviewed configuration: missing none; extra none; wrong kind JUPITER_API_KEY",
+        "The deployed fee Worker bindings differ from the reviewed configuration: missing none; extra none; wrong kind none; settings differ FEE_CONVERTER_MODE",
       ],
       defaulted: [{ missing: [], extra: [], wrongKind: [] }, "solana-public-default", "allnodes-publicnode-default", true],
       sourceDefaultsUnproved: [

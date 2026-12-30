@@ -189,6 +189,7 @@ export effect function inspectFeeWorker(args: ReadonlyArray<string>) {
   const plaintext = new Map(bindings.filter((binding) => binding.type === "plain_text").map((binding) => [binding.name, binding.text] as const))
   const matched = pin.sourceMatchesCheckout
   const comparison = compareBindings(expectedBindings(reviewed.vars, environment, matched), bindings)
+  const mismatchedSettings = Object.entries(reviewed.vars).filter(([name, value]) => plaintext.has(name) && plaintext.get(name) !== value).map(([name]) => name).sort()
   const report = {
     schemaVersion: 1,
     worker: reviewed.name,
@@ -216,8 +217,8 @@ export effect function inspectFeeWorker(args: ReadonlyArray<string>) {
   const text = JSON.stringify(report)
   try privateFile(runnerTemp, "fee-worker-bindings.json", `${JSON.stringify(report, null, 2)}\n`)
   try Console.log(text)
-  if (comparison.missing.length + comparison.extra.length + comparison.wrongKind.length > 0) {
-    throw failed(`The deployed fee Worker bindings differ from the reviewed configuration: missing ${comparison.missing.join(",") || "none"}; extra ${comparison.extra.join(",") || "none"}; wrong kind ${comparison.wrongKind.join(",") || "none"}`)
+  if (comparison.missing.length + comparison.extra.length + comparison.wrongKind.length + mismatchedSettings.length > 0) {
+    throw failed(`The deployed fee Worker bindings differ from the reviewed configuration: missing ${comparison.missing.join(",") || "none"}; extra ${comparison.extra.join(",") || "none"}; wrong kind ${comparison.wrongKind.join(",") || "none"}${mismatchedSettings.length > 0 ? `; settings differ ${mismatchedSettings.join(",")}` : ""}`)
   }
   return report
 }
