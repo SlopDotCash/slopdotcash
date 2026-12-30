@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin instantly-woodpecker-mixmax SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-instantly-woodpecker-mixmax-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.instantly.Client", "import com.woodpecker.Client", "import com.mixmax.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["instantly", "mixmax", "woodpecker"]);
+  });
+});
