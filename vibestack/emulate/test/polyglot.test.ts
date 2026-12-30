@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees hive-paymo-ntask SDK imports", () => {
+    const root = makeTempDir("vs-emu-hive-paymo-ntask-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "hive";',
+        'import x1 from "paymo";',
+        'import x2 from "ntask";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["hive", "ntask", "paymo"]);
+  });
+});
