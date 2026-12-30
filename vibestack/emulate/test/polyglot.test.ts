@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin flowlu-groove-lightspeed SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-flowlu-groove-lightspeed-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.flowlu.Client", "import com.groove.Client", "import com.lightspeed.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["flowlu", "groove", "lightspeed"]);
+  });
+});
