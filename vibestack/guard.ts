@@ -192,8 +192,9 @@ export function segments(command: string, cwd: string): Segment[] {
   };
   const endSegment = () => {
     endWord();
+    const operandDir = wrapperChdir(words, dir);
     words = simple(words);
-    if (words.length || writes.length) out.push({ words, dir, writes });
+    if (words.length || writes.length) out.push({ words, dir, writes, ...(operandDir ? { operandDir } : {}) });
     if (words[0] === "cd") {
       let operand: string | undefined;
       for (let at = 1; at < words.length; at++) {
