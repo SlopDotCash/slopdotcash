@@ -215,6 +215,8 @@ function wellFormedSfnt(bytes: Uint8Array): boolean {
   const count = uint16(bytes, 4);
   const directoryEnd = 12 + 16 * count;
   if (count === 0 || directoryEnd > bytes.length) return false;
+  const selector = Math.floor(Math.log2(count));
+  if (uint16(bytes, 6) !== 16 * 2 ** selector || uint16(bytes, 8) !== selector || uint16(bytes, 10) !== 16 * count - 16 * 2 ** selector) return false;
   const tables = directory(bytes, 12, count, 16, (index) => ({ tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 8), length: uint32(bytes, index + 12) }));
   const end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
   const head = tables?.findLast((table) => table.tag === "head" || table.tag === "bhed");
