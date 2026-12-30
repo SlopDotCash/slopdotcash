@@ -3,8 +3,10 @@
 `snapshot.json` in this directory is the aggregate-only dataset behind the
 "Who builds on Slop." section on `/sponsors`. It is committed here so the page
 cites a fixed artifact rather than a third-party deployment. The site does not
-recompute it; `src/lib/who-builds.ts` imports this file directly and carries
-its SHA-256, and a unit test fails if the file and the hash ever disagree.
+recompute it; `packages/frontend/src/projections/statistics.ts` imports
+`snapshot.json` directly, its SHA-256 is pinned in `spec/frontend/views.md`
+(and in `frozen.json`, which also pins this note), and a check fails if the
+file and the hash ever disagree.
 
 SHA-256: `edc05b350e371c50e0b5f72d01c92ea626ed03e23474febd5ddaf0f85c7df306`
 
@@ -13,7 +15,8 @@ The collection and aggregation scripts live in that page's repository
 (`scripts/collect.py`, `scripts/enrich.py`, `scripts/aggregate.py`); nothing
 in this repository runs them. To refresh: run them, commit the new
 `snapshot.json` under a new dated directory here with this note, then point
-the import and the hash in `src/lib/who-builds.ts` at it.
+the import in `packages/frontend/src/projections/statistics.ts` and the
+pinned hashes in `spec/frontend/views.md` and `frozen.json` at it.
 
 ## What was measured
 
