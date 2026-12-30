@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust fillout-formspark-getform crates", () => {
+    const root = makeTempDir("vs-emu-rust-fillout-formspark-getform-");
+    writeFiles(root, {
+      "src/main.rs": ["use fillout::Client;", "use formspark::Client;", "use getform::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["fillout", "formspark", "getform"]);
+  });
+});
