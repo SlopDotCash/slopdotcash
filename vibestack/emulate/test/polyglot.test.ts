@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust pinwheel-argyle-qonto crates", () => {
+    const root = makeTempDir("vs-emu-rust-pinwheel-argyle-qonto-");
+    writeFiles(root, {
+      "src/main.rs": ["use pinwheel::Client;", "use argyle::Client;", "use qonto::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["argyle", "pinwheel", "qonto"]);
+  });
+});
