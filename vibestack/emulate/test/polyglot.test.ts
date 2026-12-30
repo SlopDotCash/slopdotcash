@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees airfocus-dragonboat-craftio SDK imports", () => {
+    const root = makeTempDir("vs-emu-airfocus-dragonboat-craftio-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"airfocus\";", "import x1 from \"dragonboat\";", "import x2 from \"craftio\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["airfocus", "craftio", "dragonboat"]);
+  });
+});
