@@ -60,5 +60,9 @@ describe("input redirections", () => {
     expect(shellDeletes("rm src/x.test.ts 0<&-", "/repo")).toEqual(["/repo/src/x.test.ts"]);
     expect(shellWrites("cat < src/input.ts > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("cat <>gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("tee gen/f < <(echo x)", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellDeletes("rm src/x.test.ts < <(echo x)", "/repo")).toEqual(["/repo/src/x.test.ts"]);
+    expect(shellWrites("cat < <(echo x) > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("tee gen/f < <(echo $(echo x) \")\")", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
