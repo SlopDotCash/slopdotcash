@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift acumatica-epicor-infor SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-acumatica-epicor-infor-");
+    writeFiles(root, {
+      "src/App.swift": ["import Acumatica", "import Epicor", "import Infor"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["acumatica", "epicor", "infor"]);
+  });
+});
