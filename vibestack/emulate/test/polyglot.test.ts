@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust mural-lucidspark-conceptboard crates", () => {
+    const root = makeTempDir("vs-emu-rust-mural-lucidspark-conceptboard-");
+    writeFiles(root, {
+      "src/main.rs": ["use mural::Client;", "use lucidspark::Client;", "use conceptboard::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["conceptboard", "lucidspark", "mural"]);
+  });
+});
