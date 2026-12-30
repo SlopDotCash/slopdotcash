@@ -108,7 +108,7 @@ export interface Addresses {
 
 export type Row = Readonly<Record<string, unknown>>;
 
-export type CardService = "missing" | "off" | "test" | "live";
+export type CardService = "missing" | "off" | "test" | "live" | "recording" | "paying";
 
 export type Method = "GET" | "POST" | "PUT";
 

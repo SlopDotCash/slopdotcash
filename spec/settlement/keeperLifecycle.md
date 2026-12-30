@@ -205,6 +205,26 @@ pure def sometimesOriginalWinsAfterReplacement(k: Lifecycle): bool = k.journal.a
 pure def sometimesHeldAcrossMidnight(k: Lifecycle): bool = k.journal.gasHeld and k.journal.day > 0
 ```
 
+### An unmined send for a held account is withdrawn by an empty transfer at the same nonce
+
+A payment can be signed and not yet mined when its account is
+[held](./payoutHoldGate.md). Left alone, its nonce would hold up every later
+one. The keeper signs an empty transfer to itself at that nonce with the fee
+replacement step's next fees. It needs no activation flag and no wait, because
+the send must not reach the chain. The withdrawal is one more retained attempt
+of that nonce, with its own reserve, so either one may be the finalized winner
+and one outcome still settles the nonce.
+
+```quint
+pure def canWithdraw(k: Lifecycle, runId: int, bytes: int, extraFee: int): bool =
+  val proposed = replacementFees(k)
+  matchesRun(k, runId, Working) and k.config.mode == Execute and extraFeeReserved(k, extraFee)
+    and k.journal.signedBytes > 0 and k.journal.gasHeld and not(k.journal.gasSettled)
+    and bytes > 0 and not(k.journal.attempts.some(a => a.bytes == bytes)) and proposed.ok
+    and cost(k, proposed.maxFee) <= k.config.transactionCap and k.journal.daySpent + cost(k, proposed.maxFee) <= k.config.dayCap
+pure def withdraw(k: Lifecycle, runId: int, bytes: int, now: int, extraFee: int): Lifecycle = replace(k, runId, bytes, now, 0, extraFee)
+```
+
 ### A send becomes replaceable only after ten minutes unmined and while the base fee exceeds its max fee
 
 The wait runs from the signing time of the latest retained attempt, so each
@@ -314,6 +334,7 @@ pure val runIdValues = Set(1, 2, 3)
 pure val instanceValues = Set(2, 3)
 pure val bytesValues = Set(1, 2, 3)
 pure val weight_replace = 2
+pure val weight_withdraw = 2
 pure val weight_request = 2
 pure val weight_dispatch = 2
 pure val weight_selectMode = 3

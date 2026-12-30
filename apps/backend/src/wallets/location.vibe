@@ -3,8 +3,11 @@ import { Refused } from "@repo/platform/http"
 import { requestPlace } from "@repo/platform/place"
 import { payoutSetupAdmitted } from "../../gen/backend__wallets.effect.vibe"
 import { payoutLocationRefused } from "../client/refusals.vibe"
+import { holdForPlace } from "../payoutHolds/holds.vibe"
 
-export effect function payoutLocationAdmitted() {
-  if (payoutSetupAdmitted(try requestPlace())) return
+export effect function payoutLocationAdmitted(githubUserId: string) {
+  const place = try requestPlace()
+  if (payoutSetupAdmitted(place)) return
+  try holdForPlace(githubUserId, place.country === "UA" ? `UA-${place.region}` : place.country)
   throw new Refused({ status: payoutLocationRefused.status, code: payoutLocationRefused.error, message: payoutLocationRefused.message })
 }

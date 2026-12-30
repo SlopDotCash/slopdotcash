@@ -1,0 +1,34 @@
+// spec/slopbot/cardDeposits.md, "Just before a payment, Slopbot says whether the wallet's owner and admin still stand"
+import type { Fetcher } from "@repo/platform/bindings"
+import { serviceClient } from "@repo/platform/binding"
+import { route } from "@repo/platform/route"
+import { PayeeStanding } from "@repo/ports/slopbot"
+
+export const payeeOrigin = "https://slopbot.internal"
+
+export schema PayeeAsked { readonly repositoryId: number; readonly accountId: number }
+export schema PayeeAnswer { readonly standing: "stands" | "gone" | "unread" }
+
+export const payeeRoute = route({
+  method: "POST",
+  path: "/v1/card-payee",
+  access: "public",
+  limitKib: 1,
+  request: PayeeAsked,
+  answer: PayeeAnswer,
+  rejected: "payee_unavailable",
+  cache: "no-store",
+})
+
+const answers = { stands: "PayeeStands", gone: "PayeeGone", unread: "PayeeUnread" } as const
+
+export function payeeStanding(fetcher: Fetcher | undefined) {
+  const client = fetcher === undefined ? undefined : serviceClient(fetcher, { binding: "SLOPBOT", origin: payeeOrigin })
+  return Layer.succeed(PayeeStanding, {
+    standingOf: (asked) => effect {
+      if (client === undefined) return "PayeeUnread" as const
+      const answer = client.call(payeeRoute.method, payeeRoute.path, asked, PayeeAnswer, 256) catch () => undefined
+      return answers[answer?.standing ?? "unread"]
+    },
+  })
+}

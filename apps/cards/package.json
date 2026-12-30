@@ -12,6 +12,7 @@
       "types": "./.vibe/declarations/src/service.d.vibe.ts",
       "default": "./src/service.vibe"
     },
+    "./testing/payouts": "./test/support/payouts.ts",
     "./testing/stripe": "./test/support/stripe.ts"
   },
   "scripts": {
@@ -20,6 +21,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@repo/backend": "workspace:*",
     "@repo/platform": "workspace:*",
     "effect": "4.1.1",
     "vibelang-runtime": "0.0.13"

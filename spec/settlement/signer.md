@@ -127,7 +127,9 @@ pure val reviewedCodeValues = Set(true, false)
 The account records each binding intent with an increasing number; the
 newest intent makes every earlier pending intent obsolete. The wallet
 signature evidence names the wallet that signed, recovered by the
-verification adapter.
+verification adapter. A [payout hold](./payoutHoldGate.md) on the account or
+its wallet also makes the pending intent obsolete, and is recorded as a newer
+number. It can authorize nothing.
 
 ```quint
 type BindingPhase = Unbound | Authorized | BindingPending | CancellationPending | Bound | Cancelled | Retired
@@ -139,7 +141,7 @@ type Binding = { phase: BindingPhase, actor: int, wallet: str, authority: int, i
 pure val initial: Binding = { phase: Unbound, actor: 1, wallet: "wallet", authority: 1, intent: 0, latestIntent: 0,
   signedAuthority: 0, nonce: 0, bindingAttempt: 0, cancellationAttempt: 0,
   canonical: 0, finalizedHeight: 0, retired: List(), consentExpiry: 0, finalizedTime: 0 }
-pure def canRecordIntent(b: Binding, intent: int, by: str): bool = by == "account" and intent > b.latestIntent
+pure def canRecordIntent(b: Binding, intent: int, by: str): bool = (by == "account" or by == "hold") and intent > b.latestIntent
 pure def recordIntent(b: Binding, intent: int, by: str): Binding = { ...b, latestIntent: intent }
 pure def canAuthorize(b: Binding, actor: int, signature: WalletSignature, expiresAt: int, by: str): bool =
   (b.phase == Unbound or b.phase == Retired) and actor == b.actor and signature.wallet == b.wallet
@@ -159,7 +161,7 @@ pure def canSignBinding(b: Binding, nonce: int, attempt: int, authority: int, by
     and b.intent == b.latestIntent and not(b.retired.includes(attempt))
 pure def signBinding(b: Binding, nonce: int, attempt: int, authority: int, by: str): Binding =
   { ...b, phase: BindingPending, nonce: nonce, bindingAttempt: attempt, signedAuthority: authority }
-pure val byValues = Set("account", "attester", "operator", "wrong")
+pure val byValues = Set("account", "hold", "attester", "operator", "wrong")
 pure val destinationValues = Set("attester", "wrong")
 pure val dataValues = Set("", "payload")
 ```
@@ -190,7 +192,9 @@ pure def finalizeCancellation(b: Binding, attempt: int, height: int): Binding =
 
 ### A pending binding is obsolete only when a newer intent or a successor claim replaced it, or finalized chain time passed its consent expiry
 
-The account's newer intent stands for a successor wallet claim. The consent
+The account's newer intent stands for a successor wallet claim, or for a
+[payout hold](./payoutHoldGate.md) that was read as held (operator decision,
+26 December 2026; an unread hold is not one). The consent
 expiry is the `expiresAt` the wallet signed, passed to `authorize` beside the
 signature; the contract refuses the binding
 after it, so the pending transaction can no longer bind. Only a finalized
@@ -276,7 +280,9 @@ Solana attempt retires, the finalized binding account is read again; when it
 already holds this destination and claim the attempt is not retired and
 finalized receipt reconciliation is required (`bindingLanded`). An EVM
 receipt reports `bindingLanded` false. Pending or ambiguous results, and a
-failure short of finality, remain held (development `8660a6121`,
+failure short of finality, remain held. The revert retires the attempt also when
+its cancellation was already signed: both had the same nonce, so the cancellation
+can no longer land (development `8660a6121`,
 `workers/payment-executor/solana.ts` `prepareBinding`). A fresh intent may then authorize a new binding. This is the
 retirement rule of the [executor journal](./executorJournal.md): a revert
 retires an attempt only once it is finalized, here at the canonical block,
@@ -285,7 +291,7 @@ and the retired identity is retained.
 ```quint
 import executorJournal as J from "./executorJournal"
 pure def canRetireReverted(b: Binding, receipt: FinalizedOutcome): bool =
-  b.phase == BindingPending and receipt.attempt == b.bindingAttempt
+  (b.phase == BindingPending or b.phase == CancellationPending) and receipt.attempt == b.bindingAttempt
     and J::finalizedRevert(receipt.reverted, receipt.block > 0 and receipt.block == receipt.canonicalBlock)
     and not(receipt.bindingLanded)
 pure def retireReverted(b: Binding, receipt: FinalizedOutcome): Binding =
@@ -363,15 +369,25 @@ accounts a posted root names; the off-chain filing bounds and the
 contract's growth cap limit what a stolen pair can take, and the owner's
 void before the first claim and pause are detection, not prevention.
 
+Operator decision, 26 December 2026: the fee-wallet key may also pay a project
+its part of the stablecoin deposits Slop kept, in USDC on Base and USDG on
+Robinhood Chain, to the wallet the project's admin set, in exactly the amount
+its [payment record](../fees/projectPayments.md) names, at most US$500 a UTC day
+in all. This is money movement, and `ProjectPayment` is the third approved
+exception. Its switch is `record` until a reviewed change makes it `live`, and
+until then no payment is signed.
+
 ```quint
 type Operation = Bind | CancelOwnBinding | MonthlyRoot | ReserveReleaseApproval | FeeClaim | FeeConversion
   | FeeReplacement | BuybackBridge | BuybackPurchase | BuybackBurn | ReferralRoot | Pay | Withdraw | Deposit
   | ReleaseSubmission | Upgrade | ManualAward | DisputeResolution | DistributionFunding | DistributionRoot
+  | ProjectPayment
 type Signer = IdentityAttester | FeeWallet | ReferralPoster | DistributionPoster | DisputeResolver | ProjectOwner | Anyone
 pure def permittedOperation(signer: Signer, operation: Operation): bool =
   if (signer == IdentityAttester) operation == Bind or operation == CancelOwnBinding or operation == MonthlyRoot or operation == ReserveReleaseApproval
   else if (signer == FeeWallet) operation == FeeClaim or operation == FeeConversion or operation == FeeReplacement
     or operation == BuybackBridge or operation == BuybackPurchase or operation == BuybackBurn or operation == DistributionFunding
+    or operation == ProjectPayment
   else if (signer == ReferralPoster) operation == ReferralRoot
   else if (signer == DistributionPoster) operation == DistributionRoot
   else if (signer == DisputeResolver) operation == DisputeResolution
@@ -382,16 +398,18 @@ pure def serviceSigner(signer: Signer): bool = signer == IdentityAttester or sig
   or signer == DistributionPoster or signer == DisputeResolver
 pure def moneyMovement(operation: Operation): bool =
   operation == Pay or operation == Withdraw or operation == Upgrade or operation == ManualAward or operation == ReleaseSubmission
-    or operation == DisputeResolution or operation == DistributionFunding
+    or operation == DisputeResolution or operation == DistributionFunding or operation == ProjectPayment
 pure def ownerApprovedPayment(signer: Signer, operation: Operation): bool =
   signer == DisputeResolver and operation == DisputeResolution
 pure def approvedFundMovement(signer: Signer, operation: Operation): bool =
-  ownerApprovedPayment(signer, operation) or (signer == FeeWallet and operation == DistributionFunding)
+  ownerApprovedPayment(signer, operation) or (signer == FeeWallet and (operation == DistributionFunding or operation == ProjectPayment))
 pure def lawServiceKeysNeverMoveFunds(signer: Signer, operation: Operation): bool =
   (serviceSigner(signer) and moneyMovement(operation) and not(approvedFundMovement(signer, operation)))
     implies not(permittedOperation(signer, operation))
 pure def lawOnlyFeeWalletFundsDistributor(signer: Signer): bool =
   (serviceSigner(signer) and permittedOperation(signer, DistributionFunding)) implies signer == FeeWallet
+pure def lawOnlyFeeWalletPaysProjects(signer: Signer): bool =
+  permittedOperation(signer, ProjectPayment) implies signer == FeeWallet
 pure def lawDistributionPosterOnlyPostsRoots(operation: Operation): bool =
   permittedOperation(DistributionPoster, operation) implies operation == DistributionRoot
 pure def lawRootPostersStaySeparate(signer: Signer): bool =
@@ -402,10 +420,10 @@ pure def lawOnlyAttesterSignsRoots(signer: Signer): bool =
 pure val signerValues = Set(IdentityAttester, FeeWallet, ReferralPoster, DistributionPoster, DisputeResolver, ProjectOwner, Anyone)
 pure val operationValues = Set(Bind, CancelOwnBinding, MonthlyRoot, ReserveReleaseApproval, FeeClaim, FeeConversion,
   FeeReplacement, BuybackBridge, BuybackPurchase, BuybackBurn, ReferralRoot, Pay, Withdraw, Deposit, ReleaseSubmission, Upgrade, ManualAward,
-  DisputeResolution, DistributionFunding, DistributionRoot)
+  DisputeResolution, DistributionFunding, DistributionRoot, ProjectPayment)
 ```
 
-### The dispute resolver only settles a disputed human-check deposit, and the distributor funding is the only other service-key payment this model types
+### The dispute resolver only settles a disputed human-check deposit, and the fee wallet's distributor funding and project payments are the only other service-key payments this model types
 
 Owner decision, 11 December 2026 (PRD sections 5 and 6, HC-07 and HC-09):
 the dispute resolver's only operation is `DisputeResolution`, the contract's
@@ -415,7 +433,8 @@ wallet. It is money movement chosen by a recorded decision, which may be
 Slopbot's alone for an obviously one-sided dispute; for exactly that outcome
 the owner's decision supersedes the rule that no automation moves money. The
 fee wallet's `DistributionFunding` (owner decision, 11 December 2026,
-"Approve both, dry_run") is the only other money movement a service key this
+"Approve both, dry_run") and its `ProjectPayment` (operator decision,
+26 December 2026) are the only other money movements a service key this
 model types may sign; the submission-fee resolvers' fixed refund-or-kept
 outcomes are bounded separately. No other service key may perform either, and the resolver holds no
 other power.
@@ -428,7 +447,7 @@ pure def lawDisputeResolverHasNoOtherPower(operation: Operation): bool =
 pure def lawDisputeResolutionIsTheOnlyServicePayment(signer: Signer, operation: Operation): bool =
   (serviceSigner(signer) and moneyMovement(operation) and permittedOperation(signer, operation)) implies
     ((signer == DisputeResolver and operation == DisputeResolution)
-      or (signer == FeeWallet and operation == DistributionFunding))
+      or (signer == FeeWallet and (operation == DistributionFunding or operation == ProjectPayment)))
 ```
 
 ### Every attester EVM transaction stays under its deployment gas ceiling, a 10 gwei fee cap and its frozen native-cost cap
@@ -513,24 +532,29 @@ and native-cost ceiling exactly; any other second signature is refused. The
 reservation reads at most 1,000 retained binding records and refuses when the
 history reaches that bound, so the check never runs on an incomplete history.
 A retained admission stays authoritative even if a later deployment turns
-the limit off. Development `workers/payment-executor/core.ts`
+the limit off. One case frees a consent: its approval was withdrawn for a
+[payout hold](./payoutHoldGate.md), and the empty transfer at its nonce is
+final. That approval can never land, so the consent may reserve one new nonce
+after the hold is released. The withdrawn reservation is kept (operator
+decision, 26 December 2026). Development `workers/payment-executor/core.ts`
 (`reserveBindingConsentBudget`) and `binding-shared.ts`
 (`assertBindingConsentBudget`).
 
 ```quint
-type ConsentBudget = { vault: str, actor: int, consent: str, nonce: int, transaction: str }
+type ConsentBudget = { vault: str, actor: int, consent: str, nonce: int, transaction: str, withdrawn: bool }
 pure val consentHistoryBound = 1000
 pure def sameConsent(left: ConsentBudget, right: ConsentBudget): bool =
   left.vault == right.vault and left.actor == right.actor and left.consent == right.consent
 pure def consentNonceReservable(history: List[ConsentBudget], budget: ConsentBudget): bool =
   history.length() < consentHistoryBound and budget.vault != "" and budget.actor > 0 and budget.consent != ""
-    and budget.nonce >= 0 and budget.transaction != "" and not(history.some(old => sameConsent(old, budget)))
+    and budget.nonce >= 0 and budget.transaction != "" and not(budget.withdrawn)
+    and not(history.some(old => sameConsent(old, budget) and not(old.withdrawn)))
 pure def consentBudgetMatches(history: List[ConsentBudget], budget: ConsentBudget): bool = history.includes(budget)
 pure def lawConsentReservedOnce(history: List[ConsentBudget], budget: ConsentBudget): bool =
-  consentNonceReservable(history, budget) implies not(history.some(old => sameConsent(old, budget)))
-pure val consentSample: ConsentBudget = { vault: "vault", actor: 1, consent: "consent", nonce: 0, transaction: "0xsigned" }
+  consentNonceReservable(history, budget) implies not(history.some(old => sameConsent(old, budget) and not(old.withdrawn)))
+pure val consentSample: ConsentBudget = { vault: "vault", actor: 1, consent: "consent", nonce: 0, transaction: "0xsigned", withdrawn: false }
 pure val historyValues = Set(List(), List(consentSample), List({ ...consentSample, actor: 2 }),
-  List({ ...consentSample, nonce: 1, transaction: "0xother" }))
+  List({ ...consentSample, nonce: 1, transaction: "0xother" }), List({ ...consentSample, nonce: 1, transaction: "0xother", withdrawn: true }))
 pure val budgetValues = Set(consentSample, { ...consentSample, nonce: 1, transaction: "0xother" },
   { ...consentSample, actor: 2 }, { ...consentSample, vault: "" })
 ```
