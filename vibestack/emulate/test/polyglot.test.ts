@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees pike13-momence-arketa SDK imports", () => {
+    const root = makeTempDir("vs-emu-pike13-momence-arketa-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "pike13";',
+        'import x1 from "momence";',
+        'import x2 from "arketa";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["arketa", "momence", "pike13"]);
+  });
+});
