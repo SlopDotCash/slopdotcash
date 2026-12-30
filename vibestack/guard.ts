@@ -184,7 +184,7 @@ export function segments(command: string, cwd: string): Segment[] {
         break;
       }
       const target = operand === undefined ? os.homedir() : operand.replace(/^~(?=$|\/)/, os.homedir());
-      if (!/[$`]/.test(target) && target !== "-") dir = path.resolve(dir, target);
+      if (!/[$`]/.test(target) && target !== "-") { if (words[0] === "pushd") dirStack.push(dir); dir = path.resolve(dir, target); }
     }
     words = []; writes = [];
   };
