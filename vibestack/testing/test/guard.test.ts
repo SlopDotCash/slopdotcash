@@ -51,3 +51,14 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("dash-prefixed operands after --", () => {
+  it("counts a dash-prefixed operand after -- as the file it names", () => {
+    expect(shellDeletes("rm -- -x.test.ts", "/repo")).toEqual(["/repo/-x.test.ts"]);
+    expect(shellDeletes("rm -f -- -x.test.ts src/y", "/repo")).toEqual(["/repo/-x.test.ts", "/repo/src/y"]);
+    expect(shellDeletes("git rm -- -x.test.ts", "/repo")).toEqual(["/repo/-x.test.ts"]);
+    expect(shellDeletes("unlink -- -x", "/repo")).toEqual(["/repo/-x"]);
+    expect(shellWrites("echo x | tee -- -f", "/repo")).toEqual(["/repo/-f"]);
+    expect(shellDeletes("rm -f src/x", "/repo")).toEqual(["/repo/src/x"]);
+  });
+});
