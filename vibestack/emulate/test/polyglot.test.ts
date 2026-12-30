@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift bruno-hoppscotch-rapidapi SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-bruno-hoppscotch-rapidapi-");
+    writeFiles(root, {
+      "src/App.swift": ["import Bruno", "import Hoppscotch", "import Rapidapi"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bruno", "hoppscotch", "rapidapi"]);
+  });
+});
