@@ -51,3 +51,16 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("comparisons", () => {
+  it("does not count a comparison operator as a redirect or a separator", () => {
+    expect(shellWrites("[[ a > gen/f ]] && echo ok", "/repo")).toEqual([]);
+    expect(shellWrites("[[ a>b ]] && echo ok", "/repo")).toEqual([]);
+    expect(shellWrites("[[ $x =~ ^a|b$ ]] && echo x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("((a > b)) && echo x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("for ((i=0;i<3;i++)); do echo x > gen/f; done", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("[[ a > b ]] > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("echo [[ a > gen/f ]]", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("(echo x > gen/f)", "/repo")).toEqual(["/repo/gen/f"]);
+  });
+});
