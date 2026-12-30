@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin espocrm-orocrm-suitecrm SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-espocrm-orocrm-suitecrm-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.espocrm.Client", "import com.orocrm.Client", "import com.suitecrm.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["espocrm", "orocrm", "suitecrm"]);
+  });
+});
