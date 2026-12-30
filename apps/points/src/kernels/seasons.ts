@@ -38,6 +38,7 @@ export const journalShards = 16;
 const seasonId = /^[a-z0-9][a-z0-9-]{0,62}$/u;
 const projectId = /^[a-z0-9](?:[a-z0-9-]{0,41}[a-z0-9])?$/u;
 const monthPattern = /^([0-9]{4})-(0[1-9]|1[0-2])$/u;
+const instantPattern = /^([0-9]{4})-([0-9]{2})-([0-9]{2})T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\.[0-9]{3})?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$/u;
 const digest = /^[0-9a-f]{64}$/u;
 const acceptedWork: ReadonlySet<string> = new Set(["merged-pull-request", "trace-doubling", "resolved-issue", "material-test-change", "substantive-review", "evaluated-contribution"]);
 const mergedWork: ReadonlySet<string> = new Set(["merged-pull-request", "trace-doubling"]);
@@ -178,6 +179,13 @@ function seasonMonths(season: Season): ReadonlyArray<number> {
 
 /** @throws {RangeError} */
 function instantMs(iso: string, field: string): number {
+  const match = instantPattern.exec(iso);
+  const year = Number(match?.[1]);
+  const month = Number(match?.[2]);
+  const day = Number(match?.[3]);
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = month === 2 ? (leap ? 29 : 28) : month === 4 || month === 6 || month === 9 || month === 11 ? 30 : 31;
+  if (match === null || month < 1 || month > 12 || day < 1 || day > daysInMonth) throw new RangeError(`${field} is not an instant`);
   const ms = Date.parse(iso);
   if (!Number.isFinite(ms)) throw new RangeError(`${field} is not an instant`);
   return ms;
