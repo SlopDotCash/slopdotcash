@@ -109,7 +109,11 @@ effect function recordSwitch(actor: Actor, named: Named, projectId: string, on: 
 
 effect function freeId(repo: string, repositoryId: string) {
   const plain = unlistedIdOf(repo, "")
-  return (try idTaken(plain)) ? unlistedIdOf(repo, repositoryId) : plain
+  if (!(try idTaken(plain))) return plain
+  for (let attempt = 1; ; attempt++) {
+    const candidate = unlistedIdOf(repo, attempt === 1 ? repositoryId : `${repositoryId}-${attempt}`)
+    if (!(try idTaken(candidate))) return candidate
+  }
 }
 
 effect function opened(actor: Actor, named: Named, access: AccessCheck) {
