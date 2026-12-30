@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin greytip-darwinbox-sumhr SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-greytip-darwinbox-sumhr-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.greytip.Client", "import com.darwinbox.Client", "import com.sumhr.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["darwinbox", "greytip", "sumhr"]);
+  });
+});
