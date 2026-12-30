@@ -198,7 +198,7 @@ function tablesEnd(bytes: Uint8Array, directoryEnd: number, tables: ReadonlyArra
     end = Math.max(end, table.offset + table.length);
   }
   const head = tables.findLast((table) => table.tag === "head");
-  if (tags.has("JSTF") && (head === undefined || (head.origLength ?? head.length) < 54)) return null;
+  if (tags.has("JSTF") && (head === undefined || head.length === 0 || (head.origLength ?? head.length) < 54)) return null;
   return end;
 }
 

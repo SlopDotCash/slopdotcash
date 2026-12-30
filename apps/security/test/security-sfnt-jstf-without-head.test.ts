@@ -93,6 +93,7 @@ describe("scanner sfnt JSTF without head (OpenType head spec: required, layout 5
     expect(wellFormedImage("a.ttf", sfntSized([["head", body("head").slice(0, 32)], ["JSTF", body("JSTF")]]))).toBeNull();
     expect(wellFormedImage("a.woff", woffSized([["JSTF", body("JSTF")], ["head", body("head").slice(0, 32), 53]]))).toBeNull();
     expect(wellFormedImage("a.woff", woffSized([["JSTF", body("JSTF")], ["head", body("head").slice(0, 32), 54]]))).toBe("woff");
+    expect(wellFormedImage("a.woff", woffSized([["JSTF", body("JSTF")], ["head", [], 54]]))).toBeNull();
   });
   it("rejects duplicate tags beside JSTF in either order", () => {
     expect(wellFormedImage("a.ttf", sfnt(["head", "JSTF", "head"]))).toBeNull();
