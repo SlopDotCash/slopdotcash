@@ -18,7 +18,7 @@ const header = (): number[] => {
   return bytes;
 };
 const body = (tag: string): number[] =>
-  tag === "head" || tag === "bhed" ? header() : [0, 0, 0, 0];
+  tag === "head" || tag === "bhed" ? header() : tag === "cmap" ? [0, 0, 0, 1, 0, 3, 0, 1, 0, 0, 0, 12] : [0, 0, 0, 0];
 const u16 = (value: number): number[] => [(value >> 8) & 0xff, value & 0xff];
 const u32 = (value: number): number[] => [(value >>> 24) & 0xff, (value >>> 16) & 0xff, (value >>> 8) & 0xff, value & 0xff];
 const ascii = (text: string): number[] => [...text].map((char) => char.charCodeAt(0));
@@ -95,7 +95,13 @@ describe("scanner sfnt STAT without cmap (OpenType cmap spec: required, 4-byte h
     expect(wellFormedImage("a.ttf", sfntSized([["head", header()], ["STAT", body("STAT")], ["cmap", [0, 0, 0]]]))).toBeNull();
     expect(wellFormedImage("a.ttf", sfntSized([["head", header()], ["STAT", body("STAT")], ["cmap", [0, 0]]]))).toBeNull();
     expect(wellFormedImage("a.woff", woffSized([["STAT", body("STAT")], ["cmap", [0, 0, 0], 3]]))).toBeNull();
-    expect(wellFormedImage("a.woff", woffSized([["STAT", body("STAT")], ["cmap", [0, 0, 0], 4]]))).toBe("woff");
+    expect(wellFormedImage("a.woff", woffSized([["STAT", body("STAT")], ["cmap", [0, 0, 0], 4]]))).toBeNull();
+    expect(wellFormedImage("a.ttf", sfntSized([["head", header()], ["STAT", body("STAT")], ["cmap", [0, 0, 0, 1]]]))).toBeNull();
+    expect(wellFormedImage("a.ttf", sfntSized([["head", header()], ["STAT", body("STAT")], ["cmap", [0, 0, 0, 0]]]))).toBeNull();
+    expect(wellFormedImage("a.ttf", sfntSized([["head", header()], ["STAT", body("STAT")], ["cmap", [0, 0, 0, 2, 0, 3, 0, 1, 0, 0, 0, 12]]]))).toBeNull();
+    expect(wellFormedImage("a.woff", woffSized([["STAT", body("STAT")], ["cmap", [0, 0, 0, 1]]]))).toBeNull();
+    expect(wellFormedImage("a.woff", woffSized([["STAT", body("STAT")], ["cmap", [0, 0, 0, 0]]]))).toBeNull();
+    expect(wellFormedImage("a.woff", woffSized([["STAT", body("STAT")], ["cmap", [0, 0, 0], 12]]))).toBe("woff");
   });
   it("rejects duplicate tags beside STAT in either order", () => {
     expect(wellFormedImage("a.ttf", sfnt(["head", "cmap", "STAT", "cmap"]))).toBeNull();
