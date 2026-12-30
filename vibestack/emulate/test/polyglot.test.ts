@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees stepzen-wundergraph-webstudio SDK imports", () => {
+    const root = makeTempDir("vs-emu-stepzen-wundergraph-webstudio-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"stepzen\";", "import x1 from \"wundergraph\";", "import x2 from \"webstudio\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["stepzen", "webstudio", "wundergraph"]);
+  });
+});
