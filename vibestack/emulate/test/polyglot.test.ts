@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names swisscows-metager-gibiru hosts", () => {
+    const root = makeTempDir("vs-emu-swisscows-metager-gibiru-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.swisscows.com\";", "export const u1 = \"https://api.metager.com\";", "export const u2 = \"https://api.gibiru.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["gibiru", "metager", "swisscows"]);
+  });
+});
