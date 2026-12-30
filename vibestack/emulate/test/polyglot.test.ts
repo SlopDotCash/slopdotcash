@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names mattermost-element-matrix hosts", () => {
+    const root = makeTempDir("vs-emu-mattermost-element-matrix-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.mattermost.com\";", "export const u1 = \"https://api.element.com\";", "export const u2 = \"https://api.matrix.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["element", "matrix", "mattermost"]);
+  });
+});
