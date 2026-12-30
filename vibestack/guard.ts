@@ -230,7 +230,9 @@ export function segments(command: string, cwd: string): Segment[] {
       continue;
     }
     if (c === "\n" || c === ";" || c === "|" || (c === "&" && command[i + 1] !== ">")) {
-      endSegment();
+      const pipe = c === "|" && command[i + 1] !== "|";
+      endSegment(pipe || (c === "&" && command[i + 1] !== "&"));
+      pipelined = pipe;
       if (c === "&" && command[i + 1] === "&") i++;
       if (c === "|" && (command[i + 1] === "|" || command[i + 1] === "&")) i++;
       if (c === "\n" && heredocs.length) {
