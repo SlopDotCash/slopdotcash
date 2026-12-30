@@ -228,6 +228,9 @@ function wellFormedWoff(bytes: Uint8Array): boolean {
   if (count === 0 || directoryEnd > bytes.length) return false;
   const tables = directory(bytes, 44, count, 20, (index) => (uint32(bytes, index + 8) > uint32(bytes, index + 12) ? null : { tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 4), length: uint32(bytes, index + 8) }));
   let end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
+  const colr = tables?.findLast((table) => table.tag === "COLR");
+  const cpal = tables?.findLast((table) => table.tag === "CPAL");
+  if (end !== null && colr !== undefined && cpal === undefined) end = null;
   for (const [offsetAt, lengthAt] of [[24, 28], [36, 40]] as const) {
     const offset = uint32(bytes, offsetAt);
     const length = uint32(bytes, lengthAt);
