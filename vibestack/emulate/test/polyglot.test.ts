@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift sendinblue-helpshift-userlike SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-sendinblue-helpshift-userlike-");
+    writeFiles(root, {
+      "src/App.swift": ["import Sendinblue", "import Helpshift", "import Userlike"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["helpshift", "sendinblue", "userlike"]);
+  });
+});
