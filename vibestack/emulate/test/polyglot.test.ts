@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin cultureamp-betterworks-workhuman SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-cultureamp-betterworks-workhuman-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.cultureamp.Client", "import com.betterworks.Client", "import com.workhuman.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["betterworks", "cultureamp", "workhuman"]);
+  });
+});
