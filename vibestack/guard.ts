@@ -163,17 +163,18 @@ export function segments(command: string, cwd: string): Segment[] {
   const out: Segment[] = [];
   let dir: string = cwd, words: string[] = [], writes: string[] = [], word = "", quoted = false, redirect = false, heredocs: string[] = [];
   const subshells: string[] = [];
+  let pipelined = false;
   const endWord = () => {
     if (word !== "" || quoted) {
       if (redirect) { writes.push(word); redirect = false; } else words.push(word);
     }
     word = ""; quoted = false;
   };
-  const endSegment = () => {
+  const endSegment = (transient = false) => {
     endWord();
     words = simple(words);
     if (words.length || writes.length) out.push({ words, dir, writes });
-    if (words[0] === "cd") {
+    if (words[0] === "cd" && !transient && !pipelined) {
       let operand: string | undefined;
       for (let at = 1; at < words.length; at++) {
         if (words[at] === "--") { operand = words[at + 1]; break; }
@@ -229,7 +230,12 @@ export function segments(command: string, cwd: string): Segment[] {
       continue;
     }
     if (c === "\n" || c === ";" || c === "|" || (c === "&" && command[i + 1] !== ">")) {
-      endSegment();
+      const pipe = c === "|" && command[i + 1] !== "|";
+      // A newline right after `|` continues the pipeline onto the next line; it does not end it,
+      // so a `cd` starting that line is still a pipeline stage and must not move the shell.
+      const continuing = c === "\n" && pipelined && !words.length && !writes.length && word === "";
+      endSegment(pipe || (c === "&" && command[i + 1] !== "&"));
+      pipelined = pipe || continuing;
       if (c === "&" && command[i + 1] === "&") i++;
       if (c === "|" && (command[i + 1] === "|" || command[i + 1] === "&")) i++;
       if (c === "\n" && heredocs.length) {
