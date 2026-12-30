@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees bump-mintlify-speakeasy SDK imports", () => {
+    const root = makeTempDir("vs-emu-bump-mintlify-speakeasy-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"bump\";", "import x1 from \"mintlify\";", "import x2 from \"speakeasy\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bump", "mintlify", "speakeasy"]);
+  });
+});
