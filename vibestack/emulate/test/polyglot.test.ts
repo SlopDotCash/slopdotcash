@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift fillout-formspark-getform SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-fillout-formspark-getform-");
+    writeFiles(root, {
+      "src/App.swift": ["import Fillout", "import Formspark", "import Getform"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["fillout", "formspark", "getform"]);
+  });
+});
