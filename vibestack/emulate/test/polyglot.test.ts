@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin enpass-roboform-elasticemail SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-enpass-roboform-elasticemail-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.enpass.Client", "import com.roboform.Client", "import com.elasticemail.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["elasticemail", "enpass", "roboform"]);
+  });
+});
