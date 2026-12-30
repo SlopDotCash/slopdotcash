@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names pinwheel-argyle-qonto hosts", () => {
+    const root = makeTempDir("vs-emu-pinwheel-argyle-qonto-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ['export const u0 = "https://api.pinwheel.com";',
+        'export const u1 = "https://api.argyle.com";',
+        'export const u2 = "https://api.qonto.com";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["argyle", "pinwheel", "qonto"]);
+  });
+});
