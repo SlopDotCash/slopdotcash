@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names bambee-clayhr-keka hosts", () => {
+    const root = makeTempDir("vs-emu-bambee-clayhr-keka-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.bambee.com\";", "export const u1 = \"https://api.clayhr.com\";", "export const u2 = \"https://api.keka.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bambee", "clayhr", "keka"]);
+  });
+});
