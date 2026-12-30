@@ -65,3 +65,12 @@ describe("dash-prefixed operands after --", () => {
     expect(shellWrites("sed -i -e 's/a/b/' src/y.ts", "/repo")).toEqual(["/repo/src/y.ts"]);
   });
 });
+
+describe("abbreviated sed script options", () => {
+  it("keeps the edited file when --expression or --file is abbreviated with =", () => {
+    expect(shellWrites("sed -i --expr='s/a/b/' src/y.ts", "/repo")).toEqual(["/repo/src/y.ts"]);
+    expect(shellWrites("sed -i --fil=fix.sed src/y.ts", "/repo")).toEqual(["/repo/src/y.ts"]);
+    expect(shellWrites("sed -i --expression='s/a/b/' src/y.ts", "/repo")).toEqual(["/repo/src/y.ts"]);
+    expect(shellWrites("sed -i 's/a/b/' src/y.ts", "/repo")).toEqual(["/repo/src/y.ts"]);
+  });
+});
