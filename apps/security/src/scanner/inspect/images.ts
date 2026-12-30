@@ -270,6 +270,7 @@ function wellFormedIcns(bytes: Uint8Array): boolean {
   if (bytes.length < 16 || ascii(bytes, 0, 4) !== "icns" || uint32(bytes, 4) !== bytes.length) return false;
   let offset = 8;
   let icons = 0;
+  let hasToc = false;
   while (offset + 8 <= bytes.length) {
     const type = ascii(bytes, offset, 4);
     const size = uint32(bytes, offset + 4);
@@ -279,7 +280,8 @@ function wellFormedIcns(bytes: Uint8Array): boolean {
       if (!wellFormedPng(body) && !(/^ic(?:0[45]|p[45])$/u.test(type) && ascii(body, 0, 4) === "ARGB" && body.length <= 4 + 4 * (32 * 32 + 8))) return false;
       icons += 1;
     } else if (type === "TOC ") {
-      if (body.length > 512) return false;
+      if (hasToc || body.length > 512) return false;
+      hasToc = true;
     } else if (type === "icnV") {
       if (body.length !== 4) return false;
     } else return false;
