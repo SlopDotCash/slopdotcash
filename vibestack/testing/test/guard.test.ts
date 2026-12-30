@@ -73,5 +73,8 @@ describe("comparisons", () => {
     expect(shellWrites("[[ a > b ]]>>gen/f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("for i in 1; do [[ a > gen/f ]]; done", "/repo")).toEqual([]);
     expect(shellWrites("for i in 1; do [[ a > b ]] && echo x > gen/f; done", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites('[[ $x == " ]] > gen/f " ]]', "/repo")).toEqual([]);
+    expect(shellWrites("[[ $x == ' ]] > gen/f ' ]]", "/repo")).toEqual([]);
+    expect(shellWrites('[[ $x == " ]] " ]] > gen/f', "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
