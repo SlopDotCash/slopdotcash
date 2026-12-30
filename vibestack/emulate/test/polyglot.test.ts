@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift appflowy-outline-readme SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-appflowy-outline-readme-");
+    writeFiles(root, {
+      "src/App.swift": ["import Appflowy", "import Outline", "import Readme"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["appflowy", "outline", "readme"]);
+  });
+});
