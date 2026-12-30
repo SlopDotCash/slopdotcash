@@ -44,7 +44,7 @@ export function comparableName(name: string): boolean {
 }
 
 function sameWords(one: readonly string[], other: readonly string[]): boolean {
-  return covers(one, other) || covers(withoutEnding(one), withoutEnding(other));
+  return covers(withoutEnding(one), withoutEnding(other));
 }
 
 /** @throws {never} */
