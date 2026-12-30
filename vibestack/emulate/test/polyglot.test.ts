@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin sage-spendesk-pleo SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-sage-spendesk-pleo-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.sage.Client", "import com.spendesk.Client", "import com.pleo.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["pleo", "sage", "spendesk"]);
+  });
+});
