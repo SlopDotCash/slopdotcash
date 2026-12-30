@@ -27,6 +27,14 @@ describe("shellWrites", () => {
     expect(shellWrites("cd -- gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("cd gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
   });
+
+  it("resolves a chdir-wrapped command's operands where it runs", () => {
+    expect(shellWrites("env -C gen tee f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("env --chdir=gen tee f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellDeletes("env --chdir gen rm x.test.ts", "/repo")).toEqual(["/repo/gen/x.test.ts"]);
+    expect(shellDeletes("sudo -D gen rm x.test.ts", "/repo")).toEqual(["/repo/gen/x.test.ts"]);
+    expect(shellWrites("env -C gen echo x > f", "/repo")).toEqual(["/repo/f"]);
+  });
 });
 
 describe("decide remote commands", () => {
