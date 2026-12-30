@@ -584,3 +584,16 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees splunk-elastic-tyntec SDK imports", () => {
+    const root = makeTempDir("vs-emu-splunk-elastic-tyntec-");
+    writeFiles(root, {
+      "src/app.ts": ['import x0 from "splunk";',
+        'import x1 from "elastic";',
+        'import x2 from "tyntec";'].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["elastic", "splunk", "tyntec"]);
+  });
+});
