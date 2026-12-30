@@ -1,4 +1,5 @@
 // spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"
+import { flatFeeSwitchedOn } from "@repo/backend/client";
 import type { RevisionChanges } from "@repo/backend/owner/classify";
 import type { IntegrationBranchChoice, StoredRepository } from "../../../flows/projects/github.vibe";
 import type { ChangeRow } from "./revision.ts";
@@ -58,7 +59,7 @@ export const configured = {
 
 export const settingsRows: ReadonlyArray<ChangeRow> = [
   { field: "intakeCap", label: "Pause new contributors", current: "Off", proposed: "At 40 open outside pull requests" },
-  { field: "submissionFee", label: "Submission fee", current: "Off", proposed: "On: 2.5 USDC or USDG" },
+  { field: "submissionFee", label: "Submission fee", current: "Off", proposed: flatFeeSwitchedOn ? "On: US$5" : "On: 2.5 USDC or USDG" },
   { field: "wantedIssues", label: "Wanted issues", current: "Off", proposed: "On: slop-wanted" },
   { field: "reportDeposit", label: "Report deposit", current: "On", proposed: "Off" },
   { field: "maintainerShare", label: "Maintainer share", current: "None", proposed: "10%" },
