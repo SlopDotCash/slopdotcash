@@ -284,14 +284,16 @@ export function shellWrites(line: string, cwd: string): string[] {
 /** Git's global options that take the next word as their value; the rest take it attached (`--git-dir=…`, `-C…`) or none. */
 const GIT_VALUE_OPTIONS = new Set(["--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--attr-source"]);
 
-/** Where a git command's subcommand sits in its words, and the directory it runs in after its `-C` options. */
-function gitSubcommand(words: string[], dir: string): { at: number; base: string } {
+/** Where a git command's subcommand sits in its words, and the directory it runs in after its `-C` options. With `foldWorkTree`, a `--work-tree` also moves that directory, in option order: `git rm` deletes under the named work tree, while `git worktree add` still puts a relative path in the directory git was started from. */
+function gitSubcommand(words: string[], dir: string, foldWorkTree = false): { at: number; base: string } {
   let at = 1, base = dir;
   for (; at < words.length; at++) {
     const word = words[at]!;
     if (!word.startsWith("-") || word === "-") break;
     if (word === "-C" && words[at + 1]) base = path.resolve(base, words[++at]!);
     else if (word.startsWith("-C")) base = path.resolve(base, word.slice(2));
+    else if (word === "--work-tree" && words[at + 1]) { const value = words[++at]!; if (foldWorkTree) base = path.resolve(base, value); }
+    else if (word.startsWith("--work-tree=")) { if (foldWorkTree) base = path.resolve(base, word.slice("--work-tree=".length)); }
     else if (word === "-c" || GIT_VALUE_OPTIONS.has(word)) at++;
   }
   return { at, base };
@@ -303,7 +305,7 @@ export function shellDeletes(line: string, cwd: string): string[] {
     const [verb, ...rest] = words;
     let base = dir, args = rest;
     if (verb === "git") {
-      const sub = gitSubcommand(words, dir);
+      const sub = gitSubcommand(words, dir, true);
       base = sub.base;
       if (words[sub.at] !== "rm") return [];
       args = words.slice(sub.at + 1);
