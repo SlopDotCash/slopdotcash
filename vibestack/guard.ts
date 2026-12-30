@@ -132,11 +132,19 @@ const takesValue = (option: string, { values, letters }: { values: Set<string>; 
   return first !== -1 && first === option.length - 2;
 };
 
-/** A simple command as it runs: leading assignments, wrappers such as `sudo`, `/usr/bin/env` and `time -p`, and keywords such as `then` taken off, and a path verb (`/bin/rm`) by its name. */
+/** A simple command as it runs: leading assignments, wrappers such as `sudo`, `/usr/bin/env` and `time -p`, keywords such as `then`, and a `case` clause's pattern, taken off, and a path verb (`/bin/rm`) by its name. */
 export function simple(words: string[]): string[] {
   let at = 0;
   for (;;) {
     if (/^[A-Za-z_]\w*=/.test(words[at] ?? "")) { at++; continue; }
+    if (words[at] === "case") {
+      const inAt = words.indexOf("in", at + 1);
+      const end = inAt === -1 ? -1 : words.findIndex((word, j) => j > inAt && word.endsWith(")"));
+      if (end === -1) break;
+      at = end + 1;
+      continue;
+    }
+    if (at === 0 && words.length > 1 && words[0]!.endsWith(")") && !words[0]!.startsWith("$") && !/^[A-Za-z_]\w*\(\)$/.test(words[0]!)) { at++; continue; }
     const wrapper = Object.hasOwn(WRAPPERS, path.basename(words[at] ?? "")) ? WRAPPERS[path.basename(words[at]!)]! : undefined;
     if (!wrapper) break;
     for (at++; at < words.length; at++) {
