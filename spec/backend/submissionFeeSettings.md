@@ -102,8 +102,8 @@ when it stores none, for as long as it is stored: a project moves to the fixed
 fee only when a new revision of its manifest adds `flat`. So publishing the
 fixed fee changes no project by itself.
 
-The fixed fee is published switched off
-([terms](./submissionFeeTerms.md)). While it is off, no owner or administrator
+The fixed fee was published switched off and is switched on from
+2 January 2027 ([terms](./submissionFeeTerms.md)). While it is off, no owner or administrator
 can save an enabled setting with `flat`: a revision that carries it is refused
 like any other unknown field, while one that turns it off is accepted, so the fee
 can always be turned off (operator decision, 29 December 2026). One already stored is
