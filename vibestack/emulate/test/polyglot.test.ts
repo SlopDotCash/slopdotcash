@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names roam-logseq-tana hosts", () => {
+    const root = makeTempDir("vs-emu-roam-logseq-tana-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.roam.com\";", "export const u1 = \"https://api.logseq.com\";", "export const u2 = \"https://api.tana.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["logseq", "roam", "tana"]);
+  });
+});
