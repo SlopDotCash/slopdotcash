@@ -63,4 +63,13 @@ describe("shellDeletes wrappers", () => {
     expect(shellWrites("busybox tee gen/f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellDeletes("busybox echo ok", "/repo")).toEqual([]);
   });
+
+  it("counts a delete in a runuser -c script, like the positional form", () => {
+    expect(shellDeletes("runuser -u root -c 'rm test/a.test.ts'", "/repo")).toEqual(["/repo/test/a.test.ts"]);
+    expect(shellDeletes("runuser root -c 'rm test/a.test.ts'", "/repo")).toEqual(["/repo/test/a.test.ts"]);
+    expect(shellDeletes("runuser -l root --command 'rm test/a.test.ts'", "/repo")).toEqual(["/repo/test/a.test.ts"]);
+    expect(shellDeletes("runuser -s /bin/bash -u root -c 'rm test/a.test.ts'", "/repo")).toEqual(["/repo/test/a.test.ts"]);
+    expect(shellWrites("runuser -u root -c 'echo x > gen/f'", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellDeletes("runuser -u root -c 'echo ok'", "/repo")).toEqual([]);
+  });
 });

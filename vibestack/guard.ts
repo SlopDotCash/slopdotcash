@@ -118,7 +118,7 @@ const WRAPPERS: Record<string, { options: boolean; values: Set<string>; letters:
   nice: { options: true, values: new Set(["--adjustment"]), letters: "n" },
   exec: { options: true, values: new Set(), letters: "a" },
   pkexec: { options: true, values: new Set(["--user"]), letters: "" },
-  runuser: { options: true, values: new Set(["--user", "--group", "--supp-group"]), letters: "ugG" },
+  runuser: { options: true, values: new Set(["--user", "--group", "--supp-group", "--shell"]), letters: "ugGs" },
   ...Object.fromEntries(["busybox", "toybox"].map((name) => [name, { options: true, values: new Set<string>(), letters: "" }])),
   ...Object.fromEntries(["command", "time", "nohup"].map((name) => [name, { options: true, values: new Set<string>(), letters: "" }])),
   ...Object.fromEntries(["!", "then", "do", "else", "elif", "if", "while", "until", "{"].map((name) => [name, { options: false, values: new Set<string>(), letters: "" }])),
@@ -134,6 +134,49 @@ const takesValue = (option: string, { values, letters }: { values: Set<string>; 
   const first = [...option.slice(1)].findIndex((letter) => letters.includes(letter));
   return first !== -1 && first === option.length - 2;
 };
+
+/**
+ * The script a `runuser -c/--command` runs, if this command is one: its value is a shell line of its own, not a verb and
+ * operands, in both the `runuser -u root -c '…'` and `runuser root -c '…'` forms. Undefined for the positional form
+ * (`runuser -u root -- rm …`), which `simple` already unwraps.
+ */
+function runuserScript(words: string[]): string | undefined {
+  let at = 0;
+  for (;;) {
+    if (/^[A-Za-z_]\w*=/.test(words[at] ?? "")) { at++; continue; }
+    const name = path.basename(words[at] ?? "");
+    const wrapper = Object.hasOwn(WRAPPERS, name) ? WRAPPERS[name]! : undefined;
+    if (!wrapper) return undefined;
+    let named = false, user = false;
+    for (at++; at < words.length; at++) {
+      const word = words[at]!;
+      if (/^[A-Za-z_]\w*=/.test(word)) continue;
+      if (name === "runuser" && word === "--command") return words[at + 1];
+      if (name === "runuser" && word.startsWith("--command=")) return word.slice("--command=".length);
+      if (!wrapper.options || !word.startsWith("-") || word === "-") {
+        if (name === "runuser" && word === "-") continue;
+        if (name === "runuser" && !named && !user) { user = true; continue; }
+        break;
+      }
+      if (word === "--") { at++; break; }
+      if (name === "runuser" && /^-[a-zA-Z]+$/.test(word)) {
+        for (let i = 1; i < word.length; i++) {
+          const letter = word[i]!;
+          if (letter === "c") return i + 1 < word.length ? word.slice(i + 1) : words[at + 1];
+          if (wrapper.letters.includes(letter)) {
+            if (letter === "u") named = true;
+            if (i + 1 === word.length) at++;
+            break;
+          }
+        }
+        continue;
+      }
+      if (name === "runuser" && (word === "--user" || word.startsWith("--user="))) named = true;
+      if (takesValue(word, wrapper)) at++;
+    }
+    if (name === "runuser") return undefined;
+  }
+}
 
 /** A simple command as it runs: leading assignments, wrappers such as `sudo`, `/usr/bin/env` and `time -p`, and keywords such as `then` taken off, and a path verb (`/bin/rm`) by its name. */
 export function simple(words: string[]): string[] {
@@ -174,6 +217,13 @@ export function segments(command: string, cwd: string): Segment[] {
   };
   const endSegment = () => {
     endWord();
+    const script = runuserScript(words);
+    if (script !== undefined) {
+      if (writes.length) out.push({ words: [], dir, writes });
+      out.push(...segments(script, dir));
+      words = []; writes = [];
+      return;
+    }
     words = simple(words);
     if (words.length || writes.length) out.push({ words, dir, writes });
     if (words[0] === "cd") {
