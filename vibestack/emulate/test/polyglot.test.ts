@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names clearbit-seamless-mailshake hosts", () => {
+    const root = makeTempDir("vs-emu-clearbit-seamless-mailshake-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.clearbit.com\";", "export const u1 = \"https://api.seamless.com\";", "export const u2 = \"https://api.mailshake.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["clearbit", "mailshake", "seamless"]);
+  });
+});
