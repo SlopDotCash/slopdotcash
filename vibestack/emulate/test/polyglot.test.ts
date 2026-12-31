@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust benepass-forma-espresa crates", () => {
+    const root = makeTempDir("vs-emu-rust-benepass-forma-espresa-");
+    writeFiles(root, {
+      "src/main.rs": ["use benepass::Client;", "use forma::Client;", "use espresa::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["benepass", "espresa", "forma"]);
+  });
+});
