@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust foundbank-avalara-vertex crates", () => {
+    const root = makeTempDir("vs-emu-rust-foundbank-avalara-vertex-");
+    writeFiles(root, {
+      "src/main.rs": ["use foundbank::Client;", "use avalara::Client;", "use vertex::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["avalara", "foundbank", "vertex"]);
+  });
+});
