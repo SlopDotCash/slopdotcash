@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust taskade-roamresearch-craftdocs crates", () => {
+    const root = makeTempDir("vs-emu-rust-taskade-roamresearch-craftdocs-");
+    writeFiles(root, {
+      "src/main.rs": ["use taskade::Client;", "use roamresearch::Client;", "use craftdocs::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["craftdocs", "roamresearch", "taskade"]);
+  });
+});
