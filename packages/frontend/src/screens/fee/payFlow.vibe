@@ -504,6 +504,8 @@ export effect function feeDesk(address: PayAddress, storage: SlotStorage | undef
   }
 
   effect function confirmSolanaDue(way: SolanaFeeWay) {
+    try observeNow()
+    if (depositedWithinHour(try machine.get())) throw new PayRefused({ message: payMessages.onChain(said.thing) })
     const read = try readFeeRecord(subject, setup.terms)
     const fresh = read.kind === "checked" && recordValid(read.checked.record, read.checked.ratesRead) ? read.checked.shown : undefined
     if (read.kind === "failed") throw new PayRefused({ message: said.unavailable })
