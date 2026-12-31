@@ -53,14 +53,14 @@ module availability {
   }
 
   /** @throws {never} */
-  export function pagedFilesFetcher(specs: Readonly<Record<string, { readonly state: "OPEN" | "MERGED"; readonly number: number; readonly changedFiles: number }>>, moreFilesIds: Array<string>): Fetcher {
+  export function pagedFilesFetcher(specs: Readonly<Record<string, { readonly state: "OPEN" | "MERGED"; readonly number: number; readonly changedFiles: number; readonly laterFilesTotalCount?: number }>>, moreFilesIds: Array<string>): Fetcher {
     const rateLimit = { cost: 1, limit: 5000, remaining: 4000, resetAt: "2026-11-22T01:00:00.000Z" }
     const empty = { totalCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] }
-    const pageOf = (total: number, page: number) => {
+    const pageOf = (total: number, page: number, reportedTotal: number = total) => {
       const offset = (page - 1) * 100
       const count = Math.min(100, Math.max(0, total - offset))
       return {
-        totalCount: total,
+        totalCount: reportedTotal,
         nodes: Array.from({ length: count }, (_, index) => ({ path: `src/file-${offset + index}.ts`, additions: 1, deletions: 0 })),
         pageInfo: { hasNextPage: offset + count < total, endCursor: `files-page-${page}` },
       }
@@ -78,7 +78,7 @@ module availability {
           const page = Number(String(sent.variables?.after ?? "").replace("files-page-", "")) + 1
           return new WebResponse(JSON.stringify({
             data: {
-              node: { state: spec?.state ?? "OPEN", isDraft: false, headRefOid: sha, files: pageOf(spec?.changedFiles ?? 0, page) },
+              node: { state: spec?.state ?? "OPEN", isDraft: false, headRefOid: sha, files: pageOf(spec?.changedFiles ?? 0, page, spec?.laterFilesTotalCount ?? spec?.changedFiles ?? 0) },
               rateLimit,
             },
           }), { status: 200, headers: { "content-type": "application/json" } }) as unknown as globalThis.Response
@@ -232,6 +232,15 @@ it.live('Collect merged work end to end (spec/points/census.md, "Story: Collect 
     boundedOpenMoreFiles: 2,
     oversizedMergedMoreFiles: 4,
   })
+
+  const driftSpecs = {
+    PR_drift_files: { state: "MERGED" as const, number: 86, changedFiles: 150, laterFilesTotalCount: 151 },
+    PR_sound_paged_files: { state: "MERGED" as const, number: 87, changedFiles: 150 },
+  }
+  const driftLayer = githubLayer(world, pagedFilesFetcher(driftSpecs, []))
+  const drifted = try Effect.exit(Effect.provide(hydratePullRequests([refOf("PR_drift_files")], "merged", target(world), world.repositoryNodeId), driftLayer))
+  const soundPaged = try Effect.provide(hydratePullRequests([refOf("PR_sound_paged_files")], "merged", target(world), world.repositoryNodeId), driftLayer)
+  try same({ drifted: Exit.isFailure(drifted), soundPagedFiles: soundPaged[0]?.files?.length }, { drifted: true, soundPagedFiles: 150 })
 })
 
 it.live('Merge deduplication: one merged work unit per immutable GitHub id across split or related pull requests (spec/points/workUnits.md, "Story: Value one logical work unit once"; spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass")', () => effect {
