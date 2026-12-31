@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names waveapps-marketo-pardot hosts", () => {
+    const root = makeTempDir("vs-emu-waveapps-marketo-pardot-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.waveapps.com\";", "export const u1 = \"https://api.marketo.com\";", "export const u2 = \"https://api.pardot.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["marketo", "pardot", "waveapps"]);
+  });
+});
