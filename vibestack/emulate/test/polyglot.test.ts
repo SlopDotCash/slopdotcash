@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust adalysis-madgicx-triplewhale crates", () => {
+    const root = makeTempDir("vs-emu-rust-adalysis-madgicx-triplewhale-");
+    writeFiles(root, {
+      "src/main.rs": ["use adalysis::Client;", "use madgicx::Client;", "use triplewhale::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["adalysis", "madgicx", "triplewhale"]);
+  });
+});
