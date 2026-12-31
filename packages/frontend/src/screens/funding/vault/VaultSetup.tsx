@@ -159,7 +159,7 @@ export function VaultSetup(props: VaultSetupProps) {
   const bounty = purpose === "security-bounty";
   const automaticId = useId();
   const [entered, setEntered] = useState<{ readonly review: string; readonly hash: string }>({ review: "", hash: "" });
-  const reviewKey = summary === undefined ? "" : `${summary.network}:${summary.owner}:${summary.asset}`;
+  const reviewKey = summary === undefined ? "" : `${summary.network}:${summary.owner}:${summary.asset}:${summary.capDisplay}:${summary.automatic}`;
   const hash = entered.review === reviewKey ? entered.hash : "";
   const setHash = (next: string) => setEntered({ review: reviewKey, hash: next });
   const shows = (control: SetupControl) => setupShows(control, address !== undefined, claimed);
