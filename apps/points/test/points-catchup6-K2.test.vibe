@@ -666,6 +666,31 @@ it.effect('A reviewed record binds its source through the repository\'s register
   }
 })
 
+it.effect('A reviewed record naming one claim id twice is refused instead of keeping only the last claim (spec/points/workUnits.md, "A new group supersedes every current group it touches, whole")', () => effect {
+  provide webCrypto {
+    const registry = { registered: [{ id: "old/repo", owner: "old", name: "repo", displayName: "old/repo", githubUrl: "https://github.com/old/repo", description: "", integrationBranch: "main", projectId: "p", nodeId: "R_x", aliases: [] }] } as unknown as RepositoryRegistry
+    const sources = [{ repository: "old/repo", repositoryNodeId: "R_x", pullRequestNodeId: "PR_a" }, { repository: "old/repo", repositoryNodeId: "R_x", pullRequestNodeId: "PR_b" }]
+    const units = (claims: ReadonlyArray<unknown>, claimIds: ReadonlyArray<string>) => effect {
+      const json = JSON.stringify({ projectId: "p", sources, claims, units: [{ workUnitId: `wu_${"a".repeat(64)}`, claimIds, assessment: { status: "assessed" } }] })
+      const decision = { history: [{ record_digest: try sha256Hex(json), record_json: json }] } as unknown as ValueDecision
+      const found = try reviewedUnitsBySource(new Map([["k", decision]]), registry)
+      return [...found.keys()].sort()
+    }
+    const duplicated = units([
+      { id: "c1", carrierPullRequestIds: ["PR_a"], creditPullRequestId: "PR_a" },
+      { id: "c1", carrierPullRequestIds: ["PR_b"], creditPullRequestId: "PR_b" },
+    ], ["c1"]) catch (error) => message(error)
+    const distinct = try units([
+      { id: "c1", carrierPullRequestIds: ["PR_a"], creditPullRequestId: "PR_a" },
+      { id: "c2", carrierPullRequestIds: ["PR_b"], creditPullRequestId: "PR_b" },
+    ], ["c1", "c2"])
+    try same({ duplicated, distinct }, {
+      duplicated: "Reviewed implementation unit claim is invalid (k)",
+      distinct: [JSON.stringify(["R_x", "PR_a"]), JSON.stringify(["R_x", "PR_b"])],
+    })
+  }
+})
+
 it.live('Publish pull request outcomes with footer model and client attributions for merged, closed-without-merging, and open pull requests without altering scores (spec/points/modelAttribution.md, "The status is complete, partial, invalid or missing, in that order"; spec/points/modelAttribution.md, "Attribution never changes Points, rank, share or payment")', () => effect {
   const world = try Effect.try(() => seeded())
   provide Layer.mergeAll(NodeServices.layer, Layer.provide(systemGit, NodeServices.layer), webCrypto, scoringInputs(world)) {

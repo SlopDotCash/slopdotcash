@@ -94,6 +94,7 @@ export effect function reviewedUnitsBySource(joint: ReadonlyMap<string, ValueDec
         sources.set(source.pullRequestNodeId, source.repositoryNodeId)
       }
       const claims = new Map(record.claims.map((claim) => [claim.id, claim] as const))
+      if (claims.size !== record.claims.length) throw refusedFor(claimInvalid)
       const units = new Set<string>()
       const assigned = new Set<string>()
       for (const { workUnitId, claimIds } of record.units) {
