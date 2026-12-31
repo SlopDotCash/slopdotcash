@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift tipalti-avidxchange-mineraltree SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-tipalti-avidxchange-mineraltree-");
+    writeFiles(root, {
+      "src/App.swift": ["import Tipalti", "import Avidxchange", "import Mineraltree"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["avidxchange", "mineraltree", "tipalti"]);
+  });
+});
