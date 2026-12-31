@@ -30,7 +30,7 @@ export function ReportForm({ runtime, section, project, here = `/projects/${proj
   if (shown === undefined) return opening;
   if (shown.view.status !== "signedIn")
     return <SignInPanel view={shown.view} href={loginHrefFor(shown, here)} purpose="Sign in to report through Slop." />;
-  if (view === undefined || view.owner !== shown.view.session.githubId) return opening;
+  if (view === undefined || view.owner !== shown.view.session.githubId || view.projectId !== project.id) return opening;
   const act = (work: Parameters<ProgramRuntime["runPromiseExit"]>[0]) => {
     setFailure(null);
     void run(section, work).then((done) => {

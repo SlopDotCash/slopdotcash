@@ -11,6 +11,7 @@ export type ComposerPhase =
 
 export interface ComposeView {
   readonly owner: string
+  readonly projectId: string
   readonly login: string
   readonly draft: ReportDraft
   readonly attempted: boolean
@@ -57,7 +58,7 @@ export const reportCompose = Layer.effect(ReportCompose, effect {
     held = next
     if (!typed) revision += 1
     const now = try Ref.get(next.slot.held)
-    try SubscriptionRef.set(shown, { owner: next.slot.owner, login: next.slot.login, draft: now.saved.draft, attempted: now.saved.attempted, storageAvailable: now.available, phase: next.phase, busy, error: next.error, revision })
+    try SubscriptionRef.set(shown, { owner: next.slot.owner, projectId: next.slot.projectId, login: next.slot.login, draft: now.saved.draft, attempted: now.saved.attempted, storageAvailable: now.available, phase: next.phase, busy, error: next.error, revision })
   }
 
   effect function cleared() {
