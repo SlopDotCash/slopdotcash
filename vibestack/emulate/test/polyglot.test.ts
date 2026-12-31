@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust getprospect-anymailfinder-dropcontact crates", () => {
+    const root = makeTempDir("vs-emu-rust-getprospect-anymailfinder-dropcontact-");
+    writeFiles(root, {
+      "src/main.rs": ["use getprospect::Client;", "use anymailfinder::Client;", "use dropcontact::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["anymailfinder", "dropcontact", "getprospect"]);
+  });
+});
