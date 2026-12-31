@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift foundbank-avalara-vertex SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-foundbank-avalara-vertex-");
+    writeFiles(root, {
+      "src/App.swift": ["import Foundbank", "import Avalara", "import Vertex"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["avalara", "foundbank", "vertex"]);
+  });
+});
