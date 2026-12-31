@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees clockify-hubstaff-timedoctor SDK imports", () => {
+    const root = makeTempDir("vs-emu-clockify-hubstaff-timedoctor-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"clockify\";", "import x1 from \"hubstaff\";", "import x2 from \"timedoctor\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["clockify", "hubstaff", "timedoctor"]);
+  });
+});
