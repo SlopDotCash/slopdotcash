@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin taxjar-sovos-canopy SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-taxjar-sovos-canopy-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.taxjar.Client", "import com.sovos.Client", "import com.canopy.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["canopy", "sovos", "taxjar"]);
+  });
+});
