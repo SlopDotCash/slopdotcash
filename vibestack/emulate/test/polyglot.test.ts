@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin mycase-practicepanther-rocketmatter SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-mycase-practicepanther-rocketmatter-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.mycase.Client", "import com.practicepanther.Client", "import com.rocketmatter.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["mycase", "practicepanther", "rocketmatter"]);
+  });
+});
