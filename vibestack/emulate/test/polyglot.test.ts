@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin mondayworkdocs-clickupdocs-wunderlist SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-mondayworkdocs-clickupdocs-wunderlist-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.mondayworkdocs.Client", "import com.clickupdocs.Client", "import com.wunderlist.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["clickupdocs", "mondayworkdocs", "wunderlist"]);
+  });
+});
