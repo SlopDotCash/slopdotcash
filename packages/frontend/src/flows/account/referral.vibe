@@ -34,12 +34,12 @@ export function slopbotReferralLink(origin: string, code: string): string {
 }
 
 export function shareOnXHref(link: string): string {
-  const text = "Maintainers: turn all those pull requests into money. Slopbot is free to add, and your project earns when a newcomer's pull request gets rejected.\n\nI earn $10 if you add it through my link."
+  const text = "Maintainers: turn all those pull requests into money. Slopbot is free to add, and your project earns when a newcomer's pull request gets rejected.\n\nI can earn $10 if you add it through my link."
   return `https://x.com/intent/post?${new URLSearchParams({ text, url: link }).toString()}`
 }
 
 export function maintainerMessage(link: string): string {
-  return `Do you get a lot of pull requests from people you don't know? Slopbot turns them into money for your project: when a newcomer's pull request gets rejected, the project earns. It's free to add:\n\n${link}\n\nI earn $10 if you add it through that link.`
+  return `Do you get a lot of pull requests from people you don't know? Slopbot turns them into money for your project: when a newcomer's pull request gets rejected, the project earns. It's free to add:\n\n${link}\n\nI can earn $10 if you add it through that link.`
 }
 
 function failureMessage(failure: CallFailure): string {

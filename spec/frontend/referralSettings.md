@@ -86,7 +86,7 @@ pure def sometimesFailedPreservesLink(s: Settings): bool = s.notice == SaveFaile
 ### A member without a name gets their GitHub login as the name
 
 When Settings or Payouts loads an account that has no saved name, the shell
-edits the draft to the account's current GitHub login and submits it once,
+edits the draft to the GitHub login the account signed in with and submits it once,
 through the same `edit`, `submit` and `resolve` steps as a typed name. The
 backend applies every check of [the registry](../backend/referralCodes.md), so
 a team account and a reserved login are still refused. A login outside the
@@ -118,7 +118,7 @@ pure val loginValues = textValues
 
 Beside the Slopbot link are a link that opens a post on X and a control that
 copies a message for a maintainer. Both carry the member's Slopbot link, and
-both say that the member earns from it, as the terms on `/referrals` require.
+both say that the member can earn from it, as the terms on `/referrals` require.
 Nothing is posted or sent for the member. Payouts shows the same link and
 messages under the member's payouts, and shows nothing when the account has no
 name or signed in with a payout wallet, because a wallet session cannot read
