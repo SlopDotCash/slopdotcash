@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin hemingway-prowritingaid-languagetool SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-hemingway-prowritingaid-languagetool-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.hemingway.Client", "import com.prowritingaid.Client", "import com.languagetool.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["hemingway", "languagetool", "prowritingaid"]);
+  });
+});
