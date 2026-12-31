@@ -270,14 +270,52 @@ const command = (words: string[]) => {
   return words.slice(at);
 };
 
-/** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
-const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
+/** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place` (or any unambiguous abbreviation, `--i` through `--in-place`), not perl's `-M…`, `-I…` or `-e`. */
+const inPlace = (word: string) => /^--i(?:n(?:-(?:p(?:l(?:a(?:c(?:e)?)?)?)?)?)?)?(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
+
+/**
+ * The files `sed -i` or `perl -i` edits: its operands past the script. A script given with `-e`/`-f` (sed) or `-e`/`-E`
+ * (perl), attached or as the next word, is not an operand; without one, the first operand is the script or program file
+ * and the rest are the files it rewrites.
+ */
+function editFiles(verb: string, rest: string[]): string[] {
+  const scriptLetters = verb === "sed" ? "ef" : "eE";
+  const valueLetters = verb === "perl" ? "MI" : "l";
+  let hasScript = false, options = true;
+  const operands: string[] = [];
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (options && word === "--") { options = false; continue; }
+    if (options && word.length > 1 && word.startsWith("-")) {
+      if (word.startsWith("--")) {
+        const name = word.slice(2).split("=")[0]!;
+        const scriptOption = verb === "sed" && name.length >= 1 && ("expression".startsWith(name) || "file".startsWith(name));
+        const lineLength = verb === "sed" && name.length >= 1 && "line-length".startsWith(name);
+        if (scriptOption) { hasScript = true; if (!word.includes("=")) at++; }
+        else if (lineLength && !word.includes("=")) at++;
+        continue;
+      }
+      const cluster = word.slice(1);
+      for (let i = 0; i < cluster.length; i++) {
+        const letter = cluster[i]!;
+        if (!/[a-zA-Z]/.test(letter)) break;
+        if (letter === "i") break;
+        if (scriptLetters.includes(letter)) { hasScript = true; if (i === cluster.length - 1) at++; break; }
+        if (valueLetters.includes(letter)) { if (i === cluster.length - 1) at++; break; }
+      }
+      continue;
+    }
+    operands.push(word);
+  }
+  return hasScript ? operands : operands.slice(1);
+}
 
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
-    const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const edits = verb === "tee" ? rest.filter((word) => !word.startsWith("-"))
+      : (verb === "sed" || verb === "perl") && rest.some(inPlace) ? editFiles(verb, rest) : [];
+    return [...writes, ...edits].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
