@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin omnea-precoro-procuredesk SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-omnea-precoro-procuredesk-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.omnea.Client", "import com.precoro.Client", "import com.procuredesk.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["omnea", "precoro", "procuredesk"]);
+  });
+});
