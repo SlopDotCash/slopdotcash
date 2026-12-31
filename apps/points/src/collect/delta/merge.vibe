@@ -359,8 +359,8 @@ effect function readRound<E, R>(input: DeltaInput<E, R>, state: FreshState, newI
     for (const kind of ["merged", "openPulls", "closedPulls", "openIssues", "closedIssues"] as const) counts[kind] += states[kind].length
   }
   const tolerant = input.rereads !== undefined
-  const openWhole = [...sorted.values()].flatMap(({ openPulls }) => openPulls).filter((id) => unmergedRead(tolerant, true, places.get(id) ?? 0, false, false) === "ReadWhole").length
-  state.readWhole += counts.merged + counts.openIssues + counts.closedIssues + openWhole + (tolerant ? 0 : counts.closedPulls)
+  const estimatedWhole = new Set([...[...sorted.values()].flatMap(({ openPulls }) => openPulls).filter((id) => unmergedRead(tolerant, true, places.get(id) ?? 0, false, false) === "ReadWhole"), ...(tolerant ? [] : [...sorted.values()].flatMap(({ closedPulls }) => closedPulls))])
+  state.readWhole += counts.merged + counts.openIssues + counts.closedIssues + estimatedWhole.size
   try withinLimits(input, round, state.readWhole)
   const newlyMerged: { readonly id: string }[] = []
   for (const { target, preflight } of state.repositories) {
@@ -379,6 +379,7 @@ effect function readRound<E, R>(input: DeltaInput<E, R>, state: FreshState, newI
   if (newlyMerged.length > 0) state.counts = new Map([...state.counts, ...try collectReviewCensus(newlyMerged, 2, input.rereads)])
   for (const fresh of state.byRepository.values()) for (const id of input.rereads?.failed ?? []) if (!state.counts.has(id)) fresh.merged.delete(id)
   const { plan } = mergedPlan(input.base.work, freshOutcomesOf(state), state.counts, reread, window)
+  let wholeBeyondEstimate = 0
   for (const { target, preflight } of state.repositories) {
     const fresh = state.byRepository.get(preflight.id)
     if (fresh === undefined) continue
@@ -406,8 +407,13 @@ effect function readRound<E, R>(input: DeltaInput<E, R>, state: FreshState, newI
     for (const pull of closedUnmerged) fresh.closedUnmerged.set(pull.id, pull)
     for (const issue of try hydrateIssues(references(states.closedIssues, "Issue"), "closed", input.rereads)) fresh.closedIssues.set(issue.id, issue)
     for (const issue of try hydrateIssues(references(states.openIssues, "Issue"), "open", input.rereads)) fresh.open.issues.set(issue.id, issue)
-    for (const pull of try readUnmergedPullRequests(references(states.openPulls, "PullRequest"), "open", target, preflight.id, input.rereads, { placeOf: (id) => places.get(id) ?? 0, mentions: true })) fresh.open.pullRequests.set(pull.id, pull)
+    const openPulls = try readUnmergedPullRequests(references(states.openPulls, "PullRequest"), "open", target, preflight.id, input.rereads, { placeOf: (id) => places.get(id) ?? 0, mentions: true })
+    for (const pull of openPulls) fresh.open.pullRequests.set(pull.id, pull)
+    // A counted pull request is read in full anyway when it predates the payment review policy or has more than 20 comments or reviews; those full reads count toward the item limit too.
+    wholeBeyondEstimate += [...closedUnmerged, ...openPulls].filter((pull) => pull.counted !== true && !estimatedWhole.has(pull.id)).length
   }
+  state.readWhole += wholeBeyondEstimate
+  try withinLimits(input, round, state.readWhole)
 }
 
 effect function freshWork<E, R>(input: DeltaInput<E, R>, state: FreshState, reread: ReadonlySet<string>) {

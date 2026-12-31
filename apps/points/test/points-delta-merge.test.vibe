@@ -12,7 +12,7 @@ import { written } from "./support/canonical.ts"
 import { deltaMaxItems } from "../gen/points__census.effect.vibe"
 import { deltaWindowOf, deltaWork, mergeWork } from "../src/collect/delta/merge.vibe"
 import { changedSince } from "../src/collect/delta/changed.vibe"
-import { dirtyList } from "../src/collect/delta/dirty.vibe"
+import { dirtyList, rereadsOf } from "../src/collect/delta/dirty.vibe"
 import { commitLineLoader } from "../src/collect/merged/commits.vibe"
 import { collectedTargets, fetchRegistry } from "../src/census/projects.vibe"
 import type { RepositoryRegistry } from "../src/client/snapshot/schema.vibe"
@@ -109,14 +109,15 @@ function mergedInto(base: Collection, fresh: Collection, reread: ReadonlySet<str
   return mergeWork(base.work, fresh.work, reread, deltaWindowOf(fresh.bounds, Date.parse(fresh.verificationWindowFrom)))
 }
 
-effect function directDelta(world: Seeded, base: DecodedBase, cutoffMs: number, limits: { readonly rounds: number; readonly items: number }) {
+effect function directDelta(world: Seeded, base: DecodedBase, cutoffMs: number, limits: { readonly rounds: number; readonly items: number }, tolerant = false) {
   provide collectionLayers(world, deltaWorld(world).fetcher, []) {
     const registered = try fetchRegistry(registryOrigin)
     const targets = try collectedTargets(registered)
     const views = new Map(registered.map((project) => [project.projectId, project.view] as const))
     const bounds = try windowBounds(cutoffMs)
-    const changed = try changedSince(base, bounds, repositoryRegistry(world) as RepositoryRegistry, dirtyList())
-    return try deltaWork({ base: base.collection, changed, targets, views, bounds, window: deltaWindowOf(bounds, bounds.toMs - 35 * day), recollection: { attempt: 1, unavailableSources: [], allowJointHolds: false }, commitLines: commitLineLoader(), limits })
+    const dirty = dirtyList()
+    const changed = try changedSince(base, bounds, repositoryRegistry(world) as RepositoryRegistry, dirty)
+    return try deltaWork({ base: base.collection, changed, targets, views, bounds, window: deltaWindowOf(bounds, bounds.toMs - 35 * day), recollection: { attempt: 1, unavailableSources: [], allowJointHolds: false }, commitLines: commitLineLoader(), limits, ...(tolerant ? { rereads: rereadsOf(dirty) } : {}) })
   }
 }
 
@@ -340,6 +341,25 @@ describe(`Merge a delta into the base (${rule})`, () => {
           assert.deepStrictEqual([tagOf(items), messageOf(items)], ["DeltaRefused", "A delta would read more than 2 items again; read everything instead"])
           assert.strictEqual(deltaMaxItems, 80_000)
           assert.strictEqual(lookedUp.collection.work.outcomes.find((outcome) => outcome.id === world.ids.stacked)?.updatedAt, after(10))
+        })
+      })
+    }
+  })
+
+  it.live("a delta counts a closed pull request it reads in full because it predates the payment review policy toward the item limit", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const base = try savedBase((try collected(world, start)).collection)
+        try Effect.try(() => {
+          for (let index = 0; index < 3; index += 1) world.fake.world.addPull({ repo: repository, author: "linus", title: `Old closed ${index}`, state: "closed", createdAt: "2026-10-01T00:00:00.000Z", closedAt: after(20), commits: [world.commits.linus], headSha: world.commits.linus, headRef: `old-closed-${index}` })
+        })
+        const cutoff = start + 60 * minute
+        const enough = try directDelta(world, base, cutoff, { rounds: 2, items: 3 }, true)
+        const refused = try Effect.flip(directDelta(world, base, cutoff, { rounds: 2, items: 2 }, true))
+        try check(() => {
+          assert.strictEqual(enough.work.closedUnmergedPullRequests.filter((pull) => pull.title.startsWith("Old closed")).length, 3)
+          assert.deepStrictEqual([tagOf(refused), messageOf(refused)], ["DeltaRefused", "A delta would read more than 2 items again; read everything instead"])
         })
       })
     }
