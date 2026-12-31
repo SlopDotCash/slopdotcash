@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decide, shellWrites } from "../../guard.ts";
+import { decide, shellDeletes, shellWrites } from "../../guard.ts";
 
 describe("shellWrites", () => {
   it("counts >&file as a write, like &>file and >file", () => {
@@ -49,5 +49,18 @@ describe("shell comments", () => {
     expect(shellWrites("echo a#b > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("echo '# > gen/f'", "/repo")).toEqual([]);
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+  });
+});
+
+describe("shellDeletes wrappers", () => {
+  it("counts the command timeout, stdbuf, ionice, doas and setsid run after them", () => {
+    expect(shellDeletes("timeout 5 rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellDeletes("timeout --signal=KILL 5s rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellDeletes("timeout -k 2 5 rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellDeletes("stdbuf -oL rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellDeletes("ionice -c 2 -n 7 rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellDeletes("doas -u root rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellDeletes("setsid -f rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellDeletes("timeout 5 echo ok", "/repo")).toEqual([]);
   });
 });
