@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin fantastical-calendarly-reclaim SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-fantastical-calendarly-reclaim-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.fantastical.Client", "import com.calendarly.Client", "import com.reclaim.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["calendarly", "fantastical", "reclaim"]);
+  });
+});
