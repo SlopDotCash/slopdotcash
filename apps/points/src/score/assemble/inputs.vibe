@@ -557,7 +557,8 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
   const retained = new Map(value.retainedCommitCredits.map((credit) => [retainedKey(credit.pullRequestId, credit.commitSha), credit] as const))
   const valueActors = new Map<string, Actor>(value.valueActors.map((actor) => [actor.id, actor] as const))
   const knownActors = new Map<string, Actor>(valueActors)
-  for (const actor of collection.directCommitActors ?? []) if (!knownActors.has(actor.id)) knownActors.set(actor.id, actor)
+  const directClaimedActorIds = new Set((collection.directCommitRecords ?? []).flatMap((row) => parseDirectCommitWorkUnitRecord(row, assessmentSourceAt(row.recorded_at)).flatMap((unit) => unit.claims.flatMap((claim) => claim.actorIds))))
+  for (const actor of collection.directCommitActors ?? []) if (directClaimedActorIds.has(actor.id) && !knownActors.has(actor.id)) knownActors.set(actor.id, actor)
   for (const credit of value.retainedCommitCredits) if (!knownActors.has(credit.actor.id)) knownActors.set(credit.actor.id, credit.actor)
   for (const repository of work.collections) {
     for (const outcome of repository.outcomes) {

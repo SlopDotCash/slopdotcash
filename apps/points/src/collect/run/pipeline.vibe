@@ -508,7 +508,7 @@ effect function collectDirectCommitInputs(work: MergedWork<OpenCollection>, valu
         const node = decoded(ActorNode, raw, `directCommitActors[${index}]`) catch () => undefined
         if (node === undefined) continue
         const actor = actorOf(node, `directCommitActors[${index}]`) catch () => undefined
-        if (actor !== undefined && actor !== null) hydratedActors.push(actor)
+        if (actor !== undefined && actor !== null && actor.id === batch[index]) hydratedActors.push(actor)
       }
     }
   }

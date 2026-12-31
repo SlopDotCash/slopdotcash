@@ -612,6 +612,11 @@ layer(runtime, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
         return try assemblyInputs(makeCollection("2026-11-01T00:00:00.000Z", "2026-12-01T00:00:00.000Z", novRecordJson, false), "rolling", {})
       }
     })
+    const shadowInputs = try (effect {
+      provide manifests {
+        return try assemblyInputs({ ...makeCollection("2026-12-01T00:00:00.000Z", "2026-12-06T12:00:00.000Z", directRecordJson, true), directCommitActors: [alice, { id: "MDQ6VXNlcjEwMw==", login: "bob", avatarUrl: "https://avatars.githubusercontent.com/u/103?v=4", url: "https://github.com/bob", kind: "User" }] }, "rolling", {})
+      }
+    })
     const decSnap = try scoreSnapshot(decInputs.facts)
     const directLedger = decSnap.ledger.filter((event) => event.source.kind === "commit").map((event) => [event.category, event.actor.login, event.scoreThirds])
     const trailerBinding = decInputs.facts.merged[0]?.traceQualificationsByActor?.get(bob.id)?.runId
@@ -621,12 +626,14 @@ layer(runtime, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
       directCountNov: novInputs.facts.directCommits?.length ?? 0,
       directLedger: directLedger.sort(),
       trailerBinding,
+      shadowTrailerBinding: shadowInputs.facts.merged[0]?.traceQualificationsByActor?.get(bob.id)?.runId,
     }, {
       liveQuerySelectsAuthors: true,
       directCountDec: 1,
       directCountNov: 0,
       directLedger: [["merged-pull-request", "alice", 3], ["trace-doubling", "alice", 3]],
       trailerBinding: "run-trailer-bob",
+      shadowTrailerBinding: "run-trailer-bob",
     }))
   })
 
