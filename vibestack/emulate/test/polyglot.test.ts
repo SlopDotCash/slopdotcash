@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees trendmicro-fortinet-sharefile SDK imports", () => {
+    const root = makeTempDir("vs-emu-trendmicro-fortinet-sharefile-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"trendmicro\";", "import x1 from \"fortinet\";", "import x2 from \"sharefile\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["fortinet", "sharefile", "trendmicro"]);
+  });
+});
