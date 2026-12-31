@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust ultipro-paycom-paylocity crates", () => {
+    const root = makeTempDir("vs-emu-rust-ultipro-paycom-paylocity-");
+    writeFiles(root, {
+      "src/main.rs": ["use ultipro::Client;", "use paycom::Client;", "use paylocity::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["paycom", "paylocity", "ultipro"]);
+  });
+});
