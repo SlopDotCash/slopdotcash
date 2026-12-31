@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin voilanorbert-keepinmind-onepagecrm SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-voilanorbert-keepinmind-onepagecrm-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.voilanorbert.Client", "import com.keepinmind.Client", "import com.onepagecrm.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["keepinmind", "onepagecrm", "voilanorbert"]);
+  });
+});
