@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift appointy-gettimely-touchbistro SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-appointy-gettimely-touchbistro-");
+    writeFiles(root, {
+      "src/App.swift": ["import Appointy", "import Gettimely", "import Touchbistro"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["appointy", "gettimely", "touchbistro"]);
+  });
+});
