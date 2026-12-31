@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decide, shellWrites } from "../../guard.ts";
+import { decide, shellDeletes, shellWrites } from "../../guard.ts";
 
 describe("shellWrites", () => {
   it("counts >&file as a write, like &>file and >file", () => {
@@ -27,6 +27,34 @@ describe("shellWrites", () => {
     expect(shellWrites("cd -- gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("cd gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
   });
+
+  it("resolves a chdir-wrapped command's operands where it runs", () => {
+    expect(shellWrites("env -C gen tee f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("env --chdir=gen tee f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellDeletes("env --chdir gen rm x.test.ts", "/repo")).toEqual(["/repo/gen/x.test.ts"]);
+    expect(shellDeletes("sudo -D gen rm x.test.ts", "/repo")).toEqual(["/repo/gen/x.test.ts"]);
+    expect(shellWrites("env -C gen echo x > f", "/repo")).toEqual(["/repo/f"]);
+    expect(shellWrites("env -iC gen tee f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("env -iCgen tee f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellDeletes("sudo -nD gen rm x.test.ts", "/repo")).toEqual(["/repo/gen/x.test.ts"]);
+    expect(shellDeletes("sudo -nu root -D gen rm x.test.ts", "/repo")).toEqual(["/repo/gen/x.test.ts"]);
+    expect(shellWrites("env -uC tee f", "/repo")).toEqual(["/repo/f"]);
+    expect(shellDeletes("sudo -uD rm x.test.ts", "/repo")).toEqual(["/repo/x.test.ts"]);
+    expect(shellDeletes("env -C gen -C test/traces rm x.test.ts", "/repo")).toEqual(["/repo/test/traces/x.test.ts"]);
+    expect(shellWrites("env --chdir=gen --chdir test tee f", "/repo")).toEqual(["/repo/test/f"]);
+    expect(shellDeletes("sudo -D gen -D test rm x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellWrites("env --chd gen tee f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("env --chd=gen tee f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("env --c gen tee f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellDeletes("env --uns FOO -C gen rm x.test.ts", "/repo")).toEqual(["/repo/gen/x.test.ts"]);
+    expect(shellWrites("sudo --chd gen tee f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("sudo --chd=gen tee f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("env --ignore-signal tee f", "/repo")).toEqual(["/repo/f"]);
+    expect(shellDeletes("env -C gen --block-signal rm x.test.ts", "/repo")).toEqual(["/repo/gen/x.test.ts"]);
+    expect(shellWrites("env --ignore-signal=PIPE tee f", "/repo")).toEqual(["/repo/f"]);
+    expect(shellWrites("env --ignore-s tee f", "/repo")).toEqual(["/repo/f"]);
+    expect(shellWrites("env --default-signal tee f", "/repo")).toEqual(["/repo/f"]);
+  });
 });
 
 describe("decide remote commands", () => {
@@ -49,5 +77,20 @@ describe("shell comments", () => {
     expect(shellWrites("echo a#b > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("echo '# > gen/f'", "/repo")).toEqual([]);
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+  });
+});
+
+describe("nested wrappers", () => {
+  it("resolves operands where the innermost env or sudo chdirs, relative to the outer one", () => {
+    expect(shellWrites("env -C gen env -C sub tee f", "/repo")).toEqual(["/repo/gen/sub/f"]);
+    expect(shellWrites("env -C gen sudo -D sub tee f", "/repo")).toEqual(["/repo/gen/sub/f"]);
+    expect(shellDeletes("sudo -D gen env -C sub rm x.test.ts", "/repo")).toEqual(["/repo/gen/sub/x.test.ts"]);
+    expect(shellWrites("env -C gen env tee f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("env -C gen env -C /elsewhere tee f", "/repo")).toEqual(["/elsewhere/f"]);
+    expect(shellWrites("nice env -C gen tee f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("nice -n 5 env -C gen tee f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("command env -C gen tee f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("exec -a name env -C gen tee f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellDeletes("nohup sudo -D gen rm x.test.ts", "/repo")).toEqual(["/repo/gen/x.test.ts"]);
   });
 });
