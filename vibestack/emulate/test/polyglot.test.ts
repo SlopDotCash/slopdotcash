@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin dynalist-checkvist-nirvanahq SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-dynalist-checkvist-nirvanahq-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.dynalist.Client", "import com.checkvist.Client", "import com.nirvanahq.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["checkvist", "dynalist", "nirvanahq"]);
+  });
+});
