@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names sourcetree-tower-fork hosts", () => {
+    const root = makeTempDir("vs-emu-sourcetree-tower-fork-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.sourcetree.com\";", "export const u1 = \"https://api.tower.com\";", "export const u2 = \"https://api.fork.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["fork", "sourcetree", "tower"]);
+  });
+});
