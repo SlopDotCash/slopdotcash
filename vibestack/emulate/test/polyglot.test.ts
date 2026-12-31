@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees avast-avira-webroot SDK imports", () => {
+    const root = makeTempDir("vs-emu-avast-avira-webroot-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"avast\";", "import x1 from \"avira\";", "import x2 from \"webroot\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["avast", "avira", "webroot"]);
+  });
+});
