@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees sunsama-akiflow-siyuan SDK imports", () => {
+    const root = makeTempDir("vs-emu-sunsama-akiflow-siyuan-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"sunsama\";", "import x1 from \"akiflow\";", "import x2 from \"siyuan\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["akiflow", "siyuan", "sunsama"]);
+  });
+});
