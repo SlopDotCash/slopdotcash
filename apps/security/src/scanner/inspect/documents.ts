@@ -171,12 +171,15 @@ export function wellFormedPdf(bytes: Uint8Array): boolean {
       if ((object.names.includes("ObjStm") || object.names.includes("First")) && !passiveObjectStream(data, object.filter, object.names)) return false;
     } else if (reader.take(/xref[\0\t\n\f\r ]+(?:\d+[\0\t\n\f\r ]+\d+(?:[\0\t\n\f\r ]+[fn])?[\0\t\n\f\r ]+)*trailer/uy) !== null) {
       let depth = 0;
+      let sized = false;
       do {
         const token = reader.token();
         if (token === null || (token.kind === "name" && ACTIVE_NAMES.has(token.value))) return false;
         if (token.kind === "name" && token.value === "Root") rooted = true;
+        if (token.kind === "name" && token.value === "Size") sized = true;
         if (token.kind === "mark") depth += token.value === "<<" || token.value === "[" ? 1 : -1;
       } while (depth > 0);
+      if (!sized) return false;
     } else if (reader.take(/startxref[\0\t\n\f\r ]+\d+[\0\t\n\f\r ]+%%EOF/uy) !== null) ended = true;
     else return false;
   }
