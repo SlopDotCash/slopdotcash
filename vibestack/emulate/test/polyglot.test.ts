@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names helpwise-gmelius-hiver hosts", () => {
+    const root = makeTempDir("vs-emu-helpwise-gmelius-hiver-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.helpwise.com\";", "export const u1 = \"https://api.gmelius.com\";", "export const u2 = \"https://api.hiver.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["gmelius", "helpwise", "hiver"]);
+  });
+});
