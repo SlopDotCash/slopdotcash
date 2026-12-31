@@ -46,7 +46,7 @@ import { sameRecords } from "../delta/sameRecord.vibe"
 import { type DeltaReuse, deltaReuse, valueReuse } from "../delta/unchanged.vibe"
 import { ActorNode, type MergedOutcome, actorFragment, actorOf, arrayAt, chunks, decoded, dedupedById } from "../merged/wire.vibe"
 import { contextStates, valueContextPullRequests } from "./contexts.vibe"
-import { type OpenRecords, openHydration, openRecords } from "./openFacts.vibe"
+import { type OpenRecords, hasClosingOnlyLink, openHydration, openRecords } from "./openFacts.vibe"
 
 export error CollectUsage { message: string }
 export error CollectDeferred { message: string }
@@ -208,7 +208,7 @@ export effect function openCollection(repository: MergedRepository, reservedCost
     options: { reservedCost },
     ...(dirty === undefined ? {} : { relisting: relistingOf(records, dirty) }),
   })
-  if (!referencedPullRequestMissing(records)) return { census, records } satisfies OpenCollection
+  if (!referencedPullRequestMissing(records) && !hasClosingOnlyLink(records)) return { census, records } satisfies OpenCollection
   const retryRecords: OpenRecords = { issues: new Map(), pullRequests: records.pullRequests }
   const issues = try tolerantPass(
     { lowerDay: bounds.lowerDay, publishedLower: 0, referenceTime: bounds.toMs, repositoryId: repository.preflight.id, identities: ids, projectId: repository.target.projectId, view },
