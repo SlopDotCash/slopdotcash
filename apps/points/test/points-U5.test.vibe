@@ -53,7 +53,7 @@ module availability {
   }
 
   /** @throws {never} */
-  export function pagedFilesFetcher(specs: Readonly<Record<string, { readonly state: "OPEN" | "MERGED"; readonly number: number; readonly changedFiles: number }>>, moreFilesIds: Array<string>): Fetcher {
+  export function pagedFilesFetcher(specs: Readonly<Record<string, { readonly state: "OPEN" | "MERGED"; readonly number: number; readonly changedFiles: number; readonly laterHead?: string }>>, moreFilesIds: Array<string>): Fetcher {
     const rateLimit = { cost: 1, limit: 5000, remaining: 4000, resetAt: "2026-11-22T01:00:00.000Z" }
     const empty = { totalCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] }
     const pageOf = (total: number, page: number) => {
@@ -78,7 +78,7 @@ module availability {
           const page = Number(String(sent.variables?.after ?? "").replace("files-page-", "")) + 1
           return new WebResponse(JSON.stringify({
             data: {
-              node: { state: spec?.state ?? "OPEN", isDraft: false, headRefOid: sha, files: pageOf(spec?.changedFiles ?? 0, page) },
+              node: { state: spec?.state ?? "OPEN", isDraft: false, headRefOid: spec?.laterHead ?? sha, files: pageOf(spec?.changedFiles ?? 0, page) },
               rateLimit,
             },
           }), { status: 200, headers: { "content-type": "application/json" } }) as unknown as globalThis.Response
@@ -231,6 +231,19 @@ it.live('Collect merged work end to end (spec/points/census.md, "Story: Collect 
     oversizedOpenMoreFiles: 0,
     boundedOpenMoreFiles: 2,
     oversizedMergedMoreFiles: 4,
+  })
+
+  const mixedHeadIds: string[] = []
+  const mixedHeadSpecs = { PR_mixed_head: { state: "OPEN" as const, number: 86, changedFiles: 150, laterHead: "b".repeat(40) } }
+  const mixedHead = try Effect.flip(Effect.provide(hydratePullRequests([refOf("PR_mixed_head")], "open", target(world), world.repositoryNodeId), githubLayer(world, pagedFilesFetcher(mixedHeadSpecs, mixedHeadIds))))
+  try same({
+    tag: typeof mixedHead === "object" && mixedHead !== null && "_tag" in mixedHead ? mixedHead._tag : null,
+    message: typeof mixedHead === "object" && mixedHead !== null && "message" in mixedHead ? mixedHead.message : null,
+    moreFiles: mixedHeadIds.length,
+  }, {
+    tag: "OpenSetChanged",
+    message: "Open work batch changed during 3 consecutive hydration attempts",
+    moreFiles: 3,
   })
 })
 

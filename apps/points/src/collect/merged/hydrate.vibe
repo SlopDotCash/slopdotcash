@@ -343,6 +343,7 @@ effect function completePull(parsed: { readonly pending: PendingPull; readonly s
     const after = filesState.pageInfo.endCursor
     if (after === null || after === "") throw new MergedRecordInvalid({ message: `PR #${pull.number} files cursor is missing` })
     const { node } = try decoded(FilesData, try (try Graphql).execute(moreFilesQuery, { id: pull.id, after }), "data")
+    if (node.state !== parsed.state || (try commitSha(node.headRefOid, "data.node.headRefOid")) !== pull.headRefOid) throw new OpenSetChanged({ message: `PR #${pull.number} changed head or state during file pagination`, churn: true })
     if (node.files === null && parsed.state === "OPEN" && node.state === "OPEN" && node.headRefOid === pull.headRefOid) {
       pull.files = null
       break
