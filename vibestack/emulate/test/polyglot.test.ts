@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift codemagic-appcenter-circleci SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-codemagic-appcenter-circleci-");
+    writeFiles(root, {
+      "src/App.swift": ["import Codemagic", "import Appcenter", "import Circleci"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["appcenter", "circleci", "codemagic"]);
+  });
+});
