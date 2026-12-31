@@ -58,7 +58,7 @@ describe("git global options", () => {
     expect(shellDeletes("git --work-tree /other rm test/x.test.ts", "/repo")).toEqual(["/other/test/x.test.ts"]);
     expect(shellDeletes("git --work-tree=/other rm test/x.test.ts", "/repo")).toEqual(["/other/test/x.test.ts"]);
     expect(shellDeletes("git -C sub --work-tree rel rm test/x.test.ts", "/repo")).toEqual(["/repo/sub/rel/test/x.test.ts"]);
-    expect(shellDeletes("git --work-tree rel -C sub rm test/x.test.ts", "/repo")).toEqual(["/repo/rel/sub/test/x.test.ts"]);
+    expect(shellDeletes("git --work-tree rel -C sub rm test/x.test.ts", "/repo")).toEqual(["/repo/sub/rel/test/x.test.ts"]);
     expect(shellDeletes("git --namespace ns -c user.name=x rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
     expect(shellDeletes("git --git-dir=/repo/.git rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
     expect(shellDeletes("git -C sub rm test/x.test.ts", "/repo")).toEqual(["/repo/sub/test/x.test.ts"]);
