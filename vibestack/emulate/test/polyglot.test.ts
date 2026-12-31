@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin desktime-activtrak-teramind SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-desktime-activtrak-teramind-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.desktime.Client", "import com.activtrak.Client", "import com.teramind.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["activtrak", "desktime", "teramind"]);
+  });
+});
