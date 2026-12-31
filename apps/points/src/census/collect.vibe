@@ -101,6 +101,7 @@ export interface CensusInput {
   readonly referenceTime: number
   readonly repositoryId: string
   readonly identities: Identities
+  readonly onRestart?: (kind: ItemKind) => void
 }
 
 export interface CollectedCensus {
@@ -203,6 +204,7 @@ export effect function censusPass<E, R>(input: CensusInput, source: CensusSource
         throw new OpenSetChanged({ message: `Open ${source.label} changed from ${state.totalCount} to ${listed.totalCount} while listing; rerun for a coherent snapshot` })
       }
       entries = []
+      input.onRestart?.(source.kind)
       continue
     }
     const hydrated = try matched(run, source, listed.references, try failing(run, source.hydrate(listed.references)))

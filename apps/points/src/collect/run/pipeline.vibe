@@ -184,14 +184,16 @@ function referencedPullRequestMissing(records: OpenRecords): boolean {
   return false
 }
 
+function recordsReset(records: OpenRecords) {
+  return (kind: "IssueItem" | "PullRequestItem") => {
+    if (kind === "IssueItem") records.issues.clear()
+    else records.pullRequests.clear()
+  }
+}
+
 function relistingOf(records: OpenRecords, dirty: DirtyList | undefined): Relisting | undefined {
   if (dirty === undefined) return undefined
-  return {
-    reset: (kind) => {
-      if (kind === "IssueItem") records.issues.clear()
-      else records.pullRequests.clear()
-    },
-  }
+  return { reset: recordsReset(records) }
 }
 
 export effect function openCollection(repository: MergedRepository, reservedCost: number, bounds: WindowBounds, ids: Identities, views: ReadonlyMap<string, ProjectView>, rereads?: Rereads) {
@@ -200,7 +202,7 @@ export effect function openCollection(repository: MergedRepository, reservedCost
   if (view === undefined) throw new NotCollected({ projectId: repository.target.projectId })
   const records = openRecords()
   const census = try collectOpen({
-    census: { lowerDay: bounds.lowerDay, publishedLower: 0, referenceTime: bounds.toMs, repositoryId: repository.preflight.id, identities: ids },
+    census: { lowerDay: bounds.lowerDay, publishedLower: 0, referenceTime: bounds.toMs, repositoryId: repository.preflight.id, identities: ids, onRestart: recordsReset(records) },
     projectId: repository.target.projectId,
     view,
     repository: { owner: repository.target.owner, name: repository.target.name },
@@ -211,7 +213,7 @@ export effect function openCollection(repository: MergedRepository, reservedCost
   if (!referencedPullRequestMissing(records)) return { census, records } satisfies OpenCollection
   const retryRecords: OpenRecords = { issues: new Map(), pullRequests: records.pullRequests }
   const issues = try tolerantPass(
-    { lowerDay: bounds.lowerDay, publishedLower: 0, referenceTime: bounds.toMs, repositoryId: repository.preflight.id, identities: ids, projectId: repository.target.projectId, view },
+    { lowerDay: bounds.lowerDay, publishedLower: 0, referenceTime: bounds.toMs, repositoryId: repository.preflight.id, identities: ids, onRestart: recordsReset(retryRecords), projectId: repository.target.projectId, view },
     openSource({ owner: repository.target.owner, name: repository.target.name }, "IssueItem", openHydration(repository.target, repository.preflight.id, retryRecords, rereads), { reservedCost }),
     relistingOf(retryRecords, dirty),
   )
@@ -245,7 +247,7 @@ effect function reopenedPullRequests(collection: RepositoryCollection<OpenCollec
   if (view === undefined) throw new NotCollected({ projectId: target.projectId })
   const records: OpenRecords = { issues: collection.open.records.issues, pullRequests: new Map() }
   const pullRequests = try tolerantPass(
-    { lowerDay: open.bounds.lowerDay, publishedLower: 0, referenceTime: open.bounds.toMs, repositoryId: preflight.id, identities: open.ids, projectId: target.projectId, view },
+    { lowerDay: open.bounds.lowerDay, publishedLower: 0, referenceTime: open.bounds.toMs, repositoryId: preflight.id, identities: open.ids, onRestart: recordsReset(records), projectId: target.projectId, view },
     openSource({ owner: target.owner, name: target.name }, "PullRequestItem", openHydration(target, preflight.id, records, open.rereads)),
     relistingOf(records, open.rereads?.dirty),
   )

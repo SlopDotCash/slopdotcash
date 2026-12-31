@@ -3,7 +3,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices"
 import { webCrypto } from "@repo/platform/crypto"
 import { outboundVia } from "@repo/platform/http"
 import { settableClock } from "@repo/platform/testing/clock"
-import { type OpenReference, collectOpen, identities } from "../src/census/collect.vibe"
+import { type CensusSource, type OpenReference, censusPass, collectOpen, identities } from "../src/census/collect.vibe"
 import { collectedTargets, fetchRegistry, recordedRepositories, registeredProjects, registryAnswer, valueRepositories } from "../src/census/projects.vibe"
 import { type RecollectionCause, assertReviewCensusStable, collectReviewCensus, reconcileReviewCensus, recollectedOnce } from "../src/census/reviews.vibe"
 import { keptRepositories } from "../src/ingestion/discussions.vibe"
@@ -267,4 +267,66 @@ it.live('A changed review census recollects every source once and a second chang
     const reconciled = try reconcileReviewCensus(census, [detail])
     try same(reconciled.get(pull.id)?.reviewCount, counted)
   }
+})
+
+it.live('A count-change restart clears the hydration records of the abandoned pass, so an item that closed while listing is not kept as open (spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass")', () => effect {
+  const records = new Map<string, string>()
+  const reference = (nodeId: string): OpenReference => ({ nodeId, kind: "PullRequestItem", openVersion: "2026-11-16T12:00:00Z:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" })
+  const pages = [
+    { repositoryId: "R_widgets", totalCount: 3, hasNextPage: true, endCursor: "c1", references: [reference("PR_a"), reference("PR_b")] },
+    { repositoryId: "R_widgets", totalCount: 2, hasNextPage: false, endCursor: null, references: [reference("PR_c")] },
+    { repositoryId: "R_widgets", totalCount: 2, hasNextPage: false, endCursor: null, references: [reference("PR_a"), reference("PR_c")] },
+  ]
+  const source: CensusSource<never, never> = {
+    label: "pullRequests",
+    kind: "PullRequestItem",
+    read: () => effect {
+      const page = pages.shift()
+      if (page === undefined) throw new Error("the census read past its scripted pages")
+      return page
+    },
+    hydrate: (references) => effect {
+      for (const entry of references) records.set(entry.nodeId, entry.nodeId)
+      return references.map((entry) => ({
+        nodeId: entry.nodeId,
+        facts: {
+          kind: "PullRequestItem" as const,
+          open: true,
+          author: { id: "U_grace", login: "grace", kind: "User" as const },
+          slopbot: false,
+          title: entry.nodeId,
+          body: "",
+          labels: [],
+          assignees: [],
+          comments: [],
+          linkedPullRequests: 0,
+          draft: false,
+          filesAvailable: true,
+          reviewDecision: "",
+          activeReviewRequests: 0,
+        },
+      }))
+    },
+  }
+  const collected = try censusPass({
+    projectId: "widgets",
+    view,
+    lowerDay: 0,
+    publishedLower: 0,
+    referenceTime: start,
+    repositoryId: "R_widgets",
+    identities: identities(),
+    onRestart: (kind) => {
+      if (kind === "PullRequestItem") records.clear()
+    },
+  }, source)
+  try same({
+    countChanges: collected.census.countChanges,
+    entries: collected.entries.map((entry) => entry.reference.nodeId),
+    records: [...records.keys()],
+  }, {
+    countChanges: 1,
+    entries: ["PR_a", "PR_c"],
+    records: ["PR_a", "PR_c"],
+  })
 })
