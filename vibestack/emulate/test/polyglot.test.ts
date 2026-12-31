@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift notesnook-amplenote-workflowy SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-notesnook-amplenote-workflowy-");
+    writeFiles(root, {
+      "src/App.swift": ["import Notesnook", "import Amplenote", "import Workflowy"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["amplenote", "notesnook", "workflowy"]);
+  });
+});
