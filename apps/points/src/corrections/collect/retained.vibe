@@ -82,24 +82,34 @@ function withoutClosedCodeFences(text: string) {
   const output: string[] = []
   let pending: string[] = []
   let marker = ""
+  let quoteDepth = 0
   let length = 0
   for (const line of lines) {
+    const quote = /^(?: {0,3}>[ \t]?)+/u.exec(line)?.[0] ?? ""
+    const depth = (quote.match(/>/gu) ?? []).length
+    const content = line.slice(quote.length)
+    if (marker !== "" && depth < quoteDepth) {
+      output.push(...pending)
+      pending = []
+      marker = ""
+    }
     if (marker !== "") {
       pending.push(line)
-      const closing = /^ {0,3}(`{3,}|~{3,})[ \t]*(?:\r?\n)?$/u.exec(line)
+      const closing = /^ {0,3}(`{3,}|~{3,})[ \t]*(?:\r?\n)?$/u.exec(content)
       const run = closing?.[1] ?? ""
-      if (closing !== null && run[0] === marker && run.length >= length) {
+      if (closing !== null && depth === quoteDepth && run[0] === marker && run.length >= length) {
         output.push("\n".repeat(pending.length))
         pending = []
         marker = ""
       }
       continue
     }
-    const opening = /^ {0,3}(`{3,}|~{3,})([^\r\n]*)/u.exec(line)
+    const opening = /^ {0,3}(`{3,}|~{3,})([^\r\n]*)/u.exec(content)
     const run = opening?.[1] ?? ""
     if (opening !== null && !(run[0] === "`" && (opening[2] ?? "").includes("`"))) {
       marker = run[0] ?? ""
       length = run.length
+      quoteDepth = depth
       pending = [line]
     } else output.push(line)
   }
