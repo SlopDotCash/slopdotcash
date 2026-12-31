@@ -70,5 +70,6 @@ describe('scanner ICO entry structure (spec/security/admission.md, "Every review
     expect(wellFormedImage("a.ico", ico(32, png32(2)))).toBe("ico");
     expect(wellFormedImage("a.ico", ico(24, png32(2)))).toBe("ico");
     expect(wellFormedImage("a.ico", ico(8, png32(2)))).toBeNull();
+    expect(wellFormedImage("a.ico", ico(32, png32(0)))).toBeNull();
   });
 });
