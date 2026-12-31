@@ -67,7 +67,8 @@ function penaltyFits(revision: Revision): boolean {
   if (award.category !== "slopbot-penalty") return penalty === undefined;
   if (penalty === undefined || decision === undefined) return false;
   return !award.provisional && decision.sourceId === award.sourceId && -award.amount <= penalty.debit
-    && award.workUnitId === award.sourceId + ":penalty" && reversalFits(revision, penalty);
+    && award.workUnitId === award.sourceId + ":penalty" && !before(decision.effectiveAt, award.occurredAt)
+    && reversalFits(revision, penalty);
 }
 
 function payoutFits(award: Award): boolean {
