@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust qualys-tenable-rapid7 crates", () => {
+    const root = makeTempDir("vs-emu-rust-qualys-tenable-rapid7-");
+    writeFiles(root, {
+      "src/main.rs": ["use qualys::Client;", "use tenable::Client;", "use rapid7::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["qualys", "rapid7", "tenable"]);
+  });
+});
