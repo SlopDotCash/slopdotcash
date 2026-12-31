@@ -53,7 +53,7 @@ module availability {
   }
 
   /** @throws {never} */
-  export function pagedFilesFetcher(specs: Readonly<Record<string, { readonly state: "OPEN" | "MERGED"; readonly number: number; readonly changedFiles: number }>>, moreFilesIds: Array<string>): Fetcher {
+  export function pagedFilesFetcher(specs: Readonly<Record<string, { readonly state: "OPEN" | "MERGED"; readonly number: number; readonly changedFiles: number; readonly files?: ReadonlyArray<{ readonly path: string; readonly additions: number; readonly deletions: number }> }>>, moreFilesIds: Array<string>): Fetcher {
     const rateLimit = { cost: 1, limit: 5000, remaining: 4000, resetAt: "2026-11-22T01:00:00.000Z" }
     const empty = { totalCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] }
     const pageOf = (total: number, page: number) => {
@@ -116,7 +116,7 @@ module availability {
             assignees: { totalCount: 0, nodes: [] },
             comments: empty,
             reviews: empty,
-            files: pageOf(changedFiles, 1),
+            files: spec?.files === undefined ? pageOf(changedFiles, 1) : { totalCount: changedFiles, nodes: spec.files, pageInfo: { hasNextPage: false, endCursor: null } },
             closingIssuesReferences: empty,
           }
         })
@@ -232,6 +232,20 @@ it.live('Collect merged work end to end (spec/points/census.md, "Story: Collect 
     boundedOpenMoreFiles: 2,
     oversizedMergedMoreFiles: 4,
   })
+
+  const malformedSpecs = {
+    PR_empty_path: { state: "MERGED" as const, number: 86, changedFiles: 1, files: [{ path: "", additions: 3, deletions: 0 }] },
+    PR_negative_lines: { state: "MERGED" as const, number: 87, changedFiles: 1, files: [{ path: "src/a.ts", additions: -5, deletions: 0 }] },
+    PR_fractional_lines: { state: "MERGED" as const, number: 88, changedFiles: 1, files: [{ path: "src/a.ts", additions: 1, deletions: 0.5 }] },
+    PR_sound_files: { state: "MERGED" as const, number: 89, changedFiles: 2, files: [{ path: "src/a.ts", additions: 1, deletions: 0 }, { path: "src/b.ts", additions: 0, deletions: 0 }] },
+  }
+  const malformedLayer = githubLayer(world, pagedFilesFetcher(malformedSpecs, []))
+  const malformed: boolean[] = []
+  for (const id of ["PR_empty_path", "PR_negative_lines", "PR_fractional_lines"]) {
+    malformed.push(Exit.isFailure(try Effect.exit(Effect.provide(hydratePullRequests([refOf(id)], "merged", target(world), world.repositoryNodeId), malformedLayer))))
+  }
+  const sound = try Effect.provide(hydratePullRequests([refOf("PR_sound_files")], "merged", target(world), world.repositoryNodeId), malformedLayer)
+  try same({ malformed, sound: sound[0]?.files }, { malformed: [true, true, true], sound: [{ path: "src/a.ts", additions: 1, deletions: 0 }, { path: "src/b.ts", additions: 0, deletions: 0 }] })
 })
 
 it.live('Merge deduplication: one merged work unit per immutable GitHub id across split or related pull requests (spec/points/workUnits.md, "Story: Value one logical work unit once"; spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass")', () => effect {

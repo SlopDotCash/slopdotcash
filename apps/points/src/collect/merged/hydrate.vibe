@@ -11,7 +11,7 @@ import { type FileTarget, recoverPullRequestFiles } from "./files.vibe"
 import {
   ActorNode, AssigneeConnection, ClosingPullRequestConnection, CommentConnection, FileConnection, IdConnection, IssueReferenceConnection, type Label, LabelConnection,
   MergedRecordInvalid, type NodeReference, type Page, type PageState, type PendingReview, type PullRequestFile, type Review, ReviewConnection, type TextSource,
-  actorOf, arrayAt, assigneesOf, chunks, commentsOf, commitSha, countedPullRequestsQuery, decoded, eachItem, issueDetailsQuery, labelsOf, mergedPullRequestReviewsQuery, moreClosingIssuesQuery,
+  actorOf, arrayAt, assigneesOf, chunks, commentsOf, commitSha, countedPullRequestsQuery, decoded, eachItem, filesOf, issueDetailsQuery, labelsOf, mergedPullRequestReviewsQuery, moreClosingIssuesQuery,
   moreClosingPullRequestsQuery, moreFilesQuery, moreFormalReviewsQuery, moreIssueCommentsQuery, moreIssueReferencesQuery, morePullRequestCommentsQuery,
   moreReviewInlineCommentsQuery, moreReviewsQuery, pageState, pullRequestDetailsQuery, recordAt, reviewInlineCommentsQuery, reviewsOf, uniqueById,
 } from "./wire.vibe"
@@ -301,7 +301,7 @@ effect function parsedPull(node: PullRequestNode, path: string) {
     author,
     comments: [...comments.nodes],
     reviews: [...reviews.nodes],
-    files: node.files === null ? null : [...node.files.nodes],
+    files: node.files === null ? null : try filesOf(node.files.nodes, `${path}.files`),
     closingIssueIds: closing.nodes.map((issue) => issue.id),
     record: {
       id: node.id,
@@ -349,7 +349,7 @@ effect function completePull(parsed: { readonly pending: PendingPull; readonly s
     }
     if (node.files === null) throw new MergedRecordInvalid({ message: "data.node.files must be an object" })
     if (pull.files === null) throw new MergedRecordInvalid({ message: `PR #${pull.number} file detail is unavailable` })
-    pull.files.push(...node.files.nodes)
+    pull.files.push(...try filesOf(node.files.nodes, "data.node.files"))
     filesState = pageState({ ...node.files, nodes: node.files.nodes })
   }
   let closingState = parsed.closing

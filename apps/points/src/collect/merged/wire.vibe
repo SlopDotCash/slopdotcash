@@ -860,6 +860,15 @@ export effect function uniqueById<T extends { readonly id: string }>(records: Re
   return dedupedById(records)
 }
 
+export effect function filesOf(nodes: ReadonlyArray<FileNode>, path: string) {
+  const files: PullRequestFile[] = []
+  for (const [index, node] of nodes.entries()) {
+    if (node.path === "") throw new MergedRecordInvalid({ message: `${path}.nodes[${index}].path must not be empty` })
+    files.push({ path: node.path, additions: try nonNegativeInteger(node.additions, `${path}.nodes[${index}].additions`), deletions: try nonNegativeInteger(node.deletions, `${path}.nodes[${index}].deletions`) })
+  }
+  return files
+}
+
 export effect function labelsOf(connection: LabelConnection, path: string) {
   if (connection.nodes.length !== connection.totalCount) throw new MergedRecordInvalid({ message: `${path} has ${connection.totalCount} labels; the 100-label collector cannot return a complete record` })
   return try uniqueById(connection.nodes.map((node) => ({ id: node.id, name: node.name, color: node.color }) satisfies Label))
