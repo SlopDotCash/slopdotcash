@@ -119,7 +119,7 @@ const WRAPPERS: Record<string, { options: boolean; values: Set<string>; letters:
   exec: { options: true, values: new Set(), letters: "a" },
   taskset: { options: true, values: new Set(), letters: "", operands: 1 },
   chrt: { options: true, values: new Set(["--sched-runtime", "--sched-period", "--sched-deadline"]), letters: "TPD", operands: 1 },
-  numactl: { options: true, values: new Set(["--interleave", "--membind", "--cpunodebind", "--physcpubind", "--preferred", "--preferred-many"]), letters: "imNC" },
+  numactl: { options: true, values: new Set(["--interleave", "--weighted-interleave", "--membind", "--cpunodebind", "--physcpubind", "--preferred", "--preferred-many"]), letters: "imNCw" },
   prlimit: { options: true, values: new Set(["--pid", "--output"]), letters: "po" },
   ...Object.fromEntries(["command", "time", "nohup"].map((name) => [name, { options: true, values: new Set<string>(), letters: "" }])),
   ...Object.fromEntries(["!", "then", "do", "else", "elif", "if", "while", "until", "{"].map((name) => [name, { options: false, values: new Set<string>(), letters: "" }])),
