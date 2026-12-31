@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust omnea-precoro-procuredesk crates", () => {
+    const root = makeTempDir("vs-emu-rust-omnea-precoro-procuredesk-");
+    writeFiles(root, {
+      "src/main.rs": ["use omnea::Client;", "use precoro::Client;", "use procuredesk::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["omnea", "precoro", "procuredesk"]);
+  });
+});
