@@ -814,6 +814,11 @@ export effect function nonNegativeInteger(value: number, path: string) {
   return value
 }
 
+export effect function positiveInteger(value: number, path: string) {
+  if (!Number.isSafeInteger(value) || value < 1) throw new MergedRecordInvalid({ message: `${path} must be a positive integer` })
+  return value
+}
+
 export effect function actorOf(node: ActorNode | null, path: string) {
   if (node === null) return null
   const avatar = URL.parse(node.avatarUrl)

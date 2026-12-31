@@ -232,6 +232,20 @@ it.live('Collect merged work end to end (spec/points/census.md, "Story: Collect 
     boundedOpenMoreFiles: 2,
     oversizedMergedMoreFiles: 4,
   })
+
+  const numberSpecs = {
+    PR_negative_number: { state: "MERGED" as const, number: -1, changedFiles: 1 },
+    PR_zero_number: { state: "MERGED" as const, number: 0, changedFiles: 1 },
+    PR_fractional_number: { state: "MERGED" as const, number: 1.5, changedFiles: 1 },
+    PR_unsafe_number: { state: "MERGED" as const, number: 9007199254740992, changedFiles: 1 },
+    PR_sound_number: { state: "MERGED" as const, number: 94, changedFiles: 1 },
+  }
+  const numberLayer = githubLayer(world, pagedFilesFetcher(numberSpecs, []))
+  const badNumbers = ["PR_negative_number", "PR_zero_number", "PR_fractional_number", "PR_unsafe_number"]
+  const badExits: boolean[] = []
+  for (const id of badNumbers) badExits.push(Exit.isFailure(try Effect.exit(Effect.provide(hydratePullRequests([refOf(id)], "merged", target(world), world.repositoryNodeId), numberLayer))))
+  const soundNumber = try Effect.provide(hydratePullRequests([refOf("PR_sound_number")], "merged", target(world), world.repositoryNodeId), numberLayer)
+  try same({ badExits, sound: soundNumber.map((pull) => pull.number) }, { badExits: [true, true, true, true], sound: [94] })
 })
 
 it.live('Merge deduplication: one merged work unit per immutable GitHub id across split or related pull requests (spec/points/workUnits.md, "Story: Value one logical work unit once"; spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass")', () => effect {
