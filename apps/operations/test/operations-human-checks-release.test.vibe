@@ -31,8 +31,9 @@ layer(NodeServices.layer)((it) => {
     const stagingLive = humanChecksRefusal(humanChecksFacts("Staging", withMode(production.slopbot, "live"), withMode(stagingSite, "live"), undefined, [], unreadChain))
     const unknown = humanChecksRefusal(humanChecksFacts("Production", withMode(production.slopbot, "on"), withMode(production.site, "on"), withMode(production.fees, "on"), [], unreadChain))
     const keyInVars = humanChecksRefusal(humanChecksFacts("Production", production.slopbot, production.site, withMode(production.fees, "off", { HUMAN_CHECK_RESOLVER_KEY: "0x" }), [], unreadChain))
+    const emptyMode = humanChecksRefusal(humanChecksFacts("Production", withMode(production.slopbot, ""), withMode(production.site, " "), withMode(production.fees, "off"), [], unreadChain))
     assert.deepStrictEqual(
-      { checked, stagingChecked, siteOnly, allDryRun, stagingLive, unknown, keyInVars },
+      { checked, stagingChecked, siteOnly, allDryRun, stagingLive, unknown, keyInVars, emptyMode },
       {
         checked: undefined,
         stagingChecked: undefined,
@@ -41,6 +42,7 @@ layer(NodeServices.layer)((it) => {
         stagingLive: "HUMAN_CHECKS_MODE stays off until this environment's human-check terms name a deployed contract",
         unknown: "HUMAN_CHECKS_MODE must be off, dry_run or live and the same in Slopbot, the site and the submission-fee Worker",
         keyInVars: "Human check secrets must not be plain variables",
+        emptyMode: undefined,
       },
     )
   })

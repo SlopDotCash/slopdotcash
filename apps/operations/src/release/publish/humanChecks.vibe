@@ -20,7 +20,7 @@ schema FinalizedBlock {
 
 export function checksModeOf(reviewed: Reviewed | undefined): ChecksMode {
   const text = (reviewed?.file.vars?.HUMAN_CHECKS_MODE ?? "off").trim()
-  if (text === "off") return "ChecksOff"
+  if (text === "off" || text === "") return "ChecksOff"
   if (text === "dry_run") return "ChecksDryRun"
   if (text === "live") return "ChecksLive"
   return "ChecksUnknown"
