@@ -13,7 +13,7 @@ import {
   MergedRecordInvalid, type NodeReference, type Page, type PageState, type PendingReview, type PullRequestFile, type Review, ReviewConnection, type TextSource,
   actorOf, arrayAt, assigneesOf, chunks, commentsOf, commitSha, countedPullRequestsQuery, decoded, eachItem, issueDetailsQuery, labelsOf, mergedPullRequestReviewsQuery, moreClosingIssuesQuery,
   moreClosingPullRequestsQuery, moreFilesQuery, moreFormalReviewsQuery, moreIssueCommentsQuery, moreIssueReferencesQuery, morePullRequestCommentsQuery,
-  moreReviewInlineCommentsQuery, moreReviewsQuery, pageState, pullRequestDetailsQuery, recordAt, reviewInlineCommentsQuery, reviewsOf, uniqueById,
+  moreReviewInlineCommentsQuery, moreReviewsQuery, nonNegativeInteger, pageState, pullRequestDetailsQuery, recordAt, reviewInlineCommentsQuery, reviewsOf, uniqueById,
 } from "./wire.vibe"
 
 export const maxTransientAttempts = 3
@@ -319,14 +319,14 @@ effect function parsedPull(node: PullRequestNode, path: string) {
       ...(try mergeActors(node, path)),
       isDraft: node.isDraft,
       headRefOid,
-      activeReviewRequestCount: node.reviewRequests.totalCount,
+      activeReviewRequestCount: try nonNegativeInteger(node.reviewRequests.totalCount, `${path}.reviewRequests.totalCount`),
       author,
       assignees: try assigneesOf(node.assignees, `${path}.assignees`),
       labels: try labelsOf(node.labels, `${path}.labels`),
-      additions: node.additions,
-      deletions: node.deletions,
-      changedFiles: node.changedFiles,
-      commitCount: node.commits.totalCount,
+      additions: try nonNegativeInteger(node.additions, `${path}.additions`),
+      deletions: try nonNegativeInteger(node.deletions, `${path}.deletions`),
+      changedFiles: try nonNegativeInteger(node.changedFiles, `${path}.changedFiles`),
+      commitCount: try nonNegativeInteger(node.commits.totalCount, `${path}.commits.totalCount`),
     },
   }
   return { pending, state: node.state, comments: pageState(comments), reviews: pageState(reviews), files: node.files === null ? null : pageState({ ...node.files, nodes: node.files.nodes }), closing: pageState({ ...closing, nodes: closing.nodes }) }

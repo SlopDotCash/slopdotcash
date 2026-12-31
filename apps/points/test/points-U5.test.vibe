@@ -53,7 +53,7 @@ module availability {
   }
 
   /** @throws {never} */
-  export function pagedFilesFetcher(specs: Readonly<Record<string, { readonly state: "OPEN" | "MERGED"; readonly number: number; readonly changedFiles: number }>>, moreFilesIds: Array<string>): Fetcher {
+  export function pagedFilesFetcher(specs: Readonly<Record<string, { readonly state: "OPEN" | "MERGED"; readonly number: number; readonly changedFiles: number; readonly counts?: { readonly additions?: number; readonly deletions?: number; readonly changedFiles?: number; readonly commitCount?: number; readonly reviewRequestCount?: number } }>>, moreFilesIds: Array<string>): Fetcher {
     const rateLimit = { cost: 1, limit: 5000, remaining: 4000, resetAt: "2026-11-22T01:00:00.000Z" }
     const empty = { totalCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] }
     const pageOf = (total: number, page: number) => {
@@ -106,12 +106,12 @@ module availability {
             isDraft: false,
             headRefOid: sha,
             reviewDecision: null,
-            reviewRequests: { totalCount: 0 },
+            reviewRequests: { totalCount: spec?.counts?.reviewRequestCount ?? 0 },
             author: actor,
-            additions: changedFiles,
-            deletions: 0,
-            changedFiles,
-            commits: { totalCount: 1 },
+            additions: spec?.counts?.additions ?? changedFiles,
+            deletions: spec?.counts?.deletions ?? 0,
+            changedFiles: spec?.counts?.changedFiles ?? changedFiles,
+            commits: { totalCount: spec?.counts?.commitCount ?? 1 },
             labels: { totalCount: 0, nodes: [] },
             assignees: { totalCount: 0, nodes: [] },
             comments: empty,
@@ -232,6 +232,21 @@ it.live('Collect merged work end to end (spec/points/census.md, "Story: Collect 
     boundedOpenMoreFiles: 2,
     oversizedMergedMoreFiles: 4,
   })
+
+  const countSpecs = {
+    PR_neg_additions: { state: "MERGED" as const, number: 88, changedFiles: 1, counts: { additions: -1 } },
+    PR_frac_deletions: { state: "MERGED" as const, number: 89, changedFiles: 1, counts: { deletions: 0.5 } },
+    PR_neg_changed_files: { state: "MERGED" as const, number: 90, changedFiles: 1, counts: { changedFiles: -1 } },
+    PR_frac_commits: { state: "MERGED" as const, number: 91, changedFiles: 1, counts: { commitCount: 1.5 } },
+    PR_neg_review_requests: { state: "MERGED" as const, number: 92, changedFiles: 1, counts: { reviewRequestCount: -2 } },
+    PR_sound_counts: { state: "MERGED" as const, number: 93, changedFiles: 1, counts: { additions: 3, deletions: 1, changedFiles: 1, commitCount: 2, reviewRequestCount: 1 } },
+  }
+  const countLayer = githubLayer(world, pagedFilesFetcher(countSpecs, []))
+  const badCounts = ["PR_neg_additions", "PR_frac_deletions", "PR_neg_changed_files", "PR_frac_commits", "PR_neg_review_requests"]
+  const badExits: boolean[] = []
+  for (const id of badCounts) badExits.push(Exit.isFailure(try Effect.exit(Effect.provide(hydratePullRequests([refOf(id)], "merged", target(world), world.repositoryNodeId), countLayer))))
+  const soundCounts = try Effect.provide(hydratePullRequests([refOf("PR_sound_counts")], "merged", target(world), world.repositoryNodeId), countLayer)
+  try same({ badExits, sound: soundCounts.map((pull) => [pull.additions, pull.deletions, pull.changedFiles, pull.commitCount, pull.activeReviewRequestCount]) }, { badExits: [true, true, true, true, true], sound: [[3, 1, 1, 2, 1]] })
 })
 
 it.live('Merge deduplication: one merged work unit per immutable GitHub id across split or related pull requests (spec/points/workUnits.md, "Story: Value one logical work unit once"; spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass")', () => effect {
