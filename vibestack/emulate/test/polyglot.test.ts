@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names codemagic-appcenter-circleci hosts", () => {
+    const root = makeTempDir("vs-emu-codemagic-appcenter-circleci-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.codemagic.com\";", "export const u1 = \"https://api.appcenter.com\";", "export const u2 = \"https://api.circleci.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["appcenter", "circleci", "codemagic"]);
+  });
+});
