@@ -9,11 +9,14 @@ import { FeedRefused, ValueFeedUnavailable, decodedFeed, feedJson, feedTimeoutMs
 export const evaluationFeedUrl = `${defaultRegistryOrigin}${evaluationPullRequestsRoute.path}`
 const evaluationFeed = "evaluation pull requests"
 const maximumPages = 10_000
+const recordRefused = "The evaluation pull request feed has an invalid record"
+const githubId = /^[1-9][0-9]{0,19}$/u
 
 export type EvaluationPull = EvaluationPullRequest
 
 export effect function evaluationPulls(timeoutMs = feedTimeoutMs, origin = defaultRegistryOrigin) {
   const found: EvaluationPull[] = []
+  const seen = new Set<string>()
   let cursor: string | null = null
   for (let page = 0; page < maximumPages; page += 1) {
     const url = new URL(evaluationPullRequestsRoute.path, origin)
@@ -27,7 +30,15 @@ export effect function evaluationPulls(timeoutMs = feedTimeoutMs, origin = defau
       return { evaluations: [], nextCursor: null }
     }
     const answer = try decodedFeed(EvaluationPullRequestsAnswer, body, evaluationFeed, "The evaluation pull request feed has an invalid shape")
-    found.push(...answer.evaluations)
+    for (const row of answer.evaluations) {
+      const key = `${row.runId}\u0000${row.pullRequestNodeId}`
+      if (row.runId === "" || row.pullRequestNodeId === "" || row.projectId === "" || row.repository === "" || !githubId.test(row.githubUserId)
+        || !Number.isFinite(millisOf(row.markRecordedAt)) || !Number.isFinite(millisOf(row.openedRecordedAt)) || seen.has(key)) {
+        throw new FeedRefused({ feed: evaluationFeed, reason: recordRefused })
+      }
+      seen.add(key)
+      found.push(row)
+    }
     if (answer.nextCursor === null) return found
     if (answer.nextCursor === cursor) throw new FeedRefused({ feed: evaluationFeed, reason: "The evaluation pull request feed repeats its cursor" })
     cursor = answer.nextCursor

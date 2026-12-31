@@ -1601,6 +1601,39 @@ import { seededGithub, slopbotFake } from fakes
     }
   })
 
+  it.live('An evaluation feed record that cannot name its run, author or timing is refused, not silently unlisted (spec/points/workUnits.md, "An evaluation pull request earns no accepted-work credit"; spec/contributor/evaluationRun.md, "The public evaluation feed lists every author-opened pull request on a marked run")', () => effect {
+    const row = (extra: Partial<EvaluationPull> = {}): EvaluationPull => ({
+      runId: "run_a", githubUserId: "101", projectId: "slop", repository, pullRequestNodeId: "PR_921",
+      markRecordedAt: "2026-12-02T08:59:49.000Z", openedRecordedAt: "2026-12-02T09:00:00.000Z", ...extra,
+    })
+    const page = (evaluations: ReadonlyArray<EvaluationPull>) => ({ json: { evaluations, nextCursor: null } })
+    const net = scripted()
+    net.reply(evaluationFeedUrl,
+      page([row()]),
+      page([row({ markRecordedAt: "not-a-time" })]),
+      page([row({ openedRecordedAt: "" })]),
+      page([row({ githubUserId: "0101" })]),
+      page([row(), row({ markRecordedAt: "2026-12-02T09:00:00.000Z" })]))
+    provide outboundVia(net.fetcher), webCrypto {
+      const listed = try evaluationPulls()
+      const refused = [
+        try Effect.flip(evaluationPulls()),
+        try Effect.flip(evaluationPulls()),
+        try Effect.flip(evaluationPulls()),
+        try Effect.flip(evaluationPulls()),
+      ]
+      try Effect.try(() => assert.deepStrictEqual(plain({
+        listed: listed.map((entry) => entry.pullRequestNodeId),
+        refused: refused.map((error) => `${error._tag}: ${error.reason}`),
+        unexpected: net.unexpected,
+      }), {
+        listed: ["PR_921"],
+        refused: Array.from({ length: 4 }, () => "FeedRefused: The evaluation pull request feed has an invalid record"),
+        unexpected: [],
+      }))
+    }
+  })
+
   it.effect(`A trace on a joint member merged before the snapshot window doubles nothing (spec/points/journal.md, "A qualifying trace doubles its author's own share of a credited unit once, from December 2026"; spec/contributor/traceServer.md, "A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check")`, () => effect {
     const frank = actor("frank")
     const gina = actor("gina")
