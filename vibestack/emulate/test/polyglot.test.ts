@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift polymail-airmail-thunderbird SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-polymail-airmail-thunderbird-");
+    writeFiles(root, {
+      "src/App.swift": ["import Polymail", "import Airmail", "import Thunderbird"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["airmail", "polymail", "thunderbird"]);
+  });
+});
