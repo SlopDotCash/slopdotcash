@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names mediawiki-notionhq-smartsuite hosts", () => {
+    const root = makeTempDir("vs-emu-mediawiki-notionhq-smartsuite-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.mediawiki.com\";", "export const u1 = \"https://api.notionhq.com\";", "export const u2 = \"https://api.smartsuite.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["mediawiki", "notionhq", "smartsuite"]);
+  });
+});
