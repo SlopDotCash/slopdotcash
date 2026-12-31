@@ -166,9 +166,12 @@ function NewTerms({ actor, view, busy, save }: Shared) {
   );
 }
 
+export function takeOverOffered(earning: { readonly status: string; readonly oldTerms?: boolean; readonly waitingMinor: number; readonly readyMinor: number }, depositsTotalMinor: number): boolean {
+  return earning.status === "earns" && earning.oldTerms !== true && earning.waitingMinor + earning.readyMinor + depositsTotalMinor > 0;
+}
+
 function TakeOver({ actor, view, busy, save }: Shared) {
-  const { status, oldTerms, readyMinor } = view.earning;
-  if (status !== "earns" || oldTerms === true || readyMinor + (view.deposits?.totalMinor ?? 0) === 0) return null;
+  if (!takeOverOffered(view.earning, view.deposits?.totalMinor ?? 0)) return null;
   return (
     <div role="group" aria-label="Take over the share" className="flex flex-col items-start gap-3 border-t border-border pt-4 text-sm">
       <p>
