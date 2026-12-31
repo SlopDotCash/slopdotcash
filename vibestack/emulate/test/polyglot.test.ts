@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust demio-livestorm-bigmarker crates", () => {
+    const root = makeTempDir("vs-emu-rust-demio-livestorm-bigmarker-");
+    writeFiles(root, {
+      "src/main.rs": ["use demio::Client;", "use livestorm::Client;", "use bigmarker::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bigmarker", "demio", "livestorm"]);
+  });
+});
