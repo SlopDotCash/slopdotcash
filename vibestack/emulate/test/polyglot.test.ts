@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin intellij-pycharm-webstorm SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-intellij-pycharm-webstorm-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.intellij.Client", "import com.pycharm.Client", "import com.webstorm.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["intellij", "pycharm", "webstorm"]);
+  });
+});
