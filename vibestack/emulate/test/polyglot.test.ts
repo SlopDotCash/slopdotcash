@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift waveapps-marketo-pardot SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-waveapps-marketo-pardot-");
+    writeFiles(root, {
+      "src/App.swift": ["import Waveapps", "import Marketo", "import Pardot"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["marketo", "pardot", "waveapps"]);
+  });
+});
