@@ -16,7 +16,7 @@ import { linkedMonths, sponsorLink } from "../src/screens/funding/pool/sponsorLi
 import { sponsorTold } from "../src/screens/funding/pool/sponsorTold.ts";
 import { suggestionsOf, toldOf } from "../src/screens/funding/pool/steps.ts";
 import { standingOf } from "../src/screens/funding/vault/standing.ts";
-import { deploymentsOf, type FundingProject, fundingProjectOf, monthlyCapAt } from "../src/screens/funding/vault/project.schema.ts";
+import { deploymentsOf, type FundingProject, fundingProjectOf, monthlyCapAt, vaultRuntimeKey } from "../src/screens/funding/vault/project.schema.ts";
 
 const usd = (n: number) => toAmount(BigInt(n) * 1_000_000n);
 const now = Date.parse("2026-12-24T17:00:00Z");
@@ -345,5 +345,18 @@ describe("a public deposit and the project it was reviewed against", () => {
     expect(standing(projectWith({ monthlyCapMinor: "2000000000" }))).toBe("AmountChanged");
     expect(standing(projectWith({ monthlyCapMinor: "1000000000", cycleCaps: [{ cycleId: "2027-02", monthlyCapMinor: "5" }] }))).toBe("AmountChanged");
     expect(standing(projectWith({ monthlyCapMinor: "1000000000", kind: "external-prize-share" }))).toBe("AmountChanged");
+  });
+});
+
+describe("the vault runtime cache key", () => {
+  const [deployment] = deploymentsOf(thousand);
+  const keyOf = (project: FundingProject, dep = deployment ?? expect.fail("no vault")) => vaultRuntimeKey(project, dep, "2026-12", "ordinary");
+
+  it("changes when the reward, fee mode or deployment the desk captures changes", () => {
+    const base = keyOf(thousand);
+    expect(keyOf(projectWith({ monthlyCapMinor: "1000000000" }))).toBe(base);
+    expect(keyOf(projectWith({ monthlyCapMinor: "1000000000", kind: "external-prize-share" }))).not.toBe(base);
+    expect(keyOf({ ...thousand, escrow: { feeMode: "charged-on-top", deployments: thousand.escrow?.deployments ?? [] } })).not.toBe(base);
+    expect(keyOf(thousand, { ...(deployment ?? expect.fail("no vault")), owner: other })).not.toBe(base);
   });
 });

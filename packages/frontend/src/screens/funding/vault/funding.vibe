@@ -45,7 +45,7 @@ import { type ReviewedFunding, type SolanaVault, checkFunding, reviewFunding, se
 import { lockServices } from "./monthLock.vibe"
 import { type DepositSubject, type ProjectMoved, ProjectMovedOn, movedSince, requireStanding } from "./projectStanding.vibe"
 import { pageHidden } from "./pageVisibility.ts"
-import type { FundingDeployment, FundingProject, FundingReward } from "./project.schema.ts"
+import { type FundingDeployment, type FundingProject, type FundingReward, vaultRuntimeKey } from "./project.schema.ts"
 import { type SavedTransfer, type VaultKeys, evmTerms, sameBatch, savedSetting, solanaTerms, storedPlan, transferCandidates, vaultKeys } from "./savedPlans.ts"
 
 export type Family = "evm" | "solana"
@@ -171,7 +171,7 @@ export type VaultRuntime = ManagedRuntime.ManagedRuntime<VaultServices, Layer.Er
 const vaults = new Map<string, VaultRuntime>()
 
 export function vaultRuntime(project: FundingProject, deployment: FundingDeployment, period: string, policy: PayoutPolicy = "ordinary"): VaultRuntime {
-  const key = [project.id, deployment.network, deployment.vault, deployment.asset, period, policy].join("\n")
+  const key = vaultRuntimeKey(project, deployment, period, policy)
   const known = vaults.get(key)
   if (known !== undefined) return known
   const made = ManagedRuntime.make(vaultServices(project, deployment, period, policy), { memoMap: walletMemo })

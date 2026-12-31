@@ -76,3 +76,8 @@ export function monthlyCapAt(project: FundingProject, period: Period): bigint {
   const text = project.reward.cycleCaps?.find((cap) => cap.cycleId === month)?.monthlyCapMinor ?? project.reward.monthlyCapMinor ?? "0";
   return minorPattern.test(text) ? BigInt(text) : 0n;
 }
+
+/** @throws {never} */
+export function vaultRuntimeKey(project: FundingProject, deployment: FundingDeployment, period: string, policy: string): string {
+  return JSON.stringify([project.id, project.reward, project.escrow?.feeMode ?? null, deployment, period, policy]);
+}
