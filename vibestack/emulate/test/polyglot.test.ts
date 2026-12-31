@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin veeam-rubrik-cohesity SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-veeam-rubrik-cohesity-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.veeam.Client", "import com.rubrik.Client", "import com.cohesity.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["cohesity", "rubrik", "veeam"]);
+  });
+});
