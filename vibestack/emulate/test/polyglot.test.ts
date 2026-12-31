@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin spyfu-similarweb-buzzsumo SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-spyfu-similarweb-buzzsumo-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.spyfu.Client", "import com.similarweb.Client", "import com.buzzsumo.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["buzzsumo", "similarweb", "spyfu"]);
+  });
+});
