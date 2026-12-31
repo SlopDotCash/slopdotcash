@@ -224,12 +224,24 @@ it.live('A kept issue answer whose referenced pull request changed state is read
       const afterClose = try referenced("issue-905")
       const afterReopen = try referenced("issue-906")
       const unchanged = try referenced("issue-905")
-      try Effect.try(() => assert.deepStrictEqual({ baselineOpen, baselineClosed, afterClose, afterReopen, unchanged }, {
+      effect function verifying(id: string) {
+        const stats = keptNodeStats()
+        provide Layer.provide(keptGraphql({ directory, verifying: true, events: [], logComplete: true, logFrom: 0, collected: ["ada/widgets"], stats }), inner) {
+          const issues = try hydrateIssues([{ id, kind: "Issue" as const, outcome: null, commitPage: null }], "open")
+          return { references: issues.flatMap((issue) => issue.referencedPullRequestIds ?? []), compared: stats.compared, differed: stats.differed, live: stats.live }
+        }
+      }
+      states.set("pr-77", "OPEN")
+      const verifyDrifted = try verifying("issue-905")
+      const verifySettled = try verifying("issue-905")
+      try Effect.try(() => assert.deepStrictEqual({ baselineOpen, baselineClosed, afterClose, afterReopen, unchanged, verifyDrifted, verifySettled }, {
         baselineOpen: { references: ["pr-77"], reused: 1, live: 0 },
         baselineClosed: { references: [], reused: 1, live: 0 },
         afterClose: { references: [], reused: 0, live: 1 },
         afterReopen: { references: ["pr-78"], reused: 0, live: 1 },
         unchanged: { references: [], reused: 1, live: 0 },
+        verifyDrifted: { references: ["pr-77"], compared: 0, differed: 0, live: 1 },
+        verifySettled: { references: ["pr-77"], compared: 1, differed: 0, live: 1 },
       }))
     })
   }

@@ -176,18 +176,22 @@ export effect function keptNodeAnswers(options: KeptNodeOptions) {
   effect function verified(document: string, variables: Variables, ids: ReadonlyArray<string>, paths: ReadonlyArray<string>, answer: JsonRecord) {
     const nodes = Array.isArray(answer.nodes) ? answer.nodes : []
     const at = try Clock.currentTimeMillis
+    const candidates: Array<{ readonly index: number; readonly stored: Stored; readonly live: JsonRecord }> = []
     for (const [index, path] of paths.entries()) {
       const live = record(nodes[index])
       const stored = try read(path)
-      if (stored !== undefined && live !== undefined && (try isReusable(stored, typeof live.updatedAt === "string" ? live.updatedAt : undefined, at))) {
-        stats.compared += 1
-        if (JSON.stringify(stored.node) !== JSON.stringify(live)) {
-          stats.differed += 1
-          if (stats.differing.length < 20) stats.differing.push(ids[index] ?? "")
-        }
-      }
-      try keep(path, live)
+      if (stored !== undefined && live !== undefined && (try isReusable(stored, typeof live.updatedAt === "string" ? live.updatedAt : undefined, at))) candidates.push({ index, stored, live })
     }
+    const drifted = document === issueDetailsQuery && candidates.length > 0 ? try driftedReferences(candidates.map(({ stored }) => stored)) : new Set<number>()
+    for (const [position, { index, stored, live }] of candidates.entries()) {
+      if (drifted.has(position)) continue
+      stats.compared += 1
+      if (JSON.stringify(stored.node) !== JSON.stringify(live)) {
+        stats.differed += 1
+        if (stats.differing.length < 20) stats.differing.push(ids[index] ?? "")
+      }
+    }
+    for (const [index, path] of paths.entries()) try keep(path, record(nodes[index]))
     stats.live += ids.length
     return answer
   }
