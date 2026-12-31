@@ -120,7 +120,7 @@ const WRAPPERS: Record<string, { options: boolean; values: Set<string>; letters:
   taskset: { options: true, values: new Set(["--cpu-list"]), letters: "c", operands: 1, operandUnless: { values: new Set(["--cpu-list"]), letters: "c" } },
   chrt: { options: true, values: new Set(["--sched-runtime", "--sched-period", "--sched-deadline"]), letters: "TPD", operands: 1 },
   numactl: { options: true, values: new Set(["--interleave", "--weighted-interleave", "--membind", "--cpunodebind", "--physcpubind", "--preferred", "--preferred-many"]), letters: "imNCw" },
-  prlimit: { options: true, values: new Set(["--pid", "--output", "--as", "--core", "--cpu", "--data", "--fsize", "--locks", "--memlock", "--msgqueue", "--nice", "--nofile", "--nproc", "--rss", "--rtprio", "--rttime", "--sigpending", "--stack"]), letters: "po" },
+  prlimit: { options: true, values: new Set(["--pid", "--output"]), letters: "po" },
   ...Object.fromEntries(["command", "time", "nohup"].map((name) => [name, { options: true, values: new Set<string>(), letters: "" }])),
   ...Object.fromEntries(["!", "then", "do", "else", "elif", "if", "while", "until", "{"].map((name) => [name, { options: false, values: new Set<string>(), letters: "" }])),
 };
