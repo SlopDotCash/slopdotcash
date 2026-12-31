@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees typeform-tallyso-fillout SDK imports", () => {
+    const root = makeTempDir("vs-emu-typeform-tallyso-fillout-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"typeform\";", "import x1 from \"tallyso\";", "import x2 from \"fillout\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["fillout", "tallyso", "typeform"]);
+  });
+});
