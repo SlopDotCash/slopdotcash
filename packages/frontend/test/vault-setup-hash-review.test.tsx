@@ -44,7 +44,9 @@ it("never shows one review's creation hash under another review", async () => {
   await act(() => Promise.resolve(root.render(<VaultSetup {...props("0x1111111111111111111111111111111111111111")} />)));
   const input = host.querySelector("input");
   if (input === null) throw new Error("creation hash input");
-  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set as
+    | ((this: HTMLInputElement, value: string) => void)
+    | undefined;
   await act(() => {
     setter?.call(input, "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
     input.dispatchEvent(new Event("input", { bubbles: true }));
