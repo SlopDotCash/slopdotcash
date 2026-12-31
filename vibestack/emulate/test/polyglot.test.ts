@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust tradogram-kissflow-pipefy crates", () => {
+    const root = makeTempDir("vs-emu-rust-tradogram-kissflow-pipefy-");
+    writeFiles(root, {
+      "src/main.rs": ["use tradogram::Client;", "use kissflow::Client;", "use pipefy::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["kissflow", "pipefy", "tradogram"]);
+  });
+});
