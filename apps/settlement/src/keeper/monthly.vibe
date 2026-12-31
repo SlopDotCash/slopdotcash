@@ -9,7 +9,7 @@ import { parseBaseUnits } from "../kernels/amounts.ts"
 import { type Period, formatPeriod, parsePeriod, periodContaining, shiftPeriod } from "../kernels/calendar.ts"
 import { payoutFeeAccepted } from "../kernels/fees.ts"
 import { type Attempt, type SendContext, beingWithdrawn, fingerprintOf, parsedAttempt, readAttempt, reasonOf, retireReverted, signNewAttempt } from "./attempts.vibe"
-import { everyPartClosed, partsOf } from "../monthlyCommitment/closedParts.ts"
+import { everyPartClosed, partsOf, partsWithin } from "../monthlyCommitment/closedParts.ts"
 import { canonicalJson } from "./canonical.ts"
 import { type KeeperConfig, monthlyCutoff } from "./config.vibe"
 import type { KeeperResult } from "./diagnostics.vibe"
@@ -254,13 +254,13 @@ effect function legacyRootHeld(context: SendContext, legacy: LegacyAuthorization
 
 effect function legacyMatches(legacy: LegacyAuthorization, plan: Plan, context: SendContext) {
   const old = legacy.plan
-  const kept = try Effect.try({ try: () => new Set(partsOf(old.family, old.entries)), catch: () => refused("Invalid monthly authorization") })
+  const kept = try Effect.try({ try: () => partsOf(old.family, old.entries), catch: () => refused("Invalid monthly authorization") })
   const asked = try Effect.try({ try: () => partsOf(plan.family, plan.entries), catch: () => refused("Invalid monthly authorization") })
   return old.evmReservation === undefined && old.family === "evm" && old.request.projectId === plan.request.projectId && old.request.period === plan.request.period
     && old.request.network === plan.request.network && old.request.snapshotSha256 === plan.request.snapshotSha256
     && old.totalGrossBase === plan.totalGrossBase
     && same(old.deployment.vault, context.deployment.vault) && same(old.deployment.asset, context.deployment.asset)
-    && asked.every((part) => kept.has(part))
+    && partsWithin(asked, kept)
 }
 
 effect function submitReserve(context: SendContext, authorization: Authorization, reservation: Reservation, period: Period, admit: boolean, maxLeaves: number) {

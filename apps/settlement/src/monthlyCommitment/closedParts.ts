@@ -34,6 +34,18 @@ export function partsOf(family: string, entries: ReadonlyArray<PublishedPart>): 
   return entries.map((entry) => `${("closed" in entry ? entry.closed : partPrint(family, entry.githubUserId, entry.grossMicro, entry.sourceDigest)).toLowerCase()}:${entry.grossMicro}`);
 }
 
+/** @throws {never} */
+export function partsWithin(asked: ReadonlyArray<string>, kept: ReadonlyArray<string>): boolean {
+  const counts = new Map<string, number>();
+  for (const part of kept) counts.set(part, (counts.get(part) ?? 0) + 1);
+  for (const part of asked) {
+    const left = counts.get(part) ?? 0;
+    if (left === 0) return false;
+    counts.set(part, left - 1);
+  }
+  return true;
+}
+
 /** @throws {RangeError} */
 function closedPlan(value: unknown, closes: (githubUserId: string, sourceDigest: string) => boolean): unknown {
   const plan = fieldsOf(value);
