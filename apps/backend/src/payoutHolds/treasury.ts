@@ -32,7 +32,12 @@ export interface ParsedList {
 }
 
 const endMark = "\u001a";
-const parties: Readonly<Record<string, Party>> = { individual: "person", "": "entity", vessel: "vessel", aircraft: "aircraft" };
+const parties: ReadonlyMap<string, Party> = new Map([
+  ["individual", "person"],
+  ["", "entity"],
+  ["vessel", "vessel"],
+  ["aircraft", "aircraft"],
+]);
 const walletMention = "Digital Currency Address";
 const walletPattern = /Digital Currency Address *- *(?:([A-Z0-9]{2,10}) +([A-Za-z0-9]{20,128})|([A-Z]{3,5})(\d[A-Za-z0-9]{19,127}))(?![A-Za-z0-9])/gu;
 
@@ -97,7 +102,7 @@ export function parseTreasuryList(files: TreasuryFiles): ParsedList {
   const primary: Array<{ readonly entry: number; readonly name: string }> = [];
   for (const row of main ?? []) {
     const entry = entryOf(row[0]);
-    const party = parties[value(row[2] ?? "")];
+    const party = parties.get(value(row[2] ?? ""));
     const name = value(row[1] ?? "");
     if (row.length !== 12 || entry === 0 || party === undefined || name === "" || parts.has(entry)) {
       strays += 1;
