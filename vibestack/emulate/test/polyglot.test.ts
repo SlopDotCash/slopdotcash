@@ -584,3 +584,17 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Python channeladvisor-sellercloud-brightpearl SDKs", () => {
+    const root = makeTempDir("vs-emu-py-channeladvisor-sellercloud-brightpearl-");
+    writeFiles(root, {
+      "pyproject.toml": '[project]\nname = "svc"\n',
+      "pkg/__init__.py": "",
+      "pkg/worker.py": ["import channeladvisor", "import sellercloud", "import brightpearl"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(2);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["brightpearl", "channeladvisor", "sellercloud"]);
+  });
+});
