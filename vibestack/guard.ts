@@ -133,23 +133,50 @@ const takesValue = (option: string, { values, letters }: { values: Set<string>; 
   return first !== -1 && first === option.length - 2;
 };
 
+/** The words of a shell string a wrapper runs (flock -c '…'), quotes taken off and operators left out. */
+const shellWords = (command: string): string[] => {
+  const out: string[] = [];
+  let word = "", quoted = false;
+  const end = () => { if (word !== "" || quoted) out.push(word); word = ""; quoted = false; };
+  for (let i = 0; i < command.length; i++) {
+    const c = command[i]!;
+    if (c === "\\" && i + 1 < command.length) { word += command[++i]; continue; }
+    if (c === "'" || c === '"') {
+      const close = c === "'" ? endOfSingle(command, i) : endOfDouble(command, i);
+      const body = command.slice(i + 1, close);
+      word += c === '"' ? body.replace(/\\(["\\$`])/g, "$1") : body;
+      quoted = true;
+      i = close;
+      continue;
+    }
+    if (/\s/.test(c) || ";|&()<>".includes(c)) { end(); continue; }
+    word += c;
+  }
+  end();
+  return out;
+};
+
 /** A simple command as it runs: leading assignments, wrappers such as `sudo`, `/usr/bin/env` and `time -p`, and keywords such as `then` taken off, and a path verb (`/bin/rm`) by its name. */
 export function simple(words: string[]): string[] {
   let at = 0;
   for (;;) {
     if (/^[A-Za-z_]\w*=/.test(words[at] ?? "")) { at++; continue; }
     if (path.basename(words[at] ?? "") === "flock") {
-      // flock runs the command after its lock file (or descriptor): skip its options and that one operand.
-      let stage = 0;
+      // flock runs the command after its lock file (or descriptor), or the shell string its -c/--command names.
+      let locked = false;
       for (at++; at < words.length; at++) {
         const word = words[at]!;
-        if (stage === 1) { stage = 2; at++; break; }
-        if (word === "--") { stage = 1; continue; }
+        if (word === "-c" || word === "--command") return simple(shellWords(words[at + 1] ?? ""));
+        if (word.startsWith("--command=")) return simple(shellWords(word.slice("--command=".length)));
+        if (locked) break;
+        if (word === "--") { locked = true; at++; continue; }
         if (word.startsWith("-") && word !== "-") {
+          const cAt = word.startsWith("--") ? -1 : word.indexOf("c", 1);
+          if (cAt > 0 && cAt < word.length - 1 && ![...word.slice(1, cAt)].some((letter) => "wE".includes(letter))) return simple(shellWords(word.slice(cAt + 1)));
           if (takesValue(word, { values: new Set(["--timeout", "--conflict-exit-code"]), letters: "wE" })) at++;
           continue;
         }
-        stage = 2; at++; break;
+        locked = true;
       }
       continue;
     }

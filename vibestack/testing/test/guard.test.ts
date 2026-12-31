@@ -65,5 +65,8 @@ describe("xargs and flock wrappers", () => {
     expect(shellDeletes("flock -x -w 5 /tmp/lock rm test/a.test.ts", "/repo")).toEqual(["/repo/test/a.test.ts"]);
     expect(shellWrites("flock -- /tmp/lock tee gen/f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellDeletes("flock 200", "/repo")).toEqual([]);
+    expect(shellDeletes("flock /tmp/lock -c 'rm test/a.test.ts'", "/repo")).toEqual(["/repo/test/a.test.ts"]);
+    expect(shellWrites("flock /tmp/lock --command 'tee gen/f'", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellDeletes("flock -x /tmp/lock -c 'echo ok'", "/repo")).toEqual([]);
   });
 });
