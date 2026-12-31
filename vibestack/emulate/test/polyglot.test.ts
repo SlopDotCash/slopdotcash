@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift trilium-standardnotes-simplenote SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-trilium-standardnotes-simplenote-");
+    writeFiles(root, {
+      "src/App.swift": ["import Trilium", "import Standardnotes", "import Simplenote"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["simplenote", "standardnotes", "trilium"]);
+  });
+});
