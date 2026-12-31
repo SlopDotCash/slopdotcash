@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin crazyegg-abtasty-kameleoon SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-crazyegg-abtasty-kameleoon-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.crazyegg.Client", "import com.abtasty.Client", "import com.kameleoon.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["abtasty", "crazyegg", "kameleoon"]);
+  });
+});
