@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin fathom-readai-krisp SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-fathom-readai-krisp-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.fathom.Client", "import com.readai.Client", "import com.krisp.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["fathom", "krisp", "readai"]);
+  });
+});
