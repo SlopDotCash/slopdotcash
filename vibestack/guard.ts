@@ -172,6 +172,24 @@ export function segments(command: string, cwd: string): Segment[] {
   };
   const endSegment = () => {
     endWord();
+    // Without -x/--exec, watch joins its arguments and runs them through `sh -c`, so a quoted
+    // command (`watch 'rm test/x'`) is a shell line of its own, not one word naming a verb.
+    if (path.basename(words[0] ?? "") === "watch") {
+      let at = 1, exec = false;
+      for (; at < words.length && words[at]!.startsWith("-") && words[at] !== "-"; at++) {
+        const word = words[at]!;
+        if (word === "--") { at++; break; }
+        if (word === "--exec" || (!word.startsWith("--") && word.slice(1).includes("x"))) exec = true;
+        if (takesValue(word, WRAPPERS.watch!)) at++;
+      }
+      const rest = words.slice(at);
+      if (!exec && rest.length && /[\s;|&<>]/.test(rest[0]!)) {
+        out.push(...segments(rest.join(" "), dir));
+        if (writes.length) out.push({ words: [], dir, writes });
+        words = []; writes = [];
+        return;
+      }
+    }
     words = simple(words);
     if (words.length || writes.length) out.push({ words, dir, writes });
     if (words[0] === "cd") {
