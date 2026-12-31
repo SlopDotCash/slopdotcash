@@ -201,6 +201,54 @@ const decisionCommand = /(?:^|\r?\n)\s*\/slopbot\s+(accept|reject|uphold|deny)(?
 const appealKeyPrefix = /^(?:appeal|value-appeal):/u
 const appealKey = /^(?:appeal|value-appeal):[A-Za-z0-9_:=.-]{1,180}$/u
 
+export function visibleCommentText(text: string): string {
+  let fence: string | undefined
+  let inComment = false
+  const visible: string[] = []
+  for (const rawLine of text.split(/\r?\n/u)) {
+    const line = rawLine.trimEnd()
+    if (fence !== undefined) {
+      const delimiter = /^ {0,3}(`{3,}|~{3,})(.*)$/u.exec(line)
+      const closing = delimiter?.[1]
+      if (closing?.startsWith(fence) && delimiter?.[2]?.trim() === "") fence = undefined
+      visible.push("")
+      continue
+    }
+    if (!inComment) {
+      const opener = /^ {0,3}(`{3,}|~{3,})(.*)$/u.exec(line)
+      if (opener?.[1] !== undefined && !(opener[1].startsWith("`") && (opener[2] ?? "").includes("`"))) {
+        fence = opener[1]
+        visible.push("")
+        continue
+      }
+    }
+    let rest = line
+    let kept = ""
+    for (;;) {
+      if (inComment) {
+        const close = rest.indexOf("-->")
+        if (close === -1) {
+          rest = ""
+          break
+        }
+        rest = rest.slice(close + 3)
+        inComment = false
+        continue
+      }
+      const open = rest.indexOf("<!--")
+      if (open === -1) {
+        kept += rest
+        break
+      }
+      kept += rest.slice(0, open)
+      rest = rest.slice(open + 4)
+      inComment = true
+    }
+    visible.push(kept)
+  }
+  return visible.join("\n")
+}
+
 function qualityReceiptOf(event: string, shape: Shape) {
   return event === "issue_comment" && shape.action === "created" && shape.comment !== undefined && shape.comment.startsWith(`${qualityMarker}\n`) && shape.commentId !== undefined && Number.isSafeInteger(shape.commentId) && shape.commentId > 0
 }
@@ -208,7 +256,7 @@ function qualityReceiptOf(event: string, shape: Shape) {
 function commentJob(base: Base, item: { readonly itemKind: "issue" | "pull_request"; readonly number: number }, shape: Shape, senderId: number, qualityReceipt: boolean): Job | undefined {
   if (qualityReceipt && item.itemKind === "pull_request" && shape.commentId !== undefined) return { kind: "review", ...base, itemKind: item.itemKind, number: item.number, qualityCommentId: shape.commentId }
   if (shape.action !== "created") return undefined
-  const text = (shape.comment ?? "").trim()
+  const text = visibleCommentText((shape.comment ?? "").trim())
   const commentId = shape.commentId !== undefined && Number.isSafeInteger(shape.commentId) && shape.commentId > 0 ? { appealCommentId: shape.commentId } : {}
   if (disputeCommand.test(text)) return { kind: "appeal", subject: "value", ...commentId, ...base, itemKind: item.itemKind, number: item.number, senderId }
   if (appealCommand.test(text)) return { kind: "appeal", ...base, itemKind: item.itemKind, number: item.number, senderId, ...commentId }

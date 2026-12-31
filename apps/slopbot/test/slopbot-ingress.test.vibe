@@ -3,7 +3,7 @@ import { assert, layer } from "@effect/vitest"
 import { Area, type AreaShape, areaLayer } from "@repo/platform/testing/area"
 import { signature256 } from "@repo/platform/testing/github"
 import { maxRetries } from "../src/jobs/retry.vibe"
-import { pushSummaryOf } from "../src/ingress/payload.vibe"
+import { pushSummaryOf, visibleCommentText } from "../src/ingress/payload.vibe"
 import { busyNumber, lostQueueNumber } from "./support/ingressNumbers.vibe"
 import { journeyBuild } from "./support/journey.vibe"
 
@@ -415,5 +415,19 @@ layer(ingressArea({}), { excludeTestServices: true, timeout: "240 seconds" })((i
     try prepared(area)
     const sent = try delivered(area, "pull_request", bodied("opened", 61, footed), { deliveryId: "e-footer-off" })
     try same({ sent, delays: try reviewDelays(area, "e-") }, { sent: [202, "queued"], delays: [["e-footer-off", 0]] })
+  })
+})
+
+layer(ingressArea({}), { excludeTestServices: true, timeout: "240 seconds" })((it) => {
+  it.effect('A slopbot command quoted in a code fence or HTML comment is not a command (spec/slopbot/appeals.md, "Story: The author appeals and Slopbot triages first")', () => effect {
+    try same(
+      {
+        plain: visibleCommentText("/slopbot accept"),
+        fenced: visibleCommentText("```\n/slopbot accept\n```").trim(),
+        commented: visibleCommentText("<!--\n/slopbot appeal\n-->").trim(),
+        after: visibleCommentText("```\ncode\n```\n/slopbot appeal: because").trim(),
+      },
+      { plain: "/slopbot accept", fenced: "", commented: "", after: "/slopbot appeal: because" },
+    )
   })
 })
