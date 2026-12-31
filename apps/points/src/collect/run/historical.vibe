@@ -114,25 +114,30 @@ effect function historicalReviews(source: Collection["acceptedReviewHistory"], r
   const { events, attributions } = source.value
   const eventIds = new Set<string>()
   const bySource = new Map<string, typeof events[number]>()
+  const byReview = new Set<string>()
   for (const event of events) {
+    const review = `${event.repository}\u0000${event.source.number}\u0000${URL.parse(event.source.url)?.hash.toLowerCase() ?? ""}`
     if (event.category !== "substantive-review" || event.source.kind !== "review" || !event.id.startsWith("PR_") || eventIds.has(event.id) ||
-      event.source.id === "" || bySource.has(event.source.id) || findRepository(registry, event.repository)?.id !== event.repository ||
+      event.source.id === "" || bySource.has(event.source.id) || byReview.has(review) || findRepository(registry, event.repository)?.id !== event.repository ||
       actorProblem(event.actor, "review.actor") !== undefined ||
       repositoryUrl(registry, event.source.url, "review.url", "review", event.source.number, event.repository) !== undefined) {
       throw new HistoricalCollectionRefused({ message: "Retained review does not identify one registered repository source" })
     }
     eventIds.add(event.id)
     bySource.set(event.source.id, event)
+    byReview.add(review)
   }
   const attributed = new Set<string>()
+  const attributionIds = new Set<string>()
   for (const entry of attributions) {
     const event = bySource.get(entry.sourceId)
-    if (event === undefined || attributed.has(entry.sourceId) || entry.sourceUrl !== event.source.url ||
+    if (event === undefined || attributed.has(entry.sourceId) || attributionIds.has(entry.id) || entry.sourceUrl !== event.source.url ||
       entry.artifactId !== event.id.split(":", 1)[0] || entry.actor === null || entry.actor.id !== event.actor.id || !sameActor(entry.actor, event.actor) ||
       (entry.run !== null && (entry.run.repositoryId !== event.repository || entry.run.projectId !== findRepository(registry, event.repository)?.projectId))) {
       throw new HistoricalCollectionRefused({ message: "Retained attribution does not match exactly one review" })
     }
     attributed.add(entry.sourceId)
+    attributionIds.add(entry.id)
   }
   return { ...source, value: {
     events: events.filter((event) => event.repository === repository),

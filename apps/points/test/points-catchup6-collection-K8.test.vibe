@@ -222,8 +222,13 @@ it.live(`A historical collection reads only the pinned repository after its merg
       const later = reviewHistory?.[1]
       if (later === undefined || later.sourceId === award.source.id) return try Effect.die("Missing a distinct follow-up review")
       const repeated = { ...award, occurredAt: later.submittedAt, source: { ...award.source, id: later.sourceId, url: later.url } }
+      const markerEvent = all.find((event) => event.source.id === marker.sourceId)
+      const otherEvent = all.find((event) => event.repository === markerEvent?.repository && event.source.id !== marker.sourceId)
+      if (markerEvent === undefined || otherEvent === undefined) return try Effect.die("Missing a second retained review for the marker repository")
       for (const invalid of [
         { events: [...all, first] },
+        { events: [...all, { ...local, id: "PR_duplicate:review", source: { ...local.source, id: "PRR_duplicate" } }] },
+        { attributions: [...markers, { ...marker, sourceId: otherEvent.source.id, sourceUrl: otherEvent.source.url, artifactId: otherEvent.id.split(":")[0], actor: otherEvent.actor }] },
         { events: [...all, repeated] },
         { events: [{ ...first, repository }, ...all.slice(1)] },
         { events: [{ ...first, category: "merged-pull-request" }, ...all.slice(1)] },
