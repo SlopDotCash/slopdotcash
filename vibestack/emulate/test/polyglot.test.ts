@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin pexels-pixabay-writesonic SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-pexels-pixabay-writesonic-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.pexels.Client", "import com.pixabay.Client", "import com.writesonic.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["pexels", "pixabay", "writesonic"]);
+  });
+});
