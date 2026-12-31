@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin lucidchart-drawio-figjam SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-lucidchart-drawio-figjam-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.lucidchart.Client", "import com.drawio.Client", "import com.figjam.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["drawio", "figjam", "lucidchart"]);
+  });
+});
