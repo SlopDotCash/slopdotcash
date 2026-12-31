@@ -273,11 +273,55 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+/** A verb's operands, with its options and their values skipped and a `-t` target directory kept apart. */
+function operands(rest: string[], values: Set<string>, letters: string, directoryFlag?: string): { args: string[]; targetDir?: string; directory: boolean } {
+  const args: string[] = [];
+  let targetDir: string | undefined, directory = false;
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") { args.push(...rest.slice(at + 1)); break; }
+    if (!word.startsWith("-") || word === "-") { args.push(word); continue; }
+    if (word.startsWith("--")) {
+      const [name, attached] = word.split(/=(.*)/s, 2) as [string, string?];
+      if (name === "--directory") directory = true;
+      if (values.has(name)) {
+        const value = attached ?? rest[++at];
+        if (name === "--target-directory") targetDir = value;
+      }
+      continue;
+    }
+    for (let pos = 1; pos < word.length; pos++) {
+      const letter = word[pos]!;
+      if (letter === directoryFlag) directory = true;
+      if (!letters.includes(letter)) continue;
+      const value = word.slice(pos + 1).replace(/^=/, "") || rest[++at];
+      if (letter === "t") targetDir = value;
+      break;
+    }
+  }
+  return { args, targetDir, directory };
+}
+
+/** The files `touch`, `sponge`, `ln` and `install` create: their operands, or the link or copy each names last. */
+function createdFiles(verb: string | undefined, rest: string[]): string[] {
+  if (verb === "touch") return operands(rest, new Set(["--date", "--reference"]), "dtr").args;
+  if (verb === "sponge") return operands(rest, new Set(), "").args;
+  if (verb !== "ln" && verb !== "install") return [];
+  const { args, targetDir, directory } = verb === "ln"
+    ? operands(rest, new Set(["--target-directory", "--suffix"]), "tS")
+    : operands(rest, new Set(["--mode", "--owner", "--group", "--target-directory", "--suffix", "--strip-program"]), "mogtS", "d");
+  const inside = (dir: string, sources: string[]) => sources.map((source) => path.join(dir, path.basename(source.replace(/\/+$/, ""))));
+  if (directory) return args;
+  if (targetDir) return inside(targetDir, args);
+  if (args.length >= 2) return args.at(-1)!.endsWith("/") ? inside(args.at(-1)!, args.slice(0, -1)) : [args.at(-1)!];
+  return verb === "ln" && args.length === 1 ? [path.basename(args[0]!.replace(/\/+$/, ""))] : [];
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...createdFiles(verb, rest)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
