@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift tradogram-kissflow-pipefy SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-tradogram-kissflow-pipefy-");
+    writeFiles(root, {
+      "src/App.swift": ["import Tradogram", "import Kissflow", "import Pipefy"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["kissflow", "pipefy", "tradogram"]);
+  });
+});
