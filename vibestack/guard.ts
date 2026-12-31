@@ -273,7 +273,7 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** A command's operands: the words that are not options, and every word after `--`, dash-prefixed or not. A bare `-` is an operand only where `bareDash` says so: it names a file for the delete commands, but stdout for `tee`. */
+/** A command's operands: the words that are not options, and every word after `--`, dash-prefixed or not. A bare `-` is an operand only where `bareDash` says so: GNU `tee -` writes a file named `-`, like the delete commands name it. */
 function operands(words: string[], bareDash = false): string[] {
   const operand = (word: string) => (word === "-" ? bareDash : !word.startsWith("-"));
   const at = words.indexOf("--");
@@ -316,7 +316,7 @@ function editFiles(verb: string, rest: string[]): string[] {
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? (verb === "tee" ? operands(rest) : editFiles(verb!, rest)) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? (verb === "tee" ? operands(rest, true) : editFiles(verb!, rest)) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
