@@ -145,10 +145,14 @@ it.effect('A later cycle carries the trusted report and the gate verifies its si
   const carried = try outcome(acceptedFiles, { ...acceptedFiles, [nextPath]: manifest("2026-12", [row()]) })
   const forged = try outcome(acceptedFiles, { ...acceptedFiles, [nextPath]: manifest("2026-12", [row()]) }, { state: "INVALID" })
   const dropped = try outcome(acceptedFiles, { ...acceptedFiles, [nextPath]: manifest("2026-12", [row({ hold: undefined, unsafeDestinationReports: undefined })]) })
-  try same([carried, forged.result, dropped.result], [
+  const foreign = try outcome(acceptedFiles, { ...acceptedFiles, [nextPath]: manifest("2026-12", [row({ unsafeDestinationReports: [{ ...report, projectId: "other" }] })]) })
+  const future = try outcome(acceptedFiles, { ...acceptedFiles, [nextPath]: manifest("2026-12", [row({ unsafeDestinationReports: [{ ...report, cycleId: "2099-01" }] })]) })
+  try same([carried, forged.result, dropped.result, foreign.result, future.result], [
     { result: { preservedFiles: 1, checkedFiles: 1, verifiedReports: 1 }, asked: [{ owner: "contributor", name: "wallet-reports", oid: report.sourceCommit }] },
     "Signed wallet report does not bind the contributor and original destination",
     "New or changed cycle rows must retain all trusted unsafe destination history",
+    "allocations[0].unsafeDestinationReports[0] does not belong to this cycle manifest",
+    "allocations[0].unsafeDestinationReports[0] does not belong to this cycle manifest",
   ])
 })
 

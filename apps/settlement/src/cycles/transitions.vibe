@@ -152,7 +152,7 @@ effect function manifests(root: string, revision: string) {
   return found
 }
 
-effect function rowOf(row: (typeof AllocationRow)["Type"], index: number, actors: Map<string, number>) {
+effect function rowOf(row: (typeof AllocationRow)["Type"], index: number, actors: Map<string, number>, projectId: string, period: number) {
   const path = `allocations[${index}]`
   if (!minorValid(row.suggestedMinor)) throw refusal(`${path}.suggestedMinor is invalid`)
   if (!minorValid(row.approvedMinor)) throw refusal(`${path}.approvedMinor is invalid`)
@@ -161,7 +161,11 @@ effect function rowOf(row: (typeof AllocationRow)["Type"], index: number, actors
   const listed = row.unsafeDestinationReports
   if (listed !== undefined) {
     if (listed.length === 0 || listed.length > maxRowReports) throw refusal(`${path} unsafe destination history must contain 1 to 32 reports`)
-    for (let position = 0; position < listed.length; position++) reports.push(try reportOf(listed[position], row.actor.id, `${path}.unsafeDestinationReports[${position}]`))
+    for (let position = 0; position < listed.length; position++) {
+      const report = try reportOf(listed[position], row.actor.id, `${path}.unsafeDestinationReports[${position}]`)
+      if (report.projectId !== projectId || periodOf(report.cycleId) > period) throw refusal(`${path}.unsafeDestinationReports[${position}] does not belong to this cycle manifest`)
+      reports.push(report)
+    }
     if (new Set(reports.map((report) => report.sourceCommit)).size !== reports.length) throw refusal(`${path} unsafe destination report commits contains duplicates`)
     if (row.accruedMinor !== undefined && row.accruedMinor !== row.suggestedMinor) throw refusal(`${path} unsafe destination carry must equal its reviewed suggested amount`)
   }
@@ -197,7 +201,7 @@ effect function parsedManifest(bytes: Uint8Array, actors: Map<string, number>) {
   const rows: Row[] = []
   for (let index = 0; index < manifest.allocations.length; index++) {
     const row = manifest.allocations[index]
-    if (row !== undefined) rows.push(try rowOf(row, index, actors))
+    if (row !== undefined) rows.push(try rowOf(row, index, actors, manifest.projectId, period))
   }
   const model: Manifest = {
     project: manifest.projectId,
