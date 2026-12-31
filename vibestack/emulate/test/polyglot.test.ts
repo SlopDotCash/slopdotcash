@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin safesend-sureprep-soraban SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-safesend-sureprep-soraban-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.safesend.Client", "import com.sureprep.Client", "import com.soraban.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["safesend", "soraban", "sureprep"]);
+  });
+});
