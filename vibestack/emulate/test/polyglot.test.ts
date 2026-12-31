@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift carbonite-idrive-acronis SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-carbonite-idrive-acronis-");
+    writeFiles(root, {
+      "src/App.swift": ["import Carbonite", "import Idrive", "import Acronis"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["acronis", "carbonite", "idrive"]);
+  });
+});
