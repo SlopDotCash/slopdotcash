@@ -9,7 +9,7 @@ import type { Fetcher } from "@repo/platform/bindings"
 import { type ValueCensus, ValueInputs } from "@repo/ports/points"
 import { decodeBase, encodeBase } from "../src/collect/base/base.vibe"
 import { type DirtyList, dirtyList, isSearchRangeMarker, rereadsOf, searchRangeMarker } from "../src/collect/delta/dirty.vibe"
-import { MergedRecordInvalid, eachItem, maxMalformedItems } from "../src/collect/merged/wire.vibe"
+import { MergedRecordInvalid, assigneesOf, eachItem, labelsOf, maxMalformedItems } from "../src/collect/merged/wire.vibe"
 import { openEvidenceCurrent } from "../src/census/collect.vibe"
 import { withoutItems } from "../src/collect/merged/collection.vibe"
 import { type Collection, type CollectRequest, SnapshotAssembly, collectSnapshot } from "../src/collect/run/pipeline.vibe"
@@ -568,6 +568,14 @@ describe(`Every kind of single-item change is read again, and a malformed answer
     const few = try eachItem(items.slice(0, maxMalformedItems), (id) => id, read, open, "unused")
     const stopped = try Effect.exit(eachItem(items.slice(maxMalformedItems), (id) => id, read, open, "unused"))
     try check(() => assert.deepStrictEqual([few, dirty.reasons.size, maxMalformedItems, Exit.isFailure(stopped)], [[], 100, 100, true]))
+  })
+
+  it.effect("a repeated label or assignee is not a complete record, even when the node count matches the total", () => effect {
+    const labels = try Effect.exit(labelsOf({ totalCount: 2, nodes: [{ id: "L_1", name: "bug", color: "d73a4a" }, { id: "L_1", name: "bug", color: "d73a4a" }] }, "labels"))
+    const actor = { __typename: "User", id: "U_1", login: "grace", avatarUrl: "https://avatars.githubusercontent.com/u/1?v=4", url: "https://github.com/grace" }
+    const assignees = try Effect.exit(assigneesOf({ totalCount: 2, nodes: [actor, actor] }, "assignees"))
+    const whole = try labelsOf({ totalCount: 2, nodes: [{ id: "L_1", name: "bug", color: "d73a4a" }, { id: "L_2", name: "security", color: "b60205" }] }, "labels")
+    try check(() => assert.deepStrictEqual([Exit.isFailure(labels), Exit.isFailure(assignees), whole.map((label) => label.name)], [true, true, ["bug", "security"]]))
   })
 
   it.live('an account renamed while it is read stops a strict run and is shown with one identity by a full one (spec/points/window.md, "A pull request that stops assembly is held for the run, up to a bound that still catches a systemic fault")', () => effect {

@@ -862,7 +862,9 @@ export effect function uniqueById<T extends { readonly id: string }>(records: Re
 
 export effect function labelsOf(connection: LabelConnection, path: string) {
   if (connection.nodes.length !== connection.totalCount) throw new MergedRecordInvalid({ message: `${path} has ${connection.totalCount} labels; the 100-label collector cannot return a complete record` })
-  return try uniqueById(connection.nodes.map((node) => ({ id: node.id, name: node.name, color: node.color }) satisfies Label))
+  const labels = try uniqueById(connection.nodes.map((node) => ({ id: node.id, name: node.name, color: node.color }) satisfies Label))
+  if (labels.length !== connection.totalCount) throw new MergedRecordInvalid({ message: `${path} repeats a label; the ${connection.totalCount}-label record cannot be read whole` })
+  return labels
 }
 
 export effect function assigneesOf(connection: AssigneeConnection, path: string) {
@@ -873,7 +875,9 @@ export effect function assigneesOf(connection: AssigneeConnection, path: string)
     nodes.push(actor)
   }
   if (nodes.length !== connection.totalCount) throw new MergedRecordInvalid({ message: `${path} has ${connection.totalCount} assignees; the 100-assignee collector cannot return a complete record` })
-  return try uniqueById(nodes)
+  const assignees = try uniqueById(nodes)
+  if (assignees.length !== connection.totalCount) throw new MergedRecordInvalid({ message: `${path} repeats an assignee; the ${connection.totalCount}-assignee record cannot be read whole` })
+  return assignees
 }
 
 export effect function coAuthorsOf(author: Actor | null, entries: ReadonlyArray<CommitAuthorEntry | null>, path: string) {
