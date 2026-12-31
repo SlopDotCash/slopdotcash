@@ -746,3 +746,23 @@ it.live('Publish pull request outcomes with footer model and client attributions
     })
   }
 })
+
+it.live('A value actor feed that repeats one actor id with a conflicting identity is refused instead of resolving whichever login and kind came last (spec/points/authorship.md, "Commit identity, observations and line evidence remain bound together")', () => effect {
+  const world = try Effect.try(() => seeded())
+  provide Layer.mergeAll(NodeServices.layer, Layer.provide(systemGit, NodeServices.layer), webCrypto, scoringInputs(world)) {
+    try scoped(effect {
+      const { collection } = try collected(world)
+      const human = { id: "U_value_actor_duplicate", login: "alice", avatarUrl: "", url: "https://github.com/alice", kind: "User" }
+      const bot = { id: "U_value_actor_duplicate", login: "alice[bot]", avatarUrl: "", url: "https://github.com/apps/alice", kind: "Bot" }
+      const withActors = (valueActors: ReadonlyArray<typeof human>) => ({ ...collection, value: { ...collection.value, valueActors } })
+      const conflicting = try Effect.exit(assemblyInputs(withActors([human, bot]), "rolling", {}))
+      const swapped = try Effect.exit(assemblyInputs(withActors([bot, human]), "rolling", {}))
+      const identical = try assemblyInputs(withActors([human, { ...human }]), "rolling", {})
+      try same({
+        conflictingRefused: Exit.isFailure(conflicting) && String(conflicting.cause).includes("Value actor feed repeats an actor id with a conflicting identity"),
+        swappedRefused: Exit.isFailure(swapped) && String(swapped.cause).includes("Value actor feed repeats an actor id with a conflicting identity"),
+        identicalAccepted: identical.sources.length > 0,
+      }, { conflictingRefused: true, swappedRefused: true, identicalAccepted: true })
+    })
+  }
+})
