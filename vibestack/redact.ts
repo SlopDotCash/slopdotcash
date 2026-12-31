@@ -281,6 +281,47 @@ export function isSecretKeyName(key: string): boolean {
   if (words[0] === "auth" || words[0] === "oauth") {
     return true;
   }
+  if (
+    last === "keypair" ||
+    last === "keypairs" ||
+    last === "pin" ||
+    last === "otp" ||
+    last === "passcode" ||
+    last === "passcodes"
+  ) {
+    return true;
+  }
+  if (last === "pair" && words.at(-2) === "key") {
+    return true;
+  }
+  if (
+    (words[0] === "otp" || words[0] === "pin") &&
+    last === "code"
+  ) {
+    return true;
+  }
+  if (
+    words[0] === "keypair" &&
+    (last === "bytes" || last === "hex" || last === "value" || last === "text" || last === "string")
+  ) {
+    return true;
+  }
+  if (last === "totp" || last === "totps") {
+    return true;
+  }
+  if (
+    (last === "code" || last === "codes") &&
+    (words[0] === "totp" ||
+      words[0] === "mfa" ||
+      words[0] === "2fa" ||
+      words[0] === "recovery" ||
+      words[0] === "backup" ||
+      words[0] === "verification" ||
+      words[0] === "authenticator" ||
+      (words[0] === "two" && words[1] === "factor"))
+  ) {
+    return true;
+  }
   return false;
 }
 

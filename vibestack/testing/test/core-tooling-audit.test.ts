@@ -144,6 +144,79 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts keypair, pin, otp, and passcode fields like other credentials, not their counters", () => {
+    const value = "opaque123456";
+    const payload = {
+      keypair: value,
+      keyPair: value,
+      key_pair: value,
+      wallet_keypair: value,
+      keypair_bytes: value,
+      pin: value,
+      user_pin: value,
+      pin_code: value,
+      otp: value,
+      otp_code: value,
+      passcode: value,
+      totp: value,
+      user_totp: value,
+      totp_code: value,
+      mfa_code: value,
+      "2fa_code": value,
+      two_factor_code: value,
+      recovery_code: value,
+      recovery_codes: value,
+      backup_code: value,
+      backup_codes: value,
+      verification_code: value,
+      authenticator_code: value,
+      pin_count: 3,
+      otp_count: 2,
+      author_id: "someone",
+      recovery_count: 2,
+      verification_status: "pending",
+      totp_enabled: true,
+      mfa_enabled: true,
+    };
+    const scrubbed = redactPayload(payload);
+    for (const key of [
+      "keypair",
+      "keyPair",
+      "key_pair",
+      "wallet_keypair",
+      "keypair_bytes",
+      "pin",
+      "user_pin",
+      "pin_code",
+      "otp",
+      "otp_code",
+      "passcode",
+      "totp",
+      "user_totp",
+      "totp_code",
+      "mfa_code",
+      "2fa_code",
+      "two_factor_code",
+      "recovery_code",
+      "recovery_codes",
+      "backup_code",
+      "backup_codes",
+      "verification_code",
+      "authenticator_code",
+    ] as const) {
+      expect(scrubbed[key]).toBe("[REDACTED]");
+    }
+    expect(scrubbed.pin_count).toBe(3);
+    expect(scrubbed.otp_count).toBe(2);
+    expect(scrubbed.author_id).toBe("someone");
+    expect(scrubbed.recovery_count).toBe(2);
+    expect(scrubbed.verification_status).toBe("pending");
+    expect(scrubbed.totp_enabled).toBe(true);
+    expect(scrubbed.mfa_enabled).toBe(true);
+    expect(findSecrets(payload).length).toBeGreaterThanOrEqual(23);
+    expect(findSecrets(scrubbed)).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
