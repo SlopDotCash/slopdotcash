@@ -51,3 +51,11 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellDeletes capsh wrapper", () => {
+  it("counts the command capsh runs after --", () => {
+    expect(shellDeletes("capsh --drop=cap_sys_admin -- rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellDeletes("capsh --keep=1 --uid=0 -- rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellDeletes("capsh --print", "/repo")).toEqual([]);
+  });
+});
