@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names nethunt-kajabi-teachable hosts", () => {
+    const root = makeTempDir("vs-emu-nethunt-kajabi-teachable-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.nethunt.com\";", "export const u1 = \"https://api.kajabi.com\";", "export const u2 = \"https://api.teachable.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["kajabi", "nethunt", "teachable"]);
+  });
+});
