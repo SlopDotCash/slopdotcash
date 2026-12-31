@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees snapengage-instana-onepassword SDK imports", () => {
+    const root = makeTempDir("vs-emu-snapengage-instana-onepassword-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"snapengage\";", "import x1 from \"instana\";", "import x2 from \"onepassword\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["instana", "onepassword", "snapengage"]);
+  });
+});
