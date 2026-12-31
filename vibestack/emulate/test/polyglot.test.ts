@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift crazyegg-abtasty-kameleoon SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-crazyegg-abtasty-kameleoon-");
+    writeFiles(root, {
+      "src/App.swift": ["import Crazyegg", "import Abtasty", "import Kameleoon"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["abtasty", "crazyegg", "kameleoon"]);
+  });
+});
