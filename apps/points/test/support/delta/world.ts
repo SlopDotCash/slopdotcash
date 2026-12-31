@@ -187,3 +187,18 @@ export function commentNodes(inner: Fetcher, live: string, deleted: string): Fet
     },
   };
 }
+
+/** @throws {never} */
+export function mergedWithoutTime(inner: Fetcher, id: string): Fetcher {
+  return {
+    fetch: async (request) => {
+      if (request.method !== "POST" || !new URL(request.url).pathname.endsWith("/graphql")) return inner.fetch(request);
+      const body = (await request.clone().json()) as NodeBatch;
+      if (!body.query.includes("LeaderboardDeltaNodeStates") || !body.variables.ids.includes(id)) return inner.fetch(request);
+      const response = await inner.fetch(request);
+      const payload = (await response.json()) as { readonly data: { readonly nodes: ReadonlyArray<Record<string, unknown> | null> } };
+      const nodes = payload.data.nodes.map((node, index) => (body.variables.ids[index] === id && node !== null ? { ...node, mergedAt: null } : node));
+      return Response.json({ ...payload, data: { ...payload.data, nodes } });
+    },
+  };
+}

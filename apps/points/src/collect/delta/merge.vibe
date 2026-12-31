@@ -12,7 +12,7 @@ import { type HydrationCandidate, type Preflight, countSearchResults, hydrationP
 import { type MergedWork, type RepositoryCollection, confirmReviewCensus, stillClosedUnmerged, withoutItems } from "../merged/collection.vibe"
 import type { CommitLineLoader, RangeCommits } from "../merged/commits.vibe"
 import { type IssueRecord, type PullRequestRecord, type ReviewRecord, hydrateIssues, hydratePullRequests, hydrateReviewedPullRequests, readUnmergedPullRequests } from "../merged/hydrate.vibe"
-import { MergedRecordInvalid, type MergedOutcome, type NodeReference, arrayAt, chunks, decoded, dedupedById } from "../merged/wire.vibe"
+import { MergedRecordInvalid, type MergedOutcome, type NodeReference, arrayAt, chunks, decoded, dedupedById, leaveOutMalformed } from "../merged/wire.vibe"
 import { type OpenRecords, openRecords, recordedHydration } from "../run/openFacts.vibe"
 import type { Collection, OpenCollection } from "../run/pipeline.vibe"
 import { type ChangedSet, DeltaRefused, type OpenListing, carriedRelations, relatedClosure } from "./changed.vibe"
@@ -340,8 +340,32 @@ function sightStates<E, R>(states: ReadonlyMap<string, DeltaNodeState>, input: D
   const left = input.rereads?.dirty.left
   for (const [id, node] of states) {
     const at = node.mergedAt ?? node.closedAt
-    if (node.repository === undefined || node.state === "OPEN" || typeof at !== "string") continue
+    if (node.repository === undefined || node.state === "OPEN" || typeof at !== "string" || !Number.isFinite(millisOf(at))) continue
     left?.sight(id, node.repository.id, millisOf(at), millisOf(node.createdAt ?? ""))
+  }
+}
+
+function readableTime(at: string | null | undefined) {
+  return typeof at === "string" && Number.isFinite(millisOf(at))
+}
+
+function malformedState(node: DeltaNodeState): string | undefined {
+  if (node.__typename !== "PullRequest" && node.__typename !== "Issue") return undefined
+  if (node.repository === undefined || node.repository.id === "") return "the node state names no repository"
+  if (node.__typename === "PullRequest" && node.state === "MERGED") return readableTime(node.mergedAt) ? undefined : "a merged pull request has no readable merge time"
+  if (node.state === "CLOSED") return readableTime(node.closedAt) ? undefined : "a closed item has no readable close time"
+  return node.state === "OPEN" ? undefined : "the node state is not open, closed or merged"
+}
+
+effect function isolateMalformedStates<E, R>(states: ReadonlyMap<string, DeltaNodeState>, input: DeltaInput<E, R>) {
+  for (const [id, node] of states) {
+    const malformed = malformedState(node)
+    if (malformed === undefined) continue
+    const error = new MergedRecordInvalid({ message: `Delta node state for ${id} cannot be read whole: ${malformed}` })
+    if (input.rereads === undefined) throw error
+    const at = readableTime(node.mergedAt) ? millisOf(node.mergedAt ?? "") : readableTime(node.closedAt) ? millisOf(node.closedAt ?? "") : undefined
+    if (node.repository !== undefined && node.repository.id !== "") input.rereads.dirty.left?.sight(id, node.repository.id, at, millisOf(node.createdAt ?? ""))
+    try leaveOutMalformed(input.rereads, id, "delta node state cannot be read whole", error)
   }
 }
 
@@ -350,6 +374,7 @@ effect function readRound<E, R>(input: DeltaInput<E, R>, state: FreshState, newI
   const { places } = state
   const states = try nodeStates(newIds)
   sightStates(states, input)
+  try isolateMalformedStates(states, input)
   const sorted = sortedStates(states, window)
   const empty: Sorted = { merged: [], closedPulls: [], closedIssues: [], openPulls: [], openIssues: [] }
   const counts = { merged: 0, unchanged: 0, openPulls: 0, closedPulls: 0, openIssues: 0, closedIssues: 0 }
