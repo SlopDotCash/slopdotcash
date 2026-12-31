@@ -59,6 +59,8 @@ describe("shellDeletes namespace wrappers", () => {
     expect(shellDeletes("unshare --propagation private -m rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
     expect(shellDeletes("nsenter -t 1 -m rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
     expect(shellDeletes("nsenter --target=1 --all rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellDeletes("nsenter -t 1 -W rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellDeletes("nsenter -t 1 --wdns rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
     expect(shellDeletes("unshare --map-user 0 rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
     expect(shellDeletes("unshare --map-groups 0,1000,1 --boottime 5 rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
     expect(shellDeletes("unshare -rm echo ok", "/repo")).toEqual([]);
