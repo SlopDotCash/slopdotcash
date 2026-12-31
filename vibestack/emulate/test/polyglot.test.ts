@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin inriver-plytix-censhare SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-inriver-plytix-censhare-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.inriver.Client", "import com.plytix.Client", "import com.censhare.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["censhare", "inriver", "plytix"]);
+  });
+});
