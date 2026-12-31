@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin mulesoft-snaplogic-jitterbit SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-mulesoft-snaplogic-jitterbit-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.mulesoft.Client", "import com.snaplogic.Client", "import com.jitterbit.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["jitterbit", "mulesoft", "snaplogic"]);
+  });
+});
