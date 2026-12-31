@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift sublime-notepadpp-jetbrains SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-sublime-notepadpp-jetbrains-");
+    writeFiles(root, {
+      "src/App.swift": ["import Sublime", "import Notepadpp", "import Jetbrains"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["jetbrains", "notepadpp", "sublime"]);
+  });
+});
