@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift ultipro-paycom-paylocity SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-ultipro-paycom-paylocity-");
+    writeFiles(root, {
+      "src/App.swift": ["import Ultipro", "import Paycom", "import Paylocity"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["paycom", "paylocity", "ultipro"]);
+  });
+});
