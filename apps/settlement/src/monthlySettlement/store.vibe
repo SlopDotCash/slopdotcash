@@ -63,7 +63,7 @@ effect function snapshotOf(key: MonthKey, place: VaultPlace) {
 }
 
 effect function earlierOf(key: MonthKey, place: VaultPlace) {
-  const found = try rows(EarlierRow, sql`SELECT o.gross_base FROM monthly_payment_obligations o WHERE o.network = ${place.network} AND o.vault = ${place.vault} AND NOT (o.project_id = ${key.projectId} AND o.period = ${formatPeriod(key.period)}) AND NOT EXISTS (SELECT 1 FROM payment_obligations p WHERE p.network = o.network AND p.vault = o.vault AND p.source_digest = o.source_digest)`)
+  const found = try rows(EarlierRow, sql`SELECT o.gross_base FROM monthly_payment_obligations o WHERE o.network = ${place.network} AND o.vault = ${place.vault} AND o.period <= ${formatPeriod(key.period)} AND NOT (o.project_id = ${key.projectId} AND o.period = ${formatPeriod(key.period)}) AND NOT EXISTS (SELECT 1 FROM payment_obligations p WHERE p.network = o.network AND p.vault = o.vault AND p.source_digest = o.source_digest)`)
   let total = 0n
   for (const row of found) {
     const gross = parseBaseUnits(row.gross_base)

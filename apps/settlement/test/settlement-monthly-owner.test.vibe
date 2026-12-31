@@ -443,6 +443,7 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "30
     try snapshot(env, "charlie", "2000000000", "2026-12-02T11:20:00.000Z")
     const stale = try coordinate(env)
     try snapshot(env, "charlie", "2000000000", "2026-12-02T11:55:00.000Z")
+    try seed(env, "INSERT INTO monthly_payment_obligations (project_id, period, github_user_id, github_login, gross_base, fee_base, source_digest, network, vault, created_at) VALUES ('charlie', '2026-12', '101', 'user101', '9000000000', '0', ?, ?, ?, '2026-12-02T11:56:00.000Z')", "d".repeat(64), railOf("charlie").network, vaultOf("charlie"))
     const funded = try coordinate(env)
     const notices = try count(env, "SELECT count(*) AS n FROM notifications WHERE event_key = 'monthly-underfunded:charlie:2026-11' AND recipient_github_id = '77'")
     const obligations = try count(env, "SELECT count(*) AS n FROM monthly_payment_obligations WHERE project_id = 'charlie' AND period = '2026-11'")
