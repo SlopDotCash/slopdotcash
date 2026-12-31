@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin appointy-gettimely-touchbistro SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-appointy-gettimely-touchbistro-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.appointy.Client", "import com.gettimely.Client", "import com.touchbistro.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["appointy", "gettimely", "touchbistro"]);
+  });
+});
