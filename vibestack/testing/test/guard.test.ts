@@ -57,6 +57,8 @@ describe("xargs and flock wrappers", () => {
     expect(shellDeletes("xargs rm test/a.test.ts", "/repo")).toEqual(["/repo/test/a.test.ts"]);
     expect(shellDeletes("xargs -0 -n 1 rm test/a.test.ts", "/repo")).toEqual(["/repo/test/a.test.ts"]);
     expect(shellWrites("xargs tee gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellDeletes("xargs --replace rm test/a.test.ts", "/repo")).toEqual(["/repo/test/a.test.ts"]);
+    expect(shellDeletes("xargs --eof rm test/a.test.ts", "/repo")).toEqual(["/repo/test/a.test.ts"]);
     expect(shellDeletes("xargs echo test/a.test.ts", "/repo")).toEqual([]);
   });
 
