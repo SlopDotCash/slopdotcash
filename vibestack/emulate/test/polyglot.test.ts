@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees fergus-servicem8-clio SDK imports", () => {
+    const root = makeTempDir("vs-emu-fergus-servicem8-clio-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"fergus\";", "import x1 from \"servicem8\";", "import x2 from \"clio\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["clio", "fergus", "servicem8"]);
+  });
+});
