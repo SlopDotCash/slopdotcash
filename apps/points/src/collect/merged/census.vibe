@@ -114,7 +114,16 @@ export effect function searchReference(value: unknown, path: string, expectedKin
   } satisfies NodeReference
 }
 
-effect function searchPage(target: SearchTarget, qualifier: SearchQualifier, kindQualifier: KindQualifier, expectedKind: ReferenceKind, range: string, after: string | null, pageSize: number, rereads?: Rereads) {
+const unidentifiedPrefix = "search-range|unidentified|"
+
+effect function unidentifiedSearchResult(rereads: Rereads, unidentified: { count: number }, dirtyId: string | undefined, expectedKind: ReferenceKind, error: unknown) {
+  unidentified.count += 1
+  const id = `${unidentifiedPrefix}${unidentified.count}`
+  try leaveOutMalformed(rereads, id, "search result cannot be read whole", error, dirtyId ?? id)
+  return { id, kind: expectedKind, outcome: null, commitPage: null } satisfies NodeReference
+}
+
+effect function searchPage(target: SearchTarget, qualifier: SearchQualifier, kindQualifier: KindQualifier, expectedKind: ReferenceKind, range: string, after: string | null, pageSize: number, unidentified: { count: number }, rereads?: Rereads, dirtyId?: string) {
   const data = try (try Graphql).execute(searchReferencesQuery, {
     searchQuery: `repo:${target.owner}/${target.name} ${kindQualifier} ${qualifier}:${range}`,
     after,
@@ -125,10 +134,11 @@ effect function searchPage(target: SearchTarget, qualifier: SearchQualifier, kin
   const nodes: NodeReference[] = []
   for (const [index, node] of search.nodes.entries()) {
     const read: NodeReference | undefined = searchReference(node, `data.search.nodes[${index}]`, expectedKind, qualifier === "merged") catch effect (error) => {
-      const { id } = decoded(Identified, node, "data.search.nodes") catch effect () => { throw error }
       if (rereads === undefined) throw error
-      try leaveOutMalformed(rereads, id, "search result cannot be read whole", error)
-      return { id, kind: expectedKind, outcome: null, commitPage: null } satisfies NodeReference
+      const identified: { readonly id: string } | undefined = decoded(Identified, node, "data.search.nodes") catch effect () => undefined
+      if (identified === undefined || identified.id === "") return try unidentifiedSearchResult(rereads, unidentified, dirtyId, expectedKind, error)
+      try leaveOutMalformed(rereads, identified.id, "search result cannot be read whole", error)
+      return { id: identified.id, kind: expectedKind, outcome: null, commitPage: null } satisfies NodeReference
     }
     nodes.push(read)
   }
@@ -259,9 +269,11 @@ effect function completedReferences<E, R>(searched: ReadonlyArray<NodeReference>
 export effect function collectSearchReferences<E, R>(census: SearchCensus<E, R>) {
   const pageSize = census.pageSize ?? graphqlPageSize
   if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > graphqlPageSize) throw new MergedRecordInvalid({ message: "Initial search page size must be an integer from 1 to 100" })
+  const unidentified = { count: 0 }
+  const dirtyId = census.repositoryNodeId === null ? undefined : searchRangeMarker({ repositoryNodeId: census.repositoryNodeId, qualifier: census.qualifier, kindQualifier: census.kindQualifier, fromMs: census.fromMs, toMs: census.toMs })
   return try collectSearch({
     read: (range, after) => effect {
-      const page = try searchPage(census.target, census.qualifier, census.kindQualifier, census.expectedKind, range, after, pageSize, census.rereads)
+      const page = try searchPage(census.target, census.qualifier, census.kindQualifier, census.expectedKind, range, after, pageSize, unidentified, census.rereads, dirtyId)
       for (const node of page.nodes) {
         census.seen?.add(node.id)
         if (census.repositoryNodeId !== null) census.rereads?.dirty.left?.sight(node.id, census.repositoryNodeId, node.outcome === null ? undefined : Date.parse(node.outcome.mergedAt), node.outcome === null ? undefined : Date.parse(node.outcome.createdAt))
@@ -278,20 +290,27 @@ export effect function collectSearchReferences<E, R>(census: SearchCensus<E, R>)
   }, census.fromMs, census.toMs, (leaf) => completedReferences(leaf, census))
 }
 
-schema SearchIdNode { readonly id?: string }
+schema SearchIdNode { readonly id?: unknown }
 schema SearchIdsData {
   readonly search: { readonly issueCount: number; readonly pageInfo: { readonly hasNextPage: boolean; readonly endCursor: string | null }; readonly nodes: ReadonlyArray<SearchIdNode> }
 }
 
 export effect function collectSearchIds(census: Omit<SearchCensus<never, never>, "commitLines">) {
   const pageSize = census.pageSize ?? graphqlPageSize
+  const unidentified = { count: 0 }
+  const dirtyId = census.repositoryNodeId === null ? undefined : searchRangeMarker({ repositoryNodeId: census.repositoryNodeId, qualifier: census.qualifier, kindQualifier: census.kindQualifier, fromMs: census.fromMs, toMs: census.toMs })
   const references: ReadonlyArray<NodeReference> = try collectSearch({
     read: (range, after) => effect {
       const data = try (try Graphql).execute(searchIdsQuery, { searchQuery: `repo:${census.target.owner}/${census.target.name} ${census.kindQualifier} ${census.qualifier}:${range}`, after, pageSize })
       const { search } = try decoded(SearchIdsData, data, "data")
       const nodes: NodeReference[] = []
       for (const node of search.nodes) {
-        if (node.id === undefined || node.id === "") throw new MergedRecordInvalid({ message: "GitHub search result is missing its immutable node ID" })
+        if (typeof node.id !== "string" || node.id === "") {
+          const error = new MergedRecordInvalid({ message: "GitHub search result is missing its immutable node ID" })
+          if (census.rereads === undefined) throw error
+          nodes.push(try unidentifiedSearchResult(census.rereads, unidentified, dirtyId, census.expectedKind, error))
+          continue
+        }
         census.seen?.add(node.id)
         nodes.push({ id: node.id, kind: census.expectedKind, outcome: null, commitPage: null })
       }
@@ -305,7 +324,7 @@ export effect function collectSearchIds(census: Omit<SearchCensus<never, never>,
       if (census.repositoryNodeId !== null) census.rereads?.dirty.add(searchRangeMarker({ repositoryNodeId: census.repositoryNodeId, qualifier: census.qualifier, kindQualifier: census.kindQualifier, fromMs, toMs }), reason)
     } }),
   }, census.fromMs, census.toMs)
-  return references
+  return references.filter((reference) => !reference.id.startsWith(unidentifiedPrefix))
 }
 
 schema ReviewedNodeRepository { readonly repository: { readonly id: string } }
@@ -380,7 +399,7 @@ export effect function mergedReferencesByIds<E, R>(ids: ReadonlyArray<string>, c
 
 export effect function countSearchResults(target: SearchTarget, fromMs: number, toMs: number, qualifier: SearchQualifier, kindQualifier: KindQualifier, expectedKind: ReferenceKind, stats: SearchStats) {
   stats.searchSliceCount += 1
-  const page = try searchPage(target, qualifier, kindQualifier, expectedKind, try searchRange(fromMs, toMs), null, 1)
+  const page = try searchPage(target, qualifier, kindQualifier, expectedKind, try searchRange(fromMs, toMs), null, 1, { count: 0 })
   return page.totalCount
 }
 
@@ -408,7 +427,7 @@ export function selectDetailedMergedPullRequestIds(candidates: ReadonlyArray<Hyd
       groups.push(-1)
       continue
     }
-    const key = `${projectId}\u0000${outcome.author.id}\u0000${outcome.mergedAt.slice(0, 7)}`
+    const key = `${projectId}^@${outcome.author.id}^@${outcome.mergedAt.slice(0, 7)}`
     const group = groupOf.get(key) ?? groupOf.size
     groupOf.set(key, group)
     groups.push(group)

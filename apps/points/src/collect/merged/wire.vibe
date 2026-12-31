@@ -9,11 +9,11 @@ export error MergedRecordInvalid { message: string; churn?: boolean; goneCommits
 
 export const maxMalformedItems = assemblyHoldLimit(5000)
 
-export effect function leaveOutMalformed<E>(rereads: Rereads, id: string, reason: string, error: E): void!E {
+export effect function leaveOutMalformed<E>(rereads: Rereads, id: string, reason: string, error: E, dirtyId: string = id): void!E {
   if (rereads.malformed.size >= maxMalformedItems) throw error
   rereads.malformed.add(id)
   rereads.failed.add(id)
-  rereads.dirty.add(id, reason)
+  rereads.dirty.add(dirtyId, reason)
   try Console.error(`[slop.cash] left out of this collection, its GitHub record cannot be read whole: ${id}: ${refusalOf(error)}`)
 }
 

@@ -19,7 +19,7 @@ import { graphqlClient } from "../src/ingestion/graphql.vibe"
 import { snapshotAssembly } from "../src/score/assemble/assemble.vibe"
 import { acceptedReviewHistoryJson, repositoryRegistry } from "./support/catchup3-e1/world.ts"
 import { scoringInputs } from "./support/catchup3-e1/scoring.vibe"
-import { commitsChangingWhileRead, headChangesDuringReviews, issueChangingWhileRead, itemsGone, mergedWhileHydrating, mergedWithoutMergeTime, openCountDrift, pullChangingWhileRead, reopenedWhileRead, replayingFeeds, repositoryLost, renamedWhileRead, reviewCensusUnreadable, reviewCountDrift, searchResultUnreadable, commitStatisticsUnreadable, searchCountDrift, searchCountDriftOnce } from "./support/delta/churn.ts"
+import { commitsChangingWhileRead, headChangesDuringReviews, issueChangingWhileRead, itemsGone, mergedWhileHydrating, mergedWithoutMergeTime, openCountDrift, pullChangingWhileRead, reopenedWhileRead, replayingFeeds, repositoryLost, renamedWhileRead, reviewCensusUnreadable, reviewCountDrift, searchResultUnreadable, searchResultUnidentified, commitStatisticsUnreadable, searchCountDrift, searchCountDriftOnce } from "./support/delta/churn.ts"
 import { deltaWorld, nodeIdOf, openItems, touch } from "./support/delta/world.ts"
 import { type Seeded, day, repository, seeded, start } from "./support/u5/github.ts"
 
@@ -555,6 +555,15 @@ describe(`Every kind of single-item change is read again, and a malformed answer
             assert.isTrue(dirty.reasons.has(id))
           })
         }
+        const unidentifiedStrict = try Effect.exit(collected(world, cutoff, {}, (fetcher) => searchResultUnidentified(fetcher, world.ids.stacked)))
+        const unidentifiedDirty = recording()
+        const unidentifiedFull = try collected(world, cutoff, { mode: "full", dirty: unidentifiedDirty }, (fetcher) => searchResultUnidentified(fetcher, world.ids.stacked))
+        try check(() => {
+          assert.isTrue(Exit.isFailure(unidentifiedStrict))
+          assert.isFalse(unidentifiedFull.collection.work.outcomes.some((outcome) => outcome.id === world.ids.stacked))
+          assert.isTrue(unidentifiedFull.collection.work.outcomes.some((outcome) => outcome.id === world.ids.bulk))
+          assert.isTrue([...unidentifiedDirty.reasons].some(([id, reason]) => id.startsWith("search-range|") && /cannot be read whole/u.test(reason)))
+        })
       })
     }
   })

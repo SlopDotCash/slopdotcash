@@ -184,6 +184,18 @@ export function searchResultUnreadable(inner: Fetcher, id: string): Fetcher {
 }
 
 /** @throws {never} */
+export function searchResultUnidentified(inner: Fetcher, id: string): Fetcher {
+  return rewritten(
+    inner,
+    (body) => (body.query.includes("LeaderboardSearchReferences") || body.query.includes("LeaderboardSearchIds") ? body : undefined),
+    (_body, data) => {
+      const search = data["search"] as { readonly nodes: ReadonlyArray<Record<string, unknown>> };
+      return { ...data, search: { ...search, nodes: search.nodes.map((node) => (node["id"] === id ? { ...node, id: "" } : node)) } };
+    },
+  );
+}
+
+/** @throws {never} */
 export function commitStatisticsUnreadable(inner: Fetcher, commitId: string): Fetcher {
   return nodeChanging(inner, ["LeaderboardOutcomeCommitLines"], commitId, 1000, (node) => ({ ...node, additions: -1 }));
 }
