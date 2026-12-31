@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin reverso-ahrefs-semrush SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-reverso-ahrefs-semrush-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.reverso.Client", "import com.ahrefs.Client", "import com.semrush.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["ahrefs", "reverso", "semrush"]);
+  });
+});
