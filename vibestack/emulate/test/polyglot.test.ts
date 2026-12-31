@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names crazyegg-abtasty-kameleoon hosts", () => {
+    const root = makeTempDir("vs-emu-crazyegg-abtasty-kameleoon-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.crazyegg.com\";", "export const u1 = \"https://api.abtasty.com\";", "export const u2 = \"https://api.kameleoon.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["abtasty", "crazyegg", "kameleoon"]);
+  });
+});
