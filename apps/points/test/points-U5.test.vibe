@@ -53,7 +53,7 @@ module availability {
   }
 
   /** @throws {never} */
-  export function pagedFilesFetcher(specs: Readonly<Record<string, { readonly state: "OPEN" | "MERGED"; readonly number: number; readonly changedFiles: number }>>, moreFilesIds: Array<string>): Fetcher {
+  export function pagedFilesFetcher(specs: Readonly<Record<string, { readonly state: "OPEN" | "MERGED"; readonly number: number; readonly changedFiles: number; readonly closingIssueIds?: ReadonlyArray<string> }>>, moreFilesIds: Array<string>): Fetcher {
     const rateLimit = { cost: 1, limit: 5000, remaining: 4000, resetAt: "2026-11-22T01:00:00.000Z" }
     const empty = { totalCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] }
     const pageOf = (total: number, page: number) => {
@@ -117,7 +117,7 @@ module availability {
             comments: empty,
             reviews: empty,
             files: pageOf(changedFiles, 1),
-            closingIssuesReferences: empty,
+            closingIssuesReferences: spec?.closingIssueIds === undefined ? empty : { totalCount: spec.closingIssueIds.length, nodes: spec.closingIssueIds.map((id) => ({ id })), pageInfo: { hasNextPage: false, endCursor: null } },
           }
         })
         return new WebResponse(JSON.stringify({ data: { nodes, rateLimit } }), { status: 200, headers: { "content-type": "application/json" } }) as unknown as globalThis.Response
@@ -232,6 +232,15 @@ it.live('Collect merged work end to end (spec/points/census.md, "Story: Collect 
     boundedOpenMoreFiles: 2,
     oversizedMergedMoreFiles: 4,
   })
+
+  const closingSpecs = {
+    PR_empty_closing: { state: "MERGED" as const, number: 86, changedFiles: 1, closingIssueIds: [""] },
+    PR_sound_closing: { state: "MERGED" as const, number: 87, changedFiles: 1, closingIssueIds: ["I_1"] },
+  }
+  const closingLayer = githubLayer(world, pagedFilesFetcher(closingSpecs, []))
+  const emptyClosing = try Effect.exit(Effect.provide(hydratePullRequests([refOf("PR_empty_closing")], "merged", target(world), world.repositoryNodeId), closingLayer))
+  const soundClosing = try Effect.provide(hydratePullRequests([refOf("PR_sound_closing")], "merged", target(world), world.repositoryNodeId), closingLayer)
+  try same({ emptyClosing: Exit.isFailure(emptyClosing), soundClosing: soundClosing[0]?.closingIssueIds }, { emptyClosing: true, soundClosing: ["I_1"] })
 })
 
 it.live('Merge deduplication: one merged work unit per immutable GitHub id across split or related pull requests (spec/points/workUnits.md, "Story: Value one logical work unit once"; spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass")', () => effect {

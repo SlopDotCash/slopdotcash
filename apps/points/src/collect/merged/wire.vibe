@@ -865,6 +865,10 @@ export effect function labelsOf(connection: LabelConnection, path: string) {
   return try uniqueById(connection.nodes.map((node) => ({ id: node.id, name: node.name, color: node.color }) satisfies Label))
 }
 
+export effect function closingIssueIdsOf(connection: IdConnection) {
+  return (try uniqueById(connection.nodes)).map((issue) => issue.id)
+}
+
 export effect function assigneesOf(connection: AssigneeConnection, path: string) {
   const nodes: Actor[] = []
   for (const [index, node] of connection.nodes.entries()) {

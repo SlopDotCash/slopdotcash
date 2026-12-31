@@ -11,7 +11,7 @@ import { type FileTarget, recoverPullRequestFiles } from "./files.vibe"
 import {
   ActorNode, AssigneeConnection, ClosingPullRequestConnection, CommentConnection, FileConnection, IdConnection, IssueReferenceConnection, type Label, LabelConnection,
   MergedRecordInvalid, type NodeReference, type Page, type PageState, type PendingReview, type PullRequestFile, type Review, ReviewConnection, type TextSource,
-  actorOf, arrayAt, assigneesOf, chunks, commentsOf, commitSha, countedPullRequestsQuery, decoded, eachItem, issueDetailsQuery, labelsOf, mergedPullRequestReviewsQuery, moreClosingIssuesQuery,
+  actorOf, arrayAt, assigneesOf, chunks, closingIssueIdsOf, commentsOf, commitSha, countedPullRequestsQuery, decoded, eachItem, issueDetailsQuery, labelsOf, mergedPullRequestReviewsQuery, moreClosingIssuesQuery,
   moreClosingPullRequestsQuery, moreFilesQuery, moreFormalReviewsQuery, moreIssueCommentsQuery, moreIssueReferencesQuery, morePullRequestCommentsQuery,
   moreReviewInlineCommentsQuery, moreReviewsQuery, pageState, pullRequestDetailsQuery, recordAt, reviewInlineCommentsQuery, reviewsOf, uniqueById,
 } from "./wire.vibe"
@@ -302,7 +302,7 @@ effect function parsedPull(node: PullRequestNode, path: string) {
     comments: [...comments.nodes],
     reviews: [...reviews.nodes],
     files: node.files === null ? null : [...node.files.nodes],
-    closingIssueIds: closing.nodes.map((issue) => issue.id),
+    closingIssueIds: try closingIssueIdsOf(closing),
     record: {
       id: node.id,
       number: node.number,
@@ -357,7 +357,7 @@ effect function completePull(parsed: { readonly pending: PendingPull; readonly s
     const after = closingState.pageInfo.endCursor
     if (after === null || after === "") throw new MergedRecordInvalid({ message: `PR #${pull.number} closing-issues cursor is missing` })
     const { node } = try decoded(ClosingIssuesData, try (try Graphql).execute(moreClosingIssuesQuery, { id: pull.id, after }), "data")
-    pull.closingIssueIds.push(...node.closingIssuesReferences.nodes.map((issue) => issue.id))
+    pull.closingIssueIds.push(...(try closingIssueIdsOf(node.closingIssuesReferences)))
     closingState = pageState({ ...node.closingIssuesReferences, nodes: node.closingIssuesReferences.nodes })
   }
   pull.closingIssueIds = [...new Set(pull.closingIssueIds)]
