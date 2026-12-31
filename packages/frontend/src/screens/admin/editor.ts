@@ -39,6 +39,7 @@ export const editorMessages = {
   notObject: "The manifest is not a valid JSON object.",
   controlledKeys: "Remove status, contribution and rewardAsset from JSON.",
   skillIncomplete: "Complete the approved scope, or clear every contribution field.",
+  assetNeedsMonthlyPool: "A reward asset needs a monthly pool. Clear the asset selection or change the reward kind.",
   newerEdits: "Saved. Newer edits are unsaved — copy them first.",
   discardFailed: "Draft not discarded. Retry.",
 } as const;
@@ -174,6 +175,7 @@ export function builtManifest(project: AdminProject, draft: ManifestDraft): Buil
   const skill = isRecord(rest.skill) ? rest.skill : {};
   const reviewSkill = isRecord(rest.reviewSkill) ? rest.reviewSkill : {};
   const reward = isRecord(rest.reward) ? rest.reward : undefined;
+  if (draft.assetSelected && reward?.kind !== "monthly-pool" && !unchanged) return { kind: "invalid", message: editorMessages.assetNeedsMonthlyPool };
   return {
     kind: "manifest",
     manifest: {

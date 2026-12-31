@@ -145,7 +145,11 @@ function Editor({ runtime, project, actorId, onAccessLost, onSaved, onCancel, st
       </fieldset>
       <fieldset className={fieldset}>
         <legend className={legend}>Reward asset</legend>
-        {draft.assetSelected ? null : (
+        {draft.assetSelected ? (
+          <Button variant="secondary" size="sm" className="self-start" onClick={() => update({ assetSelected: false })}>
+            Clear asset selection
+          </Button>
+        ) : (
           <Button variant="secondary" size="sm" className="self-start" onClick={() => update({ assetSelected: true })}>
             Set asset
           </Button>

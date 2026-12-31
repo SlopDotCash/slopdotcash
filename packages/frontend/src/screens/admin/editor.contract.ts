@@ -44,6 +44,7 @@ export const theEditorChangesOnlyWhatTheAdministratorChanged = vectors<string, u
     ["unselected native coin", []],
     ["external prize untouched", []],
     ["external prize featured", ["listingTier"]],
+    ["external prize set asset", editorMessages.assetNeedsMonthlyPool],
   ],
   (name) =>
     edited((draft) => {
@@ -64,6 +65,8 @@ export const theEditorChangesOnlyWhatTheAdministratorChanged = vectors<string, u
           return { ...draft, skill: { ...draft.skill, approvedScope: "  Merged pull requests that fix a reproduced bug.  " } };
         case "native coin":
           return { ...draft, asset: { network: "base", kind: "native", address: "0x0000000000000000000000000000000000000000", symbol: "ETH" } };
+        case "external prize set asset":
+          return { ...draft, assetSelected: true };
         case "unselected native coin":
           return { ...draft, assetSelected: false, asset: { network: "base", kind: "native", address: "0x0000000000000000000000000000000000000000", symbol: "ETH" } };
         default:
