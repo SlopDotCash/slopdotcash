@@ -8,7 +8,7 @@ import { VaultSetup, type VaultSetupProps } from "../src/screens/funding/vault/V
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const noop = () => undefined;
-const props = (owner: string): VaultSetupProps => ({
+const props = (owner: string, capDisplay = "$100"): VaultSetupProps => ({
   purpose: "ordinary",
   read: "ready",
   loginHref: "/login",
@@ -18,8 +18,8 @@ const props = (owner: string): VaultSetupProps => ({
   claimed: true,
   recoverable: false,
   automatic: true,
-  capDisplay: "$100",
-  summary: { network: "base-mainnet", owner, asset: "0x0000000000000000000000000000000000000001", capDisplay: "$100", automatic: true },
+  capDisplay,
+  summary: { network: "base-mainnet", owner, asset: "0x0000000000000000000000000000000000000001", capDisplay, automatic: true },
   existing: true,
   onNetwork: noop,
   onConnect: noop,
@@ -44,16 +44,15 @@ it("never shows one review's creation hash under another review", async () => {
   await act(() => Promise.resolve(root.render(<VaultSetup {...props("0x1111111111111111111111111111111111111111")} />)));
   const input = host.querySelector("input");
   if (input === null) throw new Error("creation hash input");
-  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set as
-    | ((this: HTMLInputElement, value: string) => void)
-    | undefined;
   await act(() => {
-    setter?.call(input, "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
     input.dispatchEvent(new Event("input", { bubbles: true }));
     return Promise.resolve();
   });
   expect(input.value).toBe("0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
   await act(() => Promise.resolve(root.render(<VaultSetup {...props("0x2222222222222222222222222222222222222222")} />)));
+  expect(host.querySelector("input")?.value).toBe("");
+  await act(() => Promise.resolve(root.render(<VaultSetup {...props("0x1111111111111111111111111111111111111111", "$200")} />)));
   expect(host.querySelector("input")?.value).toBe("");
   await act(() => Promise.resolve(root.unmount()));
   host.remove();
