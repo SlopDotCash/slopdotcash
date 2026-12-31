@@ -601,6 +601,9 @@ export function rollbackOnlyToARetainedUnmodifiedRevision(): void {
   writeFileSync(join(versionPath(installRoot, revisionC), "references", "revision.txt"), "locally modified\n");
   refused(run(command(artifactC, malformed), installRoot, rollbackTo(revisionC)), "differs from its immutable source");
   expect(currentLink(installRoot)).toBe(versionLink(revisionC));
+  writeFileSync(join(versionPath(installRoot, revisionC), "references", "revision.txt"), Buffer.alloc(2_097_152, 97));
+  refused(run(command(artifactC, malformed), installRoot, rollbackTo(revisionC)), "differs from its immutable source");
+  expect(currentLink(installRoot)).toBe(versionLink(revisionC));
   writeFileSync(join(versionPath(installRoot, revisionC), "references", "revision.txt"), filesC["references/revision.txt"] ?? "");
   refused(run(command(artifactC, malformed), installRoot, rollbackTo(revisionD)), "not retained locally");
 }

@@ -644,7 +644,7 @@ def verify_local_version(path, key, canonical_files=None):
         raise ValueError("installed skill provenance bytes are not canonical")
     for relative_path, expected in files.items():
         with open(os.path.join(path, *PurePosixPath(relative_path).parts), "rb") as source:
-            if source.read() != expected:
+            if source.read(len(expected) + 1) != expected:
                 raise ValueError("installed skill differs from its immutable source")
     return files, authorization, template_files
 
