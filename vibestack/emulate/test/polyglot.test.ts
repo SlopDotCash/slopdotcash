@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin typeform-tallyso-fillout SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-typeform-tallyso-fillout-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.typeform.Client", "import com.tallyso.Client", "import com.fillout.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["fillout", "tallyso", "typeform"]);
+  });
+});
