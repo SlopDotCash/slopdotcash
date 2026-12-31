@@ -1,4 +1,4 @@
-// spec/frontend/referralSettings.md, "A loaded account owns the displayed link and the editable draft"; spec/frontend/referralSettings.md, "Exactly one request can act for each active account lifetime"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"
+// spec/frontend/referralSettings.md, "A loaded account owns the displayed link and the editable draft"; spec/frontend/referralSettings.md, "Exactly one request can act for each active account lifetime"; spec/frontend/referralSettings.md, "A member without a name gets their GitHub login as the name"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"
 import { pointsMe } from "@repo/backend/client"
 import type { PageRuntime } from "../app/runtime.vibe"
 import { ReferralName, type ReferralView, referralLayer, validReferralCode } from "../flows/account/referral.vibe"
@@ -22,7 +22,12 @@ const memberMount = Layer.effectDiscard(effect {
     const code = member.referralCode
     if (code !== null && !validReferralCode(code)) return
     if (!(try browser.acceptPrivate(lifetime, 1, true))) return
-    try referral.mount(String(actorId), code)
+    const actor = String(actorId)
+    try referral.mount(actor, code)
+    if (code !== null || !validReferralCode(member.actor.login)) return
+    try referral.edit(member.actor.login)
+    const named = try referral.save()
+    if (named.settings.actor === actor) try referral.mount(actor, named.settings.savedCode)
   }
 
   effect function follow(actorId: number) {
