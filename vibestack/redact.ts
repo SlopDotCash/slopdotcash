@@ -257,7 +257,29 @@ export function isSecretKeyName(key: string): boolean {
       word === "mnemonic" ||
       word === "mnemonics" ||
       word === "passphrase" ||
-      word === "passphrases"
+      word === "passphrases" ||
+      word === "accesstoken" ||
+      word === "accesstokens" ||
+      word === "refreshtoken" ||
+      word === "refreshtokens" ||
+      word === "authtoken" ||
+      word === "authtokens" ||
+      word === "sessiontoken" ||
+      word === "sessiontokens" ||
+      word === "bearertoken" ||
+      word === "bearertokens" ||
+      word === "clientsecret" ||
+      word === "clientsecrets" ||
+      word === "appsecret" ||
+      word === "appsecrets" ||
+      word === "secretkey" ||
+      word === "secretkeys" ||
+      word === "signingkey" ||
+      word === "signingkeys" ||
+      word === "encryptionkey" ||
+      word === "encryptionkeys" ||
+      word === "masterkey" ||
+      word === "masterkeys"
     ) {
       return true;
     }

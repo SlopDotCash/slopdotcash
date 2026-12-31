@@ -144,6 +144,32 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+  it("redacts concatenated credential field names like their separated forms", () => {
+    const payload = {
+      accesstoken: "opaque-a",
+      refreshtoken: "opaque-r",
+      authtoken: "opaque-t",
+      sessiontoken: "opaque-s",
+      clientsecret: "opaque-c",
+      appsecret: "opaque-p",
+      secretkey: "opaque-k",
+      signingkey: "opaque-g",
+      encryptionkey: "opaque-e",
+      masterkey: "opaque-m",
+      publickey: "visible",
+      keyboard: "visible",
+      token_count: 42,
+    };
+    const scrubbed = redactPayload(payload);
+    for (const key of ["accesstoken", "refreshtoken", "authtoken", "sessiontoken", "clientsecret", "appsecret", "secretkey", "signingkey", "encryptionkey", "masterkey"] as const) {
+      expect(scrubbed[key]).toBe("[REDACTED]");
+    }
+    expect(scrubbed.publickey).toBe("visible");
+    expect(scrubbed.keyboard).toBe("visible");
+    expect(scrubbed.token_count).toBe(42);
+    expect(findSecrets(payload).length).toBeGreaterThanOrEqual(10);
+    expect(findSecrets(scrubbed)).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
