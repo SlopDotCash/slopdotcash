@@ -43,6 +43,9 @@ describe("scanner WOFF Silf without maxp (WOFF wraps OpenType; OpenType Silf/max
     expect(wellFormedImage("a.woff", woffSized([["head", [0, 0, 0, 0]], ["Silf", [0], 1]]))).toBeNull();
     expect(wellFormedImage("a.woff", woffSized([["head", [0, 0, 0, 0]], ["Silf", [0, 0], 2]]))).toBeNull();
   });
+  it("rejects a Silf whose maxp table is empty", () => {
+    expect(wellFormedImage("a.woff", woffSized([["Silf", [0, 0, 0, 0]], ["maxp", [], 0]]))).toBeNull();
+  });
   it("rejects duplicate Silf and maxp tags in either order", () => {
     expect(wellFormedImage("a.woff", woff(["Silf", "Silf", "maxp"]))).toBeNull();
     expect(wellFormedImage("a.woff", woff(["maxp", "Silf", "Silf"]))).toBeNull();
