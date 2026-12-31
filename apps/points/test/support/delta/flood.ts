@@ -107,3 +107,22 @@ export function answeredLate(inner: Fetcher, world: Seeded, target: { readonly i
     },
   };
 }
+
+/** @throws {never} */
+export function understatedMentionTotals(inner: Fetcher): Fetcher {
+  return {
+    fetch: async (request) => {
+      const response = await inner.fetch(request.clone());
+      if (request.method !== "POST" || !new URL(request.url).pathname.endsWith("/graphql")) return response;
+      const body = (await request.json()) as IdsBody;
+      if (!body.query.includes("LeaderboardCountedPullRequests")) return response;
+      const payload = (await response.json()) as { readonly data: { readonly nodes: ReadonlyArray<{ readonly comments?: object; readonly reviews?: object } | null> } };
+      const nodes = payload.data.nodes.map((node) => node === null ? node : {
+        ...node,
+        ...(node.comments === undefined ? {} : { comments: { ...node.comments, totalCount: -1 } }),
+        ...(node.reviews === undefined ? {} : { reviews: { ...node.reviews, totalCount: -1 } }),
+      });
+      return Response.json({ ...payload, data: { ...payload.data, nodes } });
+    },
+  };
+}

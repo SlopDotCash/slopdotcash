@@ -17,7 +17,7 @@ import { snapshotAssembly } from "../src/score/assemble/assemble.vibe"
 import { acceptedReviewHistoryJson, repositoryRegistry } from "./support/catchup3-e1/world.ts"
 import { scoringInputs } from "./support/catchup3-e1/scoring.vibe"
 import { deltaWorld, nodeIdOf, recordingProbes, touch } from "./support/delta/world.ts"
-import { answeredLate, closedFlood, detailsAsked, openFlood, reviewedClosed, reclosed, withoutDetails } from "./support/delta/flood.ts"
+import { answeredLate, closedFlood, detailsAsked, openFlood, reviewedClosed, reclosed, understatedMentionTotals, withoutDetails } from "./support/delta/flood.ts"
 import { type Seeded, day, repository, seeded, start } from "./support/u5/github.ts"
 
 error NoCollection { message: string }
@@ -300,5 +300,20 @@ describe(`Count a flood of unmerged pull requests (${rule})`, () => {
     const named = try reads(true)
     const unnamed = try reads(false)
     try Effect.try(() => assert.deepStrictEqual([named, unnamed], [{ counted: true, paired: true }, { counted: true, paired: false }]))
+  })
+
+  it.live("a counted pull request whose mention totals understate the bodies in hand is read in full, never counted short", () => effect {
+    const world = try Effect.try(() => seeded())
+    const flood = try Effect.try(() => closedFlood(world, 3, iso(start - 2 * day)))
+    provide layers(world) {
+      try scoped(effect {
+        const asked = detailsAsked()
+        const run = try collected(world, start, tolerant(), new Map(), (fetcher) => understatedMentionTotals(asked.wrap(fetcher)))
+        try Effect.try(() => {
+          assert.deepStrictEqual(flood.filter((id) => !asked.details.has(id)), [])
+          assert.deepStrictEqual(flood.filter((id) => countedIds(closedOf(run)).has(id)), [])
+        })
+      })
+    }
   })
 })

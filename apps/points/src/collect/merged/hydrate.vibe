@@ -478,7 +478,7 @@ const namesAnItem = /#\d|\/(?:pull|issues)\/\d/iu
 
 function mentionsOf(node: CountedPullNode) {
   const connections = [node.comments, node.reviews].flatMap((connection) => connection ?? [])
-  if (connections.some((connection) => connection.totalCount > connection.nodes.length)) return undefined
+  if (connections.some((connection) => connection.totalCount !== connection.nodes.length)) return undefined
   return connections.flatMap((connection) => connection.nodes.map((entry) => entry.body)).filter((body) => namesAnItem.test(body))
 }
 
