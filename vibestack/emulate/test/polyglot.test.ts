@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust breezyhr-jobvite-successfactors crates", () => {
+    const root = makeTempDir("vs-emu-rust-breezyhr-jobvite-successfactors-");
+    writeFiles(root, {
+      "src/main.rs": ["use breezyhr::Client;", "use jobvite::Client;", "use successfactors::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["breezyhr", "jobvite", "successfactors"]);
+  });
+});
