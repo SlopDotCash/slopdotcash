@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees skuad-teemwork-expensify SDK imports", () => {
+    const root = makeTempDir("vs-emu-skuad-teemwork-expensify-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"skuad\";", "import x1 from \"teemwork\";", "import x2 from \"expensify\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["expensify", "skuad", "teemwork"]);
+  });
+});
