@@ -234,6 +234,9 @@ function wellFormedWoff(bytes: Uint8Array): boolean {
     if (end === null || length === 0) continue;
     end = offset < directoryEnd || offset + length > bytes.length ? null : Math.max(end, offset + length);
   }
+  const hdmx = tables?.findLast((table) => table.tag === "hdmx");
+  const cmap = tables?.findLast((table) => table.tag === "cmap");
+  if (end !== null && hdmx !== undefined && cmap === undefined) end = null;
   return end !== null && bytes.length <= align4(end);
 }
 
