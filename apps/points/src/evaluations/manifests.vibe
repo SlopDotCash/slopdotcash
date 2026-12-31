@@ -150,7 +150,7 @@ effect function validated(input: ManifestInput, scope: EvaluationScope) {
   }
   if (!Number.isSafeInteger(manifest.points) || manifest.points < 1 || manifest.points > 8) throw new EvaluationRefused({ path, reason: "evaluator award.points must be an integer from 1 to 8" })
   if (!bounded(manifest.id, 128, awardIdPattern)) throw new EvaluationRefused({ path, reason: "evaluator award.id is invalid" })
-  if (!bounded(actor.login, 39, loginPattern) || !bounded(actor.id, 128)) throw new EvaluationRefused({ path, reason: "evaluator award.actor is invalid" })
+  if (!bounded(actor.login, 39, loginPattern) || !bounded(actor.id, 128) || githubUserIdFromNodeId(actor.id) === 0n) throw new EvaluationRefused({ path, reason: "evaluator award.actor is invalid" })
   if (actor.kind !== "User") throw new EvaluationRefused({ path, reason: "evaluator award.actor.kind must be User" })
   const avatarUrl = canonicalAvatar(actor.avatarUrl)
   if (avatarUrl === undefined) throw new EvaluationRefused({ path, reason: "evaluator award.actor.avatarUrl must use GitHub's avatar origin" })

@@ -79,10 +79,12 @@ it.live(`Award one external source once across projects (spec/points/evaluations
     const alpha = try input("alpha", "award-alpha.json", "award_alpha", "a".repeat(64))
     const alphaCopy = try input("alpha", "award-alpha-copy.json", "award_alpha_copy", "b".repeat(64))
     const beta = try input("beta", "award-beta.json", "award_beta", "c".repeat(64))
+    const invalidActor = { ...alpha, text: alpha.text.replace(userNodeId(1101), "ada") }
+    const invalid = try outcome([invalidActor])
     const baseline = try outcome([alpha])
     const sameProject = try outcome([alpha, alphaCopy])
     const crossProject = try outcome([alpha, beta])
-    try same({ baseline, sameProject, crossProject }, { baseline: "admitted", sameProject: repeated, crossProject: repeated })
+    try same({ invalid, baseline, sameProject, crossProject }, { invalid: "evaluator award.actor is invalid", baseline: "admitted", sameProject: repeated, crossProject: repeated })
   }
   }
 })
