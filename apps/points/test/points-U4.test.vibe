@@ -165,12 +165,24 @@ it.live(`Paused, retired, quarantined and unregistered legacy projects are never
     { id: "ada/claimed", owner: "ada", name: "claimed", recordedNodeId: "R_first" },
     { id: "ada/claimed", owner: "ada", name: "claimed", recordedNodeId: "R_second" },
   ])
+  const respelled = try collectedTargets(registered.flatMap((entry) => entry.projectId === "eliza"
+    ? [{ ...entry, project: { ...entry.project, repositories: entry.project.repositories.map((item) => ({ ...item, githubUrl: "https://GITHUB.COM/elizaOS/eliza/?tab=readme" })) } }]
+    : entry.projectId === "widgets" ? [entry] : []))
+  const foreignHost = collectedTargets(registered.flatMap((entry) => entry.projectId === "eliza"
+    ? [{ ...entry, project: { ...entry.project, repositories: entry.project.repositories.map((item) => ({ ...item, githubUrl: "https://example.com/elizaOS/eliza" })) } }]
+    : entry.projectId === "widgets" ? [entry] : [])) catch (error) => error._tag
+  const extraSegment = collectedTargets(registered.flatMap((entry) => entry.projectId === "eliza"
+    ? [{ ...entry, project: { ...entry.project, repositories: entry.project.repositories.map((item) => ({ ...item, githubUrl: "https://github.com/elizaOS/eliza/issues" })) } }]
+    : entry.projectId === "widgets" ? [entry] : [])) catch (error) => error._tag
   try same({
     paths: served.paths,
     views: registered.map((project) => [project.projectId, project.view]),
     targets,
     kept,
     valueSources: try valueRepositories(moved),
+    respelledUrls: respelled.map((entry) => entry.githubUrl),
+    foreignHost,
+    extraSegment,
     refusals,
     unregisteredLegacy,
     movedBack,
@@ -206,6 +218,9 @@ it.live(`Paused, retired, quarantined and unregistered legacy projects are never
       { id: repository, projectId: "widgets", integrationBranch: "main", expectedNodeId: null, aliases: [] },
       { id: "elizaOS/moved", projectId: "eliza", integrationBranch: "main", expectedNodeId: "R_eliza", aliases: ["elizaOS/eliza"], contribution },
     ],
+    respelledUrls: ["https://github.com/ada/widgets", "https://github.com/elizaOS/eliza"],
+    foreignHost: "RegistryMalformed",
+    extraSegment: "RegistryMalformed",
     refusals: [["paused-gadgets", "NotCollected"], ["delisted", "NotCollected"], ["held", "NotCollected"]],
     unregisteredLegacy: "NotCollected",
     movedBack: "CensusWindowBack",

@@ -138,6 +138,7 @@ export effect function registeredProjects(answer: RegistryAnswer) {
 }
 
 interface ListedRepository extends RecordedRepository {
+  readonly githubUrl: string
   readonly projectId: string
   readonly contribution: ProjectContribution | undefined
   readonly repository: RegistryRepository
@@ -149,16 +150,24 @@ effect function expectedNodeId(listed: ListedRepository) {
   return listed.recordedNodeId
 }
 
+export function githubRepositoryUrl(value: string) {
+  const url = URL.parse(value)
+  const parts = url === null ? [] : url.pathname.split("/").filter((part) => part !== "")
+  const [owner, name] = parts
+  if (url === null || owner === undefined || name === undefined || parts.length !== 2 || url.protocol !== "https:" || url.hostname !== "github.com" || url.port !== "" || url.username !== "" || url.password !== "" || url.hash !== "") return undefined
+  return { owner, name, githubUrl: `https://github.com/${owner}/${name}` }
+}
+
 effect function listedRepositories(registered: ReadonlyArray<RegisteredProject>) {
   const listed: ListedRepository[] = []
   for (const { project, view } of registered) {
     if (!collected(view)) continue
     for (const [index, repository] of project.repositories.entries()) {
-      const url = URL.parse(repository.githubUrl)
-      const [owner, name] = url === null ? [] : url.pathname.split("/").filter((part) => part !== "")
-      if (owner === undefined || name === undefined) throw new RegistryMalformed({ message: `${repository.id} has no GitHub repository URL` })
+      const parsed = githubRepositoryUrl(repository.githubUrl)
+      if (parsed === undefined) throw new RegistryMalformed({ message: `${repository.id} has no GitHub repository URL` })
+      const { owner, name, githubUrl } = parsed
       const nodeId = index === 0 ? project.authority.repositoryNodeId : repository.nodeId
-      listed.push({ projectId: project.id, contribution: project.contribution, repository, id: repository.id, owner, name, recordedNodeId: nodeId === undefined || nodeId === "" ? null : nodeId })
+      listed.push({ projectId: project.id, contribution: project.contribution, repository, id: repository.id, owner, name, githubUrl, recordedNodeId: nodeId === undefined || nodeId === "" ? null : nodeId })
     }
   }
   return listed
@@ -174,7 +183,7 @@ export effect function collectedTargets(registered: ReadonlyArray<RegisteredProj
       owner: listed.owner,
       name: listed.name,
       displayName: repository.displayName,
-      githubUrl: repository.githubUrl,
+      githubUrl: listed.githubUrl,
       description: repository.description,
       integrationBranch: repository.integrationBranch,
       aliases: repository.aliases ?? [],

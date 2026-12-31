@@ -1,6 +1,6 @@
 // spec/operations/release.md, "Normal releases need verified registry and GitHub collections for this environment"; spec/points/census.md, "Collection starts only for a collected project and never moves its window back"; spec/points/publication.md, "A publisher stages a candidate without changing what readers see"
 import { sha256Hex, utf8 } from "@repo/platform/crypto"
-import { RegistryRepository, collectedTargets, maxRegistryBytes, registeredProjects } from "../census/projects.vibe"
+import { RegistryRepository, collectedTargets, githubRepositoryUrl, maxRegistryBytes, registeredProjects } from "../census/projects.vibe"
 import type { RegisteredRepository, RepositoryRegistry } from "../client/snapshot/schema.vibe"
 import { atomicWrite, boundedFile } from "../snapshot/files.vibe"
 
@@ -102,9 +102,9 @@ export effect function checkedSnapshot(path: string, binding?: { readonly projec
 }
 
 effect function registeredOf(project: SnapshotProject, index: number, repository: RegistryRepository) {
-  const url = URL.parse(repository.githubUrl)
-  const [owner, name] = url === null ? [] : url.pathname.split("/").filter((part) => part !== "")
-  if (owner === undefined || name === undefined) throw refused(`${repository.id} has no GitHub repository URL`)
+  const parsed = githubRepositoryUrl(repository.githubUrl)
+  if (parsed === undefined) throw refused(`${repository.id} has no GitHub repository URL`)
+  const { owner, name, githubUrl } = parsed
   const recorded = index === 0 ? project.authority.repositoryNodeId : repository.nodeId
   const renamed = `${owner}/${name}`.toLowerCase() !== repository.id.toLowerCase()
   if (renamed && (recorded === undefined || recorded === "")) throw refused(`${repository.id} has no recorded GraphQL node ID`)
@@ -113,7 +113,7 @@ effect function registeredOf(project: SnapshotProject, index: number, repository
     owner,
     name,
     displayName: repository.displayName,
-    githubUrl: repository.githubUrl,
+    githubUrl,
     description: repository.description,
     integrationBranch: repository.integrationBranch,
     projectId: project.id,
