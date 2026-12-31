@@ -746,3 +746,27 @@ it.live('Publish pull request outcomes with footer model and client attributions
     })
   }
 })
+
+it.live('A retained commit credit feed that names one pull request commit twice is refused instead of crediting whichever original author came last (spec/points/authorship.md, "Commit identity, observations and line evidence remain bound together")', () => effect {
+  const world = try Effect.try(() => seeded())
+  provide Layer.mergeAll(NodeServices.layer, Layer.provide(systemGit, NodeServices.layer), webCrypto, scoringInputs(world)) {
+    try scoped(effect {
+      const { collection } = try collected(world)
+      const credit = (actorId: string, login: string, commitSha: string) => ({
+        pullRequestId: "PR_retained_duplicate",
+        commitSha,
+        actor: { id: actorId, login, avatarUrl: "", url: `https://github.com/${login}`, kind: "User" },
+        originalPullRequestId: `PR_original_${login}`,
+        originalPullRequestUrl: `https://github.com/${repository}/pull/1`,
+        originalCommitSha: "b".repeat(40),
+      })
+      const withCredits = (credits: ReadonlyArray<ReturnType<typeof credit>>) => ({ ...collection, value: { ...collection.value, retainedCommitCredits: credits } })
+      const duplicated = try Effect.exit(assemblyInputs(withCredits([credit("U_first", "first", "a".repeat(40)), credit("U_second", "second", "a".repeat(40))]), "rolling", {}))
+      const distinct = try assemblyInputs(withCredits([credit("U_first", "first", "a".repeat(40)), credit("U_second", "second", "c".repeat(40))]), "rolling", {})
+      try same({
+        duplicatedRefused: Exit.isFailure(duplicated) && String(duplicated.cause).includes("Retained commit credit repeats a pull request commit"),
+        distinctAccepted: distinct.sources.length > 0,
+      }, { duplicatedRefused: true, distinctAccepted: true })
+    })
+  }
+})

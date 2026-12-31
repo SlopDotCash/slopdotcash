@@ -554,7 +554,12 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
   }))
   if (unbound.length > 0) throw new AssemblyRefused({ message: heldBinding, pullRequestIds: [...new Set(unbound.flatMap((unit) => unit.sourceNodeIds))] })
   const attributionHeld = new Set(value.attributionHolds.map((hold) => hold.sourceId))
-  const retained = new Map(value.retainedCommitCredits.map((credit) => [retainedKey(credit.pullRequestId, credit.commitSha), credit] as const))
+  const retained = new Map<string, RetainedCommitCredit>()
+  for (const credit of value.retainedCommitCredits) {
+    const key = retainedKey(credit.pullRequestId, credit.commitSha)
+    if (retained.has(key)) throw new AssemblyRefused({ message: "Retained commit credit repeats a pull request commit", pullRequestIds: [credit.pullRequestId] })
+    retained.set(key, credit)
+  }
   const valueActors = new Map<string, Actor>(value.valueActors.map((actor) => [actor.id, actor] as const))
   const knownActors = new Map<string, Actor>(valueActors)
   for (const actor of collection.directCommitActors ?? []) if (!knownActors.has(actor.id)) knownActors.set(actor.id, actor)
