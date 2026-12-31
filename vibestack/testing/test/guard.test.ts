@@ -58,6 +58,8 @@ describe("shellDeletes run0 wrapper", () => {
     expect(shellDeletes("run0 --user=root rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
     expect(shellDeletes("run0 -D /tmp rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
     expect(shellDeletes("run0 --chdir /tmp rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellDeletes("run0 --background rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellDeletes("run0 --background=red rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
     expect(shellDeletes("run0 echo ok", "/repo")).toEqual([]);
   });
 });
