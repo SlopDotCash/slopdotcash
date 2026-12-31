@@ -658,3 +658,28 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
     expect(isFreshDist(root)).toBe(false);
   });
 });
+
+describe("redact.ts payment card fields", () => {
+  it("redacts card numbers and security codes like other credentials, not their counters", () => {
+    const payload = {
+      cvv: "123",
+      cvc: "123",
+      card_number: "4111111111111111",
+      credit_card: "4111111111111111",
+      security_code: "123",
+      card_count: 2,
+      card_brand: "visa",
+    };
+    const scrubbed = redactPayload(payload);
+    for (const key of ["cvv", "cvc", "card_number", "credit_card", "security_code"] as const) {
+      expect(scrubbed[key]).toBe("[REDACTED]");
+    }
+    expect(scrubbed.card_count).toBe(2);
+    expect(scrubbed.card_brand).toBe("visa");
+    expect(findSecrets(payload).length).toBeGreaterThanOrEqual(5);
+    expect(findSecrets(scrubbed)).toEqual([]);
+    const inline = redactStringSecrets("cb?cvv=123&card_number=4111111111111111&page=2");
+    expect(inline).not.toContain("4111111111111111");
+    expect(inline).toContain("page=2");
+  });
+});
