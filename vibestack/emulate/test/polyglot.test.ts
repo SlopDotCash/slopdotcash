@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin fleek-bitdefender-kaspersky SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-fleek-bitdefender-kaspersky-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.fleek.Client", "import com.bitdefender.Client", "import com.kaspersky.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bitdefender", "fleek", "kaspersky"]);
+  });
+});
