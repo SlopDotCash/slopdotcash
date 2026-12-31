@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift cognitoforms-wufoo-formstack SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-cognitoforms-wufoo-formstack-");
+    writeFiles(root, {
+      "src/App.swift": ["import Cognitoforms", "import Wufoo", "import Formstack"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["cognitoforms", "formstack", "wufoo"]);
+  });
+});
