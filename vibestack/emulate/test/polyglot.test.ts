@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust synopsys-snyk-whitesource crates", () => {
+    const root = makeTempDir("vs-emu-rust-synopsys-snyk-whitesource-");
+    writeFiles(root, {
+      "src/main.rs": ["use synopsys::Client;", "use snyk::Client;", "use whitesource::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["snyk", "synopsys", "whitesource"]);
+  });
+});
