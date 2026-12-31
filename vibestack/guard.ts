@@ -120,7 +120,7 @@ const WRAPPERS: Record<string, { options: boolean; values: Set<string>; letters:
   gosu: { options: true, values: new Set(), letters: "", operands: 1 },
   "su-exec": { options: true, values: new Set(), letters: "", operands: 1 },
   setpriv: { options: true, values: new Set(["--ambient-caps", "--inh-caps", "--bounding-set", "--ruid", "--euid", "--rgid", "--egid", "--reuid", "--regid", "--groups", "--securebits", "--pdeathsig", "--selinux-label", "--apparmor-profile"]), letters: "" },
-  chpst: { options: true, values: new Set(), letters: "uUemdopfcrslat/" },
+  chpst: { options: true, values: new Set(), letters: "uUemdopfcrslat/LbCn" },
   ...Object.fromEntries(["command", "time", "nohup"].map((name) => [name, { options: true, values: new Set<string>(), letters: "" }])),
   ...Object.fromEntries(["!", "then", "do", "else", "elif", "if", "while", "until", "{"].map((name) => [name, { options: false, values: new Set<string>(), letters: "" }])),
 };
