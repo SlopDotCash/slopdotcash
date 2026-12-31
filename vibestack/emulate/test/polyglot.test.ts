@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust glockapps-neverbounce-zerobounce crates", () => {
+    const root = makeTempDir("vs-emu-rust-glockapps-neverbounce-zerobounce-");
+    writeFiles(root, {
+      "src/main.rs": ["use glockapps::Client;", "use neverbounce::Client;", "use zerobounce::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["glockapps", "neverbounce", "zerobounce"]);
+  });
+});
