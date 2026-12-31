@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift mondayworkdocs-clickupdocs-wunderlist SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-mondayworkdocs-clickupdocs-wunderlist-");
+    writeFiles(root, {
+      "src/App.swift": ["import Mondayworkdocs", "import Clickupdocs", "import Wunderlist"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["clickupdocs", "mondayworkdocs", "wunderlist"]);
+  });
+});
