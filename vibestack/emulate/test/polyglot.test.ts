@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees talend-informatica-hevodata SDK imports", () => {
+    const root = makeTempDir("vs-emu-talend-informatica-hevodata-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"talend\";", "import x1 from \"informatica\";", "import x2 from \"hevodata\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["hevodata", "informatica", "talend"]);
+  });
+});
