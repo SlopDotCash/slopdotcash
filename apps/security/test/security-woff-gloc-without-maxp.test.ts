@@ -43,6 +43,9 @@ describe("scanner WOFF Gloc without maxp (WOFF wraps OpenType; OpenType Gloc/max
     expect(wellFormedImage("a.woff", woffSized([["head", [0, 0, 0, 0]], ["Gloc", [0], 1]]))).toBeNull();
     expect(wellFormedImage("a.woff", woffSized([["head", [0, 0, 0, 0]], ["Gloc", [0, 0], 2]]))).toBeNull();
   });
+  it("rejects a Gloc whose maxp table is empty", () => {
+    expect(wellFormedImage("a.woff", woffSized([["Gloc", [0, 0, 0, 0]], ["maxp", [], 0]]))).toBeNull();
+  });
   it("rejects duplicate Gloc and maxp tags in either order", () => {
     expect(wellFormedImage("a.woff", woff(["Gloc", "Gloc", "maxp"]))).toBeNull();
     expect(wellFormedImage("a.woff", woff(["maxp", "Gloc", "Gloc"]))).toBeNull();
