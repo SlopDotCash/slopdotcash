@@ -51,3 +51,12 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellDeletes personality wrappers", () => {
+  it("counts the command linux32 and linux64 run after them", () => {
+    expect(shellDeletes("linux32 rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellDeletes("linux32 --3gb rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellDeletes("linux64 --uname-2.6 rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellDeletes("linux32 echo ok", "/repo")).toEqual([]);
+  });
+});
