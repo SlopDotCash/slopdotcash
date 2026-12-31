@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names desktime-activtrak-teramind hosts", () => {
+    const root = makeTempDir("vs-emu-desktime-activtrak-teramind-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.desktime.com\";", "export const u1 = \"https://api.activtrak.com\";", "export const u2 = \"https://api.teramind.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["activtrak", "desktime", "teramind"]);
+  });
+});
