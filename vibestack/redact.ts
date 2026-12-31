@@ -281,6 +281,12 @@ export function isSecretKeyName(key: string): boolean {
   if (words[0] === "auth" || words[0] === "oauth") {
     return true;
   }
+  if (
+    (last === "value" || last === "id" || last === "text" || last === "string") &&
+    words.slice(0, -1).some((word) => word === "key" || word === "keys" || word === "token" || word === "tokens" || word === "auth" || word === "signature" || word === "signatures" || word === "sig")
+  ) {
+    return true;
+  }
   return false;
 }
 
