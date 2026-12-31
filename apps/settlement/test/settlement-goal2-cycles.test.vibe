@@ -91,7 +91,8 @@ effect function committed(root: string, tree: Files, message: string) {
   try fs.remove(files.join(root, "cycles"), { recursive: true, force: true })
   for (const [path, text] of Object.entries(tree)) {
     try fs.makeDirectory(files.dirname(files.join(root, path)), { recursive: true })
-    try fs.writeFileString(files.join(root, path), text)
+    if (text.startsWith("symlink:")) try fs.symlink(text.slice("symlink:".length), files.join(root, path))
+    else try fs.writeFileString(files.join(root, path), text)
   }
   try git(root, ["add", "-A"])
   try git(root, ["commit", "-q", "--allow-empty", "-m", message])
@@ -181,16 +182,18 @@ it.effect('An accepted manifest is never deleted, renamed or re-identified, and 
   const deleted = try outcome(acceptedFiles, {})
   const misnamed = try outcome(acceptedFiles, { ...acceptedFiles, [nextPath]: manifest("2026-10", [row()]) })
   const duplicated = try outcome(acceptedFiles, { ...acceptedFiles, [nextPath]: '{"kind":"reward-allocation","kind":"reward-allocation"}\n' })
+  const linked = try outcome(acceptedFiles, { ...acceptedFiles, "cycles/asi/2026-11/link.json": "symlink:proposal.json" })
   const fromHead = try outcome(acceptedFiles, { ...acceptedFiles, [nextPath]: manifest("2026-12", [row()]) }, { checkout: "head" })
   const usage = try exit(effect {
     provide NodeServices.layer, offline {
       return try unsafeDestinations(["only-one"])
     }
   })
-  try same([deleted.result, misnamed.result, duplicated.result, fromHead.result, Exit.isFailure(usage) ? String((Cause.squash(usage.cause) as { readonly _tag?: string })._tag) : "ran"], [
+  try same([deleted.result, misnamed.result, duplicated.result, linked.result, fromHead.result, Exit.isFailure(usage) ? String((Cause.squash(usage.cause) as { readonly _tag?: string })._tag) : "ran"], [
     `Existing cycle manifest cannot be deleted or renamed: ${acceptedPath}`,
     "Cycle manifest identity does not match its immutable path",
     "Cycle manifest contains a duplicate JSON key",
+    "Cycle tree contains an unsupported Git object",
     "Cycle transition checker must run from its exact trusted base checkout",
     "UnsafeDestinationArguments",
   ])
