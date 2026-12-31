@@ -452,6 +452,24 @@ export async function runDeviceWith(
   const probeUrl = `${protocol}://${localHost}:${String(port)}/`;
   const existingDir = await ops.probeAppDir(probeUrl);
   const reused = existingDir !== undefined && path.resolve(existingDir) === app.abs;
+  if (reused && addresses.length > 0 && (isWildcard || isLoopback)) {
+    const lanDirs = await Promise.all(addresses.map((addr) => ops.probeAppDir(`${protocol}://${addr}:${String(port)}/`)));
+    const onLan = lanDirs.some((dir) => dir !== undefined && path.resolve(dir) === app.abs);
+    if (isWildcard && !onLan) {
+      return {
+        ok: false,
+        exitCode: 1,
+        message: `Existing ${app.rel} server on port ${String(port)} is loopback-only, so the network URLs would not answer. Stop it, or re-run with --host 127.0.0.1.`,
+      };
+    }
+    if (isLoopback && onLan) {
+      return {
+        ok: false,
+        exitCode: 1,
+        message: `Existing ${app.rel} server on port ${String(port)} is exposed on the network, not loopback-only. Stop it, or re-run with --host 0.0.0.0.`,
+      };
+    }
+  }
 
   let activePort = port;
   let startedStop: (() => void) | undefined;

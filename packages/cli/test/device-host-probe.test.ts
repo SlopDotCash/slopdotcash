@@ -179,6 +179,41 @@ describe("device host binding, loopback classification, and IPv6 probeAppDir", (
         reused: true,
       });
 
+      const flags = {
+        app: undefined,
+        port: "5173",
+        https: false,
+        ios: false,
+        android: false,
+        target: undefined,
+        "dry-run": false,
+      } as const;
+      const loopbackOnly = await runDeviceWith(
+        { flags: { ...flags, host: undefined } },
+        ctx,
+        makeOps({
+          probeAppDir: (url) => Promise.resolve(url.includes("127.0.0.1") ? ws.appRealPath : undefined),
+        }),
+      );
+      expect(loopbackOnly.ok).toBe(false);
+      if (!loopbackOnly.ok) expect(loopbackOnly.message).toContain("loopback-only");
+
+      const exposed = await runDeviceWith(
+        { flags: { ...flags, host: "127.0.0.1" } },
+        ctx,
+        makeOps({ probeAppDir: () => Promise.resolve(ws.appRealPath) }),
+      );
+      expect(exposed.ok).toBe(false);
+      if (!exposed.ok) expect(exposed.message).toContain("exposed on the network");
+
+      const matching = await runDeviceWith(
+        { flags: { ...flags, host: undefined } },
+        ctx,
+        makeOps({ probeAppDir: () => Promise.resolve(ws.appRealPath) }),
+      );
+      expect(matching.ok).toBe(true);
+      expect(matching.data).toMatchObject({ reused: true, host: "0.0.0.0" });
+
       for (const badHost of [":::", "[:::]", "[::1", "::1]", "::ffff:999.0.0.1", "[127.0.0.1]", ".1", "1..2"]) {
         const bad = await runDeviceWith(
           {
