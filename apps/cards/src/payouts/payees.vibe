@@ -11,7 +11,7 @@ import type { PaidMode } from "../config.vibe"
 import type { ChangePayeeInput, OpenPayeeInput } from "../client/payouts.schema.vibe"
 import { StoredPayeeState, checkName } from "./facts.vibe"
 import { PayoutSettings } from "./settings.vibe"
-import { createPayee, payeeDetails, payeeLink } from "./stripe.vibe"
+import { createPayee, payeeDetails, payeeLink, updatePayeeEmail } from "./stripe.vibe"
 
 const looksPerRun = 25
 const accountsPerDay = 5
@@ -98,7 +98,10 @@ export effect function openPayeePage(input: typeof OpenPayeeInput.Type) {
   const held = try accountOf(githubId, mode)
   const kept = held !== undefined && held.country === country && held.entity === entity
   const account = kept ? held.account_ref : try newAccount(input, named.login, mode, held)
-  if (kept) try (try D1).run(sql`UPDATE card_payee_accounts SET opened_at = ${try isoNow()} WHERE github_id = ${githubId} AND mode = ${mode} AND account_ref = ${account}`)
+  if (kept) {
+    try updatePayeeEmail(account, input.email, `card-payee-email:${try randomId()}`)
+    try (try D1).run(sql`UPDATE card_payee_accounts SET opened_at = ${try isoNow()} WHERE github_id = ${githubId} AND mode = ${mode} AND account_ref = ${account}`)
+  }
   const page = `${returnOrigin}/slopbot/setup?${new URLSearchParams({ repo: `${named.owner}/${named.repo}` }).toString()}`
   return { url: try payeeLink(account, page, kept && held.state === "ready", `card-payee-link:${try randomId()}`) }
 }

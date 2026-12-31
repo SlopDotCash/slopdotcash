@@ -183,6 +183,10 @@ export effect function createPayee(payee: NewPayee, key: string) {
   }, key)
 }
 
+export effect function updatePayeeEmail(account: string, email: string, key: string) {
+  return try posted(NewAccount, `/v2/core/accounts/${encodeURIComponent(account)}`, { contact_email: email }, key)
+}
+
 export effect function payeeLink(account: string, returnUrl: string, updating: boolean, key: string) {
   const type = updating ? "account_update" : "account_onboarding"
   const { url } = try posted(Link, "/v2/core/account_links", {

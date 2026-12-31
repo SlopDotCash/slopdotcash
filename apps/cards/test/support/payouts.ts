@@ -12,7 +12,7 @@ interface FakeMethod {
 
 interface FakeAccount {
   readonly id: string;
-  readonly email: string;
+  email: string;
   country: string;
   readonly entity: string;
   name: string | null;
@@ -144,6 +144,11 @@ export function payoutsFake(now: () => number, live: boolean) {
       accounts.push(account);
       return { status: 200, body: { id: account.id, livemode: live, identity: null, configuration: null } };
     }
+    const updated = accounts.find((entry) => `/v2/core/accounts/${entry.id}` === path);
+    if (updated !== undefined) {
+      updated.email = (body as { contact_email: string }).contact_email;
+      return { status: 200, body: { id: updated.id, livemode: live, identity: null, configuration: null } };
+    }
     if (path === "/v2/core/account_links") {
       const { account, use_case: use } = body as { account: string; use_case: { type: string } & Record<string, { return_url: string }> };
       links.push({ account, type: use.type, returnUrl: use[use.type]?.return_url ?? "" });
@@ -187,7 +192,7 @@ export function payoutsFake(now: () => number, live: boolean) {
       if (request.headers.get("stripe-version") !== "2026-12-16.endive") return send(failure(400, "bad_version"));
       if (request.method === "GET") return send(got(url, context));
       if (key === null || request.headers.get("content-type")?.startsWith("application/json") !== true) return send(failure(400, "bad_request"));
-      const fields = known[url.pathname] ?? [];
+      const fields = known[url.pathname] ?? (url.pathname.startsWith("/v2/core/accounts/") ? ["contact_email"] : []);
       if (!url.pathname.endsWith("/cancel") && leaves(body).some((name) => !fields.includes(name))) return send(failure(400, "parameter_unknown"));
       const fate = url.pathname === intents ? fates.shift() ?? "succeed" : "succeed";
       if (url.pathname === intents) await during.sending?.();
