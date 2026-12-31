@@ -68,6 +68,10 @@ function integerOf(text: string, pattern: RegExp) {
   return pattern.test(text) && Number.isSafeInteger(Number(text)) ? Number(text) : undefined
 }
 
+function duplicatedParameter(query: URLSearchParams, names: ReadonlyArray<string>): boolean {
+  return names.some((name) => query.getAll(name).length > 1)
+}
+
 function historyFlagOf(value: string | null): HistoryFlag {
   if (value === null) return "FlagAbsent"
   return value === "1" ? "FlagOne" : "FlagOther"
@@ -175,6 +179,7 @@ effect function served<T>(query: FeedQuery, refusals: FeedRefusals, lookup: (T |
 }
 
 effect function penaltyFeed(query: URLSearchParams) {
+  if (duplicatedParameter(query, ["project", "after", "history"])) return refused(penaltyRefusals.invalid)
   const project = query.get("project") ?? ""
   const after = query.get("after") ?? ""
   const history = historyFlagOf(query.get("history"))
@@ -186,6 +191,7 @@ effect function penaltyFeed(query: URLSearchParams) {
 }
 
 effect function historyFeed(route: FeedRoute, query: URLSearchParams) {
+  if (duplicatedParameter(query, ["repository", "repositoryNodeId", "pull", "after", "through", "journal"])) return refused(historyRefusals.invalid)
   const joint = route === "WorkUnitHistoryFeed"
   const journal = historyFlagOf(query.get("journal"))
   const pullText = query.get("pull") ?? ""

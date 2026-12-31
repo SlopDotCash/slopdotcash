@@ -287,6 +287,8 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
     const refusals = [
       try call(`${worker}/v1/penalties?project=alpha&after=bad!`),
       try call(`${worker}/v1/penalties?project=alpha&history=2`),
+      try call(`${worker}/v1/penalties?project=alpha&history=1&history=2`),
+      try call(`${worker}/v1/value-assessments?repository=ada/alpha&pull=5&pull=6`),
       try call(`${worker}/v1/penalties?project=nobody`),
       try call(`${worker}/v1/value-assessments?repository=ada/alpha&pull=0`),
       try call(`${worker}/v1/value-assessments?repository=ada/alpha&repositoryNodeId=R_alpha01&pull=5`),
@@ -298,6 +300,8 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
     try same(refusals.map((answer) => [answer.status, answer.text]), [
       [400, '{"error":"Invalid penalty query"}'],
       [400, '{"error":"Invalid penalty query"}'],
+      [400, '{"error":"Invalid penalty query"}'],
+      [400, '{"error":"Invalid value-history query"}'],
       [400, '{"error":"Invalid penalty query"}'],
       [400, '{"error":"Invalid value-history query"}'],
       [400, '{"error":"Invalid value-history query"}'],
