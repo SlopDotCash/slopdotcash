@@ -188,6 +188,20 @@ const VIDEO_BOXES: ReadonlySet<string> = new Set(["ftyp", "moov", "mdat", "free"
 const PADDING_BOXES: ReadonlySet<string> = new Set(["free", "skip", "wide", "uuid"]);
 const MAX_PADDING_TEXT = 256;
 
+function childBoxes(body: Uint8Array): Array<[string, Uint8Array]> {
+  const found: Array<[string, Uint8Array]> = [];
+  let child = 0;
+  while (child + 8 <= body.length) {
+    const short = uint32(body, child);
+    const header = short === 1 ? 16 : 8;
+    const size = short === 1 ? uint32(body, child + 8) * 0x100000000 + uint32(body, child + 12) : short;
+    if (size < header || child + size > body.length) break;
+    found.push([String.fromCharCode(...body.subarray(child + 4, child + 8)), body.subarray(child + header, child + size)]);
+    child += size;
+  }
+  return found;
+}
+
 /** @throws {never} */
 export function wellFormedMp4(bytes: Uint8Array): boolean {
   const seen = new Set<string>();
@@ -202,6 +216,21 @@ export function wellFormedMp4(bytes: Uint8Array): boolean {
     if (size < header || offset + size > bytes.length) return false;
     const body = bytes.subarray(offset + header, offset + size);
     if (PADDING_BOXES.has(type) && body.length > MAX_PADDING_TEXT && body.some((byte) => byte !== 0)) return false;
+    if (type === "moov") {
+      for (const [trackType, track] of childBoxes(body)) {
+        if (trackType !== "trak") continue;
+        for (const [mediaType, media] of childBoxes(track)) {
+          if (mediaType !== "mdia") continue;
+          for (const [infoType, info] of childBoxes(media)) {
+            if (infoType !== "minf") continue;
+            for (const [dataType, data] of childBoxes(info)) {
+              if (dataType !== "dinf") continue;
+              if (childBoxes(data).findLast(([childType]) => childType === "dref") === undefined) return false;
+            }
+          }
+        }
+      }
+    }
     seen.add(type);
     offset += size;
   }
