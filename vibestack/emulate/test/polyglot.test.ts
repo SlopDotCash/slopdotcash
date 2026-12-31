@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift breezyhr-jobvite-successfactors SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-breezyhr-jobvite-successfactors-");
+    writeFiles(root, {
+      "src/App.swift": ["import Breezyhr", "import Jobvite", "import Successfactors"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["breezyhr", "jobvite", "successfactors"]);
+  });
+});
