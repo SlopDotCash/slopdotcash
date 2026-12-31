@@ -16,7 +16,7 @@ import { MergedRecordInvalid, type MergedOutcome, type NodeReference, arrayAt, c
 import { type OpenRecords, openRecords, recordedHydration } from "../run/openFacts.vibe"
 import type { Collection, OpenCollection } from "../run/pipeline.vibe"
 import { type ChangedSet, DeltaRefused, type OpenListing, carriedRelations, relatedClosure } from "./changed.vibe"
-import type { Rereads } from "./dirty.vibe"
+import { type Rereads, leaveOutGone } from "./dirty.vibe"
 
 export { DeltaRefused }
 
@@ -369,10 +369,29 @@ effect function isolateMalformedStates<E, R>(states: ReadonlyMap<string, DeltaNo
   }
 }
 
+
+function knownItemIds<E, R>(input: DeltaInput<E, R>) {
+  const known = new Set<string>([...input.changed.newMerged, ...input.changed.newClosed].map((reference) => reference.id))
+  for (const collection of input.base.work.collections) {
+    const items = [...collection.outcomes, ...collection.detailed, ...collection.reviewed, ...collection.closedUnmerged, ...collection.closedIssues, ...collection.open.records.issues.values(), ...collection.open.records.pullRequests.values()]
+    for (const item of items) known.add(item.id)
+  }
+  return known
+}
+
+effect function isolateGoneStates<E, R>(input: DeltaInput<E, R>, newIds: ReadonlyArray<string>, states: ReadonlyMap<string, DeltaNodeState>) {
+  const known = knownItemIds(input)
+  const gone = newIds.filter((id) => known.has(id) && !states.has(id))
+  if (gone.length === 0) return
+  if (input.rereads === undefined) throw new MergedRecordInvalid({ message: `Delta node states did not resolve ${gone.join(", ")}` })
+  try leaveOutGone(input.rereads, gone)
+}
+
 effect function readRound<E, R>(input: DeltaInput<E, R>, state: FreshState, newIds: ReadonlyArray<string>, reread: ReadonlySet<string>, round: number) {
   const { window } = input
   const { places } = state
   const states = try nodeStates(newIds)
+  try isolateGoneStates(input, newIds, states)
   sightStates(states, input)
   try isolateMalformedStates(states, input)
   const sorted = sortedStates(states, window)

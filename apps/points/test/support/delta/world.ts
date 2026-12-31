@@ -202,3 +202,20 @@ export function mergedWithoutTime(inner: Fetcher, id: string): Fetcher {
     },
   };
 }
+
+/** @throws {never} */
+export function goneNode(inner: Fetcher, id: string): Fetcher {
+  return {
+    fetch: async (request) => {
+      if (request.method !== "POST" || !new URL(request.url).pathname.endsWith("/graphql")) return inner.fetch(request);
+      const body = (await request.clone().json()) as NodeBatch;
+      if (!body.query.includes("LeaderboardDeltaNodeStates") || !body.variables.ids.includes(id)) return inner.fetch(request);
+      const response = await inner.fetch(request);
+      const payload = (await response.json()) as { readonly data: { readonly nodes: ReadonlyArray<unknown> } };
+      const index = body.variables.ids.indexOf(id);
+      const nodes = payload.data.nodes.map((node, place) => (place === index ? null : node));
+      const errors = [{ type: "NOT_FOUND", path: ["nodes", index], message: `Could not resolve to a node with the global id of '${id}'.` }];
+      return Response.json({ ...payload, data: { ...payload.data, nodes }, errors });
+    },
+  };
+}

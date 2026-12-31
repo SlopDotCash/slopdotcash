@@ -22,7 +22,7 @@ import { snapshotAssembly } from "../src/score/assemble/assemble.vibe"
 import { windowBounds } from "../src/window/window.vibe"
 import { acceptedReviewHistoryJson, registryOrigin, repositoryRegistry } from "./support/catchup3-e1/world.ts"
 import { scoringInputs } from "./support/catchup3-e1/scoring.vibe"
-import { addRepository, addedRepository, closeQuietly, commentNodes, deltaWorld, editBody, mergedPull, mergedWithoutTime, nodeIdOf, openItems, recordingProbes, touch } from "./support/delta/world.ts"
+import { addRepository, addedRepository, closeQuietly, commentNodes, deltaWorld, goneNode, editBody, mergedPull, mergedWithoutTime, nodeIdOf, openItems, recordingProbes, touch } from "./support/delta/world.ts"
 import { type Seeded, day, repository, seeded, start } from "./support/u5/github.ts"
 
 error NoCollection { message: string }
@@ -410,6 +410,23 @@ describe(`Merge a delta into the base (${rule})`, () => {
           assert.deepStrictEqual(ids(delta.collection), ids(full.collection))
           assert.isFalse(ids(delta.collection).includes(edgeId))
           assert.deepStrictEqual(scored(delta.raw), scored(full.raw))
+        })
+      })
+    }
+  })
+
+
+  it.live("a base pull request GitHub no longer resolves keeps the base record and goes on the dirty list", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const base = try savedBase((try collected(world, start)).collection)
+        try Effect.try(() => touch(world, world.pulls.stacked, after(10)))
+        const dirty = dirtyList()
+        const delta = try collected(world, start + 60 * minute, { mode: "delta", base, dirty }, (fetcher) => goneNode(fetcher, world.ids.stacked))
+        try check(() => {
+          assert.strictEqual(delta.collection.work.outcomes.find((outcome) => outcome.id === world.ids.stacked)?.updatedAt, base.collection.work.outcomes.find((outcome) => outcome.id === world.ids.stacked)?.updatedAt)
+          assert.isTrue(dirty.ids().includes(world.ids.stacked))
         })
       })
     }
