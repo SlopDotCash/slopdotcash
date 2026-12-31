@@ -42,6 +42,8 @@ describe("shellWrites", () => {
     expect(shellWrites("pushd a && pushd b && pushd -0 && echo x > f", "/repo")).toEqual(["/repo/f"]);
     expect(shellWrites("pushd -n other && echo x > f", "/repo")).toEqual(["/repo/f"]);
     expect(shellWrites("pushd -n other && popd && echo x > f", "/repo")).toEqual(["/repo/other/f"]);
+    expect(shellWrites("pushd gen && (popd) && popd && echo x > f", "/repo")).toEqual(["/repo/f"]);
+    expect(shellWrites("(pushd -n other) && popd && echo x > f", "/repo")).toEqual(["/repo/f"]);
   });
 });
 

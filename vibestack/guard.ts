@@ -162,8 +162,8 @@ export interface Segment { words: string[]; dir: string; writes: string[] }
 export function segments(command: string, cwd: string): Segment[] {
   const out: Segment[] = [];
   let dir: string = cwd, words: string[] = [], writes: string[] = [], word = "", quoted = false, redirect = false, heredocs: string[] = [];
-  const subshells: string[] = [];
-  const dirStack: string[] = [];
+  const subshells: { dir: string; stack: string[] }[] = [];
+  let dirStack: string[] = [];
   const endWord = () => {
     if (word !== "" || quoted) {
       if (redirect) { writes.push(word); redirect = false; } else words.push(word);
@@ -280,8 +280,8 @@ export function segments(command: string, cwd: string): Segment[] {
       }
       continue;
     }
-    if (c === "(" && word === "" && !quoted) { endSegment(); subshells.push(dir); continue; }
-    if (c === ")" && subshells.length) { endSegment(); dir = subshells.pop()!; continue; }
+    if (c === "(" && word === "" && !quoted) { endSegment(); subshells.push({ dir, stack: [...dirStack] }); continue; }
+    if (c === ")" && subshells.length) { endSegment(); const saved = subshells.pop()!; dir = saved.dir; dirStack = saved.stack; continue; }
     if (c === " " || c === "\t") { endWord(); continue; }
     if (c === "#" && word === "" && !quoted && !redirect) {
       while (i + 1 < command.length && command[i + 1] !== "\n") i++;
