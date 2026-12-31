@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift commvault-druva-filebase SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-commvault-druva-filebase-");
+    writeFiles(root, {
+      "src/App.swift": ["import Commvault", "import Druva", "import Filebase"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["commvault", "druva", "filebase"]);
+  });
+});
