@@ -53,7 +53,7 @@ module availability {
   }
 
   /** @throws {never} */
-  export function pagedFilesFetcher(specs: Readonly<Record<string, { readonly state: "OPEN" | "MERGED"; readonly number: number; readonly changedFiles: number }>>, moreFilesIds: Array<string>): Fetcher {
+  export function pagedFilesFetcher(specs: Readonly<Record<string, { readonly state: "OPEN" | "MERGED"; readonly number: number; readonly changedFiles: number; readonly comments?: number; readonly laterCommentsNodeId?: string }>>, moreFilesIds: Array<string>): Fetcher {
     const rateLimit = { cost: 1, limit: 5000, remaining: 4000, resetAt: "2026-11-22T01:00:00.000Z" }
     const empty = { totalCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] }
     const pageOf = (total: number, page: number) => {
@@ -66,11 +66,31 @@ module availability {
       }
     }
     const actor = { __typename: "User", id: "U_grace", login: "grace", avatarUrl: "https://avatars.example/grace", url: "https://github.com/grace" }
+    const commentsPageOf = (total: number, page: number) => {
+      const offset = (page - 1) * 100
+      const count = Math.min(100, Math.max(0, total - offset))
+      return {
+        totalCount: total,
+        nodes: Array.from({ length: count }, (_, index) => ({ id: `C_${offset + index}`, body: "comment", createdAt: "2026-11-15T00:00:00.000Z", updatedAt: "2026-11-15T00:00:00.000Z", authorAssociation: "MEMBER", url: `https://github.com/ada/widgets/pull/1#issuecomment-${offset + index}`, author: actor })),
+        pageInfo: { hasNextPage: offset + count < total, endCursor: `comments-page-${page}` },
+      }
+    }
     const sha = "a".repeat(40)
     return {
       fetch: async (request) => {
         const sent = JSON.parse(await request.clone().text()) as Sent
         const query = sent.query ?? ""
+        if (query.includes("LeaderboardMorePullRequestComments")) {
+          const id = sent.variables?.id ?? ""
+          const spec = specs[id]
+          const page = Number(String(sent.variables?.after ?? "").replace("comments-page-", "")) + 1
+          return new WebResponse(JSON.stringify({
+            data: {
+              node: { id: spec?.laterCommentsNodeId ?? id, comments: commentsPageOf(spec?.comments ?? 0, page) },
+              rateLimit,
+            },
+          }), { status: 200, headers: { "content-type": "application/json" } }) as unknown as globalThis.Response
+        }
         if (query.includes("LeaderboardMoreFiles")) {
           const id = sent.variables?.id ?? ""
           const spec = specs[id]
@@ -114,7 +134,7 @@ module availability {
             commits: { totalCount: 1 },
             labels: { totalCount: 0, nodes: [] },
             assignees: { totalCount: 0, nodes: [] },
-            comments: empty,
+            comments: spec?.comments === undefined ? empty : commentsPageOf(spec.comments, 1),
             reviews: empty,
             files: pageOf(changedFiles, 1),
             closingIssuesReferences: empty,
@@ -232,6 +252,15 @@ it.live('Collect merged work end to end (spec/points/census.md, "Story: Collect 
     boundedOpenMoreFiles: 2,
     oversizedMergedMoreFiles: 4,
   })
+
+  const identitySpecs = {
+    PR_alien_comments: { state: "MERGED" as const, number: 86, changedFiles: 1, comments: 150, laterCommentsNodeId: "PR_someone_else" },
+    PR_sound_comments: { state: "MERGED" as const, number: 87, changedFiles: 1, comments: 150 },
+  }
+  const identityLayer = githubLayer(world, pagedFilesFetcher(identitySpecs, []))
+  const alien = try Effect.exit(Effect.provide(hydratePullRequests([refOf("PR_alien_comments")], "merged", target(world), world.repositoryNodeId), identityLayer))
+  const soundComments = try Effect.provide(hydratePullRequests([refOf("PR_sound_comments")], "merged", target(world), world.repositoryNodeId), identityLayer)
+  try same({ alien: Exit.isFailure(alien), soundComments: soundComments[0]?.comments.length }, { alien: true, soundComments: 150 })
 })
 
 it.live('Merge deduplication: one merged work unit per immutable GitHub id across split or related pull requests (spec/points/workUnits.md, "Story: Value one logical work unit once"; spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass")', () => effect {

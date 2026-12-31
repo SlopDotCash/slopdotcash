@@ -208,12 +208,12 @@ schema IssueNode {
   readonly closedByPullRequestsReferences: ClosingPullRequestConnection
 }
 
-schema CommentsData { readonly node: { readonly comments: CommentConnection } }
+schema CommentsData { readonly node: { readonly id: string; readonly comments: CommentConnection } }
 schema ReviewsData { readonly node: { readonly id: string; readonly headRefOid: string; readonly reviews: ReviewConnection } }
 schema FilesData { readonly node: { readonly state: string; readonly isDraft: boolean; readonly headRefOid: string; readonly files: FileConnection | null } }
-schema ClosingIssuesData { readonly node: { readonly closingIssuesReferences: IdConnection } }
-schema IssueReferencesData { readonly node: { readonly timelineItems: IssueReferenceConnection } }
-schema ClosingPullRequestsData { readonly node: { readonly closedByPullRequestsReferences: ClosingPullRequestConnection } }
+schema ClosingIssuesData { readonly node: { readonly id: string; readonly closingIssuesReferences: IdConnection } }
+schema IssueReferencesData { readonly node: { readonly id: string; readonly timelineItems: IssueReferenceConnection } }
+schema ClosingPullRequestsData { readonly node: { readonly id: string; readonly closedByPullRequestsReferences: ClosingPullRequestConnection } }
 schema InlineReviewNode { readonly __typename: string; readonly id: string; readonly comments: CommentConnection }
 schema MoreInlineData { readonly node: { readonly id: string; readonly comments: CommentConnection } }
 
@@ -254,6 +254,7 @@ effect function completeText<T extends PendingText>(pull: T, comments: PageState
     const after = commentsState.pageInfo.endCursor
     if (after === null || after === "") throw new MergedRecordInvalid({ message: `PR #${pull.number} comments cursor is missing` })
     const data = try decoded(CommentsData, try (try Graphql).execute(morePullRequestCommentsQuery, { id: pull.id, after }), "data")
+    if (data.node.id !== pull.id) throw new MergedRecordInvalid({ message: `PR #${pull.number} changed identity during comment pagination` })
     const page = try commentsOf(data.node.comments, "data.node.comments", pull.id)
     pull.comments.push(...page.nodes)
     commentsState = pageState(page)
@@ -357,6 +358,7 @@ effect function completePull(parsed: { readonly pending: PendingPull; readonly s
     const after = closingState.pageInfo.endCursor
     if (after === null || after === "") throw new MergedRecordInvalid({ message: `PR #${pull.number} closing-issues cursor is missing` })
     const { node } = try decoded(ClosingIssuesData, try (try Graphql).execute(moreClosingIssuesQuery, { id: pull.id, after }), "data")
+    if (node.id !== pull.id) throw new MergedRecordInvalid({ message: `PR #${pull.number} changed identity during closing-issues pagination` })
     pull.closingIssueIds.push(...node.closingIssuesReferences.nodes.map((issue) => issue.id))
     closingState = pageState({ ...node.closingIssuesReferences, nodes: node.closingIssuesReferences.nodes })
   }
@@ -587,7 +589,9 @@ effect function completeIssue(node: IssueNode, path: string) {
       const after = pageInfo.endCursor
       if (after === null || after === "" || cursors.has(after)) throw new MergedRecordInvalid({ message: `Issue #${node.number} reference cursor is missing or repeated` })
       cursors.add(after)
-      const page = (try decoded(IssueReferencesData, try (try Graphql).execute(moreIssueReferencesQuery, { id: node.id, after }), "data")).node.timelineItems
+      const referencesNode = (try decoded(IssueReferencesData, try (try Graphql).execute(moreIssueReferencesQuery, { id: node.id, after }), "data")).node
+      if (referencesNode.id !== node.id) throw new MergedRecordInvalid({ message: `Issue #${node.number} changed identity during reference pagination` })
+      const page = referencesNode.timelineItems
       if (page.totalCount !== first.totalCount) throw new OpenSetChanged({ message: `Issue #${node.number} references changed during collection`, churn: true })
       references.push(...page.nodes)
       pageInfo = page.pageInfo
@@ -606,7 +610,9 @@ effect function completeIssue(node: IssueNode, path: string) {
   while (commentsState.pageInfo.hasNextPage) {
     const after = commentsState.pageInfo.endCursor
     if (after === null || after === "") throw new MergedRecordInvalid({ message: `Issue #${node.number} comments cursor is missing` })
-    const page = try commentsOf((try decoded(CommentsData, try (try Graphql).execute(moreIssueCommentsQuery, { id: node.id, after }), "data")).node.comments, "data.node.comments", node.id)
+    const commentsNode = (try decoded(CommentsData, try (try Graphql).execute(moreIssueCommentsQuery, { id: node.id, after }), "data")).node
+    if (commentsNode.id !== node.id) throw new MergedRecordInvalid({ message: `Issue #${node.number} changed identity during comment pagination` })
+    const page = try commentsOf(commentsNode.comments, "data.node.comments", node.id)
     allComments.push(...page.nodes)
     commentsState = pageState(page)
   }
@@ -614,7 +620,9 @@ effect function completeIssue(node: IssueNode, path: string) {
   while (closingState.pageInfo.hasNextPage) {
     const after = closingState.pageInfo.endCursor
     if (after === null || after === "") throw new MergedRecordInvalid({ message: `Issue #${node.number} closing-pull-requests cursor is missing` })
-    const page = (try decoded(ClosingPullRequestsData, try (try Graphql).execute(moreClosingPullRequestsQuery, { id: node.id, after }), "data")).node.closedByPullRequestsReferences
+    const closingNode = (try decoded(ClosingPullRequestsData, try (try Graphql).execute(moreClosingPullRequestsQuery, { id: node.id, after }), "data")).node
+    if (closingNode.id !== node.id) throw new MergedRecordInvalid({ message: `Issue #${node.number} changed identity during closing-pull-requests pagination` })
+    const page = closingNode.closedByPullRequestsReferences
     try closingOf(page, "data.node.closedByPullRequestsReferences")
     closingState = { totalCount: page.totalCount, pageInfo: page.pageInfo }
   }

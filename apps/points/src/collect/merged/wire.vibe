@@ -497,6 +497,7 @@ export const morePullRequestCommentsQuery = `
   query LeaderboardMorePullRequestComments($id: ID!, $after: String!) {
     node(id: $id) {
       ... on PullRequest {
+        id
         comments(first: 100, after: $after) { ${commentFields} }
       }
     }
@@ -509,6 +510,7 @@ export const moreIssueReferencesQuery = `
   query LeaderboardMoreIssueReferences($id: ID!, $after: String!) {
     node(id: $id) {
       ... on Issue {
+        id
         timelineItems(first: 100, after: $after, itemTypes: [CROSS_REFERENCED_EVENT]) { ${issueReferenceFields} }
       }
     }
@@ -520,6 +522,7 @@ export const moreIssueCommentsQuery = `
   query LeaderboardMoreIssueComments($id: ID!, $after: String!) {
     node(id: $id) {
       ... on Issue {
+        id
         comments(first: 100, after: $after) { ${commentFields} }
       }
     }
@@ -605,6 +608,7 @@ export const moreClosingIssuesQuery = `
   query LeaderboardMoreClosingIssues($id: ID!, $after: String!) {
     node(id: $id) {
       ... on PullRequest {
+        id
         closingIssuesReferences(first: 100, after: $after) {
           totalCount
           pageInfo { hasNextPage endCursor }
@@ -620,6 +624,7 @@ export const moreClosingPullRequestsQuery = `
   query LeaderboardMoreClosingPullRequests($id: ID!, $after: String!) {
     node(id: $id) {
       ... on Issue {
+        id
         closedByPullRequestsReferences(first: 100, after: $after) {
           totalCount
           pageInfo { hasNextPage endCursor }
