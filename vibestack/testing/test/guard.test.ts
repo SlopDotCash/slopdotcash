@@ -76,6 +76,9 @@ describe("in-place editors", () => {
     expect(decide({ tool: "Bash", command: "sed --i 's/x/y/' test/traces/a", cwd: "/repo" }).kind).toBe("ask");
     expect(shellWrites("sed -i --l 70 's|test/traces/a|b|' src/f", "/repo")).toEqual(["/repo/src/f"]);
     expect(shellWrites("sed --i --e 's/x/y/' src/f", "/repo")).toEqual(["/repo/src/f"]);
+    expect(shellWrites("perl -ie -pe 's/a/b/' src/f", "/repo")).toEqual(["/repo/src/f"]);
+    expect(shellWrites("sed -ie -e 's/a/b/' src/f", "/repo")).toEqual(["/repo/src/f"]);
+    expect(shellWrites("perl -imake -pe 's/a/b/' src/f", "/repo")).toEqual(["/repo/src/f"]);
   });
 
   it("does not ask about a script that merely names recorded evidence", () => {
