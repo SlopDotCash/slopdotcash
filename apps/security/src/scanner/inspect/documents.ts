@@ -256,5 +256,13 @@ export function wellFormedWebm(bytes: Uint8Array): boolean {
   if (doctype === undefined || String.fromCharCode(...bytes.subarray(doctype.start, doctype.end)).replace(/\0+$/u, "") !== "webm") return false;
   const parts = elements(bytes, segment.start, segment.end);
   if (parts === null || !parts.some((part) => part.id === TRACKS)) return false;
+  const tracks = parts.findLast((part) => part.id === TRACKS);
+  const entries = tracks === undefined ? null : elements(bytes, tracks.start, tracks.end);
+  if (entries === null) return false;
+  for (const entry of entries) {
+    if (entry.id !== 0xae) continue;
+    const video = elements(bytes, entry.start, entry.end)?.findLast((field) => field.id === 0xe0);
+    if (video !== undefined && elements(bytes, video.start, video.end)?.findLast((field) => field.id === 0xba) === undefined) return false;
+  }
   return parts.every((part) => SEGMENT_PARTS.has(part.id) && (part.id !== 0xec || part.end - part.start <= MAX_PADDING_TEXT || bytes.subarray(part.start, part.end).every((byte) => byte === 0)));
 }
