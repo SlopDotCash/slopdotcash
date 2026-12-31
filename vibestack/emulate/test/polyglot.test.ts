@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin pipeliner-apptivo-vcita SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-pipeliner-apptivo-vcita-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.pipeliner.Client", "import com.apptivo.Client", "import com.vcita.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["apptivo", "pipeliner", "vcita"]);
+  });
+});
