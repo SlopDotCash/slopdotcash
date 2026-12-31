@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin demio-livestorm-bigmarker SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-demio-livestorm-bigmarker-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.demio.Client", "import com.livestorm.Client", "import com.bigmarker.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bigmarker", "demio", "livestorm"]);
+  });
+});
