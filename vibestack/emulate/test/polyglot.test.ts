@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin relay-bluevine-lili SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-relay-bluevine-lili-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.relay.Client", "import com.bluevine.Client", "import com.lili.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bluevine", "lili", "relay"]);
+  });
+});
