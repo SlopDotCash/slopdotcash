@@ -30,11 +30,16 @@ function oneLetterApart(first: string, second: string): boolean {
   return long.slice(start + 1) === short.slice(long.length === short.length ? start + 1 : start);
 }
 
-function covers(first: readonly string[], second: readonly string[]): boolean {
+interface SpelledWord {
+  readonly text: string;
+  readonly joined: boolean;
+}
+
+function covers(first: readonly SpelledWord[], second: readonly SpelledWord[]): boolean {
   const [short, long] = first.length <= second.length ? [first, second] : [second, first];
   if (short.length === 0) return false;
   if (short.length === 1 && long.length > 1) return false;
-  return short.every((word) => long.some((other) => word === other || oneLetterApart(word, other)));
+  return short.every((word) => long.some((other) => word.text === other.text || (!word.joined && !other.joined && oneLetterApart(word.text, other.text))));
 }
 
 /** @throws {never} */
@@ -43,8 +48,28 @@ export function comparableName(name: string): boolean {
   return words.length > 0 && words.every((word) => /^[\p{Script=Latin}\p{N}]+$/u.test(word));
 }
 
+function joinedVariants(words: readonly string[]): readonly (readonly SpelledWord[])[] {
+  if (words.length < 2 || words.length > 6) return [words.map((text) => ({ text, joined: false }))];
+  const [first = "", ...rest] = words;
+  return joinedVariants(rest).flatMap((tail) => [
+    [{ text: first, joined: false }, ...tail],
+    [{ text: `${first}${tail[0]?.text ?? ""}`, joined: true }, ...tail.slice(1)],
+  ]);
+}
+
+function variantsOf(words: readonly string[]): readonly (readonly SpelledWord[])[] {
+  const seen = new Set<string>();
+  return [...joinedVariants(words), ...joinedVariants(withoutEnding(words))].filter((variant) => {
+    const key = variant.map((word) => `${word.joined ? "+" : ""}${word.text}`).join("\0");
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 function sameWords(one: readonly string[], other: readonly string[]): boolean {
-  return covers(one, other) || covers(withoutEnding(one), withoutEnding(other));
+  const theirs = variantsOf(other);
+  return variantsOf(one).some((mine) => theirs.some((variant) => covers(mine, variant)));
 }
 
 /** @throws {never} */
@@ -78,7 +103,7 @@ function prepare(entries: readonly ListedEntry[]): Prepared {
   for (const [entry, { names: all }] of entries.entries()) {
     for (const name of all) {
       const words = wordsOf(name);
-      for (const word of new Set(words)) add(holders, word, names.length);
+      for (const word of new Set(variantsOf(words).flatMap((variant) => variant.map((word) => word.text)))) add(holders, word, names.length);
       names.push({ entry, words });
     }
   }
@@ -98,8 +123,9 @@ function preparedOf(entries: readonly ListedEntry[]): Prepared {
 export function possibleMatches(name: string, entries: readonly ListedEntry[]): readonly ListedEntry[] {
   const { names, holders, near } = preparedOf(entries);
   const words = wordsOf(name);
-  const close = new Set(words);
-  for (const word of new Set(words)) for (const key of nearKeys(word)) for (const other of near.get(key) ?? []) if (oneLetterApart(word, other)) close.add(other);
+  const spelled = new Set(variantsOf(words).flatMap((variant) => variant.map((word) => word.text)));
+  const close = new Set(spelled);
+  for (const word of spelled) for (const key of nearKeys(word)) for (const other of near.get(key) ?? []) if (oneLetterApart(word, other)) close.add(other);
   const found = new Set<number>();
   for (const word of close) {
     for (const index of holders.get(word) ?? []) {
