@@ -51,3 +51,21 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites file-creating verbs", () => {
+  it("counts the file touch, sponge, ln and install create", () => {
+    expect(shellWrites("touch gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("touch -d 2026-01-01 gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("touch -t 202601010000 gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("sponge gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("ln -sf /tmp/x gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("ln -s /tmp/x", "/repo")).toEqual(["/repo/x"]);
+    expect(shellWrites("ln -s a b gen/", "/repo")).toEqual(["/repo/gen/a", "/repo/gen/b"]);
+    expect(shellWrites("ln -s -t gen a b", "/repo")).toEqual(["/repo/gen/a", "/repo/gen/b"]);
+    expect(shellWrites("install -m 644 src gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("install -D src gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("install -t gen a b", "/repo")).toEqual(["/repo/gen/a", "/repo/gen/b"]);
+    expect(shellWrites("install -d gen/sub", "/repo")).toEqual(["/repo/gen/sub"]);
+    expect(shellWrites("cd gen && touch f", "/repo")).toEqual(["/repo/gen/f"]);
+  });
+});
