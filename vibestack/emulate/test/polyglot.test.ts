@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust fleek-bitdefender-kaspersky crates", () => {
+    const root = makeTempDir("vs-emu-rust-fleek-bitdefender-kaspersky-");
+    writeFiles(root, {
+      "src/main.rs": ["use fleek::Client;", "use bitdefender::Client;", "use kaspersky::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bitdefender", "fleek", "kaspersky"]);
+  });
+});
