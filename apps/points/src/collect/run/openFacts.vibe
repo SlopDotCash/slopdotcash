@@ -41,11 +41,15 @@ function pullRequestFacts(record: PullRequestRecord): GitHubFacts {
   }
 }
 
-function issueFacts(record: IssueRecord): GitHubFacts {
+function issueFacts(record: IssueRecord, pullRequests: ReadonlyMap<string, PullRequestRecord>): GitHubFacts {
+  const linked = new Set(record.referencedPullRequestIds ?? [])
+  for (const pull of pullRequests.values()) {
+    if (pull.closingIssueIds.includes(record.id)) linked.add(pull.id)
+  }
   return {
     ...shared(record),
     kind: "IssueItem",
-    linkedPullRequests: record.referencedPullRequestIds?.length ?? 0,
+    linkedPullRequests: linked.size,
     draft: false,
     filesAvailable: true,
     reviewDecision: "",
@@ -68,7 +72,7 @@ export function openHydration(target: FileTarget, repositoryId: string, records:
     const pulls = try readUnmergedPullRequests(references.filter((reference) => reference.kind === "PullRequestItem").map(nodeReference), "open", target, repositoryId, rereads, { placeOf: (_id, index) => listed + index })
     for (const issue of issues) records.issues.set(issue.id, issue)
     for (const pull of pulls) records.pullRequests.set(pull.id, pull)
-    const facts = new Map<string, GitHubFacts>([...issues.map((issue) => [issue.id, issueFacts(issue)] as const), ...pulls.map((pull) => [pull.id, pullRequestFacts(pull)] as const)])
+    const facts = new Map<string, GitHubFacts>([...issues.map((issue) => [issue.id, issueFacts(issue, records.pullRequests)] as const), ...pulls.map((pull) => [pull.id, pullRequestFacts(pull)] as const)])
     return references.flatMap((reference) => {
       const found = facts.get(reference.nodeId)
       return found === undefined ? [] : [{ nodeId: reference.nodeId, facts: found } satisfies Hydrated]
@@ -81,8 +85,18 @@ export function recordedHydration(records: OpenRecords) {
     return references.flatMap((reference) => {
       const issue = reference.kind === "IssueItem" ? records.issues.get(reference.nodeId) : undefined
       const pull = reference.kind === "PullRequestItem" ? records.pullRequests.get(reference.nodeId) : undefined
-      const facts = issue !== undefined ? issueFacts(issue) : pull !== undefined ? pullRequestFacts(pull) : undefined
+      const facts = issue !== undefined ? issueFacts(issue, records.pullRequests) : pull !== undefined ? pullRequestFacts(pull) : undefined
       return facts === undefined ? [] : [{ nodeId: reference.nodeId, facts } satisfies Hydrated]
     })
   }
+}
+
+export function hasClosingOnlyLink(records: OpenRecords): boolean {
+  for (const pull of records.pullRequests.values()) {
+    for (const issueId of pull.closingIssueIds) {
+      const issue = records.issues.get(issueId)
+      if (issue !== undefined && !(issue.referencedPullRequestIds ?? []).includes(pull.id)) return true
+    }
+  }
+  return false
 }
