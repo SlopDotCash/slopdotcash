@@ -146,10 +146,13 @@ export effect function reconcileReviewCensus(census: ReviewCensus, pullRequests:
   const refreshed = try collectReviewCensus(changed.map(({ id }) => ({ id })), 1, rereads)
   const reconciled = new Map(census)
   for (const pullRequest of changed) {
-    if (rereads?.failed.has(pullRequest.id) === true) continue
+    const hydrated = formalDecisionCount(pullRequest.reviews)
+    if (rereads?.failed.has(pullRequest.id) === true) {
+      reconciled.set(pullRequest.id, { reviewCount: hydrated, updatedAt: pullRequest.updatedAt })
+      continue
+    }
     const current = refreshed.get(pullRequest.id)
     if (current === undefined) throw new CensusBroken({ message: `Review census changed for ${pullRequest.id} during detail hydration` })
-    const hydrated = formalDecisionCount(pullRequest.reviews)
     if (hydrated !== current.reviewCount) {
       if (rereads === undefined) throw new CensusBroken({ message: `Review census changed for ${pullRequest.id} during detail hydration` })
       rereads.dirty.add(pullRequest.id, "review census changed during detail hydration")

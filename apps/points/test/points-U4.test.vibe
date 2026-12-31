@@ -6,11 +6,13 @@ import { settableClock } from "@repo/platform/testing/clock"
 import { type OpenReference, collectOpen, identities } from "../src/census/collect.vibe"
 import { collectedTargets, fetchRegistry, recordedRepositories, registeredProjects, registryAnswer, valueRepositories } from "../src/census/projects.vibe"
 import { type RecollectionCause, assertReviewCensusStable, collectReviewCensus, reconcileReviewCensus, recollectedOnce } from "../src/census/reviews.vibe"
+import { dirtyList, rereadsOf } from "../src/collect/delta/dirty.vibe"
 import { keptRepositories } from "../src/ingestion/discussions.vibe"
 import { Graphql, SourceNodeUnavailable, graphqlClient } from "../src/ingestion/graphql.vibe"
 import { atomicWrite } from "../src/snapshot/files.vibe"
 import { type WindowBounds, publishRefresh, startWindow, observe, windowBounds, windowRun } from "../src/window/window.vibe"
 import { type GitHubFake } from "@repo/platform/testing/github"
+import { reviewCensusUnreadable } from "./support/delta/churn.ts"
 import { fetcherOf, hydratedFromWorld, nodeIdOf, openedDuringPage, registrySnapshot, repository, seeded, servedRegistry, start, unchangedPage } from "./support/u4/github.ts"
 
 effect function same(actual: unknown, expected: unknown) {
@@ -266,5 +268,11 @@ it.live('A changed review census recollects every source once and a second chang
     const detail = { id: pull.id, updatedAt: hydrated.get(pull.id)?.updatedAt ?? "", reviews: Array.from({ length: counted }, () => ({ state: "APPROVED" })) }
     const reconciled = try reconcileReviewCensus(census, [detail])
     try same(reconciled.get(pull.id)?.reviewCount, counted)
+    const rereads = rereadsOf(dirtyList())
+    if (rereads === undefined) throw new Error("rereads missing")
+    const changedDetail = { id: pull.id, updatedAt: detail.updatedAt, reviews: Array.from({ length: counted + 1 }, () => ({ state: "APPROVED" })) }
+    const unreadable = Layer.provide(graphqlClient({ token: Redacted.make(world.token), sleep: () => Effect.void }), outboundVia(reviewCensusUnreadable(fetcherOf(world.fake), pull.id)))
+    const kept = try Effect.provide(reconcileReviewCensus(census, [changedDetail], rereads), unreadable)
+    try same({ count: kept.get(pull.id)?.reviewCount, failed: rereads.failed.has(pull.id), dirty: rereads.dirty.ids().includes(pull.id) }, { count: counted + 1, failed: true, dirty: true })
   }
 })
