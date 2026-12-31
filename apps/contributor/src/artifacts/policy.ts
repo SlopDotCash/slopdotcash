@@ -192,7 +192,14 @@ function urlReferences(text: string): ReadonlyArray<UrlReference> {
     add(match[2] ?? "", (match[1] ?? "").toLowerCase() === "img" ? "image" : "video");
   }
   for (const match of text.matchAll(/https:\/\/[^\s<>"'`)\]]+/gi)) {
-    add(match[0].replace(/[.,;:!?]+$/g, ""), "link");
+    // A bare URL wrapped in Markdown emphasis or a table cell keeps its
+    // closing markers in the match; they are not part of the address.
+    // "_" and "~" only count as markers when the same character opened
+    // the wrapping, so a release filename ending in one stays intact.
+    const before = text[match.index - 1];
+    let raw = match[0].replace(/[.,;:!?*|]+$/g, "");
+    if (before === "_" || before === "~") raw = raw.replace(new RegExp(`${before}+$`, "g"), "");
+    add(raw.replace(/[.,;:!?*|]+$/g, ""), "link");
   }
   return references;
 }
