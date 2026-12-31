@@ -680,19 +680,45 @@ export effect function openSession(options: OpenMemoOptions) {
   }
 
   function fileOf(entries: ReadonlyArray<AttributionMemoEntry>, lines: ReadonlyArray<CommitLineRow>, fullAt: string, cutoffAt: string, producedAt: string) {
-    const file: CollectionMemoFile = {
-      format: collectionMemoFormat,
-      producedAt,
-      cutoffAt,
-      lastFullAt: fullAt,
-      attributionCodeDigest: codeDigest,
-      attributionRulesVersion,
-      commitLines: lines,
-      attributions: entries
-        .map((entry) => ({ ...entry, computedAt: entry.computedAt ?? producedAt }))
-        .sort((left, right) => (left.outcomeId < right.outcomeId ? -1 : left.outcomeId > right.outcomeId ? 1 : 0)),
+    // The reader refuses a memo past memoWithinBounds, so a written memo
+    // keeps only what the next collection can read: the newest answers
+    // first, then commit statistics, halving answers before statistics
+    // while the file itself is past the bound.
+    const boundOf = (count: number, within: (kept: number) => boolean) => {
+      let low = 0
+      let high = count
+      while (low < high) {
+        const mid = Math.ceil((low + high) / 2)
+        if (within(mid)) low = mid
+        else high = mid - 1
+      }
+      return low
     }
-    return `${JSON.stringify(file)}\n`
+    let keptEntries = entries
+      .map((entry) => ({ ...entry, computedAt: entry.computedAt ?? producedAt }))
+      .sort((left, right) => (left.computedAt > right.computedAt ? -1 : left.computedAt < right.computedAt ? 1 : left.outcomeId < right.outcomeId ? -1 : left.outcomeId > right.outcomeId ? 1 : 0))
+      .slice(0, boundOf(entries.length, (kept) => memoWithinBounds(0, 0, kept)))
+    let keptLines = lines.slice(0, boundOf(lines.length, (kept) => memoWithinBounds(0, kept, 0)))
+    const render = () => {
+      const file: CollectionMemoFile = {
+        format: collectionMemoFormat,
+        producedAt,
+        cutoffAt,
+        lastFullAt: fullAt,
+        attributionCodeDigest: codeDigest,
+        attributionRulesVersion,
+        commitLines: keptLines,
+        attributions: [...keptEntries].sort((left, right) => (left.outcomeId < right.outcomeId ? -1 : left.outcomeId > right.outcomeId ? 1 : 0)),
+      }
+      return `${JSON.stringify(file)}\n`
+    }
+    let contents = render()
+    while (!memoWithinBounds(utf8(contents).length, 0, 0) && (keptEntries.length > 0 || keptLines.length > 0)) {
+      if (keptEntries.length > 0) keptEntries = keptEntries.slice(0, Math.floor(keptEntries.length / 2))
+      else keptLines = keptLines.slice(0, Math.floor(keptLines.length / 2))
+      contents = render()
+    }
+    return contents
   }
 
   effect function answering() {

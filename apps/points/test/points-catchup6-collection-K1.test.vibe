@@ -142,6 +142,25 @@ describe('Reach the same collection with fewer reads (spec/points/collectionMemo
           return "ok"
         }, (value) => value, { thresholdMs: 5, write: (line: string) => Effect.sync(() => { slowWarnings.push(line) }) })
         const statsLine = collectionMemoStatsLines(changedCodeSession)
+        const oversizedSession = try openSession({
+          memo: {
+            format: "slop-collection-memo-v3" as const,
+            producedAt: full.written.producedAt,
+            cutoffAt: full.written.cutoffAt,
+            lastFullAt: full.written.lastFullAt,
+            attributionCodeDigest: codeDigest,
+            attributionRulesVersion,
+            commitLines: [],
+            attributions: Array.from({ length: 200_001 }, (_, index) => ({ ...dated, outcomeId: `PR_${index}`, reads: [], result: { kind: "none" as const } })),
+          },
+          forceFull: false,
+          nowMs,
+          codeDigest,
+          context: localRun,
+        })
+        try oversizedSession.reuse("PR_0", 1)
+        const oversizedPartial = oversizedSession.partial(full.written.cutoffAt, full.written.producedAt) ?? ""
+        const oversizedKept = (try parseCollectionMemo(oversizedPartial, encoder.encode(oversizedPartial).length)).attributions.length
 
         try fs.writeFileString(memoPath, "{\"format\":\"slop-collection-memo-v1\"}\n")
         const environment = (values: Record<string, string>) => ConfigProvider.layer(ConfigProvider.fromUnknown({ SLOP_COLLECTION_MEMO: memoPath, ...values }))
@@ -172,6 +191,7 @@ describe('Reach the same collection with fewer reads (spec/points/collectionMemo
           },
           slowWatch: { value: watchedValue, stillRunning: slowWarnings.some((line) => line.includes("slow attribution still running: PR_slow")), finished: slowWarnings.some((line) => line.includes("slow attribution: PR_slow") && line.includes("ok")) },
           statsHasAudit: statsLine.includes(`audited (1 in ${attributionChangedCodeAuditOneIn})`),
+          oversizedKept,
           malformed: typeof malformed === "string" ? malformed : { mode: malformed?.session.mode, reason: malformed?.session.state().reason, output: malformed?.output },
           untrusted,
           unparsedFull,
@@ -187,6 +207,7 @@ describe('Reach the same collection with fewer reads (spec/points/collectionMemo
           registered: { v2: null, v3: registeredRecord, missing: "Invalid collection memo: attributions[0].fence.registered", carried: null, earlierMatchesAny: true, changedDiffers: false },
           slowWatch: { value: "ok", stillRunning: true, finished: true },
           statsHasAudit: true,
+          oversizedKept: 200_000,
           malformed: { mode: "full", reason: "NoPreviousMemo", output: undefined },
           untrusted: "MemoRefused",
           unparsedFull: "MemoRefused",
