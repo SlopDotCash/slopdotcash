@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust pipeliner-apptivo-vcita crates", () => {
+    const root = makeTempDir("vs-emu-rust-pipeliner-apptivo-vcita-");
+    writeFiles(root, {
+      "src/main.rs": ["use pipeliner::Client;", "use apptivo::Client;", "use vcita::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["apptivo", "pipeliner", "vcita"]);
+  });
+});
