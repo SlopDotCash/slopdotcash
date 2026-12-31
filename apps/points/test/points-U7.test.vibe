@@ -639,6 +639,25 @@ it.effect('Author review limit: from January 2027 a reviewer earns credit for th
   }))
 })
 
+it.effect('Author review limit: provisional reviews excluded outside the window with no omitted credit do not consume the five, so a later in-window review of the same author still earns its share (spec/points/reviews.md, "At most five reviews of one author earn credit per reviewer, project and month")', () => effect {
+  const outside = [21, 22, 23, 24, 25].map((date) => pull(1400 + date, `2027-01-${date}T12:00:00Z`, vic, [commit(`o${date}`, vic, 10, 2)], {
+    reviews: [review(`PRR_o${date}`, rev1, "APPROVED", "2027-01-15T09:00:00Z", substantive)],
+  }))
+  const inside = pull(1430, "2027-01-27T12:00:00Z", vic, [commit("o30", vic, 10, 2)], {
+    reviews: [review("PRR_o30", rev1, "APPROVED", "2027-01-26T09:00:00Z", substantive)],
+  })
+  const scoring = try scoreSnapshot(facts([...outside, inside], { windowFrom: "2027-01-20T00:00:00.000Z", windowTo: "2027-02-24T00:00:00.000Z" }))
+  try Effect.try(() => assert.deepStrictEqual(plain({
+    credited: scoring.ledger.filter((event) => event.category === "substantive-review").map((event) => event.source.id),
+    omitted: scoring.omittedReviewCredits.map((credit) => credit.reviewId),
+    excluded: scoring.reviewExclusions.map((exclusion) => [exclusion.reviewId, exclusion.reason]).sort(),
+  }), {
+    credited: ["PRR_o30"],
+    omitted: [],
+    excluded: outside.map((entry) => [`PRR_o${entry.number - 1400}`, "review-credit-outside-window"]),
+  }))
+})
+
 it.effect('Closed window bound: a closed unmerged pull request closed exactly at the window end is outside its census, while one closed a millisecond earlier is admitted (spec/points/window.md, "A window spans exactly 35 days and never moves back"; spec/points/window.md, "Each permanent ID is recorded once with the reason it counts or not")', () => effect {
   const atWindowEnd = closed(804, "2026-11-16T00:00:00.000Z", oscar, [commit("o4", oscar, 3, 0)], {
     assessment: assessment("small", "head-804", "a", "Closed change."),
