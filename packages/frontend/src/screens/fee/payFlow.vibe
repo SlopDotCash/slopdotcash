@@ -289,6 +289,11 @@ effect function attemptFeeCheck(connection: EvmConnection, saved: SavedDeposit, 
   return { check: try feeChainCheck(connection, saved, attempt, item, keeper, onSaved), failure: "" } satisfies Attempted
 }
 
+effect function refuseWithinHour(machine: PayFlowMachine, onObserveNow: () => void!!, thing: string) {
+  try onObserveNow()
+  if (depositedWithinHour(try machine.get())) throw new PayRefused({ message: payMessages.onChain(thing) })
+}
+
 effect function followFeeDesk(machine: PayFlowMachine, onAutoCheck: () => PayFlow!!Needs, onObserveNow: () => void!!, onReload: () => PayFlow!!HttpClient.HttpClient) {
   const autoChecks = effect {
     while (true) {
@@ -504,8 +509,7 @@ export effect function feeDesk(address: PayAddress, storage: SlotStorage | undef
   }
 
   effect function confirmSolanaDue(way: SolanaFeeWay) {
-    try observeNow()
-    if (depositedWithinHour(try machine.get())) throw new PayRefused({ message: payMessages.onChain(said.thing) })
+    try refuseWithinHour(machine, observeNow, said.thing)
     const read = try readFeeRecord(subject, setup.terms)
     const fresh = read.kind === "checked" && recordValid(read.checked.record, read.checked.ratesRead) ? read.checked.shown : undefined
     if (read.kind === "failed") throw new PayRefused({ message: said.unavailable })
@@ -548,8 +552,7 @@ export effect function feeDesk(address: PayAddress, storage: SlotStorage | undef
       const connection = current.wallet
       const reviewed = current.reviewed
       if (connection === undefined || reviewed === undefined) throw new PayRefused({ message: payMessages.chooseWallet })
-      try observeNow()
-      if (depositedWithinHour(try machine.get())) throw new PayRefused({ message: payMessages.onChain(said.thing) })
+      try refuseWithinHour(machine, observeNow, said.thing)
       try confirmFresh(reviewed.way)
       return try submit(connection, reviewed)
     },
