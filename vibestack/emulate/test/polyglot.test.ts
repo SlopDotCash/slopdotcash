@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust snapengage-instana-onepassword crates", () => {
+    const root = makeTempDir("vs-emu-rust-snapengage-instana-onepassword-");
+    writeFiles(root, {
+      "src/main.rs": ["use snapengage::Client;", "use instana::Client;", "use onepassword::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["instana", "onepassword", "snapengage"]);
+  });
+});
