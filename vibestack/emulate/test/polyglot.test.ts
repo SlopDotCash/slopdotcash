@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin reamaze-deskpro-happyfox SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-reamaze-deskpro-happyfox-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.reamaze.Client", "import com.deskpro.Client", "import com.happyfox.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["deskpro", "happyfox", "reamaze"]);
+  });
+});
