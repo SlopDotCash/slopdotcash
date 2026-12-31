@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees bardeen-gumloop-trayio SDK imports", () => {
+    const root = makeTempDir("vs-emu-bardeen-gumloop-trayio-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"bardeen\";", "import x1 from \"gumloop\";", "import x2 from \"trayio\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bardeen", "gumloop", "trayio"]);
+  });
+});
