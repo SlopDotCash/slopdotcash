@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift tradeecko-unleashed-inventoryplanner SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-tradeecko-unleashed-inventoryplanner-");
+    writeFiles(root, {
+      "src/App.swift": ["import Tradeecko", "import Unleashed", "import Inventoryplanner"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["inventoryplanner", "tradeecko", "unleashed"]);
+  });
+});
