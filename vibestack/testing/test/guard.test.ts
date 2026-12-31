@@ -58,5 +58,13 @@ describe("shellDeletes watch wrapper", () => {
     expect(shellDeletes("watch -n 1 rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
     expect(shellDeletes("watch --interval=2 -t rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
     expect(shellDeletes("watch -n 1 echo ok", "/repo")).toEqual([]);
+    expect(shellDeletes("watch -x rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+  });
+
+  it("counts the quoted command watch runs through sh -c without -x", () => {
+    expect(shellDeletes("watch 'rm test/x.test.ts'", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellDeletes("watch -n 1 'rm test/x.test.ts; echo hi'", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellDeletes("watch 'echo ok'", "/repo")).toEqual([]);
+    expect(shellWrites("watch 'echo x > gen/f'", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
