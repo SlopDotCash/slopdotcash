@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin kapwing-wellsaid-speechify SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-kapwing-wellsaid-speechify-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.kapwing.Client", "import com.wellsaid.Client", "import com.speechify.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["kapwing", "speechify", "wellsaid"]);
+  });
+});
