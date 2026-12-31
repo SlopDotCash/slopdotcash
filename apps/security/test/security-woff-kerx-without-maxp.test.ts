@@ -43,6 +43,9 @@ describe("scanner WOFF kerx without maxp (WOFF wraps OpenType; OpenType kerx/max
     expect(wellFormedImage("a.woff", woffSized([["head", [0, 0, 0, 0]], ["kerx", [0], 1]]))).toBeNull();
     expect(wellFormedImage("a.woff", woffSized([["head", [0, 0, 0, 0]], ["kerx", [0, 0], 2]]))).toBeNull();
   });
+  it("rejects a kerx whose maxp table is empty", () => {
+    expect(wellFormedImage("a.woff", woffSized([["kerx", [0, 0, 0, 0]], ["maxp", [], 0]]))).toBeNull();
+  });
   it("rejects duplicate kerx and maxp tags in either order", () => {
     expect(wellFormedImage("a.woff", woff(["kerx", "kerx", "maxp"]))).toBeNull();
     expect(wellFormedImage("a.woff", woff(["maxp", "kerx", "kerx"]))).toBeNull();
