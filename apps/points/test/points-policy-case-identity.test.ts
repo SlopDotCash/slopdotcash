@@ -34,4 +34,20 @@ describe("trustedArtifacts artifact identity", () => {
     ].join("\n");
     expect(trustedArtifacts(text, ["SlopDotCash/slopdotcash"])).toHaveLength(2);
   });
+
+  it("reads percent-encoded file name variants of one release upload as one artifact", () => {
+    const text = [
+      "https://github.com/SlopDotCash/slopdotcash/releases/download/pr-evidence/shot.png",
+      "https://github.com/SlopDotCash/slopdotcash/releases/download/pr-evidence/%73hot%2Epng",
+    ].join("\n");
+    expect(trustedArtifacts(text, ["SlopDotCash/slopdotcash"])).toHaveLength(1);
+  });
+
+  it("does not trust percent-encoded repository or tag segments", () => {
+    const text = [
+      "https://github.com/%53lopDotCash/slopdotcash/releases/download/pr-evidence/shot.png",
+      "https://github.com/SlopDotCash/slopdotcash/releases/download/pr-evidence%2Fshot.png",
+    ].join("\n");
+    expect(trustedArtifacts(text, ["SlopDotCash/slopdotcash"])).toHaveLength(0);
+  });
 });

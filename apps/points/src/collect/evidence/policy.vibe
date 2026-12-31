@@ -96,7 +96,8 @@ function trustedArtifact(reference: Reference, paths: RepositoryPaths): TrustedA
     if (userAttachmentPath.test(url.pathname) || paths.legacyAsset?.test(url.pathname) === true) return { ...base, identity: `${url.origin}${url.pathname.toLowerCase()}`, kind: "opaque-upload" }
     if (paths.releaseAsset?.test(url.pathname) === true) {
       const segments = url.pathname.split("/")
-      const identity = `${url.origin}/${segments.slice(1, 5).join("/").toLowerCase()}/${segments.slice(5).join("/")}`
+      const fileName = encodeURIComponent(decodeURIComponent(segments.at(-1) ?? ""))
+      const identity = `${url.origin}/${segments.slice(1, 5).join("/").toLowerCase()}/${segments[5]}/${fileName}`
       return { ...base, identity, kind: "release-upload" }
     }
     return undefined

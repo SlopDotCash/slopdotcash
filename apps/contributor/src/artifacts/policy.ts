@@ -210,7 +210,8 @@ function trustedArtifact(reference: UrlReference, paths: RepositoryPaths): Trust
     }
     if (paths.release?.test(url.pathname) === true) {
       const segments = url.pathname.split("/");
-      const identity = `${url.origin}/${segments.slice(1, 5).join("/").toLowerCase()}/${segments.slice(5).join("/")}`;
+      const fileName = encodeURIComponent(decodeURIComponent(segments.at(-1) ?? ""));
+      const identity = `${url.origin}/${segments.slice(1, 5).join("/").toLowerCase()}/${segments[5]}/${fileName}`;
       return { ...normalized, identity, kind: "release-upload" };
     }
     return null;
