@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees eloqua-sharpspring-inspectlet SDK imports", () => {
+    const root = makeTempDir("vs-emu-eloqua-sharpspring-inspectlet-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"eloqua\";", "import x1 from \"sharpspring\";", "import x2 from \"inspectlet\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["eloqua", "inspectlet", "sharpspring"]);
+  });
+});
