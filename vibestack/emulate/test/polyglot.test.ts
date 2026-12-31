@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees glockapps-neverbounce-zerobounce SDK imports", () => {
+    const root = makeTempDir("vs-emu-glockapps-neverbounce-zerobounce-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"glockapps\";", "import x1 from \"neverbounce\";", "import x2 from \"zerobounce\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["glockapps", "neverbounce", "zerobounce"]);
+  });
+});
