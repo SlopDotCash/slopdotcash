@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees taxjar-sovos-canopy SDK imports", () => {
+    const root = makeTempDir("vs-emu-taxjar-sovos-canopy-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"taxjar\";", "import x1 from \"sovos\";", "import x2 from \"canopy\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["canopy", "sovos", "taxjar"]);
+  });
+});
