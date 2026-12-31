@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { decide, shellWrites } from "../../guard.ts";
 
@@ -49,5 +52,17 @@ describe("shell comments", () => {
     expect(shellWrites("echo a#b > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("echo '# > gen/f'", "/repo")).toEqual([]);
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+  });
+});
+
+describe("a ..foo directory inside the project", () => {
+  it("asks before deleting a test under it, like any other test", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "guard-"));
+    fs.mkdirSync(path.join(root, ".git"));
+    const kind = (command: string) => decide({ tool: "Bash", command, cwd: root }).kind;
+    expect(kind("rm ..foo/x.test.ts")).toBe("ask");
+    expect(kind("rm src/x.test.ts")).toBe("ask");
+    expect(kind("rm ../outside/x.test.ts")).toBe("allow");
+    expect(kind("git worktree add ..foo/wt")).toBe("allow");
   });
 });
