@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust notesnook-amplenote-workflowy crates", () => {
+    const root = makeTempDir("vs-emu-rust-notesnook-amplenote-workflowy-");
+    writeFiles(root, {
+      "src/main.rs": ["use notesnook::Client;", "use amplenote::Client;", "use workflowy::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["amplenote", "notesnook", "workflowy"]);
+  });
+});
