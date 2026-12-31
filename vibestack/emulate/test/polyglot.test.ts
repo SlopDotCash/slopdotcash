@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust thinkific-podia-frontapp crates", () => {
+    const root = makeTempDir("vs-emu-rust-thinkific-podia-frontapp-");
+    writeFiles(root, {
+      "src/main.rs": ["use thinkific::Client;", "use podia::Client;", "use frontapp::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["frontapp", "podia", "thinkific"]);
+  });
+});
