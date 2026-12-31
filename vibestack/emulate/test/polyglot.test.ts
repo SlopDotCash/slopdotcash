@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift parcelpending-shipmondo-starshipit SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-parcelpending-shipmondo-starshipit-");
+    writeFiles(root, {
+      "src/App.swift": ["import Parcelpending", "import Shipmondo", "import Starshipit"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["parcelpending", "shipmondo", "starshipit"]);
+  });
+});
