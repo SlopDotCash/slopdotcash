@@ -85,6 +85,19 @@ describe('polyglot Studio project metadata (spec/index.md, "Story: Preview the a
     expect(parseCommandString("ONLY_ENV=1")).toBeUndefined();
     expect(parseCommandString('cmd "unterminated arg')).toBeUndefined();
     expect(parseCommandString("cmd 'unterminated arg")).toBeUndefined();
+    expect(parseCommandString('"C:\\Program Files\\app.exe" --config "C:\\Users\\me\\app.toml"')).toEqual({
+      command: "C:\\Program Files\\app.exe",
+      args: ["--config", "C:\\Users\\me\\app.toml"],
+      env: {},
+    });
+    expect(parseCommandString("tool a\\ b")).toEqual({ command: "tool", args: ["a b"], env: {} });
+    expect(parseCommandString("tool a\\'b")).toEqual({ command: "tool", args: ["a'b"], env: {} });
+    expect(parseCommandString("FOO=a\\ b tool run")).toEqual({ command: "tool", args: ["run"], env: { FOO: "a b" } });
+    expect(parseCommandString('tool "a\\"b" "c\\\\d" C:\\tools\\app.exe')).toEqual({
+      command: "tool",
+      args: ['a"b', "c\\d", "C:\\tools\\app.exe"],
+      env: {},
+    });
 
     const configuredDir = makeTempDir("studio-cfg-");
     writeFiles(configuredDir, {
