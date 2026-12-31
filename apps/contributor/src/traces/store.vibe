@@ -292,19 +292,23 @@ export effect function createIntent(input: CreateIntent) {
       : []
     const stampedRun = stampWrites.length === 0 || termsVersion === undefined ? run : { ...run, terms_version: termsVersion }
     if (next.reply === "ReplyExisting") {
+      const rekey = prior !== undefined && prior.consumed_at === null && prior.token_hash !== input.tokenHash
       return {
-        value: { state: next, run: stampedRun, ...(prior === undefined ? {} : { intent: prior }) },
-        writes: stampWrites,
+        value: { state: next, run: stampedRun, ...(prior === undefined ? {} : { intent: rekey ? { ...prior, token_hash: input.tokenHash } : prior }) },
+        writes: [
+          ...stampWrites,
+          ...(rekey ? [sql`UPDATE trace_upload_intents SET token_hash = ${input.tokenHash} WHERE token_hash = ${prior.token_hash} AND consumed_at IS NULL`] : []),
+        ],
       } satisfies Decision<Settled>
     }
     const now = try isoAt(next.now * 1000)
     const expiresAt = try isoAt((next.intents.find((intent) => intent.key === input.key)?.expiresAt ?? next.now) * 1000)
     if (prior !== undefined) {
       return {
-        value: { state: next, run: stampedRun, intent: { ...prior, expires_at: expiresAt } },
+        value: { state: next, run: stampedRun, intent: { ...prior, token_hash: input.tokenHash, expires_at: expiresAt } },
         writes: [
           ...stampWrites,
-          sql`UPDATE trace_upload_intents SET expires_at = ${expiresAt} WHERE token_hash = ${prior.token_hash} AND consumed_at IS NULL`,
+          sql`UPDATE trace_upload_intents SET expires_at = ${expiresAt}, token_hash = ${input.tokenHash} WHERE token_hash = ${prior.token_hash} AND consumed_at IS NULL`,
         ],
       } satisfies Decision<Settled>
     }
