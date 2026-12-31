@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust rustrover-fleet-cursor crates", () => {
+    const root = makeTempDir("vs-emu-rust-rustrover-fleet-cursor-");
+    writeFiles(root, {
+      "src/main.rs": ["use rustrover::Client;", "use fleet::Client;", "use cursor::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["cursor", "fleet", "rustrover"]);
+  });
+});
