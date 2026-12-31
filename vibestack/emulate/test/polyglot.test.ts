@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin clearbit-seamless-mailshake SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-clearbit-seamless-mailshake-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.clearbit.Client", "import com.seamless.Client", "import com.mailshake.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["clearbit", "mailshake", "seamless"]);
+  });
+});
