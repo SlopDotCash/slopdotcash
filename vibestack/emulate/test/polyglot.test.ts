@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names mondaycom-hiveio-nifty hosts", () => {
+    const root = makeTempDir("vs-emu-mondaycom-hiveio-nifty-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.mondaycom.com\";", "export const u1 = \"https://api.hiveio.com\";", "export const u2 = \"https://api.nifty.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["hiveio", "mondaycom", "nifty"]);
+  });
+});
