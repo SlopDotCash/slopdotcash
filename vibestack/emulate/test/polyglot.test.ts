@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift demio-livestorm-bigmarker SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-demio-livestorm-bigmarker-");
+    writeFiles(root, {
+      "src/App.swift": ["import Demio", "import Livestorm", "import Bigmarker"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bigmarker", "demio", "livestorm"]);
+  });
+});
