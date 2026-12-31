@@ -117,6 +117,9 @@ const WRAPPERS: Record<string, { options: boolean; values: Set<string>; letters:
   sudo: { options: true, values: new Set(["--user", "--group", "--prompt", "--host", "--chdir", "--other-user", "--role", "--type"]), letters: "ugphCUrtD" },
   nice: { options: true, values: new Set(["--adjustment"]), letters: "n" },
   exec: { options: true, values: new Set(), letters: "a" },
+  pkexec: { options: true, values: new Set(["--user"]), letters: "" },
+  runuser: { options: true, values: new Set(["--user", "--group", "--supp-group", "--shell"]), letters: "ugGs" },
+  ...Object.fromEntries(["busybox", "toybox"].map((name) => [name, { options: true, values: new Set<string>(), letters: "" }])),
   ...Object.fromEntries(["command", "time", "nohup"].map((name) => [name, { options: true, values: new Set<string>(), letters: "" }])),
   ...Object.fromEntries(["!", "then", "do", "else", "elif", "if", "while", "until", "{"].map((name) => [name, { options: false, values: new Set<string>(), letters: "" }])),
 };
@@ -131,6 +134,53 @@ const takesValue = (option: string, { values, letters }: { values: Set<string>; 
   const first = [...option.slice(1)].findIndex((letter) => letters.includes(letter));
   return first !== -1 && first === option.length - 2;
 };
+
+/**
+ * The script a `runuser -c/--command` or `su -c/--command` runs, if this command is one: its value is a shell line of
+ * its own, not a verb and operands, in the `runuser -u root -c '…'`, `runuser root -c '…'` and `su - root -c '…'`
+ * forms. Undefined for the positional form (`runuser -u root -- rm …`), which `simple` already unwraps; `su` without
+ * `-c` starts a shell and runs no command of its own, so it is not a wrapper.
+ */
+function shellScript(words: string[]): string | undefined {
+  let at = 0;
+  for (;;) {
+    if (/^[A-Za-z_]\w*=/.test(words[at] ?? "")) { at++; continue; }
+    const name = path.basename(words[at] ?? "");
+    const script = name === "runuser" || name === "su";
+    const wrapper = Object.hasOwn(WRAPPERS, name) ? WRAPPERS[name]!
+      : name === "su" ? { options: true, values: new Set(["--shell", "--group", "--supp-group"]), letters: "sgG" } : undefined;
+    if (!wrapper) return undefined;
+    let named = false, user = false;
+    for (at++; at < words.length; at++) {
+      const word = words[at]!;
+      if (/^[A-Za-z_]\w*=/.test(word)) continue;
+      if (script && (word === "--command" || word === "--session-command")) return words[at + 1];
+      if (script && word.startsWith("--command=")) return word.slice("--command=".length);
+      if (script && word.startsWith("--session-command=")) return word.slice("--session-command=".length);
+      if (!wrapper.options || !word.startsWith("-") || word === "-") {
+        if (script && word === "-") continue;
+        if (script && !named && !user) { user = true; continue; }
+        break;
+      }
+      if (word === "--") { at++; break; }
+      if (script && /^-[a-zA-Z]+$/.test(word)) {
+        for (let i = 1; i < word.length; i++) {
+          const letter = word[i]!;
+          if (letter === "c") return i + 1 < word.length ? word.slice(i + 1) : words[at + 1];
+          if (wrapper.letters.includes(letter)) {
+            if (letter === "u") named = true;
+            if (i + 1 === word.length) at++;
+            break;
+          }
+        }
+        continue;
+      }
+      if (name === "runuser" && (word === "--user" || word.startsWith("--user="))) named = true;
+      if (takesValue(word, wrapper)) at++;
+    }
+    if (script) return undefined;
+  }
+}
 
 /** A simple command as it runs: leading assignments, wrappers such as `sudo`, `/usr/bin/env` and `time -p`, and keywords such as `then` taken off, and a path verb (`/bin/rm`) by its name. */
 export function simple(words: string[]): string[] {
@@ -171,6 +221,13 @@ export function segments(command: string, cwd: string): Segment[] {
   };
   const endSegment = () => {
     endWord();
+    const script = shellScript(words);
+    if (script !== undefined) {
+      if (writes.length) out.push({ words: [], dir, writes });
+      out.push(...segments(script, dir));
+      words = []; writes = [];
+      return;
+    }
     words = simple(words);
     if (words.length || writes.length) out.push({ words, dir, writes });
     if (words[0] === "cd") {
