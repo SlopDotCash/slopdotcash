@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift omnipresent-lano-sherpalabs SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-omnipresent-lano-sherpalabs-");
+    writeFiles(root, {
+      "src/App.swift": ["import Omnipresent", "import Lano", "import Sherpalabs"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["lano", "omnipresent", "sherpalabs"]);
+  });
+});
