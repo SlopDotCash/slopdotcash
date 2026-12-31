@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin skuad-teemwork-expensify SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-skuad-teemwork-expensify-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.skuad.Client", "import com.teemwork.Client", "import com.expensify.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["expensify", "skuad", "teemwork"]);
+  });
+});
