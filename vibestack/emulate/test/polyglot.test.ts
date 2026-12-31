@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift clion-phpstorm-rider SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-clion-phpstorm-rider-");
+    writeFiles(root, {
+      "src/App.swift": ["import Clion", "import Phpstorm", "import Rider"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["clion", "phpstorm", "rider"]);
+  });
+});
