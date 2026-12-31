@@ -162,6 +162,11 @@ export function reopenedWhileRead(inner: Fetcher, id: string, times: number): Fe
 }
 
 /** @throws {never} */
+export function reopenedMergedWhileReread(inner: Fetcher, id: string): Fetcher {
+  return nodeChanging(inner, ["LeaderboardReviewedMergedNodes"], id, 1000, (node) => ({ ...node, state: "OPEN", mergedAt: null }));
+}
+
+/** @throws {never} */
 export function mergedWithoutMergeTime(inner: Fetcher, id: string): Fetcher {
   return nodeChanging(inner, ["LeaderboardPullRequestDetails", "LeaderboardMergedPullRequestReviews"], id, 1000, (node) => ({ ...node, mergedAt: null }));
 }

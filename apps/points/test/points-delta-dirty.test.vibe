@@ -19,7 +19,7 @@ import { graphqlClient } from "../src/ingestion/graphql.vibe"
 import { snapshotAssembly } from "../src/score/assemble/assemble.vibe"
 import { acceptedReviewHistoryJson, repositoryRegistry } from "./support/catchup3-e1/world.ts"
 import { scoringInputs } from "./support/catchup3-e1/scoring.vibe"
-import { commitsChangingWhileRead, headChangesDuringReviews, issueChangingWhileRead, itemsGone, mergedWhileHydrating, mergedWithoutMergeTime, openCountDrift, pullChangingWhileRead, reopenedWhileRead, replayingFeeds, repositoryLost, renamedWhileRead, reviewCensusUnreadable, reviewCountDrift, searchResultUnreadable, commitStatisticsUnreadable, searchCountDrift, searchCountDriftOnce } from "./support/delta/churn.ts"
+import { commitsChangingWhileRead, headChangesDuringReviews, issueChangingWhileRead, itemsGone, mergedWhileHydrating, mergedWithoutMergeTime, openCountDrift, pullChangingWhileRead, reopenedMergedWhileReread, reopenedWhileRead, replayingFeeds, repositoryLost, renamedWhileRead, reviewCensusUnreadable, reviewCountDrift, searchResultUnreadable, commitStatisticsUnreadable, searchCountDrift, searchCountDriftOnce } from "./support/delta/churn.ts"
 import { deltaWorld, nodeIdOf, openItems, touch } from "./support/delta/world.ts"
 import { type Seeded, day, repository, seeded, start } from "./support/u5/github.ts"
 
@@ -343,11 +343,15 @@ describe(`A single item whose own pages change while it is read is read again al
         const recovered = try collected(world, cutoff, { mode: "full", dirty: recording() }, (fetcher) => commitsChangingWhileRead(fetcher, 1))
         const dirty = recording()
         const persistent = try collected(world, cutoff, { mode: "full", dirty }, (fetcher) => commitsChangingWhileRead(fetcher, 100))
+        const reopenedDirty = recording()
+        const reopened = try collected(world, cutoff, { mode: "full", dirty: reopenedDirty }, (fetcher) => commitsChangingWhileRead(reopenedMergedWhileReread(fetcher, world.ids.bulk), 1))
         try check(() => {
           assert.match(messageOf(strict), /changed during commit collection/u)
           assert.deepStrictEqual(scored(recovered.raw), scored(clean.raw))
           assert.isFalse(persistent.collection.work.outcomes.some((outcome) => outcome.id === world.ids.bulk))
           assert.match(dirty.reasons.get(world.ids.bulk) ?? "", /changed while its commits were read/u)
+          assert.isFalse(reopened.collection.work.outcomes.some((outcome) => outcome.id === world.ids.bulk))
+          assert.match(reopenedDirty.reasons.get(world.ids.bulk) ?? "", /cannot be read whole/u)
         })
       })
     }

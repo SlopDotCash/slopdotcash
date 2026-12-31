@@ -187,10 +187,13 @@ effect function outcomeCommits<E, R>(reference: NodeReference, census: SearchCen
       census.rereads.dirty.add(reference.id, "pull request changed while its commits were read")
       return undefined
     }
-    const again: NodeReference | undefined = rereadReference(current, census) catch effect (error) => {
-      if (goneIds(error)?.has(reference.id) !== true) throw error
-      return undefined
+    const again: NodeReference | "malformed" | undefined = rereadReference(current, census) catch effect (error) => {
+      if (goneIds(error)?.has(reference.id) === true) return undefined
+      if (!itemMalformed(error) || census.rereads === undefined) throw error
+      try leaveOutMalformed(census.rereads, reference.id, "pull request commits cannot be read whole", error)
+      return "malformed" as const
     }
+    if (again === "malformed") return undefined
     if (again === undefined) return try goneReference(reference, census.rereads)
     current = again
   }
@@ -408,7 +411,7 @@ export function selectDetailedMergedPullRequestIds(candidates: ReadonlyArray<Hyd
       groups.push(-1)
       continue
     }
-    const key = `${projectId}\u0000${outcome.author.id}\u0000${outcome.mergedAt.slice(0, 7)}`
+    const key = `${projectId}^@${outcome.author.id}^@${outcome.mergedAt.slice(0, 7)}`
     const group = groupOf.get(key) ?? groupOf.size
     groupOf.set(key, group)
     groups.push(group)
