@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin breezyhr-jobvite-successfactors SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-breezyhr-jobvite-successfactors-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.breezyhr.Client", "import com.jobvite.Client", "import com.successfactors.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["breezyhr", "jobvite", "successfactors"]);
+  });
+});
