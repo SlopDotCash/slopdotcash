@@ -108,7 +108,7 @@ export function parseArchivePatch(raw: string): ReadonlyMap<string, AcceptedPath
   return files;
 }
 
-const content = (lines: readonly string[]) => lines.reduce((size, line) => size + line.replaceAll(/[^A-Za-z0-9_]/gu, "").length, 0);
+const content = (lines: readonly string[]) => lines.reduce((size, line) => size + line.replaceAll(/[^\p{L}\p{N}_]/gu, "").length, 0);
 
 function sharedContext(left: string[], right: string[]) {
   const shared: string[] = [];
