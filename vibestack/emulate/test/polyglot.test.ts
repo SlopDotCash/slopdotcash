@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust mediawiki-notionhq-smartsuite crates", () => {
+    const root = makeTempDir("vs-emu-rust-mediawiki-notionhq-smartsuite-");
+    writeFiles(root, {
+      "src/main.rs": ["use mediawiki::Client;", "use notionhq::Client;", "use smartsuite::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["mediawiki", "notionhq", "smartsuite"]);
+  });
+});
