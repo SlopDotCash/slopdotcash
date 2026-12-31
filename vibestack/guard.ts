@@ -117,6 +117,10 @@ const WRAPPERS: Record<string, { options: boolean; values: Set<string>; letters:
   sudo: { options: true, values: new Set(["--user", "--group", "--prompt", "--host", "--chdir", "--other-user", "--role", "--type"]), letters: "ugphCUrtD" },
   nice: { options: true, values: new Set(["--adjustment"]), letters: "n" },
   exec: { options: true, values: new Set(), letters: "a" },
+  "systemd-run": { options: true, values: new Set(["--unit", "--description", "--property", "--setenv", "--working-directory", "--uid", "--gid", "--slice", "--service-type", "--machine", "--host", "--root-directory", "--on-active", "--on-calendar"]), letters: "pErH" },
+  fakeroot: { options: true, values: new Set(["--lib", "--faked", "--load", "--save"]), letters: "lfis" },
+  fakechroot: { options: true, values: new Set(["--lib"]), letters: "l" },
+  proot: { options: true, values: new Set(["--rootfs", "--bind", "--pwd", "--qemu", "--change-id", "--kernel-release"]), letters: "rbwqiRSk" },
   ...Object.fromEntries(["command", "time", "nohup"].map((name) => [name, { options: true, values: new Set<string>(), letters: "" }])),
   ...Object.fromEntries(["!", "then", "do", "else", "elif", "if", "while", "until", "{"].map((name) => [name, { options: false, values: new Set<string>(), letters: "" }])),
 };
