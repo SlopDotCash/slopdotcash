@@ -182,7 +182,7 @@ effect function matched(run: Machine.Shape, source: { readonly label: string; re
   return hydrated
 }
 
-export effect function censusPass<E, R>(input: CensusInput, source: CensusSource<E, R>) {
+export effect function censusPass<E, R>(input: CensusInput, source: CensusSource<E, R>, onRestart?: (kind: ItemKind) => void) {
   if (!collected(input.view)) throw new NotCollected({ projectId: input.projectId })
   const run = try censusRun(input.publishedLower)
   run.send({ type: "begin", project: input.view, lowerDay: input.lowerDay }) catch effect () => {
@@ -202,6 +202,7 @@ export effect function censusPass<E, R>(input: CensusInput, source: CensusSource
       if (changed.phase === "Incomplete") {
         throw new OpenSetChanged({ message: `Open ${source.label} changed from ${state.totalCount} to ${listed.totalCount} while listing; rerun for a coherent snapshot` })
       }
+      onRestart?.(source.kind)
       entries = []
       continue
     }
@@ -273,9 +274,9 @@ effect function relistedPass<E, R>(input: CensusInput, source: CensusSource<E, R
   return try censusPass(input, recorded)
 }
 
-export effect function tolerantPass<E, R>(input: CensusInput, source: CensusSource<E, R>, relisting?: Relisting) {
-  if (relisting === undefined) return try censusPass(input, source)
-  return censusPass(input, source) catch effect (error) => {
+export effect function tolerantPass<E, R>(input: CensusInput, source: CensusSource<E, R>, relisting?: Relisting, onRestart?: (kind: ItemKind) => void) {
+  if (relisting === undefined) return try censusPass(input, source, onRestart)
+  return censusPass(input, source, onRestart) catch effect (error) => {
     if (!(error instanceof OpenSetChanged) && !(error instanceof CensusBroken && error.churn === true)) throw error
     return try relistedPass(input, source, relisting)
   }
@@ -359,12 +360,13 @@ export interface OpenCensusInput<E, R> {
   readonly hydrate: (references: ReadonlyArray<OpenReference>) => ReadonlyArray<Hydrated>!E!R
   readonly options?: OpenSourceOptions
   readonly relisting?: Relisting
+  readonly onRestart?: (kind: ItemKind) => void
 }
 
 export effect function collectOpen<E, R>(input: OpenCensusInput<E, R>) {
   const census = { ...input.census, projectId: input.projectId, view: input.view }
-  const issues = try tolerantPass(census, openSource(input.repository, "IssueItem", input.hydrate, input.options), input.relisting)
-  const pullRequests = try tolerantPass(census, openSource(input.repository, "PullRequestItem", input.hydrate, input.options), input.relisting)
+  const issues = try tolerantPass(census, openSource(input.repository, "IssueItem", input.hydrate, input.options), input.relisting, input.onRestart)
+  const pullRequests = try tolerantPass(census, openSource(input.repository, "PullRequestItem", input.hydrate, input.options), input.relisting, input.onRestart)
   return { issues, pullRequests } satisfies OpenCensus
 }
 

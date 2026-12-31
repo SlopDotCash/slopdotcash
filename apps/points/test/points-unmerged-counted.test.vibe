@@ -17,7 +17,7 @@ import { snapshotAssembly } from "../src/score/assemble/assemble.vibe"
 import { acceptedReviewHistoryJson, repositoryRegistry } from "./support/catchup3-e1/world.ts"
 import { scoringInputs } from "./support/catchup3-e1/scoring.vibe"
 import { deltaWorld, nodeIdOf, recordingProbes, touch } from "./support/delta/world.ts"
-import { answeredLate, closedFlood, detailsAsked, openFlood, reviewedClosed, reclosed, withoutDetails } from "./support/delta/flood.ts"
+import { answeredLate, closedFlood, detailsAsked, openCountChangesOnce, openFlood, reviewedClosed, reclosed, withoutDetails } from "./support/delta/flood.ts"
 import { type Seeded, day, repository, seeded, start } from "./support/u5/github.ts"
 
 error NoCollection { message: string }
@@ -186,6 +186,20 @@ describe(`Count a flood of unmerged pull requests (${rule})`, () => {
           assert.deepStrictEqual(credit(full), credit(strict))
           assert.deepStrictEqual(countedIds(openOf(full)), new Set(open.slice(0, 40)))
           assert.strictEqual(openOf(full).length, openOf(strict).length)
+        })
+      })
+    }
+  })
+
+  it.live("a count change that restarts the open listing still reads the newest open pull requests in full", () => effect {
+    const world = try Effect.try(() => seeded())
+    const open = try Effect.try(() => openFlood(world, openReadWhole + 140, (index) => iso(start - day + index * 1_000)))
+    provide layers(world) {
+      try scoped(effect {
+        const full = try collected(world, start, tolerant(), new Map(), (fetcher) => openCountChangesOnce(fetcher, 6))
+        try Effect.try(() => {
+          assert.deepStrictEqual(countedIds(openOf(full)), new Set(open.slice(0, 140)))
+          assert.strictEqual(openOf(full).length, open.length)
         })
       })
     }

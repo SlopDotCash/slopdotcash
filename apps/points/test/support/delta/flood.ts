@@ -58,6 +58,24 @@ export function detailsAsked(): { readonly details: ReadonlySet<string>; readonl
 }
 
 /** @throws {never} */
+export function openCountChangesOnce(inner: Fetcher, page: number): Fetcher {
+  let seen = 0;
+  return {
+    fetch: async (request) => {
+      const response = await inner.fetch(request.clone());
+      if (request.method !== "POST" || !new URL(request.url).pathname.endsWith("/graphql")) return response;
+      const body = (await request.json()) as IdsBody;
+      if (!body.query.includes("LeaderboardOpenPullRequestReferences")) return response;
+      seen += 1;
+      if (seen !== page) return response;
+      const payload = (await response.json()) as { readonly data: { readonly repository: { readonly pullRequests: { readonly totalCount: number } } } };
+      const repo = payload.data.repository;
+      return Response.json({ ...payload, data: { ...payload.data, repository: { ...repo, pullRequests: { ...repo.pullRequests, totalCount: repo.pullRequests.totalCount + 1 } } } });
+    },
+  };
+}
+
+/** @throws {never} */
 export function withoutDetails(inner: Fetcher, hidden: string): Fetcher {
   return {
     fetch: async (request) => {
