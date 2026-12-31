@@ -91,12 +91,30 @@ function text(value: unknown, field: string, { min = 1, max = 500, pattern }: Bo
 
 const httpsAddress = /^https:\/\/[^/\\\s]/iu;
 
+const localSuffixes = [".local", ".internal", ".localhost", ".arpa", ".lan", ".home", ".corp", ".intranet", ".invalid", ".onion", ".alt"];
+const ipv4Pattern = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/u;
+
+function nonPublicHost(hostname: string): boolean {
+  if (hostname === "localhost" || localSuffixes.some((suffix) => hostname.endsWith(suffix))) return true;
+  if (hostname.includes(":")) {
+    // IPv6 literal: loopback, unspecified, link-local, ULA, and IPv4-mapped private forms
+    if (hostname === "::1" || hostname === "::" || /^fe[89ab][0-9a-f]:/u.test(hostname) || /^f[cd][0-9a-f]{2}:/u.test(hostname)) return true;
+    const mapped = /^::ffff:([0-9a-f]{1,4}):[0-9a-f]{1,4}$/u.exec(hostname);
+    if (mapped !== null) return nonPublicHost(`${Number.parseInt(mapped[1] ?? "0", 16) >> 8}.${Number.parseInt(mapped[1] ?? "0", 16) & 0xff}.0.0`);
+    return false;
+  }
+  const match = ipv4Pattern.exec(hostname);
+  if (match === null) return false;
+  const [first = 0, second = 0] = match.slice(1).map(Number);
+  return first === 0 || first === 10 || first === 127 || (first === 100 && second >= 64 && second <= 127) || (first === 169 && second === 254) || (first === 172 && second >= 16 && second <= 31) || (first === 192 && second === 168) || first >= 224;
+}
+
 function url(value: unknown, field: string, expectedOrigin?: string, allowEmptyLabelHost = false): string {
   const result = text(value, field, { max: 500 });
   const parsed = URL.parse(result);
   if (parsed === null) fail(`${field} is not a URL`);
   const hostname = parsed.hostname.replace(/\.$/u, "");
-  if (!httpsAddress.test(result) || parsed.protocol !== "https:" || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "" || (expectedOrigin !== undefined && parsed.origin !== expectedOrigin) || (!allowEmptyLabelHost && hostname.split(".").some((label) => label === ""))) fail(`${field} is not an allowed HTTPS URL`);
+  if (!httpsAddress.test(result) || parsed.protocol !== "https:" || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "" || (expectedOrigin !== undefined && parsed.origin !== expectedOrigin) || (!allowEmptyLabelHost && (hostname.split(".").some((label) => label === "") || nonPublicHost(hostname)))) fail(`${field} is not an allowed HTTPS URL`);
   return result;
 }
 
