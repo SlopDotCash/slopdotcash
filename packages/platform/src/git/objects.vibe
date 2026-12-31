@@ -31,8 +31,8 @@ function treeEntries(bytes: Uint8Array): ReadonlyArray<TreeListing> | string {
   return entries
 }
 
-effect function objectBytes(repository: string, args: ReadonlyArray<string>, input?: string) {
-  return try gitBytes({ args: ["--git-dir", repository, ...args], input, limit: MAX_OUTPUT, seconds: 30 }, unavailable)
+effect function objectBytes(repository: string, args: ReadonlyArray<string>, input?: string, limit: number = MAX_OUTPUT) {
+  return try gitBytes({ args: ["--git-dir", repository, ...args], input, limit, seconds: 30 }, unavailable)
 }
 
 effect function objectText(repository: string, args: ReadonlyArray<string>, input?: string) {
@@ -135,37 +135,65 @@ export effect function requiredMergeObjects(inputs: ReadonlyArray<MergeInput>, r
   }
   if (rootsByCommit.size !== snapshots.size) throw refused("Git snapshot tree is unavailable")
   const treeBytes = new Map<string, Uint8Array>()
+  let loadedTreeBytes = 0
   let pending = new Set(rootsByCommit.values())
   while (pending.size > 0) {
     const batch = [...pending].filter((sha) => !treeBytes.has(sha))
     pending = new Set()
     if (batch.length === 0) break
-    const bytes = try objectBytes(repository, ["cat-file", "--batch"], `${batch.join("\n")}\n`)
-    let cursor = 0
-    for (const sha of batch) {
-      const newline = bytes.indexOf(10, cursor)
-      const match = newline < 0 ? null : /^([a-f0-9]{40}) tree (\d+)$/u.exec(utf8Text(bytes.subarray(cursor, newline)) ?? "")
-      if (match === null || match[1] !== sha) throw refused("Git snapshot tree is unavailable")
-      const size = Number(match[2])
-      const start = newline + 1
-      const end = start + size
-      if (!Number.isSafeInteger(size) || end >= bytes.length || bytes[end] !== 10) throw refused("Incomplete Git snapshot tree")
-      const body = bytes.slice(start, end)
-      if (gitObjectId("tree", body) !== sha) throw refused("Git snapshot tree hash differs")
-      treeBytes.set(sha, body)
-      trees.add(sha)
-      const listing = treeEntries(body)
-      if (typeof listing === "string") throw refused(listing)
-      const names = new Set<string>()
-      for (const entry of listing) {
-        if (names.has(entry.name)) throw refused("Invalid Git snapshot listing")
-        names.add(entry.name)
-        if (entry.mode === "40000") pending.add(entry.sha)
-        else if ([".gitattributes", ".gitmodules"].includes(entry.name) && entry.mode !== "160000") blobs.add(entry.sha)
+    const sizes = new Map<string, number>()
+    for (let offset = 0; offset < batch.length; offset += 512) {
+      const slice = batch.slice(offset, offset + 512)
+      const rows = (try objectText(repository, ["cat-file", "--batch-check=%(objectname) %(objecttype) %(objectsize)"], `${slice.join("\n")}\n`)).trim().split("\n")
+      if (rows.length !== slice.length) throw refused("Git snapshot tree is unavailable")
+      for (let index = 0; index < rows.length; index++) {
+        const match = /^([a-f0-9]{40}) tree (\d+)$/u.exec(rows[index])
+        if (match === null || match[1] !== slice[index]) throw refused("Git snapshot tree is unavailable")
+        const size = Number(match[2])
+        if (!Number.isSafeInteger(size)) throw refused("Git snapshot tree is unavailable")
+        sizes.set(slice[index], size)
       }
-      cursor = end + 1
     }
-    if (cursor !== bytes.length) throw refused("Unexpected Git tree batch bytes")
+    const groups: Array<{ readonly shas: string[], bytes: number }> = []
+    for (const sha of batch) {
+      const cost = (sizes.get(sha) ?? 0) + 64
+      const group = groups[groups.length - 1]
+      if (group === undefined || (group.shas.length > 0 && group.bytes + cost > MAX_OUTPUT)) groups.push({ shas: [sha], bytes: cost })
+      else {
+        group.shas.push(sha)
+        group.bytes += cost
+      }
+    }
+    for (const group of groups) {
+      const bytes = try objectBytes(repository, ["cat-file", "--batch"], `${group.shas.join("\n")}\n`, Math.max(MAX_OUTPUT, group.bytes))
+      let cursor = 0
+      for (const sha of group.shas) {
+        const newline = bytes.indexOf(10, cursor)
+        const match = newline < 0 ? null : /^([a-f0-9]{40}) tree (\d+)$/u.exec(utf8Text(bytes.subarray(cursor, newline)) ?? "")
+        if (match === null || match[1] !== sha) throw refused("Git snapshot tree is unavailable")
+        const size = Number(match[2])
+        const start = newline + 1
+        const end = start + size
+        if (!Number.isSafeInteger(size) || end >= bytes.length || bytes[end] !== 10) throw refused("Incomplete Git snapshot tree")
+        const body = bytes.slice(start, end)
+        if (gitObjectId("tree", body) !== sha) throw refused("Git snapshot tree hash differs")
+        loadedTreeBytes += size
+        if (loadedTreeBytes > MAX_EXPANDED) throw refused("Required Git object expansion exceeds limit")
+        treeBytes.set(sha, body)
+        trees.add(sha)
+        const listing = treeEntries(body)
+        if (typeof listing === "string") throw refused(listing)
+        const names = new Set<string>()
+        for (const entry of listing) {
+          if (names.has(entry.name)) throw refused("Invalid Git snapshot listing")
+          names.add(entry.name)
+          if (entry.mode === "40000") pending.add(entry.sha)
+          else if ([".gitattributes", ".gitmodules"].includes(entry.name) && entry.mode !== "160000") blobs.add(entry.sha)
+        }
+        cursor = end + 1
+      }
+      if (cursor !== bytes.length) throw refused("Unexpected Git tree batch bytes")
+    }
   }
   for (const [ref, paths] of selectedPaths)
     for (const path of paths) {

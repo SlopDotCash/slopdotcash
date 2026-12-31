@@ -172,6 +172,27 @@ layer(Layer.mergeAll(NodeServices.layer, Layer.provide(pinnedGit, Layer.merge(No
     )
   }))
 
+  it.effect('Merge object closure reads a tree level larger than one output batch: many snapshot trees inside the expanded limit still verify (spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier")', () => scoped(effect {
+    const repository = try fixture("wide-level")
+    const ids = try orDie(Effect.try(() => {
+      const filler = repository.blob("filler\n")
+      const rows = Array.from({ length: 2_000 }, (_, index) => `100644 blob ${filler}\tf${String(index).padStart(4, "0")}.txt\n`)
+      const base = repository.commit(repository.git(["mktree"], rows.join("")), [], "base")
+      const heads = Array.from({ length: 200 }, (_, index) => {
+        const changed = repository.blob(`changed ${index}\n`)
+        const tree = repository.git(["mktree"], [`100644 blob ${changed}\tf0000.txt\n`, ...rows.slice(1)].join(""))
+        return repository.commit(tree, [base], `child ${index}`)
+      })
+      return { base, heads }
+    }))
+    const inputs = ids.heads.map((head) => mergeInput(head, [{ sha: head, parents: [ids.base] }], ["f0000.txt"]))
+    const closure = try verifyMergeObjectStore(inputs, repository.path)
+    try same(
+      { commits: closure.commits.length, trees: closure.trees.length, blobs: closure.blobs.length, snapshots: closure.snapshots.length, wide: closure.expandedBytes > 8 * 1024 * 1024 && closure.expandedBytes < 256 * 1024 * 1024 },
+      { commits: 201, trees: 201, blobs: 201, snapshots: 201, wide: true },
+    )
+  }))
+
   it.effect('Two-parent merge counts a resolved non-ASCII path: git C-quotes the path in the patch, and the counts still read it (spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier")', () => scoped(effect {
     const repository = try fixture("nonascii")
     const base = try commit(repository, try tree(repository, "café.ts", "one\ntwo\nthree\n"), [], "base")
