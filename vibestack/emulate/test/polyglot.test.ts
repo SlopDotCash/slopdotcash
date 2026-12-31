@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift acunetix-invicti-veracode SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-acunetix-invicti-veracode-");
+    writeFiles(root, {
+      "src/App.swift": ["import Acunetix", "import Invicti", "import Veracode"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["acunetix", "invicti", "veracode"]);
+  });
+});
