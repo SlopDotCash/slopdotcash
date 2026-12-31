@@ -584,3 +584,15 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Rust goldcast-airmeet-webinarjam crates", () => {
+    const root = makeTempDir("vs-emu-rust-goldcast-airmeet-webinarjam-");
+    writeFiles(root, {
+      "src/main.rs": ["use goldcast::Client;", "use airmeet::Client;", "use webinarjam::Client;"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["airmeet", "goldcast", "webinarjam"]);
+  });
+});
