@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("names crowdcast-streamyard-restream hosts", () => {
+    const root = makeTempDir("vs-emu-crowdcast-streamyard-restream-hosts-");
+    writeFiles(root, {
+      "src/urls.ts": ["export const u0 = \"https://api.crowdcast.com\";", "export const u1 = \"https://api.streamyard.com\";", "export const u2 = \"https://api.restream.com\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["crowdcast", "restream", "streamyard"]);
+  });
+});
