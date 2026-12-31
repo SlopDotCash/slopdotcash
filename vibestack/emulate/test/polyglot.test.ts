@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift zoneandco-airwallex-mercury SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-zoneandco-airwallex-mercury-");
+    writeFiles(root, {
+      "src/App.swift": ["import Zoneandco", "import Airwallex", "import Mercury"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["airwallex", "mercury", "zoneandco"]);
+  });
+});
