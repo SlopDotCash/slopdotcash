@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees scoro-toggl-harvest SDK imports", () => {
+    const root = makeTempDir("vs-emu-scoro-toggl-harvest-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"scoro\";", "import x1 from \"toggl\";", "import x2 from \"harvest\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["harvest", "scoro", "toggl"]);
+  });
+});
