@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees embroker-newfront-nayya SDK imports", () => {
+    const root = makeTempDir("vs-emu-embroker-newfront-nayya-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"embroker\";", "import x1 from \"newfront\";", "import x2 from \"nayya\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["embroker", "nayya", "newfront"]);
+  });
+});
