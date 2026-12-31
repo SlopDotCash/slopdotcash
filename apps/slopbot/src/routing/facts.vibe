@@ -15,7 +15,7 @@ export service Participation {
 export const ParticipationLive = Layer.effect(Participation, effect {
   const members = try Members
   return {
-    member: (githubId) => Effect.map(members.status(githubId), (status) => status !== "MemberAbsent"),
+    member: (githubId) => Effect.map(members.status(githubId), (status) => status === "MemberActive"),
   } satisfies Participation.Shape
 })
 
