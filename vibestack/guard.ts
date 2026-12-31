@@ -161,7 +161,7 @@ export interface Segment { words: string[]; dir: string; writes: string[] }
  */
 export function segments(command: string, cwd: string): Segment[] {
   const out: Segment[] = [];
-  let dir: string = cwd, words: string[] = [], writes: string[] = [], word = "", quoted = false, redirect = false, heredocs: string[] = [];
+  let dir: string = cwd, words: string[] = [], writes: string[] = [], word = "", quoted = false, redirect = false, heredocs: string[] = [], compare: "test" | "arith" | undefined, depth = 0;
   const subshells: string[] = [];
   const endWord = () => {
     if (word !== "" || quoted) {
@@ -202,6 +202,19 @@ export function segments(command: string, cwd: string): Segment[] {
       word += command.slice(i, close + 1);
       i = close;
       continue;
+    }
+    if (compare) {
+      if (compare === "test" && word === "" && command.startsWith("]]", i) && (/[\s;|&)<>]/.test(command[i + 2] ?? " ") || /^\d+[<>]/.test(command.slice(i + 2)))) { word = "]]"; i++; compare = undefined; continue; }
+      if (compare === "arith" && c === "(") depth++;
+      if (compare === "arith" && c === ")" && depth === 0 && command[i + 1] === ")") { word += "))"; i++; compare = undefined; continue; }
+      if (compare === "arith" && c === ")" && depth > 0) depth--;
+      if (c === " " || c === "\t" || c === "\n") { endWord(); continue; }
+      word += c;
+      continue;
+    }
+    if (word === "" && !quoted && !redirect && (words.length === 0 || words.every((w, at) => ["if", "then", "else", "elif", "while", "until", "!", "{", "time", "for", "do"].includes(w) || (w === "-p" && words[at - 1] === "time") || /^[A-Za-z_][A-Za-z0-9_]*\+?=/.test(w)))) {
+      if (command.startsWith("[[", i) && /[ \t]/.test(command[i + 2] ?? "")) { compare = "test"; word = "[["; i++; continue; }
+      if (command.startsWith("((", i)) { compare = "arith"; depth = 0; word = "(("; i++; continue; }
     }
     if (c === "<" && command[i + 1] === "<" && command[i + 2] !== "<") {
       endWord();
