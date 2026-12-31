@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift thinkific-podia-frontapp SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-thinkific-podia-frontapp-");
+    writeFiles(root, {
+      "src/App.swift": ["import Thinkific", "import Podia", "import Frontapp"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["frontapp", "podia", "thinkific"]);
+  });
+});
