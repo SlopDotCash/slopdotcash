@@ -236,7 +236,7 @@ function wellFormedWoff(bytes: Uint8Array): boolean {
   }
   const hmtx = tables?.findLast((table) => table.tag === "hmtx");
   const cmap = tables?.findLast((table) => table.tag === "cmap");
-  if (end !== null && hmtx !== undefined && cmap === undefined) end = null;
+  if (end !== null && hmtx !== undefined && (cmap === undefined || cmap.length < 4)) end = null;
   return end !== null && bytes.length <= align4(end);
 }
 

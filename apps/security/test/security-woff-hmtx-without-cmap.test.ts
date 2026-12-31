@@ -43,6 +43,11 @@ describe("scanner WOFF hmtx without cmap (WOFF wraps OpenType; OpenType hmtx/cma
     expect(wellFormedImage("a.woff", woffSized([["head", [0, 0, 0, 0]], ["hmtx", [0], 1]]))).toBeNull();
     expect(wellFormedImage("a.woff", woffSized([["head", [0, 0, 0, 0]], ["hmtx", [0, 0], 2]]))).toBeNull();
   });
+  it("rejects a hmtx whose cmap is too short to hold a cmap header", () => {
+    expect(wellFormedImage("a.woff", woffSized([["cmap", []], ["hmtx", [0, 0, 0, 0]]]))).toBeNull();
+    expect(wellFormedImage("a.woff", woffSized([["cmap", [0, 0]], ["hmtx", [0, 0, 0, 0]]]))).toBeNull();
+    expect(wellFormedImage("a.woff", woffSized([["hmtx", [0, 0, 0, 0]], ["cmap", [0, 0, 0]]]))).toBeNull();
+  });
   it("rejects duplicate hmtx and cmap tags in either order", () => {
     expect(wellFormedImage("a.woff", woff(["hmtx", "hmtx", "cmap"]))).toBeNull();
     expect(wellFormedImage("a.woff", woff(["cmap", "hmtx", "hmtx"]))).toBeNull();
