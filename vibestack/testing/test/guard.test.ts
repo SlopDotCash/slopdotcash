@@ -51,3 +51,12 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellDeletes schroot wrapper", () => {
+  it("counts the command schroot runs after it", () => {
+    expect(shellDeletes("schroot -c sid -- rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellDeletes("schroot --chroot sid -- rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellDeletes("schroot -c sid -d /tmp -- rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellDeletes("schroot -c sid -- echo ok", "/repo")).toEqual([]);
+  });
+});
