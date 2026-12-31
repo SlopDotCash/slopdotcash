@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift kota-zip-levelpath SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-kota-zip-levelpath-");
+    writeFiles(root, {
+      "src/App.swift": ["import Kota", "import Zip", "import Levelpath"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["kota", "levelpath", "zip"]);
+  });
+});
