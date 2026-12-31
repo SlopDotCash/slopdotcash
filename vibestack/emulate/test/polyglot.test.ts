@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift adalysis-madgicx-triplewhale SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-adalysis-madgicx-triplewhale-");
+    writeFiles(root, {
+      "src/App.swift": ["import Adalysis", "import Madgicx", "import Triplewhale"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["adalysis", "madgicx", "triplewhale"]);
+  });
+});
