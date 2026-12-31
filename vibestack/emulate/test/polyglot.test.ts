@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift mondaycom-hiveio-nifty SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-mondaycom-hiveio-nifty-");
+    writeFiles(root, {
+      "src/App.swift": ["import Mondaycom", "import Hiveio", "import Nifty"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["hiveio", "mondaycom", "nifty"]);
+  });
+});
