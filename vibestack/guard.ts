@@ -161,14 +161,14 @@ export interface Segment { words: string[]; dir: string; writes: string[] }
  */
 export function segments(command: string, cwd: string): Segment[] {
   const out: Segment[] = [];
-  let dir: string = cwd, words: string[] = [], writes: string[] = [], word = "", quoted = false, literal = false, redirect = false, heredocs: string[] = [], quotedWords: boolean[] = [];
+  let dir: string = cwd, words: string[] = [], writes: string[] = [], word = "", quoted = false, literal = false, redirect = false, heredocs: string[] = [], quotedWords: boolean[] = [], prefixQuoted = false;
   const subshells: Array<[string, string | undefined]> = [];
   let prevDir: string | undefined;
   const endWord = () => {
     if (word !== "" || quoted) {
-      if (redirect) { writes.push(word); redirect = false; } else { words.push(word); quotedWords.push(quoted || literal); }
+      if (redirect) { writes.push(word); redirect = false; } else { words.push(word); quotedWords.push(prefixQuoted); }
     }
-    word = ""; quoted = false; literal = false;
+    word = ""; quoted = false; literal = false; prefixQuoted = false;
   };
   const endSegment = () => {
     endWord();
@@ -198,10 +198,11 @@ export function segments(command: string, cwd: string): Segment[] {
   };
   for (let i = 0; i < command.length; i++) {
     const c = command[i]!;
-    if (c === "\\" && i + 1 < command.length) { word += command[++i]; literal = true; continue; }
+    if (c === "\\" && i + 1 < command.length) { if (word === "" || word === "~") prefixQuoted = true; word += command[++i]; literal = true; continue; }
     if (c === "'" || c === '"') {
       const close = c === "'" ? endOfSingle(command, i) : endOfDouble(command, i);
       const body = command.slice(i + 1, close);
+      if (word === "" || word === "~") prefixQuoted = true;
       word += c === '"' ? body.replace(/\\(["\\$`])/g, "$1") : body;
       quoted = true;
       i = close;
