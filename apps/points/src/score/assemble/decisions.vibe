@@ -375,7 +375,11 @@ export effect function jointOf(row: SourceDecision, sourceAt: (acceptedAt: strin
     commits: evidence.commits.map((commit) => jointCommit(evidence, commit, (file) => values.lines(file))),
   }))
   const indirect = new Set(wire.evidence.sources.flatMap(({ evidence }) => evidence.indirectAcceptance === undefined ? [] : [evidence.pull.node_id]))
-  const claims = new Map(wire.evidence.claims.map((claim) => [claim.id, claim] as const))
+  const claims = new Map<string, JointClaimWire>()
+  for (const claim of wire.evidence.claims) {
+    if (claims.has(claim.id)) throw refused
+    claims.set(claim.id, claim)
+  }
   const members = [...new Set([row.sourceId, ...wire.record.sources.map((source) => source.pullRequestNodeId)])]
   const units: JointUnit[] = []
   for (const unit of wire.record.units) units.push(try unitOf(unit, claims, retained, values, members))

@@ -23,7 +23,8 @@ import { november2026 } from "../gen/points__periods.ts"
 import { type Journal, type Revision, journalText } from "../src/kernels/records/canonical.ts"
 import { pointKey, pointRevisionId } from "../src/kernels/records/ids.vibe"
 import { assembleSnapshot, createHistoricalSnapshot, rollingRepositories, snapshotAssembly } from "../src/score/assemble/assemble.vibe"
-import type { ValueDecision } from "../src/score/assemble/decisions.vibe"
+import { type ValueDecision, jointOf } from "../src/score/assemble/decisions.vibe"
+import { JointEvidence } from "../src/score/assemble/lines.vibe"
 import { assemblyInputs } from "../src/score/assemble/inputs.vibe"
 import { reviewedUnitsBySource } from "../src/score/assemble/membership.vibe"
 import { type Seeded, closedAt, day, repository, seeded, start } from "./support/u5/github.ts"
@@ -744,5 +745,27 @@ it.live('Publish pull request outcomes with footer model and client attributions
       countRefusal: "snapshot.pullRequestOutcomes counts do not match source.counts",
       modelRefusal: "snapshot.pullRequestOutcomes[0].models[0] must be an exact provider/model identifier",
     })
+  }
+})
+
+it.effect('A joint value record whose evidence names one claim id twice is refused as malformed instead of keeping only the last claim definition (spec/points/authorship.md, "Commit identity, observations and line evidence remain bound together")', () => effect {
+  provide Layer.succeed(JointEvidence, { lines: () => undefined, repair: () => Effect.succeed(undefined) }) {
+    const pull = { node_id: "PR_joint_claims", number: 901, html_url: "https://github.com/ada/widgets/pull/901", title: "Fixture", user: { node_id: "U_author", login: "author", type: "User" }, merged_at: "2026-12-01T00:00:00.000Z", closed_at: "2026-12-01T00:00:00.000Z", updated_at: "2026-12-01T00:00:00.000Z", head: { sha: "c".repeat(40) } }
+    const claim = (id: string, credit: string) => ({ id, commitSha: "d".repeat(40), path: "src/a.ts", carrierPullRequestIds: [credit], creditPullRequestId: credit })
+    const row = (claims: ReadonlyArray<unknown>, claimIds: ReadonlyArray<string>) => ({
+      sourceId: "PR_joint_claims",
+      decision: {
+        latestDigest: "a".repeat(64),
+        history: [{ sequence: 1, record_digest: "a".repeat(64), record_json: "{}", recorded_at: "2026-12-01T00:00:00.000Z" }],
+        record: { rubricVersion: "slop-value-2026-11-01", model: { reported: "fixture" }, sources: [{ pullRequestNodeId: "PR_joint_claims" }], units: [{ workUnitId: "wu_fixture", claimIds, assessment: { tier: "small", rationale: "Fixture.", reviews: [] } }] },
+        evidence: { sources: [{ evidence: { pull, commits: [], commitAttribution: [], reviews: [], comments: [] } }], claims },
+      },
+    })
+    const duplicated = try Effect.exit(jointOf(row([claim("c1", "PR_first"), claim("c1", "PR_second")], ["c1"]), () => "PaidApiReceipt" as const))
+    const read = try jointOf(row([claim("c1", "PR_first"), claim("c2", "PR_second")], ["c1", "c2"]), () => "PaidApiReceipt" as const)
+    try same({
+      duplicatedRefused: Exit.isFailure(duplicated) && String(duplicated.cause).includes("Joint value decision for PR_joint_claims is malformed"),
+      credited: read.decision.units[0]?.claims.map((entry) => entry.sourceId),
+    }, { duplicatedRefused: true, credited: ["PR_first", "PR_second"] })
   }
 })
