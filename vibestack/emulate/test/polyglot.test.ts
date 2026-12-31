@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees emailoctopus-mailhog-luckyorange SDK imports", () => {
+    const root = makeTempDir("vs-emu-emailoctopus-mailhog-luckyorange-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"emailoctopus\";", "import x1 from \"mailhog\";", "import x2 from \"luckyorange\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["emailoctopus", "luckyorange", "mailhog"]);
+  });
+});
