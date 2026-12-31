@@ -173,3 +173,21 @@ test("a resumed run with a shorter asset list does not pass an unfinished asset"
   expect(readFileSync(join(directory, "evidence.json"))).toEqual(before);
   expect(methods).not.toContain("eth_sendRawTransaction");
 });
+
+test("a resumed run with different actor keys does not reuse the evidence", async () => {
+  const first = await openEvmRun("ethereum-sepolia", directory, "section-21");
+  await first.persist();
+  const before = readFileSync(join(directory, "evidence.json"));
+
+  // The rerun swaps the registered actor's key. The recorded actors are part
+  // of the evidence identity, so the resume must refuse instead of paying a
+  // different wallet under the first run's evidence.
+  process.env.ESCROW_ACCEPTANCE_ACTOR_A_KEY = fixtureKey(999);
+  await expect(
+    openEvmRun("ethereum-sepolia", directory, "section-21"),
+  ).rejects.toThrow(
+    "The evidence directory belongs to another network, suite, factory or key set",
+  );
+  expect(readFileSync(join(directory, "evidence.json"))).toEqual(before);
+  expect(methods).not.toContain("eth_sendRawTransaction");
+});

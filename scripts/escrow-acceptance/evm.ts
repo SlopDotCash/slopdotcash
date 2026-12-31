@@ -496,7 +496,13 @@ export async function openEvmRun(
     evidence.network !== network ||
     (evidence.suite ?? "section-21") !== suite ||
     evidence.chain.chainId !== chainId ||
-    JSON.stringify(evidence.roles) !== JSON.stringify(roles)
+    JSON.stringify(evidence.roles) !== JSON.stringify(roles) ||
+    evidence.actors.registered !== keys.registered.address.toLowerCase() ||
+    evidence.actors.walletless !== keys.walletless.address.toLowerCase() ||
+    (evidence.chain.factoryCodeSha256 !== undefined &&
+      evidence.chain.factoryCodeSha256 !== factoryCodeSha256) ||
+    (evidence.chain.bindingDelaySeconds !== undefined &&
+      evidence.chain.bindingDelaySeconds !== bindingDelay.toString())
   )
     throw new Error(
       "The evidence directory belongs to another network, suite, factory or key set",
