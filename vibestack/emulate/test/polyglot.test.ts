@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees biberk-thimble-coverwallet SDK imports", () => {
+    const root = makeTempDir("vs-emu-biberk-thimble-coverwallet-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"biberk\";", "import x1 from \"thimble\";", "import x2 from \"coverwallet\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["biberk", "coverwallet", "thimble"]);
+  });
+});
