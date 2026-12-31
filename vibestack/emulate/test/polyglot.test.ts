@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Swift clari-apollo-cognism SDKs", () => {
+    const root = makeTempDir("vs-emu-swift-clari-apollo-cognism-");
+    writeFiles(root, {
+      "src/App.swift": ["import Clari", "import Apollo", "import Cognism"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["apollo", "clari", "cognism"]);
+  });
+});
