@@ -1,0 +1,57 @@
+// spec/points/journal.md, "Revisions bind a key, a recorded rule and a reconciling decision"
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { type Revision, type RevisionBody, journalText } from "../src/kernels/records/canonical.ts"
+import { journalFile, pointKey, pointRevisionId } from "../src/kernels/records/ids.vibe"
+
+const workUnitId = `wu_${"a".repeat(64)}`
+const generatedAt = "2026-12-20T00:00:00.000Z"
+
+effect function doubling(actorId: string, login: string, key: string, amount: number, previous: string | null, recordedAt: string) {
+  const body: RevisionBody = {
+    previous,
+    recordedAt,
+    sourceDigest: "b".repeat(64),
+    sourceRule: "slop-score-v2",
+    award: {
+      key,
+      actor: { id: actorId, login },
+      projectId: "slopdotcash",
+      category: "trace-doubling",
+      amount,
+      occurredAt: "2026-12-10T00:00:00.000Z",
+      sourceId: "pr-1",
+      sourceUrl: "https://github.com/SlopDotCash/slopdotcash/pull/1",
+      workUnitId,
+      provisional: false,
+    },
+  }
+  const id = try pointRevisionId(body)
+  return { ...body, id } satisfies Revision
+}
+
+effect function outcome(revisions: readonly Revision[]) {
+  const text = `${journalText({ schemaVersion: "1", ruleVersion: "slop-points-v1", generatedAt, coverage: [], revisions })}\n`
+  return Effect.as(journalFile(text), "accepted") catch (error) => error._tag === "RevisionMismatch" ? `${error._tag} ${error.check}` : error._tag
+}
+
+layer(webCrypto, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
+  it.effect('One trace doubling does not hold two latest journal keys (spec/points/journal.md, "Revisions bind a key, a recorded rule and a reconciling decision")', () => effect {
+    const parts = { projectId: "slopdotcash", actorId: "actor-1", category: "trace-doubling", sourceId: "pr-1" }
+    const ownKey = try pointKey(parts)
+    const jointKey = try pointKey({ ...parts, workUnitId })
+    const otherJointKey = try pointKey({ ...parts, actorId: "actor-2", workUnitId })
+    const own = try doubling("actor-1", "actor-one", ownKey, 30, null, "2026-12-11T00:00:00.000Z")
+    const joint = try doubling("actor-1", "actor-one", jointKey, 30, null, "2026-12-11T00:00:00.000Z")
+    const zeroed = try doubling("actor-1", "actor-one", ownKey, 0, own.id, "2026-12-12T00:00:00.000Z")
+    const other = try doubling("actor-2", "actor-two", otherJointKey, 30, null, "2026-12-11T00:00:00.000Z")
+    const twoKeys = try outcome([own, joint])
+    const rekeyed = try outcome([own, zeroed, joint])
+    const twoActors = try outcome([joint, other])
+    try Effect.try(() => assert.deepStrictEqual({ twoKeys, rekeyed, twoActors }, {
+      twoKeys: "RevisionMismatch duplicate-key",
+      rekeyed: "accepted",
+      twoActors: "accepted",
+    }))
+  })
+})

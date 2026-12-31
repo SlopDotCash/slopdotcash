@@ -79,6 +79,15 @@ export effect function journalFile(text: string) {
     latest.set(revision.award.key, revision)
     seen.add(revision.id)
   }
+  const identities = new Map<string, string>()
+  for (const revision of latest.values()) {
+    const award = revision.award
+    if (award.amount <= 0 || (award.category !== "merged-pull-request" && award.category !== "trace-doubling")) continue
+    const identity = JSON.stringify([award.projectId, award.actor.id, award.category, award.sourceId, award.workUnitId])
+    const held = identities.get(identity)
+    if (held !== undefined && held !== award.key) throw new RevisionMismatch({ id: revision.id, check: "duplicate-key" })
+    identities.set(identity, award.key)
+  }
   const unordered = journal.coverage.find((entry) => !coverageOrdered(entry))
   if (unordered !== undefined) throw new CoverageUnordered({ repository: unordered.repository })
   return journal
