@@ -26,10 +26,17 @@ function text(value: unknown) {
   return typeof value === "string" ? value : ""
 }
 
+function ledgerKey(item: unknown) {
+  const sourceId = text(field(item, "source", "id"))
+  if (field(item, "source", "kind") !== "review") return sourceId
+  const parent = text(field(item, "id")).split(":", 1)[0] ?? ""
+  return parent.startsWith("PR_") ? parent : sourceId
+}
+
 const sections: ReadonlyArray<readonly [string, Keyed]> = [
   ["leaders", (item) => text(field(item, "actor", "id"))],
-  ["ledger", (item) => text(field(item, "source", "id"))],
-  ["attributions", (item) => text(field(item, "sourceId"))],
+  ["ledger", ledgerKey],
+  ["attributions", (item) => text(field(item, "artifactId")) || text(field(item, "sourceId"))],
   ["valueAssessmentCoverage", (item) => text(field(item, "pullRequestId"))],
   ["reviewExclusions", (item) => text(field(item, "pullRequestId"))],
   ["penalties", (item) => text(field(item, "source", "id"))],

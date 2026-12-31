@@ -48,6 +48,24 @@ describe(`Scored sections are compared item by item (${rule})`, () => {
     })
     assert.deepStrictEqual(compareScored(left, snapshot(3, { attributionCoverage: { status: "partial", eligibleSourceCount: 2 } }), new Set()), [{ section: "attributionCoverage", nodeId: "attributionCoverage" }])
   })
+
+  it(`a review credit and its attribution are named by the pull request they belong to, so a dirty or sampled pull request excuses and catches them (${rule})`, () => {
+    const review = (points: number, model: string) => snapshot(3, {
+      ledger: [{ id: "PR_one:reviewer:U_rev", actor: { id: "U_rev", login: "rev" }, points, source: { id: "PRR_1", kind: "review" } }],
+      attributions: [
+        { id: "PRR_1:machine-marker:0", sourceId: "PRR_1", artifactId: "PR_one", model },
+        { id: "PR_one:body:machine-marker:0", sourceId: "PR_one:body", artifactId: "PR_one", model },
+      ],
+    })
+    assert.deepStrictEqual(compareScored(review(1, "m1"), review(2, "m2"), new Set()), [
+      { section: "attributions", nodeId: "PR_one" },
+      { section: "ledger", nodeId: "PR_one" },
+    ])
+    assert.deepStrictEqual(scoredComparison(review(1, "m1"), review(2, "m2"), new Set(["PR_one"])), {
+      differences: [],
+      excused: [{ section: "attributions", nodeId: "PR_one" }, { section: "ledger", nodeId: "PR_one" }],
+    })
+  })
 })
 
 const checkRule = 'spec/points/census.md, "A delta reads one in fifty unchanged merged pull requests live, and the next delta reads again what scored differently"'
