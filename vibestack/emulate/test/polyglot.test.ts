@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees Kotlin bookstack-dokuwiki-xwiki SDKs", () => {
+    const root = makeTempDir("vs-emu-kt-bookstack-dokuwiki-xwiki-");
+    writeFiles(root, {
+      "app/src/main/kotlin/App.kt": ["import com.bookstack.Client", "import com.dokuwiki.Client", "import com.xwiki.Client"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["bookstack", "dokuwiki", "xwiki"]);
+  });
+});
