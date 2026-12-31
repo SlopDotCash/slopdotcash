@@ -663,7 +663,7 @@ export async function syncSpecCacheRemote(options: CiCacheSyncOptions): Promise<
   };
 }
 
-async function resolveRemoteCacheConfig(root: string, args: string[]): Promise<{ apiUrl?: string; token?: string; slug?: string; repoKey: string }> {
+export async function resolveRemoteCacheConfig(root: string, args: string[]): Promise<{ apiUrl?: string; token?: string; slug?: string; repoKey: string }> {
   const { manifest } = await import("./util.ts");
   let apiUrl = readFlag(args, "--api") ?? process.env.TURBO_API;
   let token = readFlag(args, "--token") ?? process.env.TURBO_TOKEN;
@@ -671,7 +671,7 @@ async function resolveRemoteCacheConfig(root: string, args: string[]): Promise<{
   if (!apiUrl) {
     for (const candidate of [path.join(root, "turbo.json"), path.join(root, ".turbo", "config.json")]) {
       try {
-        const parsed = JSON.parse(fs.readFileSync(candidate, "utf8")) as { remoteCache?: { apiUrl?: unknown }; apiurl?: unknown };
+        const parsed = JSON.parse(fs.readFileSync(candidate, "utf8").replace(/^\uFEFF/, "")) as { remoteCache?: { apiUrl?: unknown }; apiurl?: unknown };
         if (typeof parsed.remoteCache?.apiUrl === "string" && parsed.remoteCache.apiUrl) { apiUrl = parsed.remoteCache.apiUrl; break; }
         if (typeof parsed.apiurl === "string" && parsed.apiurl) { apiUrl = parsed.apiurl; break; }
       } catch { /* try next */ }
