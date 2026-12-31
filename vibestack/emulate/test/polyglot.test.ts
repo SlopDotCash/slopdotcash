@@ -584,3 +584,14 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
 });
+
+describe("emulator audit regression", () => {
+  it("sees balsamiq-creately-gliffy SDK imports", () => {
+    const root = makeTempDir("vs-emu-balsamiq-creately-gliffy-");
+    writeFiles(root, {
+      "src/app.ts": ["import x0 from \"balsamiq\";", "import x1 from \"creately\";", "import x2 from \"gliffy\";"].join("\n"),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["balsamiq", "creately", "gliffy"]);
+  });
+});
