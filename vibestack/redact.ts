@@ -267,6 +267,45 @@ export function isSecretKeyName(key: string): boolean {
   }
   const last = words.at(-1);
   if (
+    last !== undefined &&
+    (last === "byte" ||
+      last === "bytes" ||
+      last === "hex" ||
+      last === "material" ||
+      last === "pem" ||
+      last === "der" ||
+      last === "base64" ||
+      last === "b64") &&
+    !words.includes("public") &&
+    words
+      .slice(0, -1)
+      .some((word) =>
+        [
+          "key",
+          "keys",
+          "keypair",
+          "token",
+          "tokens",
+          "secret",
+          "secrets",
+          "private",
+          "signing",
+          "encryption",
+          "master",
+          "session",
+          "auth",
+          "credential",
+          "credentials",
+          "password",
+          "passphrase",
+          "mnemonic",
+          "seed",
+        ].includes(word),
+      )
+  ) {
+    return true;
+  }
+  if (
     last === "key" ||
     last === "keys" ||
     last === "token" ||
