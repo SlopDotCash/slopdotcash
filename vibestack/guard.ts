@@ -112,11 +112,15 @@ function endOfSubstitution(s: string, i: number): number {
  * Words that run the command after them: each wrapper's options that take the next word as their value, and whether it
  * takes options at all. Keywords such as `then` take none; `--` ends any wrapper's options.
  */
-const WRAPPERS: Record<string, { options: boolean; values: Set<string>; letters: string }> = {
+const WRAPPERS: Record<string, { options: boolean; values: Set<string>; letters: string; operands?: number; operandUnless?: { values: Set<string>; letters: string } }> = {
   env: { options: true, values: new Set(["--unset", "--chdir", "--split-string"]), letters: "uCS" },
   sudo: { options: true, values: new Set(["--user", "--group", "--prompt", "--host", "--chdir", "--other-user", "--role", "--type"]), letters: "ugphCUrtD" },
   nice: { options: true, values: new Set(["--adjustment"]), letters: "n" },
   exec: { options: true, values: new Set(), letters: "a" },
+  taskset: { options: true, values: new Set(["--cpu-list"]), letters: "c", operands: 1, operandUnless: { values: new Set(["--cpu-list"]), letters: "c" } },
+  chrt: { options: true, values: new Set(["--sched-runtime", "--sched-period", "--sched-deadline"]), letters: "TPD", operands: 1 },
+  numactl: { options: true, values: new Set(["--interleave", "--weighted-interleave", "--membind", "--cpunodebind", "--physcpubind", "--preferred", "--preferred-many"]), letters: "imNCw" },
+  prlimit: { options: true, values: new Set(["--pid", "--output"]), letters: "po" },
   ...Object.fromEntries(["command", "time", "nohup"].map((name) => [name, { options: true, values: new Set<string>(), letters: "" }])),
   ...Object.fromEntries(["!", "then", "do", "else", "elif", "if", "while", "until", "{"].map((name) => [name, { options: false, values: new Set<string>(), letters: "" }])),
 };
@@ -139,13 +143,17 @@ export function simple(words: string[]): string[] {
     if (/^[A-Za-z_]\w*=/.test(words[at] ?? "")) { at++; continue; }
     const wrapper = Object.hasOwn(WRAPPERS, path.basename(words[at] ?? "")) ? WRAPPERS[path.basename(words[at]!)]! : undefined;
     if (!wrapper) break;
+    let operands = wrapper.operands ?? 0;
     for (at++; at < words.length; at++) {
       const word = words[at]!;
       if (/^[A-Za-z_]\w*=/.test(word)) continue;
       if (!wrapper.options || !word.startsWith("-")) break;
       if (word === "--") { at++; break; }
+      // An option that already carries the operand's value (taskset -c0 / --cpu-list=0) leaves no operand to skip.
+      if (wrapper.operandUnless && ([...wrapper.operandUnless.values].some((value) => word === value || word.startsWith(`${value}=`)) || (!word.startsWith("--") && [...word.slice(1)].some((letter) => wrapper.operandUnless!.letters.includes(letter))))) operands = 0;
       if (takesValue(word, wrapper)) at++;
     }
+    at += operands;
   }
   const rest = words.slice(at);
   if (rest[0]?.includes("/")) rest[0] = path.basename(rest[0]);
