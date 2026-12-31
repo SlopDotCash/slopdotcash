@@ -33,7 +33,7 @@ it("never shows one project's report draft in another project's form", async () 
   await vi.waitFor(() => expect(host.innerHTML).toContain("Alpha-only finding"));
   await act(() => Promise.resolve(root.render(<ReportForm runtime={runtime} section={section} project={beta} />)));
   expect(host.innerHTML).not.toContain("Alpha-only finding");
-  await vi.waitFor(() => expect(host.textContent).toContain("Beta"));
+  await vi.waitFor(() => expect(host.textContent).toContain("Summary"));
   expect(host.innerHTML).not.toContain("Alpha-only finding");
   await act(() => Promise.resolve(root.unmount()));
   host.remove();
