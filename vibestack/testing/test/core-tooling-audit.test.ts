@@ -144,6 +144,49 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts framework session id spellings like session_id, not their counters", () => {
+    const value = "opaque123456";
+    const payload = {
+      sessionid: value,
+      PHPSESSID: value,
+      JSESSIONID: value,
+      "connect.sid": value,
+      connect_sid: value,
+      "asp.net_sessionid": value,
+      session_count: 3,
+      author_id: "someone",
+    };
+    const scrubbed = redactPayload(payload);
+    for (const key of ["sessionid", "PHPSESSID", "JSESSIONID", "connect.sid", "connect_sid", "asp.net_sessionid"] as const) {
+      expect(scrubbed[key]).toBe("[REDACTED]");
+    }
+    expect(scrubbed.session_count).toBe(3);
+    expect(scrubbed.author_id).toBe("someone");
+    expect(findSecrets(payload).length).toBeGreaterThanOrEqual(6);
+    expect(findSecrets(scrubbed)).toEqual([]);
+    expect(redactHeaders({ "x-sessionid": value, "x-request-id": "req1" })).toEqual({
+      "x-sessionid": "[REDACTED]",
+      "x-request-id": "req1",
+    });
+    const inline = redactStringSecrets(`callback?PHPSESSID=${value}&JSESSIONID=${value}&page=2`);
+    expect(inline).not.toContain(value);
+    expect(inline).toContain("page=2");
+    expect(
+      redactHeaders({ "connect.sid": value, connect_sid: value, "asp.net_sessionid": value, "x-request-id": "req1" }),
+    ).toEqual({
+      "connect.sid": "[REDACTED]",
+      connect_sid: "[REDACTED]",
+      "asp.net_sessionid": "[REDACTED]",
+      "x-request-id": "req1",
+    });
+    const plainInline = redactStringSecrets(
+      `callback?connect.sid=${value}&connect_sid=${value}&asp.net_sessionid=${value}&page=2`,
+    );
+    expect(plainInline).not.toContain(value);
+    expect(plainInline).toContain("page=2");
+    expect(findSecrets(`callback?connect.sid=${value}`).length).toBeGreaterThan(0);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
